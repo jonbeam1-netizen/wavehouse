@@ -168,6 +168,32 @@ const OP_CASES = [
   { name: 'fxSet param', make: () => ({ op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'time', value: 100 }), expect: (s) => s.tracks.A.effects[0].params.time === 100 },
   { name: 'fxSet on', make: () => ({ op: 'fxSet', trackId: 'A', fxId: 'f2', key: 'on', value: false }), expect: (s) => s.tracks.A.effects[1].on === false },
   { name: 'fxSet master', make: () => ({ op: 'fxSet', trackId: 'master', fxId: 'mf1', key: 'sync', value: 1 }), expect: (s) => s.master.effects[0].params.sync === 1 },
+  { name: 'fxSet link to another track', make: () => ({ op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'link', value: 'B' }), expect: (s) => s.tracks.A.effects[0].link === 'B' },
+  { name: 'fxSet link on master', make: () => ({ op: 'fxSet', trackId: 'master', fxId: 'mf1', key: 'link', value: 'A' }), expect: (s) => s.master.effects[0].link === 'A' },
+  { name: 'fxSet link back to empty', make: (s) => { must(s, { op: 'fxSet', trackId: 'A', fxId: 'f2', key: 'link', value: 'B' });
+    return { op: 'fxSet', trackId: 'A', fxId: 'f2', key: 'link', value: '' }; }, expect: (s) => s.tracks.A.effects[1].link === '' },
+  { name: 'fxAdd with a link', make: () => ({ op: 'fxAdd', trackId: 'B', fx: Object.assign(createEffect(defs, 'delay', 'f3'), { link: 'A' }) }),
+    expect: (s) => s.tracks.B.effects[0].link === 'A' },
+  { name: 'fxAdd old effect without link gets link ""', make: () => ({ op: 'fxAdd', trackId: 'B', fx: { id: 'f3', type: 'delay', on: true, params: {} } }),
+    expect: (s) => s.tracks.B.effects[0].link === '' },
+  { name: 'trackRemove clears links to it (undo puts them back)', make: (s) => {
+    must(s, { op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'link', value: 'B' });
+    must(s, { op: 'fxSet', trackId: 'master', fxId: 'mf1', key: 'link', value: 'B' });
+    return { op: 'trackRemove', trackId: 'B' };
+  }, expect: (s) => !s.tracks.B && s.tracks.A.effects[0].link === '' && s.master.effects[0].link === '' },
+  { name: 'trackRemove keeps the removed track\'s own links', make: (s) => {
+    must(s, { op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'link', value: 'B' });
+    return { op: 'trackRemove', trackId: 'A' };
+  }, expect: (s) => !s.tracks.A },
+  { name: 'trackAdd with an effect linked to another track', make: () => ({ op: 'trackAdd',
+    track: Object.assign(createTrack(defs, 'synth', 'C', 'C', 0), { effects: [Object.assign(createEffect(defs, 'delay', 'cf'), { link: 'B' })] }) }),
+    expect: (s) => s.tracks.C.effects[0].link === 'B' },
+  { name: 'patchLoad drums: a whole kit, mods and lfos empty', make: () => ({ op: 'patchLoad', trackId: 'B',
+    params: { 'kick.tune': 3, 'kick.level': 0.5, 'snare.tune': -7, 'snare.level': 0.25, 'kit.drive': 0.75, 'osc1.level': 0.1 }, mods: [], lfos: [] }),
+    expect: (s) => s.tracks.B.params['snare.tune'] === -7 && s.tracks.B.params['kit.drive'] === 0.75 && !('osc1.level' in s.tracks.B.params) &&
+      Object.keys(s.tracks.B.params).length === 5 && s.tracks.B.mods.length === 0 && s.tracks.B.lfos.length === 0 },
+  { name: 'patchLoad drums: out of range values clamped to the drum defs', make: () => ({ op: 'patchLoad', trackId: 'B', params: { 'kick.tune': 99, 'snare.level': -1 } }),
+    expect: (s) => s.tracks.B.params['kick.tune'] === 24 && s.tracks.B.params['snare.level'] === 0 && s.tracks.B.params['kick.level'] === 0.9 },
   { name: 'patternAdd no slot', make: () => ({ op: 'patternAdd', pattern: createPattern('P4', 'A', 'Four', 8), slot: -1 }),
     expect: (s) => !!s.patterns.P4 && s.tracks.A.slots.join() === 'P1,,P3,P3' },
   { name: 'patternAdd far empty slot', make: () => ({ op: 'patternAdd', pattern: createPattern('P4', 'A', 'Four', 8), slot: 6 }),
@@ -297,6 +323,18 @@ const BAD_CASES = [
   { name: 'fxMove no index', edit: { op: 'fxMove', trackId: 'A', fxId: 'f1' } },
   { name: 'fxSet unknown key', edit: { op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'feedback', value: 0.5 } },
   { name: 'fxSet on as number', edit: { op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'on', value: 0 } },
+  { name: 'fxSet link to its own track', edit: { op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'link', value: 'A' } },
+  { name: 'fxSet link to a missing track', edit: { op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'link', value: 'Z' } },
+  { name: 'fxSet link not a string', edit: { op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'link', value: 0 } },
+  { name: 'fxSet link to "master"', edit: { op: 'fxSet', trackId: 'master', fxId: 'mf1', key: 'link', value: 'master' } },
+  { name: 'fxAdd linked to its own track', edit: { op: 'fxAdd', trackId: 'B', fx: Object.assign(createEffect(defs, 'delay', 'f9'), { link: 'B' }) } },
+  { name: 'fxAdd link not a string', edit: { op: 'fxAdd', trackId: 'B', fx: Object.assign(createEffect(defs, 'delay', 'f9'), { link: null }) } },
+  { name: 'trackAdd effect linked to itself', edit: { op: 'trackAdd',
+    track: Object.assign(createTrack(defs, 'synth', 'C', 'C', 0), { effects: [Object.assign(createEffect(defs, 'delay', 'cf'), { link: 'C' })] }) } },
+  { name: 'trackAdd effect linked to a missing track', edit: { op: 'trackAdd',
+    track: Object.assign(createTrack(defs, 'synth', 'C', 'C', 0), { effects: [Object.assign(createEffect(defs, 'delay', 'cf'), { link: 'Z' })] }) } },
+  { name: 'patchLoad drums param as text', edit: { op: 'patchLoad', trackId: 'B', params: { 'kick.tune': 'low' } } },
+  { name: 'patchLoad drums with lfos', edit: { op: 'patchLoad', trackId: 'B', params: {}, lfos: [{ points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] }] } },
   { name: 'fxSet NaN', edit: { op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'mix', value: NaN } },
   { name: 'patternAdd unknown track', edit: { op: 'patternAdd', pattern: createPattern('P9', 'Q', 'x', 4), slot: -1 } },
   { name: 'patternAdd id taken', edit: { op: 'patternAdd', pattern: createPattern('P1', 'A', 'x', 4), slot: -1 } },
@@ -400,6 +438,11 @@ export function runChecks(recorded) {
       clampParam(c['osc1.level'], NaN) === null && clampParam(c['osc1.level'], '1') === null;
   });
   r.check('the base song builds', () => { makeBase(); return true; });
+  r.check('createEffect has link ""', () => createEffect(defs, 'delay', 'x').link === '' && createEffect(defs, 'nope', 'x') === null);
+  r.check('step on a number param is passed through by buildDefs', () => {
+    const d = buildDefs({ synthParams: { params: [{ id: 'u', kind: 'number', min: 1, max: 16, default: 1, step: 1 }, { id: 'v', kind: 'number' }] } });
+    return d.synth.byId.u.step === 1 && d.synth.byId.v.step === undefined;
+  });
 
   // ---- 1. Every op and its undo
   r.group = '1. Every op, undo, redo';
@@ -481,6 +524,33 @@ export function runChecks(recorded) {
     patch.mods[0].amount = 0.2;
     back.params['osc1.level'] = 0.02;
     return hashSong(s) === h2 && h !== h2;
+  });
+
+  r.check('an old song effect without link still works (fxSet, fxRemove + undo, trackRemove)', () => {
+    const s = makeBase();
+    delete s.tracks.A.effects[0].link;
+    delete s.master.effects[0].link;
+    const u1 = must(s, { op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'mix', value: 0.5 });
+    must(s, u1);
+    const u2 = must(s, { op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'link', value: 'B' });
+    ok(u2.value === '', 'old link not read as ""');
+    const u3 = must(s, { op: 'fxRemove', trackId: 'master', fxId: 'mf1' });
+    must(s, u3);
+    ok(s.master.effects[0].link === '', 'restored effect has no link ""');
+    must(s, { op: 'trackRemove', trackId: 'B' });
+    return s.tracks.A.effects[0].link === '';
+  });
+  r.check('trackRemove with links, through the store: undo and redo give back the hashes', () => {
+    const st = createStore({ song: makeBase(), defs });
+    st.request({ op: 'fxSet', trackId: 'A', fxId: 'f2', key: 'link', value: 'B' });
+    st.request({ op: 'fxSet', trackId: 'master', fxId: 'mf1', key: 'link', value: 'B' });
+    const h0 = hashSong(st.song);
+    st.request({ op: 'trackRemove', trackId: 'B' });
+    const h1 = hashSong(st.song);
+    ok(st.undo() && hashSong(st.song) === h0, 'undo');
+    ok(st.song.tracks.A.effects[1].link === 'B' && st.song.master.effects[0].link === 'B', 'links not back');
+    ok(st.redo() && hashSong(st.song) === h1, 'redo');
+    return true;
   });
 
   // ---- 2. Edits that must be refused
@@ -698,10 +768,20 @@ export function runChecks(recorded) {
     ok(applySession(s, { op: 'seek', step: 64.4 }) && s.fromStep === 64, 'seek');
     ok(applySession(s, { op: 'launch', trackId: 'A', patternId: 'P1', atStep: 16 }), 'launch');
     ok(s.launched.A.patternId === 'P1' && s.launched.A.atStep === 16, 'launch state');
-    ok(applySession(s, { op: 'launch', trackId: 'A', patternId: '', atStep: 32 }) && !s.launched.A, 'launch stop');
+    ok(applySession(s, { op: 'launch', trackId: 'A', patternId: '', atStep: 32 }), 'launch "" refused');
+    ok(s.launched.A.patternId === '' && s.launched.A.atStep === 32, 'launch "" should stop the track at atStep');
+    ok(applySession(s, { op: 'launch', trackId: 'C', patternId: '' }) && s.launched.C.atStep === 0, 'launch "" without atStep');
     ok(applySession(s, { op: 'launch', trackId: 'B', patternId: 'P2', atStep: 0 }), 'launch 2');
     ok(applySession(s, { op: 'stop' }) && !s.playing && Object.keys(s.launched).length === 0, 'stop');
     return true;
+  });
+  r.check('mode: new session is jam, play sets jam or song, and nothing else is added', () => {
+    const s = createSession();
+    ok(Object.keys(s).sort().join() === 'fromStep,launched,loop,mode,playing', 'session fields: ' + Object.keys(s).join());
+    ok(applySession(s, { op: 'play', mode: 'song', fromStep: 0 }) && s.mode === 'song', 'song');
+    ok(applySession(s, { op: 'play', mode: 'jam' }) && s.mode === 'jam' && s.fromStep === 0, 'jam');
+    ok(applySession(s, { op: 'stop' }) && s.mode === 'jam', 'stop keeps the mode');
+    return Object.keys(s).sort().join() === 'fromStep,launched,loop,mode,playing';
   });
   r.check('loopSet keeps end after start', () => {
     const s = createSession();

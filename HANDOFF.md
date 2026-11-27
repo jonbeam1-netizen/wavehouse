@@ -11,6 +11,24 @@ Read this first in a new session. The rules for this project are in CLAUDE.md.
 - 2026-11-27, later: after seeing the name check result, Jon said: "when everything is done publish that live on github and link me so i can link it to firends". So creating the repository under `jonbeam1-netizen` and publishing on GitHub Pages is approved, once all stages are done and checked. Give him the play link.
 - `ARCHITECTURE.md` is the build map: the fixed contracts between song, engine, view, input and net. Agents work from it.
 
+### Progress on the batch (2026-11-27)
+
+Three agents, each on its own folders: song core (Opus, medium), synth engine (Opus, medium), look and controls (Opus, high). The manager checks each hand-back on its test page and commits.
+
+| Part | State | Check |
+|---|---|---|
+| Song core (`song/`) | done, committed | `tools/song-check.html`: 204 of 204 |
+| Look, input layer, control kit (`view/`, `input/`) | done, committed | `tools/widgets.html`, looked at by the agent at three sizes and by the manager at one |
+| Synth engine (stages 2 and 3, sound side) | done, committed | `tools/engine-check.html`: 85 of 85. Real voice at unison 16: 0.86% of a core, about 69 safe voices |
+| Workspace and full synth panel (stages 2 and 3, screen side) | in work | |
+| Effects, drums, sequencer, pump, WAV export (stages 4, 5, 7, 8, sound side) | in work | |
+| Sidechain link on effects (song core) | in work | |
+| Screens for drums, piano roll, timeline, clip grid, mixer, save and export (stages 5 to 8) | not started | |
+| Join code (stage 9) | not started | |
+| Publish (stage 10) | approved by Jon, after everything else | |
+
+Not proven so far: how anything sounds (every run is muted), and the look (Jon has not seen it).
+
 ### Stage 1 result: the voice count test (2026-11-27)
 
 The page: `tools/voice-count.html` (http://localhost:8797/tools/voice-count.html, add `?mute=1` for silent). Code in `tools/voicecount/`, numbers in `data/voiceTest.json`. It plays a stand-in voice, not the real synth: 3 wavetable oscillators with unison copies, sub, noise, 2 filters in stereo, a volume envelope. "Measure" is always silent (sound is made into memory). "Live check" plays through the speakers the way the game will.

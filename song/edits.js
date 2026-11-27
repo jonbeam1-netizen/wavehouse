@@ -24,8 +24,10 @@
 //                name cut to 64 characters.                       -> songSet (old value)
 // trackAdd       track (complete Track; missing params get their defaults, unknown params are
 //                dropped; slots must be empty), index?             -> trackRemove
-// trackRemove    trackId. Also removes the track's patterns and their placements.
-//                                                                  -> trackRestore
+// trackRemove    trackId. Also removes the track's patterns and their placements, and sets
+//                link '' on every effect (other tracks, master) that linked to it.
+//                                                                  -> trackRestore (a batch of trackRestore
+//                                                                     + fxSet link when links were cleared)
 // trackRestore   track, index, patterns[], placements[]
 //                Puts back everything trackRemove took. The track's slots may point at the
 //                patterns in the list.                             -> trackRemove
@@ -39,7 +41,8 @@
 // patchLoad      trackId, params?, mods?, lfos?   A whole patch at once (loading a preset).
 //                Missing params get their defaults. Synth: mods left out = none, lfos left out
 //                = default shapes (a short list is filled up with defaults, extra shapes are
-//                dropped). Drums: mods and lfos must be left out or empty.
+//                dropped). Drums (loading a kit): params are checked against the drum param
+//                defs; mods and lfos must be left out or empty.
 //                                                                  -> patchLoad (old patch)
 // modAdd         trackId, mod {id, source, target, amount}, index?  (synth only, maxMods)
 //                                                                  -> modRemove
@@ -49,12 +52,15 @@
 // lfoSet         trackId, index (0..lfoCount-1), shape {points: [{x, y, curve}]}
 //                2..64 points, x must not go down, first x is set to 0 and last x to 1.
 //                                                                  -> lfoSet (old shape)
-// fxAdd          trackId (or 'master'), fx {id, type, on, params}, index?   (maxEffects per chain)
+// fxAdd          trackId (or 'master'), fx {id, type, on, params, link?}, index?   (maxEffects per chain)
+//                link: '' (left out = '') or the id of an existing track that is not the chain's
+//                own track (on 'master' any track). Only 'pump' uses it (sidechain). The same
+//                link rule holds for effects inside trackAdd / trackRestore.
 //                                                                  -> fxRemove
 // fxRemove       trackId (or 'master'), fxId                       -> fxAdd (same index)
 // fxMove         trackId (or 'master'), fxId, index                -> fxMove (old index)
-// fxSet          trackId (or 'master'), fxId, key: a param id of the effect type or 'on', value
-//                                                                  -> fxSet (old value)
+// fxSet          trackId (or 'master'), fxId, key: a param id of the effect type, 'on' (boolean)
+//                or 'link' (string, same rule as in fxAdd), value  -> fxSet (old value)
 // patternAdd     pattern (complete Pattern), slot? (a slot number, or -1 / left out for none)
 //                Putting it in a slot that holds another pattern replaces that one there.
 //                                                                  -> patternRemove (+ slotSet in a batch
@@ -450,8 +456,37 @@ function normEffect(fx, defs) {
   if (typeof fx.type !== 'string' || !has(defs.effects.types, fx.type)) return null;
   const on = normBool(fx.on, true);
   const params = normParams(fx.params, defs.effects.types[fx.type].params);
+  // An effect saved before links existed has no link: that means ''.
+  const link = fx.link === undefined ? '' : fx.link;
   if (on === null || params === null) return null;
-  return { id: fx.id, type: fx.type, on, params };
+  if (link !== '' && !isId(link)) return null;
+  return { id: fx.id, type: fx.type, on, params, link };
+}
+
+/**
+ * True when an effect in the chain of `ownerId` may link to `link`: '' always; otherwise a
+ * track that exists (in the song, or the track being added) and is not the chain's own track.
+ * On the master chain (ownerId 'master') any track is fine.
+ * @param {Song} song
+ * @param {string} ownerId   the track id of the chain, or 'master'
+ * @param {any} link
+ * @returns {boolean}
+ */
+function linkAllowed(song, ownerId, link) {
+  if (link === '') return true;
+  if (!isId(link) || link === ownerId) return false;
+  return has(song.tracks, link);
+}
+
+/**
+ * True when every effect of a track being added links somewhere allowed.
+ * @param {Song} song
+ * @param {Track} track
+ * @returns {boolean}
+ */
+function trackLinksAllowed(song, track) {
+  for (const fx of track.effects) if (!linkAllowed(song, track.id, fx.link)) return false;
+  return true;
 }
 
 /**
@@ -613,6 +648,7 @@ function trackAdd(song, e, defs) {
   if (song.trackOrder.length >= defs.limits.maxTracks) return null;
   // A new track has no patterns yet, so its slots must be empty.
   if (track.slots.length > 0) return null;
+  if (!trackLinksAllowed(song, track)) return null;
   const index = normIndex(e.index, song.trackOrder.length, false);
   if (index === null) return null;
   song.tracks[track.id] = track;
@@ -642,12 +678,35 @@ function trackRemove(song, e) {
     const pl = song.placements[plid];
     if (has(patternIds, pl.patternId) || pl.trackId === id) placements.push(copyPlain(pl));
   }
-  const undo = { op: OP.trackRestore, track: copyPlain(track), index, patterns, placements };
+  // Effects elsewhere (other tracks, master) that link to this track lose their link.
+  /** @type {Effect[]} */
+  const linked = [];
+  /** @type {Edit[]} */
+  const relink = [];
+  /**
+   * @param {string} ownerId
+   * @param {Effect[]} chain
+   */
+  const collect = (ownerId, chain) => {
+    for (const fx of chain) {
+      if (fx.link === id) {
+        linked.push(fx);
+        relink.push({ op: OP.fxSet, trackId: ownerId, fxId: fx.id, key: 'link', value: id });
+      }
+    }
+  };
+  for (const tid of song.trackOrder) if (tid !== id && has(song.tracks, tid)) collect(tid, song.tracks[tid].effects);
+  collect(MASTER, song.master.effects);
+
+  const restore = { op: OP.trackRestore, track: copyPlain(track), index, patterns, placements };
   for (const pl of placements) delete song.placements[pl.id];
   for (const p of patterns) delete song.patterns[p.id];
   delete song.tracks[id];
   if (index >= 0) song.trackOrder.splice(index, 1);
-  return undo;
+  for (const fx of linked) fx.link = '';
+  if (relink.length === 0) return restore;
+  // Put the track back first, then the links to it.
+  return { op: OP.batch, edits: [restore].concat(relink) };
 }
 
 /** @type {Handler} */
@@ -655,6 +714,7 @@ function trackRestore(song, e, defs) {
   const track = normTrack(e.track, defs);
   if (track === null || has(song.tracks, track.id)) return null;
   if (song.trackOrder.length >= defs.limits.maxTracks) return null;
+  if (!trackLinksAllowed(song, track)) return null;
   const index = normIndex(e.index, song.trackOrder.length, false);
   if (index === null) return null;
 
@@ -821,6 +881,7 @@ function fxAdd(song, e, defs) {
   if (chain === null || chain.length >= defs.limits.maxEffects) return null;
   const fx = normEffect(e.fx, defs);
   if (fx === null || indexById(chain, fx.id) >= 0) return null;
+  if (!linkAllowed(song, e.trackId, fx.link)) return null;
   const index = normIndex(e.index, chain.length, false);
   if (index === null) return null;
   chain.splice(index, 0, fx);
@@ -865,6 +926,12 @@ function fxSet(song, e, defs) {
     const old = fx.on;
     fx.on = on;
     return { op: OP.fxSet, trackId: e.trackId, fxId: fx.id, key: 'on', value: old };
+  }
+  if (e.key === 'link') {
+    if (typeof e.value !== 'string' || !linkAllowed(song, e.trackId, e.value)) return null;
+    const old = typeof fx.link === 'string' ? fx.link : '';
+    fx.link = e.value;
+    return { op: OP.fxSet, trackId: e.trackId, fxId: fx.id, key: 'link', value: old };
   }
   const type = defs.effects.types[fx.type];
   if (!type || typeof e.key !== 'string' || !has(type.byId, e.key)) return null;

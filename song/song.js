@@ -78,6 +78,7 @@ export const DEFAULTS = Object.freeze({
  * @property {'lin'|'exp'} curve
  * @property {''|'%'|'Hz'|'ms'|'s'|'dB'|'st'|'ct'|'x'} unit
  * @property {string[]} [choices]
+ * @property {number} [step]   number params only: values snap to this step in the controls (1 = whole numbers)
  * @property {boolean} mod
  */
 
@@ -151,6 +152,7 @@ export const DEFAULTS = Object.freeze({
  * @property {string} type
  * @property {boolean} on
  * @property {Object<string, number>} params
+ * @property {string} link   a track id or '' (only 'pump' uses it: '' = pump with the beat, a track id = duck under that track)
  */
 
 /**
@@ -464,5 +466,5 @@ export function createPattern(id, trackId, name, lengthSteps) {
 export function createEffect(defs, type, id) {
   const types = defs.effects.types;
   if (!Object.prototype.hasOwnProperty.call(types, type)) return null;
-  return { id, type, on: true, params: defaultParams(types[type].params) };
+  return { id, type, on: true, params: defaultParams(types[type].params), link: '' };
 }

@@ -5,7 +5,9 @@
 // THE OPS
 //   play     mode: 'jam'|'song', fromStep (whole number, 0 or more)   starts playing
 //   stop     (no fields)            stops playing and stops every launched clip
-//   launch   trackId, patternId ('' stops that track's clip), atStep (the song step it starts on)
+//   launch   trackId, patternId, atStep (the song step it starts on). patternId '' stops that
+//            track's clip at atStep: launched[trackId] becomes { patternId: '', atStep }.
+//            (For '' atStep may be left out = 0, at once.)
 //   seek     step                    sets fromStep (where play starts / the play head jumps to)
 //   loopSet  on, startStep, endStep  endStep is kept at least startStep + 1
 //
@@ -41,16 +43,6 @@ export const SESSION_OP = Object.freeze({
   seek: 'seek',
   loopSet: 'loopSet',
 });
-
-/**
- * Safe own-key check.
- * @param {Object} obj
- * @param {string} key
- * @returns {boolean}
- */
-function has(obj, key) {
-  return Object.prototype.hasOwnProperty.call(obj, key);
-}
 
 /**
  * A usable id string.
@@ -109,12 +101,10 @@ export function applySession(session, op) {
   }
   if (op.op === SESSION_OP.launch) {
     if (!isId(op.trackId)) return false;
-    if (op.patternId === '') {
-      if (has(session.launched, op.trackId)) delete session.launched[op.trackId];
-      return true;
-    }
-    if (!isId(op.patternId)) return false;
-    const at = stepOf(op.atStep);
+    if (op.patternId !== '' && !isId(op.patternId)) return false;
+    // patternId '' stops the track at atStep, so the entry stays (with '') for the sequencer to see.
+    // Left out, atStep means "at once" (step 0, which is always in the past).
+    const at = op.patternId === '' && op.atStep === undefined ? 0 : stepOf(op.atStep);
     if (at === null) return false;
     session.launched[op.trackId] = { patternId: op.patternId, atStep: at };
     return true;

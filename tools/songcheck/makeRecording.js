@@ -63,6 +63,7 @@ export function makeRecording() {
   add({ op: 'fxSet', trackId: 't-1', fxId: 'fx-1', key: 'time', value: 250 });
   add({ op: 'fxSet', trackId: 't-1', fxId: 'fx-3', key: 'on', value: false });
   add({ op: 'fxSet', trackId: 'master', fxId: 'fx-2', key: 'mix', value: 0.4 });
+  add({ op: 'fxSet', trackId: 'master', fxId: 'fx-2', key: 'link', value: 't-2' });
   add({ op: 'fxMove', trackId: 't-1', fxId: 'fx-3', index: 1 });
   add({ op: 'fxRemove', trackId: 't-1', fxId: 'fx-1' });
   add({ op: 'patternAdd', pattern: createPattern('p-1', 't-1', 'Bass A', 16), slot: 0 });
@@ -104,6 +105,9 @@ export function makeRecording() {
   const restoreP3 = add({ op: 'patternRemove', patternId: 'p-3' });
   add({ op: 'placeAdd', placement: { id: 'l-5', patternId: 'p-1', startStep: 128, lengthSteps: 16 } });
   add(restoreP3);
+  add({ op: 'patchLoad', trackId: 't-2', params: { 'kick.tune': -5, 'snare.level': 0.6, 'kit.drive': 0.3 } });
+  // A sidechain link to t-3, so removing t-3 clears it and the restore (a batch) puts it back.
+  add({ op: 'fxSet', trackId: 't-1', fxId: 'fx-3', key: 'link', value: 't-3' });
   const restoreT3 = add({ op: 'trackRemove', trackId: 't-3' });
   add({ op: 'trackAdd', track: createTrack(defs, 'drums', 't-4', 'Perc', 11) });
   add(restoreT3);
