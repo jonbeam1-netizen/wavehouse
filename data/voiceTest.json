@@ -1,0 +1,23 @@
+{
+  "sampleRate": 48000,
+  "unisonChoices": [1, 4, 8, 16],
+  "safeLoad": 0.6,
+  "tables": { "count": 3, "frames": 8, "size": 2048 },
+  "voice": {
+    "notes": [33, 40, 45, 48, 52, 55, 59, 64, 69, 72],
+    "detuneCents": 25,
+    "panSpread": 0.8,
+    "subLevel": 0.3,
+    "noiseLevel": 0.05,
+    "filter1Hz": 1800,
+    "filter1Q": 2,
+    "filter1LfoOctaves": 1,
+    "filter2Hz": 9000,
+    "filter2Q": 0.7,
+    "lfoHz": 0.4,
+    "attackSeconds": 0.05,
+    "level": 0.15
+  },
+  "quick": { "seconds": 4, "oscillatorCopies": 1536 },
+  "live": { "steps": 12, "maxSteps": 20, "stopLoad": 0.85, "stopLost": 0.03, "volume": 0.5 }
+}

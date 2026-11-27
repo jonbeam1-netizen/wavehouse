@@ -6,7 +6,26 @@ Read this first in a new session. The rules for this project are in CLAUDE.md.
 
 - 2026-11-27: project started from Jon's start prompt. CLAUDE.md, HANDOFF.md and STATUS.md written, local git started (no GitHub repository yet: ask Jon first).
 - 2026-11-27: basic skeleton built and committed. Title screen (name, play-test 0.001, date), mute switch (saved), `?mute=1` start (not saved, locks the switch), test server on port 8797 (`.claude/launch.json`, name `wavehouse`), one plain test note played by the sound thread (`engine/worklet/processor.js`), `window.GAME.debug`.
-- **Now: read only.** A staged plan and three questions (open items 7, 5, 6) were given to Jon. Nothing more is built until he says "go".
+- 2026-11-27: Jon said "Go, stage 1" and "just do it all pleas". Stage 1 (the voice count test) is built, run and committed. "Do it all" could mean all of stage 1 or all ten stages: Jon was asked, with what the bigger one costs. Do not start stage 2 before he answers.
+- **Now: read only.** Waiting on Jon: what "do it all" means, and open items 7, 5 and 6 (three questions given, not answered yet).
+
+### Stage 1 result: the voice count test (2026-11-27)
+
+The page: `tools/voice-count.html` (http://localhost:8797/tools/voice-count.html, add `?mute=1` for silent). Code in `tools/voicecount/`, numbers in `data/voiceTest.json`. It plays a stand-in voice, not the real synth: 3 wavetable oscillators with unison copies, sub, noise, 2 filters in stereo, a volume envelope. "Measure" is always silent (sound is made into memory). "Live check" plays through the speakers the way the game will.
+
+Jon's PC (24 threads), the app's own browser (Chromium 156), plain JavaScript, no build step:
+
+| Unison (copies per oscillator) | One voice costs | Limit (one core full) | Safe (60%) |
+|---|---|---|---|
+| 1 | 0.12% | 802 voices | 481 |
+| 4 | 0.24% | 411 | 246 |
+| 8 | 0.40% | 250 | 150 |
+| 16 | 0.71% | 140 | 84 |
+
+- Live check, unison 16, muted: clean up to 120 voices at 81% load, no sound lost. It agrees with the silent measure.
+- What it means: no build step is needed for speed on this PC (rule 1 holds). Even if the real voice costs 3 times the stand-in (warp, more modulation, more filter types), that is still about 28 voices at unison 16 on all three oscillators, or about 50 at unison 8.
+- The sound runs on one processor core, whatever the PC has. Effects and the mixer share that core.
+- Not proven: a friend's weaker PC or laptop (the page has to be run there), Firefox and Safari, the real synth's cost (re-run this page against the real engine once it exists), and how it sounds (it was run muted). The browser pane was hidden during the run.
 
 ### What was checked, and what was not
 
@@ -17,7 +36,7 @@ Read this first in a new session. The rules for this project are in CLAUDE.md.
 
 | Stage | What Jon gets to try | Size |
 |---|---|---|
-| 1 | Voice count test page: how many synth voices his PC runs before it crackles | small |
+| 1 | Voice count test page: how many synth voices his PC runs before it crackles. **Done 2026-11-27.** | small |
 | 2 | The synth alone: 3 wavetable oscillators, sub, noise, unison, 2 filters, envelope, first panel, played from the PC keyboard | large |
 | 3 | Modulation: envelopes, drawable LFOs, drag to assign, matrix, macros, warp modes | large |
 | 4 | Effects rack (reverb, delay, filter and EQ, distortion) and presets | medium |

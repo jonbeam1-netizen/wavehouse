@@ -1,0 +1,346 @@
+// The voice count test page: how many notes of a synth of this size can one PC play at once?
+// Two ways of measuring, both with the stand-in voice in processor.js:
+//   measure: makes sound into memory as fast as the PC can, never to the speakers (always silent).
+//   live check: plays through the speakers the way the game will, adding voices until it gets tight.
+import { PLAYTEST } from '../../version.js';
+import { loadSettings } from '../../save.js';
+import { startInput } from '../../input/input.js';
+import { makeTestTables } from './tables.js';
+import { PROCESSOR_NAME, MSG_SET, MSG_METER } from './messages.js';
+
+/** @typedef {import('./messages.js').Meter} Meter */
+/** @typedef {import('./messages.js').TestTable} TestTable */
+
+/**
+ * @typedef {Object} QuickResult
+ * @property {number} unison
+ * @property {number} voices     how many voices were measured
+ * @property {number} costEach   share of the sound thread one voice needs (0.01 = 1 percent)
+ * @property {number} limit      voices at 100 percent
+ * @property {number} safe       voices at the safe load
+ * @property {number} peak       loudest sample made (proves it made sound)
+ */
+
+/**
+ * @typedef {Object} LiveResult
+ * @property {number} unison
+ * @property {number} cleanVoices   the most voices that ran clean
+ * @property {number} cleanLoad     the load at that count
+ * @property {string} ended         why the check ended, in plain words
+ * @property {{voices: number, load: number, lost: number, worstMs: number}[]} rows
+ */
+
+const ACTION_MEASURE = 'measure';
+const ACTION_LIVE = 'live:';
+const ACTION_STOP = 'stop';
+
+/** @type {any} filled from data/voiceTest.json */
+let cfg = null;
+/** @type {TestTable[]|null} */
+let tables = null;
+/** @type {Map<number, QuickResult>} */
+const quick = new Map();
+/** @type {Map<number, LiveResult>} */
+const live = new Map();
+let busy = false;
+let stopAsked = false;
+let status = 'Press Measure. It is silent and takes about 10 seconds.';
+let clockName = '';
+/** @type {AudioContext|null} */
+let liveContext = null;
+
+const mutedByAddress = new URLSearchParams(location.search).get('mute') === '1';
+const muted = mutedByAddress || loadSettings().muted;
+
+/**
+ * @param {number} ms
+ * @returns {Promise<void>}
+ */
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * @param {number} share  0.01 = 1 percent
+ * @returns {string}
+ */
+function percent(share) {
+  const p = share * 100;
+  return (p < 10 ? p.toFixed(2) : p.toFixed(0)) + '%';
+}
+
+/** @returns {TestTable[]} */
+function getTables() {
+  if (!tables) tables = makeTestTables(cfg.tables.count, cfg.tables.frames, cfg.tables.size);
+  return tables;
+}
+
+/**
+ * @param {BaseAudioContext} context
+ * @param {number} voices
+ * @param {number} unison
+ * @returns {Promise<AudioWorkletNode>}
+ */
+async function makeNode(context, voices, unison) {
+  await context.audioWorklet.addModule(new URL('./processor.js', import.meta.url));
+  return new AudioWorkletNode(context, PROCESSOR_NAME, {
+    numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
+    processorOptions: { tables: getTables(), voice: cfg.voice, voices, unison, meterSeconds: 1 },
+  });
+}
+
+/**
+ * Measures one unison setting without the speakers: makes a few seconds of sound into memory and
+ * times it. The first second is left out (the browser is still warming the code up).
+ * @param {number} unison
+ * @returns {Promise<QuickResult>}
+ */
+async function measureQuick(unison) {
+  const rate = cfg.sampleRate;
+  const seconds = cfg.quick.seconds;
+  const voices = Math.max(1, Math.round(cfg.quick.oscillatorCopies / (cfg.tables.count * unison)));
+  const context = new OfflineAudioContext(2, rate * seconds, rate);
+  const node = await makeNode(context, voices, unison);
+  /** @type {Meter[]} */
+  const meters = [];
+  node.port.onmessage = (event) => { if (event.data.type === MSG_METER) meters.push(event.data); };
+  node.connect(context.destination);
+  const buffer = await context.startRendering();
+  for (let i = 0; i < 20 && meters.length < seconds; i++) await wait(50);
+
+  const used = meters.slice(1);
+  let wallMs = 0;
+  let audioMs = 0;
+  for (const m of used) { wallMs += m.wallMs; audioMs += m.audioMs; }
+  if (meters.length > 0) clockName = meters[0].clock;
+  const load = audioMs > 0 ? wallMs / audioMs : 0;
+  const costEach = load / voices;
+  const samples = buffer.getChannelData(0);
+  let peak = 0;
+  for (let i = 0; i < samples.length; i++) { const a = Math.abs(samples[i]); if (a > peak) peak = a; }
+  const limit = costEach > 0 ? Math.floor(1 / costEach) : 0;
+  return { unison, voices, costEach, limit, safe: Math.floor(limit * cfg.safeLoad), peak };
+}
+
+/** @returns {Promise<void>} */
+async function runMeasure() {
+  if (busy) return;
+  busy = true;
+  quick.clear();
+  status = 'Building the test wavetables…';
+  draw();
+  await wait(30);
+  getTables();
+  for (const unison of cfg.unisonChoices) {
+    status = 'Measuring unison ' + unison + '…';
+    draw();
+    try {
+      quick.set(unison, await measureQuick(unison));
+    } catch (err) {
+      status = 'Measuring failed: ' + (err instanceof Error ? err.message : String(err));
+      busy = false;
+      draw();
+      return;
+    }
+  }
+  status = 'Measured. The live check is optional: it plays through the speakers the way the game will' + (muted ? ' (muted now).' : '.');
+  busy = false;
+  draw();
+}
+
+/**
+ * Sets the voices on the live node and waits for one clean measuring window.
+ * @param {AudioWorkletNode} node
+ * @param {number} voices
+ * @param {number} unison
+ * @param {number} epoch
+ * @returns {Promise<Meter|null>} null when no answer came (the sound thread is stuck)
+ */
+function liveStep(node, voices, unison, epoch) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => { node.port.onmessage = null; resolve(null); }, 8000);
+    node.port.onmessage = (event) => {
+      /** @type {Meter} */
+      const m = event.data;
+      if (m.type !== MSG_METER || m.epoch !== epoch) return;
+      clearTimeout(timer);
+      node.port.onmessage = null;
+      resolve(m);
+    };
+    node.port.postMessage({ type: MSG_SET, voices, unison, epoch });
+  });
+}
+
+/**
+ * The live check: real sound output, more voices every second, until the sound thread gets tight.
+ * @param {number} unison
+ * @returns {Promise<void>}
+ */
+async function runLive(unison) {
+  const measured = quick.get(unison);
+  if (busy || !measured) return;
+  busy = true;
+  stopAsked = false;
+  const stepSize = Math.max(1, Math.round(measured.limit / cfg.live.steps));
+  /** @type {LiveResult} */
+  const result = { unison, cleanVoices: 0, cleanLoad: 0, ended: '', rows: [] };
+  try {
+    const context = new AudioContext({ latencyHint: 'interactive' });
+    liveContext = context;
+    const node = await makeNode(context, 0, unison);
+    const master = context.createGain();
+    master.gain.value = muted ? 0 : cfg.live.volume;
+    node.connect(master);
+    master.connect(context.destination);
+    if (context.state !== 'running') await context.resume();
+
+    for (let step = 1; step <= cfg.live.maxSteps; step++) {
+      const voices = step * stepSize;
+      status = 'Live check, unison ' + unison + ': ' + voices + ' voices…';
+      draw();
+      const m = await liveStep(node, voices, unison, step);
+      if (!m) { result.ended = 'the sound thread stopped answering at ' + voices + ' voices'; break; }
+      const load = m.wallMs > 0 ? m.busyMs / m.wallMs : 0;
+      const lost = m.wallMs > 0 ? Math.max(0, (m.wallMs - m.audioMs) / m.wallMs) : 0;
+      result.rows.push({ voices, load, lost, worstMs: m.worstMs });
+      if (lost >= cfg.live.stopLost) { result.ended = 'sound started dropping out at ' + voices + ' voices'; break; }
+      if (load >= cfg.live.stopLoad) { result.ended = 'the sound thread was ' + percent(load) + ' busy at ' + voices + ' voices'; break; }
+      result.cleanVoices = voices;
+      result.cleanLoad = load;
+      if (stopAsked) { result.ended = 'stopped by hand'; break; }
+      if (step === cfg.live.maxSteps) result.ended = 'reached the end of the check without trouble';
+    }
+    await liveStep(node, 0, unison, cfg.live.maxSteps + 1);
+  } catch (err) {
+    result.ended = 'could not run: ' + (err instanceof Error ? err.message : String(err));
+  }
+  await closeLive();
+  live.set(unison, result);
+  status = 'Live check, unison ' + unison + ': ran clean up to ' + result.cleanVoices + ' voices (' + result.ended + ').';
+  busy = false;
+  draw();
+}
+
+/** Stops the live sound for good. @returns {Promise<void>} */
+async function closeLive() {
+  const context = liveContext;
+  liveContext = null;
+  if (context && context.state !== 'closed') {
+    try { await context.close(); } catch (err) { /* already closed */ }
+  }
+}
+
+// ---------------------------------------------------------------------------------- the screen
+
+/**
+ * @param {string} tag
+ * @param {string} className
+ * @param {string} [text]
+ * @returns {HTMLElement}
+ */
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+/**
+ * @param {string} label
+ * @param {string} action
+ * @param {boolean} main
+ * @param {boolean} disabled
+ * @returns {HTMLButtonElement}
+ */
+function button(label, action, main, disabled) {
+  const b = /** @type {HTMLButtonElement} */ (el('button', main ? 'button button-main' : 'button', label));
+  b.type = 'button';
+  b.disabled = disabled;
+  b.setAttribute('data-action', action);
+  return b;
+}
+
+/** @returns {string} the result as plain text, to copy */
+function resultText() {
+  const lines = ['Wavehouse voice count test, play-test ' + PLAYTEST];
+  lines.push('PC: ' + (navigator.hardwareConcurrency || '?') + ' threads. Sound thread clock: ' + (clockName || 'not known yet') + '.');
+  lines.push(navigator.userAgent);
+  for (const q of quick.values()) {
+    let line = 'Unison ' + q.unison + ': one voice ' + percent(q.costEach) + ', limit ' + q.limit + ' voices, safe ' + q.safe + ' (measured with ' + q.voices + ' voices, peak ' + q.peak.toFixed(3) + ')';
+    const l = live.get(q.unison);
+    if (l) line += '. Live: clean up to ' + l.cleanVoices + ' at ' + percent(l.cleanLoad) + ', ' + l.ended;
+    lines.push(line);
+  }
+  return lines.join('\n');
+}
+
+/** @returns {void} */
+function draw() {
+  const root = document.getElementById('game');
+  if (!root) return;
+  const page = el('main', 'tool');
+  page.append(el('h1', '', 'Voice count test'));
+  page.append(el('p', '', 'How many notes can this PC play at once on a synth of the planned size? A voice is one note. '
+    + 'Unison is how many copies of each of the 3 oscillators a note uses. This plays a stand-in voice, not the real synth.'));
+  page.append(el('p', '', 'Sound: ' + (mutedByAddress ? 'muted by the address (?mute=1).' : muted ? 'muted (the mute switch on the title screen).' : 'on. The live check plays a quiet chord that gets thicker.')));
+
+  const buttons = el('div', 'tool-buttons');
+  buttons.append(button('Measure (silent)', ACTION_MEASURE, true, busy));
+  if (liveContext) buttons.append(button('Stop the live check', ACTION_STOP, false, false));
+  page.append(buttons);
+  page.append(el('p', 'tool-status', status));
+
+  if (quick.size > 0) {
+    const wrap = el('div', 'tool-table-wrap');
+    const table = el('table', '');
+    const head = el('tr', '');
+    for (const title of ['Unison', 'One voice costs', 'Limit', 'Safe (' + percent(cfg.safeLoad) + ')', 'Live check', '']) head.append(el('th', '', title));
+    table.append(head);
+    for (const q of quick.values()) {
+      const row = el('tr', '');
+      const l = live.get(q.unison);
+      row.append(el('td', '', String(q.unison)));
+      row.append(el('td', '', percent(q.costEach)));
+      row.append(el('td', '', q.limit + ' voices'));
+      row.append(el('td', '', q.safe + ' voices'));
+      row.append(el('td', '', l ? 'clean up to ' + l.cleanVoices + ' (' + percent(l.cleanLoad) + ')' : 'not run'));
+      const cell = el('td', '');
+      cell.append(button('Live check', ACTION_LIVE + q.unison, false, busy));
+      row.append(cell);
+      table.append(row);
+    }
+    wrap.append(table);
+    page.append(wrap);
+    page.append(el('p', '', 'The sound runs on one processor core, whatever the PC has. "Limit" is that core completely full. "Safe" leaves room for effects, the screen and other programs.'));
+    page.append(el('pre', '', resultText()));
+  }
+  root.replaceChildren(page);
+}
+
+/** @returns {Promise<void>} */
+async function boot() {
+  const root = document.getElementById('game');
+  if (!root) return;
+  const response = await fetch(new URL('../../data/voiceTest.json', import.meta.url));
+  cfg = await response.json();
+  draw();
+  startInput(root, (action) => {
+    if (action === ACTION_MEASURE) runMeasure();
+    else if (action === ACTION_STOP) stopAsked = true;
+    else if (action.startsWith(ACTION_LIVE)) runLive(Number(action.slice(ACTION_LIVE.length)));
+  });
+  window.addEventListener('pagehide', () => { closeLive(); });
+
+  // Debug helpers live on window.GAME.debug and nowhere else.
+  /** @type {any} */ (window).GAME = {
+    debug: {
+      voiceTest: {
+        /** @returns {Object} everything measured so far */
+        results: () => ({ busy, status, muted, clock: clockName, quick: [...quick.values()], live: [...live.values()] }),
+        text: resultText,
+      },
+    },
+  };
+}
+
+boot();
