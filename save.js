@@ -10,11 +10,12 @@ const KEY = 'wavehouse.v' + SAVE_VERSION;
  * @property {number} volume       master volume, 0 to 1
  * @property {boolean} muted
  * @property {string} lastSongId   the library id of the song open last ('' = none)
+ * @property {string} playerName   the name this player uses in a room ('' = not chosen yet)
  */
 
 /** @returns {Settings} */
 export function defaultSettings() {
-  return { volume: 0.8, muted: false, lastSongId: '' };
+  return { volume: 0.8, muted: false, lastSongId: '', playerName: '' };
 }
 
 /**
@@ -29,6 +30,7 @@ export function loadSettings() {
       if (typeof raw.volume === 'number' && raw.volume >= 0 && raw.volume <= 1) s.volume = raw.volume;
       if (typeof raw.muted === 'boolean') s.muted = raw.muted;
       if (typeof raw.lastSongId === 'string' && raw.lastSongId.length <= 200) s.lastSongId = raw.lastSongId;
+      if (typeof raw.playerName === 'string' && raw.playerName.length <= 24) s.playerName = raw.playerName;
     }
   } catch (err) {
     // A broken or blocked save must never stop the game: carry on with the defaults.
@@ -49,6 +51,7 @@ export function saveSettings(settings) {
     volume: typeof settings.volume === 'number' ? settings.volume : prev.volume,
     muted: typeof settings.muted === 'boolean' ? settings.muted : prev.muted,
     lastSongId: typeof settings.lastSongId === 'string' ? settings.lastSongId : prev.lastSongId,
+    playerName: typeof settings.playerName === 'string' ? settings.playerName.slice(0, 24) : prev.playerName,
   };
   try {
     localStorage.setItem(KEY, JSON.stringify(next));
@@ -64,4 +67,13 @@ export function saveSettings(settings) {
  */
 export function saveLastSongId(id) {
   saveSettings({ lastSongId: typeof id === 'string' ? id : '' });
+}
+
+/**
+ * Remember the name this player uses in a room.
+ * @param {string} name
+ * @returns {void}
+ */
+export function savePlayerName(name) {
+  saveSettings({ playerName: typeof name === 'string' ? name : '' });
 }
