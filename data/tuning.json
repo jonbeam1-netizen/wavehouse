@@ -1,9 +1,41 @@
 {
-  "testNote": {
-    "frequency": 440,
-    "seconds": 0.6,
-    "level": 0.2,
-    "attackSeconds": 0.01,
-    "releaseSeconds": 0.15
+  "testNote": { "pitch": 60, "vel": 0.8, "ms": 600 },
+  "tables": { "size": 2048, "frames": 16, "oversample": 4 },
+  "engine": {
+    "modBlock": 32,
+    "maxVoicesPerTrack": 32,
+    "spareVoices": 8,
+    "stealFadeMs": 6,
+    "panicFadeMs": 30,
+    "smoothMs": 20,
+    "tableSwapMs": 8,
+    "trackFadeMs": 20,
+    "voiceGain": 0.45,
+    "unisonMaxCents": 60,
+    "pitchModMaxSt": 24,
+    "syncMaxRatio": 8,
+    "bendMax": 16,
+    "squeezeMin": 0.02,
+    "foldMaxGain": 6,
+    "fmMaxDepth": 1.5,
+    "filterMinHz": 12,
+    "filterMaxShare": 0.45,
+    "filterDriveMax": 8,
+    "combMinHz": 25,
+    "keyTrackCenter": 60,
+    "envCurveMinMs": 0.7,
+    "lfoTableSize": 512,
+    "lfoSyncBeats": [32, 16, 8, 4, 2, 1, 0.5, 0.25, 0.125, 1.5, 0.75, 0.6666666667, 0.3333333333, 0.1666666667],
+    "noiseDarkOctaves": 9,
+    "noiseBrightOctaves": 9,
+    "meterHz": 30,
+    "limiter": { "threshold": 0.89, "releaseMs": 150, "ceiling": 0.98 },
+    "vowels": [
+      [300, 870, 2240],
+      [570, 840, 2410],
+      [730, 1090, 2440],
+      [530, 1840, 2480],
+      [270, 2290, 3010]
+    ]
   }
 }

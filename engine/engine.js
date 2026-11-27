@@ -1,8 +1,18 @@
-// The sound engine, page side. It starts the sound thread (engine/worklet/processor.js), sends it
-// messages and owns the master volume and mute. It knows nothing about the screens (build rule 3).
-import { PROCESSOR_NAME, MSG_TEST_NOTE, MSG_NOTE_DONE } from './messages.js';
+// The sound engine, page side (see ARCHITECTURE.md "The engine"). It starts the sound thread
+// (engine/worklet/processor.js), hands it the song, passes on every edit, note and session op, and
+// owns the master volume and mute. Wavetables are built by a worker (engine/tables/tableWorker.js),
+// never on this thread or the sound thread. It knows nothing about the screens (build rule 3).
+import {
+  PROCESSOR_NAME, MSG_EDIT, MSG_SONG, MSG_SESSION, MSG_NOTE_ON, MSG_NOTE_OFF, MSG_ALL_OFF, MSG_TABLE,
+  MSG_METER, MSG_NEED_TABLES, MSG_PROBLEM, MSG_BUILD_TABLE, MSG_TABLE_BUILT,
+} from './messages.js';
+import { applySession, createSession } from '../song/session.js';
 
-/** @typedef {import('./messages.js').TestNote} TestNote */
+/** @typedef {import('./messages.js').Meter} Meter */
+/** @typedef {import('./messages.js').TimedEvent} TimedEvent */
+/** @typedef {import('./tables/builder.js').BuiltTable} BuiltTable */
+/** @typedef {import('../song/song.js').Song} Song */
+/** @typedef {import('../song/song.js').Defs} Defs */
 
 /**
  * What the engine can tell the rest of the game about itself.
@@ -11,20 +21,176 @@ import { PROCESSOR_NAME, MSG_TEST_NOTE, MSG_NOTE_DONE } from './messages.js';
  * @property {boolean} muted
  * @property {number} volume
  * @property {number} sampleRate      0 until the engine has started
- * @property {number} notesStarted    test notes sent to the sound thread
- * @property {number} notesFinished   test notes the sound thread reported as finished
- * @property {number} lastNotePeak    loudest sample the sound thread made for the last finished note
+ * @property {number} voices          notes sounding now (from the last meter)
+ * @property {number} load            share of real time the sound thread is busy (0.5 = half)
+ * @property {number} tablesBuilt     wavetables built so far
+ * @property {number} problems        voices that went bad and were reset (should stay 0)
+ * @property {number} notesStarted    notes asked for with noteOn
+ * @property {number} notesFinished   notes that have sounded all the way out
+ * @property {number} lastNotePeak    loudest sample the sound thread made since the last noteOn
+ *                                    (measured before mute, so a muted test still proves sound was made)
  * @property {string} error           why starting failed, or ''
+ */
+
+/**
+ * The raw data the engine needs besides Defs (from dataLoader.js).
+ * @typedef {Object} EngineData
+ * @property {any} wavetables  data/wavetables.json
+ * @property {any} tuning      data/tuning.json
  */
 
 /** Seconds the master volume takes to glide to a new value (so mute never clicks). */
 const VOLUME_GLIDE = 0.015;
 
+/** Sample rate of offline renders (checks, and later the WAV export). */
+const OFFLINE_RATE = 48000;
+
+/**
+ * Builds wavetables from their recipes in a worker and keeps them, so each one is built once.
+ */
+class TableMaker {
+  /**
+   * @param {EngineData} data
+   */
+  constructor(data) {
+    this.recipes = data.wavetables.tables || [];
+    this.subRecipe = data.wavetables.sub;
+    this.sizes = data.tuning.tables;
+    /** @type {Map<string, Promise<BuiltTable>>} by recipe id */
+    this.cache = new Map();
+    /** @type {Map<number, (table: BuiltTable|null, error?: string) => void>} */
+    this.jobs = new Map();
+    this.nextJob = 1;
+    this.built = 0;
+    /** @type {Worker|null} */
+    this.worker = null;
+    try {
+      this.worker = new Worker(new URL('./tables/tableWorker.js', import.meta.url), { type: 'module' });
+      this.worker.onmessage = (event) => {
+        const msg = event.data;
+        if (!msg || msg.type !== MSG_TABLE_BUILT) return;
+        const done = this.jobs.get(msg.job);
+        this.jobs.delete(msg.job);
+        if (done) done(msg.table, msg.error);
+      };
+    } catch (err) {
+      this.worker = null;
+    }
+  }
+
+  /**
+   * @param {any} recipe
+   * @returns {Promise<BuiltTable>}
+   */
+  build(recipe) {
+    const key = String(recipe.id);
+    let promise = this.cache.get(key);
+    if (promise) return promise;
+    promise = new Promise((resolve, reject) => {
+      const done = (/** @type {BuiltTable|null} */ table, /** @type {string|undefined} */ error) => {
+        if (table) { this.built++; resolve(table); } else reject(new Error(error || 'wavetable could not be built: ' + key));
+      };
+      if (this.worker) {
+        const job = this.nextJob++;
+        this.jobs.set(job, done);
+        this.worker.postMessage({ type: MSG_BUILD_TABLE, job, recipe, sizes: this.sizes });
+      } else {
+        // No module workers in this browser: build here once, as a last resort (a short pause).
+        import('./tables/builder.js').then((m) => done(m.buildTable(recipe, this.sizes))).catch((e) => done(null, String(e)));
+      }
+    });
+    this.cache.set(key, promise);
+    return promise;
+  }
+
+  /**
+   * @param {number} index  position in data/wavetables.json "tables"
+   * @returns {Promise<BuiltTable>|null}
+   */
+  table(index) {
+    const recipe = this.recipes[index];
+    return recipe ? this.build(recipe) : null;
+  }
+
+  /** @returns {Promise<BuiltTable>} the sub oscillator's shapes */
+  sub() {
+    return this.build(this.subRecipe);
+  }
+
+  /**
+   * Builds several tables and returns them by index.
+   * @param {number[]} indices
+   * @returns {Promise<Object<string, BuiltTable>>}
+   */
+  async many(indices) {
+    /** @type {Object<string, BuiltTable>} */
+    const out = {};
+    const list = [...new Set(indices)].filter((i) => this.recipes[i]);
+    const tables = await Promise.all(list.map((i) => /** @type {Promise<BuiltTable>} */ (this.table(i))));
+    list.forEach((i, k) => { out[i] = tables[k]; });
+    return out;
+  }
+}
+
+/**
+ * @param {BuiltTable} t
+ * @returns {BuiltTable} a copy whose numbers can be handed over without losing ours
+ */
+function copyTable(t) {
+  return { id: t.id, frames: t.frames, size: t.size, levels: t.levels, data: t.data.slice() };
+}
+
+/**
+ * Which wavetables a song plays: the table of every switched-on oscillator of every synth track.
+ * With `all`, every oscillator's table counts, on or off (offline renders, where a later edit may
+ * switch one on).
+ * @param {Song} song
+ * @param {boolean} all
+ * @returns {number[]}
+ */
+function tablesInSong(song, all) {
+  /** @type {number[]} */
+  const out = [];
+  for (const id of song.trackOrder || []) {
+    const track = song.tracks[id];
+    if (!track || track.kind !== 'synth') continue;
+    for (let o = 1; o <= 3; o++) {
+      if (all || track.params['osc' + o + '.on'] >= 0.5) out.push(Math.round(track.params['osc' + o + '.table']));
+    }
+  }
+  return out;
+}
+
+/**
+ * Wavetables named inside edits (offline renders build them before the render starts).
+ * @param {any} edit
+ * @param {number[]} out
+ * @returns {void}
+ */
+function tablesInEdit(edit, out) {
+  if (!edit || typeof edit !== 'object') return;
+  if (edit.op === 'paramSet' && /^osc\d\.table$/.test(edit.param)) out.push(Math.round(edit.value));
+  if (edit.op === 'patchLoad' && edit.params) {
+    for (const key of Object.keys(edit.params)) if (/^osc\d\.table$/.test(key)) out.push(Math.round(edit.params[key]));
+  }
+  if ((edit.op === 'trackAdd' || edit.op === 'trackRestore') && edit.track && edit.track.params) {
+    for (let o = 1; o <= 3; o++) {
+      const v = edit.track.params['osc' + o + '.table'];
+      if (typeof v === 'number') out.push(Math.round(v));
+    }
+  }
+  if (edit.op === 'batch' && Array.isArray(edit.edits)) for (const e of edit.edits) tablesInEdit(e, out);
+}
+
 export class Engine {
   /**
-   * @param {{muted: boolean, volume: number}} options
+   * @param {{muted: boolean, volume: number, data?: EngineData}} options
    */
   constructor(options) {
+    /** @type {EngineData|null} */
+    this.data = options.data || null;
+    /** @type {TableMaker|null} */
+    this.tables = null;
     /** @type {AudioContext|null} */
     this.context = null;
     /** @type {AudioWorkletNode|null} */
@@ -32,56 +198,108 @@ export class Engine {
     /** @type {GainNode|null} */
     this.master = null;
     /** @type {AnalyserNode|null} listens after the master volume: what actually goes to the speakers */
-    this.meter = null;
+    this.analyser = null;
     /** @type {Float32Array|null} */
-    this.meterBuffer = null;
+    this.analyserBuffer = null;
     /** @type {Promise<void>|null} */
     this.starting = null;
+    /** @type {Song|null} a song given to replaceSong before the sound thread was up */
+    this.pendingSong = null;
+    this.session = createSession();
+    this.lastNoteAt = 0;
     /** @type {EngineInfo} */
     this.state = {
-      status: 'off', muted: options.muted, volume: options.volume, sampleRate: 0,
+      status: 'off', muted: options.muted, volume: Math.min(1, Math.max(0, options.volume)), sampleRate: 0,
+      voices: 0, load: 0, tablesBuilt: 0, problems: 0,
       notesStarted: 0, notesFinished: 0, lastNotePeak: 0, error: '',
     };
-    /** @type {(info: EngineInfo) => void} called whenever something in info() changes */
+    /** @type {(info: EngineInfo) => void} called whenever the status or a finished note changes info() */
     this.onChange = () => {};
+    /** @type {(meter: Meter) => void} about 30 times a second while the engine runs */
+    this.onMeter = () => {};
+    /** @type {string[]} what the sound thread reported as wrong (kept short) */
+    this.problemsSeen = [];
   }
 
   /** @returns {EngineInfo} a copy, safe to keep */
   info() {
+    if (this.tables) this.state.tablesBuilt = this.tables.built;
     return { ...this.state };
+  }
+
+  /** @returns {Promise<EngineData>} */
+  async getData() {
+    if (!this.data) {
+      const get = async (/** @type {string} */ name) => {
+        const response = await fetch(new URL('../data/' + name, import.meta.url));
+        if (!response.ok) throw new Error('data/' + name + ' could not be read');
+        return response.json();
+      };
+      const [wavetables, tuning] = await Promise.all([get('wavetables.json'), get('tuning.json')]);
+      this.data = { wavetables, tuning };
+    }
+    if (!this.tables) this.tables = new TableMaker(this.data);
+    return this.data;
   }
 
   /**
    * Starts the sound. Browsers only allow this after a click or key press, so call it from one.
-   * Safe to call again: it starts once.
+   * Safe to call again: it starts once. `song` should be the store's own song: the engine reads it
+   * when the sound thread is made, so edits that happen while starting are not lost.
+   * @param {Defs} defs
+   * @param {Song} song
+   * @param {any} [session]
    * @returns {Promise<void>}
    */
-  start() {
-    if (!this.starting) this.starting = this.startOnce();
+  start(defs, song, session) {
+    if (!this.starting) {
+      // Made here, inside the click, so the browser lets it make sound.
+      try {
+        this.context = new AudioContext({ latencyHint: 'interactive' });
+      } catch (err) {
+        this.context = null;
+      }
+      this.starting = this.startOnce(defs, song, session);
+    }
     return this.starting;
   }
 
-  /** @returns {Promise<void>} */
-  async startOnce() {
+  /**
+   * @param {Defs} defs
+   * @param {Song} song
+   * @param {any} session
+   * @returns {Promise<void>}
+   */
+  async startOnce(defs, song, session) {
     this.state.status = 'starting';
     this.onChange(this.info());
     try {
-      const context = new AudioContext({ latencyHint: 'interactive' });
-      this.context = context;
+      const context = this.context;
+      if (!context) throw new Error('this browser has no Web Audio');
+      if (session) this.session = JSON.parse(JSON.stringify(session));
+      const data = await this.getData();
+      const maker = /** @type {TableMaker} */ (this.tables);
+      const [tables, sub] = await Promise.all([maker.many(tablesInSong(song, false)), maker.sub()]);
       await context.audioWorklet.addModule(new URL('./worklet/processor.js', import.meta.url));
-      const node = new AudioWorkletNode(context, PROCESSOR_NAME, { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+      const live = this.pendingSong || song;
+      this.pendingSong = null;
+      // processorOptions are copied into the sound thread, so our own tables stay here for reuse.
+      const node = new AudioWorkletNode(context, PROCESSOR_NAME, {
+        numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
+        processorOptions: { defs, song: live, session: this.session, numbers: data.tuning.engine, tables, sub },
+      });
       const master = context.createGain();
       master.gain.value = this.targetGain();
-      const meter = context.createAnalyser();
-      meter.fftSize = 2048;
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 2048;
       node.connect(master);
-      master.connect(meter);
+      master.connect(analyser);
       master.connect(context.destination);
       node.port.onmessage = (event) => this.onThreadMessage(event.data);
       this.node = node;
       this.master = master;
-      this.meter = meter;
-      this.meterBuffer = new Float32Array(meter.fftSize);
+      this.analyser = analyser;
+      this.analyserBuffer = new Float32Array(analyser.fftSize);
       if (context.state !== 'running') await context.resume();
       this.state.sampleRate = context.sampleRate;
       this.state.status = 'running';
@@ -93,15 +311,113 @@ export class Engine {
   }
 
   /**
-   * @param {{type: string, peak?: number}} msg
+   * @param {any} msg
    * @returns {void}
    */
   onThreadMessage(msg) {
-    if (msg.type === MSG_NOTE_DONE) {
-      this.state.notesFinished++;
-      this.state.lastNotePeak = typeof msg.peak === 'number' ? msg.peak : 0;
-      this.onChange(this.info());
+    if (!msg) return;
+    if (msg.type === MSG_METER) {
+      /** @type {Meter} */
+      const m = msg;
+      this.state.voices = m.voices;
+      this.state.load = m.load;
+      this.state.problems = m.problems;
+      const peak = Math.max(m.master[0], m.master[1]);
+      if (this.state.notesStarted > this.state.notesFinished) {
+        if (peak > this.state.lastNotePeak) this.state.lastNotePeak = peak;
+        // A note has finished when nothing sounds any more (a moment after the last noteOn).
+        if (m.voices === 0 && performance.now() - this.lastNoteAt > 100) {
+          this.state.notesFinished = this.state.notesStarted;
+          this.onChange(this.info());
+        }
+      }
+      this.onMeter(m);
+    } else if (msg.type === MSG_NEED_TABLES) {
+      this.sendTables(msg.indices);
+    } else if (msg.type === MSG_PROBLEM) {
+      this.problemsSeen.push(String(msg.text));
+      if (this.problemsSeen.length > 20) this.problemsSeen.shift();
     }
+  }
+
+  /**
+   * Builds the wavetables the sound thread asked for and hands them over.
+   * @param {number[]} indices
+   * @returns {Promise<void>}
+   */
+  async sendTables(indices) {
+    await this.getData();
+    const maker = /** @type {TableMaker} */ (this.tables);
+    for (const index of indices || []) {
+      const promise = maker.table(index);
+      if (!promise) continue;
+      try {
+        const table = copyTable(await promise);
+        if (this.node) this.node.port.postMessage({ type: MSG_TABLE, index, table }, [table.data.buffer]);
+      } catch (err) {
+        this.problemsSeen.push(String(err));
+      }
+    }
+    this.onChange(this.info());
+  }
+
+  /**
+   * Passes one song edit on to the sound thread. Call it after the store has applied the edit.
+   * Edits made before the sound thread is up are already inside the song it will be given.
+   * @param {Object} edit
+   * @returns {void}
+   */
+  applyEdit(edit) {
+    if (this.node) this.node.port.postMessage({ type: MSG_EDIT, edit });
+  }
+
+  /**
+   * A whole new song (open, late join).
+   * @param {Song} song
+   * @returns {void}
+   */
+  replaceSong(song) {
+    if (this.node) this.node.port.postMessage({ type: MSG_SONG, song });
+    else this.pendingSong = song;
+  }
+
+  /**
+   * One session op. Kept here and in the sound thread; the sequencer will act on it (stage 5).
+   * @param {Object} op
+   * @returns {void}
+   */
+  applySession(op) {
+    if (!applySession(this.session, op)) return;
+    if (this.node) this.node.port.postMessage({ type: MSG_SESSION, op });
+  }
+
+  /**
+   * @param {string} trackId
+   * @param {number} pitch  0..127
+   * @param {number} vel    0..1
+   * @returns {void}
+   */
+  noteOn(trackId, pitch, vel) {
+    if (!this.node) return;
+    this.node.port.postMessage({ type: MSG_NOTE_ON, trackId, pitch, vel });
+    if (this.state.notesStarted === this.state.notesFinished) this.state.lastNotePeak = 0;
+    this.state.notesStarted++;
+    this.lastNoteAt = performance.now();
+    this.onChange(this.info());
+  }
+
+  /**
+   * @param {string} trackId
+   * @param {number} pitch
+   * @returns {void}
+   */
+  noteOff(trackId, pitch) {
+    if (this.node) this.node.port.postMessage({ type: MSG_NOTE_OFF, trackId, pitch });
+  }
+
+  /** Every sounding note fades out quickly. @returns {void} */
+  allNotesOff() {
+    if (this.node) this.node.port.postMessage({ type: MSG_ALL_OFF });
   }
 
   /** @returns {number} the master volume the speakers should get right now */
@@ -137,31 +453,70 @@ export class Engine {
   }
 
   /**
-   * Plays one plain test note through the sound thread. Starts the engine first if needed.
-   * @param {TestNote} note
-   * @returns {Promise<boolean>} false when the engine could not start
-   */
-  async playTestNote(note) {
-    await this.start();
-    if (this.state.status !== 'running' || !this.node) return false;
-    this.node.port.postMessage({ type: MSG_TEST_NOTE, note });
-    this.state.notesStarted++;
-    this.onChange(this.info());
-    return true;
-  }
-
-  /**
    * The loudest sample going to the speakers in the last moment (after volume and mute). For checks.
    * @returns {number}
    */
   outputPeakNow() {
-    if (!this.meter || !this.meterBuffer) return 0;
-    this.meter.getFloatTimeDomainData(this.meterBuffer);
+    if (!this.analyser || !this.analyserBuffer) return 0;
+    this.analyser.getFloatTimeDomainData(this.analyserBuffer);
     let peak = 0;
-    for (let i = 0; i < this.meterBuffer.length; i++) {
-      const size = Math.abs(this.meterBuffer[i]);
+    for (let i = 0; i < this.analyserBuffer.length; i++) {
+      const size = Math.abs(this.analyserBuffer[i]);
       if (size > peak) peak = size;
     }
     return peak;
+  }
+
+  /**
+   * Makes sound into memory with the same sound thread code, never to the speakers.
+   * For checks now, and the WAV export later.
+   * @param {Defs} defs
+   * @param {Song} song
+   * @param {TimedEvent[]} events   timed noteOn / noteOff / edit / allOff
+   * @param {number} seconds
+   * @returns {Promise<AudioBuffer>}
+   */
+  async renderOffline(defs, song, events, seconds) {
+    return (await this.renderOfflineDetailed(defs, song, events, seconds)).buffer;
+  }
+
+  /**
+   * renderOffline, plus what the sound thread reported while it worked (for checks).
+   * @param {Defs} defs
+   * @param {Song} song
+   * @param {TimedEvent[]} events
+   * @param {number} seconds
+   * @param {number} [rate]
+   * @returns {Promise<{buffer: AudioBuffer, meters: Meter[], problems: string[]}>}
+   */
+  async renderOfflineDetailed(defs, song, events, seconds, rate) {
+    const data = await this.getData();
+    const maker = /** @type {TableMaker} */ (this.tables);
+    const wanted = tablesInSong(song, true);
+    for (const e of events) if (e.type === 'edit') tablesInEdit(e.edit, wanted);
+    const [tables, sub] = await Promise.all([maker.many(wanted), maker.sub()]);
+    const sr = rate || OFFLINE_RATE;
+    const context = new OfflineAudioContext(2, Math.max(128, Math.round(seconds * sr)), sr);
+    await context.audioWorklet.addModule(new URL('./worklet/processor.js', import.meta.url));
+    const node = new AudioWorkletNode(context, PROCESSOR_NAME, {
+      numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
+      processorOptions: { defs, song, session: createSession(), numbers: data.tuning.engine, tables, sub, events },
+    });
+    /** @type {Meter[]} */
+    const meters = [];
+    /** @type {string[]} */
+    const problems = [];
+    node.port.onmessage = (event) => {
+      const msg = event.data;
+      if (msg && msg.type === MSG_METER) meters.push(msg);
+      else if (msg && msg.type === MSG_PROBLEM) problems.push(msg.text);
+      else if (msg && msg.type === MSG_NEED_TABLES) problems.push('needed tables during an offline render: ' + msg.indices.join(','));
+    };
+    node.connect(context.destination);
+    const buffer = await context.startRendering();
+    // The last messages from the sound thread arrive a moment after the render ends.
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    node.port.onmessage = null;
+    return { buffer, meters, problems };
   }
 }

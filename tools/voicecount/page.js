@@ -7,6 +7,22 @@ import { loadSettings } from '../../save.js';
 import { startInput } from '../../input/input.js';
 import { makeTestTables } from './tables.js';
 import { PROCESSOR_NAME, MSG_SET, MSG_METER } from './messages.js';
+import { loadData } from '../../dataLoader.js';
+import { createSong, createTrack } from '../../song/song.js';
+import { applyEdit } from '../../song/edits.js';
+import { Engine } from '../../engine/engine.js';
+
+/**
+ * @typedef {Object} RealResult
+ * @property {number} unison
+ * @property {number} voices
+ * @property {number} costEach   share of the sound thread one real voice needs
+ * @property {number} limit
+ * @property {number} safe
+ * @property {number} peak
+ * @property {number} ratio      real voice cost / stand-in voice cost (0 when the stand-in is not measured)
+ * @property {number} wallLoad   the same, timed from the page around the whole render (a cross-check)
+ */
 
 /** @typedef {import('./messages.js').Meter} Meter */
 /** @typedef {import('./messages.js').TestTable} TestTable */
@@ -33,6 +49,12 @@ import { PROCESSOR_NAME, MSG_SET, MSG_METER } from './messages.js';
 const ACTION_MEASURE = 'measure';
 const ACTION_LIVE = 'live:';
 const ACTION_STOP = 'stop';
+const ACTION_REAL = 'real';
+
+/** @type {Map<number, RealResult>} */
+const real = new Map();
+/** @type {any} the game's data (loaded the first time the real synth is measured) */
+let gameData = null;
 
 /** @type {any} filled from data/voiceTest.json */
 let cfg = null;
@@ -120,6 +142,77 @@ async function measureQuick(unison) {
   for (let i = 0; i < samples.length; i++) { const a = Math.abs(samples[i]); if (a > peak) peak = a; }
   const limit = costEach > 0 ? Math.floor(1 / costEach) : 0;
   return { unison, voices, costEach, limit, safe: Math.floor(limit * cfg.safeLoad), peak };
+}
+
+/**
+ * Measures the real synth (engine/worklet/processor.js) the same way: a heavy patch, as many voices
+ * as the stand-in measure uses oscillator copies, rendered into memory (silent). The sound thread
+ * times its own work; the first second is left out (warming up).
+ * @param {number} unison
+ * @returns {Promise<RealResult>}
+ */
+async function measureReal(unison) {
+  if (!gameData) gameData = await loadData();
+  const defs = gameData.defs;
+  const rc = cfg.real;
+  const voices = Math.max(1, Math.round(cfg.quick.oscillatorCopies / (3 * unison)));
+  const perTrack = rc.voicesPerTrack;
+  const song = createSong(defs);
+  /** @type {import('../../engine/messages.js').TimedEvent[]} */
+  const events = [];
+  const params = { ...rc.params, 'osc1.unison': unison, 'osc2.unison': unison, 'osc3.unison': unison };
+  for (let t = 0; t * perTrack < voices; t++) {
+    const id = 'real' + t;
+    applyEdit(song, { op: 'trackAdd', track: createTrack(defs, 'synth', id, id, t % 12), index: t }, defs);
+    applyEdit(song, { op: 'patchLoad', trackId: id, params, mods: rc.mods }, defs);
+    for (let v = 0; v < perTrack && t * perTrack + v < voices; v++) {
+      events.push({ time: 0, type: 'noteOn', trackId: id, pitch: 33 + v * 3, vel: 0.8 });
+    }
+  }
+  const engine = new Engine({ muted: true, volume: 0, data: gameData.engine });
+  const seconds = cfg.quick.seconds;
+  const t0 = performance.now();
+  const r = await engine.renderOfflineDetailed(defs, song, events, seconds, cfg.sampleRate);
+  const wallMs = performance.now() - t0;
+  const meters = r.meters;
+  const startAt = meters.findIndex((m) => m.frames >= cfg.sampleRate);
+  const first = meters[Math.max(0, startAt)];
+  const last = meters[meters.length - 1];
+  const audioMs = ((last.frames - first.frames) / cfg.sampleRate) * 1000;
+  const load = audioMs > 0 ? (last.busyMs - first.busyMs) / audioMs : 0;
+  const costEach = load / voices;
+  const samples = r.buffer.getChannelData(0);
+  let peak = 0;
+  for (let i = 0; i < samples.length; i++) { const a = Math.abs(samples[i]); if (a > peak) peak = a; }
+  const limit = costEach > 0 ? Math.floor(1 / costEach) : 0;
+  const stand = quick.get(unison);
+  return {
+    unison, voices, costEach, limit, safe: Math.floor(limit * cfg.safeLoad), peak,
+    ratio: stand && stand.costEach > 0 ? costEach / stand.costEach : 0,
+    wallLoad: wallMs / (seconds * 1000),
+  };
+}
+
+/** @returns {Promise<void>} */
+async function runReal() {
+  if (busy) return;
+  busy = true;
+  real.clear();
+  for (const unison of cfg.real.unisonChoices) {
+    status = 'Measuring the real synth, unison ' + unison + '…';
+    draw();
+    try {
+      real.set(unison, await measureReal(unison));
+    } catch (err) {
+      status = 'Measuring the real synth failed: ' + (err instanceof Error ? err.message : String(err));
+      busy = false;
+      draw();
+      return;
+    }
+  }
+  status = 'Real synth measured.';
+  busy = false;
+  draw();
 }
 
 /** @returns {Promise<void>} */
@@ -271,6 +364,10 @@ function resultText() {
     if (l) line += '. Live: clean up to ' + l.cleanVoices + ' at ' + percent(l.cleanLoad) + ', ' + l.ended;
     lines.push(line);
   }
+  for (const r of real.values()) {
+    lines.push('Real synth, unison ' + r.unison + ' on all 3 oscillators: one voice ' + percent(r.costEach) + ', limit ' + r.limit + ', safe ' + r.safe
+      + (r.ratio ? ', ' + r.ratio.toFixed(2) + ' x the stand-in' : '') + ' (measured with ' + r.voices + ' voices, peak ' + r.peak.toFixed(3) + ')');
+  }
   return lines.join('\n');
 }
 
@@ -286,6 +383,7 @@ function draw() {
 
   const buttons = el('div', 'tool-buttons');
   buttons.append(button('Measure (silent)', ACTION_MEASURE, true, busy));
+  buttons.append(button('Measure the real synth (silent)', ACTION_REAL, false, busy));
   if (liveContext) buttons.append(button('Stop the live check', ACTION_STOP, false, false));
   page.append(buttons);
   page.append(el('p', 'tool-status', status));
@@ -312,8 +410,28 @@ function draw() {
     wrap.append(table);
     page.append(wrap);
     page.append(el('p', '', 'The sound runs on one processor core, whatever the PC has. "Limit" is that core completely full. "Safe" leaves room for effects, the screen and other programs.'));
-    page.append(el('pre', '', resultText()));
   }
+  if (real.size > 0) {
+    page.append(el('h2', '', 'The real synth'));
+    page.append(el('p', '', 'The game\'s own synth with a heavy patch: 3 oscillators at this unison, sub, noise, both filters on, 6 mod routes.'));
+    const wrap = el('div', 'tool-table-wrap');
+    const table = el('table', '');
+    const head = el('tr', '');
+    for (const title of ['Unison', 'One voice costs', 'Limit', 'Safe (' + percent(cfg.safeLoad) + ')', 'Against the stand-in']) head.append(el('th', '', title));
+    table.append(head);
+    for (const r of real.values()) {
+      const row = el('tr', '');
+      row.append(el('td', '', String(r.unison)));
+      row.append(el('td', '', percent(r.costEach)));
+      row.append(el('td', '', r.limit + ' voices'));
+      row.append(el('td', '', r.safe + ' voices'));
+      row.append(el('td', '', r.ratio ? r.ratio.toFixed(2) + ' x' : 'measure the stand-in first'));
+      table.append(row);
+    }
+    wrap.append(table);
+    page.append(wrap);
+  }
+  if (quick.size > 0 || real.size > 0) page.append(el('pre', '', resultText()));
   root.replaceChildren(page);
 }
 
@@ -326,6 +444,7 @@ async function boot() {
   draw();
   startInput(root, (action) => {
     if (action === ACTION_MEASURE) runMeasure();
+    else if (action === ACTION_REAL) runReal();
     else if (action === ACTION_STOP) stopAsked = true;
     else if (action.startsWith(ACTION_LIVE)) runLive(Number(action.slice(ACTION_LIVE.length)));
   });
@@ -336,8 +455,10 @@ async function boot() {
     debug: {
       voiceTest: {
         /** @returns {Object} everything measured so far */
-        results: () => ({ busy, status, muted, clock: clockName, quick: [...quick.values()], live: [...live.values()] }),
+        results: () => ({ busy, status, muted, clock: clockName, quick: [...quick.values()], live: [...live.values()], real: [...real.values()] }),
         text: resultText,
+        /** @returns {Promise<void>} the stand-in measure, then the real synth (both silent) */
+        measureBoth: async () => { await runMeasure(); await runReal(); },
       },
     },
   };

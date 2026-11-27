@@ -1,0 +1,461 @@
+// One synth track in the sound thread: its knobs (smoothed, so a turn never zippers), its mod
+// routes, its drawn LFO shapes, which wavetable each oscillator plays, and its voices (who plays
+// which note, mono and legato, and who gets stolen when there are too many).
+// Everything here that makes memory runs from message handlers (a param change, a new patch),
+// never from render(), which only reads.
+import { SynthVoice } from './synthVoice.js';
+import { toKnob, fromKnob, shapeCurve, KIND_NUMBER } from './paramMap.js';
+import { SOURCE_IDS, OSC_COUNT, ENV_COUNT, LFO_COUNT } from './slots.js';
+import { FILTER_COMB, FILTER_COMB_HOLLOW } from './filter.js';
+
+/** @typedef {import('./paramMap.js').ParamMap} ParamMap */
+/** @typedef {import('./slots.js').Slots} Slots */
+/** @typedef {import('../tables/builder.js').BuiltTable} BuiltTable */
+/** @typedef {import('../../song/song.js').Track} Track */
+/** @typedef {import('../../song/song.js').Mod} Mod */
+/** @typedef {import('../../song/song.js').LfoShape} LfoShape */
+
+const MODE_POLY = 0;
+const MODE_LEGATO = 2;
+
+/**
+ * Things every synth track in the sound thread shares: scratch buffers (one voice is made at a
+ * time, so they can be shared), the wavetables, the tempo and the tuning numbers.
+ */
+export class SynthShared {
+  /**
+   * @param {number} sampleRate
+   * @param {any} numbers      data/tuning.json "engine"
+   * @param {number} tableCount how many wavetables data/wavetables.json lists
+   */
+  constructor(sampleRate, numbers, tableCount) {
+    this.sampleRate = sampleRate;
+    this.numbers = numbers;
+    const n = numbers.modBlock;
+    this.block = n;
+    this.b1L = new Float32Array(n); this.b1R = new Float32Array(n);
+    this.b2L = new Float32Array(n); this.b2R = new Float32Array(n);
+    this.dL = new Float32Array(n); this.dR = new Float32Array(n);
+    this.tmpL = new Float32Array(n); this.tmpR = new Float32Array(n);
+    this.dryL = new Float32Array(n); this.dryR = new Float32Array(n);
+    this.modBuf = new Float32Array(n);
+    this.g3 = new Float64Array(3);
+    /** @type {import('./filter.js').FilterContext} */
+    this.filterContext = {
+      sampleRate,
+      minHz: numbers.filterMinHz,
+      maxHz: sampleRate * numbers.filterMaxShare,
+      driveMax: numbers.filterDriveMax,
+      combMinHz: numbers.combMinHz,
+      vowels: numbers.vowels,
+    };
+    this.combLength = Math.ceil(sampleRate / numbers.combMinHz) + 4;
+    /** @type {(BuiltTable|null)[]} by wavetable index */
+    this.tables = [];
+    for (let i = 0; i < tableCount; i++) this.tables.push(null);
+    /** @type {BuiltTable|null} */
+    this.sub = null;
+    this.bpm = 120;
+    /** @type {number[]} wavetables some track wants that are not here yet */
+    this.need = [];
+  }
+}
+
+export class SynthTrack {
+  /**
+   * @param {string} id
+   * @param {SynthShared} shared
+   * @param {ParamMap} map
+   * @param {Slots} S
+   */
+  constructor(id, shared, map, S) {
+    this.id = id;
+    this.shared = shared;
+    this.map = map;
+    this.S = S;
+    const count = map.count;
+    /** real values after smoothing */
+    this.base = new Float64Array(count);
+    /** knob positions after smoothing */
+    this.knob = new Float64Array(count);
+    /** where each knob is heading */
+    this.goal = new Float64Array(count);
+    this.moving = new Uint8Array(count);
+    const n = shared.numbers;
+    this.smoothCoef = 1 - Math.exp(-shared.block / ((n.smoothMs * shared.sampleRate) / 1000));
+    this.swapStep = shared.block / Math.max(1, (n.tableSwapMs * shared.sampleRate) / 1000);
+
+    // Mod routes, sorted by target: targets[t] is a param slot, its routes run from
+    // targetStart[t] to targetStart[t + 1].
+    this.targets = new Int32Array(0);
+    this.targetStart = new Int32Array(1);
+    this.routeSrc = new Int32Array(0);
+    this.routeAmt = new Float64Array(0);
+    this.targetCount = 0;
+
+    this.lfoTables = [];
+    for (let l = 0; l < LFO_COUNT; l++) this.lfoTables.push(new Float32Array(n.lfoTableSize + 1));
+    this.lfoFree = new Float64Array(LFO_COUNT);
+    this.envExp = new Float64Array(ENV_COUNT * 3).fill(1);
+
+    /** @type {(BuiltTable|null)[]} */
+    this.oscTable = [null, null, null];
+    /** @type {(BuiltTable|null)[]} a table waiting to take over once the old one has faded out */
+    this.oscPending = [null, null, null];
+    this.oscDuck = new Float64Array(OSC_COUNT).fill(1);
+
+    /** @type {SynthVoice[]} */
+    this.voices = [];
+    const pool = n.maxVoicesPerTrack + n.spareVoices;
+    for (let i = 0; i < pool; i++) this.voices.push(new SynthVoice(count, i + 1 + id.length * 31));
+    /** notes held down, for mono and legato (the last one sounds) */
+    this.held = new Int32Array(128);
+    this.heldCount = 0;
+    this.lastPitch = -1;
+    this.nextOrder = 0;
+    this.problems = 0;
+    this.stealSamples = (n.stealFadeMs * shared.sampleRate) / 1000;
+    this.panicSamples = (n.panicFadeMs * shared.sampleRate) / 1000;
+  }
+
+  /**
+   * Takes over a track from the song: params, mods and LFO shapes.
+   * @param {Track} track
+   * @param {boolean} snap  true: jump straight to the values (a new track); false: glide there
+   * @returns {void}
+   */
+  load(track, snap) {
+    const map = this.map;
+    for (let i = 0; i < map.count; i++) {
+      const def = map.defs[i];
+      const raw = track.params ? track.params[def.id] : undefined;
+      const v = typeof raw === 'number' && Number.isFinite(raw) ? raw : def.default;
+      this.setSlot(i, v, snap);
+    }
+    this.setMods(track.mods || []);
+    for (let l = 0; l < LFO_COUNT; l++) this.setLfo(l, track.lfos ? track.lfos[l] : undefined);
+    this.afterParams();
+  }
+
+  /**
+   * @param {number} i
+   * @param {number} value
+   * @param {boolean} snap
+   * @returns {void}
+   */
+  setSlot(i, value, snap) {
+    const map = this.map;
+    if (map.kind[i] === KIND_NUMBER) {
+      const k = toKnob(map, i, value);
+      this.goal[i] = k;
+      if (snap) {
+        this.knob[i] = k;
+        this.base[i] = value < map.min[i] ? map.min[i] : value > map.max[i] ? map.max[i] : value;
+        this.moving[i] = 0;
+      } else this.moving[i] = 1;
+    } else {
+      // Choices and switches jump: there is nothing in between to glide through.
+      this.base[i] = Math.round(value);
+      this.knob[i] = toKnob(map, i, value);
+      this.goal[i] = this.knob[i];
+    }
+  }
+
+  /**
+   * One param changed (the fast path for a knob turn).
+   * @param {string} id
+   * @param {number} value
+   * @returns {void}
+   */
+  setParam(id, value) {
+    const i = this.map.index[id];
+    if (i === undefined || !Number.isFinite(value)) return;
+    this.setSlot(i, value, false);
+    if (this.map.kind[i] !== KIND_NUMBER) this.afterParams();
+  }
+
+  /** After a choice or switch changes: wavetables and comb lines. @returns {void} */
+  afterParams() {
+    this.checkTables();
+    let comb = false;
+    for (let f = 0; f < 2; f++) {
+      const t = this.base[this.S.filter[f].type];
+      if (t === FILTER_COMB || t === FILTER_COMB_HOLLOW) comb = true;
+    }
+    if (comb) {
+      for (const v of this.voices) for (const st of v.filters) st.ensureComb(this.shared.combLength);
+    }
+  }
+
+  /**
+   * Sees which wavetable each switched-on oscillator wants. A table that is here takes over (after
+   * a short fade if notes are playing, so it never clicks); one that is not is asked for.
+   * @returns {void}
+   */
+  checkTables() {
+    const sh = this.shared;
+    const playing = this.activeCount() > 0;
+    for (let o = 0; o < OSC_COUNT; o++) {
+      const O = this.S.osc[o];
+      // An oscillator that is off still needs its table when another one takes FM from it.
+      let wanted = this.base[O.on] >= 0.5;
+      for (let other = 0; other < OSC_COUNT && !wanted; other++) {
+        const X = this.S.osc[other];
+        if (other !== o && this.base[X.on] >= 0.5 && this.base[X.warp] === 6 && this.base[X.fmFrom] === o) wanted = true;
+      }
+      if (!wanted) continue;
+      const index = this.base[O.table];
+      const table = index >= 0 && index < sh.tables.length ? sh.tables[index] : null;
+      if (!table) {
+        if (index >= 0 && index < sh.tables.length && sh.need.indexOf(index) < 0) sh.need.push(index);
+        continue;
+      }
+      if (table === this.oscTable[o]) { this.oscPending[o] = null; continue; }
+      if (this.oscTable[o] && playing) this.oscPending[o] = table;
+      else { this.oscTable[o] = table; this.oscPending[o] = null; this.oscDuck[o] = 1; }
+    }
+  }
+
+  /**
+   * @param {Mod[]} mods
+   * @returns {void}
+   */
+  setMods(mods) {
+    /** @type {{src: number, target: number, amount: number}[]} */
+    const routes = [];
+    for (const m of mods) {
+      if (!m) continue;
+      const src = SOURCE_IDS.indexOf(m.source);
+      const target = this.map.index[m.target];
+      if (src < 0 || target === undefined || !this.map.canMod[target]) continue;
+      if (!Number.isFinite(m.amount) || m.amount === 0) continue;
+      routes.push({ src, target, amount: Math.max(-1, Math.min(1, m.amount)) });
+    }
+    routes.sort((a, b) => a.target - b.target);
+    const targets = [];
+    const starts = [];
+    for (let r = 0; r < routes.length; r++) {
+      if (r === 0 || routes[r].target !== routes[r - 1].target) { targets.push(routes[r].target); starts.push(r); }
+    }
+    starts.push(routes.length);
+    this.targets = Int32Array.from(targets);
+    this.targetStart = Int32Array.from(starts);
+    this.routeSrc = Int32Array.from(routes.map((r) => r.src));
+    this.routeAmt = Float64Array.from(routes.map((r) => r.amount));
+    this.targetCount = targets.length;
+  }
+
+  /**
+   * Draws an LFO shape into its lookup table (the same curve maths the screens draw).
+   * @param {number} index
+   * @param {LfoShape|undefined} shape
+   * @returns {void}
+   */
+  setLfo(index, shape) {
+    const table = this.lfoTables[index];
+    if (!table) return;
+    const size = table.length - 1;
+    const pts = shape && Array.isArray(shape.points) && shape.points.length > 0
+      ? shape.points : [{ x: 0, y: 0, curve: 0 }, { x: 0.5, y: 1, curve: 0 }, { x: 1, y: 0, curve: 0 }];
+    let seg = 0;
+    for (let j = 0; j <= size; j++) {
+      const x = j / size;
+      let y;
+      if (x <= pts[0].x) y = pts[0].y;
+      else {
+        while (seg < pts.length - 2 && x > pts[seg + 1].x) seg++;
+        const a = pts[seg];
+        const b = pts[Math.min(pts.length - 1, seg + 1)];
+        const span = b.x - a.x;
+        const t = span > 0 ? (x - a.x) / span : 1;
+        y = x >= b.x && seg + 1 >= pts.length - 1 ? b.y : a.y + (b.y - a.y) * shapeCurve(t, a.curve || 0);
+      }
+      table[j] = Number.isFinite(y) ? Math.max(0, Math.min(1, y)) : 0;
+    }
+  }
+
+  /**
+   * An LFO's speed when it is locked to the tempo.
+   * @param {number} beatsIndex  the "Length" choice
+   * @returns {number} Hz
+   */
+  syncHz(beatsIndex) {
+    const list = this.shared.numbers.lfoSyncBeats;
+    const beats = list[Math.max(0, Math.min(list.length - 1, Math.round(beatsIndex)))];
+    return this.shared.bpm / 60 / beats;
+  }
+
+  /** @returns {number} voices sounding (including ones fading out) */
+  activeCount() {
+    let c = 0;
+    for (const v of this.voices) if (v.active) c++;
+    return c;
+  }
+
+  /** @returns {SynthVoice|null} the mono voice: sounding and not being faded out */
+  monoVoice() {
+    for (const v of this.voices) if (v.active && !v.leaving) return v;
+    return null;
+  }
+
+  /** @returns {SynthVoice} a voice to start a note on */
+  freeVoice() {
+    let best = null;
+    for (const v of this.voices) {
+      if (!v.active) return v;
+      if (v.leaving && (!best || v.fade < best.fade)) best = v;
+    }
+    // Every voice is busy fading out: reuse the quietest one (rare: only with very fast playing).
+    return best || this.voices[0];
+  }
+
+  /**
+   * @param {number} pitch
+   * @param {number} vel
+   * @returns {void}
+   */
+  noteOn(pitch, vel) {
+    const B = this.base;
+    const mode = B[this.S.voice.mode];
+    const glide = B[this.S.voice.glide] > 0.5;
+    if (mode === MODE_POLY) {
+      // The same key again: the old note fades out quickly, a new one starts.
+      for (const v of this.voices) if (v.active && !v.leaving && v.pitch === pitch) v.fadeOut(this.stealSamples);
+      const limit = Math.max(1, Math.min(this.shared.numbers.maxVoicesPerTrack, Math.round(B[this.S.voice.voices])));
+      let sounding = 0;
+      for (const v of this.voices) if (v.active && !v.leaving) sounding++;
+      while (sounding >= limit) {
+        const victim = this.pickVictim();
+        if (!victim) break;
+        victim.fadeOut(this.stealSamples);
+        sounding--;
+      }
+      const v = this.freeVoice();
+      v.start(this, pitch, vel, glide && this.lastPitch >= 0 ? this.lastPitch : pitch);
+    } else {
+      const wasHeld = this.heldCount > 0;
+      this.forget(pitch);
+      if (this.heldCount < this.held.length) this.held[this.heldCount++] = pitch;
+      let v = this.monoVoice();
+      // Coming from poly mode, extra voices may still sound: fade all but one.
+      for (const other of this.voices) if (other !== v && other.active && !other.leaving) other.fadeOut(this.stealSamples);
+      if (v) {
+        if (mode === MODE_LEGATO && wasHeld && v.gate) v.retarget(this, pitch);
+        else v.retrigger(this, pitch, vel);
+      } else {
+        v = this.freeVoice();
+        v.start(this, pitch, vel, glide && this.lastPitch >= 0 ? this.lastPitch : pitch);
+      }
+    }
+    this.lastPitch = pitch;
+  }
+
+  /**
+   * @param {number} pitch
+   * @returns {void}
+   */
+  noteOff(pitch) {
+    const mode = this.base[this.S.voice.mode];
+    if (mode === MODE_POLY) {
+      for (const v of this.voices) if (v.active && v.gate && !v.leaving && v.pitch === pitch) v.release();
+      this.forget(pitch);
+      return;
+    }
+    this.forget(pitch);
+    const v = this.monoVoice();
+    if (!v || v.pitch !== pitch) return;
+    if (this.heldCount > 0) {
+      // Back to the key still held down.
+      const back = this.held[this.heldCount - 1];
+      if (mode === MODE_LEGATO) v.retarget(this, back); else v.retrigger(this, back, v.vel);
+      this.lastPitch = back;
+    } else v.release();
+  }
+
+  /**
+   * Takes a key out of the held list.
+   * @param {number} pitch
+   * @returns {void}
+   */
+  forget(pitch) {
+    let w = 0;
+    for (let r = 0; r < this.heldCount; r++) if (this.held[r] !== pitch) this.held[w++] = this.held[r];
+    this.heldCount = w;
+  }
+
+  /** @returns {SynthVoice|null} the voice to steal: a released one (the quietest) before a held one (the oldest) */
+  pickVictim() {
+    let best = null;
+    let bestReleased = false;
+    for (const v of this.voices) {
+      if (!v.active || v.leaving) continue;
+      const released = !v.gate;
+      if (!best) { best = v; bestReleased = released; continue; }
+      if (released && !bestReleased) { best = v; bestReleased = true; continue; }
+      if (released === bestReleased) {
+        if (released ? v.lvl[0] < best.lvl[0] : v.order < best.order) best = v;
+      }
+    }
+    return best;
+  }
+
+  /** Every note fades out quickly (stop, panic). @returns {void} */
+  allOff() {
+    for (const v of this.voices) if (v.active) v.fadeOut(this.panicSamples);
+    this.heldCount = 0;
+  }
+
+  /**
+   * Makes one block of this track into outL / outR (added).
+   * @param {Float32Array} outL
+   * @param {Float32Array} outR
+   * @param {number} n
+   * @returns {number} voices still sounding
+   */
+  render(outL, outR, n) {
+    const map = this.map;
+    const B = this.base;
+    // Knob smoothing, in knob units so an 'exp' knob glides the way it turns.
+    const coef = this.smoothCoef;
+    for (let i = 0; i < map.count; i++) {
+      if (this.moving[i] === 0) continue;
+      let k = this.knob[i] + (this.goal[i] - this.knob[i]) * coef;
+      if (Math.abs(this.goal[i] - k) < 1e-6) { k = this.goal[i]; this.moving[i] = 0; }
+      this.knob[i] = k;
+      B[i] = fromKnob(map, i, k);
+    }
+    for (let e = 0; e < ENV_COUNT; e++) {
+      const S = this.S.env[e];
+      this.envExp[e * 3] = Math.pow(2, B[S.attackCurve] * 3);
+      this.envExp[e * 3 + 1] = Math.pow(2, B[S.decayCurve] * 3);
+      this.envExp[e * 3 + 2] = Math.pow(2, B[S.releaseCurve] * 3);
+    }
+    const sr = this.shared.sampleRate;
+    for (let l = 0; l < LFO_COUNT; l++) {
+      const S = this.S.lfo[l];
+      const hz = B[S.sync] >= 0.5 ? this.syncHz(B[S.beats]) : B[S.rate];
+      const p = this.lfoFree[l] + (hz * n) / sr;
+      this.lfoFree[l] = p - Math.floor(p);
+    }
+    for (let o = 0; o < OSC_COUNT; o++) {
+      if (this.oscPending[o]) {
+        this.oscDuck[o] -= this.swapStep;
+        if (this.oscDuck[o] <= 0) {
+          this.oscDuck[o] = 0;
+          this.oscTable[o] = this.oscPending[o];
+          this.oscPending[o] = null;
+        }
+      } else if (this.oscDuck[o] < 1) {
+        this.oscDuck[o] = Math.min(1, this.oscDuck[o] + this.swapStep);
+      }
+    }
+    let sounding = 0;
+    for (let i = 0; i < this.voices.length; i++) {
+      const v = this.voices[i];
+      if (!v.active) continue;
+      v.render(this, outL, outR, n);
+      if (v.active) sounding++;
+    }
+    return sounding;
+  }
+}

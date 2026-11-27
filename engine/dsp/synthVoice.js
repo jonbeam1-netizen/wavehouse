@@ -1,0 +1,771 @@
+// One note of the synth. Each block (32 samples by default) it:
+//   1. moves its 3 envelopes and 4 LFOs on,
+//   2. works out every modulated param from the knob values plus the mod routes,
+//   3. makes the 3 oscillators (with unison and warp), the sub and the noise into the filter buses,
+//   4. runs the 2 filters (series or parallel),
+//   5. adds itself into the track with the volume envelope, smoothly from sample to sample.
+// Everything it needs is made when the voice is made: nothing is created while sound is made.
+import { readCopies, readMono, WARP_OFF, WARP_SYNC, WARP_BEND, WARP_SQUEEZE, WARP_MIRROR, WARP_FOLD, WARP_FM } from './oscillator.js';
+import { FilterState, runFilter } from './filter.js';
+import { fromKnob } from './paramMap.js';
+import { OSC_COUNT, ENV_COUNT, LFO_COUNT, MAX_UNISON, SOURCE_IDS, SRC_ENV, SRC_LFO, SRC_MACRO, SRC_VEL, SRC_NOTE, SRC_RAND } from './slots.js';
+
+/** @typedef {import('./synthTrack.js').SynthTrack} SynthTrack */
+
+export const STAGE_IDLE = 0;
+const STAGE_ATTACK = 1;
+const STAGE_HOLD = 2;
+const STAGE_DECAY = 3;
+const STAGE_SUSTAIN = 4;
+const STAGE_RELEASE = 5;
+
+const ROUTE_F1 = 0;
+const ROUTE_F2 = 1;
+const ROUTE_BOTH = 2;
+
+const LFO_FREE = 0;
+const LFO_ONCE = 2;
+
+const LN2 = Math.LN2;
+const NOISE_SCALE = 1 / 2147483648;
+
+/**
+ * 2 to the power x for small x (unison detune), without calling Math.pow for every copy.
+ * Good to far better than a hundredth of a cent for |x| up to 0.1.
+ * @param {number} x
+ * @returns {number}
+ */
+function exp2Small(x) {
+  const e = x * LN2;
+  return 1 + e * (1 + e * (0.5 + e * (0.16666666666666666 + e * (0.041666666666666664 + e * 0.008333333333333333))));
+}
+
+/**
+ * The mip level whose overtones all fit under half the sample rate at this frequency.
+ * @param {{size: number, levels: number}} table
+ * @param {number} hz      the highest frequency any copy plays, warp included
+ * @param {number} sr
+ * @returns {number}
+ */
+function levelFor(table, hz, sr) {
+  const fits = sr / (2 * hz);
+  const half = table.size >> 1;
+  let level = 0;
+  while ((half >> level) > fits && level < table.levels - 1) level++;
+  return level;
+}
+
+/**
+ * @param {number} pitch  MIDI note number, fractions allowed
+ * @returns {number} Hz
+ */
+function pitchHz(pitch) {
+  return 440 * Math.pow(2, (pitch - 69) / 12);
+}
+
+export class SynthVoice {
+  /**
+   * @param {number} paramCount
+   * @param {number} seed   start of this voice's own random numbers
+   */
+  constructor(paramCount, seed) {
+    this.active = false;
+    /** fading out because it was stolen or all notes were stopped */
+    this.leaving = false;
+    /** the key is still held */
+    this.gate = false;
+    this.pitch = 60;
+    this.vel = 1;
+    this.velFactor = 1;
+    this.rand = 0;
+    /** when the note started, in notes (the oldest note is stolen first) */
+    this.order = 0;
+    this.pitchNow = 60;
+    this.pitchGoal = 60;
+    this.glideStep = 0;
+    this.age = 0;
+    this.rng = (seed * 2654435761) | 1;
+
+    this.stage = new Uint8Array(ENV_COUNT);
+    this.lvl = new Float64Array(ENV_COUNT);
+    this.envT = new Float64Array(ENV_COUNT);
+    this.envFrom = new Float64Array(ENV_COUNT);
+
+    this.lfoPhase = new Float64Array(LFO_COUNT);
+    this.src = new Float64Array(SOURCE_IDS.length);
+    /** every param for this note, modulation included */
+    this.pv = new Float64Array(paramCount);
+
+    const copies = OSC_COUNT * MAX_UNISON;
+    this.phase = new Float64Array(copies);
+    this.step = new Float64Array(copies);
+    this.ratio = new Float64Array(copies);
+    this.gainL = new Float32Array(copies);
+    this.gainR = new Float32Array(copies);
+    this.cacheUnison = new Int32Array(OSC_COUNT);
+    this.cacheCents = new Float64Array(OSC_COUNT);
+    this.cacheBlend = new Float64Array(OSC_COUNT);
+    this.cacheWidth = new Float64Array(OSC_COUNT);
+    this.cachePan = new Float64Array(OSC_COUNT);
+    this.levelPrev = new Float64Array(OSC_COUNT);
+    this.oscHz = new Float64Array(OSC_COUNT);
+    this.fmPhase = new Float64Array(OSC_COUNT);
+
+    this.subPhase = 0;
+    this.subLevelPrev = 0;
+    this.noiseL = (seed * 1103515245 + 12345) | 1;
+    this.noiseR = (seed * 22695477 + 1) | 1;
+    this.noiseLp = new Float64Array(2);
+    this.noiseLevelPrev = 0;
+
+    this.filters = [new FilterState(), new FilterState()];
+    this.fade = 1;
+    this.fadeStep = 0;
+    this.ampPrev = 0;
+    /** bus use in the current block */
+    this.hasB1 = false;
+    this.hasB2 = false;
+  }
+
+  /** @returns {number} a random number 0..1 from this voice's own sequence */
+  random() {
+    let x = this.rng;
+    x ^= x << 13;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    this.rng = x;
+    return (x >>> 0) / 4294967296;
+  }
+
+  /**
+   * Starts a note on a free voice.
+   * @param {SynthTrack} track
+   * @param {number} pitch
+   * @param {number} vel
+   * @param {number} fromPitch  where the pitch glides from (the same as pitch for no glide)
+   * @returns {void}
+   */
+  start(track, pitch, vel, fromPitch) {
+    const B = track.base;
+    const S = track.S;
+    this.active = true;
+    this.leaving = false;
+    this.gate = true;
+    this.pitch = pitch;
+    this.vel = vel;
+    const sens = B[S.voice.velocity];
+    this.velFactor = 1 - sens + sens * vel;
+    this.rand = this.random() * 2 - 1;
+    this.order = track.nextOrder++;
+    this.pitchNow = fromPitch;
+    this.setGlide(track, pitch);
+    this.age = 0;
+    for (let e = 0; e < ENV_COUNT; e++) {
+      this.stage[e] = STAGE_ATTACK;
+      this.lvl[e] = 0;
+      this.envT[e] = 0;
+      this.envFrom[e] = 0;
+    }
+    this.restartLfos(track, true);
+    for (let o = 0; o < OSC_COUNT; o++) {
+      const start = B[S.osc[o].phase];
+      const spread = B[S.osc[o].random];
+      for (let c = 0; c < MAX_UNISON; c++) {
+        const p = start + spread * this.random();
+        this.phase[o * MAX_UNISON + c] = p - Math.floor(p);
+      }
+      this.cacheUnison[o] = 0;
+      this.cacheCents[o] = -1;
+      this.levelPrev[o] = 0;
+      this.fmPhase[o] = 0;
+    }
+    this.subPhase = 0;
+    this.subLevelPrev = 0;
+    this.noiseLp[0] = 0;
+    this.noiseLp[1] = 0;
+    this.noiseLevelPrev = 0;
+    this.filters[0].reset();
+    this.filters[1].reset();
+    this.fade = 1;
+    this.fadeStep = 0;
+    this.ampPrev = 0;
+    this.fillSources(track);
+    this.applyMods(track);
+  }
+
+  /**
+   * Starts the envelopes again from where they are now (mono mode, or the same voice reused).
+   * Starting from the current level is what keeps this from clicking.
+   * @param {SynthTrack} track
+   * @param {number} pitch
+   * @param {number} vel
+   * @returns {void}
+   */
+  retrigger(track, pitch, vel) {
+    const sens = track.base[track.S.voice.velocity];
+    this.pitch = pitch;
+    this.vel = vel;
+    this.velFactor = 1 - sens + sens * vel;
+    this.gate = true;
+    this.setGlide(track, pitch);
+    this.age = 0;
+    for (let e = 0; e < ENV_COUNT; e++) {
+      this.stage[e] = STAGE_ATTACK;
+      this.envFrom[e] = this.lvl[e];
+      this.envT[e] = 0;
+    }
+    this.restartLfos(track, false);
+  }
+
+  /**
+   * Moves to a new pitch without starting the envelopes again (legato).
+   * @param {SynthTrack} track
+   * @param {number} pitch
+   * @returns {void}
+   */
+  retarget(track, pitch) {
+    this.pitch = pitch;
+    this.gate = true;
+    this.setGlide(track, pitch);
+  }
+
+  /**
+   * @param {SynthTrack} track
+   * @param {number} pitch
+   * @returns {void}
+   */
+  setGlide(track, pitch) {
+    this.pitchGoal = pitch;
+    const ms = track.base[track.S.voice.glide];
+    const samples = (ms * track.shared.sampleRate) / 1000;
+    if (samples < 16 || this.pitchNow === pitch) {
+      this.pitchNow = pitch;
+      this.glideStep = 0;
+    } else {
+      this.glideStep = (pitch - this.pitchNow) / samples;
+    }
+  }
+
+  /**
+   * @param {SynthTrack} track
+   * @param {boolean} fresh   a new note (free LFOs pick up the track's running phase)
+   * @returns {void}
+   */
+  restartLfos(track, fresh) {
+    const B = track.base;
+    for (let l = 0; l < LFO_COUNT; l++) {
+      const S = track.S.lfo[l];
+      const mode = B[S.mode];
+      if (mode === LFO_FREE) {
+        if (fresh) {
+          const p = track.lfoFree[l] + B[S.phase];
+          this.lfoPhase[l] = p - Math.floor(p);
+        }
+      } else {
+        this.lfoPhase[l] = B[S.phase] >= 1 ? 0 : B[S.phase];
+      }
+    }
+  }
+
+  /** Lets the key go: every envelope moves to its release. @returns {void} */
+  release() {
+    this.gate = false;
+    for (let e = 0; e < ENV_COUNT; e++) {
+      if (this.stage[e] !== STAGE_IDLE && this.stage[e] !== STAGE_RELEASE) {
+        this.stage[e] = STAGE_RELEASE;
+        this.envFrom[e] = this.lvl[e];
+        this.envT[e] = 0;
+      }
+    }
+  }
+
+  /**
+   * Fades the voice out over a few milliseconds, then frees it (stealing, stopping everything).
+   * @param {number} samples
+   * @returns {void}
+   */
+  fadeOut(samples) {
+    if (!this.active) return;
+    this.leaving = true;
+    this.gate = false;
+    const step = 1 / Math.max(1, samples);
+    if (step > this.fadeStep) this.fadeStep = step;
+  }
+
+  /**
+   * Values of every modulation source at the start of this block.
+   * @param {SynthTrack} track
+   * @returns {void}
+   */
+  fillSources(track) {
+    const B = track.base;
+    const src = this.src;
+    const sr = track.shared.sampleRate;
+    for (let e = 0; e < ENV_COUNT; e++) src[SRC_ENV + e] = this.lvl[e];
+    for (let l = 0; l < LFO_COUNT; l++) {
+      const S = track.S.lfo[l];
+      const table = track.lfoTables[l];
+      const size = table.length - 1;
+      let x = this.lfoPhase[l] * size;
+      if (x >= size) x = size - 0.0001;
+      const i0 = x | 0;
+      const y = table[i0] + (table[i0 + 1] - table[i0]) * (x - i0);
+      let v = B[S.polarity] === 0 ? y * 2 - 1 : y;
+      const rise = B[S.rise];
+      if (rise > 0.5) {
+        const r = this.age / ((rise * sr) / 1000);
+        if (r < 1) v *= r;
+      }
+      src[SRC_LFO + l] = v;
+    }
+    for (let m = 0; m < 4; m++) src[SRC_MACRO + m] = B[track.S.macro[m]];
+    src[SRC_VEL] = this.vel;
+    const note = (this.pitch - 60) / 60;
+    src[SRC_NOTE] = note < -1 ? -1 : note > 1 ? 1 : note;
+    src[SRC_RAND] = this.rand;
+  }
+
+  /**
+   * Every param for this block: the knob values, then each mod route added in knob units
+   * (1 = a full turn of the knob), then turned back into real units.
+   * @param {SynthTrack} track
+   * @returns {void}
+   */
+  applyMods(track) {
+    const pv = this.pv;
+    pv.set(track.base);
+    const count = track.targetCount;
+    if (count === 0) return;
+    const targets = track.targets;
+    const start = track.targetStart;
+    const routeSrc = track.routeSrc;
+    const routeAmt = track.routeAmt;
+    const knob = track.knob;
+    const src = this.src;
+    const map = track.map;
+    for (let t = 0; t < count; t++) {
+      const p = targets[t];
+      let k = knob[p];
+      for (let r = start[t]; r < start[t + 1]; r++) k += routeAmt[r] * src[routeSrc[r]];
+      pv[p] = fromKnob(map, p, k);
+    }
+  }
+
+  /**
+   * Moves the envelopes on by n samples, using this note's (modulated) times.
+   * @param {SynthTrack} track
+   * @param {number} n
+   * @returns {void}
+   */
+  advanceEnvelopes(track, n) {
+    const pv = this.pv;
+    const perMs = track.shared.sampleRate / 1000;
+    const exps = track.envExp;
+    for (let e = 0; e < ENV_COUNT; e++) {
+      const S = track.S.env[e];
+      let st = this.stage[e];
+      if (st === STAGE_IDLE) continue;
+      let t = this.envT[e];
+      let lvl = this.lvl[e];
+      if (st === STAGE_ATTACK) {
+        const dur = pv[S.attack] * perMs;
+        t = dur > 1 ? t + n / dur : 1;
+        if (t >= 1) { lvl = 1; st = STAGE_HOLD; t = 0; } else {
+          const x = exps[e * 3] === 1 ? t : Math.pow(t, exps[e * 3]);
+          lvl = this.envFrom[e] + (1 - this.envFrom[e]) * x;
+        }
+      } else if (st === STAGE_HOLD) {
+        const dur = pv[S.hold] * perMs;
+        t = dur > 1 ? t + n / dur : 1;
+        lvl = 1;
+        if (t >= 1) { st = STAGE_DECAY; t = 0; }
+      } else if (st === STAGE_DECAY) {
+        const sus = pv[S.sustain];
+        const dur = pv[S.decay] * perMs;
+        t = dur > 1 ? t + n / dur : 1;
+        if (t >= 1) { lvl = sus; st = STAGE_SUSTAIN; t = 0; } else {
+          const x = exps[e * 3 + 1] === 1 ? t : Math.pow(t, exps[e * 3 + 1]);
+          lvl = 1 + (sus - 1) * x;
+        }
+      } else if (st === STAGE_SUSTAIN) {
+        lvl = pv[S.sustain];
+      } else {
+        const dur = pv[S.release] * perMs;
+        t = dur > 1 ? t + n / dur : 1;
+        if (t >= 1) { lvl = 0; st = STAGE_IDLE; t = 0; } else {
+          const x = exps[e * 3 + 2] === 1 ? t : Math.pow(t, exps[e * 3 + 2]);
+          lvl = this.envFrom[e] * (1 - x);
+        }
+      }
+      this.stage[e] = st;
+      this.envT[e] = t;
+      this.lvl[e] = lvl < 0 ? 0 : lvl;
+    }
+  }
+
+  /**
+   * Moves the LFOs on by n samples.
+   * @param {SynthTrack} track
+   * @param {number} n
+   * @returns {void}
+   */
+  advanceLfos(track, n) {
+    const B = track.base;
+    const pv = this.pv;
+    const sr = track.shared.sampleRate;
+    for (let l = 0; l < LFO_COUNT; l++) {
+      const S = track.S.lfo[l];
+      const hz = B[S.sync] >= 0.5 ? track.syncHz(B[S.beats]) : pv[S.rate];
+      let p = this.lfoPhase[l] + (hz * n) / sr;
+      if (B[S.mode] === LFO_ONCE) { if (p > 1) p = 1; } else if (p >= 1) p -= Math.floor(p);
+      this.lfoPhase[l] = p;
+    }
+    this.age += n;
+  }
+
+  /**
+   * Adds a stereo source into the bus its route names, with a level that moves smoothly from
+   * g0 to g1 across the block (so a turned or modulated level never zippers).
+   * @param {SynthTrack} track
+   * @param {number} route
+   * @param {Float32Array} srcL
+   * @param {Float32Array} srcR
+   * @param {number} g0
+   * @param {number} g1
+   * @param {number} n
+   * @returns {void}
+   */
+  addToBus(track, route, srcL, srcR, g0, g1, n) {
+    const sh = track.shared;
+    const parallel = track.base[track.S.routing] >= 0.5;
+    const dg = (g1 - g0) / n;
+    if (route === ROUTE_F1 || (route === ROUTE_BOTH && !parallel)) {
+      const L = sh.b1L, R = sh.b1R;
+      let g = g0;
+      for (let i = 0; i < n; i++) { g += dg; L[i] += srcL[i] * g; R[i] += srcR[i] * g; }
+      this.hasB1 = true;
+    } else if (route === ROUTE_F2) {
+      const L = sh.b2L, R = sh.b2R;
+      let g = g0;
+      for (let i = 0; i < n; i++) { g += dg; L[i] += srcL[i] * g; R[i] += srcR[i] * g; }
+      this.hasB2 = true;
+    } else if (route === ROUTE_BOTH) {
+      // Parallel and "both": half into each filter, so two open filters sound like one.
+      const L1 = sh.b1L, R1 = sh.b1R, L2 = sh.b2L, R2 = sh.b2R;
+      let g = g0 * 0.5;
+      const d = dg * 0.5;
+      for (let i = 0; i < n; i++) {
+        g += d;
+        const l = srcL[i] * g, r = srcR[i] * g;
+        L1[i] += l; R1[i] += r; L2[i] += l; R2[i] += r;
+      }
+      this.hasB1 = true;
+      this.hasB2 = true;
+    } else {
+      const L = sh.dL, R = sh.dR;
+      let g = g0;
+      for (let i = 0; i < n; i++) { g += dg; L[i] += srcL[i] * g; R[i] += srcR[i] * g; }
+    }
+  }
+
+  /**
+   * Works out the unison copies' left and right gains: the middle copy (or two) at full level, the
+   * others at the blend level, spread across the width, the whole stack kept at the same loudness.
+   * @param {number} o
+   * @param {number} count
+   * @param {number} blend
+   * @param {number} width
+   * @param {number} pan
+   * @returns {void}
+   */
+  unisonGains(o, count, blend, width, pan) {
+    const base = o * MAX_UNISON;
+    let power = 0;
+    for (let c = 0; c < count; c++) {
+      const middle = count % 2 === 1 ? c === (count - 1) / 2 : c === count / 2 - 1 || c === count / 2;
+      const g = count === 1 || middle ? 1 : blend;
+      power += g * g;
+      const spread = count > 1 ? (2 * c) / (count - 1) - 1 : 0;
+      let p = pan + spread * width;
+      if (p < -1) p = -1; else if (p > 1) p = 1;
+      const right = (p + 1) * 0.5;
+      this.gainL[base + c] = g * Math.sqrt(1 - right);
+      this.gainR[base + c] = g * Math.sqrt(right);
+    }
+    const norm = power > 0 ? 1 / Math.sqrt(power) : 0;
+    for (let c = 0; c < count; c++) {
+      this.gainL[base + c] *= norm;
+      this.gainR[base + c] *= norm;
+    }
+  }
+
+  /**
+   * Makes one block of this voice and adds it to the track.
+   * @param {SynthTrack} track
+   * @param {Float32Array} outL
+   * @param {Float32Array} outR
+   * @param {number} n
+   * @returns {void}
+   */
+  render(track, outL, outR, n) {
+    const sh = track.shared;
+    const sr = sh.sampleRate;
+    const E = sh.numbers;
+    const B = track.base;
+    const S = track.S;
+    const pv = this.pv;
+
+    // 1 and 2: modulation for this block.
+    this.advanceEnvelopes(track, n);
+    this.fillSources(track);
+    this.advanceLfos(track, n);
+    this.applyMods(track);
+
+    if (this.glideStep !== 0) {
+      this.pitchNow += this.glideStep * n;
+      if ((this.glideStep > 0 && this.pitchNow >= this.pitchGoal) || (this.glideStep < 0 && this.pitchNow <= this.pitchGoal)) {
+        this.pitchNow = this.pitchGoal;
+        this.glideStep = 0;
+      }
+    }
+
+    // 3. sources into the buses.
+    sh.b1L.fill(0, 0, n); sh.b1R.fill(0, 0, n);
+    sh.b2L.fill(0, 0, n); sh.b2R.fill(0, 0, n);
+    sh.dL.fill(0, 0, n); sh.dR.fill(0, 0, n);
+    this.hasB1 = false;
+    this.hasB2 = false;
+    const tmpL = sh.tmpL;
+    const tmpR = sh.tmpR;
+
+    for (let o = 0; o < OSC_COUNT; o++) {
+      const O = S.osc[o];
+      const semiBase = B[O.semi];
+      const semi = Math.round(semiBase) + (pv[O.semi] - semiBase);
+      this.oscHz[o] = pitchHz(this.pitchNow + (B[O.octave] - 3) * 12 + semi + pv[O.fine] / 100);
+    }
+
+    for (let o = 0; o < OSC_COUNT; o++) {
+      const O = S.osc[o];
+      const table = track.oscTable[o];
+      if (B[O.on] < 0.5 || !table) { this.levelPrev[o] = 0; continue; }
+      const level = pv[O.level] * track.oscDuck[o];
+      if (level < 1e-5 && this.levelPrev[o] < 1e-5) { this.levelPrev[o] = level; continue; }
+
+      const base = o * MAX_UNISON;
+      let count = Math.round(B[O.unison]);
+      if (count < 1) count = 1; else if (count > MAX_UNISON) count = MAX_UNISON;
+      const cents = count > 1 ? pv[O.detune] * E.unisonMaxCents : 0;
+      if (count !== this.cacheUnison[o] || cents !== this.cacheCents[o]) {
+        for (let c = 0; c < count; c++) {
+          const spread = count > 1 ? (2 * c) / (count - 1) - 1 : 0;
+          this.ratio[base + c] = exp2Small((spread * cents) / 1200);
+        }
+        this.cacheCents[o] = cents;
+      }
+      const blend = pv[O.blend], width = pv[O.width], pan = pv[O.pan];
+      if (count !== this.cacheUnison[o] || blend !== this.cacheBlend[o] || width !== this.cacheWidth[o] || pan !== this.cachePan[o]) {
+        this.unisonGains(o, count, blend, width, pan);
+        this.cacheUnison[o] = count;
+        this.cacheBlend[o] = blend;
+        this.cacheWidth[o] = width;
+        this.cachePan[o] = pan;
+      }
+      const hz = this.oscHz[o];
+      const baseStep = hz / sr;
+      for (let c = 0; c < count; c++) {
+        let st = baseStep * this.ratio[base + c];
+        if (st > 0.45) st = 0.45;
+        this.step[base + c] = st;
+      }
+
+      // The warp mode and the number its loop needs; also how much it raises the overtones,
+      // so a higher (band-limited) level can be picked.
+      let mode = Math.round(B[O.warp]);
+      const amt = pv[O.warpAmt];
+      let warp = 0;
+      let stretch = 1;
+      if (amt < 1e-4) mode = WARP_OFF;
+      if (mode === WARP_SYNC) { warp = 1 + amt * (E.syncMaxRatio - 1); stretch = warp; }
+      else if (mode === WARP_BEND) { warp = 1 + amt * (E.bendMax - 1); stretch = warp; }
+      else if (mode === WARP_SQUEEZE) { warp = 0.5 - amt * (0.5 - E.squeezeMin); stretch = 0.5 / warp; }
+      else if (mode === WARP_MIRROR) { warp = amt; stretch = 2; }
+      else if (mode === WARP_FOLD) { warp = 1 + amt * (E.foldMaxGain - 1); }
+      else if (mode === WARP_FM) {
+        warp = amt * E.fmMaxDepth;
+        stretch = 1 + amt * 2;
+        if (!this.fmSource(track, o, Math.round(B[O.fmFrom]), n)) mode = WARP_OFF;
+      }
+      const topHz = hz * (count > 1 ? this.ratio[base + count - 1] : 1) * stretch;
+      const lvl = levelFor(table, topHz, sr);
+      const frames = table.frames;
+      const stride = table.size + 1;
+      let position = pv[O.pos] * (frames - 1);
+      if (position < 0) position = 0;
+      let frame = position | 0;
+      if (frame > frames - 2) frame = frames > 1 ? frames - 2 : 0;
+      const morph = frames > 1 ? position - frame : 0;
+      const w0 = (lvl * frames + frame) * stride;
+      const w1 = frames > 1 ? w0 + stride : w0;
+
+      tmpL.fill(0, 0, n);
+      tmpR.fill(0, 0, n);
+      readCopies(mode, warp, table.data, w0, w1, morph > 1 ? 1 : morph, table.size, count, base,
+        this.phase, this.step, this.gainL, this.gainR, tmpL, tmpR, n, sh.modBuf);
+      this.addToBus(track, Math.round(B[O.out]), tmpL, tmpR, this.levelPrev[o], level, n);
+      this.levelPrev[o] = level;
+    }
+
+    // The sub oscillator: one plain copy, an octave or two down.
+    if (B[S.sub.on] >= 0.5 && sh.sub) {
+      const level = pv[S.sub.level];
+      if (level > 1e-5 || this.subLevelPrev > 1e-5) {
+        const table = sh.sub;
+        const hz = pitchHz(this.pitchNow + (B[S.sub.octave] - 2) * 12);
+        const lvl = levelFor(table, hz, sr);
+        const shape = Math.min(table.frames - 1, Math.round(B[S.sub.shape]));
+        const w0 = (lvl * table.frames + shape) * (table.size + 1);
+        this.subPhase = readMono(table.data, w0, w0, 0, table.size, this.subPhase, Math.min(0.45, hz / sr), tmpL, n);
+        let p = pv[S.sub.pan];
+        p = p < -1 ? -1 : p > 1 ? 1 : p;
+        const gl = Math.sqrt((1 - p) * 0.5), gr = Math.sqrt((1 + p) * 0.5);
+        for (let i = 0; i < n; i++) { const s = tmpL[i]; tmpL[i] = s * gl; tmpR[i] = s * gr; }
+        this.addToBus(track, Math.round(B[S.sub.out]), tmpL, tmpR, this.subLevelPrev, level, n);
+      }
+      this.subLevelPrev = level;
+    } else this.subLevelPrev = 0;
+
+    // Noise, with a tone knob: below 0 darker, above 0 thinner.
+    if (B[S.noise.on] >= 0.5) {
+      const level = pv[S.noise.level];
+      if (level > 1e-5 || this.noiseLevelPrev > 1e-5) {
+        const width = B[S.noise.width];
+        const color = pv[S.noise.color];
+        let a = 0;
+        let high = false;
+        if (color < -0.01) a = 1 - Math.exp((-2 * Math.PI * Math.min(20000 * Math.pow(2, color * E.noiseDarkOctaves), sr * 0.45)) / sr);
+        else if (color > 0.01) { a = 1 - Math.exp((-2 * Math.PI * 20 * Math.pow(2, color * E.noiseBrightOctaves)) / sr); high = true; }
+        let nl = this.noiseL, nr = this.noiseR;
+        let lpL = this.noiseLp[0], lpR = this.noiseLp[1];
+        for (let i = 0; i < n; i++) {
+          nl ^= nl << 13; nl ^= nl >>> 17; nl ^= nl << 5;
+          nr ^= nr << 13; nr ^= nr >>> 17; nr ^= nr << 5;
+          let l = nl * NOISE_SCALE;
+          let r = l + (nr * NOISE_SCALE - l) * width;
+          if (a > 0) {
+            lpL += (l - lpL) * a;
+            lpR += (r - lpR) * a;
+            if (high) { l -= lpL; r -= lpR; } else { l = lpL; r = lpR; }
+          }
+          tmpL[i] = l;
+          tmpR[i] = r;
+        }
+        this.noiseL = nl; this.noiseR = nr;
+        this.noiseLp[0] = Math.abs(lpL) > 1e-20 ? lpL : 0;
+        this.noiseLp[1] = Math.abs(lpR) > 1e-20 ? lpR : 0;
+        this.addToBus(track, Math.round(B[S.noise.out]), tmpL, tmpR, this.noiseLevelPrev, level, n);
+      }
+      this.noiseLevelPrev = level;
+    } else this.noiseLevelPrev = 0;
+
+    // 4. the filters.
+    const parallel = B[S.routing] >= 0.5;
+    const ctx = sh.filterContext;
+    const dL = sh.dL, dR = sh.dR;
+    const keyCenter = E.keyTrackCenter;
+    for (let f = 0; f < 2; f++) {
+      const F = S.filter[f];
+      const busL = f === 0 ? sh.b1L : sh.b2L;
+      const busR = f === 0 ? sh.b1R : sh.b2R;
+      const used = f === 0 ? this.hasB1 : this.hasB2;
+      if (used && B[F.on] >= 0.5) {
+        const key = B[F.key];
+        const cutoff = key > 0 ? pv[F.cutoff] * Math.pow(2, ((this.pitchNow - keyCenter) / 12) * key) : pv[F.cutoff];
+        runFilter(this.filters[f], Math.round(B[F.type]), busL, busR, n, cutoff, pv[F.res], pv[F.drive], pv[F.mix],
+          ctx, sh.dryL, sh.dryR, sh.g3);
+      }
+      if (f === 0 && this.hasB1) {
+        // Series: filter 1 feeds filter 2. Parallel: filter 1 goes straight out.
+        const toL = parallel ? dL : sh.b2L;
+        const toR = parallel ? dR : sh.b2R;
+        for (let i = 0; i < n; i++) { toL[i] += busL[i]; toR[i] += busR[i]; }
+        if (!parallel) this.hasB2 = true;
+      } else if (f === 1 && this.hasB2) {
+        for (let i = 0; i < n; i++) { dL[i] += busL[i]; dR[i] += busR[i]; }
+      }
+    }
+
+    // 5. the volume envelope, the note's level and any fade, into the track.
+    let fadeNow = this.fade - this.fadeStep * n;
+    if (fadeNow < 0) fadeNow = 0;
+    const amp = this.lvl[0] * this.velFactor * pv[S.voice.level] * E.voiceGain * fadeNow;
+    const g0 = this.ampPrev;
+    const dg = (amp - g0) / n;
+    let g = g0;
+    let check = 0;
+    for (let i = 0; i < n; i++) {
+      g += dg;
+      const l = dL[i] * g;
+      const r = dR[i] * g;
+      check += l * l + r * r;
+      outL[i] += l;
+      outR[i] += r;
+    }
+    if (!(check < 1e6)) {
+      // A bad number got in (NaN, Infinity or a runaway). Take this block back out, clean up, stop.
+      let gb = g0;
+      for (let i = 0; i < n; i++) {
+        gb += dg;
+        const l = outL[i] - dL[i] * gb;
+        const r = outR[i] - dR[i] * gb;
+        outL[i] = l > -10 && l < 10 ? l : 0;
+        outR[i] = r > -10 && r < 10 ? r : 0;
+      }
+      this.filters[0].reset();
+      this.filters[1].reset();
+      this.active = false;
+      track.problems++;
+      return;
+    }
+    this.ampPrev = amp;
+    this.fade = fadeNow;
+    if ((this.leaving && fadeNow <= 0) || this.stage[0] === STAGE_IDLE) this.active = false;
+  }
+
+  /**
+   * Makes the FM source for oscillator o into the shared modulation buffer: one plain copy of
+   * another oscillator (or the sub) at that oscillator's own pitch and table position.
+   * @param {SynthTrack} track
+   * @param {number} o
+   * @param {number} from  0..2 an oscillator, 3 the sub
+   * @param {number} n
+   * @returns {boolean} false when there is nothing to take FM from
+   */
+  fmSource(track, o, from, n) {
+    const sh = track.shared;
+    const sr = sh.sampleRate;
+    if (from >= 0 && from < OSC_COUNT) {
+      const table = track.oscTable[from];
+      if (!table) return false;
+      const hz = this.oscHz[from];
+      const frames = table.frames;
+      let position = this.pv[track.S.osc[from].pos] * (frames - 1);
+      if (position < 0) position = 0;
+      let frame = position | 0;
+      if (frame > frames - 2) frame = frames > 1 ? frames - 2 : 0;
+      const morph = frames > 1 ? Math.min(1, position - frame) : 0;
+      const lvl = levelFor(table, hz, sr);
+      const w0 = (lvl * frames + frame) * (table.size + 1);
+      this.fmPhase[o] = readMono(table.data, w0, frames > 1 ? w0 + table.size + 1 : w0, morph, table.size,
+        this.fmPhase[o], Math.min(0.45, hz / sr), sh.modBuf, n);
+      return true;
+    }
+    const sub = sh.sub;
+    if (!sub) return false;
+    const hz = pitchHz(this.pitchNow + (track.base[track.S.sub.octave] - 2) * 12);
+    const shape = Math.min(sub.frames - 1, Math.round(track.base[track.S.sub.shape]));
+    const w0 = (levelFor(sub, hz, sr) * sub.frames + shape) * (sub.size + 1);
+    this.fmPhase[o] = readMono(sub.data, w0, w0, 0, sub.size, this.fmPhase[o], Math.min(0.45, hz / sr), sh.modBuf, n);
+    return true;
+  }
+}

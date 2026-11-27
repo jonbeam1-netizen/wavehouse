@@ -1,0 +1,124 @@
+{
+  "about": "Our own wavetables, as recipes. engine/tables/builder.js turns each recipe into a table off the page and sound threads. A recipe either blends spectra at key frames ('keys': at 0..1 across the table, 'wave' says which overtones) or runs a 'formula' whose numbers move across the table (a list of numbers is spread evenly from the first frame to the last). 'post' bends every frame afterwards: 'tilt' in dB per octave, 'cut' rolls off overtones above that number. All maths is our own.",
+  "sub": {
+    "id": "sub", "name": "Sub shapes", "frames": 4,
+    "keys": [
+      { "at": 0, "wave": { "type": "sine" } },
+      { "at": 0.3333333333, "wave": { "type": "triangle" } },
+      { "at": 0.6666666667, "wave": { "type": "saw" } },
+      { "at": 1, "wave": { "type": "square" } }
+    ]
+  },
+  "tables": [
+    {
+      "id": "plain", "name": "Plain Shapes",
+      "keys": [
+        { "at": 0, "wave": { "type": "sine" } },
+        { "at": 0.3333333333, "wave": { "type": "triangle" } },
+        { "at": 0.6666666667, "wave": { "type": "saw" } },
+        { "at": 1, "wave": { "type": "square" } }
+      ]
+    },
+    {
+      "id": "pulse", "name": "Pulse Sweep",
+      "formula": { "type": "pulse", "width": [0.5, 0.3, 0.15, 0.04] }
+    },
+    {
+      "id": "bloom", "name": "Saw Bloom",
+      "keys": [ { "at": 0, "wave": { "type": "saw" } }, { "at": 1, "wave": { "type": "saw" } } ],
+      "post": { "cut": [1.5, 3, 8, 24, 80, 400] }
+    },
+    {
+      "id": "bright", "name": "Bright Stack",
+      "keys": [
+        { "at": 0, "wave": { "type": "saw" } },
+        { "at": 0.5, "wave": { "type": "saw", "tilt": 2.5 } },
+        { "at": 1, "wave": { "type": "formants", "base": "saw", "floor": 1, "peaks": [[14, 5, 2.5], [37, 9, 3.5], [71, 14, 2.5]] } }
+      ]
+    },
+    {
+      "id": "drawbar", "name": "Drawbar Loft",
+      "keys": [
+        { "at": 0, "wave": { "type": "partials", "partials": [[1, 1], [2, 0.5], [3, 0.35]] } },
+        { "at": 0.33, "wave": { "type": "partials", "partials": [[1, 1], [2, 0.8], [3, 0.6], [4, 0.5], [6, 0.35], [8, 0.3]] } },
+        { "at": 0.66, "wave": { "type": "partials", "partials": [[1, 0.7], [2, 0.6], [3, 0.8], [4, 0.4], [5, 0.45], [6, 0.5], [8, 0.4], [10, 0.25], [12, 0.25], [16, 0.2]] } },
+        { "at": 1, "wave": { "type": "partials", "partials": [[1, 0.5], [3, 0.7], [5, 0.6], [6, 0.3], [8, 0.55], [12, 0.45], [16, 0.4], [20, 0.25], [24, 0.2]] } }
+      ]
+    },
+    {
+      "id": "reed", "name": "Hollow Reed",
+      "keys": [
+        { "at": 0, "wave": { "type": "square", "tilt": -3 } },
+        { "at": 0.5, "wave": { "type": "formants", "base": "square", "floor": 0.25, "peaks": [[3, 2, 2], [9, 3, 1.4], [19, 5, 0.8]] } },
+        { "at": 1, "wave": { "type": "formants", "base": "square", "floor": 0.1, "peaks": [[5, 1.5, 2.2], [13, 2.5, 1.6], [27, 4, 1]] } }
+      ]
+    },
+    {
+      "id": "vowel", "name": "Vowel Walk",
+      "keys": [
+        { "at": 0, "wave": { "type": "formants", "base": "saw", "floor": 0.04, "phases": "spread", "seed": 11, "peaks": [[2.3, 1.2, 1], [6.7, 1.6, 0.5], [17, 3, 0.25]] } },
+        { "at": 0.25, "wave": { "type": "formants", "base": "saw", "floor": 0.04, "phases": "spread", "seed": 11, "peaks": [[4.4, 1.4, 1], [6.5, 1.5, 0.7], [18.5, 3, 0.25]] } },
+        { "at": 0.5, "wave": { "type": "formants", "base": "saw", "floor": 0.04, "phases": "spread", "seed": 11, "peaks": [[5.6, 1.6, 1], [8.4, 1.8, 0.8], [18.8, 3, 0.3]] } },
+        { "at": 0.75, "wave": { "type": "formants", "base": "saw", "floor": 0.04, "phases": "spread", "seed": 11, "peaks": [[4.1, 1.4, 1], [14.2, 2.4, 0.6], [19, 3, 0.4]] } },
+        { "at": 1, "wave": { "type": "formants", "base": "saw", "floor": 0.04, "phases": "spread", "seed": 11, "peaks": [[2.1, 1.1, 1], [17.6, 2.8, 0.5], [23.2, 3.5, 0.4]] } }
+      ]
+    },
+    {
+      "id": "choir", "name": "Breath Choir",
+      "keys": [
+        { "at": 0, "wave": { "type": "formants", "base": "saw", "floor": 0.08, "tilt": -2, "phases": "spread", "seed": 5, "peaks": [[3, 2, 1], [7, 2.5, 0.6], [20, 5, 0.3]] } },
+        { "at": 0.5, "wave": { "type": "formants", "base": "saw", "floor": 0.08, "tilt": -2, "phases": "spread", "seed": 5, "peaks": [[4.5, 2, 1], [9, 3, 0.7], [21, 5, 0.35]] } },
+        { "at": 1, "wave": { "type": "formants", "base": "saw", "floor": 0.08, "tilt": -2, "phases": "spread", "seed": 5, "peaks": [[2.5, 1.5, 1], [15, 3.5, 0.55], [24, 5, 0.4]] } }
+      ]
+    },
+    {
+      "id": "velvet", "name": "Velvet FM",
+      "formula": { "type": "fm", "ratio": 2, "index": [0, 0.6, 1.4, 2.6, 4] }
+    },
+    {
+      "id": "tinbell", "name": "Tin Bell",
+      "formula": { "type": "fm", "ratio": 7, "index": [0.2, 1.5, 3.5, 6], "ratio2": 3, "index2": [0, 0.4, 1, 1.8] }
+    },
+    {
+      "id": "plate", "name": "Steel Plate",
+      "keys": [
+        { "at": 0, "wave": { "type": "partials", "partials": [[1, 1], [5, 0.7], [9, 0.6], [14, 0.5], [21, 0.45], [29, 0.35], [38, 0.25]] } },
+        { "at": 0.5, "wave": { "type": "partials", "partials": [[1, 0.8], [4, 0.4], [7, 0.8], [11, 0.7], [17, 0.6], [26, 0.5], [37, 0.4], [51, 0.3]] } },
+        { "at": 1, "wave": { "type": "partials", "partials": [[1, 0.5], [3, 0.3], [8, 0.7], [13, 0.8], [19, 0.6], [31, 0.6], [43, 0.5], [61, 0.4], [83, 0.3]] } }
+      ]
+    },
+    {
+      "id": "growl", "name": "Growl Fold",
+      "formula": { "type": "fold", "gain": [1, 2, 3.5, 5.5, 8], "bias": [0, 0.1, 0.2, 0.3, 0.35] }
+    },
+    {
+      "id": "grit", "name": "Grit Drive",
+      "formula": { "type": "drive", "base": "saw", "drive": [1, 3, 7, 14], "bias": [0, 0.15, 0.35, 0.6] }
+    },
+    {
+      "id": "stairs", "name": "Bit Stairs",
+      "formula": { "type": "steps", "base": "sine", "levels": [32, 12, 6, 3, 2], "hold": [256, 64, 24, 12, 6] }
+    },
+    {
+      "id": "hash", "name": "Data Hash",
+      "keys": [
+        { "at": 0, "wave": { "type": "random", "seed": 101, "count": 24, "slope": 0.9 } },
+        { "at": 0.5, "wave": { "type": "random", "seed": 202, "count": 64, "slope": 0.7 } },
+        { "at": 1, "wave": { "type": "random", "seed": 303, "count": 160, "slope": 0.5 } }
+      ]
+    },
+    {
+      "id": "sync", "name": "Sync Sweep",
+      "formula": { "type": "sync", "base": "saw", "ratio": [1, 2, 3.5, 5.5, 8], "window": 0.7 }
+    },
+    {
+      "id": "air", "name": "Soft Air",
+      "keys": [
+        { "at": 0, "wave": { "type": "sine" } },
+        { "at": 0.4, "wave": { "type": "partials", "partials": [[1, 1], [2, 0.3], [3, 0.12]] } },
+        { "at": 0.7, "wave": { "type": "partials", "partials": [[1, 1], [2, 0.5], [3, 0.3], [4, 0.2], [5, 0.12], [6, 0.06]] } },
+        { "at": 1, "wave": { "type": "saw", "cut": 6, "phases": "spread", "seed": 9 } }
+      ]
+    }
+  ]
+}

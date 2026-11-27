@@ -1,0 +1,50 @@
+// Fetches every data file in data/ once, and turns them into the one Defs object the store, the
+// engine and the views share (song/defs.js buildDefs). Also hands back the raw files the engine
+// needs as they are: the wavetable recipes and the tuning numbers.
+import { buildDefs } from './song/defs.js';
+
+/** @typedef {import('./song/song.js').Defs} Defs */
+
+/** The data files, by the name buildDefs reads them under. */
+const FILES = {
+  synthParams: 'synthParams.json',
+  drumParams: 'drumParams.json',
+  effectParams: 'effectParams.json',
+  limits: 'limits.json',
+  wavetables: 'wavetables.json',
+  presets: 'presets.json',
+  tuning: 'tuning.json',
+};
+
+/**
+ * @typedef {Object} LoadedData
+ * @property {Defs} defs
+ * @property {{wavetables: any, tuning: any}} engine   pass to new Engine({ data })
+ * @property {any} tuning                               data/tuning.json
+ * @property {Object<string, any>} raw                  every file as parsed
+ */
+
+/**
+ * @param {string} file
+ * @returns {Promise<any>}
+ */
+async function fetchJson(file) {
+  const response = await fetch(new URL('./data/' + file, import.meta.url));
+  if (!response.ok) throw new Error('data/' + file + ' could not be read (' + response.status + ')');
+  return response.json();
+}
+
+/** @returns {Promise<LoadedData>} */
+export async function loadData() {
+  const names = Object.keys(FILES);
+  const parsed = await Promise.all(names.map((name) => fetchJson(/** @type {any} */ (FILES)[name])));
+  /** @type {Object<string, any>} */
+  const raw = {};
+  names.forEach((name, i) => { raw[name] = parsed[i]; });
+  return {
+    defs: buildDefs(raw),
+    engine: { wavetables: raw.wavetables, tuning: raw.tuning },
+    tuning: raw.tuning,
+    raw,
+  };
+}

@@ -1,0 +1,57 @@
+/* The engine check page. A plain tool page, on top of the game's placeholder style. */
+
+.tool {
+  margin: 0 auto;
+  padding: 24px 16px 40px;
+  width: min(100%, 980px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tool h1 {
+  margin: 0;
+  font-size: clamp(1.4rem, 4vw, 2rem);
+}
+
+.tool p {
+  margin: 0;
+  color: var(--dim);
+}
+
+.tool .tool-status {
+  color: var(--text);
+}
+
+.tool-table-wrap {
+  overflow-x: auto;
+}
+
+.tool table {
+  border-collapse: collapse;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+.tool th,
+.tool td {
+  text-align: left;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.tool th {
+  color: var(--dim);
+  font-weight: 600;
+}
+
+.tool .pass {
+  color: #6fd08c;
+  font-weight: 700;
+}
+
+.tool .fail {
+  color: #ff7a7a;
+  font-weight: 700;
+}

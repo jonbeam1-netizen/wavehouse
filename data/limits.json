@@ -1,0 +1,8 @@
+{
+  "maxTracks": 16,
+  "maxPatterns": 256,
+  "maxNotesPerPattern": 2048,
+  "maxEffects": 8,
+  "bpmMin": 40,
+  "bpmMax": 240
+}

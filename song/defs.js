@@ -117,6 +117,8 @@ export function buildParamDef(raw, idOverride, groupOverride, allowMod) {
     def.min = min;
     def.max = max;
     def.default = clamp(isNumber(raw.default) ? raw.default : min, min, max);
+    // An optional step (1 = whole numbers only: unison counts, semitones). The controls honour it.
+    if (isNumber(raw.step) && raw.step > 0) def.step = raw.step;
   }
   return def;
 }

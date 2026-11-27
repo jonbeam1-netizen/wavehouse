@@ -19,5 +19,27 @@
     "level": 0.15
   },
   "quick": { "seconds": 4, "oscillatorCopies": 1536 },
-  "live": { "steps": 12, "maxSteps": 20, "stopLoad": 0.85, "stopLost": 0.03, "volume": 0.5 }
+  "live": { "steps": 12, "maxSteps": 20, "stopLoad": 0.85, "stopLost": 0.03, "volume": 0.5 },
+  "real": {
+    "unisonChoices": [16, 8, 1],
+    "voicesPerTrack": 16,
+    "params": {
+      "osc1.on": 1, "osc1.table": 0, "osc1.pos": 0.4, "osc1.detune": 0.3,
+      "osc2.on": 1, "osc2.table": 3, "osc2.pos": 0.5, "osc2.detune": 0.3, "osc2.level": 0.6,
+      "osc3.on": 1, "osc3.table": 6, "osc3.pos": 0.3, "osc3.detune": 0.3, "osc3.level": 0.5,
+      "sub.on": 1, "sub.level": 0.3, "noise.on": 1, "noise.level": 0.05,
+      "filter1.on": 1, "filter1.type": 1, "filter1.cutoff": 1800, "filter1.res": 0.4,
+      "filter2.on": 1, "filter2.type": 0, "filter2.cutoff": 9000, "filter2.res": 0.1,
+      "env1.attack": 50, "env1.sustain": 1, "env2.decay": 2000, "env2.sustain": 0.3,
+      "lfo1.rate": 0.4, "lfo2.rate": 0.3, "lfo3.rate": 3, "voice.voices": 16
+    },
+    "mods": [
+      { "id": "m1", "source": "lfo1", "target": "osc1.pos", "amount": 0.3 },
+      { "id": "m2", "source": "lfo2", "target": "osc2.pos", "amount": -0.3 },
+      { "id": "m3", "source": "lfo1", "target": "osc3.pos", "amount": 0.2 },
+      { "id": "m4", "source": "env2", "target": "filter1.cutoff", "amount": 0.3 },
+      { "id": "m5", "source": "lfo3", "target": "osc1.fine", "amount": 0.02 },
+      { "id": "m6", "source": "vel", "target": "filter2.cutoff", "amount": 0.1 }
+    ]
+  }
 }
