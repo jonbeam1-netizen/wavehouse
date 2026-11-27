@@ -1,0 +1,162 @@
+# Wavehouse: build map
+
+The fixed contracts between the parts of the game. CLAUDE.md holds the rules and their reasons; this file says how the parts fit, so several people (and agents) can build at once without stepping on each other. If you change a contract here, change this file in the same step.
+
+## The parts and who may touch what
+
+| Folder | Job | May import | Never |
+|---|---|---|---|
+| `song/` | The song as plain data, every edit, the store, the hash | nothing outside `song/` | DOM, audio, clock, fetch, Math.random, Date |
+| `engine/` | Everything that makes sound. Page side (`engine.js`) and sound thread (`worklet/`, `dsp/`) | `song/` (read only) | DOM, screens. Never changes the song except by applying an edit it was sent |
+| `view/` | All drawing (DOM and canvas) | `song/` types, `input/actions.js` | changing the song, listening to devices |
+| `input/` | Turns devices into actions. The only place with `addEventListener` for mouse, keys, wheel, touch | `song/` types | drawing, sound |
+| `net/` | Online play behind connect, send, receive (stage 9) | `song/` types | game logic |
+| `data/` | Numbers and sounds as JSON | | code |
+| `lib/` | Outside libraries at a pinned version | | |
+| `tools/` | Test pages. Not part of the game | anything | |
+| root | Glue: `main.js` (boot), `app.js` (actions to edits), `uiState.js` (what this player has open), `dataLoader.js` (fetches `data/`), `save.js`, `version.js` | everything | |
+
+No build step, ES modules, relative paths (`new URL('./x', import.meta.url)`), no files from the internet. JSDoc types on every function. Plain style.
+
+## Time
+
+- 4/4 only for now. 16 steps to a bar. A step is a 16th note. `TICKS_PER_STEP = 24` (so 96 ticks to a quarter note).
+- Note `start` and `length` are in ticks from the start of their pattern. Pattern and placement lengths are in steps.
+- All timing comes from the sound clock: the sequencer runs inside the sound thread.
+
+## Ids
+
+Strings. Made by whoever asks for the edit (`store.newId()` gives `"<playerTag>-<counter>"`), and carried inside the edit. `applyEdit` never invents an id, so replaying edits always gives the same song.
+
+## Defs (the data files, loaded once)
+
+`dataLoader.js` fetches the JSON in `data/` and `song/defs.js` (`buildDefs(raw)`, a pure function) turns it into one `Defs` object that is handed to the store, the engine and the views.
+
+```
+ParamDef { id, name, group, kind: 'number'|'choice'|'toggle', min, max, default,
+           curve: 'lin'|'exp', unit: ''|'%'|'Hz'|'ms'|'s'|'dB'|'st'|'ct'|'x', choices?: string[], mod: boolean }
+Defs {
+  synth:   { params: ParamDef[], byId: {[id]: ParamDef}, sources: {id, name}[], wavetables: {id, name}[],
+             lfoCount, macroCount, maxMods },
+  drums:   { pads: {id, name}[], params: ParamDef[], byId },          // param ids look like "pad3.tune"
+  effects: { types: {[typeId]: { name, params: ParamDef[], byId }} },
+  limits:  { maxTracks, maxPatterns, maxNotesPerPattern, maxEffects, bpmMin, bpmMax },
+  presets: { synth: Preset[], drums: Preset[] }                        // Preset { id, name, kind, tag, params, mods?, lfos? }
+}
+```
+
+Files: `data/synthParams.json`, `data/drumParams.json`, `data/effectParams.json`, `data/limits.json`, `data/wavetables.json`, `data/presets.json` (the engine owner writes these). Values in the song are always in real units (Hz, ms, 0 to 1), never knob positions.
+
+## The song (format 1)
+
+```
+Song      { format: 1, name, bpm, swing (0..0.75), trackOrder: id[], tracks: {[id]: Track},
+            patterns: {[id]: Pattern}, placements: {[id]: Placement}, master: { volume, effects: Effect[] } }
+Track     { id, name, kind: 'synth'|'drums', color (0..11), volume (0..1.5), pan (-1..1), mute, solo,
+            params: {[paramId]: number},   // every param of its kind, always complete
+            mods: Mod[],                   // synth only
+            lfos: LfoShape[],              // synth only, Defs.synth.lfoCount of them
+            effects: Effect[],
+            slots: id[] }                  // the clip grid column of this track: pattern ids, '' is empty
+Mod       { id, source, target (a synth param id with mod: true), amount (-1..1) }
+LfoShape  { points: {x (0..1), y (0..1), curve (-1..1)}[] }   // sorted by x, first x = 0, last x = 1
+Effect    { id, type, on, params: {[paramId]: number} }
+Pattern   { id, trackId, name, lengthSteps, notes: {[id]: Note} }
+Note      { id, start, length, pitch (0..127), vel (0..1) }    // drums: pitch = 36 + pad index
+Placement { id, patternId, trackId, startStep, lengthSteps }   // on the timeline; longer than the pattern = it repeats
+```
+
+A pattern belongs to one track. The same pattern can sit in the clip grid (the track's `slots`) and be placed on the timeline. That is how both ways of working share one song.
+
+## Edits
+
+`applyEdit(song, edit, defs)` in `song/edits.js` changes `song` in place and returns the edit that undoes it, or `null` (and no change at all) when the edit is not valid for this song. It is the only code that changes a song. Every edit is `{ op, ... }` plain JSON. The ops:
+
+| op | fields | notes |
+|---|---|---|
+| `songSet` | key: `name`, `bpm`, `swing`, `masterVolume`; value | |
+| `trackAdd` | track (complete), index | undo is `trackRemove` |
+| `trackRemove` | trackId | undo is `trackRestore` |
+| `trackRestore` | track, index, patterns[], placements[] | puts back everything the remove took |
+| `trackSet` | trackId, key: `name`, `color`, `volume`, `pan`, `mute`, `solo`; value | |
+| `trackMove` | trackId, index | |
+| `paramSet` | trackId, param, value | clamped to the ParamDef; synth and drum params |
+| `patchLoad` | trackId, params, mods, lfos | a whole patch at once (loading a preset) |
+| `modAdd` | trackId, mod | |
+| `modRemove` | trackId, modId | undo is `modAdd` at the same place (`index` field) |
+| `modSet` | trackId, modId, key: `source`, `target`, `amount`; value | |
+| `lfoSet` | trackId, index, shape | |
+| `fxAdd` | trackId or `'master'`, fx (complete), index | |
+| `fxRemove` | trackId, fxId | |
+| `fxMove` | trackId, fxId, index | |
+| `fxSet` | trackId, fxId, key: a param id or `on`; value | |
+| `patternAdd` | pattern (complete), slot (number or -1) | |
+| `patternRemove` | patternId | undo is `patternRestore` |
+| `patternRestore` | pattern, slot, placements[] | |
+| `patternSet` | patternId, key: `name`, `lengthSteps`; value | |
+| `noteAdd` | patternId, note | |
+| `noteRemove` | patternId, noteId | |
+| `noteSet` | patternId, noteId, changes: {start?, length?, pitch?, vel?} | |
+| `slotSet` | trackId, slot, patternId | |
+| `placeAdd` | placement | |
+| `placeRemove` | placementId | |
+| `placeSet` | placementId, changes: {startStep?, lengthSteps?} | |
+| `batch` | edits[] | all or nothing; undo is the undos in reverse |
+
+## The session (shared, never saved, never undone)
+
+What is playing right now. `song/session.js`, same idea as edits: `applySession(session, op)`.
+
+```
+Session { playing, mode: 'jam'|'song', fromStep, launched: {[trackId]: { patternId, atStep }}, loop: { on, startStep, endStep } }
+ops: play { mode, fromStep } | stop {} | launch { trackId, patternId ('' stops the track), atStep } | seek { step } | loopSet { on, startStep, endStep }
+```
+
+`atStep` is the song step the clip starts on (the asker rounds up to the next bar), so every PC lines it up the same way. Play and stop are for the whole room.
+
+## The store (`song/store.js`)
+
+```
+createStore({ song, defs, playerTag }) -> {
+  song,                         // read only for everyone else
+  newId(),
+  request(edit, { gesture? })   // this player's edit: apply, remember for undo, tell listeners. Returns false if not valid
+                                // edits with the same gesture string (one knob drag) are one undo step
+  undo(), redo(),               // undo only this player's own edits
+  applyRemote(edit)             // an edit from another player (stage 9)
+  replace(song),                // a whole new song (open, late join)
+  subscribe(fn(edit, meta)),    // meta: { local, undo }. Called after every change. edit is null after replace
+}
+```
+
+Listeners get every change as an edit, in order. The engine and the views stay in step by listening, nothing else.
+
+## The engine (`engine/engine.js`, page side)
+
+```
+new Engine({ muted, volume })
+await engine.start(defs, song, session)        // from a click. Builds wavetables, starts the sound thread, sends it the song
+engine.applyEdit(edit) / engine.replaceSong(song) / engine.applySession(op)
+engine.noteOn(trackId, pitch, vel) / engine.noteOff(trackId, pitch) / engine.allNotesOff()
+engine.setMuted(bool) / engine.setVolume(0..1) / engine.info()
+engine.onMeter = fn({ master: [l, r], tracks: {[id]: peak}, step, playing, voices, load, launched })   // about 30 a second
+engine.renderWav(defs, song, { fromStep, toStep }) -> Promise<Blob>   // stage 8, silent
+```
+
+The sound thread keeps its own copy of the song and applies the same `applyEdit` to it. Heavy work never runs on the page thread. No allocation inside `process()`. One core is the whole budget (see HANDOFF, stage 1): inner loops run over blocks, typed arrays, per-voice modulation worked out per small block.
+
+## Input and views
+
+- Views mark what a control does with data attributes. `input/` owns every device listener and turns what happens into an action object `{ type, ... }` (names in `input/actions.js`), sent to one handler in `app.js`. `app.js` turns actions into store edits, engine calls and `uiState` changes.
+- A canvas (piano roll, timeline, LFO drawing) registers a surface with the input layer: `{ name, element, hit(x, y) -> target }`. The input layer tracks the pointer and the per-surface logic in `input/` turns drags into actions. Views never read a mouse or key.
+- `uiState` is this player's own: selected track and pattern, open editor, zoom, selection. Never sent, never in the song.
+
+## Testing rules for everyone
+
+- No Node on this PC. Tests are pages under `tools/`, served by the test server: http://localhost:8797/ (already running; `.claude/launch.json`, name `wavehouse`).
+- Every test page load carries `?mute=1`. Nothing may be left playing. Prefer `OfflineAudioContext` (never reaches the speakers).
+- In the browser pane: make your own tab (`tabs_create`), pass its `tabId` on every call, close it when done. Other agents may be using other tabs.
+- Do not pin every core for long. Short runs.
+- Debug helpers only on `window.GAME.debug`.
+- Do not commit. The manager commits after checking.
+- Read only outside this project folder.
