@@ -235,3 +235,11 @@ As built (the header of each `net/` file is the full reference):
 - Status reasons: failures `unreachable`, `notFound`, `full`, `version`, `cannotConnect`, `taken`, `noPeerJs`; friend `hostLost`, `hostLeft`, `resynced`; host `codeBusy`, `playerLeft`, `playerLost`.
 - Store meta may carry `rebase: true` (a take-back or put-back) or `from: playerId`. An edit of `null` means the whole song was replaced.
 - A long message (a whole song) travels in pieces (`part`).
+
+## Added for stage 8 (saving and opening songs)
+
+- `song/validate.js`: `cleanSong(raw, defs) -> Song | null` rebuilds any song through the edits, so nothing invalid gets in (files, stored songs, a song from a host). `cleanSession(raw)` does the same for a session. A format newer than ours gives `null`.
+- `songFiles.js` (root): song files (`makeDownload`, `readFile`, extension `.wavehouse.json`), the browser library in IndexedDB (`openLibrary` with `list`, `save`, `load`, `remove`, `newId`, `available`), and `createAutosave({ library, store, id })` (`flush()` on pagehide and before `store.replace`, `setId()` after). The header of the file is the full reference. Errors are short words: `notAFile`, `newer`, `broken`, `tooBig`, `missing`, `unavailable`.
+- `save.js` stays the one localStorage entry (settings). It also remembers `lastSongId`.
+- When a friend joins a room, the screens call `autosave.flush()` and then `autosave.setId(library.newId())`, so the host's song never overwrites the friend's own.
+- Numbers in `data/files.json`.

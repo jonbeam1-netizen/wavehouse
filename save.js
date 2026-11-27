@@ -1,18 +1,20 @@
 // The one save entry (build rule 10): one plain object holding the settings.
-// How songs are saved is still to settle, so no song is stored here.
+// Songs are not stored here: they live in the song library (songFiles.js, IndexedDB). This entry only
+// remembers which library song was open last (lastSongId), so it can be opened again on the next visit.
 import { SAVE_VERSION } from './version.js';
 
 const KEY = 'wavehouse.v' + SAVE_VERSION;
 
 /**
  * @typedef {Object} Settings
- * @property {number} volume  master volume, 0 to 1
+ * @property {number} volume       master volume, 0 to 1
  * @property {boolean} muted
+ * @property {string} lastSongId   the library id of the song open last ('' = none)
  */
 
 /** @returns {Settings} */
 export function defaultSettings() {
-  return { volume: 0.8, muted: false };
+  return { volume: 0.8, muted: false, lastSongId: '' };
 }
 
 /**
@@ -26,6 +28,7 @@ export function loadSettings() {
     if (raw && typeof raw === 'object') {
       if (typeof raw.volume === 'number' && raw.volume >= 0 && raw.volume <= 1) s.volume = raw.volume;
       if (typeof raw.muted === 'boolean') s.muted = raw.muted;
+      if (typeof raw.lastSongId === 'string' && raw.lastSongId.length <= 200) s.lastSongId = raw.lastSongId;
     }
   } catch (err) {
     // A broken or blocked save must never stop the game: carry on with the defaults.
@@ -35,13 +38,30 @@ export function loadSettings() {
 
 /**
  * Writes the settings. Fails quietly when the browser blocks storage.
- * @param {Settings} settings
+ * A field left out of `settings` keeps the value already saved (so older callers that only pass
+ * volume and muted do not forget the last song).
+ * @param {Partial<Settings>} settings
  * @returns {void}
  */
 export function saveSettings(settings) {
+  const prev = loadSettings();
+  const next = {
+    volume: typeof settings.volume === 'number' ? settings.volume : prev.volume,
+    muted: typeof settings.muted === 'boolean' ? settings.muted : prev.muted,
+    lastSongId: typeof settings.lastSongId === 'string' ? settings.lastSongId : prev.lastSongId,
+  };
   try {
-    localStorage.setItem(KEY, JSON.stringify({ volume: settings.volume, muted: settings.muted }));
+    localStorage.setItem(KEY, JSON.stringify(next));
   } catch (err) {
     // Nothing to do: the setting just lasts for this visit.
   }
+}
+
+/**
+ * Remember which library song is open (the screens call this after opening or making a song).
+ * @param {string} id
+ * @returns {void}
+ */
+export function saveLastSongId(id) {
+  saveSettings({ lastSongId: typeof id === 'string' ? id : '' });
 }

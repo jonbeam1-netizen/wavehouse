@@ -1,0 +1,11 @@
+{
+  "_about": "Saving songs. Milliseconds unless the name says otherwise. Read by songFiles.js.",
+  "autosaveDelayMs": 1500,
+  "_aboutDelay": "The song is saved in the browser this long after the last change.",
+  "autosaveMaxWaitMs": 10000,
+  "_aboutMaxWait": "While changes keep coming (a long knob drag, a jam), the song is still saved at least this often.",
+  "openTimeoutMs": 3000,
+  "_aboutOpen": "If the browser's song storage does not answer within this time, songs are not saved in this browser for this visit.",
+  "maxFileBytes": 20000000,
+  "_aboutMaxFile": "A song file bigger than this is not opened."
+}

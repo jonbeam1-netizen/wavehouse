@@ -24,6 +24,7 @@ import { HOST_ID, MSG, make, cleanName, isCode, cleanCode } from './protocol.js'
 import { knobKey } from '../song/store.js';
 import { hashSong, hashValue } from '../song/hash.js';
 import { copyPlain } from '../song/song.js';
+import { cleanSong, cleanSession } from '../song/validate.js';
 
 /** @typedef {import('../song/store.js').Store} Store */
 /** @typedef {import('../song/sessionStore.js').SessionStore} SessionStore */
@@ -47,7 +48,8 @@ import { copyPlain } from '../song/song.js';
  * @property {boolean} link        guest: in the room right now (welcomed, host reachable). host: the code is open
  * @property {boolean} server      in touch with the join-code service
  * @property {string} reason       '' or: failed 'unreachable' | 'notFound' | 'full' | 'version' | 'cannotConnect' | 'taken' | 'noPeerJs';
- *                                 guest 'hostLost' (keeps trying) | 'hostLeft' | 'resynced' (got the whole song again);
+ *                                 guest 'hostLost' (keeps trying) | 'hostLeft' | 'resynced' (got the whole song again) |
+ *                                 'badSong' (the host's song did not pass song/validate.js: not joined);
  *                                 host 'codeBusy' | 'playerLeft' | 'playerLost'
  * @property {string} otherVersion with reason 'version': the other side's version
  * @property {Player[]} players
@@ -438,17 +440,18 @@ export function createRoom(o) {
    * Guest: take over the host's whole song and session (welcome or resend).
    * @param {any} msg
    * @param {number} droppedNow  own edits that did not make it
-   * @returns {void}
+   * @returns {boolean} false when the song (or session) was not usable; nothing was changed then
    */
   function takeSong(msg, droppedNow) {
-    const song = msg.song;
-    if (!song || typeof song !== 'object' || typeof song.tracks !== 'object' || !Array.isArray(song.trackOrder)) return;
+    // Never load a bad song, not even from a host: it goes through the same checks as a song file.
+    const song = cleanSong(msg.song, o.defs);
+    const session = cleanSession(msg.session);
+    if (song === null || session === null) return false;
     store.setOnline(false);
     store.replace(song);
     store.setOnline(true);
     held.clear();
     if (heldTimer) { clearTimeout(heldTimer); heldTimer = 0; }
-    const session = msg.session;
     // Start where the host is now, so clips line up on the same song step.
     if (session.playing === true) session.fromStep = Math.max(0, Math.floor(msg.position));
     sessionStore.replace(session);
@@ -457,6 +460,7 @@ export function createRoom(o) {
     seq = msg.seq;
     waitingSong = false;
     dropped = droppedNow;
+    return true;
   }
 
   /**
@@ -471,7 +475,13 @@ export function createRoom(o) {
       // Ids: switch to the tag the host handed out, so no two players make the same id.
       // (replace() inside takeSong then moves the id counter past every id with this tag in the host's song.)
       store.setPlayerTag(me);
-      takeSong(msg, droppedNow);
+      if (!takeSong(msg, droppedNow)) {
+        // The host's song did not pass the checks: do not join with it.
+        api.leave();
+        roomReason = 'badSong';
+        emitStatus();
+        return;
+      }
       roomReason = wasLinked ? 'resynced' : '';
       linked = true;
       wasLinked = true;
@@ -505,7 +515,8 @@ export function createRoom(o) {
       if (msg.seq !== seq || waitingSong) return;
       if (store.confirmedHash() !== msg.hash || hashValue(sessionStore.session) !== msg.shash) askForSong();
     } else if (msg.type === MSG.song) {
-      takeSong(msg, store.pendingCount());
+      // A bad resend is ignored: the song kept here stays, and the next check asks again.
+      if (!takeSong(msg, store.pendingCount())) { waitingSong = false; return; }
       roomReason = 'resynced';
       emitStatus();
     }

@@ -11,6 +11,7 @@ import { hashSong, hashValue } from '../../song/hash.js';
 import { createSession, applySession } from '../../song/session.js';
 import { createStore, knobKey } from '../../song/store.js';
 import { createSessionStore } from '../../song/sessionStore.js';
+import { cleanSong, cleanSession, songFormatOf } from '../../song/validate.js';
 import { fixtureDefs as defs } from './fixtureDefs.js';
 
 /**
@@ -966,6 +967,169 @@ export function runChecks(recorded) {
     knobKey({ op: 'fxSet', trackId: 'A', fxId: 'f', key: 'link', value: '' }) === null &&
     knobKey({ op: 'noteSet', patternId: 'P', noteId: 'n', changes: { pitch: 1 } }) === null &&
     knobKey({ op: 'trackSet', trackId: 'A', key: 'name', value: 'x' }) === null);
+
+  // ---- 9. cleanSong (opening songs from files, the browser, a host)
+  r.group = '9. cleanSong';
+  /**
+   * A rich song: the base plus links, a drawn LFO, an effect switched off, drum notes, a muted track.
+   * @returns {Object}
+   */
+  const rich = () => {
+    const s = makeBase();
+    must(s, { op: 'fxSet', trackId: 'A', fxId: 'f2', key: 'link', value: 'B' });
+    must(s, { op: 'fxSet', trackId: 'master', fxId: 'mf1', key: 'link', value: 'A' });
+    must(s, { op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'on', value: false });
+    must(s, { op: 'lfoSet', trackId: 'A', index: 1, shape: { points: [{ x: 0, y: 1, curve: 0.5 }, { x: 0.3, y: 0.2, curve: -1 }, { x: 1, y: 0.7, curve: 0 }] } });
+    must(s, { op: 'noteAdd', patternId: 'P2', note: { id: 'd2', start: 24, length: 6, pitch: 37, vel: 0.5 } });
+    must(s, { op: 'trackSet', trackId: 'B', key: 'mute', value: true });
+    must(s, { op: 'paramSet', trackId: 'B', param: 'snare.tune', value: -12 });
+    must(s, { op: 'songSet', key: 'name', value: 'Rich' });
+    must(s, { op: 'songSet', key: 'swing', value: 0.3 });
+    return s;
+  };
+  /**
+   * Clean a damaged copy of the rich song.
+   * @param {(raw: any) => void} damage
+   * @returns {any}
+   */
+  const cleanAfter = (damage) => {
+    const raw = clone(rich());
+    damage(raw);
+    const out = cleanSong(raw, defs);
+    ok(out !== null, 'refused');
+    ok(hashSong(cleanSong(clone(out), defs)) === hashSong(out), 'the cleaned song is not stable');
+    return out;
+  };
+  r.check('a rich valid song comes through with the same hash (and is a new object)', () => {
+    const s = rich();
+    const out = cleanSong(s, defs);
+    return out !== null && out !== s && hashSong(out) === hashSong(s) && out.tracks.A !== s.tracks.A;
+  });
+  r.check('the replay song comes through with the same hash', () => {
+    ok(recorded !== null, 'no recording');
+    const s = createSong(defs);
+    for (const e of recorded.edits) applyEdit(s, clone(e), defs);
+    return hashSong(cleanSong(clone(s), defs)) === hashSong(s);
+  });
+  r.check('cleanSong does not change what it is given', () => {
+    const raw = clone(rich());
+    raw.tracks.A.params.bogus = 3;
+    const before = JSON.stringify(raw);
+    cleanSong(raw, defs);
+    return JSON.stringify(raw) === before;
+  });
+  r.check('unknown params dropped, missing ones defaulted, wrong types defaulted, out of range clamped', () => {
+    const s = cleanAfter((raw) => {
+      delete raw.tracks.A.params['osc1.level'];
+      raw.tracks.A.params.bogus = 5;
+      raw.tracks.A.params['filter1.cutoff'] = 1e9;
+      raw.tracks.A.params['amp.attack'] = 'slow';
+    });
+    const p = s.tracks.A.params;
+    return p['osc1.level'] === 0.8 && !('bogus' in p) && p['filter1.cutoff'] === 20000 && p['amp.attack'] === 5 &&
+      s.tracks.B.params['snare.tune'] === -12 || JSON.stringify(p);
+  });
+  r.check('a pattern of a missing track is left out, with its placements', () => {
+    const s = cleanAfter((raw) => {
+      raw.patterns.PX = { id: 'PX', trackId: 'ZZ', name: 'x', lengthSteps: 16, notes: {} };
+      raw.placements.LX = { id: 'LX', patternId: 'PX', trackId: 'ZZ', startStep: 0, lengthSteps: 16 };
+    });
+    return !s.patterns.PX && !s.placements.LX && !!s.patterns.P1;
+  });
+  r.check('placements: of a missing pattern left out; a wrong trackId is put right', () => {
+    const s = cleanAfter((raw) => {
+      raw.placements.LX = { id: 'LX', patternId: 'nope', startStep: 0, lengthSteps: 16 };
+      raw.placements.L1.trackId = 'B';
+    });
+    return !s.placements.LX && s.placements.L1.trackId === 'A';
+  });
+  r.check('slots pointing at a missing pattern or another track\'s pattern are emptied', () => {
+    const s = cleanAfter((raw) => { raw.tracks.A.slots = ['P1', 'nope', 'P2', 'P3', 42, '']; });
+    return s.tracks.A.slots.join() === 'P1,,,P3' || s.tracks.A.slots.join();
+  });
+  r.check('a sidechain link to a missing track becomes ""; good links stay', () => {
+    const s = cleanAfter((raw) => { raw.tracks.A.effects[0].link = 'ZZ'; });
+    return s.tracks.A.effects[0].link === '' && s.tracks.A.effects[1].link === 'B' && s.master.effects[0].link === 'A';
+  });
+  r.check('notes: bad values clamped, a note with a broken start left out, key wins over a wrong id', () => {
+    const s = cleanAfter((raw) => {
+      raw.patterns.P1.notes.n1.pitch = 400;
+      raw.patterns.P1.notes.n2.start = 'soon';
+      raw.patterns.P1.notes.k9 = { id: 'other', start: 0, length: 6, pitch: 60, vel: 1 };
+      raw.patterns.P2.notes.d1.pitch = 90;
+    });
+    const n = s.patterns.P1.notes;
+    return n.n1.pitch === 127 && !n.n2 && n.k9 && n.k9.id === 'k9' && s.patterns.P2.notes.d1.pitch === 37 || JSON.stringify(n);
+  });
+  r.check('mods: one with an unknown source is left out, the rest kept', () => {
+    const s = cleanAfter((raw) => { raw.tracks.A.mods.push({ id: 'm9', source: 'moon', target: 'osc1.level', amount: 1 }, { id: 'm8', source: 'env2', target: 'osc1.level', amount: 9 }); });
+    return s.tracks.A.mods.map((m) => m.id + ':' + m.amount).join() === 'm1:0.5,m8:1' || JSON.stringify(s.tracks.A.mods);
+  });
+  r.check('a broken LFO shape falls back to the default; missing LFOs are filled in', () => {
+    const s = cleanAfter((raw) => { raw.tracks.A.lfos = [{ points: [{ x: 0.5, y: 0 }] }]; });
+    return s.tracks.A.lfos.length === 2 && s.tracks.A.lfos[0].points.length === 3 && s.tracks.A.lfos[1].points[1].y === 1;
+  });
+  r.check('an effect of an unknown type is left out, the others kept', () => {
+    const s = cleanAfter((raw) => { raw.tracks.A.effects.splice(1, 0, { id: 'fz', type: 'warp-drive', on: true, params: {} }); });
+    return s.tracks.A.effects.map((f) => f.id).join() === 'f1,f2' && s.tracks.A.effects[0].on === false;
+  });
+  r.check('limits hold: extra tracks and extra notes are left out', () => {
+    const s = cleanAfter((raw) => {
+      for (const id of ['T3', 'T4', 'T5']) { raw.tracks[id] = createTrack(defs, 'synth', id, id, 0); raw.trackOrder.push(id); }
+      for (let i = 0; i < 9; i++) raw.patterns.P1.notes['x' + i] = { id: 'x' + i, start: i, length: 6, pitch: 60, vel: 1 };
+    });
+    return s.trackOrder.length === 4 && s.trackOrder.join() === 'A,B,T3,T4' && Object.keys(s.patterns.P1.notes).length === 6;
+  });
+  r.check('track order: unknown and repeated ids ignored, a forgotten track added at the end', () => {
+    const s = cleanAfter((raw) => { raw.trackOrder = ['B', 'ghost', 'B', 7]; });
+    return s.trackOrder.join() === 'B,A' || s.trackOrder.join();
+  });
+  r.check('a track of an unknown kind is left out, with its patterns and placements', () => {
+    const s = cleanAfter((raw) => { raw.tracks.A.kind = 'theremin'; });
+    return !s.tracks.A && !s.patterns.P1 && !s.patterns.P3 && !s.placements.L1 && !!s.tracks.B && s.master.effects[0].link === '';
+  });
+  r.check('song settings of the wrong type get defaults; strange keys are ignored', () => {
+    const s = cleanAfter((raw) => { raw.bpm = '140'; raw.name = 5; raw.extra = { evil: true }; raw.tracks.A.secret = 1; });
+    return s.bpm === 120 && s.name === 'New song' && !('extra' in s) && !('secret' in s.tracks.A) && s.swing === 0.3;
+  });
+  r.check('formats: newer refused, broken refused, missing taken as 1', () => {
+    const raw = clone(rich());
+    ok(cleanSong(Object.assign(clone(raw), { format: 2 }), defs) === null, 'newer accepted');
+    ok(songFormatOf(Object.assign(clone(raw), { format: 2 })) === 2, 'songFormatOf');
+    ok(cleanSong(Object.assign(clone(raw), { format: 0 }), defs) === null, 'format 0 accepted');
+    ok(cleanSong(Object.assign(clone(raw), { format: '1' }), defs) === null, 'format "1" accepted');
+    const noFormat = clone(raw);
+    delete noFormat.format;
+    return hashSong(cleanSong(noFormat, defs)) === hashSong(raw);
+  });
+  r.check('garbage never throws (and never gives a song that is not shaped like one)', () => {
+    const tricky = {};
+    Object.defineProperty(tricky, 'tracks', { get() { throw new Error('boom'); }, enumerable: true });
+    let deep = {};
+    for (let i = 0; i < 2000; i++) deep = { tracks: deep, trackOrder: [] };
+    const junk = [null, undefined, 5, 'song', [], {}, { tracks: 5, trackOrder: [] }, { tracks: {}, trackOrder: 'A' }, tricky, deep,
+      { format: 1, tracks: { A: null, B: 7, C: [], D: { kind: 'synth', params: null, mods: 'x', lfos: 5, effects: {}, slots: 'P' } },
+        trackOrder: ['A', 'D'], patterns: [], placements: null, master: 3 }];
+    for (const j of junk) {
+      const out = cleanSong(j, defs);
+      if (out !== null && (!Array.isArray(out.trackOrder) || out.format !== 1)) return 'bad output for ' + String(j);
+    }
+    const last = cleanSong(junk[junk.length - 1], defs);
+    return last !== null && last.trackOrder.join() === 'D' && cleanSong(tricky, defs) === null;
+  });
+  r.check('cleanSession: a valid session keeps its hash; junk is repaired or refused', () => {
+    const s = createSession();
+    applySession(s, { op: 'play', mode: 'song', fromStep: 32 });
+    applySession(s, { op: 'launch', trackId: 'A', patternId: 'P1', atStep: 16 });
+    applySession(s, { op: 'launch', trackId: 'B', patternId: '', atStep: 48 });
+    applySession(s, { op: 'loopSet', on: true, startStep: 16, endStep: 80 });
+    ok(hashValue(cleanSession(clone(s))) === hashValue(s), 'playing session changed');
+    const quiet = createSession();
+    ok(hashValue(cleanSession(clone(quiet))) === hashValue(quiet), 'new session changed');
+    ok(cleanSession(null) === null && cleanSession(5) === null, 'junk accepted');
+    const fixed = cleanSession({ playing: 'yes', mode: 'disco', fromStep: -5, launched: { A: { patternId: 7 }, B: 3 }, loop: { on: true, startStep: 10, endStep: 2 } });
+    return fixed !== null && fixed.playing === false && Object.keys(fixed.launched).length === 0 && fixed.loop.endStep === 11 || JSON.stringify(fixed);
+  });
 
   return r.list;
 }
