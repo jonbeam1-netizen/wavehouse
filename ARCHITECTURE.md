@@ -8,7 +8,7 @@ The fixed contracts between the parts of the game. CLAUDE.md holds the rules and
 |---|---|---|---|
 | `song/` | The song as plain data, every edit, the store, the hash | nothing outside `song/` | DOM, audio, clock, fetch, Math.random, Date |
 | `engine/` | Everything that makes sound. Page side (`engine.js`) and sound thread (`worklet/`, `dsp/`) | `song/` (read only) | DOM, screens. Never changes the song except by applying an edit it was sent |
-| `view/` | All drawing (DOM and canvas) | `song/` types, `input/actions.js` | changing the song, listening to devices |
+| `view/` | All drawing (DOM and canvas) | `song/` types, `input/actions.js`, `input/paramMath.js` (pure maths: value to knob position, curve shapes) | changing the song, listening to devices |
 | `input/` | Turns devices into actions. The only place with `addEventListener` for mouse, keys, wheel, touch | `song/` types | drawing, sound |
 | `net/` | Online play behind connect, send, receive (stage 9) | `song/` types | game logic |
 | `data/` | Numbers and sounds as JSON | | code |
@@ -34,7 +34,7 @@ Strings. Made by whoever asks for the edit (`store.newId()` gives `"<playerTag>-
 
 ```
 ParamDef { id, name, group, kind: 'number'|'choice'|'toggle', min, max, default,
-           curve: 'lin'|'exp', unit: ''|'%'|'Hz'|'ms'|'s'|'dB'|'st'|'ct'|'x', choices?: string[], mod: boolean }
+           curve: 'lin'|'exp', unit: ''|'%'|'Hz'|'ms'|'s'|'dB'|'st'|'ct'|'x', choices?: string[], step?: number, mod: boolean }
 Defs {
   synth:   { params: ParamDef[], byId: {[id]: ParamDef}, sources: {id, name}[], wavetables: {id, name}[],
              lfoCount, macroCount, maxMods },
@@ -157,6 +157,9 @@ engine.renderWav(defs, song, { fromStep, toStep }) -> Promise<Blob>   // stage 8
 The sound thread keeps its own copy of the song and applies the same `applyEdit` to it. Heavy work never runs on the page thread. No allocation inside `process()`. One core is the whole budget (see HANDOFF, stage 1): inner loops run over blocks, typed arrays, per-voice modulation worked out per small block.
 
 ## Input and views
+
+- The header of `input/input.js` is the full reference for the input layer and every action. `view/widgets/index.js` exports the control kit (each control is `createX(opts)` and returns `{ el, update(state) }`).
+- `input/paramMath.js` is the one place for the maths shared by screen and sound: value to knob position for 'lin' and 'exp', the curve shape `t^(2^(3*curve))`, and `lfoValueAt`. The engine uses the same formulas, so a drawn shape sounds the way it looks.
 
 - Views mark what a control does with data attributes. `input/` owns every device listener and turns what happens into an action object `{ type, ... }` (names in `input/actions.js`), sent to one handler in `app.js`. `app.js` turns actions into store edits, engine calls and `uiState` changes.
 - A canvas (piano roll, timeline, LFO drawing) registers a surface with the input layer: `{ name, element, hit(x, y) -> target }`. The input layer tracks the pointer and the per-surface logic in `input/` turns drags into actions. Views never read a mouse or key.
