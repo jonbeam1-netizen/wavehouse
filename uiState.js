@@ -40,7 +40,7 @@
  *                                           (e.g. 'wave-osc1' -> 'table' for the 3D wavetable view)
  * @property {number} pattern                the current pattern number, as a slot index (0 = "Pattern 1")
  * @property {Object<number, number>} patternLen   the length (steps) new patterns get, by pattern number
- * @property {'pattern'|'song'} playMode     what Space plays: the current pattern number, or the playlist
+ * @property {'pattern'|'song'|'clips'} playMode   what Space plays: the pattern number, the playlist, or clips
  * @property {number} patternStart           the song step the current pattern number started on (pattern mode)
  * @property {'roll'|'playlist'|'mod'|''} focus   where Delete, copy and paste act (the last place clicked)
  * @property {RollView} roll
@@ -50,6 +50,23 @@
  * @property {Object<string, Object<number, number>>} padFlash   track id -> pad -> time it was hit (ms)
  * @property {{notes: {start: number, length: number, pitch: number, vel: number}[], span: number}|null} clipboard
  * @property {number} pasteAt              where the next paste lands (ticks)
+ * @property {string} mixerSel             the mixer strip whose effects show: a track id or 'master'
+ * @property {string} fxAddOpen            the chain whose list of effect types is open, or ''
+ * @property {any} itemDrag                the effect being dragged to a new place, or null
+ * @property {''|'song'|'open'|'export'|'online'} menu   the top bar menu or dialog that is open
+ * @property {{list: any[], available: boolean, loading: boolean}} library   songs saved in this browser
+ * @property {string} confirmRemove        the library song asked about ("remove for good?"), or ''
+ * @property {string} exporting            '' | 'working' | 'done' | a message saying what went wrong
+ * @property {boolean} renamingSong        the song's name is being typed
+ * @property {{available: boolean, dirty: boolean, lastSavedAt: number}} save   autosave, as last told
+ * @property {string} songId               the library id the song is saved under
+ * @property {string} lastSongName         the song open last time (for Continue), '' when none
+ * @property {any} online                  the online room's status (RoomStatus), or null before any online play
+ * @property {string} joinCode             the code typed to join, cleaned
+ * @property {string} playerName
+ * @property {Map<string, {name: string, color: number, p: any, at: number}>} presence   other players' places
+ * @property {Map<string, {color: number, at: number}>} noteFlash   notes friends just added, by note id
+ * @property {{text: string, error: boolean, at: number}|null} message   a short note to the player
  */
 
 /**
@@ -131,6 +148,23 @@ export function createUiState() {
     padFlash: {},
     clipboard: null,
     pasteAt: 0,
+    mixerSel: '',
+    fxAddOpen: '',
+    itemDrag: null,
+    menu: '',
+    library: { list: [], available: true, loading: false },
+    confirmRemove: '',
+    exporting: '',
+    renamingSong: false,
+    save: { available: true, dirty: false, lastSavedAt: 0 },
+    songId: '',
+    lastSongName: '',
+    online: null,
+    joinCode: '',
+    playerName: '',
+    presence: new Map(),
+    noteFlash: new Map(),
+    message: null,
   };
 }
 
@@ -179,10 +213,14 @@ export function fitPanes(ui) {
  * @returns {boolean} true when something was open
  */
 export function closePopovers(ui) {
-  const any = ui.openChoice !== '' || ui.presetOpen || ui.colorFor !== '' || ui.renaming !== '';
+  const any = ui.openChoice !== '' || ui.presetOpen || ui.colorFor !== '' || ui.renaming !== '' || ui.menu !== '' || ui.fxAddOpen !== '' || ui.renamingSong;
   ui.openChoice = '';
   ui.presetOpen = false;
   ui.colorFor = '';
   ui.renaming = '';
+  ui.menu = '';
+  ui.fxAddOpen = '';
+  ui.renamingSong = false;
+  ui.confirmRemove = '';
   return any;
 }

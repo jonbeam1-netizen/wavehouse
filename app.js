@@ -3,11 +3,12 @@
 // place that decides what an action means. The song changes only through store.request(edit);
 // play, stop, launch, seek and loop only through the session store.
 
-import { createSong, createTrack, copyPlain, TRACK_COLORS, RANGES } from './song/song.js';
-import { applyEdit } from './song/edits.js';
+import { createTrack, copyPlain, TRACK_COLORS, RANGES } from './song/song.js';
 import { closePopovers, fitPanes, PANES } from './uiState.js';
 import { presetsForTag } from './view/soundList.js';
 import { createPatternActions } from './appPatterns.js';
+import { createMixActions } from './appMix.js';
+import { createSongActions } from './appSongs.js';
 import { DRUM_BASE_PITCH } from './song/song.js';
 import * as A from './input/actions.js';
 
@@ -40,6 +41,11 @@ import * as A from './input/actions.js';
  * @property {boolean} mutedByAddress
  * @property {Redraw} redraw
  * @property {() => number} position   the song step the sound thread is at now (from the meter)
+ * @property {import('./songFiles.js').Library} library
+ * @property {import('./songFiles.js').Autosave} autosave
+ * @property {Object} filesConfig   data/files.json
+ * @property {Object} netTiming     data/net.json
+ * @property {string} version       the play-test number
  */
 
 /** Depth a new modulation route starts with (a quarter turn of the knob). */
@@ -52,6 +58,8 @@ export function createApp(deps) {
   const { defs, store, sessionStore, engine, ui, settings, redraw } = deps;
   /** @type {Set<number>} wavetables being fetched for drawing */
   const tablesPending = new Set();
+  /** @type {ReturnType<typeof createSongActions>|null} songs, files and online play (made below) */
+  let songs = null;
 
   /** @returns {Track|null} */
   function selected() {
@@ -100,6 +108,9 @@ export function createApp(deps) {
     redraw('piano');
     redraw('browser');
     redraw('panes');
+    redraw('mixer');
+    // The others in the room see which track this player is on.
+    if (songs) songs.selectionChanged();
   }
 
   /**
@@ -113,27 +124,6 @@ export function createApp(deps) {
   }
 
   // ---------------------------------------------------------------- song and tracks
-
-  /** A new song with one synth track, selected. Called from a click, so the sound may start. */
-  function newSong() {
-    const song = createSong(defs);
-    const id = store.newId();
-    applyEdit(song, { op: 'trackAdd', track: createTrack(defs, 'synth', id, 'Synth 1', 0) }, defs);
-    // A whole new song: replace, so undo starts empty.
-    store.replace(song);
-    ui.screen = 'work';
-    closePopovers(ui);
-    // Start with what fits: the browser only in a wide window, panes by the window's height,
-    // and the synth's window open over them.
-    ui.browserOpen = ui.room.w >= 1100;
-    ui.instOpen = true;
-    fitPanes(ui);
-    ui.patch = { [id]: { id: 'init', name: 'Init', changed: false } };
-    ui.held.clear();
-    engine.start(defs, store.song, sessionStore.session);
-    select(id);
-    redraw('all');
-  }
 
   /**
    * Adds a track at the end and selects it.
@@ -309,8 +299,8 @@ export function createApp(deps) {
    * @returns {void}
    */
   function redrawControl(scope, param) {
-    if (scope === 'song' || scope === 'local') redraw('top');
-    else if (scope.startsWith('track:')) redraw('row', scope.slice(6));
+    if (scope === 'song' || scope === 'local') { redraw('top'); redraw('mixer'); }
+    else if (scope.startsWith('track:')) { redraw('row', scope.slice(6)); redraw('mixer'); }
     else if (scope.startsWith('mod:') || scope.startsWith('modsrc:')) redraw('mods');
     else redraw('param', param);
   }
@@ -335,6 +325,15 @@ export function createApp(deps) {
         engine.setVolume(settings.volume);
       }
       redraw('top');
+      return;
+    }
+
+    // An effect's knob, choice or switch (appMix.js turns it into an fxSet).
+    if (scope.startsWith('fx:')) {
+      const fe = mix.fxEdit(scope, param, value);
+      if (fe) store.request(fe, { gesture: a.gesture });
+      else redraw('fx');
+      if (a.via === 'list') redraw('fx');
       return;
     }
 
@@ -463,6 +462,11 @@ export function createApp(deps) {
     defs, store, sessionStore, engine, ui, redraw, position: deps.position, select, flashPad,
     fitPanes: () => fitPanes(ui),
   });
+  const mix = createMixActions({ defs, store, sessionStore, ui, redraw, position: deps.position, select });
+  songs = createSongActions({
+    defs, store, sessionStore, engine, ui, settings, redraw, select, position: deps.position,
+    library: deps.library, autosave: deps.autosave, filesConfig: deps.filesConfig, netTiming: deps.netTiming, version: deps.version,
+  });
 
   // ---------------------------------------------------------------- actions
 
@@ -476,6 +480,9 @@ export function createApp(deps) {
     const action = a || { type };
     // Patterns, notes, the timeline and the play modes first (appPatterns.js).
     if (patterns.handle(type, action)) return;
+    // The mixer, effects and clips (appMix.js); songs, files and online play (appSongs.js).
+    if (mix.handle(type, action)) return;
+    if (songs && songs.handle(type, action)) return;
     switch (type) {
       case A.ACTION_TOGGLE_MUTE:
         if (deps.mutedByAddress) return;
@@ -485,7 +492,6 @@ export function createApp(deps) {
         redraw('title');
         redraw('top');
         return;
-      case A.ACTION_NEW_SONG: newSong(); return;
       case A.ACTION_UNDO: store.undo(); return;
       case A.ACTION_REDO: store.redo(); return;
       case A.ACTION_CANCEL:
@@ -564,6 +570,8 @@ export function createApp(deps) {
         const key = action.target.scope + '|' + action.target.param;
         ui.openChoice = ui.openChoice === key ? '' : key;
         redraw('inst');
+        // Effects' choices live in the racks (mixer and instrument window).
+        if (String(action.target.scope).startsWith('fx:')) redraw('fx');
         return;
       }
 
@@ -629,9 +637,11 @@ export function createApp(deps) {
   function redrawFor(edit) {
     const sel = ui.selectedTrack;
     switch (edit.op) {
-      case 'songSet': redraw('top'); return;
+      case 'songSet': redraw('top'); redraw('mixer'); return;
       case 'trackSet':
         redraw('row', edit.trackId);
+        redraw('mixer');
+        if (edit.key === 'name' || edit.key === 'color') { redraw('clips'); redraw('fx'); }
         if (edit.trackId === sel) redraw('header');
         // Names, colours, mute and solo show in the sequencer and the playlist too.
         if (edit.key !== 'volume' && edit.key !== 'pan') { redraw('seq'); redraw('playlist'); }
@@ -653,9 +663,14 @@ export function createApp(deps) {
       case 'patchLoad':
         if (edit.trackId === sel) { redraw('inst'); ensureTables(); }
         return;
+      case 'fxAdd': case 'fxRemove': case 'fxMove': case 'fxSet':
+        redraw('fx');
+        redraw('mixer');
+        return;
       case 'noteAdd': case 'noteRemove': case 'noteSet': case 'patternAdd': case 'patternRemove':
       case 'patternRestore': case 'patternSet': case 'slotSet': case 'placeAdd': case 'placeRemove': case 'placeSet':
         redraw('panes');
+        redraw('clips');
         return;
       default:
         redraw('all');
@@ -671,7 +686,16 @@ export function createApp(deps) {
    */
   function afterEdit(edit, meta) {
     redraw('top');
-    if (!edit || meta.replace) { redraw('all'); return; }
+    if (!edit || meta.replace) {
+      // A whole new song (opened, or a friend's): keep the selection on a track that is there.
+      if (!store.song.tracks[ui.selectedTrack]) select(store.song.trackOrder[0] || '');
+      if (ui.mixerSel && ui.mixerSel !== 'master' && !store.song.tracks[ui.mixerSel]) ui.mixerSel = '';
+      ui.roll.sel.clear();
+      ui.playlist.sel = '';
+      patterns.afterEdit();
+      redraw('all');
+      return;
+    }
     // An undone patch load leaves a patch nobody named: call it changed.
     if (edit.op === 'patchLoad' && meta.undo) touchPatch(edit.trackId);
     // The selected track went away (removed, or its adding was undone): pick a neighbour.
@@ -680,9 +704,11 @@ export function createApp(deps) {
     }
     const t = selected();
     if (t && ui.selectedMod && !t.mods.some((m) => m.id === ui.selectedMod)) ui.selectedMod = '';
+    if (ui.mixerSel && ui.mixerSel !== 'master' && !store.song.tracks[ui.mixerSel]) ui.mixerSel = '';
     patterns.afterEdit();
     redrawFor(edit);
   }
 
-  return { handle, afterEdit, ensureTables, select };
+  const songActions = songs;
+  return { handle, afterEdit, ensureTables, select, say: songActions.say, room: songActions.room };
 }

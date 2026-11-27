@@ -9,6 +9,7 @@ import { createSharpCanvas } from './widgets/canvas.js';
 import { patternAt, lengthAt } from './patterns.js';
 import { TICKS_PER_STEP, STEPS_PER_BAR, DRUM_BASE_PITCH } from '../song/song.js';
 import { SNAPS } from '../uiState.js';
+import { createPresenceLayer } from './presence.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Defs} Defs */
@@ -53,7 +54,8 @@ export function createPianoRollPane(ctx) {
 
   const roll = createSharpCanvas('roll-canvas', (c, w, h) => drawRoll(c, w, h));
   const vel = createSharpCanvas('roll-canvas', (c, w, h) => drawVel(c, w, h));
-  rollBox.append(roll.canvas);
+  const others = createPresenceLayer();
+  rollBox.append(roll.canvas, others.el);
   velBox.append(vel.canvas);
   body.append(rollBox, velBox, head, empty);
 
@@ -160,6 +162,13 @@ export function createPianoRollPane(ctx) {
         // The grip for the length: a darker strip at the right end.
         c.fillStyle = 'rgba(0,0,0,0.25)';
         c.fillRect(x + nw - Math.min(4, nw / 3), y + 1, Math.min(4, nw / 3), n.rowH - 2);
+        // A friend just added this note: a ring in their colour for a moment.
+        const fl = ui.noteFlash.get(note.id);
+        if (fl && performance.now() - fl.at < 1200) {
+          c.strokeStyle = W.token('--track-' + fl.color);
+          c.lineWidth = 2;
+          c.strokeRect(x - 1.5, y - 0.5, nw + 3, n.rowH + 1);
+        }
         rects.push({ id: note.id, x, y, w: nw, h: n.rowH });
       }
     }
@@ -330,6 +339,18 @@ export function createPianoRollPane(ctx) {
       title.style.setProperty('--track-color', 'var(--track-' + t.color + ')');
       roll.redraw();
       vel.redraw();
+    },
+    /**
+     * Other players' pointers on this pattern.
+     * @param {{id: string, name: string, color: number, step: number, row: number}[]} list
+     * @returns {void}
+     */
+    presence(list) {
+      if (!view) { others.update([]); return; }
+      const w = rollBox.clientWidth;
+      const h = rollBox.clientHeight;
+      others.update(list.map((p) => ({ id: p.id, name: p.name, color: p.color, x: xOf(p.step * TICKS_PER_STEP), y: yOf(p.row) + v().rowH / 2 }))
+        .filter((d) => d.x >= keysW && d.x <= w && d.y >= rulerH && d.y <= h));
     },
     /**
      * The playhead, in steps from the pattern start (null hides it).

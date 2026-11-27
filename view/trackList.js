@@ -74,7 +74,10 @@ function makeRow(id) {
   const remove = button('icon-btn track-remove', '×', ACTION_TRACK_REMOVE, 'Remove track (undo brings it back)');
   remove.dataset.id = id;
   const top = W.el('div', 'track-top');
-  top.append(colorBtn, name, rename, kind, open, remove);
+  // Friends working on this track: a dot in each one's colour.
+  const friends = W.el('span', 'track-friends');
+  top.append(colorBtn, name, rename, friends, kind, open, remove);
+  let friendsKey = '';
 
   const mute = W.createToggle({ def: MUTE, scope, look: 'square', tone: 'mute', label: 'Mute' });
   const solo = W.createToggle({ def: SOLO, scope, look: 'square', tone: 'solo', label: 'Solo' });
@@ -112,6 +115,17 @@ function makeRow(id) {
       W.setText(kind, t.kind === 'synth' ? 'SYN' : 'DRM');
       W.setClass(el, 'is-selected', ui.selectedTrack === t.id);
       W.setClass(open, 'is-on', ui.instOpen && ui.selectedTrack === t.id);
+      const here = [...ui.presence.values()].filter((pr) => pr.p && pr.p.sel === t.id);
+      const fk = here.map((pr) => pr.color + pr.name).join('|');
+      if (fk !== friendsKey) {
+        friendsKey = fk;
+        friends.replaceChildren(...here.map((pr) => {
+          const d = W.el('span', 'friend-dot');
+          d.style.setProperty('--player-color', 'var(--track-' + pr.color + ')');
+          d.title = pr.name + ' is on this track';
+          return d;
+        }));
+      }
       W.setClass(el, 'is-muted', t.mute);
       mute.update({ value: t.mute ? 1 : 0 });
       solo.update({ value: t.solo ? 1 : 0 });

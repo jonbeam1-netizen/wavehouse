@@ -150,7 +150,9 @@ export function createPatternActions(deps) {
   function playToggle() {
     const s = sessionStore.session;
     if (s.playing) { sessionStore.request({ op: 'stop' }); redraw('top'); redraw('panes'); return; }
-    if (ui.playMode === 'pattern') {
+    // Pattern and Clips both start the jam with the current pattern number on every track; in
+    // Clips each clip then goes its own way (appMix.js), in Pattern the number switches them all.
+    if (ui.playMode === 'pattern' || ui.playMode === 'clips') {
       ui.patternStart = 0;
       launchAll(0);
       sessionStore.request({ op: 'play', mode: 'jam', fromStep: 0 });
@@ -170,6 +172,8 @@ export function createPatternActions(deps) {
     if (next === ui.pattern) return;
     ui.pattern = next;
     ui.roll.sel.clear();
+    // The piano roll follows the pattern number: show the new pattern's notes.
+    if (ui.panes.includes('pianoroll')) centreRoll();
     const s = sessionStore.session;
     if (s.playing && s.mode === 'jam' && ui.playMode === 'pattern') {
       const at = nextBarStep(Math.ceil(deps.position()));
@@ -274,7 +278,7 @@ export function createPatternActions(deps) {
     const length = Math.max(1, ui.roll.lastLength);
     edits.push({ op: 'noteAdd', patternId: pat.id, note: { id, start: Math.max(0, a.start), length, pitch, vel: NEW_VEL } });
     growTo(pat.id, pat.lengthSteps, a.start + length, edits);
-    if (!send(edits)) return;
+    if (!send(edits, a.gesture)) return;
     ui.roll.sel = new Set([id]);
     ui.focus = 'roll';
     audition(t.id, pitch, NEW_VEL);
@@ -567,8 +571,9 @@ export function createPatternActions(deps) {
         if (a.group === 'snap') { ui.roll.snap = Math.max(1, Number(a.id) || 24); redraw('roll'); return true; }
         if (a.group === 'playMode') {
           if (a.id === ui.playMode) return true;
-          if (sessionStore.session.playing) sessionStore.request({ op: 'stop' });
-          ui.playMode = a.id === 'song' ? 'song' : 'pattern';
+          // Pattern and Clips are both the jam: switching between them keeps the music going.
+          if (sessionStore.session.playing && (a.id === 'song' || ui.playMode === 'song')) sessionStore.request({ op: 'stop' });
+          ui.playMode = a.id === 'song' || a.id === 'clips' ? a.id : 'pattern';
           redraw('top');
           redraw('panes');
           return true;

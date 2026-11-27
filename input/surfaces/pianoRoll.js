@@ -1,6 +1,7 @@
 // What the pointer means on the piano roll:
-//   click empty space          add a note there (snapped; it takes the length of the last note touched)
-//   drag on empty space        draw a box: the notes in it are selected (Shift or Ctrl adds to the selection)
+//   press empty space          add a note there (snapped; it takes the length of the last note touched);
+//                              keep the button down and drag to move the new note (one undo step)
+//   Shift or Ctrl + drag on empty space   draw a box: the notes in it are added to the selection
 //   press a note               select it (Shift or Ctrl click adds it to or takes it from the selection)
 //   drag a note                move the selection in time and pitch (snapped)
 //   drag a note's right edge   change the length of the selection
@@ -14,7 +15,7 @@
 
 import {
   ACTION_ROLL_ADD, ACTION_ROLL_SELECT, ACTION_ROLL_BOX, ACTION_ROLL_MOVE, ACTION_ROLL_RESIZE,
-  ACTION_ROLL_REMOVE, ACTION_NOTE_ON, ACTION_NOTE_OFF, ACTION_VIEW_CHANGE,
+  ACTION_ROLL_REMOVE, ACTION_NOTE_ON, ACTION_NOTE_OFF, ACTION_VIEW_CHANGE, ACTION_POINTER_AT,
 } from '../actions.js';
 
 /**
@@ -53,6 +54,22 @@ function snapDelta(ticks, snap) {
   return Math.round(ticks / snap) * snap;
 }
 
+/**
+ * Tells the room where this player points (in steps and rows, so it lands right on every screen),
+ * only when it moved by a quarter step or a row.
+ * @param {SurfaceContext} ctx
+ * @param {string} surface
+ * @param {{step: number, row: number, trackId?: string, pad?: number}|null} at
+ * @returns {void}
+ */
+export function pointerAt(ctx, surface, at) {
+  const last = ctx.state.at;
+  if (!at) { if (last) { ctx.state.at = null; ctx.emit(ACTION_POINTER_AT, { surface, step: -1, row: -1 }); } return; }
+  if (last && Math.abs(last.step - at.step) < 0.25 && last.row === at.row && last.trackId === at.trackId && last.pad === at.pad) return;
+  ctx.state.at = at;
+  ctx.emit(ACTION_POINTER_AT, Object.assign({ surface }, at));
+}
+
 /** @type {import('../surfaces.js').SurfaceHandler} */
 export const pianoRollHandler = {
   press(ctx, hit) {
@@ -70,7 +87,16 @@ export const pianoRollHandler = {
       return;
     }
     if (h.part === 'empty') {
-      ctx.state.drag = { kind: 'empty', x0: h.x, y0: h.y, tick: h.tick, pitch: h.pitch, snap: h.snap, moved: false, add, ids: [] };
+      if (add) {
+        // Shift or Ctrl on empty space: draw a box to pick notes.
+        ctx.state.drag = { kind: 'empty', x0: h.x, y0: h.y, tick: h.tick, pitch: h.pitch, snap: h.snap, moved: false, add, ids: [] };
+        return;
+      }
+      // A press on empty space puts a note there at once; dragging on moves the new note, and the
+      // two are one undo step (the same gesture).
+      const gesture = ctx.newGesture();
+      ctx.emit(ACTION_ROLL_ADD, { pitch: h.pitch, start: Math.floor(h.tick / h.snap) * h.snap, gesture });
+      ctx.state.drag = { kind: 'move', x0: h.x, y0: h.y, zoomX: h.zoomX, rowH: h.rowH, snap: h.snap, origin: null, gesture, moved: false, toggle: '', last: 0, lastP: 0, fresh: true };
       return;
     }
     const id = /** @type {string} */ (h.id);
@@ -105,7 +131,10 @@ export const pianoRollHandler = {
       ctx.emit(ACTION_ROLL_BOX, { box });
       return;
     }
-    if (first) d.gesture = ctx.newGesture();
+    if (first && !d.fresh) d.gesture = ctx.newGesture();
+    // A note just put in: it is the picked one now (app.js picks a new note).
+    if (!d.origin) d.origin = [...h.sel].filter((n) => h.notes[n]).map((n) => ({ id: n, start: h.notes[n].start, pitch: h.notes[n].pitch, length: h.notes[n].length }));
+    if (!d.origin.length) return;
     const phase = first ? 'start' : 'move';
     const dTicks = snapDelta(((h.x - d.x0) / d.zoomX) * TPS, d.snap);
     if (d.kind === 'move') {
@@ -157,6 +186,11 @@ export const pianoRollHandler = {
   secondaryPress(ctx, hit) {
     const h = /** @type {RollHit|null} */ (hit);
     if (h && (h.part === 'note' || h.part === 'noteEnd') && h.id) ctx.emit(ACTION_ROLL_REMOVE, { ids: [h.id] });
+  },
+
+  hover(ctx, hit) {
+    const h = /** @type {RollHit|null} */ (hit);
+    pointerAt(ctx, 'pianoRoll', h && h.part !== 'none' && h.part !== 'ruler' && h.part !== 'key' ? { step: h.tick / TPS, row: h.pitch } : null);
   },
 
   wheel(ctx, hit, w) {

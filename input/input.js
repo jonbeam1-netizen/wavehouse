@@ -46,6 +46,13 @@
 //   soundDrag      { sound, phase: 'start'|'move'|'end', x, y, over: zone | null }   for drawing
 //   soundDrop      { sound, zone }   a [data-sound] item dropped on a [data-drop-zone]; a plain
 //                  click on the item stays its data-action (no click is sent after a drag)
+//   itemDrag       { group, id, phase: 'move'|'end', x, y, over: index | null }   a list item
+//                  ([data-drag-item] in [data-drag-group]) dragged by its [data-drag-handle]
+//   itemDrop       { group, id, index }   dropped on the place [data-drag-index] of the same group
+//   any data-file file picker   { type: <the data-file value>, file: File | null }
+//   pointerAt      { surface, step, row }   the pointer over the piano roll, playlist or sequencer,
+//                  in musical places (for showing friends where this player points); row is a
+//                  pitch (piano roll), a track index (playlist) or -1
 //
 // A knob's modulation ring is a control of its own (data-control="knob" on the SVG ring), so
 // dragging the ring sends paramChange with the ring's own scope and param (the view decides
@@ -175,6 +182,14 @@ export function startInput(root, onAction, options) {
   root.addEventListener('change', (event) => {
     const el = event.target;
     if (!(el instanceof HTMLInputElement)) return;
+    // A file picker (data-file): the chosen file goes with the action; the picker is emptied so
+    // choosing the same file again works.
+    if (el.type === 'file' && el.dataset.file) {
+      const file = el.files && el.files[0] ? el.files[0] : null;
+      el.value = '';
+      onAction(el.dataset.file, { type: el.dataset.file, file });
+      return;
+    }
     if (el.dataset.change) {
       const action = actionFrom(el.dataset.change, el, 'change');
       action.value = el.value;

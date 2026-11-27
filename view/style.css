@@ -4,6 +4,7 @@
    widgets/widgets.css, loaded here so a page needs only this one stylesheet. */
 @import url('./widgets/widgets.css');
 @import url('./workspace.css');
+@import url('./session.css');
 
 /* ---- Design tokens ---- */
 :root {

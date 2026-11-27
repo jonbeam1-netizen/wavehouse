@@ -5,6 +5,7 @@
 // The view's hit(x, y) returns a SeqHit (below) or null.
 
 import { ACTION_STEP_SET, ACTION_ROLL_OPEN } from '../actions.js';
+import { pointerAt } from './pianoRoll.js';
 
 /**
  * @typedef {Object} SeqHit
@@ -50,5 +51,10 @@ export const sequencerHandler = {
   },
 
   release(ctx) { ctx.state.drag = null; },
+
+  hover(ctx, hit) {
+    const h = /** @type {SeqHit|null} */ (hit);
+    pointerAt(ctx, 'sequencer', h ? { step: h.step + 0.5, row: -1, trackId: h.trackId, pad: h.pad } : null);
+  },
   cancel(ctx) { ctx.state.drag = null; },
 };

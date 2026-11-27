@@ -2,7 +2,7 @@
 // modulation source chip onto a knob, and drawing surfaces. Pointer events only (no mouse events),
 // so a finger or a pen works the same way later.
 
-import { ACTION_MOD_DRAG, ACTION_MOD_ASSIGN, ACTION_PANE_RESIZE, ACTION_SOUND_DRAG, ACTION_SOUND_DROP } from './actions.js';
+import { ACTION_MOD_DRAG, ACTION_MOD_ASSIGN, ACTION_PANE_RESIZE, ACTION_SOUND_DRAG, ACTION_SOUND_DROP, ACTION_ITEM_DRAG, ACTION_ITEM_DROP } from './actions.js';
 
 /** The smallest a pane may be made with a splitter (CSS px). */
 const MIN_PANE = 64;
@@ -198,6 +198,17 @@ export function startPointer(deps) {
       return;
     }
 
+    // A list item dragged by its handle to a new place (the effects rack): data-drag-item is its
+    // id, data-drag-group its list, data-drag-index its place; the handle is data-drag-handle.
+    const handleEl = node ? node.closest('[data-drag-handle]') : null;
+    const item = handleEl ? handleEl.closest('[data-drag-item]') : null;
+    if (item instanceof HTMLElement && root.contains(item)) {
+      ev.preventDefault();
+      capture(/** @type {Element} */ (handleEl), ev.pointerId);
+      active = { kind: 'item', group: item.dataset.dragGroup || '', id: item.dataset.dragItem || '', x0: ev.clientX, y0: ev.clientY, dragging: false, over: null, pointerId: ev.pointerId };
+      return;
+    }
+
     const chip = node ? node.closest('[data-mod-source]') : null;
     if (chip instanceof HTMLElement && root.contains(chip)) {
       ev.preventDefault();
@@ -249,6 +260,18 @@ export function startPointer(deps) {
       a.moved = true;
       emit(ACTION_PANE_RESIZE, { above: a.above, below: a.below, aboveSize: aSize, belowSize: total - aSize, phase: 'move', gesture: a.gesture });
       a.last = aSize;
+      return;
+    }
+
+    if (active.kind === 'item') {
+      if (!active.dragging) {
+        if (Math.hypot(ev.clientX - active.x0, ev.clientY - active.y0) < cfg.dragStartPixels) return;
+        active.dragging = true;
+      }
+      active.over = indexAt(ev.clientX, ev.clientY, active.group);
+      active.lastX = ev.clientX;
+      active.lastY = ev.clientY;
+      emit(ACTION_ITEM_DRAG, { group: active.group, id: active.id, phase: 'move', x: ev.clientX, y: ev.clientY, over: active.over });
       return;
     }
 
@@ -327,6 +350,21 @@ export function startPointer(deps) {
   }
 
   /**
+   * The place (data-drag-index) in a list under a screen point, for a dragged list item.
+   * @param {number} x
+   * @param {number} y
+   * @param {string} group
+   * @returns {number|null}
+   */
+  function indexAt(x, y, group) {
+    const node = document.elementFromPoint(x, y);
+    const el = node ? node.closest('[data-drag-index]') : null;
+    if (!(el instanceof HTMLElement) || !root.contains(el) || el.dataset.dragGroup !== group) return null;
+    const i = Number(el.dataset.dragIndex);
+    return Number.isFinite(i) ? i : null;
+  }
+
+  /**
    * Hover over surfaces (no button down).
    * @param {PointerEvent} ev
    * @returns {void}
@@ -364,6 +402,13 @@ export function startPointer(deps) {
     }
     if (a.kind === 'split') {
       if (a.moved) emit(ACTION_PANE_RESIZE, { above: a.above, below: a.below, aboveSize: a.last, belowSize: a.startA + a.startB - a.last, phase: 'end', gesture: a.gesture });
+      return;
+    }
+    if (a.kind === 'item') {
+      if (!a.dragging) return;
+      const over = how === 'cancel' ? null : a.over;
+      if (over !== null) emit(ACTION_ITEM_DROP, { group: a.group, id: a.id, index: over });
+      emit(ACTION_ITEM_DRAG, { group: a.group, id: a.id, phase: 'end', x: a.lastX || 0, y: a.lastY || 0, over: null });
       return;
     }
     if (a.kind === 'sound') {

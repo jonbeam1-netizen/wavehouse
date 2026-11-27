@@ -5,7 +5,8 @@
 
 import * as W from './widgets/index.js';
 import { STEPS_PER_BAR } from '../song/song.js';
-import { ACTION_PLAY_TOGGLE, ACTION_STOP, ACTION_UNDO, ACTION_REDO, ACTION_TOGGLE_MUTE, ACTION_PANE_TOGGLE } from '../input/actions.js';
+import { ACTION_PLAY_TOGGLE, ACTION_STOP, ACTION_UNDO, ACTION_REDO, ACTION_TOGGLE_MUTE, ACTION_PANE_TOGGLE, ACTION_MENU, ACTION_SONG_RENAME_START, ACTION_SONG_RENAME } from '../input/actions.js';
+import { createSongMenu, createOnlinePanel } from './dialogs.js';
 import { PANES } from '../uiState.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
@@ -74,8 +75,38 @@ export function createTopBar(ctx) {
   const stop = iconButton(ACTION_STOP, 'Stop and go back to the start', 'M3.5 3.5h9v9h-9z');
 
   // What Space plays: the current pattern number on a loop, or the playlist.
-  const mode = W.createTabs({ group: 'playMode', tabs: [{ id: 'pattern', label: 'Pattern' }, { id: 'song', label: 'Song' }], look: 'segment' });
-  mode.el.title = 'Pattern: loop the current pattern number. Song: play the playlist.';
+  const mode = W.createTabs({ group: 'playMode', tabs: [{ id: 'pattern', label: 'Pattern' }, { id: 'song', label: 'Song' }, { id: 'clips', label: 'Clips' }], look: 'segment' });
+  mode.el.title = 'What Play does. Pattern: loop the current pattern number. Song: play the playlist. Clips: play the clips started in the Clips pane.';
+
+  // The song: its name (click to rename), whether it is saved, and the Song menu.
+  const songName = /** @type {HTMLButtonElement} */ (W.el('button', 'song-name'));
+  songName.type = 'button';
+  songName.dataset.action = ACTION_SONG_RENAME_START;
+  songName.title = 'Click to rename the song';
+  const songInput = /** @type {HTMLInputElement} */ (W.el('input', 'text-field song-name-input'));
+  songInput.type = 'text';
+  songInput.maxLength = 64;
+  songInput.dataset.change = ACTION_SONG_RENAME;
+  songInput.setAttribute('aria-label', 'Song name');
+  songInput.hidden = true;
+  const saved = W.el('span', 'save-mark');
+  const songMenuBtn = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn', 'Song \u25be'));
+  songMenuBtn.type = 'button';
+  songMenuBtn.dataset.action = ACTION_MENU;
+  songMenuBtn.dataset.id = 'song';
+  const songMenu = createSongMenu();
+  const songBox = W.el('div', 'song-box');
+  songBox.append(songName, songInput, saved, songMenuBtn, songMenu.el);
+
+  // Online: the button, the room's code and its players.
+  const onlineBtn = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn online-btn', 'Online'));
+  onlineBtn.type = 'button';
+  onlineBtn.dataset.action = ACTION_MENU;
+  onlineBtn.dataset.id = 'online';
+  const roomChips = W.el('div', 'room-chips');
+  const online = createOnlinePanel({ version: ctx.playtest });
+  const onlineBox = W.el('div', 'online-box');
+  onlineBox.append(onlineBtn, roomChips, online.el);
 
   const pos = W.el('div', 'readout');
   const posText = W.el('span', 'readout-value', '001.1.1');
@@ -125,16 +156,16 @@ export function createTopBar(ctx) {
   const engineNote = W.el('span', 'engine-note', 'No sound');
   engineNote.hidden = true;
 
-  // Stage 9: the room code and the other players' badges go here.
-  const room = W.el('div', 'room-slot');
 
   bar.append(
-    brand, W.el('span', 'topbar-sep'),
+    brand, songBox, W.el('span', 'topbar-sep'),
     W.group('topbar-group', [play, stop]), mode.el, pos, tempo.el, views,
     W.el('span', 'topbar-spacer'),
-    W.group('topbar-group', [undo, redo]), engineNote, load, meter.el,
-    W.group('topbar-group out-group', [volume.el, mute]), room,
+    W.group('topbar-group', [undo, redo]), onlineBox, engineNote, load, meter.el,
+    W.group('topbar-group out-group', [volume.el, mute]),
   );
+  let wasRenaming = false;
+  let chipsKey = '';
 
   let lastStep = -1;
 
@@ -149,6 +180,35 @@ export function createTopBar(ctx) {
     update(song, ui, s) {
       W.setClass(play, 'is-on', s.playing);
       mode.update({ selected: ui.playMode });
+      // The song's name, renamed in place.
+      W.setText(songName, song.name || 'Untitled');
+      songName.hidden = ui.renamingSong;
+      songInput.hidden = !ui.renamingSong;
+      if (ui.renamingSong && !wasRenaming) { songInput.value = song.name; songInput.defaultValue = song.name; songInput.focus(); songInput.select(); }
+      wasRenaming = ui.renamingSong;
+      const sv = ui.save;
+      W.setText(saved, !sv.available ? 'Not saved here' : sv.dirty ? 'Saving\u2026' : sv.lastSavedAt ? 'Saved' : '');
+      saved.title = !sv.available ? 'Songs cannot be kept in this browser (private window or storage blocked). Use Song \u25b8 Save to a file.' : 'Saved in this browser as you work';
+      W.setClass(saved, 'is-warn', !sv.available);
+      W.setClass(songMenuBtn, 'is-on', ui.menu === 'song' || ui.menu === 'open' || ui.menu === 'export');
+      songMenu.update(ui);
+      // Online: the players of the room as coloured chips.
+      const r = ui.online;
+      const inRoom = !!r && r.role !== 'none';
+      W.setText(onlineBtn, inRoom ? (r.code || 'Room') : 'Online');
+      W.setClass(onlineBtn, 'is-on', inRoom);
+      W.setClass(onlineBtn, 'is-warn', inRoom && r.role === 'guest' && !r.link);
+      const ck = inRoom ? JSON.stringify(r.players) + r.me : '';
+      if (ck !== chipsKey) {
+        chipsKey = ck;
+        roomChips.replaceChildren(...(inRoom ? r.players : []).map((/** @type {any} */ p) => {
+          const chip = W.el('span', 'player' + (p.id === r.me ? ' is-me' : ''), (p.name || '?').slice(0, 1).toUpperCase());
+          chip.style.setProperty('--player-color', 'var(--track-' + p.color + ')');
+          chip.title = p.name + (p.host ? ' (host)' : '') + (p.id === r.me ? ' (you)' : '');
+          return chip;
+        }));
+      }
+      online.update(ui);
       for (const [id, b] of toggles) {
         const on = id === 'browser' ? ui.browserOpen : id === 'instrument' ? ui.instOpen : ui.panes.includes(id);
         W.setClass(b, 'is-on', on);

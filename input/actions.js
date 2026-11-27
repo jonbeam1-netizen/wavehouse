@@ -139,6 +139,61 @@ export const ACTION_SONG_SEEK = 'songSeek';
 /** Set the loop region. { startStep, endStep, phase } */
 export const ACTION_LOOP_SET = 'loopSet';
 
+// ---- Mixer, effects, clips, songs, online play (stages 4, 7, 8, 9).
+
+/** A list item (an effect in the rack) being dragged. { group, id, phase, x, y, over } */
+export const ACTION_ITEM_DRAG = 'itemDrag';
+/** A list item dropped on a new place. { group, id, index } */
+export const ACTION_ITEM_DROP = 'itemDrop';
+/** The pointer over a song pane, in musical places (presence). { surface, step, row } */
+export const ACTION_POINTER_AT = 'pointerAt';
+/** Pick a mixer strip (a track id, or 'master'). { id } */
+export const ACTION_STRIP_SELECT = 'stripSelect';
+/** Open or close the list of effect types of a rack. { chain } */
+export const ACTION_FX_ADD_OPEN = 'fxAddOpen';
+/** Add an effect at the end of a chain. { chain, kind } */
+export const ACTION_FX_ADD = 'fxAdd';
+/** Remove an effect. { chain, id } */
+export const ACTION_FX_REMOVE = 'fxRemove';
+/** Start a clip on the next bar (or stop it when it plays). { track, n } */
+export const ACTION_CLIP_LAUNCH = 'clipLaunch';
+/** Start a whole pattern number across every track on the next bar. { n } */
+export const ACTION_CLIP_ROW = 'clipRow';
+/** Stop a track's clip on the next bar. { track } */
+export const ACTION_CLIP_STOP = 'clipStop';
+/** Stop every clip on the next bar. */
+export const ACTION_CLIP_STOP_ALL = 'clipStopAll';
+/** Open a menu or dialog of the top bar ('song', 'open', 'export', 'online'), or close it. { id } */
+export const ACTION_MENU = 'menu';
+/** Start renaming the song (click on its name). */
+export const ACTION_SONG_RENAME_START = 'songRenameStart';
+/** The typed song name. { value } */
+export const ACTION_SONG_RENAME = 'songRename';
+/** Title screen: carry on with the song open last time. */
+export const ACTION_CONTINUE_SONG = 'continueSong';
+/** Open a song from the browser's library. { id } */
+export const ACTION_LIBRARY_OPEN = 'libraryOpen';
+/** Remove a song from the library (asks once, then does it). { id } */
+export const ACTION_LIBRARY_REMOVE = 'libraryRemove';
+/** Save the song as a file. */
+export const ACTION_SAVE_FILE = 'saveFile';
+/** A song file was chosen. { file } */
+export const ACTION_OPEN_FILE = 'openFile';
+/** Export the song as a WAV file (the choices are in the export dialog). */
+export const ACTION_EXPORT_WAV = 'exportWav';
+/** The typed player name. { value } */
+export const ACTION_PLAYER_NAME = 'playerName';
+/** The typed join code. { value } */
+export const ACTION_JOIN_CODE = 'joinCode';
+/** Open a room. */
+export const ACTION_HOST = 'host';
+/** Join the room whose code was typed. */
+export const ACTION_JOIN = 'join';
+/** Leave the room (the song stays). */
+export const ACTION_LEAVE = 'leave';
+/** Copy the room code. */
+export const ACTION_COPY_CODE = 'copyCode';
+
 /** Shortcuts (data/keymap.json) for the piano roll and the playlist. */
 export const ACTION_COPY = 'copy';
 export const ACTION_PASTE = 'paste';

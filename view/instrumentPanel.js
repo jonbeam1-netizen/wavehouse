@@ -7,7 +7,8 @@
 import * as W from './widgets/index.js';
 import { createSynthPanel } from './synth/synthPanel.js';
 import { createPresetBrowser } from './presetBrowser.js';
-import { createEffectsRack, emptyState } from './placeholders.js';
+import { emptyState } from './placeholders.js';
+import { createFxRack } from './fxRack.js';
 import { createDrumPanel } from './drumPanel.js';
 import { playingPattern } from './patterns.js';
 import { ACTION_PANE_TOGGLE, ACTION_INSTRUMENT_DOCK } from '../input/actions.js';
@@ -52,7 +53,11 @@ export function createInstrumentPanel(ctx) {
   chipRow.append(W.el('span', 'bar-caption', 'Mod'), synth.chips);
   head.append(chipRow);
   const drums = createDrumPanel({ defs: ctx.defs });
-  const fx = createEffectsRack();
+  // The track's effects: the same rack as in the Mixer.
+  const rack = createFxRack({ defs: ctx.defs });
+  const fx = W.createPanel({ title: '', className: 'sec sec-fx' });
+  fx.head.hidden = true;
+  fx.body.append(rack.el);
   const none = emptyState('No track selected', 'Add a synth or a drum track on the left, or pick one.');
   const scroll = W.el('div', 'inst-scroll');
   const inner = W.el('div', 'instrument');
@@ -111,11 +116,14 @@ export function createInstrumentPanel(ctx) {
         none.hidden = !!t;
       }
       header(t, ui);
+      if (t) rack.update(song, ui, t.id);
       if (t && t.kind === 'synth') synth.show(t, ui, song.bpm);
       if (t && t.kind === 'drums') drums.update(t, ui);
     },
     /** @param {Song} song @param {UiState} ui */
     header(song, ui) { header(selected(song, ui), ui); },
+    /** @param {Song} song @param {UiState} ui */
+    fx(song, ui) { const t = selected(song, ui); if (t) rack.update(song, ui, t.id); },
     /** @param {Song} song @param {UiState} ui @param {string} id */
     param(song, ui, id) {
       const t = selected(song, ui);

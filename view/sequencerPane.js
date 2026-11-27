@@ -10,6 +10,7 @@ import { createSharpCanvas } from './widgets/canvas.js';
 import { patternAt, lengthAt, drawNotesPicture } from './patterns.js';
 import { DRUM_BASE_PITCH, TICKS_PER_STEP, STEPS_PER_BAR } from '../song/song.js';
 import { PATTERN_LENGTHS } from '../uiState.js';
+import { createPresenceLayer } from './presence.js';
 import {
   ACTION_PATTERN_STEP, ACTION_TRACK_SELECT, ACTION_SEQ_FOLD, ACTION_PAD_PLAY,
 } from '../input/actions.js';
@@ -88,7 +89,8 @@ export function createSequencerPane(ctx) {
   const sharp = createSharpCanvas('seq-canvas', (c, w, h) => draw(c, w, h));
   const marker = W.el('div', 'play-marker');
   marker.hidden = true;
-  gridWrap.append(sharp.canvas, marker);
+  const others = createPresenceLayer();
+  gridWrap.append(sharp.canvas, marker, others.el);
   inner.append(names, gridWrap);
   const empty = W.el('p', 'empty-note seq-empty', 'No tracks yet. Add a synth or a drum track on the left.');
   body.append(inner, empty);
@@ -216,7 +218,9 @@ export function createSequencerPane(ctx) {
         solo.update({ value: t.solo ? 1 : 0 });
         row.append(mute.el, solo.el);
       } else {
-        const name = button('seq-pad-name', pads[r.pad] ? pads[r.pad].name : 'Pad ' + (r.pad + 1), ACTION_PAD_PLAY, 'Hear this pad');
+        const padName = pads[r.pad] ? pads[r.pad].name : 'Pad ' + (r.pad + 1);
+        // The full name in the tooltip, for a name cut short in a narrow column.
+        const name = button('seq-pad-name', padName, ACTION_PAD_PLAY, padName + ': click to hear it');
         name.dataset.pad = String(r.pad);
         name.dataset.track = t.id;
         row.append(name);
@@ -267,6 +271,17 @@ export function createSequencerPane(ctx) {
       empty.hidden = song.trackOrder.length > 0;
       inner.hidden = song.trackOrder.length === 0;
       sharp.redraw();
+    },
+    /**
+     * Other players' pointers on the steps.
+     * @param {{id: string, name: string, color: number, step: number, trackId: string, pad: number}[]} list
+     * @returns {void}
+     */
+    presence(list) {
+      others.update(list.map((p) => {
+        const r = rows.find((q) => q.trackId === p.trackId && (q.kind === 'pad' ? q.pad === p.pad : p.pad < 0));
+        return r ? { id: p.id, name: p.name, color: p.color, x: p.step * cell, y: r.y + r.h / 2 } : null;
+      }).filter(Boolean));
     },
     /**
      * The play marker: where the current pattern number is now (pattern mode only).

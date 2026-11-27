@@ -21,6 +21,8 @@ import { createSequencerPane } from './sequencerPane.js';
 import { createPianoRollPane } from './pianoRollPane.js';
 import { createPlaylistPane } from './playlistPane.js';
 import { lengthAt, playingPattern } from './patterns.js';
+import { createMixerPane } from './mixerPane.js';
+import { createClipsPane } from './clipsPane.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Defs} Defs */
@@ -47,6 +49,10 @@ export function createWorkspace(ctx) {
   panes.mount('sequencer', seq);
   panes.mount('pianoroll', roll);
   panes.mount('playlist', playlist);
+  const mixer = createMixerPane({ defs });
+  const clips = createClipsPane();
+  panes.mount('mixer', mixer);
+  panes.mount('clips', clips);
   const inst = createInstrumentPanel({ defs, lfoSyncBeats: ctx.lfoSyncBeats });
   const strip = W.createPianoStrip({ low: PIANO_LOW, high: PIANO_HIGH });
 
@@ -67,7 +73,49 @@ export function createWorkspace(ctx) {
   ghost.hidden = true;
   const soundGhost = W.el('div', 'sound-ghost');
   soundGhost.hidden = true;
-  root.append(top.el, body, ghost, soundGhost);
+  // A short note to the player (a file that would not open, storage not available...).
+  const toast = W.el('div', 'toast');
+  toast.setAttribute('role', 'status');
+  toast.hidden = true;
+  root.append(top.el, body, ghost, soundGhost, toast);
+
+  /**
+   * @param {UiState} ui
+   * @returns {void}
+   */
+  function drawToast(ui) {
+    const m = ui.message;
+    toast.hidden = !m;
+    if (!m) return;
+    W.setText(toast, m.text);
+    W.setClass(toast, 'is-error', m.error);
+  }
+
+  /**
+   * Other players: their pointers in the song panes, in their colours.
+   * @param {UiState} ui
+   * @returns {void}
+   */
+  function drawPresence(ui) {
+    /** @type {any[]} */
+    const inRoll = [];
+    /** @type {any[]} */
+    const inList = [];
+    /** @type {any[]} */
+    const inSeq = [];
+    for (const [id, pr] of ui.presence) {
+      const p = pr.p || {};
+      if (!(p.step >= 0)) continue;
+      const base = { id, name: pr.name, color: pr.color, step: p.step };
+      // The piano roll shows the friend's pointer only when it is on the same pattern.
+      if (p.view === 'pianoRoll' && p.trackId === ui.selectedTrack && p.pattern === ui.pattern) inRoll.push(Object.assign(base, { row: p.row }));
+      if (p.view === 'playlist') inList.push(Object.assign(base, { trackId: p.trackId }));
+      if (p.view === 'sequencer' && p.pattern === ui.pattern) inSeq.push(Object.assign(base, { trackId: p.trackId, pad: typeof p.pad === 'number' ? p.pad : -1 }));
+    }
+    roll.presence(inRoll);
+    playlist.presence(inList);
+    seq.presence(inSeq);
+  }
 
   let docked = false;
 
@@ -154,6 +202,10 @@ export function createWorkspace(ctx) {
       if (ui.panes.includes('sequencer')) seq.update(song, ui);
       if (ui.panes.includes('pianoroll')) roll.update(song, ui);
       if (ui.panes.includes('playlist')) playlist.update(song, ui, session);
+      if (ui.panes.includes('mixer')) mixer.update(song, ui);
+      if (ui.panes.includes('clips')) clips.update(song, ui);
+      drawToast(ui);
+      drawPresence(ui);
       top.update(song, ui, status);
       if (ui.browserOpen) browser.update(song, ui);
       tracks.update(song, ui);
@@ -177,6 +229,19 @@ export function createWorkspace(ctx) {
     roll(song, ui) { if (ui.panes.includes('pianoroll')) roll.update(song, ui); },
     /** @param {Song} song @param {UiState} ui @param {import('../song/session.js').Session} session */
     playlist(song, ui, session) { if (ui.panes.includes('playlist')) playlist.update(song, ui, session); },
+    /** @param {Song} song @param {UiState} ui */
+    mixer(song, ui) { if (ui.panes.includes('mixer')) mixer.update(song, ui); },
+    /** @param {Song} song @param {UiState} ui */
+    clips(song, ui) { if (ui.panes.includes('clips')) clips.update(song, ui); },
+    /** The effects racks (the mixer's and the instrument window's). @param {Song} song @param {UiState} ui */
+    fx(song, ui) {
+      if (ui.panes.includes('mixer')) mixer.update(song, ui);
+      if (ui.instOpen) inst.fx(song, ui);
+    },
+    /** @param {UiState} ui */
+    toast(ui) { drawToast(ui); },
+    /** @param {UiState} ui */
+    presence(ui) { drawPresence(ui); },
     inst,
     /** @param {UiState} ui */
     piano(ui) { drawPiano(ui); },
@@ -209,6 +274,8 @@ export function createWorkspace(ctx) {
         roll.playhead(p && p.pattern.id === shown ? p.step : null);
       }
       if (ui.panes.includes('playlist')) playlist.playhead(m.playing && m.mode === 'song' ? m.step : null);
+      if (ui.panes.includes('mixer')) mixer.meter(m, now);
+      if (ui.panes.includes('clips')) clips.live(song, m);
     },
   };
 }

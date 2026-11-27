@@ -9,6 +9,7 @@ import { createSharpCanvas } from './widgets/canvas.js';
 import { tracksWithNotes, slotsUsed, drawNotesPicture } from './patterns.js';
 import { STEPS_PER_BAR } from '../song/song.js';
 import { ACTION_PATTERN_SELECT, ACTION_PAINT_ALL_TOGGLE, ACTION_LOOP_TOGGLE } from '../input/actions.js';
+import { createPresenceLayer } from './presence.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Defs} Defs */
@@ -66,7 +67,8 @@ export function createPlaylistPane(ctx) {
   let blocks = [];
 
   const sharp = createSharpCanvas('pl-canvas', (c, w, h) => draw(c, w, h));
-  area.append(sharp.canvas, head);
+  const others = createPresenceLayer();
+  area.append(sharp.canvas, head, others.el);
 
   /**
    * @param {number} step
@@ -280,6 +282,18 @@ export function createPlaylistPane(ctx) {
       W.setClass(paintAll, 'is-on', ui.playlist.paintAll);
       W.setClass(loopBtn, 'is-on', session.loop.on);
       sharp.redraw();
+    },
+    /**
+     * Other players' pointers on the timeline.
+     * @param {{id: string, name: string, color: number, step: number, trackId: string}[]} list
+     * @returns {void}
+     */
+    presence(list) {
+      if (!view) { others.update([]); return; }
+      const pl = view.ui.playlist;
+      const order = view.song.trackOrder;
+      others.update(list.map((p) => ({ id: p.id, name: p.name, color: p.color, x: xOf(p.step), y: rulerH + (order.indexOf(p.trackId) - pl.scrollY + 0.5) * rowH }))
+        .filter((d) => d.x >= headW && d.x <= area.clientWidth && d.y >= rulerH && d.y <= area.clientHeight));
     },
     /**
      * The playhead at a song step (null hides it).

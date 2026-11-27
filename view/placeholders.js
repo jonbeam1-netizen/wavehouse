@@ -24,13 +24,3 @@ export const PANE_PLACES = {
   clips: { title: 'Clips', text: 'For jamming: pattern numbers down, tracks across, press one to start it in time with the rest.' },
   mixer: { title: 'Mixer', text: 'A strip per track and the master: fader, pan, mute, solo, meter, and the chosen strip’s effects.' },
 };
-
-/**
- * The effects rack of a track (stage 4). Until then, a slim empty panel under the instrument.
- * @returns {{el: HTMLElement, update: () => void}}
- */
-export function createEffectsRack() {
-  const panel = W.createPanel({ title: 'Effects', className: 'sec sec-fx' });
-  panel.body.append(W.el('p', 'empty-note', 'Distortion, filter, EQ, delay, reverb and pumping, per track and on the master. Comes with stage 4.'));
-  return { el: panel.el, update() {} };
-}

@@ -12,6 +12,7 @@ import {
   ACTION_SONG_SEEK, ACTION_LOOP_SET, ACTION_PLACE_PAINT, ACTION_PLACE_SELECT, ACTION_PLACE_MOVE,
   ACTION_PLACE_RESIZE, ACTION_PLACE_REMOVE, ACTION_VIEW_CHANGE,
 } from '../actions.js';
+import { pointerAt } from './pianoRoll.js';
 
 /**
  * @typedef {Object} PlaylistHit
@@ -99,6 +100,11 @@ export const playlistHandler = {
   secondaryPress(ctx, hit) {
     const h = /** @type {PlaylistHit|null} */ (hit);
     if (h && (h.part === 'block' || h.part === 'blockEnd') && h.placementId) ctx.emit(ACTION_PLACE_REMOVE, { id: h.placementId });
+  },
+
+  hover(ctx, hit) {
+    const h = /** @type {PlaylistHit|null} */ (hit);
+    pointerAt(ctx, 'playlist', h && (h.part === 'row' || h.part === 'block' || h.part === 'blockEnd') ? { step: h.step, row: -1, trackId: h.trackId || '' } : null);
   },
 
   wheel(ctx, hit, w) {

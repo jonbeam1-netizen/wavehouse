@@ -8,6 +8,7 @@ import { GAME_NAME, PLAYTEST, PLAYTEST_DATE } from './version.js';
 import { loadSettings, saveSettings } from './save.js';
 import { loadData } from './dataLoader.js';
 import { createSong } from './song/song.js';
+import { hashSong } from './song/hash.js';
 import { createStore } from './song/store.js';
 import { createSessionStore } from './song/sessionStore.js';
 import { Engine } from './engine/engine.js';
@@ -16,6 +17,8 @@ import { createTitleScreen } from './view/titleScreen.js';
 import { createWorkspace } from './view/workspace.js';
 import { createUiState, fitPanes } from './uiState.js';
 import { createApp } from './app.js';
+import { openLibrary, createAutosave, FILES_DEFAULTS } from './songFiles.js';
+import { roomWords } from './view/dialogs.js';
 
 /** @typedef {import('./engine/messages.js').Meter} Meter */
 
@@ -28,6 +31,35 @@ function makePlayerTag() {
   const bytes = new Uint8Array(3);
   crypto.getRandomValues(bytes);
   return 'p' + Array.from(bytes, (b) => (b % 36).toString(36)).join('');
+}
+
+/**
+ * A data file of our own (data/net.json, data/files.json), or null when it cannot be read.
+ * @param {string} name
+ * @returns {Promise<any>}
+ */
+async function fetchData(name) {
+  try {
+    const r = await fetch(new URL('./data/' + name, import.meta.url));
+    return r.ok ? await r.json() : null;
+  } catch (err) {
+    return null;
+  }
+}
+
+/**
+ * Brings the sound thread's copy of the session in line with a whole new session (a friend who
+ * joins gets the host's): stop, the loop, every launched clip, then play where it plays.
+ * @param {import('./engine/engine.js').Engine} engine
+ * @param {import('./song/session.js').Session} s
+ * @returns {void}
+ */
+function sessionToEngine(engine, s) {
+  engine.applySession({ op: 'stop' });
+  engine.applySession({ op: 'loopSet', on: s.loop.on, startStep: s.loop.startStep, endStep: s.loop.endStep });
+  engine.applySession({ op: 'seek', step: s.fromStep });
+  for (const id of Object.keys(s.launched)) engine.applySession({ op: 'launch', trackId: id, patternId: s.launched[id].patternId, atStep: s.launched[id].atStep });
+  if (s.playing) engine.applySession({ op: 'play', mode: s.mode, fromStep: s.fromStep });
 }
 
 /** @returns {Promise<void>} */
@@ -47,17 +79,44 @@ async function boot() {
   title.update({ mutedByAddress, engine: offInfo, ready: false });
 
   let data;
+  /** @type {any} */ let netTiming = null;
+  /** @type {any} */ let filesConfig = null;
   try {
-    data = await loadData();
+    [data, netTiming, filesConfig] = await Promise.all([loadData(), fetchData('net.json'), fetchData('files.json')]);
   } catch (err) {
     title.update({ mutedByAddress, engine: offInfo, ready: false, error: err instanceof Error ? err.message : String(err) });
     return;
   }
   const defs = data.defs;
+  if (!filesConfig) filesConfig = Object.assign({}, FILES_DEFAULTS);
 
   const store = createStore({ song: createSong(defs), defs, playerTag: makePlayerTag() });
   const sessionStore = createSessionStore();
   const engine = new Engine({ muted: mutedByAddress || settings.muted, volume: settings.volume, data: data.engine });
+
+  // Songs kept in this browser, and autosave (songFiles.js). Without storage (a private window)
+  // the library says so and everything else still works; the player is told once, quietly.
+  const library = await openLibrary({ playtest: PLAYTEST, config: filesConfig });
+  ui.save = { available: library.available, dirty: false, lastSavedAt: 0 };
+  ui.library = { list: [], available: library.available, loading: false };
+  ui.playerName = settings.playerName;
+  const autosave = createAutosave({
+    library, store, id: '', config: filesConfig,
+    onStatus: (st) => {
+      ui.save = { available: st.available, dirty: st.dirty, lastSavedAt: st.lastSavedAt };
+      redraw('top');
+    },
+  });
+  // Marked as not saved the moment something changes (the save follows a moment later).
+  store.subscribe(() => { if (ui.save.available && !ui.save.dirty) { ui.save = Object.assign({}, ui.save, { dirty: true }); redraw('top'); } });
+  // Leaving the page (closing the tab, reloading): save what is not saved yet.
+  window.addEventListener('pagehide', () => { autosave.flush(); });
+  // Continue: the song open last time, by its name.
+  if (settings.lastSongId && library.available) {
+    const entry = (await library.list()).find((e) => e.id === settings.lastSongId);
+    ui.lastSongName = entry ? (entry.name || 'Untitled') : '';
+    if (!entry) settings.lastSongId = '';
+  }
 
   const workspace = createWorkspace({
     defs, lfoSyncBeats: (data.tuning.engine && data.tuning.engine.lfoSyncBeats) || [],
@@ -103,6 +162,7 @@ async function boot() {
   }
 
   let shownScreen = '';
+  let storageNoted = false;
   /** @returns {void} */
   function flush() {
     const k = dirty.kinds;
@@ -119,9 +179,21 @@ async function boot() {
       workspace.el.hidden = ui.screen !== 'work';
       document.body.classList.toggle('is-working', ui.screen === 'work');
       k.add('all');
+      if (ui.screen === 'work' && !library.available && !storageNoted) {
+        storageNoted = true;
+        app.say('Songs cannot be kept in this browser (private window or storage blocked). Use Song ▸ Save to a file to keep your work.', false);
+      }
     }
     if (ui.screen === 'title' || k.has('title')) {
-      title.update({ mutedByAddress, engine: engine.info(), ready: true });
+      const o = ui.online;
+      const words = o && (o.role !== 'none' || o.reason) ? roomWords(o, PLAYTEST) : '';
+      const bad = !!o && ['unreachable', 'notFound', 'full', 'version', 'cannotConnect', 'taken', 'noPeerJs', 'badSong'].includes(o.reason);
+      const note = ui.message && ui.message.error ? ui.message.text : '';
+      title.update({
+        mutedByAddress, engine: engine.info(), ready: true, lastSong: ui.lastSongName,
+        playerName: ui.playerName, joinCode: ui.joinCode,
+        online: o && o.role === 'host' ? 'Opening your room…' : (words || note), onlineError: bad || (!words && !!note),
+      });
     }
     if (ui.screen === 'work') {
       if (k.has('all')) {
@@ -145,6 +217,11 @@ async function boot() {
         }
         if (k.has('piano')) workspace.piano(ui);
         if (k.has('ghost') || k.has('drag')) workspace.ghost(ui);
+        if (k.has('fx')) workspace.fx(song, ui);
+        else if (k.has('mixer')) workspace.mixer(song, ui);
+        if (k.has('clips') || k.has('panes')) workspace.clips(song, ui);
+        if (k.has('toast')) workspace.toast(ui);
+        if (k.has('presence') || k.has('panes') || k.has('roll') || k.has('playlist') || k.has('seq') || k.has('layout')) workspace.presence(ui);
       }
     }
     k.clear();
@@ -182,6 +259,7 @@ async function boot() {
   const app = createApp({
     defs, store, sessionStore, engine, ui, settings, saveSettings, mutedByAddress, redraw,
     position: () => (lastMeter ? lastMeter.step : 0),
+    library, autosave, filesConfig, netTiming, version: PLAYTEST,
   });
   store.subscribe((edit, meta) => {
     if (!edit || meta.replace) engine.replaceSong(store.song);
@@ -189,10 +267,12 @@ async function boot() {
     app.afterEdit(edit, meta);
   });
   // Play, stop, launch, seek and loop reach the engine only through the session store.
-  sessionStore.subscribe((op) => {
+  sessionStore.subscribe((op, meta) => {
     if (op) engine.applySession(op);
+    else if (meta && meta.replace) sessionToEngine(engine, sessionStore.session);
     redraw('top');
     redraw('playlist');
+    redraw('clips');
   });
 
   /** The newest actions, for checks (GAME.debug.lastActions). */
@@ -230,6 +310,12 @@ async function boot() {
       sessionStore,
       /** @returns {import('./song/song.js').Song} */
       song: () => store.song,
+      /** @returns {string} the song's fingerprint (equal on every PC in a room) */
+      hash: () => hashSong(store.song),
+      library,
+      autosave,
+      /** @returns {any} the online room, once one was made */
+      room: () => app.room(),
       /** @returns {import('./uiState.js').UiState} */
       ui: () => ui,
       defs: () => defs,

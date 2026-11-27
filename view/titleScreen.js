@@ -1,8 +1,11 @@
 // The title screen. It only draws (build rule 3): it is handed what to show, and its controls carry
 // an action name that input/input.js reports. It never changes anything itself.
-// "New song" is the way in (that click is also what lets the sound start). Open, host and join
-// come in later stages; they go in the same row of buttons.
-import { ACTION_TOGGLE_MUTE, ACTION_NEW_SONG } from '../input/actions.js';
+// The ways in: a new song, the song open last time (Continue), hosting a room, or joining a
+// friend's room by its code. Any of those clicks is also what lets the sound start.
+import {
+  ACTION_TOGGLE_MUTE, ACTION_NEW_SONG, ACTION_CONTINUE_SONG, ACTION_HOST, ACTION_JOIN,
+  ACTION_PLAYER_NAME, ACTION_JOIN_CODE,
+} from '../input/actions.js';
 
 /** @typedef {import('../engine/engine.js').EngineInfo} EngineInfo */
 
@@ -13,6 +16,11 @@ import { ACTION_TOGGLE_MUTE, ACTION_NEW_SONG } from '../input/actions.js';
  * @property {EngineInfo} engine
  * @property {boolean} ready           the data is loaded, so a song can start
  * @property {string} [error]          why the game could not get ready
+ * @property {string} [lastSong]       the name of the song open last time ('' = none)
+ * @property {string} [playerName]
+ * @property {string} [joinCode]
+ * @property {string} [online]         what online play is doing, in plain words
+ * @property {boolean} [onlineError]
  */
 
 /**
@@ -26,6 +34,38 @@ function el(tag, className, text) {
   node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+
+/**
+ * @param {string} cls
+ * @param {string} text
+ * @param {string} action
+ * @returns {HTMLButtonElement}
+ */
+function button(cls, text, action) {
+  const b = /** @type {HTMLButtonElement} */ (el('button', cls, text));
+  b.type = 'button';
+  b.setAttribute('data-action', action);
+  return b;
+}
+
+/**
+ * @param {string} cls
+ * @param {string} action
+ * @param {string} label
+ * @param {number} max
+ * @returns {HTMLInputElement}
+ */
+function field(cls, action, label, max) {
+  const f = /** @type {HTMLInputElement} */ (el('input', 'text-field ' + cls));
+  f.type = 'text';
+  f.spellcheck = false;
+  f.autocomplete = 'off';
+  f.maxLength = max;
+  f.dataset.change = action;
+  f.placeholder = label;
+  f.setAttribute('aria-label', label);
+  return f;
 }
 
 /**
@@ -54,9 +94,8 @@ export function createTitleScreen(root, game) {
   const tagline = el('p', 'title-tagline', 'Make one song together, live.');
   const buttons = el('div', 'title-buttons');
 
-  const start = /** @type {HTMLButtonElement} */ (el('button', 'button button-main', 'New song'));
-  start.type = 'button';
-  start.setAttribute('data-action', ACTION_NEW_SONG);
+  const start = button('button button-main', 'New song', ACTION_NEW_SONG);
+  const cont = button('button', '', ACTION_CONTINUE_SONG);
 
   const mute = /** @type {HTMLButtonElement} */ (el('button', 'button switch'));
   mute.type = 'button';
@@ -65,13 +104,22 @@ export function createTitleScreen(root, game) {
   const muteDot = el('span', 'switch-dot');
   const muteText = el('span', 'switch-text');
   mute.append(muteDot, muteText);
+  buttons.append(start, cont, mute);
 
-  buttons.append(start, mute);
+  // Playing together: a name, then host a room or join one by its code.
+  const together = el('div', 'title-together');
+  const playerName = field('name-field', ACTION_PLAYER_NAME, 'Your name', 24);
+  const host = button('button', 'Host a room', ACTION_HOST);
+  const code = field('code-field', ACTION_JOIN_CODE, 'Code', 8);
+  const join = button('button', 'Join', ACTION_JOIN);
+  const onlineLine = el('p', 'title-online');
+  together.append(playerName, host, el('span', 'title-or', 'or'), code, join);
+
   const status = el('p', 'title-status');
   status.setAttribute('aria-live', 'polite');
   const version = el('p', 'title-version', 'Play-test ' + game.playtest + ' · ' + game.date);
 
-  screen.append(name, tagline, buttons, status, version);
+  screen.append(name, tagline, buttons, together, onlineLine, status, version);
   root.append(screen);
 
   return {
@@ -83,7 +131,17 @@ export function createTitleScreen(root, game) {
       mute.classList.toggle('is-on', soundOn);
       mute.disabled = state.mutedByAddress;
       muteText.textContent = state.mutedByAddress ? 'Muted by the address (?mute=1)' : (soundOn ? 'Sound on' : 'Muted');
-      start.disabled = !state.ready || state.engine.status === 'starting';
+      const busy = !state.ready || state.engine.status === 'starting';
+      start.disabled = busy;
+      cont.hidden = !state.lastSong;
+      cont.textContent = 'Continue: ' + (state.lastSong || '');
+      cont.disabled = busy;
+      host.disabled = busy;
+      join.disabled = busy;
+      if (document.activeElement !== playerName && playerName.value !== (state.playerName || '')) { playerName.value = state.playerName || ''; playerName.defaultValue = playerName.value; }
+      if (document.activeElement !== code && code.value !== (state.joinCode || '')) { code.value = state.joinCode || ''; code.defaultValue = code.value; }
+      onlineLine.textContent = state.online || '';
+      onlineLine.classList.toggle('is-error', !!state.onlineError);
       status.textContent = statusLine(state);
       status.classList.toggle('is-error', !!state.error || state.engine.status === 'failed');
     },
