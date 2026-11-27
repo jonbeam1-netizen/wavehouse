@@ -6,7 +6,7 @@ import * as W from './widgets/index.js';
 import {
   ACTION_MENU, ACTION_CANCEL, ACTION_NEW_SONG, ACTION_SAVE_FILE, ACTION_OPEN_FILE, ACTION_EXPORT_WAV,
   ACTION_LIBRARY_OPEN, ACTION_LIBRARY_REMOVE, ACTION_PLAYER_NAME, ACTION_JOIN_CODE, ACTION_HOST,
-  ACTION_JOIN, ACTION_LEAVE, ACTION_COPY_CODE,
+  ACTION_JOIN, ACTION_LEAVE, ACTION_COPY_CODE, ACTION_REJOIN,
 } from '../input/actions.js';
 
 /** @typedef {import('../uiState.js').UiState} UiState */
@@ -103,12 +103,14 @@ export function createSongMenu() {
 
   // Export.
   const exp = popover('menu-export');
-  const range = W.createTabs({ group: 'wavRange', tabs: [{ id: 'song', label: 'Whole song' }, { id: 'loop', label: 'The loop' }], look: 'segment' });
+  const range = W.createTabs({ group: 'wavRange', tabs: [{ id: 'song', label: 'Whole song' }, { id: 'loop', label: 'The loop' }, { id: 'pattern', label: 'This pattern' }], look: 'segment' });
+  // "This pattern": the current pattern number on every track that has it, repeated.
+  const repeat = W.createTabs({ group: 'wavRepeat', tabs: [{ id: '2', label: '2 times' }, { id: '4', label: '4 times' }, { id: '8', label: '8 times' }], look: 'segment' });
   const bits = W.createTabs({ group: 'wavBits', tabs: [{ id: '16', label: '16 bit' }, { id: '24', label: '24 bit' }], look: 'segment' });
   const rate = W.createTabs({ group: 'wavRate', tabs: [{ id: '44100', label: '44.1 kHz' }, { id: '48000', label: '48 kHz' }], look: 'segment' });
   const go = button('button button-main export-go', 'Export', ACTION_EXPORT_WAV);
   const expState = W.el('p', 'menu-note');
-  exp.sheet.append(W.el('p', 'menu-title', 'Export WAV'), range.el, bits.el, rate.el, go, expState);
+  exp.sheet.append(W.el('p', 'menu-title', 'Export WAV'), range.el, repeat.el, bits.el, rate.el, go, expState);
 
   root.append(menu.el, open.el, exp.el);
   let listKey = '';
@@ -140,7 +142,10 @@ export function createSongMenu() {
         W.setText(libNote, !lib.available ? 'Songs are not kept in this browser (private window or storage blocked). Save to a file instead.' : lib.loading ? 'Looking…' : 'No songs saved here yet.');
       }
       if (ui.menu === 'export') {
-        range.update({ selected: ui.tabs.wavRange || 'song' });
+        const r = ui.tabs.wavRange || 'song';
+        range.update({ selected: r });
+        repeat.el.hidden = r !== 'pattern';
+        repeat.update({ selected: ui.tabs.wavRepeat || '4' });
         bits.update({ selected: ui.tabs.wavBits || '16' });
         rate.update({ selected: ui.tabs.wavRate || '48000' });
         go.disabled = ui.exporting === 'working';
@@ -160,6 +165,7 @@ const REASONS = {
   taken: 'That code is in use by someone else. Host again for a new code.',
   noPeerJs: 'The online-play library could not be loaded.',
   hostLost: 'The host cannot be reached right now. Still trying… You can keep playing; the song is yours too.',
+  outOfStep: 'Your copy of the song keeps differing from the host’s. Leave the room and join again (the button below does both).',
   hostLeft: 'The host closed the room. You keep the song.',
   resynced: '',
   badSong: 'The host’s song could not be opened here, so you did not join.',
@@ -176,7 +182,13 @@ const REASONS = {
  */
 export function roomWords(s, myVersion) {
   if (!s) return '';
-  if (s.reason === 'version') return 'The versions differ: you have play-test ' + myVersion + ', the other side has ' + (s.otherVersion || 'another one') + '. Both need the same page.';
+  if (s.reason === 'version') {
+    // A version is "play-test#data fingerprint"; players only see the play-test number.
+    const mine = String(myVersion || '').split('#')[0];
+    const theirs = String(s.otherVersion || '').split('#')[0];
+    if (theirs && theirs === mine) return 'You both have play-test ' + mine + ', but the sound files differ (one of you has an old copy of the page). Both reload the page, then try again.';
+    return 'The versions differ: you have play-test ' + mine + ', the other side has ' + (theirs || 'another one') + '. Both need the same page.';
+  }
   if (s.reason === 'resynced') return 'Back in the room. You got the whole song again' + (s.dropped ? '; ' + s.dropped + ' of your changes made while away did not reach the host and were dropped.' : '.');
   const r = /** @type {any} */ (REASONS)[s.reason];
   if (r) return r;
@@ -195,6 +207,7 @@ export function createOnlinePanel(ctx) {
   const name = field('name-field', ACTION_PLAYER_NAME, 'Your name', 24);
   const hostBtn = button('button button-main', 'Host a room', ACTION_HOST);
   const code = field('code-field', ACTION_JOIN_CODE, 'Code', 8);
+  code.dataset.enter = ACTION_JOIN; // Enter in the code field joins
   const joinBtn = button('button', 'Join', ACTION_JOIN);
   const outside = W.el('div', 'online-outside');
   outside.append(W.el('p', 'menu-title', 'Play together'), W.el('label', 'menu-label', 'Your name'), name,
@@ -204,7 +217,9 @@ export function createOnlinePanel(ctx) {
   const copy = button('pill-btn', 'Copy code', ACTION_COPY_CODE);
   const players = W.el('div', 'room-players');
   const leave = button('pill-btn', 'Leave (keep the song)', ACTION_LEAVE);
-  inside.append(W.el('p', 'menu-title', 'Room'), W.group('online-row', [bigCode, copy]), players, leave);
+  // Offered when the song keeps differing from the host's.
+  const rejoin = button('pill-btn', 'Leave and join again', ACTION_REJOIN);
+  inside.append(W.el('p', 'menu-title', 'Room'), W.group('online-row', [bigCode, copy]), players, W.group('online-row', [leave, rejoin]));
   const words = W.el('p', 'menu-note online-words');
   pop.sheet.append(outside, inside, words);
 
@@ -214,7 +229,7 @@ export function createOnlinePanel(ctx) {
       pop.el.hidden = ui.menu !== 'online';
       if (pop.el.hidden) return;
       const s = ui.online;
-      const inRoom = !!s && s.role !== 'none';
+      const inRoom = !!s && s.role !== 'none' && s.phase !== 'failed';
       outside.hidden = inRoom;
       inside.hidden = !inRoom;
       if (document.activeElement !== name && name.value !== ui.playerName) { name.value = ui.playerName; name.defaultValue = ui.playerName; }
@@ -227,8 +242,11 @@ export function createOnlinePanel(ctx) {
           return chip;
         }));
       }
-      W.setText(words, roomWords(s, ctx.version));
-      W.setClass(words, 'is-error', !!s && ['unreachable', 'notFound', 'full', 'version', 'cannotConnect', 'taken', 'noPeerJs', 'badSong'].includes(s.reason));
+      rejoin.hidden = !inRoom || s.role !== 'guest' || s.reason !== 'outOfStep';
+      // In a room: what it is doing. Outside: the last thing online play had to say (a failed try).
+      const note = ui.onlineNote;
+      W.setText(words, inRoom ? roomWords(s, ctx.version) : note ? note.text : '');
+      W.setClass(words, 'is-error', inRoom ? ['unreachable', 'notFound', 'full', 'version', 'cannotConnect', 'taken', 'noPeerJs', 'badSong', 'outOfStep'].includes(s.reason) : !!note && note.error);
     },
   };
 }

@@ -46,7 +46,16 @@ import * as A from './input/actions.js';
  * @property {Object} filesConfig   data/files.json
  * @property {Object} netTiming     data/net.json
  * @property {string} version       the play-test number
+ * @property {() => number|undefined} sessionPosition   the host's play position from the last whole session
  */
+
+/** Actions the keyboard's shortcuts send (ignored while a menu or dialog is open). */
+const KEY_SHORTCUTS = new Set([
+  A.ACTION_PLAY_TOGGLE, A.ACTION_STOP, A.ACTION_DELETE_SELECTION, A.ACTION_UNDO, A.ACTION_REDO,
+  A.ACTION_NOTE_ON, A.ACTION_OCTAVE_CHANGE, A.ACTION_COPY, A.ACTION_PASTE, A.ACTION_DUPLICATE,
+  A.ACTION_SELECT_ALL, A.ACTION_NUDGE_LEFT, A.ACTION_NUDGE_RIGHT, A.ACTION_NUDGE_UP, A.ACTION_NUDGE_DOWN,
+  A.ACTION_NUDGE_UP_OCTAVE, A.ACTION_NUDGE_DOWN_OCTAVE, A.ACTION_PATTERN_STEP,
+].filter(Boolean));
 
 /** Depth a new modulation route starts with (a quarter turn of the knob). */
 const NEW_MOD_AMOUNT = 0.25;
@@ -64,6 +73,11 @@ export function createApp(deps) {
   /** @returns {Track|null} */
   function selected() {
     return store.song.tracks[ui.selectedTrack] || null;
+  }
+
+  /** @returns {boolean} a menu, dialog, drop list or picker is open */
+  function popoverOpen() {
+    return ui.menu !== '' || ui.fxAddOpen !== '' || ui.openChoice !== '' || ui.presetOpen || ui.colorFor !== '';
   }
 
   /**
@@ -461,11 +475,13 @@ export function createApp(deps) {
   const patterns = createPatternActions({
     defs, store, sessionStore, engine, ui, redraw, position: deps.position, select, flashPad,
     fitPanes: () => fitPanes(ui),
+    say: (text, error) => { if (songs) songs.say(text, error); },
   });
   const mix = createMixActions({ defs, store, sessionStore, ui, redraw, position: deps.position, select });
   songs = createSongActions({
     defs, store, sessionStore, engine, ui, settings, redraw, select, position: deps.position,
     library: deps.library, autosave: deps.autosave, filesConfig: deps.filesConfig, netTiming: deps.netTiming, version: deps.version,
+    sessionPosition: deps.sessionPosition,
   });
 
   // ---------------------------------------------------------------- actions
@@ -478,6 +494,9 @@ export function createApp(deps) {
    */
   function handle(type, a) {
     const action = a || { type };
+    // While a menu, dialog or drop list is open, the keyboard's shortcuts do nothing (Escape closes
+    // it). Their backdrop already catches the mouse, so these can only come from keys here.
+    if (KEY_SHORTCUTS.has(type) && popoverOpen()) return;
     // Patterns, notes, the timeline and the play modes first (appPatterns.js).
     if (patterns.handle(type, action)) return;
     // The mixer, effects and clips (appMix.js); songs, files and online play (appSongs.js).
@@ -540,7 +559,12 @@ export function createApp(deps) {
         if (action.group === 'lfo') { ui.lfoTab = Number(action.id) || 0; redraw('inst'); }
         else if (action.group === 'env') { ui.envTab = Number(action.id) || 0; redraw('inst'); }
         else if (action.group === 'presetTag') { ui.presetTag = action.id || ''; redraw('header'); redraw('browser'); }
-        else { ui.tabs[action.group] = action.id; redraw('tables'); }
+        else {
+          ui.tabs[action.group] = action.id;
+          redraw('tables');
+          // The export dialog's choices live in the top bar.
+          if (String(action.group).startsWith('wav')) redraw('top');
+        }
         return;
       case A.ACTION_PANE_TOGGLE: togglePane(String(action.id)); return;
       case A.ACTION_INSTRUMENT_OPEN:
@@ -687,26 +711,51 @@ export function createApp(deps) {
   function afterEdit(edit, meta) {
     redraw('top');
     if (!edit || meta.replace) {
-      // A whole new song (opened, or a friend's): keep the selection on a track that is there.
-      if (!store.song.tracks[ui.selectedTrack]) select(store.song.trackOrder[0] || '');
-      if (ui.mixerSel && ui.mixerSel !== 'master' && !store.song.tracks[ui.mixerSel]) ui.mixerSel = '';
       ui.roll.sel.clear();
       ui.playlist.sel = '';
-      patterns.afterEdit();
+      askSettle();
       redraw('all');
       return;
     }
     // An undone patch load leaves a patch nobody named: call it changed.
     if (edit.op === 'patchLoad' && meta.undo) touchPatch(edit.trackId);
-    // The selected track went away (removed, or its adding was undone): pick a neighbour.
-    if (ui.selectedTrack && !store.song.tracks[ui.selectedTrack]) {
-      select(store.song.trackOrder[0] || '');
-    }
-    const t = selected();
-    if (t && ui.selectedMod && !t.mods.some((m) => m.id === ui.selectedMod)) ui.selectedMod = '';
-    if (ui.mixerSel && ui.mixerSel !== 'master' && !store.song.tracks[ui.mixerSel]) ui.mixerSel = '';
-    patterns.afterEdit();
+    askSettle();
     redrawFor(edit);
+  }
+
+  let settleAsked = false;
+
+  /**
+   * Asks for the selection clean-up once the current change has settled. Online, a friend's own
+   * waiting edits are taken back and put on again around every edit from the host, all inside one
+   * call; a track just added is missing for a moment in between. Checking right after the whole
+   * call (a microtask) sees the song as it really is.
+   * @returns {void}
+   */
+  function askSettle() {
+    if (settleAsked) return;
+    settleAsked = true;
+    queueMicrotask(settle);
+  }
+
+  /**
+   * Forgets picks that are gone: the selected track (a neighbour is picked; the instrument window
+   * follows it), the picked modulation route, the mixer strip, the open effect list, renaming,
+   * the colour picker, and the picked notes and block.
+   * @returns {void}
+   */
+  function settle() {
+    settleAsked = false;
+    const tracks = store.song.tracks;
+    if (ui.selectedTrack && !tracks[ui.selectedTrack]) select(store.song.trackOrder[0] || '');
+    else if (!ui.selectedTrack && store.song.trackOrder.length) select(store.song.trackOrder[0]);
+    const t = selected();
+    if (ui.selectedMod && (!t || !t.mods.some((m) => m.id === ui.selectedMod))) { ui.selectedMod = ''; redraw('mods'); }
+    if (ui.mixerSel && ui.mixerSel !== 'master' && !tracks[ui.mixerSel]) { ui.mixerSel = ''; redraw('mixer'); }
+    if (ui.fxAddOpen && ui.fxAddOpen !== 'master' && !tracks[ui.fxAddOpen]) { ui.fxAddOpen = ''; redraw('fx'); }
+    if (ui.renaming && !tracks[ui.renaming]) ui.renaming = '';
+    if (ui.colorFor && !tracks[ui.colorFor]) ui.colorFor = '';
+    patterns.afterEdit();
   }
 
   const songActions = songs;

@@ -41,6 +41,7 @@ const PLAYLIST_ZOOM = { min: 1.2, max: 40 };
  * @property {(trackId: string) => void} select
  * @property {(trackId: string, pitch: number, vel: number) => void} flashPad
  * @property {() => void} fitPanes          closes the oldest panes when the window is full
+ * @property {(text: string, error?: boolean) => void} say   a short note to the player
  */
 
 /**
@@ -56,6 +57,16 @@ export function createPatternActions(deps) {
   /** @returns {Track|null} */
   function selected() {
     return store.song.tracks[ui.selectedTrack] || null;
+  }
+
+  /** @returns {boolean} the piano roll shows and the player is working in it (keys act on its notes) */
+  function rollActive() {
+    return ui.focus === 'roll' && ui.panes.includes('pianoroll');
+  }
+
+  /** @returns {boolean} the playlist shows and the player is working in it */
+  function playlistActive() {
+    return ui.focus === 'playlist' && ui.panes.includes('playlist');
   }
 
   /**
@@ -150,12 +161,16 @@ export function createPatternActions(deps) {
   function playToggle() {
     const s = sessionStore.session;
     if (s.playing) { sessionStore.request({ op: 'stop' }); redraw('top'); redraw('panes'); return; }
+    ui.playingMode = ui.playMode;
     // Pattern and Clips both start the jam with the current pattern number on every track; in
     // Clips each clip then goes its own way (appMix.js), in Pattern the number switches them all.
+    // The jam starts where the song's play start is (the clips are launched right there), so
+    // starting or stopping a jam never moves where Song will start.
     if (ui.playMode === 'pattern' || ui.playMode === 'clips') {
-      ui.patternStart = 0;
-      launchAll(0);
-      sessionStore.request({ op: 'play', mode: 'jam', fromStep: 0 });
+      const start = s.fromStep;
+      ui.patternStart = start;
+      launchAll(start);
+      sessionStore.request({ op: 'play', mode: 'jam', fromStep: start });
     } else {
       sessionStore.request({ op: 'play', mode: 'song', fromStep: s.fromStep });
     }
@@ -220,6 +235,9 @@ export function createPatternActions(deps) {
       if (there.length) return;
       const pat = patternFor(t.id, edits);
       edits.push({ op: 'noteAdd', patternId: pat.id, note: { id: store.newId(), start, length: TICKS_PER_STEP, pitch, vel: NEW_VEL } });
+      // The sequencer shows as many steps as the longest pattern at this number: a step past this
+      // pattern's own end makes it longer (whole bars), in the same change, so the step sounds.
+      growTo(pat.id, pat.lengthSteps, start + TICKS_PER_STEP, edits);
       if (send(edits, a.gesture)) {
         audition(t.id, pitch, NEW_VEL);
         if (pat.isNew) launchIfPlaying(t.id, pat.id);
@@ -389,7 +407,7 @@ export function createPatternActions(deps) {
     // The copy covers whole beats, so a paste lands on the grid the way it was copied.
     const beat = 4 * TICKS_PER_STEP;
     const span = Math.max(beat, Math.ceil((end - first) / beat) * beat);
-    ui.clipboard = { notes: notes.map((n) => ({ start: n.start - first, length: n.length, pitch: n.pitch, vel: n.vel })), span };
+    ui.clipboard = { notes: notes.map((n) => ({ start: n.start - first, length: n.length, pitch: n.pitch, vel: n.vel })), span, from: p.id, kind: t.kind };
     ui.pasteAt = first + span;
     return true;
   }
@@ -402,11 +420,20 @@ export function createPatternActions(deps) {
     const t = selected();
     const clip = ui.clipboard;
     if (!t || !clip) return;
+    // Synth notes on a drum track would all land on one pad: say so instead.
+    if (clip.kind && clip.kind !== t.kind) {
+      deps.say(clip.kind === 'synth' ? 'Those notes are from a synth: they cannot go on a drum track.' : 'Those are drum hits: they cannot go on a synth track.', true);
+      return;
+    }
     const r = pitchRange(t);
     /** @type {Edit[]} */
     const edits = [];
     const pat = patternFor(t.id, edits);
-    const at = ui.pasteAt || 0;
+    // Into the pattern it came from: right after the last paste. Into another pattern: at the bar
+    // at the piano roll's left edge, so it lands where the player is looking.
+    const barTicks = STEPS_PER_BAR * TICKS_PER_STEP;
+    const at = pat.id === clip.from ? (ui.pasteAt || 0) : Math.floor(Math.max(0, ui.roll.scrollX) / STEPS_PER_BAR) * barTicks;
+    clip.from = pat.id;
     /** @type {string[]} */
     const ids = [];
     let end = 0;
@@ -571,29 +598,30 @@ export function createPatternActions(deps) {
         if (a.group === 'snap') { ui.roll.snap = Math.max(1, Number(a.id) || 24); redraw('roll'); return true; }
         if (a.group === 'playMode') {
           if (a.id === ui.playMode) return true;
-          // Pattern and Clips are both the jam: switching between them keeps the music going.
-          if (sessionStore.session.playing && (a.id === 'song' || ui.playMode === 'song')) sessionStore.request({ op: 'stop' });
+          // The tab only chooses what Play and Space start next. It never stops the music (that is
+          // the whole room's): what plays now is marked on its own tab (view/topBar.js).
           ui.playMode = a.id === 'song' || a.id === 'clips' ? a.id : 'pattern';
           redraw('top');
           redraw('panes');
           return true;
         }
         return false;
-      case A.ACTION_COPY: if (ui.focus === 'roll') copy(); return true;
-      case A.ACTION_PASTE: if (ui.focus === 'roll' || ui.clipboard) paste(); return true;
-      case A.ACTION_DUPLICATE: if (ui.focus === 'roll' && copy()) paste(); return true;
+      case A.ACTION_COPY: if (rollActive()) copy(); return true;
+      case A.ACTION_PASTE: if (rollActive() || (ui.clipboard && ui.panes.includes('pianoroll'))) paste(); return true;
+      case A.ACTION_DUPLICATE: if (rollActive() && copy()) paste(); return true;
       case A.ACTION_SELECT_ALL: {
+        if (!ui.panes.includes('pianoroll')) return true;
         const t = selected();
         const p = t ? patternAt(store.song, t.id, ui.pattern) : null;
         if (p) { ui.roll.sel = new Set(Object.keys(p.notes)); ui.focus = 'roll'; redraw('roll'); }
         return true;
       }
-      case A.ACTION_NUDGE_LEFT: if (ui.focus === 'roll') nudge(-ui.roll.snap, 0); return true;
-      case A.ACTION_NUDGE_RIGHT: if (ui.focus === 'roll') nudge(ui.roll.snap, 0); return true;
-      case A.ACTION_NUDGE_UP: if (ui.focus === 'roll') nudge(0, selected() && /** @type {Track} */ (selected()).kind === 'drums' ? -1 : 1); return true;
-      case A.ACTION_NUDGE_DOWN: if (ui.focus === 'roll') nudge(0, selected() && /** @type {Track} */ (selected()).kind === 'drums' ? 1 : -1); return true;
-      case A.ACTION_NUDGE_UP_OCTAVE: if (ui.focus === 'roll') nudge(0, 12); return true;
-      case A.ACTION_NUDGE_DOWN_OCTAVE: if (ui.focus === 'roll') nudge(0, -12); return true;
+      case A.ACTION_NUDGE_LEFT: if (rollActive()) nudge(-ui.roll.snap, 0); return true;
+      case A.ACTION_NUDGE_RIGHT: if (rollActive()) nudge(ui.roll.snap, 0); return true;
+      case A.ACTION_NUDGE_UP: if (rollActive()) nudge(0, selected() && /** @type {Track} */ (selected()).kind === 'drums' ? -1 : 1); return true;
+      case A.ACTION_NUDGE_DOWN: if (rollActive()) nudge(0, selected() && /** @type {Track} */ (selected()).kind === 'drums' ? 1 : -1); return true;
+      case A.ACTION_NUDGE_UP_OCTAVE: if (rollActive()) nudge(0, 12); return true;
+      case A.ACTION_NUDGE_DOWN_OCTAVE: if (rollActive()) nudge(0, -12); return true;
       default: return false;
     }
   }
@@ -603,8 +631,8 @@ export function createPatternActions(deps) {
    * @returns {boolean} true when something was removed here
    */
   function deleteSelection() {
-    if (ui.focus === 'roll' && ui.roll.sel.size) { removeNotes([...ui.roll.sel]); return true; }
-    if (ui.focus === 'playlist' && ui.playlist.sel && store.song.placements[ui.playlist.sel]) {
+    if (rollActive() && ui.roll.sel.size) { removeNotes([...ui.roll.sel]); return true; }
+    if (playlistActive() && ui.playlist.sel && store.song.placements[ui.playlist.sel]) {
       store.request({ op: 'placeRemove', placementId: ui.playlist.sel });
       ui.playlist.sel = '';
       return true;

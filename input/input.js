@@ -37,7 +37,9 @@
 //   any data-dblaction double-click  { type: <the data-dblaction value>, ...data-* } sent after the
 //                  second click (the first click's data-action was already sent)
 //   any data-change text field       { type: <the data-change value>, value (the text), ...data-* }
-//                  when Enter is pressed or the field loses focus; Escape puts the old text back
+//                  when Enter is pressed or the field loses focus (also when the text did not
+//                  change); Escape puts the old text back. With data-enter, Enter then also sends
+//                  { type: <the data-enter value> } (the join code field: Enter joins)
 //                  and sends cancel.
 //
 //   paneResize     { above, below, aboveSize, belowSize (CSS px), phase: 'move'|'end', gesture }
@@ -190,16 +192,22 @@ export function startInput(root, onAction, options) {
       onAction(el.dataset.file, { type: el.dataset.file, file });
       return;
     }
-    if (el.dataset.change) {
-      const action = actionFrom(el.dataset.change, el, 'change');
-      action.value = el.value;
-      onAction(el.dataset.change, action);
-      return;
-    }
+    // Named text fields report on focusout (below), also when nothing was typed.
+    if (el.dataset.change) return;
     if (el.dataset.control !== 'number') return;
     const typed = parseFloat(el.value.replace(',', '.'));
     if (!Number.isFinite(typed)) { el.value = el.defaultValue; return; }
     params.once(readControl(el), typed, 'type');
+  }, { signal });
+
+  // A text field with data-change reports its text whenever it loses focus (Enter blurs it), also
+  // when the text did not change: a rename box that was opened and left as it was must still close.
+  root.addEventListener('focusout', (event) => {
+    const el = event.target;
+    if (!(el instanceof HTMLInputElement) || el.type === 'file' || !el.dataset.change) return;
+    const action = actionFrom(el.dataset.change, el, 'change');
+    action.value = el.value;
+    onAction(el.dataset.change, action);
   }, { signal });
 
   const ready = keymap

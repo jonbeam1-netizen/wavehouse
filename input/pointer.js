@@ -245,6 +245,9 @@ export function startPointer(deps) {
     if (!cfg) return;
     if (!active) { hover(ev); return; }
     if (ev.pointerId !== active.pointerId) return;
+    // The button came up where we did not hear it (outside the window, the capture was lost): the
+    // press is over, as if it was let go here.
+    if (ev.pointerType === 'mouse' && ev.buttons === 0) { end('up'); return; }
 
     if (active.kind === 'surface') {
       const h = SURFACE_HANDLERS[active.s.surface.name];
@@ -456,9 +459,19 @@ export function startPointer(deps) {
   }, { signal });
 
   // ---- wheel ----
+  // A scroll latch: a wheel movement that began by scrolling (the instrument window, the track list,
+  // the mixer) keeps scrolling while it goes on, even when a knob passes under the pointer; a control
+  // only turns when the wheel movement began over it while nothing was scrolling.
+  const WHEEL_LATCH_MS = 400;
+  let lastScrollAt = -Infinity;
+  /** @type {Element|null} */
+  let turning = null;
+  let lastTurnAt = -Infinity;
+
   root.addEventListener('wheel', (ev) => {
     const cfg = deps.drag();
     if (!cfg || active) return;
+    const now = performance.now();
     // A surface that scrolls or zooms with the wheel (piano roll, playlist).
     const ws = surfaceAt(ev.target);
     if (ws) {
@@ -472,9 +485,18 @@ export function startPointer(deps) {
       }
     }
     const el = findControl(ev.target, root);
-    if (!el) return;
-    const kind = el.dataset.control;
-    if (kind !== 'knob' && kind !== 'fader' && kind !== 'number' && kind !== 'choice') return;
+    const kind = el ? el.dataset.control : '';
+    const turnable = kind === 'knob' || kind === 'fader' || kind === 'number' || kind === 'choice';
+    // Still turning the control this movement began on: keep turning it.
+    const stillTurning = !!el && el === turning && now - lastTurnAt < WHEEL_LATCH_MS;
+    if (!el || !turnable || (!stillTurning && now - lastScrollAt < WHEEL_LATCH_MS)) {
+      // The page or a pane scrolls (the browser does it); a knob passing under the pointer stays put.
+      lastScrollAt = now;
+      turning = null;
+      return;
+    }
+    turning = el;
+    lastTurnAt = now;
     ev.preventDefault();
     const lineScale = ev.deltaMode === 1 ? 33 : ev.deltaMode === 2 ? 300 : 1;
     // Shift turns a vertical wheel sideways in some browsers, so take whichever axis moved.

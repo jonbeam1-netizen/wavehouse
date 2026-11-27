@@ -193,6 +193,8 @@ export const ACTION_JOIN = 'join';
 export const ACTION_LEAVE = 'leave';
 /** Copy the room code. */
 export const ACTION_COPY_CODE = 'copyCode';
+/** Leave the room and join it again with the same code (the song kept differing from the host's). */
+export const ACTION_REJOIN = 'rejoin';
 
 /** Shortcuts (data/keymap.json) for the piano roll and the playlist. */
 export const ACTION_COPY = 'copy';

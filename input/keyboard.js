@@ -102,7 +102,14 @@ export function startKeyboard(deps) {
   function numberBoxKey(ev) {
     const el = ev.target;
     if (!(el instanceof HTMLInputElement) || (el.dataset.control !== 'number' && !el.dataset.change)) return;
-    if (ev.key === 'Enter') { ev.preventDefault(); el.blur(); }
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      // Blurring sends the field's text (input.js, focusout); a field with data-enter then also
+      // sends its action (Enter in the join code field joins).
+      const after = el.dataset.enter || '';
+      el.blur();
+      if (after) emit(after, {});
+    }
     else if (ev.key === 'Escape') {
       ev.preventDefault();
       el.value = el.defaultValue;

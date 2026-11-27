@@ -62,6 +62,9 @@
  * @property {string} songId               the library id the song is saved under
  * @property {string} lastSongName         the song open last time (for Continue), '' when none
  * @property {any} online                  the online room's status (RoomStatus), or null before any online play
+ * @property {{text: string, error: boolean}|null} onlineNote   the last thing online play had to say once
+ *                                         the room is gone (a failed join, the host left), shown until the next try
+ * @property {''|'pattern'|'song'|'clips'} playingMode   what the music playing now was started as (marked on its tab)
  * @property {string} joinCode             the code typed to join, cleaned
  * @property {string} playerName
  * @property {Map<string, {name: string, color: number, p: any, at: number}>} presence   other players' places
@@ -160,6 +163,8 @@ export function createUiState() {
     songId: '',
     lastSongName: '',
     online: null,
+    onlineNote: null,
+    playingMode: '',
     joinCode: '',
     playerName: '',
     presence: new Map(),
@@ -205,6 +210,9 @@ export function paneRoom(room) {
 export function fitPanes(ui) {
   const room = paneRoom(ui.room) - (ui.instOpen && ui.instMode === 'docked' ? 1 : 0);
   while (ui.panes.length > Math.max(1, room)) ui.panes.shift();
+  // Keys act on the piano roll's notes or the playlist's block only while that pane shows.
+  if (ui.focus === 'roll' && !ui.panes.includes('pianoroll')) ui.focus = '';
+  if (ui.focus === 'playlist' && !ui.panes.includes('playlist')) ui.focus = '';
 }
 
 /**

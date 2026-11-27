@@ -111,6 +111,7 @@ export function createTitleScreen(root, game) {
   const playerName = field('name-field', ACTION_PLAYER_NAME, 'Your name', 24);
   const host = button('button', 'Host a room', ACTION_HOST);
   const code = field('code-field', ACTION_JOIN_CODE, 'Code', 8);
+  code.dataset.enter = ACTION_JOIN; // Enter in the code field joins
   const join = button('button', 'Join', ACTION_JOIN);
   const onlineLine = el('p', 'title-online');
   together.append(playerName, host, el('span', 'title-or', 'or'), code, join);

@@ -48,18 +48,17 @@ async function fetchData(name) {
 }
 
 /**
- * Brings the sound thread's copy of the session in line with a whole new session (a friend who
- * joins gets the host's): stop, the loop, every launched clip, then play where it plays.
- * @param {import('./engine/engine.js').Engine} engine
- * @param {import('./song/session.js').Session} s
+ * Runs one view's redraw; a view that throws is reported and the others still draw, so one broken
+ * view can never freeze the whole screen.
+ * @param {() => void} fn
  * @returns {void}
  */
-function sessionToEngine(engine, s) {
-  engine.applySession({ op: 'stop' });
-  engine.applySession({ op: 'loopSet', on: s.loop.on, startStep: s.loop.startStep, endStep: s.loop.endStep });
-  engine.applySession({ op: 'seek', step: s.fromStep });
-  for (const id of Object.keys(s.launched)) engine.applySession({ op: 'launch', trackId: id, patternId: s.launched[id].patternId, atStep: s.launched[id].atStep });
-  if (s.playing) engine.applySession({ op: 'play', mode: s.mode, fromStep: s.fromStep });
+function safely(fn) {
+  try {
+    fn();
+  } catch (err) {
+    console.error('A view could not redraw:', err);
+  }
 }
 
 /** @returns {Promise<void>} */
@@ -107,10 +106,17 @@ async function boot() {
       redraw('top');
     },
   });
+  // The song open now is saved right before any whole new song replaces it: one opened here, or
+  // the host's song arriving when this player joins a room (net/room.js calls store.replace).
+  const replaceSong = store.replace;
+  store.replace = (song) => { autosave.flush(); replaceSong(song); };
   // Marked as not saved the moment something changes (the save follows a moment later).
   store.subscribe(() => { if (ui.save.available && !ui.save.dirty) { ui.save = Object.assign({}, ui.save, { dirty: true }); redraw('top'); } });
   // Leaving the page (closing the tab, reloading): save what is not saved yet.
   window.addEventListener('pagehide', () => { autosave.flush(); });
+  // Switching away (another tab, the phone's home screen) may be the last chance before the page is
+  // thrown away: save then too.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') autosave.flush(); });
   // Continue: the song open last time, by its name.
   if (settings.lastSongId && library.available) {
     const entry = (await library.list()).find((e) => e.id === settings.lastSongId);
@@ -163,8 +169,24 @@ async function boot() {
 
   let shownScreen = '';
   let storageNoted = false;
-  /** @returns {void} */
+  /**
+   * Redraws what was asked since the last frame. The list is cleared even when a view throws.
+   * @returns {void}
+   */
   function flush() {
+    try {
+      flushViews();
+    } catch (err) {
+      console.error('The screen could not redraw:', err);
+    } finally {
+      dirty.kinds.clear();
+      dirty.params.clear();
+      dirty.rows.clear();
+    }
+  }
+
+  /** @returns {void} */
+  function flushViews() {
     const k = dirty.kinds;
     const song = store.song;
     if (ui.room.w !== window.innerWidth || ui.room.h !== window.innerHeight) {
@@ -185,48 +207,48 @@ async function boot() {
       }
     }
     if (ui.screen === 'title' || k.has('title')) {
+      // Trying to join (or host): the room's words. Otherwise the last thing online play had to say
+      // (a failed try), kept until the next try.
       const o = ui.online;
-      const words = o && (o.role !== 'none' || o.reason) ? roomWords(o, PLAYTEST) : '';
-      const bad = !!o && ['unreachable', 'notFound', 'full', 'version', 'cannotConnect', 'taken', 'noPeerJs', 'badSong'].includes(o.reason);
-      const note = ui.message && ui.message.error ? ui.message.text : '';
-      title.update({
+      const trying = !!o && o.role !== 'none' && o.phase !== 'failed';
+      const note = ui.onlineNote;
+      safely(() => title.update({
         mutedByAddress, engine: engine.info(), ready: true, lastSong: ui.lastSongName,
         playerName: ui.playerName, joinCode: ui.joinCode,
-        online: o && o.role === 'host' ? 'Opening your room…' : (words || note), onlineError: bad || (!words && !!note),
-      });
+        online: trying ? roomWords(o, PLAYTEST) : note ? note.text : '',
+        onlineError: !trying && !!note && note.error,
+      }));
     }
     if (ui.screen === 'work') {
+      const w = workspace;
       if (k.has('all')) {
-        workspace.update(song, ui, barStatus(), sessionStore.session);
+        safely(() => w.update(song, ui, barStatus(), sessionStore.session));
       } else {
-        if (k.has('top')) workspace.top(song, ui, barStatus());
-        if (k.has('tracks')) workspace.tracks(song, ui);
-        else for (const id of dirty.rows) workspace.row(song, ui, id);
-        if (k.has('layout')) workspace.layout(ui);
-        if (k.has('browser')) workspace.browser(song, ui);
-        if (k.has('panes') || k.has('seq')) workspace.seq(song, ui);
-        if (k.has('panes') || k.has('roll')) workspace.roll(song, ui);
-        if (k.has('panes') || k.has('playlist')) workspace.playlist(song, ui, sessionStore.session);
-        if (k.has('inst')) workspace.inst.update(song, ui);
+        if (k.has('top')) safely(() => w.top(song, ui, barStatus()));
+        if (k.has('tracks')) safely(() => w.tracks(song, ui));
+        else for (const id of dirty.rows) safely(() => w.row(song, ui, id));
+        if (k.has('layout')) safely(() => w.layout(ui));
+        if (k.has('browser')) safely(() => w.browser(song, ui));
+        if (k.has('panes') || k.has('seq')) safely(() => w.seq(song, ui));
+        if (k.has('panes') || k.has('roll')) safely(() => w.roll(song, ui));
+        if (k.has('panes') || k.has('playlist')) safely(() => w.playlist(song, ui, sessionStore.session));
+        if (k.has('inst')) safely(() => w.inst.update(song, ui));
         else {
-          if (k.has('header')) workspace.inst.header(song, ui);
-          for (const id of dirty.params) workspace.inst.param(song, ui, id);
-          if (k.has('mods') || k.has('drag')) workspace.inst.mods(song, ui);
-          if (k.has('lfos')) workspace.inst.lfos(song, ui);
-          if (k.has('tables')) workspace.inst.tables(song, ui);
+          if (k.has('header')) safely(() => w.inst.header(song, ui));
+          for (const id of dirty.params) safely(() => w.inst.param(song, ui, id));
+          if (k.has('mods') || k.has('drag')) safely(() => w.inst.mods(song, ui));
+          if (k.has('lfos')) safely(() => w.inst.lfos(song, ui));
+          if (k.has('tables')) safely(() => w.inst.tables(song, ui));
         }
-        if (k.has('piano')) workspace.piano(ui);
-        if (k.has('ghost') || k.has('drag')) workspace.ghost(ui);
-        if (k.has('fx')) workspace.fx(song, ui);
-        else if (k.has('mixer')) workspace.mixer(song, ui);
-        if (k.has('clips') || k.has('panes')) workspace.clips(song, ui);
-        if (k.has('toast')) workspace.toast(ui);
-        if (k.has('presence') || k.has('panes') || k.has('roll') || k.has('playlist') || k.has('seq') || k.has('layout')) workspace.presence(ui);
+        if (k.has('piano')) safely(() => w.piano(ui));
+        if (k.has('ghost') || k.has('drag')) safely(() => w.ghost(ui));
+        if (k.has('fx')) safely(() => w.fx(song, ui));
+        else if (k.has('mixer')) safely(() => w.mixer(song, ui));
+        if (k.has('clips') || k.has('panes')) safely(() => w.clips(song, ui));
+        if (k.has('toast')) safely(() => w.toast(ui));
+        if (k.has('presence') || k.has('panes') || k.has('roll') || k.has('playlist') || k.has('seq') || k.has('layout')) safely(() => w.presence(ui));
       }
     }
-    k.clear();
-    dirty.params.clear();
-    dirty.rows.clear();
   }
 
   // ---- meters at screen rate: only when a new one came in ----
@@ -251,7 +273,8 @@ async function boot() {
     flush();
     if (meterNew && lastMeter && ui.screen === 'work') {
       meterNew = false;
-      workspace.meter(lastMeter, store.song, ui, now, sessionStore.session.fromStep);
+      const m = lastMeter;
+      safely(() => workspace.meter(m, store.song, ui, now, sessionStore.session.fromStep));
     }
   }
 
@@ -260,6 +283,7 @@ async function boot() {
     defs, store, sessionStore, engine, ui, settings, saveSettings, mutedByAddress, redraw,
     position: () => (lastMeter ? lastMeter.step : 0),
     library, autosave, filesConfig, netTiming, version: PLAYTEST,
+    sessionPosition: () => sessionPosition,
   });
   store.subscribe((edit, meta) => {
     if (!edit || meta.replace) engine.replaceSong(store.song);
@@ -267,9 +291,25 @@ async function boot() {
     app.afterEdit(edit, meta);
   });
   // Play, stop, launch, seek and loop reach the engine only through the session store.
+  /** The host's play position that came with the last whole session (a join), or undefined. */
+  /** @type {number|undefined} */
+  let sessionPosition;
   sessionStore.subscribe((op, meta) => {
-    if (op) engine.applySession(op);
-    else if (meta && meta.replace) sessionToEngine(engine, sessionStore.session);
+    if (op) {
+      engine.applySession(op);
+      // Stop is a panic too: no note may keep sounding after it (local or a friend's).
+      if (op.op === 'stop' && typeof engine.allNotesOff === 'function') engine.allNotesOff();
+    } else if (meta && meta.replace) {
+      // A whole session (a friend joining gets the host's), with where the host's play head is now.
+      const pos = /** @type {any} */ (meta).position;
+      sessionPosition = typeof pos === 'number' && Number.isFinite(pos) ? pos : undefined;
+      engine.replaceSession(sessionStore.session, sessionPosition);
+    }
+    // A jam started anywhere in the room starts its patterns at its play start (the sequencer's marker).
+    if (op && op.op === 'play' && op.mode === 'jam') ui.patternStart = sessionStore.session.fromStep;
+    if (op && op.op === 'play') ui.playingMode = op.mode === 'song' ? 'song' : (ui.playingMode === 'clips' ? 'clips' : 'pattern');
+    if (!sessionStore.session.playing) ui.playingMode = '';
+    else if (!ui.playingMode) ui.playingMode = sessionStore.session.mode === 'song' ? 'song' : 'pattern';
     redraw('top');
     redraw('playlist');
     redraw('clips');

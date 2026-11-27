@@ -4,18 +4,24 @@
 //
 // Autosave rules (songFiles.js header): flush BEFORE the store gets another song, setId AFTER it,
 // and remember the open song with saveLastSongId so Continue can open it on the next visit.
-// Online (net/room.js): one transport for the visit; a room is made with this player's name, and
-// made again when the name changes while not in a room. Joining: flush, join, and when the host's
-// song has arrived (the first time the room says "in"), setId(a new library id), so a friend's
-// copy of the song is kept under its own name in this browser and never overwrites one of ours.
+// Online (net/room.js): a room (with its own transport) is made with this player's name, and made
+// again, after leaving the old one and letting go of its transport, only when the name changed while
+// not in a room. The version compared with friends is versionTag (play-test number plus a
+// fingerprint of the data files). Joining: when the host's song has arrived (the first time the
+// room says "in"), setId(a new library id), so a friend's copy of the song is kept under its own
+// name in this browser and never overwrites one of ours (main.js saves the song open before, just
+// before the host's song replaces it). A failed join or host, and a host who left, are said once
+// (ui.onlineNote, shown on the title screen or as a note) and the room is left, so the player can
+// simply try again or start a song.
 
 import { createSong, createTrack, copyPlain } from './song/song.js';
+import { createSession } from './song/session.js';
 import { applyEdit } from './song/edits.js';
 import { makeDownload, readFile } from './songFiles.js';
 import { saveLastSongId, savePlayerName } from './save.js';
 import { createTransport } from './net/transport.js';
 import { createRoom } from './net/room.js';
-import { cleanCode, isCode } from './net/protocol.js';
+import { cleanCode, isCode, versionTag } from './net/protocol.js';
 import { closePopovers, fitPanes, paneRoom } from './uiState.js';
 import { startDownload } from './view/download.js';
 import { roomWords } from './view/dialogs.js';
@@ -57,7 +63,12 @@ const OPEN_WORDS = {
  * @property {Object} filesConfig   data/files.json
  * @property {Object} netTiming     data/net.json
  * @property {string} version       the play-test number
+ * @property {() => number|undefined} sessionPosition   the host's play position that came with the
+ *                                   last whole session (a join), for starting the sound late
  */
+
+/** Room reasons that mean the room could not be opened or joined (said, then the room is left). */
+const FAILED = ['unreachable', 'notFound', 'full', 'version', 'cannotConnect', 'taken', 'noPeerJs', 'badSong'];
 
 /**
  * @param {SongDeps} deps
@@ -78,9 +89,10 @@ export function createSongActions(deps) {
     setTimeout(() => { if (ui.message && ui.message.at === at) { ui.message = null; redraw('toast'); } }, MESSAGE_MS);
   }
 
-  /** @returns {boolean} true while this player is in a room (hosting or joined) */
+  /** @returns {boolean} true while this player is in a room (hosting or joined; not a failed try) */
   function inRoom() {
-    return !!ui.online && ui.online.role !== 'none';
+    const o = ui.online;
+    return !!o && o.role !== 'none' && o.phase !== 'failed' && o.phase !== 'closed';
   }
 
   // ---------------------------------------------------------------- whole songs
@@ -123,9 +135,25 @@ export function createSongActions(deps) {
   function openSong(song, id) {
     // The song open now is saved first, so nothing of it is lost.
     autosave.flush();
+    // A new song starts from the top: stopped, play start at 0, the loop as a new session has it,
+    // and the piano roll and playlist scrolled home. (Never in a room: the room's song is shared.)
     if (sessionStore.session.playing) sessionStore.request({ op: 'stop' });
+    const fresh = createSession();
+    sessionStore.request({ op: 'seek', step: 0 });
+    sessionStore.request({ op: 'loopSet', on: fresh.loop.on, startStep: fresh.loop.startStep, endStep: fresh.loop.endStep });
     store.replace(song);
     adopt(id);
+    Object.assign(ui.roll, { scrollX: 0, scrollY: 72, drumTop: 0, box: null });
+    ui.roll.sel.clear();
+    Object.assign(ui.playlist, { scrollX: 0, scrollY: 0, sel: '' });
+    ui.patternStart = 0;
+    ui.patternLen = {};
+    ui.seqFolded.clear();
+    ui.mixerSel = '';
+    ui.focus = '';
+    ui.pasteAt = 0;
+    ui.playingMode = '';
+    ui.onlineNote = null;
     ui.pattern = 0;
     ui.patch = {};
     for (const tid of song.trackOrder) if (song.tracks[tid].kind === 'synth') ui.patch[tid] = { id: '', name: 'Sound', changed: false };
@@ -162,7 +190,7 @@ export function createSongActions(deps) {
 
   /** A new song: one synth track and one drum track with good sounds. @returns {void} */
   function newSong() {
-    if (inRoom()) { say('Leave the room first to start another song (the room plays the song that is open).', true); return; }
+    if (inRoom()) { refuseInRoom('start another song'); return; }
     const song = createSong(defs);
     const synth = startTrack(song, 'synth', START_SYNTH, 0);
     startTrack(song, 'drums', START_KIT, 3);
@@ -177,10 +205,22 @@ export function createSongActions(deps) {
    * @returns {Promise<void>}
    */
   async function openFromLibrary(id) {
-    if (inRoom()) { say('Leave the room first to open another song.', true); return; }
+    if (inRoom()) { refuseInRoom('open another song'); return; }
     const r = await library.load(id, defs);
     if (!r.song) { say(/** @type {any} */ (OPEN_WORDS)[r.error] || 'That song could not be opened.', true); return; }
     openSong(r.song, id);
+  }
+
+  /**
+   * In a room the room's song stays open: say so where the player is (the title screen too).
+   * @param {string} what   e.g. 'open another song'
+   * @returns {void}
+   */
+  function refuseInRoom(what) {
+    const text = 'You are in a room: leave it first (Online ▸ Leave) to ' + what + '.';
+    ui.onlineNote = { text, error: true };
+    say(text, true);
+    redraw('title');
   }
 
   /** Lists the songs saved in this browser into the Open dialog. @returns {Promise<void>} */
@@ -230,7 +270,7 @@ export function createSongActions(deps) {
     closePopovers(ui);
     redraw('top');
     if (!file) return;
-    if (inRoom()) { say('Leave the room first to open another song.', true); return; }
+    if (inRoom()) { refuseInRoom('open another song'); return; }
     const r = await readFile(file, defs, deps.filesConfig);
     if (!r.song) { say(/** @type {any} */ (OPEN_WORDS)[r.error] || 'That file could not be opened.', true); return; }
     // A file opened becomes a new song in this browser's library (its own id).
@@ -242,25 +282,64 @@ export function createSongActions(deps) {
   async function exportWav() {
     if (ui.exporting === 'working') return;
     const s = sessionStore.session;
-    const loop = (ui.tabs.wavRange || 'song') === 'loop';
+    const range = ui.tabs.wavRange || 'song';
+    const loop = range === 'loop';
     const bits = ui.tabs.wavBits === '24' ? 24 : 16;
     const sampleRate = ui.tabs.wavRate === '44100' ? 44100 : 48000;
     const placed = Object.keys(store.song.placements).length > 0;
-    if (!loop && !placed) { ui.exporting = 'The playlist is empty: put some patterns in it first, or export the loop.'; redraw('top'); return; }
+    if (range === 'song' && !placed) { ui.exporting = 'The playlist is empty: put some patterns in it first, or export this pattern.'; redraw('top'); return; }
+    /** @type {{song: Song, options: any, label: string}|null} */
+    let job = null;
+    if (range === 'pattern') {
+      const times = [2, 4, 8].includes(Number(ui.tabs.wavRepeat)) ? Number(ui.tabs.wavRepeat) : 4;
+      job = patternJob(ui.pattern, times);
+      if (!job) { ui.exporting = 'Pattern ' + (ui.pattern + 1) + ' has no notes on any track yet.'; redraw('top'); return; }
+      job.options.bits = bits;
+      job.options.sampleRate = sampleRate;
+    } else {
+      // The song is copied, so changes made while it works do not leak in half way.
+      job = { song: copyPlain(store.song), options: loop ? { fromStep: s.loop.startStep, toStep: s.loop.endStep, bits, sampleRate } : { bits, sampleRate }, label: loop ? ' (loop)' : '' };
+    }
     ui.exporting = 'working';
     redraw('top');
     try {
-      // The song is copied, so changes made while it works do not leak in half way.
-      const song = copyPlain(store.song);
-      const options = loop ? { fromStep: s.loop.startStep, toStep: s.loop.endStep, bits, sampleRate } : { bits, sampleRate };
-      const blob = await engine.renderWav(defs, song, options);
-      const base = (song.name || 'song').replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'song';
-      startDownload(base + (loop ? ' (loop)' : '') + '.wav', blob);
+      const song = job.song;
+      const blob = await engine.renderWav(defs, song, job.options);
+      const base = (store.song.name || 'song').replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'song';
+      startDownload(base + job.label + '.wav', blob);
       ui.exporting = 'done';
     } catch (err) {
       ui.exporting = 'The export did not work: ' + (err instanceof Error ? err.message : String(err));
     }
     redraw('top');
+  }
+
+  /**
+   * What "this pattern, repeated N times" renders: a copy of the song (never the real one) whose
+   * playlist is replaced, with the song's own edits, by the pattern number placed back to back on
+   * every track that has it. Each track repeats its own pattern for the whole length, the way a jam
+   * loops it, and the length is N times the longest of them.
+   * @param {number} n       the pattern number (slot)
+   * @param {number} times
+   * @returns {{song: Song, options: any, label: string}|null}  null when no track has notes there
+   */
+  function patternJob(n, times) {
+    const song = copyPlain(store.song);
+    const used = song.trackOrder
+      .map((id) => song.patterns[song.tracks[id].slots[n] || ''])
+      .filter((p) => p && Object.keys(p.notes).length > 0);
+    if (!used.length) return null;
+    for (const id of Object.keys(song.placements)) applyEdit(song, { op: 'placeRemove', placementId: id }, defs);
+    const longest = Math.max(...used.map((p) => p.lengthSteps));
+    const total = longest * times;
+    let k = 0;
+    for (const p of used) {
+      for (let at = 0; at < total; at += p.lengthSteps) {
+        k += 1;
+        applyEdit(song, { op: 'placeAdd', placement: { id: 'wav-' + k, patternId: p.id, trackId: p.trackId, startStep: at, lengthSteps: Math.min(p.lengthSteps, total - at) } }, defs);
+      }
+    }
+    return { song, options: { fromStep: 0, toStep: total }, label: ' (pattern ' + (n + 1) + ' x' + times + ')' };
   }
 
   // ---------------------------------------------------------------- online
@@ -272,15 +351,27 @@ export function createSongActions(deps) {
   let roomName = '';
   /** The song of this join has arrived (so it got its own library id). */
   let joinedSong = false;
+  /** Connection errors already told about. */
+  let netErrorsTold = 0;
+  /** The version friends compare: the play-test number and the data files' fingerprint. */
+  const version = versionTag(deps.version, defs);
 
-  /** @returns {import('./net/room.js').Room} a room with this player's name */
+  /**
+   * The room to host or join with. While in a room it is kept as it is (a new name is used next
+   * time). A room made for an old name is left and its transport let go before the new one.
+   * @returns {import('./net/room.js').Room}
+   */
   function ensureRoom() {
     const name = ui.playerName || 'Player';
-    if (room && roomName === name) return room;
-    if (!transport) transport = createTransport({ version: deps.version, timing: deps.netTiming });
+    if (room && (roomName === name || inRoom())) return room;
+    if (room) {
+      room.leave();
+      if (transport) transport.dispose();
+    }
+    transport = createTransport({ version, timing: deps.netTiming });
     roomName = name;
     room = createRoom({
-      store, sessionStore, defs, version: deps.version, timing: deps.netTiming, transport,
+      store, sessionStore, defs, version, timing: deps.netTiming, transport,
       me: { name }, getPosition: deps.position,
     });
     room.onStatus = onRoomStatus;
@@ -300,22 +391,35 @@ export function createSongActions(deps) {
     // A friend's song arrived for the first time in this join: keep it under its own id.
     if (s.role === 'guest' && s.link && !joinedSong) {
       joinedSong = true;
+      ui.onlineNote = null;
       adopt(library.newId());
       if (ui.screen !== 'work') freshLayout();
-      engine.start(defs, store.song, sessionStore.session);
-      if (!store.song.tracks[ui.selectedTrack]) deps.select(store.song.trackOrder[0] || '');
+      // Joined from the title screen: the sound starts now, with the room's session, at the
+      // host's play position (main.js already handed it over when the sound was running).
+      engine.start(defs, store.song, sessionStore.session, deps.sessionPosition());
       redraw('all');
     }
     // Players who left lose their pointers.
     for (const id of [...ui.presence.keys()]) if (!s.players.some((/** @type {any} */ p) => p.id === id)) ui.presence.delete(id);
-    // Problems and changes worth telling once, as a note (the Online panel says them too).
-    if (s.reason && (!before || before.reason !== s.reason) && ui.menu !== 'online') {
+    // Problems and changes worth telling once: kept for the title screen and the Online panel, and
+    // a note in the workspace (unless the Online panel, which says it too, is open).
+    if (s.reason && (!before || before.reason !== s.reason)) {
       const w = roomWords(s, deps.version);
-      if (w) say(w, ['unreachable', 'notFound', 'full', 'version', 'cannotConnect', 'taken', 'noPeerJs', 'badSong', 'hostLost'].includes(s.reason));
+      const bad = FAILED.includes(s.reason) || s.reason === 'hostLost' || s.reason === 'outOfStep';
+      if (w) {
+        ui.onlineNote = { text: w, error: bad };
+        if (ui.screen === 'work' && ui.menu !== 'online') say(w, bad);
+      }
     }
-    // The host closed the room: the note above says so; leave too, so the top bar no longer
-    // shows a room that is gone (the song stays).
-    if (s.role === 'guest' && s.reason === 'hostLeft') setTimeout(() => { if (room && room.status().reason === 'hostLeft') leave(); }, 0);
+    // A message the connection refused: a quiet note is enough (the check repairs the song).
+    if ((s.netErrors || 0) > netErrorsTold) {
+      netErrorsTold = s.netErrors;
+      if (ui.screen === 'work') say('A message to the room did not get through (' + s.netErrors + ' so far). If things look different from your friends, leave and join again.');
+    }
+    // A failed try, or a host who closed the room: it was said above; leave too, so nothing shows a
+    // room that is not there, and New song, Continue, Host and Join simply work again.
+    const failed = s.phase === 'failed' || (s.role === 'guest' && s.reason === 'hostLeft');
+    if (failed && s.role !== 'none') setTimeout(() => { const now = room ? room.status() : null; if (now && now.role !== 'none' && (now.phase === 'failed' || now.reason === 'hostLeft')) leave(); }, 0);
     redraw('top');
     redraw('title');
     redraw('tracks');
@@ -355,7 +459,10 @@ export function createSongActions(deps) {
 
   /** Host the song that is open (from the title screen: a new song). @returns {void} */
   function host() {
+    ui.onlineNote = null;
+    // From the title screen: a new song to host (refused, and said, while still in a room).
     if (ui.screen !== 'work') newSong();
+    if (ui.screen !== 'work' || inRoom()) { redraw('title'); return; }
     const r = ensureRoom();
     joinedSong = true;
     ui.menu = 'online';
@@ -366,8 +473,16 @@ export function createSongActions(deps) {
   /** Join a friend's room by the code typed. @returns {void} */
   function join() {
     const code = cleanCode(ui.joinCode);
-    if (!isCode(code)) { say('Type the 4-character code your friend sees, then press Join.', true); redraw('title'); return; }
-    // The song open now is saved before the host's song replaces it.
+    if (!isCode(code)) {
+      const text = 'Type the 4-character code your friend sees, then press Join.';
+      ui.onlineNote = { text, error: true };
+      say(text, true);
+      redraw('title');
+      return;
+    }
+    if (inRoom()) { refuseInRoom('join another room'); return; }
+    ui.onlineNote = null;
+    // The song open now is saved (main.js saves it again right before the host's song replaces it).
     autosave.flush();
     const r = ensureRoom();
     joinedSong = false;
@@ -381,6 +496,7 @@ export function createSongActions(deps) {
   /** Leave the room; the song stays. @returns {void} */
   function leave() {
     if (room) room.leave();
+    netErrorsTold = 0;
     ui.presence.clear();
     ui.noteFlash.clear();
     redraw('all');
@@ -424,7 +540,13 @@ export function createSongActions(deps) {
         const id = String(a.id || '');
         ui.confirmRemove = '';
         ui.menu = ui.menu === id ? '' : /** @type {any} */ (id);
-        if (id === 'export' && ui.exporting !== 'working') ui.exporting = '';
+        if (id === 'export' && ui.exporting !== 'working') {
+          ui.exporting = '';
+          // With an empty playlist (friends who jam in Pattern mode), the pattern is the useful choice.
+          const placed = Object.keys(store.song.placements).length > 0;
+          if (!placed && (ui.tabs.wavRange || 'song') === 'song') ui.tabs.wavRange = 'pattern';
+          if (placed && !ui.tabs.wavRange) ui.tabs.wavRange = 'song';
+        }
         if (ui.menu === 'open') refreshLibrary();
         redraw('top');
         return true;
@@ -455,7 +577,15 @@ export function createSongActions(deps) {
       case A.ACTION_JOIN_CODE: ui.joinCode = cleanCode(String(a.value || '')).slice(0, 4); redraw('top'); redraw('title'); return true;
       case A.ACTION_HOST: host(); return true;
       case A.ACTION_JOIN: join(); return true;
-      case A.ACTION_LEAVE: leave(); return true;
+      case A.ACTION_LEAVE: ui.onlineNote = null; leave(); return true;
+      case A.ACTION_REJOIN: {
+        // Out of step with the host: leave, and join again with the same code.
+        const code = ui.online ? ui.online.code : '';
+        leave();
+        ui.joinCode = code;
+        join();
+        return true;
+      }
       case A.ACTION_COPY_CODE: {
         const code = ui.online ? ui.online.code : '';
         if (!code) return true;

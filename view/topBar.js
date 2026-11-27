@@ -76,7 +76,7 @@ export function createTopBar(ctx) {
 
   // What Space plays: the current pattern number on a loop, or the playlist.
   const mode = W.createTabs({ group: 'playMode', tabs: [{ id: 'pattern', label: 'Pattern' }, { id: 'song', label: 'Song' }, { id: 'clips', label: 'Clips' }], look: 'segment' });
-  mode.el.title = 'What Play does. Pattern: loop the current pattern number. Song: play the playlist. Clips: play the clips started in the Clips pane.';
+  mode.el.title = 'What Play starts next. Pattern: loop the current pattern number. Song: play the playlist. Clips: jam with the clips started in the Clips pane. The tab with the green dot is what plays now.';
 
   // The song: its name (click to rename), whether it is saved, and the Song menu.
   const songName = /** @type {HTMLButtonElement} */ (W.el('button', 'song-name'));
@@ -180,6 +180,13 @@ export function createTopBar(ctx) {
     update(song, ui, s) {
       W.setClass(play, 'is-on', s.playing);
       mode.update({ selected: ui.playMode });
+      // The selected tab is what Play starts next; a dot marks what is playing now (the room's music).
+      for (const b of mode.el.querySelectorAll('[data-id]')) {
+        const el = /** @type {HTMLElement} */ (b);
+        W.setClass(el, 'is-playing', s.playing && el.dataset.id === ui.playingMode);
+      }
+      const now = s.playing ? ({ pattern: 'a pattern', song: 'the song', clips: 'clips' })[/** @type {'pattern'} */ (ui.playingMode)] || 'music' : '';
+      play.title = s.playing ? 'Playing ' + now + '. Stop (Space)' : 'Play ' + ({ pattern: 'the pattern', song: 'the song', clips: 'the clips' })[/** @type {'pattern'} */ (ui.playMode)] + ' (Space)';
       // The song's name, renamed in place.
       W.setText(songName, song.name || 'Untitled');
       songName.hidden = ui.renamingSong;

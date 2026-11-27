@@ -3,7 +3,7 @@
 //
 // Clips are the session's jam mode: pressing a clip launches it on the next bar (from the meter's
 // song position); pressing a playing or waiting clip stops it on the next bar. Starting a clip
-// while stopped starts playback (the clip launched at step 0) and switches Play to Clips.
+// while stopped starts playback (the clip launched at the play start) and switches Play to Clips.
 
 import { createEffect, nextBarStep } from './song/song.js';
 import * as A from './input/actions.js';
@@ -103,8 +103,12 @@ export function createMixActions(deps) {
     ui.playMode = 'clips';
     if (at === null) {
       if (sessionStore.session.playing) sessionStore.request({ op: 'stop' });
-      for (const l of list) sessionStore.request({ op: 'launch', trackId: l.trackId, patternId: l.patternId, atStep: 0 });
-      sessionStore.request({ op: 'play', mode: 'jam', fromStep: 0 });
+      // The jam starts at the song's play start (so it is not moved), with the clips launched there.
+      const start = sessionStore.session.fromStep;
+      ui.patternStart = start;
+      ui.playingMode = 'clips';
+      for (const l of list) sessionStore.request({ op: 'launch', trackId: l.trackId, patternId: l.patternId, atStep: start });
+      sessionStore.request({ op: 'play', mode: 'jam', fromStep: start });
     } else {
       for (const l of list) sessionStore.request({ op: 'launch', trackId: l.trackId, patternId: l.patternId, atStep: at });
     }
