@@ -122,18 +122,8 @@ export function startKeyboard(deps) {
     // Escape first calls off a drag in progress (the value goes back), and does nothing else.
     if (code === 'Escape' && pointer.cancel()) { ev.preventDefault(); return; }
 
-    // Shortcuts. Modifier keys must match exactly, so Ctrl+Shift+Z is not also Ctrl+Z.
-    for (const s of km.shortcuts) {
-      if (s.code !== code || !!s.ctrl !== ctrl || !!s.shift !== ev.shiftKey || !!s.alt !== ev.altKey) continue;
-      if (s.code === 'Space' && spaceBelongsToButton(ev.target)) return;
-      ev.preventDefault();
-      if (s.code === 'Space') spaceTaken = true;
-      if (ev.repeat && !REPEATABLE.includes(s.action)) return;
-      emit(s.action, {});
-      return;
-    }
-
-    // Arrow keys on a focused knob, fader, choice or number box.
+    // Arrow keys on a focused knob, fader, choice or number box. These come before the shortcuts,
+    // so the arrows only nudge notes and blocks when no control has the focus.
     const focused = findControl(document.activeElement, root);
     if (focused && !ctrl && !ev.altKey) {
       const cfg = km.drag;
@@ -156,6 +146,17 @@ export function startKeyboard(deps) {
         params.once(info, ev.key === 'Home' ? r.min : r.max, 'key');
         return;
       }
+    }
+
+    // Shortcuts. Modifier keys must match exactly, so Ctrl+Shift+Z is not also Ctrl+Z.
+    for (const s of km.shortcuts) {
+      if (s.code !== code || !!s.ctrl !== ctrl || !!s.shift !== ev.shiftKey || !!s.alt !== ev.altKey) continue;
+      if (s.code === 'Space' && spaceBelongsToButton(ev.target)) return;
+      ev.preventDefault();
+      if (s.code === 'Space') spaceTaken = true;
+      if (ev.repeat && !REPEATABLE.includes(s.action)) return;
+      emit(s.action, {});
+      return;
     }
 
     // The piano. Ctrl, Alt and Cmd combinations belong to the browser and the shortcuts.

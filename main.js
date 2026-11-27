@@ -125,13 +125,16 @@ async function boot() {
     }
     if (ui.screen === 'work') {
       if (k.has('all')) {
-        workspace.update(song, ui, barStatus());
+        workspace.update(song, ui, barStatus(), sessionStore.session);
       } else {
         if (k.has('top')) workspace.top(song, ui, barStatus());
         if (k.has('tracks')) workspace.tracks(song, ui);
         else for (const id of dirty.rows) workspace.row(song, ui, id);
         if (k.has('layout')) workspace.layout(ui);
         if (k.has('browser')) workspace.browser(song, ui);
+        if (k.has('panes') || k.has('seq')) workspace.seq(song, ui);
+        if (k.has('panes') || k.has('roll')) workspace.roll(song, ui);
+        if (k.has('panes') || k.has('playlist')) workspace.playlist(song, ui, sessionStore.session);
         if (k.has('inst')) workspace.inst.update(song, ui);
         else {
           if (k.has('header')) workspace.inst.header(song, ui);
@@ -176,7 +179,10 @@ async function boot() {
   }
 
   // ---- the parts listen to the stores ----
-  const app = createApp({ defs, store, sessionStore, engine, ui, settings, saveSettings, mutedByAddress, redraw });
+  const app = createApp({
+    defs, store, sessionStore, engine, ui, settings, saveSettings, mutedByAddress, redraw,
+    position: () => (lastMeter ? lastMeter.step : 0),
+  });
   store.subscribe((edit, meta) => {
     if (!edit || meta.replace) engine.replaceSong(store.song);
     else engine.applyEdit(edit);
@@ -186,9 +192,17 @@ async function boot() {
   sessionStore.subscribe((op) => {
     if (op) engine.applySession(op);
     redraw('top');
+    redraw('playlist');
   });
 
-  const input = startInput(root, app.handle);
+  /** The newest actions, for checks (GAME.debug.lastActions). */
+  /** @type {any[]} */
+  const recent = [];
+  const input = startInput(root, (type, action) => {
+    recent.push(action || { type });
+    if (recent.length > 60) recent.shift();
+    app.handle(type, action);
+  });
   for (const s of workspace.surfaces) input.registerSurface(s);
   input.ready.then(() => { ui.pcBase = input.octave().base; redraw('piano'); });
 
@@ -226,6 +240,11 @@ async function boot() {
        * @returns {void}
        */
       act: (type, fields) => app.handle(type, Object.assign({ type }, fields || {})),
+      /**
+       * @param {number} [n]
+       * @returns {any[]} the newest actions from the input layer (newest last)
+       */
+      lastActions: (n) => recent.slice(-(n || 20)),
       input,
     },
   };

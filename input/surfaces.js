@@ -5,6 +5,10 @@
 
 import { lfoShapeHandler } from './surfaces/lfoShape.js';
 import { pianoHandler } from './surfaces/piano.js';
+import { sequencerHandler } from './surfaces/sequencer.js';
+import { pianoRollHandler } from './surfaces/pianoRoll.js';
+import { velocityHandler } from './surfaces/velocity.js';
+import { playlistHandler } from './surfaces/playlist.js';
 
 /**
  * What a view registers.
@@ -22,6 +26,7 @@ import { pianoHandler } from './surfaces/piano.js';
  * @property {() => string} newGesture                       a fresh gesture string (one undo step)
  * @property {Object<string, any>} state                     the handler's own scratch space, kept per surface
  * @property {boolean} fine                                  Shift is held (fine moves)
+ * @property {{shift: boolean, ctrl: boolean, alt: boolean}} mods   modifier keys at the last press or move
  */
 
 /**
@@ -34,11 +39,16 @@ import { pianoHandler } from './surfaces/piano.js';
  * @property {(ctx: SurfaceContext, hit: any) => void} [doublePress]     second press soon after the first, in the same place
  * @property {(ctx: SurfaceContext, hit: any) => void} [secondaryPress]  right button down
  * @property {(ctx: SurfaceContext, hit: any, name: string) => void} [hover] pointer moved with no button down (hit null when it left)
- * @property {(ctx: SurfaceContext, hit: any, steps: number) => void} [wheel] wheel turned over the surface
+ * @property {(ctx: SurfaceContext, hit: any, w: {dx: number, dy: number, ctrl: boolean, shift: boolean, alt: boolean}) => void} [wheel]
+ *           wheel turned over the surface (dx, dy in CSS px)
  */
 
 /** @type {Object<string, SurfaceHandler>} */
 export const SURFACE_HANDLERS = {
   lfoShape: lfoShapeHandler,
   piano: pianoHandler,
+  sequencer: sequencerHandler,
+  pianoRoll: pianoRollHandler,
+  velocity: velocityHandler,
+  playlist: playlistHandler,
 };

@@ -17,6 +17,10 @@ import { createBrowserPane } from './browserPane.js';
 import { createInstrumentPanel } from './instrumentPanel.js';
 import { paramTitle } from './synth/layout.js';
 import { PANE_DEFAULT_SIZE } from '../uiState.js';
+import { createSequencerPane } from './sequencerPane.js';
+import { createPianoRollPane } from './pianoRollPane.js';
+import { createPlaylistPane } from './playlistPane.js';
+import { lengthAt, playingPattern } from './patterns.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Defs} Defs */
@@ -37,6 +41,12 @@ export function createWorkspace(ctx) {
   const browser = createBrowserPane({ defs });
   const tracks = createTrackList({ maxTracks: defs.limits.maxTracks });
   const panes = createPaneArea();
+  const seq = createSequencerPane({ defs });
+  const roll = createPianoRollPane({ defs });
+  const playlist = createPlaylistPane({ defs });
+  panes.mount('sequencer', seq);
+  panes.mount('pianoroll', roll);
+  panes.mount('playlist', playlist);
   const inst = createInstrumentPanel({ defs, lfoSyncBeats: ctx.lfoSyncBeats });
   const strip = W.createPianoStrip({ low: PIANO_LOW, high: PIANO_HIGH });
 
@@ -130,16 +140,20 @@ export function createWorkspace(ctx) {
 
   return {
     el: root,
-    surfaces: [...inst.surfaces, { name: 'piano', element: strip.canvas, hit: strip.hit }],
+    surfaces: [...inst.surfaces, { name: 'piano', element: strip.canvas, hit: strip.hit }, seq.surface, ...roll.surfaces, playlist.surface],
     /**
      * Everything.
      * @param {Song} song
      * @param {UiState} ui
      * @param {BarStatus} status
+     * @param {import('../song/session.js').Session} session
      * @returns {void}
      */
-    update(song, ui, status) {
+    update(song, ui, status, session) {
       layout(ui);
+      if (ui.panes.includes('sequencer')) seq.update(song, ui);
+      if (ui.panes.includes('pianoroll')) roll.update(song, ui);
+      if (ui.panes.includes('playlist')) playlist.update(song, ui, session);
       top.update(song, ui, status);
       if (ui.browserOpen) browser.update(song, ui);
       tracks.update(song, ui);
@@ -157,6 +171,12 @@ export function createWorkspace(ctx) {
     browser(song, ui) { if (ui.browserOpen) browser.update(song, ui); },
     /** @param {UiState} ui */
     layout(ui) { layout(ui); },
+    /** @param {Song} song @param {UiState} ui */
+    seq(song, ui) { if (ui.panes.includes('sequencer')) seq.update(song, ui); },
+    /** @param {Song} song @param {UiState} ui */
+    roll(song, ui) { if (ui.panes.includes('pianoroll')) roll.update(song, ui); },
+    /** @param {Song} song @param {UiState} ui @param {import('../song/session.js').Session} session */
+    playlist(song, ui, session) { if (ui.panes.includes('playlist')) playlist.update(song, ui, session); },
     inst,
     /** @param {UiState} ui */
     piano(ui) { drawPiano(ui); },
@@ -174,7 +194,21 @@ export function createWorkspace(ctx) {
     meter(m, song, ui, now, fromStep) {
       top.meter(m, now, fromStep);
       tracks.meter(m.tracks || {}, now);
-      if (ui.instOpen) inst.live(song, ui, Array.isArray(m.sources) ? m.sources : [], now);
+      if (ui.instOpen) inst.live(song, ui, Array.isArray(m.sources) ? m.sources : [], now, m);
+      // Play markers: thin layers moved over the canvases, which are not repainted for them.
+      const jam = m.playing && m.mode !== 'song';
+      if (jam && ui.panes.includes('sequencer')) {
+        const len = lengthAt(song, ui.pattern, ui.patternLen);
+        const rel = m.step - ui.patternStart;
+        seq.marker(rel >= 0 ? rel % len : null);
+      } else seq.marker(null);
+      if (ui.panes.includes('pianoroll')) {
+        const p = playingPattern(song, m, ui.selectedTrack);
+        const t = song.tracks[ui.selectedTrack];
+        const shown = t && t.slots[ui.pattern];
+        roll.playhead(p && p.pattern.id === shown ? p.step : null);
+      }
+      if (ui.panes.includes('playlist')) playlist.playhead(m.playing && m.mode === 'song' ? m.step : null);
     },
   };
 }

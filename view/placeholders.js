@@ -26,16 +26,6 @@ export const PANE_PLACES = {
 };
 
 /**
- * The drum machine panel (stage 5). Until then, an empty state.
- * @returns {{el: HTMLElement, update: () => void}}
- */
-export function createDrumPanel() {
-  const el = emptyState('Drum machine', 'The pads, their sounds and the kit presets arrive with stage 5. The track is ready: it already has its place in the song.');
-  el.classList.add('drum-panel');
-  return { el, update() {} };
-}
-
-/**
  * The effects rack of a track (stage 4). Until then, a slim empty panel under the instrument.
  * @returns {{el: HTMLElement, update: () => void}}
  */

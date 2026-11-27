@@ -38,6 +38,42 @@
  * @property {Object<number, Float32Array[]>} tables  wavetable frames by table index, for drawing
  * @property {Object<string, string>} tabs   the chosen tab of small view tab strips, by group
  *                                           (e.g. 'wave-osc1' -> 'table' for the 3D wavetable view)
+ * @property {number} pattern                the current pattern number, as a slot index (0 = "Pattern 1")
+ * @property {Object<number, number>} patternLen   the length (steps) new patterns get, by pattern number
+ * @property {'pattern'|'song'} playMode     what Space plays: the current pattern number, or the playlist
+ * @property {number} patternStart           the song step the current pattern number started on (pattern mode)
+ * @property {'roll'|'playlist'|'mod'|''} focus   where Delete, copy and paste act (the last place clicked)
+ * @property {RollView} roll
+ * @property {PlaylistView} playlist
+ * @property {Set<string>} seqFolded         drum tracks folded to one row in the sequencer
+ * @property {Object<string, number>} pad    the selected pad of each drum track
+ * @property {Object<string, Object<number, number>>} padFlash   track id -> pad -> time it was hit (ms)
+ * @property {{notes: {start: number, length: number, pitch: number, vel: number}[], span: number}|null} clipboard
+ * @property {number} pasteAt              where the next paste lands (ticks)
+ */
+
+/**
+ * The piano roll's view of its pattern.
+ * @typedef {Object} RollView
+ * @property {number} zoomX      CSS px per step
+ * @property {number} rowH       CSS px per note row
+ * @property {number} scrollX    the first step shown (may be a fraction)
+ * @property {number} scrollY    the highest pitch shown at the top
+ * @property {number} drumTop    the first pad shown at the top (drum patterns)
+ * @property {number} snap       ticks to snap to (1 = off)
+ * @property {Set<string>} sel   selected note ids
+ * @property {number} lastLength the length (ticks) new notes get: the last note touched
+ * @property {{x0: number, y0: number, x1: number, y1: number}|null} box   the selection box being drawn
+ */
+
+/**
+ * The playlist's view of the song.
+ * @typedef {Object} PlaylistView
+ * @property {number} zoomX      CSS px per step
+ * @property {number} scrollX    the first step shown
+ * @property {number} scrollY    the first track row shown
+ * @property {string} sel        the selected placement id, or ''
+ * @property {boolean} paintAll  clicking a row paints the pattern number on every track that has it
  */
 
 /**
@@ -83,8 +119,37 @@ export function createUiState() {
     held: new Map(),
     tables: {},
     tabs: {},
+    pattern: 0,
+    patternLen: {},
+    playMode: 'pattern',
+    patternStart: 0,
+    focus: '',
+    roll: { zoomX: 22, rowH: 13, scrollX: 0, scrollY: 72, drumTop: 0, snap: 24, sel: new Set(), lastLength: 24, box: null },
+    playlist: { zoomX: 7, scrollX: 0, scrollY: 0, sel: '', paintAll: false },
+    seqFolded: new Set(),
+    pad: {},
+    padFlash: {},
+    clipboard: null,
+    pasteAt: 0,
   };
 }
+
+/** Snap choices of the piano roll, in ticks (24 ticks to a 16th step). */
+export const SNAPS = [
+  { id: '96', label: '1/4' },
+  { id: '48', label: '1/8' },
+  { id: '24', label: '1/16' },
+  { id: '12', label: '1/32' },
+  { id: '1', label: 'Off' },
+];
+
+/** Pattern lengths offered, in steps (16 to a bar). */
+export const PATTERN_LENGTHS = [
+  { id: '16', label: '1 bar' },
+  { id: '32', label: '2' },
+  { id: '64', label: '4' },
+  { id: '128', label: '8' },
+];
 
 /**
  * How many docked panes fit one above the other in a window this tall (the instrument counts as

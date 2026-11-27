@@ -73,6 +73,10 @@ export function createTopBar(ctx) {
   const play = iconButton(ACTION_PLAY_TOGGLE, 'Play / stop (Space)', 'M4.5 2.8v10.4L13 8z');
   const stop = iconButton(ACTION_STOP, 'Stop and go back to the start', 'M3.5 3.5h9v9h-9z');
 
+  // What Space plays: the current pattern number on a loop, or the playlist.
+  const mode = W.createTabs({ group: 'playMode', tabs: [{ id: 'pattern', label: 'Pattern' }, { id: 'song', label: 'Song' }], look: 'segment' });
+  mode.el.title = 'Pattern: loop the current pattern number. Song: play the playlist.';
+
   const pos = W.el('div', 'readout');
   const posText = W.el('span', 'readout-value', '001.1.1');
   pos.append(W.el('span', 'readout-caption', 'Bar'), posText);
@@ -126,7 +130,7 @@ export function createTopBar(ctx) {
 
   bar.append(
     brand, W.el('span', 'topbar-sep'),
-    W.group('topbar-group', [play, stop]), pos, tempo.el, views,
+    W.group('topbar-group', [play, stop]), mode.el, pos, tempo.el, views,
     W.el('span', 'topbar-spacer'),
     W.group('topbar-group', [undo, redo]), engineNote, load, meter.el,
     W.group('topbar-group out-group', [volume.el, mute]), room,
@@ -144,6 +148,7 @@ export function createTopBar(ctx) {
      */
     update(song, ui, s) {
       W.setClass(play, 'is-on', s.playing);
+      mode.update({ selected: ui.playMode });
       for (const [id, b] of toggles) {
         const on = id === 'browser' ? ui.browserOpen : id === 'instrument' ? ui.instOpen : ui.panes.includes(id);
         W.setClass(b, 'is-on', on);

@@ -21,16 +21,19 @@ export function presetsForTag(presets, tag) {
 }
 
 /**
- * @param {{presets: Preset[], layout: 'grid'|'column'}} opts
- *        grid: sounds in columns (the instrument's preset list); column: one per line (the Browser)
+ * @param {{presets: Preset[], layout: 'grid'|'column', kinds?: boolean}} opts
+ *        grid: sounds in columns (the instrument's preset list); column: one per line (the Browser).
+ *        kinds: show the filter by kind (default true; off for the drum kits, which are one kind)
  * @returns {{el: HTMLElement, update: (ui: UiState, currentId: string) => void}}
  */
 export function createSoundList(opts) {
   const presets = opts.presets;
+  const withKinds = opts.kinds !== false;
   const tags = [...new Set(presets.map((p) => p.tag).filter(Boolean))];
-  const root = W.el('div', 'sound-list sound-list-' + opts.layout);
+  const root = W.el('div', 'sound-list sound-list-' + opts.layout + (withKinds ? '' : ' no-kinds'));
   const tabs = W.createTabs({ group: 'presetTag', tabs: [{ id: '', label: 'All' }, ...tags.map((t) => ({ id: t, label: t }))] });
   tabs.el.classList.add('sound-kinds');
+  tabs.el.hidden = !withKinds;
   const items = W.el('div', 'sound-items');
   /** @type {Map<string, HTMLElement>} */
   const byId = new Map();
@@ -50,10 +53,10 @@ export function createSoundList(opts) {
   return {
     el: root,
     update(ui, currentId) {
-      tabs.update({ selected: ui.presetTag });
+      if (withKinds) tabs.update({ selected: ui.presetTag });
       for (const p of presets) {
         const b = /** @type {HTMLElement} */ (byId.get(p.id));
-        b.hidden = !!ui.presetTag && p.tag !== ui.presetTag;
+        b.hidden = withKinds && !!ui.presetTag && p.tag !== ui.presetTag;
         W.setClass(b, 'is-current', p.id === currentId);
         W.setClass(b, 'is-dragged', !!ui.soundDrag && ui.soundDrag.sound === p.id);
       }

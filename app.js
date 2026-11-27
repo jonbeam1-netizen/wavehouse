@@ -7,6 +7,8 @@ import { createSong, createTrack, copyPlain, TRACK_COLORS, RANGES } from './song
 import { applyEdit } from './song/edits.js';
 import { closePopovers, fitPanes, PANES } from './uiState.js';
 import { presetsForTag } from './view/soundList.js';
+import { createPatternActions } from './appPatterns.js';
+import { DRUM_BASE_PITCH } from './song/song.js';
 import * as A from './input/actions.js';
 
 /** @typedef {import('./song/song.js').Song} Song */
@@ -37,6 +39,7 @@ import * as A from './input/actions.js';
  * @property {(s: Settings) => void} saveSettings
  * @property {boolean} mutedByAddress
  * @property {Redraw} redraw
+ * @property {() => number} position   the song step the sound thread is at now (from the meter)
  */
 
 /** Depth a new modulation route starts with (a quarter turn of the knob). */
@@ -96,6 +99,7 @@ export function createApp(deps) {
     redraw('inst');
     redraw('piano');
     redraw('browser');
+    redraw('panes');
   }
 
   /**
@@ -205,26 +209,54 @@ export function createApp(deps) {
    * @returns {void}
    */
   function soundDrop(soundId) {
-    const preset = defs.presets.synth.find((p) => p.id === soundId);
-    if (!preset) return;
+    const found = findSound(soundId);
+    if (!found) return;
     // The new track and its sound are one undo step.
     const gesture = 'drop-' + store.newId();
-    if (!addTrack('synth', preset.name, gesture)) return;
-    loadPatch(preset, gesture);
+    if (!addTrack(found.kind, found.preset.name, gesture)) return;
+    loadPatch(found.preset, gesture);
+  }
+
+  /**
+   * A built-in sound by id: a synth preset or a drum kit.
+   * @param {string} id
+   * @returns {{kind: 'synth'|'drums', preset: any}|null}
+   */
+  function findSound(id) {
+    const s = defs.presets.synth.find((p) => p.id === id);
+    if (s) return { kind: 'synth', preset: s };
+    const d = defs.presets.drums.find((p) => p.id === id);
+    return d ? { kind: 'drums', preset: d } : null;
+  }
+
+  /**
+   * A click on a sound: load it on the selected track when the kinds match, else a new track.
+   * @param {string} id
+   * @returns {void}
+   */
+  function loadSound(id) {
+    const found = findSound(id);
+    if (!found) return;
+    const t = selected();
+    if (t && t.kind === found.kind) loadPatch(found.preset);
+    else soundDrop(id);
   }
 
   // ---------------------------------------------------------------- presets
 
   /**
-   * Loads a whole patch onto the selected synth track.
+   * Loads a whole patch onto the selected track (a synth preset, or a drum kit).
    * @param {{id: string, name: string, params: Object, mods?: any[], lfos?: any[]}} preset
    * @param {string} [gesture]   join it to the edit before (a new track from a dropped sound)
    * @returns {void}
    */
   function loadPatch(preset, gesture) {
     const t = selected();
-    if (!t || t.kind !== 'synth') return;
-    const ok = store.request({ op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), mods: copyPlain(preset.mods || []), lfos: copyPlain(preset.lfos || []) }, { gesture });
+    if (!t) return;
+    const edit = t.kind === 'synth'
+      ? { op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), mods: copyPlain(preset.mods || []), lfos: copyPlain(preset.lfos || []) }
+      : { op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params) };
+    const ok = store.request(edit, { gesture });
     if (!ok) return;
     ui.patch[t.id] = { id: preset.id, name: preset.name, changed: false };
     ui.presetOpen = false;
@@ -351,18 +383,46 @@ export function createApp(deps) {
 
   // ---------------------------------------------------------------- notes
 
+  /** Keys held now: the pitch the key or click asked for -> the track and pitch that sound. */
+  /** @type {Map<number, {trackId: string, pitch: number}>} */
+  const sounding = new Map();
+
   /**
-   * @param {number} pitch
-   * @param {number} vel
+   * Lights a drum pad for a moment in the drum panel.
+   * @param {string} trackId
+   * @param {number} pitch   36 + pad
    * @returns {void}
    */
-  function noteOn(pitch, vel) {
+  function flashPad(trackId, pitch) {
+    const pad = pitch - DRUM_BASE_PITCH;
+    if (!ui.padFlash[trackId]) ui.padFlash[trackId] = {};
+    ui.padFlash[trackId][pad] = performance.now();
+  }
+
+  /**
+   * Plays the selected track. On a drum track the keys hit the pads: each row of the PC keyboard
+   * runs over the pads in order. `exact` pitches (the piano roll's keys, the pads) are played as
+   * they are.
+   * @param {number} pitch
+   * @param {number} vel
+   * @param {boolean} exact
+   * @returns {void}
+   */
+  function noteOn(pitch, vel, exact) {
     const t = selected();
     if (!t || engine.info().status !== 'running') return;
-    const was = ui.held.get(pitch);
-    if (was) engine.noteOff(was, pitch);
-    engine.noteOn(t.id, pitch, vel);
-    ui.held.set(pitch, t.id);
+    let play = pitch;
+    if (t.kind === 'drums' && !exact) {
+      const n = defs.drums.pads.length;
+      if (!n) return;
+      play = DRUM_BASE_PITCH + ((((pitch - ui.pcBase) % n) + n) % n);
+    }
+    const was = sounding.get(pitch);
+    if (was) engine.noteOff(was.trackId, was.pitch);
+    engine.noteOn(t.id, play, vel);
+    sounding.set(pitch, { trackId: t.id, pitch: play });
+    ui.held.set(play, t.id);
+    if (t.kind === 'drums') flashPad(t.id, play);
     redraw('piano');
   }
 
@@ -371,12 +431,38 @@ export function createApp(deps) {
    * @returns {void}
    */
   function noteOff(pitch) {
-    const trackId = ui.held.get(pitch);
-    if (trackId === undefined) return;
-    engine.noteOff(trackId, pitch);
-    ui.held.delete(pitch);
+    const s = sounding.get(pitch);
+    if (!s) return;
+    engine.noteOff(s.trackId, s.pitch);
+    sounding.delete(pitch);
+    ui.held.delete(s.pitch);
     redraw('piano');
   }
+
+  /**
+   * A click on a pad (drum panel, or a pad name in the sequencer): pick it and hear it.
+   * @param {number} pad
+   * @param {string} trackId
+   * @returns {void}
+   */
+  function padPlay(pad, trackId) {
+    const t = store.song.tracks[trackId];
+    if (!t || t.kind !== 'drums' || !(pad >= 0)) return;
+    if (ui.selectedTrack !== t.id) select(t.id);
+    ui.pad[t.id] = pad;
+    const pitch = DRUM_BASE_PITCH + pad;
+    if (engine.info().status === 'running') {
+      engine.noteOn(t.id, pitch, 0.9);
+      setTimeout(() => engine.noteOff(t.id, pitch), 150);
+    }
+    flashPad(t.id, pitch);
+    redraw('inst');
+  }
+
+  const patterns = createPatternActions({
+    defs, store, sessionStore, engine, ui, redraw, position: deps.position, select, flashPad,
+    fitPanes: () => fitPanes(ui),
+  });
 
   // ---------------------------------------------------------------- actions
 
@@ -388,6 +474,8 @@ export function createApp(deps) {
    */
   function handle(type, a) {
     const action = a || { type };
+    // Patterns, notes, the timeline and the play modes first (appPatterns.js).
+    if (patterns.handle(type, action)) return;
     switch (type) {
       case A.ACTION_TOGGLE_MUTE:
         if (deps.mutedByAddress) return;
@@ -398,14 +486,6 @@ export function createApp(deps) {
         redraw('top');
         return;
       case A.ACTION_NEW_SONG: newSong(); return;
-      case A.ACTION_PLAY_TOGGLE:
-        if (ui.screen !== 'work') return;
-        sessionOp(sessionStore.session.playing ? { op: 'stop' } : { op: 'play', mode: sessionStore.session.mode || 'jam', fromStep: sessionStore.session.fromStep || 0 });
-        return;
-      case A.ACTION_STOP:
-        sessionOp({ op: 'stop' });
-        sessionOp({ op: 'seek', step: 0 });
-        return;
       case A.ACTION_UNDO: store.undo(); return;
       case A.ACTION_REDO: store.redo(); return;
       case A.ACTION_CANCEL:
@@ -413,6 +493,7 @@ export function createApp(deps) {
         redraw('all');
         return;
       case A.ACTION_DELETE_SELECTION: {
+        if (ui.focus !== 'mod' && patterns.deleteSelection()) return;
         const t = selected();
         if (t && ui.selectedMod && t.mods.some((m) => m.id === ui.selectedMod)) {
           store.request({ op: 'modRemove', trackId: t.id, modId: ui.selectedMod });
@@ -502,8 +583,9 @@ export function createApp(deps) {
         redraw(overChanged ? 'drag' : 'ghost');
         return;
       }
-      case A.ACTION_MOD_ASSIGN: modAssign(action); return;
-      case A.ACTION_MOD_SELECT: ui.selectedMod = action.id; redraw('mods'); return;
+      case A.ACTION_MOD_ASSIGN: ui.focus = 'mod'; modAssign(action); return;
+      case A.ACTION_MOD_SELECT: ui.selectedMod = action.id; ui.focus = 'mod'; redraw('mods'); return;
+      case A.ACTION_PAD_PLAY: padPlay(Number(action.pad), action.track || ui.selectedTrack); return;
       case A.ACTION_MOD_REMOVE: {
         const t = selected();
         if (t) store.request({ op: 'modRemove', trackId: t.id, modId: action.id });
@@ -512,15 +594,12 @@ export function createApp(deps) {
       }
 
       case A.ACTION_PRESET_OPEN: ui.presetOpen = !ui.presetOpen; redraw('header'); return;
-      case A.ACTION_PRESET_LOAD: {
-        const p = defs.presets.synth.find((x) => x.id === action.id);
-        if (p) loadPatch(p);
-        return;
-      }
+      case A.ACTION_PRESET_LOAD: loadSound(action.id); return;
+
       case A.ACTION_PRESET_STEP: stepPreset(Number(action.dir) < 0 ? -1 : 1); return;
       case A.ACTION_PATCH_INIT: loadPatch({ id: 'init', name: 'Init', params: {}, mods: [], lfos: [] }); return;
 
-      case A.ACTION_NOTE_ON: noteOn(action.pitch, action.vel); return;
+      case A.ACTION_NOTE_ON: noteOn(action.pitch, action.vel, !!action.exact); return;
       case A.ACTION_NOTE_OFF: noteOff(action.pitch); return;
       case A.ACTION_OCTAVE_CHANGE: ui.pcBase = action.base; redraw('piano'); return;
       default: return;
@@ -551,10 +630,16 @@ export function createApp(deps) {
     const sel = ui.selectedTrack;
     switch (edit.op) {
       case 'songSet': redraw('top'); return;
-      case 'trackSet': redraw('row', edit.trackId); if (edit.trackId === sel) redraw('header'); return;
+      case 'trackSet':
+        redraw('row', edit.trackId);
+        if (edit.trackId === sel) redraw('header');
+        // Names, colours, mute and solo show in the sequencer and the playlist too.
+        if (edit.key !== 'volume' && edit.key !== 'pan') { redraw('seq'); redraw('playlist'); }
+        return;
       case 'paramSet':
         touchPatch(edit.trackId);
         if (edit.trackId === sel) { redraw('param', edit.param); redraw('header'); }
+        if (store.song.tracks[edit.trackId] && store.song.tracks[edit.trackId].kind === 'drums' && edit.trackId === sel) redraw('inst');
         if (/^osc\d+\.table$/.test(edit.param)) ensureTables();
         return;
       case 'modAdd': case 'modRemove': case 'modSet':
@@ -567,6 +652,10 @@ export function createApp(deps) {
         return;
       case 'patchLoad':
         if (edit.trackId === sel) { redraw('inst'); ensureTables(); }
+        return;
+      case 'noteAdd': case 'noteRemove': case 'noteSet': case 'patternAdd': case 'patternRemove':
+      case 'patternRestore': case 'patternSet': case 'slotSet': case 'placeAdd': case 'placeRemove': case 'placeSet':
+        redraw('panes');
         return;
       default:
         redraw('all');
@@ -591,6 +680,7 @@ export function createApp(deps) {
     }
     const t = selected();
     if (t && ui.selectedMod && !t.mods.some((m) => m.id === ui.selectedMod)) ui.selectedMod = '';
+    patterns.afterEdit();
     redrawFor(edit);
   }
 

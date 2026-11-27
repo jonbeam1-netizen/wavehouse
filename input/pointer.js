@@ -145,7 +145,7 @@ export function startPointer(deps) {
     if (ev.button === 2) {
       if (s) {
         const h = SURFACE_HANDLERS[s.surface.name];
-        s.ctx.fine = ev.shiftKey;
+        s.ctx.fine = ev.shiftKey; s.ctx.mods = { shift: ev.shiftKey, ctrl: ev.ctrlKey || ev.metaKey, alt: ev.altKey };
         if (h && h.secondaryPress) h.secondaryPress(s.ctx, hitAt(s, ev));
       }
       return;
@@ -156,7 +156,9 @@ export function startPointer(deps) {
       const h = SURFACE_HANDLERS[s.surface.name];
       if (!h) return;
       ev.preventDefault();
-      s.ctx.fine = ev.shiftKey;
+      // A knob keeps the focus after a click; working on a surface hands the arrow keys back to it.
+      if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
+      s.ctx.fine = ev.shiftKey; s.ctx.mods = { shift: ev.shiftKey, ctrl: ev.ctrlKey || ev.metaKey, alt: ev.altKey };
       const hit = hitAt(s, ev);
       // Only surfaces that give a double-click its own meaning look for one.
       if (h.doublePress && isDoublePress(s.surface.element, ev, cfg)) {
@@ -235,7 +237,7 @@ export function startPointer(deps) {
 
     if (active.kind === 'surface') {
       const h = SURFACE_HANDLERS[active.s.surface.name];
-      active.s.ctx.fine = ev.shiftKey;
+      active.s.ctx.fine = ev.shiftKey; active.s.ctx.mods = { shift: ev.shiftKey, ctrl: ev.ctrlKey || ev.metaKey, alt: ev.altKey };
       if (h && h.move) h.move(active.s.ctx, hitAt(active.s, ev));
       return;
     }
@@ -412,6 +414,18 @@ export function startPointer(deps) {
   root.addEventListener('wheel', (ev) => {
     const cfg = deps.drag();
     if (!cfg || active) return;
+    // A surface that scrolls or zooms with the wheel (piano roll, playlist).
+    const ws = surfaceAt(ev.target);
+    if (ws) {
+      const h = SURFACE_HANDLERS[ws.surface.name];
+      if (h && h.wheel) {
+        ev.preventDefault();
+        const lineScale = ev.deltaMode === 1 ? 33 : ev.deltaMode === 2 ? 300 : 1;
+        ws.ctx.fine = ev.shiftKey; ws.ctx.mods = { shift: ev.shiftKey, ctrl: ev.ctrlKey || ev.metaKey, alt: ev.altKey };
+        h.wheel(ws.ctx, hitAt(ws, ev), { dx: ev.deltaX * lineScale, dy: ev.deltaY * lineScale, ctrl: ev.ctrlKey || ev.metaKey, shift: ev.shiftKey, alt: ev.altKey });
+        return;
+      }
+    }
     const el = findControl(ev.target, root);
     if (!el) return;
     const kind = el.dataset.control;
@@ -441,7 +455,7 @@ export function startPointer(deps) {
   return {
     registerSurface(surface) {
       if (!SURFACE_HANDLERS[surface.name]) throw new Error('No surface handler called ' + surface.name);
-      const entry = { surface, ctx: { emit, newGesture, state: {}, fine: false } };
+      const entry = { surface, ctx: { emit, newGesture, state: {}, fine: false, mods: { shift: false, ctrl: false, alt: false } } };
       surfaces.push(entry);
       return () => {
         const i = surfaces.indexOf(entry);

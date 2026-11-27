@@ -7,7 +7,9 @@
 import * as W from './widgets/index.js';
 import { createSynthPanel } from './synth/synthPanel.js';
 import { createPresetBrowser } from './presetBrowser.js';
-import { createDrumPanel, createEffectsRack, emptyState } from './placeholders.js';
+import { createEffectsRack, emptyState } from './placeholders.js';
+import { createDrumPanel } from './drumPanel.js';
+import { playingPattern } from './patterns.js';
 import { ACTION_PANE_TOGGLE, ACTION_INSTRUMENT_DOCK } from '../input/actions.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
@@ -49,7 +51,7 @@ export function createInstrumentPanel(ctx) {
   const chipRow = W.el('div', 'inst-chips');
   chipRow.append(W.el('span', 'bar-caption', 'Mod'), synth.chips);
   head.append(chipRow);
-  const drums = createDrumPanel();
+  const drums = createDrumPanel({ defs: ctx.defs });
   const fx = createEffectsRack();
   const none = emptyState('No track selected', 'Add a synth or a drum track on the left, or pick one.');
   const scroll = W.el('div', 'inst-scroll');
@@ -110,11 +112,16 @@ export function createInstrumentPanel(ctx) {
       }
       header(t, ui);
       if (t && t.kind === 'synth') synth.show(t, ui, song.bpm);
+      if (t && t.kind === 'drums') drums.update(t, ui);
     },
     /** @param {Song} song @param {UiState} ui */
     header(song, ui) { header(selected(song, ui), ui); },
     /** @param {Song} song @param {UiState} ui @param {string} id */
-    param(song, ui, id) { const t = selected(song, ui); if (t && t.kind === 'synth') synth.param(t, ui, id); },
+    param(song, ui, id) {
+      const t = selected(song, ui);
+      if (t && t.kind === 'synth') synth.param(t, ui, id);
+      if (t && t.kind === 'drums') drums.update(t, ui);
+    },
     /** @param {Song} song @param {UiState} ui */
     mods(song, ui) { const t = selected(song, ui); if (t && t.kind === 'synth') synth.mods(t, ui); },
     /** @param {Song} song @param {UiState} ui */
@@ -126,11 +133,13 @@ export function createInstrumentPanel(ctx) {
      * @param {UiState} ui
      * @param {number[]} sources
      * @param {number} now
+     * @param {import('../engine/messages.js').Meter|null} meter
      * @returns {void}
      */
-    live(song, ui, sources, now) {
+    live(song, ui, sources, now, meter) {
       const t = selected(song, ui);
       if (t && t.kind === 'synth') synth.live(t, ui, sources, now, song.bpm);
+      if (t && t.kind === 'drums') drums.live(t, ui, now, playingPattern(song, meter, t.id));
     },
   };
 }

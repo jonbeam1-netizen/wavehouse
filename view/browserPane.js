@@ -29,10 +29,9 @@ export function createBrowserPane(ctx) {
   const synthHead = W.el('p', 'browser-caption', 'Synth sounds');
   const list = createSoundList({ presets: ctx.defs.presets.synth, layout: 'column' });
   const drumsHead = W.el('p', 'browser-caption', 'Drum kits');
-  const drumKits = ctx.defs.presets.drums || [];
-  const drums = W.el('p', 'empty-note', drumKits.length ? drumKits.length + ' kits (the drum machine arrives with stage 5).' : 'The drum kits arrive with the drum machine (stage 5).');
-  const hint = W.el('p', 'empty-note browser-hint', 'Click a sound to load it on the selected track. Drag it onto the tracks for a new track.');
-  body.append(synthHead, list.el, drumsHead, drums, hint);
+  const kits = createSoundList({ presets: ctx.defs.presets.drums || [], layout: 'column', kinds: false });
+  const hint = W.el('p', 'empty-note browser-hint', 'Click a sound to load it on the selected track (a kit on a drum track, a synth sound on a synth track; otherwise you get a new track). Drag it onto the tracks for a new track.');
+  body.append(synthHead, list.el, drumsHead, kits.el, hint);
   root.append(head, body);
 
   return {
@@ -40,7 +39,8 @@ export function createBrowserPane(ctx) {
     update(song, ui) {
       const t = song.tracks[ui.selectedTrack];
       const patch = t ? ui.patch[t.id] : null;
-      list.update(ui, patch ? patch.id : '');
+      list.update(ui, patch && t && t.kind === 'synth' ? patch.id : '');
+      kits.update(ui, patch && t && t.kind === 'drums' ? patch.id : '');
     },
   };
 }

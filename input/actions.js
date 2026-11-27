@@ -88,3 +88,65 @@ export const ACTION_PANE_RESIZE = 'paneResize';
 export const ACTION_SOUND_DRAG = 'soundDrag';
 /** A sound was dropped on a zone (data-drop-zone: 'tracks', 'sequencer'). { sound, zone } */
 export const ACTION_SOUND_DROP = 'soundDrop';
+
+// ---- Patterns, sequencer, piano roll, playlist (stages 5 and 6).
+
+/** Pick the current pattern number. { n } (a slot index, as a string) */
+export const ACTION_PATTERN_SELECT = 'patternSelect';
+/** The next or previous pattern number. { dir: '1'|'-1' } */
+export const ACTION_PATTERN_STEP = 'patternStep';
+/** Fold a drum track to one row in the sequencer, or open it again. { id } */
+export const ACTION_SEQ_FOLD = 'seqFold';
+/** Hear a drum pad (and pick it in the drum panel). { pad } (an index, as a string) */
+export const ACTION_PAD_PLAY = 'padPlay';
+/** Paint the pattern number on every track at once in the playlist, or not. */
+export const ACTION_PAINT_ALL_TOGGLE = 'paintAllToggle';
+/** Loop the region set on the playlist ruler, or not. */
+export const ACTION_LOOP_TOGGLE = 'loopToggle';
+
+/** A step of the sequencer's drum grid was painted. { trackId, pad, step, on, phase, gesture } */
+export const ACTION_STEP_SET = 'stepSet';
+/** Open the piano roll on a track's pattern. { trackId } */
+export const ACTION_ROLL_OPEN = 'rollOpen';
+/** Add a note in the piano roll. { pitch, start (ticks) } */
+export const ACTION_ROLL_ADD = 'rollAdd';
+/** Select notes. { ids, add (keep the ones selected) , toggle } */
+export const ACTION_ROLL_SELECT = 'rollSelect';
+/** The selection box being drawn, or null when it is let go. { box } */
+export const ACTION_ROLL_BOX = 'rollBox';
+/** Move notes. { origin: [{id, start, pitch}], dStart (ticks), dPitch, phase, gesture } */
+export const ACTION_ROLL_MOVE = 'rollMove';
+/** Change note lengths. { origin: [{id, length}], dLength (ticks), phase, gesture } */
+export const ACTION_ROLL_RESIZE = 'rollResize';
+/** Remove notes. { ids } */
+export const ACTION_ROLL_REMOVE = 'rollRemove';
+/** Set velocities in the velocity lane. { changes: [{id, vel}], phase, gesture } */
+export const ACTION_VEL_SET = 'velSet';
+/** Scroll or zoom a view. { view: 'roll'|'playlist', dx (steps), dy (rows), zoom (factor), anchor (step) } */
+export const ACTION_VIEW_CHANGE = 'viewChange';
+/** Paint the current pattern number on a track at a step. { trackId, step } */
+export const ACTION_PLACE_PAINT = 'placePaint';
+/** Pick a block on the playlist. { id } ('' for none) */
+export const ACTION_PLACE_SELECT = 'placeSelect';
+/** Move a block. { id, origin: {startStep}, dStep, phase, gesture } */
+export const ACTION_PLACE_MOVE = 'placeMove';
+/** Lengthen or shorten a block. { id, origin: {lengthSteps}, dLength, phase, gesture } */
+export const ACTION_PLACE_RESIZE = 'placeResize';
+/** Remove a block. { id } */
+export const ACTION_PLACE_REMOVE = 'placeRemove';
+/** Set where Song mode starts playing. { step } */
+export const ACTION_SONG_SEEK = 'songSeek';
+/** Set the loop region. { startStep, endStep, phase } */
+export const ACTION_LOOP_SET = 'loopSet';
+
+/** Shortcuts (data/keymap.json) for the piano roll and the playlist. */
+export const ACTION_COPY = 'copy';
+export const ACTION_PASTE = 'paste';
+export const ACTION_DUPLICATE = 'duplicate';
+export const ACTION_SELECT_ALL = 'selectAll';
+export const ACTION_NUDGE_LEFT = 'nudgeLeft';
+export const ACTION_NUDGE_RIGHT = 'nudgeRight';
+export const ACTION_NUDGE_UP = 'nudgeUp';
+export const ACTION_NUDGE_DOWN = 'nudgeDown';
+export const ACTION_NUDGE_UP_OCTAVE = 'nudgeUpOctave';
+export const ACTION_NUDGE_DOWN_OCTAVE = 'nudgeDownOctave';

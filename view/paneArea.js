@@ -40,12 +40,15 @@ export function paneFrame(id, label) {
 }
 
 /**
- * @returns {{el: HTMLElement, update: (ui: UiState) => void, frames: Map<string, HTMLElement>}}
+ * @returns {{el: HTMLElement, update: (ui: UiState) => void, frames: Map<string, HTMLElement>,
+ *            mount: (id: string, view: {el: HTMLElement, tools?: HTMLElement[]}) => void}}
  */
 export function createPaneArea() {
   const root = W.el('div', 'pane-stack');
   /** @type {Map<string, HTMLElement>} */
   const frames = new Map();
+  /** @type {Map<string, ReturnType<typeof paneFrame>>} */
+  const parts = new Map();
   for (const p of PANES) {
     const f = paneFrame(p.id, p.label);
     const place = /** @type {any} */ (PANE_PLACES)[p.id];
@@ -53,6 +56,7 @@ export function createPaneArea() {
     // The sequencer takes sounds dragged from the browser (a new track).
     if (p.id === 'sequencer') f.el.dataset.dropZone = 'sequencer';
     frames.set(p.id, f.el);
+    parts.set(p.id, f);
     root.append(f.el);
   }
   const none = emptyState('All panes are hidden', 'Show the playlist, sequencer, piano roll, clips or mixer from the top bar.');
@@ -62,6 +66,18 @@ export function createPaneArea() {
   return {
     el: root,
     frames,
+    /**
+     * Puts a pane's real view in its frame, in place of the empty state.
+     * @param {string} id
+     * @param {{el: HTMLElement, tools?: HTMLElement[]}} view
+     * @returns {void}
+     */
+    mount(id, view) {
+      const f = parts.get(id);
+      if (!f) return;
+      f.body.replaceChildren(view.el);
+      if (view.tools) f.tools.append(...view.tools);
+    },
     update(ui) {
       let shown = 0;
       for (const [id, el] of frames) {

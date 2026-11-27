@@ -735,3 +735,151 @@ body.is-working { overflow: hidden; }
 
 /* The title screen leaves room for open, host and join (later stages). */
 .title .button-main { min-width: 10rem; }
+
+/* ---- Song panes: sequencer, piano roll, playlist ---- */
+.pane-sequencer .pane-body,
+.pane-pianoroll .pane-body,
+.pane-playlist .pane-body { overflow: hidden; }
+
+.pane-tools .choice-box { height: 1.5rem; }
+.pane-tools .tabs-segment { height: 1.5rem; }
+.pane-tools .tabs-segment .tab { padding: 0 0.45rem; }
+.pattern-picker .pattern-name { min-width: 5.6rem; justify-content: center; cursor: default; font-weight: 600; }
+
+/* A thin layer over a canvas for the play position; moved, never repainted with the notes. */
+.play-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  background: var(--accent);
+  opacity: 0.8;
+  pointer-events: none;
+  will-change: transform;
+  z-index: 3;
+}
+
+.pill-btn.is-on { color: var(--accent); border-color: var(--accent-dim); background: var(--accent-fill); }
+
+/* Sequencer */
+.seq { height: 100%; overflow: auto; position: relative; }
+.seq-inner { display: grid; grid-template-columns: 11rem max-content; min-height: 100%; }
+.seq-names { position: sticky; left: 0; z-index: 4; background: var(--bg-panel); border-right: 1px solid var(--line-1); }
+.seq-name {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0 0.35rem 0 0.25rem;
+  border-bottom: 1px solid var(--line-1);
+  min-width: 0;
+}
+.seq-name-track { cursor: pointer; box-shadow: inset 3px 0 0 var(--track-color); padding-left: 0.4rem; }
+.seq-name-track:hover { background: rgba(255, 255, 255, 0.02); }
+.seq-name-track.is-selected { background: var(--bg-raised); }
+.seq-name-track.is-muted .seq-track-name { color: var(--text-3); }
+.seq-track-name { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seq-name .toggle-square { width: 1.2rem; height: 1.2rem; font-size: var(--fs-2xs); }
+.seq-fold, .seq-fold-space { width: 1.1rem; height: 1.1rem; flex: none; font-size: var(--fs-xs); }
+.seq-pad-name {
+  width: 100%;
+  height: 100%;
+  padding: 0 0 0 1.5rem;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.seq-pad-name:hover { color: var(--text-1); }
+.seq-gridwrap { position: relative; }
+.seq-canvas { display: block; touch-action: none; cursor: pointer; }
+.seq-gridwrap .play-marker { width: 1rem; background: rgba(232, 178, 74, 0.16); border-left: 2px solid var(--accent); opacity: 1; }
+.seq-empty { padding: 1rem; }
+
+/* Piano roll */
+.roll { position: relative; height: 100%; display: flex; flex-direction: column; }
+.roll-main { position: relative; flex: 1; min-height: 0; }
+.roll-vel { position: relative; flex: none; height: 3.6rem; border-top: 1px solid var(--line-2); }
+.roll-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.roll-empty { position: absolute; inset: 0; display: grid; place-items: center; background: var(--bg-panel); }
+.roll-title { font-size: var(--fs-sm); font-weight: 650; color: var(--text-1); white-space: nowrap; padding-left: 0.45rem; box-shadow: inset 3px 0 0 var(--track-color); margin-right: auto; }
+
+/* Playlist */
+.playlist { display: grid; grid-template-columns: 8.2rem minmax(0, 1fr); height: 100%; }
+.pl-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-height: 0;
+  padding: 0.4rem;
+  background: var(--bg-panel);
+  border-right: 1px solid var(--line-1);
+  overflow: auto;
+}
+.pl-numbers { display: grid; gap: 1px; }
+.pl-number {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+  height: 1.5rem;
+  padding: 0 0.4rem;
+  border: 0;
+  border-radius: var(--r-1);
+  background: none;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+.pl-number:hover { background: var(--bg-hover); color: var(--text-1); }
+.pl-number.is-empty { color: var(--text-3); }
+.pl-number.is-current { background: var(--accent-fill); color: var(--accent); }
+.pl-number-count {
+  min-width: 1.1rem;
+  padding: 0 0.25rem;
+  border-radius: 0.55rem;
+  background: var(--line-2);
+  color: var(--text-1);
+  font-size: var(--fs-2xs);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.pl-number-count:empty { display: none; }
+.pl-area { position: relative; min-width: 0; }
+.pl-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+/* ---- Drum panel ---- */
+.drum-panel .synth-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.synth-grid.drum-grid > .sec-pads, .synth-grid.drum-grid > .sec-kit { grid-column: span 5; }
+.synth-grid.drum-grid > .sec-padsound, .synth-grid.drum-grid > .sec-kits { grid-column: span 7; }
+@container inst (max-width: 52rem) {
+  .synth-grid.drum-grid > .sec { grid-column: span 12; }
+}
+.sound-list.no-kinds .sound-tag { display: none; }
+
+.pad-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.35rem; }
+.pad {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  height: 3.3rem;
+  padding: 0.3rem 0.45rem;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-2);
+  background: var(--bg-raised);
+  color: var(--text-2);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 90ms ease-out, border-color 90ms ease-out;
+}
+.pad:hover { border-color: var(--line-3); color: var(--text-1); }
+.pad.is-picked { border-color: var(--accent); color: var(--text-1); }
+.pad.is-hit { background: var(--accent-fill); border-color: var(--accent-bright); transition: none; }
+.pad-num { font-size: var(--fs-2xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.pad-name { font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }

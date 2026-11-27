@@ -23,7 +23,19 @@
     { "code": "KeyZ", "ctrl": true, "shift": true, "action": "redo" },
     { "code": "Delete", "action": "deleteSelection" },
     { "code": "Backspace", "action": "deleteSelection" },
-    { "code": "Escape", "action": "cancel" }
+    { "code": "Escape", "action": "cancel" },
+    { "code": "KeyC", "ctrl": true, "action": "copy" },
+    { "code": "KeyV", "ctrl": true, "action": "paste" },
+    { "code": "KeyD", "ctrl": true, "action": "duplicate" },
+    { "code": "KeyA", "ctrl": true, "action": "selectAll" },
+    { "code": "ArrowLeft", "action": "nudgeLeft" },
+    { "code": "ArrowRight", "action": "nudgeRight" },
+    { "code": "ArrowUp", "action": "nudgeUp" },
+    { "code": "ArrowDown", "action": "nudgeDown" },
+    { "code": "ArrowLeft", "shift": true, "action": "nudgeLeft" },
+    { "code": "ArrowRight", "shift": true, "action": "nudgeRight" },
+    { "code": "ArrowUp", "shift": true, "action": "nudgeUpOctave" },
+    { "code": "ArrowDown", "shift": true, "action": "nudgeDownOctave" }
   ],
   "drag": {
     "knobPixels": 180,
