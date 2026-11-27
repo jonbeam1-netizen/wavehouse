@@ -1,0 +1,9 @@
+{
+  "testNote": {
+    "frequency": 440,
+    "seconds": 0.6,
+    "level": 0.2,
+    "attackSeconds": 0.01,
+    "releaseSeconds": 0.15
+  }
+}

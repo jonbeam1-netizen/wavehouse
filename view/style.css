@@ -1,0 +1,119 @@
+/* A plain dark placeholder look. The real look is not agreed yet: Jon sees the real screen first. */
+/* No web fonts (build rule 2): only fonts the PC already has. */
+
+:root {
+  --bg: #121418;
+  --panel: #1b1e24;
+  --line: #2c313a;
+  --text: #e6e8ec;
+  --dim: #9aa1ad;
+  --accent: #4fd1b5;
+  --warn: #ff8f7a;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+#game {
+  min-height: 100%;
+  display: flex;
+}
+
+.title {
+  margin: auto;
+  padding: 24px 16px;
+  width: min(100%, 640px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.title-name {
+  margin: 0;
+  font-size: clamp(2.2rem, 9vw, 4.5rem);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+.title-tagline {
+  margin: 0 0 10px;
+  color: var(--dim);
+  font-size: clamp(1rem, 2.6vw, 1.2rem);
+}
+
+.title-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.button {
+  font: inherit;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 18px;
+  min-height: 46px;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) { border-color: var(--dim); }
+.button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.button:disabled { cursor: default; opacity: 0.7; }
+
+.button-main {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #06231d;
+  font-weight: 600;
+}
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.switch-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--warn);
+  flex: none;
+}
+
+.switch.is-on .switch-dot { background: var(--accent); }
+
+.title-status {
+  margin: 6px 0 0;
+  min-height: 2.8em;
+  color: var(--dim);
+}
+
+.title-status.is-error { color: var(--warn); }
+
+.title-version {
+  margin: 0;
+  color: var(--dim);
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
