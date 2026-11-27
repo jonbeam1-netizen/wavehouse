@@ -1,18 +1,121 @@
-/* A plain dark placeholder look. The real look is not agreed yet: Jon sees the real screen first. */
-/* No web fonts (build rule 2): only fonts the PC already has. */
+/* Wavehouse look: a dark studio panel. Warm charcoal surfaces, one brass accent for values and
+   "on", lilac for anything modulation. Proposal, not agreed: Jon judges it on the real screen.
+   No web fonts (build rule 2): only fonts the PC already has. The control kit's styles are in
+   widgets/widgets.css, loaded here so a page needs only this one stylesheet. */
+@import url('./widgets/widgets.css');
 
+/* ---- Design tokens ---- */
 :root {
-  --bg: #121418;
-  --panel: #1b1e24;
-  --line: #2c313a;
-  --text: #e6e8ec;
-  --dim: #9aa1ad;
-  --accent: #4fd1b5;
-  --warn: #ff8f7a;
   color-scheme: dark;
+
+  /* Surfaces, from the deepest back to the most raised. */
+  --bg-app: #0f1012;          /* the page behind every panel */
+  --bg-panel: #17181b;        /* a panel */
+  --bg-panel-head: #1c1d21;   /* a panel's title bar, drop lists */
+  --bg-inset: #111214;        /* sunken parts: fields, fader tracks, steppers */
+  --bg-raised: #24262b;       /* raised parts: knob bodies, buttons */
+  --bg-hover: #2c2e34;        /* a raised part under the pointer */
+
+  /* Lines. */
+  --line-1: #24262b;          /* hairlines: panel edges, between groups */
+  --line-2: #33363d;          /* control borders, knob tracks */
+  --line-3: #4a4d55;          /* borders under the pointer, open lists */
+
+  /* Text, warm white to faint. */
+  --text-1: #ece8df;          /* values, titles */
+  --text-2: #aba79d;          /* labels */
+  --text-3: #74716a;          /* units, scale ticks, hints */
+
+  /* The one accent (brass): values, "on", the selected thing. Use it for nothing else. */
+  --accent: #e8b24a;
+  --accent-bright: #f7cf7a;   /* the accent under the pointer */
+  --accent-dim: #7d6331;      /* value arcs on a switched-off section */
+  --accent-fill: rgba(232, 178, 74, 0.13);  /* soft fill under a drawn wave */
+  --accent-ink: #1f1705;      /* text on an accent background */
+
+  /* The modulation colour (lilac): mod rings, sources, envelopes, LFOs. */
+  --mod: #a68bf6;
+  --mod-bright: #cbb9ff;
+  --mod-dim: rgba(166, 139, 246, 0.30);
+  --mod-fill: rgba(166, 139, 246, 0.22);
+  --mod-wash: rgba(166, 139, 246, 0.08);    /* background of a source chip */
+
+  /* Meters. */
+  --meter-low: #73c487;       /* safe level */
+  --meter-high: #e8b24a;      /* close to the top */
+  --meter-clip: #ec5a4a;      /* over 0 dB */
+
+  /* Drawing areas (wave, envelope, LFO). */
+  --display-bg: #0c0d0f;
+  --display-grid: #1b1d21;
+  --display-grid-strong: #2a2d33;
+
+  /* Piano keys. */
+  --key-white: #d8d4ca;
+  --key-edge: #77736b;
+  --key-black: #1b1c1f;
+
+  /* 12 track colours (they colour players too). Mid-bright, even spacing round the colour wheel
+     with a stone grey to finish, so each reads on the dark panels and next to the others. */
+  --track-0: #ef7a6a;   /* coral */
+  --track-1: #f09a4c;   /* tangerine */
+  --track-2: #dcc04e;   /* mustard */
+  --track-3: #a5cf5a;   /* lime */
+  --track-4: #5cc77f;   /* green */
+  --track-5: #4cc2b2;   /* teal */
+  --track-6: #56b2e6;   /* sky */
+  --track-7: #7092f0;   /* blue */
+  --track-8: #9b7ff0;   /* violet */
+  --track-9: #cb7ae0;   /* orchid */
+  --track-10: #ee76aa;  /* rose */
+  --track-11: #b6a88e;  /* stone */
+
+  /* Old names kept for pages written before the look (tools/voicecount). */
+  --bg: var(--bg-app);
+  --panel: var(--bg-panel);
+  --line: var(--line-2);
+  --text: var(--text-1);
+  --dim: var(--text-2);
+  --warn: var(--meter-clip);
+
+  /* Corners. */
+  --r-1: 3px;                 /* small parts: list items, meter bars */
+  --r-2: 5px;                 /* controls: buttons, fields */
+  --r-3: 7px;                 /* panels, drop lists */
+
+  /* Spacing steps. Everything is in rem, so the whole panel grows with the window. */
+  --s-1: 0.25rem;
+  --s-2: 0.5rem;
+  --s-3: 0.75rem;
+  --s-4: 1rem;
+
+  /* Type. 1rem is 12px in a small window and up to 16px in a big one (see html below). */
+  --font-ui: system-ui, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --fs-2xs: 0.833rem;         /* scale ticks only (10px small) */
+  --fs-xs: 0.917rem;          /* labels, values on knobs (11px small) */
+  --fs-sm: 1rem;              /* control text (12px small) */
+  --fs-md: 1.083rem;          /* body text, number boxes (13px small) */
+  --fs-lg: 1.333rem;          /* screen headings */
+  --track: 0.08em;            /* letter spacing for small capitals titles */
+
+  /* Control sizes. */
+  --knob-sm: 2.1rem;
+  --knob-md: 2.6rem;
+  --knob-lg: 3.4rem;
+  --control-h: 1.6rem;        /* height of steppers, pills, tabs */
+  --bar-h: 2.9rem;            /* the top bar */
+}
+
+/* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560
+   window (build rule 11) and the panel does not look lost on a big screen. */
+html {
+  font-size: clamp(12px, min(0.5vw + 7.5px, 1.05vh + 6.2px), 16px);
 }
 
 * { box-sizing: border-box; }
+
+/* "hidden" always hides, even on elements whose class sets a display. */
+[hidden] { display: none !important; }
 
 html, body {
   height: 100%;
@@ -20,11 +123,12 @@ html, body {
 }
 
 body {
-  background: var(--bg);
-  color: var(--text);
-  font-family: system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  font-size: 16px;
+  background: var(--bg-app);
+  color: var(--text-1);
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
   line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
 }
 
 #game {
@@ -32,88 +136,228 @@ body {
   display: flex;
 }
 
+button { font: inherit; color: inherit; }
+
+/* ---- The title screen (view/titleScreen.js) ---- */
 .title {
   margin: auto;
-  padding: 24px 16px;
-  width: min(100%, 640px);
+  padding: 2rem 1.25rem;
+  width: min(100%, 44rem);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: 1rem;
   text-align: center;
 }
 
 .title-name {
   margin: 0;
-  font-size: clamp(2.2rem, 9vw, 4.5rem);
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-size: clamp(2.4rem, 8vw, 4.6rem);
+  font-weight: 750;
+  letter-spacing: 0.01em;
   line-height: 1.05;
   overflow-wrap: anywhere;
+  color: var(--text-1);
+}
+
+/* A short brass rule under the name, the only accent on the screen besides the main button. */
+.title-name::after {
+  content: '';
+  display: block;
+  width: 3.2rem;
+  height: 3px;
+  margin: 0.55em auto 0;
+  border-radius: 2px;
+  background: var(--accent);
 }
 
 .title-tagline {
-  margin: 0 0 10px;
-  color: var(--dim);
-  font-size: clamp(1rem, 2.6vw, 1.2rem);
+  margin: 0 0 0.6rem;
+  color: var(--text-2);
+  font-size: clamp(1.05rem, 2.4vw, 1.3rem);
 }
 
 .title-buttons {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 12px;
+  gap: 0.75rem;
 }
 
 .button {
   font: inherit;
-  color: var(--text);
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 12px 18px;
-  min-height: 46px;
+  font-size: var(--fs-md);
+  color: var(--text-1);
+  background: var(--bg-raised);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-2);
+  padding: 0 1.15rem;
+  min-height: 2.9rem;
   cursor: pointer;
 }
 
-.button:hover:not(:disabled) { border-color: var(--dim); }
+.button:hover:not(:disabled) { border-color: var(--line-3); background: var(--bg-hover); }
 .button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.button:disabled { cursor: default; opacity: 0.7; }
+.button:disabled { cursor: default; opacity: 0.6; }
 
 .button-main {
   background: var(--accent);
   border-color: var(--accent);
-  color: #06231d;
-  font-weight: 600;
+  color: var(--accent-ink);
+  font-weight: 650;
 }
+
+.button-main:hover:not(:disabled) { background: var(--accent-bright); border-color: var(--accent-bright); }
 
 .switch {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 0.6rem;
 }
 
 .switch-dot {
-  width: 12px;
-  height: 12px;
+  width: 0.6rem;
+  height: 0.6rem;
   border-radius: 50%;
-  background: var(--warn);
+  background: var(--meter-clip);
   flex: none;
 }
 
-.switch.is-on .switch-dot { background: var(--accent); }
+.switch.is-on .switch-dot { background: var(--meter-low); }
 
 .title-status {
-  margin: 6px 0 0;
+  margin: 0.4rem 0 0;
   min-height: 2.8em;
-  color: var(--dim);
+  color: var(--text-2);
 }
 
-.title-status.is-error { color: var(--warn); }
+.title-status.is-error { color: var(--meter-clip); }
 
 .title-version {
   margin: 0;
-  color: var(--dim);
-  font-size: 0.95rem;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+/* ---- The top bar (the app's chrome) ---- */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--bar-h);
+  padding: 0.35rem var(--s-3);
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--line-1);
+  flex-wrap: wrap;
+}
+
+.topbar-group {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.topbar-sep {
+  width: 1px;
+  align-self: stretch;
+  margin: 0.2rem 0;
+  background: var(--line-1);
+}
+
+.topbar-spacer { flex: 1; }
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--text-1);
+  white-space: nowrap;
+}
+
+.brand-mark {
+  width: 1.6rem;
+  height: 1.6rem;
+  flex: none;
+}
+
+.brand-words { display: grid; line-height: 1.15; }
+.brand-words .version-tag { font-size: var(--fs-2xs); font-weight: 400; letter-spacing: 0.02em; }
+
+/* A lit button that is not the main thing (loop on): the accent on the icon only. */
+.tbtn.is-lit { color: var(--accent); border-color: var(--accent-dim); }
+
+.brand-mark path { fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.brand-mark rect { fill: var(--bg-raised); stroke: var(--line-2); stroke-width: 1; }
+
+/* Transport and small square icon buttons. */
+.tbtn {
+  width: 2rem;
+  height: 2rem;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--r-2);
+  background: var(--bg-raised);
+  border: 1px solid var(--line-2);
+  color: var(--text-2);
+  cursor: pointer;
+  padding: 0;
+}
+
+.tbtn svg { width: 0.95rem; height: 0.95rem; fill: currentColor; }
+.tbtn:hover { background: var(--bg-hover); border-color: var(--line-3); color: var(--text-1); }
+.tbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tbtn.is-on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+/* A sunken read-out (song position, voices). */
+.readout {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  height: 2rem;
+  padding: 0 0.6rem;
+  line-height: 2rem;
+  background: var(--display-bg);
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-2);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-md);
+  color: var(--text-1);
+  white-space: nowrap;
+}
+
+.readout-caption {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+}
+
+/* Player badges: a coloured initial per friend in the room. */
+.players { display: flex; gap: 0.25rem; }
+
+.player {
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: #121212;
+  background: var(--player-color, var(--track-11));
+  box-shadow: 0 0 0 2px var(--bg-panel);
+}
+
+.player.is-me { box-shadow: 0 0 0 2px var(--bg-panel), 0 0 0 3.5px var(--player-color, var(--track-11)); }
+
+.version-tag {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }

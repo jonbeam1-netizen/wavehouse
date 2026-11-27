@@ -1,0 +1,196 @@
+// The keyboard part of the input layer: the PC keyboard as a piano, the shortcuts, arrow keys on a
+// focused knob, and typing in a number box. The key maps come from data/keymap.json.
+
+import { ACTION_NOTE_ON, ACTION_NOTE_OFF, ACTION_OCTAVE_CHANGE, ACTION_CANCEL, ACTION_UNDO, ACTION_REDO } from './actions.js';
+import { findControl, readControl, isTextField } from './controls.js';
+import { rangeOf } from './paramMath.js';
+
+/** @typedef {import('./paramActions.js').ParamActions} ParamActions */
+/** @typedef {import('./pointer.js').PointerLayer} PointerLayer */
+
+/**
+ * data/keymap.json
+ * @typedef {Object} Keymap
+ * @property {{velocity: number, base: number, keys: Object<string, number>, octaveDown: string[],
+ *             octaveUp: string[], octaveMin: number, octaveMax: number}} piano
+ * @property {{code: string, action: string, ctrl?: boolean, shift?: boolean, alt?: boolean}[]} shortcuts
+ * @property {import('./pointer.js').DragConfig} drag
+ */
+
+/**
+ * @typedef {Object} KeyboardDeps
+ * @property {HTMLElement} root
+ * @property {AbortSignal} signal
+ * @property {(type: string, fields: Object) => void} emit
+ * @property {ParamActions} params
+ * @property {PointerLayer} pointer
+ * @property {() => Keymap|null} keymap
+ */
+
+/**
+ * @typedef {Object} KeyboardLayer
+ * @property {() => {octave: number, base: number}} octave   the piano's octave shift and lowest note
+ * @property {() => void} releaseAll                         note-off for every held key
+ */
+
+/** Shortcuts that may repeat while the keys are held (undo many steps). */
+const REPEATABLE = [ACTION_UNDO, ACTION_REDO];
+
+/** Some setups (remote desktops, on-screen keyboards) send no key code; work it out from the key. */
+const PUNCTUATION = { '-': 'Minus', '=': 'Equal', ',': 'Comma', '.': 'Period', ';': 'Semicolon', '/': 'Slash', ' ': 'Space' };
+
+/**
+ * The physical key code, or a best guess from the key when the browser gave none.
+ * @param {KeyboardEvent} ev
+ * @returns {string}
+ */
+function codeOf(ev) {
+  if (ev.code) return ev.code;
+  const k = ev.key || '';
+  if (/^[a-z]$/i.test(k)) return 'Key' + k.toUpperCase();
+  if (/^[0-9]$/.test(k)) return 'Digit' + k;
+  return /** @type {Object<string, string>} */ (PUNCTUATION)[k] || k;
+}
+
+/**
+ * @param {KeyboardDeps} deps
+ * @returns {KeyboardLayer}
+ */
+export function startKeyboard(deps) {
+  const { root, signal, emit, params, pointer } = deps;
+  /** Held piano keys: key code -> the pitch it started, so an octave change cannot strand a note. */
+  const held = new Map();
+  let octave = 0;
+  /** Space was turned into play/stop, so its keyup must not click a button either. */
+  let spaceTaken = false;
+
+  /** @returns {number} */
+  function base() {
+    const km = deps.keymap();
+    return (km ? km.piano.base : 48) + 12 * octave;
+  }
+
+  /** @returns {void} */
+  function releaseAll() {
+    for (const pitch of held.values()) emit(ACTION_NOTE_OFF, { pitch });
+    held.clear();
+  }
+
+  /**
+   * True when Space should be left to the browser: a button reached with Tab (not the mouse) is
+   * focused, so Space presses it, as people who use the keyboard expect.
+   * @param {EventTarget|null} node
+   * @returns {boolean}
+   */
+  function spaceBelongsToButton(node) {
+    if (!(node instanceof HTMLElement)) return false;
+    const pressable = node instanceof HTMLButtonElement || node.getAttribute('role') === 'button' || node.getAttribute('role') === 'tab';
+    return pressable && node.matches(':focus-visible');
+  }
+
+  /**
+   * Typing in a number box: Enter keeps the typed value, Escape puts the old one back.
+   * @param {KeyboardEvent} ev
+   * @returns {void}
+   */
+  function numberBoxKey(ev) {
+    const el = ev.target;
+    if (!(el instanceof HTMLInputElement) || el.dataset.control !== 'number') return;
+    if (ev.key === 'Enter') { ev.preventDefault(); el.blur(); }
+    else if (ev.key === 'Escape') {
+      ev.preventDefault();
+      el.value = el.defaultValue;
+      el.blur();
+      emit(ACTION_CANCEL, {});
+    }
+  }
+
+  window.addEventListener('keydown', (ev) => {
+    const km = deps.keymap();
+    if (!km) return;
+    if (isTextField(ev.target)) { numberBoxKey(ev); return; }
+    const ctrl = ev.ctrlKey || ev.metaKey;
+    const code = codeOf(ev);
+
+    // Escape first calls off a drag in progress (the value goes back), and does nothing else.
+    if (code === 'Escape' && pointer.cancel()) { ev.preventDefault(); return; }
+
+    // Shortcuts. Modifier keys must match exactly, so Ctrl+Shift+Z is not also Ctrl+Z.
+    for (const s of km.shortcuts) {
+      if (s.code !== code || !!s.ctrl !== ctrl || !!s.shift !== ev.shiftKey || !!s.alt !== ev.altKey) continue;
+      if (s.code === 'Space' && spaceBelongsToButton(ev.target)) return;
+      ev.preventDefault();
+      if (s.code === 'Space') spaceTaken = true;
+      if (ev.repeat && !REPEATABLE.includes(s.action)) return;
+      emit(s.action, {});
+      return;
+    }
+
+    // Arrow keys on a focused knob, fader, choice or number box.
+    const focused = findControl(document.activeElement, root);
+    if (focused && !ctrl && !ev.altKey) {
+      const cfg = km.drag;
+      const info = readControl(focused);
+      const fine = ev.shiftKey ? cfg.fineFactor : 1;
+      /** @type {number|null} */
+      let step = null;
+      if (ev.key === 'ArrowUp' || ev.key === 'ArrowRight') step = cfg.keyStep * fine;
+      else if (ev.key === 'ArrowDown' || ev.key === 'ArrowLeft') step = -cfg.keyStep * fine;
+      else if (ev.key === 'PageUp') step = cfg.pageStep;
+      else if (ev.key === 'PageDown') step = -cfg.pageStep;
+      if (step !== null && focused.dataset.control !== 'toggle') {
+        ev.preventDefault();
+        params.nudge(info, step, 'key');
+        return;
+      }
+      if ((ev.key === 'Home' || ev.key === 'End') && focused.dataset.control !== 'toggle') {
+        ev.preventDefault();
+        const r = rangeOf(info.def);
+        params.once(info, ev.key === 'Home' ? r.min : r.max, 'key');
+        return;
+      }
+    }
+
+    // The piano. Ctrl, Alt and Cmd combinations belong to the browser and the shortcuts.
+    if (ctrl || ev.altKey) return;
+    const p = km.piano;
+    if (p.octaveDown.includes(code) || p.octaveUp.includes(code)) {
+      ev.preventDefault();
+      if (ev.repeat) return;
+      const next = Math.min(p.octaveMax, Math.max(p.octaveMin, octave + (p.octaveUp.includes(code) ? 1 : -1)));
+      if (next === octave) return;
+      octave = next;
+      emit(ACTION_OCTAVE_CHANGE, { octave, base: base() });
+      return;
+    }
+    const offset = p.keys[code];
+    if (offset === undefined) return;
+    // preventDefault also stops the browser's find-as-you-type on keys like '/'.
+    ev.preventDefault();
+    if (ev.repeat || held.has(code)) return;
+    const pitch = base() + offset;
+    if (pitch < 0 || pitch > 127) return;
+    held.set(code, pitch);
+    emit(ACTION_NOTE_ON, { pitch, vel: p.velocity });
+  }, { signal });
+
+  window.addEventListener('keyup', (ev) => {
+    const code = codeOf(ev);
+    if (code === 'Space' && spaceTaken) { spaceTaken = false; ev.preventDefault(); }
+    const pitch = held.get(code);
+    if (pitch === undefined) return;
+    held.delete(code);
+    emit(ACTION_NOTE_OFF, { pitch });
+  }, { signal });
+
+  // No stuck notes: when the window loses focus the keyups never arrive, so let go of everything.
+  window.addEventListener('blur', () => { releaseAll(); pointer.finish(); }, { signal });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { releaseAll(); pointer.finish(); }
+  }, { signal });
+
+  return {
+    octave: () => ({ octave, base: base() }),
+    releaseAll,
+  };
+}

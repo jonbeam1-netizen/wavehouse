@@ -103,6 +103,17 @@ A pattern belongs to one track. The same pattern can sit in the clip grid (the t
 | `placeSet` | placementId, changes: {startStep?, lengthSteps?} | |
 | `batch` | edits[] | all or nothing; undo is the undos in reverse |
 
+Filled in while building (the header of `song/edits.js` is the full reference):
+
+- `trackAdd`, `modAdd` and `fxAdd` take an optional `index`; left out, the item goes at the end.
+- A left-out field gets its default. A field of the wrong type makes the whole edit invalid. A "complete" track or patch may leave params out (they get defaults); unknown params are dropped.
+- Track `slots` never end in `''` (they are cut after the last pattern).
+- `patternAdd` into a full slot replaces the pattern there. Undos that need more than one step come back as a `batch`.
+- `placeAdd`: `trackId` and `lengthSteps` are optional (taken from the pattern).
+- Drum note pitches are clamped to the pads. More limits live as constants in `song/song.js` (`RANGES`).
+- The store also has `canUndo()` and `canRedo()`; meta may carry `redo` and `replace`.
+- Session: `stop` also clears every launched clip. Every session op uses the field name `op`.
+
 ## The session (shared, never saved, never undone)
 
 What is playing right now. `song/session.js`, same idea as edits: `applySession(session, op)`.

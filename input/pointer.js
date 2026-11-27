@@ -1,0 +1,372 @@
+// The pointer part of the input layer: knob, fader and number box drags, the wheel, dragging a
+// modulation source chip onto a knob, and drawing surfaces. Pointer events only (no mouse events),
+// so a finger or a pen works the same way later.
+
+import { ACTION_MOD_DRAG, ACTION_MOD_ASSIGN } from './actions.js';
+import { toNorm, fromNorm, snapValue, rangeOf } from './paramMath.js';
+import { findControl, readControl } from './controls.js';
+import { SURFACE_HANDLERS } from './surfaces.js';
+
+/** @typedef {import('./controls.js').ControlInfo} ControlInfo */
+/** @typedef {import('./surfaces.js').Surface} Surface */
+/** @typedef {import('./surfaces.js').SurfaceContext} SurfaceContext */
+/** @typedef {import('./paramActions.js').ParamActions} ParamActions */
+
+/**
+ * The drag numbers from data/keymap.json ("drag").
+ * @typedef {Object} DragConfig
+ * @property {number} knobPixels       pixels of drag for a knob's whole travel
+ * @property {number} fineFactor       how much slower a drag, wheel or arrow is with Shift held
+ * @property {number} wheelStep        knob travel per wheel notch
+ * @property {number} keyStep          knob travel per arrow key
+ * @property {number} pageStep         knob travel per Page Up / Page Down
+ * @property {number} choicePixels     pixels of drag per step of a choice
+ * @property {number} doublePressMs    two presses closer than this are a double-click
+ * @property {number} dragStartPixels  the pointer must move this far before a press becomes a drag
+ * @property {number} gestureJoinMs    quick repeats closer than this share one undo step
+ */
+
+/**
+ * @typedef {Object} PointerDeps
+ * @property {HTMLElement} root
+ * @property {AbortSignal} signal
+ * @property {(type: string, fields: Object) => void} emit
+ * @property {() => string} newGesture
+ * @property {ParamActions} params
+ * @property {() => DragConfig|null} drag
+ */
+
+/**
+ * @typedef {Object} PointerLayer
+ * @property {(surface: Surface) => () => void} registerSurface
+ * @property {() => boolean} cancel    calls off the drag in progress; true if there was one
+ * @property {() => void} finish       ends the drag in progress as it stands (the window lost focus)
+ */
+
+/**
+ * @param {PointerDeps} deps
+ * @returns {PointerLayer}
+ */
+export function startPointer(deps) {
+  const { root, signal, emit, newGesture, params } = deps;
+  /** @type {{surface: Surface, ctx: SurfaceContext}[]} */
+  const surfaces = [];
+  /** @type {any} the press in progress, or null */
+  let active = null;
+  /** The last press, for spotting a double-click. */
+  let lastPress = { el: /** @type {Element|null} */ (null), at: 0, x: 0, y: 0 };
+  /** The surface the pointer is over with no button down, for hover. */
+  let hovered = /** @type {{surface: Surface, ctx: SurfaceContext}|null} */ (null);
+  /** Wheel ticks not yet big enough for one step of a stepped control. */
+  const wheelRest = new WeakMap();
+
+  /**
+   * @param {EventTarget|null} node
+   * @returns {{surface: Surface, ctx: SurfaceContext}|null}
+   */
+  function surfaceAt(node) {
+    if (!(node instanceof Node)) return null;
+    for (const s of surfaces) if (s.surface.element.contains(node)) return s;
+    return null;
+  }
+
+  /**
+   * @param {{surface: Surface}} s
+   * @param {PointerEvent|WheelEvent} ev
+   * @returns {any}
+   */
+  function hitAt(s, ev) {
+    const r = s.surface.element.getBoundingClientRect();
+    return s.surface.hit(ev.clientX - r.left, ev.clientY - r.top);
+  }
+
+  /**
+   * True when this press is the second half of a double-click on the same element.
+   * @param {Element} el
+   * @param {PointerEvent} ev
+   * @param {DragConfig} cfg
+   * @returns {boolean}
+   */
+  function isDoublePress(el, ev, cfg) {
+    const now = performance.now();
+    const near = Math.abs(ev.clientX - lastPress.x) < 6 && Math.abs(ev.clientY - lastPress.y) < 6;
+    const double = lastPress.el === el && near && now - lastPress.at < cfg.doublePressMs;
+    // After a double-click the next press starts a new count, so a triple-click is not two doubles.
+    lastPress = double ? { el: null, at: 0, x: 0, y: 0 } : { el, at: now, x: ev.clientX, y: ev.clientY };
+    return double;
+  }
+
+  /**
+   * @param {Element} el
+   * @param {number} pointerId
+   * @returns {void}
+   */
+  function capture(el, pointerId) {
+    try { el.setPointerCapture(pointerId); } catch (e) { /* the pointer is already gone */ }
+  }
+
+  /**
+   * Pixels for a control's whole travel when dragged.
+   * @param {ControlInfo} info
+   * @param {DragConfig} cfg
+   * @returns {number}
+   */
+  function travelPixels(info, cfg) {
+    if (info.def.kind === 'choice' || info.def.kind === 'toggle') {
+      const { min, max } = rangeOf(info.def);
+      return Math.max(1, (max - min) * cfg.choicePixels);
+    }
+    if (info.control === 'fader') {
+      // A fader follows the hand: its whole travel is the length of its track.
+      const track = info.el.querySelector('.fader-track') || info.el;
+      const r = track.getBoundingClientRect();
+      return Math.max(20, info.el.dataset.orient === 'h' ? r.width : r.height);
+    }
+    return cfg.knobPixels;
+  }
+
+  // ---- press ----
+  root.addEventListener('pointerdown', (ev) => {
+    const cfg = deps.drag();
+    if (!cfg || active) return;
+    const s = surfaceAt(ev.target);
+
+    if (ev.button === 2) {
+      if (s) {
+        const h = SURFACE_HANDLERS[s.surface.name];
+        s.ctx.fine = ev.shiftKey;
+        if (h && h.secondaryPress) h.secondaryPress(s.ctx, hitAt(s, ev));
+      }
+      return;
+    }
+    if (ev.button !== 0) return;
+
+    if (s) {
+      const h = SURFACE_HANDLERS[s.surface.name];
+      if (!h) return;
+      ev.preventDefault();
+      s.ctx.fine = ev.shiftKey;
+      const hit = hitAt(s, ev);
+      if (isDoublePress(s.surface.element, ev, cfg)) {
+        if (h.doublePress) h.doublePress(s.ctx, hit);
+        return;
+      }
+      if (h.press) h.press(s.ctx, hit);
+      capture(s.surface.element, ev.pointerId);
+      active = { kind: 'surface', s, pointerId: ev.pointerId };
+      return;
+    }
+
+    const node = ev.target instanceof Element ? ev.target : null;
+    const chip = node ? node.closest('[data-mod-source]') : null;
+    if (chip instanceof HTMLElement && root.contains(chip)) {
+      ev.preventDefault();
+      capture(chip, ev.pointerId);
+      active = { kind: 'mod', el: chip, source: chip.dataset.modSource || '', x0: ev.clientX, y0: ev.clientY, dragging: false, over: null, pointerId: ev.pointerId };
+      return;
+    }
+
+    const el = findControl(ev.target, root);
+    if (!el) return;
+    const kind = el.dataset.control;
+    if (kind !== 'knob' && kind !== 'fader' && kind !== 'number') return;
+    // A number box being typed in keeps the pointer for placing the text cursor.
+    if (kind === 'number' && document.activeElement === el) return;
+    ev.preventDefault();
+    const info = readControl(el);
+    if (kind !== 'number' && isDoublePress(el, ev, cfg)) {
+      params.reset(info);
+      return;
+    }
+    if (kind !== 'number') el.focus({ preventScroll: true });
+    capture(el, ev.pointerId);
+    active = {
+      kind: 'param', info, pointerId: ev.pointerId,
+      norm: toNorm(info.value, info.def), startValue: info.value, lastValue: info.value,
+      x0: ev.clientX, y0: ev.clientY, lastX: ev.clientX, lastY: ev.clientY,
+      moved: false, gesture: '', pixels: travelPixels(info, cfg),
+    };
+  }, { signal });
+
+  // ---- move ----
+  root.addEventListener('pointermove', (ev) => {
+    const cfg = deps.drag();
+    if (!cfg) return;
+    if (!active) { hover(ev); return; }
+    if (ev.pointerId !== active.pointerId) return;
+
+    if (active.kind === 'surface') {
+      const h = SURFACE_HANDLERS[active.s.surface.name];
+      active.s.ctx.fine = ev.shiftKey;
+      if (h && h.move) h.move(active.s.ctx, hitAt(active.s, ev));
+      return;
+    }
+
+    if (active.kind === 'mod') {
+      if (!active.dragging) {
+        if (Math.hypot(ev.clientX - active.x0, ev.clientY - active.y0) < cfg.dragStartPixels) return;
+        active.dragging = true;
+        emit(ACTION_MOD_DRAG, { source: active.source, phase: 'start', x: ev.clientX, y: ev.clientY, over: null });
+      }
+      active.over = modTargetAt(ev.clientX, ev.clientY);
+      emit(ACTION_MOD_DRAG, { source: active.source, phase: 'move', x: ev.clientX, y: ev.clientY, over: active.over });
+      return;
+    }
+
+    // A param drag. Up (or right, on a sideways fader) is more.
+    const a = active;
+    if (!a.moved && Math.hypot(ev.clientX - a.x0, ev.clientY - a.y0) < cfg.dragStartPixels) return;
+    const horizontal = a.info.control === 'fader' && a.info.el.dataset.orient === 'h';
+    const delta = horizontal ? ev.clientX - a.lastX : a.lastY - ev.clientY;
+    a.lastX = ev.clientX;
+    a.lastY = ev.clientY;
+    // Shift is read on every move, so pressing it mid-drag slows down from where the knob is.
+    a.norm = Math.min(1, Math.max(0, a.norm + (delta / a.pixels) * (ev.shiftKey ? cfg.fineFactor : 1)));
+    const value = snapValue(fromNorm(a.norm, a.info.def), a.info.def);
+    if (!a.moved) {
+      a.moved = true;
+      a.gesture = newGesture();
+      if (value === a.lastValue) return;
+      a.lastValue = value;
+      params.send(a.info, value, 'start', a.gesture, 'drag');
+      return;
+    }
+    if (value === a.lastValue) return;
+    a.lastValue = value;
+    params.send(a.info, value, 'move', a.gesture, 'drag');
+  }, { signal });
+
+  /**
+   * The knob that takes modulation under a screen point, if any. The drag picture that follows the
+   * pointer must have pointer-events: none, or it would hide the knob from this check.
+   * @param {number} x
+   * @param {number} y
+   * @returns {{scope: string, param: string}|null}
+   */
+  function modTargetAt(x, y) {
+    const node = document.elementFromPoint(x, y);
+    const el = node ? node.closest('[data-control="knob"][data-mod="1"]') : null;
+    if (!(el instanceof HTMLElement) || !root.contains(el)) return null;
+    return { scope: el.dataset.scope || '', param: el.dataset.param || '' };
+  }
+
+  /**
+   * Hover over surfaces (no button down).
+   * @param {PointerEvent} ev
+   * @returns {void}
+   */
+  function hover(ev) {
+    const s = surfaceAt(ev.target);
+    if (hovered && hovered !== s) {
+      const h = SURFACE_HANDLERS[hovered.surface.name];
+      if (h && h.hover) h.hover(hovered.ctx, null, hovered.surface.name);
+    }
+    hovered = s;
+    if (s) {
+      const h = SURFACE_HANDLERS[s.surface.name];
+      if (h && h.hover) h.hover(s.ctx, hitAt(s, ev), s.surface.name);
+    }
+  }
+
+  root.addEventListener('pointerleave', (ev) => { if (!active) hover(ev); }, { signal });
+
+  // ---- release ----
+  /**
+   * Ends the press in progress.
+   * @param {'up'|'cancel'|'finish'} how  up = released normally, cancel = put back, finish = keep as is
+   * @returns {void}
+   */
+  function end(how) {
+    const a = active;
+    if (!a) return;
+    active = null;
+    if (a.kind === 'surface') {
+      const h = SURFACE_HANDLERS[a.s.surface.name];
+      if (how === 'cancel') { if (h && h.cancel) h.cancel(a.s.ctx); }
+      else if (h && h.release) h.release(a.s.ctx, null);
+      return;
+    }
+    if (a.kind === 'mod') {
+      if (!a.dragging) return;
+      const over = how === 'cancel' ? null : a.over;
+      if (over) emit(ACTION_MOD_ASSIGN, { source: a.source, target: over });
+      emit(ACTION_MOD_DRAG, { source: a.source, phase: 'end', x: a.lastX || 0, y: a.lastY || 0, over });
+      return;
+    }
+    if (a.moved) {
+      // Escape mid-drag sends the value back to where it started, inside the same undo step.
+      const value = how === 'cancel' ? a.startValue : a.lastValue;
+      params.send(a.info, value, 'end', a.gesture, 'drag');
+    } else if (how === 'up' && a.info.control === 'number') {
+      // A click on a number box without dragging starts typing in it.
+      const input = /** @type {HTMLInputElement} */ (a.info.el);
+      input.focus({ preventScroll: true });
+      if (typeof input.select === 'function') input.select();
+    }
+  }
+
+  root.addEventListener('pointerup', (ev) => {
+    if (active && ev.pointerId === active.pointerId) end('up');
+  }, { signal });
+  root.addEventListener('pointercancel', (ev) => {
+    if (active && ev.pointerId === active.pointerId) end('finish');
+  }, { signal });
+  root.addEventListener('lostpointercapture', (ev) => {
+    if (active && ev.pointerId === active.pointerId) end('finish');
+  }, { signal });
+
+  // Right-click on a surface means "remove", not the browser menu.
+  root.addEventListener('contextmenu', (ev) => {
+    if (surfaceAt(ev.target)) ev.preventDefault();
+  }, { signal });
+
+  // ---- wheel ----
+  root.addEventListener('wheel', (ev) => {
+    const cfg = deps.drag();
+    if (!cfg || active) return;
+    const el = findControl(ev.target, root);
+    if (!el) return;
+    const kind = el.dataset.control;
+    if (kind !== 'knob' && kind !== 'fader' && kind !== 'number' && kind !== 'choice') return;
+    ev.preventDefault();
+    const lineScale = ev.deltaMode === 1 ? 33 : ev.deltaMode === 2 ? 300 : 1;
+    // Shift turns a vertical wheel sideways in some browsers, so take whichever axis moved.
+    const raw = (Math.abs(ev.deltaY) >= Math.abs(ev.deltaX) ? ev.deltaY : ev.deltaX) * lineScale;
+    const notches = -raw / 100;
+    const info = readControl(el);
+    if (info.def.kind === 'choice' || info.def.kind === 'toggle') {
+      // Trackpads send many small ticks: add them up until they make one whole step.
+      const rest = (wheelRest.get(el) || 0) + notches;
+      const steps = Math.trunc(rest);
+      wheelRest.set(el, rest - steps);
+      for (let i = 0; i < Math.abs(steps); i++) params.nudge(info, Math.sign(steps), 'wheel');
+      return;
+    }
+    params.nudge(info, notches * cfg.wheelStep * (ev.shiftKey ? cfg.fineFactor : 1), 'wheel');
+  }, { signal, passive: false });
+
+  // Track the pointer's last place during a mod drag, for the end action.
+  root.addEventListener('pointermove', (ev) => {
+    if (active && active.kind === 'mod') { active.lastX = ev.clientX; active.lastY = ev.clientY; }
+  }, { signal });
+
+  return {
+    registerSurface(surface) {
+      if (!SURFACE_HANDLERS[surface.name]) throw new Error('No surface handler called ' + surface.name);
+      const entry = { surface, ctx: { emit, newGesture, state: {}, fine: false } };
+      surfaces.push(entry);
+      return () => {
+        const i = surfaces.indexOf(entry);
+        if (i >= 0) surfaces.splice(i, 1);
+        if (active && active.s === entry) active = null;
+        if (hovered === entry) hovered = null;
+      };
+    },
+    cancel() {
+      if (!active) return false;
+      end('cancel');
+      return true;
+    },
+    finish() { end('finish'); },
+  };
+}
