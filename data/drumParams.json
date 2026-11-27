@@ -1,5 +1,32 @@
 {
-  "pads": [],
-  "padParams": [],
-  "kitParams": []
+  "about": "Pads are made by small drum voices of our own (no samples). Every pad has the same 7 params; each kind of drum reads tone, snap and color in its own way (see engine/dsp/drums.js). Decay is a multiple of the pad's own natural length.",
+  "pads": [
+    {"id": "kick", "name": "Kick"},
+    {"id": "snare", "name": "Snare"},
+    {"id": "clap", "name": "Clap"},
+    {"id": "rim", "name": "Rim"},
+    {"id": "hatClosed", "name": "Closed hat"},
+    {"id": "hatOpen", "name": "Open hat"},
+    {"id": "tomLow", "name": "Low tom"},
+    {"id": "tomMid", "name": "Mid tom"},
+    {"id": "tomHigh", "name": "High tom"},
+    {"id": "cymbal", "name": "Cymbal"},
+    {"id": "bell", "name": "Bell"},
+    {"id": "shaker", "name": "Shaker"}
+  ],
+  "padParams": [
+    {"id": "level", "name": "Level", "kind": "number", "min": 0, "max": 1, "default": 0.8, "curve": "lin", "unit": "%"},
+    {"id": "pan", "name": "Pan", "kind": "number", "min": -1, "max": 1, "default": 0, "curve": "lin", "unit": ""},
+    {"id": "tune", "name": "Tune", "kind": "number", "min": -24, "max": 24, "default": 0, "curve": "lin", "unit": "st"},
+    {"id": "decay", "name": "Decay", "kind": "number", "min": 0.1, "max": 4, "default": 1, "curve": "exp", "unit": "x"},
+    {"id": "tone", "name": "Tone", "kind": "number", "min": 0, "max": 1, "default": 0.5, "curve": "lin", "unit": "%"},
+    {"id": "snap", "name": "Snap", "kind": "number", "min": 0, "max": 1, "default": 0.5, "curve": "lin", "unit": "%"},
+    {"id": "color", "name": "Color", "kind": "number", "min": 0, "max": 1, "default": 0.5, "curve": "lin", "unit": "%"}
+  ],
+  "kitParams": [
+    {"id": "kit.volume", "name": "Volume", "kind": "number", "min": 0, "max": 1, "default": 0.8, "curve": "lin", "unit": "%"},
+    {"id": "kit.tune", "name": "Tune", "kind": "number", "min": -12, "max": 12, "default": 0, "curve": "lin", "unit": "st"},
+    {"id": "kit.decay", "name": "Decay", "kind": "number", "min": 0.25, "max": 4, "default": 1, "curve": "exp", "unit": "x"},
+    {"id": "kit.drive", "name": "Drive", "kind": "number", "min": 0, "max": 1, "default": 0, "curve": "lin", "unit": "%"}
+  ]
 }

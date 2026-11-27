@@ -20,6 +20,11 @@
   },
   "quick": { "seconds": 4, "oscillatorCopies": 1536 },
   "live": { "steps": 12, "maxSteps": 20, "stopLoad": 0.85, "stopLost": 0.03, "volume": 0.5 },
+  "extras": {
+    "synthVoices": 8,
+    "synthParams": { "osc1.unison": 1, "env1.attack": 5, "env1.sustain": 1 },
+    "drumBpm": 140
+  },
   "real": {
     "unisonChoices": [16, 8, 1],
     "voicesPerTrack": 16,

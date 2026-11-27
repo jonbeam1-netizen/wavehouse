@@ -8,7 +8,7 @@
 import { readCopies, readMono, WARP_OFF, WARP_SYNC, WARP_BEND, WARP_SQUEEZE, WARP_MIRROR, WARP_FOLD, WARP_FM } from './oscillator.js';
 import { FilterState, runFilter } from './filter.js';
 import { fromKnob } from './paramMap.js';
-import { OSC_COUNT, ENV_COUNT, LFO_COUNT, MAX_UNISON, SOURCE_IDS, SRC_ENV, SRC_LFO, SRC_MACRO, SRC_VEL, SRC_NOTE, SRC_RAND } from './slots.js';
+import { OSC_COUNT, MAX_UNISON } from './slots.js';
 
 /** @typedef {import('./synthTrack.js').SynthTrack} SynthTrack */
 
@@ -67,8 +67,11 @@ export class SynthVoice {
   /**
    * @param {number} paramCount
    * @param {number} seed   start of this voice's own random numbers
+   * @param {import('./slots.js').Slots} S
    */
-  constructor(paramCount, seed) {
+  constructor(paramCount, seed, S) {
+    this.envCount = S.env.length;
+    this.lfoCount = S.lfo.length;
     this.active = false;
     /** fading out because it was stolen or all notes were stopped */
     this.leaving = false;
@@ -86,13 +89,15 @@ export class SynthVoice {
     this.age = 0;
     this.rng = (seed * 2654435761) | 1;
 
-    this.stage = new Uint8Array(ENV_COUNT);
-    this.lvl = new Float64Array(ENV_COUNT);
-    this.envT = new Float64Array(ENV_COUNT);
-    this.envFrom = new Float64Array(ENV_COUNT);
+    this.stage = new Uint8Array(this.envCount);
+    this.lvl = new Float64Array(this.envCount);
+    this.envT = new Float64Array(this.envCount);
+    this.envFrom = new Float64Array(this.envCount);
 
-    this.lfoPhase = new Float64Array(LFO_COUNT);
-    this.src = new Float64Array(SOURCE_IDS.length);
+    this.lfoPhase = new Float64Array(this.lfoCount);
+    /** each LFO's output after its smoothing */
+    this.lfoSmooth = new Float64Array(this.lfoCount);
+    this.src = new Float64Array(S.sourceIds.length);
     /** every param for this note, modulation included */
     this.pv = new Float64Array(paramCount);
 
@@ -160,7 +165,7 @@ export class SynthVoice {
     this.pitchNow = fromPitch;
     this.setGlide(track, pitch);
     this.age = 0;
-    for (let e = 0; e < ENV_COUNT; e++) {
+    for (let e = 0; e < this.envCount; e++) {
       this.stage[e] = STAGE_ATTACK;
       this.lvl[e] = 0;
       this.envT[e] = 0;
@@ -189,7 +194,7 @@ export class SynthVoice {
     this.fade = 1;
     this.fadeStep = 0;
     this.ampPrev = 0;
-    this.fillSources(track);
+    this.fillSources(track, track.shared.block, true);
     this.applyMods(track);
   }
 
@@ -209,7 +214,7 @@ export class SynthVoice {
     this.gate = true;
     this.setGlide(track, pitch);
     this.age = 0;
-    for (let e = 0; e < ENV_COUNT; e++) {
+    for (let e = 0; e < this.envCount; e++) {
       this.stage[e] = STAGE_ATTACK;
       this.envFrom[e] = this.lvl[e];
       this.envT[e] = 0;
@@ -253,7 +258,7 @@ export class SynthVoice {
    */
   restartLfos(track, fresh) {
     const B = track.base;
-    for (let l = 0; l < LFO_COUNT; l++) {
+    for (let l = 0; l < this.lfoCount; l++) {
       const S = track.S.lfo[l];
       const mode = B[S.mode];
       if (mode === LFO_FREE) {
@@ -270,7 +275,7 @@ export class SynthVoice {
   /** Lets the key go: every envelope moves to its release. @returns {void} */
   release() {
     this.gate = false;
-    for (let e = 0; e < ENV_COUNT; e++) {
+    for (let e = 0; e < this.envCount; e++) {
       if (this.stage[e] !== STAGE_IDLE && this.stage[e] !== STAGE_RELEASE) {
         this.stage[e] = STAGE_RELEASE;
         this.envFrom[e] = this.lvl[e];
@@ -295,34 +300,50 @@ export class SynthVoice {
   /**
    * Values of every modulation source at the start of this block.
    * @param {SynthTrack} track
+   * @param {number} n       samples in this block (for the LFO smoothing)
+   * @param {boolean} fresh  the note has just started: smoothing starts from the shape itself
    * @returns {void}
    */
-  fillSources(track) {
+  fillSources(track, n, fresh) {
     const B = track.base;
+    const S = track.S;
     const src = this.src;
     const sr = track.shared.sampleRate;
-    for (let e = 0; e < ENV_COUNT; e++) src[SRC_ENV + e] = this.lvl[e];
-    for (let l = 0; l < LFO_COUNT; l++) {
-      const S = track.S.lfo[l];
+    const smoothMax = track.shared.numbers.lfoSmoothMaxMs;
+    for (let e = 0; e < this.envCount; e++) if (S.srcEnv[e] >= 0) src[S.srcEnv[e]] = this.lvl[e];
+    for (let l = 0; l < this.lfoCount; l++) {
+      const L = S.lfo[l];
       const table = track.lfoTables[l];
       const size = table.length - 1;
       let x = this.lfoPhase[l] * size;
       if (x >= size) x = size - 0.0001;
       const i0 = x | 0;
       const y = table[i0] + (table[i0 + 1] - table[i0]) * (x - i0);
-      let v = B[S.polarity] === 0 ? y * 2 - 1 : y;
-      const rise = B[S.rise];
-      if (rise > 0.5) {
-        const r = this.age / ((rise * sr) / 1000);
-        if (r < 1) v *= r;
+      let v = B[L.polarity] === 0 ? y * 2 - 1 : y;
+      // The delay keeps the LFO silent for a while after the note starts; the rise then fades it in.
+      const delay = L.delay >= 0 ? (B[L.delay] * sr) / 1000 : 0;
+      if (this.age < delay) v = 0;
+      else {
+        const rise = B[L.rise];
+        if (rise > 0.5) {
+          const r = (this.age - delay) / ((rise * sr) / 1000);
+          if (r < 1) v *= r;
+        }
       }
-      src[SRC_LFO + l] = v;
+      // Smoothing rounds the corners off the drawn shape (a simple one-pole on the output).
+      const smooth = L.smooth >= 0 ? B[L.smooth] : 0;
+      if (smooth > 0.001 && !fresh) {
+        const a = 1 - Math.exp(-n / Math.max(1, (smooth * smoothMax * sr) / 1000));
+        v = this.lfoSmooth[l] + (v - this.lfoSmooth[l]) * a;
+      }
+      this.lfoSmooth[l] = v;
+      if (S.srcLfo[l] >= 0) src[S.srcLfo[l]] = v;
     }
-    for (let m = 0; m < 4; m++) src[SRC_MACRO + m] = B[track.S.macro[m]];
-    src[SRC_VEL] = this.vel;
+    for (let m = 0; m < S.macro.length; m++) if (S.srcMacro[m] >= 0) src[S.srcMacro[m]] = B[S.macro[m]];
+    if (S.srcVel >= 0) src[S.srcVel] = this.vel;
     const note = (this.pitch - 60) / 60;
-    src[SRC_NOTE] = note < -1 ? -1 : note > 1 ? 1 : note;
-    src[SRC_RAND] = this.rand;
+    if (S.srcNote >= 0) src[S.srcNote] = note < -1 ? -1 : note > 1 ? 1 : note;
+    if (S.srcRand >= 0) src[S.srcRand] = this.rand;
   }
 
   /**
@@ -361,7 +382,7 @@ export class SynthVoice {
     const pv = this.pv;
     const perMs = track.shared.sampleRate / 1000;
     const exps = track.envExp;
-    for (let e = 0; e < ENV_COUNT; e++) {
+    for (let e = 0; e < this.envCount; e++) {
       const S = track.S.env[e];
       let st = this.stage[e];
       if (st === STAGE_IDLE) continue;
@@ -413,8 +434,10 @@ export class SynthVoice {
     const B = track.base;
     const pv = this.pv;
     const sr = track.shared.sampleRate;
-    for (let l = 0; l < LFO_COUNT; l++) {
+    for (let l = 0; l < this.lfoCount; l++) {
       const S = track.S.lfo[l];
+      // During its delay a restarting LFO waits at its start; a free one keeps running.
+      if (S.delay >= 0 && B[S.mode] !== LFO_FREE && this.age < (B[S.delay] * sr) / 1000) continue;
       const hz = B[S.sync] >= 0.5 ? track.syncHz(B[S.beats]) : pv[S.rate];
       let p = this.lfoPhase[l] + (hz * n) / sr;
       if (B[S.mode] === LFO_ONCE) { if (p > 1) p = 1; } else if (p >= 1) p -= Math.floor(p);
@@ -505,9 +528,10 @@ export class SynthVoice {
    * @param {Float32Array} outL
    * @param {Float32Array} outR
    * @param {number} n
+   * @param {number} at   where in outL / outR this block starts (notes may start inside a block)
    * @returns {void}
    */
-  render(track, outL, outR, n) {
+  render(track, outL, outR, n, at) {
     const sh = track.shared;
     const sr = sh.sampleRate;
     const E = sh.numbers;
@@ -517,7 +541,7 @@ export class SynthVoice {
 
     // 1 and 2: modulation for this block.
     this.advanceEnvelopes(track, n);
-    this.fillSources(track);
+    this.fillSources(track, n, false);
     this.advanceLfos(track, n);
     this.applyMods(track);
 
@@ -708,18 +732,18 @@ export class SynthVoice {
       const l = dL[i] * g;
       const r = dR[i] * g;
       check += l * l + r * r;
-      outL[i] += l;
-      outR[i] += r;
+      outL[at + i] += l;
+      outR[at + i] += r;
     }
     if (!(check < 1e6)) {
       // A bad number got in (NaN, Infinity or a runaway). Take this block back out, clean up, stop.
       let gb = g0;
       for (let i = 0; i < n; i++) {
         gb += dg;
-        const l = outL[i] - dL[i] * gb;
-        const r = outR[i] - dR[i] * gb;
-        outL[i] = l > -10 && l < 10 ? l : 0;
-        outR[i] = r > -10 && r < 10 ? r : 0;
+        const l = outL[at + i] - dL[i] * gb;
+        const r = outR[at + i] - dR[i] * gb;
+        outL[at + i] = l > -10 && l < 10 ? l : 0;
+        outR[at + i] = r > -10 && r < 10 ? r : 0;
       }
       this.filters[0].reset();
       this.filters[1].reset();

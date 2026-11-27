@@ -3,11 +3,12 @@
 // steals voices, glides, pushes every filter and warp to the edge and checks every wavetable.
 // Results show on the page and on window.GAME.debug.engineCheck.
 import { loadData } from '../../dataLoader.js';
-import { createSong, createTrack } from '../../song/song.js';
+import { createSong, createTrack, createEffect, createPattern } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
 import { Engine } from '../../engine/engine.js';
 import { fft } from '../../engine/tables/builder.js';
-import { SOURCE_IDS } from '../../engine/dsp/slots.js';
+import { makeSlots } from '../../engine/dsp/slots.js';
+import { makeParamMap } from '../../engine/dsp/paramMap.js';
 
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -196,7 +197,20 @@ function checkData(raw, defs) {
   const names = raw.wavetables.tables.map((t) => t.name);
   const same = !!tableParam && JSON.stringify(tableParam.choices) === JSON.stringify(names);
   record(g, 'Oscillator table list matches wavetables.json', same, names.length + ' tables');
-  record(g, 'Mod sources match the engine', JSON.stringify(sp.sources.map((s) => s.id)) === JSON.stringify(SOURCE_IDS), sp.sources.map((s) => s.id).join(' '));
+  // The engine finds every envelope, LFO and macro the data lists, and each one is a mod source.
+  let slotsOk = true;
+  let counts = '';
+  try {
+    const S = makeSlots(makeParamMap(sp.params), sp);
+    counts = S.env.length + ' envelopes, ' + S.lfo.length + ' LFOs, ' + S.macro.length + ' macros, ' + S.sourceIds.length + ' sources';
+    slotsOk = S.lfo.length === sp.lfoCount && S.macro.length === sp.macroCount
+      && [...S.srcEnv, ...S.srcLfo, ...S.srcMacro, S.srcVel, S.srcNote, S.srcRand].every((i) => i >= 0)
+      && S.lfo.every((l) => l.delay >= 0 && l.smooth >= 0);
+  } catch (err) {
+    slotsOk = false;
+    counts = String(err);
+  }
+  record(g, 'Envelopes, LFOs, macros and sources all found from the data', slotsOk, counts);
   /** @type {string[]} */
   const bad = [];
   for (const p of defs.presets.synth) {
@@ -503,6 +517,503 @@ async function checkExtremes(engine, defs) {
   }
 }
 
+/**
+ * The newer mod sources (the last envelope, LFO and macro) and the LFO delay and smoothing.
+ * @param {Engine} engine
+ * @param {Defs} defs
+ * @returns {Promise<void>}
+ */
+async function checkMoreMods(engine, defs) {
+  const g = 'Modulation';
+  status = 'More modulation…';
+  draw();
+  const sp = defs.synth;
+  const lastEnv = 'env' + Math.max(...sp.sources.filter((s) => /^env\d+$/.test(s.id)).map((s) => Number(s.id.slice(3))));
+  const lastLfo = 'lfo' + sp.lfoCount;
+  const lastMacro = 'macro' + sp.macroCount;
+  const sine = { 'osc1.pos': 0, 'osc1.random': 0, 'osc1.level': 0.3, 'env1.release': 50 };
+  const plain = await engine.renderOffline(defs, songWith(defs, { params: sine }), chord([60], 0, 0.6), 0.7);
+  for (const [src, extra] of /** @type {[string, Object<string, number>][]} */ ([[lastEnv, { [lastEnv + '.attack']: 200, [lastEnv + '.sustain']: 1 }], [lastLfo, { [lastLfo + '.rate']: 3 }], [lastMacro, { [lastMacro]: 1 }]])) {
+    const patch = { params: { ...sine, ...extra }, mods: [{ id: 'm1', source: src, target: 'osc1.level', amount: 0.6 }] };
+    const r = await engine.renderOffline(defs, songWith(defs, patch), chord([60], 0, 0.6), 0.7);
+    const d = difference(plain, r);
+    record(g, src + ' moves its target', d > 0.005, 'difference ' + d.toFixed(4));
+  }
+  // LFO delay: an LFO on the level does nothing for its first 300 ms.
+  const lfo = (/** @type {Object<string, number>} */ more) => ({ params: { ...sine, 'lfo1.rate': 6, ...more }, mods: [{ id: 'm1', source: 'lfo1', target: 'osc1.level', amount: 0.5 }] });
+  const delayed = await engine.renderOffline(defs, songWith(defs, lfo({ 'lfo1.delay': 300 })), chord([60], 0, 0.8), 0.9);
+  const a = stats(delayed, 0.05, 0.12).peak, b = stats(delayed, 0.2, 0.28).peak;
+  const c = Math.max(stats(delayed, 0.4, 0.5).peak, stats(delayed, 0.5, 0.6).peak) - Math.min(stats(delayed, 0.4, 0.5).peak, stats(delayed, 0.5, 0.6).peak);
+  const moving = Math.abs(stats(delayed, 0.45, 0.47).peak - stats(delayed, 0.53, 0.55).peak);
+  record(g, 'LFO delay: still at first, moving after', Math.abs(a - b) < 0.003 && moving > 0.01, 'first ' + a.toFixed(3) + ' / ' + b.toFixed(3) + ', later it moves by ' + moving.toFixed(3) + (c ? '' : ''));
+  // LFO smooth: a square LFO's corners are rounded, so the level steps get smaller.
+  const square = { points: [{ x: 0, y: 1, curve: 0 }, { x: 0.5, y: 1, curve: 0 }, { x: 0.5, y: 0, curve: 0 }, { x: 1, y: 0, curve: 0 }] };
+  const sq = (/** @type {number} */ smooth) => ({ params: { ...sine, 'lfo1.rate': 4, 'lfo1.smooth': smooth }, mods: [{ id: 'm1', source: 'lfo1', target: 'osc1.level', amount: 0.5 }], lfos: [square] });
+  const hard = await engine.renderOffline(defs, songWith(defs, sq(0)), chord([60], 0, 0.6), 0.7);
+  const soft = await engine.renderOffline(defs, songWith(defs, sq(0.6)), chord([60], 0, 0.6), 0.7);
+  // Right after the square's drop (at 0.125 s) the hard one is already down, the smoothed one is not yet.
+  const hardDrop = stats(hard, 0.13, 0.14).peak, softDrop = stats(soft, 0.13, 0.14).peak;
+  record(g, 'LFO smooth rounds the corners', softDrop > hardDrop + 0.01, 'just after the drop: hard ' + hardDrop.toFixed(3) + ', smoothed ' + softDrop.toFixed(3));
+}
+
+// ------------------------------------------------------------------ effects, drums, sequencer, export
+
+/**
+ * A song with tracks given as plain makers.
+ * @param {Defs} defs
+ * @param {{id: string, kind: 'synth'|'drums', params?: Object<string, number>, effects?: any[]}[]} tracks
+ * @param {any[]} [masterEffects]
+ * @returns {Song}
+ */
+function songOf(defs, tracks, masterEffects) {
+  const song = createSong(defs);
+  tracks.forEach((t, i) => {
+    const track = createTrack(defs, t.kind, t.id, t.id, i);
+    Object.assign(track.params, t.params || {});
+    track.effects = t.effects || [];
+    if (applyEdit(song, { op: 'trackAdd', track, index: i }, defs) === null) throw new Error('trackAdd refused for ' + t.id);
+  });
+  if (masterEffects) song.master.effects = masterEffects;
+  return song;
+}
+
+/**
+ * An effect of a type with some params changed.
+ * @param {Defs} defs
+ * @param {string} type
+ * @param {string} id
+ * @param {Object<string, number>} [params]
+ * @param {boolean} [on]
+ * @returns {any}
+ */
+function fxOf(defs, type, id, params, on) {
+  const fx = createEffect(defs, type, id);
+  if (!fx) throw new Error('no effect type ' + type);
+  Object.assign(fx.params, params || {});
+  if (on === false) fx.on = false;
+  return fx;
+}
+
+/**
+ * The biggest sample difference between two renders (both channels).
+ * @param {AudioBuffer} x
+ * @param {AudioBuffer} y
+ * @returns {number}
+ */
+function maxDifference(x, y) {
+  let m = 0;
+  for (let ch = 0; ch < 2; ch++) {
+    const a = x.getChannelData(ch);
+    const b = y.getChannelData(ch);
+    for (let i = 0; i < Math.min(a.length, b.length); i++) m = Math.max(m, Math.abs(a[i] - b[i]));
+  }
+  return m;
+}
+
+/**
+ * RMS of the left channel between two times.
+ * @param {AudioBuffer} buffer
+ * @param {number} from
+ * @param {number} to
+ * @returns {number}
+ */
+function rmsIn(buffer, from, to) {
+  const d = buffer.getChannelData(0);
+  const a = Math.round(from * buffer.sampleRate);
+  const b = Math.min(d.length, Math.round(to * buffer.sampleRate));
+  let s = 0;
+  for (let i = a; i < b; i++) s += d[i] * d[i];
+  return Math.sqrt(s / Math.max(1, b - a));
+}
+
+/**
+ * Sample positions where sound starts after silence (each at least `gap` samples after the last sound).
+ * @param {AudioBuffer} buffer
+ * @param {number} gap
+ * @param {number} [floor]
+ * @returns {number[]}
+ */
+function onsets(buffer, gap, floor) {
+  const d = buffer.getChannelData(0);
+  const e = buffer.getChannelData(1);
+  const f = floor || 1e-6;
+  /** @type {number[]} */
+  const out = [];
+  let lastSound = -Infinity;
+  for (let i = 0; i < d.length; i++) {
+    if (Math.abs(d[i]) > f || Math.abs(e[i]) > f) {
+      if (i - lastSound > gap) out.push(i);
+      lastSound = i;
+    }
+  }
+  return out;
+}
+
+/** The test effects: each type with settings that make it clearly work. */
+const FX_SETTINGS = {
+  distortion: { drive: 0.8, mode: 0 },
+  filter: { cutoff: 800, res: 0.5 },
+  eq: { lowGain: 6, midGain: -6, highGain: 6 },
+  delay: { sync: 0, time: 250, feedback: 0.5, mix: 0.5, pingpong: 1 },
+  reverb: { mix: 0.5, decay: 1.5, size: 0.7 },
+  pump: { depth: 0.8 },
+  compressor: { threshold: -30, ratio: 6, makeup: 6 },
+  utility: { gain: -3, width: 1.5, pan: 0.3 },
+};
+
+/** A param jump per type (from, to) for the no-click check. */
+const FX_JUMPS = {
+  distortion: ['output', -12],
+  filter: ['cutoff', 300],
+  eq: ['midGain', 12],
+  delay: ['time', 60],
+  reverb: ['size', 1],
+  pump: ['depth', 0.2],
+  compressor: ['threshold', -45],
+  utility: ['gain', -12],
+};
+
+/**
+ * @param {Engine} engine
+ * @param {Defs} defs
+ * @returns {Promise<void>}
+ */
+async function checkEffects(engine, defs) {
+  const g = 'Effects';
+  const types = Object.keys(defs.effects.types);
+  record(g, 'Effect types in the data', types.length >= 8 && types.every((t) => Object.prototype.hasOwnProperty.call(FX_SETTINGS, t)), types.join(', '));
+  const pluck = { 'osc1.random': 0, 'env1.decay': 250, 'env1.sustain': 0, 'env1.release': 80 };
+  const sine = { 'osc1.pos': 0, 'osc1.random': 0, 'env1.release': 60 };
+  for (const type of types) {
+    status = 'Effect ' + type + '…';
+    draw();
+    const settings = /** @type {any} */ (FX_SETTINGS)[type] || {};
+    const events = chord([48, 55, 60], 0, 0.25, 0.9);
+    const song = songOf(defs, [{ id: TRACK, kind: 'synth', params: pluck, effects: [fxOf(defs, type, 'fx1', settings)] }]);
+    const r = await engine.renderOfflineDetailed(defs, song, events, 4.5);
+    const s = stats(r.buffer);
+    const tail = rmsIn(r.buffer, 4.3, 4.5);
+    record(g, type + ': finite, bounded, the tail dies away', s.finite && s.peak < 1 && s.peak > 0.01 && tail < 1e-4,
+      'peak ' + s.peak.toFixed(3) + ', end ' + tail.toExponential(1));
+
+    // Off means off: bit for bit the same as no effect at all.
+    const off = songOf(defs, [{ id: TRACK, kind: 'synth', params: pluck, effects: [fxOf(defs, type, 'fx1', settings, false)] }]);
+    const none = songOf(defs, [{ id: TRACK, kind: 'synth', params: pluck, effects: [] }]);
+    const a = await engine.renderOffline(defs, off, events, 0.6);
+    const b = await engine.renderOffline(defs, none, events, 0.6);
+    const diff = maxDifference(a, b);
+    record(g, type + ': switched off is exactly bypassed', diff === 0, 'biggest difference ' + diff);
+
+    // A big knob jump while a pure tone plays does not click.
+    const jump = /** @type {any} */ (FX_JUMPS)[type];
+    const toneSong = () => songOf(defs, [{ id: TRACK, kind: 'synth', params: sine, effects: [fxOf(defs, type, 'fx1', type === 'delay' || type === 'reverb' ? settings : {})] }]);
+    const steadyEv = chord([60], 0, 0.8);
+    const steady = stats(await engine.renderOffline(defs, toneSong(), steadyEv, 0.9), 0.15, 0.75);
+    const jumpEv = chord([60], 0, 0.8);
+    jumpEv.push({ time: 0.4, type: 'edit', edit: { op: 'fxSet', trackId: TRACK, fxId: 'fx1', key: jump[0], value: jump[1] } });
+    const jumped = stats(await engine.renderOffline(defs, toneSong(), jumpEv, 0.9), 0.15, 0.75);
+    record(g, type + ': ' + jump[0] + ' jump does not click', jumped.finite && jumped.maxStep <= steady.maxStep * 2 + 0.002,
+      'biggest step ' + jumped.maxStep.toFixed(4) + ' vs steady ' + steady.maxStep.toFixed(4));
+  }
+
+  status = 'Effects all together…';
+  draw();
+  const all = types.map((t, i) => fxOf(defs, t, 'all' + i, /** @type {any} */ (FX_SETTINGS)[t]));
+  const masterFx = [fxOf(defs, 'reverb', 'm1', { mix: 0.3 }), fxOf(defs, 'compressor', 'm2', {})];
+  const together = songOf(defs, [{ id: TRACK, kind: 'synth', params: pluck, effects: all }], masterFx);
+  const rt = await engine.renderOfflineDetailed(defs, together, chord([48, 55, 60, 67], 0, 0.3, 1), 5);
+  const st = stats(rt.buffer);
+  const endT = rmsIn(rt.buffer, 4.8, 5);
+  record(g, 'Every type in one chain, plus a master chain', st.finite && st.peak < 1 && st.peak > 0.005 && endT < 1e-4,
+    'peak ' + st.peak.toFixed(3) + ', end ' + endT.toExponential(1));
+
+  // Adding, moving and removing effects while a tone plays.
+  const base = songOf(defs, [{ id: TRACK, kind: 'synth', params: sine, effects: [fxOf(defs, 'eq', 'e1', { midGain: 6 }), fxOf(defs, 'utility', 'u1', { gain: -3 })] }]);
+  const steady2 = stats(await engine.renderOffline(defs, base, chord([60], 0, 1.2), 1.3), 0.15, 1.1);
+  const changes = chord([60], 0, 1.2);
+  changes.push({ time: 0.3, type: 'edit', edit: { op: 'fxAdd', trackId: TRACK, fx: fxOf(defs, 'distortion', 'd1', { drive: 0.5 }), index: 1 } });
+  changes.push({ time: 0.55, type: 'edit', edit: { op: 'fxMove', trackId: TRACK, fxId: 'u1', index: 0 } });
+  changes.push({ time: 0.8, type: 'edit', edit: { op: 'fxRemove', trackId: TRACK, fxId: 'd1' } });
+  changes.push({ time: 0.9, type: 'edit', edit: { op: 'fxSet', trackId: TRACK, fxId: 'e1', key: 'on', value: false } });
+  const rc = await engine.renderOfflineDetailed(defs, songOf(defs, [{ id: TRACK, kind: 'synth', params: sine, effects: [fxOf(defs, 'eq', 'e1', { midGain: 6 }), fxOf(defs, 'utility', 'u1', { gain: -3 })] }]), changes, 1.3);
+  const sc = stats(rc.buffer, 0.15, 1.1);
+  record(g, 'Add, move, remove and switch off effects while playing', sc.finite && sc.peak < 1 && sc.maxStep <= steady2.maxStep * 3 + 0.003 && rc.problems.length === 0,
+    'biggest step ' + sc.maxStep.toFixed(4) + ' vs steady ' + steady2.maxStep.toFixed(4) + (rc.problems.length ? ', ' + rc.problems.join('; ') : ''));
+}
+
+/**
+ * Pump with the beat, and ducking under a linked track.
+ * @param {Engine} engine
+ * @param {Defs} defs
+ * @returns {Promise<void>}
+ */
+async function checkPump(engine, defs) {
+  const g = 'Pump';
+  status = 'Pump…';
+  draw();
+  const pad = { 'osc1.pos': 0, 'osc1.random': 0, 'env1.attack': 1, 'env1.release': 60 };
+  // 120 bpm, a quarter note is 0.5 s: just after each beat it is down, just before the next it is back.
+  const beat = songOf(defs, [{ id: TRACK, kind: 'synth', params: pad, effects: [fxOf(defs, 'pump', 'p1', { depth: 0.8, rate: 2, release: 300 })] }]);
+  const rb = await engine.renderOffline(defs, beat, chord([60], 0, 2.2), 2.3);
+  const down = (rmsIn(rb, 1.005, 1.03) + rmsIn(rb, 1.505, 1.53)) / 2;
+  const up = (rmsIn(rb, 1.42, 1.49) + rmsIn(rb, 1.92, 1.99)) / 2;
+  record(g, 'With the beat: down after each beat, back before the next', down < up * 0.5 && up > 0.01, 'after the beat ' + down.toFixed(4) + ', before the next ' + up.toFixed(4));
+
+  // Ducking under a kick on another track, every half second.
+  const kicks = [];
+  for (let i = 0; i < 4; i++) kicks.push({ time: 0.5 + i * 0.5, type: 'noteOn', trackId: 'kick', pitch: 36, vel: 1 });
+  const linkedFx = fxOf(defs, 'pump', 'p1', { depth: 0.9, attack: 2, release: 150, threshold: -30 });
+  linkedFx.link = 'kick';
+  const side = songOf(defs, [
+    { id: 'kick', kind: 'drums', params: { 'kit.volume': 0.8 } },
+    { id: TRACK, kind: 'synth', params: pad, effects: [linkedFx] },
+  ]);
+  // The kick track itself is muted in the mix so only the pad is measured; it still drives the pump.
+  side.tracks.kick.mute = true;
+  const rs = await engine.renderOffline(defs, side, [...chord([60], 0, 2.4), ...kicks], 2.5);
+  const sDown = (rmsIn(rs, 1.01, 1.05) + rmsIn(rs, 1.51, 1.55)) / 2;
+  const sUp = (rmsIn(rs, 0.4, 0.48) + rmsIn(rs, 1.4, 1.48)) / 2;
+  record(g, 'Linked to a kick track: ducks under each kick', sDown < sUp * 0.5 && sUp > 0.01, 'under the kick ' + sDown.toFixed(4) + ', between kicks ' + sUp.toFixed(4));
+}
+
+/**
+ * Every pad of every kit, velocity, and the closed hat cutting the open hat.
+ * @param {Engine} engine
+ * @param {Defs} defs
+ * @returns {Promise<void>}
+ */
+async function checkDrums(engine, defs) {
+  const g = 'Drums';
+  const pads = defs.drums.pads;
+  record(g, 'Pads and kits in the data', pads.length >= 12 && defs.presets.drums.length >= 8, pads.length + ' pads, ' + defs.presets.drums.length + ' kits');
+  const gap = 0.6;
+  for (const kit of defs.presets.drums) {
+    status = 'Kit ' + kit.name + '…';
+    draw();
+    const song = songOf(defs, [{ id: 'kit', kind: 'drums' }]);
+    if (applyEdit(song, { op: 'patchLoad', trackId: 'kit', params: kit.params }, defs) === null) { record(g, kit.name, false, 'patchLoad refused'); continue; }
+    /** @type {TimedEvent[]} */
+    const events = pads.map((p, i) => ({ time: i * gap, type: 'noteOn', trackId: 'kit', pitch: 36 + i, vel: 0.9 }));
+    const len = pads.length * gap + 2;
+    const r = await engine.renderOfflineDetailed(defs, song, events, len);
+    const s = stats(r.buffer);
+    /** @type {string[]} */
+    const quietPads = [];
+    pads.forEach((p, i) => { if (stats(r.buffer, i * gap, i * gap + 0.1).peak < 0.005) quietPads.push(p.id); });
+    const tail = rmsIn(r.buffer, len - 0.2, len);
+    record(g, kit.name + ': all ' + pads.length + ' pads sound, finite, bounded, then silent', s.finite && s.peak < 1 && quietPads.length === 0 && tail < 1e-4,
+      'peak ' + s.peak.toFixed(3) + (quietPads.length ? ', silent: ' + quietPads.join(' ') : '') + ', end ' + tail.toExponential(1));
+  }
+  const open = pads.findIndex((p) => p.id === 'hatOpen');
+  const closed = pads.findIndex((p) => p.id === 'hatClosed');
+  const ringing = await engine.renderOffline(defs, songOf(defs, [{ id: 'kit', kind: 'drums' }]), [{ time: 0, type: 'noteOn', trackId: 'kit', pitch: 36 + open, vel: 1 }], 0.6);
+  const choked = await engine.renderOffline(defs, songOf(defs, [{ id: 'kit', kind: 'drums', params: { 'hatClosed.level': 0 } }]),
+    [{ time: 0, type: 'noteOn', trackId: 'kit', pitch: 36 + open, vel: 1 }, { time: 0.1, type: 'noteOn', trackId: 'kit', pitch: 36 + closed, vel: 1 }], 0.6);
+  const ring = rmsIn(ringing, 0.15, 0.3);
+  const cut = rmsIn(choked, 0.15, 0.3);
+  record(g, 'Closed hat cuts the open hat', cut < ring * 0.05 && ring > 0.001, 'open hat ringing ' + ring.toFixed(4) + ', after the closed hat ' + cut.toExponential(1));
+  const soft = await engine.renderOffline(defs, songOf(defs, [{ id: 'kit', kind: 'drums' }]), [{ time: 0, type: 'noteOn', trackId: 'kit', pitch: 37, vel: 0.2 }], 0.4);
+  const hard = await engine.renderOffline(defs, songOf(defs, [{ id: 'kit', kind: 'drums' }]), [{ time: 0, type: 'noteOn', trackId: 'kit', pitch: 37, vel: 1 }], 0.4);
+  const ps = stats(soft).peak, ph = stats(hard).peak;
+  record(g, 'Velocity matters', ph > ps * 2, 'snare peak at velocity 0.2: ' + ps.toFixed(3) + ', at 1: ' + ph.toFixed(3));
+}
+
+/**
+ * A drum track with one pattern of kicks (pad 0) at the given steps.
+ * @param {Defs} defs
+ * @param {number[]} steps
+ * @param {number} lengthSteps
+ * @param {number} [bpm]
+ * @param {number} [swing]
+ * @returns {Song}
+ */
+function kickSong(defs, steps, lengthSteps, bpm, swing) {
+  const song = songOf(defs, [{ id: 'kit', kind: 'drums', params: { 'kick.decay': 0.15, 'kit.decay': 0.5 } }]);
+  if (bpm) song.bpm = bpm;
+  if (swing) song.swing = swing;
+  const pattern = createPattern('p1', 'kit', 'Beat', lengthSteps);
+  for (const s of steps) pattern.notes['n' + s] = { id: 'n' + s, start: s * 24, length: 6, pitch: 36, vel: 1 };
+  if (applyEdit(song, { op: 'patternAdd', pattern, slot: 0 }, defs) === null) throw new Error('patternAdd refused');
+  return song;
+}
+
+/**
+ * Compares found onsets with expected sample positions.
+ * @param {number[]} found
+ * @param {number[]} want
+ * @param {number} tol
+ * @returns {{ok: boolean, worst: number, text: string}}
+ */
+function matchOnsets(found, want, tol) {
+  let worst = 0;
+  let ok = found.length === want.length;
+  for (let i = 0; i < want.length; i++) {
+    const f = found[i];
+    if (f === undefined) { ok = false; continue; }
+    worst = Math.max(worst, Math.abs(f - want[i]));
+  }
+  if (worst > tol) ok = false;
+  return { ok, worst, text: 'found ' + found.length + ' of ' + want.length + ', worst ' + worst + ' samples off' + (found.length !== want.length ? ' (found at ' + found.slice(0, 8).join(', ') + ')' : '') };
+}
+
+/**
+ * @param {Engine} engine
+ * @param {Defs} defs
+ * @returns {Promise<void>}
+ */
+async function checkSequencer(engine, defs) {
+  const g = 'Sequencer';
+  status = 'Sequencer…';
+  draw();
+  const rate = 48000;
+  const step = (60 / 120 / 4) * rate; // 6000 samples a step at 120 bpm
+  const tol = 2;
+  const play = (/** @type {'song'|'jam'} */ mode, /** @type {number} */ from) => ({ time: 0, type: 'session', op: { op: 'play', mode, fromStep: from } });
+
+  // Song mode: a placement of a 16-step pattern from step 0, kicks on every beat.
+  const song1 = kickSong(defs, [0, 4, 8, 12], 16);
+  applyEdit(song1, { op: 'placeAdd', placement: { id: 'pl1', patternId: 'p1', startStep: 0, lengthSteps: 32 } }, defs);
+  const r1 = await engine.renderOffline(defs, song1, [play('song', 0)], 32 * step / rate);
+  const want1 = [0, 4, 8, 12, 16, 20, 24, 28].map((s) => Math.round(s * step) + 1);
+  const m1 = matchOnsets(onsets(r1, 2000), want1, tol);
+  record(g, 'Song mode: notes start on the sample', m1.ok, m1.text);
+
+  // Swing 0.5: the second 16th of each pair is half a step late.
+  const song2 = kickSong(defs, [0, 1, 2, 3], 4, 120, 0.5);
+  applyEdit(song2, { op: 'placeAdd', placement: { id: 'pl1', patternId: 'p1', startStep: 0, lengthSteps: 4 } }, defs);
+  const r2 = await engine.renderOffline(defs, song2, [play('song', 0)], 4 * step / rate);
+  const want2 = [0, 1.5, 2, 3.5].map((s) => Math.round(s * step) + 1);
+  const m2 = matchOnsets(onsets(r2, 400), want2, tol);
+  record(g, 'Swing moves every second 16th late', m2.ok, m2.text);
+
+  // Jam mode: a launch for step 16 waits for it.
+  const song3 = kickSong(defs, [0, 4, 8, 12], 16);
+  const r3 = await engine.renderOffline(defs, song3, [
+    play('jam', 0),
+    { time: 0.1, type: 'session', op: { op: 'launch', trackId: 'kit', patternId: 'p1', atStep: 16 } },
+  ], 28 * step / rate);
+  const m3 = matchOnsets(onsets(r3, 2000), [16, 20, 24].map((s) => Math.round(s * step) + 1), tol);
+  record(g, 'Jam: a launch waits for its step', m3.ok, m3.text);
+
+  // Jam mode: a launch for a step already gone joins in as if it had started then.
+  const r4 = await engine.renderOffline(defs, kickSong(defs, [0, 4, 8, 12], 16), [
+    play('jam', 0),
+    { time: 0.3, type: 'session', op: { op: 'launch', trackId: 'kit', patternId: 'p1', atStep: 0 } },
+  ], 14 * step / rate);
+  const m4 = matchOnsets(onsets(r4, 2000), [4, 8, 12].map((s) => Math.round(s * step) + 1), tol);
+  record(g, 'Jam: a launch in the past joins in on the beat', m4.ok, m4.text);
+
+  // Jam mode: patternId '' stops the track at its step.
+  const r5 = await engine.renderOfflineDetailed(defs, kickSong(defs, [0, 4, 8, 12], 16), [
+    play('jam', 0),
+    { time: 0, type: 'session', op: { op: 'launch', trackId: 'kit', patternId: 'p1', atStep: 0 } },
+    { time: 0.2, type: 'session', op: { op: 'launch', trackId: 'kit', patternId: '', atStep: 8 } },
+  ], 16 * step / rate);
+  const m5 = matchOnsets(onsets(r5.buffer, 2000), [0, 4].map((s) => Math.round(s * step) + 1), tol);
+  const lastMeter = r5.meters[r5.meters.length - 1];
+  record(g, "Jam: patternId '' stops the track at its step", m5.ok && lastMeter && !lastMeter.launched.kit, m5.text + ', meter launched: ' + JSON.stringify(lastMeter ? lastMeter.launched : null));
+
+  // The meter: a waiting clip shows on: false, a playing one on: true.
+  const r6 = await engine.renderOfflineDetailed(defs, kickSong(defs, [0], 16), [
+    play('jam', 0),
+    { time: 0.05, type: 'session', op: { op: 'launch', trackId: 'kit', patternId: 'p1', atStep: 8 } },
+  ], 12 * step / rate);
+  const waiting = r6.meters.find((m) => m.step > 2 && m.step < 7);
+  const going = r6.meters.find((m) => m.step > 9);
+  record(g, 'Meter: launched clips, step, playing, mode', !!waiting && !!going && waiting.launched.kit && waiting.launched.kit.on === false && going.launched.kit.on === true && going.playing && going.mode === 'jam',
+    'waiting ' + JSON.stringify(waiting && waiting.launched) + ', playing ' + JSON.stringify(going && going.launched) + ', step ' + (going ? going.step.toFixed(2) : '?'));
+
+  // Song mode loop: round between step 0 and 8.
+  const song7 = kickSong(defs, [0, 4], 8);
+  applyEdit(song7, { op: 'placeAdd', placement: { id: 'pl1', patternId: 'p1', startStep: 0, lengthSteps: 64 } }, defs);
+  const r7 = await engine.renderOffline(defs, song7, [
+    { time: 0, type: 'session', op: { op: 'loopSet', on: true, startStep: 0, endStep: 8 } },
+    play('song', 0),
+  ], 24 * step / rate);
+  const m7 = matchOnsets(onsets(r7, 2000), [0, 4, 8, 12, 16, 20].map((s) => Math.round(s * step) + 1), tol);
+  record(g, 'Song loop wraps on time', m7.ok, m7.text);
+
+  // Edits while playing: a note added ahead is played, a removed one is not.
+  const song8 = kickSong(defs, [0, 12], 16);
+  applyEdit(song8, { op: 'placeAdd', placement: { id: 'pl1', patternId: 'p1', startStep: 0, lengthSteps: 16 } }, defs);
+  const r8 = await engine.renderOffline(defs, song8, [
+    play('song', 0),
+    { time: 0.3, type: 'edit', edit: { op: 'noteAdd', patternId: 'p1', note: { id: 'new', start: 8 * 24, length: 6, pitch: 36, vel: 1 } } },
+    { time: 0.3, type: 'edit', edit: { op: 'noteRemove', patternId: 'p1', noteId: 'n12' } },
+  ], 16 * step / rate);
+  const m8 = matchOnsets(onsets(r8, 2000), [0, 8].map((s) => Math.round(s * step) + 1), tol);
+  record(g, 'Notes edited while playing are picked up', m8.ok, m8.text);
+
+  // Tempo change while playing: 120 then 60 bpm from step 8.
+  const song9 = kickSong(defs, [0, 4, 8, 12], 16);
+  applyEdit(song9, { op: 'placeAdd', placement: { id: 'pl1', patternId: 'p1', startStep: 0, lengthSteps: 16 } }, defs);
+  const r9 = await engine.renderOffline(defs, song9, [
+    play('song', 0),
+    { time: (7 * step) / rate, type: 'edit', edit: { op: 'songSet', key: 'bpm', value: 60 } },
+  ], (8 * step + 8 * step * 2) / rate);
+  const f9 = onsets(r9, 2000);
+  const gapAfter = f9.length >= 4 ? f9[3] - f9[2] : 0;
+  record(g, 'Tempo change while playing', f9.length === 4 && Math.abs(gapAfter - 8 * step) <= 128, 'gap after the change ' + gapAfter + ' samples (want ' + 8 * step + ')');
+
+  // No stuck notes: long synth notes, then stop / pattern removed / note shortened / song replaced.
+  /** @type {[string, (song: Song) => TimedEvent[]][]} */
+  const cases = [
+    ['stop', () => [{ time: 0.5, type: 'session', op: { op: 'stop' } }]],
+    ['pattern removed', () => [{ time: 0.5, type: 'edit', edit: { op: 'patternRemove', patternId: 'lp' } }]],
+    ['note shortened', () => [{ time: 0.5, type: 'edit', edit: { op: 'noteSet', patternId: 'lp', noteId: 'long', changes: { length: 24 } } }]],
+    ['track removed', () => [{ time: 0.5, type: 'edit', edit: { op: 'trackRemove', trackId: TRACK } }]],
+    ['seek', () => [{ time: 0.5, type: 'session', op: { op: 'seek', step: 40 } }]],
+  ];
+  for (const [name, more] of cases) {
+    const song = songOf(defs, [{ id: TRACK, kind: 'synth', params: { 'env1.release': 100 } }]);
+    const pattern = createPattern('lp', TRACK, 'Long', 32);
+    pattern.notes.long = { id: 'long', start: 0, length: 32 * 24, pitch: 60, vel: 0.8 };
+    applyEdit(song, { op: 'patternAdd', pattern }, defs);
+    applyEdit(song, { op: 'placeAdd', placement: { id: 'pl', patternId: 'lp', startStep: 0, lengthSteps: 32 } }, defs);
+    const r = await engine.renderOfflineDetailed(defs, song, [play('song', 0), ...more(song)], 1.5);
+    const end = rmsIn(r.buffer, 1.2, 1.5);
+    const before = rmsIn(r.buffer, 0.3, 0.45);
+    record(g, 'No stuck note: ' + name, before > 0.01 && end < 1e-5, 'playing ' + before.toFixed(3) + ', after ' + end.toExponential(1));
+  }
+
+  // Live notes still work while the sequencer plays.
+  const songL = kickSong(defs, [0], 16);
+  applyEdit(songL, { op: 'placeAdd', placement: { id: 'pl1', patternId: 'p1', startStep: 0, lengthSteps: 16 } }, defs);
+  const rl = await engine.renderOffline(defs, songL, [play('song', 0), { time: 0.5, type: 'noteOn', trackId: 'kit', pitch: 37, vel: 1 }], 1);
+  record(g, 'Live drum hits while playing', stats(rl, 0.5, 0.6).peak > 0.01, 'peak of the live hit ' + stats(rl, 0.5, 0.6).peak.toFixed(3));
+}
+
+/**
+ * @param {Engine} engine
+ * @param {Defs} defs
+ * @returns {Promise<void>}
+ */
+async function checkWav(engine, defs) {
+  const g = 'WAV export';
+  status = 'WAV export…';
+  draw();
+  const song = kickSong(defs, [0, 4, 8, 12], 16);
+  applyEdit(song, { op: 'placeAdd', placement: { id: 'pl1', patternId: 'p1', startStep: 0, lengthSteps: 16 } }, defs);
+  for (const [rate, bits] of [[44100, 16], [48000, 24]]) {
+    const blob = await engine.renderWav(defs, song, { sampleRate: rate, bits, tailSeconds: 1 });
+    const buf = await blob.arrayBuffer();
+    const v = new DataView(buf);
+    const text = (/** @type {number} */ at) => String.fromCharCode(v.getUint8(at), v.getUint8(at + 1), v.getUint8(at + 2), v.getUint8(at + 3));
+    const frames = Math.round((16 * 0.125 + 1) * rate);
+    const bytes = bits / 8;
+    const ok = text(0) === 'RIFF' && text(8) === 'WAVE' && text(12) === 'fmt ' && text(36) === 'data'
+      && v.getUint32(4, true) === buf.byteLength - 8 && v.getUint16(20, true) === 1 && v.getUint16(22, true) === 2
+      && v.getUint32(24, true) === rate && v.getUint16(34, true) === bits && v.getUint32(40, true) === frames * 2 * bytes
+      && buf.byteLength === 44 + frames * 2 * bytes;
+    let loud = 0;
+    for (let i = 44; i + bytes <= buf.byteLength && i < 44 + rate * 2 * bytes; i += bytes) {
+      const s = bits === 16 ? v.getInt16(i, true) : ((v.getUint8(i) | (v.getUint8(i + 1) << 8) | (v.getInt8(i + 2) << 16)));
+      loud = Math.max(loud, Math.abs(s));
+    }
+    record(g, bits + ' bit, ' + rate + ' Hz: header and length right, has sound', ok && loud > 100, buf.byteLength + ' bytes, ' + frames + ' frames, loudest sample ' + loud);
+  }
+}
+
 // ------------------------------------------------------------------ the page
 
 /**
@@ -563,6 +1074,12 @@ async function run() {
     await checkVoices(engine, defs);
     await checkMono(engine, defs);
     await checkExtremes(engine, defs);
+    await checkMoreMods(engine, defs);
+    await checkEffects(engine, defs);
+    await checkPump(engine, defs);
+    await checkDrums(engine, defs);
+    await checkSequencer(engine, defs);
+    await checkWav(engine, defs);
     status = 'Done in ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s.';
   } catch (err) {
     record('Run', 'The check ran to the end', false, err instanceof Error ? err.message + ' ' + (err.stack || '') : String(err));

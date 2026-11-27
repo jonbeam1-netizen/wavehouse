@@ -5,7 +5,7 @@
 // never from render(), which only reads.
 import { SynthVoice } from './synthVoice.js';
 import { toKnob, fromKnob, shapeCurve, KIND_NUMBER } from './paramMap.js';
-import { SOURCE_IDS, OSC_COUNT, ENV_COUNT, LFO_COUNT } from './slots.js';
+import { OSC_COUNT } from './slots.js';
 import { FILTER_COMB, FILTER_COMB_HOLLOW } from './filter.js';
 
 /** @typedef {import('./paramMap.js').ParamMap} ParamMap */
@@ -94,9 +94,9 @@ export class SynthTrack {
     this.targetCount = 0;
 
     this.lfoTables = [];
-    for (let l = 0; l < LFO_COUNT; l++) this.lfoTables.push(new Float32Array(n.lfoTableSize + 1));
-    this.lfoFree = new Float64Array(LFO_COUNT);
-    this.envExp = new Float64Array(ENV_COUNT * 3).fill(1);
+    for (let l = 0; l < this.S.lfo.length; l++) this.lfoTables.push(new Float32Array(n.lfoTableSize + 1));
+    this.lfoFree = new Float64Array(this.S.lfo.length);
+    this.envExp = new Float64Array(this.S.env.length * 3).fill(1);
 
     /** @type {(BuiltTable|null)[]} */
     this.oscTable = [null, null, null];
@@ -107,7 +107,7 @@ export class SynthTrack {
     /** @type {SynthVoice[]} */
     this.voices = [];
     const pool = n.maxVoicesPerTrack + n.spareVoices;
-    for (let i = 0; i < pool; i++) this.voices.push(new SynthVoice(count, i + 1 + id.length * 31));
+    for (let i = 0; i < pool; i++) this.voices.push(new SynthVoice(count, i + 1 + id.length * 31, S));
     /** notes held down, for mono and legato (the last one sounds) */
     this.held = new Int32Array(128);
     this.heldCount = 0;
@@ -133,7 +133,7 @@ export class SynthTrack {
       this.setSlot(i, v, snap);
     }
     this.setMods(track.mods || []);
-    for (let l = 0; l < LFO_COUNT; l++) this.setLfo(l, track.lfos ? track.lfos[l] : undefined);
+    for (let l = 0; l < this.S.lfo.length; l++) this.setLfo(l, track.lfos ? track.lfos[l] : undefined);
     this.afterParams();
   }
 
@@ -225,7 +225,7 @@ export class SynthTrack {
     const routes = [];
     for (const m of mods) {
       if (!m) continue;
-      const src = SOURCE_IDS.indexOf(m.source);
+      const src = this.S.sourceIds.indexOf(m.source);
       const target = this.map.index[m.target];
       if (src < 0 || target === undefined || !this.map.canMod[target]) continue;
       if (!Number.isFinite(m.amount) || m.amount === 0) continue;
@@ -290,6 +290,13 @@ export class SynthTrack {
     let c = 0;
     for (const v of this.voices) if (v.active) c++;
     return c;
+  }
+
+  /** @returns {SynthVoice|null} the most recently started voice that still sounds (for the mod display) */
+  newestVoice() {
+    let best = null;
+    for (const v of this.voices) if (v.active && !v.leaving && (!best || v.order > best.order)) best = v;
+    return best;
   }
 
   /** @returns {SynthVoice|null} the mono voice: sounding and not being faded out */
@@ -409,14 +416,15 @@ export class SynthTrack {
    * Makes one block of this track into outL / outR (added).
    * @param {Float32Array} outL
    * @param {Float32Array} outR
-   * @param {number} n
+   * @param {number} n    samples (a whole small block, or part of one when a note starts inside it)
+   * @param {number} at   where in outL / outR to start
    * @returns {number} voices still sounding
    */
-  render(outL, outR, n) {
+  render(outL, outR, n, at) {
     const map = this.map;
     const B = this.base;
     // Knob smoothing, in knob units so an 'exp' knob glides the way it turns.
-    const coef = this.smoothCoef;
+    const coef = n === this.shared.block ? this.smoothCoef : Math.min(1, this.smoothCoef * n / this.shared.block);
     for (let i = 0; i < map.count; i++) {
       if (this.moving[i] === 0) continue;
       let k = this.knob[i] + (this.goal[i] - this.knob[i]) * coef;
@@ -424,36 +432,37 @@ export class SynthTrack {
       this.knob[i] = k;
       B[i] = fromKnob(map, i, k);
     }
-    for (let e = 0; e < ENV_COUNT; e++) {
+    for (let e = 0; e < this.S.env.length; e++) {
       const S = this.S.env[e];
       this.envExp[e * 3] = Math.pow(2, B[S.attackCurve] * 3);
       this.envExp[e * 3 + 1] = Math.pow(2, B[S.decayCurve] * 3);
       this.envExp[e * 3 + 2] = Math.pow(2, B[S.releaseCurve] * 3);
     }
     const sr = this.shared.sampleRate;
-    for (let l = 0; l < LFO_COUNT; l++) {
+    for (let l = 0; l < this.S.lfo.length; l++) {
       const S = this.S.lfo[l];
       const hz = B[S.sync] >= 0.5 ? this.syncHz(B[S.beats]) : B[S.rate];
       const p = this.lfoFree[l] + (hz * n) / sr;
       this.lfoFree[l] = p - Math.floor(p);
     }
     for (let o = 0; o < OSC_COUNT; o++) {
+      const swap = this.swapStep * n / this.shared.block;
       if (this.oscPending[o]) {
-        this.oscDuck[o] -= this.swapStep;
+        this.oscDuck[o] -= swap;
         if (this.oscDuck[o] <= 0) {
           this.oscDuck[o] = 0;
           this.oscTable[o] = this.oscPending[o];
           this.oscPending[o] = null;
         }
       } else if (this.oscDuck[o] < 1) {
-        this.oscDuck[o] = Math.min(1, this.oscDuck[o] + this.swapStep);
+        this.oscDuck[o] = Math.min(1, this.oscDuck[o] + swap);
       }
     }
     let sounding = 0;
     for (let i = 0; i < this.voices.length; i++) {
       const v = this.voices[i];
       if (!v.active) continue;
-      v.render(this, outL, outR, n);
+      v.render(this, outL, outR, n, at);
       if (v.active) sounding++;
     }
     return sounding;

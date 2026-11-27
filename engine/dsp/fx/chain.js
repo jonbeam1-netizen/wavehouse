@@ -1,0 +1,202 @@
+// A chain of effects (one per track, one on the master). It runs the effects in order, in place.
+// So nothing clicks when the chain changes while sound plays:
+//   - an effect that is added, removed, switched on or off fades in or out over a few ms,
+//   - moving an effect to another place dips the whole chain to silence for a few ms, swaps the
+//     order at the bottom of the dip and comes back up.
+// An effect that is off costs nothing. A chain whose input and output have both been silent for a
+// while goes to sleep (the sound thread then skips it until sound comes in again), so reverb and
+// delay tails ring out fully first.
+import { Distortion } from './distortion.js';
+import { FilterFx, Eq } from './filterEq.js';
+import { Delay } from './delay.js';
+import { Reverb } from './reverb.js';
+import { Pump } from './pump.js';
+import { Compressor, Utility } from './dynamics.js';
+
+/** @typedef {import('./common.js').FxEnv} FxEnv */
+/** @typedef {import('./common.js').FxBlock} FxBlock */
+/** @typedef {import('../../../song/song.js').Effect} SongEffect */
+
+/** Every effect type the engine can make, by the type id in data/effectParams.json. */
+const MAKERS = {
+  distortion: (/** @type {FxEnv} */ env) => new Distortion(env),
+  filter: (/** @type {FxEnv} */ env) => new FilterFx(env),
+  eq: (/** @type {FxEnv} */ env) => new Eq(env),
+  delay: (/** @type {FxEnv} */ env) => new Delay(env),
+  reverb: (/** @type {FxEnv} */ env) => new Reverb(env),
+  pump: (/** @type {FxEnv} */ env) => new Pump(env),
+  compressor: (/** @type {FxEnv} */ env) => new Compressor(env),
+  utility: (/** @type {FxEnv} */ env) => new Utility(env),
+};
+
+/**
+ * One effect in a chain.
+ * @typedef {Object} Slot
+ * @property {string} id
+ * @property {string} type
+ * @property {any} proc
+ * @property {number} target   1 on, 0 off or being removed
+ * @property {number} fade     how far in it is now, 0..1
+ * @property {boolean} removing
+ */
+
+export class EffectChain {
+  /**
+   * @param {FxEnv} env
+   */
+  constructor(env) {
+    this.env = env;
+    /** @type {Slot[]} */
+    this.slots = [];
+    /** @type {Slot[]|null} a new order waiting for the bottom of the dip */
+    this.pending = null;
+    this.dip = 1;
+    this.dryL = new Float32Array(env.block);
+    this.dryR = new Float32Array(env.block);
+    const sr = env.sampleRate;
+    this.fadeSamples = Math.max(1, (env.fx.fadeMs * sr) / 1000);
+    this.dipSamples = Math.max(1, (env.fx.dipMs * sr) / 1000);
+    this.sleepSamples = env.fx.sleepSeconds * sr;
+    this.quiet = env.fx.quiet;
+    /** samples of silence in and out so far */
+    this.idle = 0;
+  }
+
+  /** @returns {boolean} nothing in the chain does anything now */
+  empty() {
+    if (this.pending) return false;
+    for (const s of this.slots) if (s.target > 0 || s.fade > 0) return false;
+    return true;
+  }
+
+  /** @returns {boolean} silent in and out long enough that it may be skipped while its input is silent */
+  asleep() {
+    return this.pending === null && this.dip >= 1 && this.idle >= this.sleepSamples;
+  }
+
+  /**
+   * Takes the chain's list from the song. Called from a message handler (it may make memory).
+   * @param {SongEffect[]} effects
+   * @returns {void}
+   */
+  load(effects) {
+    const list = Array.isArray(effects) ? effects.filter((fx) => fx && Object.prototype.hasOwnProperty.call(MAKERS, fx.type)) : [];
+    const base = this.pending || this.slots;
+    /** @type {Map<string, Slot>} */
+    const old = new Map();
+    for (const s of base) if (!s.removing) old.set(s.id, s);
+    /** @type {Slot[]} */
+    const wanted = [];
+    for (const fx of list) {
+      let slot = old.get(fx.id);
+      if (!slot || slot.type !== fx.type) {
+        slot = { id: fx.id, type: fx.type, proc: MAKERS[/** @type {keyof MAKERS} */ (fx.type)](this.env), target: 0, fade: 0, removing: false };
+      }
+      slot.proc.set(fx.params || {}, typeof fx.link === 'string' ? fx.link : '');
+      slot.target = fx.on === false ? 0 : 1;
+      slot.removing = false;
+      wanted.push(slot);
+    }
+    const keep = new Set(wanted.map((s) => s.id));
+    const keptOld = base.filter((s) => !s.removing && keep.has(s.id)).map((s) => s.id);
+    const keptNew = wanted.filter((s) => old.has(s.id) && old.get(s.id) === s).map((s) => s.id);
+    if (keptOld.join('\n') === keptNew.join('\n')) {
+      // Same order for the effects that stay: removed ones fade out where they are, new ones fade in.
+      /** @type {Slot[]} */
+      const merged = [];
+      let j = 0;
+      for (const s of base) {
+        if (!keep.has(s.id) || s.removing || old.get(s.id) !== s) {
+          if (s.fade > 0) { s.removing = true; s.target = 0; merged.push(s); }
+          continue;
+        }
+        while (j < wanted.length && wanted[j] !== s) merged.push(wanted[j++]);
+        if (j < wanted.length) merged.push(wanted[j++]);
+      }
+      while (j < wanted.length) merged.push(wanted[j++]);
+      if (this.pending) this.pending = merged; else this.slots = merged;
+    } else {
+      // A new order: dip the chain, swap at the bottom.
+      this.pending = wanted;
+    }
+  }
+
+  /**
+   * Runs the chain over one block, in place.
+   * @param {Float32Array} L
+   * @param {Float32Array} R
+   * @param {number} n
+   * @param {FxBlock} ctx
+   * @returns {void}
+   */
+  process(L, R, n, ctx) {
+    let inPeak = 0;
+    for (let i = 0; i < n; i++) {
+      const a = L[i] > 0 ? L[i] : -L[i];
+      const b = R[i] > 0 ? R[i] : -R[i];
+      if (a > inPeak) inPeak = a;
+      if (b > inPeak) inPeak = b;
+    }
+    const dip0 = this.dip;
+    const dipStep = n / this.dipSamples;
+    if (this.pending) {
+      this.dip -= dipStep;
+      if (this.dip <= 0) {
+        this.dip = 0;
+        this.slots = this.pending;
+        this.pending = null;
+      }
+    } else if (this.dip < 1) this.dip = Math.min(1, this.dip + dipStep);
+
+    const fadeStep = n / this.fadeSamples;
+    let dead = 0;
+    for (let k = 0; k < this.slots.length; k++) {
+      const slot = this.slots[k];
+      if (slot.fade === 0 && slot.target === 0) {
+        if (slot.removing) dead++;
+        continue;
+      }
+      if (slot.fade === 1 && slot.target === 1) {
+        slot.proc.process(L, R, 0, n, ctx);
+        continue;
+      }
+      // Fading in or out: blend the effect with what came in, a little more each sample.
+      if (slot.fade === 0) slot.proc.reset();
+      const dL = this.dryL, dR = this.dryR;
+      for (let i = 0; i < n; i++) { dL[i] = L[i]; dR[i] = R[i]; }
+      slot.proc.process(L, R, 0, n, ctx);
+      const g0 = slot.fade;
+      const g1 = slot.target > g0 ? Math.min(1, g0 + fadeStep) : Math.max(0, g0 - fadeStep);
+      const dg = (g1 - g0) / n;
+      let g = g0;
+      for (let i = 0; i < n; i++) {
+        g += dg;
+        L[i] = dL[i] + (L[i] - dL[i]) * g;
+        R[i] = dR[i] + (R[i] - dR[i]) * g;
+      }
+      slot.fade = g1;
+    }
+    if (dead > 0) {
+      // Drop effects that have faded out after being removed (in place: no new memory).
+      let w = 0;
+      for (let k = 0; k < this.slots.length; k++) {
+        const s = this.slots[k];
+        if (!(s.removing && s.fade === 0)) this.slots[w++] = s;
+      }
+      this.slots.length = w;
+    }
+    if (dip0 < 1 || this.dip < 1) {
+      const dd = (this.dip - dip0) / n;
+      let d = dip0;
+      for (let i = 0; i < n; i++) { d += dd; L[i] *= d; R[i] *= d; }
+    }
+    let outPeak = 0;
+    for (let i = 0; i < n; i++) {
+      const a = L[i] > 0 ? L[i] : -L[i];
+      const b = R[i] > 0 ? R[i] : -R[i];
+      if (a > outPeak) outPeak = a;
+      if (b > outPeak) outPeak = b;
+    }
+    if (inPeak < this.quiet && outPeak < this.quiet) this.idle += n; else this.idle = 0;
+  }
+}

@@ -1,26 +1,31 @@
 // The sound thread (build rule 5). It runs off the page thread, so a busy screen cannot make the
 // sound crackle. It keeps its own copy of the song and changes it only with the same applyEdit the
-// store uses, so both copies always agree. Per block of sound it:
-//   1. carries out timed events (offline renders) - and, later, the sequencer,
-//   2. makes every track (synth voices, then the track's effects, volume, pan, mute and solo),
-//   3. runs the master stage (master effects, master volume, safety limiter),
-//   4. now and then tells the page the levels and how busy it is.
+// store uses, so both copies always agree. Per block of sound (128 samples) it:
+//   1. lets the sequencer work out which notes start and end inside the block, to the sample,
+//   2. per small block (32 samples), per track: the instrument (synth voices or drum hits), made in
+//      pieces split at those samples, then the track's effects, volume, pan, mute and solo,
+//   3. the master stage (master effects, master volume, safety limiter),
+//   4. now and then tells the page the levels, where the song is and how busy it is.
 import {
   PROCESSOR_NAME, MSG_EDIT, MSG_SONG, MSG_SESSION, MSG_NOTE_ON, MSG_NOTE_OFF, MSG_ALL_OFF, MSG_TABLE,
-  MSG_METER, MSG_NEED_TABLES, MSG_PROBLEM,
+  MSG_METER, MSG_NEED_TABLES, MSG_PROBLEM, MSG_WATCH,
 } from '../messages.js';
 import { applyEdit } from '../../song/edits.js';
 import { applySession, createSession } from '../../song/session.js';
 import { makeParamMap } from '../dsp/paramMap.js';
 import { makeSlots } from '../dsp/slots.js';
 import { SynthShared, SynthTrack } from '../dsp/synthTrack.js';
+import { DrumTrack } from '../dsp/drums.js';
 import { TrackStrip, MasterStage } from '../dsp/mixer.js';
+import { Sequencer, SeqTrack } from '../seq/sequencer.js';
 
 /** @typedef {import('../../song/song.js').Song} Song */
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('../../song/song.js').Track} Track */
 /** @typedef {import('../tables/builder.js').BuiltTable} BuiltTable */
 /** @typedef {import('../messages.js').TimedEvent} TimedEvent */
+/** @typedef {import('../dsp/fx/common.js').FxEnv} FxEnv */
+/** @typedef {import('../dsp/fx/common.js').FxBlock} FxBlock */
 
 const HAS_PERFORMANCE = typeof performance !== 'undefined' && typeof performance.now === 'function';
 
@@ -33,8 +38,12 @@ function clockMs() {
  * One track as the sound thread keeps it.
  * @typedef {Object} TrackEntry
  * @property {string} id
+ * @property {'synth'|'drums'} kind
+ * @property {SynthTrack|DrumTrack} inst
  * @property {TrackStrip} strip
- * @property {SynthTrack|null} synth   null for kinds that make no sound yet (drums: stage 5)
+ * @property {SeqTrack} seq
+ * @property {number} level      loudest sample after its effects, before its volume, in the small block before
+ * @property {number} levelNow   the same for the small block being made
  */
 
 /**
@@ -47,6 +56,7 @@ function clockMs() {
  * @property {Object<string, BuiltTable>} tables  by wavetable index
  * @property {BuiltTable} sub
  * @property {TimedEvent[]} [events]          offline renders only
+ * @property {string} [watch]
  */
 
 class WavehouseProcessor extends AudioWorkletProcessor {
@@ -64,7 +74,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     this.numbers = o.numbers;
     this.block = o.numbers.modBlock;
     this.map = makeParamMap(o.defs.synth.params);
-    this.S = makeSlots(this.map);
+    this.S = makeSlots(this.map, o.defs.synth);
     this.shared = new SynthShared(sampleRate, o.numbers, o.defs.synth.wavetables.length);
     this.shared.sub = o.sub || null;
     for (const key of Object.keys(o.tables || {})) {
@@ -72,7 +82,9 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       if (index >= 0 && index < this.shared.tables.length) this.shared.tables[index] = o.tables[key];
     }
     this.shared.bpm = this.song.bpm;
-    this.master = new MasterStage(sampleRate, 128, o.numbers.trackFadeMs, o.numbers.limiter);
+    /** @type {FxEnv} */
+    this.fxEnv = { sampleRate, block: this.block, fx: o.numbers.fx, filterContext: this.shared.filterContext };
+    this.master = new MasterStage(this.fxEnv, o.numbers.trackFadeMs, o.numbers.limiter);
     this.master.set(this.song.master.volume, this.song.master.effects);
     this.master.volume = this.master.goal;
 
@@ -83,6 +95,18 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     this.trackL = new Float32Array(this.block);
     this.trackR = new Float32Array(this.block);
     this.spare = new Float32Array(128);
+    this.seqer = new Sequencer(sampleRate);
+
+    /** @type {FxBlock} filled in again for every small block */
+    this.fxBlock = {
+      bpm: this.song.bpm,
+      beatStep: 0,
+      stepsPerSample: 0,
+      levelOf: (id) => {
+        const e = this.entries.get(id);
+        return e ? e.level : 0;
+      },
+    };
 
     /** @type {{frame: number, event: TimedEvent}[]} */
     this.events = (o.events || [])
@@ -93,18 +117,18 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     this.frames = 0;
     this.busyMs = 0;
     this.windowBusy = 0;
-    this.windowStart = -1;
     this.meterFrames = Math.max(128, Math.round(sampleRate / o.numbers.meterHz));
     this.sinceMeter = 0;
-    this.voices = 0;
-    this.problems = 0;
-    /** @type {{type: string, master: number[], tracks: Object<string, number>, step: number, playing: boolean, launched: Object, voices: number, load: number, limit: number, busyMs: number, frames: number, problems: number}} */
+    /** @type {any} the meter message, reused */
     this.meter = {
-      type: MSG_METER, master: [0, 0], tracks: {}, step: 0, playing: false, launched: {},
-      voices: 0, load: 0, limit: 1, busyMs: 0, frames: 0, problems: 0,
+      type: MSG_METER, master: [0, 0], tracks: {}, step: 0, playing: false, mode: 'jam', launched: {},
+      voices: 0, load: 0, limit: 1, busyMs: 0, frames: 0, problems: 0, sources: [],
     };
+    /** the track whose mod sources go into the meter ('' for none) */
+    this.watched = typeof o.watch === 'string' ? o.watch : '';
 
     this.syncTracks(true);
+    if (this.session.playing) this.seqer.onSession({ op: 'play' }, this.session, this.entries);
     this.reportNeed();
     this.port.onmessage = (event) => this.onMessage(event.data);
   }
@@ -120,8 +144,9 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     else if (msg.type === MSG_ALL_OFF) this.allOff();
     else if (msg.type === MSG_EDIT) this.edit(msg.edit);
     else if (msg.type === MSG_SONG) this.replaceSong(msg.song);
-    else if (msg.type === MSG_SESSION) applySession(this.session, msg.op);
+    else if (msg.type === MSG_SESSION) this.sessionOp(msg.op);
     else if (msg.type === MSG_TABLE) this.addTable(msg.index, msg.table);
+    else if (msg.type === MSG_WATCH) this.watched = typeof msg.trackId === 'string' ? msg.trackId : '';
     this.reportNeed();
   }
 
@@ -135,6 +160,17 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     else if (e.type === 'noteOff') this.noteOff(e.trackId || '', e.pitch || 60);
     else if (e.type === 'allOff') this.allOff();
     else if (e.type === 'edit') this.edit(e.edit);
+    else if (e.type === 'session') this.sessionOp(e.op);
+  }
+
+  /**
+   * A session op (play, stop, launch, seek, loopSet): kept in the session, then the sequencer acts.
+   * @param {any} op
+   * @returns {void}
+   */
+  sessionOp(op) {
+    if (!applySession(this.session, op)) return;
+    this.seqer.onSession(op, this.session, this.entries);
   }
 
   /** Asks the page for wavetables some track wants. @returns {void} */
@@ -152,7 +188,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
   addTable(index, table) {
     if (!table || !(index >= 0 && index < this.shared.tables.length)) return;
     this.shared.tables[index] = table;
-    for (const entry of this.list) if (entry.synth) entry.synth.checkTables();
+    for (const entry of this.list) if (entry.inst instanceof SynthTrack) entry.inst.checkTables();
   }
 
   /**
@@ -163,10 +199,10 @@ class WavehouseProcessor extends AudioWorkletProcessor {
    */
   noteOn(trackId, pitch, vel) {
     const entry = this.entries.get(trackId);
-    if (!entry || !entry.synth || entry.strip.dying) return;
+    if (!entry || entry.strip.dying) return;
     const p = Math.max(0, Math.min(127, Math.round(Number(pitch) || 0)));
     const v = Math.max(0, Math.min(1, Number.isFinite(vel) ? vel : 0.8));
-    entry.synth.noteOn(p, v);
+    entry.inst.noteOn(p, v);
   }
 
   /**
@@ -176,13 +212,13 @@ class WavehouseProcessor extends AudioWorkletProcessor {
    */
   noteOff(trackId, pitch) {
     const entry = this.entries.get(trackId);
-    if (!entry || !entry.synth) return;
-    entry.synth.noteOff(Math.max(0, Math.min(127, Math.round(Number(pitch) || 0))));
+    if (!entry) return;
+    entry.inst.noteOff(Math.max(0, Math.min(127, Math.round(Number(pitch) || 0))));
   }
 
   /** @returns {void} */
   allOff() {
-    for (const entry of this.list) if (entry.synth) entry.synth.allOff();
+    for (const entry of this.list) { entry.inst.allOff(); entry.seq.hCount = 0; }
   }
 
   /**
@@ -207,27 +243,29 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     const op = edit.op;
     const track = typeof edit.trackId === 'string' ? song.tracks[edit.trackId] : undefined;
     const entry = typeof edit.trackId === 'string' ? this.entries.get(edit.trackId) : undefined;
+    const synth = entry && entry.inst instanceof SynthTrack ? entry.inst : null;
     if (op === 'paramSet') {
       // The fast path for a knob turn: one number, read back from the song (already clamped).
-      if (entry && entry.synth && track) entry.synth.setParam(edit.param, track.params[edit.param]);
+      if (entry && track) entry.inst.setParam(edit.param, track.params[edit.param]);
     } else if (op === 'trackSet') {
       this.updateStrips();
     } else if (op === 'songSet') {
       this.shared.bpm = song.bpm;
       this.master.set(song.master.volume, song.master.effects);
     } else if (op === 'patchLoad') {
-      if (entry && entry.synth && track) entry.synth.load(track, false);
+      if (entry && track) entry.inst.load(track, false);
     } else if (op === 'modAdd' || op === 'modRemove' || op === 'modSet') {
-      if (entry && entry.synth && track) entry.synth.setMods(track.mods);
+      if (synth && track) synth.setMods(track.mods);
     } else if (op === 'lfoSet') {
-      if (entry && entry.synth && track) entry.synth.setLfo(Math.round(edit.index), track.lfos[Math.round(edit.index)]);
+      if (synth && track) synth.setLfo(Math.round(edit.index), track.lfos[Math.round(edit.index)]);
     } else if (op === 'fxAdd' || op === 'fxRemove' || op === 'fxMove' || op === 'fxSet') {
       if (edit.trackId === 'master') this.master.set(song.master.volume, song.master.effects);
-      else this.updateStrips();
+      else if (entry && track) entry.strip.chain.load(track.effects);
     } else if (op === 'trackAdd' || op === 'trackRemove' || op === 'trackRestore' || op === 'trackMove' || op === 'batch') {
       this.syncTracks(false);
+      this.master.set(song.master.volume, song.master.effects);
     }
-    // Pattern, note, slot and placement edits change nothing that sounds yet (the sequencer comes later).
+    // Notes, patterns, clip slots and placements are read live by the sequencer.
   }
 
   /**
@@ -239,6 +277,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     this.song = song;
     this.shared.bpm = song.bpm;
     this.master.set(song.master.volume, song.master.effects);
+    this.seqer.flush = true;
     this.syncTracks(false);
   }
 
@@ -266,30 +305,35 @@ class WavehouseProcessor extends AudioWorkletProcessor {
   syncTracks(snap) {
     const song = this.song;
     const solo = this.anySolo();
+    const sq = this.numbers.seq;
     /** @type {TrackEntry[]} */
     const list = [];
     /** @type {Set<string>} */
     const seen = new Set();
     for (const id of song.trackOrder) {
       const track = song.tracks[id];
-      if (!track) continue;
+      if (!track || (track.kind !== 'synth' && track.kind !== 'drums')) continue;
       seen.add(id);
       let entry = this.entries.get(id);
-      const fresh = !entry || entry.strip.dying || (track.kind === 'synth') !== !!entry.synth;
-      if (fresh) {
+      if (!entry || entry.strip.dying || entry.kind !== track.kind) {
+        const inst = track.kind === 'synth'
+          ? new SynthTrack(id, this.shared, this.map, this.S)
+          : new DrumTrack(id, sampleRate, this.numbers, this.defs.drums, this.block);
         entry = {
-          id,
-          strip: new TrackStrip(sampleRate, this.block, this.numbers.trackFadeMs),
-          synth: track.kind === 'synth' ? new SynthTrack(id, this.shared, this.map, this.S) : null,
+          id, kind: track.kind, inst,
+          strip: new TrackStrip(this.fxEnv, this.numbers.trackFadeMs),
+          seq: new SeqTrack(sq.maxEvents, sq.maxHeld),
+          level: 0, levelNow: 0,
         };
         this.entries.set(id, entry);
-        if (entry.synth) entry.synth.load(track, true);
+        entry.inst.load(track, true);
         entry.strip.set(track, solo, true);
-      } else if (entry) {
-        if (entry.synth) entry.synth.load(track, snap);
+        this.seqer.addTrack(entry, this.session);
+      } else {
+        entry.inst.load(track, snap);
         entry.strip.set(track, solo, snap);
       }
-      if (entry) list.push(entry);
+      list.push(entry);
     }
     for (const entry of this.list) {
       if (seen.has(entry.id) && this.entries.get(entry.id) === entry) continue;
@@ -297,11 +341,47 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       // Gone from the song: fade out, then drop.
       entry.strip.dying = true;
       entry.strip.goal = 0;
-      if (entry.synth) entry.synth.allOff();
+      entry.inst.allOff();
+      entry.seq.hCount = 0;
       if (this.entries.get(entry.id) === entry) this.entries.delete(entry.id);
       list.push(entry);
     }
     this.list = list;
+  }
+
+  /**
+   * Makes one small block of one track into trackL / trackR: the instrument in pieces split at
+   * the sequencer's events, then its effects.
+   * @param {TrackEntry} entry
+   * @param {number} at  start of this small block in the 128-sample block
+   * @param {number} n
+   * @returns {boolean} false when the track was silent and skipped
+   */
+  makeTrack(entry, at, n) {
+    const inst = entry.inst;
+    const ev = entry.seq.events;
+    const chain = entry.strip.chain;
+    const hasEvents = ev.next < ev.count && ev.offset[ev.next] < at + n;
+    if (!hasEvents && inst.activeCount() === 0 && (chain.empty() || chain.asleep())) {
+      // Nothing sounds and nothing starts: keep the knobs gliding, skip the rest.
+      if (inst instanceof SynthTrack) inst.render(this.trackL, this.trackR, n, 0);
+      return false;
+    }
+    const tL = this.trackL;
+    const tR = this.trackR;
+    tL.fill(0, 0, n);
+    tR.fill(0, 0, n);
+    let cur = at;
+    while (ev.next < ev.count && ev.offset[ev.next] < at + n) {
+      const i = ev.next;
+      const o = Math.max(cur, ev.offset[i]);
+      if (o > cur) { inst.render(tL, tR, o - cur, cur - at); cur = o; }
+      if (ev.on[i]) inst.noteOn(ev.pitch[i], ev.vel[i]); else inst.noteOff(ev.pitch[i]);
+      ev.next++;
+    }
+    if (cur < at + n) inst.render(tL, tR, at + n - cur, cur - at);
+    if (!chain.empty()) chain.process(tL, tR, n, this.fxBlock);
+    return true;
   }
 
   /**
@@ -311,7 +391,6 @@ class WavehouseProcessor extends AudioWorkletProcessor {
    */
   process(inputs, outputs) {
     const t0 = clockMs();
-    if (this.windowStart < 0) this.windowStart = t0;
     const out = outputs[0];
     if (!out || out.length === 0) return true;
     const L = out[0];
@@ -321,38 +400,49 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     R.fill(0);
     const tL = this.trackL;
     const tR = this.trackR;
-    let voices = 0;
+
+    // Session ops due in this block (offline renders: play, stop...) come before the sequencer.
+    while (this.nextEvent < this.events.length && this.events[this.nextEvent].frame < this.frames + frames
+      && this.events[this.nextEvent].event.type === 'session') {
+      this.runEvent(this.events[this.nextEvent].event);
+      this.nextEvent++;
+    }
+    this.seqer.run(this.song, this.session, this.list, this.entries, frames);
+    const ctx = this.fxBlock;
+    ctx.bpm = this.song.bpm;
+    ctx.stepsPerSample = this.seqer.sps;
 
     for (let at = 0; at < frames; at += this.block) {
       const n = Math.min(this.block, frames - at);
-      // Timed events that fall inside this small block start at its beginning.
+      // Other timed events that fall inside this small block start at its beginning.
       while (this.nextEvent < this.events.length && this.events[this.nextEvent].frame < this.frames + at + n) {
         this.runEvent(this.events[this.nextEvent].event);
         this.nextEvent++;
       }
-      // The sequencer will run here (stage 5), from the same sound clock.
+      ctx.beatStep = this.seqer.blockStep + at * this.seqer.sps;
       for (let t = 0; t < this.list.length; t++) {
         const entry = this.list[t];
         const strip = entry.strip;
+        entry.levelNow = 0;
         if (strip.gone()) continue;
-        if (!entry.synth) continue;
-        if (entry.synth.activeCount() === 0 && strip.chain.effects.length === 0) {
-          // Silent: nothing to mix, so the strip may jump to its settings without a click.
-          entry.synth.render(tL, tR, n);
-          strip.gain = strip.goal; strip.panL = strip.goalL; strip.panR = strip.goalR;
-          continue;
+        if (!this.makeTrack(entry, at, n)) { strip.skip(); continue; }
+        let peak = 0;
+        for (let i = 0; i < n; i++) {
+          const a = tL[i] > 0 ? tL[i] : -tL[i];
+          const b = tR[i] > 0 ? tR[i] : -tR[i];
+          if (a > peak) peak = a;
+          if (b > peak) peak = b;
         }
-        tL.fill(0, 0, n);
-        tR.fill(0, 0, n);
-        voices += entry.synth.render(tL, tR, n);
+        entry.levelNow = peak;
         strip.mix(tL, tR, n, L, R, at);
       }
+      // Levels for sidechain pumps: what each track made in this small block, read in the next.
+      for (let t = 0; t < this.list.length; t++) this.list[t].level = this.list[t].levelNow;
+      this.master.process(L, R, at, n, ctx);
     }
-    this.master.process(L, R, 0, frames);
     if (out.length > 2) for (let ch = 2; ch < out.length; ch++) out[ch].fill(0);
 
     this.frames += frames;
-    this.voices = Math.round(voices / Math.max(1, Math.ceil(frames / this.block)));
     const took = clockMs() - t0;
     this.busyMs += took;
     this.windowBusy += took;
@@ -370,20 +460,31 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     /** @type {Object<string, number>} */
     const tracks = {};
     let problems = 0;
+    let voices = 0;
     for (const entry of this.list) {
       if (!entry.strip.dying) tracks[entry.id] = entry.strip.peak;
       entry.strip.peak = 0;
-      if (entry.synth) problems += entry.synth.problems;
+      problems += entry.inst.problems;
+      voices += entry.inst.activeCount();
     }
     m.tracks = tracks;
-    m.voices = this.voices;
+    m.voices = voices;
     m.load = audioMs > 0 ? this.windowBusy / audioMs : 0;
     m.limit = this.master.lowestGain;
     m.busyMs = this.busyMs;
     m.frames = this.frames;
     m.problems = problems;
-    m.playing = this.session.playing;
-    m.launched = this.session.launched;
+    // Stopped: the step is where play will start.
+    m.step = this.seqer.playing ? this.seqer.pos : this.session.fromStep;
+    m.playing = this.seqer.playing;
+    m.mode = this.seqer.playing ? this.seqer.mode : this.session.mode;
+    m.launched = this.seqer.launched(this.list);
+    m.sources = [];
+    const watched = this.watched ? this.entries.get(this.watched) : undefined;
+    if (watched && watched.inst instanceof SynthTrack) {
+      const v = watched.inst.newestVoice();
+      if (v) m.sources = Array.from(v.src);
+    }
     this.port.postMessage(m);
     this.master.peakL = 0;
     this.master.peakR = 0;

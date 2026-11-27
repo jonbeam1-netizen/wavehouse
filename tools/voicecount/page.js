@@ -8,7 +8,7 @@ import { startInput } from '../../input/input.js';
 import { makeTestTables } from './tables.js';
 import { PROCESSOR_NAME, MSG_SET, MSG_METER } from './messages.js';
 import { loadData } from '../../dataLoader.js';
-import { createSong, createTrack } from '../../song/song.js';
+import { createSong, createTrack, createEffect } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
 import { Engine } from '../../engine/engine.js';
 
@@ -50,6 +50,7 @@ const ACTION_MEASURE = 'measure';
 const ACTION_LIVE = 'live:';
 const ACTION_STOP = 'stop';
 const ACTION_REAL = 'real';
+const ACTION_EXTRAS = 'extras';
 
 /** @type {Map<number, RealResult>} */
 const real = new Map();
@@ -191,6 +192,107 @@ async function measureReal(unison) {
     ratio: stand && stand.costEach > 0 ? costEach / stand.costEach : 0,
     wallLoad: wallMs / (seconds * 1000),
   };
+}
+
+/**
+ * The share of the sound thread one offline render took, timed by the sound thread itself, the
+ * first second left out.
+ * @param {any} song
+ * @param {any[]} events
+ * @returns {Promise<number>}
+ */
+async function loadOf(song, events) {
+  const engine = new Engine({ muted: true, volume: 0, data: gameData.engine });
+  const r = await engine.renderOfflineDetailed(gameData.defs, song, events, cfg.quick.seconds, cfg.sampleRate);
+  const meters = r.meters;
+  const first = meters[Math.max(0, meters.findIndex((m) => m.frames >= cfg.sampleRate))];
+  const last = meters[meters.length - 1];
+  const audioMs = ((last.frames - first.frames) / cfg.sampleRate) * 1000;
+  return audioMs > 0 ? (last.busyMs - first.busyMs) / audioMs : 0;
+}
+
+/**
+ * What effects and drums cost: one reverb, one delay, a drum hit, a busy drum pattern.
+ * @returns {Promise<Object<string, number>>}
+ */
+async function measureExtras() {
+  if (!gameData) gameData = await loadData();
+  const defs = gameData.defs;
+  const ex = cfg.extras;
+  /** @param {any[]} effects @returns {any} */
+  const synthSong = (effects) => {
+    const song = createSong(defs);
+    const track = createTrack(defs, 'synth', 's', 's', 0);
+    Object.assign(track.params, ex.synthParams);
+    track.effects = effects;
+    applyEdit(song, { op: 'trackAdd', track }, defs);
+    return song;
+  };
+  const notes = [];
+  for (let v = 0; v < ex.synthVoices; v++) notes.push({ time: 0, type: 'noteOn', trackId: 's', pitch: 48 + v * 2, vel: 0.7 });
+  /** @param {string} type @param {Object<string, number>} params @returns {any} */
+  const fx = (type, params) => { const f = createEffect(defs, type, 'fx-' + type); Object.assign(f.params, params); return f; };
+  const base = await loadOf(synthSong([]), notes);
+  const withReverb = await loadOf(synthSong([fx('reverb', { mix: 0.3 })]), notes);
+  const withDelay = await loadOf(synthSong([fx('delay', { feedback: 0.5 })]), notes);
+  const withDist = await loadOf(synthSong([fx('distortion', { drive: 0.6 })]), notes);
+  const withComp = await loadOf(synthSong([fx('compressor', {})]), notes);
+
+  // Drums: every voice of a drum track ringing at once. Cymbals: the dearest kind of hit
+  // (six square waves, noise and a filter), made to ring for the whole measurement.
+  const drumSong = () => {
+    const song = createSong(defs);
+    const track = createTrack(defs, 'drums', 'd', 'd', 1);
+    track.params['kit.decay'] = 4;
+    applyEdit(song, { op: 'trackAdd', track }, defs);
+    return song;
+  };
+  const hits = [];
+  const pool = gameData.engine.tuning.engine.drums.voicesPerTrack;
+  for (let i = 0; i < pool; i++) hits.push({ time: 0.9, type: 'noteOn', trackId: 'd', pitch: 36 + 9, vel: 0.8 });
+  const ringing = await loadOf(drumSong(), hits);
+  const empty = await loadOf(drumSong(), []);
+
+  // A busy pattern: 16th hats, kicks on the beat, snares on 2 and 4, extra percussion, in song mode.
+  const busy = drumSong();
+  busy.bpm = ex.drumBpm;
+  /** @type {Object<string, any>} */
+  const pnotes = {};
+  let k = 0;
+  for (let s = 0; s < 16; s++) {
+    const add = (/** @type {number} */ pad) => { pnotes['n' + k] = { id: 'n' + k, start: s * 24, length: 12, pitch: 36 + pad, vel: 0.8 }; k++; };
+    add(4);
+    if (s % 4 === 0) add(0);
+    if (s % 8 === 4) add(1);
+    if (s % 3 === 0) add(11);
+    if (s === 14) add(5);
+  }
+  applyEdit(busy, { op: 'patternAdd', pattern: { id: 'p', trackId: 'd', name: 'busy', lengthSteps: 16, notes: pnotes } }, defs);
+  applyEdit(busy, { op: 'placeAdd', placement: { id: 'pl', patternId: 'p', startStep: 0, lengthSteps: 256 } }, defs);
+  const busyLoad = await loadOf(busy, [{ time: 0, type: 'session', op: { op: 'play', mode: 'song', fromStep: 0 } }]);
+  return {
+    reverb: withReverb - base, delay: withDelay - base, distortion: withDist - base, compressor: withComp - base,
+    drumHit: (ringing - empty) / pool, busyDrums: busyLoad, hitsPerBar: k,
+  };
+}
+
+/** @type {Object<string, number>|null} */
+let extras = null;
+
+/** @returns {Promise<void>} */
+async function runExtras() {
+  if (busy) return;
+  busy = true;
+  status = 'Measuring effects and drums…';
+  draw();
+  try {
+    extras = await measureExtras();
+    status = 'Effects and drums measured.';
+  } catch (err) {
+    status = 'Measuring effects and drums failed: ' + (err instanceof Error ? err.message : String(err));
+  }
+  busy = false;
+  draw();
 }
 
 /** @returns {Promise<void>} */
@@ -368,6 +470,12 @@ function resultText() {
     lines.push('Real synth, unison ' + r.unison + ' on all 3 oscillators: one voice ' + percent(r.costEach) + ', limit ' + r.limit + ', safe ' + r.safe
       + (r.ratio ? ', ' + r.ratio.toFixed(2) + ' x the stand-in' : '') + ' (measured with ' + r.voices + ' voices, peak ' + r.peak.toFixed(3) + ')');
   }
+  if (extras) {
+    const e = extras;
+    lines.push('One reverb ' + percent(e.reverb) + ', one delay ' + percent(e.delay) + ', one distortion ' + percent(e.distortion) + ', one compressor ' + percent(e.compressor) + '.');
+    lines.push('One drum hit while it rings ' + percent(e.drumHit) + '. A busy drum track (' + e.hitsPerBar + ' hits a bar at ' + cfg.extras.drumBpm + ' bpm) ' + percent(e.busyDrums) + '.');
+    lines.push('8 tracks each with a reverb and a delay: ' + percent(8 * (e.reverb + e.delay)) + ' of the core before any voices.');
+  }
   return lines.join('\n');
 }
 
@@ -384,6 +492,7 @@ function draw() {
   const buttons = el('div', 'tool-buttons');
   buttons.append(button('Measure (silent)', ACTION_MEASURE, true, busy));
   buttons.append(button('Measure the real synth (silent)', ACTION_REAL, false, busy));
+  buttons.append(button('Measure effects and drums (silent)', ACTION_EXTRAS, false, busy));
   if (liveContext) buttons.append(button('Stop the live check', ACTION_STOP, false, false));
   page.append(buttons);
   page.append(el('p', 'tool-status', status));
@@ -431,7 +540,7 @@ function draw() {
     wrap.append(table);
     page.append(wrap);
   }
-  if (quick.size > 0 || real.size > 0) page.append(el('pre', '', resultText()));
+  if (quick.size > 0 || real.size > 0 || extras) page.append(el('pre', '', resultText()));
   root.replaceChildren(page);
 }
 
@@ -445,6 +554,7 @@ async function boot() {
   startInput(root, (action) => {
     if (action === ACTION_MEASURE) runMeasure();
     else if (action === ACTION_REAL) runReal();
+    else if (action === ACTION_EXTRAS) runExtras();
     else if (action === ACTION_STOP) stopAsked = true;
     else if (action.startsWith(ACTION_LIVE)) runLive(Number(action.slice(ACTION_LIVE.length)));
   });
@@ -459,6 +569,9 @@ async function boot() {
         text: resultText,
         /** @returns {Promise<void>} the stand-in measure, then the real synth (both silent) */
         measureBoth: async () => { await runMeasure(); await runReal(); },
+        /** @returns {Promise<void>} everything: stand-in, real synth, effects and drums (all silent) */
+        measureAll: async () => { await runMeasure(); await runReal(); await runExtras(); },
+        extras: () => extras,
       },
     },
   };

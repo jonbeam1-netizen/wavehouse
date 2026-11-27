@@ -27,6 +27,9 @@ export const MSG_ALL_OFF = 'allOff';
 /** A built wavetable. Carries { index, table: BuiltTable } (the numbers are transferred). */
 export const MSG_TABLE = 'table';
 
+/** Which track's mod sources the meter should carry. Carries { trackId } ('' for none). */
+export const MSG_WATCH = 'watch';
+
 // ------------------------------------------------------------------ sound thread -> page
 
 /** About 30 times a second: levels and load. Carries a Meter. */
@@ -53,24 +56,30 @@ export const MSG_TABLE_BUILT = 'tableBuilt';
  * @property {number[]} master        loudest left and right sample since the last meter (after the
  *                                    safety limiter, before the page's volume and mute)
  * @property {Object<string, number>} tracks  loudest sample per track id
- * @property {number} step            song step of the sequencer (0 until it exists)
+ * @property {number} step            song position of the sequencer, in steps with fractions
  * @property {boolean} playing
- * @property {Object<string, any>} launched
+ * @property {'jam'|'song'} mode
+ * @property {Object<string, {patternId: string, atStep: number, on: boolean}>} launched
+ *                                    clips per track; on is false while a clip waits for its step.
+ *                                    A track that has stopped is left out.
  * @property {number} voices          notes sounding right now, all tracks
  * @property {number} load            share of real time the sound thread spent working (0.5 = half)
  * @property {number} limit           smallest gain the safety limiter used since the last meter (1 = untouched)
  * @property {number} busyMs          total working time since the start (for speed tests)
  * @property {number} frames          total frames made since the start
  * @property {number} problems        voices that went bad (NaN) and were reset, since the start
+ * @property {number[]} sources       mod source values of the newest voice on the watched track, in
+ *                                    Defs.synth.sources order; empty when nothing sounds or nothing is watched
  */
 
 /**
  * One thing to do at a set time in an offline render (engine.renderOffline).
  * @typedef {Object} TimedEvent
  * @property {number} time      seconds from the start
- * @property {'noteOn'|'noteOff'|'edit'|'allOff'} type
+ * @property {'noteOn'|'noteOff'|'edit'|'allOff'|'session'} type
  * @property {string} [trackId]
  * @property {number} [pitch]
  * @property {number} [vel]
  * @property {Object} [edit]
+ * @property {Object} [op]      a session op (play, stop, launch, seek, loopSet)
  */

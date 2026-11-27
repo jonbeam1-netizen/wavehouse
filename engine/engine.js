@@ -4,9 +4,10 @@
 // never on this thread or the sound thread. It knows nothing about the screens (build rule 3).
 import {
   PROCESSOR_NAME, MSG_EDIT, MSG_SONG, MSG_SESSION, MSG_NOTE_ON, MSG_NOTE_OFF, MSG_ALL_OFF, MSG_TABLE,
-  MSG_METER, MSG_NEED_TABLES, MSG_PROBLEM, MSG_BUILD_TABLE, MSG_TABLE_BUILT,
+  MSG_METER, MSG_NEED_TABLES, MSG_PROBLEM, MSG_BUILD_TABLE, MSG_TABLE_BUILT, MSG_WATCH,
 } from './messages.js';
 import { applySession, createSession } from '../song/session.js';
+import { encodeWav } from './wav.js';
 
 /** @typedef {import('./messages.js').Meter} Meter */
 /** @typedef {import('./messages.js').TimedEvent} TimedEvent */
@@ -207,6 +208,8 @@ export class Engine {
     this.pendingSong = null;
     this.session = createSession();
     this.lastNoteAt = 0;
+    /** the track whose mod sources the meter carries ('' for none) */
+    this.watched = '';
     /** @type {EngineInfo} */
     this.state = {
       status: 'off', muted: options.muted, volume: Math.min(1, Math.max(0, options.volume)), sampleRate: 0,
@@ -286,7 +289,7 @@ export class Engine {
       // processorOptions are copied into the sound thread, so our own tables stay here for reuse.
       const node = new AudioWorkletNode(context, PROCESSOR_NAME, {
         numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
-        processorOptions: { defs, song: live, session: this.session, numbers: data.tuning.engine, tables, sub },
+        processorOptions: { defs, song: live, session: this.session, numbers: data.tuning.engine, tables, sub, watch: this.watched },
       });
       const master = context.createGain();
       master.gain.value = this.targetGain();
@@ -359,6 +362,33 @@ export class Engine {
       }
     }
     this.onChange(this.info());
+  }
+
+  /**
+   * The fullest level of one wavetable, for drawing it. Built on demand from the same cache the
+   * sound uses, and works before start() (no sound needed).
+   * @param {number} index  position in Defs.synth.wavetables
+   * @returns {Promise<{frames: Float32Array[]}>}  one array of `size` samples per frame
+   */
+  async getTable(index) {
+    await this.getData();
+    const promise = /** @type {TableMaker} */ (this.tables).table(Math.round(index));
+    if (!promise) return { frames: [] };
+    const t = await promise;
+    /** @type {Float32Array[]} */
+    const frames = [];
+    for (let f = 0; f < t.frames; f++) frames.push(t.data.slice(f * (t.size + 1), f * (t.size + 1) + t.size));
+    return { frames };
+  }
+
+  /**
+   * Which track the meter reports mod sources for (meter.sources), or '' for none.
+   * @param {string} trackId
+   * @returns {void}
+   */
+  watch(trackId) {
+    this.watched = typeof trackId === 'string' ? trackId : '';
+    if (this.node) this.node.port.postMessage({ type: MSG_WATCH, trackId: this.watched });
   }
 
   /**
@@ -481,6 +511,42 @@ export class Engine {
   }
 
   /**
+   * Plays the song's timeline (song mode) into a WAV file, silently.
+   * @param {Defs} defs
+   * @param {Song} song
+   * @param {{fromStep?: number, toStep?: number, tailSeconds?: number, sampleRate?: number, bits?: number}} [options]
+   *   toStep left out: the end of the last placement. tailSeconds: extra time for echoes and
+   *   releases to ring out (default 2). sampleRate 44100 or 48000 (default 48000). bits 16 or 24 (default 16).
+   * @returns {Promise<Blob>}
+   */
+  async renderWav(defs, song, options) {
+    const o = options || {};
+    const from = Math.max(0, Math.round(o.fromStep || 0));
+    let to = o.toStep;
+    if (typeof to !== 'number') {
+      to = 0;
+      for (const id of Object.keys(song.placements || {})) {
+        const pl = song.placements[id];
+        to = Math.max(to, pl.startStep + pl.lengthSteps);
+      }
+      if (to <= from) to = from + 16;
+    }
+    const rate = o.sampleRate === 44100 ? 44100 : 48000;
+    const bits = o.bits === 24 ? 24 : 16;
+    const tail = typeof o.tailSeconds === 'number' ? Math.max(0, o.tailSeconds) : 2;
+    const stepSeconds = 15 / Math.max(1, song.bpm);
+    const playSeconds = Math.max(0, to - from) * stepSeconds;
+    /** @type {TimedEvent[]} */
+    const events = [
+      { time: 0, type: 'session', op: { op: 'play', mode: 'song', fromStep: from } },
+      { time: playSeconds, type: 'session', op: { op: 'stop' } },
+    ];
+    const r = await this.renderOfflineDetailed(defs, song, events, playSeconds + tail, rate);
+    const channels = [r.buffer.getChannelData(0), r.buffer.getChannelData(1)];
+    return new Blob([encodeWav(channels, rate, bits)], { type: 'audio/wav' });
+  }
+
+  /**
    * renderOffline, plus what the sound thread reported while it worked (for checks).
    * @param {Defs} defs
    * @param {Song} song
@@ -500,7 +566,7 @@ export class Engine {
     await context.audioWorklet.addModule(new URL('./worklet/processor.js', import.meta.url));
     const node = new AudioWorkletNode(context, PROCESSOR_NAME, {
       numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
-      processorOptions: { defs, song, session: createSession(), numbers: data.tuning.engine, tables, sub, events },
+      processorOptions: { defs, song, session: createSession(), numbers: data.tuning.engine, tables, sub, events, watch: this.watched },
     });
     /** @type {Meter[]} */
     const meters = [];

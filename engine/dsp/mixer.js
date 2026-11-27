@@ -1,47 +1,20 @@
-// The mixer: one strip per track (its effects, volume, pan, mute and solo) and the master stage
-// (the master effects, the master volume and a safety limiter so a loud patch can never clip
-// hard). Every level change glides over a block, so nothing clicks.
+// The mixer: one strip per track (its effect chain, volume, pan, mute and solo) and the master
+// stage (the master effect chain, the master volume and a safety limiter so a loud patch can
+// never clip hard). Every level change glides over a block, so nothing clicks.
+import { EffectChain } from './fx/chain.js';
 
 /** @typedef {import('../../song/song.js').Track} Track */
 /** @typedef {import('../../song/song.js').Effect} Effect */
-
-/**
- * A chain of effects. Empty for now: the effects rack comes in stage 4 and fills this in.
- * process() runs the effects in order, in place.
- */
-export class EffectChain {
-  constructor() {
-    /** @type {Effect[]} */
-    this.effects = [];
-  }
-
-  /**
-   * @param {Effect[]} effects  the song's list for this chain
-   * @returns {void}
-   */
-  load(effects) {
-    this.effects = Array.isArray(effects) ? effects : [];
-  }
-
-  /**
-   * @param {Float32Array} L
-   * @param {Float32Array} R
-   * @param {number} n
-   * @returns {void}
-   */
-  process(L, R, n) {
-    // Stage 4: each effect type gets its own processor here.
-  }
-}
+/** @typedef {import('./fx/common.js').FxEnv} FxEnv */
+/** @typedef {import('./fx/common.js').FxBlock} FxBlock */
 
 export class TrackStrip {
   /**
-   * @param {number} sampleRate
-   * @param {number} block
+   * @param {FxEnv} env
    * @param {number} fadeMs  how long a level change takes to arrive
    */
-  constructor(sampleRate, block, fadeMs) {
-    this.coef = 1 - Math.exp(-block / ((fadeMs * sampleRate) / 1000));
+  constructor(env, fadeMs) {
+    this.coef = 1 - Math.exp(-env.block / ((fadeMs * env.sampleRate) / 1000));
     this.gain = 0;
     this.goal = 0;
     this.panL = 1;
@@ -52,11 +25,11 @@ export class TrackStrip {
     this.peak = 0;
     /** the track was removed: fade out, then drop */
     this.dying = false;
-    this.chain = new EffectChain();
+    this.chain = new EffectChain(env);
   }
 
   /**
-   * Takes the strip's settings from the song.
+   * Takes the strip's settings from the song (the effects too).
    * @param {Track} track
    * @param {boolean} anySolo  some track in the song is soloed
    * @param {boolean} snap     jump straight there (a new track)
@@ -77,8 +50,15 @@ export class TrackStrip {
     return this.dying && this.gain < 1e-5;
   }
 
+  /** Silent this block: the levels may jump to where they are going without a click. @returns {void} */
+  skip() {
+    this.gain = this.goal;
+    this.panL = this.goalL;
+    this.panR = this.goalR;
+  }
+
   /**
-   * Runs the track's effects, then adds it into the master bus with its volume and pan.
+   * Adds the track (its effects already run) into the master bus with its volume and pan.
    * @param {Float32Array} L
    * @param {Float32Array} R
    * @param {number} n
@@ -88,8 +68,7 @@ export class TrackStrip {
    * @returns {void}
    */
   mix(L, R, n, outL, outR, at) {
-    this.chain.process(L, R, n);
-    const c = this.coef;
+    const c = this.coef * n / L.length;
     const g1 = this.gain + (this.goal - this.gain) * c;
     const l1 = this.panL + (this.goalL - this.panL) * c;
     const r1 = this.panR + (this.goalR - this.panR) * c;
@@ -118,16 +97,18 @@ export class TrackStrip {
 
 export class MasterStage {
   /**
-   * @param {number} sampleRate
-   * @param {number} block
+   * @param {FxEnv} env
    * @param {number} fadeMs
    * @param {{threshold: number, releaseMs: number, ceiling: number}} limiter
    */
-  constructor(sampleRate, block, fadeMs, limiter) {
-    this.coef = 1 - Math.exp(-block / ((fadeMs * sampleRate) / 1000));
+  constructor(env, fadeMs, limiter) {
+    const sampleRate = env.sampleRate;
+    this.coef = 1 - Math.exp(-env.block / ((fadeMs * sampleRate) / 1000));
     this.volume = 1;
     this.goal = 1;
-    this.chain = new EffectChain();
+    this.chain = new EffectChain(env);
+    this.bufL = new Float32Array(env.block);
+    this.bufR = new Float32Array(env.block);
     this.threshold = limiter.threshold;
     this.ceiling = limiter.ceiling;
     this.release = Math.exp(-1 / ((limiter.releaseMs * sampleRate) / 1000));
@@ -149,16 +130,22 @@ export class MasterStage {
   }
 
   /**
-   * Master effects, master volume and the safety limiter, in place.
+   * Master effects, master volume and the safety limiter, in place, for one small block.
    * @param {Float32Array} L
    * @param {Float32Array} R
    * @param {number} at
    * @param {number} n
+   * @param {FxBlock} ctx
    * @returns {void}
    */
-  process(L, R, at, n) {
-    if (at === 0) this.chain.process(L, R, L.length);
-    const v1 = this.volume + (this.goal - this.volume) * this.coef;
+  process(L, R, at, n, ctx) {
+    if (!this.chain.empty()) {
+      const bl = this.bufL, br = this.bufR;
+      for (let i = 0; i < n; i++) { bl[i] = L[at + i]; br[i] = R[at + i]; }
+      this.chain.process(bl, br, n, ctx);
+      for (let i = 0; i < n; i++) { L[at + i] = bl[i]; R[at + i] = br[i]; }
+    }
+    const v1 = this.volume + (this.goal - this.volume) * this.coef * n / this.bufL.length;
     const dv = (v1 - this.volume) / n;
     let v = this.volume;
     let env = this.env;
