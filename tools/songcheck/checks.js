@@ -9,7 +9,8 @@ import { buildDefs, DEFAULT_LIMITS } from '../../song/defs.js';
 import { applyEdit, OP } from '../../song/edits.js';
 import { hashSong, hashValue } from '../../song/hash.js';
 import { createSession, applySession } from '../../song/session.js';
-import { createStore } from '../../song/store.js';
+import { createStore, knobKey } from '../../song/store.js';
+import { createSessionStore } from '../../song/sessionStore.js';
 import { fixtureDefs as defs } from './fixtureDefs.js';
 
 /**
@@ -804,6 +805,167 @@ export function runChecks(recorded) {
     }
     return true;
   });
+
+  // ---- 7. Session store
+  r.group = '7. Session store';
+  r.check('solo: request applies at once, tells listeners (local), then onLocalOp', () => {
+    const ss = createSessionStore();
+    const log = [];
+    ss.subscribe((op, m) => log.push('L:' + op.op + ':' + m.local));
+    ss.onLocalOp = (op) => log.push('S:' + op.op);
+    ok(ss.request({ op: 'play', mode: 'song', fromStep: 16 }), 'refused');
+    ok(ss.session.playing && ss.session.mode === 'song' && ss.session.fromStep === 16, 'not applied');
+    ok(ss.request({ op: 'play', mode: 'disco' }) === false, 'bad op accepted');
+    return log.join() === 'L:play:true,S:play' || log.join();
+  });
+  r.check('guest (forward): request is checked and sent, not applied; it applies when it comes back', () => {
+    const ss = createSessionStore();
+    ss.setForward(true);
+    const sent = [];
+    const heard = [];
+    ss.onLocalOp = (op) => sent.push(op.op);
+    ss.subscribe((op, m) => heard.push(op.op + ':' + m.local + ':' + m.from));
+    ok(ss.request({ op: 'launch', trackId: 'A', patternId: 'P1', atStep: 16 }), 'refused');
+    ok(!ss.session.launched.A, 'applied too early');
+    ok(ss.request({ op: 'seek', step: 'x' }) === false && sent.length === 1, 'bad op sent');
+    ok(ss.applyRemote({ op: 'launch', trackId: 'A', patternId: 'P1', atStep: 16 }, { from: 'g1', local: true }), 'remote refused');
+    ok(ss.session.launched.A.patternId === 'P1', 'not applied on return');
+    return heard.join() === 'launch:true:g1' || heard.join();
+  });
+  r.check('replace tells listeners with op null', () => {
+    const ss = createSessionStore();
+    let got = 'none';
+    ss.subscribe((op, m) => { got = String(op) + ':' + m.replace; });
+    const next = createSession();
+    ss.replace(next);
+    return ss.session === next && got === 'null:true';
+  });
+
+  // ---- 8. Store online (guest side of the host's order)
+  r.group = '8. Store online: the host\'s order';
+  /**
+   * A guest store with a mirror song that applies every change its listeners hear, as the engine
+   * would, plus the list of (edit, lid) it would send.
+   * @returns {{ st: any, mirror: () => Object, sent: {edit: Object, lid: number}[], heard: string[] }}
+   */
+  const guestRig = () => {
+    const sent = [];
+    const heard = [];
+    const st = createStore({ song: makeBase(), defs, playerTag: 'g1', onLocalEdit: (e, info) => sent.push({ edit: e, lid: info.lid }) });
+    let mirror = clone(st.song);
+    st.subscribe((e, m) => {
+      if (e === null) { mirror = clone(st.song); return; }
+      heard.push(e.op + (m.rebase ? '(rebase)' : '') + (m.local ? '(local)' : ''));
+      ok(applyEdit(mirror, clone(e), defs) !== null, 'mirror could not apply ' + e.op);
+    });
+    st.setOnline(true);
+    return { st, mirror: () => mirror, sent, heard };
+  };
+  r.check('own edit confirmed in place: nothing changes, nobody is told', () => {
+    const g = guestRig();
+    g.st.request({ op: 'songSet', key: 'bpm', value: 99 });
+    ok(g.st.pendingCount() === 1 && g.sent[0].lid === 1, 'not waiting');
+    const n = g.heard.length;
+    ok(g.st.applyRemote(g.sent[0].edit, { from: 'g1', mine: true, lid: 1 }), 'confirm');
+    return g.st.pendingCount() === 0 && g.heard.length === n && hashSong(g.mirror()) === hashSong(g.st.song);
+  });
+  r.check('a friend\'s edit first: ours is taken back, theirs applied, ours put on again', () => {
+    const g = guestRig();
+    const host = makeBase();
+    g.st.request({ op: 'paramSet', trackId: 'A', param: 'filter1.cutoff', value: 500 });
+    g.st.request({ op: 'noteAdd', patternId: 'P1', note: { id: 'g1-1', start: 0, length: 6, pitch: 70 } });
+    // The host's order: a friend's edit, then our two.
+    const theirs = { op: 'paramSet', trackId: 'A', param: 'filter1.cutoff', value: 900 };
+    must(host, theirs);
+    g.heard.length = 0;
+    g.st.applyRemote(theirs, { from: 'g2' });
+    ok(g.heard.join() === 'noteRemove(rebase),paramSet(rebase),paramSet,paramSet(rebase),noteAdd(rebase)', 'steps: ' + g.heard.join());
+    for (const s of g.sent) { must(host, s.edit); g.st.applyRemote(s.edit, { from: 'g1', mine: true, lid: s.lid }); }
+    return hashSong(g.st.song) === hashSong(host) && hashSong(g.mirror()) === hashSong(host) && g.st.song.tracks.A.params['filter1.cutoff'] === 500;
+  });
+  r.check('ours no longer fits after a friend\'s edit: dropped; the host\'s refuse is then a no-op', () => {
+    const g = guestRig();
+    const host = makeBase();
+    g.st.request({ op: 'noteAdd', patternId: 'P1', note: { id: 'g1-1', start: 0, length: 6, pitch: 70 } });
+    g.st.request({ op: 'songSet', key: 'name', value: 'mine' });
+    const theirs = { op: 'trackRemove', trackId: 'A' };
+    must(host, theirs);
+    g.st.applyRemote(theirs, { from: 'h' });
+    ok(g.st.pendingCount() === 1, 'the note was not dropped');
+    ok(g.st.refuse(g.sent[0].lid) === false, 'refuse of a dropped edit did something');
+    must(host, g.sent[1].edit);
+    g.st.applyRemote(g.sent[1].edit, { from: 'g1', mine: true, lid: g.sent[1].lid });
+    return hashSong(g.st.song) === hashSong(host) && hashSong(g.mirror()) === hashSong(host);
+  });
+  r.check('refuse of a waiting edit takes it out, the later ones stay', () => {
+    const g = guestRig();
+    const host = makeBase();
+    g.st.request({ op: 'songSet', key: 'bpm', value: 100 });
+    g.st.request({ op: 'songSet', key: 'name', value: 'x' });
+    g.st.refuse(g.sent[0].lid);
+    ok(g.st.song.bpm === 120 && g.st.song.name === 'x' && g.st.pendingCount() === 1, 'wrong after refuse');
+    must(host, g.sent[1].edit);
+    g.st.applyRemote(g.sent[1].edit, { from: 'g1', mine: true, lid: g.sent[1].lid });
+    return hashSong(g.st.song) === hashSong(host) && hashSong(g.mirror()) === hashSong(host);
+  });
+  r.check('confirmedHash leaves out waiting edits and changes nothing', () => {
+    const g = guestRig();
+    const h0 = hashSong(g.st.song);
+    g.st.request({ op: 'trackRemove', trackId: 'B' });
+    g.st.request({ op: 'paramSet', trackId: 'A', param: 'osc1.level', value: 0.1 });
+    const h1 = hashSong(g.st.song);
+    const n = g.heard.length;
+    return g.st.confirmedHash() === h0 && hashSong(g.st.song) === h1 && g.heard.length === n && g.st.pendingCount() === 2;
+  });
+  r.check('knob values merged before sending (dropMerged), then a friend\'s edit first', () => {
+    const g = guestRig();
+    const host = makeBase();
+    g.st.request({ op: 'paramSet', trackId: 'A', param: 'osc1.level', value: 0.1 }, { gesture: 'k' });
+    g.st.request({ op: 'paramSet', trackId: 'B', param: 'kit.drive', value: 0.4 }, { gesture: 'k2' });
+    g.st.request({ op: 'paramSet', trackId: 'A', param: 'osc1.level', value: 0.3 }, { gesture: 'k' });
+    ok(g.st.dropMerged(g.sent[0].lid, g.sent[2].lid), 'merge refused');
+    ok(!g.st.dropMerged(g.sent[1].lid, g.sent[2].lid), 'merged different knobs');
+    const theirs = { op: 'trackRemove', trackId: 'B' };
+    must(host, theirs);
+    g.st.applyRemote(theirs, { from: 'h' });
+    // Sent: the merged value (lid 3) first, then the drum knob (lid 2), which the host refuses (track gone).
+    must(host, g.sent[2].edit);
+    g.st.applyRemote(g.sent[2].edit, { from: 'g1', mine: true, lid: g.sent[2].lid });
+    g.st.refuse(g.sent[1].lid);
+    return hashSong(g.st.song) === hashSong(host) && hashSong(g.mirror()) === hashSong(host) && g.st.pendingCount() === 0;
+  });
+  r.check('a knob value confirmed ahead of other knobs needs no redo', () => {
+    const g = guestRig();
+    g.st.request({ op: 'paramSet', trackId: 'A', param: 'osc1.level', value: 0.1 });
+    g.st.request({ op: 'trackSet', trackId: 'A', key: 'volume', value: 0.5 });
+    const n = g.heard.length;
+    g.st.applyRemote(g.sent[1].edit, { from: 'g1', mine: true, lid: g.sent[1].lid });
+    return g.heard.length === n && g.st.pendingCount() === 1;
+  });
+  r.check('undo online is a local edit that waits like any other', () => {
+    const g = guestRig();
+    g.st.request({ op: 'songSet', key: 'bpm', value: 100 });
+    g.st.undo();
+    return g.sent.length === 2 && g.sent[1].lid === 2 && g.st.pendingCount() === 2 && g.st.song.bpm === 120;
+  });
+  r.check('offline again: waiting edits stay in the song, new edits have lid 0', () => {
+    const g = guestRig();
+    g.st.request({ op: 'songSet', key: 'bpm', value: 100 });
+    ok(g.st.setOnline(false) === 1, 'count');
+    g.st.request({ op: 'songSet', key: 'bpm', value: 110 });
+    return g.st.song.bpm === 110 && g.sent[1].lid === 0 && g.st.pendingCount() === 0;
+  });
+  r.check('setPlayerTag: new ids use the tag and skip ids already in the song', () => {
+    const s = makeBase();
+    must(s, { op: 'noteAdd', patternId: 'P1', note: { id: 'g2-7', start: 0, length: 6, pitch: 60 } });
+    const st = createStore({ song: s, defs, playerTag: 'p' });
+    st.setPlayerTag('g2');
+    return st.newId() === 'g2-8' && st.playerTag() === 'g2';
+  });
+  r.check('knobKey: only single-number edits', () => knobKey({ op: 'paramSet', trackId: 'A', param: 'x', value: 1 }) !== null &&
+    knobKey({ op: 'fxSet', trackId: 'A', fxId: 'f', key: 'link', value: '' }) === null &&
+    knobKey({ op: 'noteSet', patternId: 'P', noteId: 'n', changes: { pitch: 1 } }) === null &&
+    knobKey({ op: 'trackSet', trackId: 'A', key: 'name', value: 'x' }) === null);
 
   return r.list;
 }

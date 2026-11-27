@@ -1,0 +1,420 @@
+// The online play checks: 1 host + 3 friends on the loopback transport, one page, no network, no sound.
+// runNetChecks(timing, onResult) runs them in order and returns { results, traffic }.
+
+import { createLoopback } from '../../net/loopback.js';
+import { hashSong, hashValue } from '../../song/hash.js';
+import { makePlayer, startSong, waitFor, settle, sleep, allEqual, replayHostLog, clone } from './rig.js';
+
+/**
+ * @typedef {Object} NetResult
+ * @property {string} name
+ * @property {boolean} pass
+ * @property {string} detail
+ */
+
+/**
+ * A seeded random (mulberry32), so a run does the same edits each time.
+ * @param {number} seed
+ * @returns {() => number}
+ */
+function seeded(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Run `count` actions spread over `ms`, each at a random moment; resolves when all have run.
+ * @param {() => number} rnd
+ * @param {number} count
+ * @param {number} ms
+ * @param {(i: number) => void} act
+ * @returns {Promise<void>}
+ */
+function spread(rnd, count, ms, act) {
+  const times = [];
+  for (let i = 0; i < count; i++) times.push(rnd() * ms);
+  times.sort((a, b) => a - b);
+  return new Promise((resolve) => {
+    let done = 0;
+    times.forEach((t, i) => setTimeout(() => {
+      try { act(i); } finally { done += 1; if (done === count) resolve(); }
+    }, t));
+    if (count === 0) resolve();
+  });
+}
+
+/**
+ * Run every net check.
+ * @param {Object} timing  data/net.json with shorter waits for the checks
+ * @param {(r: NetResult) => void} onResult
+ * @returns {Promise<{ results: NetResult[], traffic: Object[], extra: Object[] }>}
+ */
+export async function runNetChecks(timing, onResult) {
+  /** @type {NetResult[]} */
+  const results = [];
+  /**
+   * @param {string} name
+   * @param {() => Promise<true|string>|true|string} fn
+   */
+  const check = async (name, fn) => {
+    let pass = false;
+    let detail = '';
+    try {
+      const r = await fn();
+      pass = r === true;
+      if (!pass) detail = String(r);
+    } catch (err) {
+      detail = 'threw: ' + (err && err.message ? err.message : String(err));
+    }
+    const res = { name, pass, detail };
+    results.push(res);
+    onResult(res);
+    return pass;
+  };
+
+  const rnd = seeded(7);
+  const loop = createLoopback({ delayMs: 40, jitterMs: 40, seed: 3 });
+  const host = makePlayer(loop, 'h', timing, { song: startSong(), name: 'Host' });
+  const g1 = makePlayer(loop, 'g1', timing, { name: 'Ana' });
+  const g2 = makePlayer(loop, 'g2', timing, { name: '  Bo\u0007b   the\tgreat drummer of the night ' });
+  const g3 = makePlayer(loop, 'g3', timing, { name: 'Cy' });
+  let everyone = [host, g1, g2, g3];
+  const guests = () => everyone.filter((p) => p !== host);
+  /** @type {Object[]} */
+  const traffic = [];
+  const extra = [];
+
+  // ---- joining
+  await check('host opens a room and gets a code', async () => {
+    await host.room.host();
+    await waitFor(() => host.room.status().phase === 'open', 2000, 'host open');
+    const s = host.room.status();
+    return /^[A-Z2-9]{4}$/.test(s.code) && s.role === 'host' && s.me === 'h' || JSON.stringify(s);
+  });
+  const code = host.room.status().code;
+
+  await check('three friends join; everyone gets the whole song', async () => {
+    for (const g of [g1, g2, g3]) await g.room.join(code);
+    await waitFor(() => [g1, g2, g3].every((g) => g.room.status().link), 3000, 'friends in');
+    await settle(loop, everyone);
+    return allEqual(host, everyone);
+  });
+
+  await check('players: 4, colours all different, names cleaned, ids are the tags', () => {
+    const list = host.room.status().players;
+    if (list.length !== 4) return 'players ' + list.length;
+    const colors = new Set(list.map((p) => p.color));
+    if (colors.size !== 4) return 'colours ' + JSON.stringify(list);
+    const bob = list.find((p) => p.id === g2.room.status().me);
+    if (!bob || bob.name !== 'Bo b the great drumm') return 'name "' + (bob && bob.name) + '"';
+    for (const p of everyone) {
+      const st = p.room.status();
+      if (p.store.playerTag() !== st.me) return p.label + ' tag ' + p.store.playerTag() + ' vs ' + st.me;
+      if (st.players.length !== 4) return p.label + ' sees ' + st.players.length + ' players';
+    }
+    const tags = new Set(everyone.map((p) => p.store.playerTag()));
+    return tags.size === 4 || 'tags not unique';
+  });
+
+  await check('a wrong version is refused, with the host\'s version in the message', async () => {
+    const odd = makePlayer(loop, 'odd', timing, { version: 'check-0' });
+    await odd.room.join(code);
+    await waitFor(() => odd.transport.status().phase === 'failed', 3000, 'refuse');
+    const s = odd.room.status();
+    odd.transport.dispose();
+    return s.reason === 'version' && s.otherVersion === 'check-1' || JSON.stringify(s);
+  });
+
+  await check('a fifth player is told the room is full', async () => {
+    const five = makePlayer(loop, 'five', timing);
+    await five.room.join(code);
+    await waitFor(() => five.transport.status().phase === 'failed', 3000, 'refuse');
+    const s = five.room.status();
+    five.transport.dispose();
+    return s.reason === 'full' && host.room.status().players.length === 4 || JSON.stringify(s);
+  });
+
+  // ---- bursts with all four
+  await check('burst: all four add different notes at once (40 notes)', async () => {
+    for (const p of everyone) p.flashes.length = 0;
+    for (const p of everyone) p.transport.resetTraffic();
+    const t0 = Date.now();
+    await Promise.all(everyone.map((p) => spread(rnd, 10, 400, () => {
+      p.store.request({ op: 'noteAdd', patternId: 'P1', note: { id: p.store.newId(), start: Math.floor(rnd() * 380), length: 12, pitch: 40 + Math.floor(rnd() * 40) } });
+    })));
+    await settle(loop, everyone);
+    traffic.push(sumTraffic(everyone, Date.now() - t0, 'different notes, 4 players, 10 notes each'));
+    const eq = allEqual(host, everyone);
+    if (eq !== true) return eq;
+    const n = Object.keys(host.store.song.patterns.P1.notes).length;
+    return n === 41 || 'notes in P1: ' + n;
+  });
+
+  await check('note flash: each player saw the 30 notes of the others, none of its own', () => {
+    for (const p of everyone) {
+      const me = p.room.status().me;
+      if (p.flashes.length !== 30) return p.label + ' flashes ' + p.flashes.length;
+      if (p.flashes.some((f) => f.from === me)) return p.label + ' flashed its own note';
+    }
+    return true;
+  });
+
+  await check('burst: all four change the same note at once; the host\'s last one wins everywhere', async () => {
+    await Promise.all(everyone.map((p) => spread(rnd, 8, 300, () => {
+      p.store.request({ op: 'noteSet', patternId: 'P1', noteId: 'N0', changes: { pitch: 30 + Math.floor(rnd() * 60), start: Math.floor(rnd() * 100) } });
+    })));
+    await settle(loop, everyone);
+    const eq = allEqual(host, everyone);
+    if (eq !== true) return eq;
+    const log = host.room.debug.log().entries.filter((e) => e.kind === 'edit' && e.edit.op === 'noteSet');
+    const last = log[log.length - 1].edit.changes.pitch;
+    return g3.store.song.patterns.P1.notes.N0.pitch === last || 'final pitch is not the last in the host order';
+  });
+
+  await check('burst: all four drag the same knob (gestures); one value everywhere, the host\'s last', async () => {
+    for (const p of everyone) p.transport.resetTraffic();
+    const t0 = Date.now();
+    await Promise.all(everyone.map((p, k) => spread(rnd, 40, 600, (i) => {
+      p.store.request({ op: 'paramSet', trackId: 'T1', param: 'filter1.cutoff', value: 100 + k * 1000 + i * 10 }, { gesture: 'drag-' + p.label });
+    })));
+    await settle(loop, everyone);
+    const ms = Date.now() - t0;
+    const eq = allEqual(host, everyone);
+    if (eq !== true) return eq;
+    traffic.push(sumTraffic(everyone, ms, 'same knob, 4 players, 40 values each'));
+    const log = host.room.debug.log().entries.filter((e) => e.kind === 'edit' && e.edit.op === 'paramSet' && e.edit.param === 'filter1.cutoff');
+    return host.store.song.tracks.T1.params['filter1.cutoff'] === log[log.length - 1].edit.value || 'final value';
+  });
+
+  await check('no friend needed the whole song again during the two bursts (hash checks all matched)', () => {
+    for (const t of traffic) {
+      const by = /** @type {any} */ (t).byType;
+      if (by.needSong || by.song) return t.what + ': ' + (by.needSong ? by.needSong.count : 0) + ' resyncs';
+      if (!by.check) return t.what + ': no hash check was sent';
+    }
+    return true;
+  });
+
+  await check('the capped knob stream: a 1 second drag of 100 values sends about 25 and ends on the last value', async () => {
+    g1.transport.resetTraffic();
+    for (let i = 0; i < 100; i++) {
+      g1.store.request({ op: 'paramSet', trackId: 'T3', param: 'osc1.level', value: i / 100 }, { gesture: 'g1-level' });
+      await sleep(10);
+    }
+    g1.store.request({ op: 'paramSet', trackId: 'T3', param: 'osc1.level', value: 0.995 }, { gesture: 'g1-level' });
+    await settle(loop, everyone);
+    const sent = (g1.transport.traffic().sentByType.edit || { count: 0 }).count;
+    extra.push({ name: 'knob drag messages sent', count: sent });
+    const eq = allEqual(host, everyone);
+    if (eq !== true) return eq;
+    if (sent > 40 || sent < 10) return 'sent ' + sent + ' edit messages for 101 values';
+    return everyone.every((p) => p.store.song.tracks.T3.params['osc1.level'] === 0.995) || 'last value missing';
+  });
+
+  await check('burst: the host removes a track while two friends edit it (their late edits are refused)', async () => {
+    await Promise.all([
+      spread(rnd, 1, 1, () => {}).then(() => sleep(150)).then(() => { host.store.request({ op: 'trackRemove', trackId: 'T3' }); }),
+      spread(rnd, 20, 400, () => {
+        if (g1.store.song.patterns.P3) g1.store.request({ op: 'noteAdd', patternId: 'P3', note: { id: g1.store.newId(), start: Math.floor(rnd() * 700), length: 24, pitch: 60 } });
+      }),
+      spread(rnd, 20, 400, (i) => {
+        if (g2.store.song.tracks.T3) g2.store.request({ op: 'paramSet', trackId: 'T3', param: 'amp.attack', value: i * 20 }, { gesture: 'g2-attack' });
+      }),
+      spread(rnd, 10, 400, () => { g3.store.request({ op: 'noteAdd', patternId: 'P2', note: { id: g3.store.newId(), start: Math.floor(rnd() * 380), length: 6, pitch: 36 } }); }),
+    ]);
+    await settle(loop, everyone);
+    const eq = allEqual(host, everyone);
+    if (eq !== true) return eq;
+    return !host.store.song.tracks.T3 && !g1.store.song.patterns.P3 || 'track still there';
+  });
+
+  await check('burst with undo and redo in it', async () => {
+    await Promise.all([
+      spread(rnd, 15, 500, (i) => {
+        if (i % 3 === 2) g3.store.undo();
+        else if (i % 5 === 4) g3.store.redo();
+        else g3.store.request({ op: 'noteAdd', patternId: 'P1', note: { id: g3.store.newId(), start: i * 10, length: 6, pitch: 50 } });
+      }),
+      spread(rnd, 15, 500, (i) => { g1.store.request({ op: 'trackSet', trackId: 'T1', key: 'volume', value: i / 15 }, { gesture: 'vol' }); }),
+      spread(rnd, 10, 500, (i) => { if (i % 2) g2.store.undo(); else g2.store.request({ op: 'songSet', key: 'bpm', value: 100 + i }); }),
+      spread(rnd, 10, 500, (i) => { host.store.request({ op: 'noteAdd', patternId: 'P2', note: { id: host.store.newId(), start: i * 12, length: 6, pitch: 37 } }); }),
+    ]);
+    await settle(loop, everyone);
+    return allEqual(host, everyone);
+  });
+
+  await check('session ops from all four arrive in one order everywhere', async () => {
+    for (const p of everyone) p.opsHeard.length = 0;
+    await Promise.all(everyone.map((p, k) => spread(rnd, 6, 300, (i) => {
+      const ops = [
+        { op: 'launch', trackId: 'T1', patternId: 'P1', atStep: 16 * (i + 1) },
+        { op: 'seek', step: k * 10 + i },
+        { op: 'loopSet', on: i % 2 === 0, startStep: k * 4, endStep: 64 + i },
+        { op: 'play', mode: i % 2 ? 'jam' : 'song', fromStep: i },
+        { op: 'launch', trackId: 'T2', patternId: i % 2 ? '' : 'P2', atStep: 32 },
+        { op: 'stop' },
+      ];
+      p.ss.request(ops[(i + k) % ops.length]);
+    })));
+    await settle(loop, everyone);
+    const eq = allEqual(host, everyone);
+    if (eq !== true) return eq;
+    const want = JSON.stringify(host.opsHeard);
+    if (host.opsHeard.length !== 24) return 'host heard ' + host.opsHeard.length + ' ops';
+    return everyone.every((p) => JSON.stringify(p.opsHeard) === want) || 'a player heard the ops in another order';
+  });
+
+  await check('presence goes out at a capped rate, and the newest arrives', async () => {
+    for (const p of everyone) p.presences.length = 0;
+    for (let i = 0; i < 30; i++) { g1.room.setPresence({ trackId: 'T1', view: 'roll', x: i, y: 2 * i }); await sleep(10); }
+    await sleep(300);
+    await settle(loop, everyone);
+    const me = g1.room.status().me;
+    for (const p of [host, g2, g3]) {
+      const mine = p.presences.filter((x) => x.from === me);
+      if (mine.length === 0 || mine.length > 8) return p.label + ' got ' + mine.length;
+      if (mine[mine.length - 1].p.x !== 29) return p.label + ' last x ' + mine[mine.length - 1].p.x;
+    }
+    return g1.presences.every((x) => x.from !== me) || 'g1 got its own presence back';
+  });
+
+  await check('a friend whose song went wrong asks for it again (hash check) and is put right', async () => {
+    g2.store.song.bpm = 77; // a bug stand-in: changed behind everyone's back
+    host.room.debug.check();
+    await waitFor(() => g2.room.status().reason === 'resynced', 3000, 'resync');
+    await settle(loop, everyone);
+    return allEqual(host, everyone);
+  });
+
+  // ---- leaving, late joining, cuts
+  await check('a friend leaving is announced to everyone', async () => {
+    g3.room.leave();
+    g3.transport.dispose();
+    await waitFor(() => host.room.status().players.length === 3 && g1.room.status().players.length === 3, 3000, 'leave seen');
+    everyone = [host, g1, g2];
+    return host.room.status().reason === 'playerLeft' || host.room.status().reason;
+  });
+
+  const g4 = makePlayer(loop, 'g4', timing, { name: 'Dee' });
+  await check('a late joiner in the middle of a burst ends up equal (new id g4, a free colour)', async () => {
+    const burst = Promise.all([host, g1, g2].map((p) => spread(rnd, 12, 600, () => {
+      p.store.request({ op: 'noteAdd', patternId: 'P1', note: { id: p.store.newId(), start: Math.floor(rnd() * 380), length: 12, pitch: 70 } });
+      p.store.request({ op: 'paramSet', trackId: 'T1', param: 'osc1.level', value: rnd() }, { gesture: 'lvl-' + p.label });
+    })));
+    await sleep(200);
+    await g4.room.join(code);
+    await burst;
+    await waitFor(() => g4.room.status().link, 3000, 'g4 in');
+    everyone = [host, g1, g2, g4];
+    await settle(loop, everyone);
+    const eq = allEqual(host, everyone);
+    if (eq !== true) return eq;
+    const st = g4.room.status();
+    const colors = new Set(st.players.map((p) => p.color));
+    return st.me === 'g4' && colors.size === st.players.length && st.players.length === 4 || JSON.stringify(st.players);
+  });
+
+  await check('a cut link: the friend keeps editing alone, comes back, gets the song again (its edits dropped, said in the status)', async () => {
+    const burst = Promise.all([
+      spread(rnd, 20, 900, () => { host.store.request({ op: 'noteAdd', patternId: 'P2', note: { id: host.store.newId(), start: Math.floor(rnd() * 380), length: 6, pitch: 37 } }); }),
+      spread(rnd, 20, 900, () => { g1.store.request({ op: 'noteAdd', patternId: 'P1', note: { id: g1.store.newId(), start: Math.floor(rnd() * 380), length: 6, pitch: 55 } }); }),
+    ]);
+    await sleep(150);
+    loop.cut('g1');
+    await waitFor(() => g1.room.status().reason === 'hostLost', 3000, 'g1 sees the loss');
+    const lost = g1.room.status();
+    await sleep(400);
+    loop.restore('g1');
+    await burst;
+    await waitFor(() => g1.room.status().link && g1.room.status().reason === 'resynced', 5000, 'g1 back');
+    await settle(loop, everyone);
+    const eq = allEqual(host, everyone);
+    if (eq !== true) return eq;
+    const back = g1.room.status();
+    if (lost.link || lost.phase === 'failed') return 'while lost: ' + JSON.stringify(lost);
+    return back.dropped > 0 || 'dropped ' + back.dropped;
+  });
+
+  await check('the host drops: friends keep the song, play solo, keep trying; back in when it returns', async () => {
+    loop.cut('h');
+    await waitFor(() => [g1, g2, g4].every((g) => g.room.status().reason === 'hostLost'), 4000, 'friends see the loss');
+    const st = g2.room.status();
+    const soloOk = g2.store.request({ op: 'songSet', key: 'name', value: 'solo edit' }) && g2.store.pendingCount() === 0 && g2.store.song.name === 'solo edit';
+    const sessOk = g2.ss.request({ op: 'seek', step: 3 }) && g2.ss.session.fromStep === 3;
+    await sleep(300);
+    loop.restore('h');
+    await waitFor(() => [g1, g2, g4].every((g) => g.room.status().link), 6000, 'friends back');
+    await settle(loop, everyone);
+    const eq = allEqual(host, everyone);
+    if (eq !== true) return eq;
+    if (st.phase === 'failed') return 'friend gave up';
+    return soloOk && sessOk || 'solo editing did not work while the host was lost';
+  });
+
+  await check('the host leaves on purpose: friends hear bye, keep the song, stop trying', async () => {
+    const before = hashSong(host.store.song);
+    host.room.leave();
+    await waitFor(() => [g1, g2, g4].every((g) => g.room.status().reason === 'hostLeft'), 3000, 'bye');
+    await sleep(timing.reconnectDelayMs * 2);
+    for (const g of [g1, g2, g4]) {
+      if (hashSong(g.store.song) !== before) return g.label + ' song changed';
+      if (g.room.status().link) return g.label + ' still linked';
+    }
+    return g1.store.request({ op: 'songSet', key: 'bpm', value: 111 }) && g1.store.pendingCount() === 0 || 'solo after bye';
+  });
+
+  await check('any player can host the song again under a new code; ids stay unique', async () => {
+    await g1.room.host();
+    await waitFor(() => g1.room.status().phase === 'open', 2000, 'g1 hosting');
+    const code2 = g1.room.status().code;
+    g2.room.leave();
+    await g2.room.join(code2);
+    await waitFor(() => g2.room.status().link, 3000, 'g2 in');
+    await settle(loop, [g1, g2]);
+    const a = g1.store.newId();
+    const b = g2.store.newId();
+    const ids = new Set();
+    for (const p of Object.values(g1.store.song.patterns)) for (const id of Object.keys(/** @type {any} */ (p).notes)) ids.add(id);
+    if (ids.has(a) || ids.has(b) || a === b) return 'id clash: ' + a + ' ' + b;
+    return allEqual(g1, [g1, g2]);
+  });
+
+  // Tidy up: leave everything, stop every keepalive.
+  for (const p of [host, g1, g2, g3, g4]) { p.room.leave(); p.transport.dispose(); }
+
+  return { results, traffic, extra };
+}
+
+/**
+ * Add up the traffic of every player's transport.
+ * @param {any[]} players
+ * @param {number} ms
+ * @param {string} what
+ * @returns {Object}
+ */
+function sumTraffic(players, ms, what) {
+  let count = 0;
+  let bytes = 0;
+  /** @type {Object<string, {count: number, bytes: number}>} */
+  const byType = {};
+  for (const p of players) {
+    const t = p.transport.traffic();
+    count += t.sent.count;
+    bytes += t.sent.bytes;
+    for (const k of Object.keys(t.sentByType)) {
+      byType[k] = byType[k] || { count: 0, bytes: 0 };
+      byType[k].count += t.sentByType[k].count;
+      byType[k].bytes += t.sentByType[k].bytes;
+    }
+  }
+  const sec = ms / 1000;
+  return { what, seconds: Math.round(sec * 100) / 100, messages: count, bytes, messagesPerSec: Math.round(count / sec), bytesPerSec: Math.round(bytes / sec), byType };
+}
+
+export { clone, replayHostLog, hashValue };

@@ -1,0 +1,273 @@
+// A stand-in for PeerJS that works inside one page, for the check page (tools/net-check.html).
+// createLoopback() gives a small "network": transports made from it are the real net/transport.js,
+// handed a fake Peer class, so the checks run the very same connection code without any network.
+//
+// The fake keeps the parts of PeerJS that net/transport.js uses: new Peer(id?, opts), events 'open',
+// 'connection', 'error' ({ type: 'unavailable-id' | 'peer-unavailable' }), peer.connect(id),
+// peer.destroy(); connections with events 'open', 'data', 'close' and send(), close().
+// Messages travel as JSON text (a copy, as over the wire), in order per direction, after a delay with
+// jitter (a seeded random, so a run can be repeated). A link can be cut and restored.
+
+import { createTransport } from './transport.js';
+
+/**
+ * A small seeded random number maker (mulberry32): the same seed gives the same numbers.
+ * @param {number} seed
+ * @returns {() => number}  numbers in 0..1
+ */
+function seededRandom(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * A tiny event list: on(name, fn), emit(name, arg).
+ */
+class Events {
+  constructor() {
+    /** @type {Map<string, Function[]>} */
+    this.handlers = new Map();
+  }
+
+  /**
+   * @param {string} name
+   * @param {Function} fn
+   * @returns {void}
+   */
+  on(name, fn) {
+    const list = this.handlers.get(name) || [];
+    list.push(fn);
+    this.handlers.set(name, list);
+  }
+
+  /**
+   * @param {string} name
+   * @param {any} [arg]
+   * @returns {void}
+   */
+  emit(name, arg) {
+    for (const fn of this.handlers.get(name) || []) fn(arg);
+  }
+}
+
+/**
+ * @typedef {Object} LoopbackOptions
+ * @property {number} [delayMs]    one-way delay
+ * @property {number} [jitterMs]   extra random delay, 0..jitterMs
+ * @property {number} [seed]
+ */
+
+/**
+ * @typedef {Object} Loopback
+ * @property {(o: import('./transport.js').TransportOptions, label: string) => import('./transport.js').Transport} createTransport
+ *           a real transport on this loopback; `label` names it for cut() and restore()
+ * @property {(label: string) => void} cut        every link of that transport breaks, and new ones fail, until restore
+ * @property {(label: string) => void} restore
+ * @property {(delayMs: number, jitterMs: number) => void} setDelay
+ * @property {() => number} inFlight              messages on their way right now
+ */
+
+/**
+ * Make a loopback network.
+ * @param {LoopbackOptions} [options]
+ * @returns {Loopback}
+ */
+export function createLoopback(options) {
+  const opts = options || {};
+  let delayMs = typeof opts.delayMs === 'number' ? opts.delayMs : 30;
+  let jitterMs = typeof opts.jitterMs === 'number' ? opts.jitterMs : 0;
+  const rand = seededRandom(typeof opts.seed === 'number' ? opts.seed : 1);
+  /** @type {Map<string, any>} peers by id */
+  const registry = new Map();
+  /** @type {Set<string>} labels whose links are cut */
+  const cutLabels = new Set();
+  /** @type {Set<any>} every open or opening connection end */
+  const ends = new Set();
+  let inFlight = 0;
+  let autoId = 0;
+
+  /** @returns {number} one trip's delay */
+  function tripMs() { return delayMs + rand() * jitterMs; }
+
+  /**
+   * True when a link between these two labels is cut.
+   * @param {string} a
+   * @param {string} b
+   * @returns {boolean}
+   */
+  function isCut(a, b) { return cutLabels.has(a) || cutLabels.has(b); }
+
+  /** One end of a connection. */
+  class End extends Events {
+    /**
+     * @param {any} ownerPeer
+     * @param {string} remoteId
+     */
+    constructor(ownerPeer, remoteId) {
+      super();
+      this.owner = ownerPeer;
+      this.peer = remoteId;
+      /** @type {End|null} */
+      this.other = null;
+      this.open = false;
+      this.closed = false;
+      this.lastDeliver = 0;
+      /** @type {{t: number, text: string}[]} messages on their way to the other end, in order */
+      this.queue = [];
+      /** @type {any} */
+      this.pumpTimer = 0;
+      ends.add(this);
+    }
+
+    /**
+     * Send data to the other end, as JSON text, in order, after the delay.
+     * One queue per direction and one timer for its head, so nothing can overtake
+     * (separate timers per message could fire out of order when the browser bunches them).
+     * @param {any} data
+     * @returns {void}
+     */
+    send(data) {
+      const other = this.other;
+      if (!this.open || this.closed || !other) return;
+      if (isCut(this.owner.label, other.owner.label)) return;
+      const t = Math.max(Date.now() + tripMs(), this.lastDeliver);
+      this.lastDeliver = t;
+      this.queue.push({ t, text: JSON.stringify(data) });
+      inFlight += 1;
+      this.schedulePump();
+    }
+
+    /** Set the timer for the first message on its way. @returns {void} */
+    schedulePump() {
+      if (this.pumpTimer || this.queue.length === 0) return;
+      this.pumpTimer = setTimeout(() => this.pump(), Math.max(0, this.queue[0].t - Date.now()));
+    }
+
+    /** Hand over every message whose time has come, in order. @returns {void} */
+    pump() {
+      this.pumpTimer = 0;
+      const nowMs = Date.now();
+      while (this.queue.length > 0 && this.queue[0].t <= nowMs) {
+        const item = /** @type {{t: number, text: string}} */ (this.queue.shift());
+        inFlight -= 1;
+        const other = this.other;
+        if (other && !other.closed && !this.closed) other.emit('data', JSON.parse(item.text));
+      }
+      this.schedulePump();
+    }
+
+    /** Throw away what is on its way (the link closed). @returns {void} */
+    dropQueue() {
+      inFlight -= this.queue.length;
+      this.queue = [];
+      if (this.pumpTimer) { clearTimeout(this.pumpTimer); this.pumpTimer = 0; }
+    }
+
+    /** Close both ends (the other one after the delay). @returns {void} */
+    close() {
+      if (this.closed) return;
+      this.closed = true;
+      this.open = false;
+      ends.delete(this);
+      this.dropQueue();
+      setTimeout(() => this.emit('close'), 0);
+      const other = this.other;
+      if (other) other.dropQueue();
+      if (other && !other.closed) {
+        setTimeout(() => {
+          if (other.closed) return;
+          other.closed = true;
+          other.open = false;
+          ends.delete(other);
+          other.dropQueue();
+          other.emit('close');
+        }, tripMs());
+      }
+    }
+  }
+
+  /**
+   * Make the fake Peer class for one label.
+   * @param {string} label
+   * @returns {any}
+   */
+  function peerClassFor(label) {
+    return class FakePeer extends Events {
+      /**
+       * @param {any} [idOrOpts]
+       */
+      constructor(idOrOpts) {
+        super();
+        this.label = label;
+        this.destroyed = false;
+        this.disconnected = false;
+        this.id = typeof idOrOpts === 'string' ? idOrOpts : 'loop-' + (++autoId);
+        if (registry.has(this.id)) {
+          setTimeout(() => this.emit('error', { type: 'unavailable-id' }), 0);
+          return;
+        }
+        registry.set(this.id, this);
+        setTimeout(() => { if (!this.destroyed) this.emit('open', this.id); }, 0);
+      }
+
+      /**
+       * Connect to another peer by id.
+       * @param {string} targetId
+       * @returns {End}
+       */
+      connect(targetId) {
+        const a = new End(this, targetId);
+        setTimeout(() => {
+          if (this.destroyed || a.closed) return;
+          const target = registry.get(targetId);
+          if (!target || target.destroyed) { ends.delete(a); this.emit('error', { type: 'peer-unavailable' }); return; }
+          if (isCut(this.label, target.label)) { a.close(); return; }
+          const b = new End(target, this.id);
+          a.other = b;
+          b.other = a;
+          b.open = true;
+          target.emit('connection', b);
+          setTimeout(() => {
+            if (a.closed || b.closed) return;
+            a.open = true;
+            b.emit('open');
+            a.emit('open');
+          }, tripMs());
+        }, tripMs());
+        return a;
+      }
+
+      /** @returns {void} */
+      reconnect() { /* the loopback never loses the service */ }
+
+      /** Close every connection of this peer and give up its id. @returns {void} */
+      destroy() {
+        if (this.destroyed) return;
+        this.destroyed = true;
+        if (registry.get(this.id) === this) registry.delete(this.id);
+        for (const e of Array.from(ends)) if (e.owner === this) e.close();
+      }
+    };
+  }
+
+  return {
+    createTransport(o, label) {
+      return createTransport(Object.assign({}, o, { Peer: peerClassFor(label) }));
+    },
+    cut(label) {
+      cutLabels.add(label);
+      for (const e of Array.from(ends)) {
+        if (e.other && (e.owner.label === label || e.other.owner.label === label)) e.close();
+      }
+    },
+    restore(label) { cutLabels.delete(label); },
+    setDelay(d, j) { delayMs = d; jitterMs = j; },
+    inFlight: () => inFlight,
+  };
+}

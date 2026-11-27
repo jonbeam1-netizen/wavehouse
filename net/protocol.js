@@ -1,0 +1,190 @@
+// Every message the players' PCs send each other, in this one file (build rule 9).
+// Messages are plain objects with a `type`, sent as JSON. All players' versions are compared on
+// hello (the play-test number and PROTOCOL below); a different one is refused.
+//
+// Who sends what:
+//   connection (net/transport.js): hello, accept, refuse, ping, bye, part
+//   the room (net/room.js):        welcome, song, players, edit, sop, ord, sord, refused,
+//                                  presence, check, needSong
+//
+// The host holds the true order. A friend sends its edits (edit) and session ops (sop) to the host;
+// the host numbers them and sends them to everyone, the sender too (ord, sord). An edit the host
+// cannot apply goes back to its sender only as `refused`.
+
+/** Raised when a message changes shape; every player must have the same one (the play-test number is checked too). */
+export const PROTOCOL = 1;
+
+/** Join codes: 4 characters, no look-alikes (no I, L, O, 0, 1). */
+export const CODE_LENGTH = 4;
+export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+/** The PeerJS id of the host is this prefix plus the code in lower case. */
+export const PEER_PREFIX = 'wavehouse-';
+
+/** The host's player id (and the tag in the ids it makes). Friends get 'g1', 'g2', ... */
+export const HOST_ID = 'h';
+
+/**
+ * A new random join code. Math.random is fine here: this is not song data.
+ * @returns {string}
+ */
+export function makeCode() {
+  let s = '';
+  for (let i = 0; i < CODE_LENGTH; i++) s += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+  return s;
+}
+
+/**
+ * What the player typed, made into a code: upper case, only allowed characters, at most 4.
+ * @param {string} text
+ * @returns {string}
+ */
+export function cleanCode(text) {
+  let s = '';
+  for (const ch of String(text || '').toUpperCase()) if (CODE_ALPHABET.includes(ch) && s.length < CODE_LENGTH) s += ch;
+  return s;
+}
+
+/**
+ * True for a complete, clean code.
+ * @param {any} code
+ * @returns {boolean}
+ */
+export function isCode(code) {
+  return typeof code === 'string' && code.length === CODE_LENGTH && cleanCode(code) === code;
+}
+
+/**
+ * The host's PeerJS id for a code.
+ * @param {string} code
+ * @returns {string}
+ */
+export function peerIdFor(code) {
+  return PEER_PREFIX + code.toLowerCase();
+}
+
+/**
+ * A player name made safe: a string, no control characters, spaces tidied, cut to maxLength.
+ * Empty becomes the fallback.
+ * @param {any} name
+ * @param {number} maxLength
+ * @param {string} fallback
+ * @returns {string}
+ */
+export function cleanName(name, maxLength, fallback) {
+  if (typeof name !== 'string') return fallback;
+  let s = '';
+  for (const ch of name) {
+    const c = ch.codePointAt(0) || 0;
+    s += c < 32 || (c >= 127 && c < 160) ? ' ' : ch;
+  }
+  s = s.replace(/\s+/g, ' ').trim();
+  if (s.length > maxLength) s = s.slice(0, maxLength).trim();
+  return s === '' ? fallback : s;
+}
+
+// ---------------------------------------------------------------- the messages
+// Field kinds: 'number', 'string', 'boolean', 'object' (a plain object), 'array'.
+const FIELDS = {
+  // -- connection (net/transport.js)
+  /** friend -> host, first thing on a new connection: which version I run, who I am (guestId stays the same
+   *  through reconnects in one page), and the room's info about me ({ name }) */
+  hello: { protocol: 'number', version: 'string', guestId: 'string', info: 'object' },
+  /** host -> friend: you are let in (the room's welcome follows) */
+  accept: { protocol: 'number', version: 'string' },
+  /** host -> friend: you are not let in. reason 'full' (maxPlayers already) or 'version' (another play-test
+   *  number or protocol); version is the host's, so the friend can say which */
+  refuse: { reason: 'string', version: 'string' },
+  /** both ways, every keepalive: still here */
+  ping: {},
+  /** both ways: I am leaving on purpose (do not wait for me) */
+  bye: {},
+  /** both ways: one piece of a message too long to send whole. id names the message, data is a slice of its JSON */
+  part: { id: 'number', index: 'number', count: 'number', data: 'string' },
+
+  // -- the room (net/room.js)
+  /** host -> friend, after accept (and after every reconnect): your player id (also the tag for the ids you
+   *  make), everyone in the room, the whole song and session, the last stream number, the host's song position */
+  welcome: { you: 'string', players: 'array', song: 'object', session: 'object', seq: 'number', position: 'number' },
+  /** host -> friend: the whole song again (after needSong), at stream number seq */
+  song: { players: 'array', song: 'object', session: 'object', seq: 'number', position: 'number' },
+  /** host -> everyone: who is in the room now (sent when someone comes, goes or comes back) */
+  players: { players: 'array' },
+  /** friend -> host: an edit of mine; lid is my own number for it */
+  edit: { lid: 'number', edit: 'object' },
+  /** friend -> host: a session op of mine (play, stop, launch, seek, loopSet) */
+  sop: { op: 'object' },
+  /** host -> everyone: edit number seq in the true order, made by player `from` (lid: their number for it, 0 for the host) */
+  ord: { seq: 'number', from: 'string', lid: 'number', edit: 'object' },
+  /** host -> everyone: session op number seq in the true order (same counter as ord) */
+  sord: { seq: 'number', from: 'string', op: 'object' },
+  /** host -> one friend: your edit `lid` does not fit the song on the host; take it back */
+  refused: { lid: 'number' },
+  /** friend -> host (from ''), host -> others (from = the player): a player's pointer and place, for drawing */
+  presence: { from: 'string', p: 'object' },
+  /** host -> everyone, now and then: the fingerprints of the song and session after stream number seq */
+  check: { seq: 'number', hash: 'string', shash: 'string' },
+  /** friend -> host: my fingerprint was different, send me the whole song */
+  needSong: {},
+};
+
+/** The message type names, to spell them once. */
+export const MSG = Object.freeze({
+  hello: 'hello', accept: 'accept', refuse: 'refuse', ping: 'ping', bye: 'bye', part: 'part',
+  welcome: 'welcome', song: 'song', players: 'players', edit: 'edit', sop: 'sop', ord: 'ord', sord: 'sord',
+  refused: 'refused', presence: 'presence', check: 'check', needSong: 'needSong',
+});
+
+/**
+ * Whether a received value is a message we know, with every field of the right kind.
+ * @param {any} m
+ * @returns {boolean}
+ */
+export function validate(m) {
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return false;
+  if (typeof m.type !== 'string' || !Object.prototype.hasOwnProperty.call(FIELDS, m.type)) return false;
+  const f = /** @type {Object<string, string>} */ (FIELDS[/** @type {keyof typeof FIELDS} */ (m.type)]);
+  for (const key of Object.keys(f)) {
+    const want = f[key];
+    const v = m[key];
+    if (want === 'object') { if (!v || typeof v !== 'object' || Array.isArray(v)) return false; }
+    else if (want === 'array') { if (!Array.isArray(v)) return false; }
+    else if (want === 'number') { if (typeof v !== 'number' || !Number.isFinite(v)) return false; }
+    else if (typeof v !== want) return false;
+  }
+  return true;
+}
+
+/** Makers: one per message, so the fields are always complete. */
+export const make = {
+  /** @param {string} version @param {string} guestId @param {Object} info */
+  hello: (version, guestId, info) => ({ type: MSG.hello, protocol: PROTOCOL, version, guestId, info }),
+  /** @param {string} version */
+  accept: (version) => ({ type: MSG.accept, protocol: PROTOCOL, version }),
+  /** @param {string} reason @param {string} version */
+  refuse: (reason, version) => ({ type: MSG.refuse, reason, version }),
+  ping: () => ({ type: MSG.ping }),
+  bye: () => ({ type: MSG.bye }),
+  /** @param {number} id @param {number} index @param {number} count @param {string} data */
+  part: (id, index, count, data) => ({ type: MSG.part, id, index, count, data }),
+  /** @param {string} you @param {Object[]} players @param {Object} song @param {Object} session @param {number} seq @param {number} position */
+  welcome: (you, players, song, session, seq, position) => ({ type: MSG.welcome, you, players, song, session, seq, position }),
+  /** @param {Object[]} players @param {Object} song @param {Object} session @param {number} seq @param {number} position */
+  song: (players, song, session, seq, position) => ({ type: MSG.song, players, song, session, seq, position }),
+  /** @param {Object[]} players */
+  players: (players) => ({ type: MSG.players, players }),
+  /** @param {number} lid @param {Object} edit */
+  edit: (lid, edit) => ({ type: MSG.edit, lid, edit }),
+  /** @param {Object} op */
+  sop: (op) => ({ type: MSG.sop, op }),
+  /** @param {number} seq @param {string} from @param {number} lid @param {Object} edit */
+  ord: (seq, from, lid, edit) => ({ type: MSG.ord, seq, from, lid, edit }),
+  /** @param {number} seq @param {string} from @param {Object} op */
+  sord: (seq, from, op) => ({ type: MSG.sord, seq, from, op }),
+  /** @param {number} lid */
+  refused: (lid) => ({ type: MSG.refused, lid }),
+  /** @param {string} from @param {Object} p */
+  presence: (from, p) => ({ type: MSG.presence, from, p }),
+  /** @param {number} seq @param {string} hash @param {string} shash */
+  check: (seq, hash, shash) => ({ type: MSG.check, seq, hash, shash }),
+  needSong: () => ({ type: MSG.needSong }),
+};

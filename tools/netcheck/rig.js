@@ -1,0 +1,190 @@
+// The players for the net checks: each with its own store, session store, loopback transport and room,
+// plus a "mirror" song and session that apply every change the listeners hear (as the engine would),
+// so the checks can see that listeners stay in step.
+
+import { createSong, createTrack, createPattern, createEffect } from '../../song/song.js';
+import { buildDefs } from '../../song/defs.js';
+import { applyEdit } from '../../song/edits.js';
+import { applySession } from '../../song/session.js';
+import { createStore } from '../../song/store.js';
+import { createSessionStore } from '../../song/sessionStore.js';
+import { hashSong, hashValue } from '../../song/hash.js';
+import { createRoom } from '../../net/room.js';
+import { fixtureRaw } from '../songcheck/fixtureDefs.js';
+
+/** The song-check fixture with room for bigger bursts. */
+export const netDefs = buildDefs(Object.assign(JSON.parse(JSON.stringify(fixtureRaw)), {
+  limits: { maxTracks: 16, maxPatterns: 64, maxNotesPerPattern: 4096, maxEffects: 4, bpmMin: 40, bpmMax: 240 },
+}));
+
+/** The version every player runs in the checks. */
+export const VERSION = 'check-1';
+
+/**
+ * A plain JSON copy.
+ * @param {any} v
+ * @returns {any}
+ */
+export function clone(v) {
+  return JSON.parse(JSON.stringify(v));
+}
+
+/**
+ * The host's starting song: tracks T1 (synth), T2 (drums), T3 (synth), patterns P1..P3, note N0 in P1.
+ * @returns {Object}
+ */
+export function startSong() {
+  const s = createSong(netDefs);
+  /** @param {Object} e */
+  const must = (e) => { if (applyEdit(s, e, netDefs) === null) throw new Error('start edit refused ' + JSON.stringify(e)); };
+  must({ op: 'trackAdd', track: createTrack(netDefs, 'synth', 'T1', 'Lead', 0) });
+  must({ op: 'trackAdd', track: createTrack(netDefs, 'drums', 'T2', 'Drums', 1) });
+  must({ op: 'trackAdd', track: createTrack(netDefs, 'synth', 'T3', 'Pad', 2) });
+  must({ op: 'fxAdd', trackId: 'T1', fx: createEffect(netDefs, 'delay', 'F1') });
+  must({ op: 'patternAdd', pattern: createPattern('P1', 'T1', 'One', 16), slot: 0 });
+  must({ op: 'patternAdd', pattern: createPattern('P2', 'T2', 'Beat', 16), slot: 0 });
+  must({ op: 'patternAdd', pattern: createPattern('P3', 'T3', 'Pad', 32), slot: 0 });
+  must({ op: 'noteAdd', patternId: 'P1', note: { id: 'N0', start: 0, length: 24, pitch: 60, vel: 0.8 } });
+  return s;
+}
+
+/**
+ * @typedef {Object} Player
+ * @property {string} label
+ * @property {any} store
+ * @property {any} ss
+ * @property {any} transport
+ * @property {any} room
+ * @property {() => Object} mirror
+ * @property {() => Object} mirrorSession
+ * @property {string[]} mirrorErrors
+ * @property {{from: string, noteId: string}[]} flashes
+ * @property {{from: string, p: Object}[]} presences
+ * @property {Object[]} opsHeard   session ops in the order this player heard them
+ * @property {any} lastStatus
+ */
+
+/**
+ * Make one player on a loopback.
+ * @param {any} loop
+ * @param {string} label
+ * @param {Object} timing
+ * @param {{ song?: Object, version?: string, name?: string }} [o]
+ * @returns {Player}
+ */
+export function makePlayer(loop, label, timing, o) {
+  const opts = o || {};
+  const store = createStore({ song: opts.song || createSong(netDefs), defs: netDefs, playerTag: 'p' });
+  const ss = createSessionStore();
+  const transport = loop.createTransport({ version: opts.version || VERSION, timing }, label);
+  const room = createRoom({ store, sessionStore: ss, defs: netDefs, version: opts.version || VERSION, timing, transport,
+    me: { name: opts.name || label }, keepLog: true, getPosition: () => 0 });
+  let mirror = clone(store.song);
+  let mirrorSession = clone(ss.session);
+  /** @type {Player} */
+  const p = {
+    label, store, ss, transport, room,
+    mirror: () => mirror,
+    mirrorSession: () => mirrorSession,
+    mirrorErrors: [],
+    flashes: [],
+    presences: [],
+    opsHeard: [],
+    lastStatus: null,
+  };
+  store.subscribe((e) => {
+    if (e === null) { mirror = clone(store.song); return; }
+    if (applyEdit(mirror, clone(e), netDefs) === null) p.mirrorErrors.push(e.op);
+  });
+  ss.subscribe((op) => {
+    if (op === null) { mirrorSession = clone(ss.session); return; }
+    p.opsHeard.push(clone(op));
+    if (!applySession(mirrorSession, clone(op))) p.mirrorErrors.push('session ' + op.op);
+  });
+  room.onNoteFlash = (from, n) => p.flashes.push({ from, noteId: n.noteId });
+  room.onPresence = (from, pr) => p.presences.push({ from, p: pr });
+  room.onStatus = (s) => { p.lastStatus = s; };
+  return p;
+}
+
+/**
+ * Wait until a condition holds (checked every 25 ms), or throw after timeoutMs.
+ * @param {() => boolean} cond
+ * @param {number} timeoutMs
+ * @param {string} what
+ * @returns {Promise<void>}
+ */
+export async function waitFor(cond, timeoutMs, what) {
+  const start = Date.now();
+  while (!cond()) {
+    if (Date.now() - start > timeoutMs) throw new Error('timed out waiting for ' + what);
+    await sleep(25);
+  }
+}
+
+/**
+ * @param {number} ms
+ * @returns {Promise<void>}
+ */
+export function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+/**
+ * Wait until nothing is on its way and nothing waits: no messages in flight, no knob values held,
+ * no unconfirmed edits, for a few polls in a row.
+ * @param {any} loop
+ * @param {Player[]} players
+ * @returns {Promise<void>}
+ */
+export async function settle(loop, players) {
+  let calm = 0;
+  const start = Date.now();
+  while (calm < 4) {
+    const quiet = loop.inFlight() === 0 && players.every((p) => p.room.debug.held() === 0 && p.store.pendingCount() === 0);
+    calm = quiet ? calm + 1 : 0;
+    if (Date.now() - start > 8000) throw new Error('did not settle (in flight ' + loop.inFlight() + ')');
+    await sleep(30);
+  }
+}
+
+/**
+ * The song you get by applying the host's ordered list to the song it started from.
+ * @param {Player} host
+ * @returns {{ song: Object, session: Object, refused: number }}
+ */
+export function replayHostLog(host) {
+  const log = host.room.debug.log();
+  const song = clone(log.start);
+  const session = clone(log.startSession);
+  let refused = 0;
+  for (const e of log.entries) {
+    if (e.kind === 'edit') { if (applyEdit(song, clone(e.edit), netDefs) === null) refused += 1; }
+    else if (!applySession(session, clone(e.op))) refused += 1;
+  }
+  return { song, session, refused };
+}
+
+/**
+ * A short text saying whether every player has the same song and session, the host's replay too,
+ * and every mirror is in step. True when all match.
+ * @param {Player} host
+ * @param {Player[]} players  everyone, the host included
+ * @returns {true|string}
+ */
+export function allEqual(host, players) {
+  const want = hashSong(host.store.song);
+  const wantS = hashValue(host.ss.session);
+  const replay = replayHostLog(host);
+  if (replay.refused > 0) return 'the host log has ' + replay.refused + ' entries that do not replay';
+  if (hashSong(replay.song) !== want) return 'replay of the host log differs from the host song';
+  if (hashValue(replay.session) !== wantS) return 'replay of the host log differs from the host session';
+  for (const p of players) {
+    if (hashSong(p.store.song) !== want) return p.label + ' song differs';
+    if (hashValue(p.ss.session) !== wantS) return p.label + ' session differs';
+    if (hashSong(p.mirror()) !== want) return p.label + ' mirror (what its listeners heard) differs';
+    if (hashValue(p.mirrorSession()) !== wantS) return p.label + ' session mirror differs';
+    if (p.mirrorErrors.length > 0) return p.label + ' mirror could not apply: ' + p.mirrorErrors.slice(0, 3).join(', ');
+  }
+  return true;
+}

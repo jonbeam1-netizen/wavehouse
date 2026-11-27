@@ -8,9 +8,17 @@
 // undo stacks. If an undo step no longer fits the song (a friend removed the thing), that step
 // is skipped quietly and the next older one is tried.
 //
-// Stage 9 (online play) will extend applyRemote so a guest's own not-yet-confirmed edits are
-// re-applied on top of the host's order. That logic belongs in applyRemote and the small
-// helpers next to it; request / undo / redo should not need to change for it.
+// ONLINE, AS A GUEST (setOnline(true); the room does this). The host holds the true order.
+//   - This player's edits still apply at once, and also wait in `pending` ("not yet confirmed"),
+//     each with a local number (lid) that travels with it to the host and back.
+//   - applyRemote(edit, { mine: true, lid }) is the host confirming one of ours. If it is the
+//     oldest waiting one (the usual case) nothing changes on screen: it just stops waiting.
+//   - Any other edit from the host's stream is put UNDER the waiting ones: take the waiting edits
+//     back (their undo edits, newest first), apply the host's edit, put the waiting ones on again
+//     in order, dropping any that no longer fit. Listeners see every one of those steps as an
+//     ordinary edit, in order, with meta.rebase = true for the take-backs and put-backs.
+//   - refuse(lid): the host said our edit was not valid there; it is taken out the same way.
+//   - Solo play and the host's own store never have waiting edits, so they behave as before.
 
 /** @typedef {import('./song.js').Song} Song */
 /** @typedef {import('./song.js').Defs} Defs */
@@ -22,9 +30,25 @@
  * @property {boolean} undo      true when the change is an undo
  * @property {boolean} [redo]    true when the change is a redo
  * @property {boolean} [replace] true when the whole song was replaced (edit is null)
+ * @property {boolean} [rebase]  true for a take-back or put-back of a waiting edit (online guest)
+ * @property {string} [from]     the player whose edit this is (edits from the host's stream)
  */
 
 /** @typedef {(edit: Edit|null, meta: ChangeMeta) => void} Listener */
+
+/**
+ * @typedef {Object} LocalEditInfo
+ * @property {number} lid   this store's number for the edit (0 when not online as a guest)
+ */
+
+/** @typedef {(edit: Edit, info: LocalEditInfo) => void} LocalEditHook */
+
+/**
+ * @typedef {Object} RemoteMeta
+ * @property {string} [from]  the player who made it
+ * @property {boolean} [mine] true: it is one of this player's own edits, confirmed by the host
+ * @property {number} [lid]   with mine: its local number
+ */
 
 /**
  * @typedef {Object} UndoEntry  one undo step
@@ -34,11 +58,18 @@
  */
 
 /**
+ * @typedef {Object} PendingEdit  an edit of ours the host has not confirmed yet
+ * @property {number} lid
+ * @property {Edit} edit   as it was asked (plain copy)
+ * @property {Edit} undo   takes it back from the song as it is now
+ */
+
+/**
  * @typedef {Object} StoreOptions
  * @property {Song} song
  * @property {Defs} defs
- * @property {string} [playerTag]                 used in new ids, "<playerTag>-<counter>"
- * @property {(edit: Edit) => void} [onLocalEdit] called for every edit this player made (request, undo, redo)
+ * @property {string} [playerTag]           used in new ids, "<playerTag>-<counter>"
+ * @property {LocalEditHook} [onLocalEdit]  called for every edit this player made (request, undo, redo)
  */
 
 /**
@@ -55,13 +86,23 @@
  * @property {() => boolean} redo
  * @property {() => boolean} canUndo
  * @property {() => boolean} canRedo
- * @property {(edit: Edit) => boolean} applyRemote
+ * @property {(edit: Edit, meta?: RemoteMeta) => boolean} applyRemote
  * @property {(song: Song) => void} replace
  * @property {(fn: Listener) => (() => void)} subscribe     returns a function that unsubscribes
+ * @property {(fn: LocalEditHook|null) => void} setOnLocalEdit   the net layer's hook (replaces the option)
+ * @property {(tag: string) => void} setPlayerTag           new ids from now on use this tag
+ * @property {() => string} playerTag
+ * @property {(on: boolean) => number} setOnline            guest mode on/off; returns how many waiting edits were let go
+ * @property {() => boolean} isOnline
+ * @property {(lid: number) => boolean} refuse              the host refused our edit `lid`
+ * @property {(oldLid: number, newLid: number) => boolean} dropMerged  a knob value superseded before it was sent
+ * @property {() => number} pendingCount
+ * @property {() => string} confirmedHash                   hash of the song without the waiting edits
  */
 
 import { applyEdit, OP } from './edits.js';
 import { copyPlain } from './song.js';
+import { hashSong } from './hash.js';
 
 /** Most undo steps kept. Older ones are dropped. */
 export const MAX_UNDO_STEPS = 500;
@@ -86,6 +127,23 @@ export function targetKey(edit) {
     case OP.placeSet: return 'placeSet|' + edit.placementId + '|' + Object.keys(edit.changes).sort().join(',');
     default: return null;
   }
+}
+
+/**
+ * The key of a "knob" edit: an edit that sets one number or switch and nothing else, so a
+ * later knob edit with the same key fully replaces it. Only these may be thinned out on the
+ * network (a knob drag sends at a capped rate). Null for every other edit.
+ * @param {Edit} edit
+ * @returns {string|null}
+ */
+export function knobKey(edit) {
+  if (!edit || typeof edit !== 'object') return null;
+  if (edit.op === OP.paramSet) return targetKey(edit);
+  if (edit.op === OP.fxSet && edit.key !== 'link') return targetKey(edit);
+  if (edit.op === OP.modSet && edit.key === 'amount') return targetKey(edit);
+  if (edit.op === OP.trackSet && (edit.key === 'volume' || edit.key === 'pan')) return targetKey(edit);
+  if (edit.op === OP.songSet && (edit.key === 'bpm' || edit.key === 'swing' || edit.key === 'masterVolume')) return targetKey(edit);
+  return null;
 }
 
 /**
@@ -129,8 +187,9 @@ function highestCounter(song, tag) {
  */
 export function createStore(options) {
   const defs = options.defs;
-  const playerTag = typeof options.playerTag === 'string' && options.playerTag !== '' ? options.playerTag : 'p';
-  const onLocalEdit = typeof options.onLocalEdit === 'function' ? options.onLocalEdit : null;
+  let playerTag = typeof options.playerTag === 'string' && options.playerTag !== '' ? options.playerTag : 'p';
+  /** @type {LocalEditHook|null} */
+  let onLocalEdit = typeof options.onLocalEdit === 'function' ? options.onLocalEdit : null;
 
   /** @type {Song} */
   let song = options.song;
@@ -144,6 +203,12 @@ export function createStore(options) {
   let openGesture = null;
   /** @type {Listener[]} */
   const listeners = [];
+
+  // Online (guest) only.
+  let online = false;
+  let lidCounter = 0;
+  /** @type {PendingEdit[]} oldest first */
+  let pending = [];
 
   /**
    * Tell every listener, in the order they subscribed. If one throws, the rest still hear
@@ -165,18 +230,26 @@ export function createStore(options) {
   }
 
   /**
-   * Tell listeners about a change this player made, then hand it to the net layer.
+   * After this player's edit was applied: remember it as waiting (online guest), tell the
+   * listeners, then hand it to the net layer.
    * @param {Edit} edit
+   * @param {Edit} undoEdit  what takes it back from the song as it is now
    * @param {ChangeMeta} meta
    * @returns {void}
    */
-  function announceLocal(edit, meta) {
+  function announceLocal(edit, undoEdit, meta) {
+    let lid = 0;
+    if (online) {
+      lidCounter += 1;
+      lid = lidCounter;
+      pending.push({ lid, edit: copyPlain(edit), undo: copyPlain(undoEdit) });
+    }
     // One copy for everyone outside the store, so nobody shares an object with the undo stacks.
     const out = copyPlain(edit);
     try {
       notify(out, meta);
     } finally {
-      if (onLocalEdit !== null) onLocalEdit(copyPlain(edit));
+      if (onLocalEdit !== null) onLocalEdit(copyPlain(edit), { lid });
     }
   }
 
@@ -227,7 +300,7 @@ export function createStore(options) {
       pushUndo({ undos: [undo], gesture, lastKey: key });
     }
     openGesture = gesture;
-    announceLocal(edit, { local: true, undo: false });
+    announceLocal(edit, undo, { local: true, undo: false });
     return true;
   }
 
@@ -240,7 +313,7 @@ export function createStore(options) {
       const redoEdit = applyEdit(song, edit, defs);
       if (redoEdit === null) continue; // no longer fits the song: skip this step quietly
       redoStack.push(redoEdit);
-      announceLocal(edit, { local: true, undo: true });
+      announceLocal(edit, redoEdit, { local: true, undo: true });
       return true;
     }
     return false;
@@ -254,26 +327,174 @@ export function createStore(options) {
       const undoEdit = applyEdit(song, edit, defs);
       if (undoEdit === null) continue;
       pushUndo({ undos: [undoEdit], gesture: null, lastKey: null });
-      announceLocal(edit, { local: true, undo: false, redo: true });
+      announceLocal(edit, undoEdit, { local: true, undo: false, redo: true });
       return true;
     }
     return false;
   }
 
   /**
-   * An edit from another player. Not undoable here, not sent on.
-   * @param {Edit} edit
+   * Put something under the waiting edits: take them back (newest first), run `between` on the
+   * song as the host has it, then put them on again in order, dropping any that no longer fit.
+   * Listeners see every step.
+   * @param {() => void} between
+   * @returns {void}
+   */
+  function rebase(between) {
+    for (let i = pending.length - 1; i >= 0; i--) {
+      const back = pending[i].undo;
+      // Each undo is exact against the song as it is, so this cannot fail.
+      applyEdit(song, copyPlain(back), defs);
+      notify(copyPlain(back), { local: false, undo: false, rebase: true });
+    }
+    between();
+    /** @type {PendingEdit[]} */
+    const keep = [];
+    for (const p of pending) {
+      const u = applyEdit(song, copyPlain(p.edit), defs);
+      if (u === null) continue; // no longer fits after the host's edit: dropped (the host will refuse it too)
+      p.undo = u;
+      keep.push(p);
+      notify(copyPlain(p.edit), { local: false, undo: false, rebase: true });
+    }
+    pending = keep;
+  }
+
+  /**
+   * Index of a waiting edit by its local number, or -1.
+   * @param {any} lid
+   * @returns {number}
+   */
+  function pendingIndex(lid) {
+    for (let i = 0; i < pending.length; i++) if (pending[i].lid === lid) return i;
+    return -1;
+  }
+
+  /**
+   * True when waiting edit `at` is a knob edit and every waiting edit before it is a knob edit of
+   * another knob: then it may move to the front without changing the song or any undo.
+   * @param {number} at
    * @returns {boolean}
    */
-  function applyRemote(edit) {
-    const undoEdit = applyEdit(song, edit, defs);
-    if (undoEdit === null) return false;
-    notify(copyPlain(edit), { local: false, undo: false });
+  function commutesToFront(at) {
+    const key = knobKey(pending[at].edit);
+    if (key === null) return false;
+    for (let i = 0; i < at; i++) {
+      const k = knobKey(pending[i].edit);
+      if (k === null || k === key) return false;
+    }
     return true;
   }
 
   /**
-   * A whole new song (open, late join). Clears undo and redo.
+   * An edit from the host's stream (or, solo / host side, an edit from another player).
+   * Not undoable here, not sent on.
+   * @param {Edit} edit
+   * @param {RemoteMeta} [meta]
+   * @returns {boolean} false when it did not fit this song
+   */
+  function applyRemote(edit, meta) {
+    const m = meta || {};
+    const from = typeof m.from === 'string' ? m.from : undefined;
+    const outMeta = from === undefined ? { local: false, undo: false } : { local: false, undo: false, from };
+    if (pending.length === 0) {
+      const undoEdit = applyEdit(song, edit, defs);
+      if (undoEdit === null) return false;
+      notify(copyPlain(edit), outMeta);
+      return true;
+    }
+    const at = m.mine === true ? pendingIndex(m.lid) : -1;
+    if (at === 0) {
+      // Our own oldest waiting edit, confirmed: the song already has it in the right place.
+      pending.shift();
+      return true;
+    }
+    if (at > 0 && commutesToFront(at)) {
+      // Ours, overtaking only knob values of other knobs (a thinned-out knob drag sends late):
+      // those touch other numbers, so the order makes no difference. Nothing to redo.
+      pending.splice(at, 1);
+      return true;
+    }
+    let ok = false;
+    rebase(() => {
+      if (at > 0) pending.splice(at, 1); // ours, but others of ours came back refused first
+      const undoEdit = applyEdit(song, edit, defs);
+      ok = undoEdit !== null;
+      if (ok) notify(copyPlain(edit), outMeta);
+    });
+    return ok;
+  }
+
+  /**
+   * The host refused one of our waiting edits: take it out (under the ones after it).
+   * @param {number} lid
+   * @returns {boolean} true when it was still waiting
+   */
+  function refuse(lid) {
+    const at = pendingIndex(lid);
+    if (at < 0) return false;
+    rebase(() => {
+      const i = pendingIndex(lid);
+      if (i >= 0) pending.splice(i, 1);
+    });
+    return true;
+  }
+
+  /**
+   * A knob edit `newLid` replaced the not-yet-sent knob edit `oldLid` with the same knobKey.
+   * The old one is let go without touching the song (the new value overwrites it anyway); the
+   * new one takes over its undo. Only allowed when every waiting edit between them is a knob
+   * edit of another key, so nothing between could have seen the old value.
+   * @param {number} oldLid
+   * @param {number} newLid
+   * @returns {boolean} false when it could not be merged (then both must be sent)
+   */
+  function dropMerged(oldLid, newLid) {
+    const a = pendingIndex(oldLid);
+    const b = pendingIndex(newLid);
+    if (a < 0 || b <= a) return false;
+    const key = knobKey(pending[a].edit);
+    if (key === null || knobKey(pending[b].edit) !== key) return false;
+    for (let i = a + 1; i < b; i++) {
+      const k = knobKey(pending[i].edit);
+      if (k === null || k === key) return false;
+    }
+    pending[b].undo = pending[a].undo;
+    pending.splice(a, 1);
+    return true;
+  }
+
+  /**
+   * Hash of the song as the host should have it: without our waiting edits. They are taken back
+   * and put on again silently (the song ends up exactly as it was, so listeners need not know).
+   * @returns {string}
+   */
+  function confirmedHash() {
+    if (pending.length === 0) return hashSong(song);
+    for (let i = pending.length - 1; i >= 0; i--) applyEdit(song, copyPlain(pending[i].undo), defs);
+    const h = hashSong(song);
+    for (const p of pending) {
+      const u = applyEdit(song, copyPlain(p.edit), defs);
+      if (u !== null) p.undo = u;
+    }
+    return h;
+  }
+
+  /**
+   * Guest mode on or off. Turning it off (or on again) lets go of the waiting edits: they stay
+   * in the song, they are just no longer waiting for the host.
+   * @param {boolean} on
+   * @returns {number} how many waiting edits were let go
+   */
+  function setOnline(on) {
+    const dropped = pending.length;
+    pending = [];
+    online = on === true;
+    return dropped;
+  }
+
+  /**
+   * A whole new song (open, late join, resend from the host). Clears undo, redo and waiting edits.
    * @param {Song} next
    * @returns {void}
    */
@@ -281,6 +502,7 @@ export function createStore(options) {
     song = next;
     undoStack.length = 0;
     redoStack.length = 0;
+    pending = [];
     openGesture = null;
     counter = Math.max(counter, highestCounter(song, playerTag));
     notify(null, { local: true, undo: false, replace: true });
@@ -298,6 +520,18 @@ export function createStore(options) {
     };
   }
 
+  /**
+   * New ids from now on use this tag. The counter goes past every id with this tag already in the
+   * song, so ids stay unique even when the tag was used before (a friend coming back).
+   * @param {string} tag
+   * @returns {void}
+   */
+  function setPlayerTag(tag) {
+    if (typeof tag !== 'string' || tag === '' || tag === playerTag) return;
+    playerTag = tag;
+    counter = highestCounter(song, playerTag);
+  }
+
   return {
     get song() { return song; },
     newId,
@@ -309,5 +543,14 @@ export function createStore(options) {
     applyRemote,
     replace,
     subscribe,
+    setOnLocalEdit: (fn) => { onLocalEdit = typeof fn === 'function' ? fn : null; },
+    setPlayerTag,
+    playerTag: () => playerTag,
+    setOnline,
+    isOnline: () => online,
+    refuse,
+    dropMerged,
+    pendingCount: () => pending.length,
+    confirmedHash,
   };
 }

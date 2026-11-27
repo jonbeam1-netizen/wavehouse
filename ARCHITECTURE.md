@@ -10,7 +10,7 @@ The fixed contracts between the parts of the game. CLAUDE.md holds the rules and
 | `engine/` | Everything that makes sound. Page side (`engine.js`) and sound thread (`worklet/`, `dsp/`) | `song/` (read only) | DOM, screens. Never changes the song except by applying an edit it was sent |
 | `view/` | All drawing (DOM and canvas) | `song/` types, `input/actions.js`, `input/paramMath.js` (pure maths: value to knob position, curve shapes) | changing the song, listening to devices |
 | `input/` | Turns devices into actions. The only place with `addEventListener` for mouse, keys, wheel, touch | `song/` types | drawing, sound |
-| `net/` | Online play behind connect, send, receive (stage 9) | `song/` types | game logic |
+| `net/` | Online play behind connect, send, receive (stage 9) | `song/` (types, hash, copy helpers, `knobKey`) | game logic in the transport, DOM (except loading the PeerJS script) |
 | `data/` | Numbers and sounds as JSON | | code |
 | `lib/` | Outside libraries at a pinned version | | |
 | `tools/` | Test pages. Not part of the game | anything | |
@@ -227,3 +227,11 @@ Player { id, name, color (0..11), host: boolean }
 - The host drops: every friend keeps the song and keeps trying to reach the host. Any player can leave and host the song again under a new code.
 - Knob drags are sent at a capped rate; the last value of a drag always goes out.
 - Numbers (timeouts, rates, max players) live in `data/net.json`.
+
+As built (the header of each `net/` file is the full reference):
+- `createRoom` also takes `getPosition()` (the host's song step, sent in the welcome) and `keepLog` (checks only).
+- Tags: the host is `h`, friends get `g1`, `g2`, ... in the welcome, and their store switches to it (`store.setPlayerTag`), so two players can never make the same id.
+- A friend's session ops apply when they come back from the host (play reacts one round trip late on a friend's PC).
+- Status reasons: failures `unreachable`, `notFound`, `full`, `version`, `cannotConnect`, `taken`, `noPeerJs`; friend `hostLost`, `hostLeft`, `resynced`; host `codeBusy`, `playerLeft`, `playerLost`.
+- Store meta may carry `rebase: true` (a take-back or put-back) or `from: playerId`. An edit of `null` means the whole song was replaced.
+- A long message (a whole song) travels in pieces (`part`).
