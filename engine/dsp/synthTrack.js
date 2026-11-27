@@ -7,6 +7,7 @@ import { SynthVoice } from './synthVoice.js';
 import { toKnob, fromKnob, shapeCurve, KIND_NUMBER } from './paramMap.js';
 import { OSC_COUNT } from './slots.js';
 import { FILTER_COMB, FILTER_COMB_HOLLOW } from './filter.js';
+import { halfbandTaps } from './fx/common.js';
 
 /** @typedef {import('./paramMap.js').ParamMap} ParamMap */
 /** @typedef {import('./slots.js').Slots} Slots */
@@ -38,7 +39,10 @@ export class SynthShared {
     this.dL = new Float32Array(n); this.dR = new Float32Array(n);
     this.tmpL = new Float32Array(n); this.tmpR = new Float32Array(n);
     this.dryL = new Float32Array(n); this.dryR = new Float32Array(n);
-    this.modBuf = new Float32Array(n);
+    // Warped oscillators and their FM source run at twice the rate: room for 2 x a block.
+    this.modBuf = new Float32Array(n * 2);
+    this.os2L = new Float32Array(n * 2); this.os2R = new Float32Array(n * 2);
+    this.warpTaps = halfbandTaps(numbers.warpHalfbandTaps, numbers.warpHalfbandBeta);
     this.g3 = new Float64Array(3);
     /** @type {import('./filter.js').FilterContext} */
     this.filterContext = {
@@ -107,7 +111,7 @@ export class SynthTrack {
     /** @type {SynthVoice[]} */
     this.voices = [];
     const pool = n.maxVoicesPerTrack + n.spareVoices;
-    for (let i = 0; i < pool; i++) this.voices.push(new SynthVoice(count, i + 1 + id.length * 31, S));
+    for (let i = 0; i < pool; i++) this.voices.push(new SynthVoice(count, i + 1 + id.length * 31, S, shared.warpTaps));
     /** notes held down, for mono and legato (the last one sounds) */
     this.held = new Int32Array(128);
     this.heldCount = 0;

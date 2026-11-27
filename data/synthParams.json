@@ -91,9 +91,9 @@
     {"id": "noise.color", "name": "Tone", "group": "noise", "kind": "number", "min": -1, "max": 1, "default": 0, "curve": "lin", "unit": "", "mod": true},
     {"id": "noise.width", "name": "Width", "group": "noise", "kind": "number", "min": 0, "max": 1, "default": 0.5, "curve": "lin", "unit": "%", "mod": false},
     {"id": "noise.out", "name": "Output", "group": "noise", "kind": "choice", "min": 0, "max": 3, "default": 0, "curve": "lin", "unit": "", "choices": ["Filter 1", "Filter 2", "Both", "Direct"], "mod": false},
-    {"id": "filter1.on", "name": "On", "group": "filter1", "kind": "toggle", "min": 0, "max": 1, "default": 0, "curve": "lin", "unit": "", "mod": false},
+    {"id": "filter1.on", "name": "On", "group": "filter1", "kind": "toggle", "min": 0, "max": 1, "default": 1, "curve": "lin", "unit": "", "mod": false},
     {"id": "filter1.type", "name": "Type", "group": "filter1", "kind": "choice", "min": 0, "max": 9, "default": 1, "curve": "lin", "unit": "", "choices": ["Low 12", "Low 24", "High 12", "High 24", "Band", "Notch", "Comb", "Comb hollow", "Dirty low", "Vowel"], "mod": false},
-    {"id": "filter1.cutoff", "name": "Cutoff", "group": "filter1", "kind": "number", "min": 20, "max": 20000, "default": 8000, "curve": "exp", "unit": "Hz", "mod": true},
+    {"id": "filter1.cutoff", "name": "Cutoff", "group": "filter1", "kind": "number", "min": 20, "max": 20000, "default": 3200, "curve": "exp", "unit": "Hz", "mod": true},
     {"id": "filter1.res", "name": "Resonance", "group": "filter1", "kind": "number", "min": 0, "max": 1, "default": 0.15, "curve": "lin", "unit": "%", "mod": true},
     {"id": "filter1.drive", "name": "Drive", "group": "filter1", "kind": "number", "min": 0, "max": 1, "default": 0, "curve": "lin", "unit": "%", "mod": true},
     {"id": "filter1.key", "name": "Key track", "group": "filter1", "kind": "number", "min": 0, "max": 1, "default": 0, "curve": "lin", "unit": "%", "mod": false},
@@ -106,11 +106,11 @@
     {"id": "filter2.key", "name": "Key track", "group": "filter2", "kind": "number", "min": 0, "max": 1, "default": 0, "curve": "lin", "unit": "%", "mod": false},
     {"id": "filter2.mix", "name": "Mix", "group": "filter2", "kind": "number", "min": 0, "max": 1, "default": 1, "curve": "lin", "unit": "%", "mod": true},
     {"id": "filters.routing", "name": "Routing", "group": "filters", "kind": "choice", "min": 0, "max": 1, "default": 0, "curve": "lin", "unit": "", "choices": ["Series", "Parallel"], "mod": false},
-    {"id": "env1.attack", "name": "Attack", "group": "env1", "kind": "number", "min": 0, "max": 20000, "default": 2, "curve": "exp", "unit": "ms", "mod": true},
+    {"id": "env1.attack", "name": "Attack", "group": "env1", "kind": "number", "min": 0, "max": 20000, "default": 4, "curve": "exp", "unit": "ms", "mod": true},
     {"id": "env1.hold", "name": "Hold", "group": "env1", "kind": "number", "min": 0, "max": 10000, "default": 0, "curve": "exp", "unit": "ms", "mod": true},
-    {"id": "env1.decay", "name": "Decay", "group": "env1", "kind": "number", "min": 1, "max": 20000, "default": 400, "curve": "exp", "unit": "ms", "mod": true},
-    {"id": "env1.sustain", "name": "Sustain", "group": "env1", "kind": "number", "min": 0, "max": 1, "default": 1, "curve": "lin", "unit": "%", "mod": true},
-    {"id": "env1.release", "name": "Release", "group": "env1", "kind": "number", "min": 1, "max": 20000, "default": 150, "curve": "exp", "unit": "ms", "mod": true},
+    {"id": "env1.decay", "name": "Decay", "group": "env1", "kind": "number", "min": 1, "max": 20000, "default": 700, "curve": "exp", "unit": "ms", "mod": true},
+    {"id": "env1.sustain", "name": "Sustain", "group": "env1", "kind": "number", "min": 0, "max": 1, "default": 0.8, "curve": "lin", "unit": "%", "mod": true},
+    {"id": "env1.release", "name": "Release", "group": "env1", "kind": "number", "min": 1, "max": 20000, "default": 250, "curve": "exp", "unit": "ms", "mod": true},
     {"id": "env1.attackCurve", "name": "Attack bend", "group": "env1", "kind": "number", "min": -1, "max": 1, "default": 0, "curve": "lin", "unit": "", "mod": false},
     {"id": "env1.decayCurve", "name": "Decay bend", "group": "env1", "kind": "number", "min": -1, "max": 1, "default": -0.5, "curve": "lin", "unit": "", "mod": false},
     {"id": "env1.releaseCurve", "name": "Release bend", "group": "env1", "kind": "number", "min": -1, "max": 1, "default": -0.5, "curve": "lin", "unit": "", "mod": false},
@@ -204,6 +204,6 @@
     {"id": "voice.voices", "name": "Voices", "group": "voice", "kind": "number", "min": 1, "max": 32, "default": 8, "curve": "lin", "unit": "", "mod": false, "step": 1},
     {"id": "voice.glide", "name": "Glide", "group": "voice", "kind": "number", "min": 0, "max": 5000, "default": 0, "curve": "exp", "unit": "ms", "mod": false},
     {"id": "voice.velocity", "name": "Vel sense", "group": "voice", "kind": "number", "min": 0, "max": 1, "default": 0.6, "curve": "lin", "unit": "%", "mod": false},
-    {"id": "voice.level", "name": "Volume", "group": "voice", "kind": "number", "min": 0, "max": 1, "default": 0.7, "curve": "lin", "unit": "%", "mod": true}
+    {"id": "voice.level", "name": "Volume", "group": "voice", "kind": "number", "min": 0, "max": 1, "default": 0.72, "curve": "lin", "unit": "%", "mod": true}
   ]
 }

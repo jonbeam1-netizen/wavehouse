@@ -24,7 +24,7 @@
     {"id": "color", "name": "Color", "kind": "number", "min": 0, "max": 1, "default": 0.5, "curve": "lin", "unit": "%"}
   ],
   "kitParams": [
-    {"id": "kit.volume", "name": "Volume", "kind": "number", "min": 0, "max": 1, "default": 0.8, "curve": "lin", "unit": "%"},
+    {"id": "kit.volume", "name": "Volume", "kind": "number", "min": 0, "max": 1, "default": 0.75, "curve": "lin", "unit": "%"},
     {"id": "kit.tune", "name": "Tune", "kind": "number", "min": -12, "max": 12, "default": 0, "curve": "lin", "unit": "st"},
     {"id": "kit.decay", "name": "Decay", "kind": "number", "min": 0.25, "max": 4, "default": 1, "curve": "exp", "unit": "x"},
     {"id": "kit.drive", "name": "Drive", "kind": "number", "min": 0, "max": 1, "default": 0, "curve": "lin", "unit": "%"}

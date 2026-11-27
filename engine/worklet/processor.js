@@ -44,6 +44,7 @@ function clockMs() {
  * @property {SeqTrack} seq
  * @property {number} level      loudest sample after its effects, before its volume, in the small block before
  * @property {number} levelNow   the same for the small block being made
+ * @property {Float64Array} dc    the DC blocker's memory (left in, left out, right in, right out)
  */
 
 /**
@@ -92,6 +93,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     this.entries = new Map();
     /** @type {TrackEntry[]} the order tracks are made in (removed ones fade out at the end) */
     this.list = [];
+    this.dcCoef = 1 - (2 * Math.PI * o.numbers.dcBlockHz) / sampleRate;
     this.trackL = new Float32Array(this.block);
     this.trackR = new Float32Array(this.block);
     this.spare = new Float32Array(128);
@@ -323,7 +325,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
           id, kind: track.kind, inst,
           strip: new TrackStrip(this.fxEnv, this.numbers.trackFadeMs),
           seq: new SeqTrack(sq.maxEvents, sq.maxHeld),
-          level: 0, levelNow: 0,
+          level: 0, levelNow: 0, dc: new Float64Array(4),
         };
         this.entries.set(id, entry);
         entry.inst.load(track, true);
@@ -362,9 +364,12 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     const ev = entry.seq.events;
     const chain = entry.strip.chain;
     const hasEvents = ev.next < ev.count && ev.offset[ev.next] < at + n;
-    if (!hasEvents && inst.activeCount() === 0 && (chain.empty() || chain.asleep())) {
-      // Nothing sounds and nothing starts: keep the knobs gliding, skip the rest.
-      if (inst instanceof SynthTrack) inst.render(this.trackL, this.trackR, n, 0);
+    const synth = inst instanceof SynthTrack;
+    const dcQuiet = !synth || (Math.abs(entry.dc[1]) < 1e-7 && Math.abs(entry.dc[3]) < 1e-7);
+    if (!hasEvents && inst.activeCount() === 0 && dcQuiet && (chain.empty() || chain.asleep())) {
+      // Nothing sounds and nothing starts: keep the knobs gliding, skip the rest. The DC blocker
+      // starts clean next time, so nothing leaks out before the next note.
+      if (synth) { inst.render(this.trackL, this.trackR, n, 0); entry.dc.fill(0); }
       return false;
     }
     const tL = this.trackL;
@@ -380,8 +385,33 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       ev.next++;
     }
     if (cur < at + n) inst.render(tL, tR, at + n - cur, cur - at);
+    // Synth warps and pushed filters can make DC; drum hits are short and are left as they are.
+    if (synth) this.dcBlock(entry, tL, tR, n);
     if (!chain.empty()) chain.process(tL, tR, n, this.fxBlock);
     return true;
+  }
+
+  /**
+   * Takes any DC (a steady offset) out of a track, below about 5 Hz. Some warps (Squeeze, Fold with
+   * a bias) and pushed filters make DC, which wastes headroom and thumps when notes start and stop.
+   * @param {TrackEntry} entry
+   * @param {Float32Array} L
+   * @param {Float32Array} R
+   * @param {number} n
+   * @returns {void}
+   */
+  dcBlock(entry, L, R, n) {
+    const r = this.dcCoef;
+    const s = entry.dc;
+    let xl = s[0], yl = s[1], xr = s[2], yr = s[3];
+    for (let i = 0; i < n; i++) {
+      const a = L[i], b = R[i];
+      yl = a - xl + r * yl; xl = a;
+      yr = b - xr + r * yr; xr = b;
+      L[i] = yl;
+      R[i] = yr;
+    }
+    s[0] = xl; s[1] = Math.abs(yl) > 1e-20 ? yl : 0; s[2] = xr; s[3] = Math.abs(yr) > 1e-20 ? yr : 0;
   }
 
   /**

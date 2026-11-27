@@ -15,7 +15,7 @@ const KEY = 'wavehouse.v' + SAVE_VERSION;
 
 /** @returns {Settings} */
 export function defaultSettings() {
-  return { volume: 0.8, muted: false, lastSongId: '', playerName: '' };
+  return { volume: 1, muted: false, lastSongId: '', playerName: '' };
 }
 
 /**

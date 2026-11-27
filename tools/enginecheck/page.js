@@ -9,6 +9,7 @@ import { Engine } from '../../engine/engine.js';
 import { fft } from '../../engine/tables/builder.js';
 import { makeSlots } from '../../engine/dsp/slots.js';
 import { makeParamMap } from '../../engine/dsp/paramMap.js';
+import * as QA from './audit.js';
 
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -1014,6 +1015,98 @@ async function checkWav(engine, defs) {
   }
 }
 
+/** The aliasing floors the check holds the engine to (dB of unwanted against wanted; lower is cleaner). */
+const ALIAS_FLOORS = {
+  tables: -70,
+  warps: { Off: -80, Sync: -36, Bend: -45, Squeeze: -50, Mirror: -45, Fold: -44, FM: -30 },
+  fmFromSine: -75,
+  unison16: -80,
+  unison16Sync: -55,
+  distortion: { Soft: -78, Hard: -50, Fold: -44, Tube: -75 },
+  glide: -70,
+};
+
+/**
+ * Guards for the quality pass: loudness, aliasing, clicks, DC and the defaults.
+ * @param {Engine} engine
+ * @param {Defs} defs
+ * @returns {Promise<void>}
+ */
+async function checkQuality(engine, defs) {
+  const T = QA.TARGETS;
+  let g = 'Loudness';
+  status = 'Loudness…';
+  draw();
+  for (const p of defs.presets.synth) {
+    const m = await QA.presetLoudness(engine, defs, p);
+    const target = /** @type {any} */ (T)[p.tag];
+    record(g, p.name + ' (' + p.tag + ') near ' + target + ' LUFS', Math.abs(m.single - target) <= T.window && m.peak < -1,
+      'single note ' + m.single.toFixed(1) + ', chord ' + m.chord.toFixed(1) + ' LUFS, chord peak ' + m.peak.toFixed(1) + ' dBFS');
+  }
+  for (const k of defs.presets.drums) {
+    const m = await QA.kitLoudness(engine, defs, k);
+    record(g, k.name + ': kick near ' + T.kick + ' LUFS, beat peak under ' + (T.kitPeak + 0.5) + ' dBFS', Math.abs(m.kick - T.kick) <= T.window && m.peak <= T.kitPeak + 0.5,
+      'kick ' + m.kick.toFixed(1) + ' LUFS, beat ' + m.beat.toFixed(1) + ' LUFS, peak ' + m.peak.toFixed(1) + ' dBFS');
+  }
+  status = 'A busy 8-track song…';
+  draw();
+  const eight = await QA.eightTracks(engine, defs);
+  record(g, 'A busy 8-track song does not live on the safety limiter', eight.limitedShare <= 0.1 && eight.deepestDb >= -4,
+    eight.loud.toFixed(1) + ' LUFS, peak ' + eight.peak.toFixed(1) + ' dBFS, limiter working ' + (eight.limitedShare * 100).toFixed(0) + '% of the time, deepest ' + eight.deepestDb.toFixed(1) + ' dB');
+
+  g = 'Aliasing';
+  status = 'Aliasing…';
+  draw();
+  const a = await QA.aliasBattery(engine, defs, true);
+  const worstTable = Math.max(...Object.values(a.tables).map((x) => Math.max(...x)));
+  record(g, 'Every wavetable at C6 and C7 below ' + ALIAS_FLOORS.tables + ' dB', worstTable <= ALIAS_FLOORS.tables, 'worst ' + worstTable.toFixed(1) + ' dB');
+  for (const w of Object.keys(ALIAS_FLOORS.warps)) {
+    const v = Math.max(...a.warps[w]);
+    const floor = /** @type {any} */ (ALIAS_FLOORS.warps)[w];
+    record(g, 'Warp ' + w + ' at 80% (C5 and C6) below ' + floor + ' dB', v <= floor, 'C5 ' + a.warps[w][0].toFixed(1) + ', C6 ' + a.warps[w][1].toFixed(1) + ' dB');
+  }
+  record(g, 'FM from a sine below ' + ALIAS_FLOORS.fmFromSine + ' dB', a.fmFromSine <= ALIAS_FLOORS.fmFromSine, a.fmFromSine.toFixed(1) + ' dB');
+  record(g, 'Unison 16 below ' + ALIAS_FLOORS.unison16 + ' dB', a.unison16 <= ALIAS_FLOORS.unison16, a.unison16.toFixed(1) + ' dB');
+  record(g, 'Unison 16 with Sync below ' + ALIAS_FLOORS.unison16Sync + ' dB', a.unison16Sync <= ALIAS_FLOORS.unison16Sync, a.unison16Sync.toFixed(1) + ' dB');
+  for (const m of Object.keys(ALIAS_FLOORS.distortion)) {
+    const floor = /** @type {any} */ (ALIAS_FLOORS.distortion)[m];
+    record(g, 'Distortion ' + m + ' (drive 80%) below ' + floor + ' dB', a.distortion[m] <= floor, a.distortion[m].toFixed(1) + ' dB');
+  }
+  const glide = Math.max(a.glideSaw, a.glideSquare);
+  record(g, 'A slow glide over 3 octaves below ' + ALIAS_FLOORS.glide + ' dB', glide <= ALIAS_FLOORS.glide, 'saw ' + a.glideSaw.toFixed(1) + ', square ' + a.glideSquare.toFixed(1) + ' dB');
+
+  g = 'Clicks and DC';
+  status = 'Clicks and DC…';
+  draw();
+  /** @type {string[]} */
+  const clicky = [];
+  let worstStart = 0, worstEnd = 0;
+  for (const p of defs.presets.synth) {
+    const c = await QA.presetClicks(engine, defs, p);
+    worstStart = Math.max(worstStart, c.start);
+    worstEnd = Math.max(worstEnd, c.end);
+    if (c.start > 1.6 || c.end > 1.2) clicky.push(p.name + ' ' + c.start.toFixed(2) + '/' + c.end.toFixed(2));
+  }
+  record(g, 'No click at note start or end on any preset (attack 0, release 1 ms)', clicky.length === 0,
+    'worst start ' + worstStart.toFixed(2) + ' (allowed 1.6), worst end ' + worstEnd.toFixed(2) + ' (allowed 1.2) times the sound\'s own steepest step' + (clicky.length ? '; ' + clicky.join(', ') : ''));
+  const dc = await QA.dcBattery(engine, defs);
+  for (const k of Object.keys(dc)) record(g, 'No DC after ' + k, dc[k] < 0.02, (dc[k] * 100).toFixed(2) + '% of the sound\'s RMS');
+
+  g = 'Defaults';
+  const sp = defs.synth.byId;
+  record(g, 'A new synth track starts filtered, not a raw buzz', sp['filter1.on'].default === 1 && sp['filter1.cutoff'].default <= 6000 && sp['osc1.unison'].default === 1,
+    'filter 1 on at ' + sp['filter1.cutoff'].default + ' Hz, envelope ' + sp['env1.attack'].default + '/' + sp['env1.decay'].default + '/' + sp['env1.sustain'].default + '/' + sp['env1.release'].default);
+  const initKit = defs.presets.drums.find((k) => k.id === 'kit-init');
+  record(g, 'A new drum track gets the balanced default kit', !!initKit && Object.keys(initKit.params).length === 0, 'Init Kit is the defaults (checked for loudness above)');
+  /** @type {string[]} */
+  const firsts = [];
+  for (const tag of ['bass', 'lead', 'keys', 'pad', 'pluck', 'fx']) {
+    const first = defs.presets.synth.find((p) => p.tag === tag);
+    firsts.push(tag + ': ' + (first ? first.name : 'none'));
+  }
+  record(g, 'Every tag starts with a real sound (not Init)', defs.presets.synth.filter((p) => p.tag === 'keys')[0].id !== 'init' && firsts.every((f) => !f.endsWith('none')), firsts.join(', '));
+}
+
 // ------------------------------------------------------------------ the page
 
 /**
@@ -1080,6 +1173,7 @@ async function run() {
     await checkDrums(engine, defs);
     await checkSequencer(engine, defs);
     await checkWav(engine, defs);
+    await checkQuality(engine, defs);
     status = 'Done in ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s.';
   } catch (err) {
     record('Run', 'The check ran to the end', false, err instanceof Error ? err.message + ' ' + (err.stack || '') : String(err));

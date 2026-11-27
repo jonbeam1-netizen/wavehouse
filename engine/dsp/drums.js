@@ -192,6 +192,9 @@ export class DrumTrack {
     this.pads = drumDefs.pads.map((p) => p.id);
     /** @type {any[]} each pad's natural numbers from tuning.json (null for a pad it does not know) */
     this.models = this.pads.map((p) => this.dn.pads[p] || null);
+    // Each pad's natural gain, and the whole drum machine's output level (both in tuning.json).
+    const out = Math.pow(10, (this.dn.outputDb || 0) / 20);
+    this.padGain = this.models.map((m) => (m && typeof m.gainDb === 'number' ? Math.pow(10, m.gainDb / 20) : 1) * out);
     /** @type {Object<string, number>[]} */
     this.padSlots = this.pads.map((p) => {
       /** @type {Object<string, number>} */
@@ -362,7 +365,7 @@ export class DrumTrack {
       v.sweep = 0.3; v.peCoef = decayCoef(12, sr);
       v.nAmp = 0.35 + color * 0.65; v.envN = 1; v.coefN = decayCoef(m.decayMs * dm, sr);
       v.setFilter(sr, m.noiseHz * (0.5 + tone) * bright, 1.2, HIGH);
-      this.click(v, snap * 0.5, click);
+      this.click(v, snap * 0.3, click);
     } else if (model === 'clap') {
       v.nAmp = 1; v.envN = 1; v.coefN = decayCoef(m.decayMs * dm * (0.5 + color), sr);
       v.bursts = m.bursts; v.burstLen = Math.max(1, Math.round((m.burstMs * (0.6 + snap * 0.8) * sr) / 1000));
@@ -396,7 +399,8 @@ export class DrumTrack {
       v.attLen = Math.max(1, (m.attackMs * (1.5 - snap) * sr) / 1000);
       v.setFilter(sr, m.noiseHz * (0.6 + tone * 0.6) * bright, 1.1, HIGH);
     }
-    const level = this.get(S.level, 0.8) * (0.2 + 0.8 * vel);
+    // Each kind of drum has its own natural gain (tuning.json), so the default kit is balanced.
+    const level = this.get(S.level, 0.8) * (0.2 + 0.8 * vel) * this.padGain[pad];
     const pan = Math.max(-1, Math.min(1, this.get(S.pan, 0)));
     v.gL = level * (pan > 0 ? 1 - pan : 1);
     v.gR = level * (pan < 0 ? 1 + pan : 1);
