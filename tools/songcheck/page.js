@@ -1,0 +1,118 @@
+// The song check page: runs the checks, shows a pass/fail list, and puts the same results on
+// window.GAME.debug.songCheck. No view code, no sound.
+
+import { runChecks } from './checks.js';
+import { makeRecording } from './makeRecording.js';
+
+/** @typedef {import('./checks.js').CheckResult} CheckResult */
+
+/**
+ * Load recorded.json, or null if it is missing or broken.
+ * @returns {Promise<{edits: Object[], hash: string}|null>}
+ */
+async function loadRecording() {
+  try {
+    const res = await fetch(new URL('./recorded.json', import.meta.url), { cache: 'no-store' });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (err) {
+    return null;
+  }
+}
+
+/**
+ * A new element with a class and text.
+ * @param {string} tag
+ * @param {string} className
+ * @param {string} text
+ * @returns {HTMLElement}
+ */
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+/**
+ * The text for a new recording.json, made from makeRecording.js.
+ * @returns {string}
+ */
+function newRecordingText() {
+  const rec = makeRecording();
+  return JSON.stringify({
+    about: 'Edit replay fixture for tools/song-check.html. Re-record only on purpose, when the song format changes.',
+    format: 1,
+    hash: rec.hash,
+    edits: rec.edits,
+  }, null, 1);
+}
+
+/**
+ * Draw the results.
+ * @param {HTMLElement} root
+ * @param {CheckResult[]} results
+ * @returns {void}
+ */
+function render(root, results) {
+  const passed = results.filter((r) => r.pass).length;
+  const failed = results.length - passed;
+  root.textContent = '';
+  root.appendChild(el('h1', '', 'Wavehouse: song checks'));
+  root.appendChild(el('p', failed === 0 ? 'sc-summary sc-pass' : 'sc-summary sc-fail',
+    failed === 0 ? 'All ' + passed + ' checks passed.' : failed + ' failed, ' + passed + ' passed.'));
+
+  let group = null;
+  /** @type {HTMLElement|null} */
+  let ul = null;
+  for (const r of results) {
+    if (r.group !== group) {
+      group = r.group;
+      root.appendChild(el('h2', '', group));
+      ul = el('ul', 'sc-list', '');
+      root.appendChild(ul);
+    }
+    const li = el('li', r.pass ? 'sc-pass' : 'sc-fail', (r.pass ? 'PASS  ' : 'FAIL  ') + r.name);
+    if (!r.pass && r.detail) li.appendChild(el('div', 'sc-detail', r.detail));
+    /** @type {HTMLElement} */ (ul).appendChild(li);
+  }
+
+  const tools = el('div', 'sc-tools', '');
+  const button = /** @type {HTMLButtonElement} */ (el('button', 'button', 'Make a new recording'));
+  const out = el('pre', 'sc-out', '');
+  button.addEventListener('click', () => {
+    // Tool page only (not the game), so a direct listener is fine here.
+    out.textContent = newRecordingText();
+  });
+  tools.appendChild(el('p', 'sc-note', 'Only when the song format changes on purpose: make a new recording, check it, and save it as tools/songcheck/recorded.json.'));
+  tools.appendChild(button);
+  tools.appendChild(out);
+  root.appendChild(tools);
+}
+
+/**
+ * Run everything and publish the results.
+ * @returns {Promise<void>}
+ */
+async function main() {
+  const recorded = await loadRecording();
+  const results = runChecks(recorded);
+  const passed = results.filter((r) => r.pass).length;
+  const summary = { passed, failed: results.length - passed };
+
+  const w = /** @type {any} */ (window);
+  w.GAME = w.GAME || {};
+  w.GAME.debug = w.GAME.debug || {};
+  w.GAME.debug.songCheck = {
+    results: () => results.map((r) => Object.assign({}, r)),
+    summary,
+    failures: () => results.filter((r) => !r.pass),
+    /** The hash a new recording would have, and the full text for recorded.json. */
+    newRecording: () => newRecordingText(),
+    newRecordingHash: () => makeRecording().hash,
+  };
+
+  render(/** @type {HTMLElement} */ (document.getElementById('game')), results);
+}
+
+main();

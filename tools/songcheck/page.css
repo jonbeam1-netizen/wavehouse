@@ -1,0 +1,38 @@
+/* Look of the song check page. Plain and readable at any window size. */
+
+#game.sc-page {
+  display: block;
+  padding: 16px;
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.sc-page h1 { font-size: 1.5rem; margin: 0 0 8px; }
+.sc-page h2 { font-size: 1.05rem; margin: 20px 0 6px; color: var(--dim); }
+
+.sc-summary { font-size: 1.15rem; font-weight: 600; }
+.sc-list { list-style: none; margin: 0; padding: 0; }
+.sc-list li {
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 0.9rem;
+  padding: 2px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sc-pass { color: var(--accent); }
+.sc-fail { color: var(--warn); }
+.sc-detail { color: var(--dim); padding-left: 6ch; }
+
+.sc-tools { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 12px; }
+.sc-note { color: var(--dim); font-size: 0.9rem; }
+.sc-out {
+  max-height: 300px;
+  overflow: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font-size: 0.75rem;
+  padding: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sc-out:empty { display: none; }

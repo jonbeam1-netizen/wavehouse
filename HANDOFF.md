@@ -6,8 +6,10 @@ Read this first in a new session. The rules for this project are in CLAUDE.md.
 
 - 2026-11-27: project started from Jon's start prompt. CLAUDE.md, HANDOFF.md and STATUS.md written, local git started (no GitHub repository yet: ask Jon first).
 - 2026-11-27: basic skeleton built and committed. Title screen (name, play-test 0.001, date), mute switch (saved), `?mute=1` start (not saved, locks the switch), test server on port 8797 (`.claude/launch.json`, name `wavehouse`), one plain test note played by the sound thread (`engine/worklet/processor.js`), `window.GAME.debug`.
-- 2026-11-27: Jon said "Go, stage 1" and "just do it all pleas". Stage 1 (the voice count test) is built, run and committed. "Do it all" could mean all of stage 1 or all ten stages: Jon was asked, with what the bigger one costs. Do not start stage 2 before he answers.
-- **Now: read only.** Waiting on Jon: what "do it all" means, and open items 7, 5 and 6 (three questions given, not answered yet).
+- 2026-11-27: Jon said "Go, stage 1" and "just do it all pleas". Stage 1 (the voice count test) is built, run and committed.
+- 2026-11-27: asked what "do it all" meant, with the cost of each reading, Jon chose **"All stages, no stops"**. So stages 2 to 10 are approved as one batch, without a stop for him to try each one. He has judged nothing by ear or eye yet: the sound and the look are both unconfirmed.
+- 2026-11-27, later: after seeing the name check result, Jon said: "when everything is done publish that live on github and link me so i can link it to firends". So creating the repository under `jonbeam1-netizen` and publishing on GitHub Pages is approved, once all stages are done and checked. Give him the play link.
+- `ARCHITECTURE.md` is the build map: the fixed contracts between song, engine, view, input and net. Agents work from it.
 
 ### Stage 1 result: the voice count test (2026-11-27)
 
@@ -66,7 +68,7 @@ Numbers are Jon's running numbers. Items 1 to 10 are the "Still to settle" point
 
 | # | Item | Status |
 |---|---|---|
-| 1 | Name check. HQ ran one quick web search on 2026-11-27 and found no music software and no game called Wavehouse. Not a proper check (no trademark search, no app stores). Check again before anything is published. | open |
+| 1 | Name check. HQ ran one quick web search on 2026-11-27 and found no music software and no game called Wavehouse. Not a proper check (no trademark search, no app stores). Check again before anything is published. **Second check, 2026-11-27 (four web searches):** no music software, plugin, synth or game called Wavehouse found on the web, Steam, itch.io or the app stores. One flag: a US trademark filing "WAVE HOUSE" (two words), serial 90117824, filed August 2020 by Abstract Recordz, for audio recording, production and live music services (not software). Whether it is still alive was not checked. Still not a proper check: no search in the trademark offices' own databases (USPTO, EUIPO), no lawyer. Jon decides whether the name is clean enough to publish. | open, needs Jon |
 | 2 | How many friends in one room. HQ's default, not confirmed: up to 4. | open |
 | 3 | How players see each other. HQ's default, not confirmed: a colour and name per player, you see their pointer, the track they are on, and their new notes flash in their colour. | open |
 | 4 | Devices. HQ's default, not confirmed: PC first, phone later, touch not shut out. | open |
@@ -78,6 +80,26 @@ Numbers are Jon's running numbers. Items 1 to 10 are the "Still to settle" point
 | 10 | Undo when several people edit at once. | open |
 
 ## Decisions
+
+### Picked by Claude on 2026-11-27, NOT confirmed by Jon
+
+Jon chose "All stages, no stops" without answering the open questions, so these picks were used to keep building. Each is a default that can be changed. Go through them with Jon when he is back.
+
+| Open item | Pick used |
+|---|---|
+| 7 | The synth is built first, then drums, then the song screens, then the join code. |
+| 5 | One deep synth covers bass, lead, keys and pads, with presets for each kind. |
+| 6 | A drum machine with its own small drum voices (lighter on the PC). The deep synth can still make drum sounds. |
+| 2 | Up to 4 friends in a room (HQ's default). |
+| 3 | A colour and name per player, you see their pointer, the track they are on, and their new notes flash in their colour (HQ's default). |
+| 4 | PC first, mouse and keyboard. Pointer events are used, so touch is not shut out (HQ's default). |
+| 8 | Songs save themselves in the browser, plus "save to file" and "open file". If the host leaves, everyone keeps the song and anyone can host it again under a new code. |
+| 9 | A late joiner gets the whole song as it is now, and joins mid-jam. |
+| 10 | Undo only undoes your own changes. |
+| new | Play and stop are for the whole room. A clip you start begins on the next bar for everyone. |
+| new | A pattern and a clip are the same thing: a pattern belongs to one track, sits in that track's clip grid column, and can also be placed on the timeline. |
+
+### Agreed with Jon
 
 2026-11-27 (agreed with HQ, from the start prompt):
 

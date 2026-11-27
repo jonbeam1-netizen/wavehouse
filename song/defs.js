@@ -1,0 +1,270 @@
+// buildDefs(raw): turns the parsed data files into one Defs object (see ARCHITECTURE.md).
+// A pure function: it reads raw and makes fresh objects, it never changes raw.
+// It is forgiving: a missing list becomes empty, a missing number gets a sane default, a param
+// entry without an id is skipped. That way a half-written data file still loads.
+
+/** @typedef {import('./song.js').ParamDef} ParamDef */
+/** @typedef {import('./song.js').Defs} Defs */
+/** @typedef {import('./song.js').IdName} IdName */
+/** @typedef {import('./song.js').Preset} Preset */
+/** @typedef {import('./song.js').Limits} Limits */
+
+import { clamp, isNumber, copyPlain } from './song.js';
+
+/** Used when the limits file leaves a number out. */
+export const DEFAULT_LIMITS = Object.freeze({
+  maxTracks: 16,
+  maxPatterns: 256,
+  maxNotesPerPattern: 1024,
+  maxEffects: 8,
+  bpmMin: 40,
+  bpmMax: 240,
+});
+
+/** Used when the synth file leaves a count out. */
+export const DEFAULT_SYNTH_COUNTS = Object.freeze({ lfoCount: 4, macroCount: 8, maxMods: 32 });
+
+const KINDS = ['number', 'choice', 'toggle'];
+const CURVES = ['lin', 'exp'];
+const UNITS = ['', '%', 'Hz', 'ms', 's', 'dB', 'st', 'ct', 'x'];
+
+/**
+ * Safe own-key check (ids like "toString" must not find the prototype).
+ * @param {Object} obj
+ * @param {string} key
+ * @returns {boolean}
+ */
+function has(obj, key) {
+  return Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+/**
+ * A list from raw, or an empty list.
+ * @param {any} value
+ * @returns {any[]}
+ */
+function listOf(value) {
+  return Array.isArray(value) ? value : [];
+}
+
+/**
+ * A usable id string or null.
+ * @param {any} value
+ * @returns {string|null}
+ */
+function idOf(value) {
+  if (typeof value !== 'string' || value.length === 0 || value === '__proto__') return null;
+  return value;
+}
+
+/**
+ * A whole number from raw, at least `min`, or the fallback.
+ * @param {any} value
+ * @param {number} fallback
+ * @param {number} min
+ * @returns {number}
+ */
+function countOf(value, fallback, min) {
+  if (!isNumber(value)) return fallback;
+  return Math.max(min, Math.round(value));
+}
+
+/**
+ * Clean one param definition. Returns null when it has no usable id.
+ * @param {any} raw
+ * @param {string|null} idOverride   the full id to use (drum pads), or null to keep raw.id
+ * @param {string|null} groupOverride
+ * @param {boolean} allowMod          only synth params can be modulation targets
+ * @returns {ParamDef|null}
+ */
+export function buildParamDef(raw, idOverride, groupOverride, allowMod) {
+  if (!raw || typeof raw !== 'object') return null;
+  const id = idOverride !== null ? idOverride : idOf(raw.id);
+  if (id === null) return null;
+  const kind = KINDS.includes(raw.kind) ? raw.kind : 'number';
+  /** @type {ParamDef} */
+  const def = {
+    id,
+    name: typeof raw.name === 'string' ? raw.name : id,
+    group: groupOverride !== null ? groupOverride : (typeof raw.group === 'string' ? raw.group : ''),
+    kind,
+    min: 0,
+    max: 1,
+    default: 0,
+    curve: CURVES.includes(raw.curve) ? raw.curve : 'lin',
+    unit: UNITS.includes(raw.unit) ? raw.unit : '',
+    mod: allowMod && raw.mod === true,
+  };
+  if (kind === 'choice') {
+    const choices = listOf(raw.choices).map((c) => String(c));
+    if (choices.length === 0) choices.push('-');
+    def.choices = choices;
+    def.min = 0;
+    def.max = choices.length - 1;
+    // A default may be given as the index or as the choice's name.
+    let d = isNumber(raw.default) ? Math.round(raw.default) : 0;
+    if (typeof raw.default === 'string') d = Math.max(0, choices.indexOf(raw.default));
+    def.default = clamp(d, def.min, def.max);
+  } else if (kind === 'toggle') {
+    def.min = 0;
+    def.max = 1;
+    def.default = raw.default === true || (isNumber(raw.default) && raw.default >= 0.5) ? 1 : 0;
+  } else {
+    let min = isNumber(raw.min) ? raw.min : 0;
+    let max = isNumber(raw.max) ? raw.max : 1;
+    if (max < min) { const t = min; min = max; max = t; }
+    // An 'exp' curve needs a range above zero to make sense for the knob; keep it as given anyway.
+    def.min = min;
+    def.max = max;
+    def.default = clamp(isNumber(raw.default) ? raw.default : min, min, max);
+  }
+  return def;
+}
+
+/**
+ * Add a param to a list and an id map, keeping the first one if an id repeats.
+ * @param {ParamDef[]} list
+ * @param {Object<string, ParamDef>} byId
+ * @param {ParamDef|null} def
+ * @returns {void}
+ */
+function addParam(list, byId, def) {
+  if (def === null || has(byId, def.id)) return;
+  list.push(def);
+  byId[def.id] = def;
+}
+
+/**
+ * Clean an {id, name} list, skipping entries without an id and repeated ids.
+ * @param {any} value
+ * @returns {IdName[]}
+ */
+function idNameList(value) {
+  /** @type {IdName[]} */
+  const out = [];
+  /** @type {Object<string, boolean>} */
+  const seen = {};
+  for (const item of listOf(value)) {
+    if (!item || typeof item !== 'object') continue;
+    const id = idOf(item.id);
+    if (id === null || has(seen, id)) continue;
+    seen[id] = true;
+    out.push({ id, name: typeof item.name === 'string' ? item.name : id });
+  }
+  return out;
+}
+
+/**
+ * Clean a preset list. Presets are plain data; they are copied, not checked deeply here
+ * (a patchLoad edit checks and clamps them when one is loaded).
+ * @param {any} value
+ * @param {string} kind
+ * @returns {Preset[]}
+ */
+function presetList(value, kind) {
+  /** @type {Preset[]} */
+  const out = [];
+  for (const item of listOf(value)) {
+    if (!item || typeof item !== 'object') continue;
+    const id = idOf(item.id);
+    if (id === null) continue;
+    /** @type {Preset} */
+    const preset = {
+      id,
+      name: typeof item.name === 'string' ? item.name : id,
+      kind: typeof item.kind === 'string' ? item.kind : kind,
+      tag: typeof item.tag === 'string' ? item.tag : '',
+      params: item.params && typeof item.params === 'object' ? copyPlain(item.params) : {},
+    };
+    if (Array.isArray(item.mods)) preset.mods = copyPlain(item.mods);
+    if (Array.isArray(item.lfos)) preset.lfos = copyPlain(item.lfos);
+    out.push(preset);
+  }
+  return out;
+}
+
+/**
+ * Build the Defs object from the parsed data files.
+ * @param {any} raw  { synthParams, drumParams, effectParams, limits, wavetables, presets }
+ * @returns {Defs}
+ */
+export function buildDefs(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const sp = r.synthParams && typeof r.synthParams === 'object' ? r.synthParams : {};
+  const dp = r.drumParams && typeof r.drumParams === 'object' ? r.drumParams : {};
+  const ep = r.effectParams && typeof r.effectParams === 'object' ? r.effectParams : {};
+  const lim = r.limits && typeof r.limits === 'object' ? r.limits : {};
+  const wt = r.wavetables && typeof r.wavetables === 'object' ? r.wavetables : {};
+  const pr = r.presets && typeof r.presets === 'object' ? r.presets : {};
+
+  // Synth.
+  /** @type {ParamDef[]} */
+  const synthParams = [];
+  /** @type {Object<string, ParamDef>} */
+  const synthById = {};
+  for (const p of listOf(sp.params)) addParam(synthParams, synthById, buildParamDef(p, null, null, true));
+
+  // Drums: every pad gets its own copy of each pad param, "<padId>.<paramId>", grouped by pad.
+  const pads = idNameList(dp.pads);
+  /** @type {ParamDef[]} */
+  const drumParams = [];
+  /** @type {Object<string, ParamDef>} */
+  const drumById = {};
+  for (const pad of pads) {
+    for (const p of listOf(dp.padParams)) {
+      const rel = p && typeof p === 'object' ? idOf(p.id) : null;
+      if (rel === null) continue;
+      addParam(drumParams, drumById, buildParamDef(p, pad.id + '.' + rel, pad.id, false));
+    }
+  }
+  for (const p of listOf(dp.kitParams)) addParam(drumParams, drumById, buildParamDef(p, null, null, false));
+
+  // Effects.
+  /** @type {Object<string, import('./song.js').EffectTypeDef>} */
+  const types = {};
+  for (const t of listOf(ep.types)) {
+    if (!t || typeof t !== 'object') continue;
+    const id = idOf(t.id);
+    if (id === null || has(types, id)) continue;
+    /** @type {ParamDef[]} */
+    const params = [];
+    /** @type {Object<string, ParamDef>} */
+    const byId = {};
+    // 'on' is the effect's own switch, so a param may not use that id.
+    for (const p of listOf(t.params)) {
+      const def = buildParamDef(p, null, null, false);
+      if (def !== null && def.id !== 'on') addParam(params, byId, def);
+    }
+    types[id] = { name: typeof t.name === 'string' ? t.name : id, params, byId };
+  }
+
+  // Limits.
+  let bpmMin = isNumber(lim.bpmMin) && lim.bpmMin > 0 ? lim.bpmMin : DEFAULT_LIMITS.bpmMin;
+  let bpmMax = isNumber(lim.bpmMax) && lim.bpmMax > 0 ? lim.bpmMax : DEFAULT_LIMITS.bpmMax;
+  if (bpmMax < bpmMin) { const t = bpmMin; bpmMin = bpmMax; bpmMax = t; }
+  /** @type {Limits} */
+  const limits = {
+    maxTracks: countOf(lim.maxTracks, DEFAULT_LIMITS.maxTracks, 1),
+    maxPatterns: countOf(lim.maxPatterns, DEFAULT_LIMITS.maxPatterns, 1),
+    maxNotesPerPattern: countOf(lim.maxNotesPerPattern, DEFAULT_LIMITS.maxNotesPerPattern, 1),
+    maxEffects: countOf(lim.maxEffects, DEFAULT_LIMITS.maxEffects, 0),
+    bpmMin,
+    bpmMax,
+  };
+
+  return {
+    synth: {
+      params: synthParams,
+      byId: synthById,
+      sources: idNameList(sp.sources),
+      wavetables: idNameList(wt.tables),
+      lfoCount: countOf(sp.lfoCount, DEFAULT_SYNTH_COUNTS.lfoCount, 0),
+      macroCount: countOf(sp.macroCount, DEFAULT_SYNTH_COUNTS.macroCount, 0),
+      maxMods: countOf(sp.maxMods, DEFAULT_SYNTH_COUNTS.maxMods, 0),
+    },
+    drums: { pads, params: drumParams, byId: drumById },
+    effects: { types },
+    limits,
+    presets: { synth: presetList(pr.synth, 'synth'), drums: presetList(pr.drums, 'drums') },
+  };
+}
