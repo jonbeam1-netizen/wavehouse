@@ -78,6 +78,21 @@ export function createSession() {
 }
 
 /**
+ * The same op with every field that would be taken from this PC's session filled in, so applying it
+ * gives the same result on every PC (a play without fromStep would otherwise keep each PC's own).
+ * Anything that is not a known op comes back as it is (applySession then refuses it).
+ * @param {Session} session
+ * @param {any} op
+ * @returns {any}
+ */
+export function resolveSessionOp(session, op) {
+  if (op === null || typeof op !== 'object' || Array.isArray(op)) return op;
+  if (op.op === SESSION_OP.play && op.fromStep === undefined) return Object.assign({}, op, { fromStep: session.fromStep });
+  if (op.op === SESSION_OP.launch && op.patternId === '' && op.atStep === undefined) return Object.assign({}, op, { atStep: 0 });
+  return op;
+}
+
+/**
  * Apply one session op in place.
  * @param {Session} session
  * @param {SessionOp} op

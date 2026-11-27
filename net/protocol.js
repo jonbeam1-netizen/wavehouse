@@ -11,8 +11,27 @@
 // the host numbers them and sends them to everyone, the sender too (ord, sord). An edit the host
 // cannot apply goes back to its sender only as `refused`.
 
+import { hashValue } from '../song/hash.js';
+
 /** Raised when a message changes shape; every player must have the same one (the play-test number is checked too). */
 export const PROTOCOL = 1;
+
+/** PeerJS 1.5.4 refuses (silently, with only an 'error' event) one JSON message of this many UTF-8 bytes
+ *  or more. net/transport.js sends long messages in pieces under it; net/loopback.js refuses like PeerJS. */
+export const PEER_JSON_LIMIT = 16300;
+
+/**
+ * The version string players compare on hello: the play-test number plus a short fingerprint of the
+ * loaded data files (the Defs). Two PCs with the same play-test number but different data files then
+ * refuse each other as 'version' instead of jamming with different sounds and limits.
+ * The screens show the part before '#'.
+ * @param {string} playtest
+ * @param {Object} defs
+ * @returns {string}
+ */
+export function versionTag(playtest, defs) {
+  return playtest + '#' + hashValue(defs).slice(0, 8);
+}
 
 /** Join codes: 4 characters, no look-alikes (no I, L, O, 0, 1). */
 export const CODE_LENGTH = 4;

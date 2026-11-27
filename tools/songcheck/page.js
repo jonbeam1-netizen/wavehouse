@@ -96,7 +96,18 @@ function render(root, results) {
  */
 async function main() {
   const recorded = await loadRecording();
+  // Listener errors made on purpose by the checks are reported by the stores a moment later; count them
+  // here and keep them out of the console.
+  let reported = 0;
+  const onError = (/** @type {ErrorEvent} */ e) => {
+    if (e.error && e.error.testListener) { reported += 1; e.preventDefault(); }
+  };
+  window.addEventListener('error', onError);
   const results = runChecks(recorded);
+  await new Promise((r) => setTimeout(r, 50));
+  window.removeEventListener('error', onError);
+  results.push({ group: '8b. Online undo, listeners, ids, session ops', name: 'the throwing listeners\' errors were reported afterwards (not swallowed)',
+    pass: reported === 6, detail: reported === 6 ? '' : 'reported ' + reported + ', expected 6' });
   const passed = results.filter((r) => r.pass).length;
   const summary = { passed, failed: results.length - passed };
 

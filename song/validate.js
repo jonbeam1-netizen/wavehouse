@@ -16,8 +16,8 @@
 /** @typedef {import('./song.js').Song} Song */
 /** @typedef {import('./song.js').Defs} Defs */
 
-import { FORMAT, createSong } from './song.js';
-import { applyEdit, OP, MASTER } from './edits.js';
+import { FORMAT, MAX_SLOTS, MAX_PLACEMENTS, createSong } from './song.js';
+import { applyEdit, cleanNote, OP, MASTER } from './edits.js';
 import { createSession, applySession } from './session.js';
 
 /**
@@ -116,6 +116,7 @@ function pick(src, kinds) {
 
 /**
  * Put one effect chain in (links left empty for now; they go in at the end, when every track exists).
+ * Stops once the chain is full, so a crafted list of a million effects cannot hang the page.
  * @param {Song} song
  * @param {string} chainId   a track id or 'master'
  * @param {any} rawEffects
@@ -124,10 +125,13 @@ function pick(src, kinds) {
  * @returns {void}
  */
 function addEffects(song, chainId, rawEffects, defs, links) {
+  let count = 0;
   for (const fx of listOf(rawEffects)) {
+    if (count >= defs.limits.maxEffects) break;
     if (!isObj(fx)) continue;
     const clean = Object.assign(pick(fx, { id: 'string', type: 'string', on: 'boolean' }), { params: usableParams(fx.params), link: '' });
     if (applyEdit(song, { op: OP.fxAdd, trackId: chainId, fx: clean }, defs) === null) continue;
+    count += 1;
     if (typeof fx.link === 'string' && fx.link !== '') links.push({ chainId, fxId: clean.id, link: fx.link });
   }
 }
@@ -139,55 +143,70 @@ function addEffects(song, chainId, rawEffects, defs, links) {
  * @param {any} t
  * @param {Defs} defs
  * @param {{chainId: string, fxId: string, link: any}[]} links
- * @returns {void}
+ * @returns {boolean} true when the track went in
  */
 function addTrack(song, id, t, defs, links) {
-  if (!isObj(t) || (t.kind !== 'synth' && t.kind !== 'drums')) return;
+  if (!isObj(t) || (t.kind !== 'synth' && t.kind !== 'drums')) return false;
   const base = Object.assign(
     pick(t, { name: 'string', color: 'number', volume: 'number', pan: 'number', mute: 'boolean', solo: 'boolean' }),
     { id, kind: t.kind, params: usableParams(t.params) },
   );
-  if (applyEdit(song, { op: OP.trackAdd, track: base }, defs) === null) return;
+  if (applyEdit(song, { op: OP.trackAdd, track: base }, defs) === null) return false;
   if (t.kind === 'synth') {
+    let mods = 0;
     for (const m of listOf(t.mods)) {
-      if (isObj(m)) applyEdit(song, { op: OP.modAdd, trackId: id, mod: pick(m, { id: 'string', source: 'string', target: 'string', amount: 'number' }) }, defs);
+      if (mods >= defs.synth.maxMods) break;
+      if (isObj(m) && applyEdit(song, { op: OP.modAdd, trackId: id, mod: pick(m, { id: 'string', source: 'string', target: 'string', amount: 'number' }) }, defs) !== null) mods += 1;
     }
-    listOf(t.lfos).forEach((shape, index) => {
+    const lfos = listOf(t.lfos);
+    for (let index = 0; index < Math.min(lfos.length, defs.synth.lfoCount); index++) {
+      const shape = lfos[index];
       if (isObj(shape)) applyEdit(song, { op: OP.lfoSet, trackId: id, index, shape: { points: listOf(shape.points) } }, defs);
-    });
+    }
   }
   addEffects(song, id, t.effects, defs, links);
+  return true;
 }
 
 /**
- * Put one pattern in (empty), then its notes one by one.
+ * Put one pattern in with all its good notes at once (each note checked like noteAdd does;
+ * the first maxNotesPerPattern good ones are kept).
  * @param {Song} song
  * @param {string} id
  * @param {any} p
  * @param {Defs} defs
- * @returns {void}
+ * @returns {boolean} true when the pattern went in
  */
 function addPattern(song, id, p, defs) {
-  if (!isObj(p)) return;
-  const base = Object.assign(pick(p, { trackId: 'string', name: 'string', lengthSteps: 'number' }), { id, notes: {} });
-  if (applyEdit(song, { op: OP.patternAdd, pattern: base, slot: -1 }, defs) === null) return;
+  if (!isObj(p) || typeof p.trackId !== 'string' || !Object.prototype.hasOwnProperty.call(song.tracks, p.trackId)) return false;
+  const kind = song.tracks[p.trackId].kind;
+  /** @type {Object<string, Object>} */
+  const notes = {};
+  let count = 0;
   for (const key of keysOf(p.notes)) {
+    if (count >= defs.limits.maxNotesPerPattern) break;
     const n = p.notes[key];
     if (!isObj(n)) continue;
     // The key is the note's id in a valid song; a note whose id field differs is taken by its key.
-    const note = Object.assign(pick(n, { start: 'number', length: 'number', pitch: 'number', vel: 'number' }), { id: key });
-    applyEdit(song, { op: OP.noteAdd, patternId: id, note }, defs);
+    const note = cleanNote(Object.assign(pick(n, { start: 'number', length: 'number', pitch: 'number', vel: 'number' }), { id: key }), defs, kind);
+    if (note === null) continue;
+    notes[key] = note;
+    count += 1;
   }
+  const base = Object.assign(pick(p, { trackId: 'string', name: 'string', lengthSteps: 'number' }), { id, notes });
+  return applyEdit(song, { op: OP.patternAdd, pattern: base, slot: -1 }, defs) !== null;
 }
 
 /**
  * The song itself, rebuilt (see the top of this file). Called only with a raw song of our format.
+ * Every loop stops once its limit is reached, so a huge crafted file cannot hang the page.
  * @param {any} raw
  * @param {Defs} defs
  * @returns {Song}
  */
 function rebuild(raw, defs) {
   const song = createSong(defs);
+  const limits = defs.limits;
   // Each setting on its own: a bad one keeps its default.
   applyEdit(song, { op: OP.songSet, key: 'name', value: raw.name }, defs);
   applyEdit(song, { op: OP.songSet, key: 'bpm', value: raw.bpm }, defs);
@@ -198,27 +217,43 @@ function rebuild(raw, defs) {
   const rawTracks = raw.tracks;
   /** @type {string[]} */
   const order = [];
-  for (const id of listOf(raw.trackOrder)) if (typeof id === 'string' && own(rawTracks, id) !== undefined && !order.includes(id)) order.push(id);
-  for (const id of keysOf(rawTracks)) if (!order.includes(id)) order.push(id);
+  /** @type {Set<string>} */
+  const seen = new Set();
+  for (const id of listOf(raw.trackOrder)) {
+    if (typeof id === 'string' && !seen.has(id) && own(rawTracks, id) !== undefined) { seen.add(id); order.push(id); }
+  }
+  for (const id of keysOf(rawTracks)) if (!seen.has(id)) { seen.add(id); order.push(id); }
   /** @type {{chainId: string, fxId: string, link: any}[]} */
   const links = [];
-  for (const id of order) addTrack(song, id, rawTracks[id], defs, links);
+  let tracks = 0;
+  for (const id of order) {
+    if (tracks >= limits.maxTracks) break;
+    if (addTrack(song, id, rawTracks[id], defs, links)) tracks += 1;
+  }
 
-  for (const id of keysOf(raw.patterns)) addPattern(song, id, raw.patterns[id], defs);
+  let patterns = 0;
+  for (const id of keysOf(raw.patterns)) {
+    if (patterns >= limits.maxPatterns) break;
+    if (addPattern(song, id, raw.patterns[id], defs)) patterns += 1;
+  }
 
   // Clip grid slots: only patterns of the same track that made it in.
   for (const id of song.trackOrder) {
-    listOf(own(rawTracks, id) && rawTracks[id].slots).forEach((patternId, slot) => {
+    const slots = listOf(own(rawTracks, id) && rawTracks[id].slots);
+    for (let slot = 0; slot < Math.min(slots.length, MAX_SLOTS); slot++) {
+      const patternId = slots[slot];
       if (typeof patternId === 'string' && patternId !== '') applyEdit(song, { op: OP.slotSet, trackId: id, slot, patternId }, defs);
-    });
+    }
   }
 
+  let placements = 0;
   for (const id of keysOf(raw.placements)) {
+    if (placements >= MAX_PLACEMENTS) break;
     const pl = raw.placements[id];
     if (!isObj(pl)) continue;
     // trackId is left out on purpose: placeAdd takes it from the pattern, so a wrong one cannot lose the placement.
     const clean = Object.assign(pick(pl, { patternId: 'string', startStep: 'number', lengthSteps: 'number' }), { id });
-    applyEdit(song, { op: OP.placeAdd, placement: clean }, defs);
+    if (applyEdit(song, { op: OP.placeAdd, placement: clean }, defs) !== null) placements += 1;
   }
 
   addEffects(song, MASTER, own(raw.master, 'effects'), defs, links);

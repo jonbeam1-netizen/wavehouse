@@ -8,7 +8,8 @@
 // Messages travel as JSON text (a copy, as over the wire), in order per direction, after a delay with
 // jitter (a seeded random, so a run can be repeated). A link can be cut and restored.
 
-import { createTransport } from './transport.js';
+import { createTransport, utf8Bytes } from './transport.js';
+import { PEER_JSON_LIMIT } from './protocol.js';
 
 /**
  * A small seeded random number maker (mulberry32): the same seed gives the same numbers.
@@ -71,6 +72,8 @@ class Events {
  * @property {(label: string) => void} restore
  * @property {(delayMs: number, jitterMs: number) => void} setDelay
  * @property {() => number} inFlight              messages on their way right now
+ * @property {() => number} tooBig                messages refused as too big (as PeerJS would), so far
+ * @property {(label: string) => any} peerClass   the fake PeerJS class itself (for checks of the loopback)
  */
 
 /**
@@ -91,6 +94,7 @@ export function createLoopback(options) {
   const ends = new Set();
   let inFlight = 0;
   let autoId = 0;
+  let tooBig = 0;
 
   /** @returns {number} one trip's delay */
   function tripMs() { return delayMs + rand() * jitterMs; }
@@ -136,9 +140,16 @@ export function createLoopback(options) {
       const other = this.other;
       if (!this.open || this.closed || !other) return;
       if (isCut(this.owner.label, other.owner.label)) return;
+      const text = JSON.stringify(data);
+      // Exactly like PeerJS 1.5.4's JSON channel: too big = an 'error' on this connection, nothing sent, no throw.
+      if (utf8Bytes(text) >= PEER_JSON_LIMIT) {
+        tooBig += 1;
+        this.emit('error', { type: 'message-too-big' });
+        return;
+      }
       const t = Math.max(Date.now() + tripMs(), this.lastDeliver);
       this.lastDeliver = t;
-      this.queue.push({ t, text: JSON.stringify(data) });
+      this.queue.push({ t, text });
       inFlight += 1;
       this.schedulePump();
     }
@@ -269,5 +280,7 @@ export function createLoopback(options) {
     restore(label) { cutLabels.delete(label); },
     setDelay(d, j) { delayMs = d; jitterMs = j; },
     inFlight: () => inFlight,
+    tooBig: () => tooBig,
+    peerClass: (label) => peerClassFor(label),
   };
 }

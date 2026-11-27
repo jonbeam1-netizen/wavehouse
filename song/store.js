@@ -51,8 +51,15 @@
  */
 
 /**
+ * @typedef {Object} Slot  one undo (or redo) edit on a stack. A waiting edit points at its slot, so when
+ *   the host's order puts a friend's edit underneath and the undo has to be worked out again, the stack
+ *   gets the new one too. edit null = that edit never happened (dropped), so there is nothing to undo.
+ * @property {Edit|null} edit
+ */
+
+/**
  * @typedef {Object} UndoEntry  one undo step
- * @property {Edit[]} undos         the undo edits, oldest first (undone newest first)
+ * @property {Slot[]} undos         the undo edits, oldest first (undone newest first)
  * @property {string|null} gesture  the gesture string the edits were asked with
  * @property {string|null} lastKey  what the newest edit in the step changed (see targetKey)
  */
@@ -62,6 +69,7 @@
  * @property {number} lid
  * @property {Edit} edit   as it was asked (plain copy)
  * @property {Edit} undo   takes it back from the song as it is now
+ * @property {Slot|null} slot  the undo or redo stack slot that undoes it (kept up to date), if any
  */
 
 /**
@@ -181,6 +189,39 @@ function highestCounter(song, tag) {
 }
 
 /**
+ * The highest counter in ids "<tag>-<number>" anywhere in a JSON text (used for the undo stacks).
+ * @param {string} text
+ * @param {string} tag
+ * @returns {number}
+ */
+function highestInText(text, tag) {
+  const quoted = '"' + tag + '-';
+  let best = 0;
+  let at = text.indexOf(quoted);
+  while (at >= 0) {
+    let i = at + quoted.length;
+    let n = 0;
+    let digits = 0;
+    while (i < text.length && text.charCodeAt(i) >= 48 && text.charCodeAt(i) <= 57) { n = n * 10 + (text.charCodeAt(i) - 48); i++; digits++; }
+    if (digits > 0 && text[i] === '"' && n > best) best = n;
+    at = text.indexOf(quoted, at + 1);
+  }
+  return best;
+}
+
+/**
+ * Report an error from a listener or hook a moment later, so the store first finishes what it was
+ * doing (an error inside a listener must never leave the song half changed or the stacks half done).
+ * @param {any} err
+ * @returns {void}
+ */
+export function reportLater(err) {
+  const raise = () => { throw err; };
+  if (typeof queueMicrotask === 'function') queueMicrotask(raise);
+  else Promise.resolve().then(raise);
+}
+
+/**
  * Make the store for one player.
  * @param {StoreOptions} options
  * @returns {Store}
@@ -196,7 +237,7 @@ export function createStore(options) {
   let counter = highestCounter(song, playerTag);
   /** @type {UndoEntry[]} */
   const undoStack = [];
-  /** @type {Edit[]} the edits that redo, newest last */
+  /** @type {Slot[]} the edits that redo, newest last */
   const redoStack = [];
   /** The gesture of the last request, while it may still grow. Cleared by undo, redo and replace. */
   /** @type {string|null} */
@@ -211,22 +252,20 @@ export function createStore(options) {
   let pending = [];
 
   /**
-   * Tell every listener, in the order they subscribed. If one throws, the rest still hear
-   * about the change (so nobody falls out of step), and the first error is thrown afterwards.
+   * Tell every listener, in the order they subscribed. A listener that throws never stops the store
+   * half way (or the other listeners): its error is reported a moment later (see reportLater).
    * @param {Edit|null} edit
    * @param {ChangeMeta} meta
    * @returns {void}
    */
   function notify(edit, meta) {
-    let firstError = null;
     for (const fn of listeners.slice()) {
       try {
         fn(edit, meta);
       } catch (err) {
-        if (firstError === null) firstError = err;
+        reportLater(err);
       }
     }
-    if (firstError !== null) throw firstError;
   }
 
   /**
@@ -234,22 +273,25 @@ export function createStore(options) {
    * listeners, then hand it to the net layer.
    * @param {Edit} edit
    * @param {Edit} undoEdit  what takes it back from the song as it is now
+   * @param {Slot|null} slot  the stack slot holding that undo (null when a gesture step already covers it)
    * @param {ChangeMeta} meta
    * @returns {void}
    */
-  function announceLocal(edit, undoEdit, meta) {
+  function announceLocal(edit, undoEdit, slot, meta) {
     let lid = 0;
     if (online) {
       lidCounter += 1;
       lid = lidCounter;
-      pending.push({ lid, edit: copyPlain(edit), undo: copyPlain(undoEdit) });
+      pending.push({ lid, edit: copyPlain(edit), undo: copyPlain(undoEdit), slot });
     }
     // One copy for everyone outside the store, so nobody shares an object with the undo stacks.
-    const out = copyPlain(edit);
-    try {
-      notify(out, meta);
-    } finally {
-      if (onLocalEdit !== null) onLocalEdit(copyPlain(edit), { lid });
+    notify(copyPlain(edit), meta);
+    if (onLocalEdit !== null) {
+      try {
+        onLocalEdit(copyPlain(edit), { lid });
+      } catch (err) {
+        reportLater(err);
+      }
     }
   }
 
@@ -264,13 +306,28 @@ export function createStore(options) {
   }
 
   /**
-   * The one edit that undoes a whole step.
+   * The one edit that undoes a whole step (null when every edit in it was dropped).
    * @param {UndoEntry} entry
-   * @returns {Edit}
+   * @returns {Edit|null}
    */
   function stepEdit(entry) {
-    if (entry.undos.length === 1) return entry.undos[0];
-    return { op: OP.batch, edits: entry.undos.slice().reverse() };
+    /** @type {Edit[]} */
+    const edits = [];
+    for (const slot of entry.undos) if (slot.edit !== null) edits.push(slot.edit);
+    if (edits.length === 0) return null;
+    if (edits.length === 1) return edits[0];
+    return { op: OP.batch, edits: edits.reverse() };
+  }
+
+  /**
+   * A waiting edit's undo was worked out again: keep it, and keep its stack slot the same.
+   * @param {PendingEdit} p
+   * @param {Edit} u
+   * @returns {void}
+   */
+  function setUndo(p, u) {
+    p.undo = u;
+    if (p.slot) p.slot.edit = copyPlain(u);
   }
 
   /** @returns {string} */
@@ -292,15 +349,18 @@ export function createStore(options) {
     redoStack.length = 0;
     const key = targetKey(edit);
     const top = undoStack.length > 0 ? undoStack[undoStack.length - 1] : null;
+    /** @type {Slot|null} */
+    let slot = null;
     if (gesture !== null && openGesture === gesture && top !== null && top.gesture === gesture) {
       // Same gesture as the step on top: grow that step instead of making a new one.
-      if (key === null || top.lastKey !== key) top.undos.push(undo);
+      if (key === null || top.lastKey !== key) { slot = { edit: copyPlain(undo) }; top.undos.push(slot); }
       top.lastKey = key;
     } else {
-      pushUndo({ undos: [undo], gesture, lastKey: key });
+      slot = { edit: copyPlain(undo) };
+      pushUndo({ undos: [slot], gesture, lastKey: key });
     }
     openGesture = gesture;
-    announceLocal(edit, undo, { local: true, undo: false });
+    announceLocal(edit, undo, slot, { local: true, undo: false });
     return true;
   }
 
@@ -310,10 +370,13 @@ export function createStore(options) {
     while (undoStack.length > 0) {
       const entry = /** @type {UndoEntry} */ (undoStack.pop());
       const edit = stepEdit(entry);
-      const redoEdit = applyEdit(song, edit, defs);
+      if (edit === null) continue; // every edit of this step was dropped: nothing to undo
+      const redoEdit = applyEdit(song, copyPlain(edit), defs);
       if (redoEdit === null) continue; // no longer fits the song: skip this step quietly
-      redoStack.push(redoEdit);
-      announceLocal(edit, redoEdit, { local: true, undo: true });
+      /** @type {Slot} */
+      const slot = { edit: copyPlain(redoEdit) };
+      redoStack.push(slot);
+      announceLocal(edit, redoEdit, slot, { local: true, undo: true });
       return true;
     }
     return false;
@@ -323,11 +386,14 @@ export function createStore(options) {
   function redo() {
     openGesture = null;
     while (redoStack.length > 0) {
-      const edit = /** @type {Edit} */ (redoStack.pop());
-      const undoEdit = applyEdit(song, edit, defs);
+      const edit = /** @type {Slot} */ (redoStack.pop()).edit;
+      if (edit === null) continue;
+      const undoEdit = applyEdit(song, copyPlain(edit), defs);
       if (undoEdit === null) continue;
-      pushUndo({ undos: [undoEdit], gesture: null, lastKey: null });
-      announceLocal(edit, undoEdit, { local: true, undo: false, redo: true });
+      /** @type {Slot} */
+      const slot = { edit: copyPlain(undoEdit) };
+      pushUndo({ undos: [slot], gesture: null, lastKey: null });
+      announceLocal(edit, undoEdit, slot, { local: true, undo: false, redo: true });
       return true;
     }
     return false;
@@ -352,8 +418,12 @@ export function createStore(options) {
     const keep = [];
     for (const p of pending) {
       const u = applyEdit(song, copyPlain(p.edit), defs);
-      if (u === null) continue; // no longer fits after the host's edit: dropped (the host will refuse it too)
-      p.undo = u;
+      if (u === null) {
+        // No longer fits after the host's edit: dropped (the host will refuse it too). Nothing to undo then.
+        if (p.slot) p.slot.edit = null;
+        continue;
+      }
+      setUndo(p, u);
       keep.push(p);
       notify(copyPlain(p.edit), { local: false, undo: false, rebase: true });
     }
@@ -435,7 +505,11 @@ export function createStore(options) {
     if (at < 0) return false;
     rebase(() => {
       const i = pendingIndex(lid);
-      if (i >= 0) pending.splice(i, 1);
+      if (i >= 0) {
+        const slot = pending[i].slot;
+        if (slot) slot.edit = null; // refused: it never happened, so there is nothing to undo
+        pending.splice(i, 1);
+      }
     });
     return true;
   }
@@ -460,6 +534,9 @@ export function createStore(options) {
       if (k === null || k === key) return false;
     }
     pending[b].undo = pending[a].undo;
+    // The old value's slot now undoes both; the new edit's own slot (if any) still sets the old value,
+    // which is harmless.
+    if (pending[a].slot) pending[b].slot = pending[a].slot;
     pending.splice(a, 1);
     return true;
   }
@@ -475,7 +552,7 @@ export function createStore(options) {
     const h = hashSong(song);
     for (const p of pending) {
       const u = applyEdit(song, copyPlain(p.edit), defs);
-      if (u !== null) p.undo = u;
+      if (u !== null) setUndo(p, u);
     }
     return h;
   }
@@ -529,7 +606,9 @@ export function createStore(options) {
   function setPlayerTag(tag) {
     if (typeof tag !== 'string' || tag === '' || tag === playerTag) return;
     playerTag = tag;
-    counter = highestCounter(song, playerTag);
+    // Ids that live only in the undo and redo stacks (a deleted note that undo would bring back) count too.
+    const stacks = { u: undoStack.map((e) => e.undos.map((s) => s.edit)), r: redoStack.map((s) => s.edit) };
+    counter = Math.max(highestCounter(song, playerTag), highestInText(JSON.stringify(stacks), playerTag));
   }
 
   return {

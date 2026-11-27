@@ -85,6 +85,8 @@
 // placeSet       placementId, changes {startStep?, lengthSteps?}  (at least one)
 //                                                                  -> placeSet (old values)
 // batch          edits[] (1..4096). All or nothing: if one fails, the ones before it are undone.
+//                Batches inside batches: at most MAX_BATCH_DEPTH levels and MAX_BATCH_TOTAL edits
+//                in all, checked before anything is applied.
 //                                                                  -> batch of the undos in reverse
 //
 // Track slots never end in '' (the list is cut after the last pattern), so a slot change and
@@ -520,6 +522,18 @@ function normNote(n, range) {
   const vel = normNum(n.vel, RANGES.vel.min, RANGES.vel.max, DEFAULTS.noteVel);
   if (start === null || length === null || pitch === null || vel === null) return null;
   return { id: n.id, start, length, pitch, vel };
+}
+
+/**
+ * A clean copy of a note for a track of this kind, or null when it cannot be one (the same check
+ * noteAdd uses). For song/validate.js, which builds whole patterns at once.
+ * @param {any} note
+ * @param {Defs} defs
+ * @param {'synth'|'drums'} kind
+ * @returns {Note|null}
+ */
+export function cleanNote(note, defs, kind) {
+  return normNote(note, pitchRange(defs, kind));
 }
 
 /**
@@ -1178,9 +1192,34 @@ function placeSet(song, e) {
   return { op: OP.placeSet, placementId: pl.id, changes: old };
 }
 
+/** Deepest batch-in-batch allowed (a batch of plain edits is depth 1). Callers stay at 8 or less; the
+ *  extra room is for undo edits, which can be one level deeper than the edit they undo. */
+export const MAX_BATCH_DEPTH = 10;
+/** Most edits in one batch, counting every level. */
+export const MAX_BATCH_TOTAL = 4 * MAX_BATCH;
+
+/**
+ * Size check for a batch before anything is applied: how many edits it holds at every level,
+ * or -1 when it is too deep or too big (so a crafted batch cannot hang the page or half apply).
+ * @param {any} e
+ * @param {number} depth  1 for the outer batch
+ * @param {{n: number}} count
+ * @returns {boolean}
+ */
+function batchFits(e, depth, count) {
+  if (depth > MAX_BATCH_DEPTH || !Array.isArray(e.edits)) return false;
+  for (const child of e.edits) {
+    count.n += 1;
+    if (count.n > MAX_BATCH_TOTAL) return false;
+    if (isObj(child) && child.op === OP.batch && !batchFits(child, depth + 1, count)) return false;
+  }
+  return true;
+}
+
 /** @type {Handler} */
 function batch(song, e, defs) {
   if (!Array.isArray(e.edits) || e.edits.length === 0 || e.edits.length > MAX_BATCH) return null;
+  if (!batchFits(e, 1, { n: 0 })) return null;
   /** @type {Edit[]} */
   const undos = [];
   for (const edit of e.edits) {

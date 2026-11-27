@@ -62,6 +62,8 @@ export function startSong() {
  * @property {{from: string, p: Object}[]} presences
  * @property {Object[]} opsHeard   session ops in the order this player heard them
  * @property {any} lastStatus
+ * @property {Object} defs
+ * @property {any[]} replaceMetas   the meta of every session replace this player heard
  */
 
 /**
@@ -69,21 +71,23 @@ export function startSong() {
  * @param {any} loop
  * @param {string} label
  * @param {Object} timing
- * @param {{ song?: Object, version?: string, name?: string }} [o]
+ * @param {{ song?: Object, version?: string, name?: string, defs?: Object, getPosition?: () => number }} [o]
  * @returns {Player}
  */
 export function makePlayer(loop, label, timing, o) {
   const opts = o || {};
-  const store = createStore({ song: opts.song || createSong(netDefs), defs: netDefs, playerTag: 'p' });
+  const defs = opts.defs || netDefs;
+  const store = createStore({ song: opts.song || createSong(defs), defs, playerTag: 'p' });
   const ss = createSessionStore();
   const transport = loop.createTransport({ version: opts.version || VERSION, timing }, label);
-  const room = createRoom({ store, sessionStore: ss, defs: netDefs, version: opts.version || VERSION, timing, transport,
-    me: { name: opts.name || label }, keepLog: true, getPosition: () => 0 });
+  const room = createRoom({ store, sessionStore: ss, defs, version: opts.version || VERSION, timing, transport,
+    me: { name: opts.name || label }, keepLog: true, getPosition: opts.getPosition || (() => 0) });
   let mirror = clone(store.song);
   let mirrorSession = clone(ss.session);
   /** @type {Player} */
   const p = {
-    label, store, ss, transport, room,
+    label, store, ss, transport, room, defs,
+    replaceMetas: [],
     mirror: () => mirror,
     mirrorSession: () => mirrorSession,
     mirrorErrors: [],
@@ -94,10 +98,10 @@ export function makePlayer(loop, label, timing, o) {
   };
   store.subscribe((e) => {
     if (e === null) { mirror = clone(store.song); return; }
-    if (applyEdit(mirror, clone(e), netDefs) === null) p.mirrorErrors.push(e.op);
+    if (applyEdit(mirror, clone(e), defs) === null) p.mirrorErrors.push(e.op);
   });
-  ss.subscribe((op) => {
-    if (op === null) { mirrorSession = clone(ss.session); return; }
+  ss.subscribe((op, meta) => {
+    if (op === null) { mirrorSession = clone(ss.session); p.replaceMetas.push(meta); return; }
     p.opsHeard.push(clone(op));
     if (!applySession(mirrorSession, clone(op))) p.mirrorErrors.push('session ' + op.op);
   });
@@ -159,7 +163,7 @@ export function replayHostLog(host) {
   const session = clone(log.startSession);
   let refused = 0;
   for (const e of log.entries) {
-    if (e.kind === 'edit') { if (applyEdit(song, clone(e.edit), netDefs) === null) refused += 1; }
+    if (e.kind === 'edit') { if (applyEdit(song, clone(e.edit), host.defs) === null) refused += 1; }
     else if (!applySession(session, clone(e.op))) refused += 1;
   }
   return { song, session, refused };

@@ -968,6 +968,127 @@ export function runChecks(recorded) {
     knobKey({ op: 'noteSet', patternId: 'P', noteId: 'n', changes: { pitch: 1 } }) === null &&
     knobKey({ op: 'trackSet', trackId: 'A', key: 'name', value: 'x' }) === null);
 
+  // ---- 8b. Review fixes: undo after a friend's edit went under ours, throwing listeners, ids, session ops
+  r.group = '8b. Online undo, listeners, ids, session ops';
+  /**
+   * G1 makes edit X (waiting); a friend's edit F is ordered first; X is confirmed; G1 undoes X.
+   * The host applies the same in the same order. Returns both songs.
+   * @param {Object} x
+   * @param {Object} f
+   * @returns {{ guest: any, host: Object }}
+   */
+  const undoAfterFriend = (x, f) => {
+    const g = guestRig();
+    const host = makeBase();
+    ok(g.st.request(x), 'X refused');
+    must(host, f);
+    g.st.applyRemote(f, { from: 'g2' });
+    must(host, g.sent[0].edit);
+    g.st.applyRemote(g.sent[0].edit, { from: 'g1', mine: true, lid: g.sent[0].lid });
+    ok(g.st.undo(), 'undo did nothing');
+    const u = g.sent[1];
+    must(host, u.edit);
+    g.st.applyRemote(u.edit, { from: 'g1', mine: true, lid: u.lid });
+    ok(hashSong(g.st.song) === hashSong(host), 'guest and host differ');
+    ok(hashSong(g.mirror()) === hashSong(host), 'listeners out of step');
+    return { guest: g, host };
+  };
+  const friendNote = { op: 'noteAdd', patternId: 'P1', note: { id: 'f1', start: 12, length: 6, pitch: 72, vel: 1 } };
+  r.check('undo of a track delete keeps the note a friend added to it in the same moment', () => {
+    const { host } = undoAfterFriend({ op: 'trackRemove', trackId: 'A' }, friendNote);
+    return !!host.tracks.A && !!host.patterns.P1 && !!host.patterns.P1.notes.f1;
+  });
+  r.check('undo of a pattern delete keeps the friend\'s note', () => {
+    const { host } = undoAfterFriend({ op: 'patternRemove', patternId: 'P1' }, friendNote);
+    return !!host.patterns.P1 && !!host.patterns.P1.notes.f1 && !!host.placements.L1;
+  });
+  r.check('undo of a patch load keeps the friend\'s knob change made just before it', () => {
+    const { host } = undoAfterFriend({ op: 'patchLoad', trackId: 'A', params: { 'osc1.level': 0.1 } },
+      { op: 'paramSet', trackId: 'A', param: 'filter1.cutoff', value: 900 });
+    return host.tracks.A.params['filter1.cutoff'] === 900 && host.tracks.A.params['osc1.level'] === 0.8 && host.tracks.A.mods.length === 1;
+  });
+  r.check('undo of a note delete keeps the friend\'s change to that note', () => {
+    const { host } = undoAfterFriend({ op: 'noteRemove', patternId: 'P1', noteId: 'n1' },
+      { op: 'noteSet', patternId: 'P1', noteId: 'n1', changes: { pitch: 70 } });
+    return host.patterns.P1.notes.n1 && host.patterns.P1.notes.n1.pitch === 70;
+  });
+  r.check('an edit of ours that was dropped (a friend did the same first) has nothing to undo', () => {
+    const g = guestRig();
+    g.st.request({ op: 'trackRemove', trackId: 'B' });
+    g.st.applyRemote({ op: 'trackRemove', trackId: 'B' }, { from: 'g2' });
+    g.st.refuse(g.sent[0].lid);
+    const h = hashSong(g.st.song);
+    return g.st.undo() === false && hashSong(g.st.song) === h && !g.st.song.tracks.B;
+  });
+  r.check('a listener that throws during a rebase does not leave the store half done', () => {
+    const g = guestRig();
+    const host = makeBase();
+    let thrown = 0;
+    g.st.subscribe((e, m) => { if (m.rebase) { thrown += 1; const err = new Error('test listener'); /** @type {any} */ (err).testListener = true; throw err; } });
+    g.st.request({ op: 'noteAdd', patternId: 'P1', note: { id: 'g1-1', start: 0, length: 6, pitch: 70 } });
+    g.st.request({ op: 'songSet', key: 'bpm', value: 99 });
+    const f = { op: 'paramSet', trackId: 'A', param: 'filter1.cutoff', value: 900 };
+    must(host, f);
+    g.st.applyRemote(f, { from: 'g2' }); // must not throw
+    for (const s of g.sent) { must(host, s.edit); g.st.applyRemote(s.edit, { from: 'g1', mine: true, lid: s.lid }); }
+    return thrown === 4 && g.st.pendingCount() === 0 && hashSong(g.st.song) === hashSong(host) && hashSong(g.mirror()) === hashSong(host) || 'thrown ' + thrown;
+  });
+  r.check('a listener that throws on a remote edit (the host side) does not stop the store', () => {
+    const st = createStore({ song: makeBase(), defs });
+    let seen = 0;
+    st.subscribe(() => { const err = new Error('test listener'); /** @type {any} */ (err).testListener = true; throw err; });
+    st.subscribe(() => { seen += 1; });
+    const ok1 = st.applyRemote({ op: 'songSet', key: 'bpm', value: 101 }, { from: 'g1' });
+    const ok2 = st.request({ op: 'songSet', key: 'bpm', value: 102 });
+    return ok1 && ok2 && seen === 2 && st.song.bpm === 102 && st.canUndo();
+  });
+  r.check('ids after a tag change avoid ids that only live in the undo stack', () => {
+    const st = createStore({ song: makeBase(), defs, playerTag: 'p' });
+    st.setPlayerTag('h');
+    // (The fixture allows 6 notes per pattern and P1 already has 2.)
+    for (let i = 0; i < 3; i++) ok(st.request({ op: 'noteAdd', patternId: 'P1', note: { id: st.newId(), start: i, length: 6, pitch: 60 } }), 'add');
+    ok(st.request({ op: 'noteRemove', patternId: 'P1', noteId: 'h-3' }), 'remove'); // h-3 now lives only in the undo stack
+    st.setPlayerTag('p');
+    // Coming back to 'h' must not hand out h-3 again.
+    st.setPlayerTag('h');
+    return st.newId() === 'h-4';
+  });
+  r.check('session ops go out complete: play without fromStep gets it filled in', () => {
+    const ss = createSessionStore();
+    ss.request({ op: 'seek', step: 24 });
+    const sent = [];
+    ss.onLocalOp = (op) => sent.push(op);
+    ss.request({ op: 'play', mode: 'jam' });
+    ss.setForward(true);
+    ss.request({ op: 'launch', trackId: 'A', patternId: '' });
+    return sent[0].fromStep === 24 && sent[1].atStep === 0 || JSON.stringify(sent);
+  });
+  r.check('replace(session, { position }) hands the position to listeners without changing the session', () => {
+    const ss = createSessionStore();
+    let meta = null;
+    ss.subscribe((op, m) => { meta = m; });
+    const s = createSession();
+    applySession(s, { op: 'play', mode: 'jam', fromStep: 16 });
+    const h = hashValue(s);
+    ss.replace(s, { position: 77.5 });
+    return meta.position === 77.5 && meta.replace === true && hashValue(ss.session) === h && ss.session.fromStep === 16;
+  });
+  r.check('batches: too deep or too big are refused before anything changes; a failing deep leaf leaves nothing', () => {
+    const s = makeBase();
+    const h = hashSong(s);
+    /** @param {number} depth @param {Object} leaf */
+    const nest = (depth, leaf) => { let e = leaf; for (let i = 0; i < depth; i++) e = { op: 'batch', edits: [{ op: 'songSet', key: 'swing', value: i / 100 }, e] }; return e; };
+    ok(applyEdit(s, nest(11, { op: 'songSet', key: 'bpm', value: 90 }), defs) === null && hashSong(s) === h, 'depth 11 accepted');
+    ok(applyEdit(s, nest(8, { op: 'bogus' }), defs) === null && hashSong(s) === h, 'failing deep leaf left changes');
+    const big = { op: 'batch', edits: [] };
+    for (let i = 0; i < 4000; i++) big.edits.push({ op: 'batch', edits: [{ op: 'songSet', key: 'bpm', value: 100 }, { op: 'songSet', key: 'bpm', value: 101 }, { op: 'songSet', key: 'bpm', value: 102 }, { op: 'songSet', key: 'bpm', value: 103 }] });
+    ok(applyEdit(s, big, defs) === null && hashSong(s) === h, 'a 20000-edit batch was accepted');
+    const u = applyEdit(s, nest(8, { op: 'songSet', key: 'bpm', value: 90 }), defs);
+    ok(u !== null && s.bpm === 90, 'depth 8 refused');
+    ok(applyEdit(s, u, defs) !== null, 'the undo of a depth 8 batch was refused');
+    return hashSong(s) === h;
+  });
+
   // ---- 9. cleanSong (opening songs from files, the browser, a host)
   r.group = '9. cleanSong';
   /**
@@ -1116,6 +1237,21 @@ export function runChecks(recorded) {
     }
     const last = cleanSong(junk[junk.length - 1], defs);
     return last !== null && last.trackOrder.join() === 'D' && cleanSong(tricky, defs) === null;
+  });
+  r.check('a huge crafted song (100k tracks, 300k notes, 200k placements, 100k effects) is cut to the limits quickly', () => {
+    const raw = clone(rich());
+    for (let i = 0; i < 100000; i++) raw.tracks['x' + i] = { kind: 'synth' };
+    raw.trackOrder = Object.keys(raw.tracks).concat(Object.keys(raw.tracks));
+    for (let i = 0; i < 300000; i++) raw.patterns.P1.notes['k' + i] = { start: i % 300, length: 6, pitch: 60 };
+    for (let i = 0; i < 200000; i++) raw.placements['q' + i] = { patternId: 'P1', startStep: i % 1000, lengthSteps: 4 };
+    for (let i = 0; i < 100000; i++) raw.master.effects.push({ id: 'e' + i, type: 'delay', on: true, params: {} });
+    const t0 = performance.now();
+    const s = cleanSong(raw, defs);
+    const ms = performance.now() - t0;
+    ok(s !== null, 'refused');
+    ok(s.trackOrder.length === defs.limits.maxTracks && Object.keys(s.patterns.P1.notes).length === defs.limits.maxNotesPerPattern, 'limits');
+    ok(s.master.effects.length === defs.limits.maxEffects, 'effects ' + s.master.effects.length);
+    return ms < 3000 || 'took ' + Math.round(ms) + ' ms';
   });
   r.check('cleanSession: a valid session keeps its hash; junk is repaired or refused', () => {
     const s = createSession();

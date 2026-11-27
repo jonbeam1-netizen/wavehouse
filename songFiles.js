@@ -26,7 +26,7 @@ export const FILE_EXT = '.wavehouse.json';
 export const LIBRARY_DB = GAME_NAME.toLowerCase() + '-songs-v1';
 
 /** The same numbers as data/files.json, used when no config is passed. */
-export const FILES_DEFAULTS = Object.freeze({ autosaveDelayMs: 1500, autosaveMaxWaitMs: 10000, openTimeoutMs: 3000, maxFileBytes: 20000000 });
+export const FILES_DEFAULTS = Object.freeze({ autosaveDelayMs: 1500, autosaveMaxWaitMs: 10000, autosaveRetryMs: 5000, openTimeoutMs: 3000, maxFileBytes: 20000000 });
 
 /**
  * @typedef {Object} OpenResult
@@ -354,7 +354,9 @@ export async function openLibrary(options) {
  * changes keep coming). Never blocks, never throws into the game.
  * When opening another song: call flush() BEFORE the store gets the new song, then setId(newId)
  * after it (setId schedules a save, so a song opened from a file lands in the library too).
- * @param {{ library: Library, store: any, id: string, delayMs?: number, maxWaitMs?: number, config?: Object, onStatus?: (s: AutosaveStatus) => void }} o
+ * A save that fails keeps the changes marked as unsaved (status.dirty, status.lastError) and is tried
+ * again after retryMs.
+ * @param {{ library: Library, store: any, id: string, delayMs?: number, maxWaitMs?: number, retryMs?: number, config?: Object, onStatus?: (s: AutosaveStatus) => void }} o
  * @returns {Autosave}
  */
 export function createAutosave(o) {
@@ -362,6 +364,7 @@ export function createAutosave(o) {
   const store = o.store;
   const delayMs = typeof o.delayMs === 'number' ? o.delayMs : num(o.config, 'autosaveDelayMs');
   const maxWaitMs = typeof o.maxWaitMs === 'number' ? o.maxWaitMs : num(o.config, 'autosaveMaxWaitMs');
+  const retryMs = typeof o.retryMs === 'number' ? o.retryMs : num(o.config, 'autosaveRetryMs');
   let id = o.id;
   let dirty = false;
   let firstDirtyAt = 0;
@@ -397,10 +400,23 @@ export function createAutosave(o) {
       promise = Promise.resolve(false);
     }
     return promise.then((ok) => {
-      if (ok) { saves += 1; lastSavedAt = Date.now(); lastError = ''; } else lastError = library.lastError || 'save';
+      if (ok) { saves += 1; lastSavedAt = Date.now(); lastError = ''; } else failed(library.lastError || 'save');
       tell();
       return ok;
-    }, () => { lastError = 'save'; tell(); return false; });
+    }, () => { failed('save'); tell(); return false; });
+  }
+
+  /**
+   * A save did not work: the song still has unsaved changes. Keep the reason readable and try again
+   * a while later (unless a newer change has already set a sooner save).
+   * @param {string} reason
+   * @returns {void}
+   */
+  function failed(reason) {
+    lastError = reason;
+    dirty = true;
+    if (!firstDirtyAt) firstDirtyAt = Date.now();
+    if (!timer) timer = setTimeout(() => { timer = 0; saveNow(); }, retryMs);
   }
 
   /** Something changed: (re)start the wait. @returns {void} */

@@ -21,7 +21,8 @@
 //   again; its edits the host never got are dropped (status.reason 'resynced', status.dropped).
 
 import { HOST_ID, MSG, make, cleanName, isCode, cleanCode } from './protocol.js';
-import { knobKey } from '../song/store.js';
+import { knobKey, reportLater } from '../song/store.js';
+import { resolveSessionOp } from '../song/session.js';
 import { hashSong, hashValue } from '../song/hash.js';
 import { copyPlain } from '../song/song.js';
 import { cleanSong, cleanSession } from '../song/validate.js';
@@ -49,7 +50,8 @@ import { cleanSong, cleanSession } from '../song/validate.js';
  * @property {boolean} server      in touch with the join-code service
  * @property {string} reason       '' or: failed 'unreachable' | 'notFound' | 'full' | 'version' | 'cannotConnect' | 'taken' | 'noPeerJs';
  *                                 guest 'hostLost' (keeps trying) | 'hostLeft' | 'resynced' (got the whole song again) |
- *                                 'badSong' (the host's song did not pass song/validate.js: not joined);
+ *                                 'badSong' (the host's song did not pass song/validate.js: not joined) |
+ *                                 'outOfStep' (the whole song came 3 times and still differs: stopped asking);
  *                                 host 'codeBusy' | 'playerLeft' | 'playerLost'
  * @property {string} otherVersion with reason 'version': the other side's version
  * @property {Player[]} players
@@ -57,6 +59,7 @@ import { cleanSong, cleanSession } from '../song/validate.js';
  * @property {number} dropped      guest: how many of this player's edits were dropped at the last resync
  * @property {number} seq          the last stream number applied
  * @property {number} waiting      guest: own edits not yet confirmed by the host
+ * @property {number} netErrors    connection errors so far (a message the connection refused); should stay 0
  */
 
 /**
@@ -102,7 +105,10 @@ export function createRoom(o) {
   const getPosition = typeof o.getPosition === 'function' ? o.getPosition : () => 0;
   const knobGapMs = 1000 / T.knobSendPerSec;
   const presenceGapMs = 1000 / T.presencePerSec;
-  const now = () => Date.now();
+  // A clock that only goes forward (also inside a worker).
+  const now = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
+  /** Resyncs in a row whose next check still did not match; at RESYNC_GIVE_UP the friend stops asking. */
+  const RESYNC_GIVE_UP = 3;
 
   /** @type {'none'|'host'|'guest'} */
   let role = 'none';
@@ -116,7 +122,9 @@ export function createRoom(o) {
   // Guest.
   let linked = false;          // welcomed and the host reachable
   let wasLinked = false;       // welcomed at least once in this join
-  let lostPending = 0;         // waiting edits let go when the host was lost
+  let unsentAtLoss = 0;        // knob values still held (never sent) when the host was lost
+  let resyncs = 0;             // whole songs asked for since the last matching check
+  let outOfStep = false;       // gave up asking: the songs keep differing
   let offlineEdits = 0;        // edits made while the host was lost
   let waitingSong = false;     // asked for the whole song, not here yet
 
@@ -164,15 +172,44 @@ export function createRoom(o) {
       dropped,
       seq,
       waiting: store.pendingCount(),
+      netErrors: t.sendErrors || 0,
     };
   }
 
   /** @returns {void} */
   function emitStatus() {
-    if (api.onStatus) api.onStatus(status());
+    safeCall(api.onStatus, [status()]);
   }
 
   // ---------------------------------------------------------------- players
+
+  /**
+   * Call a screen's hook; its error never stops the room half way (reported a moment later).
+   * @param {Function|null} fn
+   * @param {any[]} args
+   * @returns {void}
+   */
+  function safeCall(fn, args) {
+    if (typeof fn !== 'function') return;
+    try {
+      fn(...args);
+    } catch (err) {
+      reportLater(err);
+    }
+  }
+
+  /**
+   * The host's song position for a friend: always a finite number of steps.
+   * @returns {number}
+   */
+  function position() {
+    try {
+      const p = getPosition();
+      return typeof p === 'number' && Number.isFinite(p) ? Math.max(0, p) : 0;
+    } catch (err) {
+      return 0;
+    }
+  }
 
   /**
    * The lowest colour no player in the room has.
@@ -352,7 +389,7 @@ export function createRoom(o) {
    */
   function sendWelcome(guestId, playerId) {
     flushHeld();
-    transport.send(guestId, make.welcome(playerId, players, store.song, sessionStore.session, seq, getPosition()));
+    transport.send(guestId, make.welcome(playerId, players, store.song, sessionStore.session, seq, position()));
   }
 
   /**
@@ -423,14 +460,16 @@ export function createRoom(o) {
       flashNotes(pid, msg.edit);
     } else if (msg.type === MSG.sop) {
       flushHeld();
-      if (sessionStore.applyRemote(msg.op, { from: pid })) orderOp(msg.op, pid);
+      // Filled in on the host before it is applied and sent on, so every PC applies the very same op.
+      const op = resolveSessionOp(sessionStore.session, msg.op);
+      if (sessionStore.applyRemote(op, { from: pid })) orderOp(op, pid);
     } else if (msg.type === MSG.presence) {
       if (JSON.stringify(msg.p).length > T.presenceMaxBytes) return;
-      if (api.onPresence) api.onPresence(pid, msg.p);
+      safeCall(api.onPresence, [pid, msg.p]);
       transport.broadcast(make.presence(pid, msg.p), guestId);
     } else if (msg.type === MSG.needSong) {
       flushHeld();
-      transport.send(guestId, make.song(players, store.song, sessionStore.session, seq, getPosition()));
+      transport.send(guestId, make.song(players, store.song, sessionStore.session, seq, position()));
     }
   }
 
@@ -453,8 +492,10 @@ export function createRoom(o) {
     held.clear();
     if (heldTimer) { clearTimeout(heldTimer); heldTimer = 0; }
     // Start where the host is now, so clips line up on the same song step.
-    if (session.playing === true) session.fromStep = Math.max(0, Math.floor(msg.position));
-    sessionStore.replace(session);
+    // The session stays exactly the host's (it is part of the fingerprint). Where the host's play head
+    // is now goes beside it, for this PC's sound to start from.
+    const pos = typeof msg.position === 'number' && Number.isFinite(msg.position) ? Math.max(0, msg.position) : 0;
+    sessionStore.replace(session, session.playing === true ? { position: pos } : {});
     sessionStore.setForward(true);
     players = cleanPlayers(msg.players);
     seq = msg.seq;
@@ -470,7 +511,9 @@ export function createRoom(o) {
    */
   function guestMessage(msg) {
     if (msg.type === MSG.welcome) {
-      const droppedNow = wasLinked ? lostPending + offlineEdits : 0;
+      // Dropped = edits that were never sent: knob values still held at the loss, and edits made while lost.
+      // (Edits sent before the loss are in the host's song if they arrived.)
+      const droppedNow = wasLinked ? unsentAtLoss + offlineEdits : 0;
       me = msg.you;
       // Ids: switch to the tag the host handed out, so no two players make the same id.
       // (replace() inside takeSong then moves the id counter past every id with this tag in the host's song.)
@@ -485,8 +528,10 @@ export function createRoom(o) {
       roomReason = wasLinked ? 'resynced' : '';
       linked = true;
       wasLinked = true;
-      lostPending = 0;
+      unsentAtLoss = 0;
       offlineEdits = 0;
+      resyncs = 0;
+      outOfStep = false;
       emitStatus();
       return;
     }
@@ -510,13 +555,21 @@ export function createRoom(o) {
       players = cleanPlayers(msg.players);
       emitStatus();
     } else if (msg.type === MSG.presence) {
-      if (msg.from !== me && api.onPresence) api.onPresence(msg.from, msg.p);
+      if (msg.from !== me) safeCall(api.onPresence, [msg.from, msg.p]);
     } else if (msg.type === MSG.check) {
       if (msg.seq !== seq || waitingSong) return;
-      if (store.confirmedHash() !== msg.hash || hashValue(sessionStore.session) !== msg.shash) askForSong();
+      if (store.confirmedHash() === msg.hash && hashValue(sessionStore.session) === msg.shash) {
+        resyncs = 0;
+        if (outOfStep) { outOfStep = false; roomReason = ''; emitStatus(); }
+        return;
+      }
+      askForSong();
     } else if (msg.type === MSG.song) {
       // A bad resend is ignored: the song kept here stays, and the next check asks again.
-      if (!takeSong(msg, store.pendingCount())) { waitingSong = false; return; }
+      // Knob values not sent yet go out first: the host applies them after this song, so nothing is lost
+      // (and edits already sent come back in the stream after it). Nothing is dropped by a resend.
+      flushHeld();
+      if (!takeSong(msg, 0)) { waitingSong = false; return; }
       roomReason = 'resynced';
       emitStatus();
     }
@@ -524,7 +577,15 @@ export function createRoom(o) {
 
   /** Guest: something does not match; ask the host for the whole song (once until it comes). @returns {void} */
   function askForSong() {
-    if (waitingSong) return;
+    if (waitingSong || outOfStep) return;
+    if (resyncs >= RESYNC_GIVE_UP) {
+      // The whole song came several times and still does not match: stop asking, say so.
+      outOfStep = true;
+      roomReason = 'outOfStep';
+      emitStatus();
+      return;
+    }
+    resyncs += 1;
     waitingSong = true;
     flushHeld();
     transport.send('host', make.needSong());
@@ -538,7 +599,8 @@ export function createRoom(o) {
   function onTransportStatus(t) {
     if (role === 'guest' && linked && !t.link) {
       linked = false;
-      lostPending = store.setOnline(false);
+      unsentAtLoss = held.size;
+      store.setOnline(false);
       offlineEdits = 0;
       held.clear();
       if (heldTimer) { clearTimeout(heldTimer); heldTimer = 0; }
@@ -562,7 +624,7 @@ export function createRoom(o) {
     if (edit.op !== 'noteAdd' || !edit.note) return;
     const pattern = store.song.patterns[edit.patternId];
     if (!pattern || !Object.prototype.hasOwnProperty.call(store.song.patterns, edit.patternId)) return;
-    api.onNoteFlash(from, { trackId: pattern.trackId, patternId: edit.patternId, noteId: edit.note.id });
+    safeCall(api.onNoteFlash, [from, { trackId: pattern.trackId, patternId: edit.patternId, noteId: edit.note.id }]);
   }
 
   /**
@@ -593,7 +655,9 @@ export function createRoom(o) {
     dropped = 0;
     linked = false;
     wasLinked = false;
-    lostPending = 0;
+    unsentAtLoss = 0;
+    resyncs = 0;
+    outOfStep = false;
     offlineEdits = 0;
     waitingSong = false;
     guestCounter = 0;

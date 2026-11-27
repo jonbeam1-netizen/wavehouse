@@ -7,7 +7,10 @@
 // - hello / accept / refuse: versions compared, the room holds at most timing.maxPlayers (the host counts),
 //   a friend coming back with the same guestId takes its old place
 // - keepalive: a 'ping' every keepaliveMs; nothing heard for timeoutMs means that link is lost
-// - a message longer than chunkBytes goes in pieces ('part') and is put together on the other side
+// - a message of maxMessageBytes or more (measured in UTF-8 bytes, as PeerJS measures) goes in pieces
+//   ('part'), each piece safely under PeerJS's limit for one JSON message, and is put together on the
+//   other side. PeerJS 1.5.4 silently refuses a JSON message of PEER_JSON_LIMIT bytes or more: it only
+//   emits an 'error' on the connection. Those errors are counted (status.sendErrors) and never ignored.
 // - a new code that is already taken is swapped for another; the host's own code still held by the
 //   service is tried again until it is free
 // - the friend keeps trying to reach the host again after any loss, until the host says bye
@@ -17,7 +20,7 @@
 // The PeerJS class can be handed in (options.Peer): net/loopback.js hands in a stand-in that works
 // inside one page, so the checks run this very code without a network.
 
-import { PROTOCOL, MSG, make, validate, makeCode, peerIdFor } from './protocol.js';
+import { PROTOCOL, MSG, PEER_JSON_LIMIT, make, validate, makeCode, peerIdFor } from './protocol.js';
 
 /** @type {Promise<any>|null} */
 let peerLoad = null;
@@ -54,6 +57,8 @@ export function loadPeerJs() {
  *                                  friend, link down: 'hostLost' | 'hostLeft'. host resuming its code: 'codeBusy'
  * @property {string} otherVersion  the other side's version (after a refuse or accept)
  * @property {number} peers         host: friends connected now
+ * @property {number} sendErrors    connection errors so far (for example a message PeerJS refused as too big)
+ * @property {string} lastSendError the type of the last one ('' = none)
  */
 
 /**
@@ -68,6 +73,7 @@ export function loadPeerJs() {
  * @property {TrafficCount} received
  * @property {Object<string, TrafficCount>} sentByType
  * @property {Object<string, TrafficCount>} receivedByType
+ * @property {number} sentParts   pieces sent for long messages (each long message is counted once above, under its own type)
  */
 
 /**
@@ -96,11 +102,30 @@ export function loadPeerJs() {
  */
 
 /**
+ * The length of a string in UTF-8 bytes (what PeerJS measures), without making the bytes.
+ * @param {string} text
+ * @returns {number}
+ */
+export function utf8Bytes(text) {
+  let n = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c < 0x80) n += 1;
+    else if (c < 0x800) n += 2;
+    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < text.length) {
+      const d = text.charCodeAt(i + 1);
+      if (d >= 0xdc00 && d <= 0xdfff) { n += 4; i += 1; } else n += 3;
+    } else n += 3;
+  }
+  return n;
+}
+
+/**
  * An empty traffic count.
  * @returns {Traffic}
  */
 function emptyTraffic() {
-  return { sent: { count: 0, bytes: 0 }, received: { count: 0, bytes: 0 }, sentByType: {}, receivedByType: {} };
+  return { sent: { count: 0, bytes: 0 }, received: { count: 0, bytes: 0 }, sentByType: {}, receivedByType: {}, sentParts: 0 };
 }
 
 /**
@@ -127,7 +152,7 @@ function countTraffic(total, byType, type, bytes) {
 export function createTransport(o) {
   const T = /** @type {any} */ (o.timing);
   /** @type {TransportStatus} */
-  const st = { role: 'none', code: '', phase: 'idle', link: false, server: false, everLinked: false, reason: '', otherVersion: '', peers: 0 };
+  const st = { role: 'none', code: '', phase: 'idle', link: false, server: false, everLinked: false, reason: '', otherVersion: '', peers: 0, sendErrors: 0, lastSendError: '' };
   const guestId = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
   /** @type {any} */ let peer = null;          // the PeerJS object
   /** @type {any} */ let conn = null;          // friend: the live connection to the host
@@ -145,7 +170,12 @@ export function createTransport(o) {
   let traffic = emptyTraffic();
   /** @type {Set<any>} */
   const timers = new Set();
-  const now = () => Date.now();
+  // A clock that only goes forward (also inside a worker); Date.now can jump when the PC's clock is set.
+  const now = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
+  // The largest piece, in UTF-8 bytes, for one sent message: from data/net.json, never at PeerJS's limit.
+  const maxBytes = Math.min(typeof T.maxMessageBytes === 'number' ? T.maxMessageBytes : 16000, PEER_JSON_LIMIT - 300);
+  let lastBeat = now();
+  let errorsInSend = 0;
 
   /** @type {Transport} */
   const api = /** @type {any} */ ({});
@@ -201,21 +231,71 @@ export function createTransport(o) {
     if (!c) return false;
     const text = JSON.stringify(msg);
     const type = /** @type {any} */ (msg).type;
+    const bytes = utf8Bytes(text);
+    const errorsBefore = errorsInSend;
     try {
-      if (text.length <= T.chunkBytes) {
+      if (bytes < maxBytes) {
         c.send(msg);
       } else {
         partId += 1;
-        const count = Math.ceil(text.length / T.chunkBytes);
-        for (let i = 0; i < count; i++) {
-          c.send(make.part(partId, i, count, text.slice(i * T.chunkBytes, (i + 1) * T.chunkBytes)));
-        }
+        const pieces = splitText(text, partId);
+        for (let i = 0; i < pieces.length; i++) c.send(make.part(partId, i, pieces.length, pieces[i]));
+        traffic.sentParts += pieces.length;
       }
     } catch (e) {
       return false;
     }
-    countTraffic(traffic.sent, traffic.sentByType, type, text.length);
+    // PeerJS does not throw when it refuses a message: it emits 'error' on the connection, right away.
+    if (errorsInSend !== errorsBefore) return false;
+    countTraffic(traffic.sent, traffic.sentByType, type, bytes);
     return true;
+  }
+
+  /**
+   * Cut a long JSON text into pieces whose whole 'part' message stays under maxBytes in UTF-8.
+   * Each piece is measured as it will be sent (escaping in the part can make it longer), and a cut
+   * never falls inside a surrogate pair.
+   * @param {string} text
+   * @param {number} id
+   * @returns {string[]}
+   */
+  function splitText(text, id) {
+    /** @type {string[]} */
+    const pieces = [];
+    // Measured with a count of many digits, so the real (shorter) count can only make it smaller.
+    const probe = (/** @type {string} */ piece) => utf8Bytes(JSON.stringify(make.part(id, 99999, 99999, piece)));
+    let pos = 0;
+    let guess = Math.max(64, Math.floor(maxBytes / 2));
+    while (pos < text.length) {
+      let n = Math.min(guess, text.length - pos);
+      for (;;) {
+        let end = pos + n;
+        const code = text.charCodeAt(end - 1);
+        if (end < text.length && code >= 0xd800 && code <= 0xdbff) end -= 1; // keep a surrogate pair whole
+        const piece = text.slice(pos, end);
+        const size = probe(piece);
+        if (size < maxBytes || end - pos <= 1) {
+          pieces.push(piece);
+          pos = end;
+          // Next guess from what fitted: plain ASCII JSON grows the guess back towards the limit.
+          guess = Math.max(64, Math.floor(piece.length * (maxBytes - 64) / Math.max(size, 1)));
+          break;
+        }
+        n = Math.max(1, Math.floor(n * (maxBytes - 64) / size) - 1);
+      }
+    }
+    return pieces;
+  }
+
+  /**
+   * A connection reported an error (PeerJS: 'message-too-big', 'not-open-yet', ...): count it and show it.
+   * @param {any} err
+   * @returns {void}
+   */
+  function connError(err) {
+    errorsInSend += 1;
+    const type = err && typeof err.type === 'string' ? err.type : 'error';
+    set({ sendErrors: st.sendErrors + 1, lastSendError: type });
   }
 
   /**
@@ -228,7 +308,7 @@ export function createTransport(o) {
   function receive(box, d) {
     if (!validate(d)) return null;
     if (d.type !== MSG.part) {
-      if (d.type !== MSG.ping) countTraffic(traffic.received, traffic.receivedByType, d.type, JSON.stringify(d).length);
+      if (d.type !== MSG.ping) countTraffic(traffic.received, traffic.receivedByType, d.type, utf8Bytes(JSON.stringify(d)));
       return d;
     }
     if (d.count < 1 || d.count > 100000 || d.index < 0 || d.index >= d.count) return null;
@@ -243,13 +323,22 @@ export function createTransport(o) {
     let msg = null;
     try { msg = JSON.parse(text); } catch (e) { return null; }
     if (!validate(msg) || msg.type === MSG.part) return null;
-    countTraffic(traffic.received, traffic.receivedByType, msg.type, text.length);
+    countTraffic(traffic.received, traffic.receivedByType, msg.type, utf8Bytes(text));
     return msg;
   }
 
   /** Keepalive: say we are here, and notice who has gone quiet. @returns {void} */
   function beat() {
     if (closing) return;
+    const t = now();
+    const late = t - lastBeat > T.keepaliveMs * 3;
+    lastBeat = t;
+    if (late) {
+      // This beat itself ran very late (a frozen or hidden tab): the silence may be ours, not theirs.
+      // Do not judge anyone now; give everyone a fresh timeout.
+      for (const g of guests.values()) g.lastHeard = Math.max(g.lastHeard, t);
+      lastHeard = Math.max(lastHeard, t);
+    }
     if (st.role === 'host') {
       for (const [id, g] of Array.from(guests.entries())) {
         if (now() - g.lastHeard > T.timeoutMs) { dropGuest(id, 'lost'); continue; }
@@ -373,6 +462,11 @@ export function createTransport(o) {
     };
     c.on('data', (/** @type {any} */ d) => {
       if (closing) return;
+      // Every valid piece on the live connection counts as heard, so a long message does not time out.
+      if (myId && validate(d)) {
+        const live = guests.get(myId);
+        if (live && live.conn === c) live.lastHeard = now();
+      }
       const msg = /** @type {any} */ (receive(box, d));
       if (msg === null) return;
       if (!myId) {
@@ -409,7 +503,7 @@ export function createTransport(o) {
       const g = guests.get(myId);
       if (g && g.conn === c) dropGuest(myId, 'lost');
     });
-    c.on('error', () => { /* the close handler or the keepalive sees it */ });
+    c.on('error', (/** @type {any} */ err) => connError(err));
   }
 
   // ------------------------------------------------------------------ friend
@@ -485,6 +579,8 @@ export function createTransport(o) {
     c.on('open', () => { if (attempt === c) rawSend(c, make.hello(o.version, guestId, joinInfo)); });
     c.on('data', (/** @type {any} */ d) => {
       if (closing) return;
+      // Every valid piece on the live connection counts as heard, so a long welcome does not time out.
+      if (c === conn && validate(d)) lastHeard = now();
       const msg = /** @type {any} */ (receive(box, d));
       if (msg === null) return;
       if (!accepted) {
@@ -522,7 +618,7 @@ export function createTransport(o) {
         noteJoinFail();
       }
     });
-    c.on('error', () => { /* the close handler or the timeout sees it */ });
+    c.on('error', (/** @type {any} */ err) => connError(err));
   }
 
   /** @returns {void} */
@@ -551,7 +647,7 @@ export function createTransport(o) {
     closing = false;
     shutDown();
     busySince = 0; joinFails = 0;
-    Object.assign(st, { role, code: '', phase: 'opening', link: false, server: false, everLinked: false, reason: '', otherVersion: '', peers: 0 });
+    Object.assign(st, { role, code: '', phase: 'opening', link: false, server: false, everLinked: false, reason: '', otherVersion: '', peers: 0, sendErrors: 0, lastSendError: '' });
     emit();
   }
 

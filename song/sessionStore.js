@@ -17,6 +17,9 @@
  * @property {boolean} local      true when this player asked for it
  * @property {boolean} [replace]  the whole session was replaced (op is null)
  * @property {string} [from]      the player who asked for it (ops from the room)
+ * @property {number} [position]  with replace: where the host's play head is now, in steps (joining a
+ *                                room that plays). Only for this PC's sound to start from; it is NOT part
+ *                                of the session, which stays exactly the host's.
  */
 
 /** @typedef {(op: SessionOp|null, meta: SessionMeta) => void} SessionListener */
@@ -26,15 +29,16 @@
  * @property {Session} session                                  read only for everyone else
  * @property {(op: SessionOp) => boolean} request               false when the op is not valid
  * @property {(op: SessionOp, meta?: {from?: string, local?: boolean}) => boolean} applyRemote
- * @property {(session: Session) => void} replace
+ * @property {(session: Session, meta?: {position?: number}) => void} replace
  * @property {(fn: SessionListener) => (() => void)} subscribe
  * @property {((op: SessionOp) => void)|null} onLocalOp         set by the room: called for every op this player asked for
  * @property {(on: boolean) => void} setForward                 guest mode: send ops instead of applying them
  * @property {() => boolean} isForwarding
  */
 
-import { createSession, applySession } from './session.js';
+import { createSession, applySession, resolveSessionOp } from './session.js';
 import { copyPlain } from './song.js';
+import { reportLater } from './store.js';
 
 /**
  * Make the session store.
@@ -49,21 +53,34 @@ export function createSessionStore(options) {
   const listeners = [];
 
   /**
-   * Tell every listener in order; if one throws, the rest still hear it, then the first error is thrown.
+   * Tell every listener in order. A listener that throws never stops the store half way: its error
+   * is reported a moment later.
    * @param {SessionOp|null} op
    * @param {SessionMeta} meta
    * @returns {void}
    */
   function notify(op, meta) {
-    let firstError = null;
     for (const fn of listeners.slice()) {
       try {
         fn(op, meta);
       } catch (err) {
-        if (firstError === null) firstError = err;
+        reportLater(err);
       }
     }
-    if (firstError !== null) throw firstError;
+  }
+
+  /**
+   * Hand an op to the room's hook, never letting its error stop the store.
+   * @param {SessionOp} op
+   * @returns {void}
+   */
+  function sendOn(op) {
+    if (!api.onLocalOp) return;
+    try {
+      api.onLocalOp(copyPlain(op));
+    } catch (err) {
+      reportLater(err);
+    }
   }
 
   /** @type {SessionStore} */
@@ -72,18 +89,18 @@ export function createSessionStore(options) {
     onLocalOp: null,
 
     request(op) {
+      // Ops go out with every field filled in (play gets its fromStep), so every PC ends up with
+      // exactly the same session whatever it had before.
+      const full = resolveSessionOp(session, op);
       if (forward) {
         // Check it on a copy, so a bad op is refused here and never sent.
-        if (!applySession(copyPlain(session), op)) return false;
-        if (api.onLocalOp) api.onLocalOp(copyPlain(op));
+        if (!applySession(copyPlain(session), full)) return false;
+        sendOn(full);
         return true;
       }
-      if (!applySession(session, op)) return false;
-      try {
-        notify(copyPlain(op), { local: true });
-      } finally {
-        if (api.onLocalOp) api.onLocalOp(copyPlain(op));
-      }
+      if (!applySession(session, full)) return false;
+      notify(copyPlain(full), { local: true });
+      sendOn(full);
       return true;
     },
 
@@ -97,9 +114,13 @@ export function createSessionStore(options) {
       return true;
     },
 
-    replace(next) {
+    replace(next, meta) {
       session = next;
-      notify(null, { local: true, replace: true });
+      /** @type {SessionMeta} */
+      const out = { local: true, replace: true };
+      const position = meta && meta.position;
+      if (typeof position === 'number' && Number.isFinite(position)) out.position = position;
+      notify(null, out);
     },
 
     subscribe(fn) {

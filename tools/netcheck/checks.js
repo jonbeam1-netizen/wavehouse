@@ -4,6 +4,7 @@
 import { createLoopback } from '../../net/loopback.js';
 import { hashSong, hashValue } from '../../song/hash.js';
 import { makePlayer, startSong, waitFor, settle, sleep, allEqual, replayHostLog, clone } from './rig.js';
+import { runMoreChecks } from './more.js';
 
 /**
  * @typedef {Object} NetResult
@@ -387,6 +388,9 @@ export async function runNetChecks(timing, onResult) {
 
   // Tidy up: leave everything, stop every keepalive.
   for (const p of [host, g1, g2, g3, g4]) { p.room.leave(); p.transport.dispose(); }
+
+  // The checks added after the review (real data files, a big song, joining while playing, ...).
+  await runMoreChecks(timing, check, extra);
 
   return { results, traffic, extra };
 }

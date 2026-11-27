@@ -272,6 +272,25 @@ export async function runFilesChecks(onResult) {
     return a.name === 'First' && a.bpm === 90 && b && b.name === 'Second' || JSON.stringify([a && a.name, b && b.name]);
   });
 
+  await check('autosave: a failed save keeps the changes as unsaved, keeps the reason, and tries again', async () => {
+    let calls = 0;
+    const flaky = {
+      available: true,
+      lastError: '',
+      async save() { calls += 1; if (calls === 1) { flaky.lastError = 'full'; return false; } flaky.lastError = ''; return true; },
+    };
+    const store = createStore({ song: sampleSong('Flaky'), defs });
+    const auto = createAutosave({ library: /** @type {any} */ (flaky), store, id: 'flaky', delayMs: 30, maxWaitMs: 1000, retryMs: 150 });
+    store.request({ op: 'songSet', key: 'bpm', value: 98 });
+    await sleep(90);
+    const failed = auto.status();
+    ok(calls === 1 && failed.dirty && failed.lastError === 'full' && failed.saves === 0, 'after the failure: ' + JSON.stringify(failed));
+    await sleep(250);
+    const st = auto.status();
+    auto.dispose();
+    return calls === 2 && !st.dirty && st.lastError === '' && st.saves === 1 || JSON.stringify(st);
+  });
+
   // ---- no IndexedDB
   await check('no IndexedDB: the library says so, and nothing throws', async () => {
     const none = await openLibrary({ indexedDB: null });

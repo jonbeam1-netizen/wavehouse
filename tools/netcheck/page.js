@@ -32,7 +32,7 @@ async function main() {
   // Shorter waits than in the game, so cuts and reconnects happen within a short run.
   const timing = Object.assign({}, raw, {
     keepaliveMs: 200, timeoutMs: 1500, friendAliveMs: 800, helloTimeoutMs: 2000, connectTimeoutMs: 1500,
-    reconnectDelayMs: 300, serverRetryMs: 300, checkEveryMs: 400, chunkBytes: 3000,
+    reconnectDelayMs: 300, serverRetryMs: 300, checkEveryMs: 400, maxMessageBytes: 3000,
   });
 
   const w = /** @type {any} */ (window);
