@@ -4,87 +4,77 @@ Read this first in a new session. The rules for this project are in CLAUDE.md.
 
 ## Where we left off
 
-- 2026-11-27: project started from Jon's start prompt. CLAUDE.md, HANDOFF.md and STATUS.md written, local git started (no GitHub repository yet: ask Jon first).
-- 2026-11-27: basic skeleton built and committed. Title screen (name, play-test 0.001, date), mute switch (saved), `?mute=1` start (not saved, locks the switch), test server on port 8797 (`.claude/launch.json`, name `wavehouse`), one plain test note played by the sound thread (`engine/worklet/processor.js`), `window.GAME.debug`.
-- 2026-11-27: Jon said "Go, stage 1" and "just do it all pleas". Stage 1 (the voice count test) is built, run and committed.
-- 2026-11-27: asked what "do it all" meant, with the cost of each reading, Jon chose **"All stages, no stops"**. So stages 2 to 10 are approved as one batch, without a stop for him to try each one. He has judged nothing by ear or eye yet: the sound and the look are both unconfirmed.
-- 2026-11-27, later: after seeing the name check result, Jon said: "when everything is done publish that live on github and link me so i can link it to firends". So creating the repository under `jonbeam1-netizen` and publishing on GitHub Pages is approved, once all stages are done and checked. Give him the play link.
-- `ARCHITECTURE.md` is the build map: the fixed contracts between song, engine, view, input and net. Agents work from it.
+**2026-11-27: every stage (1 to 10) is built and play-test 0.001 is published.** Jon approved "All stages, no stops" and then "when everything is done publish that live on github and link me". He has not heard or seen any of it yet: the sound and the look are the agents' and the manager's judgement only.
 
-### Progress on the batch (2026-11-27)
+- Play link: https://jonbeam1-netizen.github.io/wavehouse/
+- Repository: https://github.com/jonbeam1-netizen/wavehouse (public, GitHub Pages from the main branch root, remote name `public`, like Backroom Billiards)
+- `ARCHITECTURE.md` is the build map: the contracts between song, engine, view, input and net. Read it before changing anything.
+- Local test server: port 8797 (`.claude/launch.json`, name `wavehouse`). Every test run with `?mute=1`.
 
-Three agents, each on its own folders: song core (Opus, medium), synth engine (Opus, medium), look and controls (Opus, high). The manager checks each hand-back on its test page and commits.
+### Publish log
 
-| Part | State | Check |
-|---|---|---|
-| Song core (`song/`) | done, committed | `tools/song-check.html`: 262 of 262 |
-| Look, input layer, control kit (`view/`, `input/`) | done, committed | `tools/widgets.html`, looked at |
-| Synth engine (stages 2, 3) | done, committed | `tools/engine-check.html`: 148 of 148 (whole engine) |
-| Effects, drums, sequencer, pump, WAV export (stages 4, 5, 7, 8, sound side) | done, committed | same page. Voice at unison 16: 0.89% of a core, about 67 safe voices. Reverb 0.30%, delay 0.23%, busy drum track 0.84% |
-| Workspace of panes and full synth panel (stages 2, 3, screen side) | done, committed | used with real mouse and keys by the agent at 900x560, loaded and looked at by the manager at 1280x760 |
-| Online play core (stage 9, no screens) | done, committed | `tools/net-check.html`: 22 of 22 (4 players at once, in one page). One real link between two tabs worked (`tools/net-live.html`) |
-| Save and open, storage side (stage 8, no screens) | done, committed | `tools/files-check.html`: 21 of 21 |
-| Measured sound-quality pass (loudness balance, harshness, clicks) | in work (engine agent) | |
-| Sequencer, piano roll, playlist, drum panel (screens) | in work (look agent) | |
-| Mixer and effects rack, clips, save / open / export, online play (screens) | not started (look agent's next task) | |
-| Publish (stage 10) | approved by Jon, after everything else | |
-
-Not proven so far: how anything sounds (every run is muted), and the look (Jon has not seen it).
-
-### Stage 1 result: the voice count test (2026-11-27)
-
-The page: `tools/voice-count.html` (http://localhost:8797/tools/voice-count.html, add `?mute=1` for silent). Code in `tools/voicecount/`, numbers in `data/voiceTest.json`. It plays a stand-in voice, not the real synth: 3 wavetable oscillators with unison copies, sub, noise, 2 filters in stereo, a volume envelope. "Measure" is always silent (sound is made into memory). "Live check" plays through the speakers the way the game will.
-
-Jon's PC (24 threads), the app's own browser (Chromium 156), plain JavaScript, no build step:
-
-| Unison (copies per oscillator) | One voice costs | Limit (one core full) | Safe (60%) |
+| Play-test | Date | What changed | What Jon should test |
 |---|---|---|---|
-| 1 | 0.12% | 802 voices | 481 |
-| 4 | 0.24% | 411 | 246 |
-| 8 | 0.40% | 250 | 150 |
-| 16 | 0.71% | 140 | 84 |
+| 0.001 | 2026-11-27 | First publish: the whole game. Synth, drum machine, effects, sequencer, piano roll, playlist, clips, mixer, save and open, WAV export, online play by join code. | 1. Does it sound good? Try a few presets and kits, the default new song, a full beat with effects. 2. The look and the layout of the panes. 3. A real room with friends on different PCs: join, edit at the same time, join while it plays. 4. Save, reload, Continue. Export a WAV and listen to it. |
 
-- Live check, unison 16, muted: clean up to 120 voices at 81% load, no sound lost. It agrees with the silent measure.
-- What it means: no build step is needed for speed on this PC (rule 1 holds). Even if the real voice costs 3 times the stand-in (warp, more modulation, more filter types), that is still about 28 voices at unison 16 on all three oscillators, or about 50 at unison 8.
-- The sound runs on one processor core, whatever the PC has. Effects and the mixer share that core.
-- Not proven: a friend's weaker PC or laptop (the page has to be run there), Firefox and Safari, the real synth's cost (re-run this page against the real engine once it exists), and how it sounds (it was run muted). The browser pane was hidden during the run.
+### What is in the game
 
-### What was checked, and what was not
+- **Workspace** the way Jon works (open item 12): browser column, track list, and docked panes shown or hidden from the top bar: Playlist, Sequencer, Piano roll, Clips, Mixer, plus the instrument window. Works from 900 x 560 up.
+- **Synth** (one per synth track): 3 wavetable oscillators (17 of our own wavetables, unison to 16, 6 warp modes), sub, noise, 2 filters with 10 types, 4 envelopes, 6 drawable LFOs, 8 macros, drag a source onto a knob to modulate it, mod rings, a matrix list, poly / mono / legato with glide. 25 presets.
+- **Drum machine** (one per drum track): 12 synthesized pads, 7 knobs per pad, 9 kits.
+- **Effects rack** per track and on the master: distortion, filter, EQ, delay, reverb, pump (with the beat, or under another track), compressor, utility.
+- **Writing music**: step rows for drums, piano roll with a velocity lane, pattern numbers, playlist with loop, clips started on the next bar. Play modes Pattern, Song, Clips.
+- **Songs**: autosave in the browser, Continue on the title screen, save to file and open file (`.wavehouse.json`), WAV export (whole song, the loop, or the current pattern repeated).
+- **Online**: host gets a 4-character code, friends join by code, up to 4. Players as coloured chips, other players' pointers and picked tracks. The host holds the true order of edits.
 
-- Checked, muted, in the app's own browser (Chromium): the page loads with no errors, the sound thread loads as plain module files with no build step, the test note is made by the sound thread (peak 0.2), and the speaker output stays at 0 both with `?mute=1` and with the mute switch. The title screen fits a 320 x 420 window.
-- Not checked: that the note is heard with sound on (every test run is muted: Jon presses the button himself). Firefox and Safari. The look is a plain placeholder, not agreed.
+### How it was checked
 
-### The plan given to Jon (proposed, not approved)
+Check pages (all silent, all pass on 2026-11-27, run by the manager):
 
-| Stage | What Jon gets to try | Size |
+| Page | Result | What it covers |
 |---|---|---|
-| 1 | Voice count test page: how many synth voices his PC runs before it crackles. **Done 2026-11-27.** | small |
-| 2 | The synth alone: 3 wavetable oscillators, sub, noise, unison, 2 filters, envelope, first panel, played from the PC keyboard | large |
-| 3 | Modulation: envelopes, drawable LFOs, drag to assign, matrix, macros, warp modes | large |
-| 4 | Effects rack (reverb, delay, filter and EQ, distortion) and presets | medium |
-| 5 | Drums, step grid, tempo, play and stop | medium |
-| 6 | Piano roll, patterns, timeline | large |
-| 7 | Clip grid, mixer, pumping (sidechain) | medium |
-| 8 | Save and open a song, WAV export | medium |
-| 9 | Join code: rooms, seeing each other, late join, host drop | large |
-| 10 | Name check, GitHub repository, first publish | small |
+| `tools/song-check.html` | 275 of 275 | every edit and its undo, the edit replay check, the store, cleanSong |
+| `tools/engine-check.html` | 233 of 233 | wavetables, every preset and kit, effects, sequencer timing to the sample, loudness, harsh overtones, clicks, stuck notes, WAV |
+| `tools/net-check.html` | 34 of 34 | 1 host and 3 friends editing at once in one page, with the real 16 KB message limit, late join, reconnect, resync |
+| `tools/files-check.html` | 22 of 22 | song files, the browser library, autosave |
+| `tools/voice-count.html` | numbers | what a voice, an effect and a drum track cost |
+| `tools/widgets.html` | by eye | every control |
+| `tools/net-live.html` | by hand | a real room over PeerJS between browser tabs |
 
-Later, not staged: arp, note clips, drawing your own wavetable, MP3, phone.
+By hand, muted: the agents used the real game with mouse and keys at 900 x 560, 1280 x 760 and 1920 x 1080; a real room over the public PeerJS service with two and three tabs (57 KB song, 300-note pastes, a join while playing: all song fingerprints equal). The manager painted a beat, played and stopped it, tried a failed join, and looked at the panes at 900 x 560 and 1280 x 760.
 
-### Join code: what the other games do, and what changes here
+Two independent review agents (read only) found five serious bugs the check pages had missed. All were fixed and guarded with new checks: messages over 16 KB silently dropped by PeerJS; a friend joining a playing room re-downloading the song every 3 seconds; synth notes stuck forever after a late pattern switch; a failed join leaving the title screen dead; a friend joining a playing room starting at the wrong place.
 
-Read (never edited): Backroom Billiards `net/net.js`, `net/protocol.js`, `data/net.json`, `lib/README.md`; BLAM `ENGINE.md` (Versus message protocol), `js/net.js`.
+### Not proven (be honest with Jon about these)
 
-- Both: PeerJS 1.5.4, a 4 character code with no look-alike letters, the host's PeerJS id is a game prefix plus the code, the friend connects to the host only. Billiards is the model: one file as the door (host, join, send, status, close), every message defined and checked in `protocol.js`, version and protocol compared at hello, keepalive and timeout numbers in a data file, the friend keeps trying to reconnect, the host can reopen its own code, a state fingerprint (`check`) with a full resend (`needState`, `state`) when it differs.
-- What must change for Wavehouse: both games let exactly one friend in, so the host side has to be written for several friends and has to pass each friend's edits on to the others. Knob turns are many small messages, so they are sent at a capped rate (Billiards does this for the cue, 12 a second).
-- Proposed answers (for Jon's go, tied to open items 8, 9, 10):
-  - The host holds the true copy. Every edit goes to the host, the host gives it a running number and sends it to everyone, and all PCs apply edits in that order. Your own edit shows at once on your PC.
-  - Two friends change the same thing at once: the host's order decides, the later one wins. Notes and clips have their own ids, so two people adding notes never clash.
-  - The host drops: nobody loses the song, every PC has a full copy and keeps playing. Friends keep trying to reach the host, and the host can reopen the same code. Whether a friend can take over as host is open item 8.
+- **How anything sounds.** Every run was muted. Loudness, harsh overtones and clicks were measured, but only an ear can judge presets, kits, effects and the default song.
+- **The look.** A proposal (warm charcoal, one brass accent, lilac for modulation). Jon has not seen it.
+- **3 or 4 real PCs** on different networks. Only browser tabs on this PC were linked. A network that needs a relay server may fail (we have no relay of our own).
+- **A friend's weaker PC.** On Jon's PC a plain synth voice at unison 16 costs about 1.1% of one core (about 55 safe voices), 2.75% with all three oscillators warped. The sound runs on one core.
+- **Firefox and Safari**, touch, and phones. Only Chromium was used.
+- The messages for "host lost, still trying", "resynced", "out of step" and "different version" were never seen live.
+
+### Known rough edges
+
+- The top bar wraps onto two rows in windows under about 1400 px wide. Fader level numbers crowd at 900 x 560.
+- In a room, the pattern number is each player's own: whoever switches it changes what plays for everyone, while the others' sequencer still shows their own number.
+- A friend's Play reacts one round trip late (session ops go through the host).
+- A song opened from a file shows its synth sound as "Sound" (the preset name is not saved in songs).
+- Playlist blocks snap to whole bars and move only in time. No zoom for piano roll row height.
+- Saw-on-saw FM and the Hard and Fold distortions still alias a little; warped sounds are slightly darker than an unwarped table.
+- WAV export of the whole song needs patterns on the playlist (the dialog offers "this pattern" when it is empty).
+
+### Stage 1 numbers (the voice count test, kept for the record)
+
+Stand-in voice on Jon's PC (24 threads, Chromium, no build step): unison 16 cost 0.71% of a core, unison 8 0.40%, unison 1 0.12%. No build step is needed for speed (rule 1 holds). The real synth came out at about 1.5 times the stand-in.
+
+### Agents used on 2026-11-27
+
+Song core, then online play, then save and open (Opus, medium). Synth engine, effects, drums, sequencer, quality pass (Opus, medium). Look, input layer, controls and all screens (Opus, high). Two read-only reviewers (Opus, max). The manager wrote the skeleton, the stage 1 test and the build map, checked every hand-back on its page and committed.
 
 ## Open list
 
-Numbers are Jon's running numbers. Items 1 to 10 are the "Still to settle" points from the start prompt: ask Jon, do not decide them.
+Numbers are Jon's running numbers. Items 1 to 10 are the "Still to settle" points from the start prompt. Items 2 to 10 were built with the picks listed under Decisions ("Picked by Claude"), because Jon chose "no stops": each still needs his yes or no.
 
 | # | Item | Status |
 |---|---|---|
@@ -98,8 +88,8 @@ Numbers are Jon's running numbers. Items 1 to 10 are the "Still to settle" point
 | 8 | How a song is saved and opened again, and what happens to the song when the host leaves. | open |
 | 9 | What a friend who joins late gets. | open |
 | 10 | Undo when several people edit at once. | open |
-| 11 | 2026-11-27: Jon sent four screenshots of Serum 2 (its mix, effects, matrix and global pages) "to help". Used as a feature checklist, not as a layout to copy (project rule: nothing copied from Serum). **Added to the build:** 4 envelopes, 6 LFOs, 8 macros, a delay and a smooth amount on every LFO, a compressor and a utility effect in the rack. **Suggested, not built (ask Jon):** a mix page with two buses that each have their own effect chain; a curve and a second (helper) source per matrix route; velocity and note curves you can draw; a global page (per-voice random and step values, a quality setting, master tuning); pitch bend and mod wheel from a MIDI keyboard; arp and note clips (already "later" in CLAUDE.md). | added part in work, rest needs Jon |
-| 12 | 2026-11-27: Jon sent a screenshot of his FL Studio layout: "it should be kinda like how i have FL Studio: mixer / sequencer / playlist / piano roll / sample browser". Direction taken: the workspace is panes seen together (browser at the left, sequencer, playlist, piano roll, mixer), each shown or hidden from the top bar, using Jon's plain names. The way of working is taken, no graphics or exact layout copied. "Pattern N" is slot N of every track (the song format did not change). The browser shows our built-in sounds (presets, drum kits), not files from disk, because "no own sound files" was agreed. The clip grid stays as one more pane, "Clips", lower priority. | in work, Jon must look at it |
+| 11 | 2026-11-27: Jon sent four screenshots of Serum 2 (its mix, effects, matrix and global pages) "to help". Used as a feature checklist, not as a layout to copy (project rule: nothing copied from Serum). **Added to the build:** 4 envelopes, 6 LFOs, 8 macros, a delay and a smooth amount on every LFO, a compressor and a utility effect in the rack. **Suggested, not built (ask Jon):** a mix page with two buses that each have their own effect chain; a curve and a second (helper) source per matrix route; velocity and note curves you can draw; a global page (per-voice random and step values, a quality setting, master tuning); pitch bend and mod wheel from a MIDI keyboard; arp and note clips (already "later" in CLAUDE.md). | added part built, the suggestions need Jon |
+| 12 | 2026-11-27: Jon sent a screenshot of his FL Studio layout: "it should be kinda like how i have FL Studio: mixer / sequencer / playlist / piano roll / sample browser". Direction taken: the workspace is panes seen together (browser at the left, sequencer, playlist, piano roll, mixer), each shown or hidden from the top bar, using Jon's plain names. The way of working is taken, no graphics or exact layout copied. "Pattern N" is slot N of every track (the song format did not change). The browser shows our built-in sounds (presets, drum kits), not files from disk, because "no own sound files" was agreed. The clip grid stays as one more pane, "Clips", lower priority. | built, Jon must look at it |
 
 ## Decisions
 

@@ -1,7 +1,7 @@
 # STATUS: Wavehouse
-- Version: play-test 0.001 (local only, not published, no GitHub repository yet)
-- Last change: stage 1 done, the voice count test (Jon's PC: about 84 safe voices at the heaviest setting, no build step needed)
-- Next: stage 2, the synth alone, once Jon answers
-- Open gripes: 10 (all "still to settle" questions)
-- Waiting on Jon: what "do it all" means, and answers to open items 7, 5 and 6
+- Version: play-test 0.001, published at https://jonbeam1-netizen.github.io/wavehouse/
+- Last change: all ten stages built in one batch and published (synth, drums, effects, sequencer, piano roll, playlist, clips, mixer, save, WAV export, join code)
+- Next: Jon listens and looks, then his gripes
+- Open gripes: 12 (items 2 to 10 were built with picks Jon has not confirmed, item 11 has suggestions waiting, item 1 is the name check)
+- Waiting on Jon: his ear on the sound, his eye on the look, a real room with friends, yes or no on the picks
 - Updated: 2026-11-27
