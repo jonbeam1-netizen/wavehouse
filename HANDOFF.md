@@ -96,6 +96,7 @@ Numbers are Jon's running numbers. Items 1 to 10 are the "Still to settle" point
 | 8 | How a song is saved and opened again, and what happens to the song when the host leaves. | open |
 | 9 | What a friend who joins late gets. | open |
 | 10 | Undo when several people edit at once. | open |
+| 11 | 2026-11-27: Jon sent four screenshots of Serum 2 (its mix, effects, matrix and global pages) "to help". Used as a feature checklist, not as a layout to copy (project rule: nothing copied from Serum). **Added to the build:** 4 envelopes, 6 LFOs, 8 macros, a delay and a smooth amount on every LFO, a compressor and a utility effect in the rack. **Suggested, not built (ask Jon):** a mix page with two buses that each have their own effect chain; a curve and a second (helper) source per matrix route; velocity and note curves you can draw; a global page (per-voice random and step values, a quality setting, master tuning); pitch bend and mod wheel from a MIDI keyboard; arp and note clips (already "later" in CLAUDE.md). | added part in work, rest needs Jon |
 
 ## Decisions
 
