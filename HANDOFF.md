@@ -17,14 +17,16 @@ Three agents, each on its own folders: song core (Opus, medium), synth engine (O
 
 | Part | State | Check |
 |---|---|---|
-| Song core (`song/`) | done, committed | `tools/song-check.html`: 204 of 204 |
-| Look, input layer, control kit (`view/`, `input/`) | done, committed | `tools/widgets.html`, looked at by the agent at three sizes and by the manager at one |
-| Synth engine (stages 2 and 3, sound side) | done, committed | `tools/engine-check.html`: 85 of 85. Real voice at unison 16: 0.86% of a core, about 69 safe voices |
-| Workspace and full synth panel (stages 2 and 3, screen side) | in work | |
-| Effects, drums, sequencer, pump, WAV export (stages 4, 5, 7, 8, sound side) | in work | |
-| Sidechain link on effects (song core) | in work | |
-| Screens for drums, piano roll, timeline, clip grid, mixer, save and export (stages 5 to 8) | not started | |
-| Join code (stage 9) | not started | |
+| Song core (`song/`) | done, committed | `tools/song-check.html`: 262 of 262 |
+| Look, input layer, control kit (`view/`, `input/`) | done, committed | `tools/widgets.html`, looked at |
+| Synth engine (stages 2, 3) | done, committed | `tools/engine-check.html`: 148 of 148 (whole engine) |
+| Effects, drums, sequencer, pump, WAV export (stages 4, 5, 7, 8, sound side) | done, committed | same page. Voice at unison 16: 0.89% of a core, about 67 safe voices. Reverb 0.30%, delay 0.23%, busy drum track 0.84% |
+| Workspace of panes and full synth panel (stages 2, 3, screen side) | done, committed | used with real mouse and keys by the agent at 900x560, loaded and looked at by the manager at 1280x760 |
+| Online play core (stage 9, no screens) | done, committed | `tools/net-check.html`: 22 of 22 (4 players at once, in one page). One real link between two tabs worked (`tools/net-live.html`) |
+| Save and open, storage side (stage 8, no screens) | done, committed | `tools/files-check.html`: 21 of 21 |
+| Measured sound-quality pass (loudness balance, harshness, clicks) | in work (engine agent) | |
+| Sequencer, piano roll, playlist, drum panel (screens) | in work (look agent) | |
+| Mixer and effects rack, clips, save / open / export, online play (screens) | not started (look agent's next task) | |
 | Publish (stage 10) | approved by Jon, after everything else | |
 
 Not proven so far: how anything sounds (every run is muted), and the look (Jon has not seen it).
