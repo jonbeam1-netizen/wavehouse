@@ -197,3 +197,33 @@ engine.watch(trackId | '')                                       // the meter th
                                                                  // the newest voice's mod source values, in Defs.synth.sources order
 engine.renderWav(defs, song, { fromStep, toStep, tailSeconds, sampleRate, bits }) -> Promise<Blob>   // song mode, silent
 ```
+
+## Added for stage 9 (online play)
+
+**Who holds the true copy.** The host. Every edit and every session op goes to the host. The host checks it against its own song, gives it a running number, and sends it to everyone (the sender included). All PCs apply them in that order. Your own edit shows at once on your PC; if the host's order turns out different, the store takes your not-yet-confirmed edits back, applies the host's, and puts yours on again (dropping any that no longer fit). The later of two changes to the same thing wins. Sound is never sent.
+
+**The session store** (`song/sessionStore.js`): `createSessionStore() -> { session, request(op), applyRemote(op), replace(session), subscribe(fn(op, meta)), onLocalOp }`. Same idea as the song store, without undo. `app.js` uses it for play, stop, launch, seek, loop, and passes every op on to `engine.applySession`.
+
+**The layers** (`net/`):
+- `net/protocol.js`: every message type with its fields, a validator, makers, the protocol number, the join code alphabet and length (4 characters, no look-alikes), the peer id prefix `wavehouse-`.
+- `net/transport.js`: the small door over PeerJS (`lib/peerjs.min.js`, loaded on first use): host a code, join a code, send, receive, status, close. Several friends on the host side. Keepalive, timeouts, the friend keeps trying to reconnect. A second transport that works inside one page (`net/loopback.js`) for the check page.
+- `net/room.js`: the room on top of a transport and the two stores. No DOM.
+
+```
+createRoom({ store, sessionStore, defs, version, timing, transport, me: { name } }) -> {
+  host(), join(code), leave(),
+  status(),            // { role: 'none'|'host'|'guest', code, phase, link, reason, players: Player[], me: playerId }
+  onStatus = fn(status),
+  setPresence(p),      // this player's pointer and place, sent at a capped rate: { trackId, view, x, y, ... }
+  onPresence = fn(playerId, p),
+  onNoteFlash = fn(playerId, { trackId, patternId, noteId })   // for flashing other players' new notes
+}
+Player { id, name, color (0..11), host: boolean }
+```
+
+- Up to `maxPlayers` (data/net.json, 4). Versions (play-test number and protocol) are compared on hello; a different one is refused with a clear reason.
+- A late joiner gets the whole song, the session, the players and the host's song position, then the stream.
+- The host sends a song hash now and then; a friend whose hash differs asks for the whole song again.
+- The host drops: every friend keeps the song and keeps trying to reach the host. Any player can leave and host the song again under a new code.
+- Knob drags are sent at a capped rate; the last value of a drag always goes out.
+- Numbers (timeouts, rates, max players) live in `data/net.json`.
