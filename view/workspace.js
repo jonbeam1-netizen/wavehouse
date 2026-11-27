@@ -1,0 +1,180 @@
+// The workspace: our own layout, a workspace of docked panes that can be seen together.
+//
+//   top bar (fixed): transport, tempo, the show / hide toggles, undo, meters, your output
+//   browser | tracks | docked panes (playlist, sequencer, piano roll, clips, mixer), stacked
+//   (left,  | (left) |   instrument window: over the panes, or docked under them
+//   can hide)|       |   piano strip (fixed, click to play)
+//
+// Nothing floats free: every part is docked, so it stays usable in a 900 x 560 window (there,
+// fewer panes show at once and the browser starts hidden). The instrument window scrolls on its
+// own, so the whole synth panel is reachable. It only draws; main.js tells it what changed.
+
+import * as W from './widgets/index.js';
+import { createTopBar } from './topBar.js';
+import { createTrackList } from './trackList.js';
+import { createPaneArea } from './paneArea.js';
+import { createBrowserPane } from './browserPane.js';
+import { createInstrumentPanel } from './instrumentPanel.js';
+import { paramTitle } from './synth/layout.js';
+import { PANE_DEFAULT_SIZE } from '../uiState.js';
+
+/** @typedef {import('../song/song.js').Song} Song */
+/** @typedef {import('../song/song.js').Defs} Defs */
+/** @typedef {import('../uiState.js').UiState} UiState */
+/** @typedef {import('./topBar.js').BarStatus} BarStatus */
+
+/** Notes the piano strip shows (C1 to C7). */
+const PIANO_LOW = 24;
+const PIANO_HIGH = 96;
+
+/**
+ * @param {{defs: Defs, lfoSyncBeats: number[], name: string, playtest: string, date: string}} ctx
+ */
+export function createWorkspace(ctx) {
+  const defs = ctx.defs;
+  const root = W.el('div', 'ws');
+  const top = createTopBar(ctx);
+  const browser = createBrowserPane({ defs });
+  const tracks = createTrackList({ maxTracks: defs.limits.maxTracks });
+  const panes = createPaneArea();
+  const inst = createInstrumentPanel({ defs, lfoSyncBeats: ctx.lfoSyncBeats });
+  const strip = W.createPianoStrip({ low: PIANO_LOW, high: PIANO_HIGH });
+
+  // The middle: the pane stack, the instrument window (over it, or moved into it when docked),
+  // and the piano strip under both.
+  const center = W.el('div', 'ws-center');
+  const stage = W.el('div', 'ws-stage');
+  stage.append(panes.el, inst.el);
+  const pianoWrap = W.el('div', 'ws-piano');
+  pianoWrap.append(strip.el);
+  center.append(stage, pianoWrap);
+
+  const body = W.el('div', 'ws-body');
+  body.append(browser.el, tracks.el, center);
+
+  // The pictures that follow the pointer while a modulation chip or a sound is dragged.
+  const ghost = W.el('div', 'modchip modchip-ghost');
+  ghost.hidden = true;
+  const soundGhost = W.el('div', 'sound-ghost');
+  soundGhost.hidden = true;
+  root.append(top.el, body, ghost, soundGhost);
+
+  let docked = false;
+
+  /**
+   * Places the instrument window: over the panes (a layer on top), or docked as the last pane.
+   * @param {UiState} ui
+   * @returns {void}
+   */
+  function placeInstrument(ui) {
+    const wantDocked = ui.instMode === 'docked';
+    if (wantDocked !== docked) {
+      docked = wantDocked;
+      if (docked) panes.el.append(inst.el);
+      else stage.append(inst.el);
+    }
+    inst.el.hidden = !ui.instOpen;
+    inst.el.style.flexGrow = String(ui.paneSize.instrument || PANE_DEFAULT_SIZE.instrument);
+    W.setClass(stage, 'has-overlay', ui.instOpen && !docked);
+  }
+
+  /**
+   * @param {UiState} ui
+   * @returns {void}
+   */
+  function layout(ui) {
+    browser.el.hidden = !ui.browserOpen;
+    W.setClass(body, 'has-browser', ui.browserOpen);
+    panes.update(ui);
+    placeInstrument(ui);
+  }
+
+  /**
+   * @param {UiState} ui
+   * @returns {void}
+   */
+  function drawGhosts(ui) {
+    const md = ui.modDrag;
+    if (!md) ghost.hidden = true;
+    else {
+      const src = defs.synth.sources.find((s) => s.id === md.source);
+      const def = md.over ? defs.synth.byId[md.over.param] : null;
+      W.setText(ghost, (src ? src.name : md.source) + (def ? '  →  ' + paramTitle(def) : ''));
+      ghost.hidden = false;
+      ghost.style.transform = 'translate(' + (md.x + 12) + 'px,' + (md.y + 14) + 'px)';
+    }
+    const sd = ui.soundDrag;
+    if (!sd) soundGhost.hidden = true;
+    else {
+      const p = defs.presets.synth.find((x) => x.id === sd.sound);
+      W.setText(soundGhost, (p ? p.name : sd.sound) + (sd.over ? '  →  new track' : ''));
+      W.setClass(soundGhost, 'is-over', !!sd.over);
+      soundGhost.hidden = false;
+      soundGhost.style.transform = 'translate(' + (sd.x + 12) + 'px,' + (sd.y + 14) + 'px)';
+    }
+    W.setClass(tracks.el, 'is-drop-ready', !!sd);
+    W.setClass(tracks.el, 'is-drop', !!sd && sd.over === 'tracks');
+    const seq = panes.frames.get('sequencer');
+    if (seq) { W.setClass(seq, 'is-drop-ready', !!sd); W.setClass(seq, 'is-drop', !!sd && sd.over === 'sequencer'); }
+  }
+
+  /**
+   * @param {UiState} ui
+   * @returns {void}
+   */
+  function drawPiano(ui) {
+    const held = [];
+    for (const [pitch, trackId] of ui.held) if (trackId === ui.selectedTrack) held.push(pitch);
+    strip.update({ held, pcBase: ui.pcBase, pcSpan: 29 });
+  }
+
+  return {
+    el: root,
+    surfaces: [...inst.surfaces, { name: 'piano', element: strip.canvas, hit: strip.hit }],
+    /**
+     * Everything.
+     * @param {Song} song
+     * @param {UiState} ui
+     * @param {BarStatus} status
+     * @returns {void}
+     */
+    update(song, ui, status) {
+      layout(ui);
+      top.update(song, ui, status);
+      if (ui.browserOpen) browser.update(song, ui);
+      tracks.update(song, ui);
+      if (ui.instOpen) inst.update(song, ui);
+      drawPiano(ui);
+      drawGhosts(ui);
+    },
+    /** @param {Song} song @param {UiState} ui @param {BarStatus} status */
+    top(song, ui, status) { top.update(song, ui, status); },
+    /** @param {Song} song @param {UiState} ui */
+    tracks(song, ui) { tracks.update(song, ui); },
+    /** @param {Song} song @param {UiState} ui @param {string} id */
+    row(song, ui, id) { tracks.row(song, ui, id); },
+    /** @param {Song} song @param {UiState} ui */
+    browser(song, ui) { if (ui.browserOpen) browser.update(song, ui); },
+    /** @param {UiState} ui */
+    layout(ui) { layout(ui); },
+    inst,
+    /** @param {UiState} ui */
+    piano(ui) { drawPiano(ui); },
+    /** @param {UiState} ui */
+    ghost(ui) { drawGhosts(ui); },
+    /**
+     * The meters, at screen rate.
+     * @param {import('../engine/messages.js').Meter} m
+     * @param {Song} song
+     * @param {UiState} ui
+     * @param {number} now
+     * @param {number} fromStep   where play starts
+     * @returns {void}
+     */
+    meter(m, song, ui, now, fromStep) {
+      top.meter(m, now, fromStep);
+      tracks.meter(m.tracks || {}, now);
+      if (ui.instOpen) inst.live(song, ui, Array.isArray(m.sources) ? m.sources : [], now);
+    },
+  };
+}

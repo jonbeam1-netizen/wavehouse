@@ -51,9 +51,10 @@ function num(s, fallback) {
 export function findControl(node, root) {
   if (!(node instanceof Element)) return null;
   const el = node.closest('[data-control]');
-  if (!(el instanceof HTMLElement) || !root.contains(el)) return null;
+  // An SVG part can be a control too (the modulation ring on a knob).
+  if (!(el instanceof HTMLElement || el instanceof SVGElement) || !root.contains(el)) return null;
   if (el.getAttribute('aria-disabled') === 'true') return null;
-  return el;
+  return /** @type {HTMLElement} */ (el);
 }
 
 /**

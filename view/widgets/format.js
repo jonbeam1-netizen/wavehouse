@@ -32,7 +32,7 @@ function minus(s) {
 /**
  * Splits a value into the number and its unit, for drawing the unit dimmer.
  * @param {number} value
- * @param {{unit?: string, kind?: string, choices?: string[], step?: number}} def
+ * @param {{id?: string, unit?: string, kind?: string, choices?: string[], step?: number}} def
  * @param {{gainDb?: boolean}} [opts]  gainDb: the value is a gain (0..1.5) to show in dB
  * @returns {{num: string, unit: string}}
  */
@@ -44,6 +44,12 @@ export function formatParts(value, def, opts) {
     return { num: list[i] !== undefined ? list[i] : String(i), unit: '' };
   }
   const unit = def.unit || '';
+  // Pan (a unitless -1..1 param called pan) reads as left, centre, right.
+  if (!unit && def.id && /(^|\.)pan$/.test(def.id)) {
+    const p = Math.round(value * 100);
+    if (p === 0) return { num: 'C', unit: '' };
+    return { num: (p < 0 ? 'L' : 'R') + Math.abs(p), unit: '' };
+  }
   if (opts && opts.gainDb) {
     if (value <= 0.00001) return { num: MINUS + '∞', unit: 'dB' };
     return { num: signed(20 * Math.log10(value), 1), unit: 'dB' };
@@ -90,7 +96,7 @@ function signed(v, digits) {
 /**
  * A value with its unit as one string, e.g. "1.25 kHz".
  * @param {number} value
- * @param {{unit?: string, kind?: string, choices?: string[]}} def
+ * @param {{id?: string, unit?: string, kind?: string, choices?: string[], step?: number}} def
  * @param {{gainDb?: boolean}} [opts]
  * @returns {string}
  */

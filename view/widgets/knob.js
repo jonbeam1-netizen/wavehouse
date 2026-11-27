@@ -20,6 +20,10 @@ import { formatValue } from './format.js';
  * @property {boolean} [dropReady]        a chip is being dragged and this knob would take it
  * @property {boolean} [off]              its section is switched off (drawn dim, still works)
  * @property {boolean} [hover]            show as hovered (the gallery's state board only)
+ * @property {{scope: string, id: string, amount: number, name?: string}|null} [ring]
+ *           the route whose depth a drag on the ring changes (scope and id go into the ring's
+ *           data-scope and data-param), null = the ring is not draggable
+ * @property {boolean} [ringActive]        the ring is being dragged: show the depth instead of the value
  */
 
 /** The knob sweeps 270 degrees, from bottom left to bottom right. */
@@ -59,6 +63,16 @@ function arcPath(r, a0, a1) {
 }
 
 /**
+ * A modulation depth as text, e.g. "+35%".
+ * @param {number} amount  -1..1
+ * @returns {string}
+ */
+function depthText(amount) {
+  const p = Math.round(amount * 100);
+  return (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p) + '%';
+}
+
+/**
  * @param {number} norm 0..1
  * @returns {number} angle in degrees
  */
@@ -88,7 +102,13 @@ export function createKnob(opts) {
   const shine = svg('circle', { class: 'knob-shine', cx: C, cy: C - 3.5, r: R_BODY - 4 });
   const pointer = svg('line', { class: 'knob-pointer' });
   const live = svg('circle', { class: 'knob-live', r: 2.1 });
-  dial.append(modTrack, modArc, track, arc, body, shine, pointer, live);
+  // A wide, invisible band along the modulation ring: when a route is on this knob, dragging the
+  // band changes that route's depth. It is a control of its own (the input layer reads its data).
+  const ringHit = svg('path', { class: 'knob-ringhit', d: arcPath(R_MOD, START - 8, START + SWEEP + 8) });
+  const ringTitle = svg('title');
+  ringHit.append(ringTitle);
+  dial.append(modTrack, modArc, track, arc, body, shine, pointer, live, ringHit);
+  let ringKey = '';
 
   const label = el('div', 'knob-label');
   const name = el('span', 'knob-name', opts.label || def.name);
@@ -125,12 +145,28 @@ export function createKnob(opts) {
           live.setAttribute('visibility', 'visible');
         }
       }
-      const text = formatValue(state.value, def);
+      // The route the ring edits: its data says scope, id and the depth now (-1..1).
+      const ring = state.ring || null;
+      const rk = ring ? ring.scope + '|' + ring.id : '';
+      if (rk !== ringKey) {
+        ringKey = rk;
+        if (ring) {
+          markControl(/** @type {any} */ (ringHit), 'knob', { id: ring.id, name: 'Depth', kind: 'number', min: -1, max: 1, default: 0, curve: 'lin' }, ring.scope);
+          ringTitle.textContent = (ring.name ? ring.name + ': ' : '') + 'drag the ring to set the depth';
+        } else {
+          delete /** @type {any} */ (ringHit).dataset.control;
+        }
+      }
+      if (ring) markValue(/** @type {any} */ (ringHit), ring.amount);
+      const showDepth = !!(ring && state.ringActive);
+      const text = showDepth ? depthText(ring ? ring.amount : 0) : formatValue(state.value, def);
       if (valueText.textContent !== text) {
         setText(valueText, text);
-        root.setAttribute('aria-valuetext', text);
+        if (!showDepth) root.setAttribute('aria-valuetext', text);
       }
       markValue(root, state.value);
+      setClass(root, 'is-ring-active', showDepth);
+      setClass(root, 'has-ring', !!ring);
       setClass(root, 'has-mod', mod !== null);
       setClass(root, 'is-active', !!state.active);
       setClass(root, 'is-drop', !!state.drop);

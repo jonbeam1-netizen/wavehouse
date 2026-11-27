@@ -1,0 +1,598 @@
+// app.js turns actions (from input/) into store edits, engine calls and uiState changes, and tells
+// main.js which parts of the screen to redraw (ARCHITECTURE.md, "Input and views"). It is the only
+// place that decides what an action means. The song changes only through store.request(edit);
+// play, stop, launch, seek and loop only through the session store.
+
+import { createSong, createTrack, copyPlain, TRACK_COLORS, RANGES } from './song/song.js';
+import { applyEdit } from './song/edits.js';
+import { closePopovers, fitPanes, PANES } from './uiState.js';
+import { presetsForTag } from './view/soundList.js';
+import * as A from './input/actions.js';
+
+/** @typedef {import('./song/song.js').Song} Song */
+/** @typedef {import('./song/song.js').Track} Track */
+/** @typedef {import('./song/song.js').Defs} Defs */
+/** @typedef {import('./song/song.js').Edit} Edit */
+/** @typedef {import('./song/store.js').Store} Store */
+/** @typedef {import('./uiState.js').UiState} UiState */
+/** @typedef {import('./engine/engine.js').Engine} Engine */
+/** @typedef {import('./save.js').Settings} Settings */
+
+/**
+ * What to redraw: 'all', 'title', 'top', 'tracks', 'row' (arg: track id), 'main', 'inst',
+ * 'header', 'param' (arg: param id), 'mods', 'lfos', 'tables', 'piano', 'ghost', 'drag'.
+ * @typedef {(kind: string, arg?: string) => void} Redraw
+ */
+
+/** @typedef {import('./song/sessionStore.js').SessionStore} SessionStore */
+
+/**
+ * @typedef {Object} AppDeps
+ * @property {Defs} defs
+ * @property {Store} store
+ * @property {SessionStore} sessionStore
+ * @property {Engine} engine
+ * @property {UiState} ui
+ * @property {Settings} settings
+ * @property {(s: Settings) => void} saveSettings
+ * @property {boolean} mutedByAddress
+ * @property {Redraw} redraw
+ */
+
+/** Depth a new modulation route starts with (a quarter turn of the knob). */
+const NEW_MOD_AMOUNT = 0.25;
+
+/**
+ * @param {AppDeps} deps
+ */
+export function createApp(deps) {
+  const { defs, store, sessionStore, engine, ui, settings, redraw } = deps;
+  /** @type {Set<number>} wavetables being fetched for drawing */
+  const tablesPending = new Set();
+
+  /** @returns {Track|null} */
+  function selected() {
+    return store.song.tracks[ui.selectedTrack] || null;
+  }
+
+  /**
+   * Asks the engine to report the mod sources of this track, so knobs and playheads move.
+   * @param {string} trackId
+   * @returns {void}
+   */
+  function watch(trackId) {
+    if (typeof engine.watch === 'function') engine.watch(trackId);
+  }
+
+  /** Fetches the wavetables the selected synth shows, for drawing. @returns {void} */
+  function ensureTables() {
+    const t = selected();
+    if (!t || t.kind !== 'synth' || typeof engine.getTable !== 'function') return;
+    for (const def of defs.synth.params) {
+      if (def.kind !== 'choice' || !/^osc\d+\.table$/.test(def.id)) continue;
+      const idx = Math.round(t.params[def.id]);
+      if (ui.tables[idx] || tablesPending.has(idx)) continue;
+      tablesPending.add(idx);
+      engine.getTable(idx).then((table) => {
+        tablesPending.delete(idx);
+        if (table && Array.isArray(table.frames)) { ui.tables[idx] = table.frames; redraw('tables'); }
+      }).catch(() => { tablesPending.delete(idx); });
+    }
+  }
+
+  /**
+   * Selects a track (or none) and points the engine's live report at it.
+   * @param {string} id
+   * @returns {void}
+   */
+  function select(id) {
+    ui.selectedTrack = id;
+    ui.selectedMod = '';
+    ui.presetOpen = false;
+    ui.openChoice = '';
+    watch(id);
+    ensureTables();
+    redraw('tracks');
+    redraw('inst');
+    redraw('piano');
+    redraw('browser');
+  }
+
+  /**
+   * One play/stop/seek op, through the session store (the one place for it).
+   * @param {Object} op
+   * @returns {void}
+   */
+  function sessionOp(op) {
+    sessionStore.request(op);
+    redraw('top');
+  }
+
+  // ---------------------------------------------------------------- song and tracks
+
+  /** A new song with one synth track, selected. Called from a click, so the sound may start. */
+  function newSong() {
+    const song = createSong(defs);
+    const id = store.newId();
+    applyEdit(song, { op: 'trackAdd', track: createTrack(defs, 'synth', id, 'Synth 1', 0) }, defs);
+    // A whole new song: replace, so undo starts empty.
+    store.replace(song);
+    ui.screen = 'work';
+    closePopovers(ui);
+    // Start with what fits: the browser only in a wide window, panes by the window's height,
+    // and the synth's window open over them.
+    ui.browserOpen = ui.room.w >= 1100;
+    ui.instOpen = true;
+    fitPanes(ui);
+    ui.patch = { [id]: { id: 'init', name: 'Init', changed: false } };
+    ui.held.clear();
+    engine.start(defs, store.song, sessionStore.session);
+    select(id);
+    redraw('all');
+  }
+
+  /**
+   * Adds a track at the end and selects it.
+   * @param {'synth'|'drums'} kind
+   * @param {string} [name]      a name to start from (a sound's name); numbered if it is taken
+   * @param {string} [gesture]   join this to the next edit as one undo step
+   * @returns {boolean}
+   */
+  function addTrack(kind, name, gesture) {
+    const song = store.song;
+    if (song.trackOrder.length >= defs.limits.maxTracks) return false;
+    const used = new Set(song.trackOrder.map((id) => song.tracks[id].color));
+    let color = 0;
+    while (color < TRACK_COLORS && used.has(color)) color++;
+    if (color >= TRACK_COLORS) color = song.trackOrder.length % TRACK_COLORS;
+    const names = new Set(song.trackOrder.map((id) => song.tracks[id].name));
+    let full = name || '';
+    if (!full || names.has(full)) {
+      const base = name || (kind === 'synth' ? 'Synth' : 'Drums');
+      let n = name ? 2 : 1;
+      while (names.has(base + ' ' + n)) n++;
+      full = base + ' ' + n;
+    }
+    const id = store.newId();
+    if (!store.request({ op: 'trackAdd', track: createTrack(defs, kind, id, full, color) }, { gesture })) return false;
+    if (kind === 'synth') ui.patch[id] = { id: 'init', name: 'Init', changed: false };
+    select(id);
+    return true;
+  }
+
+  /**
+   * @param {string} id
+   * @returns {void}
+   */
+  function removeTrack(id) {
+    const order = store.song.trackOrder;
+    const i = order.indexOf(id);
+    if (i < 0) return;
+    const next = order[i + 1] || order[i - 1] || '';
+    const was = ui.selectedTrack;
+    // Move the selection to a neighbour first, so the panel never shows a track that is gone.
+    if (was === id) select(next);
+    if (!store.request({ op: 'trackRemove', trackId: id }) && was === id) select(id);
+  }
+
+  // ---------------------------------------------------------------- panes
+
+  /**
+   * Shows or hides a part of the workspace. Opening a docked pane in a window that is full closes
+   * the oldest opened one (uiState.js fitPanes), so a small window never gets cramped.
+   * @param {string} id   'browser', 'instrument', or a pane id
+   * @returns {void}
+   */
+  function togglePane(id) {
+    if (id === 'browser') ui.browserOpen = !ui.browserOpen;
+    else if (id === 'instrument') ui.instOpen = !ui.instOpen;
+    else if (PANES.some((p) => p.id === id)) {
+      const i = ui.panes.indexOf(id);
+      if (i >= 0) ui.panes.splice(i, 1);
+      else {
+        ui.panes.push(id);
+        // A pane opened while the instrument covers the panes should be seen: dock it below.
+        if (ui.instOpen && ui.instMode === 'over') ui.instOpen = false;
+      }
+    } else return;
+    fitPanes(ui);
+    redraw('all');
+  }
+
+  /**
+   * A sound from the browser was dropped on the tracks or the sequencer: a new track with it.
+   * @param {string} soundId
+   * @returns {void}
+   */
+  function soundDrop(soundId) {
+    const preset = defs.presets.synth.find((p) => p.id === soundId);
+    if (!preset) return;
+    // The new track and its sound are one undo step.
+    const gesture = 'drop-' + store.newId();
+    if (!addTrack('synth', preset.name, gesture)) return;
+    loadPatch(preset, gesture);
+  }
+
+  // ---------------------------------------------------------------- presets
+
+  /**
+   * Loads a whole patch onto the selected synth track.
+   * @param {{id: string, name: string, params: Object, mods?: any[], lfos?: any[]}} preset
+   * @param {string} [gesture]   join it to the edit before (a new track from a dropped sound)
+   * @returns {void}
+   */
+  function loadPatch(preset, gesture) {
+    const t = selected();
+    if (!t || t.kind !== 'synth') return;
+    const ok = store.request({ op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), mods: copyPlain(preset.mods || []), lfos: copyPlain(preset.lfos || []) }, { gesture });
+    if (!ok) return;
+    ui.patch[t.id] = { id: preset.id, name: preset.name, changed: false };
+    ui.presetOpen = false;
+    ui.selectedMod = '';
+    ensureTables();
+    redraw('inst');
+    redraw('browser');
+  }
+
+  /**
+   * @param {number} dir  1 or -1
+   * @returns {void}
+   */
+  function stepPreset(dir) {
+    const t = selected();
+    if (!t) return;
+    const list = presetsForTag(defs.presets.synth, ui.presetTag);
+    if (!list.length) return;
+    const cur = ui.patch[t.id] ? list.findIndex((p) => p.id === ui.patch[t.id].id) : -1;
+    const next = cur < 0 ? (dir > 0 ? 0 : list.length - 1) : (cur + dir + list.length) % list.length;
+    loadPatch(list[next]);
+  }
+
+  // ---------------------------------------------------------------- controls
+
+  /**
+   * The value a control shows now, to skip edits that would change nothing.
+   * @param {string} scope
+   * @param {string} param
+   * @returns {any}
+   */
+  function current(scope, param) {
+    const song = store.song;
+    if (scope === 'song') return /** @type {any} */ (song)[param];
+    if (scope.startsWith('track:')) { const t = song.tracks[scope.slice(6)]; return t ? /** @type {any} */ (t)[param] : undefined; }
+    if (scope.startsWith('mod:') || scope.startsWith('modsrc:')) {
+      const t = song.tracks[scope.slice(scope.indexOf(':') + 1)];
+      const m = t ? t.mods.find((x) => x.id === param) : null;
+      if (!m) return undefined;
+      return scope.startsWith('mod:') ? m.amount : defs.synth.sources.findIndex((s) => s.id === m.source);
+    }
+    const t = song.tracks[scope];
+    return t ? t.params[param] : undefined;
+  }
+
+  /**
+   * Redraws the control(s) of one scope and param (its active look, after a skipped edit).
+   * @param {string} scope
+   * @param {string} param
+   * @returns {void}
+   */
+  function redrawControl(scope, param) {
+    if (scope === 'song' || scope === 'local') redraw('top');
+    else if (scope.startsWith('track:')) redraw('row', scope.slice(6));
+    else if (scope.startsWith('mod:') || scope.startsWith('modsrc:')) redraw('mods');
+    else redraw('param', param);
+  }
+
+  /**
+   * A knob, fader, toggle, choice or number box asked for a value.
+   * @param {any} a  the paramChange action
+   * @returns {void}
+   */
+  function paramChange(a) {
+    const { scope, param } = a.target;
+    const key = scope + '|' + param;
+    // Remember the control being moved (it shows its value); a ring drag counts as its route.
+    ui.activeKey = a.phase === 'end' ? '' : key;
+    if (a.via === 'list') ui.openChoice = '';
+    const value = a.value;
+
+    if (scope === 'local') {
+      if (param === 'volume') {
+        settings.volume = Math.min(1, Math.max(0, value));
+        deps.saveSettings(settings);
+        engine.setVolume(settings.volume);
+      }
+      redraw('top');
+      return;
+    }
+
+    /** @type {Edit|null} */
+    let edit = null;
+    if (scope === 'song') edit = { op: 'songSet', key: param, value };
+    else if (scope.startsWith('track:')) {
+      const v = param === 'mute' || param === 'solo' ? value >= 0.5 : value;
+      edit = { op: 'trackSet', trackId: scope.slice(6), key: param, value: v };
+    } else if (scope.startsWith('mod:')) {
+      edit = { op: 'modSet', trackId: scope.slice(4), modId: param, key: 'amount', value: Math.min(RANGES.amount.max, Math.max(RANGES.amount.min, value)) };
+      ui.selectedMod = param;
+    } else if (scope.startsWith('modsrc:')) {
+      const src = defs.synth.sources[Math.round(value)];
+      if (src) edit = { op: 'modSet', trackId: scope.slice(7), modId: param, key: 'source', value: src.id };
+    } else if (store.song.tracks[scope]) {
+      edit = { op: 'paramSet', trackId: scope, param, value };
+    }
+
+    const now = current(scope, param);
+    const same = edit !== null && (edit.value === now || (edit.key === 'source' && Math.round(value) === now));
+    if (edit && !same) store.request(edit, { gesture: a.gesture });
+    // Nothing changed in the song, but the control's look did (it was let go, or a list closed).
+    if (!edit || same) redrawControl(scope, param);
+    if (a.via === 'list') redraw('inst');
+  }
+
+  /**
+   * A modulation chip was dropped on a knob: add a route (or pick the one that is there).
+   * @param {any} a
+   * @returns {void}
+   */
+  function modAssign(a) {
+    const t = store.song.tracks[a.target.scope];
+    const def = defs.synth.byId[a.target.param];
+    if (!t || t.kind !== 'synth' || !def || !def.mod) return;
+    const there = t.mods.find((m) => m.source === a.source && m.target === def.id);
+    if (there) { ui.selectedMod = there.id; redraw('mods'); return; }
+    if (t.mods.length >= defs.synth.maxMods) return;
+    const id = store.newId();
+    if (store.request({ op: 'modAdd', trackId: t.id, mod: { id, source: a.source, target: def.id, amount: NEW_MOD_AMOUNT } })) {
+      ui.selectedMod = id;
+      redraw('mods');
+    }
+  }
+
+  // ---------------------------------------------------------------- notes
+
+  /**
+   * @param {number} pitch
+   * @param {number} vel
+   * @returns {void}
+   */
+  function noteOn(pitch, vel) {
+    const t = selected();
+    if (!t || engine.info().status !== 'running') return;
+    const was = ui.held.get(pitch);
+    if (was) engine.noteOff(was, pitch);
+    engine.noteOn(t.id, pitch, vel);
+    ui.held.set(pitch, t.id);
+    redraw('piano');
+  }
+
+  /**
+   * @param {number} pitch
+   * @returns {void}
+   */
+  function noteOff(pitch) {
+    const trackId = ui.held.get(pitch);
+    if (trackId === undefined) return;
+    engine.noteOff(trackId, pitch);
+    ui.held.delete(pitch);
+    redraw('piano');
+  }
+
+  // ---------------------------------------------------------------- actions
+
+  /**
+   * The one action handler (input/input.js calls it).
+   * @param {string} type
+   * @param {any} a
+   * @returns {void}
+   */
+  function handle(type, a) {
+    const action = a || { type };
+    switch (type) {
+      case A.ACTION_TOGGLE_MUTE:
+        if (deps.mutedByAddress) return;
+        settings.muted = !settings.muted;
+        deps.saveSettings(settings);
+        engine.setMuted(settings.muted);
+        redraw('title');
+        redraw('top');
+        return;
+      case A.ACTION_NEW_SONG: newSong(); return;
+      case A.ACTION_PLAY_TOGGLE:
+        if (ui.screen !== 'work') return;
+        sessionOp(sessionStore.session.playing ? { op: 'stop' } : { op: 'play', mode: sessionStore.session.mode || 'jam', fromStep: sessionStore.session.fromStep || 0 });
+        return;
+      case A.ACTION_STOP:
+        sessionOp({ op: 'stop' });
+        sessionOp({ op: 'seek', step: 0 });
+        return;
+      case A.ACTION_UNDO: store.undo(); return;
+      case A.ACTION_REDO: store.redo(); return;
+      case A.ACTION_CANCEL:
+        closePopovers(ui);
+        redraw('all');
+        return;
+      case A.ACTION_DELETE_SELECTION: {
+        const t = selected();
+        if (t && ui.selectedMod && t.mods.some((m) => m.id === ui.selectedMod)) {
+          store.request({ op: 'modRemove', trackId: t.id, modId: ui.selectedMod });
+          ui.selectedMod = '';
+        }
+        return;
+      }
+
+      case A.ACTION_TRACK_ADD: addTrack(action.kind === 'drums' ? 'drums' : 'synth'); return;
+      case A.ACTION_TRACK_SELECT:
+        if (action.id !== ui.selectedTrack && store.song.tracks[action.id]) select(action.id);
+        return;
+      case A.ACTION_TRACK_REMOVE: removeTrack(action.id); return;
+      case A.ACTION_TRACK_RENAME_START:
+        if (!store.song.tracks[action.id]) return;
+        ui.renaming = action.id;
+        redraw('row', action.id);
+        return;
+      case A.ACTION_TRACK_RENAME: {
+        const name = String(action.value || '').trim();
+        ui.renaming = '';
+        const t = store.song.tracks[action.id];
+        if (t && name && name !== t.name) store.request({ op: 'trackSet', trackId: t.id, key: 'name', value: name });
+        redraw('row', action.id);
+        return;
+      }
+      case A.ACTION_TRACK_COLOR_OPEN:
+        ui.colorFor = ui.colorFor === action.id ? '' : action.id;
+        redraw('row', action.id);
+        return;
+      case A.ACTION_TRACK_COLOR:
+        ui.colorFor = '';
+        store.request({ op: 'trackSet', trackId: action.id, key: 'color', value: Number(action.color) });
+        redraw('row', action.id);
+        return;
+
+      case A.ACTION_TAB_SELECT:
+        if (action.group === 'lfo') { ui.lfoTab = Number(action.id) || 0; redraw('inst'); }
+        else if (action.group === 'env') { ui.envTab = Number(action.id) || 0; redraw('inst'); }
+        else if (action.group === 'presetTag') { ui.presetTag = action.id || ''; redraw('header'); redraw('browser'); }
+        else { ui.tabs[action.group] = action.id; redraw('tables'); }
+        return;
+      case A.ACTION_PANE_TOGGLE: togglePane(String(action.id)); return;
+      case A.ACTION_INSTRUMENT_OPEN:
+        if (store.song.tracks[action.id] && action.id !== ui.selectedTrack) select(action.id);
+        ui.instOpen = true;
+        fitPanes(ui);
+        redraw('all');
+        return;
+      case A.ACTION_INSTRUMENT_DOCK:
+        ui.instMode = ui.instMode === 'docked' ? 'over' : 'docked';
+        fitPanes(ui);
+        redraw('all');
+        return;
+      case A.ACTION_PANE_RESIZE:
+        ui.paneSize[action.above] = Math.round(action.aboveSize);
+        ui.paneSize[action.below] = Math.round(action.belowSize);
+        redraw('layout');
+        return;
+      case A.ACTION_SOUND_DRAG:
+        ui.soundDrag = action.phase === 'end' ? null : action;
+        redraw('ghost');
+        if (action.phase !== 'move') redraw('browser');
+        return;
+      case A.ACTION_SOUND_DROP: soundDrop(action.sound); return;
+      case A.ACTION_CHOICE_OPEN: {
+        if (!action.target) return;
+        const key = action.target.scope + '|' + action.target.param;
+        ui.openChoice = ui.openChoice === key ? '' : key;
+        redraw('inst');
+        return;
+      }
+
+      case A.ACTION_PARAM_CHANGE: paramChange(action); return;
+      case A.ACTION_LFO_SHAPE_CHANGE: {
+        const t = store.song.tracks[action.target.scope];
+        if (t && t.kind === 'synth') store.request({ op: 'lfoSet', trackId: t.id, index: action.target.index, shape: action.shape }, { gesture: action.gesture });
+        return;
+      }
+      case A.ACTION_SURFACE_HOVER:
+        if (action.surface === 'lfoShape') { ui.lfoHover = action.target; redraw('lfos'); }
+        return;
+      case A.ACTION_MOD_DRAG: {
+        const before = ui.modDrag;
+        ui.modDrag = action.phase === 'end' ? null : action;
+        const overChanged = !before || !ui.modDrag || JSON.stringify(before.over) !== JSON.stringify(ui.modDrag.over);
+        redraw(overChanged ? 'drag' : 'ghost');
+        return;
+      }
+      case A.ACTION_MOD_ASSIGN: modAssign(action); return;
+      case A.ACTION_MOD_SELECT: ui.selectedMod = action.id; redraw('mods'); return;
+      case A.ACTION_MOD_REMOVE: {
+        const t = selected();
+        if (t) store.request({ op: 'modRemove', trackId: t.id, modId: action.id });
+        if (ui.selectedMod === action.id) ui.selectedMod = '';
+        return;
+      }
+
+      case A.ACTION_PRESET_OPEN: ui.presetOpen = !ui.presetOpen; redraw('header'); return;
+      case A.ACTION_PRESET_LOAD: {
+        const p = defs.presets.synth.find((x) => x.id === action.id);
+        if (p) loadPatch(p);
+        return;
+      }
+      case A.ACTION_PRESET_STEP: stepPreset(Number(action.dir) < 0 ? -1 : 1); return;
+      case A.ACTION_PATCH_INIT: loadPatch({ id: 'init', name: 'Init', params: {}, mods: [], lfos: [] }); return;
+
+      case A.ACTION_NOTE_ON: noteOn(action.pitch, action.vel); return;
+      case A.ACTION_NOTE_OFF: noteOff(action.pitch); return;
+      case A.ACTION_OCTAVE_CHANGE: ui.pcBase = action.base; redraw('piano'); return;
+      default: return;
+    }
+  }
+
+  // ---------------------------------------------------------------- after every song change
+
+  /**
+   * Marks the patch of a synth track as changed since it was loaded.
+   * @param {string} trackId
+   * @returns {void}
+   */
+  function touchPatch(trackId) {
+    const t = store.song.tracks[trackId];
+    if (!t || t.kind !== 'synth') return;
+    const p = ui.patch[trackId] || { id: '', name: 'Init', changed: false };
+    p.changed = true;
+    ui.patch[trackId] = p;
+  }
+
+  /**
+   * Says what an edit changed on screen.
+   * @param {Edit} edit
+   * @returns {void}
+   */
+  function redrawFor(edit) {
+    const sel = ui.selectedTrack;
+    switch (edit.op) {
+      case 'songSet': redraw('top'); return;
+      case 'trackSet': redraw('row', edit.trackId); if (edit.trackId === sel) redraw('header'); return;
+      case 'paramSet':
+        touchPatch(edit.trackId);
+        if (edit.trackId === sel) { redraw('param', edit.param); redraw('header'); }
+        if (/^osc\d+\.table$/.test(edit.param)) ensureTables();
+        return;
+      case 'modAdd': case 'modRemove': case 'modSet':
+        touchPatch(edit.trackId);
+        if (edit.trackId === sel) { redraw('mods'); redraw('header'); }
+        return;
+      case 'lfoSet':
+        touchPatch(edit.trackId);
+        if (edit.trackId === sel) { redraw('lfos'); redraw('header'); }
+        return;
+      case 'patchLoad':
+        if (edit.trackId === sel) { redraw('inst'); ensureTables(); }
+        return;
+      default:
+        redraw('all');
+    }
+  }
+
+  /**
+   * Called by main.js after every change the store announces (this player's, an undo, a
+   * friend's, or a whole new song).
+   * @param {Edit|null} edit
+   * @param {{local: boolean, undo: boolean, replace?: boolean}} meta
+   * @returns {void}
+   */
+  function afterEdit(edit, meta) {
+    redraw('top');
+    if (!edit || meta.replace) { redraw('all'); return; }
+    // An undone patch load leaves a patch nobody named: call it changed.
+    if (edit.op === 'patchLoad' && meta.undo) touchPatch(edit.trackId);
+    // The selected track went away (removed, or its adding was undone): pick a neighbour.
+    if (ui.selectedTrack && !store.song.tracks[ui.selectedTrack]) {
+      select(store.song.trackOrder[0] || '');
+    }
+    const t = selected();
+    if (t && ui.selectedMod && !t.mods.some((m) => m.id === ui.selectedMod)) ui.selectedMod = '';
+    redrawFor(edit);
+  }
+
+  return { handle, afterEdit, ensureTables, select };
+}

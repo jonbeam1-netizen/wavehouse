@@ -154,6 +154,15 @@
 .knob.is-drop .knob-body { stroke: var(--mod); fill: var(--bg-hover); }
 .knob.is-drop .knob-name { color: var(--mod-bright); }
 
+/* The modulation ring can be dragged to change a route's depth: a wide invisible band on top. */
+.knob-ringhit { fill: none; stroke: transparent; stroke-width: 7; pointer-events: none; }
+.knob.has-ring .knob-ringhit { pointer-events: stroke; cursor: ns-resize; }
+.knob.has-ring:hover .knob-modarc { stroke: var(--mod-bright); }
+.knob.is-ring-active .knob-modarc { stroke: var(--mod-bright); stroke-width: 3; }
+.knob.is-ring-active .knob-modtrack { stroke: var(--mod); }
+.knob.is-ring-active .knob-name { visibility: hidden; }
+.knob.is-ring-active .knob-value { visibility: visible; color: var(--mod-bright); }
+
 .knob.is-off .knob-arc { stroke: var(--accent-dim); }
 .knob.is-off .knob-pointer { stroke: var(--text-3); }
 
@@ -717,3 +726,4 @@
 }
 
 .piano-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.piano-canvas.is-surface { cursor: pointer; touch-action: none; }

@@ -3,6 +3,7 @@
    No web fonts (build rule 2): only fonts the PC already has. The control kit's styles are in
    widgets/widgets.css, loaded here so a page needs only this one stylesheet. */
 @import url('./widgets/widgets.css');
+@import url('./workspace.css');
 
 /* ---- Design tokens ---- */
 :root {

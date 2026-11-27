@@ -29,10 +29,27 @@
 //   surfaceHover   { surface, target: {scope, index, part, at} | null }     for highlighting
 //   modDrag        { source, phase: 'start'|'move'|'end', x, y (screen px), over: {scope, param} | null }
 //   modAssign      { source, target: {scope, param} }     a chip was dropped on a knob with data-mod="1"
-//   noteOn         { pitch (0..127), vel (0..1) }          noteOff { pitch }
+//   noteOn         { pitch (0..127), vel (0..1), via?: 'pointer' }   noteOff { pitch, via? }
+//                  From the PC keys (no via) or a click on the piano strip surface (via 'pointer').
 //   octaveChange   { octave, base }
 //   playToggle, undo, redo, deleteSelection, cancel        {} (shortcuts; see data/keymap.json)
 //   choiceOpen, tabSelect                                  data-action clicks the widgets use
+//   any data-dblaction double-click  { type: <the data-dblaction value>, ...data-* } sent after the
+//                  second click (the first click's data-action was already sent)
+//   any data-change text field       { type: <the data-change value>, value (the text), ...data-* }
+//                  when Enter is pressed or the field loses focus; Escape puts the old text back
+//                  and sends cancel.
+//
+//   paneResize     { above, below, aboveSize, belowSize (CSS px), phase: 'move'|'end', gesture }
+//                  a drag on a [data-splitter] handle inside a [data-pane]: it shares the height of
+//                  that pane and the visible pane above it
+//   soundDrag      { sound, phase: 'start'|'move'|'end', x, y, over: zone | null }   for drawing
+//   soundDrop      { sound, zone }   a [data-sound] item dropped on a [data-drop-zone]; a plain
+//                  click on the item stays its data-action (no click is sent after a drag)
+//
+// A knob's modulation ring is a control of its own (data-control="knob" on the SVG ring), so
+// dragging the ring sends paramChange with the ring's own scope and param (the view decides
+// what they mean; app.js turns scope 'mod:<trackId>' into a modSet amount).
 //
 // ---- What the devices do ----
 //
@@ -123,17 +140,48 @@ export function startInput(root, onAction, options) {
     if (target instanceof HTMLButtonElement && target.disabled) return;
     const name = target.getAttribute('data-action');
     if (!name) return;
-    /** @type {Object<string, any>} */
-    const action = { type: name };
-    for (const [key, value] of Object.entries(target.dataset)) if (key !== 'action') action[key] = value;
-    if (target.dataset.param) action.target = { scope: target.dataset.scope || '', param: target.dataset.param };
-    onAction(name, action);
+    onAction(name, actionFrom(name, target, 'action'));
+    // A second click on the same element soon after the first is also a double-click.
+    const now = performance.now();
+    const dbl = target.dataset.dblaction;
+    const isDouble = lastClick.el === target && now - lastClick.at < (keymap ? keymap.drag.doublePressMs : 320);
+    lastClick.el = isDouble ? null : target;
+    lastClick.at = now;
+    if (dbl && isDouble) onAction(dbl, actionFrom(dbl, target, 'dblaction'));
   }, { signal });
 
-  // A typed value in a number box is kept when the box loses focus or Enter is pressed.
+  /** The last data-action click, for spotting a double-click. */
+  const lastClick = { el: /** @type {HTMLElement|null} */ (null), at: 0 };
+
+  /**
+   * An action built from an element's data attributes.
+   * @param {string} name
+   * @param {HTMLElement} target
+   * @param {string} skip   the attribute that named the action (left out of the fields)
+   * @returns {Object<string, any>}
+   */
+  function actionFrom(name, target, skip) {
+    /** @type {Object<string, any>} */
+    const action = { type: name };
+    for (const [key, value] of Object.entries(target.dataset)) {
+      if (key !== skip && key !== 'action' && key !== 'dblaction' && key !== 'change') action[key] = value;
+    }
+    if (target.dataset.param) action.target = { scope: target.dataset.scope || '', param: target.dataset.param };
+    return action;
+  }
+
+  // A typed value in a number box, or a text field with data-change, is kept when the field loses
+  // focus or Enter is pressed (input/keyboard.js blurs it on Enter).
   root.addEventListener('change', (event) => {
     const el = event.target;
-    if (!(el instanceof HTMLInputElement) || el.dataset.control !== 'number') return;
+    if (!(el instanceof HTMLInputElement)) return;
+    if (el.dataset.change) {
+      const action = actionFrom(el.dataset.change, el, 'change');
+      action.value = el.value;
+      onAction(el.dataset.change, action);
+      return;
+    }
+    if (el.dataset.control !== 'number') return;
     const typed = parseFloat(el.value.replace(',', '.'));
     if (!Number.isFinite(typed)) { el.value = el.defaultValue; return; }
     params.once(readControl(el), typed, 'type');

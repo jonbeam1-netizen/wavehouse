@@ -4,6 +4,7 @@
 // New surfaces (piano roll, timeline) are added to SURFACE_HANDLERS.
 
 import { lfoShapeHandler } from './surfaces/lfoShape.js';
+import { pianoHandler } from './surfaces/piano.js';
 
 /**
  * What a view registers.
@@ -39,4 +40,5 @@ import { lfoShapeHandler } from './surfaces/lfoShape.js';
 /** @type {Object<string, SurfaceHandler>} */
 export const SURFACE_HANDLERS = {
   lfoShape: lfoShapeHandler,
+  piano: pianoHandler,
 };

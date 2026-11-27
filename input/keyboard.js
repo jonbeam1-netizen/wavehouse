@@ -83,19 +83,25 @@ export function startKeyboard(deps) {
    * @returns {boolean}
    */
   function spaceBelongsToButton(node) {
-    if (!(node instanceof HTMLElement)) return false;
+    if (!(node instanceof HTMLElement) || !tabbing) return false;
     const pressable = node instanceof HTMLButtonElement || node.getAttribute('role') === 'button' || node.getAttribute('role') === 'tab';
-    return pressable && node.matches(':focus-visible');
+    return pressable && node.offsetParent !== null;
   }
 
+  // Whether the player is moving around with Tab (true) or the pointer (false). The browser's own
+  // :focus-visible turns on at any key press, so it cannot tell a clicked button from a tabbed one.
+  let tabbing = false;
+  window.addEventListener('pointerdown', () => { tabbing = false; }, { signal, capture: true });
+
   /**
-   * Typing in a number box: Enter keeps the typed value, Escape puts the old one back.
+   * Typing in a number box or a named text field (data-change): Enter keeps the typed value,
+   * Escape puts the old one back.
    * @param {KeyboardEvent} ev
    * @returns {void}
    */
   function numberBoxKey(ev) {
     const el = ev.target;
-    if (!(el instanceof HTMLInputElement) || el.dataset.control !== 'number') return;
+    if (!(el instanceof HTMLInputElement) || (el.dataset.control !== 'number' && !el.dataset.change)) return;
     if (ev.key === 'Enter') { ev.preventDefault(); el.blur(); }
     else if (ev.key === 'Escape') {
       ev.preventDefault();
@@ -111,6 +117,7 @@ export function startKeyboard(deps) {
     if (isTextField(ev.target)) { numberBoxKey(ev); return; }
     const ctrl = ev.ctrlKey || ev.metaKey;
     const code = codeOf(ev);
+    if (code === 'Tab') { tabbing = true; return; }
 
     // Escape first calls off a drag in progress (the value goes back), and does nothing else.
     if (code === 'Escape' && pointer.cancel()) { ev.preventDefault(); return; }

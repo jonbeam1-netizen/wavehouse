@@ -18,6 +18,7 @@ import { shapeCurve } from '../../input/paramMath.js';
  * @property {number} [decayCurve]
  * @property {number} [releaseCurve]
  * @property {boolean} [off]
+ * @property {number|null} [level]   0..1, the envelope's output now (null = nothing sounding)
  */
 
 /**
@@ -98,6 +99,22 @@ export function createEnvelope() {
       ctx.arc(x, y, 2.6, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+    }
+
+    // Where the envelope is now (from the sound thread): a level line with a dot at the edge.
+    if (env.level !== undefined && env.level !== null) {
+      const y = yOf(Math.min(1, Math.max(0, env.level)));
+      ctx.strokeStyle = token('--mod-dim');
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(pad, y); ctx.lineTo(w - pad, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = token('--mod-bright');
+      ctx.beginPath();
+      ctx.arc(w - pad, y, 3, 0, Math.PI * 2);
+      ctx.fill();
     }
   });
   root.append(sharp.canvas);

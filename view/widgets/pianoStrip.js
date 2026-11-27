@@ -1,12 +1,18 @@
 // A piano keyboard strip that shows held notes, and which keys the PC keyboard plays right now
-// (a thin bar above them). It only draws; notes come from noteOn / noteOff actions.
-// Note names use C4 = 60.
+// (a thin bar above them). It draws, and answers hit(x, y) so it can be registered as the 'piano'
+// surface (input/surfaces/piano.js) to be played with the pointer. Note names use C4 = 60.
 
 import { el, token } from './dom.js';
 import { createSharpCanvas } from './canvas.js';
 
 /** Which of the 12 notes in an octave are black keys. */
 const BLACK = [false, true, false, true, false, false, true, false, true, false, true, false];
+/** Height of the PC keyboard band above the keys, and the gap under it (CSS px). */
+const BAND = 4;
+const TOP = BAND + 2;
+/** Black keys are this share of a white key's width and of the key height. */
+const BLACK_W = 0.62;
+const BLACK_H = 0.6;
 
 /**
  * @typedef {Object} PianoState
@@ -18,7 +24,8 @@ const BLACK = [false, true, false, true, false, false, true, false, true, false,
 /**
  * Builds a piano strip.
  * @param {{low?: number, high?: number}} [opts]   pitch range shown (default 36..96)
- * @returns {{el: HTMLElement, update: (state: PianoState) => void}}
+ * @returns {{el: HTMLElement, canvas: HTMLCanvasElement, update: (state: PianoState) => void,
+ *            hit: (x: number, y: number) => {pitch: number, depth: number}|null}}
  */
 export function createPianoStrip(opts) {
   const low = (opts && opts.low) || 36;
@@ -37,9 +44,7 @@ export function createPianoStrip(opts) {
   }
 
   const sharp = createSharpCanvas('piano-canvas', (ctx, w, h) => {
-    const band = 4;
-    const top = band + 2;
-    const kh = h - top;
+    const kh = h - TOP;
     const ww = w / whites;
     const held = new Set(state.held);
     const accent = token('--accent');
@@ -51,7 +56,7 @@ export function createPianoStrip(opts) {
       if (k.black) continue;
       const x = k.slot * ww;
       ctx.fillStyle = held.has(k.pitch) ? accent : white;
-      ctx.fillRect(x + 0.5, top, ww - 1, kh);
+      ctx.fillRect(x + 0.5, TOP, ww - 1, kh);
       if (k.pitch % 12 === 0 && ww >= 11) {
         ctx.fillStyle = held.has(k.pitch) ? token('--accent-ink') : whiteEdge;
         ctx.font = '600 ' + Math.min(10, Math.max(8, ww * 0.5)) + 'px ' + token('--font-ui');
@@ -60,12 +65,12 @@ export function createPianoStrip(opts) {
         ctx.fillText('C' + (Math.floor(k.pitch / 12) - 1), x + ww / 2, h - 2);
       }
     }
-    const bw = ww * 0.62;
+    const bw = ww * BLACK_W;
     for (const k of keys) {
       if (!k.black) continue;
       const x = k.slot * ww - bw / 2;
       ctx.fillStyle = held.has(k.pitch) ? accent : black;
-      ctx.fillRect(x, top, bw, kh * 0.6);
+      ctx.fillRect(x, TOP, bw, kh * BLACK_H);
     }
 
     // The PC keyboard's range.
@@ -79,13 +84,40 @@ export function createPianoStrip(opts) {
       const x0 = xOf(state.pcBase);
       const x1 = xOf(state.pcBase + span - 1);
       ctx.fillStyle = token('--text-3');
-      ctx.fillRect(x0, 0, Math.max(2, x1 - x0), band - 1);
+      ctx.fillRect(x0, 0, Math.max(2, x1 - x0), BAND - 1);
     }
   });
   root.append(sharp.canvas);
+  sharp.canvas.classList.add('is-surface');
+
+  /**
+   * Which key is under (x, y), in CSS pixels from the canvas's top left, and how far down it.
+   * @param {number} x
+   * @param {number} y
+   * @returns {{pitch: number, depth: number}|null}
+   */
+  function hit(x, y) {
+    const { w, h } = sharp.size();
+    if (!w || !h || y < 0 || y > h || x < 0 || x > w) return null;
+    const kh = h - TOP;
+    const ww = w / whites;
+    const depth = Math.max(0, Math.min(1, (y - TOP) / kh));
+    // Black keys sit on top, so they win in their upper part.
+    if (y - TOP < kh * BLACK_H) {
+      const bw = ww * BLACK_W;
+      for (const k of keys) {
+        if (k.black && Math.abs(x - k.slot * ww) <= bw / 2) return { pitch: k.pitch, depth: depth / BLACK_H };
+      }
+    }
+    const slot = Math.min(whites - 1, Math.max(0, Math.floor(x / ww)));
+    const k = keys.find((q) => !q.black && q.slot === slot);
+    return k ? { pitch: k.pitch, depth } : null;
+  }
 
   return {
     el: root,
+    canvas: sharp.canvas,
+    hit,
     update(next) {
       state = next;
       sharp.redraw();

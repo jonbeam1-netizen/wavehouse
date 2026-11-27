@@ -2,7 +2,10 @@
 // modulation source chip onto a knob, and drawing surfaces. Pointer events only (no mouse events),
 // so a finger or a pen works the same way later.
 
-import { ACTION_MOD_DRAG, ACTION_MOD_ASSIGN } from './actions.js';
+import { ACTION_MOD_DRAG, ACTION_MOD_ASSIGN, ACTION_PANE_RESIZE, ACTION_SOUND_DRAG, ACTION_SOUND_DROP } from './actions.js';
+
+/** The smallest a pane may be made with a splitter (CSS px). */
+const MIN_PANE = 64;
 import { toNorm, fromNorm, snapValue, rangeOf } from './paramMath.js';
 import { findControl, readControl } from './controls.js';
 import { SURFACE_HANDLERS } from './surfaces.js';
@@ -59,6 +62,14 @@ export function startPointer(deps) {
   let hovered = /** @type {{surface: Surface, ctx: SurfaceContext}|null} */ (null);
   /** Wheel ticks not yet big enough for one step of a stepped control. */
   const wheelRest = new WeakMap();
+  /** True for a moment after a drag ended over the element it started on, so no click follows. */
+  let swallowClick = false;
+  root.addEventListener('click', (ev) => {
+    if (!swallowClick) return;
+    swallowClick = false;
+    ev.stopPropagation();
+    ev.preventDefault();
+  }, { signal, capture: true });
 
   /**
    * @param {EventTarget|null} node
@@ -147,8 +158,9 @@ export function startPointer(deps) {
       ev.preventDefault();
       s.ctx.fine = ev.shiftKey;
       const hit = hitAt(s, ev);
-      if (isDoublePress(s.surface.element, ev, cfg)) {
-        if (h.doublePress) h.doublePress(s.ctx, hit);
+      // Only surfaces that give a double-click its own meaning look for one.
+      if (h.doublePress && isDoublePress(s.surface.element, ev, cfg)) {
+        h.doublePress(s.ctx, hit);
         return;
       }
       if (h.press) h.press(s.ctx, hit);
@@ -158,6 +170,32 @@ export function startPointer(deps) {
     }
 
     const node = ev.target instanceof Element ? ev.target : null;
+
+    // A splitter between two panes: drag to share the height between the pane above and its own.
+    const handle = node ? node.closest('[data-splitter]') : null;
+    if (handle instanceof HTMLElement && root.contains(handle)) {
+      const below = handle.closest('[data-pane]');
+      let above = below ? below.previousElementSibling : null;
+      while (above && (!(above instanceof HTMLElement) || !above.dataset.pane || above.hidden)) above = above.previousElementSibling;
+      if (!(below instanceof HTMLElement) || !(above instanceof HTMLElement)) return;
+      ev.preventDefault();
+      capture(handle, ev.pointerId);
+      active = {
+        kind: 'split', pointerId: ev.pointerId, y0: ev.clientY, moved: false, gesture: newGesture(),
+        above: above.dataset.pane, below: below.dataset.pane,
+        startA: above.getBoundingClientRect().height, startB: below.getBoundingClientRect().height,
+      };
+      return;
+    }
+
+    // A sound from the browser: a click loads it (its data-action), a drag can drop it on a zone.
+    const sound = node ? node.closest('[data-sound]') : null;
+    if (sound instanceof HTMLElement && root.contains(sound)) {
+      capture(sound, ev.pointerId);
+      active = { kind: 'sound', el: sound, sound: sound.dataset.sound || '', x0: ev.clientX, y0: ev.clientY, dragging: false, over: null, pointerId: ev.pointerId };
+      return;
+    }
+
     const chip = node ? node.closest('[data-mod-source]') : null;
     if (chip instanceof HTMLElement && root.contains(chip)) {
       ev.preventDefault();
@@ -199,6 +237,29 @@ export function startPointer(deps) {
       const h = SURFACE_HANDLERS[active.s.surface.name];
       active.s.ctx.fine = ev.shiftKey;
       if (h && h.move) h.move(active.s.ctx, hitAt(active.s, ev));
+      return;
+    }
+
+    if (active.kind === 'split') {
+      const a = active;
+      const total = a.startA + a.startB;
+      const aSize = Math.min(total - MIN_PANE, Math.max(MIN_PANE, a.startA + ev.clientY - a.y0));
+      a.moved = true;
+      emit(ACTION_PANE_RESIZE, { above: a.above, below: a.below, aboveSize: aSize, belowSize: total - aSize, phase: 'move', gesture: a.gesture });
+      a.last = aSize;
+      return;
+    }
+
+    if (active.kind === 'sound') {
+      if (!active.dragging) {
+        if (Math.hypot(ev.clientX - active.x0, ev.clientY - active.y0) < cfg.dragStartPixels * 2) return;
+        active.dragging = true;
+        emit(ACTION_SOUND_DRAG, { sound: active.sound, phase: 'start', x: ev.clientX, y: ev.clientY, over: null });
+      }
+      active.over = zoneAt(ev.clientX, ev.clientY);
+      active.lastX = ev.clientX;
+      active.lastY = ev.clientY;
+      emit(ACTION_SOUND_DRAG, { sound: active.sound, phase: 'move', x: ev.clientX, y: ev.clientY, over: active.over });
       return;
     }
 
@@ -251,6 +312,19 @@ export function startPointer(deps) {
   }
 
   /**
+   * The drop zone under a screen point (data-drop-zone), if any. Like modTargetAt, the drag
+   * picture must not catch the pointer.
+   * @param {number} x
+   * @param {number} y
+   * @returns {string|null}
+   */
+  function zoneAt(x, y) {
+    const node = document.elementFromPoint(x, y);
+    const el = node ? node.closest('[data-drop-zone]') : null;
+    return el instanceof HTMLElement && root.contains(el) ? el.dataset.dropZone || null : null;
+  }
+
+  /**
    * Hover over surfaces (no button down).
    * @param {PointerEvent} ev
    * @returns {void}
@@ -284,6 +358,20 @@ export function startPointer(deps) {
       const h = SURFACE_HANDLERS[a.s.surface.name];
       if (how === 'cancel') { if (h && h.cancel) h.cancel(a.s.ctx); }
       else if (h && h.release) h.release(a.s.ctx, null);
+      return;
+    }
+    if (a.kind === 'split') {
+      if (a.moved) emit(ACTION_PANE_RESIZE, { above: a.above, below: a.below, aboveSize: a.last, belowSize: a.startA + a.startB - a.last, phase: 'end', gesture: a.gesture });
+      return;
+    }
+    if (a.kind === 'sound') {
+      if (!a.dragging) return;
+      // The pointer goes up over the sound it started on: that would also be a click (a load).
+      swallowClick = true;
+      setTimeout(() => { swallowClick = false; }, 0);
+      const over = how === 'cancel' ? null : a.over;
+      if (over) emit(ACTION_SOUND_DROP, { sound: a.sound, zone: over });
+      emit(ACTION_SOUND_DRAG, { sound: a.sound, phase: 'end', x: a.lastX || 0, y: a.lastY || 0, over });
       return;
     }
     if (a.kind === 'mod') {
