@@ -4,7 +4,7 @@
 // never on this thread or the sound thread. It knows nothing about the screens (build rule 3).
 import {
   PROCESSOR_NAME, MSG_EDIT, MSG_SONG, MSG_SESSION, MSG_NOTE_ON, MSG_NOTE_OFF, MSG_ALL_OFF, MSG_TABLE,
-  MSG_METER, MSG_NEED_TABLES, MSG_PROBLEM, MSG_BUILD_TABLE, MSG_TABLE_BUILT, MSG_WATCH,
+  MSG_METER, MSG_NEED_TABLES, MSG_PROBLEM, MSG_BUILD_TABLE, MSG_TABLE_BUILT, MSG_WATCH, MSG_SESSION_ALL,
 } from './messages.js';
 import { applySession, createSession } from '../song/session.js';
 import { encodeWav } from './wav.js';
@@ -207,6 +207,8 @@ export class Engine {
     /** @type {Song|null} a song given to replaceSong before the sound thread was up */
     this.pendingSong = null;
     this.session = createSession();
+    /** @type {{position: number|undefined, at: number}|null} where play should start, and when that was said */
+    this.startPosition = null;
     this.lastNoteAt = 0;
     /** the track whose mod sources the meter carries ('' for none) */
     this.watched = '';
@@ -249,12 +251,16 @@ export class Engine {
    * Starts the sound. Browsers only allow this after a click or key press, so call it from one.
    * Safe to call again: it starts once. `song` should be the store's own song: the engine reads it
    * when the sound thread is made, so edits that happen while starting are not lost.
+   * If the session is already playing (joining a playing room), the sound thread starts at
+   * `position` (steps; else session.fromStep) plus the time starting up took (building wavetables,
+   * loading the sound thread's code), so it is not behind the others.
    * @param {Defs} defs
    * @param {Song} song
    * @param {any} [session]
+   * @param {number} [position]  where the room is now, in steps
    * @returns {Promise<void>}
    */
-  start(defs, song, session) {
+  start(defs, song, session, position) {
     if (!this.starting) {
       // Made here, inside the click, so the browser lets it make sound.
       try {
@@ -262,24 +268,53 @@ export class Engine {
       } catch (err) {
         this.context = null;
       }
-      this.starting = this.startOnce(defs, song, session);
+      if (session) this.session = JSON.parse(JSON.stringify(session));
+      this.startPosition = { position, at: performance.now() };
+      this.starting = this.startOnce(defs, song);
     }
     return this.starting;
   }
 
   /**
+   * Where the sequencer should be now if the session is playing: the position given (or the
+   * session's fromStep) moved on by the time since it was given, at the song's tempo.
+   * @param {Song} song
+   * @returns {number|undefined}
+   */
+  positionNow(song) {
+    const p = this.startPosition;
+    if (!this.session.playing || !p) return undefined;
+    const base = typeof p.position === 'number' && Number.isFinite(p.position) ? p.position : this.session.fromStep;
+    const seconds = Math.max(0, (performance.now() - p.at) / 1000);
+    return base + (seconds * Math.max(1, song.bpm) * 4) / 60;
+  }
+
+  /**
+   * A whole session at once (late join, a resend from the host). The sound thread takes it in one
+   * step; nothing restarts when nothing audible changes. If it is playing, the sequencer plays
+   * from `position` (steps) when that is a finite number, else from session.fromStep.
+   * @param {any} session
+   * @param {number} [position]
+   * @returns {void}
+   */
+  replaceSession(session, position) {
+    if (!session || typeof session !== 'object') return;
+    this.session = JSON.parse(JSON.stringify(session));
+    if (this.node) this.node.port.postMessage({ type: MSG_SESSION_ALL, session: this.session, position });
+    else this.startPosition = { position, at: performance.now() };
+  }
+
+  /**
    * @param {Defs} defs
    * @param {Song} song
-   * @param {any} session
    * @returns {Promise<void>}
    */
-  async startOnce(defs, song, session) {
+  async startOnce(defs, song) {
     this.state.status = 'starting';
     this.onChange(this.info());
     try {
       const context = this.context;
       if (!context) throw new Error('this browser has no Web Audio');
-      if (session) this.session = JSON.parse(JSON.stringify(session));
       const data = await this.getData();
       const maker = /** @type {TableMaker} */ (this.tables);
       const [tables, sub] = await Promise.all([maker.many(tablesInSong(song, false)), maker.sub()]);
@@ -289,7 +324,7 @@ export class Engine {
       // processorOptions are copied into the sound thread, so our own tables stay here for reuse.
       const node = new AudioWorkletNode(context, PROCESSOR_NAME, {
         numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
-        processorOptions: { defs, song: live, session: this.session, numbers: data.tuning.engine, tables, sub, watch: this.watched },
+        processorOptions: { defs, song: live, session: this.session, position: this.positionNow(live), numbers: data.tuning.engine, tables, sub, watch: this.watched },
       });
       const master = context.createGain();
       master.gain.value = this.targetGain();
@@ -418,6 +453,8 @@ export class Engine {
    */
   applySession(op) {
     if (!applySession(this.session, op)) return;
+    // Played (or moved) while still starting: count the start position from now.
+    if (!this.node && op && (op.op === 'play' || op.op === 'seek')) this.startPosition = { position: undefined, at: performance.now() };
     if (this.node) this.node.port.postMessage({ type: MSG_SESSION, op });
   }
 
@@ -502,12 +539,14 @@ export class Engine {
    * For checks now, and the WAV export later.
    * @param {Defs} defs
    * @param {Song} song
-   * @param {TimedEvent[]} events   timed noteOn / noteOff / edit / allOff
+   * @param {TimedEvent[]} events   timed noteOn / noteOff / edit / allOff / session / sessionAll
    * @param {number} seconds
+   * @param {number} [rate]          sample rate (default 48000)
+   * @param {{session?: any, position?: number}} [begin]  start with this session (see renderOfflineDetailed)
    * @returns {Promise<AudioBuffer>}
    */
-  async renderOffline(defs, song, events, seconds) {
-    return (await this.renderOfflineDetailed(defs, song, events, seconds)).buffer;
+  async renderOffline(defs, song, events, seconds, rate, begin) {
+    return (await this.renderOfflineDetailed(defs, song, events, seconds, rate, begin)).buffer;
   }
 
   /**
@@ -553,9 +592,11 @@ export class Engine {
    * @param {TimedEvent[]} events
    * @param {number} seconds
    * @param {number} [rate]
+   * @param {{session?: any, position?: number}} [begin]  start the sound thread with this session
+   *   (and position), the way start() does for a room that is already playing
    * @returns {Promise<{buffer: AudioBuffer, meters: Meter[], problems: string[]}>}
    */
-  async renderOfflineDetailed(defs, song, events, seconds, rate) {
+  async renderOfflineDetailed(defs, song, events, seconds, rate, begin) {
     const data = await this.getData();
     const maker = /** @type {TableMaker} */ (this.tables);
     const wanted = tablesInSong(song, true);
@@ -566,7 +607,10 @@ export class Engine {
     await context.audioWorklet.addModule(new URL('./worklet/processor.js', import.meta.url));
     const node = new AudioWorkletNode(context, PROCESSOR_NAME, {
       numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
-      processorOptions: { defs, song, session: createSession(), numbers: data.tuning.engine, tables, sub, events, watch: this.watched },
+      processorOptions: {
+        defs, song, session: begin && begin.session ? JSON.parse(JSON.stringify(begin.session)) : createSession(),
+        position: begin ? begin.position : undefined, numbers: data.tuning.engine, tables, sub, events, watch: this.watched,
+      },
     });
     /** @type {Meter[]} */
     const meters = [];

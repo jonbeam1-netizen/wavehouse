@@ -1015,6 +1015,174 @@ async function checkWav(engine, defs) {
   }
 }
 
+/**
+ * A song with one synth track 'syn' (a patch given) and patterns: 'long' (one note held for 64
+ * steps), 'short' (a 2-step note at the start of 16 steps) and 'eight' (an 8-step note at the start).
+ * @param {Defs} defs
+ * @param {Object<string, number>} params
+ * @returns {Song}
+ */
+function heldSong(defs, params) {
+  const song = songOf(defs, [{ id: 'syn', kind: 'synth', params: Object.assign({ 'osc1.pos': 0, 'osc1.random': 0, 'env1.release': 100 }, params) }]);
+  const make = (/** @type {string} */ id, /** @type {number} */ len, /** @type {number} */ noteSteps, /** @type {number} */ pitch) => {
+    const p = createPattern(id, 'syn', id, len);
+    p.notes.n = { id: 'n', start: 0, length: noteSteps * 24, pitch, vel: 0.8 };
+    applyEdit(song, { op: 'patternAdd', pattern: p }, defs);
+  };
+  make('long', 64, 64, 60);
+  make('short', 16, 2, 67);
+  make('eight', 16, 8, 64);
+  return song;
+}
+
+/**
+ * Stuck notes, whole sessions, seek in a jam, late launches, batches and the panic.
+ * @param {Engine} engine
+ * @param {Defs} defs
+ * @returns {Promise<void>}
+ */
+async function checkSessionFixes(engine, defs) {
+  const g = 'Session and notes';
+  status = 'Session and notes…';
+  draw();
+  const stepS = 0.125; // seconds per step at 120 bpm
+  const jam = { time: 0, type: 'session', op: { op: 'play', mode: 'jam', fromStep: 0 } };
+  /** @param {string} pid @param {number} at @param {number} time @returns {TimedEvent} */
+  const launch = (pid, at, time) => ({ time, type: 'session', op: { op: 'launch', trackId: 'syn', patternId: pid, atStep: at } });
+  const modes = /** @type {[number, string][]} */ ([[0, 'poly'], [1, 'mono'], [2, 'legato']]);
+
+  for (const [mode, name] of modes) {
+    // A launch whose step has already passed, while a long note is held: the long note must end.
+    const r1 = await engine.renderOfflineDetailed(defs, heldSong(defs, { 'voice.mode': mode }),
+      [jam, launch('long', 0, 0), launch('short', 4, 8 * stepS)], 3.4);
+    const gap = rmsIn(r1.buffer, 1.3, 2.4);
+    const after = rmsIn(r1.buffer, 3.0, 3.4);
+    record(g, name + ': a late launch ends the held note (and it does not come back)', gap < 1e-5 && after < 1e-5 && rmsIn(r1.buffer, 0.2, 0.9) > 0.005,
+      'held ' + rmsIn(r1.buffer, 0.2, 0.9).toFixed(3) + ', after the launch ' + gap.toExponential(1) + ', after the next note ' + after.toExponential(1));
+    // A '' launch with its step already passed: the track stops at once.
+    const r2 = await engine.renderOfflineDetailed(defs, heldSong(defs, { 'voice.mode': mode }),
+      [jam, launch('long', 0, 0), launch('', 4, 8 * stepS)], 2);
+    const stopped = rmsIn(r2.buffer, 1.3, 2);
+    const last = r2.meters[r2.meters.length - 1];
+    record(g, name + ": a late '' launch stops the track", stopped < 1e-5 && last && last.voices === 0, 'after ' + stopped.toExponential(1) + ', voices at the end ' + (last ? last.voices : '?'));
+    // Stop while notes are held, then nothing is left.
+    const r3 = await engine.renderOfflineDetailed(defs, heldSong(defs, { 'voice.mode': mode }),
+      [jam, launch('long', 0, 0), { time: 0.8, type: 'session', op: { op: 'stop' } }], 1.6);
+    const l3 = r3.meters[r3.meters.length - 1];
+    record(g, name + ': after stop nothing is held', rmsIn(r3.buffer, 1.1, 1.6) < 1e-5 && l3 && l3.voices === 0, 'after ' + rmsIn(r3.buffer, 1.1, 1.6).toExponential(1) + ', voices ' + (l3 ? l3.voices : '?'));
+  }
+
+  // The general guard: a run of session ops, then stop. Afterwards no voice may still sound.
+  for (const [mode, name] of modes) {
+    const ops = [
+      jam, launch('long', 0, 0), launch('eight', 0, 0.3), launch('long', 2, 0.45), launch('short', 4, 0.6),
+      { time: 0.7, type: 'session', op: { op: 'seek', step: 30 } },
+      { time: 0.8, type: 'sessionAll', session: { playing: true, mode: 'song', fromStep: 0, launched: {}, loop: { on: true, startStep: 0, endStep: 8 } }, position: 3 },
+      { time: 1.0, type: 'session', op: { op: 'play', mode: 'jam', fromStep: 0 } }, launch('long', 0, 1.05), launch('', 0, 1.2),
+      launch('eight', 0, 1.3), { time: 1.5, type: 'session', op: { op: 'stop' } },
+    ];
+    const song = heldSong(defs, { 'voice.mode': mode });
+    applyEdit(song, { op: 'placeAdd', placement: { id: 'pl', patternId: 'long', startStep: 0, lengthSteps: 64 } }, defs);
+    const r = await engine.renderOfflineDetailed(defs, song, /** @type {TimedEvent[]} */ (ops), 2.3);
+    const l = r.meters[r.meters.length - 1];
+    record(g, name + ': after any run of session ops and a stop, no voice is left sounding', rmsIn(r.buffer, 1.9, 2.3) < 1e-5 && l && l.voices === 0,
+      'after ' + rmsIn(r.buffer, 1.9, 2.3).toExponential(1) + ', voices ' + (l ? l.voices : '?'));
+  }
+
+  // replaceSession: playing in song mode from position 8 (kicks every 4 steps).
+  const rate = 48000;
+  const step = 6000;
+  const kicks = () => {
+    const s = kickSong(defs, [0, 4, 8, 12], 16);
+    applyEdit(s, { op: 'placeAdd', placement: { id: 'pl1', patternId: 'p1', startStep: 0, lengthSteps: 32 } }, defs);
+    return s;
+  };
+  const whole = { playing: true, mode: 'song', fromStep: 0, launched: {}, loop: { on: false, startStep: 0, endStep: 64 } };
+  const ra = await engine.renderOffline(defs, kicks(), [{ time: 0, type: 'sessionAll', session: whole, position: 8 }], 10 * step / rate);
+  const ma = matchOnsets(onsets(ra, 2000), [1, 4 * step + 1, 8 * step + 1], 2);
+  record(g, 'replaceSession plays from the position given', ma.ok, ma.text);
+  // The same session again while it plays, with the position it is at: nothing changes at all.
+  const plain = await engine.renderOffline(defs, kicks(), [{ time: 0, type: 'session', op: { op: 'play', mode: 'song', fromStep: 0 } }], 12 * step / rate);
+  const again = await engine.renderOffline(defs, kicks(), [
+    { time: 0, type: 'session', op: { op: 'play', mode: 'song', fromStep: 0 } },
+    { time: 4 * stepS, type: 'sessionAll', session: whole, position: 4 },
+  ], 12 * step / rate);
+  const diff = maxDifference(plain, again);
+  record(g, 'replaceSession with nothing new does not glitch', diff === 0, 'biggest difference ' + diff);
+  // Starting the sound thread into a playing jam at a position (what start() does for a late joiner).
+  const jamSong = kickSong(defs, [0, 4, 8, 12], 16);
+  const rb = await engine.renderOffline(defs, jamSong, [], 10 * step / rate, undefined, {
+    session: { playing: true, mode: 'jam', fromStep: 0, launched: { kit: { patternId: 'p1', atStep: 0 } }, loop: whole.loop }, position: 6,
+  });
+  const mb = matchOnsets(onsets(rb, 2000), [2 * step + 1, 6 * step + 1], 2);
+  record(g, 'Starting into a playing room begins at the position given', mb.ok, mb.text);
+  // start() adds the time starting up took: here 1 s at 120 bpm = 8 steps.
+  const probe = new Engine({ muted: true, volume: 0 });
+  probe.session = { playing: true, mode: 'jam', fromStep: 0, launched: {}, loop: whole.loop };
+  probe.startPosition = { position: 10, at: performance.now() - 1000 };
+  const p = /** @type {number} */ (probe.positionNow(/** @type {any} */ ({ bpm: 120 })));
+  record(g, 'start() adds the start-up time to the position', Math.abs(p - 18) < 0.2, 'position 10 given 1 s ago at 120 bpm: ' + p.toFixed(2) + ' (want 18)');
+
+  // Seek during a jam: the jam keeps its time.
+  const jamKicks = () => {
+    const s = kickSong(defs, [0, 4, 8, 12], 16);
+    return s;
+  };
+  const kitLaunch = { time: 0, type: 'session', op: { op: 'launch', trackId: 'kit', patternId: 'p1', atStep: 0 } };
+  const noSeek = await engine.renderOffline(defs, jamKicks(), [jam, kitLaunch], 16 * step / rate);
+  const seekRes = await engine.renderOfflineDetailed(defs, jamKicks(), [jam, kitLaunch, { time: 0.3, type: 'session', op: { op: 'seek', step: 40 } }], 16 * step / rate);
+  const seekDiff = maxDifference(noSeek, seekRes.buffer);
+  const lastSeek = seekRes.meters[seekRes.meters.length - 1];
+  record(g, 'A seek during a jam does not move the jam', seekDiff === 0 && lastSeek && lastSeek.step > 10, 'biggest difference ' + seekDiff + ', jam step at the end ' + (lastSeek ? lastSeek.step.toFixed(1) : '?'));
+
+  // Launches a little late: the same clip again changes nothing; another clip joins without a double.
+  const kitAt = (/** @type {string} */ pid, /** @type {number} */ at, /** @type {number} */ time) => ({ time, type: 'session', op: { op: 'launch', trackId: 'kit', patternId: pid, atStep: at } });
+  const same = await engine.renderOffline(defs, jamKicks(), [jam, kitLaunch, kitAt('p1', 8, 8.2 * stepS)], 16 * step / rate);
+  record(g, 'The same clip launched 0.2 steps late changes nothing', maxDifference(noSeek, same) === 0, 'biggest difference ' + maxDifference(noSeek, same));
+  const two = kickSong(defs, [0, 4, 8, 12], 16);
+  const other = createPattern('p2', 'kit', 'Other', 16);
+  other.notes.a = { id: 'a', start: 0, length: 6, pitch: 36, vel: 1 };
+  other.notes.b = { id: 'b', start: 2 * 24, length: 6, pitch: 36, vel: 1 };
+  applyEdit(two, { op: 'patternAdd', pattern: other }, defs);
+  const late = await engine.renderOffline(defs, two, [jam, kitLaunch, kitAt('p2', 8, 9.5 * stepS)], 20 * step / rate);
+  const ml = matchOnsets(onsets(late, 2000), [0, 4, 8, 10].map((s) => s * step + 1), 2);
+  record(g, 'Another clip launched 1.5 steps late joins on its grid (no cut, no double)', ml.ok, ml.text);
+  // A long note in a clip launched late starts once, late, and keeps going.
+  const lateLong = await engine.renderOfflineDetailed(defs, heldSong(defs, {}), [jam, launch('eight', 8, 9.5 * stepS)], 15 * stepS);
+  const lo = onsets(lateLong.buffer, 2000, 1e-4);
+  const joinAt = lo[0] / rate / stepS;
+  record(g, 'A long note in a clip launched late starts once, at the launch', lo.length === 1 && joinAt >= 9.4 && joinAt <= 9.7 && rmsIn(lateLong.buffer, 13 * stepS, 15 * stepS) > 0.005,
+    lo.length + ' start(s), at step ' + (lo.length ? joinAt.toFixed(2) : '-'));
+
+  // Batches: note-only batches are picked up; a batch with a knob change applies it.
+  const bs = heldSong(defs, {});
+  const batchNotes = { op: 'batch', edits: [{ op: 'noteSet', patternId: 'short', noteId: 'n', changes: { start: 4 * 24 } }, { op: 'noteAdd', patternId: 'short', note: { id: 'm', start: 8 * 24, length: 24, pitch: 72, vel: 0.8 } }] };
+  const rbn = await engine.renderOffline(defs, bs, [jam, { time: 0, type: 'edit', edit: batchNotes }, launch('short', 0, 0.02)], 12 * stepS);
+  const ob = onsets(rbn, 1500, 1e-4).map((x) => Math.round(x / rate / stepS));
+  record(g, 'A batch of note edits is picked up while playing', JSON.stringify(ob) === JSON.stringify([4, 8]), 'notes started at steps ' + ob.join(', '));
+  const bk = heldSong(defs, {});
+  const batchKnob = { op: 'batch', edits: [{ op: 'noteAdd', patternId: 'short', note: { id: 'm', start: 4 * 24, length: 24, pitch: 72, vel: 0.8 } }, { op: 'paramSet', trackId: 'syn', param: 'osc1.level', value: 0.1 }] };
+  const loud = await engine.renderOffline(defs, heldSong(defs, {}), [jam, launch('long', 0, 0)], 1);
+  const soft = await engine.renderOffline(defs, bk, [jam, launch('long', 0, 0), { time: 0.1, type: 'edit', edit: batchKnob }], 1);
+  record(g, 'A batch with a knob change applies the knob', rmsIn(soft, 0.6, 0.9) < rmsIn(loud, 0.6, 0.9) * 0.3, 'level ' + rmsIn(loud, 0.6, 0.9).toFixed(3) + ' -> ' + rmsIn(soft, 0.6, 0.9).toFixed(3));
+
+  // The panic: sequenced, live and drum notes all stop, and mono key lists are cleared.
+  const ps = heldSong(defs, { 'voice.mode': 1 });
+  applyEdit(ps, { op: 'trackAdd', track: createTrack(defs, 'drums', 'kit', 'Kit', 1) }, defs);
+  const pan = await engine.renderOfflineDetailed(defs, ps, [
+    jam, launch('long', 0, 0),
+    { time: 0.2, type: 'noteOn', trackId: 'syn', pitch: 64, vel: 0.8 },
+    { time: 0.25, type: 'noteOn', trackId: 'kit', pitch: 36 + 9, vel: 1 },
+    { time: 0.4, type: 'allOff' },
+    { time: 0.8, type: 'noteOn', trackId: 'syn', pitch: 67, vel: 0.8 },
+    { time: 1.0, type: 'noteOff', trackId: 'syn', pitch: 67 },
+  ], 1.6);
+  const quietAfterPanic = rmsIn(pan.buffer, 0.45, 0.75);
+  const quietAtEnd = rmsIn(pan.buffer, 1.3, 1.6);
+  record(g, 'allNotesOff silences sequenced, live and drum notes and clears held keys', quietAfterPanic < 1e-5 && quietAtEnd < 1e-5,
+    'after the panic ' + quietAfterPanic.toExponential(1) + ', after the next note ' + quietAtEnd.toExponential(1));
+}
+
 /** The aliasing floors the check holds the engine to (dB of unwanted against wanted; lower is cleaner). */
 const ALIAS_FLOORS = {
   tables: -70,
@@ -1173,6 +1341,7 @@ async function run() {
     await checkDrums(engine, defs);
     await checkSequencer(engine, defs);
     await checkWav(engine, defs);
+    await checkSessionFixes(engine, defs);
     await checkQuality(engine, defs);
     status = 'Done in ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s.';
   } catch (err) {

@@ -29,19 +29,20 @@ export class TrackStrip {
   }
 
   /**
-   * Takes the strip's settings from the song (the effects too).
+   * Takes the strip's settings from the song.
    * @param {Track} track
    * @param {boolean} anySolo  some track in the song is soloed
    * @param {boolean} snap     jump straight there (a new track)
+   * @param {boolean} [effects] also reload the effect chain (default true; a fader move does not need it)
    * @returns {void}
    */
-  set(track, anySolo, snap) {
+  set(track, anySolo, snap, effects) {
     const audible = !track.mute && (!anySolo || track.solo);
     this.goal = this.dying || !audible ? 0 : track.volume;
     const pan = track.pan;
     this.goalL = pan > 0 ? 1 - pan : 1;
     this.goalR = pan < 0 ? 1 + pan : 1;
-    this.chain.load(track.effects);
+    if (effects !== false) this.chain.load(track.effects);
     if (snap) { this.gain = this.goal; this.panL = this.goalL; this.panR = this.goalR; }
   }
 

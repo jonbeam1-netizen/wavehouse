@@ -12,8 +12,14 @@ export const MSG_EDIT = 'edit';
 /** A whole new song (open, late join). Carries { song }. */
 export const MSG_SONG = 'song';
 
-/** One session op (play, stop, launch...). Carries { op }. Stored now, used by the sequencer later. */
+/** One session op (play, stop, launch...). Carries { op }. */
 export const MSG_SESSION = 'session';
+
+/**
+ * A whole session at once (late join, a resend). Carries { session, position }: if the session is
+ * playing, the sequencer plays from `position` (a finite number of steps) or else session.fromStep.
+ */
+export const MSG_SESSION_ALL = 'sessionAll';
 
 /** Play a note now. Carries { trackId, pitch, vel }. */
 export const MSG_NOTE_ON = 'noteOn';
@@ -76,7 +82,9 @@ export const MSG_TABLE_BUILT = 'tableBuilt';
  * One thing to do at a set time in an offline render (engine.renderOffline).
  * @typedef {Object} TimedEvent
  * @property {number} time      seconds from the start
- * @property {'noteOn'|'noteOff'|'edit'|'allOff'|'session'} type
+ * @property {'noteOn'|'noteOff'|'edit'|'allOff'|'session'|'sessionAll'} type
+ * @property {Object} [session]  a whole session (sessionAll)
+ * @property {number} [position] where to play from (sessionAll)
  * @property {string} [trackId]
  * @property {number} [pitch]
  * @property {number} [vel]

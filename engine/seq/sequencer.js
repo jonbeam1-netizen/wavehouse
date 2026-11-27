@@ -66,6 +66,14 @@ export class SeqTrack {
     /** the clip playing in jam mode ('' none) and the step it is lined up to */
     this.clip = '';
     this.clipAt = 0;
+    /** end every remembered note at the start of the next block */
+    this.cut = false;
+    /** a clip joined late: start its notes from this step that are still sounding (NaN: none) */
+    this.catchFrom = NaN;
+    /** what the meter last showed for this track (so the launched map is only rebuilt on a change) */
+    this.shownPid = '';
+    this.shownAt = 0;
+    this.shownOn = false;
     /** a launch waiting for its step */
     this.hasNext = false;
     this.next = '';
@@ -80,6 +88,8 @@ export class SeqTrack {
     this.hBase = new Float64Array(held);
     this.hCut = new Float64Array(held);
     this.hCount = 0;
+    /** scratch for a late join: which held notes the new clip keeps */
+    this.kept = new Uint8Array(held);
   }
 
   /**
@@ -148,6 +158,20 @@ export class Sequencer {
     this.frames = 128;
     /** the beat clock while stopped (steps) */
     this.free = 0;
+    // Scratch for a late join (made once, reused): the notes it would catch up.
+    const most = 256;
+    this.catchPitch = new Int32Array(most);
+    this.catchVel = new Float32Array(most);
+    /** @type {string[]} */
+    this.catchNote = new Array(most).fill('');
+    this.catchBase = new Float64Array(most);
+    this.catchStart = new Float64Array(most);
+    this.catchKept = new Uint8Array(most);
+    /** the meter's launched map, kept until something in it changes */
+    /** @type {Object<string, {patternId: string, atStep: number, on: boolean}>} */
+    this.launchedMap = {};
+    this.launchedCount = -1;
+    this.launchedDirty = true;
   }
 
   /**
@@ -180,9 +204,10 @@ export class Sequencer {
    * @param {any} op
    * @param {any} session
    * @param {Map<string, SeqEntry>} entries
+   * @param {Song} song
    * @returns {void}
    */
-  onSession(op, session, entries) {
+  onSession(op, session, entries, song) {
     if (op.op === 'play') {
       this.playing = true;
       this.mode = session.mode;
@@ -191,27 +216,191 @@ export class Sequencer {
     } else if (op.op === 'stop') {
       this.playing = false;
       this.flush = true;
-      for (const e of entries.values()) { e.seq.clip = ''; e.seq.hasNext = false; }
+      for (const e of entries.values()) { e.seq.clip = ''; e.seq.hasNext = false; e.seq.catchFrom = NaN; }
     } else if (op.op === 'seek') {
+      // A running jam keeps its own time (every clip is lined up to it, for the whole room): a seek
+      // then only changes where Song mode will start, which the session already holds.
+      if (this.playing && this.mode === 'jam') return;
       this.pos = session.fromStep;
-      this.flush = true;
+      if (this.playing) this.flush = true;
     } else if (op.op === 'launch') {
       const e = entries.get(op.trackId);
       const l = session.launched[op.trackId];
       if (!e || !l) return;
-      const s = e.seq;
-      if (this.playing && l.atStep > this.pos && s.clip !== '') {
-        s.hasNext = true;
-        s.next = l.patternId;
-        s.nextAt = l.atStep;
-      } else {
-        // At once: whatever this track was playing ends now.
-        if (this.playing) s.releaseAll(0);
-        s.clip = l.patternId;
-        s.clipAt = l.atStep;
-        s.hasNext = false;
+      this.launch(e, l.patternId, l.atStep, song);
+    }
+  }
+
+  /**
+   * Starts, swaps or stops one track's clip.
+   *   not playing: the clip is simply remembered.
+   *   a step still to come: it waits for that step (the old clip plays until then).
+   *   a step already reached or a little past (the asker's view of the time is always a bit old):
+   *     the track joins in as if it had started on that step. Notes of the new clip that should
+   *     have started since then and are still sounding start now; the old clip's notes end now.
+   *     The same clip launched again on the same beat grid changes nothing at all.
+   * Note-offs are never written here: they are asked for with the track's `cut` flag and carried
+   * out at the start of the next block, after the block's event list has been cleared.
+   * @param {SeqEntry} e
+   * @param {string} patternId   '' stops the track
+   * @param {number} at
+   * @param {Song} song
+   * @returns {void}
+   */
+  launch(e, patternId, at, song) {
+    const s = e.seq;
+    if (!this.playing) {
+      s.clip = patternId;
+      s.clipAt = at;
+      s.hasNext = false;
+      s.catchFrom = NaN;
+      return;
+    }
+    if (at > this.pos) {
+      if (s.clip !== '') { s.hasNext = true; s.next = patternId; s.nextAt = at; }
+      else { s.clip = patternId; s.clipAt = at; s.hasNext = false; }
+      return;
+    }
+    s.hasNext = false;
+    const pattern = patternId !== '' ? song.patterns[patternId] : undefined;
+    if (pattern && patternId === s.clip && pattern.lengthSteps > 0) {
+      const turns = (at - s.clipAt) / pattern.lengthSteps;
+      if (Math.abs(turns - Math.round(turns)) < 1e-9) { s.clipAt = at; return; }
+    }
+    s.clip = patternId;
+    s.clipAt = at;
+    if (pattern) {
+      // Catch up at most one pass of the pattern: a launch from long ago only needs its ringing
+      // notes. The catch-up also ends the old clip's notes (keeping any the new clip has too).
+      s.catchFrom = Math.max(at, this.pos - pattern.lengthSteps);
+      s.cut = false;
+    } else {
+      s.catchFrom = NaN;
+      s.cut = true;
+    }
+  }
+
+  /**
+   * A late join: the new clip's notes from `lo` until the start of this stretch that are still
+   * sounding should be playing now. A note the track is already playing with the same pitch and
+   * start step is kept as it is (so nothing doubles at the join); every other old note ends, then
+   * the missing new notes start, all at the start of the stretch.
+   * @param {Song} song
+   * @param {SeqEntry} e
+   * @param {string} patternId
+   * @param {number} start
+   * @param {number} lo
+   * @param {number} a
+   * @param {number} off
+   * @param {number} swing
+   * @returns {void}
+   */
+  catchUp(song, e, patternId, start, lo, a, off, swing) {
+    const s = e.seq;
+    const at = Math.min(this.frames - 1, Math.max(0, Math.floor(off)));
+    const pattern = song.patterns[patternId];
+    let found = 0;
+    if (pattern && pattern.lengthSteps > 0) {
+      const len = pattern.lengthSteps;
+      const from = Math.max(lo, start);
+      const k0 = Math.max(0, Math.floor((from - 1 - start) / len));
+      const k1 = Math.floor((a - start) / len);
+      for (let k = k0; k <= k1 && found < this.catchPitch.length; k++) {
+        const base = start + k * len;
+        for (const nid in pattern.notes) {
+          const note = pattern.notes[nid];
+          const local = note.start / TICKS_PER_STEP;
+          if (local >= len) continue;
+          const g = base + local;
+          const t = Sequencer.swing(g, swing);
+          if (t < from || t >= a) continue;
+          if (Sequencer.swing(g + note.length / TICKS_PER_STEP, swing) <= a) continue;
+          if (found >= this.catchPitch.length) break;
+          this.catchPitch[found] = note.pitch;
+          this.catchVel[found] = note.vel;
+          this.catchNote[found] = nid;
+          this.catchBase[found] = base;
+          this.catchStart[found] = g;
+          this.catchKept[found] = 0;
+          found++;
+        }
       }
     }
+    const old = s.hCount;
+    for (let i = 0; i < old; i++) s.kept[i] = 0;
+    for (let c = 0; c < found; c++) {
+      for (let i = 0; i < old; i++) {
+        if (s.kept[i] || s.hPitch[i] !== this.catchPitch[c]) continue;
+        const hp = song.patterns[s.hPat[i]];
+        const hn = hp ? hp.notes[s.hNote[i]] : undefined;
+        if (!hn || Math.abs(s.hBase[i] + hn.start / TICKS_PER_STEP - this.catchStart[c]) > 1e-6) continue;
+        // The same note is already sounding: it now belongs to the new clip.
+        s.kept[i] = 1;
+        s.hPat[i] = patternId;
+        s.hNote[i] = this.catchNote[c];
+        s.hBase[i] = this.catchBase[c];
+        s.hCut[i] = Infinity;
+        this.catchKept[c] = 1;
+        break;
+      }
+    }
+    // Old notes that are not part of the new clip end first...
+    let w = 0;
+    for (let i = 0; i < old; i++) {
+      if (!s.kept[i]) { s.events.add(at, false, s.hPitch[i], 0); continue; }
+      if (w !== i) {
+        s.hPitch[w] = s.hPitch[i]; s.hNote[w] = s.hNote[i]; s.hPat[w] = s.hPat[i];
+        s.hBase[w] = s.hBase[i]; s.hCut[w] = s.hCut[i];
+      }
+      w++;
+    }
+    s.hCount = w;
+    // ...then the new clip's missing notes start.
+    for (let c = 0; c < found; c++) {
+      if (this.catchKept[c]) continue;
+      s.events.add(at, true, this.catchPitch[c], this.catchVel[c]);
+      s.hold(this.catchPitch[c], this.catchNote[c], patternId, this.catchBase[c], Infinity);
+    }
+  }
+
+  /**
+   * Takes over a whole session in one step (late join, a resend). Nothing restarts when nothing
+   * audible changes: same play state and mode, the position within a quarter of a step, the same
+   * clips on the same steps.
+   * @param {any} session
+   * @param {number|undefined} position   where to play from if it is playing (else session.fromStep)
+   * @param {Map<string, SeqEntry>} entries
+   * @param {Song} song
+   * @returns {void}
+   */
+  replaceSession(session, position, entries, song) {
+    const finite = typeof position === 'number' && Number.isFinite(position);
+    if (session.playing) {
+      const start = finite ? position : session.fromStep;
+      if (!this.playing || this.mode !== session.mode) {
+        this.playing = true;
+        this.mode = session.mode;
+        this.pos = start;
+        this.flush = true;
+      } else if (finite && Math.abs(position - this.pos) > 0.25) {
+        this.pos = position;
+        this.flush = true;
+      }
+    } else if (this.playing) {
+      this.playing = false;
+      this.flush = true;
+    }
+    for (const e of entries.values()) {
+      const l = session.launched ? session.launched[e.id] : undefined;
+      const pid = l ? l.patternId : '';
+      const at = l ? l.atStep : 0;
+      const s = e.seq;
+      const nowPid = s.hasNext ? s.next : s.clip;
+      const nowAt = s.hasNext ? s.nextAt : s.clipAt;
+      if (pid === nowPid && (pid === '' || at === nowAt)) continue;
+      this.launch(e, pid, at, song);
+    }
+    this.launchedDirty = true;
   }
 
   /**
@@ -226,11 +415,15 @@ export class Sequencer {
   run(song, session, list, entries, frames) {
     for (let t = 0; t < list.length; t++) { list[t].seq.events.count = 0; list[t].seq.events.next = 0; }
     this.frames = frames;
-    this.sps =(Math.max(1, song.bpm) / 60) * 4 / this.sr;
-    if (this.flush) {
-      for (let t = 0; t < list.length; t++) list[t].seq.releaseAll(0);
-      this.flush = false;
+    this.sps = (Math.max(1, song.bpm) / 60) * 4 / this.sr;
+    // Releases asked for between blocks (stop, seek, a clip swapped at once) happen here, after the
+    // lists are cleared, so they always reach the instruments.
+    for (let t = 0; t < list.length; t++) {
+      const s = list[t].seq;
+      if (this.flush || s.cut) s.releaseAll(0);
+      s.cut = false;
     }
+    this.flush = false;
     if (!this.playing) {
       // Not playing: a beat clock of its own keeps going, so a beat pump still pumps under live notes.
       this.blockStep = this.free;
@@ -283,6 +476,11 @@ export class Sequencer {
           s.clipAt = s.nextAt;
           s.hasNext = false;
           this.clipNotes(song, e, s.clip, s.clipAt, Math.max(a, s.clipAt), b, a, off, swing, Infinity);
+        } else if (s.catchFrom === s.catchFrom) {
+          // Joined late: notes since the clip's step that are still sounding start now.
+          this.catchUp(song, e, s.clip, s.clipAt, s.catchFrom, a, off, swing);
+          s.catchFrom = NaN;
+          this.clipNotes(song, e, s.clip, s.clipAt, a, b, a, off, swing, Infinity);
         } else {
           this.clipNotes(song, e, s.clip, s.clipAt, a, b, a, off, swing, Infinity);
         }
@@ -337,6 +535,8 @@ export class Sequencer {
         if (g >= until) continue;
         const t = Sequencer.swing(g, swing);
         if (t < from || t >= hi) continue;
+        // A note from before this stretch (a late join) only starts if it is still sounding.
+        if (t < a && Sequencer.swing(g + note.length / TICKS_PER_STEP, swing) <= a) continue;
         const offset = Math.min(this.frames - 1, Math.max(0, Math.floor(off + (t - a) / this.sps)));
         s.events.add(offset, true, note.pitch, note.vel);
         s.hold(note.pitch, nid, patternId, base, until);
@@ -386,13 +586,30 @@ export class Sequencer {
    * @returns {Object<string, {patternId: string, atStep: number, on: boolean}>}
    */
   launched(list) {
+    // Made again only when something in it changed (the meter is sent about 30 times a second).
+    let changed = this.launchedDirty || list.length !== this.launchedCount;
+    for (let t = 0; t < list.length; t++) {
+      const s = list[t].seq;
+      let pid = '';
+      let at = 0;
+      let on = false;
+      if (s.hasNext && s.next !== '') { pid = s.next; at = s.nextAt; }
+      else if (s.clip !== '') { pid = s.clip; at = s.clipAt; on = this.playing && this.mode === 'jam' && this.pos >= s.clipAt; }
+      if (pid !== s.shownPid || at !== s.shownAt || on !== s.shownOn) {
+        s.shownPid = pid; s.shownAt = at; s.shownOn = on;
+        changed = true;
+      }
+    }
+    if (!changed) return this.launchedMap;
     /** @type {Object<string, {patternId: string, atStep: number, on: boolean}>} */
     const out = {};
     for (const e of list) {
       const s = e.seq;
-      if (s.hasNext && s.next !== '') out[e.id] = { patternId: s.next, atStep: s.nextAt, on: false };
-      else if (s.clip !== '') out[e.id] = { patternId: s.clip, atStep: s.clipAt, on: this.playing && this.mode === 'jam' && this.pos >= s.clipAt };
+      if (s.shownPid !== '') out[e.id] = { patternId: s.shownPid, atStep: s.shownAt, on: s.shownOn };
     }
+    this.launchedMap = out;
+    this.launchedCount = list.length;
+    this.launchedDirty = false;
     return out;
   }
 }

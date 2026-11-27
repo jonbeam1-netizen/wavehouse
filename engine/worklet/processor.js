@@ -8,7 +8,7 @@
 //   4. now and then tells the page the levels, where the song is and how busy it is.
 import {
   PROCESSOR_NAME, MSG_EDIT, MSG_SONG, MSG_SESSION, MSG_NOTE_ON, MSG_NOTE_OFF, MSG_ALL_OFF, MSG_TABLE,
-  MSG_METER, MSG_NEED_TABLES, MSG_PROBLEM, MSG_WATCH,
+  MSG_METER, MSG_NEED_TABLES, MSG_PROBLEM, MSG_WATCH, MSG_SESSION_ALL,
 } from '../messages.js';
 import { applyEdit } from '../../song/edits.js';
 import { applySession, createSession } from '../../song/session.js';
@@ -28,6 +28,10 @@ import { Sequencer, SeqTrack } from '../seq/sequencer.js';
 /** @typedef {import('../dsp/fx/common.js').FxBlock} FxBlock */
 
 const HAS_PERFORMANCE = typeof performance !== 'undefined' && typeof performance.now === 'function';
+
+/** Edits that only change notes, patterns, clip slots or placements: the sequencer reads those live. */
+const NOTE_OPS = new Set(['noteAdd', 'noteRemove', 'noteSet', 'patternAdd', 'patternRemove', 'patternRestore',
+  'patternSet', 'slotSet', 'placeAdd', 'placeRemove', 'placeSet']);
 
 /** @returns {number} real time in milliseconds */
 function clockMs() {
@@ -128,9 +132,14 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     };
     /** the track whose mod sources go into the meter ('' for none) */
     this.watched = typeof o.watch === 'string' ? o.watch : '';
+    /** @type {number[]} reused for meter.sources */
+    this.meterSources = [];
+    this.meterTracksDirty = true;
 
     this.syncTracks(true);
-    if (this.session.playing) this.seqer.onSession({ op: 'play' }, this.session, this.entries);
+    // A room that is already playing: start at the position the page worked out (it includes the
+    // time starting up took), else at the session's own fromStep.
+    if (this.session.playing) this.seqer.replaceSession(this.session, o.position, this.entries, this.song);
     this.reportNeed();
     this.port.onmessage = (event) => this.onMessage(event.data);
   }
@@ -147,6 +156,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     else if (msg.type === MSG_EDIT) this.edit(msg.edit);
     else if (msg.type === MSG_SONG) this.replaceSong(msg.song);
     else if (msg.type === MSG_SESSION) this.sessionOp(msg.op);
+    else if (msg.type === MSG_SESSION_ALL) this.replaceSession(msg.session, msg.position);
     else if (msg.type === MSG_TABLE) this.addTable(msg.index, msg.table);
     else if (msg.type === MSG_WATCH) this.watched = typeof msg.trackId === 'string' ? msg.trackId : '';
     this.reportNeed();
@@ -163,6 +173,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     else if (e.type === 'allOff') this.allOff();
     else if (e.type === 'edit') this.edit(e.edit);
     else if (e.type === 'session') this.sessionOp(e.op);
+    else if (e.type === 'sessionAll') this.replaceSession(e.session, e.position);
   }
 
   /**
@@ -172,7 +183,32 @@ class WavehouseProcessor extends AudioWorkletProcessor {
    */
   sessionOp(op) {
     if (!applySession(this.session, op)) return;
-    this.seqer.onSession(op, this.session, this.entries);
+    this.seqer.onSession(op, this.session, this.entries, this.song);
+    this.seqer.launchedDirty = true;
+  }
+
+  /**
+   * A whole session at once (late join, a resend), with where to play from if it is playing.
+   * @param {any} session
+   * @param {number} [position]
+   * @returns {void}
+   */
+  replaceSession(session, position) {
+    if (!session || typeof session !== 'object') return;
+    const fresh = createSession();
+    // Take only the known fields, each checked, so a bad message cannot break the sequencer.
+    if (typeof session.playing === 'boolean') fresh.playing = session.playing;
+    if (session.mode === 'jam' || session.mode === 'song') fresh.mode = session.mode;
+    if (Number.isFinite(session.fromStep)) fresh.fromStep = Math.max(0, session.fromStep);
+    if (session.loop && typeof session.loop === 'object') fresh.loop = session.loop;
+    if (session.launched && typeof session.launched === 'object') {
+      for (const id of Object.keys(session.launched)) {
+        const l = session.launched[id];
+        if (l && typeof l.patternId === 'string' && Number.isFinite(l.atStep)) fresh.launched[id] = { patternId: l.patternId, atStep: l.atStep };
+      }
+    }
+    this.session = fresh;
+    this.seqer.replaceSession(fresh, position, this.entries, this.song);
   }
 
   /** Asks the page for wavetables some track wants. @returns {void} */
@@ -218,9 +254,21 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     entry.inst.noteOff(Math.max(0, Math.min(127, Math.round(Number(pitch) || 0))));
   }
 
-  /** @returns {void} */
+  /**
+   * The panic: every sounding note of every track (sequenced, live, drums) fades out over a few ms,
+   * and every list of held notes is emptied (the sequencer's, and the mono and legato key lists).
+   * Reverb and delay tails ring out as usual. If the room is still playing, the next notes still come.
+   * @returns {void}
+   */
   allOff() {
-    for (const entry of this.list) { entry.inst.allOff(); entry.seq.hCount = 0; }
+    for (const entry of this.list) {
+      entry.inst.allOff();
+      entry.seq.hCount = 0;
+      entry.seq.cut = false;
+      entry.seq.catchFrom = NaN;
+      entry.seq.events.count = 0;
+      entry.seq.events.next = 0;
+    }
   }
 
   /**
@@ -241,8 +289,32 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       this.port.postMessage({ type: MSG_PROBLEM, text: 'edit refused by the sound thread: ' + edit.op });
       return;
     }
+    if (this.afterEdit(edit)) {
+      // Tracks came or went somewhere in it: bring the whole list in line once.
+      this.syncTracks(false);
+      this.master.set(this.song.master.volume, this.song.master.effects);
+    }
+  }
+
+  /**
+   * Brings the sound in line with one edit that has already been applied to the song. A batch is
+   * handled edit by edit, so a batch of note moves (dragging notes) costs nothing here, and a batch
+   * that changes one track's knobs only touches that track.
+   * @param {any} edit
+   * @returns {boolean} true when tracks were added, removed or moved (the caller resyncs the list)
+   */
+  afterEdit(edit) {
+    if (!edit || typeof edit.op !== 'string') return false;
     const song = this.song;
     const op = edit.op;
+    if (op === 'batch') {
+      let resync = false;
+      if (Array.isArray(edit.edits)) for (const e of edit.edits) if (this.afterEdit(e)) resync = true;
+      return resync;
+    }
+    if (op === 'trackAdd' || op === 'trackRemove' || op === 'trackRestore' || op === 'trackMove') return true;
+    // Notes, patterns, clip slots and placements are read live by the sequencer.
+    if (NOTE_OPS.has(op)) return false;
     const track = typeof edit.trackId === 'string' ? song.tracks[edit.trackId] : undefined;
     const entry = typeof edit.trackId === 'string' ? this.entries.get(edit.trackId) : undefined;
     const synth = entry && entry.inst instanceof SynthTrack ? entry.inst : null;
@@ -250,7 +322,8 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       // The fast path for a knob turn: one number, read back from the song (already clamped).
       if (entry && track) entry.inst.setParam(edit.param, track.params[edit.param]);
     } else if (op === 'trackSet') {
-      this.updateStrips();
+      // Volume, pan, mute, solo: levels only (a solo touches every track's level).
+      this.updateStrips(false);
     } else if (op === 'songSet') {
       this.shared.bpm = song.bpm;
       this.master.set(song.master.volume, song.master.effects);
@@ -263,11 +336,8 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     } else if (op === 'fxAdd' || op === 'fxRemove' || op === 'fxMove' || op === 'fxSet') {
       if (edit.trackId === 'master') this.master.set(song.master.volume, song.master.effects);
       else if (entry && track) entry.strip.chain.load(track.effects);
-    } else if (op === 'trackAdd' || op === 'trackRemove' || op === 'trackRestore' || op === 'trackMove' || op === 'batch') {
-      this.syncTracks(false);
-      this.master.set(song.master.volume, song.master.effects);
     }
-    // Notes, patterns, clip slots and placements are read live by the sequencer.
+    return false;
   }
 
   /**
@@ -289,12 +359,16 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     return false;
   }
 
-  /** Volume, pan, mute, solo and effects of every track, from the song. @returns {void} */
-  updateStrips() {
+  /**
+   * Volume, pan, mute and solo of every track (and their effects too, when asked), from the song.
+   * @param {boolean} effects
+   * @returns {void}
+   */
+  updateStrips(effects) {
     const solo = this.anySolo();
     for (const id of this.song.trackOrder) {
       const entry = this.entries.get(id);
-      if (entry) entry.strip.set(this.song.tracks[id], solo, false);
+      if (entry) entry.strip.set(this.song.tracks[id], solo, false, effects);
     }
   }
 
@@ -349,6 +423,9 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       list.push(entry);
     }
     this.list = list;
+    // The meter's per-track objects are made again only now, when the track list changes.
+    this.seqer.launchedDirty = true;
+    this.meterTracksDirty = true;
   }
 
   /**
@@ -433,7 +510,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
 
     // Session ops due in this block (offline renders: play, stop...) come before the sequencer.
     while (this.nextEvent < this.events.length && this.events[this.nextEvent].frame < this.frames + frames
-      && this.events[this.nextEvent].event.type === 'session') {
+      && (this.events[this.nextEvent].event.type === 'session' || this.events[this.nextEvent].event.type === 'sessionAll')) {
       this.runEvent(this.events[this.nextEvent].event);
       this.nextEvent++;
     }
@@ -487,8 +564,10 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     const audioMs = (this.sinceMeter / sampleRate) * 1000;
     m.master[0] = this.master.peakL;
     m.master[1] = this.master.peakR;
-    /** @type {Object<string, number>} */
-    const tracks = {};
+    // The meter object and its parts are reused: posting copies them, so they can be filled again.
+    // Only when the track list changed is the per-track object made new (old ids must not linger).
+    if (this.meterTracksDirty) { m.tracks = {}; this.meterTracksDirty = false; }
+    const tracks = m.tracks;
     let problems = 0;
     let voices = 0;
     for (const entry of this.list) {
@@ -497,7 +576,6 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       problems += entry.inst.problems;
       voices += entry.inst.activeCount();
     }
-    m.tracks = tracks;
     m.voices = voices;
     m.load = audioMs > 0 ? this.windowBusy / audioMs : 0;
     m.limit = this.master.lowestGain;
@@ -509,12 +587,14 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     m.playing = this.seqer.playing;
     m.mode = this.seqer.playing ? this.seqer.mode : this.session.mode;
     m.launched = this.seqer.launched(this.list);
-    m.sources = [];
+    const sources = this.meterSources;
+    sources.length = 0;
     const watched = this.watched ? this.entries.get(this.watched) : undefined;
     if (watched && watched.inst instanceof SynthTrack) {
       const v = watched.inst.newestVoice();
-      if (v) m.sources = Array.from(v.src);
+      if (v) for (let i = 0; i < v.src.length; i++) sources[i] = v.src[i];
     }
+    m.sources = sources;
     this.port.postMessage(m);
     this.master.peakL = 0;
     this.master.peakR = 0;
