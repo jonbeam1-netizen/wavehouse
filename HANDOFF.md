@@ -5,7 +5,41 @@ Read this first in a new session. The rules for this project are in CLAUDE.md.
 ## Where we left off
 
 - 2026-11-27: project started from Jon's start prompt. CLAUDE.md, HANDOFF.md and STATUS.md written, local git started (no GitHub repository yet: ask Jon first).
-- Next: the basic skeleton (title screen, mute switch, test server, one test note). After that: read only, give Jon a staged plan and three questions, wait for "go".
+- 2026-11-27: basic skeleton built and committed. Title screen (name, play-test 0.001, date), mute switch (saved), `?mute=1` start (not saved, locks the switch), test server on port 8797 (`.claude/launch.json`, name `wavehouse`), one plain test note played by the sound thread (`engine/worklet/processor.js`), `window.GAME.debug`.
+- **Now: read only.** A staged plan and three questions (open items 7, 5, 6) were given to Jon. Nothing more is built until he says "go".
+
+### What was checked, and what was not
+
+- Checked, muted, in the app's own browser (Chromium): the page loads with no errors, the sound thread loads as plain module files with no build step, the test note is made by the sound thread (peak 0.2), and the speaker output stays at 0 both with `?mute=1` and with the mute switch. The title screen fits a 320 x 420 window.
+- Not checked: that the note is heard with sound on (every test run is muted: Jon presses the button himself). Firefox and Safari. The look is a plain placeholder, not agreed.
+
+### The plan given to Jon (proposed, not approved)
+
+| Stage | What Jon gets to try | Size |
+|---|---|---|
+| 1 | Voice count test page: how many synth voices his PC runs before it crackles | small |
+| 2 | The synth alone: 3 wavetable oscillators, sub, noise, unison, 2 filters, envelope, first panel, played from the PC keyboard | large |
+| 3 | Modulation: envelopes, drawable LFOs, drag to assign, matrix, macros, warp modes | large |
+| 4 | Effects rack (reverb, delay, filter and EQ, distortion) and presets | medium |
+| 5 | Drums, step grid, tempo, play and stop | medium |
+| 6 | Piano roll, patterns, timeline | large |
+| 7 | Clip grid, mixer, pumping (sidechain) | medium |
+| 8 | Save and open a song, WAV export | medium |
+| 9 | Join code: rooms, seeing each other, late join, host drop | large |
+| 10 | Name check, GitHub repository, first publish | small |
+
+Later, not staged: arp, note clips, drawing your own wavetable, MP3, phone.
+
+### Join code: what the other games do, and what changes here
+
+Read (never edited): Backroom Billiards `net/net.js`, `net/protocol.js`, `data/net.json`, `lib/README.md`; BLAM `ENGINE.md` (Versus message protocol), `js/net.js`.
+
+- Both: PeerJS 1.5.4, a 4 character code with no look-alike letters, the host's PeerJS id is a game prefix plus the code, the friend connects to the host only. Billiards is the model: one file as the door (host, join, send, status, close), every message defined and checked in `protocol.js`, version and protocol compared at hello, keepalive and timeout numbers in a data file, the friend keeps trying to reconnect, the host can reopen its own code, a state fingerprint (`check`) with a full resend (`needState`, `state`) when it differs.
+- What must change for Wavehouse: both games let exactly one friend in, so the host side has to be written for several friends and has to pass each friend's edits on to the others. Knob turns are many small messages, so they are sent at a capped rate (Billiards does this for the cue, 12 a second).
+- Proposed answers (for Jon's go, tied to open items 8, 9, 10):
+  - The host holds the true copy. Every edit goes to the host, the host gives it a running number and sends it to everyone, and all PCs apply edits in that order. Your own edit shows at once on your PC.
+  - Two friends change the same thing at once: the host's order decides, the later one wins. Notes and clips have their own ids, so two people adding notes never clash.
+  - The host drops: nobody loses the song, every PC has a full copy and keeps playing. Friends keep trying to reach the host, and the host can reopen the same code. Whether a friend can take over as host is open item 8.
 
 ## Open list
 
