@@ -174,3 +174,26 @@ The sound thread keeps its own copy of the song and applies the same `applyEdit`
 - Debug helpers only on `window.GAME.debug`.
 - Do not commit. The manager commits after checking.
 - Read only outside this project folder.
+
+## Added for stages 4 to 8 (effects, drums, sequencer, export)
+
+**Effects.** Types in `data/effectParams.json`: `distortion`, `filter`, `eq`, `delay`, `reverb`, `pump`. A track's `effects` run in list order, then the track's volume and pan. `song.master.effects` run on the mix, before the master volume and the safety limiter. An effect with `on: false` costs nothing.
+
+**Effect.link.** `Effect { id, type, on, params, link }`: `link` is a track id or `''`. Only `pump` uses it: `''` pumps in time with the beat, a track id ducks under that track's level (sidechain, for example the drums). Set with `fxSet` and key `link` (a string value). A link to a track that is removed becomes `''`.
+
+**Drums.** A drum track's params are `"<padId>.<paramId>"` plus the kit params, from `data/drumParams.json`. A note with pitch `36 + pad index` hits that pad. `data/presets.json` `drums` holds whole kits (`kind: 'drums'`, `params`), loaded with `patchLoad` (mods and lfos empty).
+
+**The sequencer** (inside the sound thread, driven by the session):
+- `play { mode: 'jam' }`: each track plays the clip in `session.launched[trackId]`, looping at the clip's own length, lined up to its `atStep`. A `launch` with an `atStep` in the future waits for it; in the past, it joins in as if it had started then. `patternId: ''` stops that track at `atStep`.
+- `play { mode: 'song', fromStep }`: plays the placements on the timeline. With `loop.on`, it goes round between `loop.startStep` and `loop.endStep`.
+- `stop`: stops, lets notes ring out, clears the launched clips. `seek { step }` moves the song position.
+- Swing delays every second 16th by `song.swing` of a step. Edits to notes that are playing are picked up on the fly.
+- The meter says where it is: `step` (song step, with fractions), `playing`, `mode`, and `launched: {[trackId]: { patternId, atStep, on }}` (`on` is false while a clip still waits for its bar).
+
+**Engine extras.**
+```
+await engine.getTable(index) -> { frames: Float32Array[] }      // the fullest level of a wavetable, for drawing
+engine.watch(trackId | '')                                       // the meter then carries `sources` for that track:
+                                                                 // the newest voice's mod source values, in Defs.synth.sources order
+engine.renderWav(defs, song, { fromStep, toStep, tailSeconds, sampleRate, bits }) -> Promise<Blob>   // song mode, silent
+```
