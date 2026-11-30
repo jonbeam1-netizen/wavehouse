@@ -17,6 +17,7 @@
 import { createSong, createTrack, createPattern, copyPlain, patternIsEmpty } from './song/song.js';
 import { createSession } from './song/session.js';
 import { applyEdit } from './song/edits.js';
+import { REFUSAL_TEXT } from './song/validate.js';
 import { makeDownload, readFile } from './songFiles.js';
 import { saveLastSongId, savePlayerName } from './save.js';
 import { createTransport } from './net/transport.js';
@@ -41,6 +42,7 @@ const MESSAGE_MS = 6000;
 const OPEN_WORDS = {
   notAFile: 'That file is not a Wavehouse song.',
   newer: 'That song was made with a newer Wavehouse. Open it with the newest page.',
+  old: REFUSAL_TEXT.old,
   broken: 'That song file is damaged and could not be opened.',
   tooBig: 'That file is too big to be a song.',
   missing: 'That song is no longer saved in this browser.',

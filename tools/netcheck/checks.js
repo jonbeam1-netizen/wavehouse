@@ -3,6 +3,8 @@
 
 import { createLoopback } from '../../net/loopback.js';
 import { hashSong, hashValue } from '../../song/hash.js';
+import { PROTOCOL, make } from '../../net/protocol.js';
+import { FORMAT } from '../../song/song.js';
 import { makePlayer, startSong, waitFor, settle, sleep, allEqual, replayHostLog, clone } from './rig.js';
 import { runMoreChecks } from './more.js';
 
@@ -12,6 +14,16 @@ import { runMoreChecks } from './more.js';
  * @property {boolean} pass
  * @property {string} detail
  */
+
+/**
+ * Throws with a message when a condition is false (inside a check: the check then fails with it).
+ * @param {any} cond
+ * @param {string} msg
+ * @returns {void}
+ */
+function ok(cond, msg) {
+  if (!cond) throw new Error(msg);
+}
 
 /**
  * A seeded random (mulberry32), so a run does the same edits each time.
@@ -141,20 +153,49 @@ export async function runNetChecks(timing, onResult) {
     return s.reason === 'full' && host.room.status().players.length === 4 || JSON.stringify(s);
   });
 
+  await check('this play-test speaks net protocol 4 and song format 4 (hello and accept carry the protocol; another one is refused like another version)', () => {
+    return PROTOCOL === 4 && FORMAT === 4 && make.hello('v', 'g', {}).protocol === 4 && make.accept('v').protocol === 4
+      && host.store.song.format === 4 && g1.store.song.format === 4 || 'protocol ' + PROTOCOL + ', format ' + FORMAT;
+  });
+
   // ---- bursts with all four
-  await check('burst: all four add different notes at once (40 notes)', async () => {
+  // Everyone writes into the SAME pattern (P1): the host and g2 for T1, g1 for T3, g3 for the drums.
+  /** @type {Object<string, {trackId: string, pitch: () => number}>} */
+  const seat = {
+    h: { trackId: 'T1', pitch: () => 40 + Math.floor(rnd() * 40) },
+    g1: { trackId: 'T3', pitch: () => 40 + Math.floor(rnd() * 40) },
+    g2: { trackId: 'T1', pitch: () => 40 + Math.floor(rnd() * 40) },
+    g3: { trackId: 'T2', pitch: () => 36 + Math.floor(rnd() * 2) },
+  };
+  /**
+   * How many notes a pattern holds, every instrument together.
+   * @param {any} song
+   * @param {string} patternId
+   * @returns {number}
+   */
+  const notesIn = (song, patternId) => {
+    let n = 0;
+    const p = song.patterns[patternId];
+    for (const id of Object.keys(p ? p.parts : {})) n += Object.keys(p.parts[id].notes).length;
+    return n;
+  };
+  await check('burst: all four add different notes to the same pattern at once, for three instruments (40 notes)', async () => {
     for (const p of everyone) p.flashes.length = 0;
     for (const p of everyone) p.transport.resetTraffic();
     const t0 = Date.now();
     await Promise.all(everyone.map((p) => spread(rnd, 10, 400, () => {
-      p.store.request({ op: 'noteAdd', patternId: 'P1', note: { id: p.store.newId(), start: Math.floor(rnd() * 380), length: 12, pitch: 40 + Math.floor(rnd() * 40) } });
+      const s = seat[p.label];
+      p.store.request({ op: 'noteAdd', patternId: 'P1', trackId: s.trackId, note: { id: p.store.newId(), start: Math.floor(rnd() * 380), length: 12, pitch: s.pitch() } });
     })));
     await settle(loop, everyone);
     traffic.push(sumTraffic(everyone, Date.now() - t0, 'different notes, 4 players, 10 notes each'));
     const eq = allEqual(host, everyone);
     if (eq !== true) return eq;
-    const n = Object.keys(host.store.song.patterns.P1.notes).length;
-    return n === 41 || 'notes in P1: ' + n;
+    const parts = host.store.song.patterns.P1.parts;
+    const n = notesIn(host.store.song, 'P1');
+    if (n !== 41) return 'notes in P1: ' + n;
+    return Object.keys(parts.T1.notes).length === 21 && Object.keys(parts.T2.notes).length === 10 && Object.keys(parts.T3.notes).length === 10
+      || 'per instrument: ' + Object.keys(parts).map((id) => id + ' ' + Object.keys(parts[id].notes).length).join(', ');
   });
 
   await check('note flash: each player saw the 30 notes of the others, none of its own', () => {
@@ -168,14 +209,14 @@ export async function runNetChecks(timing, onResult) {
 
   await check('burst: all four change the same note at once; the host\'s last one wins everywhere', async () => {
     await Promise.all(everyone.map((p) => spread(rnd, 8, 300, () => {
-      p.store.request({ op: 'noteSet', patternId: 'P1', noteId: 'N0', changes: { pitch: 30 + Math.floor(rnd() * 60), start: Math.floor(rnd() * 100) } });
+      p.store.request({ op: 'noteSet', patternId: 'P1', trackId: 'T1', noteId: 'N0', changes: { pitch: 30 + Math.floor(rnd() * 60), start: Math.floor(rnd() * 100) } });
     })));
     await settle(loop, everyone);
     const eq = allEqual(host, everyone);
     if (eq !== true) return eq;
     const log = host.room.debug.log().entries.filter((e) => e.kind === 'edit' && e.edit.op === 'noteSet');
     const last = log[log.length - 1].edit.changes.pitch;
-    return g3.store.song.patterns.P1.notes.N0.pitch === last || 'final pitch is not the last in the host order';
+    return g3.store.song.patterns.P1.parts.T1.notes.N0.pitch === last || 'final pitch is not the last in the host order';
   });
 
   await check('burst: all four drag the same knob (gestures); one value everywhere, the host\'s last', async () => {
@@ -218,21 +259,78 @@ export async function runNetChecks(timing, onResult) {
     return everyone.every((p) => p.store.song.tracks.T3.params['osc1.level'] === 0.995) || 'last value missing';
   });
 
-  await check('burst: the host removes a track while two friends edit it (their late edits are refused)', async () => {
+  await check('burst: a friend removes a pattern while the three others write notes into it (their late notes are refused, nothing is left over)', async () => {
+    ok(host.store.request({ op: 'patternAdd', pattern: { id: 'PX', name: 'Doomed', lengthSteps: 16 } }), 'add');
+    ok(host.store.request({ op: 'placeAdd', placement: { id: 'LX', patternId: 'PX', lane: 2, startStep: 16 } }), 'place');
+    await settle(loop, everyone);
     await Promise.all([
-      spread(rnd, 1, 1, () => {}).then(() => sleep(150)).then(() => { host.store.request({ op: 'trackRemove', trackId: 'T3' }); }),
-      spread(rnd, 20, 400, () => {
-        if (g1.store.song.patterns.P3) g1.store.request({ op: 'noteAdd', patternId: 'P3', note: { id: g1.store.newId(), start: Math.floor(rnd() * 700), length: 24, pitch: 60 } });
-      }),
-      spread(rnd, 20, 400, (i) => {
-        if (g2.store.song.tracks.T3) g2.store.request({ op: 'paramSet', trackId: 'T3', param: 'amp.attack', value: i * 20 }, { gesture: 'g2-attack' });
-      }),
-      spread(rnd, 10, 400, () => { g3.store.request({ op: 'noteAdd', patternId: 'P2', note: { id: g3.store.newId(), start: Math.floor(rnd() * 380), length: 6, pitch: 36 } }); }),
+      sleep(150).then(() => { g2.store.request({ op: 'patternRemove', patternId: 'PX' }); }),
+      ...[host, g1, g3].map((p) => spread(rnd, 12, 400, () => {
+        const s = seat[p.label];
+        if (p.store.song.patterns.PX) p.store.request({ op: 'noteAdd', patternId: 'PX', trackId: s.trackId, note: { id: p.store.newId(), start: Math.floor(rnd() * 380), length: 12, pitch: s.pitch() } });
+      })),
     ]);
     await settle(loop, everyone);
     const eq = allEqual(host, everyone);
     if (eq !== true) return eq;
-    return !host.store.song.tracks.T3 && !g1.store.song.patterns.P3 || 'track still there';
+    const s = host.store.song;
+    return !s.patterns.PX && !s.patternOrder.includes('PX') && !s.placements.LX || 'the pattern or its block is still there';
+  });
+
+  await check('...and the friend who removed it undoes: the pattern is back for everyone with the notes that reached the host before it went, and its block', async () => {
+    ok(g2.store.undo(), 'undo');
+    await settle(loop, everyone);
+    const eq = allEqual(host, everyone);
+    if (eq !== true) return eq;
+    const s = g3.store.song;
+    if (!s.patterns.PX || !s.placements.LX || s.placements.LX.lane !== 2) return 'pattern or block not back';
+    ok(g2.store.request({ op: 'patternRemove', patternId: 'PX' }), 'tidy up');
+    await settle(loop, everyone);
+    return allEqual(host, everyone);
+  });
+
+  await check('burst: all four change the pattern list at once (add empty, duplicate, move, rename, recolour, resize) and move blocks between lanes', async () => {
+    await Promise.all(everyone.map((p, k) => spread(rnd, 8, 400, (i) => {
+      const order = p.store.song.patternOrder;
+      const pick = order[Math.floor(rnd() * order.length)];
+      const edits = [
+        { op: 'patternAdd', pattern: { id: p.store.newId() } },
+        { op: 'patternDup', patternId: 'P1', newId: p.store.newId() },
+        { op: 'patternMove', patternId: pick, index: Math.floor(rnd() * order.length) },
+        { op: 'patternSet', patternId: pick, key: 'name', value: p.label + ' ' + i },
+        { op: 'patternSet', patternId: 'P2', key: 'color', value: (k + i) % 12 },
+        { op: 'patternSet', patternId: 'P2', key: 'lengthSteps', value: 16 * (1 + (i % 4)) },
+        { op: 'placeAdd', placement: { id: p.store.newId(), patternId: pick, lane: k, startStep: 16 * i } },
+        { op: 'placeSet', placementId: 'L0', changes: { lane: (k + i) % 4 } },
+      ];
+      p.store.request(edits[(i + k) % edits.length]);
+    })));
+    await settle(loop, everyone);
+    const eq = allEqual(host, everyone);
+    if (eq !== true) return eq;
+    const s = host.store.song;
+    if (s.patternOrder.length !== Object.keys(s.patterns).length || new Set(s.patternOrder).size !== s.patternOrder.length) return 'the pattern list and the patterns differ';
+    return s.patternOrder.length > 3 || 'no pattern was added';
+  });
+
+  await check('burst: the host removes an instrument while two friends edit it (their late edits are refused; its part is gone from every pattern, the patterns stay)', async () => {
+    await Promise.all([
+      spread(rnd, 1, 1, () => {}).then(() => sleep(150)).then(() => { host.store.request({ op: 'trackRemove', trackId: 'T3' }); }),
+      spread(rnd, 20, 400, () => {
+        if (g1.store.song.tracks.T3) g1.store.request({ op: 'noteAdd', patternId: 'P3', trackId: 'T3', note: { id: g1.store.newId(), start: Math.floor(rnd() * 700), length: 24, pitch: 60 } });
+      }),
+      spread(rnd, 20, 400, (i) => {
+        if (g2.store.song.tracks.T3) g2.store.request({ op: 'paramSet', trackId: 'T3', param: 'amp.attack', value: i * 20 }, { gesture: 'g2-attack' });
+      }),
+      spread(rnd, 10, 400, () => { g3.store.request({ op: 'noteAdd', patternId: 'P2', trackId: 'T2', note: { id: g3.store.newId(), start: Math.floor(rnd() * 380), length: 6, pitch: 36 } }); }),
+    ]);
+    await settle(loop, everyone);
+    const eq = allEqual(host, everyone);
+    if (eq !== true) return eq;
+    const s = g1.store.song;
+    if (s.tracks.T3) return 'the instrument is still there';
+    if (!s.patterns.P3 || !s.patterns.P1) return 'a pattern went with the instrument';
+    return !Object.keys(s.patterns).some((id) => s.patterns[id].parts.T3) || 'a part of the removed instrument is left in a pattern';
   });
 
   await check('burst with undo and redo in it', async () => {
@@ -240,11 +338,11 @@ export async function runNetChecks(timing, onResult) {
       spread(rnd, 15, 500, (i) => {
         if (i % 3 === 2) g3.store.undo();
         else if (i % 5 === 4) g3.store.redo();
-        else g3.store.request({ op: 'noteAdd', patternId: 'P1', note: { id: g3.store.newId(), start: i * 10, length: 6, pitch: 50 } });
+        else g3.store.request({ op: 'noteAdd', patternId: 'P1', trackId: 'T1', note: { id: g3.store.newId(), start: i * 10, length: 6, pitch: 50 } });
       }),
       spread(rnd, 15, 500, (i) => { g1.store.request({ op: 'trackSet', trackId: 'T1', key: 'volume', value: i / 15 }, { gesture: 'vol' }); }),
       spread(rnd, 10, 500, (i) => { if (i % 2) g2.store.undo(); else g2.store.request({ op: 'songSet', key: 'bpm', value: 100 + i }); }),
-      spread(rnd, 10, 500, (i) => { host.store.request({ op: 'noteAdd', patternId: 'P2', note: { id: host.store.newId(), start: i * 12, length: 6, pitch: 37 } }); }),
+      spread(rnd, 10, 500, (i) => { host.store.request({ op: 'noteAdd', patternId: 'P2', trackId: 'T2', note: { id: host.store.newId(), start: i * 12, length: 6, pitch: 37 } }); }),
     ]);
     await settle(loop, everyone);
     return allEqual(host, everyone);
@@ -254,11 +352,11 @@ export async function runNetChecks(timing, onResult) {
     for (const p of everyone) p.opsHeard.length = 0;
     await Promise.all(everyone.map((p, k) => spread(rnd, 6, 300, (i) => {
       const ops = [
-        { op: 'launch', trackId: 'T1', patternId: 'P1', atStep: 16 * (i + 1) },
+        { op: 'pick', patternId: 'P1', atStep: 16 * (i + 1) },
         { op: 'seek', step: k * 10 + i },
         { op: 'loopSet', on: i % 2 === 0, startStep: k * 4, endStep: 64 + i },
-        { op: 'play', mode: i % 2 ? 'jam' : 'song', fromStep: i },
-        { op: 'launch', trackId: 'T2', patternId: i % 2 ? '' : 'P2', atStep: 32 },
+        { op: 'play', mode: i % 2 ? 'pattern' : 'song', fromStep: i },
+        { op: 'pick', patternId: i % 2 ? '' : 'P2', atStep: 32 },
         { op: 'stop' },
       ];
       p.ss.request(ops[(i + k) % ops.length]);
@@ -312,7 +410,7 @@ export async function runNetChecks(timing, onResult) {
   const g4 = makePlayer(loop, 'g4', timing, { name: 'Dee' });
   await check('a late joiner in the middle of a burst ends up equal (new id g4, a free colour)', async () => {
     const burst = Promise.all([host, g1, g2].map((p) => spread(rnd, 12, 600, () => {
-      p.store.request({ op: 'noteAdd', patternId: 'P1', note: { id: p.store.newId(), start: Math.floor(rnd() * 380), length: 12, pitch: 70 } });
+      p.store.request({ op: 'noteAdd', patternId: 'P1', trackId: 'T1', note: { id: p.store.newId(), start: Math.floor(rnd() * 380), length: 12, pitch: 70 } });
       p.store.request({ op: 'paramSet', trackId: 'T1', param: 'osc1.level', value: rnd() }, { gesture: 'lvl-' + p.label });
     })));
     await sleep(200);
@@ -330,8 +428,8 @@ export async function runNetChecks(timing, onResult) {
 
   await check('a cut link: the friend keeps editing alone, comes back, gets the song again (its edits dropped, said in the status)', async () => {
     const burst = Promise.all([
-      spread(rnd, 20, 900, () => { host.store.request({ op: 'noteAdd', patternId: 'P2', note: { id: host.store.newId(), start: Math.floor(rnd() * 380), length: 6, pitch: 37 } }); }),
-      spread(rnd, 20, 900, () => { g1.store.request({ op: 'noteAdd', patternId: 'P1', note: { id: g1.store.newId(), start: Math.floor(rnd() * 380), length: 6, pitch: 55 } }); }),
+      spread(rnd, 20, 900, () => { host.store.request({ op: 'noteAdd', patternId: 'P2', trackId: 'T2', note: { id: host.store.newId(), start: Math.floor(rnd() * 380), length: 6, pitch: 37 } }); }),
+      spread(rnd, 20, 900, () => { g1.store.request({ op: 'noteAdd', patternId: 'P1', trackId: 'T1', note: { id: g1.store.newId(), start: Math.floor(rnd() * 380), length: 6, pitch: 55 } }); }),
     ]);
     await sleep(150);
     loop.cut('g1');
@@ -388,7 +486,7 @@ export async function runNetChecks(timing, onResult) {
     const a = g1.store.newId();
     const b = g2.store.newId();
     const ids = new Set();
-    for (const p of Object.values(g1.store.song.patterns)) for (const id of Object.keys(/** @type {any} */ (p).notes)) ids.add(id);
+    for (const p of Object.values(g1.store.song.patterns)) for (const part of Object.values(/** @type {any} */ (p).parts)) for (const id of Object.keys(part.notes)) ids.add(id);
     if (ids.has(a) || ids.has(b) || a === b) return 'id clash: ' + a + ' ' + b;
     return allEqual(g1, [g1, g2]);
   });

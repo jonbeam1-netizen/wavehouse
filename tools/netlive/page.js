@@ -111,7 +111,7 @@ async function main() {
   const target = asHost ? 'P0-0' : 'P' + n + '-1';
   /** @type {Object[]} */
   const edits = [];
-  for (let i = 0; i < 300; i++) edits.push({ op: 'noteAdd', patternId: target, note: { id: store.newId(), start: (i * 12) % 1500, length: 12, pitch: 48 + (i % 24), vel: 0.8 } });
+  for (let i = 0; i < 300; i++) edits.push({ op: 'noteAdd', patternId: target, trackId: asHost ? 'T0' : 'T' + n, note: { id: store.newId(), start: (i * 12) % 1500, length: 12, pitch: 48 + (i % 24), vel: 0.8 } });
   const ok = store.request({ op: 'batch', edits });
   line('big paste: 300 notes into ' + target + ' (' + Math.round(JSON.stringify(edits).length / 1024) + ' KB) ' + (ok ? 'made' : 'REFUSED'));
   setInterval(show, 1000);

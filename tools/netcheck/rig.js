@@ -31,7 +31,8 @@ export function clone(v) {
 }
 
 /**
- * The host's starting song: tracks T1 (synth), T2 (drums), T3 (synth), patterns P1..P3, note N0 in P1.
+ * The host's starting song (format 4): instruments T1 (synth), T2 (drums), T3 (synth); patterns P1..P3,
+ * each one thing for the whole song (P3 is empty); note N0 of T1 in P1; P1 placed on lane 0.
  * @returns {Object}
  */
 export function startSong() {
@@ -42,10 +43,11 @@ export function startSong() {
   must({ op: 'trackAdd', track: createTrack(netDefs, 'drums', 'T2', 'Drums', 1) });
   must({ op: 'trackAdd', track: createTrack(netDefs, 'synth', 'T3', 'Pad', 2) });
   must({ op: 'fxAdd', trackId: 'T1', fx: createEffect(netDefs, 'delay', 'F1') });
-  must({ op: 'patternAdd', pattern: createPattern('P1', 'T1', 'One', 16), slot: 0 });
-  must({ op: 'patternAdd', pattern: createPattern('P2', 'T2', 'Beat', 16), slot: 0 });
-  must({ op: 'patternAdd', pattern: createPattern('P3', 'T3', 'Pad', 32), slot: 0 });
-  must({ op: 'noteAdd', patternId: 'P1', note: { id: 'N0', start: 0, length: 24, pitch: 60, vel: 0.8 } });
+  must({ op: 'patternAdd', pattern: createPattern('P1', 'One', 16) });
+  must({ op: 'patternAdd', pattern: createPattern('P2', 'Beat', 16) });
+  must({ op: 'patternAdd', pattern: createPattern('P3', '', 32) });
+  must({ op: 'noteAdd', patternId: 'P1', trackId: 'T1', note: { id: 'N0', start: 0, length: 24, pitch: 60, vel: 0.8 } });
+  must({ op: 'placeAdd', placement: { id: 'L0', patternId: 'P1', lane: 0, startStep: 0 } });
   return s;
 }
 
