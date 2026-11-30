@@ -6,7 +6,10 @@
 //
 // ---- The interface ----
 //
-//   const wm = createWindowManager({ config, state })       config: data/layouts.json, state: ui.win
+//   const wm = createWindowManager({ config, state, kindOf? })   config: data/layouts.json, state: ui.win,
+//                                    kindOf(trackId): the kind of a track ('synth', 'sampler', 'drums'),
+//                                    so an instrument window takes the smallest and preferred size of
+//                                    the kind it shows (the instrument's "kinds" in data/layouts.json)
 //   wm.register(def)                 a window by its line in config.windows (done for all of them at start)
 //   wm.show(id) / wm.hide(id)        show puts it in front
 //   wm.toggle(id)                    hidden -> shown and in front; shown but behind -> in front; in front -> hidden
@@ -30,6 +33,10 @@
 // window moves to where the picked track's window last was. A pinned window keeps its track, so the
 // picked track opens in another window next to it. state.inst holds which window shows which track
 // (slots), which tracks have a bar (bars) and where each track's window last was (rects).
+// Each kind of instrument has its own smallest and preferred size (config "kinds" of the instrument
+// window: a sampler and a drum kit need less room than a synth). A window that swaps over to a track
+// of another kind, for which no place is remembered, takes that kind's preferred size where it is,
+// and never stays under that kind's smallest size.
 //
 // Nothing here is in the song and nothing is sent to friends: a layout is each player's own.
 
@@ -42,6 +49,9 @@
  * @property {'instrument'} [kind]
  * @property {number[]} min          smallest size [w, h] in rem
  * @property {number[]} [prefer]     the size [w, h] in rem it likes to open at when the desk has room
+ * @property {Object<string, {min: number[], prefer?: number[]}>} [kinds]   an instrument window: its own
+ *                                   min and prefer for the kind of instrument it shows (synth,
+ *                                   sampler, drums); a kind left out uses min and prefer above
  * @property {number[]} home         where it opens when no layout says: [x, y, w, h] as shares of the desk
  */
 
@@ -152,7 +162,7 @@ function clamp(v, lo, hi) {
 }
 
 /**
- * @param {{config: any, state: WinState}} deps
+ * @param {{config: any, state: WinState, kindOf?: (trackId: string) => string}} deps
  */
 export function createWindowManager(deps) {
   const { config, state } = deps;
@@ -173,11 +183,28 @@ export function createWindowManager(deps) {
    */
   function minPx(id) {
     const d = defs.get(id);
-    const m = d ? d.min : [16, 8];
+    const m = d ? sizesOf(id, d).min : [16, 8];
     const A = state.area;
     const w = Math.round(m[0] * A.rem);
     const h = Math.round(m[1] * A.rem);
     return { w: A.w > 0 ? Math.min(w, A.w) : w, h: A.h > 0 ? Math.min(h, A.h) : h };
+  }
+
+  /**
+   * The smallest and preferred size of a window: an instrument window's are those of the kind of
+   * instrument it shows (config "kinds"), else its own.
+   * @param {string} id
+   * @param {WinDef} d
+   * @returns {{min: number[], prefer: number[]|undefined}}
+   */
+  function sizesOf(id, d) {
+    if (d.kind === 'instrument' && d.kinds && typeof deps.kindOf === 'function') {
+      const slot = state.inst.slots[id];
+      const kind = slot && slot.trackId ? deps.kindOf(slot.trackId) : '';
+      const k = kind ? d.kinds[kind] : null;
+      if (k && Array.isArray(k.min)) return { min: k.min, prefer: Array.isArray(k.prefer) ? k.prefer : d.prefer };
+    }
+    return { min: d.min, prefer: d.prefer };
   }
 
   /**
@@ -231,11 +258,12 @@ export function createWindowManager(deps) {
     const d = defs.get(id);
     const A = state.area;
     const r = fromShares(d ? d.home : [0.1, 0.1, 0.8, 0.8], false);
-    if (d && d.prefer && A.w > 0) {
+    const prefer = d ? sizesOf(id, d).prefer : undefined;
+    if (d && prefer && A.w > 0) {
       // A window with a size it likes (the synth unfolds at it): that size when the desk has room.
       const g = gapPx();
-      const w = Math.min(Math.round(d.prefer[0] * A.rem), A.w - 2 * g);
-      const h = Math.min(Math.round(d.prefer[1] * A.rem), A.h - 2 * g);
+      const w = Math.min(Math.round(prefer[0] * A.rem), A.w - 2 * g);
+      const h = Math.min(Math.round(prefer[1] * A.rem), A.h - 2 * g);
       return { x: Math.round((A.w - w) / 2), y: Math.max(g, Math.round((A.h - h) / 3)), w, h };
     }
     return r;
@@ -480,6 +508,7 @@ export function createWindowManager(deps) {
       const w = win(target);
       if (!w) return false;
       const slot = state.inst.slots[target] || (state.inst.slots[target] = { trackId: '', pinned: false });
+      const kindBefore = slot.trackId && typeof deps.kindOf === 'function' ? deps.kindOf(slot.trackId) : '';
       if (swap) {
         rememberInst(target);
         setBar(slot.trackId, true);
@@ -496,6 +525,16 @@ export function createWindowManager(deps) {
           const step = Math.round(2 * state.area.rem);
           Object.assign(w, { x: first.x + step, y: first.y + step, w: first.w, h: first.h, max: false, placed: true });
         } else ensurePlaced(w);
+      }
+      // Another kind of instrument than the window showed, with no place of its own remembered: the
+      // window takes that kind's preferred size where it is (a sampler window is smaller than a synth's).
+      if (!r && w.placed && !w.max && kindBefore && typeof deps.kindOf === 'function' && deps.kindOf(trackId) !== kindBefore) {
+        const d = defs.get(target);
+        const prefer = d ? sizesOf(target, d).prefer : undefined;
+        if (prefer && state.area.w > 0) {
+          w.w = Math.round(prefer[0] * state.area.rem);
+          w.h = Math.round(prefer[1] * state.area.rem);
+        }
       }
       w.shown = true;
       fit(w);
