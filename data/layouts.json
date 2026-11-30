@@ -56,7 +56,7 @@
       "s": { "browser": false, "wins": { "instrument": [0, 0, 1, 1] }, "max": ["instrument"], "front": "instrument" },
       "m": { "browser": false, "wins": { "instrument": [0, 0, 1, 1] }, "max": ["instrument"], "front": "instrument" },
       "l": { "browser": true, "wins": { "instrument": [0, 0, 1, 1] }, "front": "instrument" },
-      "xl": { "browser": true, "wins": { "instrument": [0, 0, 1, 0.77], "sequencer": [0, 0.77, 0.42, 0.23], "pianoroll": [0.42, 0.77, 0.58, 0.23] }, "front": "instrument" }
+      "xl": { "browser": true, "wins": { "instrument": [0, 0, 1, 1] }, "front": "instrument" }
     }
   ]
 }

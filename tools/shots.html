@@ -16,6 +16,7 @@
     { only: 'pianoroll' }          one window alone, maximised (every other window hidden)
     { inst: 'synth' | 'drums' }    opens the instrument window of the first track of that kind
     { pin: true }                  pins the instrument window in front
+    { pick: 'synth' | 'drums' }    picks the first track of that kind
     { wait: ms }
 
   The layout of the windows is kept on the PC, so every view starts by naming the layout it wants.
@@ -44,7 +45,7 @@ const VIEWS = {
   'layout-beat': [...START, { layout: 'beat' }, { beat: true }],
   'layout-arrange': [...START, { layout: 'arrange' }, { beat: true }],
   'layout-mix': [...START, { layout: 'mix' }, { beat: true }],
-  'layout-sound': [...START, { layout: 'sound' }, { beat: true }],
+  'layout-sound': [...START, { beat: true }, { pick: 'synth' }, { layout: 'sound' }],
   // The default desk with an instrument floating over it, and the other instrument as a bar in the tray.
   floating: [...START, { layout: 'default' }, { beat: true }, { inst: 'synth' }, { wait: 300 }],
   // Two instruments side by side: the first one pinned, then the second opened.
@@ -138,6 +139,7 @@ async function run() {
     else if (step.beat) paintBeat(debug);
     else if (step.layout) debug.windows.layout(step.layout);
     else if (step.inst) debug.windows.instrument(firstTrack(debug, step.inst));
+    else if (step.pick) debug.act('trackSelect', { id: firstTrack(debug, step.pick) });
     else if (step.pin) debug.act('winPin', { id: debug.windows.list().filter((w) => w.shown).pop().id });
     else if (step.only) {
       for (const w of debug.windows.list()) if (w.shown && w.id !== step.only) debug.windows.hide(w.id);

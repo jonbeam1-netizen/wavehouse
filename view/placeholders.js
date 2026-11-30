@@ -16,7 +16,7 @@ export function emptyState(title, text) {
   return box;
 }
 
-/** What each docked pane will hold. The next task fills them. */
+/** What each pane holds, in a sentence (used by the docked layout kept in archive/docked-layout). */
 export const PANE_PLACES = {
   playlist: { title: 'Playlist', text: 'The song over time: pattern numbers at the side, a row per track, pattern blocks painted on the bars.' },
   sequencer: { title: 'Sequencer', text: 'A row per track for the chosen pattern number: drum tracks open into 16 steps per pad, synth tracks show their notes and open the piano roll.' },

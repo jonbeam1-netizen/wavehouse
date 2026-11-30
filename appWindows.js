@@ -199,6 +199,8 @@ export function createWindowActions(deps) {
      * @returns {void}
      */
     fresh() {
+      // A new song started from inside the workspace: the windows stay as they are right now.
+      flush();
       ui.screen = 'work';
       closePopovers(ui);
       ui.win.cls = sizeClass(config, ui.room);

@@ -14,7 +14,8 @@ The fixed contracts between the parts of the game. CLAUDE.md holds the rules and
 | `data/` | Numbers and sounds as JSON | | code |
 | `lib/` | Outside libraries at a pinned version | | |
 | `tools/` | Test pages. Not part of the game | anything | |
-| root | Glue: `main.js` (boot), `app.js` (actions to edits), `uiState.js` (what this player has open), `dataLoader.js` (fetches `data/`), `save.js`, `version.js` | everything | |
+| root | Glue: `main.js` (boot), `app.js` (actions to edits), `uiState.js` (what this player has open), `windows.js` (the window manager), `dataLoader.js` (fetches `data/`), `save.js`, `version.js` | everything | |
+| `archive/` | Code that is no longer used, kept (never deleted). Not loaded by the game | | |
 
 No build step, ES modules, relative paths (`new URL('./x', import.meta.url)`), no files from the internet. JSDoc types on every function. Plain style.
 
@@ -437,7 +438,7 @@ Edits: `modAdd` takes the three fields; `modSet` takes the keys `curve`, `via`, 
 
 Nothing here is new in the song or the sound: the same params, edits and presets, shown and handled differently. Song format 3 and protocol 3 stay.
 
-**The window** (`view/instrumentPanel.js`). Bar, main part, foot strip, hint line. A synth shows `view/synth/synthPanel.js`: five pages (Sound, Mix, Effects, Routes, Setup) and, under every page, the modulation band. It lies over the panes, is docked under them, or takes the whole workspace (`uiState.synthUi.max`; `view/workspace.js` then puts it in `.ws-body`). While it lies over the panes the workspace lends it its piano strip (`inst.pianoSlot`), so there is one keyboard. It folds by its own size, in rem (the classes are listed in the header of `view/instrumentPanel.js`).
+**The window** (`view/instrumentPanel.js`). Bar, main part, foot strip, hint line. A synth shows `view/synth/synthPanel.js`: five pages (Sound, Mix, Effects, Routes, Setup) and, under every page, the modulation band. It sits in a floating window (see "Added for the floating windows round") that is moved, resized and maximised like any other. The workspace lends it its piano strip (`inst.pianoSlot`) while it shows the picked track and the Keyboard window is closed, so there is one keyboard. It folds by its own size, in rem (the classes are listed in the header of `view/instrumentPanel.js`).
 
 **The parts** (`view/synth/`): `binder.js` (every control of the window is made here, so a param shown on two pages stays in step and all controls share the same hand habits), `soundPage.js`, `mixPage.js`, `fxPage.js` (a chain list beside `view/fxRack.js`, which is not changed), `modArea.js` (the Routes table), `setupPage.js`, `modBand.js`, `controlMenu.js` (the control menu and the block menu), `paramInfo.js` (what a control is, from its scope and param: used by the hint line, the menus and `appSynth.js`).
 
@@ -455,3 +456,61 @@ Nothing here is new in the song or the sound: the same params, edits and presets
 **This player's own.** `uiState.synthUi` gained the page, the open zone of the folded band, the folded blocks, full size, the open menus, the copied block and value, what is under the pointer. The settings save entry gained `doubleClick` and `blockRoutes`.
 
 **Looks.** Theme groups "Synth window" and "Knob shape"; `view/THEMES.md` lists them and says where a theme's own knob art would go (`view/widgets/knobCap.js`).
+
+*Changed by the floating windows round (next section):* `uiState.synthUi.max` and the action `instrumentDock` are gone; `synthMax` (F) maximises the window through the window manager.
+
+## Added for the floating windows round (the workspace; no song, engine, net or data-format change)
+
+The docked workspace is gone (its code is kept in `archive/docked-layout/`). The workspace is a desk of free floating windows. Everything here is each player's own screen: nothing is in the song, nothing is sent to friends. Song format 3 and protocol 3 stay.
+
+**What is where on screen** (`view/workspace.js`, its header says why):
+
+- Fixed: the top bar; one column at the left (the track list above, the sounds below; the Browser button or Alt+B hides it); the instrument tray along the bottom.
+- Floating, on the desk: Playlist, Sequencer, Piano roll, Clips, Mixer, Keyboard, and up to `maxInstruments` instrument windows.
+- One piano strip only: in the foot of the picked track's instrument window, or in the Keyboard window while that is open.
+
+**The window manager** (`windows.js`, root). One module holds the rules and the state; it has no DOM and reads no device. The state is `uiState.win` (`WinState`): the desk's size, every window's place, size, shown, maximised, the pile from back to front, the snap guides, the size class, and the instrument windows. Its interface:
+
+```
+createWindowManager({ config, state }) -> wm          config: data/layouts.json, state: uiState.win
+wm.register(def)                 a window (all lines of config.windows are registered at start)
+wm.show(id) / wm.hide(id)        show also brings it to the front
+wm.toggle(id)                    hidden -> shown and in front; shown but behind -> in front; in front -> hidden
+wm.front(id)                     bring to the front
+wm.place(id, {x, y, w, h})       CSS px on the desk; kept on the desk and over its smallest size
+wm.maximise(id, on?)             the whole workspace under the top bar (the tray stays), or back
+wm.list()                        every window back to front: {id, title, x, y, w, h, shown, max, front}
+wm.snapshot(browser?) -> Snapshot      save a layout: places as shares (0..1) of the desk, shown, max, the pile
+wm.apply(snapshot, { tiled? })         load a layout. wm.builtin(id) gives a built-in one for the size class
+wm.setArea({w, h, rem})          the desk changed size: every window keeps its share of it (worked out from
+                                 the place it was last given, so nothing drifts) and is pulled back onto it
+wm.dragStart(id, 'move'|'resize', edge) / wm.dragBy(dx, dy, free) / wm.dragEnd(cancel)
+wm.cascade() / wm.gather()       tile helpers
+wm.inst.open(trackId) / picked(trackId) / shrink(winId) / close(winId) / pin(winId) / winOf / trackOf / seed / prune / reset / adopt
+```
+
+Rules it keeps: a window never leaves the desk; never under its smallest size (`min`, in rem, in `data/layouts.json`); moving and resizing snap to the desk's edges and to other windows' edges with the layout gap between them (`gap`, `snap`), unless `free` (Alt); the snap lines that caught are in `state.guides`. The pure helpers `frontWindow(state)`, `instWindowOf(state, trackId)` and `sizeClass(config, room)` are for views and glue.
+
+**Instruments.** Instrument windows have the ids `instrument`, `instrument2`, ... `state.inst.slots[winId] = { trackId, pinned }` says which window shows which track; `bars` are the tracks with a bar in the tray; `rects` where each track's window last was. Picking a track while an instrument window is open swaps the open, unpinned window over to it (the old track gets a bar; the window moves to where the picked track's window last was). A pinned window keeps its track, so the picked track opens in another window. A press in an instrument window picks its track first (`winFront`), so everything done in a window is done to its own track. The sound thread watches only the picked track (`engine.watch`): another open instrument window shows its level meter but not its scope and moving modulation dots.
+
+**Layouts** (`appWindows.js`, kept in the one settings save entry, `save.js` `layouts`): `current[class]` is the layout as it was left, per size class of the browser window (`classes` in `data/layouts.json`: s, m, l, xl); `own` are the player's named layouts; `last[class]` what the Layout menu ticks. Built-in layouts are data (`layouts` in `data/layouts.json`, a tiling per size class). Crossing into another size class keeps the old class's layout and brings back the new one's.
+
+**The frames** (`view/windowArea.js`) draw `uiState.win` and nothing else; only what changed is written, so a moved window touches one frame. A frame carries the marks the input layer reads: `data-win` (a press inside brings it to the front), `data-win-move` (the title bar), `data-win-edge` (the eight resize bands). A frame must never get a transform, a filter, `contain` or `overflow: hidden`: the panes' menus are fixed to the screen.
+
+**What a pane is** (so a second way of working can use the same panes, open item 33). A pane's inside does not know what frame it sits in:
+
+```
+pane = { el, tools?: HTMLElement[], surfaces?: Surface[], update(song, ui, ...) }
+```
+
+It is given a box (its `el` is put in a frame's body, its `tools` in the frame's tool row or title bar) and fills it. When the box changes size, the workspace calls the pane's own `update` (view/workspace.js `layout()` gets the list of resized windows from `area.apply`), and canvases watch their own boxes (`createSharpCanvas`). A pane never reads the window state, except the instrument panel's header, which shows its own pin and maximise state (`setWin(id)`), and is told its track with `setTrack(id)`. A docked frame would give the same panes the same three things: a box, the tools' place, a call when the size changed.
+
+**Actions** (`input/actions.js`; the header of `input/input.js` says what the devices do; `appWindows.js` handles them): `paneToggle { id }` (the top bar buttons and Alt+1..7, Alt+B), `winFront`, `winMove`, `winResize`, `winMax`, `winClose`, `winShrink`, `winPin`, `instBar`, `instrumentOpen`, `synthMax` (F), `layoutApply`, `layoutDraft`, `layoutSave`, `layoutRenameStart`, `layoutRename`, `layoutRemove`, `layoutReset`, `winTile`. Gone: `instrumentDock`, `paneResize`. A shortcut in `data/keymap.json` may carry `fields` for its action.
+
+**uiState.** `win` (above); `panes` (the shown window ids) and `instOpen` are copies kept by `appWindows.js` for code that only asks whether a window shows; `ownLayouts`, `layoutDraft`, `layoutRenaming` for the Layout menu. Gone: `paneSize`, `instMode`.
+
+**Debug.** `GAME.debug.windows`: `list()`, `state()`, `place(id, rect)`, `show`, `hide`, `front`, `toggle`, `max`, `layout(id)`, `instrument(trackId)`, `manager`.
+
+**Looks.** Theme group "Windows" (`desk-`, `win-`, `tray-`, `traybar-`, `side-`); `view/windows.css`; `view/THEMES.md` has a section on it.
+
+**Pictures.** `tools/shots.html?view=NAME&w=W&h=H` (the views are listed in the file): the default layout, each built-in layout, the floating and the compared instruments, each window alone, the synth pages.

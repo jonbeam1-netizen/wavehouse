@@ -181,7 +181,9 @@ export function createTopBar(ctx) {
 
   bar.append(
     brand, songBox, W.el('span', 'topbar-sep'),
-    W.group('topbar-group', [play, stop]), mode.el, pos, tempo.el, views, layoutBox,
+    W.group('topbar-group', [play, stop]), mode.el, pos, tempo.el,
+    // The window buttons and the Layout menu stay together when the bar wraps.
+    W.group('topbar-group win-group', [views, layoutBox]),
     W.el('span', 'topbar-spacer'),
     W.group('topbar-group', [undo, redo]), onlineBox, engineNote, load, meter.el,
     W.group('topbar-group out-group', [volume.el, mute]),

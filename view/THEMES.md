@@ -101,8 +101,34 @@ pane (the `clips-` values), the mixer and the effects racks
 (strips, effect names, the limiter's sign, the EQ picture, the gain-reduction meter: the `mx-` and
 `fx-` values), the shared controls (knobs,
 faders, toggles, choices, number boxes, meters, tabs, drawing areas, piano strip), every panel
-background, line, text colour, accent, modulation colour, track colour, shadow and corner, and the
-synth window (the next part).
+background, line, text colour, accent, modulation colour, track colour, shadow and corner, the
+floating windows with their desk and tray (the next part), and the synth window (the part after).
+
+## The desk, the windows and the tray
+
+The workspace is a desk of floating windows (`view/windows.css`). Their values are the group
+"Windows" of `data/themes/default.json`. Each part has names of its own, so a theme can paint
+them differently:
+
+| Part | Values | Notes |
+|---|---|---|
+| The desk behind the windows | `desk-bg`, `desk-mark`, `desk-mark-step` | `desk-bg` is used as a whole CSS `background`: a colour now, and the place a later theme puts a picture (`url(...) center / cover`). `desk-mark` is the faint dot pattern drawn over it; `transparent` turns it off. |
+| A window's edge and body | `win-bg`, `win-line`, `win-line-front`, `win-line-w`, `win-radius`, `win-shadow`, `win-shadow-front`, `win-behind-wash`, `win-drag-line` | The window in front has its own edge colour and shadow. `win-behind-wash` is a thin veil over windows that lie behind (alpha 0 for none). |
+| A window's title bar | `win-bar-h`, `win-bar-bg`, `win-bar-bg-front`, `win-bar-line`, `win-bar-text`, `win-bar-text-front`, `win-bar-sub`, `win-bar-sub-front`, `win-bar-mark`, `win-bar-mark-front`, `win-front-line`, `win-front-line-w` | Front and behind each have a value. The two backgrounds may be any CSS background. `win-front-line` is the thin line along the top of the window in front (the instrument window has it too). |
+| The tool row and the buttons | `win-tools-bg`, `win-tools-h`, `win-btn-w`, `win-btn-h`, `win-btn`, `win-btn-front`, `win-btn-hover`, `win-btn-hover-bg`, `win-btn-on`, `win-btn-on-bg`, `win-close-hover`, `win-close-hover-bg` | |
+| Moving and resizing | `win-edge-grip`, `win-corner-grip`, `win-guide`, `win-guide-w`, `win-guide-glow` | The grips are how it handles (how wide the band is that resizes), the guide is the line a window catches on. |
+| The top bar's window buttons | `win-toggle-on`, `win-toggle-front`, `win-toggle-front-text` | |
+| The tray along the bottom | `tray-h`, `tray-gap`, `tray-bg`, `tray-line`, `tray-caption` | `tray-bg` may be any CSS background. |
+| A shrunk instrument's bar | `traybar-h`, `traybar-w`, `traybar-min-w`, `traybar-radius`, `traybar-bg`, `traybar-bg-hover`, `traybar-line`, `traybar-line-hover`, `traybar-line-picked`, `traybar-name`, `traybar-sub`, `traybar-stripe-w`, `traybar-meter-w` | The stripe is the track's colour. |
+| The column at the left | `side-w`, `side-tracks-max` | |
+
+The instrument window keeps its own bar (the `synwin-` values below) as its title bar; from the
+"Windows" group it takes the edge, the shadow, the corners, the buttons and the front line.
+
+Not theme values: how far apart tiled windows sit, how near an edge must be to catch, and the
+smallest size of each window. Those are how the desk handles, not how it looks: `gap`, `snap` and
+`min` in `data/layouts.json`. The z-order numbers of the frames and the drawn icons of the window
+buttons are in `view/windowArea.js`.
 
 ## The synth window and the drum panel
 

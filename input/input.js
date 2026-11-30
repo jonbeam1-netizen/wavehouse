@@ -43,9 +43,18 @@
 //                  { type: <the data-enter value> } (the join code field: Enter joins)
 //                  and sends cancel.
 //
-//   paneResize     { above, below, aboveSize, belowSize (CSS px), phase: 'move'|'end', gesture }
-//                  a drag on a [data-splitter] handle inside a [data-pane]: it shares the height of
-//                  that pane and the visible pane above it
+//   The floating windows (a frame is an element with data-win="<id>"; view/windowArea.js):
+//   winFront       { id }   a press anywhere inside a window, with any button. Sent first, before
+//                  whatever else the press does
+//   winMove        { id, dx, dy (CSS px from where the press began), phase: 'start'|'move'|'end',
+//                    free (Alt is held: no snapping), cancel? (Escape: back where it was) }
+//                  a drag on the window's title bar ([data-win-move]). Buttons, controls and other
+//                  marked parts inside the bar stay themselves
+//   winResize      the same fields plus edge ('n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'): a drag on
+//                  one of the bands along the window's edges ([data-win-edge])
+//   winMax         { id }   a double-click on the title bar
+//   A keyboard shortcut may carry fields (data/keymap.json "fields"): Alt+1 to Alt+7 and Alt+B send
+//   paneToggle with the id of their window.
 //   soundDrag      { sound, phase: 'start'|'move'|'end', x, y, over: zone | null }   for drawing
 //   soundDrop      { sound, zone }   a [data-sound] item dropped on a [data-drop-zone]; a plain
 //                  click on the item stays its data-action (no click is sent after a drag)
@@ -140,6 +149,12 @@
 //                 right button a drag of its own (secondaryMove, secondaryRelease).
 //   mixer keys    Shift+M mutes the picked track, Shift+S solos it alone, Alt+Shift+S adds it to
 //                 the solos, Shift+U takes every track out of solo (data/keymap.json)
+//   windows       drag the title bar to move, an edge or a corner to resize (both snap; hold Alt to
+//                 move freely; Escape puts the window back), press anywhere in a window to bring it
+//                 to the front, double-click the title bar to maximise or restore. Alt+1 Playlist,
+//                 Alt+2 Sequencer, Alt+3 Piano roll, Alt+4 Clips, Alt+5 Mixer, Alt+6 the picked
+//                 track's instrument, Alt+7 Keyboard, Alt+B the column at the left; F maximises the
+//                 instrument. Alt let go on its own is kept from the browser's menu.
 //   PC keyboard   two rows as a piano (Z row and Q row), - and = move the octave. Key repeat is
 //                 ignored, nothing fires while typing in a text field, and every held note is let
 //                 go when the window loses focus. Space plays and stops, except on a button reached
