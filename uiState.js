@@ -108,7 +108,7 @@ import { createWinState } from './windows.js';
  * @property {{chain: string, id: string, page: 'main'|'copyTo'}|null} fxMenu   the open menu of an effect in a rack
  * @property {{type: string, name: string, on: boolean, params: Object<string, number>, link: string}|null} fxClip   the copied effect
  * @property {{chain: string, id: string, at: number}|null} fxFocus   the effect last asked to be shown in the rack (at: when, ms)
- * @property {''|'song'|'open'|'export'|'online'} menu   the top bar menu or dialog that is open
+ * @property {''|'song'|'open'|'export'|'online'|'settings'} menu   the top bar menu or dialog that is open
  * @property {{list: any[], available: boolean, loading: boolean}} library   songs saved in this browser
  * @property {string} confirmRemove        the library song asked about ("remove for good?"), or ''
  * @property {string} exporting            '' | 'working' | 'done' | a message saying what went wrong
@@ -125,6 +125,34 @@ import { createWinState } from './windows.js';
  * @property {Map<string, {name: string, color: number, p: any, at: number}>} presence   other players' places
  * @property {Map<string, {color: number, at: number}>} noteFlash   notes friends just added, by note id
  * @property {{text: string, error: boolean, at: number}|null} message   a short note to the player
+ * @property {OwnSounds} ownSounds          players' own loaded sounds as this PC sees them (appSounds.js keeps it)
+ * @property {{then: 'host'|'join'}|null} agree   the question "take sounds friends load?" is asked, on the way
+ *                                         into a room (hosting or joining goes on after the answer)
+ * @property {boolean} titleSettings        the title screen's small settings panel is open
+ * @property {string} fileHover             the place a file from the PC is dragged over (its zone), or ''
+ */
+
+/**
+ * Players' own sounds (song format 7) as the screens show them. appSounds.js fills it in after every
+ * change of the song's sounds, of the setting, of the room, and while sounds travel.
+ * @typedef {Object} OwnSounds
+ * @property {Object<string, import('./soundShelf.js').SoundState>} states   every loaded sound of the song and
+ *                                         how it stands on this PC, by id
+ * @property {string[]} order               their ids in the song's order
+ * @property {''|'yes'|'no'} accept         this player's setting "take sounds from friends" ('' = not answered)
+ * @property {boolean} shared               in a room whose host takes sounds (they reach the friends)
+ * @property {boolean} inRoom
+ * @property {boolean} kept                 sounds are kept in this browser (false: a private window)
+ * @property {{id: string, name: string, to: string, pct: number}[]} sending   what this PC sends now (to: a
+ *                                         player's name, or 'the host')
+ * @property {{bytes: number, count: number, maxBytes: number, maxCount: number}} use   how much of the
+ *                                         song's allowance is used
+ * @property {string} busy                  the place a picked file is being read for ('' = none): a place
+ *                                         key (placeKey in appSounds.js)
+ * @property {{text: string, error: boolean, place: string, at: number}|null} note   the last refusal or
+ *                                         quiet note of a load, shown at the place it was for
+ * @property {string} renaming              the loaded sound whose name is being typed, or ''
+ * @property {{id: string, text: string}|null} why   why a loaded sound could not be removed (its users)
  */
 
 /**
@@ -290,6 +318,13 @@ export function createUiState() {
     presence: new Map(),
     noteFlash: new Map(),
     message: null,
+    ownSounds: {
+      states: {}, order: [], accept: '', shared: false, inRoom: false, kept: true, sending: [],
+      use: { bytes: 0, count: 0, maxBytes: 0, maxCount: 0 }, busy: '', note: null, renaming: '', why: null,
+    },
+    agree: null,
+    titleSettings: false,
+    fileHover: '',
   };
 }
 
@@ -443,8 +478,13 @@ export function closePopovers(ui) {
   const su = /** @type {any} */ (ui).synthUi;
   const anySynth = !!su && (su.modTarget !== '' || su.lfoMenu >= 0 || su.padPick !== '' || su.padRename >= 0 || !!su.ctlMenu || !!su.blockMenu);
   if (su) { su.modTarget = ''; su.lfoMenu = -1; su.padPick = ''; su.padRename = -1; su.ctlMenu = null; su.blockMenu = null; }
-  // The sound picker of the sampler and the kit's pads.
-  const anySound = ui.soundMenu !== null;
+  // The sound picker of the sampler and the kit's pads, a loaded sound's name being typed, the
+  // question on the way into a room (closing it calls the way in off), the title's settings.
+  const anySound = ui.soundMenu !== null || ui.ownSounds.renaming !== '' || ui.agree !== null || ui.titleSettings;
   ui.soundMenu = null;
+  ui.ownSounds.renaming = '';
+  ui.ownSounds.why = null;
+  ui.agree = null;
+  ui.titleSettings = false;
   return any || anyMix || anySynth || anySound;
 }

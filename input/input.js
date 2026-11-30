@@ -71,7 +71,12 @@
 //                  or { group, id, index: -1, zone, copy } dropped on a zone (an effect dropped on
 //                  a mixer strip). No click follows a drag. The pattern list of the playlist uses
 //                  it too (group 'patterns': a pattern dragged to another place in the list)
-//   any data-file file picker   { type: <the data-file value>, file: File | null }
+//   any data-file file picker   { type: <the data-file value>, file: File | null, ...every other data-*
+//                  attribute of the picker as a string (data-track -> track) }
+//   files dragged from the PC (input/fileDrop.js): fileHover { zone } while a file is over a place
+//                  marked data-file-drop (zone: its data-file-zone, '' over no such place); let go
+//                  there: { type: <its data-file-drop>, file, track, pad } (its data-file-track and
+//                  data-file-pad). A file let go anywhere else does nothing (never opens in the tab)
 //   pointerAt      { surface, step, row }   the pointer over the piano roll, playlist or sequencer,
 //                  in musical places (for showing friends where this player points); row is a
 //                  pitch (piano roll), a lane (playlist) or -1
@@ -155,6 +160,12 @@
 //   a kit in the sequencer: that pad plays it). Built-in sounds of the bank carry data-sound
 //   "bank:<id>".
 //
+//   Players' own sound files (stage 4; appSounds.js): soundFile { file, track, pad } from a file
+//   picker or a file dropped from the PC; soundsAgree { answer }, soundsAccept { on }, soundsRetry,
+//   ownSoundRenameStart { id }, ownSoundRename { id, value }, ownSoundRemove { id },
+//   soundNoteClose, settings (the title screen's settings panel): data-action clicks. A loaded
+//   sound in the browser carries data-sound "file:<id>" and drags like a built-in one.
+//
 //   The hand habits on controls (the synth window marks itself with data-control-menu):
 //   controlHover   { target: {scope, param} | null, source, hint }   the control, modulation source
 //                  handle ([data-mod-source]) or element with data-hint under the pointer, for the
@@ -205,6 +216,7 @@ import { findControl, readControl } from './controls.js';
 import { createParamActions } from './paramActions.js';
 import { startPointer } from './pointer.js';
 import { startKeyboard } from './keyboard.js';
+import { startFileDrop } from './fileDrop.js';
 
 /** @typedef {import('./keyboard.js').Keymap} Keymap */
 /** @typedef {import('./surfaces.js').Surface} Surface */
@@ -249,6 +261,7 @@ export function startInput(root, onAction, options) {
     prefs: options && options.prefs ? options.prefs : undefined,
   });
   const keys = startKeyboard({ root, signal, emit, params, pointer, keymap: () => keymap });
+  startFileDrop({ root, signal, emit });
 
   // Clicks: toggles, choice arrows and list items become paramChange; anything else with a
   // data-action is reported by name. Buttons work with the mouse and with the keyboard (Tab, then
@@ -330,7 +343,9 @@ export function startInput(root, onAction, options) {
     if (el.type === 'file' && el.dataset.file) {
       const file = el.files && el.files[0] ? el.files[0] : null;
       el.value = '';
-      onAction(el.dataset.file, { type: el.dataset.file, file });
+      const action = actionFrom(el.dataset.file, el, 'file');
+      action.file = file;
+      onAction(el.dataset.file, action);
       return;
     }
     // Named text fields report on focusout (below), also when nothing was typed.

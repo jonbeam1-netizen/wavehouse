@@ -263,7 +263,7 @@ export const ACTION_FX_ADD_OPEN = 'fxAddOpen';
 export const ACTION_FX_ADD = 'fxAdd';
 /** Remove an effect. { chain, id } */
 export const ACTION_FX_REMOVE = 'fxRemove';
-/** Open a menu or dialog of the top bar ('song', 'open', 'export', 'online'), or close it. { id } */
+/** Open a menu or dialog of the top bar ('song', 'open', 'export', 'online', 'settings'), or close it. { id } */
 export const ACTION_MENU = 'menu';
 /** Start renaming the song (click on its name). */
 export const ACTION_SONG_RENAME_START = 'songRenameStart';
@@ -548,3 +548,37 @@ export const ACTION_SOUND_PICK = 'soundPick';
  * (a share of the sound) } or { scope, fit: true } (the whole sound again)
  */
 export const ACTION_WAVE_VIEW = 'waveView';
+
+// ---- Players' own sound files (stage 4; appSounds.js turns these into loads and edits).
+
+/**
+ * A sound file the player picked (a file picker with data-file) or dropped from the PC's file
+ * manager on a place that takes one (data-file-drop). { file, track, pad } track: the sampler or kit
+ * it is for ('' = a new sampler; 'song' = only into the song's sounds); pad: '-1' a sampler's own
+ * sound, a pad index or 'picked' (the kit's picked pad).
+ */
+export const ACTION_SOUND_FILE = 'soundFile';
+/**
+ * A file from the PC is being dragged over the game. { zone } the place it would land on (the
+ * data-file-zone of a place that takes a sound file), or '' (none). For drawing only.
+ */
+export const ACTION_FILE_HOVER = 'fileHover';
+/**
+ * The answer to "take sounds your friends load?" asked on the way into a room. { answer: 'yes' |
+ * 'no' }. The way in (hosting or joining) goes on after it.
+ */
+export const ACTION_SOUNDS_AGREE = 'soundsAgree';
+/** The setting "take sounds from friends" switched. { on: '1' | '0' } */
+export const ACTION_SOUNDS_ACCEPT = 'soundsAccept';
+/** Ask the room again for loaded sounds that did not arrive whole. */
+export const ACTION_SOUNDS_RETRY = 'soundsRetry';
+/** Start typing a new name for a loaded sound. { id } */
+export const ACTION_OWN_SOUND_RENAME_START = 'ownSoundRenameStart';
+/** The new name typed for a loaded sound. { id, value } */
+export const ACTION_OWN_SOUND_RENAME = 'ownSoundRename';
+/** Take a loaded sound out of the song (refused, with the reason shown, while something plays it). { id } */
+export const ACTION_OWN_SOUND_REMOVE = 'ownSoundRemove';
+/** Close the note about a loaded sound (a refusal or a quiet note). */
+export const ACTION_SOUND_NOTE_CLOSE = 'soundNoteClose';
+/** Open or close the small settings panel of the title screen. */
+export const ACTION_SETTINGS = 'settings';
