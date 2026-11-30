@@ -12,7 +12,7 @@ export const MSG_EDIT = 'edit';
 /** A whole new song (open, late join). Carries { song }. */
 export const MSG_SONG = 'song';
 
-/** One session op (play, stop, launch...). Carries { op }. */
+/** One session op (play, stop, pick...). Carries { op }. */
 export const MSG_SESSION = 'session';
 
 /**
@@ -68,10 +68,11 @@ export const MSG_TABLE_BUILT = 'tableBuilt';
  *                                    it used since the last meter (1 = it did not turn down)
  * @property {number} step            song position of the sequencer, in steps with fractions
  * @property {boolean} playing
- * @property {'jam'|'song'} mode
- * @property {Object<string, {patternId: string, atStep: number, on: boolean}>} launched
- *                                    clips per track; on is false while a clip waits for its step.
- *                                    A track that has stopped is left out.
+ * @property {'pattern'|'song'} mode   the picked pattern alone, or the song from the playlist
+ * @property {{patternId: string, atStep: number, on: boolean}|null} pattern
+ *                                    the pattern that pattern mode plays and the song step its first pass
+ *                                    is lined up to; on is false while it waits for its step (or the
+ *                                    song plays). null when there is none.
  * @property {number} voices          notes sounding right now, all tracks
  * @property {number} load            share of real time the sound thread spent working (0.5 = half)
  * @property {number} limit           smallest gain the safety limiter used since the last meter (1 = untouched)
@@ -96,5 +97,5 @@ export const MSG_TABLE_BUILT = 'tableBuilt';
  * @property {number} [pitch]
  * @property {number} [vel]
  * @property {Object} [edit]
- * @property {Object} [op]      a session op (play, stop, launch, seek, loopSet)
+ * @property {Object} [op]      a session op (play, stop, pick, seek, loopSet)
  */
