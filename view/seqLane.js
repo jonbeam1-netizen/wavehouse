@@ -1,41 +1,92 @@
-// The lane under the sequencer's grid: one bar per step that has a hit, for the picked pad row.
-// Today the bars are velocities; LANES below is where another per-step value gets its name, how it
-// is read from a hit and how it is written as text, so the same lane can show it later.
-// A head cell (which value, which row, the value under the pointer) and one canvas, registered as
-// the 'seqLane' surface (input/surfaces/seqLane.js gives drags their meaning). It only draws.
+// The lane under the sequencer's grid: one bar per step that has a hit, for the picked row. It
+// shows one per-step value at a time, chosen with the tabs in its head: velocity, chance, repeat
+// or shift. LANES below is where each value gets its name, how it is read from a note, how a
+// drawn height is written back, and how it reads as text; one more entry is one more lane.
+// A head cell (the tabs, the row, the value under the pointer) and one canvas, registered as the
+// 'seqLane' surface (input/surfaces/seqLane.js gives drags their meaning). It only draws.
 
 import * as W from './widgets/index.js';
+import { BEAT_TICKS, BAR_TICKS } from './patterns.js';
 
 /** @typedef {import('../song/song.js').Track} Track */
+/** @typedef {import('../song/song.js').Note} Note */
+
+/** The lowest velocity the lane gives a hit, so a hit never turns silent by accident. */
+const MIN_VEL = 0.02;
 
 /**
- * A per-step value the lane can show.
+ * A per-step value the lane can show. Heights are 0..1 everywhere outside this table.
  * @typedef {Object} LaneKind
  * @property {string} label
- * @property {string} hint                    what a drag does, for the tooltip
- * @property {(value: number) => string} text  the value in words (0..1 in)
+ * @property {string} hint                              what it is, for the tooltip
+ * @property {number} blocks                            0 for a smooth bar, else how many whole blocks tall a full bar is
+ * @property {(note: Note, grid: number) => number} read    the note's value as a height
+ * @property {(note: Note, height: number, grid: number) => Object<string, number>} write
+ *           the noteSet changes that give the note this height
+ * @property {(height: number) => string} text
  */
+
+/**
+ * @param {number} v
+ * @returns {string}
+ */
+function percent(v) {
+  return Math.round(v * 100) + '%';
+}
 
 /** @type {Object<string, LaneKind>} */
 export const LANES = {
   vel: {
     label: 'Velocity',
-    hint: 'Drag a bar to set how hard that hit plays. Drag across to draw several. Right-drag (or Shift + drag) draws a straight ramp.',
-    text: (value) => Math.round(value * 100) + '%',
+    hint: 'How hard each hit plays.',
+    blocks: 0,
+    read: (note) => note.vel,
+    write: (note, height) => ({ vel: Math.round(Math.min(1, Math.max(MIN_VEL, height)) * 1000) / 1000 }),
+    text: percent,
+  },
+  chance: {
+    label: 'Chance',
+    hint: 'How often each hit plays: 100% always, 50% about every other time round.',
+    blocks: 0,
+    read: (note) => (typeof note.chance === 'number' ? note.chance : 1),
+    write: (note, height) => ({ chance: Math.round(Math.min(1, Math.max(0, height)) * 100) / 100 }),
+    text: percent,
+  },
+  repeat: {
+    label: 'Repeat',
+    hint: 'How many times each hit is played inside its step (a roll): 1 to 4.',
+    blocks: 4,
+    read: (note) => (note.repeat || 1) / 4,
+    write: (note, height) => ({ repeat: Math.min(4, Math.max(1, Math.ceil(height * 4))) }),
+    text: (height) => '×' + Math.min(4, Math.max(1, Math.round(height * 4))),
+  },
+  shift: {
+    label: 'Shift',
+    hint: 'How late each hit plays inside its own step: 0% on the step, up to just before the next one.',
+    blocks: 0,
+    read: (note, grid) => (note.start % grid) / grid,
+    write: (note, height, grid) => ({ start: Math.floor(note.start / grid) * grid + Math.min(grid - 1, Math.max(0, Math.round(height * grid))) }),
+    text: (height) => '+' + percent(height),
   },
 };
+
+/** The lanes in the order of their tabs. */
+export const LANE_ORDER = ['vel', 'chance', 'repeat', 'shift'];
 
 /**
  * What the lane shows.
  * @typedef {Object} LaneState
  * @property {string} kind                    a key of LANES
  * @property {Track|null} track               the picked row's track, or null when no row is picked
- * @property {number} pad
- * @property {string} padName
- * @property {Map<number, number>|null} values   step -> value (0..1) for the steps with a hit
- * @property {number} steps                   steps shown
- * @property {number} own                     steps of the track's own pattern (bars past it are dimmed)
- * @property {number} cell                    CSS px per step
+ * @property {number} pitch
+ * @property {string} rowName
+ * @property {Map<number, number>|null} values   shown cell -> height (0..1) for the cells with a hit
+ * @property {number} grid                    ticks per shown step
+ * @property {number} ticks                   ticks the pattern number shows
+ * @property {number} limit                   ticks of the row that are its own (bars are drawn up to here)
+ * @property {number} own                     ticks of the track's own pattern (bars past it are dimmed)
+ * @property {number} ppt                     CSS px per tick
+ * @property {number} width                   CSS px of the grid (the lane is as wide)
  * @property {boolean} quiet                  the track is muted (or not the soloed one)
  */
 
@@ -46,14 +97,18 @@ export const LANES = {
  */
 export function createSeqLane() {
   const head = W.el('div', 'seq-lane-head');
-  const title = W.el('span', 'seq-lane-title');
+  const tabs = W.createTabs({ group: 'seqLane', tabs: LANE_ORDER.map((id) => ({ id, label: LANES[id].label })), look: 'line' });
+  tabs.el.classList.add('seq-lane-tabs');
+  for (const b of tabs.el.querySelectorAll('[data-id]')) {
+    const el = /** @type {HTMLElement} */ (b);
+    el.title = LANES[el.dataset.id || 'vel'].hint;
+  }
   const rowName = W.el('span', 'seq-lane-row');
   const readout = W.el('span', 'seq-lane-value');
-  // Two lines, so it still fits when a short pane makes the lane low: what the lane shows and the
-  // value under the pointer, then the row it belongs to.
-  const first = W.el('div', 'seq-lane-line');
-  first.append(title, readout);
-  head.append(first, rowName);
+  // The tabs, then one line: the row the lane belongs to and the value under the pointer.
+  const info = W.el('div', 'seq-lane-line');
+  info.append(rowName, readout);
+  head.append(tabs.el, info);
 
   const wrap = W.el('div', 'seq-lanewrap');
   const sharp = W.createSharpCanvas('seq-lane-canvas', (c, w, h) => draw(c, w, h));
@@ -86,36 +141,48 @@ export function createSeqLane() {
   function draw(c, w, h) {
     const s = shown;
     if (!s) return;
-    const cell = s.cell;
+    const kind = LANES[s.kind] || LANES.vel;
+    const cell = s.grid * s.ppt;
     const gap = W.tokenPx('--seq-step-gap', 2);
     const sp = span(h);
+    const gridW = s.ticks * s.ppt;
     c.fillStyle = W.token('--seq-lane-bg');
     c.fillRect(0, 0, w, h);
     // The same beat groups as the grid above, so a bar lines up with its step by eye.
     c.fillStyle = W.token('--seq-lane-alt');
-    for (let g = 1; g * 4 < s.steps; g += 2) c.fillRect(g * 4 * cell, 0, Math.min(4, s.steps - g * 4) * cell, h);
-    // Guides at half and full.
+    for (let t = BEAT_TICKS; t < s.ticks; t += BEAT_TICKS * 2) c.fillRect(t * s.ppt, 0, Math.min(BEAT_TICKS, s.ticks - t) * s.ppt, h);
+    // Guides: half and full for a smooth value, one line per block for a counted one.
     c.fillStyle = W.token('--seq-lane-guide');
-    c.fillRect(0, sp.top, s.steps * cell, 1);
-    c.fillRect(0, sp.top + Math.round(sp.height / 2), s.steps * cell, 1);
+    const lines = kind.blocks || 2;
+    for (let i = 0; i < lines; i++) c.fillRect(0, sp.top + Math.round((sp.height * i) / lines), gridW, 1);
     const barW = W.tokenPx('--seq-bar-line-w', 2);
     c.fillStyle = W.token('--seq-bar-line');
-    for (let st = 16; st < s.steps; st += 16) c.fillRect(st * cell - Math.floor(barW / 2), 0, barW, h);
+    for (let t = BAR_TICKS; t < s.ticks; t += BAR_TICKS) c.fillRect(t * s.ppt - Math.floor(barW / 2), 0, barW, h);
+    // Past the row's own length nothing is its own: the grid shows ghosts there, the lane stays dark.
+    if (s.limit < s.ticks) { c.fillStyle = W.token('--seq-ghost-shade'); c.fillRect(s.limit * s.ppt, 0, (s.ticks - s.limit) * s.ppt, h); }
     if (!s.track || !s.values) return;
     const color = W.token('--track-' + s.track.color);
     const quiet = W.tokenNumber('--seq-quiet-alpha', 0.4);
     const body = W.tokenNumber('--seq-lane-bar-alpha', 0.55);
     for (const [step, value] of s.values) {
-      if (step >= s.steps) continue;
       const x = step * cell + gap;
       const bw = Math.max(2, cell - gap * 2);
       const bh = Math.max(2, Math.round(sp.height * value));
       const y = sp.top + sp.height - bh;
-      const dim = s.quiet || step >= s.own ? quiet : 1;
+      const dim = s.quiet || step * s.grid >= s.own ? quiet : 1;
       const hot = step === hoverStep;
       c.globalAlpha = dim * (hot ? 1 : body);
       c.fillStyle = color;
       c.fillRect(x, y, bw, bh);
+      // A counted value reads as stacked blocks: cut the bar where one block ends.
+      if (kind.blocks) {
+        c.globalAlpha = 1;
+        c.fillStyle = W.token('--seq-lane-bg');
+        for (let i = 1; i < kind.blocks; i++) {
+          const cut = sp.top + sp.height - Math.round((sp.height * i) / kind.blocks);
+          if (cut > y) c.fillRect(x, cut, bw, 1);
+        }
+      }
       // A bright cap marks the exact height.
       c.globalAlpha = dim;
       c.fillStyle = hot ? W.token('--text-1') : color;
@@ -145,9 +212,10 @@ export function createSeqLane() {
     /** @type {Object<number, number>} */
     const values = {};
     for (const [step, value] of s.values) values[step] = value;
+    const cells = Math.max(1, Math.ceil(s.limit / s.grid));
     return {
-      lane: s.kind, trackId: s.track.id, pad: s.pad,
-      step: Math.max(0, Math.min(s.steps - 1, Math.floor(x / s.cell))),
+      lane: s.kind, trackId: s.track.id, pitch: s.pitch, grid: s.grid,
+      step: Math.max(0, Math.min(cells - 1, Math.floor(x / (s.grid * s.ppt)))),
       value: Math.max(0, Math.min(1, 1 - (y - sp.top) / sp.height)),
       values,
     };
@@ -161,12 +229,14 @@ export function createSeqLane() {
     update(state) {
       shown = state;
       const kind = LANES[state.kind] || LANES.vel;
-      W.setText(title, kind.label);
-      W.setText(rowName, state.track ? state.padName : 'Pick a drum row');
+      tabs.update({ selected: LANES[state.kind] ? state.kind : 'vel' });
+      W.setText(rowName, state.track ? state.rowName : 'Pick a row');
       W.setClass(head, 'is-empty', !state.track);
-      head.title = state.track ? kind.label + ' of ' + state.padName + '. ' + kind.hint : 'Click a step or a pad name: the lane shows that row.';
+      rowName.title = state.track
+        ? kind.label + ' of ' + state.rowName + '. ' + kind.hint + ' Drag a bar to set it, drag across to draw several, right-drag (or Shift + drag) for a straight ramp.'
+        : 'Click a step or a row name: the lane shows that row.';
       head.style.setProperty('--track-color', state.track ? 'var(--track-' + state.track.color + ')' : 'transparent');
-      sharp.canvas.style.width = state.steps * state.cell + 'px';
+      sharp.canvas.style.width = state.width + 'px';
       drawReadout();
       sharp.redraw();
     },

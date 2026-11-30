@@ -47,14 +47,21 @@
  * @property {PlaylistView} playlist
  * @property {Set<string>} seqFolded         drum tracks folded to one row in the sequencer
  * @property {Object<string, number>} pad    the selected pad of each drum track (also the picked row of the sequencer)
- * @property {{trackId: string, pad: number, step: number}|null} seqHover   the step under the pointer in the sequencer
- * @property {{trackId: string, pad: number, page: 'main'|'euclid'}|null} seqMenu   the open row menu of the sequencer
+ * @property {{trackId: string, pitch: number, col: number}|null} seqHover   the step under the pointer in the sequencer (col: which shown cell)
+ * @property {{trackId: string, pitch: number, page: 'main'|'euclid'}|null} seqMenu   the open menu of the sequencer:
+ *                                         a row's tools, or a track's own menu (pitch -1)
  * @property {{hits: number, rotate: number, span: number}} seqEuclid   the even spread set in the row menu (span: an index into EUCLID_SPANS)
  * @property {number} seqHumanize            how far Humanize may move a velocity: an index into HUMANIZE_AMOUNTS
- * @property {SeqClip|null} seqClip          the copied pad row
+ * @property {SeqClip|null} seqClip          the copied row
  * @property {boolean} seqLaneOpen           the lane under the sequencer's grid is shown
  * @property {string} seqLane                which per-step value the lane shows (a key of view/seqLane.js LANES)
- * @property {{step: number}|null} seqLaneHover   the step under the pointer in the lane
+ * @property {{step: number}|null} seqLaneHover   the cell under the pointer in the lane
+ * @property {number} seqGrid                the sequencer's grid: ticks per shown step (a SEQ_GRIDS id; 24 = 1/16).
+ *                                         Only how the steps are shown and painted; never in the song
+ * @property {Set<string>} seqOpen           synth tracks opened into step rows in the sequencer
+ * @property {Object<string, number[]>} seqRows   step rows added to a synth track by hand (pitches), by track id
+ * @property {Object<string, number>} seqPitch    the picked step row (a pitch) of each synth track
+ * @property {Object<string, number>} seqAddPitch the pitch the "add row" line of each synth track offers
  * @property {Object<string, Object<number, number>>} padFlash   track id -> pad -> time it was hit (ms)
  * @property {{notes: {start: number, length: number, pitch: number, vel: number}[], span: number}|null} clipboard
  * @property {number} pasteAt              where the next paste lands (ticks)
@@ -83,8 +90,8 @@
 /**
  * A pad row copied in the sequencer: its hits, and how many steps the row had.
  * @typedef {Object} SeqClip
- * @property {{start: number, length: number, vel: number}[]} hits   start in ticks from the row's start
- * @property {number} steps
+ * @property {{start: number, length: number, vel: number, chance: number, repeat: number}[]} hits   start in ticks from the row's start
+ * @property {number} ticks   how long the row was (ticks)
  */
 
 /**
@@ -165,12 +172,17 @@ export function createUiState() {
     pad: {},
     seqHover: null,
     seqMenu: null,
-    seqEuclid: { hits: 4, rotate: 0, span: 1 },
+    seqEuclid: { hits: 4, rotate: 0, span: 2 },
     seqHumanize: 1,
     seqClip: null,
     seqLaneOpen: true,
     seqLane: 'vel',
     seqLaneHover: null,
+    seqGrid: 24,
+    seqOpen: new Set(),
+    seqRows: {},
+    seqPitch: {},
+    seqAddPitch: {},
     padFlash: {},
     clipboard: null,
     pasteAt: 0,
@@ -213,8 +225,40 @@ export const PATTERN_LENGTHS = [
   { id: '128', label: '8' },
 ];
 
-/** What the even-spread row tool can spread over, in steps (the result repeats to fill the row). */
-export const EUCLID_SPANS = [8, 16, 32];
+/**
+ * What the even-spread row tool can spread over, in shown steps (the result repeats to fill the
+ * row). 0 stands for the row's own length.
+ */
+export const EUCLID_SPANS = [0, 8, 16, 32];
+
+/** The most steps an even spread can cover (the row's own length is used up to this). */
+export const EUCLID_MAX = 64;
+
+/**
+ * How many shown steps an even spread covers.
+ * @param {number} index      uiState.seqEuclid.span, an index into EUCLID_SPANS
+ * @param {number} rowCells   how many shown steps the row has (used for "the row")
+ * @returns {number}
+ */
+export function euclidSpan(index, rowCells) {
+  const n = EUCLID_SPANS[index];
+  if (n) return n;
+  return n === 0 && rowCells >= 1 && rowCells <= EUCLID_MAX ? Math.round(rowCells) : 16;
+}
+
+/**
+ * The grids the sequencer can show: how many ticks one shown step is (24 ticks to a 16th). Finer
+ * steps and triplets are only another way to look at and paint the same notes.
+ */
+export const SEQ_GRIDS = [
+  { id: 24, label: '1/16' },
+  { id: 12, label: '1/32' },
+  { id: 16, label: '1/16 T' },
+  { id: 32, label: '1/8 T' },
+];
+
+/** The pitch a new step row of a synth track starts on (C4). */
+export const SEQ_DEFAULT_PITCH = 60;
 
 /** The amounts Humanize offers: the most a velocity may move, up or down (0..1). */
 export const HUMANIZE_AMOUNTS = [0.05, 0.1, 0.15, 0.2, 0.3, 0.5];

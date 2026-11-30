@@ -133,7 +133,7 @@ export const SYNTH = {
 /** Song and mixer params (not synth params; made up the same way). */
 export const SONG = {
   bpm: num('bpm', 'Tempo', 40, 300, 120, '', { step: 0.01, mod: false }),
-  swing: num('swing', 'Swing', 0, 0.75, 0, '%', { mod: false }),
+  swing: num('swing', 'Swing', 0, 1, 0, '%', { mod: false }),
   volume: num('volume', 'Volume', 0, 1.5, 1, '', { mod: false }),
   pan: num('pan', 'Pan', -1, 1, 0, '%', { mod: false }),
   mute: toggle('mute', 'Mute', 0),

@@ -3,24 +3,39 @@
 //   left-drag                    paint more steps the same way as the first one
 //   right press on a step        rub the hit out
 //   right-drag                   rub out along the way
-//   press a synth's note picture open the piano roll on it
+//   drag a row's end marker      set that row's own loop length (right click on it: loop with the
+//                                pattern again; Escape during the drag: back to what it was)
+//   press a folded track's note picture   open the piano roll on it
 // One whole drag is one undo step. The step under the pointer is reported for highlighting.
+//
+// A step past a row's own loop length is a ghost: a picture of the step that will play there. The
+// view's hit() already answers with the real step behind it, so painting on a ghost paints the
+// step it is a picture of.
 //
 // The view's hit(x, y) returns a SeqHit (below) or null.
 
-import { ACTION_STEP_SET, ACTION_ROLL_OPEN, ACTION_SURFACE_HOVER } from '../actions.js';
+import { ACTION_STEP_SET, ACTION_ROLL_OPEN, ACTION_SURFACE_HOVER, ACTION_SEQ_ROW_END } from '../actions.js';
 import { pointerAt } from './pianoRoll.js';
 
 /**
  * @typedef {Object} SeqHit
- * @property {'cell'|'notes'|'none'} part
- * @property {string} trackId
- * @property {number} pad      pad index (cells)
- * @property {number} step     step index (cells)
- * @property {boolean} on      the cell has a hit now
+ * @property {'cell'|'notes'|'rowEnd'|'none'} part
+ * @property {string} trackId   '' when the pointer is on no row
+ * @property {number} pitch     the row (drums: 36 + pad index); -1 on a track's own row
+ * @property {number} tick      where the real step under the pointer starts, in ticks (cells)
+ * @property {number} grid      ticks per shown step
+ * @property {number} col       which shown cell the pointer is over (for the highlight)
+ * @property {boolean} on       the step has a hit now
+ * @property {boolean} ghost    the pointer is on a ghost step (tick is the real step it shows)
+ * @property {number} limit     where the row's real steps end, in ticks
+ * @property {number} endStep   the 16th-step line nearest the pointer (for dragging a row's end)
+ * @property {number} own       the row's stored loop length in steps, 0 when it has none (rowEnd)
  */
 
 /** @typedef {import('../surfaces.js').SurfaceContext} SurfaceContext */
+
+/** Ticks in one 16th step. */
+const TPS = 24;
 
 /**
  * Tells the view which step is under the pointer, only when it changed.
@@ -29,11 +44,11 @@ import { pointerAt } from './pianoRoll.js';
  * @returns {void}
  */
 function showHover(ctx, h) {
-  const cell = h && h.part === 'cell' ? h : null;
-  const key = cell ? cell.trackId + '|' + cell.pad + '|' + cell.step : '';
+  const on = h && (h.part === 'cell' || h.part === 'rowEnd') ? h : null;
+  const key = on ? on.trackId + '|' + on.pitch + '|' + on.col + '|' + on.part : '';
   if (key === (ctx.state.hoverKey || '')) return;
   ctx.state.hoverKey = key;
-  ctx.emit(ACTION_SURFACE_HOVER, { surface: 'sequencer', target: cell ? { trackId: cell.trackId, pad: cell.pad, step: cell.step } : null });
+  ctx.emit(ACTION_SURFACE_HOVER, { surface: 'sequencer', target: on ? { trackId: on.trackId, pitch: on.pitch, col: on.col, end: on.part === 'rowEnd' } : null });
 }
 
 /**
@@ -44,10 +59,10 @@ function showHover(ctx, h) {
  * @returns {void}
  */
 function begin(ctx, h, on) {
-  const drag = { on, gesture: ctx.newGesture(), done: new Set([h.trackId + '|' + h.pad + '|' + h.step]), last: { trackId: h.trackId, pad: h.pad, step: h.step } };
+  const drag = { kind: 'paint', on, gesture: ctx.newGesture(), done: new Set([h.trackId + '|' + h.pitch + '|' + h.tick]), last: { trackId: h.trackId, pitch: h.pitch, col: h.col } };
   ctx.state.drag = drag;
   showHover(ctx, h);
-  ctx.emit(ACTION_STEP_SET, { trackId: h.trackId, pad: h.pad, step: h.step, on, phase: 'start', gesture: drag.gesture });
+  ctx.emit(ACTION_STEP_SET, { trackId: h.trackId, pitch: h.pitch, tick: h.tick, grid: h.grid, on, phase: 'start', gesture: drag.gesture });
 }
 
 /**
@@ -57,21 +72,35 @@ function begin(ctx, h, on) {
  * @returns {void}
  */
 function carryOn(ctx, h) {
-  showHover(ctx, h);
   const drag = ctx.state.drag;
+  if (drag && drag.kind === 'end') {
+    // The end marker follows the pointer along the 16th-step lines, whatever row it is over.
+    if (!h || h.endStep === drag.last) return;
+    drag.last = h.endStep;
+    ctx.emit(ACTION_SEQ_ROW_END, { trackId: drag.trackId, pitch: drag.pitch, steps: h.endStep, phase: drag.moved ? 'move' : 'start', gesture: drag.gesture });
+    drag.moved = true;
+    return;
+  }
+  showHover(ctx, h);
   if (!drag || !h || h.part !== 'cell') return;
-  // A fast drag skips cells between two pointer moves: along one row, fill them in too.
+  // A fast drag skips cells between two pointer moves: along one row they are painted too. Only
+  // the cell under the pointer is known exactly (the others are worked out from it), which is
+  // right for every cell of a row that has no ghost steps and close enough for one that has.
   const last = drag.last;
-  const from = last && last.trackId === h.trackId && last.pad === h.pad ? last.step : h.step;
-  const dir = h.step >= from ? 1 : -1;
-  for (let s = from; dir > 0 ? s <= h.step : s >= h.step; s += dir) {
-    const key = h.trackId + '|' + h.pad + '|' + s;
+  const sameRow = last && last.trackId === h.trackId && last.pitch === h.pitch;
+  const from = sameRow ? last.col : h.col;
+  const dir = h.col >= from ? 1 : -1;
+  for (let c = from; dir > 0 ? c <= h.col : c >= h.col; c += dir) {
+    // A cell between the two pointer places: the same row, shifted from the cell we know.
+    const tick = h.tick + (c - h.col) * h.grid;
+    if (c !== h.col && (tick < 0 || tick >= h.limit || h.ghost)) continue;
+    const key = h.trackId + '|' + h.pitch + '|' + tick;
     if (drag.done.has(key)) continue;
     drag.done.add(key);
     // app.js skips a cell that is already the way the drag makes it.
-    ctx.emit(ACTION_STEP_SET, { trackId: h.trackId, pad: h.pad, step: s, on: drag.on, phase: 'move', gesture: drag.gesture });
+    ctx.emit(ACTION_STEP_SET, { trackId: h.trackId, pitch: h.pitch, tick, grid: h.grid, on: drag.on, phase: 'move', gesture: drag.gesture });
   }
-  drag.last = { trackId: h.trackId, pad: h.pad, step: h.step };
+  drag.last = { trackId: h.trackId, pitch: h.pitch, col: h.col };
 }
 
 /** @type {import('../surfaces.js').SurfaceHandler} */
@@ -81,6 +110,10 @@ export const sequencerHandler = {
     ctx.state.drag = null;
     if (!h) return;
     if (h.part === 'notes') { ctx.emit(ACTION_ROLL_OPEN, { trackId: h.trackId }); return; }
+    if (h.part === 'rowEnd') {
+      ctx.state.drag = { kind: 'end', trackId: h.trackId, pitch: h.pitch, gesture: ctx.newGesture(), last: -1, own: h.own, moved: false };
+      return;
+    }
     if (h.part !== 'cell') return;
     // The first step decides the drag: paint hits where there were none, or rub them out.
     begin(ctx, h, !h.on);
@@ -90,10 +123,12 @@ export const sequencerHandler = {
 
   release(ctx) { ctx.state.drag = null; },
 
-  // The right button always rubs out, on the step pressed and along the drag.
+  // The right button always rubs out, on the step pressed and along the drag. On a row's end
+  // marker it takes the row's own length away.
   secondaryPress(ctx, hit) {
     const h = /** @type {SeqHit|null} */ (hit);
     ctx.state.drag = null;
+    if (h && h.part === 'rowEnd') { ctx.emit(ACTION_SEQ_ROW_END, { trackId: h.trackId, pitch: h.pitch, steps: 0, phase: 'end', gesture: ctx.newGesture() }); return; }
     if (h && h.part === 'cell') begin(ctx, h, false);
   },
 
@@ -104,8 +139,14 @@ export const sequencerHandler = {
   hover(ctx, hit) {
     const h = /** @type {SeqHit|null} */ (hit);
     showHover(ctx, h);
-    pointerAt(ctx, 'sequencer', h ? { step: h.step + 0.5, row: -1, trackId: h.trackId, pad: h.pad } : null);
+    const onRow = h && h.trackId ? h : null;
+    pointerAt(ctx, 'sequencer', onRow ? { step: (onRow.col + 0.5) * onRow.grid / TPS, row: -1, trackId: onRow.trackId, pad: onRow.pitch < 0 ? -1 : onRow.pitch - 36 } : null);
   },
 
-  cancel(ctx) { ctx.state.drag = null; },
+  cancel(ctx) {
+    const drag = ctx.state.drag;
+    ctx.state.drag = null;
+    // Escape while dragging a row's end: its length goes back, inside the same undo step.
+    if (drag && drag.kind === 'end' && drag.moved) ctx.emit(ACTION_SEQ_ROW_END, { trackId: drag.trackId, pitch: drag.pitch, steps: drag.own, phase: 'end', gesture: drag.gesture });
+  },
 };

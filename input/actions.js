@@ -95,7 +95,7 @@ export const ACTION_SOUND_DROP = 'soundDrop';
 export const ACTION_PATTERN_SELECT = 'patternSelect';
 /** The next or previous pattern number. { dir: '1'|'-1' } */
 export const ACTION_PATTERN_STEP = 'patternStep';
-/** Fold a drum track to one row in the sequencer, or open it again. { id } */
+/** Fold a track to one row in the sequencer, or open it into step rows again. { id } */
 export const ACTION_SEQ_FOLD = 'seqFold';
 /** Hear a drum pad (and pick it in the drum panel). { pad } (an index, as a string) */
 export const ACTION_PAD_PLAY = 'padPlay';
@@ -104,24 +104,41 @@ export const ACTION_PAINT_ALL_TOGGLE = 'paintAllToggle';
 /** Loop the region set on the playlist ruler, or not. */
 export const ACTION_LOOP_TOGGLE = 'loopToggle';
 
-/** A step of the sequencer's drum grid was painted. { trackId, pad, step, on, phase, gesture } */
+/**
+ * A step of the sequencer's grid was painted or rubbed out.
+ * { trackId, pitch, tick (where the shown step starts), grid (ticks per shown step), on, phase, gesture }
+ */
 export const ACTION_STEP_SET = 'stepSet';
-/** The sequencer's row menu: open it for a pad row, or close it. { track, pad } (strings) */
+/**
+ * The sequencer's menus: open the tools of a step row, or (pitch '-1') a track's own menu; the
+ * same one again closes it. { track, pitch } (strings)
+ */
 export const ACTION_SEQ_MENU = 'seqMenu';
 /** Show another page of the row menu. { page: 'main'|'euclid' } */
 export const ACTION_SEQ_MENU_PAGE = 'seqMenuPage';
 /**
- * A row tool on a pad row of the current pattern number. { tool, track, pad, n? }
+ * A row tool on a step row of the current pattern number. { tool, track, pitch, n? }
  * tool: 'fill' (a hit every n steps), 'clear', 'shiftLeft', 'shiftRight', 'copy', 'paste',
- * 'euclid' (the even spread set in the menu), 'humanize' (small random velocity changes).
- * Without track and pad it acts on the picked row (the shortcuts).
+ * 'euclid' (the even spread set in the menu), 'humanize' (small random velocity changes),
+ * 'lengthClear' (the row loops with the pattern again), 'remove' (take a synth's step row away).
+ * Without track and pitch it acts on the picked row (the shortcuts).
  */
 export const ACTION_SEQ_ROW_TOOL = 'seqRowTool';
 /**
- * Set per-step values of a pad row in the lane under the grid.
- * { lane: 'vel', trackId, pad, values: [{step, value (0..1)}], phase, gesture }
+ * Set per-step values of a step row in the lane under the grid.
+ * { lane: 'vel'|'chance'|'repeat'|'shift', trackId, pitch, grid (ticks per shown step),
+ *   values: [{step (a shown cell), value (0..1)}], phase, gesture }
  */
 export const ACTION_SEQ_LANE_SET = 'seqLaneSet';
+/**
+ * The end marker of a step row was dragged: the row's own loop length.
+ * { trackId, pitch, steps (16ths; as long as the pattern or more clears it), phase, gesture }
+ */
+export const ACTION_SEQ_ROW_END = 'seqRowEnd';
+/** Hear a synth track's step row and pick it. { track, pitch } (strings) */
+export const ACTION_SEQ_ROW_PLAY = 'seqRowPlay';
+/** Add a step row to a synth track, at the pitch its "add row" line shows. { track } */
+export const ACTION_SEQ_ROW_ADD = 'seqRowAdd';
 /** Show or hide the lane under the sequencer's grid. */
 export const ACTION_SEQ_LANE_TOGGLE = 'seqLaneToggle';
 /** Open the piano roll on a track's pattern. { trackId } */

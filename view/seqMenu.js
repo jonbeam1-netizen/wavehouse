@@ -1,15 +1,29 @@
-// The sequencer's row menu: the tools for one pad row. It opens from the small button on a row
-// or a right click on the pad's name, and sits just under (or above) that row so the row itself
+// The sequencer's menus. One for a step row: its tools. It opens from the small button on a row
+// or a right click on the row's name, and sits just under (or above) that row so the row itself
 // stays in view. Two pages: the tools, and the even spread (hits, rotate, over how many steps)
-// with a small picture of the result. New row tools are one more line in build() below.
+// with a small picture of the result. One for a track: its share of the song's swing.
+// A new row tool is one more line in the row page below.
 // It only draws from the uiState; appSeq.js does the work.
 
 import * as W from './widgets/index.js';
 import { evenSpread } from '../input/paramMath.js';
-import { EUCLID_SPANS, HUMANIZE_AMOUNTS } from '../uiState.js';
+import { EUCLID_SPANS, EUCLID_MAX, HUMANIZE_AMOUNTS, euclidSpan } from '../uiState.js';
 import { ACTION_CANCEL, ACTION_SEQ_ROW_TOOL, ACTION_SEQ_MENU_PAGE } from '../input/actions.js';
 
 /** @typedef {import('../uiState.js').UiState} UiState */
+
+/**
+ * What the pane tells the menu about the row or track it is open on.
+ * @typedef {Object} MenuInfo
+ * @property {string} trackName
+ * @property {string} rowName        '' for a track's own menu
+ * @property {boolean} synth         the track is a synth (its rows can be taken away)
+ * @property {number} shownSteps     16th steps the pattern number shows
+ * @property {number} rowSteps       the row's own loop length in 16th steps, 0 when it has none
+ * @property {number} rowCells       how many shown steps the row has
+ * @property {number} trackSwing     the track's share of the song's swing (0..1)
+ * @property {DOMRect|null} anchor   the row or track line the menu belongs to
+ */
 
 /**
  * @param {string} cls
@@ -42,7 +56,7 @@ function line(caption, parts) {
 }
 
 /**
- * A stepper for one of the menu's own numbers (scope 'seq'; appSeq.js keeps them in the uiState).
+ * A stepper for one of the sequencer's own numbers (scope 'seq'; appSeq.js keeps them).
  * @param {string} id
  * @param {string} name
  * @param {string[]} choices
@@ -53,7 +67,7 @@ function stepper(id, name, choices) {
 }
 
 /**
- * @returns {{el: HTMLElement, update: (ui: UiState, padName: string, anchor: DOMRect|null) => void}}
+ * @returns {{el: HTMLElement, update: (ui: UiState, info: MenuInfo|null) => void}}
  */
 export function createSeqMenu() {
   const root = W.el('div', 'seq-menu-pop');
@@ -65,17 +79,26 @@ export function createSeqMenu() {
   root.append(backdrop, sheet);
   const title = W.el('p', 'menu-title');
 
-  // ---- page: the tools ----
+  // ---- a row: its tools ----
   const main = W.el('div', 'seq-menu-page');
   const fills = [2, 4, 8].map((n) => button('pill-btn', String(n), ACTION_SEQ_ROW_TOOL, { tool: 'fill', n: String(n) }, 'Put a hit on every ' + n + ' steps (hits already there stay)'));
   const spread = button('menu-item', 'Even spread…', ACTION_SEQ_MENU_PAGE, { page: 'euclid' }, 'Spread a number of hits evenly over the row');
   const left = button('pill-btn', '◂ Left', ACTION_SEQ_ROW_TOOL, { tool: 'shiftLeft' }, 'Move every hit one step earlier; the first comes back in at the end (Ctrl+Shift+Left)');
   const right = button('pill-btn', 'Right ▸', ACTION_SEQ_ROW_TOOL, { tool: 'shiftRight' }, 'Move every hit one step later; the last comes back in at the start (Ctrl+Shift+Right)');
   const copy = button('pill-btn', 'Copy row', ACTION_SEQ_ROW_TOOL, { tool: 'copy' }, 'Copy this row’s hits (Ctrl+C)');
-  const paste = button('pill-btn', 'Paste row', ACTION_SEQ_ROW_TOOL, { tool: 'paste' }, 'Replace this row with the copied hits (Ctrl+V). Works on any pad row, in any pattern number.');
+  const paste = button('pill-btn', 'Paste row', ACTION_SEQ_ROW_TOOL, { tool: 'paste' }, 'Replace this row with the copied hits (Ctrl+V). Works on any row, in any pattern number.');
   const amount = stepper('humanize', 'Humanize amount', HUMANIZE_AMOUNTS.map((a) => '±' + Math.round(a * 100) + '%'));
   const humanize = button('pill-btn', 'Apply', ACTION_SEQ_ROW_TOOL, { tool: 'humanize' }, 'Move every velocity of this row a little, up or down, by chance. Each click is one undo step.');
+  // The row's own loop length: a stepper made again whenever the pattern number's length changes.
+  const lengthSlot = W.el('div', 'seq-menu-slot');
+  /** @type {{el: HTMLElement, update: (state: {value: number}) => void}|null} */
+  let lengthBox = null;
+  let lengthSteps = 0;
+  const lengthClear = button('pill-btn', 'Pattern', ACTION_SEQ_ROW_TOOL, { tool: 'lengthClear' }, 'Loop with the pattern again (no length of its own)');
+  const lengthLine = line('Length', [lengthSlot, lengthClear]);
+  lengthLine.title = 'A row can loop at its own length, in steps, against the rest of the pattern. Also: drag the marker at the end of the row.';
   const clear = button('menu-item', 'Clear row', ACTION_SEQ_ROW_TOOL, { tool: 'clear' }, 'Take every hit off this row');
+  const remove = button('menu-item', 'Remove row', ACTION_SEQ_ROW_TOOL, { tool: 'remove' }, 'Take this step row away, with the notes on it');
   main.append(
     line('Fill every', [...fills, W.el('span', 'seq-menu-unit', 'steps')]),
     spread,
@@ -83,18 +106,19 @@ export function createSeqMenu() {
     line('Shift', [left, right]),
     line('', [copy, paste]),
     W.el('div', 'menu-rule'),
+    lengthLine,
     line('Humanize', [amount.el, humanize]),
     W.el('div', 'menu-rule'),
     clear,
+    remove,
   );
 
-  // ---- page: even spread ----
+  // ---- a row: even spread ----
   const euclid = W.el('div', 'seq-menu-page');
-  const maxSpan = EUCLID_SPANS[EUCLID_SPANS.length - 1];
-  const numbers = Array.from({ length: maxSpan + 1 }, (_, i) => String(i));
+  const numbers = Array.from({ length: EUCLID_MAX + 1 }, (_, i) => String(i));
   const hits = stepper('euclidHits', 'Hits', numbers);
-  const rotate = stepper('euclidRotate', 'Rotate', numbers.slice(0, maxSpan));
-  const over = stepper('euclidSpan', 'Over', EUCLID_SPANS.map((n) => n + ' steps'));
+  const rotate = stepper('euclidRotate', 'Rotate', numbers.slice(0, EUCLID_MAX));
+  const over = stepper('euclidSpan', 'Over', EUCLID_SPANS.map((n) => (n ? n + ' steps' : 'The row')));
   const strip = W.el('div', 'seq-spread');
   const apply = button('button button-main seq-menu-apply', 'Apply', ACTION_SEQ_ROW_TOOL, { tool: 'euclid' }, 'Write this spread to the row (one undo step)');
   const back = button('pill-btn', 'Back', ACTION_SEQ_MENU_PAGE, { page: 'main' });
@@ -107,43 +131,80 @@ export function createSeqMenu() {
     line('', [apply, back]),
   );
 
-  sheet.append(title, main, euclid);
+  // ---- a track: its share of the swing ----
+  const trackPage = W.el('div', 'seq-menu-page');
+  const swingSlot = W.el('div', 'seq-menu-slot');
+  /** @type {{el: HTMLElement, update: (state: {value: number, active?: boolean}) => void}|null} */
+  let swingBox = null;
+  let swingFor = '';
+  trackPage.append(
+    line('Swing', [swingSlot]),
+    W.el('p', 'menu-note', 'How much of the song’s swing this track takes: 100% swings with the song, 0% plays straight.'),
+  );
+
+  sheet.append(title, main, euclid, trackPage);
   /** Every button that names its row, so the row can be written on them. */
-  const rowButtons = [...fills, left, right, copy, paste, humanize, clear, apply];
+  const rowButtons = [...fills, left, right, copy, paste, humanize, clear, remove, apply, lengthClear];
   let stripKey = '';
 
   return {
     el: root,
-    update(ui, padName, anchor) {
+    update(ui, info) {
       const m = ui.seqMenu;
-      root.hidden = !m;
-      if (!m) return;
-      for (const b of rowButtons) { b.dataset.track = m.trackId; b.dataset.pad = String(m.pad); }
-      const onEuclid = m.page === 'euclid';
-      main.hidden = onEuclid;
+      root.hidden = !m || !info;
+      if (!m || !info) return;
+      const onTrack = m.pitch < 0;
+      const onEuclid = !onTrack && m.page === 'euclid';
+      main.hidden = onTrack || onEuclid;
       euclid.hidden = !onEuclid;
-      W.setText(title, onEuclid ? 'Even spread · ' + padName : padName + ' · row tools');
-      paste.disabled = !ui.seqClip;
-      amount.update({ value: ui.seqHumanize });
-      const e = ui.seqEuclid;
-      const span = EUCLID_SPANS[e.span] || 16;
-      hits.update({ value: e.hits });
-      rotate.update({ value: e.rotate });
-      over.update({ value: e.span });
-      const key = e.hits + '|' + e.rotate + '|' + span;
-      if (onEuclid && key !== stripKey) {
-        stripKey = key;
-        strip.style.setProperty('--n', String(span));
-        strip.replaceChildren(...evenSpread(e.hits, span, e.rotate).map((on, i) =>
-          W.el('span', 'seq-spread-step' + (on ? ' is-on' : '') + (i % 4 === 0 ? ' is-beat' : ''))));
+      trackPage.hidden = !onTrack;
+      W.setText(title, onTrack ? info.trackName + ' · track' : onEuclid ? 'Even spread · ' + info.rowName : info.rowName + ' · row tools');
+
+      if (onTrack) {
+        if (swingFor !== m.trackId || !swingBox) {
+          swingFor = m.trackId;
+          swingBox = W.createFader({
+            def: { id: 'swing', name: 'Share', kind: 'number', min: 0, max: 1, default: 1, curve: 'lin', unit: '%' },
+            scope: 'track:' + m.trackId, orient: 'h', label: 'Swing share',
+          });
+          swingSlot.replaceChildren(swingBox.el);
+        }
+        swingBox.update({ value: info.trackSwing, active: ui.activeKey === 'track:' + m.trackId + '|swing' });
+      } else {
+        for (const b of rowButtons) { b.dataset.track = m.trackId; b.dataset.pitch = String(m.pitch); }
+        paste.disabled = !ui.seqClip;
+        remove.hidden = !info.synth;
+        amount.update({ value: ui.seqHumanize });
+        // The length stepper counts 16th steps; its last place is the whole pattern.
+        if (lengthSteps !== info.shownSteps || !lengthBox) {
+          lengthSteps = info.shownSteps;
+          const places = Array.from({ length: lengthSteps }, (_, i) => (i === lengthSteps - 1 ? 'Pattern' : String(i + 1)));
+          lengthBox = stepper('rowLen', 'Row length in steps', places);
+          lengthSlot.replaceChildren(lengthBox.el);
+        }
+        lengthBox.update({ value: (info.rowSteps >= 1 && info.rowSteps < lengthSteps ? info.rowSteps : lengthSteps) - 1 });
+        lengthClear.disabled = !info.rowSteps;
+
+        const e = ui.seqEuclid;
+        const span = euclidSpan(e.span, info.rowCells);
+        hits.update({ value: Math.min(span, e.hits) });
+        rotate.update({ value: Math.min(span - 1, e.rotate) });
+        over.update({ value: e.span });
+        const key = e.hits + '|' + e.rotate + '|' + span;
+        if (onEuclid && key !== stripKey) {
+          stripKey = key;
+          strip.style.setProperty('--n', String(Math.min(span, 32)));
+          strip.replaceChildren(...evenSpread(Math.min(span, e.hits), span, e.rotate).map((on, i) =>
+            W.el('span', 'seq-spread-step' + (on ? ' is-on' : '') + (i % 4 === 0 ? ' is-beat' : ''))));
+        }
       }
-      // Under the row it belongs to; above it when there is no room below.
-      if (anchor) {
+      // Under the line it belongs to; above it when there is no room below.
+      if (info.anchor) {
         const box = sheet.getBoundingClientRect();
         const gap = 2;
-        const below = anchor.bottom + gap + box.height <= window.innerHeight - 4;
-        const top = below ? anchor.bottom + gap : Math.max(4, anchor.top - gap - box.height);
-        sheet.style.left = Math.max(4, Math.min(window.innerWidth - box.width - 4, anchor.left + 8)) + 'px';
+        const below = info.anchor.bottom + gap + box.height <= window.innerHeight - 4;
+        const top = below ? info.anchor.bottom + gap : Math.max(4, info.anchor.top - gap - box.height);
+        sheet.style.left = Math.max(4, Math.min(window.innerWidth - box.width - 4, info.anchor.left + 8)) + 'px';
         sheet.style.top = top + 'px';
       }
     },

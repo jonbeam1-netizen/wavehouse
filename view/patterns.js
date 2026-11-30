@@ -3,10 +3,14 @@
 // or none yet. Pure helpers (they only read the song), plus one small drawing helper for the
 // note pictures the sequencer and the playlist show.
 
-import { STEPS_PER_BAR, TICKS_PER_STEP, DRUM_BASE_PITCH } from '../song/song.js';
+import { STEPS_PER_BAR, TICKS_PER_STEP, DRUM_BASE_PITCH, rowLengthSteps, hasRowLength } from '../song/song.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Pattern} Pattern */
+
+/** Ticks in one beat (a quarter note) and in one bar. */
+export const BEAT_TICKS = 4 * TICKS_PER_STEP;
+export const BAR_TICKS = STEPS_PER_BAR * TICKS_PER_STEP;
 
 /** Length (steps) a new pattern gets when nothing else says. */
 export const DEFAULT_PATTERN_STEPS = STEPS_PER_BAR;
@@ -68,57 +72,102 @@ export function lengthAt(song, slot, chosen) {
   return len || chosen[slot] || DEFAULT_PATTERN_STEPS;
 }
 
+/** Note names, for the step rows of a synth track. */
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
 /**
- * The picked pad row of the sequencer: the selected pad of the selected drum track, while its pads
- * are open (not folded). The lane under the grid and the row shortcuts work on it.
+ * A pitch as a note name: 60 -> "C4".
+ * @param {number} pitch
+ * @returns {string}
+ */
+export function noteName(pitch) {
+  return NOTE_NAMES[((pitch % 12) + 12) % 12] + (Math.floor(pitch / 12) - 1);
+}
+
+/**
+ * The step rows a synth track shows at a pattern number when it is opened in the sequencer: one
+ * for every pitch its pattern uses, plus the rows the player added by hand, highest first.
  * @param {Song} song
- * @param {{selectedTrack: string, pad: Object<string, number>, seqFolded: Set<string>}} ui
- * @returns {{trackId: string, pad: number}|null}
+ * @param {{pattern: number, seqRows: Object<string, number[]>}} ui
+ * @param {string} trackId
+ * @returns {number[]} pitches
+ */
+export function synthRows(song, ui, trackId) {
+  const set = new Set(ui.seqRows[trackId] || []);
+  const p = patternAt(song, trackId, ui.pattern);
+  if (p) for (const n of Object.values(p.notes)) set.add(n.pitch);
+  return [...set].sort((x, y) => y - x);
+}
+
+/**
+ * The pitch a synth track's "add row" line offers: the one the player set there, else the first
+ * free key above its highest row (C4 for a track with no rows).
+ * @param {Song} song
+ * @param {{pattern: number, seqRows: Object<string, number[]>, seqAddPitch: Object<string, number>}} ui
+ * @param {string} trackId
+ * @returns {number}
+ */
+export function addRowPitch(song, ui, trackId) {
+  const rows = synthRows(song, ui, trackId);
+  const set = ui.seqAddPitch[trackId];
+  if (typeof set === 'number' && !rows.includes(set)) return set;
+  let p = rows.length ? rows[0] + 1 : 60;
+  while (p <= 127 && rows.includes(p)) p++;
+  return Math.min(127, p);
+}
+
+/**
+ * The picked step row of the sequencer: on the selected track, while its rows are open. For a
+ * drum track it is the selected pad; for a synth track the row picked last (else its first row).
+ * The lane under the grid and the row shortcuts work on it.
+ * @param {Song} song
+ * @param {{selectedTrack: string, pattern: number, pad: Object<string, number>, seqFolded: Set<string>,
+ *          seqOpen: Set<string>, seqRows: Object<string, number[]>, seqPitch: Object<string, number>}} ui
+ * @returns {{trackId: string, pitch: number}|null}
  */
 export function pickedRow(song, ui) {
   const t = song.tracks[ui.selectedTrack];
-  if (!t || t.kind !== 'drums' || ui.seqFolded.has(t.id)) return null;
-  return { trackId: t.id, pad: ui.pad[t.id] || 0 };
+  if (!t) return null;
+  if (t.kind === 'drums') return ui.seqFolded.has(t.id) ? null : { trackId: t.id, pitch: DRUM_BASE_PITCH + (ui.pad[t.id] || 0) };
+  if (!ui.seqOpen.has(t.id)) return null;
+  const rows = synthRows(song, ui, t.id);
+  if (!rows.length) return null;
+  const want = ui.seqPitch[t.id];
+  return { trackId: t.id, pitch: rows.includes(want) ? want : rows[0] };
 }
 
 /**
- * A drum pattern's hits by pad and step, for drawing the step rows: pad -> step -> the loudest
- * velocity there. Hits at or past `steps` are not in it; they are counted in `hidden` (by pad).
+ * A pattern's notes by pitch, each list in time order, for drawing the step rows.
  * @param {Pattern|null} pattern
- * @param {number} steps   how many steps are shown
- * @returns {{rows: Map<number, Map<number, number>>, hidden: Map<number, number>, hiddenTotal: number}}
+ * @returns {Map<number, import('../song/song.js').Note[]>}
  */
-export function padHits(pattern, steps) {
-  /** @type {Map<number, Map<number, number>>} */
+export function notesByPitch(pattern) {
+  /** @type {Map<number, import('../song/song.js').Note[]>} */
   const rows = new Map();
-  /** @type {Map<number, number>} */
-  const hidden = new Map();
-  let hiddenTotal = 0;
   if (pattern) {
     for (const n of Object.values(pattern.notes)) {
-      const pad = n.pitch - DRUM_BASE_PITCH;
-      const step = Math.floor(n.start / TICKS_PER_STEP);
-      if (step >= steps) { hidden.set(pad, (hidden.get(pad) || 0) + 1); hiddenTotal++; continue; }
-      let row = rows.get(pad);
-      if (!row) { row = new Map(); rows.set(pad, row); }
-      row.set(step, Math.max(row.get(step) || 0, n.vel));
+      let row = rows.get(n.pitch);
+      if (!row) { row = []; rows.set(n.pitch, row); }
+      row.push(n);
     }
+    for (const row of rows.values()) row.sort((x, y) => x.start - y.start);
   }
-  return { rows, hidden, hiddenTotal };
+  return rows;
 }
 
 /**
- * How many of a pattern's notes start at or past the end of the shown steps (kept in the song,
- * not shown and not played until the pattern is made longer again).
+ * How many ticks of a row are its own: up to the end of the shown steps, or up to the row's own
+ * loop length when it has a shorter one. Notes at or past this are kept in the song, but neither
+ * shown as real steps nor played.
  * @param {Pattern|null} pattern
- * @param {number} steps
- * @returns {number}
+ * @param {number} pitch
+ * @param {number} steps    how many 16th steps the pattern number shows
+ * @returns {{ticks: number, looped: boolean}}  looped: the row has a loop length shorter than what is shown
  */
-export function hiddenNotes(pattern, steps) {
-  if (!pattern) return 0;
-  let n = 0;
-  for (const note of Object.values(pattern.notes)) if (Math.floor(note.start / TICKS_PER_STEP) >= steps) n++;
-  return n;
+export function rowExtent(pattern, pitch, steps) {
+  const own = pattern ? rowLengthSteps(pattern, pitch) : steps;
+  const looped = !!pattern && hasRowLength(pattern, pitch) && own < Math.min(steps, pattern.lengthSteps);
+  return { ticks: (looped ? own : steps) * TICKS_PER_STEP, looped };
 }
 
 /**

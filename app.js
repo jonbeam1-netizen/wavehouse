@@ -314,8 +314,8 @@ export function createApp(deps) {
    * @returns {void}
    */
   function redrawControl(scope, param) {
-    if (scope === 'song' || scope === 'local') { redraw('top'); redraw('mixer'); }
-    else if (scope.startsWith('track:')) { redraw('row', scope.slice(6)); redraw('mixer'); }
+    if (scope === 'song' || scope === 'local') { redraw('top'); redraw('mixer'); redraw('seq'); }
+    else if (scope.startsWith('track:')) { redraw('row', scope.slice(6)); redraw('mixer'); redraw('seq'); }
     else if (scope.startsWith('mod:') || scope.startsWith('modsrc:')) redraw('mods');
     else redraw('param', param);
   }
@@ -668,7 +668,7 @@ export function createApp(deps) {
   function redrawFor(edit) {
     const sel = ui.selectedTrack;
     switch (edit.op) {
-      case 'songSet': redraw('top'); redraw('mixer'); return;
+      case 'songSet': redraw('top'); redraw('mixer'); if (edit.key === 'swing') redraw('seq'); return;
       case 'trackSet':
         redraw('row', edit.trackId);
         redraw('mixer');
@@ -698,7 +698,7 @@ export function createApp(deps) {
         redraw('fx');
         redraw('mixer');
         return;
-      case 'noteAdd': case 'noteRemove': case 'noteSet': case 'patternAdd': case 'patternRemove':
+      case 'noteAdd': case 'noteRemove': case 'noteSet': case 'rowSet': case 'patternAdd': case 'patternRemove':
       case 'patternRestore': case 'patternSet': case 'slotSet': case 'placeAdd': case 'placeRemove': case 'placeSet':
         redraw('panes');
         redraw('clips');

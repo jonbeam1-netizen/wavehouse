@@ -144,13 +144,14 @@
   --bar-h: 2.9rem;
 
   /* Sequencer sizes */
-  --seq-names-w: 11rem;
+  --seq-names-w: 12rem;
   --seq-cell-w: 1.5rem;
   --seq-row-track-h: 1.9rem;
   --seq-row-pad-h: 1.4rem;
   --seq-ruler-h: 1.35rem;
   --seq-ruler-font: 0.917rem;
-  --seq-lane-h: 4rem;
+  --seq-lane-h: 4.6rem;
+  --seq-chance-stripe: 4px;
   --seq-step-gap: 2px;
   --seq-step-radius: 2px;
   --seq-bar-line-w: 2px;
@@ -163,6 +164,11 @@
   --seq-step-outside: #1b1c20;
   --seq-step-on-base: 0.42;
   --seq-quiet-alpha: 0.4;
+  --seq-ghost-alpha: 0.32;
+  --seq-ghost-shade: rgba(0, 0, 0, 0.4);
+  --seq-step-cut: #141518;
+  --seq-row-end: var(--accent);
+  --seq-row-end-idle: var(--line-3);
   --seq-row-line: var(--line-1);
   --seq-row-picked: rgba(232, 178, 74, 0.10);
   --seq-name-hover: rgba(255, 255, 255, 0.04);

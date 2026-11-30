@@ -145,7 +145,7 @@ export function createPatternActions(deps) {
   }
 
   // The sequencer's row tools and its lane (appSeq.js) use the helpers above.
-  const seq = createSeqActions({ defs, store, ui, redraw, select: deps.select, say: deps.say, send, patternFor, growTo, launchIfPlaying });
+  const seq = createSeqActions({ defs, store, ui, redraw, select: deps.select, say: deps.say, send, patternFor, growTo, launchIfPlaying, audition });
 
   // ---------------------------------------------------------------- play modes
 
@@ -220,40 +220,6 @@ export function createPatternActions(deps) {
   }
 
   // ---------------------------------------------------------------- sequencer
-
-  /**
-   * A drum step painted on or off.
-   * @param {any} a
-   * @returns {void}
-   */
-  function stepSet(a) {
-    const t = store.song.tracks[a.trackId];
-    if (!t || t.kind !== 'drums') return;
-    // The row a press lands on becomes the picked row (the lane and the row shortcuts follow it).
-    if (a.phase === 'start') seq.pick(t, a.pad);
-    const pitch = DRUM_BASE_PITCH + a.pad;
-    const start = a.step * TICKS_PER_STEP;
-    const p = patternAt(store.song, t.id, ui.pattern);
-    const there = p ? Object.values(p.notes).filter((n) => n.pitch === pitch && Math.floor(n.start / TICKS_PER_STEP) === a.step) : [];
-    /** @type {Edit[]} */
-    const edits = [];
-    if (a.on) {
-      if (there.length) return;
-      const pat = patternFor(t.id, edits);
-      edits.push({ op: 'noteAdd', patternId: pat.id, note: { id: store.newId(), start, length: TICKS_PER_STEP, pitch, vel: NEW_VEL } });
-      // The sequencer shows as many steps as the longest pattern at this number: a step past this
-      // pattern's own end makes it longer (whole bars), in the same change, so the step sounds.
-      growTo(pat.id, pat.lengthSteps, start + TICKS_PER_STEP, edits);
-      if (send(edits, a.gesture)) {
-        audition(t.id, pitch, NEW_VEL);
-        if (pat.isNew) launchIfPlaying(t.id, pat.id);
-      }
-    } else if (p) {
-      for (const n of there) edits.push({ op: 'noteRemove', patternId: p.id, noteId: n.id });
-      send(edits, a.gesture);
-    }
-    if (ui.selectedTrack !== t.id) deps.select(t.id);
-  }
 
   /**
    * Opens the piano roll on a track's pattern at the current number.
@@ -552,11 +518,15 @@ export function createPatternActions(deps) {
         return true;
       case A.ACTION_PATTERN_SELECT: setPattern(Number(a.n)); return true;
       case A.ACTION_PATTERN_STEP: setPattern(ui.pattern + (Number(a.dir) < 0 ? -1 : 1)); return true;
-      case A.ACTION_SEQ_FOLD:
-        if (ui.seqFolded.has(a.id)) ui.seqFolded.delete(a.id); else ui.seqFolded.add(a.id);
+      case A.ACTION_SEQ_FOLD: {
+        // A drum track starts open and can be folded; a synth track starts folded and can be opened.
+        const t = store.song.tracks[a.id];
+        if (t && t.kind === 'synth') seq.toggleOpen(t);
+        else if (ui.seqFolded.has(a.id)) ui.seqFolded.delete(a.id);
+        else ui.seqFolded.add(a.id);
         redraw('seq');
         return true;
-      case A.ACTION_STEP_SET: stepSet(a); return true;
+      }
       case A.ACTION_ROLL_OPEN: rollOpen(a.trackId); return true;
       case A.ACTION_ROLL_ADD: rollAdd(a); return true;
       case A.ACTION_ROLL_SELECT: rollSelect(a); return true;
@@ -602,6 +572,7 @@ export function createPatternActions(deps) {
       case A.ACTION_TAB_SELECT:
         if (a.group === 'patLen') { setLength(Number(a.id)); return true; }
         if (a.group === 'snap') { ui.roll.snap = Math.max(1, Number(a.id) || 24); redraw('roll'); return true; }
+        if (a.group === 'seqLane') return seq.handle(type, a);
         if (a.group === 'playMode') {
           if (a.id === ui.playMode) return true;
           // The tab only chooses what Play and Space start next. It never stops the music (that is
