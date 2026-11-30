@@ -393,3 +393,35 @@ An effect type may also carry `short` (a name of at most 7 letters for a mixer s
 - uiState: `stripMenu`, `stripRenaming`, `fxMenu`, `fxClip`, `fxFocus`.
 
 **Checks.** `tools/engine-check.html` group "Mixer and effects" (`tools/enginecheck/mixcheck.js`), `tools/song-check.html` group 12 (`tools/songcheck/mixchecks.js`: the data, and the mixer's actions driven without a screen).
+
+## Added for the synth and drum round
+
+Everything here defaults to "off, as it was": a song, preset or kit without these fields and params sounds exactly as before. `tools/enginecheck/soundprint.js` proves it on every engine check (93 renders against fingerprints of the old code: each preset and kit alone, each preset with the same key hit again, each preset and kit through the whole sound thread).
+
+**Song (inside format 3, protocol 3).**
+
+| Where | Field | Values | Default | Meaning |
+|---|---|---|---|---|
+| `Mod` | `curve` | -1..1 | 0 | bends the source before it is used |
+| `Mod` | `via` | a source id or `''` | `''` | a second source whose value (0..1) scales the route |
+| `Mod` | `way` | `''`, `'one'`, `'two'` | `''` | `''` = as the source gives it; one way = only one way from the knob; two ways = both |
+| `Track` | `padNames` | `{ [padId]: name }` | `{}` | drums: names the player gave pads. A pad not in it shows the name of the drum it plays |
+
+Edits: `modAdd` takes the three fields; `modSet` takes the keys `curve`, `via`, `way`; `padName { trackId, pad, name }` (`''` clears, undo is `padName` with the old name); `patchLoad` on a drum track takes `padNames` (a kit's own, left out = none). `cleanSong` carries all of them. Helpers in `song/song.js`: `padTypeOf(track, defs, index)`, `padLabel(track, defs, index)`.
+
+**Defs.** `ParamDef.hint` (a plain explanation, the control's tooltip). `Defs.synth.filterExtraNames` (what a filter's extra knob is called per type), `Defs.synth.lfoShapes` (`data/lfoShapes.json`), `Defs.synth.randomize` (`data/randomize.json`), `Defs.drums.labels` (what tone, snap, color and sweep are called on each drum, `data/drumParams.json` `padLabels`). A drum pad param may say `"choices": "pads"`, `"padDefault": "index"` or `"padDefaults": { padId: n }`. A kit preset may carry `padNames`.
+
+**Synth params added** (`data/synthParams.json`; the engine reads them through `engine/dsp/slots.js`, all optional there):
+- per oscillator: `uniMode` (Even, Octaves, Fifths, Major, Minor), `uniRange`, `uniBias`, four more `warp` choices (Pinch, Steps, Sine fold, Drive), `warp2` + `warp2Amt` (a second warp after the first), `ringMode` (Off, Ring, AM) + `ringFrom` + `ringAmt`;
+- per filter: five more types (Peak, Low shelf, High shelf, Phaser, Formant) and `extra` (-1..1: gain, phaser spread or vowel);
+- per envelope: `loop`; per LFO: `shared` (one LFO for all notes);
+- two random sources, groups `rnd1`, `rnd2`: `kind` (Steps, Smooth, Orbit, Drift), `sync`, `beats`, `each` (Each note / All notes), `rate`; sources `rnd1`, `rnd2`, and `rand2` (a second value per note);
+- voice: `glideMode` (Always / Overlap), `glideCurve`, `ampEnv` (which envelope shapes the volume), `quality` (Draft, Normal, High: how many times the rate a warped oscillator runs at: 1, 2, 4).
+
+**Drum params added** (per pad, `data/drumParams.json`): `type` (which drum the pad plays), `drive`, `sweep` + `sweepTime`, `group` + `cuts` + `selfCut` (choke groups; the old fixed rule is the default: the closed hat cuts group 1, the open hat is in group 1), `velPitch`, `velDecay`, `velTone`.
+
+**Voices that make room.** A synth voice stolen because the track ran out of voices fades on a soft S-curve; every other fade (the same key hit again, stop, a removed track) is the straight line it always was. A drum hit that has to make room fades on a spare voice (`tuning.json` `drums.spareVoices`) instead of being restarted in place.
+
+**The meter** also carries `scope`: the newest 2048 samples of the watched track (left and right mixed, after its effects), for the scope on its panel.
+
+**Screens.** `view/synth/warpMath.js`, `filterMath.js` and `modMath.js` are the screens' copies of engine formulas (the screens may not import the engine); the engine check compares them with the real oscillator and filter. `view/synth/synth.css` holds the panels' styles, with theme values in the groups "Synth panel" and "Drum panel". `appSynth.js` turns the panels' own actions into edits; what is only this player's (favourites, own LFO shapes, the order of the modulation list, A / B) lives in `uiState.synthUi` and, for favourites and own shapes, in the settings save entry. Input: text fields with `data-live` report on every keystroke; the surface `envShape` bends envelope parts; a modulation chip held over a control that takes none reports `over.no`.
