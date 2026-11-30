@@ -164,6 +164,8 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     this.countFirst = 0;
     /** the audio context's frame when this thread made its first sample (its clock vs. ours) */
     this.ctxFrame0 = 0;
+    /** our frame where the sequencer's position (seqer.pos) is: the end of the block worked out last */
+    this.seqEndFrame = 0;
     /** how far back (samples) a note's `heard` frame may lie and still be believed */
     this.noteBack = ((o.numbers.noteAtMaxBackMs === undefined ? 500 : o.numbers.noteAtMaxBackMs) * sampleRate) / 1000;
 
@@ -384,7 +386,8 @@ class WavehouseProcessor extends AudioWorkletProcessor {
    */
   beatsIn(a, b, off, base) {
     const sps = this.seqer.sps;
-    let k = Math.ceil((a - base) / BEAT_STEPS - 1e-9);
+    // Half open: a beat exactly on b belongs to the next stretch, which starts at this same b.
+    let k = Math.ceil((a - base) / BEAT_STEPS);
     for (let p = base + k * BEAT_STEPS; p < b; k++, p = base + k * BEAT_STEPS) {
       this.click.trigger(off + (p - a) / sps, ((k % 4) + 4) % 4 === 0);
     }
@@ -392,7 +395,8 @@ class WavehouseProcessor extends AudioWorkletProcessor {
 
   /**
    * Where the music a player hears was at the frame `heard` (item 57 A): the song position (steps)
-   * at the start of the next block, moved back by the samples since then. During a count-in it
+   * at the end of the block worked out last (the start of the next), moved back by the samples
+   * since then. During a count-in it
    * counts towards the start (the start minus the steps still to come). NaN while nothing plays.
    * @param {any} heard
    * @returns {number}
@@ -401,7 +405,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     const q = this.seqer;
     const sps = ((Math.max(1, this.song.bpm) / 60) * BEAT_STEPS) / sampleRate;
     let now = NaN;
-    if (this.countHeld) now = this.countHeld.fromStep - (this.countEnd - this.frames) * sps;
+    if (this.countHeld) now = this.countHeld.fromStep - (this.countEnd - this.seqEndFrame) * sps;
     else if (q.playing) {
       now = q.pos;
       const loop = this.session.loop;
@@ -410,7 +414,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     }
     if (!Number.isFinite(now)) return NaN;
     // `heard` is a frame of the audio context's clock; this.frames counts from this thread's start.
-    const back = typeof heard === 'number' && Number.isFinite(heard) ? this.frames + this.ctxFrame0 - heard : -1;
+    const back = typeof heard === 'number' && Number.isFinite(heard) ? this.seqEndFrame + this.ctxFrame0 - heard : -1;
     return back >= 0 && back <= this.noteBack ? now - back * sps : now;
   }
 
@@ -984,6 +988,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     // A counted-in play starts on its block (item 57 C), before the sequencer works the block out.
     this.countInBlock(this.frames, frames);
     this.seqer.run(this.song, this.session, this.list, this.entries, frames);
+    this.seqEndFrame = this.frames + frames;
     this.metronomeBlock();
     const ctx = this.fxBlock;
     ctx.bpm = this.song.bpm;

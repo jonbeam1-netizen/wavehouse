@@ -22,6 +22,7 @@ import { checkSampler } from './samplercheck.js';
 import { checkFileSounds } from './filesoundcheck.js';
 import { checkConvertedSound } from './convertcheck.js';
 import { checkRoutes } from './routecheck.js';
+import { checkLive } from './livecheck.js';
 
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -1515,6 +1516,10 @@ async function run() {
       });
     }
     if (want('routes')) await checkRoutes(engine, defs, record, say);
+    if (want('live')) {
+      say('Record, MIDI keyboard, metronome…');
+      await checkLive(engine, data, record);
+    }
     if (want('drums')) await checkDrums(engine, defs);
     if (want('sampler')) {
       say('Sampler and sound bank…');
