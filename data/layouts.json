@@ -17,7 +17,6 @@
     { "id": "playlist", "title": "Playlist", "key": "Alt+1", "min": [24, 11], "home": [0.2, 0.04, 0.76, 0.5] },
     { "id": "sequencer", "title": "Sequencer", "key": "Alt+2", "min": [24, 11], "home": [0.03, 0.08, 0.5, 0.62] },
     { "id": "pianoroll", "title": "Piano roll", "key": "Alt+3", "min": [26, 15], "home": [0.16, 0.1, 0.72, 0.74] },
-    { "id": "clips", "title": "Clips", "key": "Alt+4", "min": [18, 10], "home": [0.3, 0.16, 0.42, 0.6] },
     { "id": "mixer", "title": "Mixer", "key": "Alt+5", "min": [28, 19], "home": [0.06, 0.34, 0.86, 0.62] },
     { "id": "instrument", "title": "Instrument", "key": "Alt+6", "kind": "instrument", "min": [77, 37.25], "prefer": [102.25, 49.25], "home": [0.04, 0.03, 0.92, 0.94] },
     { "id": "keys", "title": "Keyboard", "key": "Alt+7", "min": [20, 6], "home": [0.18, 0.78, 0.64, 0.2] }
@@ -41,8 +40,8 @@
       "id": "arrange", "name": "Arrange", "about": "Building the song: the playlist wide, patterns under it",
       "s": { "browser": false, "wins": { "playlist": [0, 0, 1, 0.56], "sequencer": [0, 0.56, 1, 0.44] }, "front": "playlist" },
       "m": { "browser": true, "wins": { "playlist": [0, 0, 1, 0.54], "sequencer": [0, 0.54, 0.5, 0.46], "pianoroll": [0.5, 0.54, 0.5, 0.46] }, "front": "playlist" },
-      "l": { "browser": true, "wins": { "playlist": [0, 0, 1, 0.54], "sequencer": [0, 0.54, 0.4, 0.46], "pianoroll": [0.4, 0.54, 0.37, 0.46], "clips": [0.77, 0.54, 0.23, 0.46] }, "front": "playlist" },
-      "xl": { "browser": true, "wins": { "playlist": [0, 0, 1, 0.54], "sequencer": [0, 0.54, 0.38, 0.46], "pianoroll": [0.38, 0.54, 0.4, 0.46], "clips": [0.78, 0.54, 0.22, 0.46] }, "front": "playlist" }
+      "l": { "browser": true, "wins": { "playlist": [0, 0, 1, 0.54], "sequencer": [0, 0.54, 0.4, 0.46], "pianoroll": [0.4, 0.54, 0.6, 0.46] }, "front": "playlist" },
+      "xl": { "browser": true, "wins": { "playlist": [0, 0, 1, 0.54], "sequencer": [0, 0.54, 0.38, 0.46], "pianoroll": [0.38, 0.54, 0.62, 0.46] }, "front": "playlist" }
     },
     {
       "id": "mix", "name": "Mix", "about": "Mixing: the mixer large, the playlist above it",

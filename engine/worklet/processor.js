@@ -32,9 +32,9 @@ const HAS_PERFORMANCE = typeof performance !== 'undefined' && typeof performance
 /** How many samples of the watched track go to the page with each meter, for the scope on its panel. */
 const SCOPE_SIZE = 2048;
 
-/** Edits that only change notes, patterns, clip slots or placements: the sequencer reads those live. */
+/** Edits that only change notes, patterns or placements: the sequencer reads those live. */
 const NOTE_OPS = new Set(['noteAdd', 'noteRemove', 'noteSet', 'patternAdd', 'patternRemove', 'patternRestore',
-  'patternSet', 'rowSet', 'slotSet', 'placeAdd', 'placeRemove', 'placeSet']);
+  'patternSet', 'patternMove', 'patternDup', 'rowSet', 'placeAdd', 'placeRemove', 'placeSet']);
 
 /** @returns {number} real time in milliseconds */
 function clockMs() {
@@ -130,7 +130,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     this.sinceMeter = 0;
     /** @type {any} the meter message, reused */
     this.meter = {
-      type: MSG_METER, master: [0, 0], tracks: {}, tracksL: {}, tracksR: {}, gr: {}, step: 0, playing: false, mode: 'jam', launched: {},
+      type: MSG_METER, master: [0, 0], tracks: {}, tracksL: {}, tracksR: {}, gr: {}, step: 0, playing: false, mode: 'pattern', pattern: null,
       voices: 0, load: 0, limit: 1, busyMs: 0, frames: 0, problems: 0, sources: [],
     };
     /** the track whose mod sources go into the meter ('' for none) */
@@ -187,14 +187,13 @@ class WavehouseProcessor extends AudioWorkletProcessor {
   }
 
   /**
-   * A session op (play, stop, launch, seek, loopSet): kept in the session, then the sequencer acts.
+   * A session op (play, stop, pick, seek, loopSet): kept in the session, then the sequencer acts.
    * @param {any} op
    * @returns {void}
    */
   sessionOp(op) {
     if (!applySession(this.session, op)) return;
     this.seqer.onSession(op, this.session, this.entries, this.song);
-    this.seqer.launchedDirty = true;
   }
 
   /**
@@ -208,14 +207,12 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     const fresh = createSession();
     // Take only the known fields, each checked, so a bad message cannot break the sequencer.
     if (typeof session.playing === 'boolean') fresh.playing = session.playing;
-    if (session.mode === 'jam' || session.mode === 'song') fresh.mode = session.mode;
+    if (session.mode === 'pattern' || session.mode === 'song') fresh.mode = session.mode;
     if (Number.isFinite(session.fromStep)) fresh.fromStep = Math.max(0, session.fromStep);
     if (session.loop && typeof session.loop === 'object') fresh.loop = session.loop;
-    if (session.launched && typeof session.launched === 'object') {
-      for (const id of Object.keys(session.launched)) {
-        const l = session.launched[id];
-        if (l && typeof l.patternId === 'string' && Number.isFinite(l.atStep)) fresh.launched[id] = { patternId: l.patternId, atStep: l.atStep };
-      }
+    if (typeof session.patternId === 'string' && Number.isFinite(session.patternAt)) {
+      fresh.patternId = session.patternId;
+      fresh.patternAt = Math.max(0, session.patternAt);
     }
     this.session = fresh;
     this.seqer.replaceSession(fresh, position, this.entries, this.song);
@@ -323,7 +320,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       return resync;
     }
     if (op === 'trackAdd' || op === 'trackRemove' || op === 'trackRestore' || op === 'trackMove') return true;
-    // Notes, patterns, clip slots and placements are read live by the sequencer.
+    // Notes, patterns and placements are read live by the sequencer.
     if (NOTE_OPS.has(op)) return false;
     const track = typeof edit.trackId === 'string' ? song.tracks[edit.trackId] : undefined;
     const entry = typeof edit.trackId === 'string' ? this.entries.get(edit.trackId) : undefined;
@@ -435,7 +432,6 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     }
     this.list = list;
     // The meter's per-track objects are made again only now, when the track list changes.
-    this.seqer.launchedDirty = true;
     this.meterTracksDirty = true;
     this.meterFxDirty = true;
   }
@@ -649,7 +645,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     m.step = this.seqer.playing ? this.seqer.pos : this.session.fromStep;
     m.playing = this.seqer.playing;
     m.mode = this.seqer.playing ? this.seqer.mode : this.session.mode;
-    m.launched = this.seqer.launched(this.list);
+    m.pattern = this.seqer.picked();
     const sources = this.meterSources;
     sources.length = 0;
     const watched = this.watched ? this.entries.get(this.watched) : undefined;

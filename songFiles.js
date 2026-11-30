@@ -12,7 +12,7 @@
 // Numbers come from data/files.json (pass it as `config`; left out, the same defaults are used).
 
 import { FORMAT } from './song/song.js';
-import { cleanSong, songFormatOf } from './song/validate.js';
+import { cleanSong, songFormatOf, songRefusal } from './song/validate.js';
 import { GAME_NAME } from './version.js';
 
 /** @typedef {import('./song/song.js').Song} Song */
@@ -31,7 +31,8 @@ export const FILES_DEFAULTS = Object.freeze({ autosaveDelayMs: 1500, autosaveMax
 /**
  * @typedef {Object} OpenResult
  * @property {Song|null} song
- * @property {string} error  '' when fine, else 'notAFile' | 'newer' | 'broken' | 'tooBig' | 'missing' | 'unavailable'
+ * @property {string} error  '' when fine, else 'notAFile' | 'newer' | 'old' | 'broken' | 'tooBig' | 'missing' | 'unavailable'
+ *                          ('old': made with an older play-test, song format 3 or older; those are not opened)
  */
 
 /**
@@ -89,6 +90,8 @@ export function songFromFileText(text, defs, config) {
     return { song: null, error: 'notAFile' };
   }
   if (songFormatOf(raw) > FORMAT) return { song: null, error: 'newer' };
+  // A song of an older format is not opened (there is no converter): say so, instead of "damaged".
+  if (raw && typeof raw === 'object' && !Array.isArray(raw) && songRefusal(raw) === 'old') return { song: null, error: 'old' };
   const song = cleanSong(raw, defs);
   return song === null ? { song: null, error: 'broken' } : { song, error: '' };
 }

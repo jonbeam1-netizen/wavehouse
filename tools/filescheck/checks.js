@@ -8,6 +8,7 @@ import {
 import { createSong, createTrack, createPattern, createEffect, FORMAT } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
 import { hashSong } from '../../song/hash.js';
+import { REFUSAL_TEXT } from '../../song/validate.js';
 import { createStore } from '../../song/store.js';
 import { fixtureDefs as defs } from '../songcheck/fixtureDefs.js';
 
@@ -49,9 +50,14 @@ function sampleSong(name) {
   must({ op: 'trackAdd', track: createTrack(defs, 'drums', 'B', 'Drums', 2) });
   must({ op: 'fxAdd', trackId: 'A', fx: createEffect(defs, 'delay', 'f1') });
   must({ op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'link', value: 'B' });
-  must({ op: 'patternAdd', pattern: createPattern('P1', 'A', 'One', 16), slot: 0 });
-  must({ op: 'noteAdd', patternId: 'P1', note: { id: 'n1', start: 0, length: 24, pitch: 60, vel: 0.8 } });
-  must({ op: 'placeAdd', placement: { id: 'L1', patternId: 'P1', startStep: 0, lengthSteps: 32 } });
+  // One pattern for both instruments (with a colour and a row length), an empty pattern, blocks on two lanes.
+  must({ op: 'patternAdd', pattern: createPattern('P1', 'One', 16, 5) });
+  must({ op: 'patternAdd', pattern: createPattern('P2', '', 32) });
+  must({ op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'n1', start: 0, length: 24, pitch: 60, vel: 0.8 } });
+  must({ op: 'noteAdd', patternId: 'P1', trackId: 'B', note: { id: 'n1', start: 24, length: 6, pitch: 36, vel: 1, chance: 0.5, repeat: 2 } });
+  must({ op: 'rowSet', patternId: 'P1', trackId: 'B', pitch: 36, steps: 3 });
+  must({ op: 'placeAdd', placement: { id: 'L1', patternId: 'P1', lane: 0, startStep: 0, lengthSteps: 32 } });
+  must({ op: 'placeAdd', placement: { id: 'L2', patternId: 'P2', lane: 3, startStep: 16, offsetSteps: 4, name: 'Gap', color: 2 } });
   return s;
 }
 
@@ -132,9 +138,9 @@ export async function runFilesChecks(onResult) {
     const cases = [
       [42, 'notAFile'], ['hello', 'notAFile'], ['[]', 'notAFile'], ['{"kind":"other"}', 'notAFile'], ['null', 'notAFile'],
       [JSON.stringify({ kind: FILE_KIND, format: FORMAT + 1, song: s }), 'newer'],
-      [JSON.stringify({ kind: FILE_KIND, format: 1, song: Object.assign({}, s, { format: FORMAT + 1 }) }), 'newer'],
-      [JSON.stringify({ kind: FILE_KIND, format: 1, song: 'nope' }), 'broken'],
-      [JSON.stringify({ kind: FILE_KIND, format: 1, song: { tracks: [] } }), 'broken'],
+      [JSON.stringify({ kind: FILE_KIND, format: FORMAT, song: Object.assign({}, s, { format: FORMAT + 1 }) }), 'newer'],
+      [JSON.stringify({ kind: FILE_KIND, format: FORMAT, song: 'nope' }), 'broken'],
+      [JSON.stringify({ kind: FILE_KIND, format: FORMAT, song: { format: FORMAT, tracks: [] } }), 'broken'],
     ];
     for (const [text, want] of cases) {
       const r = songFromFileText(text, defs);
@@ -143,12 +149,40 @@ export async function runFilesChecks(onResult) {
     const big = songFromFileText(songToFileText(s, { playtest: '1' }), defs, { maxFileBytes: 100 });
     return big.error === 'tooBig' || big.error;
   });
+  await check('a song made with an older play-test (format 3, 2, 1 or none) is not opened: error "old", with a plain sentence to show', () => {
+    const s = sampleSong('Old');
+    const old3 = { format: 3, name: 'Old', bpm: 120, swing: 0, trackOrder: ['A'], tracks: { A: Object.assign({}, s.tracks.A, { slots: ['P1'] }) },
+      patterns: { P1: { id: 'P1', trackId: 'A', name: 'One', lengthSteps: 16, notes: {}, rowSteps: {} } },
+      placements: { L1: { id: 'L1', patternId: 'P1', trackId: 'A', startStep: 0, lengthSteps: 16 } }, markers: {}, master: { volume: 1, effects: [] } };
+    const cases = [
+      JSON.stringify({ kind: FILE_KIND, format: 3, song: old3 }),
+      JSON.stringify(old3),
+      JSON.stringify({ kind: FILE_KIND, format: 2, song: Object.assign({}, old3, { format: 2 }) }),
+      JSON.stringify({ kind: FILE_KIND, format: 1, song: Object.assign({}, old3, { format: 1 }) }),
+      JSON.stringify({ kind: FILE_KIND, format: FORMAT, song: Object.assign({}, old3, { format: undefined }) }),
+    ];
+    for (const text of cases) {
+      const r = songFromFileText(text, defs);
+      if (r.error !== 'old' || r.song !== null) return 'for ' + text.slice(0, 50) + ' got "' + r.error + '"';
+    }
+    return REFUSAL_TEXT.old === 'This song was made with an older play-test and cannot be opened in this one.' || REFUSAL_TEXT.old;
+  });
+  await check('a format 4 file keeps every part of the song: both instruments in one pattern, the empty pattern, colours, row lengths, lanes', () => {
+    const s = sampleSong('Whole');
+    const r = songFromFileText(songToFileText(s, { playtest: '1' }), defs);
+    if (r.error !== '' || hashSong(r.song) !== hashSong(s)) return 'hash differs: ' + r.error;
+    const p = r.song.patterns.P1;
+    return r.song.patternOrder.join() === 'P1,P2' && p.color === 5 && !!p.parts.A.notes.n1 && p.parts.B.notes.n1.repeat === 2 && p.parts.B.rowSteps['36'] === 3
+      && Object.keys(r.song.patterns.P2.parts).length === 0 && r.song.placements.L2.lane === 3 && r.song.placements.L2.offsetSteps === 4
+      && r.song.placements.L2.name === 'Gap' && r.song.placements.L2.color === 2 || JSON.stringify(r.song.patterns);
+  });
   await check('a damaged song in a file is repaired on opening', () => {
     const s = sampleSong('Damaged');
     s.tracks.A.params['filter1.cutoff'] = 1e9;
-    s.placements.L9 = { id: 'L9', patternId: 'nope', trackId: 'A', startStep: 0, lengthSteps: 4 };
+    s.placements.L9 = { id: 'L9', patternId: 'nope', lane: 0, startStep: 0, lengthSteps: 4 };
+    s.patterns.P1.parts.GONE = { notes: { x: { id: 'x', start: 0, length: 6, pitch: 60 } }, rowSteps: {} };
     const r = songFromFileText(songToFileText(s, { playtest: '1' }), defs);
-    return r.error === '' && r.song.tracks.A.params['filter1.cutoff'] === 20000 && !r.song.placements.L9;
+    return r.error === '' && r.song.tracks.A.params['filter1.cutoff'] === 20000 && !r.song.placements.L9 && !r.song.patterns.P1.parts.GONE && !!r.song.patterns.P1.parts.A;
   });
   await check('file names are safe', () => {
     const cases = [

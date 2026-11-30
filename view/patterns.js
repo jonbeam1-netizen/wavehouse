@@ -1,12 +1,18 @@
-// Pattern numbers, read from the song. "Pattern N" is slot N - 1 of every track (track.slots), so a
-// pattern number is just a slot index shown counted from 1. Each track has its own pattern there,
-// or none yet. Pure helpers (they only read the song), plus one small drawing helper for the
-// note pictures the sequencer and the playlist show.
+// Patterns, read from the song. A pattern is one thing for the whole song and holds a part per
+// instrument (song format 4). "Pattern N" is the N-th pattern of song.patternOrder, counted from 1.
+// Pure helpers (they only read the song), plus one small drawing helper for the note pictures the
+// sequencer and the playlist show.
+//
+// STAGE 1a NOTE: the sequencer, piano roll and playlist windows were built for "a pattern per
+// track at a pattern number". Until they are rebuilt (stage 1b) these helpers keep that shape for
+// them: patternAt gives one instrument's part of the pattern at a number (a PartView), and the
+// playlist treats lane N as the row of the N-th track (rowTrackOf).
 
-import { STEPS_PER_BAR, TICKS_PER_STEP, DRUM_BASE_PITCH, rowLengthSteps, hasRowLength, placementPatternStep } from '../song/song.js';
+import { STEPS_PER_BAR, TICKS_PER_STEP, DRUM_BASE_PITCH, rowLengthSteps, hasRowLength, placementPatternStep, partView } from '../song/song.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
-/** @typedef {import('../song/song.js').Pattern} Pattern */
+/** @typedef {import('../song/song.js').PartView} Pattern */
+/** @typedef {import('../song/song.js').Placement} Placement */
 
 /** Ticks in one beat (a quarter note) and in one bar. */
 export const BEAT_TICKS = 4 * TICKS_PER_STEP;
@@ -16,60 +22,94 @@ export const BAR_TICKS = STEPS_PER_BAR * TICKS_PER_STEP;
 export const DEFAULT_PATTERN_STEPS = STEPS_PER_BAR;
 
 /**
- * The pattern a track has at a pattern number, or null.
+ * The id of the pattern at a pattern number (its place in the song's list, from 0), or ''.
+ * @param {Song} song
+ * @param {number} n
+ * @returns {string}
+ */
+export function patternIdAt(song, n) {
+  return song.patternOrder[n] || '';
+}
+
+/**
+ * What a track plays in the pattern at a pattern number: a PartView (with empty notes when the
+ * instrument has nothing in it yet), or null when there is no pattern at that number (or no such
+ * track).
  * @param {Song} song
  * @param {string} trackId
- * @param {number} slot
+ * @param {number} n
  * @returns {Pattern|null}
  */
-export function patternAt(song, trackId, slot) {
-  const t = song.tracks[trackId];
-  if (!t) return null;
-  const id = t.slots[slot];
-  return id ? song.patterns[id] || null : null;
+export function patternAt(song, trackId, n) {
+  const id = patternIdAt(song, n);
+  return id ? partView(song, id, trackId) : null;
 }
 
 /**
- * How many tracks have notes at this pattern number.
+ * How many tracks have notes in the pattern at this number.
  * @param {Song} song
- * @param {number} slot
+ * @param {number} n
  * @returns {number}
  */
-export function tracksWithNotes(song, slot) {
-  let n = 0;
+export function tracksWithNotes(song, n) {
+  const pattern = song.patterns[patternIdAt(song, n)];
+  if (!pattern) return 0;
+  let count = 0;
   for (const id of song.trackOrder) {
-    const p = patternAt(song, id, slot);
-    if (p && Object.keys(p.notes).length) n++;
+    const part = pattern.parts[id];
+    if (part && Object.keys(part.notes).length) count++;
   }
-  return n;
+  return count;
 }
 
 /**
- * The highest pattern number used by any track, plus one (0 when none).
+ * How many patterns the song has.
  * @param {Song} song
  * @returns {number}
  */
 export function slotsUsed(song) {
-  let n = 0;
-  for (const id of song.trackOrder) n = Math.max(n, song.tracks[id].slots.length);
-  return n;
+  return song.patternOrder.length;
 }
 
 /**
- * The length (steps) of a pattern number: the longest pattern there, or what the player chose for
- * new patterns there, or one bar.
+ * The length (steps) of the pattern at a number, or (when it is not made yet) what the player
+ * chose for it, or one bar.
  * @param {Song} song
- * @param {number} slot
+ * @param {number} n
  * @param {Object<number, number>} chosen   uiState.patternLen
  * @returns {number}
  */
-export function lengthAt(song, slot, chosen) {
-  let len = 0;
-  for (const id of song.trackOrder) {
-    const p = patternAt(song, id, slot);
-    if (p) len = Math.max(len, p.lengthSteps);
-  }
-  return len || chosen[slot] || DEFAULT_PATTERN_STEPS;
+export function lengthAt(song, n, chosen) {
+  const pattern = song.patterns[patternIdAt(song, n)];
+  return (pattern && pattern.lengthSteps) || chosen[n] || DEFAULT_PATTERN_STEPS;
+}
+
+/**
+ * STAGE 1a: the track whose row a block is drawn on, while the playlist still shows one row per
+ * track: lane N is the row of the N-th track. '' for a lane past the last track.
+ * @param {Song} song
+ * @param {Placement} placement
+ * @returns {string}
+ */
+export function rowTrackOf(song, placement) {
+  return song.trackOrder[placement.lane] || '';
+}
+
+/**
+ * STAGE 1a: one instrument's part of a block's pattern to draw as its picture: the part of the
+ * row's own track when it has one, else the first instrument that has notes in the pattern.
+ * Null for an empty pattern.
+ * @param {Song} song
+ * @param {Placement} placement
+ * @returns {Pattern|null}
+ */
+export function blockPart(song, placement) {
+  const pattern = song.patterns[placement.patternId];
+  if (!pattern) return null;
+  const own = rowTrackOf(song, placement);
+  if (own && pattern.parts[own]) return partView(song, pattern.id, own);
+  for (const id of song.trackOrder) if (pattern.parts[id]) return partView(song, pattern.id, id);
+  return null;
 }
 
 /** Note names, for the step rows of a synth track. */
@@ -171,34 +211,28 @@ export function rowExtent(pattern, pitch, steps) {
 }
 
 /**
- * The patterns the picked blocks of the playlist may play instead: the patterns of their track
- * that have a pattern number, in number order. Null when nothing is picked or the picked blocks
- * are on more than one track.
+ * The patterns the picked blocks of the playlist may play instead: every pattern of the song, in
+ * the song's order (any pattern can sit on any lane). Null when nothing is picked.
  * @param {Song} song
  * @param {Set<string>} picked   placement ids
- * @returns {{trackId: string, ids: string[], numbers: number[]}|null}  numbers: each pattern's number, counted from 0
+ * @returns {{trackId: string, ids: string[], numbers: number[]}|null}  numbers: each pattern's number, counted from 0;
+ *          trackId: the row track of the first picked block (stage 1a, for its colour), or ''
  */
 export function blockPatternChoices(song, picked) {
-  let trackId = '';
+  let first = null;
   for (const id of picked) {
     const p = song.placements[id];
-    if (!p) continue;
-    if (trackId && p.trackId !== trackId) return null;
-    trackId = p.trackId;
+    if (p) { first = p; break; }
   }
-  const t = trackId ? song.tracks[trackId] : null;
-  if (!t) return null;
-  /** @type {string[]} */
-  const ids = [];
-  /** @type {number[]} */
-  const numbers = [];
-  t.slots.forEach((id, n) => { if (id && song.patterns[id]) { ids.push(id); numbers.push(n); } });
-  return { trackId, ids, numbers };
+  if (!first) return null;
+  const ids = song.patternOrder.filter((id) => !!song.patterns[id]);
+  return { trackId: rowTrackOf(song, first), ids, numbers: ids.map((id) => song.patternOrder.indexOf(id)) };
 }
 
 /**
- * Which pattern of a track is playing right now and where inside it, from the sound thread's
- * meter: in Song mode the block under the song position, in Pattern (jam) mode the launched clip.
+ * Which pattern a track is playing right now and where inside it, from the sound thread's
+ * meter: in Song mode the first block under the song position whose pattern has a part for the
+ * track, in Pattern mode the pattern that is looping.
  * @param {Song} song
  * @param {import('../engine/messages.js').Meter|null} m
  * @param {string} trackId
@@ -208,16 +242,18 @@ export function playingPattern(song, m, trackId) {
   if (!m || !m.playing || !song.tracks[trackId]) return null;
   if (m.mode === 'song') {
     for (const p of Object.values(song.placements)) {
-      if (p.trackId !== trackId || m.step < p.startStep || m.step >= p.startStep + p.lengthSteps) continue;
-      const pat = song.patterns[p.patternId];
+      if (m.step < p.startStep || m.step >= p.startStep + p.lengthSteps) continue;
+      const whole = song.patterns[p.patternId];
+      if (!whole || !whole.parts[trackId]) continue;
+      const pat = partView(song, p.patternId, trackId);
       // A block trimmed from the left starts part way into its pattern (its offsetSteps).
       return pat ? { pattern: pat, step: placementPatternStep(p, pat.lengthSteps, m.step) } : null;
     }
     return null;
   }
-  const l = m.launched && m.launched[trackId];
+  const l = m.pattern;
   if (!l || !l.on || !l.patternId) return null;
-  const pat = song.patterns[l.patternId];
+  const pat = partView(song, l.patternId, trackId);
   if (!pat) return null;
   const len = pat.lengthSteps;
   return { pattern: pat, step: (((m.step - l.atStep) % len) + len) % len };

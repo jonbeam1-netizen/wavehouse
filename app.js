@@ -1,7 +1,7 @@
 // app.js turns actions (from input/) into store edits, engine calls and uiState changes, and tells
 // main.js which parts of the screen to redraw (ARCHITECTURE.md, "Input and views"). It is the only
 // place that decides what an action means. The song changes only through store.request(edit);
-// play, stop, launch, seek and loop only through the session store.
+// play, stop, pick, seek and loop only through the session store.
 
 import { createTrack, copyPlain, TRACK_COLORS, RANGES } from './song/song.js';
 import { closePopovers } from './uiState.js';
@@ -510,7 +510,7 @@ export function createApp(deps) {
     if (KEY_SHORTCUTS.has(type) && popoverOpen()) return;
     // Patterns, notes, the timeline and the play modes first (appPatterns.js).
     if (patterns.handle(type, action)) return;
-    // The mixer, effects and clips (appMix.js); songs, files and online play (appSongs.js).
+    // The mixer and effects (appMix.js); songs, files and online play (appSongs.js).
     if (mix.handle(type, action)) return;
     if (songs && songs.handle(type, action)) return;
     // The floating windows, their layouts and the instrument tray (appWindows.js).
@@ -666,7 +666,7 @@ export function createApp(deps) {
       case 'trackSet':
         redraw('row', edit.trackId);
         redraw('mixer');
-        if (edit.key === 'name' || edit.key === 'color') { redraw('clips'); redraw('fx'); }
+        if (edit.key === 'name' || edit.key === 'color') redraw('fx');
         if (instShows(edit.trackId)) redraw('header');
         // Names, colours, mute and solo show in the sequencer and the playlist too.
         if (edit.key !== 'volume' && edit.key !== 'pan') { redraw('seq'); redraw('playlist'); }
@@ -697,9 +697,9 @@ export function createApp(deps) {
         redraw('mixer');
         return;
       case 'noteAdd': case 'noteRemove': case 'noteSet': case 'rowSet': case 'patternAdd': case 'patternRemove':
-      case 'patternRestore': case 'patternSet': case 'slotSet': case 'placeAdd': case 'placeRemove': case 'placeSet':
+      case 'patternRestore': case 'patternSet': case 'patternMove': case 'patternDup':
+      case 'placeAdd': case 'placeRemove': case 'placeSet':
         redraw('panes');
-        redraw('clips');
         return;
       default:
         redraw('all');

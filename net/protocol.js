@@ -16,8 +16,14 @@ import { hashValue } from '../song/hash.js';
 /** Raised when a message changes shape; every player must have the same one (the play-test number is checked too).
  *  2: song format 2 (edits carry swing shares, note chance and repeat, row lengths: the rowSet op).
  *  3: song format 3 (placements carry offsetSteps, name and color; placeSet may change those and
- *     patternId; markers: the markerAdd, markerRemove and markerSet ops). */
-export const PROTOCOL = 3;
+ *     patternId; markers: the markerAdd, markerRemove and markerSet ops).
+ *  4: song format 4, the FL way. Patterns hold every instrument: note and row edits (noteAdd,
+ *     noteRemove, noteSet, rowSet) name pattern + track; patternAdd / patternRestore carry parts
+ *     and an index; new ops patternMove and patternDup; patternSet may set color. Placements name
+ *     a lane (placeAdd, placeSet). trackRestore carries parts. The clip grid is gone: no slotSet
+ *     op, and the session op `launch` (one per track) became `pick` (one pattern for the room);
+ *     session mode 'jam' became 'pattern'. A player on protocol 3 or older is refused on hello. */
+export const PROTOCOL = 4;
 
 /** PeerJS 1.5.4 refuses (silently, with only an 'error' event) one JSON message of this many UTF-8 bytes
  *  or more. net/transport.js sends long messages in pieces under it; net/loopback.js refuses like PeerJS. */
@@ -133,7 +139,7 @@ const FIELDS = {
   players: { players: 'array' },
   /** friend -> host: an edit of mine; lid is my own number for it */
   edit: { lid: 'number', edit: 'object' },
-  /** friend -> host: a session op of mine (play, stop, launch, seek, loopSet) */
+  /** friend -> host: a session op of mine (play, stop, pick, seek, loopSet) */
   sop: { op: 'object' },
   /** host -> everyone: edit number seq in the true order, made by player `from` (lid: their number for it, 0 for the host) */
   ord: { seq: 'number', from: 'string', lid: 'number', edit: 'object' },

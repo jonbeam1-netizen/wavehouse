@@ -3,17 +3,17 @@
 
 import {
   createSong, createTrack, createPattern, createEffect, clampParam, patternLengthTicks,
-  DRUM_BASE_PITCH, FORMAT, TICKS_PER_STEP, RANGES, DEFAULTS, MAX_MARKERS, MAX_PATTERN_STEPS, MAX_SONG_STEPS,
+  DRUM_BASE_PITCH, FORMAT, OLDEST_FORMAT, TICKS_PER_STEP, RANGES, DEFAULTS, MAX_MARKERS, MAX_PATTERN_STEPS, MAX_SONG_STEPS, MAX_PLACEMENTS,
   effectiveSwing, swingPosition, swingDelaySteps, rowLengthSteps, hasRowLength, repeatHitLength,
-  placementOffset, placementPatternStep,
+  placementOffset, placementPatternStep, partOf, partView, patternLabel, patternIsEmpty,
 } from '../../song/song.js';
 import { buildDefs, DEFAULT_LIMITS } from '../../song/defs.js';
 import { applyEdit, OP } from '../../song/edits.js';
 import { hashSong, hashValue } from '../../song/hash.js';
-import { createSession, applySession } from '../../song/session.js';
+import { createSession, applySession, resolveSessionOp, SESSION_OP } from '../../song/session.js';
 import { createStore, knobKey, targetKey } from '../../song/store.js';
 import { createSessionStore } from '../../song/sessionStore.js';
-import { cleanSong, cleanSession, songFormatOf, UPGRADES } from '../../song/validate.js';
+import { cleanSong, cleanSession, songFormatOf, songRefusal, openEditList, REFUSAL_TEXT, UPGRADES } from '../../song/validate.js';
 import { fixtureDefs as defs } from './fixtureDefs.js';
 
 /**
@@ -46,10 +46,10 @@ function must(song, edit) {
 }
 
 /**
- * The base song most checks start from:
+ * The base song most checks start from (song format 4: a pattern holds a part per instrument):
  *   tracks A (synth) and B (drums); A has mod m1, effects f1 and f2; master has effect mf1;
- *   patterns P1 (A, slot 0, notes n1 n2), P2 (B, slot 0, note d1), P3 (A, slots 2 and 3);
- *   placements L1 (P1), L2 (P2), L3 (P3).
+ *   patterns, in this order: P1 "One" (A plays n1 n2), P2 "Beat" (B plays d1), P3 "Three" (32 steps, empty);
+ *   placements L1 (P1, lane 0), L2 (P2, lane 1), L3 (P3, lane 0, right after L1).
  * @returns {Object}
  */
 function makeBase() {
@@ -60,17 +60,49 @@ function makeBase() {
   must(song, { op: OP.fxAdd, trackId: 'A', fx: createEffect(defs, 'delay', 'f1') });
   must(song, { op: OP.fxAdd, trackId: 'A', fx: createEffect(defs, 'delay', 'f2') });
   must(song, { op: OP.fxAdd, trackId: 'master', fx: createEffect(defs, 'delay', 'mf1') });
-  must(song, { op: OP.patternAdd, pattern: createPattern('P1', 'A', 'One', 16), slot: 0 });
-  must(song, { op: OP.patternAdd, pattern: createPattern('P2', 'B', 'Beat', 16), slot: 0 });
-  must(song, { op: OP.patternAdd, pattern: createPattern('P3', 'A', 'Three', 32), slot: 2 });
-  must(song, { op: OP.slotSet, trackId: 'A', slot: 3, patternId: 'P3' });
-  must(song, { op: OP.noteAdd, patternId: 'P1', note: { id: 'n1', start: 0, length: 24, pitch: 60, vel: 0.8 } });
-  must(song, { op: OP.noteAdd, patternId: 'P1', note: { id: 'n2', start: 48, length: 24, pitch: 64, vel: 0.6 } });
-  must(song, { op: OP.noteAdd, patternId: 'P2', note: { id: 'd1', start: 0, length: 6, pitch: 36, vel: 1 } });
-  must(song, { op: OP.placeAdd, placement: { id: 'L1', patternId: 'P1', startStep: 0, lengthSteps: 32 } });
-  must(song, { op: OP.placeAdd, placement: { id: 'L2', patternId: 'P2', startStep: 0, lengthSteps: 64 } });
-  must(song, { op: OP.placeAdd, placement: { id: 'L3', patternId: 'P3', startStep: 32, lengthSteps: 32 } });
+  must(song, { op: OP.patternAdd, pattern: createPattern('P1', 'One', 16) });
+  must(song, { op: OP.patternAdd, pattern: createPattern('P2', 'Beat', 16) });
+  must(song, { op: OP.patternAdd, pattern: createPattern('P3', 'Three', 32) });
+  must(song, { op: OP.noteAdd, patternId: 'P1', trackId: 'A', note: { id: 'n1', start: 0, length: 24, pitch: 60, vel: 0.8 } });
+  must(song, { op: OP.noteAdd, patternId: 'P1', trackId: 'A', note: { id: 'n2', start: 48, length: 24, pitch: 64, vel: 0.6 } });
+  must(song, { op: OP.noteAdd, patternId: 'P2', trackId: 'B', note: { id: 'd1', start: 0, length: 6, pitch: 36, vel: 1 } });
+  must(song, { op: OP.placeAdd, placement: { id: 'L1', patternId: 'P1', lane: 0, startStep: 0, lengthSteps: 32 } });
+  must(song, { op: OP.placeAdd, placement: { id: 'L2', patternId: 'P2', lane: 1, startStep: 0, lengthSteps: 64 } });
+  must(song, { op: OP.placeAdd, placement: { id: 'L3', patternId: 'P3', lane: 0, startStep: 32, lengthSteps: 32 } });
   return song;
+}
+
+/**
+ * The first place two plain values differ, as text ('' when they are the same, field by field:
+ * the same keys, the same values, lists in the same order). Unlike a hash this also names a
+ * field that is missing on one side.
+ * @param {any} a
+ * @param {any} b
+ * @param {string} path
+ * @returns {string}
+ */
+function diff(a, b, path) {
+  if (a === b) return '';
+  if (typeof a !== typeof b || a === null || b === null || typeof a !== 'object') return path + ': ' + JSON.stringify(a) + ' / ' + JSON.stringify(b);
+  if (Array.isArray(a) !== Array.isArray(b)) return path + ': a list / not a list';
+  const ka = Object.keys(a).sort();
+  const kb = Object.keys(b).sort();
+  if (ka.join() !== kb.join()) return path + ': keys ' + ka.join() + ' / ' + kb.join();
+  for (const k of ka) {
+    const d = diff(a[k], b[k], path + '.' + k);
+    if (d !== '') return d;
+  }
+  return '';
+}
+
+/**
+ * A list of plain synth notes with these ids (for limit checks).
+ * @param {string[]} ids
+ * @param {number} pitch
+ * @returns {Object<string, Object>}
+ */
+function notesOf(ids, pitch) {
+  return Object.fromEntries(ids.map((id, i) => [id, { id, start: i, length: 6, pitch, vel: 1 }]));
 }
 
 /**
@@ -133,12 +165,28 @@ const OP_CASES = [
     expect: (s) => s.trackOrder[0] === 'C' && s.tracks.C.lfos.length === 2 },
   { name: 'trackAdd drums at end', make: () => ({ op: 'trackAdd', track: createTrack(defs, 'drums', 'D', 'Kit', 4) }),
     expect: (s) => s.trackOrder[2] === 'D' && Object.keys(s.tracks.D.params).length === 5 },
-  { name: 'trackRemove (cascade: patterns, placements)', make: () => ({ op: 'trackRemove', trackId: 'A' }),
-    expect: (s) => !s.tracks.A && !s.patterns.P1 && !s.patterns.P3 && !s.placements.L1 && !s.placements.L3 &&
-      !!s.patterns.P2 && !!s.placements.L2 && s.trackOrder.join() === 'B' },
-  { name: 'trackRemove drums', make: () => ({ op: 'trackRemove', trackId: 'B' }), expect: (s) => !s.patterns.P2 && !s.placements.L2 },
-  { name: 'trackRestore', make: (s) => must(s, { op: 'trackRemove', trackId: 'A' }),
-    expect: (s) => s.trackOrder.join() === 'A,B' && s.tracks.A.slots.join() === 'P1,,P3,P3' && !!s.placements.L3 },
+  { name: 'trackRemove (its part leaves every pattern; the patterns and the blocks stay)', make: (s) => {
+    must(s, { op: 'noteAdd', patternId: 'P3', trackId: 'A', note: { id: 'n1', start: 0, length: 6, pitch: 50 } });
+    return { op: 'trackRemove', trackId: 'A' };
+  }, expect: (s) => !s.tracks.A && !!s.patterns.P1 && !!s.patterns.P3 && !('A' in s.patterns.P1.parts) && !('A' in s.patterns.P3.parts) &&
+      !!s.placements.L1 && !!s.placements.L3 && !!s.patterns.P2.parts.B && s.trackOrder.join() === 'B' && s.patternOrder.join() === 'P1,P2,P3' },
+  { name: 'trackRemove drums (its pattern stays, now empty, and so does the block)', make: () => ({ op: 'trackRemove', trackId: 'B' }),
+    expect: (s) => !!s.patterns.P2 && patternIsEmpty(s.patterns.P2) && JSON.stringify(s.patterns.P2.parts) === '{}' && !!s.placements.L2 },
+  { name: 'trackRemove of a track with no notes anywhere (the restore carries no parts)', make: (s) => {
+    must(s, { op: 'trackAdd', track: createTrack(defs, 'synth', 'C', 'C', 0) });
+    return { op: 'trackRemove', trackId: 'C' };
+  }, expect: (s) => !s.tracks.C && s.trackOrder.join() === 'A,B' },
+  { name: 'trackRestore (one step puts the track and its part of every pattern back)', make: (s) => {
+    must(s, { op: 'noteAdd', patternId: 'P3', trackId: 'A', note: { id: 'n1', start: 0, length: 6, pitch: 50 } });
+    must(s, { op: 'rowSet', patternId: 'P2', trackId: 'A', pitch: 60, steps: 5 });
+    return must(s, { op: 'trackRemove', trackId: 'A' });
+  }, expect: (s) => s.trackOrder.join() === 'A,B' && !!s.patterns.P1.parts.A.notes.n2 && s.patterns.P3.parts.A.notes.n1.pitch === 50 &&
+      s.patterns.P2.parts.A.rowSteps['60'] === 5 && s.tracks.A.mods.length === 1 && s.tracks.A.effects.length === 2 },
+  { name: 'trackRestore by hand: a part for a pattern that is gone is skipped, an empty part is left out', make: () => ({ op: 'trackRestore', track: createTrack(defs, 'drums', 'C', 'C', 0), index: 0,
+    parts: { P2: { notes: { x: { id: 'x', start: 0, length: 6, pitch: 36 } } }, GONE: { notes: { y: { id: 'y', start: 0, length: 6, pitch: 37 } }, rowSteps: { 36: 3 } }, P3: { notes: {}, rowSteps: {} } } }),
+    expect: (s) => s.trackOrder[0] === 'C' && s.patterns.P2.parts.C.notes.x.pitch === 36 && !!s.patterns.P2.parts.B.notes.d1 && !s.patterns.GONE && !('C' in s.patterns.P3.parts) && s.patternOrder.join() === 'P1,P2,P3' },
+  { name: 'trackRestore without parts (the field left out)', make: () => ({ op: 'trackRestore', track: createTrack(defs, 'synth', 'C', 'C', 0), index: 1 }),
+    expect: (s) => s.trackOrder.join() === 'A,C,B' },
   { name: 'trackSet name', make: () => ({ op: 'trackSet', trackId: 'A', key: 'name', value: 'Lead 2' }), expect: (s) => s.tracks.A.name === 'Lead 2' },
   { name: 'trackSet color', make: () => ({ op: 'trackSet', trackId: 'A', key: 'color', value: 7 }), expect: (s) => s.tracks.A.color === 7 },
   { name: 'trackSet volume', make: () => ({ op: 'trackSet', trackId: 'A', key: 'volume', value: 1.2 }), expect: (s) => s.tracks.A.volume === 1.2 },
@@ -210,87 +258,172 @@ const OP_CASES = [
       Object.keys(s.tracks.B.params).length === 5 && s.tracks.B.mods.length === 0 && s.tracks.B.lfos.length === 0 },
   { name: 'patchLoad drums: out of range values clamped to the drum defs', make: () => ({ op: 'patchLoad', trackId: 'B', params: { 'kick.tune': 99, 'snare.level': -1 } }),
     expect: (s) => s.tracks.B.params['kick.tune'] === 24 && s.tracks.B.params['snare.level'] === 0 && s.tracks.B.params['kick.level'] === 0.9 },
-  { name: 'patternAdd no slot', make: () => ({ op: 'patternAdd', pattern: createPattern('P4', 'A', 'Four', 8), slot: -1 }),
-    expect: (s) => !!s.patterns.P4 && s.tracks.A.slots.join() === 'P1,,P3,P3' },
-  { name: 'patternAdd far empty slot', make: () => ({ op: 'patternAdd', pattern: createPattern('P4', 'A', 'Four', 8), slot: 6 }),
-    expect: (s) => s.tracks.A.slots.length === 7 && s.tracks.A.slots[6] === 'P4' },
-  { name: 'patternAdd with notes', make: () => ({ op: 'patternAdd', pattern: { id: 'P4', trackId: 'B', name: 'N', lengthSteps: 16,
-    notes: { a: { id: 'a', start: 0, length: 6, pitch: 37, vel: 1 } } }, slot: 1 }), expect: (s) => s.patterns.P4.notes.a.pitch === 37 },
-  { name: 'patternAdd into a full slot (undo is a batch)', make: () => ({ op: 'patternAdd', pattern: createPattern('P4', 'A', 'Four', 8), slot: 0 }),
-    expect: (s) => s.tracks.A.slots[0] === 'P4' },
-  { name: 'patternRemove (cascade: slot, placement)', make: () => ({ op: 'patternRemove', patternId: 'P1' }),
-    expect: (s) => !s.patterns.P1 && !s.placements.L1 && s.tracks.A.slots.join() === ',,P3,P3' },
-  { name: 'patternRemove in two slots (last slots trimmed)', make: () => ({ op: 'patternRemove', patternId: 'P3' }),
-    expect: (s) => !s.placements.L3 && s.tracks.A.slots.join() === 'P1' },
+  { name: 'patternAdd an empty pattern (only an id: at the end, shown as "Pattern 4")', make: () => ({ op: 'patternAdd', pattern: { id: 'P4' } }),
+    expect: (s) => s.patternOrder.join() === 'P1,P2,P3,P4' && JSON.stringify(s.patterns.P4) === '{"id":"P4","name":"","color":-1,"lengthSteps":16,"parts":{}}' && patternLabel(s, 'P4') === 'Pattern 4' },
+  { name: 'patternAdd from createPattern (name, length, colour)', make: () => ({ op: 'patternAdd', pattern: createPattern('P4', 'Four', 8, 3) }),
+    expect: (s) => s.patterns.P4.name === 'Four' && s.patterns.P4.lengthSteps === 8 && s.patterns.P4.color === 3 && patternIsEmpty(s.patterns.P4) },
+  { name: 'patternAdd at an index', make: () => ({ op: 'patternAdd', pattern: createPattern('P4', 'Four', 8), index: 1 }),
+    expect: (s) => s.patternOrder.join() === 'P1,P4,P2,P3' },
+  { name: 'patternAdd at index 0', make: () => ({ op: 'patternAdd', pattern: createPattern('P4', 'Four', 8), index: 0 }),
+    expect: (s) => s.patternOrder.join() === 'P4,P1,P2,P3' },
+  { name: 'patternAdd: an index past the end is clamped to the end', make: () => ({ op: 'patternAdd', pattern: createPattern('P4', 'Four', 8), index: 99 }),
+    expect: (s) => s.patternOrder.join() === 'P1,P2,P3,P4' },
+  { name: 'patternAdd: an index below 0 is clamped to the front', make: () => ({ op: 'patternAdd', pattern: createPattern('P4', 'Four', 8), index: -3 }),
+    expect: (s) => s.patternOrder.join() === 'P4,P1,P2,P3' },
+  { name: 'patternAdd with the parts of two instruments (the same note id in both)', make: () => ({ op: 'patternAdd', pattern: { id: 'P4', name: 'N', color: 2, lengthSteps: 16, parts: {
+    A: { notes: { a: { id: 'a', start: 0, length: 6, pitch: 61, vel: 1 } }, rowSteps: { 61: 5 } },
+    B: { notes: { a: { id: 'a', start: 0, length: 6, pitch: 37, vel: 1 } } },
+  } } }), expect: (s) => s.patterns.P4.parts.A.notes.a.pitch === 61 && s.patterns.P4.parts.B.notes.a.pitch === 37 && s.patterns.P4.parts.A.rowSteps['61'] === 5 &&
+      JSON.stringify(s.patterns.P4.parts.B.rowSteps) === '{}' && s.patterns.P4.parts.A.notes.a.chance === 1 && s.patterns.P4.color === 2 },
+  { name: 'patternAdd with a part that only has row lengths', make: () => ({ op: 'patternAdd', pattern: { id: 'P4', lengthSteps: 16, parts: { B: { rowSteps: { 36: 3, 37: 5 } } } } }),
+    expect: (s) => s.patterns.P4.parts.B.rowSteps['36'] === 3 && s.patterns.P4.parts.B.rowSteps['37'] === 5 && JSON.stringify(s.patterns.P4.parts.B.notes) === '{}' },
+  { name: 'patternAdd: a part with nothing in it is left out', make: () => ({ op: 'patternAdd', pattern: { id: 'P4', parts: { A: { notes: {}, rowSteps: {} }, B: {} } } }),
+    expect: (s) => JSON.stringify(s.patterns.P4.parts) === '{}' },
+  { name: 'patternAdd: a drum part\'s pitch outside the pads is clamped (not refused)', make: () => ({ op: 'patternAdd', pattern: { id: 'P4', parts: { B: { notes: { a: { id: 'a', start: 0, length: 6, pitch: 90 } } } } } }),
+    expect: (s) => s.patterns.P4.parts.B.notes.a.pitch === 37 },
+  { name: 'patternRemove (its blocks go with it, the instrument stays)', make: () => ({ op: 'patternRemove', patternId: 'P1' }),
+    expect: (s) => !s.patterns.P1 && !s.placements.L1 && s.patternOrder.join() === 'P2,P3' && !!s.placements.L2 && !!s.placements.L3 && !!s.tracks.A },
+  { name: 'patternRemove of an empty pattern that is placed twice', make: (s) => {
+    must(s, { op: 'placeAdd', placement: { id: 'L4', patternId: 'P3', lane: 3, startStep: 0 } });
+    return { op: 'patternRemove', patternId: 'P3' };
+  }, expect: (s) => !s.placements.L3 && !s.placements.L4 && s.patternOrder.join() === 'P1,P2' },
+  { name: 'patternRemove of a pattern in the middle of the list (the restore puts it back there)', make: () => ({ op: 'patternRemove', patternId: 'P2' }),
+    expect: (s) => s.patternOrder.join() === 'P1,P3' && !s.placements.L2 },
   { name: 'patternRestore', make: (s) => must(s, { op: 'patternRemove', patternId: 'P1' }),
-    expect: (s) => !!s.patterns.P1 && !!s.placements.L1 && s.tracks.A.slots[0] === 'P1' },
-  { name: 'patternRestore by hand with placements', make: () => ({ op: 'patternRestore', pattern: createPattern('P4', 'A', 'X', 4), slot: 1,
-    placements: [{ id: 'L9', patternId: 'P4', trackId: 'A', startStep: 4, lengthSteps: 4 }] }),
-    expect: (s) => s.placements.L9.patternId === 'P4' && s.tracks.A.slots[1] === 'P4' },
-  { name: 'patternSet name', make: () => ({ op: 'patternSet', patternId: 'P1', key: 'name', value: 'Uno' }), expect: (s) => s.patterns.P1.name === 'Uno' },
+    expect: (s) => s.patternOrder.join() === 'P1,P2,P3' && s.patterns.P1.parts.A.notes.n1.pitch === 60 && s.placements.L1.lane === 0 && s.placements.L1.lengthSteps === 32 },
+  { name: 'patternRestore by hand with placements on two lanes', make: () => ({ op: 'patternRestore', pattern: createPattern('P4', 'X', 4), index: 1,
+    placements: [{ id: 'L9', patternId: 'P4', lane: 2, startStep: 4, lengthSteps: 4 }, { id: 'L8', patternId: 'P4', lane: 0, startStep: 0 }] }),
+    expect: (s) => s.placements.L9.patternId === 'P4' && s.placements.L9.lane === 2 && s.placements.L8.lengthSteps === 4 && s.patternOrder.join() === 'P1,P4,P2,P3' },
+  { name: 'patternRestore: a part of a track that is no longer in the song is left out, the rest comes back', make: () => ({ op: 'patternRestore', index: 0, placements: [],
+    pattern: { id: 'P4', name: 'X', color: 1, lengthSteps: 8, parts: {
+      GONE: { notes: { g: { id: 'g', start: 0, length: 6, pitch: 60 } } },
+      B: { notes: { b: { id: 'b', start: 0, length: 6, pitch: 36 } } },
+    } } }), expect: (s) => s.patternOrder[0] === 'P4' && !('GONE' in s.patterns.P4.parts) && s.patterns.P4.parts.B.notes.b.pitch === 36 && s.patterns.P4.color === 1 },
+  { name: 'patternSet name', make: () => ({ op: 'patternSet', patternId: 'P1', key: 'name', value: 'Uno' }), expect: (s) => s.patterns.P1.name === 'Uno' && patternLabel(s, 'P1') === 'Uno' },
+  { name: 'patternSet name "" (it is then shown by its place)', make: () => ({ op: 'patternSet', patternId: 'P2', key: 'name', value: '' }),
+    expect: (s) => s.patterns.P2.name === '' && patternLabel(s, 'P2') === 'Pattern 2' },
+  { name: 'patternSet color', make: () => ({ op: 'patternSet', patternId: 'P1', key: 'color', value: 7 }), expect: (s) => s.patterns.P1.color === 7 && s.patterns.P2.color === -1 },
+  { name: 'patternSet color back to -1 (the default colour)', make: (s) => { must(s, { op: 'patternSet', patternId: 'P1', key: 'color', value: 5 });
+    return { op: 'patternSet', patternId: 'P1', key: 'color', value: -1 }; }, expect: (s) => s.patterns.P1.color === -1 },
   { name: 'patternSet lengthSteps', make: () => ({ op: 'patternSet', patternId: 'P1', key: 'lengthSteps', value: 64 }),
-    expect: (s) => s.patterns.P1.lengthSteps === 64 && patternLengthTicks(s.patterns.P1) === 64 * 24 },
-  { name: 'rowSet sets a row length (drum pad)', make: () => ({ op: 'rowSet', patternId: 'P2', pitch: 37, steps: 3 }),
-    expect: (s) => s.patterns.P2.rowSteps['37'] === 3 && Object.keys(s.patterns.P2.rowSteps).length === 1 },
-  { name: 'rowSet sets a row length (synth key)', make: () => ({ op: 'rowSet', patternId: 'P1', pitch: 60, steps: 5 }),
-    expect: (s) => s.patterns.P1.rowSteps['60'] === 5 },
-  { name: 'rowSet changes a row length (undo gives the old one back)', make: (s) => { must(s, { op: 'rowSet', patternId: 'P2', pitch: 36, steps: 3 });
-    return { op: 'rowSet', patternId: 'P2', pitch: 36, steps: 7 }; }, expect: (s) => s.patterns.P2.rowSteps['36'] === 7 },
-  { name: 'rowSet steps 0 clears a row length (undo puts it back)', make: (s) => { must(s, { op: 'rowSet', patternId: 'P2', pitch: 36, steps: 3 });
-    return { op: 'rowSet', patternId: 'P2', pitch: 36, steps: 0 }; }, expect: (s) => !('36' in s.patterns.P2.rowSteps) },
-  { name: 'patternAdd with rowSteps', make: () => ({ op: 'patternAdd', pattern: { id: 'P4', trackId: 'B', name: 'N', lengthSteps: 16, notes: {}, rowSteps: { 36: 3, 37: 5 } }, slot: 1 }),
-    expect: (s) => s.patterns.P4.rowSteps['36'] === 3 && s.patterns.P4.rowSteps['37'] === 5 },
-  { name: 'patternRemove with row lengths (the restore carries them)', make: (s) => { must(s, { op: 'rowSet', patternId: 'P2', pitch: 37, steps: 6 });
+    expect: (s) => s.patterns.P1.lengthSteps === 64 && patternLengthTicks(s.patterns.P1) === 64 * 24 && Object.keys(s.patterns.P1.parts.A.notes).length === 2 },
+  { name: 'patternMove to the front', make: () => ({ op: 'patternMove', patternId: 'P3', index: 0 }),
+    expect: (s) => s.patternOrder.join() === 'P3,P1,P2' && patternLabel(s, 'P3') === 'Three' },
+  { name: 'patternMove one place down', make: () => ({ op: 'patternMove', patternId: 'P1', index: 1 }), expect: (s) => s.patternOrder.join() === 'P2,P1,P3' },
+  { name: 'patternMove past the end is clamped to the end', make: () => ({ op: 'patternMove', patternId: 'P1', index: 99 }), expect: (s) => s.patternOrder.join() === 'P2,P3,P1' },
+  { name: 'patternDup (right after the source, same name, colour, length and notes; blocks not copied)', make: (s) => {
+    must(s, { op: 'patternSet', patternId: 'P1', key: 'color', value: 9 });
+    return { op: 'patternDup', patternId: 'P1', newId: 'P4' };
+  }, expect: (s) => s.patternOrder.join() === 'P1,P4,P2,P3' && s.patterns.P4.name === 'One' && s.patterns.P4.color === 9 && s.patterns.P4.lengthSteps === 16 &&
+      JSON.stringify(s.patterns.P4.parts) === JSON.stringify(s.patterns.P1.parts) && s.patterns.P4.parts !== s.patterns.P1.parts &&
+      Object.keys(s.placements).filter((id) => s.placements[id].patternId === 'P4').length === 0 && Object.keys(s.placements).length === 3 },
+  { name: 'patternDup with a name and an index', make: () => ({ op: 'patternDup', patternId: 'P2', newId: 'P4', name: 'Beat 2', index: 0 }),
+    expect: (s) => s.patternOrder.join() === 'P4,P1,P2,P3' && s.patterns.P4.name === 'Beat 2' && s.patterns.P4.parts.B.notes.d1.pitch === 36 },
+  { name: 'patternDup with the name "" (the copy is then shown by its place)', make: () => ({ op: 'patternDup', patternId: 'P1', newId: 'P4', name: '' }),
+    expect: (s) => s.patterns.P4.name === '' && patternLabel(s, 'P4') === 'Pattern 2' },
+  { name: 'patternDup: an index past the end is clamped', make: () => ({ op: 'patternDup', patternId: 'P1', newId: 'P4', index: 50 }), expect: (s) => s.patternOrder.join() === 'P1,P2,P3,P4' },
+  { name: 'patternDup of the last pattern, an empty one', make: () => ({ op: 'patternDup', patternId: 'P3', newId: 'P4' }),
+    expect: (s) => s.patternOrder.join() === 'P1,P2,P3,P4' && s.patterns.P4.lengthSteps === 32 && JSON.stringify(s.patterns.P4.parts) === '{}' },
+  { name: 'patternDup of a pattern with two instruments and row lengths', make: (s) => {
+    must(s, { op: 'noteAdd', patternId: 'P1', trackId: 'B', note: { id: 'n1', start: 12, length: 6, pitch: 37, chance: 0.5, repeat: 2 } });
+    must(s, { op: 'rowSet', patternId: 'P1', trackId: 'B', pitch: 37, steps: 3 });
+    must(s, { op: 'rowSet', patternId: 'P1', trackId: 'A', pitch: 60, steps: 7 });
+    return { op: 'patternDup', patternId: 'P1', newId: 'P4' };
+  }, expect: (s) => s.patterns.P4.parts.B.notes.n1.repeat === 2 && s.patterns.P4.parts.A.notes.n1.pitch === 60 && s.patterns.P4.parts.B.rowSteps['37'] === 3 && s.patterns.P4.parts.A.rowSteps['60'] === 7 },
+  { name: 'rowSet sets a row length (drum pad)', make: () => ({ op: 'rowSet', patternId: 'P2', trackId: 'B', pitch: 37, steps: 3 }),
+    expect: (s) => s.patterns.P2.parts.B.rowSteps['37'] === 3 && Object.keys(s.patterns.P2.parts.B.rowSteps).length === 1 },
+  { name: 'rowSet sets a row length (synth key)', make: () => ({ op: 'rowSet', patternId: 'P1', trackId: 'A', pitch: 60, steps: 5 }),
+    expect: (s) => s.patterns.P1.parts.A.rowSteps['60'] === 5 },
+  { name: 'rowSet changes a row length (undo gives the old one back)', make: (s) => { must(s, { op: 'rowSet', patternId: 'P2', trackId: 'B', pitch: 36, steps: 3 });
+    return { op: 'rowSet', patternId: 'P2', trackId: 'B', pitch: 36, steps: 7 }; }, expect: (s) => s.patterns.P2.parts.B.rowSteps['36'] === 7 },
+  { name: 'rowSet steps 0 clears a row length (undo puts it back)', make: (s) => { must(s, { op: 'rowSet', patternId: 'P2', trackId: 'B', pitch: 36, steps: 3 });
+    return { op: 'rowSet', patternId: 'P2', trackId: 'B', pitch: 36, steps: 0 }; }, expect: (s) => !('36' in s.patterns.P2.parts.B.rowSteps) },
+  { name: 'rowSet makes a part for an instrument that had nothing in the pattern (the undo takes the part away again)', make: () => ({ op: 'rowSet', patternId: 'P2', trackId: 'A', pitch: 60, steps: 5 }),
+    expect: (s) => s.patterns.P2.parts.A.rowSteps['60'] === 5 && JSON.stringify(s.patterns.P2.parts.A.notes) === '{}' && !!s.patterns.P2.parts.B.notes.d1 && !('rowSteps' in s.patterns.P2) },
+  { name: 'rowSet steps 0 on the only thing in a part removes the part', make: (s) => { must(s, { op: 'rowSet', patternId: 'P3', trackId: 'A', pitch: 60, steps: 4 });
+    return { op: 'rowSet', patternId: 'P3', trackId: 'A', pitch: 60, steps: 0 }; }, expect: (s) => JSON.stringify(s.patterns.P3.parts) === '{}' },
+  { name: 'rowSet for two instruments in one pattern: each keeps its own', make: (s) => { must(s, { op: 'rowSet', patternId: 'P1', trackId: 'A', pitch: 36, steps: 7 });
+    return { op: 'rowSet', patternId: 'P1', trackId: 'B', pitch: 36, steps: 3 }; }, expect: (s) => s.patterns.P1.parts.A.rowSteps['36'] === 7 && s.patterns.P1.parts.B.rowSteps['36'] === 3 },
+  { name: 'patternRemove with row lengths (the restore carries them)', make: (s) => { must(s, { op: 'rowSet', patternId: 'P2', trackId: 'B', pitch: 37, steps: 6 });
     return { op: 'patternRemove', patternId: 'P2' }; }, expect: (s) => !s.patterns.P2 },
   { name: 'trackRemove with row lengths, chance, repeat (the restore carries them)', make: (s) => {
-    must(s, { op: 'rowSet', patternId: 'P2', pitch: 37, steps: 6 });
-    must(s, { op: 'noteSet', patternId: 'P2', noteId: 'd1', changes: { chance: 0.5, repeat: 3 } });
+    must(s, { op: 'rowSet', patternId: 'P2', trackId: 'B', pitch: 37, steps: 6 });
+    must(s, { op: 'noteSet', patternId: 'P2', trackId: 'B', noteId: 'd1', changes: { chance: 0.5, repeat: 3 } });
     must(s, { op: 'trackSet', trackId: 'B', key: 'swing', value: 0.5 });
     return { op: 'trackRemove', trackId: 'B' };
-  }, expect: (s) => !s.tracks.B && !s.patterns.P2 },
-  { name: 'noteAdd', make: () => ({ op: 'noteAdd', patternId: 'P1', note: { id: 'n3', start: 96, length: 12, pitch: 67, vel: 0.5 } }),
-    expect: (s) => s.patterns.P1.notes.n3.pitch === 67 && s.patterns.P1.notes.n3.chance === 1 && s.patterns.P1.notes.n3.repeat === 1 },
-  { name: 'noteAdd with chance and repeat', make: () => ({ op: 'noteAdd', patternId: 'P2', note: { id: 'd3', start: 48, length: 6, pitch: 36, vel: 1, chance: 0.4, repeat: 3 } }),
-    expect: (s) => s.patterns.P2.notes.d3.chance === 0.4 && s.patterns.P2.notes.d3.repeat === 3 },
-  { name: 'noteSet chance', make: () => ({ op: 'noteSet', patternId: 'P1', noteId: 'n1', changes: { chance: 0.25 } }),
-    expect: (s) => s.patterns.P1.notes.n1.chance === 0.25 && s.patterns.P1.notes.n1.repeat === 1 },
-  { name: 'noteSet repeat', make: () => ({ op: 'noteSet', patternId: 'P2', noteId: 'd1', changes: { repeat: 4 } }),
-    expect: (s) => s.patterns.P2.notes.d1.repeat === 4 && s.patterns.P2.notes.d1.chance === 1 },
-  { name: 'noteSet a small time shift (an off-grid start stays as given)', make: () => ({ op: 'noteSet', patternId: 'P2', noteId: 'd1', changes: { start: 29 } }),
-    expect: (s) => s.patterns.P2.notes.d1.start === 29 && Math.floor(s.patterns.P2.notes.d1.start / TICKS_PER_STEP) === 1 },
-  { name: 'noteAdd drums, default vel', make: () => ({ op: 'noteAdd', patternId: 'P2', note: { id: 'd2', start: 24, length: 6, pitch: 37 } }),
-    expect: (s) => s.patterns.P2.notes.d2.vel === 0.8 },
-  { name: 'noteRemove', make: () => ({ op: 'noteRemove', patternId: 'P1', noteId: 'n1' }), expect: (s) => !s.patterns.P1.notes.n1 },
-  { name: 'noteSet', make: () => ({ op: 'noteSet', patternId: 'P1', noteId: 'n2', changes: { start: 72, pitch: 65, vel: 1, length: 48 } }),
-    expect: (s) => s.patterns.P1.notes.n2.start === 72 && s.patterns.P1.notes.n2.length === 48 },
-  { name: 'slotSet fill', make: () => ({ op: 'slotSet', trackId: 'A', slot: 1, patternId: 'P1' }), expect: (s) => s.tracks.A.slots.join() === 'P1,P1,P3,P3' },
-  { name: 'slotSet clear last (trims)', make: () => ({ op: 'slotSet', trackId: 'A', slot: 3, patternId: '' }), expect: (s) => s.tracks.A.slots.join() === 'P1,,P3' },
-  { name: 'slotSet far (grows)', make: () => ({ op: 'slotSet', trackId: 'B', slot: 9, patternId: 'P2' }), expect: (s) => s.tracks.B.slots.length === 10 },
-  { name: 'placeAdd (track and length filled in)', make: () => ({ op: 'placeAdd', placement: { id: 'L4', patternId: 'P3', startStep: 128 } }),
-    expect: (s) => s.placements.L4.trackId === 'A' && s.placements.L4.lengthSteps === 32 },
+  }, expect: (s) => !s.tracks.B && !!s.patterns.P2 && !('B' in s.patterns.P2.parts) },
+  { name: 'noteAdd makes the part: the first note of a second instrument in a pattern (the same note id as the other\'s)', make: () => ({ op: 'noteAdd', patternId: 'P1', trackId: 'B', note: { id: 'n1', start: 0, length: 6, pitch: 37 } }),
+    expect: (s) => s.patterns.P1.parts.B.notes.n1.pitch === 37 && s.patterns.P1.parts.A.notes.n1.pitch === 60 && Object.keys(s.patterns.P1.parts.A.notes).length === 2 && JSON.stringify(s.patterns.P1.parts.B.rowSteps) === '{}' },
+  { name: 'noteAdd into an empty pattern', make: () => ({ op: 'noteAdd', patternId: 'P3', trackId: 'A', note: { id: 'e1', start: 700, length: 24, pitch: 72 } }),
+    expect: (s) => s.patterns.P3.parts.A.notes.e1.start === 700 && !patternIsEmpty(s.patterns.P3) },
+  { name: 'noteRemove of an instrument\'s last note removes its part', make: () => ({ op: 'noteRemove', patternId: 'P2', trackId: 'B', noteId: 'd1' }),
+    expect: (s) => JSON.stringify(s.patterns.P2.parts) === '{}' && patternIsEmpty(s.patterns.P2) },
+  { name: 'noteRemove of the last note keeps the part while a row length is left in it', make: (s) => { must(s, { op: 'rowSet', patternId: 'P2', trackId: 'B', pitch: 36, steps: 3 });
+    return { op: 'noteRemove', patternId: 'P2', trackId: 'B', noteId: 'd1' }; }, expect: (s) => s.patterns.P2.parts.B.rowSteps['36'] === 3 && JSON.stringify(s.patterns.P2.parts.B.notes) === '{}' },
+  { name: 'noteSet in one part leaves the same note id in the other part alone', make: (s) => { must(s, { op: 'noteAdd', patternId: 'P1', trackId: 'B', note: { id: 'n1', start: 0, length: 6, pitch: 37 } });
+    return { op: 'noteSet', patternId: 'P1', trackId: 'B', noteId: 'n1', changes: { start: 30, vel: 0.1 } }; },
+    expect: (s) => s.patterns.P1.parts.B.notes.n1.start === 30 && s.patterns.P1.parts.A.notes.n1.start === 0 && s.patterns.P1.parts.A.notes.n1.vel === 0.8 },
+  { name: 'noteRemove in one part leaves the same note id in the other part alone', make: (s) => { must(s, { op: 'noteAdd', patternId: 'P1', trackId: 'B', note: { id: 'n1', start: 0, length: 6, pitch: 37 } });
+    return { op: 'noteRemove', patternId: 'P1', trackId: 'B', noteId: 'n1' }; }, expect: (s) => !('B' in s.patterns.P1.parts) && s.patterns.P1.parts.A.notes.n1.pitch === 60 },
+  { name: 'noteAdd', make: () => ({ op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'n3', start: 96, length: 12, pitch: 67, vel: 0.5 } }),
+    expect: (s) => s.patterns.P1.parts.A.notes.n3.pitch === 67 && s.patterns.P1.parts.A.notes.n3.chance === 1 && s.patterns.P1.parts.A.notes.n3.repeat === 1 },
+  { name: 'noteAdd with chance and repeat', make: () => ({ op: 'noteAdd', patternId: 'P2', trackId: 'B', note: { id: 'd3', start: 48, length: 6, pitch: 36, vel: 1, chance: 0.4, repeat: 3 } }),
+    expect: (s) => s.patterns.P2.parts.B.notes.d3.chance === 0.4 && s.patterns.P2.parts.B.notes.d3.repeat === 3 },
+  { name: 'noteSet chance', make: () => ({ op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { chance: 0.25 } }),
+    expect: (s) => s.patterns.P1.parts.A.notes.n1.chance === 0.25 && s.patterns.P1.parts.A.notes.n1.repeat === 1 },
+  { name: 'noteSet repeat', make: () => ({ op: 'noteSet', patternId: 'P2', trackId: 'B', noteId: 'd1', changes: { repeat: 4 } }),
+    expect: (s) => s.patterns.P2.parts.B.notes.d1.repeat === 4 && s.patterns.P2.parts.B.notes.d1.chance === 1 },
+  { name: 'noteSet a small time shift (an off-grid start stays as given)', make: () => ({ op: 'noteSet', patternId: 'P2', trackId: 'B', noteId: 'd1', changes: { start: 29 } }),
+    expect: (s) => s.patterns.P2.parts.B.notes.d1.start === 29 && Math.floor(s.patterns.P2.parts.B.notes.d1.start / TICKS_PER_STEP) === 1 },
+  { name: 'noteAdd drums, default vel', make: () => ({ op: 'noteAdd', patternId: 'P2', trackId: 'B', note: { id: 'd2', start: 24, length: 6, pitch: 37 } }),
+    expect: (s) => s.patterns.P2.parts.B.notes.d2.vel === 0.8 },
+  { name: 'noteRemove', make: () => ({ op: 'noteRemove', patternId: 'P1', trackId: 'A', noteId: 'n1' }), expect: (s) => !s.patterns.P1.parts.A.notes.n1 },
+  { name: 'noteSet', make: () => ({ op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n2', changes: { start: 72, pitch: 65, vel: 1, length: 48 } }),
+    expect: (s) => s.patterns.P1.parts.A.notes.n2.start === 72 && s.patterns.P1.parts.A.notes.n2.length === 48 },
+  { name: 'placeAdd (lane given; length left out = the pattern\'s length)', make: () => ({ op: 'placeAdd', placement: { id: 'L4', patternId: 'P3', lane: 2, startStep: 128 } }),
+    expect: (s) => s.placements.L4.lane === 2 && s.placements.L4.lengthSteps === 32 && !('trackId' in s.placements.L4) },
+  { name: 'placeAdd of an EMPTY pattern', make: () => ({ op: 'placeAdd', placement: { id: 'L4', patternId: 'P3', lane: 1, startStep: 64, lengthSteps: 8 } }),
+    expect: (s) => patternIsEmpty(s.patterns.P3) && s.placements.L4.patternId === 'P3' && s.placements.L4.lengthSteps === 8 },
+  { name: 'placeAdd: any pattern on any lane, also on top of another block (the drum pattern on the lane of a synth block)', make: () => ({ op: 'placeAdd', placement: { id: 'L4', patternId: 'P2', lane: 0, startStep: 0, lengthSteps: 32 } }),
+    expect: (s) => s.placements.L4.lane === 0 && s.placements.L1.lane === 0 && s.placements.L4.startStep === s.placements.L1.startStep && s.placements.L4.patternId === 'P2' },
+  { name: 'placeAdd: the same pattern twice at the same place', make: () => ({ op: 'placeAdd', placement: { id: 'L4', patternId: 'P1', lane: 0, startStep: 0, lengthSteps: 32 } }),
+    expect: (s) => s.placements.L4.patternId === 'P1' && s.placements.L1.patternId === 'P1' && Object.keys(s.placements).length === 4 },
+  { name: 'placeAdd: a lane past the last one is clamped to the last (maxLanes - 1)', make: () => ({ op: 'placeAdd', placement: { id: 'L4', patternId: 'P1', lane: 99, startStep: 0 } }),
+    expect: (s) => s.placements.L4.lane === defs.limits.maxLanes - 1 && s.placements.L4.lane === 3 },
+  { name: 'placeAdd: a lane below 0 goes to lane 0, a fraction is rounded', make: () => ({ op: 'batch', edits: [
+    { op: 'placeAdd', placement: { id: 'L4', patternId: 'P1', lane: -5, startStep: 0 } },
+    { op: 'placeAdd', placement: { id: 'L5', patternId: 'P1', lane: 1.6, startStep: 0 } },
+  ] }), expect: (s) => s.placements.L4.lane === 0 && s.placements.L5.lane === 2 },
+  { name: 'placeSet lane (moving a block to another lane)', make: () => ({ op: 'placeSet', placementId: 'L1', changes: { lane: 3 } }),
+    expect: (s) => s.placements.L1.lane === 3 && s.placements.L1.startStep === 0 && s.placements.L1.patternId === 'P1' && s.placements.L3.lane === 0 },
+  { name: 'placeSet lane: clamped to the last lane', make: () => ({ op: 'placeSet', placementId: 'L2', changes: { lane: 50 } }), expect: (s) => s.placements.L2.lane === 3 },
+  { name: 'placeSet lane and start together (a block dragged across the playlist)', make: () => ({ op: 'placeSet', placementId: 'L3', changes: { lane: 2, startStep: 0 } }),
+    expect: (s) => s.placements.L3.lane === 2 && s.placements.L3.startStep === 0 && s.placements.L3.lengthSteps === 32 },
   { name: 'placeRemove', make: () => ({ op: 'placeRemove', placementId: 'L2' }), expect: (s) => !s.placements.L2 },
   { name: 'placeSet', make: () => ({ op: 'placeSet', placementId: 'L1', changes: { startStep: 16, lengthSteps: 8 } }),
     expect: (s) => s.placements.L1.startStep === 16 && s.placements.L1.lengthSteps === 8 },
-  { name: 'placeAdd with an offset, a name and a colour', make: () => ({ op: 'placeAdd', placement: { id: 'L5', patternId: 'P3', startStep: 200, lengthSteps: 5, offsetSteps: 12, name: 'Drop', color: 7 } }),
+  { name: 'placeAdd with an offset, a name and a colour', make: () => ({ op: 'placeAdd', placement: { id: 'L5', patternId: 'P3', lane: 0, startStep: 200, lengthSteps: 5, offsetSteps: 12, name: 'Drop', color: 7 } }),
     expect: (s) => s.placements.L5.offsetSteps === 12 && s.placements.L5.name === 'Drop' && s.placements.L5.color === 7 && s.placements.L5.lengthSteps === 5 },
   { name: 'placeSet offsetSteps (a block trimmed from the left, shorter than a bar)', make: () => ({ op: 'placeSet', placementId: 'L1', changes: { startStep: 6, lengthSteps: 3, offsetSteps: 6 } }),
     expect: (s) => s.placements.L1.startStep === 6 && s.placements.L1.lengthSteps === 3 && s.placements.L1.offsetSteps === 6 },
-  { name: 'placeSet patternId (another pattern of the same track)', make: () => ({ op: 'placeSet', placementId: 'L1', changes: { patternId: 'P3' } }),
-    expect: (s) => s.placements.L1.patternId === 'P3' && s.placements.L1.trackId === 'A' && s.placements.L1.lengthSteps === 32 },
+  { name: 'placeSet patternId (any pattern of the song: here the drum pattern on a block that held a synth pattern)', make: () => ({ op: 'placeSet', placementId: 'L1', changes: { patternId: 'P2' } }),
+    expect: (s) => s.placements.L1.patternId === 'P2' && s.placements.L1.lane === 0 && s.placements.L1.lengthSteps === 32 },
+  { name: 'placeSet patternId to an empty pattern', make: () => ({ op: 'placeSet', placementId: 'L2', changes: { patternId: 'P3' } }),
+    expect: (s) => s.placements.L2.patternId === 'P3' && s.placements.L2.lengthSteps === 64 },
   { name: 'placeSet name', make: () => ({ op: 'placeSet', placementId: 'L2', changes: { name: 'Intro beat' } }),
     expect: (s) => s.placements.L2.name === 'Intro beat' && s.placements.L2.color === -1 },
   { name: 'placeSet color', make: () => ({ op: 'placeSet', placementId: 'L2', changes: { color: 4 } }),
     expect: (s) => s.placements.L2.color === 4 && s.placements.L2.name === '' },
-  { name: 'placeSet everything at once', make: () => ({ op: 'placeSet', placementId: 'L3', changes: { startStep: 40, lengthSteps: 20, offsetSteps: 8, patternId: 'P1', name: 'x', color: 0 } }),
-    expect: (s) => JSON.stringify(s.placements.L3) === JSON.stringify({ id: 'L3', patternId: 'P1', trackId: 'A', startStep: 40, lengthSteps: 20, offsetSteps: 8, name: 'x', color: 0 }) },
+  { name: 'placeSet everything at once', make: () => ({ op: 'placeSet', placementId: 'L3', changes: { startStep: 40, lengthSteps: 20, offsetSteps: 8, patternId: 'P1', lane: 3, name: 'x', color: 0 } }),
+    expect: (s) => JSON.stringify(s.placements.L3) === JSON.stringify({ id: 'L3', patternId: 'P1', lane: 3, startStep: 40, lengthSteps: 20, offsetSteps: 8, name: 'x', color: 0 }) },
   { name: 'patternRemove and its restore carry a trimmed, named, coloured block', make: (s) => {
     must(s, { op: 'placeSet', placementId: 'L3', changes: { offsetSteps: 9, name: 'Fill', color: 3, lengthSteps: 7 } });
     return { op: 'patternRemove', patternId: 'P3' };
   }, expect: (s) => !s.placements.L3 },
-  { name: 'trackRemove and its restore carry a trimmed, named, coloured block', make: (s) => {
-    must(s, { op: 'placeSet', placementId: 'L2', changes: { offsetSteps: 4, name: 'Half', color: 11, lengthSteps: 8 } });
+  { name: 'trackRemove leaves the blocks alone, also a trimmed, named, coloured one', make: (s) => {
+    must(s, { op: 'placeSet', placementId: 'L2', changes: { offsetSteps: 4, name: 'Half', color: 11, lengthSteps: 8, lane: 2 } });
     return { op: 'trackRemove', trackId: 'B' };
-  }, expect: (s) => !s.placements.L2 },
+  }, expect: (s) => !s.tracks.B && s.placements.L2.offsetSteps === 4 && s.placements.L2.name === 'Half' && s.placements.L2.lane === 2 && Object.keys(s.placements).length === 3 },
   { name: 'markerAdd', make: () => ({ op: 'markerAdd', marker: { id: 'M1', step: 64, name: 'Verse' } }),
     expect: (s) => s.markers.M1.step === 64 && s.markers.M1.name === 'Verse' },
   { name: 'markerAdd (name left out)', make: () => ({ op: 'markerAdd', marker: { id: 'M2', step: 16.4 } }),
@@ -303,14 +436,18 @@ const OP_CASES = [
     expect: (s) => s.markers.M1.step === 0 && s.markers.M1.name === 'Chorus' },
   { name: 'batch of mixed edits', make: () => ({ op: 'batch', edits: [
     { op: 'songSet', key: 'bpm', value: 90 },
-    { op: 'noteAdd', patternId: 'P1', note: { id: 'n5', start: 0, length: 6, pitch: 70 } },
-    { op: 'noteSet', patternId: 'P1', noteId: 'n5', changes: { pitch: 72 } },
+    { op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'n5', start: 0, length: 6, pitch: 70 } },
+    { op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n5', changes: { pitch: 72 } },
     { op: 'trackRemove', trackId: 'B' },
-  ] }), expect: (s) => s.bpm === 90 && s.patterns.P1.notes.n5.pitch === 72 && !s.tracks.B },
+  ] }), expect: (s) => s.bpm === 90 && s.patterns.P1.parts.A.notes.n5.pitch === 72 && !s.tracks.B },
   { name: 'nested batch', make: () => ({ op: 'batch', edits: [
     { op: 'batch', edits: [{ op: 'trackSet', trackId: 'A', key: 'mute', value: true }] },
     { op: 'patternRemove', patternId: 'P3' },
   ] }), expect: (s) => s.tracks.A.mute && !s.patterns.P3 },
+  { name: 'trackAdd with an old "slots" field: the field is dropped (a track owns no patterns)', make: () => ({ op: 'trackAdd', track: Object.assign(createTrack(defs, 'synth', 'C', 'x', 0), { slots: ['P1'] }) }),
+    expect: (s) => !!s.tracks.C && !('slots' in s.tracks.C) && !('slots' in s.tracks.A) },
+  { name: 'placeAdd with an old "trackId" field: the field is dropped (a block sits on a lane)', make: () => ({ op: 'placeAdd', placement: { id: 'L4', patternId: 'P1', trackId: 'B', lane: 1, startStep: 0 } }),
+    expect: (s) => !('trackId' in s.placements.L4) && s.placements.L4.lane === 1 },
 ];
 
 // ---------------------------------------------------------------------------
@@ -331,7 +468,7 @@ const BAD_CASES = [
   { name: 'trackAdd unknown kind', edit: { op: 'trackAdd', track: Object.assign(createTrack(defs, 'synth', 'C', 'x', 0), { kind: 'bass' }) } },
   { name: 'trackAdd id "master"', edit: { op: 'trackAdd', track: createTrack(defs, 'synth', 'master', 'x', 0) } },
   { name: 'trackAdd param as text', edit: { op: 'trackAdd', track: Object.assign(createTrack(defs, 'synth', 'C', 'x', 0), { params: { 'osc1.level': 'loud' } }) } },
-  { name: 'trackAdd with slots', edit: { op: 'trackAdd', track: Object.assign(createTrack(defs, 'synth', 'C', 'x', 0), { slots: ['P1'] }) } },
+  { name: 'trackAdd track not an object', edit: { op: 'trackAdd', track: 'C' } },
   { name: 'trackAdd drums with mods', edit: { op: 'trackAdd', track: Object.assign(createTrack(defs, 'drums', 'C', 'x', 0),
     { mods: [{ id: 'q', source: 'lfo1', target: 'osc1.level', amount: 1 }] }) } },
   { name: 'trackAdd over maxTracks (batch rolls back)', edit: { op: 'batch', edits: [
@@ -343,15 +480,24 @@ const BAD_CASES = [
   { name: 'trackAdd index as text', edit: { op: 'trackAdd', track: createTrack(defs, 'synth', 'C', 'x', 0), index: '0' } },
   { name: 'trackRemove unknown', edit: { op: 'trackRemove', trackId: 'Z' } },
   { name: 'trackRemove "toString"', edit: { op: 'trackRemove', trackId: 'toString' } },
-  { name: 'trackRestore id taken', edit: { op: 'trackRestore', track: createTrack(defs, 'synth', 'A', 'x', 0), index: 0, patterns: [], placements: [] } },
-  { name: 'trackRestore pattern of another track', edit: { op: 'trackRestore', track: createTrack(defs, 'synth', 'C', 'x', 0), index: 0,
-    patterns: [createPattern('P9', 'A', 'x', 4)], placements: [] } },
-  { name: 'trackRestore pattern id taken', edit: { op: 'trackRestore', track: createTrack(defs, 'synth', 'C', 'x', 0), index: 0,
-    patterns: [createPattern('P1', 'C', 'x', 4)], placements: [] } },
-  { name: 'trackRestore slot of a missing pattern', edit: { op: 'trackRestore', track: Object.assign(createTrack(defs, 'synth', 'C', 'x', 0), { slots: ['P9'] }),
-    index: 0, patterns: [], placements: [] } },
-  { name: 'trackRestore placement of a missing pattern', edit: { op: 'trackRestore', track: createTrack(defs, 'synth', 'C', 'x', 0), index: 0,
-    patterns: [], placements: [{ id: 'L9', patternId: 'P1', trackId: 'C', startStep: 0, lengthSteps: 4 }] } },
+  { name: 'trackRestore id taken', edit: { op: 'trackRestore', track: createTrack(defs, 'synth', 'A', 'x', 0), index: 0, parts: {} } },
+  { name: 'trackRestore parts not an object', edit: { op: 'trackRestore', track: createTrack(defs, 'synth', 'C', 'x', 0), index: 0, parts: ['P1'] } },
+  { name: 'trackRestore a part that is not an object', edit: { op: 'trackRestore', track: createTrack(defs, 'synth', 'C', 'x', 0), index: 0, parts: { P1: 5 } } },
+  { name: 'trackRestore a part with a note whose key is not its id', edit: { op: 'trackRestore', track: createTrack(defs, 'synth', 'C', 'x', 0), index: 0,
+    parts: { P1: { notes: { a: { id: 'b', start: 0, length: 6, pitch: 60 } } } } } },
+  { name: 'trackRestore a part with a broken note', edit: { op: 'trackRestore', track: createTrack(defs, 'synth', 'C', 'x', 0), index: 0,
+    parts: { P1: { notes: { a: { id: 'a', start: 'x', length: 6, pitch: 60 } } } } } },
+  { name: 'trackRestore a broken part for a pattern that is gone (still refused)', edit: { op: 'trackRestore', track: createTrack(defs, 'synth', 'C', 'x', 0), index: 0,
+    parts: { GONE: { notes: 7 } } } },
+  { name: 'trackRestore a part with too many notes', edit: { op: 'trackRestore', track: createTrack(defs, 'synth', 'C', 'x', 0), index: 0,
+    parts: { P1: { notes: notesOf(['a', 'b', 'c', 'd', 'e', 'f', 'g'], 60) } } } },
+  { name: 'trackRestore a drum part with a row length for a pitch that is not a pad', edit: { op: 'trackRestore', track: createTrack(defs, 'drums', 'C', 'x', 0), index: 0,
+    parts: { P2: { rowSteps: { 60: 3 } } } } },
+  { name: 'trackRestore over maxTracks (batch rolls back)', edit: { op: 'batch', edits: [
+    { op: 'trackAdd', track: createTrack(defs, 'synth', 'C', 'x', 0) },
+    { op: 'trackAdd', track: createTrack(defs, 'synth', 'D', 'x', 0) },
+    { op: 'trackRestore', track: createTrack(defs, 'synth', 'E', 'x', 0), index: 0, parts: {} },
+  ] } },
   { name: 'trackSet unknown key', edit: { op: 'trackSet', trackId: 'A', key: 'kind', value: 'drums' } },
   { name: 'trackSet mute as number', edit: { op: 'trackSet', trackId: 'A', key: 'mute', value: 1 } },
   { name: 'trackSet volume NaN', edit: { op: 'trackSet', trackId: 'A', key: 'volume', value: NaN } },
@@ -414,67 +560,126 @@ const BAD_CASES = [
   { name: 'patchLoad drums param as text', edit: { op: 'patchLoad', trackId: 'B', params: { 'kick.tune': 'low' } } },
   { name: 'patchLoad drums with lfos', edit: { op: 'patchLoad', trackId: 'B', params: {}, lfos: [{ points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] }] } },
   { name: 'fxSet NaN', edit: { op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'mix', value: NaN } },
-  { name: 'patternAdd unknown track', edit: { op: 'patternAdd', pattern: createPattern('P9', 'Q', 'x', 4), slot: -1 } },
-  { name: 'patternAdd id taken', edit: { op: 'patternAdd', pattern: createPattern('P1', 'A', 'x', 4), slot: -1 } },
-  { name: 'patternAdd slot 128', edit: { op: 'patternAdd', pattern: createPattern('P9', 'A', 'x', 4), slot: 128 } },
-  { name: 'patternAdd slot -2', edit: { op: 'patternAdd', pattern: createPattern('P9', 'A', 'x', 4), slot: -2 } },
-  { name: 'patternAdd too many notes', edit: { op: 'patternAdd', slot: -1, pattern: { id: 'P9', trackId: 'A', name: 'x', lengthSteps: 16,
-    notes: Object.fromEntries(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => [id, { id, start: 0, length: 6, pitch: 60, vel: 1 }])) } } },
-  { name: 'patternAdd note key not its id', edit: { op: 'patternAdd', slot: -1, pattern: { id: 'P9', trackId: 'A', name: 'x', lengthSteps: 16,
-    notes: { a: { id: 'b', start: 0, length: 6, pitch: 60, vel: 1 } } } } },
+  { name: 'patternAdd a part for a track that is not in the song', edit: { op: 'patternAdd', pattern: { id: 'P9', parts: { Q: { notes: notesOf(['a'], 60) } } } } },
+  { name: 'patternAdd an EMPTY part for a track that is not in the song', edit: { op: 'patternAdd', pattern: { id: 'P9', parts: { Q: {} } } } },
+  { name: 'patternAdd a good part and a part for a missing track (nothing goes in)', edit: { op: 'patternAdd', pattern: { id: 'P9', parts: { A: { notes: notesOf(['a'], 60) }, Q: { notes: notesOf(['a'], 60) } } } } },
+  { name: 'patternAdd id taken', edit: { op: 'patternAdd', pattern: createPattern('P1', 'x', 4) } },
+  { name: 'patternAdd no id', edit: { op: 'patternAdd', pattern: { name: 'x' } } },
+  { name: 'patternAdd id "__proto__"', edit: { op: 'patternAdd', pattern: { id: '__proto__' } } },
+  { name: 'patternAdd pattern not an object', edit: { op: 'patternAdd', pattern: 'P9' } },
+  { name: 'patternAdd index as text', edit: { op: 'patternAdd', pattern: createPattern('P9', 'x', 4), index: '0' } },
+  { name: 'patternAdd name not text', edit: { op: 'patternAdd', pattern: { id: 'P9', name: 5 } } },
+  { name: 'patternAdd color as text', edit: { op: 'patternAdd', pattern: { id: 'P9', color: 'red' } } },
+  { name: 'patternAdd lengthSteps as text', edit: { op: 'patternAdd', pattern: { id: 'P9', lengthSteps: '16' } } },
+  { name: 'patternAdd parts not an object', edit: { op: 'patternAdd', pattern: { id: 'P9', parts: [1] } } },
+  { name: 'patternAdd a part that is not an object', edit: { op: 'patternAdd', pattern: { id: 'P9', parts: { A: 'notes' } } } },
+  { name: 'patternAdd notes not an object', edit: { op: 'patternAdd', pattern: { id: 'P9', parts: { A: { notes: [1] } } } } },
+  { name: 'patternAdd too many notes in one part', edit: { op: 'patternAdd', pattern: { id: 'P9', name: 'x', lengthSteps: 16,
+    parts: { A: { notes: notesOf(['a', 'b', 'c', 'd', 'e', 'f', 'g'], 60) } } } } },
+  { name: 'patternAdd note key not its id', edit: { op: 'patternAdd', pattern: { id: 'P9', name: 'x', lengthSteps: 16,
+    parts: { A: { notes: { a: { id: 'b', start: 0, length: 6, pitch: 60, vel: 1 } } } } } } },
+  { name: 'patternAdd a note without a pitch', edit: { op: 'patternAdd', pattern: { id: 'P9', parts: { A: { notes: { a: { id: 'a', start: 0, length: 6 } } } } } } },
   { name: 'patternAdd over maxPatterns (batch rolls back)', edit: { op: 'batch', edits: ['Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6'].map((id) =>
-    ({ op: 'patternAdd', pattern: createPattern(id, 'A', 'x', 4), slot: -1 })) } },
+    ({ op: 'patternAdd', pattern: createPattern(id, 'x', 4) })) } },
+  { name: 'patternDup over maxPatterns (batch rolls back)', edit: { op: 'batch', edits: ['Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6'].map((id) =>
+    ({ op: 'patternDup', patternId: 'P1', newId: id })) } },
   { name: 'patternRemove unknown', edit: { op: 'patternRemove', patternId: 'P9' } },
-  { name: 'patternRestore placement of another pattern', edit: { op: 'patternRestore', pattern: createPattern('P9', 'A', 'x', 4), slot: -1,
-    placements: [{ id: 'L9', patternId: 'P1', trackId: 'A', startStep: 0, lengthSteps: 4 }] } },
-  { name: 'patternRestore placement id taken', edit: { op: 'patternRestore', pattern: createPattern('P9', 'A', 'x', 4), slot: -1,
-    placements: [{ id: 'L1', patternId: 'P9', trackId: 'A', startStep: 0, lengthSteps: 4 }] } },
+  { name: 'patternRemove "toString"', edit: { op: 'patternRemove', patternId: 'toString' } },
+  { name: 'patternRemove a track id', edit: { op: 'patternRemove', patternId: 'A' } },
+  { name: 'patternRestore id taken', edit: { op: 'patternRestore', pattern: createPattern('P1', 'x', 4), index: 0, placements: [] } },
+  { name: 'patternRestore placement of another pattern', edit: { op: 'patternRestore', pattern: createPattern('P9', 'x', 4), index: 0,
+    placements: [{ id: 'L9', patternId: 'P1', lane: 0, startStep: 0, lengthSteps: 4 }] } },
+  { name: 'patternRestore placement id taken', edit: { op: 'patternRestore', pattern: createPattern('P9', 'x', 4), index: 0,
+    placements: [{ id: 'L1', patternId: 'P9', lane: 0, startStep: 0, lengthSteps: 4 }] } },
+  { name: 'patternRestore the same placement id twice', edit: { op: 'patternRestore', pattern: createPattern('P9', 'x', 4), index: 0,
+    placements: [{ id: 'L9', patternId: 'P9', lane: 0, startStep: 0 }, { id: 'L9', patternId: 'P9', lane: 1, startStep: 0 }] } },
+  { name: 'patternRestore placement without a lane', edit: { op: 'patternRestore', pattern: createPattern('P9', 'x', 4), index: 0,
+    placements: [{ id: 'L9', patternId: 'P9', startStep: 0, lengthSteps: 4 }] } },
+  { name: 'patternRestore placements not a list', edit: { op: 'patternRestore', pattern: createPattern('P9', 'x', 4), index: 0, placements: { L9: 1 } } },
+  { name: 'patternRestore a broken part of a track that IS in the song', edit: { op: 'patternRestore', index: 0, placements: [], pattern: { id: 'P9', parts: { A: { notes: 5 } } } } },
   { name: 'patternSet unknown key', edit: { op: 'patternSet', patternId: 'P1', key: 'trackId', value: 'B' } },
+  { name: 'patternSet key "parts"', edit: { op: 'patternSet', patternId: 'P1', key: 'parts', value: {} } },
   { name: 'patternSet lengthSteps as text', edit: { op: 'patternSet', patternId: 'P1', key: 'lengthSteps', value: '16' } },
-  { name: 'noteAdd id taken', edit: { op: 'noteAdd', patternId: 'P1', note: { id: 'n1', start: 0, length: 6, pitch: 60 } } },
-  { name: 'noteAdd pitch missing', edit: { op: 'noteAdd', patternId: 'P1', note: { id: 'n9', start: 0, length: 6 } } },
-  { name: 'noteAdd unknown pattern', edit: { op: 'noteAdd', patternId: 'P9', note: { id: 'n9', start: 0, length: 6, pitch: 60 } } },
+  { name: 'patternSet color as text', edit: { op: 'patternSet', patternId: 'P1', key: 'color', value: 'red' } },
+  { name: 'patternSet color NaN', edit: { op: 'patternSet', patternId: 'P1', key: 'color', value: NaN } },
+  { name: 'patternSet name not text', edit: { op: 'patternSet', patternId: 'P1', key: 'name', value: 5 } },
+  { name: 'patternSet unknown pattern', edit: { op: 'patternSet', patternId: 'P9', key: 'name', value: 'x' } },
+  { name: 'patternMove no index', edit: { op: 'patternMove', patternId: 'P1' } },
+  { name: 'patternMove index as text', edit: { op: 'patternMove', patternId: 'P1', index: '2' } },
+  { name: 'patternMove unknown pattern', edit: { op: 'patternMove', patternId: 'P9', index: 0 } },
+  { name: 'patternDup unknown pattern', edit: { op: 'patternDup', patternId: 'P9', newId: 'P8' } },
+  { name: 'patternDup newId taken', edit: { op: 'patternDup', patternId: 'P1', newId: 'P2' } },
+  { name: 'patternDup newId is the pattern itself', edit: { op: 'patternDup', patternId: 'P1', newId: 'P1' } },
+  { name: 'patternDup no newId', edit: { op: 'patternDup', patternId: 'P1' } },
+  { name: 'patternDup newId "__proto__"', edit: { op: 'patternDup', patternId: 'P1', newId: '__proto__' } },
+  { name: 'patternDup name not text', edit: { op: 'patternDup', patternId: 'P1', newId: 'P8', name: 8 } },
+  { name: 'patternDup index as text', edit: { op: 'patternDup', patternId: 'P1', newId: 'P8', index: 'end' } },
+  { name: 'noteAdd id taken', edit: { op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'n1', start: 0, length: 6, pitch: 60 } } },
+  { name: 'noteAdd pitch missing', edit: { op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'n9', start: 0, length: 6 } } },
+  { name: 'noteAdd unknown pattern', edit: { op: 'noteAdd', patternId: 'P9', trackId: 'A', note: { id: 'n9', start: 0, length: 6, pitch: 60 } } },
   { name: 'noteAdd over maxNotesPerPattern (batch rolls back)', edit: { op: 'batch', edits: ['a', 'b', 'c', 'd', 'e'].map((id) =>
-    ({ op: 'noteAdd', patternId: 'P1', note: { id, start: 0, length: 6, pitch: 60 } })) } },
-  { name: 'noteRemove unknown', edit: { op: 'noteRemove', patternId: 'P1', noteId: 'n9' } },
-  { name: 'noteSet no changes', edit: { op: 'noteSet', patternId: 'P1', noteId: 'n1', changes: {} } },
-  { name: 'noteSet unknown key', edit: { op: 'noteSet', patternId: 'P1', noteId: 'n1', changes: { id: 'x' } } },
-  { name: 'noteSet NaN', edit: { op: 'noteSet', patternId: 'P1', noteId: 'n1', changes: { start: 5, vel: NaN } } },
-  { name: 'noteSet chance NaN', edit: { op: 'noteSet', patternId: 'P1', noteId: 'n1', changes: { chance: NaN } } },
-  { name: 'noteSet chance as text', edit: { op: 'noteSet', patternId: 'P1', noteId: 'n1', changes: { chance: '0.5' } } },
-  { name: 'noteSet repeat as text', edit: { op: 'noteSet', patternId: 'P1', noteId: 'n1', changes: { repeat: '2' } } },
-  { name: 'noteSet repeat Infinity', edit: { op: 'noteSet', patternId: 'P1', noteId: 'n1', changes: { repeat: Infinity } } },
-  { name: 'noteAdd chance as text', edit: { op: 'noteAdd', patternId: 'P1', note: { id: 'n9', start: 0, length: 6, pitch: 60, chance: 'often' } } },
-  { name: 'noteAdd repeat null', edit: { op: 'noteAdd', patternId: 'P1', note: { id: 'n9', start: 0, length: 6, pitch: 60, repeat: null } } },
+    ({ op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id, start: 0, length: 6, pitch: 60 } })) } },
+  { name: 'noteRemove unknown', edit: { op: 'noteRemove', patternId: 'P1', trackId: 'A', noteId: 'n9' } },
+  { name: 'noteSet no changes', edit: { op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: {} } },
+  { name: 'noteSet unknown key', edit: { op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { id: 'x' } } },
+  { name: 'noteSet NaN', edit: { op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { start: 5, vel: NaN } } },
+  { name: 'noteSet chance NaN', edit: { op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { chance: NaN } } },
+  { name: 'noteSet chance as text', edit: { op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { chance: '0.5' } } },
+  { name: 'noteSet repeat as text', edit: { op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { repeat: '2' } } },
+  { name: 'noteSet repeat Infinity', edit: { op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { repeat: Infinity } } },
+  { name: 'noteAdd chance as text', edit: { op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'n9', start: 0, length: 6, pitch: 60, chance: 'often' } } },
+  { name: 'noteAdd repeat null', edit: { op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'n9', start: 0, length: 6, pitch: 60, repeat: null } } },
   { name: 'trackSet swing as text', edit: { op: 'trackSet', trackId: 'A', key: 'swing', value: '1' } },
   { name: 'trackSet swing NaN', edit: { op: 'trackSet', trackId: 'A', key: 'swing', value: NaN } },
   { name: 'trackAdd swing as text', edit: { op: 'trackAdd', track: Object.assign(createTrack(defs, 'synth', 'C', 'x', 0), { swing: 'lots' }) } },
   { name: 'songSet swing as text', edit: { op: 'songSet', key: 'swing', value: '0.5' } },
-  { name: 'rowSet unknown pattern', edit: { op: 'rowSet', patternId: 'P9', pitch: 36, steps: 3 } },
-  { name: 'rowSet no pitch', edit: { op: 'rowSet', patternId: 'P2', steps: 3 } },
-  { name: 'rowSet pitch not whole', edit: { op: 'rowSet', patternId: 'P2', pitch: 36.5, steps: 3 } },
-  { name: 'rowSet pitch as text', edit: { op: 'rowSet', patternId: 'P2', pitch: '36', steps: 3 } },
-  { name: 'rowSet pitch that is not a pad', edit: { op: 'rowSet', patternId: 'P2', pitch: 60, steps: 3 } },
-  { name: 'rowSet pitch 128 on a synth', edit: { op: 'rowSet', patternId: 'P1', pitch: 128, steps: 3 } },
-  { name: 'rowSet no steps', edit: { op: 'rowSet', patternId: 'P2', pitch: 36 } },
-  { name: 'rowSet steps as text', edit: { op: 'rowSet', patternId: 'P2', pitch: 36, steps: '3' } },
-  { name: 'rowSet steps NaN', edit: { op: 'rowSet', patternId: 'P2', pitch: 36, steps: NaN } },
-  { name: 'patternAdd rowSteps not an object', edit: { op: 'patternAdd', slot: -1, pattern: Object.assign(createPattern('P9', 'B', 'x', 4), { rowSteps: [3] }) } },
-  { name: 'patternAdd rowSteps for a pitch that is not a pad', edit: { op: 'patternAdd', slot: -1, pattern: Object.assign(createPattern('P9', 'B', 'x', 4), { rowSteps: { 60: 3 } }) } },
-  { name: 'patternAdd rowSteps key not a plain whole number', edit: { op: 'patternAdd', slot: -1, pattern: Object.assign(createPattern('P9', 'B', 'x', 4), { rowSteps: { '036': 3 } }) } },
-  { name: 'patternAdd rowSteps value as text', edit: { op: 'patternAdd', slot: -1, pattern: Object.assign(createPattern('P9', 'B', 'x', 4), { rowSteps: { 36: 'three' } }) } },
-  { name: 'slotSet pattern of another track', edit: { op: 'slotSet', trackId: 'A', slot: 1, patternId: 'P2' } },
-  { name: 'slotSet slot -1', edit: { op: 'slotSet', trackId: 'A', slot: -1, patternId: 'P1' } },
-  { name: 'slotSet unknown pattern', edit: { op: 'slotSet', trackId: 'A', slot: 1, patternId: 'P9' } },
-  { name: 'placeAdd unknown pattern', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 'P9', startStep: 0 } } },
-  { name: 'placeAdd wrong track', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 'P1', trackId: 'B', startStep: 0 } } },
-  { name: 'placeAdd id taken', edit: { op: 'placeAdd', placement: { id: 'L1', patternId: 'P1', startStep: 0 } } },
-  { name: 'placeAdd no startStep', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 'P1' } } },
+  { name: 'rowSet unknown pattern', edit: { op: 'rowSet', patternId: 'P9', trackId: 'A', pitch: 36, steps: 3 } },
+  { name: 'rowSet no pitch', edit: { op: 'rowSet', patternId: 'P2', trackId: 'B', steps: 3 } },
+  { name: 'rowSet pitch not whole', edit: { op: 'rowSet', patternId: 'P2', trackId: 'B', pitch: 36.5, steps: 3 } },
+  { name: 'rowSet pitch as text', edit: { op: 'rowSet', patternId: 'P2', trackId: 'B', pitch: '36', steps: 3 } },
+  { name: 'rowSet pitch that is not a pad', edit: { op: 'rowSet', patternId: 'P2', trackId: 'B', pitch: 60, steps: 3 } },
+  { name: 'rowSet pitch 128 on a synth', edit: { op: 'rowSet', patternId: 'P1', trackId: 'A', pitch: 128, steps: 3 } },
+  { name: 'rowSet no steps', edit: { op: 'rowSet', patternId: 'P2', trackId: 'B', pitch: 36 } },
+  { name: 'rowSet steps as text', edit: { op: 'rowSet', patternId: 'P2', trackId: 'B', pitch: 36, steps: '3' } },
+  { name: 'rowSet steps NaN', edit: { op: 'rowSet', patternId: 'P2', trackId: 'B', pitch: 36, steps: NaN } },
+  { name: 'patternAdd rowSteps not an object', edit: { op: 'patternAdd', pattern: { id: 'P9', parts: { B: { rowSteps: [3] } } } } },
+  { name: 'patternAdd rowSteps for a pitch that is not a pad', edit: { op: 'patternAdd', pattern: { id: 'P9', parts: { B: { rowSteps: { 60: 3 } } } } } },
+  { name: 'patternAdd rowSteps key not a plain whole number', edit: { op: 'patternAdd', pattern: { id: 'P9', parts: { B: { rowSteps: { '036': 3 } } } } } },
+  { name: 'patternAdd rowSteps value as text', edit: { op: 'patternAdd', pattern: { id: 'P9', parts: { B: { rowSteps: { 36: 'three' } } } } } },
+  { name: 'slotSet (an op that is gone with the clip grid)', edit: { op: 'slotSet', trackId: 'A', slot: 1, patternId: 'P1' } },
+  { name: 'noteAdd unknown track', edit: { op: 'noteAdd', patternId: 'P1', trackId: 'Q', note: { id: 'n9', start: 0, length: 6, pitch: 60 } } },
+  { name: 'noteAdd without a trackId (the old shape)', edit: { op: 'noteAdd', patternId: 'P1', note: { id: 'n9', start: 0, length: 6, pitch: 60 } } },
+  { name: 'noteAdd trackId "toString"', edit: { op: 'noteAdd', patternId: 'P1', trackId: 'toString', note: { id: 'n9', start: 0, length: 6, pitch: 60 } } },
+  { name: 'noteAdd unknown pattern and unknown track', edit: { op: 'noteAdd', patternId: 'P9', trackId: 'Q', note: { id: 'n9', start: 0, length: 6, pitch: 60 } } },
+  { name: 'noteRemove from an instrument that has no part in the pattern', edit: { op: 'noteRemove', patternId: 'P1', trackId: 'B', noteId: 'n1' } },
+  { name: 'noteRemove a note of the other instrument\'s pattern', edit: { op: 'noteRemove', patternId: 'P2', trackId: 'A', noteId: 'd1' } },
+  { name: 'noteRemove without a trackId (the old shape)', edit: { op: 'noteRemove', patternId: 'P1', noteId: 'n1' } },
+  { name: 'noteRemove unknown track', edit: { op: 'noteRemove', patternId: 'P1', trackId: 'Q', noteId: 'n1' } },
+  { name: 'noteSet a note of an instrument that has no part in the pattern', edit: { op: 'noteSet', patternId: 'P1', trackId: 'B', noteId: 'n1', changes: { start: 5 } } },
+  { name: 'noteSet without a trackId (the old shape)', edit: { op: 'noteSet', patternId: 'P1', noteId: 'n1', changes: { start: 5 } } },
+  { name: 'noteSet unknown track', edit: { op: 'noteSet', patternId: 'P1', trackId: 'Q', noteId: 'n1', changes: { start: 5 } } },
+  { name: 'rowSet unknown track', edit: { op: 'rowSet', patternId: 'P2', trackId: 'Q', pitch: 36, steps: 3 } },
+  { name: 'rowSet without a trackId (the old shape)', edit: { op: 'rowSet', patternId: 'P2', pitch: 36, steps: 3 } },
+  { name: 'rowSet a synth key for the drum track of a pattern', edit: { op: 'rowSet', patternId: 'P1', trackId: 'B', pitch: 60, steps: 3 } },
+  { name: 'placeAdd unknown pattern', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 'P9', lane: 0, startStep: 0 } } },
+  { name: 'placeAdd without a lane (the old shape, even with a trackId)', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 'P1', trackId: 'A', startStep: 0 } } },
+  { name: 'placeAdd without a lane', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 'P1', startStep: 0, lengthSteps: 16 } } },
+  { name: 'placeAdd lane as text', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 'P1', lane: '1', startStep: 0 } } },
+  { name: 'placeAdd lane NaN', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 'P1', lane: NaN, startStep: 0 } } },
+  { name: 'placeAdd lane null', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 'P1', lane: null, startStep: 0 } } },
+  { name: 'placeAdd lane Infinity', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 'P1', lane: Infinity, startStep: 0 } } },
+  { name: 'placeAdd patternId not text', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 1, lane: 0, startStep: 0 } } },
+  { name: 'placeAdd a track id as the pattern', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 'A', lane: 0, startStep: 0 } } },
+  { name: 'placeAdd id taken', edit: { op: 'placeAdd', placement: { id: 'L1', patternId: 'P1', lane: 0, startStep: 0 } } },
+  { name: 'placeAdd no startStep', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 'P1', lane: 0 } } },
   { name: 'placeRemove unknown', edit: { op: 'placeRemove', placementId: 'L9' } },
   { name: 'placeSet no changes', edit: { op: 'placeSet', placementId: 'L1', changes: {} } },
   { name: 'placeSet unknown key', edit: { op: 'placeSet', placementId: 'L1', changes: { trackId: 'B' } } },
   { name: 'placeSet one bad key among good ones', edit: { op: 'placeSet', placementId: 'L1', changes: { startStep: 4, id: 'L9' } } },
-  { name: 'placeSet patternId of another track', edit: { op: 'placeSet', placementId: 'L1', changes: { patternId: 'P2' } } },
+  { name: 'placeSet lane as text', edit: { op: 'placeSet', placementId: 'L1', changes: { lane: '1' } } },
+  { name: 'placeSet lane NaN', edit: { op: 'placeSet', placementId: 'L1', changes: { lane: NaN } } },
+  { name: 'placeSet a good change with a bad lane (nothing changes)', edit: { op: 'placeSet', placementId: 'L1', changes: { startStep: 48, lane: 'x' } } },
+  { name: 'placeSet patternId that is a track id', edit: { op: 'placeSet', placementId: 'L1', changes: { patternId: 'B' } } },
   { name: 'placeSet patternId unknown', edit: { op: 'placeSet', placementId: 'L1', changes: { patternId: 'P9' } } },
   { name: 'placeSet patternId not text', edit: { op: 'placeSet', placementId: 'L1', changes: { patternId: 3 } } },
   { name: 'placeSet patternId "" ', edit: { op: 'placeSet', placementId: 'L1', changes: { patternId: '' } } },
@@ -482,10 +687,11 @@ const BAD_CASES = [
   { name: 'placeSet offsetSteps NaN', edit: { op: 'placeSet', placementId: 'L1', changes: { offsetSteps: NaN } } },
   { name: 'placeSet name not text', edit: { op: 'placeSet', placementId: 'L1', changes: { name: 5 } } },
   { name: 'placeSet color as text', edit: { op: 'placeSet', placementId: 'L1', changes: { color: 'red' } } },
-  { name: 'placeSet a good change with a bad patternId (nothing changes)', edit: { op: 'placeSet', placementId: 'L1', changes: { startStep: 48, patternId: 'P2' } } },
-  { name: 'placeAdd offsetSteps as text', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 'P1', startStep: 0, offsetSteps: 'x' } } },
-  { name: 'placeAdd name not text', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 'P1', startStep: 0, name: 7 } } },
-  { name: 'placeAdd color as text', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 'P1', startStep: 0, color: 'x' } } },
+  { name: 'placeSet a good change with a bad patternId (nothing changes)', edit: { op: 'placeSet', placementId: 'L1', changes: { startStep: 48, patternId: 'P9' } } },
+
+  { name: 'placeAdd offsetSteps as text', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 'P1', lane: 0, startStep: 0, offsetSteps: 'x' } } },
+  { name: 'placeAdd name not text', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 'P1', lane: 0, startStep: 0, name: 7 } } },
+  { name: 'placeAdd color as text', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 'P1', lane: 0, startStep: 0, color: 'x' } } },
   { name: 'markerAdd no marker', edit: { op: 'markerAdd' } },
   { name: 'markerAdd no id', edit: { op: 'markerAdd', marker: { step: 4 } } },
   { name: 'markerAdd no step', edit: { op: 'markerAdd', marker: { id: 'M9', name: 'x' } } },
@@ -500,7 +706,7 @@ const BAD_CASES = [
   { name: 'batch with a bad edit in the middle (rolls back)', edit: { op: 'batch', edits: [
     { op: 'songSet', key: 'bpm', value: 100 },
     { op: 'trackRemove', trackId: 'A' },
-    { op: 'noteAdd', patternId: 'P1', note: { id: 'x', start: 0, length: 6, pitch: 60 } },
+    { op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'x', start: 0, length: 6, pitch: 60 } },
     { op: 'songSet', key: 'name', value: 'never' },
   ] } },
   { name: 'nested batch with a bad edit (rolls back)', edit: { op: 'batch', edits: [
@@ -540,16 +746,17 @@ export function runChecks(recorded) {
     buildDefs(raw);
     return JSON.stringify(raw) === before;
   });
-  r.check('createSong is the current format (3) and empty', () => {
+  r.check('createSong is the current format (4) and empty', () => {
     const s = createSong(defs);
-    return FORMAT === 3 && s.format === FORMAT && s.trackOrder.length === 0 && s.master.effects.length === 0 && s.bpm === 120 && s.swing === 0 &&
-      JSON.stringify(s.markers) === '{}' && JSON.stringify(s.placements) === '{}';
+    return FORMAT === 4 && OLDEST_FORMAT === 4 && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.master.effects.length === 0 && s.bpm === 120 && s.swing === 0 &&
+      JSON.stringify(s.markers) === '{}' && JSON.stringify(s.placements) === '{}' && JSON.stringify(s.patterns) === '{}' &&
+      JSON.stringify(Object.keys(s)) === '["format","name","bpm","swing","trackOrder","tracks","patternOrder","patterns","placements","markers","master"]';
   });
   r.check('new tracks, patterns and notes carry the sequencer defaults', () => {
     const t = createTrack(defs, 'drums', 'x', 'X', 3);
-    const p = createPattern('p', 'x', 'P', 16);
+    const p = createPattern('p', 'P', 16);
     return t.swing === 1 && DEFAULTS.trackSwing === 1 && DEFAULTS.noteChance === 1 && DEFAULTS.noteRepeat === 1 &&
-      JSON.stringify(p.rowSteps) === '{}' && RANGES.swing.max === 1 && RANGES.repeat.min === 1 && RANGES.repeat.max === 4 &&
+      JSON.stringify(p) === '{"id":"p","name":"P","color":-1,"lengthSteps":16,"parts":{}}' && RANGES.swing.max === 1 && RANGES.repeat.min === 1 && RANGES.repeat.max === 4 &&
       RANGES.chance.min === 0 && RANGES.chance.max === 1 && defs.limits.swingMaxSteps > 0.33 && defs.limits.swingMaxSteps < 0.34;
   });
   r.check('buildDefs: swingMaxSteps from the limits file, kept under one step, default a triplet feel', () => {
@@ -563,7 +770,7 @@ export function runChecks(recorded) {
     const t = createTrack(defs, 'synth', 'x', 'X', 3);
     return Object.keys(t.params).length === 6 && t.lfos.length === 2 &&
       JSON.stringify(t.lfos[0].points) === '[{"x":0,"y":0,"curve":0},{"x":0.5,"y":1,"curve":0},{"x":1,"y":0,"curve":0}]' &&
-      t.mods.length === 0 && t.effects.length === 0 && t.slots.length === 0;
+      t.mods.length === 0 && t.effects.length === 0 && !('slots' in t);
   });
   r.check('createTrack drums: pad params, no LFOs', () => {
     const t = createTrack(defs, 'drums', 'x', 'X', 3);
@@ -580,6 +787,48 @@ export function runChecks(recorded) {
   r.check('step on a number param is passed through by buildDefs', () => {
     const d = buildDefs({ synthParams: { params: [{ id: 'u', kind: 'number', min: 1, max: 16, default: 1, step: 1 }, { id: 'v', kind: 'number' }] } });
     return d.synth.byId.u.step === 1 && d.synth.byId.v.step === undefined;
+  });
+  r.check('createPattern: no track any more; name, length and colour have defaults and are clamped', () => {
+    const a = createPattern('p');
+    const b = createPattern('p', 'n', 0, 99);
+    const c = createPattern('p', 'n', 1e9, -7);
+    const d = createPattern('p', /** @type {any} */ (5), 15.6, 3.4);
+    ok(JSON.stringify(a) === '{"id":"p","name":"","color":-1,"lengthSteps":16,"parts":{}}', 'defaults: ' + JSON.stringify(a));
+    ok(DEFAULTS.patternName === '' && DEFAULTS.patternColor === -1 && DEFAULTS.patternSteps === 16, 'DEFAULTS');
+    return b.lengthSteps === 1 && b.color === 11 && c.lengthSteps === MAX_PATTERN_STEPS && c.color === -1 && d.name === '' && d.lengthSteps === 16 && d.color === 3 &&
+      !('trackId' in a) && !('notes' in a) && !('rowSteps' in a);
+  });
+  r.check('the limits: maxLanes is read from the data (4 here, 32 when left out)', () =>
+    defs.limits.maxLanes === 4 && DEFAULT_LIMITS.maxLanes === 32 && buildDefs({}).limits.maxLanes === 32 && buildDefs({ limits: { maxLanes: 7 } }).limits.maxLanes === 7);
+  r.check('partOf: an instrument\'s part of a pattern, or null', () => {
+    const s = makeBase();
+    return partOf(s, 'P1', 'A') === s.patterns.P1.parts.A && partOf(s, 'P1', 'B') === null && partOf(s, 'P3', 'A') === null &&
+      partOf(s, 'nope', 'A') === null && partOf(s, 'P1', 'nope') === null && partOf(s, 'toString', 'A') === null && partOf(s, 'P1', 'toString') === null;
+  });
+  r.check('partView: one instrument inside one pattern, also when it has nothing there; never changes the song', () => {
+    const s = makeBase();
+    const h = hashSong(s);
+    const a = partView(s, 'P1', 'A');
+    const b = partView(s, 'P1', 'B');
+    ok(a !== null && a.exists === true && a.id === 'P1' && a.trackId === 'A' && a.name === 'One' && a.lengthSteps === 16 && a.notes === s.patterns.P1.parts.A.notes, 'the view of a part that is there');
+    ok(b !== null && b.exists === false && b.trackId === 'B' && JSON.stringify(b.notes) === '{}' && JSON.stringify(b.rowSteps) === '{}' && b.lengthSteps === 16, 'the view of a part that is not there');
+    ok(partView(s, 'nope', 'A') === null && partView(s, 'P1', 'nope') === null, 'a missing pattern or track');
+    ok(JSON.stringify(Object.keys(a)) === '["id","trackId","name","lengthSteps","notes","rowSteps","exists"]', 'fields: ' + Object.keys(a).join());
+    return hashSong(s) === h && !('B' in s.patterns.P1.parts);
+  });
+  r.check('patternLabel: its own name, or "Pattern N" by its place, following every move; patternIsEmpty', () => {
+    const s = makeBase();
+    must(s, { op: 'patternAdd', pattern: { id: 'P4' } });
+    ok(patternLabel(s, 'P1') === 'One' && patternLabel(s, 'P4') === 'Pattern 4' && patternLabel(s, 'nope') === '', 'labels');
+    must(s, { op: 'patternMove', patternId: 'P4', index: 0 });
+    ok(patternLabel(s, 'P4') === 'Pattern 1', 'after a move: ' + patternLabel(s, 'P4'));
+    must(s, { op: 'patternRemove', patternId: 'P1' });
+    must(s, { op: 'patternSet', patternId: 'P3', key: 'name', value: '' });
+    ok(patternLabel(s, 'P3') === 'Pattern 3', 'after a remove: ' + patternLabel(s, 'P3'));
+    ok(patternIsEmpty(s.patterns.P4) && patternIsEmpty(s.patterns.P3) && !patternIsEmpty(s.patterns.P2), 'empty');
+    // A part that only holds a row length has no notes: the pattern still counts as empty.
+    must(s, { op: 'rowSet', patternId: 'P3', trackId: 'A', pitch: 60, steps: 4 });
+    return patternIsEmpty(s.patterns.P3) && patternIsEmpty(/** @type {any} */ ({ id: 'x' }));
   });
 
   // ---- 1. Every op and its undo
@@ -618,26 +867,26 @@ export function runChecks(recorded) {
     must(s, { op: 'trackSet', trackId: 'A', key: 'color', value: 20.4 });
     must(s, { op: 'trackSet', trackId: 'A', key: 'pan', value: -7 });
     must(s, { op: 'patternSet', patternId: 'P1', key: 'lengthSteps', value: 0 });
-    must(s, { op: 'noteAdd', patternId: 'P1', note: { id: 'c1', start: -50, length: 0, pitch: 300, vel: 4 } });
-    must(s, { op: 'noteAdd', patternId: 'P2', note: { id: 'c2', start: 10.6, length: 6, pitch: 99, vel: 1 } });
+    must(s, { op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'c1', start: -50, length: 0, pitch: 300, vel: 4 } });
+    must(s, { op: 'noteAdd', patternId: 'P2', trackId: 'B', note: { id: 'c2', start: 10.6, length: 6, pitch: 99, vel: 1 } });
     must(s, { op: 'modSet', trackId: 'A', modId: 'm1', key: 'amount', value: 5 });
     must(s, { op: 'placeSet', placementId: 'L1', changes: { lengthSteps: -4 } });
     must(s, { op: 'songSet', key: 'name', value: 'x'.repeat(200) });
     must(s, { op: 'trackSet', trackId: 'A', key: 'swing', value: 5 });
     must(s, { op: 'trackSet', trackId: 'B', key: 'swing', value: -5 });
-    must(s, { op: 'noteAdd', patternId: 'P1', note: { id: 'c3', start: 0, length: 6, pitch: 60, chance: 7, repeat: 99 } });
-    must(s, { op: 'noteAdd', patternId: 'P1', note: { id: 'c4', start: 0, length: 6, pitch: 60, chance: -7, repeat: -2 } });
-    must(s, { op: 'noteSet', patternId: 'P1', noteId: 'n1', changes: { chance: 1.5, repeat: 2.6 } });
-    must(s, { op: 'rowSet', patternId: 'P2', pitch: 36, steps: 99999 });
-    must(s, { op: 'rowSet', patternId: 'P2', pitch: 37, steps: 2.4 });
-    const n1 = s.patterns.P1.notes.c1;
-    const n2 = s.patterns.P2.notes.c2;
-    const c3 = s.patterns.P1.notes.c3;
-    const c4 = s.patterns.P1.notes.c4;
+    must(s, { op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'c3', start: 0, length: 6, pitch: 60, chance: 7, repeat: 99 } });
+    must(s, { op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'c4', start: 0, length: 6, pitch: 60, chance: -7, repeat: -2 } });
+    must(s, { op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { chance: 1.5, repeat: 2.6 } });
+    must(s, { op: 'rowSet', patternId: 'P2', trackId: 'B', pitch: 36, steps: 99999 });
+    must(s, { op: 'rowSet', patternId: 'P2', trackId: 'B', pitch: 37, steps: 2.4 });
+    const n1 = s.patterns.P1.parts.A.notes.c1;
+    const n2 = s.patterns.P2.parts.B.notes.c2;
+    const c3 = s.patterns.P1.parts.A.notes.c3;
+    const c4 = s.patterns.P1.parts.A.notes.c4;
     ok(s.tracks.A.swing === 1 && s.tracks.B.swing === 0, 'track swing');
     ok(c3.chance === 1 && c3.repeat === 4 && c4.chance === 0 && c4.repeat === 1, 'note chance and repeat');
-    ok(s.patterns.P1.notes.n1.chance === 1 && s.patterns.P1.notes.n1.repeat === 3, 'noteSet chance and repeat');
-    ok(s.patterns.P2.rowSteps['36'] === 1024 && s.patterns.P2.rowSteps['37'] === 2, 'row steps');
+    ok(s.patterns.P1.parts.A.notes.n1.chance === 1 && s.patterns.P1.parts.A.notes.n1.repeat === 3, 'noteSet chance and repeat');
+    ok(s.patterns.P2.parts.B.rowSteps['36'] === 1024 && s.patterns.P2.parts.B.rowSteps['37'] === 2, 'row steps');
     return s.tracks.A.params['filter1.cutoff'] === 20000 && s.tracks.A.params['osc1.wave'] === 0 && s.bpm === 200 && s.swing === 1 &&
       s.tracks.A.color === 11 && s.tracks.A.pan === -1 && s.patterns.P1.lengthSteps === 1 &&
       n1.start === 0 && n1.length === 1 && n1.pitch === 127 && n1.vel === 1 &&
@@ -649,7 +898,7 @@ export function runChecks(recorded) {
     const track = createTrack(defs, 'synth', 'C', 'C', 0);
     must(s, { op: 'trackAdd', track });
     const note = { id: 'k', start: 0, length: 6, pitch: 60, vel: 1 };
-    must(s, { op: 'noteAdd', patternId: 'P1', note });
+    must(s, { op: 'noteAdd', patternId: 'P1', trackId: 'A', note });
     const h = hashSong(s);
     track.params['osc1.level'] = 0.123;
     track.lfos[0].points[1].y = 0.5;
@@ -664,7 +913,7 @@ export function runChecks(recorded) {
     const h2 = hashSong(s);
     // The song now holds a restored track; the undo edit must not be that same object.
     undo.track.name = 'changed';
-    undo.patterns[0].notes = {};
+    undo.parts.P1.notes = {};
     const again = must(s, { op: 'modRemove', trackId: 'A', modId: 'm1' });
     must(s, again);
     again.mod.amount = 0.99;
@@ -677,6 +926,126 @@ export function runChecks(recorded) {
     return hashSong(s) === h2 && h !== h2;
   });
 
+  r.check('notes are counted per instrument inside a pattern: 6 for A and 6 for B fit in one pattern, a 7th for either is refused', () => {
+    const s = makeBase();
+    for (let i = 0; i < 4; i++) must(s, { op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'a' + i, start: i, length: 6, pitch: 60 } });
+    for (let i = 0; i < 6; i++) must(s, { op: 'noteAdd', patternId: 'P1', trackId: 'B', note: { id: 'b' + i, start: i, length: 6, pitch: 36 } });
+    const h = hashSong(s);
+    ok(applyEdit(s, { op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'over', start: 0, length: 6, pitch: 60 } }, defs) === null, 'a 7th note for A went in');
+    ok(applyEdit(s, { op: 'noteAdd', patternId: 'P1', trackId: 'B', note: { id: 'over', start: 0, length: 6, pitch: 36 } }, defs) === null, 'a 7th note for B went in');
+    ok(hashSong(s) === h && defs.limits.maxNotesPerPattern === 6, 'a refused note changed the song');
+    // Another pattern has its own count, and so has a copy.
+    must(s, { op: 'noteAdd', patternId: 'P3', trackId: 'A', note: { id: 'over', start: 0, length: 6, pitch: 60 } });
+    must(s, { op: 'patternDup', patternId: 'P1', newId: 'P4' });
+    return Object.keys(s.patterns.P4.parts.A.notes).length === 6 && Object.keys(s.patterns.P4.parts.B.notes).length === 6 &&
+      applyEdit(s, { op: 'noteAdd', patternId: 'P4', trackId: 'B', note: { id: 'over', start: 0, length: 6, pitch: 36 } }, defs) === null;
+  });
+  r.check('a part comes with its first note and goes with its last: add then remove gives the very same song (hash and text)', () => {
+    const s = makeBase();
+    const text = JSON.stringify(s);
+    const h = hashSong(s);
+    const u1 = must(s, { op: 'noteAdd', patternId: 'P1', trackId: 'B', note: { id: 'x', start: 0, length: 6, pitch: 36 } });
+    const u2 = must(s, { op: 'rowSet', patternId: 'P3', trackId: 'B', pitch: 37, steps: 3 });
+    const u3 = must(s, { op: 'noteAdd', patternId: 'P3', trackId: 'B', note: { id: 'y', start: 0, length: 6, pitch: 37 } });
+    ok(!!s.patterns.P1.parts.B && !!s.patterns.P3.parts.B, 'the parts were not made');
+    must(s, u3);
+    ok(!!s.patterns.P3.parts.B, 'the part went while a row length was still in it');
+    must(s, u2);
+    must(s, u1);
+    return hashSong(s) === h && JSON.stringify(s) === text || 'the song is not the same text after the undos';
+  });
+  r.check('two instruments in one pattern: every note and row edit of one leaves the other\'s part exactly as it was', () => {
+    const s = makeBase();
+    must(s, { op: 'noteAdd', patternId: 'P1', trackId: 'B', note: { id: 'n1', start: 0, length: 6, pitch: 36 } });
+    const a0 = JSON.stringify(s.patterns.P1.parts.A);
+    must(s, { op: 'noteAdd', patternId: 'P1', trackId: 'B', note: { id: 'n2', start: 24, length: 6, pitch: 37, chance: 0.5 } });
+    must(s, { op: 'noteSet', patternId: 'P1', trackId: 'B', noteId: 'n1', changes: { start: 12, vel: 0.2, repeat: 3 } });
+    must(s, { op: 'rowSet', patternId: 'P1', trackId: 'B', pitch: 36, steps: 3 });
+    must(s, { op: 'noteRemove', patternId: 'P1', trackId: 'B', noteId: 'n2' });
+    ok(JSON.stringify(s.patterns.P1.parts.A) === a0, 'A\'s part changed while B was edited');
+    const b0 = JSON.stringify(s.patterns.P1.parts.B);
+    must(s, { op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { pitch: 72 } });
+    must(s, { op: 'noteRemove', patternId: 'P1', trackId: 'A', noteId: 'n2' });
+    must(s, { op: 'rowSet', patternId: 'P1', trackId: 'A', pitch: 36, steps: 9 });
+    must(s, { op: 'noteRemove', patternId: 'P1', trackId: 'A', noteId: 'n1' });
+    must(s, { op: 'rowSet', patternId: 'P1', trackId: 'A', pitch: 36, steps: 0 });
+    return JSON.stringify(s.patterns.P1.parts.B) === b0 && !('A' in s.patterns.P1.parts) && s.patterns.P1.parts.B.notes.n1.start === 12;
+  });
+  r.check('trackRemove is undone as ONE step: a single trackRestore with the part of every pattern (a batch with the links when links were cleared)', () => {
+    const s = makeBase();
+    must(s, { op: 'noteAdd', patternId: 'P1', trackId: 'B', note: { id: 'x', start: 0, length: 6, pitch: 37 } });
+    must(s, { op: 'rowSet', patternId: 'P3', trackId: 'B', pitch: 36, steps: 5 });
+    const h0 = hashSong(s);
+    const plain = must(s, { op: 'trackRemove', trackId: 'B' });
+    ok(plain.op === 'trackRestore' && plain.index === 1, 'the undo is ' + plain.op);
+    ok(Object.keys(plain.parts).sort().join() === 'P1,P2,P3', 'parts of ' + Object.keys(plain.parts).join());
+    ok(JSON.stringify(plain.parts.P3) === '{"notes":{},"rowSteps":{"36":5}}', 'P3 part: ' + JSON.stringify(plain.parts.P3));
+    ok(!('patterns' in plain) && !('placements' in plain), 'the restore still carries patterns or placements');
+    must(s, clone(plain));
+    ok(hashSong(s) === h0, 'not the same song after the restore');
+    must(s, { op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'link', value: 'B' });
+    must(s, { op: 'fxSet', trackId: 'master', fxId: 'mf1', key: 'link', value: 'B' });
+    const h1 = hashSong(s);
+    const linked = must(s, { op: 'trackRemove', trackId: 'B' });
+    ok(linked.op === 'batch' && linked.edits.length === 3 && linked.edits[0].op === 'trackRestore' && linked.edits[1].op === 'fxSet' && linked.edits[2].op === 'fxSet', 'the undo with links is ' + JSON.stringify(linked).slice(0, 80));
+    ok(s.tracks.A.effects[0].link === '' && s.master.effects[0].link === '', 'links not cleared');
+    const redo = must(s, clone(linked));
+    ok(hashSong(s) === h1 && s.tracks.A.effects[0].link === 'B' && s.master.effects[0].link === 'B', 'not the same song after the restore with links');
+    // The redo of that batch is one step again (it removes the track, which clears the links by itself).
+    must(s, clone(redo));
+    return !s.tracks.B && s.tracks.A.effects[0].link === '' && Object.keys(s.patterns).length === 3 && Object.keys(s.placements).length === 3;
+  });
+  r.check('trackRestore skips the part of a pattern that was removed in the meantime (the track still comes back)', () => {
+    const s = makeBase();
+    const restoreA = must(s, { op: 'trackRemove', trackId: 'A' });
+    ok(Object.keys(restoreA.parts).join() === 'P1', 'parts: ' + Object.keys(restoreA.parts).join());
+    const restoreP1 = must(s, { op: 'patternRemove', patternId: 'P1' });
+    ok(applyEdit(s, clone(restoreA), defs) !== null, 'the restore was refused because its pattern is gone');
+    ok(!!s.tracks.A && !s.patterns.P1 && s.trackOrder.join() === 'A,B', 'the track is not back');
+    // The pattern comes back as it was when it was removed: by then the instrument had left it.
+    must(s, clone(restoreP1));
+    return !!s.patterns.P1 && !!s.placements.L1 && JSON.stringify(s.patterns.P1.parts) === '{}';
+  });
+  r.check('patternRestore leaves out the part of an instrument that was removed in the meantime (the pattern and its blocks still come back)', () => {
+    const s = makeBase();
+    must(s, { op: 'noteAdd', patternId: 'P1', trackId: 'B', note: { id: 'x', start: 0, length: 6, pitch: 37 } });
+    const restoreP1 = must(s, { op: 'patternRemove', patternId: 'P1' });
+    ok(Object.keys(restoreP1.pattern.parts).sort().join() === 'A,B' && restoreP1.placements.length === 1 && restoreP1.index === 0, 'the restore edit');
+    const restoreA = must(s, { op: 'trackRemove', trackId: 'A' });
+    ok(JSON.stringify(restoreA.parts) === '{}', 'the track restore carries a part of a pattern that was already gone');
+    ok(applyEdit(s, clone(restoreP1), defs) !== null, 'the restore was refused because an instrument is gone');
+    ok(!!s.patterns.P1 && !('A' in s.patterns.P1.parts) && !!s.patterns.P1.parts.B.notes.x && !!s.placements.L1 && s.patternOrder.join() === 'P1,P2,P3', 'the pattern is not back as expected');
+    must(s, clone(restoreA));
+    return !!s.tracks.A && !('A' in s.patterns.P1.parts);
+  });
+  r.check('patternDup: the copy is its own pattern (editing or removing one leaves the other), and its undo removes only the copy', () => {
+    const s = makeBase();
+    const h0 = hashSong(s);
+    const undo = must(s, { op: 'patternDup', patternId: 'P1', newId: 'P4' });
+    ok(JSON.stringify(undo) === '{"op":"patternRemove","patternId":"P4"}', 'undo is ' + JSON.stringify(undo));
+    must(s, { op: 'noteSet', patternId: 'P4', trackId: 'A', noteId: 'n1', changes: { pitch: 30 } });
+    must(s, { op: 'noteRemove', patternId: 'P4', trackId: 'A', noteId: 'n2' });
+    ok(s.patterns.P1.parts.A.notes.n1.pitch === 60 && !!s.patterns.P1.parts.A.notes.n2, 'the source changed with the copy');
+    must(s, { op: 'placeAdd', placement: { id: 'L4', patternId: 'P4', lane: 2, startStep: 0 } });
+    const restore = must(s, { op: 'patternRemove', patternId: 'P1' });
+    ok(!!s.patterns.P4 && !!s.placements.L4 && !s.placements.L1, 'removing the source touched the copy');
+    must(s, restore);
+    must(s, { op: 'patternRemove', patternId: 'P4' });
+    return hashSong(s) === h0;
+  });
+  r.check('MAX_PLACEMENTS holds: the block after the last one is refused, also inside a patternRestore', () => {
+    const s = createSong(defs);
+    must(s, { op: 'patternAdd', pattern: { id: 'P' } });
+    for (let i = 0; i < MAX_PLACEMENTS; i++) must(s, { op: 'placeAdd', placement: { id: 'b' + i, patternId: 'P', lane: i % 4, startStep: i } });
+    ok(applyEdit(s, { op: 'placeAdd', placement: { id: 'over', patternId: 'P', lane: 0, startStep: 0 } }, defs) === null, 'one more than the limit went in');
+    ok(applyEdit(s, { op: 'patternRestore', pattern: { id: 'Q' }, index: 0, placements: [{ id: 'over', patternId: 'Q', lane: 0, startStep: 0 }] }, defs) === null, 'a restore went over the limit');
+    ok(Object.keys(s.placements).length === MAX_PLACEMENTS && !s.patterns.Q && MAX_PLACEMENTS === 4096, 'count');
+    // Removing the pattern takes all of them, and its restore brings all of them back.
+    const restore = must(s, { op: 'patternRemove', patternId: 'P' });
+    ok(Object.keys(s.placements).length === 0, 'blocks left behind');
+    must(s, restore);
+    return Object.keys(s.placements).length === MAX_PLACEMENTS && s.placements.b7.lane === 3;
+  });
   r.check('an old song effect without link still works (fxSet, fxRemove + undo, trackRemove)', () => {
     const s = makeBase();
     delete s.tracks.A.effects[0].link;
@@ -721,16 +1090,22 @@ export function runChecks(recorded) {
 
   // ---- 3. Replay
   r.group = '3. Edit replay';
-  r.check('recorded.json loaded, at least 60 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 60 ||
-    'recorded.json missing or too short');
-  r.check('replay from an empty song gives the recorded hash', () => {
+  r.check('recorded.json loaded: song format 4, at least 100 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 100 && /** @type {any} */ (recorded).format === FORMAT ||
+    'recorded.json missing, too short, or not of format ' + FORMAT);
+  r.check('replay from an empty song gives the recorded hash (through openEditList)', () => {
+    ok(recorded !== null, 'no recording');
+    const got = openEditList(clone(recorded), defs);
+    ok(got.reason === '' && got.failedAt === -1 && got.song !== null, 'not opened: reason "' + got.reason + '", failed at edit ' + got.failedAt);
+    const h = hashSong(got.song);
+    return h === recorded.hash || 'got ' + h + ', recorded ' + recorded.hash;
+  });
+  r.check('every recorded edit applies, one by one, to a song that started empty', () => {
     ok(recorded !== null, 'no recording');
     const s = createSong(defs);
     for (let i = 0; i < recorded.edits.length; i++) {
       ok(applyEdit(s, clone(recorded.edits[i]), defs) !== null, 'edit ' + i + ' refused: ' + JSON.stringify(recorded.edits[i]).slice(0, 100));
     }
-    const h = hashSong(s);
-    return h === recorded.hash || 'got ' + h + ', recorded ' + recorded.hash;
+    return hashSong(s) === recorded.hash;
   });
   r.check('recording covers every op', () => {
     ok(recorded !== null, 'no recording');
@@ -739,6 +1114,69 @@ export function runChecks(recorded) {
     recorded.edits.forEach(walk);
     const missing = Object.keys(OP).filter((op) => !seen[op]);
     return missing.length === 0 || 'not in the recording: ' + missing.join(', ');
+  });
+  r.check('the recorded song uses what format 4 brought: a pattern with two instruments, an empty pattern that is placed, blocks on several lanes, a pattern colour', () => {
+    ok(recorded !== null, 'no recording');
+    const s = openEditList(clone(recorded), defs).song;
+    ok(s !== null, 'not opened');
+    const ids = Object.keys(s.patterns);
+    const shared = ids.filter((id) => Object.keys(s.patterns[id].parts).length >= 2);
+    const lanes = new Set(Object.keys(s.placements).map((id) => s.placements[id].lane));
+    const emptyPlaced = Object.keys(s.placements).filter((id) => patternIsEmpty(s.patterns[s.placements[id].patternId]));
+    const coloured = ids.filter((id) => s.patterns[id].color !== -1);
+    const unnamed = ids.filter((id) => s.patterns[id].name === '');
+    ok(s.patternOrder.length === ids.length && s.patternOrder.every((id) => ids.includes(id)), 'patternOrder does not list every pattern once');
+    return shared.length >= 1 && lanes.size >= 3 && emptyPlaced.length >= 1 && coloured.length >= 1 && unnamed.length >= 1 ||
+      'shared ' + shared.length + ', lanes ' + lanes.size + ', empty placed ' + emptyPlaced.length + ', coloured ' + coloured.length + ', unnamed ' + unnamed.length;
+  });
+  r.check('an edit list marked format 3 (or 1, 2, or with no format) is refused as "old", before any edit is looked at', () => {
+    ok(recorded !== null, 'no recording');
+    for (const format of [3, 2, 1, undefined]) {
+      const rec = Object.assign(clone(recorded), { format });
+      if (format === undefined) delete rec.format;
+      const got = openEditList(rec, defs);
+      ok(got.song === null && got.reason === 'old' && got.failedAt === -1, 'format ' + format + ': ' + JSON.stringify({ reason: got.reason, failedAt: got.failedAt, song: got.song !== null }));
+    }
+    // Even a list whose edits would all fit is not replayed when it says it is old.
+    const fits = openEditList({ format: 3, edits: [{ op: 'songSet', key: 'bpm', value: 100 }] }, defs);
+    return fits.song === null && fits.reason === 'old';
+  });
+  r.check('an edit list of a newer format is refused as "newer"; one that is not a list at all as "broken"', () => {
+    const newer = openEditList({ format: FORMAT + 1, edits: [] }, defs);
+    ok(newer.song === null && newer.reason === 'newer', 'newer: ' + newer.reason);
+    for (const junk of [null, undefined, 5, 'edits', [], {}, { format: FORMAT }, { format: FORMAT, edits: 'none' }, { format: 0, edits: [] }, { format: '4', edits: [] }, { format: 4.5, edits: [] }]) {
+      const got = openEditList(junk, defs);
+      ok(got.song === null && got.reason === 'broken', 'junk ' + JSON.stringify(junk) + ' gave "' + got.reason + '"');
+    }
+    const empty = openEditList({ format: FORMAT, edits: [] }, defs);
+    return empty.reason === '' && empty.song !== null && hashSong(empty.song) === hashSong(createSong(defs));
+  });
+  r.check('REFUSAL_TEXT has a plain sentence for every reason', () =>
+    REFUSAL_TEXT.old === 'This song was made with an older play-test and cannot be opened in this one.' &&
+    typeof REFUSAL_TEXT.newer === 'string' && REFUSAL_TEXT.newer.length > 20 && typeof REFUSAL_TEXT.broken === 'string' && REFUSAL_TEXT.broken.length > 20 &&
+    Object.keys(REFUSAL_TEXT).sort().join() === 'broken,newer,old' && Object.isFrozen(REFUSAL_TEXT));
+  r.check('openEditList: an edit that does not fit stops the replay, says which one, and gives no song', () => {
+    const edits = [
+      { op: 'trackAdd', track: createTrack(defs, 'synth', 't', 'T', 0) },
+      { op: 'patternAdd', pattern: { id: 'p' } },
+      { op: 'noteAdd', patternId: 'p', note: { id: 'n', start: 0, length: 6, pitch: 60 } },
+      { op: 'songSet', key: 'bpm', value: 100 },
+    ];
+    const got = openEditList({ format: FORMAT, edits }, defs);
+    ok(got.song === null && got.reason === 'broken' && got.failedAt === 2, JSON.stringify({ reason: got.reason, failedAt: got.failedAt }));
+    // The edits of the old clip grid, relabelled as format 4, fail at the first old one.
+    const old = openEditList({ format: FORMAT, edits: [edits[0], { op: 'slotSet', trackId: 't', slot: 0, patternId: '' }] }, defs);
+    return old.song === null && old.failedAt === 1;
+  });
+  r.check('openEditList does not change the list it is given, and never throws', () => {
+    ok(recorded !== null, 'no recording');
+    const rec = clone(recorded);
+    const before = JSON.stringify(rec);
+    openEditList(rec, defs);
+    const tricky = { format: FORMAT };
+    Object.defineProperty(tricky, 'edits', { get() { throw new Error('boom'); }, enumerable: true });
+    const got = openEditList(tricky, defs);
+    return JSON.stringify(rec) === before && got.song === null && got.reason === 'broken';
   });
 
   // ---- 4. Determinism
@@ -760,7 +1198,7 @@ export function runChecks(recorded) {
   r.check('different songs give different hashes', () => {
     const a = makeBase();
     const b = makeBase();
-    must(b, { op: 'noteSet', patternId: 'P1', noteId: 'n1', changes: { vel: 0.81 } });
+    must(b, { op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { vel: 0.81 } });
     return hashSong(a) !== hashSong(b) && /^[0-9a-f]{16}$/.test(hashSong(a));
   });
   r.check('-0 and 0 hash the same, array order matters', () => hashValue({ v: -0 }) === hashValue({ v: 0 }) && hashValue([1, 2]) !== hashValue([2, 1]));
@@ -790,10 +1228,10 @@ export function runChecks(recorded) {
   r.check('a gesture over several values undoes all of them', () => {
     const st = createStore({ song: makeBase(), defs });
     const h0 = hashSong(st.song);
-    st.request({ op: 'noteSet', patternId: 'P1', noteId: 'n1', changes: { start: 6 } }, { gesture: 'move' });
-    st.request({ op: 'noteSet', patternId: 'P1', noteId: 'n2', changes: { start: 54 } }, { gesture: 'move' });
-    st.request({ op: 'noteSet', patternId: 'P1', noteId: 'n1', changes: { start: 12 } }, { gesture: 'move' });
-    st.request({ op: 'noteAdd', patternId: 'P1', note: { id: 'z', start: 0, length: 6, pitch: 1 } }, { gesture: 'move' });
+    st.request({ op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { start: 6 } }, { gesture: 'move' });
+    st.request({ op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n2', changes: { start: 54 } }, { gesture: 'move' });
+    st.request({ op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { start: 12 } }, { gesture: 'move' });
+    st.request({ op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'z', start: 0, length: 6, pitch: 1 } }, { gesture: 'move' });
     st.undo();
     return hashSong(st.song) === h0 && !st.canUndo();
   });
@@ -823,7 +1261,7 @@ export function runChecks(recorded) {
     const hashes = [hashSong(st.song)];
     const edits = [
       { op: 'trackRemove', trackId: 'B' },
-      { op: 'noteAdd', patternId: 'P1', note: { id: 'q', start: 0, length: 6, pitch: 50 } },
+      { op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'q', start: 0, length: 6, pitch: 50 } },
       { op: 'patternRemove', patternId: 'P3' },
       { op: 'songSet', key: 'swing', value: 0.3 },
     ];
@@ -843,7 +1281,7 @@ export function runChecks(recorded) {
   r.check('undo of something a friend removed is skipped quietly', () => {
     const st = createStore({ song: makeBase(), defs });
     st.request({ op: 'songSet', key: 'name', value: 'mine' });
-    st.request({ op: 'noteSet', patternId: 'P1', noteId: 'n1', changes: { pitch: 61 } });
+    st.request({ op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { pitch: 61 } });
     ok(st.applyRemote({ op: 'patternRemove', patternId: 'P1' }), 'remote refused');
     const h = hashSong(st.song);
     ok(st.undo(), 'undo did nothing');
@@ -883,8 +1321,8 @@ export function runChecks(recorded) {
   r.check('listeners get a copy of the edit', () => {
     const st = createStore({ song: makeBase(), defs });
     st.subscribe((e) => { if (e && e.op === 'noteAdd') e.note.pitch = 1; });
-    st.request({ op: 'noteAdd', patternId: 'P1', note: { id: 'w', start: 0, length: 6, pitch: 70 } });
-    return st.song.patterns.P1.notes.w.pitch === 70;
+    st.request({ op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'w', start: 0, length: 6, pitch: 70 } });
+    return st.song.patterns.P1.parts.A.notes.w.pitch === 70;
   });
   r.check('replace clears undo and redo', () => {
     const st = createStore({ song: makeBase(), defs });
@@ -901,60 +1339,104 @@ export function runChecks(recorded) {
     const b = st.newId();
     ok(a === 'p1-1' && b === 'p1-2', 'got ' + a + ' ' + b);
     const s = makeBase();
-    must(s, { op: 'noteAdd', patternId: 'P1', note: { id: 'p1-41', start: 0, length: 6, pitch: 60 } });
+    must(s, { op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'p1-41', start: 0, length: 6, pitch: 60 } });
     st.replace(s);
     return st.newId() === 'p1-42';
   });
 
   // ---- 6. Session
   r.group = '6. Session';
-  r.check('a new session is stopped, jam mode, nothing launched', () => {
+  r.check('a new session is stopped, pattern mode, no pattern picked', () => {
     const s = createSession();
-    return s.playing === false && s.mode === 'jam' && s.fromStep === 0 && Object.keys(s.launched).length === 0 && s.loop.on === false;
+    return s.playing === false && s.mode === 'pattern' && s.fromStep === 0 && s.patternId === '' && s.patternAt === 0 && s.loop.on === false &&
+      JSON.stringify(s.loop) === '{"on":false,"startStep":0,"endStep":64}';
   });
-  r.check('play, seek, launch, stop', () => {
+  r.check('play, seek, pick, stop (stop also forgets the picked pattern)', () => {
     const s = createSession();
     ok(applySession(s, { op: 'play', mode: 'song', fromStep: 32 }), 'play');
     ok(s.playing && s.mode === 'song' && s.fromStep === 32, 'play state');
     ok(applySession(s, { op: 'seek', step: 64.4 }) && s.fromStep === 64, 'seek');
-    ok(applySession(s, { op: 'launch', trackId: 'A', patternId: 'P1', atStep: 16 }), 'launch');
-    ok(s.launched.A.patternId === 'P1' && s.launched.A.atStep === 16, 'launch state');
-    ok(applySession(s, { op: 'launch', trackId: 'A', patternId: '', atStep: 32 }), 'launch "" refused');
-    ok(s.launched.A.patternId === '' && s.launched.A.atStep === 32, 'launch "" should stop the track at atStep');
-    ok(applySession(s, { op: 'launch', trackId: 'C', patternId: '' }) && s.launched.C.atStep === 0, 'launch "" without atStep');
-    ok(applySession(s, { op: 'launch', trackId: 'B', patternId: 'P2', atStep: 0 }), 'launch 2');
-    ok(applySession(s, { op: 'stop' }) && !s.playing && Object.keys(s.launched).length === 0, 'stop');
-    return true;
+    ok(applySession(s, { op: 'pick', patternId: 'P1', atStep: 16 }), 'pick');
+    ok(s.patternId === 'P1' && s.patternAt === 16, 'pick state');
+    ok(applySession(s, { op: 'pick', patternId: 'P2', atStep: 48 }) && s.patternId === 'P2' && s.patternAt === 48, 'a second pick replaces the first');
+    ok(applySession(s, { op: 'pick', patternId: '', atStep: 32 }), 'pick "" refused');
+    ok(s.patternId === '' && s.patternAt === 32, 'pick "" should mean no pattern from atStep');
+    ok(applySession(s, { op: 'pick', patternId: 'P1', atStep: 80 }), 'pick again');
+    ok(applySession(s, { op: 'pick', patternId: '' }) && s.patternId === '' && s.patternAt === 0, 'pick "" without atStep');
+    ok(applySession(s, { op: 'pick', patternId: 'P2', atStep: 0 }), 'pick 3');
+    ok(applySession(s, { op: 'stop' }) && !s.playing && s.patternId === '' && s.patternAt === 0, 'stop did not clear the pick');
+    return s.mode === 'song' && s.fromStep === 64;
   });
-  r.check('mode: new session is jam, play sets jam or song, and nothing else is added', () => {
+  r.check('mode: a new session is pattern, play sets pattern or song, and no other field is added', () => {
     const s = createSession();
-    ok(Object.keys(s).sort().join() === 'fromStep,launched,loop,mode,playing', 'session fields: ' + Object.keys(s).join());
+    const fields = 'fromStep,loop,mode,patternAt,patternId,playing';
+    ok(Object.keys(s).sort().join() === fields, 'session fields: ' + Object.keys(s).join());
     ok(applySession(s, { op: 'play', mode: 'song', fromStep: 0 }) && s.mode === 'song', 'song');
-    ok(applySession(s, { op: 'play', mode: 'jam' }) && s.mode === 'jam' && s.fromStep === 0, 'jam');
-    ok(applySession(s, { op: 'stop' }) && s.mode === 'jam', 'stop keeps the mode');
-    return Object.keys(s).sort().join() === 'fromStep,launched,loop,mode,playing';
+    ok(applySession(s, { op: 'play', mode: 'pattern' }) && s.mode === 'pattern' && s.fromStep === 0, 'pattern');
+    ok(applySession(s, { op: 'stop' }) && s.mode === 'pattern', 'stop keeps the mode');
+    ok(applySession(s, { op: 'pick', patternId: 'P1', atStep: 4 }), 'pick');
+    return Object.keys(s).sort().join() === fields && !('launched' in s);
+  });
+  r.check('pick: while stopped it is kept for the next play; play does not clear it; the step is rounded and clamped', () => {
+    const s = createSession();
+    ok(applySession(s, { op: 'pick', patternId: 'P3', atStep: 15.6 }) && s.patternId === 'P3' && s.patternAt === 16 && s.playing === false, 'pick while stopped');
+    ok(applySession(s, { op: 'play', mode: 'pattern', fromStep: 8 }) && s.patternId === 'P3' && s.patternAt === 16, 'play cleared the pick');
+    ok(applySession(s, { op: 'pick', patternId: 'P3', atStep: -40 }) && s.patternAt === 0, 'a step below 0');
+    ok(applySession(s, { op: 'pick', patternId: 'P3', atStep: 1e12 }) && s.patternAt === MAX_SONG_STEPS, 'a step past the end');
+    // The session does not see the song: an id of a pattern that is not there is taken (it plays nothing).
+    return applySession(s, { op: 'pick', patternId: 'removed-long-ago', atStep: 0 }) && s.patternId === 'removed-long-ago';
   });
   r.check('loopSet keeps end after start', () => {
     const s = createSession();
     ok(applySession(s, { op: 'loopSet', on: true, startStep: 32, endStep: 16 }), 'refused');
     return s.loop.on === true && s.loop.startStep === 32 && s.loop.endStep === 33;
   });
-  r.check('invalid session ops are refused with no change', () => {
+  r.check('invalid session ops are refused with no change (also the old "launch" op and the old "jam" mode)', () => {
     const bad = [
-      null, {}, { op: 'rewind' }, { op: 'play', mode: 'disco', fromStep: 0 }, { op: 'play', mode: 'jam', fromStep: NaN },
-      { op: 'launch', trackId: '', patternId: 'P1', atStep: 0 }, { op: 'launch', trackId: 'A', patternId: 'P1', atStep: 'soon' },
-      { op: 'launch', trackId: 'A', patternId: 5, atStep: 0 }, { op: 'seek', step: undefined }, { op: 'loopSet', on: 1, startStep: 0, endStep: 16 },
-      { op: 'loopSet', on: true, startStep: 0 },
+      null, {}, [], 'play', { op: 'rewind' }, { op: 'play', mode: 'disco', fromStep: 0 }, { op: 'play', mode: 'jam', fromStep: 0 }, { op: 'play', mode: 'jam' },
+      { op: 'play', mode: 'pattern', fromStep: NaN }, { op: 'play', mode: 'song', fromStep: '0' }, { op: 'play' },
+      { op: 'launch', trackId: 'A', patternId: 'P1', atStep: 0 }, { op: 'launch', trackId: 'A', patternId: '' },
+      { op: 'pick', patternId: 'P1', atStep: 'soon' }, { op: 'pick', patternId: 'P1' }, { op: 'pick', patternId: 5, atStep: 0 }, { op: 'pick', atStep: 0 },
+      { op: 'pick', patternId: '__proto__', atStep: 0 }, { op: 'pick', patternId: 'x'.repeat(65), atStep: 0 }, { op: 'pick', patternId: '', atStep: 'now' },
+      { op: 'pick', patternId: null, atStep: 0 }, { op: 'pick', patternId: ['P1'], atStep: 0 },
+      { op: 'seek', step: undefined }, { op: 'seek', step: '4' }, { op: 'loopSet', on: 1, startStep: 0, endStep: 16 },
+      { op: 'loopSet', on: true, startStep: 0 }, { op: 'stop ' }, { op: 'toString' },
     ];
     for (const op of bad) {
       const s = createSession();
-      applySession(s, { op: 'launch', trackId: 'A', patternId: 'P1', atStep: 16 });
+      applySession(s, { op: 'play', mode: 'song', fromStep: 8 });
+      applySession(s, { op: 'pick', patternId: 'P1', atStep: 16 });
       const before = JSON.stringify(s);
-      ok(applySession(s, op) === false, 'accepted: ' + JSON.stringify(op));
+      ok(applySession(s, /** @type {any} */ (op)) === false, 'accepted: ' + JSON.stringify(op));
       ok(JSON.stringify(s) === before, 'changed by: ' + JSON.stringify(op));
     }
     return true;
   });
+  r.check('resolveSessionOp fills in what would differ between PCs, and leaves everything else as it is', () => {
+    const s = createSession();
+    applySession(s, { op: 'seek', step: 24 });
+    const play = { op: 'play', mode: 'pattern' };
+    const full = resolveSessionOp(s, play);
+    ok(full !== play && full.fromStep === 24 && full.mode === 'pattern' && !('fromStep' in play), 'play: ' + JSON.stringify(full));
+    const none = resolveSessionOp(s, { op: 'pick', patternId: '' });
+    ok(none.atStep === 0 && none.patternId === '', 'pick "": ' + JSON.stringify(none));
+    const given = { op: 'play', mode: 'song', fromStep: 3 };
+    const pick = { op: 'pick', patternId: 'P1', atStep: 7 };
+    const half = { op: 'pick', patternId: 'P1' };
+    const stop = { op: 'stop' };
+    ok(resolveSessionOp(s, given) === given && resolveSessionOp(s, pick) === pick && resolveSessionOp(s, stop) === stop, 'a complete op was copied or changed');
+    // A pick of a real pattern without a step stays incomplete: applySession then refuses it.
+    ok(resolveSessionOp(s, half) === half && applySession(createSession(), resolveSessionOp(s, half)) === false, 'a pick without a step was filled in');
+    for (const junk of [null, 5, 'x', [1]]) ok(resolveSessionOp(s, junk) === junk, 'junk was changed');
+    // Two sessions at different places apply the resolved op to the same result.
+    const other = createSession();
+    applySession(other, { op: 'seek', step: 99 });
+    applySession(s, full);
+    applySession(other, full);
+    return s.fromStep === 24 && other.fromStep === 24 && hashValue(s) === hashValue(other);
+  });
+  r.check('SESSION_OP lists the five session ops (pick took the place of launch)', () =>
+    Object.keys(SESSION_OP).sort().join() === 'loopSet,pick,play,seek,stop' && Object.keys(SESSION_OP).every((k) => /** @type {any} */ (SESSION_OP)[k] === k) && !('launch' in SESSION_OP));
 
   // ---- 7. Session store
   r.group = '7. Session store';
@@ -966,7 +1448,21 @@ export function runChecks(recorded) {
     ok(ss.request({ op: 'play', mode: 'song', fromStep: 16 }), 'refused');
     ok(ss.session.playing && ss.session.mode === 'song' && ss.session.fromStep === 16, 'not applied');
     ok(ss.request({ op: 'play', mode: 'disco' }) === false, 'bad op accepted');
+    ok(ss.request({ op: 'play', mode: 'jam' }) === false, 'the old jam mode was accepted');
     return log.join() === 'L:play:true,S:play' || log.join();
+  });
+  r.check('solo: pick a pattern, play it, stop: every op is heard in order and the session ends with no pattern', () => {
+    const ss = createSessionStore();
+    const log = [];
+    ss.subscribe((op) => log.push(op.op + (op.op === 'pick' ? ':' + op.patternId + '@' + op.atStep : '')));
+    ok(ss.request({ op: 'pick', patternId: 'P1', atStep: 0 }), 'pick refused');
+    ok(ss.request({ op: 'play', mode: 'pattern', fromStep: 0 }), 'play refused');
+    ok(ss.session.playing && ss.session.mode === 'pattern' && ss.session.patternId === 'P1', 'not playing P1');
+    ok(ss.request({ op: 'pick', patternId: 'P2', atStep: 16 }), 'the switch was refused');
+    ok(ss.session.patternId === 'P2' && ss.session.patternAt === 16, 'the switch is not in the session');
+    ok(ss.request({ op: 'launch', trackId: 'A', patternId: 'P1', atStep: 0 }) === false, 'the old launch op was accepted');
+    ok(ss.request({ op: 'stop' }), 'stop refused');
+    return ss.session.playing === false && ss.session.patternId === '' && log.join() === 'pick:P1@0,play,pick:P2@16,stop' || log.join();
   });
   r.check('guest (forward): request is checked and sent, not applied; it applies when it comes back', () => {
     const ss = createSessionStore();
@@ -975,12 +1471,28 @@ export function runChecks(recorded) {
     const heard = [];
     ss.onLocalOp = (op) => sent.push(op.op);
     ss.subscribe((op, m) => heard.push(op.op + ':' + m.local + ':' + m.from));
-    ok(ss.request({ op: 'launch', trackId: 'A', patternId: 'P1', atStep: 16 }), 'refused');
-    ok(!ss.session.launched.A, 'applied too early');
+    ok(ss.request({ op: 'pick', patternId: 'P1', atStep: 16 }), 'refused');
+    ok(ss.session.patternId === '', 'applied too early');
     ok(ss.request({ op: 'seek', step: 'x' }) === false && sent.length === 1, 'bad op sent');
-    ok(ss.applyRemote({ op: 'launch', trackId: 'A', patternId: 'P1', atStep: 16 }, { from: 'g1', local: true }), 'remote refused');
-    ok(ss.session.launched.A.patternId === 'P1', 'not applied on return');
-    return heard.join() === 'launch:true:g1' || heard.join();
+    ok(ss.request({ op: 'pick', patternId: 'P1' }) === false && sent.length === 1, 'a pick without a step was sent');
+    ok(ss.applyRemote({ op: 'pick', patternId: 'P1', atStep: 16 }, { from: 'g1', local: true }), 'remote refused');
+    ok(ss.session.patternId === 'P1' && ss.session.patternAt === 16, 'not applied on return');
+    return heard.join() === 'pick:true:g1' || heard.join();
+  });
+  r.check('two players\' session stores that hear the same ops in the same order end the same', () => {
+    const a = createSessionStore();
+    const b = createSessionStore();
+    b.request({ op: 'seek', step: 40 });
+    const ops = [
+      { op: 'seek', step: 8 }, { op: 'pick', patternId: 'P1', atStep: 0 }, { op: 'play', mode: 'pattern', fromStep: 8 },
+      { op: 'pick', patternId: 'P2', atStep: 32 }, { op: 'loopSet', on: true, startStep: 0, endStep: 32 }, { op: 'pick', patternId: '', atStep: 0 },
+      { op: 'play', mode: 'song', fromStep: 16 }, { op: 'pick', patternId: 'P3', atStep: 64 },
+    ];
+    for (const op of ops) { ok(a.applyRemote(clone(op), { from: 'h' }), 'a refused ' + op.op); ok(b.applyRemote(clone(op), { from: 'h' }), 'b refused ' + op.op); }
+    ok(hashValue(a.session) === hashValue(b.session) && a.session.patternId === 'P3' && a.session.mode === 'song', 'not the same');
+    a.applyRemote({ op: 'stop' }, { from: 'h' });
+    b.applyRemote({ op: 'stop' }, { from: 'h' });
+    return hashValue(a.session) === hashValue(b.session) && a.session.patternId === '';
   });
   r.check('replace tells listeners with op null', () => {
     const ss = createSessionStore();
@@ -990,6 +1502,7 @@ export function runChecks(recorded) {
     ss.replace(next);
     return ss.session === next && got === 'null:true';
   });
+
 
   // ---- 8. Store online (guest side of the host's order)
   r.group = '8. Store online: the host\'s order';
@@ -1023,7 +1536,7 @@ export function runChecks(recorded) {
     const g = guestRig();
     const host = makeBase();
     g.st.request({ op: 'paramSet', trackId: 'A', param: 'filter1.cutoff', value: 500 });
-    g.st.request({ op: 'noteAdd', patternId: 'P1', note: { id: 'g1-1', start: 0, length: 6, pitch: 70 } });
+    g.st.request({ op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'g1-1', start: 0, length: 6, pitch: 70 } });
     // The host's order: a friend's edit, then our two.
     const theirs = { op: 'paramSet', trackId: 'A', param: 'filter1.cutoff', value: 900 };
     must(host, theirs);
@@ -1036,7 +1549,7 @@ export function runChecks(recorded) {
   r.check('ours no longer fits after a friend\'s edit: dropped; the host\'s refuse is then a no-op', () => {
     const g = guestRig();
     const host = makeBase();
-    g.st.request({ op: 'noteAdd', patternId: 'P1', note: { id: 'g1-1', start: 0, length: 6, pitch: 70 } });
+    g.st.request({ op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'g1-1', start: 0, length: 6, pitch: 70 } });
     g.st.request({ op: 'songSet', key: 'name', value: 'mine' });
     const theirs = { op: 'trackRemove', trackId: 'A' };
     must(host, theirs);
@@ -1107,7 +1620,7 @@ export function runChecks(recorded) {
   });
   r.check('setPlayerTag: new ids use the tag and skip ids already in the song', () => {
     const s = makeBase();
-    must(s, { op: 'noteAdd', patternId: 'P1', note: { id: 'g2-7', start: 0, length: 6, pitch: 60 } });
+    must(s, { op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'g2-7', start: 0, length: 6, pitch: 60 } });
     const st = createStore({ song: s, defs, playerTag: 'p' });
     st.setPlayerTag('g2');
     return st.newId() === 'g2-8' && st.playerTag() === 'g2';
@@ -1142,14 +1655,14 @@ export function runChecks(recorded) {
     ok(hashSong(g.mirror()) === hashSong(host), 'listeners out of step');
     return { guest: g, host };
   };
-  const friendNote = { op: 'noteAdd', patternId: 'P1', note: { id: 'f1', start: 12, length: 6, pitch: 72, vel: 1 } };
+  const friendNote = { op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'f1', start: 12, length: 6, pitch: 72, vel: 1 } };
   r.check('undo of a track delete keeps the note a friend added to it in the same moment', () => {
     const { host } = undoAfterFriend({ op: 'trackRemove', trackId: 'A' }, friendNote);
-    return !!host.tracks.A && !!host.patterns.P1 && !!host.patterns.P1.notes.f1;
+    return !!host.tracks.A && !!host.patterns.P1 && !!host.patterns.P1.parts.A.notes.f1;
   });
   r.check('undo of a pattern delete keeps the friend\'s note', () => {
     const { host } = undoAfterFriend({ op: 'patternRemove', patternId: 'P1' }, friendNote);
-    return !!host.patterns.P1 && !!host.patterns.P1.notes.f1 && !!host.placements.L1;
+    return !!host.patterns.P1 && !!host.patterns.P1.parts.A.notes.f1 && !!host.placements.L1;
   });
   r.check('undo of a patch load keeps the friend\'s knob change made just before it', () => {
     const { host } = undoAfterFriend({ op: 'patchLoad', trackId: 'A', params: { 'osc1.level': 0.1 } },
@@ -1157,9 +1670,9 @@ export function runChecks(recorded) {
     return host.tracks.A.params['filter1.cutoff'] === 900 && host.tracks.A.params['osc1.level'] === 0.8 && host.tracks.A.mods.length === 1;
   });
   r.check('undo of a note delete keeps the friend\'s change to that note', () => {
-    const { host } = undoAfterFriend({ op: 'noteRemove', patternId: 'P1', noteId: 'n1' },
-      { op: 'noteSet', patternId: 'P1', noteId: 'n1', changes: { pitch: 70 } });
-    return host.patterns.P1.notes.n1 && host.patterns.P1.notes.n1.pitch === 70;
+    const { host } = undoAfterFriend({ op: 'noteRemove', patternId: 'P1', trackId: 'A', noteId: 'n1' },
+      { op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { pitch: 70 } });
+    return host.patterns.P1.parts.A.notes.n1 && host.patterns.P1.parts.A.notes.n1.pitch === 70;
   });
   r.check('an edit of ours that was dropped (a friend did the same first) has nothing to undo', () => {
     const g = guestRig();
@@ -1174,7 +1687,7 @@ export function runChecks(recorded) {
     const host = makeBase();
     let thrown = 0;
     g.st.subscribe((e, m) => { if (m.rebase) { thrown += 1; const err = new Error('test listener'); /** @type {any} */ (err).testListener = true; throw err; } });
-    g.st.request({ op: 'noteAdd', patternId: 'P1', note: { id: 'g1-1', start: 0, length: 6, pitch: 70 } });
+    g.st.request({ op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'g1-1', start: 0, length: 6, pitch: 70 } });
     g.st.request({ op: 'songSet', key: 'bpm', value: 99 });
     const f = { op: 'paramSet', trackId: 'A', param: 'filter1.cutoff', value: 900 };
     must(host, f);
@@ -1195,32 +1708,34 @@ export function runChecks(recorded) {
     const st = createStore({ song: makeBase(), defs, playerTag: 'p' });
     st.setPlayerTag('h');
     // (The fixture allows 6 notes per pattern and P1 already has 2.)
-    for (let i = 0; i < 3; i++) ok(st.request({ op: 'noteAdd', patternId: 'P1', note: { id: st.newId(), start: i, length: 6, pitch: 60 } }), 'add');
-    ok(st.request({ op: 'noteRemove', patternId: 'P1', noteId: 'h-3' }), 'remove'); // h-3 now lives only in the undo stack
+    for (let i = 0; i < 3; i++) ok(st.request({ op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: st.newId(), start: i, length: 6, pitch: 60 } }), 'add');
+    ok(st.request({ op: 'noteRemove', patternId: 'P1', trackId: 'A', noteId: 'h-3' }), 'remove'); // h-3 now lives only in the undo stack
     st.setPlayerTag('p');
     // Coming back to 'h' must not hand out h-3 again.
     st.setPlayerTag('h');
     return st.newId() === 'h-4';
   });
-  r.check('session ops go out complete: play without fromStep gets it filled in', () => {
+  r.check('session ops go out complete: play without fromStep gets it filled in, a pick of "no pattern" gets its step', () => {
     const ss = createSessionStore();
     ss.request({ op: 'seek', step: 24 });
     const sent = [];
     ss.onLocalOp = (op) => sent.push(op);
-    ss.request({ op: 'play', mode: 'jam' });
+    ss.request({ op: 'play', mode: 'pattern' });
     ss.setForward(true);
-    ss.request({ op: 'launch', trackId: 'A', patternId: '' });
-    return sent[0].fromStep === 24 && sent[1].atStep === 0 || JSON.stringify(sent);
+    ss.request({ op: 'pick', patternId: '' });
+    ss.request({ op: 'pick', patternId: 'P1', atStep: 32 });
+    return sent.length === 3 && sent[0].fromStep === 24 && sent[1].atStep === 0 && sent[2].atStep === 32 || JSON.stringify(sent);
   });
   r.check('replace(session, { position }) hands the position to listeners without changing the session', () => {
     const ss = createSessionStore();
     let meta = null;
     ss.subscribe((op, m) => { meta = m; });
     const s = createSession();
-    applySession(s, { op: 'play', mode: 'jam', fromStep: 16 });
+    applySession(s, { op: 'play', mode: 'pattern', fromStep: 16 });
+    applySession(s, { op: 'pick', patternId: 'P2', atStep: 16 });
     const h = hashValue(s);
     ss.replace(s, { position: 77.5 });
-    return meta.position === 77.5 && meta.replace === true && hashValue(ss.session) === h && ss.session.fromStep === 16;
+    return meta.position === 77.5 && meta.replace === true && hashValue(ss.session) === h && ss.session.fromStep === 16 && ss.session.patternId === 'P2';
   });
   r.check('batches: too deep or too big are refused before anything changes; a failing deep leaf leaves nothing', () => {
     const s = makeBase();
@@ -1238,6 +1753,340 @@ export function runChecks(recorded) {
     return hashSong(s) === h;
   });
 
+  // ---- 8c. Online with shared patterns (song format 4): several players, the host's order
+  r.group = '8c. Store online: several players in shared patterns';
+  /**
+   * A room: the host's song and n guests (g1, g2, ...), each with a store in guest mode, the list
+   * of edits it still has to send, and a mirror song that follows its listeners (as the engine
+   * does). take(i) is the host taking guest i's next edit: it is applied to the host's song and
+   * sent on to everyone, or refused. drain() does that until nobody has anything left to send.
+   * same() throws unless every guest, every mirror and the host hold the same song.
+   * @param {number} n
+   * @returns {{ host: any, guests: any[], take: (i: number) => boolean, drain: () => void, same: () => boolean }}
+   */
+  const room = (n) => {
+    const host = makeBase();
+    /** @type {any[]} */
+    const guests = [];
+    for (let i = 0; i < n; i++) {
+      const tag = 'g' + (i + 1);
+      /** @type {{edit: Object, lid: number}[]} */
+      const out = [];
+      const st = createStore({ song: makeBase(), defs, playerTag: tag, onLocalEdit: (e, info) => out.push({ edit: e, lid: info.lid }) });
+      const g = { tag, st, out, mirror: clone(st.song), lost: '' };
+      st.subscribe((e) => { if (e !== null && applyEdit(g.mirror, clone(e), defs) === null && g.lost === '') g.lost = e.op; });
+      st.setOnline(true);
+      guests.push(g);
+    }
+    /** @param {number} i */
+    const take = (i) => {
+      const g = guests[i];
+      const m = g.out.shift();
+      ok(!!m, 'nothing to take from ' + g.tag);
+      if (applyEdit(host, clone(m.edit), defs) === null) { g.st.refuse(m.lid); return false; }
+      guests.forEach((o, j) => o.st.applyRemote(clone(m.edit), j === i ? { from: g.tag, mine: true, lid: m.lid } : { from: g.tag }));
+      return true;
+    };
+    const drain = () => {
+      let more = true;
+      while (more) {
+        more = false;
+        guests.forEach((g, i) => { if (g.out.length > 0) { take(i); more = true; } });
+      }
+    };
+    const same = () => {
+      const h = hashSong(host);
+      for (const g of guests) {
+        ok(g.lost === '', g.tag + '\'s listeners could not follow a ' + g.lost);
+        ok(g.st.pendingCount() === 0, g.tag + ' still has ' + g.st.pendingCount() + ' edits waiting');
+        ok(hashSong(g.st.song) === h, g.tag + '\'s song is not the host\'s');
+        ok(hashSong(g.mirror) === h, g.tag + '\'s listeners are out of step');
+      }
+      return true;
+    };
+    return { host, guests, take, drain, same };
+  };
+  r.check('two players in the same pattern at once, different instruments: both parts are there, whoever the host hears first', () => {
+    for (const order of [[0, 1], [1, 0]]) {
+      const rm = room(2);
+      const [a, b] = rm.guests;
+      ok(a.st.request({ op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: a.st.newId(), start: 96, length: 6, pitch: 67 } }), 'a');
+      ok(b.st.request({ op: 'noteAdd', patternId: 'P1', trackId: 'B', note: { id: b.st.newId(), start: 0, length: 6, pitch: 36 } }), 'b');
+      ok(b.st.request({ op: 'rowSet', patternId: 'P1', trackId: 'B', pitch: 36, steps: 3 }), 'b row');
+      for (const i of order) rm.take(i);
+      rm.drain();
+      rm.same();
+      const p = rm.host.patterns.P1.parts;
+      ok(Object.keys(p.A.notes).length === 3 && !!p.A.notes['g1-1'] && !!p.B.notes['g2-1'] && p.B.rowSteps['36'] === 3, 'parts after order ' + order.join());
+    }
+    return true;
+  });
+  r.check('two players add the same note id to two instruments of one pattern: both notes stay', () => {
+    const rm = room(2);
+    const [a, b] = rm.guests;
+    ok(a.st.request({ op: 'noteAdd', patternId: 'P3', trackId: 'A', note: { id: 'same', start: 0, length: 6, pitch: 60 } }), 'a');
+    ok(b.st.request({ op: 'noteAdd', patternId: 'P3', trackId: 'B', note: { id: 'same', start: 0, length: 6, pitch: 37 } }), 'b');
+    rm.drain();
+    rm.same();
+    return rm.host.patterns.P3.parts.A.notes.same.pitch === 60 && rm.host.patterns.P3.parts.B.notes.same.pitch === 37;
+  });
+  r.check('two players add the same note id to the SAME part: the host keeps the first, the second is refused, songs equal', () => {
+    const rm = room(2);
+    const [a, b] = rm.guests;
+    ok(a.st.request({ op: 'noteAdd', patternId: 'P3', trackId: 'A', note: { id: 'same', start: 0, length: 6, pitch: 60 } }), 'a');
+    ok(b.st.request({ op: 'noteAdd', patternId: 'P3', trackId: 'A', note: { id: 'same', start: 48, length: 6, pitch: 72 } }), 'b');
+    ok(rm.take(1) === true && rm.take(0) === false, 'the host took both');
+    rm.same();
+    return rm.host.patterns.P3.parts.A.notes.same.pitch === 72 && a.st.undo() === false;
+  });
+  r.check('two players change the same note at once: what the host hears last wins, the same on every PC', () => {
+    for (const order of [[0, 1], [1, 0]]) {
+      const rm = room(2);
+      const [a, b] = rm.guests;
+      ok(a.st.request({ op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { pitch: 61 } }), 'a');
+      ok(b.st.request({ op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { pitch: 70, vel: 0.3 } }), 'b');
+      for (const i of order) rm.take(i);
+      rm.same();
+      const n = rm.host.patterns.P1.parts.A.notes.n1;
+      ok(n.pitch === (order[1] === 1 ? 70 : 61) && n.vel === 0.3, 'order ' + order.join() + ': ' + JSON.stringify(n));
+    }
+    return true;
+  });
+  r.check('one player deletes a note while another changes it: delete first = the change is dropped; change first = the delete (and its undo) carry the change', () => {
+    const first = room(2);
+    first.guests[0].st.request({ op: 'noteRemove', patternId: 'P1', trackId: 'A', noteId: 'n1' });
+    first.guests[1].st.request({ op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { start: 12 } });
+    ok(first.take(0) === true && first.take(1) === false, 'the change was not refused');
+    first.same();
+    ok(!first.host.patterns.P1.parts.A.notes.n1 && first.guests[1].st.undo() === false, 'the dropped change left something to undo');
+    ok(first.guests[0].st.undo(), 'undo of the delete');
+    first.drain();
+    first.same();
+    ok(first.host.patterns.P1.parts.A.notes.n1.start === 0, 'the note is not back as it was');
+
+    const second = room(2);
+    second.guests[0].st.request({ op: 'noteRemove', patternId: 'P1', trackId: 'A', noteId: 'n1' });
+    second.guests[1].st.request({ op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { start: 12 } });
+    ok(second.take(1) === true && second.take(0) === true, 'refused');
+    second.same();
+    ok(!second.host.patterns.P1.parts.A.notes.n1, 'the note is still there');
+    ok(second.guests[0].st.undo(), 'undo of the delete');
+    second.drain();
+    second.same();
+    return second.host.patterns.P1.parts.A.notes.n1.start === 12;
+  });
+  r.check('one player deletes a pattern while two others have edits waiting for it: those are dropped cleanly, the songs end equal, undo per player still works', () => {
+    const rm = room(3);
+    const [a, b, c] = rm.guests;
+    ok(a.st.request({ op: 'patternRemove', patternId: 'P1' }), 'a');
+    ok(b.st.request({ op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: b.st.newId(), start: 96, length: 6, pitch: 67 } }), 'b note');
+    ok(b.st.request({ op: 'patternSet', patternId: 'P1', key: 'name', value: 'Mine' }), 'b name');
+    ok(b.st.request({ op: 'songSet', key: 'bpm', value: 111 }), 'b tempo');
+    ok(c.st.request({ op: 'placeAdd', placement: { id: c.st.newId(), patternId: 'P1', lane: 3, startStep: 0 } }), 'c block');
+    ok(c.st.request({ op: 'placeSet', placementId: 'L1', changes: { lane: 2 } }), 'c move');
+    ok(c.st.request({ op: 'noteAdd', patternId: 'P1', trackId: 'B', note: { id: c.st.newId(), start: 0, length: 6, pitch: 36 } }), 'c note');
+    rm.take(0);
+    ok(b.st.pendingCount() === 1 && c.st.pendingCount() === 0, 'waiting after the delete: b ' + b.st.pendingCount() + ', c ' + c.st.pendingCount());
+    ok(!b.st.song.patterns.P1 && b.st.song.bpm === 111 && !c.st.song.patterns.P1 && Object.keys(c.st.song.placements).length === 2, 'the guests\' songs right after the delete');
+    rm.drain();
+    rm.same();
+    ok(!rm.host.patterns.P1 && !rm.host.placements.L1 && rm.host.bpm === 111 && Object.keys(rm.host.placements).length === 2 && rm.host.patternOrder.join() === 'P2,P3', 'the host\'s song');
+    // Undo per player: b only has its tempo left to undo; c has nothing.
+    ok(b.st.undo() && b.st.song.bpm === 120, 'b\'s undo of the tempo');
+    ok(b.st.undo() === false && c.st.undo() === false, 'a dropped edit could be undone');
+    rm.drain();
+    rm.same();
+    // a's undo brings the pattern back as it was, with its block, without the dropped edits.
+    ok(a.st.undo(), 'a\'s undo');
+    rm.drain();
+    rm.same();
+    const p = rm.host.patterns.P1;
+    return !!p && p.name === 'One' && Object.keys(p.parts).join() === 'A' && Object.keys(p.parts.A.notes).length === 2 && rm.host.placements.L1.lane === 0 && hashSong(rm.host) === hashSong(makeBase());
+  });
+  r.check('the same, but the host hears the edits before the delete: the delete carries them, its undo brings them back, and their makers can still undo them', () => {
+    const rm = room(2);
+    const [a, b] = rm.guests;
+    ok(a.st.request({ op: 'patternRemove', patternId: 'P1' }), 'a');
+    ok(b.st.request({ op: 'noteAdd', patternId: 'P1', trackId: 'B', note: { id: 'g2-n', start: 0, length: 6, pitch: 36 } }), 'b note');
+    ok(b.st.request({ op: 'placeSet', placementId: 'L1', changes: { lane: 2, startStep: 16 } }), 'b move');
+    rm.take(1);
+    rm.take(1);
+    rm.take(0);
+    rm.same();
+    ok(!rm.host.patterns.P1 && !rm.host.placements.L1, 'not deleted');
+    ok(a.st.undo(), 'a\'s undo');
+    rm.drain();
+    rm.same();
+    ok(!!rm.host.patterns.P1.parts.B.notes['g2-n'] && rm.host.placements.L1.lane === 2 && rm.host.placements.L1.startStep === 16, 'the restore lost the friend\'s edits');
+    ok(b.st.undo() && b.st.undo(), 'b\'s undos');
+    rm.drain();
+    rm.same();
+    return hashSong(rm.host) === hashSong(makeBase());
+  });
+  r.check('one player deletes an instrument another is editing: the waiting edits are dropped cleanly, songs equal, undo per player still works', () => {
+    const rm = room(2);
+    const [a, b] = rm.guests;
+    ok(a.st.request({ op: 'trackRemove', trackId: 'B' }), 'a');
+    ok(b.st.request({ op: 'noteAdd', patternId: 'P2', trackId: 'B', note: { id: b.st.newId(), start: 24, length: 6, pitch: 37 } }), 'b note');
+    ok(b.st.request({ op: 'paramSet', trackId: 'B', param: 'kit.drive', value: 0.5 }), 'b knob');
+    ok(b.st.request({ op: 'noteAdd', patternId: 'P1', trackId: 'B', note: { id: b.st.newId(), start: 0, length: 6, pitch: 36 } }), 'b note in another pattern');
+    ok(b.st.request({ op: 'trackSet', trackId: 'A', key: 'volume', value: 0.5 }), 'b volume');
+    rm.take(0);
+    ok(b.st.pendingCount() === 1 && !b.st.song.tracks.B && JSON.stringify(b.st.song.patterns.P2.parts) === '{}' && !('B' in b.st.song.patterns.P1.parts), 'b right after the delete');
+    rm.drain();
+    rm.same();
+    ok(!rm.host.tracks.B && !!rm.host.patterns.P2 && !!rm.host.placements.L2 && rm.host.tracks.A.volume === 0.5, 'the host\'s song');
+    ok(b.st.undo() && b.st.song.tracks.A.volume === 0.8 && b.st.undo() === false, 'b\'s undo');
+    rm.drain();
+    rm.same();
+    ok(a.st.undo(), 'a\'s undo');
+    rm.drain();
+    rm.same();
+    return hashSong(rm.host) === hashSong(makeBase()) && Object.keys(rm.host.patterns.P2.parts.B.notes).join() === 'd1';
+  });
+  r.check('the same, but the host hears the edits before the delete: undoing the delete brings the instrument back with the friend\'s notes in every pattern', () => {
+    const rm = room(2);
+    const [a, b] = rm.guests;
+    ok(a.st.request({ op: 'trackRemove', trackId: 'B' }), 'a');
+    ok(b.st.request({ op: 'noteAdd', patternId: 'P2', trackId: 'B', note: { id: 'g2-a', start: 24, length: 6, pitch: 37 } }), 'b note');
+    ok(b.st.request({ op: 'paramSet', trackId: 'B', param: 'kit.drive', value: 0.5 }), 'b knob');
+    ok(b.st.request({ op: 'noteAdd', patternId: 'P1', trackId: 'B', note: { id: 'g2-b', start: 0, length: 6, pitch: 36 } }), 'b note in another pattern');
+    rm.take(1);
+    rm.take(1);
+    rm.take(1);
+    rm.take(0);
+    rm.same();
+    ok(!rm.host.tracks.B && !('B' in rm.host.patterns.P1.parts), 'not deleted');
+    ok(a.st.undo(), 'a\'s undo');
+    rm.drain();
+    rm.same();
+    ok(!!rm.host.patterns.P2.parts.B.notes['g2-a'] && !!rm.host.patterns.P1.parts.B.notes['g2-b'] && rm.host.tracks.B.params['kit.drive'] === 0.5, 'the restore lost the friend\'s edits');
+    ok(b.st.undo() && b.st.undo() && b.st.undo() && b.st.undo() === false, 'b\'s undos');
+    rm.drain();
+    rm.same();
+    return hashSong(rm.host) === hashSong(makeBase());
+  });
+  r.check('undo is per player inside one shared pattern: each takes back only their own notes, and a part goes with its last note', () => {
+    const rm = room(2);
+    const [a, b] = rm.guests;
+    ok(a.st.request({ op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'g1-a', start: 96, length: 6, pitch: 67 } }), 'a 1');
+    ok(b.st.request({ op: 'noteAdd', patternId: 'P1', trackId: 'B', note: { id: 'g2-a', start: 0, length: 6, pitch: 36 } }), 'b 1');
+    ok(a.st.request({ op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'g1-b', start: 120, length: 6, pitch: 69 } }), 'a 2');
+    ok(b.st.request({ op: 'patternSet', patternId: 'P1', key: 'color', value: 6 }), 'b 2');
+    rm.drain();
+    rm.same();
+    ok(a.st.undo(), 'a undo');
+    rm.drain();
+    ok(!rm.host.patterns.P1.parts.A.notes['g1-b'] && !!rm.host.patterns.P1.parts.A.notes['g1-a'] && !!rm.host.patterns.P1.parts.B.notes['g2-a'] && rm.host.patterns.P1.color === 6, 'a\'s undo took something else');
+    ok(b.st.undo() && b.st.undo(), 'b undos');
+    rm.drain();
+    rm.same();
+    ok(rm.host.patterns.P1.color === -1 && !('B' in rm.host.patterns.P1.parts) && !!rm.host.patterns.P1.parts.A.notes['g1-a'], 'after b\'s undos');
+    ok(b.st.redo() && a.st.redo(), 'redos');
+    rm.drain();
+    rm.same();
+    return !!rm.host.patterns.P1.parts.B.notes['g2-a'] && !!rm.host.patterns.P1.parts.A.notes['g1-b'] && rm.host.patterns.P1.color === -1;
+  });
+  r.check('the pattern list edited by three players at once (move, copy, new): one order on every PC, in any order of arrival', () => {
+    /** @type {string[]} */
+    const orders = [];
+    for (const order of [[0, 1, 2], [2, 1, 0], [1, 2, 0]]) {
+      const rm = room(3);
+      const [a, b, c] = rm.guests;
+      ok(a.st.request({ op: 'patternMove', patternId: 'P3', index: 0 }), 'a');
+      ok(b.st.request({ op: 'patternDup', patternId: 'P1', newId: b.st.newId() }), 'b');
+      ok(c.st.request({ op: 'patternAdd', pattern: { id: c.st.newId() }, index: 1 }), 'c');
+      for (const i of order) rm.take(i);
+      rm.same();
+      ok(rm.host.patternOrder.length === 5 && new Set(rm.host.patternOrder).size === 5, 'the list: ' + rm.host.patternOrder.join());
+      orders.push(rm.host.patternOrder.join());
+      // Each player takes their own change back, the newest first; the list is the first one again.
+      for (const i of order.slice().reverse()) { ok(rm.guests[i].st.undo(), 'undo of ' + rm.guests[i].tag); rm.drain(); }
+      rm.same();
+      ok(rm.host.patternOrder.join() === 'P1,P2,P3', 'after the undos: ' + rm.host.patternOrder.join());
+    }
+    // (A copy lands right after its source as the list is when the host applies it.)
+    return orders[0] === 'P3,g3-1,P1,g2-1,P2' && orders[1] === 'P3,P1,g2-1,g3-1,P2' && orders[2] === 'P3,P1,g3-1,g2-1,P2' || orders.join(' | ');
+  });
+  r.check('two players move the same block to different lanes: the last one the host hears wins; a move of a block somebody removed is dropped', () => {
+    const rm = room(3);
+    const [a, b, c] = rm.guests;
+    ok(a.st.request({ op: 'placeSet', placementId: 'L1', changes: { lane: 2 } }), 'a');
+    ok(b.st.request({ op: 'placeSet', placementId: 'L1', changes: { lane: 3, startStep: 16 } }), 'b');
+    ok(c.st.request({ op: 'placeRemove', placementId: 'L2' }), 'c');
+    ok(a.st.request({ op: 'placeSet', placementId: 'L2', changes: { lane: 0 } }), 'a 2');
+    ok(rm.take(1) && rm.take(0) && rm.take(2), 'the first three');
+    ok(rm.take(0) === false, 'a move of a removed block was taken');
+    rm.same();
+    return rm.host.placements.L1.lane === 2 && rm.host.placements.L1.startStep === 16 && !rm.host.placements.L2;
+  });
+  r.check('a pattern and an instrument deleted at the same moment by two players, then both undone: the songs stay equal (what comes back depends on who undoes first)', () => {
+    // The pattern is undone first, then the instrument: everything is back.
+    const one = room(2);
+    ok(one.guests[0].st.request({ op: 'trackRemove', trackId: 'A' }) && one.guests[1].st.request({ op: 'patternRemove', patternId: 'P1' }), 'requests');
+    one.drain();
+    one.same();
+    ok(!one.host.tracks.A && !one.host.patterns.P1, 'not deleted');
+    ok(one.guests[1].st.undo(), 'pattern undo');
+    one.drain();
+    ok(one.guests[0].st.undo(), 'track undo');
+    one.drain();
+    one.same();
+    ok(hashSong(one.host) === hashSong(makeBase()), 'pattern first, then instrument: not the first song again');
+    // The instrument is undone first: its notes of the pattern that is still gone have nowhere to go,
+    // and the pattern then comes back as it was removed (the instrument had already left it).
+    const two = room(2);
+    ok(two.guests[0].st.request({ op: 'trackRemove', trackId: 'A' }) && two.guests[1].st.request({ op: 'patternRemove', patternId: 'P1' }), 'requests');
+    two.drain();
+    ok(two.guests[0].st.undo(), 'track undo');
+    two.drain();
+    ok(two.guests[1].st.undo(), 'pattern undo');
+    two.drain();
+    two.same();
+    return !!two.host.tracks.A && !!two.host.patterns.P1 && !!two.host.placements.L1 && JSON.stringify(two.host.patterns.P1.parts) === '{}';
+  });
+  r.check('a guest\'s own edits to a shared pattern wait and are re-applied over a friend\'s edit to the same pattern (the listeners hear every step)', () => {
+    const g = guestRig();
+    const host = makeBase();
+    g.st.request({ op: 'noteAdd', patternId: 'P1', trackId: 'B', note: { id: 'g1-1', start: 0, length: 6, pitch: 36 } });
+    g.st.request({ op: 'rowSet', patternId: 'P1', trackId: 'B', pitch: 36, steps: 3 });
+    const theirs = { op: 'noteRemove', patternId: 'P1', trackId: 'A', noteId: 'n2' };
+    must(host, theirs);
+    g.heard.length = 0;
+    g.st.applyRemote(theirs, { from: 'g2' });
+    ok(g.heard.join() === 'rowSet(rebase),noteRemove(rebase),noteRemove,noteAdd(rebase),rowSet(rebase)', 'steps: ' + g.heard.join());
+    for (const s of g.sent) { must(host, s.edit); g.st.applyRemote(s.edit, { from: 'g1', mine: true, lid: s.lid }); }
+    return hashSong(g.st.song) === hashSong(host) && hashSong(g.mirror()) === hashSong(host) && g.st.pendingCount() === 0 && !host.patterns.P1.parts.A.notes.n2;
+  });
+  r.check('targetKey names the instrument: the same row or note of two instruments in one pattern are different targets', () => {
+    const rowA = targetKey({ op: 'rowSet', patternId: 'P1', trackId: 'A', pitch: 36, steps: 3 });
+    const rowB = targetKey({ op: 'rowSet', patternId: 'P1', trackId: 'B', pitch: 36, steps: 3 });
+    const noteA = targetKey({ op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { vel: 1, start: 2 } });
+    const noteB = targetKey({ op: 'noteSet', patternId: 'P1', trackId: 'B', noteId: 'n1', changes: { start: 2, vel: 1 } });
+    ok(rowA === 'rowSet|P1|A|36' && rowB === 'rowSet|P1|B|36', 'rows: ' + rowA + ' ' + rowB);
+    ok(noteA === 'noteSet|P1|A|n1|start,vel' && noteB === 'noteSet|P1|B|n1|start,vel', 'notes: ' + noteA + ' ' + noteB);
+    ok(targetKey({ op: 'patternSet', patternId: 'P1', key: 'color', value: 1 }) === 'patternSet|P1|color', 'patternSet');
+    ok(targetKey({ op: 'patternMove', patternId: 'P1', index: 0 }) === null && targetKey({ op: 'patternDup', patternId: 'P1', newId: 'x' }) === null, 'move / dup');
+    // So a drag over the same note id of two instruments in one gesture keeps an undo for each.
+    const st = createStore({ song: makeBase(), defs });
+    st.request({ op: 'noteAdd', patternId: 'P1', trackId: 'B', note: { id: 'n1', start: 0, length: 6, pitch: 36 } });
+    const h0 = hashSong(st.song);
+    st.request({ op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { start: 6 } }, { gesture: 'drag' });
+    st.request({ op: 'noteSet', patternId: 'P1', trackId: 'B', noteId: 'n1', changes: { start: 6 } }, { gesture: 'drag' });
+    st.request({ op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { start: 12 } }, { gesture: 'drag' });
+    st.request({ op: 'noteSet', patternId: 'P1', trackId: 'B', noteId: 'n1', changes: { start: 12 } }, { gesture: 'drag' });
+    st.undo();
+    return hashSong(st.song) === h0 && knobKey({ op: 'patternSet', patternId: 'P1', key: 'color', value: 1 }) === null;
+  });
+  r.check('newId skips ids that live inside any instrument\'s part of a pattern', () => {
+    const s = makeBase();
+    must(s, { op: 'noteAdd', patternId: 'P1', trackId: 'B', note: { id: 'g1-30', start: 0, length: 6, pitch: 36 } });
+    must(s, { op: 'noteAdd', patternId: 'P3', trackId: 'A', note: { id: 'g1-12', start: 0, length: 6, pitch: 60 } });
+    must(s, { op: 'patternAdd', pattern: { id: 'g1-31' } });
+    const st = createStore({ song: s, defs, playerTag: 'g1' });
+    return st.newId() === 'g1-32';
+  });
+
   // ---- 9. cleanSong (opening songs from files, the browser, a host)
   r.group = '9. cleanSong';
   /**
@@ -1250,7 +2099,7 @@ export function runChecks(recorded) {
     must(s, { op: 'fxSet', trackId: 'master', fxId: 'mf1', key: 'link', value: 'A' });
     must(s, { op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'on', value: false });
     must(s, { op: 'lfoSet', trackId: 'A', index: 1, shape: { points: [{ x: 0, y: 1, curve: 0.5 }, { x: 0.3, y: 0.2, curve: -1 }, { x: 1, y: 0.7, curve: 0 }] } });
-    must(s, { op: 'noteAdd', patternId: 'P2', note: { id: 'd2', start: 24, length: 6, pitch: 37, vel: 0.5 } });
+    must(s, { op: 'noteAdd', patternId: 'P2', trackId: 'B', note: { id: 'd2', start: 24, length: 6, pitch: 37, vel: 0.5 } });
     must(s, { op: 'trackSet', trackId: 'B', key: 'mute', value: true });
     must(s, { op: 'paramSet', trackId: 'B', param: 'snare.tune', value: -12 });
     must(s, { op: 'songSet', key: 'name', value: 'Rich' });
@@ -1299,23 +2148,86 @@ export function runChecks(recorded) {
     return p['osc1.level'] === 0.8 && !('bogus' in p) && p['filter1.cutoff'] === 20000 && p['amp.attack'] === 5 &&
       s.tracks.B.params['snare.tune'] === -12 || JSON.stringify(p);
   });
-  r.check('a pattern of a missing track is left out, with its placements', () => {
+  r.check('a part of a missing instrument is left out; the pattern itself and its blocks stay', () => {
     const s = cleanAfter((raw) => {
-      raw.patterns.PX = { id: 'PX', trackId: 'ZZ', name: 'x', lengthSteps: 16, notes: {} };
-      raw.placements.LX = { id: 'LX', patternId: 'PX', trackId: 'ZZ', startStep: 0, lengthSteps: 16 };
+      raw.patterns.P1.parts.ZZ = { notes: { z: { id: 'z', start: 0, length: 6, pitch: 60 } }, rowSteps: {} };
+      raw.patterns.PX = { id: 'PX', name: 'x', color: 2, lengthSteps: 16, parts: { ZZ: { notes: { z: { id: 'z', start: 0, length: 6, pitch: 60 } } } } };
+      raw.patternOrder.push('PX');
+      raw.placements.LX = { id: 'LX', patternId: 'PX', lane: 2, startStep: 0, lengthSteps: 16 };
     });
-    return !s.patterns.PX && !s.placements.LX && !!s.patterns.P1;
+    return !('ZZ' in s.patterns.P1.parts) && Object.keys(s.patterns.P1.parts.A.notes).length === 2 && !!s.patterns.PX && JSON.stringify(s.patterns.PX.parts) === '{}' &&
+      s.patterns.PX.color === 2 && s.placements.LX.patternId === 'PX' && s.patternOrder.join() === 'P1,P2,P3,PX';
   });
-  r.check('placements: of a missing pattern left out; a wrong trackId is put right', () => {
+  r.check('placements: of a missing pattern left out; a bad lane goes to lane 0, a lane past the end is clamped', () => {
     const s = cleanAfter((raw) => {
-      raw.placements.LX = { id: 'LX', patternId: 'nope', startStep: 0, lengthSteps: 16 };
+      raw.placements.LX = { id: 'LX', patternId: 'nope', lane: 0, startStep: 0, lengthSteps: 16 };
+      raw.placements.L1.lane = 'top';
+      raw.placements.L2.lane = 99;
+      raw.placements.L3.lane = -2;
+      raw.placements.L4 = { id: 'L4', patternId: 'P1', startStep: 8 };
+      raw.placements.L5 = { id: 'L5', patternId: 'P2', lane: 1.6, startStep: 8 };
+      raw.placements.L6 = { id: 'L6', patternId: 'P2', lane: null, startStep: 8 };
+      raw.placements.L7 = { id: 'L7', patternId: 'P2', lane: NaN, startStep: 8 };
+    });
+    const p = s.placements;
+    return !p.LX && p.L1.lane === 0 && p.L2.lane === 3 && p.L3.lane === 0 && p.L4.lane === 0 && p.L4.lengthSteps === 16 && p.L5.lane === 2 && p.L6.lane === 0 && p.L7.lane === 0 ||
+      JSON.stringify(Object.keys(p).map((id) => id + ':' + p[id].lane));
+  });
+  r.check('patternOrder: unknown and repeated ids ignored, a pattern the order forgot still comes in (at the end)', () => {
+    const s = cleanAfter((raw) => { raw.patternOrder = ['P3', 'ghost', 'P3', 7, 'P1']; });
+    ok(s.patternOrder.join() === 'P3,P1,P2', 'order: ' + s.patternOrder.join());
+    ok(!!s.patterns.P2.parts.B.notes.d1 && !!s.placements.L2, 'the forgotten pattern lost its notes or its block');
+    for (const junk of [undefined, null, 5, 'P1', { 0: 'P2' }]) {
+      const t = cleanAfter((raw) => { if (junk === undefined) delete raw.patternOrder; else raw.patternOrder = junk; });
+      ok(t.patternOrder.join() === 'P1,P2,P3' && Object.keys(t.placements).length === 3, 'a song without a usable patternOrder: ' + t.patternOrder.join());
+    }
+    return true;
+  });
+  r.check('a pattern with a bad name, colour or length gets the default or is clamped; its key is its id', () => {
+    const s = cleanAfter((raw) => {
+      raw.patterns.P1.name = 5;
+      raw.patterns.P1.color = 99;
+      raw.patterns.P1.lengthSteps = 'long';
+      raw.patterns.P2.id = 'other';
+      raw.patterns.P2.color = 'red';
+      raw.patterns.P2.name = 'n'.repeat(100);
+      raw.patterns.P3.color = -9;
+      raw.patterns.P3.lengthSteps = 1e9;
+    });
+    const p = s.patterns;
+    return p.P1.name === '' && p.P1.color === 11 && p.P1.lengthSteps === 16 && Object.keys(p.P1.parts.A.notes).length === 2 &&
+      p.P2.id === 'P2' && !p.other && p.P2.color === -1 && p.P2.name.length === 64 && p.P3.color === -1 && p.P3.lengthSteps === MAX_PATTERN_STEPS ||
+      JSON.stringify([p.P1.name, p.P1.color, p.P1.lengthSteps, p.P2.id, p.P2.color, p.P3.color, p.P3.lengthSteps]);
+  });
+  r.check('parts: junk instead of parts gives an empty pattern, a part that is not an object or holds nothing is left out, the blocks stay', () => {
+    const s = cleanAfter((raw) => {
+      raw.patterns.P1.parts = 5;
+      raw.patterns.P2.parts.B = 'beat';
+      raw.patterns.P2.parts.A = { notes: {}, rowSteps: {} };
+      raw.patterns.P3.parts = { A: { notes: [1, 2], rowSteps: null }, B: null };
+    });
+    return JSON.stringify(s.patterns.P1.parts) === '{}' && JSON.stringify(s.patterns.P2.parts) === '{}' && JSON.stringify(s.patterns.P3.parts) === '{}' &&
+      Object.keys(s.placements).length === 3 && s.patternOrder.join() === 'P1,P2,P3';
+  });
+  r.check('a pattern that is not an object is left out with its blocks; patterns that are not an object at all give a song with no patterns', () => {
+    const s = cleanAfter((raw) => { raw.patterns.P1 = 'One'; raw.patterns.P3 = null; });
+    ok(s.patternOrder.join() === 'P2' && Object.keys(s.placements).join() === 'L2', 'one bad pattern: ' + s.patternOrder.join() + ' / ' + Object.keys(s.placements).join());
+    for (const junk of [undefined, null, 7, [], 'patterns']) {
+      const t = cleanAfter((raw) => { if (junk === undefined) delete raw.patterns; else raw.patterns = junk; });
+      ok(t.patternOrder.length === 0 && JSON.stringify(t.patterns) === '{}' && JSON.stringify(t.placements) === '{}' && t.trackOrder.join() === 'A,B', 'junk patterns: ' + JSON.stringify(junk));
+    }
+    return true;
+  });
+  r.check('leftovers of the old format inside a format 4 song are ignored: track.slots, a pattern\'s own trackId and notes, a block\'s trackId', () => {
+    const s = cleanAfter((raw) => {
+      raw.tracks.A.slots = ['P1', '', 'P3'];
+      raw.patterns.P3.trackId = 'A';
+      raw.patterns.P3.notes = { old: { id: 'old', start: 0, length: 6, pitch: 60, vel: 1 } };
+      raw.patterns.P3.rowSteps = { 60: 4 };
       raw.placements.L1.trackId = 'B';
     });
-    return !s.placements.LX && s.placements.L1.trackId === 'A';
-  });
-  r.check('slots pointing at a missing pattern or another track\'s pattern are emptied', () => {
-    const s = cleanAfter((raw) => { raw.tracks.A.slots = ['P1', 'nope', 'P2', 'P3', 42, '']; });
-    return s.tracks.A.slots.join() === 'P1,,,P3' || s.tracks.A.slots.join();
+    return !('slots' in s.tracks.A) && !('trackId' in s.patterns.P3) && !('notes' in s.patterns.P3) && !('rowSteps' in s.patterns.P3) &&
+      JSON.stringify(s.patterns.P3.parts) === '{}' && !('trackId' in s.placements.L1) && hashSong(s) === hashSong(rich());
   });
   r.check('a sidechain link to a missing track becomes ""; good links stay', () => {
     const s = cleanAfter((raw) => { raw.tracks.A.effects[0].link = 'ZZ'; });
@@ -1323,13 +2235,13 @@ export function runChecks(recorded) {
   });
   r.check('notes: bad values clamped, a note with a broken start left out, key wins over a wrong id', () => {
     const s = cleanAfter((raw) => {
-      raw.patterns.P1.notes.n1.pitch = 400;
-      raw.patterns.P1.notes.n2.start = 'soon';
-      raw.patterns.P1.notes.k9 = { id: 'other', start: 0, length: 6, pitch: 60, vel: 1 };
-      raw.patterns.P2.notes.d1.pitch = 90;
+      raw.patterns.P1.parts.A.notes.n1.pitch = 400;
+      raw.patterns.P1.parts.A.notes.n2.start = 'soon';
+      raw.patterns.P1.parts.A.notes.k9 = { id: 'other', start: 0, length: 6, pitch: 60, vel: 1 };
+      raw.patterns.P2.parts.B.notes.d1.pitch = 90;
     });
-    const n = s.patterns.P1.notes;
-    return n.n1.pitch === 127 && !n.n2 && n.k9 && n.k9.id === 'k9' && s.patterns.P2.notes.d1.pitch === 37 || JSON.stringify(n);
+    const n = s.patterns.P1.parts.A.notes;
+    return n.n1.pitch === 127 && !n.n2 && n.k9 && n.k9.id === 'k9' && s.patterns.P2.parts.B.notes.d1.pitch === 37 || JSON.stringify(n);
   });
   r.check('mods: one with an unknown source is left out, the rest kept', () => {
     const s = cleanAfter((raw) => { raw.tracks.A.mods.push({ id: 'm9', source: 'moon', target: 'osc1.level', amount: 1 }, { id: 'm8', source: 'env2', target: 'osc1.level', amount: 9 }); });
@@ -1343,137 +2255,463 @@ export function runChecks(recorded) {
     const s = cleanAfter((raw) => { raw.tracks.A.effects.splice(1, 0, { id: 'fz', type: 'warp-drive', on: true, params: {} }); });
     return s.tracks.A.effects.map((f) => f.id).join() === 'f1,f2' && s.tracks.A.effects[0].on === false;
   });
-  r.check('limits hold: extra tracks and extra notes are left out', () => {
+  r.check('limits hold: extra tracks, extra patterns and extra notes (per instrument in a pattern) are left out', () => {
     const s = cleanAfter((raw) => {
       for (const id of ['T3', 'T4', 'T5']) { raw.tracks[id] = createTrack(defs, 'synth', id, id, 0); raw.trackOrder.push(id); }
-      for (let i = 0; i < 9; i++) raw.patterns.P1.notes['x' + i] = { id: 'x' + i, start: i, length: 6, pitch: 60, vel: 1 };
+      for (let i = 0; i < 9; i++) raw.patterns.P1.parts.A.notes['x' + i] = { id: 'x' + i, start: i, length: 6, pitch: 60, vel: 1 };
+      raw.patterns.P1.parts.B = { notes: {}, rowSteps: {} };
+      for (let i = 0; i < 9; i++) raw.patterns.P1.parts.B.notes['y' + i] = { id: 'y' + i, start: i, length: 6, pitch: 36, vel: 1 };
+      for (let i = 0; i < 9; i++) { raw.patterns['Q' + i] = { id: 'Q' + i, name: '', color: -1, lengthSteps: 16, parts: {} }; raw.patternOrder.push('Q' + i); }
+      raw.placements.LQ = { id: 'LQ', patternId: 'Q8', lane: 0, startStep: 0 };
     });
-    return s.trackOrder.length === 4 && s.trackOrder.join() === 'A,B,T3,T4' && Object.keys(s.patterns.P1.notes).length === 6;
+    return s.trackOrder.length === 4 && s.trackOrder.join() === 'A,B,T3,T4' && Object.keys(s.patterns.P1.parts.A.notes).length === 6 && Object.keys(s.patterns.P1.parts.B.notes).length === 6 &&
+      s.patternOrder.join() === 'P1,P2,P3,Q0,Q1,Q2,Q3,Q4' && Object.keys(s.patterns).length === 8 && !s.placements.LQ || s.patternOrder.join();
   });
   r.check('track order: unknown and repeated ids ignored, a forgotten track added at the end', () => {
     const s = cleanAfter((raw) => { raw.trackOrder = ['B', 'ghost', 'B', 7]; });
     return s.trackOrder.join() === 'B,A' || s.trackOrder.join();
   });
-  r.check('a track of an unknown kind is left out, with its patterns and placements', () => {
+  r.check('a track of an unknown kind is left out with its part of every pattern; the patterns and their blocks stay', () => {
     const s = cleanAfter((raw) => { raw.tracks.A.kind = 'theremin'; });
-    return !s.tracks.A && !s.patterns.P1 && !s.patterns.P3 && !s.placements.L1 && !!s.tracks.B && s.master.effects[0].link === '';
+    return !s.tracks.A && !!s.patterns.P1 && JSON.stringify(s.patterns.P1.parts) === '{}' && !!s.patterns.P3 && !!s.placements.L1 && !!s.placements.L3 &&
+      !!s.tracks.B && !!s.patterns.P2.parts.B.notes.d2 && s.master.effects[0].link === '' && s.patternOrder.join() === 'P1,P2,P3';
   });
   r.check('song settings of the wrong type get defaults; strange keys are ignored', () => {
     const s = cleanAfter((raw) => { raw.bpm = '140'; raw.name = 5; raw.extra = { evil: true }; raw.tracks.A.secret = 1; });
     return s.bpm === 120 && s.name === 'New song' && !('extra' in s) && !('secret' in s.tracks.A) && s.swing === 0.3;
   });
-  r.check('formats: newer refused, broken refused, missing taken as 1', () => {
+  r.check('formats: a song of format 1, 2 or 3 (or with no format) is refused, and songRefusal says "old"', () => {
     const raw = clone(rich());
-    ok(cleanSong(Object.assign(clone(raw), { format: FORMAT + 1 }), defs) === null, 'newer accepted');
-    ok(songFormatOf(Object.assign(clone(raw), { format: FORMAT + 1 })) === FORMAT + 1, 'songFormatOf');
-    ok(cleanSong(Object.assign(clone(raw), { format: 0 }), defs) === null, 'format 0 accepted');
-    ok(cleanSong(Object.assign(clone(raw), { format: '1' }), defs) === null, 'format "1" accepted');
-    // No format at all means format 1: it goes through the same upgrade as a format 1 song.
+    for (const format of [1, 2, 3]) {
+      const old = Object.assign(clone(raw), { format });
+      ok(cleanSong(old, defs) === null, 'format ' + format + ' was opened');
+      ok(songRefusal(old) === 'old' && songFormatOf(old) === format, 'format ' + format + ': songRefusal says "' + songRefusal(old) + '"');
+    }
+    // No format at all means format 1.
     const noFormat = clone(raw);
     delete noFormat.format;
-    const asOne = Object.assign(clone(raw), { format: 1 });
-    return songFormatOf(noFormat) === 1 && hashSong(cleanSong(noFormat, defs)) === hashSong(cleanSong(asOne, defs));
+    ok(songFormatOf(noFormat) === 1 && songRefusal(noFormat) === 'old' && cleanSong(noFormat, defs) === null, 'a song without a format');
+    ok(songRefusal({ format: 3 }) === 'old' && songRefusal({}) === 'old', 'only the format is looked at');
+    return songRefusal(raw) === '' && cleanSong(raw, defs) !== null;
+  });
+  r.check('formats: a newer song says "newer", junk says "broken"; both are refused', () => {
+    const raw = clone(rich());
+    const newer = Object.assign(clone(raw), { format: FORMAT + 1 });
+    ok(cleanSong(newer, defs) === null && songRefusal(newer) === 'newer' && songFormatOf(newer) === FORMAT + 1, 'newer: ' + songRefusal(newer));
+    ok(songRefusal(Object.assign(clone(raw), { format: 999 })) === 'newer', 'far newer');
+    for (const format of [0, -1, '4', '1', 4.5, NaN, null, true, [4], {}]) {
+      const bad = Object.assign(clone(raw), { format });
+      ok(cleanSong(bad, defs) === null && songRefusal(bad) === 'broken', 'format ' + JSON.stringify(format) + ' gave "' + songRefusal(bad) + '"');
+    }
+    for (const junk of [null, undefined, 5, 'song', [], [{ format: 4 }], true]) {
+      ok(cleanSong(junk, defs) === null && songRefusal(junk) === 'broken', 'junk ' + JSON.stringify(junk) + ' gave "' + songRefusal(junk) + '"');
+    }
+    return typeof REFUSAL_TEXT[songRefusal(newer)] === 'string' && REFUSAL_TEXT[songRefusal(null)] === REFUSAL_TEXT.broken;
+  });
+  r.check('there is no converter: UPGRADES is empty, and a real format 3 song (slots, a pattern per track) is refused whole, never half opened', () => {
+    const format3 = { format: 3, name: 'Old', bpm: 120, swing: 0, trackOrder: ['a'],
+      tracks: { a: { id: 'a', name: 'A', kind: 'synth', color: 0, volume: 0.8, pan: 0, mute: false, solo: false, swing: 1, params: {}, mods: [], lfos: [], padNames: {}, effects: [], slots: ['p'] } },
+      patterns: { p: { id: 'p', trackId: 'a', name: 'P', lengthSteps: 16, notes: { n: { id: 'n', start: 0, length: 6, pitch: 60, vel: 1, chance: 1, repeat: 1 } }, rowSteps: {} } },
+      placements: { l: { id: 'l', patternId: 'p', trackId: 'a', startStep: 0, lengthSteps: 16, offsetSteps: 0, name: '', color: -1 } }, markers: {}, master: { volume: 1, effects: [] } };
+    const before = JSON.stringify(format3);
+    ok(cleanSong(format3, defs) === null && songRefusal(format3) === 'old', 'the format 3 song was opened');
+    ok(JSON.stringify(format3) === before, 'the refused song was changed');
+    return Object.keys(UPGRADES).length === 0 && OLDEST_FORMAT === FORMAT;
   });
   r.check('garbage never throws (and never gives a song that is not shaped like one)', () => {
-    const tricky = {};
+    const tricky = { format: FORMAT };
     Object.defineProperty(tricky, 'tracks', { get() { throw new Error('boom'); }, enumerable: true });
+    const trickyFormat = {};
+    Object.defineProperty(trickyFormat, 'format', { get() { throw new Error('boom'); }, enumerable: true });
     let deep = {};
-    for (let i = 0; i < 2000; i++) deep = { tracks: deep, trackOrder: [] };
-    const junk = [null, undefined, 5, 'song', [], {}, { tracks: 5, trackOrder: [] }, { tracks: {}, trackOrder: 'A' }, tricky, deep,
-      { format: 1, tracks: { A: null, B: 7, C: [], D: { kind: 'synth', params: null, mods: 'x', lfos: 5, effects: {}, slots: 'P' } },
+    for (let i = 0; i < 2000; i++) deep = { format: FORMAT, tracks: deep, trackOrder: [] };
+    const junk = [null, undefined, 5, 'song', [], {}, { format: FORMAT }, { format: FORMAT, tracks: 5, trackOrder: [] }, { format: FORMAT, tracks: {}, trackOrder: 'A' }, tricky, trickyFormat, deep,
+      { format: FORMAT, tracks: {}, trackOrder: [], patternOrder: 'x', patterns: { p: 5, q: { parts: 5 }, r: { parts: { nope: {} } } }, placements: { l: { patternId: 'q', startStep: 3 }, m: 5 }, markers: 9, master: null },
+      { format: FORMAT, tracks: { A: null, B: 7, C: [], D: { kind: 'synth', params: null, mods: 'x', lfos: 5, effects: {}, slots: 'P' } },
         trackOrder: ['A', 'D'], patterns: [], placements: null, master: 3 }];
     for (const j of junk) {
       const out = cleanSong(j, defs);
-      if (out !== null && (!Array.isArray(out.trackOrder) || out.format !== FORMAT)) return 'bad output for ' + String(j);
+      if (out !== null && (!Array.isArray(out.trackOrder) || !Array.isArray(out.patternOrder) || out.format !== FORMAT)) return 'bad output for ' + String(j);
     }
+    ok(songRefusal(trickyFormat) === 'broken' && cleanSong(trickyFormat, defs) === null, 'a format that throws');
+    const noTracks = cleanSong(junk[junk.length - 2], defs);
+    ok(noTracks !== null && noTracks.patternOrder.join() === 'q,r' && JSON.stringify(noTracks.patterns.r.parts) === '{}' && noTracks.placements.l.lane === 0, 'the song with junk patterns: ' + JSON.stringify(noTracks));
     const last = cleanSong(junk[junk.length - 1], defs);
-    return last !== null && last.trackOrder.join() === 'D' && cleanSong(tricky, defs) === null;
+    return last !== null && last.trackOrder.join() === 'D' && last.patternOrder.length === 0 && cleanSong(tricky, defs) === null && cleanSong({ format: FORMAT }, defs) === null;
   });
   r.check('a huge crafted song (100k tracks, 300k notes, 200k placements, 100k effects) is cut to the limits quickly', () => {
     const raw = clone(rich());
     for (let i = 0; i < 100000; i++) raw.tracks['x' + i] = { kind: 'synth' };
     raw.trackOrder = Object.keys(raw.tracks).concat(Object.keys(raw.tracks));
-    for (let i = 0; i < 300000; i++) raw.patterns.P1.notes['k' + i] = { start: i % 300, length: 6, pitch: 60 };
+    for (let i = 0; i < 300000; i++) raw.patterns.P1.parts.A.notes['k' + i] = { start: i % 300, length: 6, pitch: 60 };
     for (let i = 0; i < 200000; i++) raw.placements['q' + i] = { patternId: 'P1', startStep: i % 1000, lengthSteps: 4 };
     for (let i = 0; i < 100000; i++) raw.master.effects.push({ id: 'e' + i, type: 'delay', on: true, params: {} });
     const t0 = performance.now();
     const s = cleanSong(raw, defs);
     const ms = performance.now() - t0;
     ok(s !== null, 'refused');
-    ok(s.trackOrder.length === defs.limits.maxTracks && Object.keys(s.patterns.P1.notes).length === defs.limits.maxNotesPerPattern, 'limits');
+    ok(s.trackOrder.length === defs.limits.maxTracks && Object.keys(s.patterns.P1.parts.A.notes).length === defs.limits.maxNotesPerPattern, 'limits');
     ok(s.master.effects.length === defs.limits.maxEffects, 'effects ' + s.master.effects.length);
+    return ms < 3000 || 'took ' + Math.round(ms) + ' ms';
+  });
+  r.check('a huge crafted song (100k patterns, parts for 50k missing instruments, 100k blocks on wild lanes) is cut to the limits quickly', () => {
+    const raw = clone(rich());
+    for (let i = 0; i < 100000; i++) raw.patterns['x' + i] = { lengthSteps: 4, parts: {} };
+    raw.patternOrder = Object.keys(raw.patterns).concat(Object.keys(raw.patterns));
+    for (let i = 0; i < 50000; i++) raw.patterns.P1.parts['ghost' + i] = { notes: { n: { start: 0, length: 6, pitch: 60 } } };
+    for (let i = 0; i < 100000; i++) raw.placements['q' + i] = { patternId: 'x' + (i % 7), lane: i * 1e6, startStep: i % 1000 };
+    const t0 = performance.now();
+    const s = cleanSong(raw, defs);
+    const ms = performance.now() - t0;
+    ok(s !== null, 'refused');
+    ok(s.patternOrder.length === defs.limits.maxPatterns && Object.keys(s.patterns).length === defs.limits.maxPatterns, 'patterns ' + s.patternOrder.length);
+    ok(Object.keys(s.patterns.P1.parts).join() === 'A', 'parts of P1: ' + Object.keys(s.patterns.P1.parts).length);
+    ok(Object.keys(s.placements).length === MAX_PLACEMENTS, 'placements ' + Object.keys(s.placements).length);
+    ok(Object.keys(s.placements).every((id) => s.placements[id].lane >= 0 && s.placements[id].lane < defs.limits.maxLanes), 'a lane outside the playlist');
     return ms < 3000 || 'took ' + Math.round(ms) + ' ms';
   });
   r.check('cleanSession: a valid session keeps its hash; junk is repaired or refused', () => {
     const s = createSession();
     applySession(s, { op: 'play', mode: 'song', fromStep: 32 });
-    applySession(s, { op: 'launch', trackId: 'A', patternId: 'P1', atStep: 16 });
-    applySession(s, { op: 'launch', trackId: 'B', patternId: '', atStep: 48 });
+    applySession(s, { op: 'pick', patternId: 'P1', atStep: 16 });
     applySession(s, { op: 'loopSet', on: true, startStep: 16, endStep: 80 });
-    ok(hashValue(cleanSession(clone(s))) === hashValue(s), 'playing session changed');
+    ok(hashValue(cleanSession(clone(s))) === hashValue(s), 'a playing session (song mode) changed');
+    const pat = createSession();
+    applySession(pat, { op: 'pick', patternId: 'P2', atStep: 48 });
+    applySession(pat, { op: 'play', mode: 'pattern', fromStep: 40 });
+    ok(hashValue(cleanSession(clone(pat))) === hashValue(pat), 'a playing session (pattern mode) changed');
+    const picked = createSession();
+    applySession(picked, { op: 'seek', step: 12 });
+    applySession(picked, { op: 'pick', patternId: 'P3', atStep: 8 });
+    ok(hashValue(cleanSession(clone(picked))) === hashValue(picked), 'a stopped session with a picked pattern changed');
+    const stopped = clone(s);
+    applySession(stopped, { op: 'stop' });
+    ok(hashValue(cleanSession(clone(stopped))) === hashValue(stopped) && stopped.mode === 'song', 'a session stopped in song mode changed');
     const quiet = createSession();
     ok(hashValue(cleanSession(clone(quiet))) === hashValue(quiet), 'new session changed');
-    ok(cleanSession(null) === null && cleanSession(5) === null, 'junk accepted');
-    const fixed = cleanSession({ playing: 'yes', mode: 'disco', fromStep: -5, launched: { A: { patternId: 7 }, B: 3 }, loop: { on: true, startStep: 10, endStep: 2 } });
-    return fixed !== null && fixed.playing === false && Object.keys(fixed.launched).length === 0 && fixed.loop.endStep === 11 || JSON.stringify(fixed);
+    ok(cleanSession(null) === null && cleanSession(5) === null && cleanSession([]) === null, 'junk accepted');
+    const fixed = cleanSession({ playing: 'yes', mode: 'jam', fromStep: -5, patternId: 7, patternAt: 3, launched: { A: { patternId: 'P1', atStep: 0 } }, loop: { on: true, startStep: 10, endStep: 2 } });
+    ok(fixed !== null && fixed.playing === false && fixed.mode === 'pattern' && fixed.fromStep === 0 && fixed.patternId === '' && fixed.patternAt === 0 && !('launched' in fixed) && fixed.loop.endStep === 11, JSON.stringify(fixed));
+    // A pick without a usable step is not taken (no pattern), an old "jam" session that was playing plays on in pattern mode.
+    const half = cleanSession({ playing: true, mode: 'jam', fromStep: 4, patternId: 'P1', patternAt: 'soon' });
+    ok(half !== null && half.playing === true && half.mode === 'pattern' && half.fromStep === 4 && half.patternId === '', JSON.stringify(half));
+    const out = cleanSession(clone(s));
+    return out !== null && Object.keys(out).sort().join() === 'fromStep,loop,mode,patternAt,patternId,playing' && out.loop !== s.loop;
   });
+
+  // ---- 9b. The full song: every field of every object survives cleanSong
+  r.group = '9b. The full song survives clean + validate unchanged';
+  /**
+   * A value for a param that is not its default.
+   * @param {any} def  a ParamDef
+   * @returns {number}
+   */
+  const notDefault = (def) => {
+    if (def.kind === 'toggle') return 1 - def.default;
+    if (def.kind === 'choice') return def.default === def.max ? def.min : def.default + 1;
+    return def.default === def.min ? (def.min + def.max) / 2 : def.min;
+  };
+  /**
+   * @param {any[]} list  ParamDefs
+   * @returns {Object<string, number>}
+   */
+  const paramsNotDefault = (list) => Object.fromEntries(list.map((d) => [d.id, notDefault(d)]));
+  /**
+   * ONE song that uses every field of every object, each with a value that is not its default
+   * (plus an empty pattern and a block with only what is required, so defaults are in it too).
+   *   tracks S (synth: two mods with curve, via and way, two drawn LFOs, an effect linked to D)
+   *   and D (drums: both pads named, two effects, one linked to S); the master has a linked effect;
+   *   patterns PC (only a row length), PA (both instruments: notes with vel, chance, repeat, and
+   *   row lengths) and PB (empty); blocks L1 and L3 (PA, on lane 2, on top of each other), L2 (the
+   *   empty pattern); two markers.
+   * @returns {any}
+   */
+  const fullSong = () => {
+    const s = createSong(defs);
+    must(s, { op: 'songSet', key: 'name', value: 'Full' });
+    must(s, { op: 'songSet', key: 'bpm', value: 133 });
+    must(s, { op: 'songSet', key: 'swing', value: 0.4 });
+    must(s, { op: 'songSet', key: 'masterVolume', value: 0.7 });
+    must(s, { op: 'trackAdd', track: { id: 'S', name: 'Syn', kind: 'synth', color: 5, volume: 1.1, pan: -0.3, mute: true, solo: true, swing: 0.6,
+      params: paramsNotDefault(defs.synth.params),
+      mods: [
+        { id: 'm1', source: 'lfo1', target: 'filter1.cutoff', amount: 0.5, curve: -0.4, via: 'macro1', way: 'two' },
+        { id: 'm2', source: 'env2', target: 'osc1.level', amount: -0.7, curve: 0.2, via: 'lfo2', way: 'one' },
+      ],
+      lfos: [
+        { points: [{ x: 0, y: 1, curve: 0.5 }, { x: 0.3, y: 0.2, curve: -1 }, { x: 1, y: 0.7, curve: 0.25 }] },
+        { points: [{ x: 0, y: 0.4, curve: -0.5 }, { x: 1, y: 0.9, curve: 1 }] },
+      ],
+      effects: [{ id: 'sf1', type: 'delay', on: false, params: { time: 250, mix: 0.6, sync: 1 }, link: '' }] } });
+    must(s, { op: 'trackAdd', index: 0, track: { id: 'D', name: 'Kit', kind: 'drums', color: 9, volume: 0.4, pan: 0.8, mute: true, solo: true, swing: 0.25,
+      params: paramsNotDefault(defs.drums.params), padNames: { kick: 'Boom', snare: 'Crack' },
+      effects: [{ id: 'df1', type: 'delay', on: false, params: { time: 99, mix: 0.1, sync: 1 }, link: 'S' }, { id: 'df2', type: 'delay', on: false, params: { time: 3, mix: 1, sync: 1 }, link: 'S' }] } });
+    must(s, { op: 'fxSet', trackId: 'S', fxId: 'sf1', key: 'link', value: 'D' });
+    must(s, { op: 'fxAdd', trackId: 'master', fx: { id: 'mf1', type: 'delay', on: false, params: { time: 1000, mix: 0.9, sync: 1 }, link: 'D' } });
+    must(s, { op: 'patternAdd', pattern: { id: 'PA', name: 'Verse', color: 7, lengthSteps: 48, parts: {
+      S: { notes: {
+        n1: { id: 'n1', start: 30, length: 50, pitch: 61, vel: 0.55, chance: 0.5, repeat: 3 },
+        n2: { id: 'n2', start: 1100, length: 7, pitch: 127, vel: 0.05, chance: 0.01, repeat: 4 },
+      }, rowSteps: { 61: 5, 70: 12 } },
+      D: { notes: { n1: { id: 'n1', start: 7, length: 6, pitch: 37, vel: 0.9, chance: 0.25, repeat: 2 } }, rowSteps: { 36: 3 } },
+    } } });
+    must(s, { op: 'patternAdd', pattern: { id: 'PB' } });
+    must(s, { op: 'patternAdd', index: 0, pattern: { id: 'PC', name: 'Rows only', color: 0, lengthSteps: 1, parts: { D: { rowSteps: { 37: 1 } } } } });
+    must(s, { op: 'placeAdd', placement: { id: 'L1', patternId: 'PA', lane: 2, startStep: 5, lengthSteps: 7, offsetSteps: 3, name: 'Block', color: 4 } });
+    must(s, { op: 'placeAdd', placement: { id: 'L2', patternId: 'PB', lane: 3, startStep: 0 } });
+    must(s, { op: 'placeAdd', placement: { id: 'L3', patternId: 'PA', lane: 2, startStep: 5, lengthSteps: 100, offsetSteps: 47, name: 'Over', color: 11 } });
+    must(s, { op: 'markerAdd', marker: { id: 'M1', step: 48, name: 'Drop' } });
+    must(s, { op: 'markerAdd', marker: { id: 'M2', step: 1, name: 'One' } });
+    return s;
+  };
+  r.check('the full song builds, and every object in it has exactly the fields the song format lists', () => {
+    const s = fullSong();
+    const keys = (/** @type {any} */ o) => Object.keys(o).join();
+    ok(keys(s) === 'format,name,bpm,swing,trackOrder,tracks,patternOrder,patterns,placements,markers,master', 'song: ' + keys(s));
+    ok(keys(s.master) === 'volume,effects', 'master: ' + keys(s.master));
+    ok(keys(s.tracks.S) === 'id,name,kind,color,volume,pan,mute,solo,swing,params,mods,lfos,padNames,effects' && keys(s.tracks.D) === keys(s.tracks.S), 'track: ' + keys(s.tracks.S));
+    ok(keys(s.tracks.S.mods[0]) === 'id,source,target,amount,curve,via,way', 'mod: ' + keys(s.tracks.S.mods[0]));
+    ok(keys(s.tracks.S.lfos[0]) === 'points' && keys(s.tracks.S.lfos[0].points[0]) === 'x,y,curve', 'lfo');
+    ok(keys(s.tracks.S.effects[0]) === 'id,type,on,params,link' && keys(s.master.effects[0]) === 'id,type,on,params,link', 'effect: ' + keys(s.tracks.S.effects[0]));
+    ok(keys(s.patterns.PA) === 'id,name,color,lengthSteps,parts' && keys(s.patterns.PB) === keys(s.patterns.PA), 'pattern: ' + keys(s.patterns.PA));
+    ok(keys(s.patterns.PA.parts.S) === 'notes,rowSteps', 'part: ' + keys(s.patterns.PA.parts.S));
+    ok(keys(s.patterns.PA.parts.S.notes.n1) === 'id,start,length,pitch,vel,chance,repeat', 'note: ' + keys(s.patterns.PA.parts.S.notes.n1));
+    ok(keys(s.placements.L1) === 'id,patternId,lane,startStep,lengthSteps,offsetSteps,name,color' && keys(s.placements.L2) === keys(s.placements.L1), 'placement: ' + keys(s.placements.L1));
+    ok(keys(s.markers.M1) === 'id,step,name', 'marker: ' + keys(s.markers.M1));
+    return s.trackOrder.join() === 'D,S' && s.patternOrder.join() === 'PC,PA,PB' && Object.keys(s.tracks.S.params).length === defs.synth.params.length;
+  });
+  r.check('the full song really has a value that is not the default in every field', () => {
+    const s = fullSong();
+    const empty = createSong(defs);
+    for (const key of ['name', 'bpm', 'swing']) ok(s[key] !== empty[key], 'song.' + key + ' is the default');
+    ok(s.master.volume !== empty.master.volume && s.master.effects.length > 0, 'master');
+    for (const id of ['S', 'D']) {
+      const t = s.tracks[id];
+      const plain = /** @type {any} */ (createTrack(defs, t.kind, id, t.kind === 'drums' ? 'Drums' : 'Synth', 0));
+      for (const key of Object.keys(t)) {
+        if (key === 'id' || key === 'kind') continue;
+        if (t.kind === 'drums' && (key === 'mods' || key === 'lfos')) continue;
+        if (t.kind === 'synth' && key === 'padNames') continue;
+        ok(JSON.stringify(t[key]) !== JSON.stringify(plain[key]), 'track ' + id + '.' + key + ' is the default');
+      }
+      for (const pid of Object.keys(t.params)) ok(t.params[pid] !== plain.params[pid] || plain.params[pid] === undefined, 'track ' + id + ' param ' + pid + ' is the default');
+      for (const fx of t.effects) ok(fx.on === false && fx.link !== '' && fx.params.time !== 375 && fx.params.mix !== 0.25 && fx.params.sync === 1, 'effect ' + fx.id);
+    }
+    for (const m of s.tracks.S.mods) ok(m.amount !== 0 && m.curve !== 0 && m.via !== '' && m.way !== '', 'mod ' + m.id);
+    ok(s.tracks.S.lfos.every((l) => l.points.every((p) => p.curve !== 0)), 'an LFO point with curve 0');
+    ok(Object.keys(s.tracks.D.padNames).length === defs.drums.pads.length, 'a pad without a name');
+    const fx = s.master.effects[0];
+    ok(fx.on === false && fx.link !== '' && fx.params.time !== 375, 'master effect');
+    const pa = s.patterns.PA;
+    ok(pa.name !== '' && pa.color !== -1 && pa.lengthSteps !== 16 && Object.keys(pa.parts).length === 2, 'pattern PA');
+    for (const tid of Object.keys(pa.parts)) {
+      ok(Object.keys(pa.parts[tid].rowSteps).length > 0, 'part ' + tid + ' has no row length');
+      for (const nid of Object.keys(pa.parts[tid].notes)) {
+        const n = pa.parts[tid].notes[nid];
+        ok(n.start !== 0 && n.vel !== 0.8 && n.chance !== 1 && n.repeat !== 1, 'note ' + tid + '/' + nid);
+      }
+    }
+    for (const id of ['L1', 'L3']) {
+      const l = s.placements[id];
+      ok(l.lane !== 0 && l.startStep !== 0 && l.lengthSteps !== pa.lengthSteps && l.offsetSteps !== 0 && l.name !== '' && l.color !== -1, 'placement ' + id);
+    }
+    return s.markers.M1.step !== 0 && s.markers.M1.name !== '' && patternIsEmpty(s.patterns.PB) && s.placements.L2.patternId === 'PB';
+  });
+  r.check('cleanSong gives the full song back unchanged: the same hash, and the same field by field', () => {
+    const s = fullSong();
+    const out = cleanSong(s, defs);
+    ok(out !== null, 'refused');
+    ok(hashSong(out) === hashSong(s), 'the hash changed');
+    const d = diff(out, s, 'song');
+    ok(d === '', 'not the same: ' + d);
+    // (Not compared as text: cleanSong stores the tracks and patterns in the order of their lists,
+    // which may be another key order than the song had. The lists themselves are compared above.)
+    return diff(s, out, 'song') === '' && out.trackOrder.join() === 'D,S' && out.patternOrder.join() === 'PC,PA,PB' && out !== s;
+  });
+  r.check('the full song also survives being written out as JSON text and read back, before and after cleanSong', () => {
+    const s = fullSong();
+    const read = JSON.parse(JSON.stringify(s));
+    ok(diff(read, s, 'song') === '', 'JSON text lost something: ' + diff(read, s, 'song'));
+    const out = cleanSong(read, defs);
+    ok(out !== null && diff(out, s, 'song') === '', 'after reading back: ' + (out === null ? 'refused' : diff(out, s, 'song')));
+    const twice = cleanSong(JSON.parse(JSON.stringify(out)), defs);
+    return twice !== null && diff(twice, s, 'song') === '' && hashSong(twice) === hashSong(s);
+  });
+  r.check('the cleaned full song shares no object with the song it came from', () => {
+    const s = fullSong();
+    const out = cleanSong(s, defs);
+    ok(out !== null, 'refused');
+    const before = JSON.stringify(s);
+    out.tracks.S.params['osc1.level'] = 0.123;
+    out.tracks.S.mods[0].amount = 0;
+    out.tracks.S.lfos[0].points[0].y = 0.5;
+    out.tracks.D.padNames.kick = 'x';
+    out.tracks.D.effects[0].params.time = 5;
+    out.master.effects[0].link = '';
+    out.patterns.PA.parts.S.notes.n1.pitch = 1;
+    out.patterns.PA.parts.D.rowSteps['36'] = 9;
+    out.placements.L1.lane = 0;
+    out.markers.M1.step = 0;
+    out.patternOrder.reverse();
+    out.trackOrder.reverse();
+    return JSON.stringify(s) === before;
+  });
+  r.check('taking any one field out of any object of the full song never loses the field: cleanSong puts its default in (or leaves the whole thing out when it cannot be made without it)', () => {
+    /** Fields without which the thing cannot be made at all: then it is left out as a whole. */
+    const required = { track: ['kind'], mod: ['id', 'source', 'target'], point: ['x', 'y'], effect: ['id', 'type'], note: ['start', 'length', 'pitch'], placement: ['patternId', 'startStep'], marker: ['step'] };
+    /** @type {{kind: string, at: (song: any) => any}[]} */
+    const places = [
+      { kind: 'song', at: (x) => x },
+      { kind: 'master', at: (x) => x.master },
+      { kind: 'track', at: (x) => x.tracks.S },
+      { kind: 'track', at: (x) => x.tracks.D },
+      { kind: 'mod', at: (x) => x.tracks.S.mods[1] },
+      { kind: 'point', at: (x) => x.tracks.S.lfos[1].points[1] },
+      { kind: 'effect', at: (x) => x.tracks.D.effects[1] },
+      { kind: 'effect', at: (x) => x.master.effects[0] },
+      { kind: 'pattern', at: (x) => x.patterns.PA },
+      { kind: 'part', at: (x) => x.patterns.PA.parts.S },
+      { kind: 'note', at: (x) => x.patterns.PA.parts.S.notes.n2 },
+      { kind: 'note', at: (x) => x.patterns.PA.parts.D.notes.n1 },
+      { kind: 'placement', at: (x) => x.placements.L3 },
+      { kind: 'marker', at: (x) => x.markers.M1 },
+    ];
+    const full = fullSong();
+    let tried = 0;
+    for (const place of places) {
+      for (const key of Object.keys(place.at(full))) {
+        if (place.kind === 'song' && (key === 'format' || key === 'tracks' || key === 'trackOrder')) continue; // without these it is not a song
+        const raw = clone(full);
+        delete place.at(raw)[key];
+        const out = cleanSong(raw, defs);
+        ok(out !== null, place.kind + ' without ' + key + ': refused');
+        tried += 1;
+        /** @type {any} */
+        let found;
+        try { found = place.at(out); } catch (err) { found = undefined; }
+        const needs = /** @type {any} */ (required)[place.kind] || [];
+        if (found === undefined) {
+          ok(needs.includes(key) || (place.kind === 'point'), place.kind + ' was lost because ' + key + ' was missing');
+          continue;
+        }
+        ok(key in found, place.kind + '.' + key + ' is missing after cleanSong');
+        ok(Object.keys(found).join() === Object.keys(place.at(full)).join(), place.kind + ' without ' + key + ' came back with fields ' + Object.keys(found).join());
+        // Everything else in the song is exactly as it was.
+        const again = cleanSong(clone(out), defs);
+        ok(again !== null && diff(again, out, 'song') === '', place.kind + ' without ' + key + ': the result is not stable');
+      }
+    }
+    return tried > 60 || 'only ' + tried + ' fields tried';
+  });
+  r.check('every kind of edit applies to the cleaned full song, and undoing them all gives the full song back', () => {
+    const s = cleanSong(clone(fullSong()), defs);
+    ok(s !== null, 'refused');
+    const h0 = hashSong(s);
+    const edits = [
+      { op: 'songSet', key: 'bpm', value: 90 },
+      { op: 'trackSet', trackId: 'S', key: 'mute', value: false },
+      { op: 'trackMove', trackId: 'S', index: 0 },
+      { op: 'paramSet', trackId: 'S', param: 'filter1.cutoff', value: 999 },
+      { op: 'paramSet', trackId: 'D', param: 'kick.tune', value: 3 },
+      { op: 'modSet', trackId: 'S', modId: 'm2', key: 'way', value: '' },
+      { op: 'modRemove', trackId: 'S', modId: 'm1' },
+      { op: 'modAdd', trackId: 'S', mod: { id: 'm9', source: 'lfo2', target: 'osc1.level', amount: 0.1 } },
+      { op: 'padName', trackId: 'D', pad: 'kick', name: '' },
+      { op: 'lfoSet', trackId: 'S', index: 1, shape: { points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] } },
+      { op: 'patchLoad', trackId: 'D', params: { 'kick.tune': -5 }, padNames: { snare: 'Snap' } },
+      { op: 'fxSet', trackId: 'D', fxId: 'df1', key: 'link', value: '' },
+      { op: 'fxMove', trackId: 'D', fxId: 'df2', index: 0 },
+      { op: 'fxRemove', trackId: 'master', fxId: 'mf1' },
+      { op: 'fxAdd', trackId: 'master', fx: createEffect(defs, 'delay', 'mf9') },
+      { op: 'patternSet', patternId: 'PA', key: 'color', value: -1 },
+      { op: 'patternMove', patternId: 'PB', index: 0 },
+      { op: 'patternDup', patternId: 'PA', newId: 'PD' },
+      { op: 'patternAdd', pattern: { id: 'PE', parts: { S: { notes: notesOf(['a'], 60) } } } },
+      { op: 'rowSet', patternId: 'PA', trackId: 'S', pitch: 61, steps: 0 },
+      { op: 'rowSet', patternId: 'PB', trackId: 'D', pitch: 36, steps: 2 },
+      { op: 'noteAdd', patternId: 'PB', trackId: 'S', note: { id: 'z', start: 0, length: 6, pitch: 60 } },
+      { op: 'noteSet', patternId: 'PA', trackId: 'D', noteId: 'n1', changes: { chance: 1 } },
+      { op: 'noteRemove', patternId: 'PA', trackId: 'S', noteId: 'n1' },
+      { op: 'placeAdd', placement: { id: 'L9', patternId: 'PD', lane: 0, startStep: 0 } },
+      { op: 'placeSet', placementId: 'L1', changes: { lane: 0, patternId: 'PB' } },
+      { op: 'placeRemove', placementId: 'L3' },
+      { op: 'markerSet', markerId: 'M1', changes: { step: 0 } },
+      { op: 'markerRemove', markerId: 'M2' },
+      { op: 'markerAdd', marker: { id: 'M9', step: 9 } },
+      { op: 'batch', edits: [{ op: 'songSet', key: 'swing', value: 0 }, { op: 'trackSet', trackId: 'D', key: 'pan', value: 0 }] },
+      { op: 'patternRemove', patternId: 'PA' },
+      { op: 'trackRemove', trackId: 'D' },
+      { op: 'trackAdd', track: createTrack(defs, 'drums', 'D2', 'Kit 2', 1) },
+    ];
+    /** @type {Object[]} */
+    const undos = [];
+    /** @type {Object<string, boolean>} */
+    const seen = {};
+    /** @param {any} e */
+    const mark = (e) => { seen[e.op] = true; if (e.op === 'batch') e.edits.forEach(mark); };
+    for (const e of edits) {
+      const u = applyEdit(s, clone(e), defs);
+      ok(u !== null, 'refused: ' + JSON.stringify(e).slice(0, 90));
+      undos.push(u);
+      mark(e);
+      mark(u);
+    }
+    const missing = Object.keys(OP).filter((op) => !seen[op]);
+    ok(missing.length === 0, 'ops not tried here: ' + missing.join(', '));
+    ok(hashSong(cleanSong(clone(s), defs)) === hashSong(s), 'the edited song does not come through cleanSong unchanged');
+    for (let i = undos.length - 1; i >= 0; i--) ok(applyEdit(s, clone(undos[i]), defs) !== null, 'undo ' + i + ' refused');
+    return hashSong(s) === h0 && diff(s, fullSong(), 'song') === '' || 'not the full song again: ' + diff(s, fullSong(), 'song');
+  });
+  r.check('the base song, the rich song and the replay song also come through field by field', () => {
+    for (const [name, s] of [['base', makeBase()], ['rich', rich()]]) {
+      const out = cleanSong(clone(s), defs);
+      ok(out !== null && diff(out, s, name) === '', name + ': ' + (out === null ? 'refused' : diff(out, s, name)));
+    }
+    ok(recorded !== null, 'no recording');
+    const replay = openEditList(clone(recorded), defs).song;
+    ok(replay !== null, 'the recording did not open');
+    const out = cleanSong(clone(replay), defs);
+    return out !== null && diff(out, replay, 'replay') === '' || 'replay: ' + (out === null ? 'refused' : diff(out, replay, 'replay'));
+  });
+
 
   // ---- 10. Sequencer features: swing shares, chance, repeat, row lengths
   r.group = '10. Sequencer features (swing, chance, repeat, row lengths)';
-  /**
-   * The rich song as a format 1 file would hold it: no track swing, no chance or repeat on notes,
-   * no rowSteps on patterns, and swing as "steps late" (0..0.75).
-   * @param {number} oldSwing
-   * @returns {any}
-   */
-  const oldSong = (oldSwing) => {
-    const raw = clone(rich());
-    raw.format = 1;
-    raw.swing = oldSwing;
-    for (const id of Object.keys(raw.tracks)) delete raw.tracks[id].swing;
-    for (const pid of Object.keys(raw.patterns)) {
-      delete raw.patterns[pid].rowSteps;
-      for (const nid of Object.keys(raw.patterns[pid].notes)) { delete raw.patterns[pid].notes[nid].chance; delete raw.patterns[pid].notes[nid].repeat; }
-    }
-    return raw;
-  };
-  r.check('a format 1 song opens: every new field gets the value that changes nothing', () => {
-    const s = cleanSong(oldSong(0), defs);
-    ok(s !== null && s.format === FORMAT && s.swing === 0, 'song');
-    for (const id of s.trackOrder) ok(s.tracks[id].swing === 1, 'track swing of ' + id);
-    for (const pid of Object.keys(s.patterns)) {
-      ok(JSON.stringify(s.patterns[pid].rowSteps) === '{}', 'rowSteps of ' + pid);
-      for (const nid of Object.keys(s.patterns[pid].notes)) {
-        const n = s.patterns[pid].notes[nid];
-        ok(n.chance === 1 && n.repeat === 1, 'note ' + nid);
-      }
-    }
-    // Apart from the new fields it is the same song: the same as the rich song with swing 0.
-    const want = rich();
-    must(want, { op: 'songSet', key: 'swing', value: 0 });
-    return hashSong(s) === hashSong(want);
+  r.check('chance, repeat and row lengths belong to one instrument inside a shared pattern: setting them for one changes nothing for the other', () => {
+    const s = makeBase();
+    must(s, { op: 'noteAdd', patternId: 'P1', trackId: 'B', note: { id: 'n1', start: 0, length: 6, pitch: 36 } });
+    must(s, { op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { chance: 0.25, repeat: 3 } });
+    must(s, { op: 'rowSet', patternId: 'P1', trackId: 'A', pitch: 60, steps: 5 });
+    const b = s.patterns.P1.parts.B;
+    ok(b.notes.n1.chance === 1 && b.notes.n1.repeat === 1 && JSON.stringify(b.rowSteps) === '{}', 'B changed with A');
+    must(s, { op: 'noteSet', patternId: 'P1', trackId: 'B', noteId: 'n1', changes: { chance: 0.75, repeat: 2 } });
+    must(s, { op: 'rowSet', patternId: 'P1', trackId: 'B', pitch: 36, steps: 3 });
+    const a = s.patterns.P1.parts.A;
+    ok(a.notes.n1.chance === 0.25 && a.notes.n1.repeat === 3 && a.rowSteps['60'] === 5 && !('36' in a.rowSteps), 'A changed with B');
+    // Each instrument's row loops at its own length inside the same 16-step pattern.
+    return rowLengthSteps(partView(s, 'P1', 'A'), 60) === 5 && rowLengthSteps(partView(s, 'P1', 'B'), 36) === 3 &&
+      rowLengthSteps(partView(s, 'P1', 'A'), 36) === 16 && rowLengthSteps(partView(s, 'P1', 'B'), 37) === 16;
   });
-  r.check('a format 1 song keeps its swing: the off 16ths are exactly as late as before', () => {
-    for (const old of [0.05, 0.2, 1 / 3, 0.1234]) {
-      const s = cleanSong(oldSong(old), defs);
-      ok(s !== null, 'refused');
-      const late = swingDelaySteps(s, 'A', defs);
-      ok(Math.abs(late - old) < 1e-12, 'old swing ' + old + ' now plays ' + late + ' steps late');
-    }
-    // More than today's full swing (never reachable from the screens) becomes full swing.
-    const most = cleanSong(oldSong(0.75), defs);
-    return most.swing === 1 && Math.abs(swingDelaySteps(most, 'A', defs) - defs.limits.swingMaxSteps) < 1e-12;
+  r.check('swing is per instrument inside a shared pattern: the song\'s amount times each track\'s share', () => {
+    const s = makeBase();
+    must(s, { op: 'noteAdd', patternId: 'P1', trackId: 'B', note: { id: 'n1', start: 24, length: 6, pitch: 36 } });
+    must(s, { op: 'songSet', key: 'swing', value: 0.6 });
+    must(s, { op: 'trackSet', trackId: 'B', key: 'swing', value: 0.5 });
+    const lateA = swingDelaySteps(s, 'A', defs);
+    const lateB = swingDelaySteps(s, 'B', defs);
+    return Math.abs(lateA - 0.6 * defs.limits.swingMaxSteps) < 1e-12 && Math.abs(lateB - 0.3 * defs.limits.swingMaxSteps) < 1e-12 &&
+      swingPosition(1, lateA) > swingPosition(1, lateB) && swingPosition(1, lateB) > 1;
   });
-  r.check('the upgrade step does not change what it is given, and junk swing becomes 0', () => {
-    const raw = oldSong(0.2);
-    const before = JSON.stringify(raw);
-    const up = UPGRADES[1](raw, defs);
-    ok(JSON.stringify(raw) === before && up !== raw && up.format === 2, 'changed its input');
-    return UPGRADES[1]({ swing: 'x' }, defs).swing === 0 && UPGRADES[1]({ swing: -3 }, defs).swing === 0 && UPGRADES[1]({}, defs).swing === 0;
-  });
-  r.check('a format 1 song comes all the way up to the current format', () => {
-    const s = cleanSong(oldSong(0.2), defs);
-    return s !== null && s.format === FORMAT && JSON.stringify(s.markers) === '{}' && s.placements.L1.offsetSteps === 0;
+  r.check('a pattern\'s length is one for every instrument in it; an instrument\'s own row lengths never go past it', () => {
+    const s = makeBase();
+    must(s, { op: 'noteAdd', patternId: 'P1', trackId: 'B', note: { id: 'n1', start: 0, length: 6, pitch: 36 } });
+    must(s, { op: 'rowSet', patternId: 'P1', trackId: 'B', pitch: 36, steps: 12 });
+    must(s, { op: 'patternSet', patternId: 'P1', key: 'lengthSteps', value: 8 });
+    ok(partView(s, 'P1', 'A').lengthSteps === 8 && partView(s, 'P1', 'B').lengthSteps === 8, 'the views do not follow the pattern');
+    ok(rowLengthSteps(partView(s, 'P1', 'B'), 36) === 8 && hasRowLength(partView(s, 'P1', 'B'), 36), 'a row longer than the pattern');
+    ok(Object.keys(s.patterns.P1.parts.A.notes).length === 2, 'shortening the pattern removed notes (they must stay for when it grows again)');
+    must(s, { op: 'patternSet', patternId: 'P1', key: 'lengthSteps', value: 32 });
+    return rowLengthSteps(partView(s, 'P1', 'B'), 36) === 12 && patternLengthTicks(s.patterns.P1) === 32 * TICKS_PER_STEP;
   });
   r.check('effectiveSwing = song amount x track share; swingDelaySteps scales it by the data', () => {
     const s = makeBase();
@@ -1503,19 +2741,22 @@ export function runChecks(recorded) {
     }
     return true;
   });
-  r.check('rowLengthSteps / hasRowLength: own length when set and shorter, else the pattern length', () => {
+  r.check('rowLengthSteps / hasRowLength (on a partView): own length when set and shorter, else the pattern length', () => {
     const s = makeBase();
-    const p = s.patterns.P2;
-    ok(rowLengthSteps(p, 36) === 16 && hasRowLength(p, 36) === false, 'unset');
-    must(s, { op: 'rowSet', patternId: 'P2', pitch: 36, steps: 3 });
-    must(s, { op: 'rowSet', patternId: 'P2', pitch: 37, steps: 40 });
-    ok(rowLengthSteps(p, 36) === 3 && hasRowLength(p, 36) === true, 'set');
-    ok(rowLengthSteps(p, 37) === 16 && hasRowLength(p, 37) === true, 'longer than the pattern');
+    const p = () => partView(s, 'P2', 'B');
+    ok(rowLengthSteps(p(), 36) === 16 && hasRowLength(p(), 36) === false, 'unset');
+    must(s, { op: 'rowSet', patternId: 'P2', trackId: 'B', pitch: 36, steps: 3 });
+    must(s, { op: 'rowSet', patternId: 'P2', trackId: 'B', pitch: 37, steps: 40 });
+    ok(rowLengthSteps(p(), 36) === 3 && hasRowLength(p(), 36) === true, 'set');
+    ok(rowLengthSteps(p(), 37) === 16 && hasRowLength(p(), 37) === true, 'longer than the pattern');
     must(s, { op: 'patternSet', patternId: 'P2', key: 'lengthSteps', value: 64 });
-    ok(rowLengthSteps(p, 37) === 40, 'the kept length comes back when the pattern grows');
-    must(s, { op: 'rowSet', patternId: 'P2', pitch: 36, steps: 0 });
-    // An old pattern object without rowSteps at all must not throw.
-    return rowLengthSteps(p, 36) === 64 && hasRowLength(p, 36) === false && rowLengthSteps({ lengthSteps: 8, notes: {} }, 36) === 8;
+    ok(rowLengthSteps(p(), 37) === 40, 'the kept length comes back when the pattern grows');
+    must(s, { op: 'rowSet', patternId: 'P2', trackId: 'B', pitch: 36, steps: 0 });
+    // An instrument with nothing in the pattern: the pattern's length, no row length of its own.
+    const none = partView(s, 'P2', 'A');
+    ok(rowLengthSteps(none, 60) === 64 && hasRowLength(none, 60) === false, 'an instrument without a part');
+    // A plain object without rowSteps at all must not throw.
+    return rowLengthSteps(p(), 36) === 64 && hasRowLength(p(), 36) === false && rowLengthSteps({ lengthSteps: 8 }, 36) === 8 && hasRowLength({}, 36) === false;
   });
   r.check('repeatHitLength: hits spread over one step, the last takes what is left of the note', () => {
     ok(repeatHitLength(24, 1, 0) === 24 && repeatHitLength(100, 1, 0) === 100, 'repeat 1');
@@ -1530,40 +2771,40 @@ export function runChecks(recorded) {
       raw.swing = 9;
       raw.tracks.A.swing = 'all';
       raw.tracks.B.swing = -4;
-      raw.patterns.P1.notes.n1.chance = 3;
-      raw.patterns.P1.notes.n1.repeat = 9.7;
-      raw.patterns.P1.notes.n2.chance = 'maybe';
-      raw.patterns.P1.notes.n2.repeat = null;
-      raw.patterns.P2.notes.d1.chance = -1;
-      raw.patterns.P2.notes.d1.repeat = 0;
-      raw.patterns.P2.rowSteps = { 36: 3.4, 37: 'x', 60: 4, '036': 2, nope: 2, 38: 5 };
-      raw.patterns.P1.rowSteps = [1, 2, 3];
-      raw.patterns.P3.rowSteps = { 64: 0, 65: 99999, 66: -3, 200: 4, 67: NaN };
+      raw.patterns.P1.parts.A.notes.n1.chance = 3;
+      raw.patterns.P1.parts.A.notes.n1.repeat = 9.7;
+      raw.patterns.P1.parts.A.notes.n2.chance = 'maybe';
+      raw.patterns.P1.parts.A.notes.n2.repeat = null;
+      raw.patterns.P2.parts.B.notes.d1.chance = -1;
+      raw.patterns.P2.parts.B.notes.d1.repeat = 0;
+      raw.patterns.P2.parts.B.rowSteps = { 36: 3.4, 37: 'x', 60: 4, '036': 2, nope: 2, 38: 5 };
+      raw.patterns.P1.parts.A.rowSteps = [1, 2, 3];
+      raw.patterns.P3.parts = { A: { notes: {}, rowSteps: { 64: 0, 65: 99999, 66: -3, 200: 4, 67: NaN } } };
     });
-    const n = s.patterns.P1.notes;
+    const n = s.patterns.P1.parts.A.notes;
     ok(s.swing === 1 && s.tracks.A.swing === 1 && s.tracks.B.swing === 0, 'swing ' + s.swing + ' ' + s.tracks.A.swing + ' ' + s.tracks.B.swing);
     ok(n.n1.chance === 1 && n.n1.repeat === 4, 'n1 ' + JSON.stringify(n.n1));
     ok(n.n2.chance === 1 && n.n2.repeat === 1, 'n2 ' + JSON.stringify(n.n2));
-    ok(s.patterns.P2.notes.d1.chance === 0 && s.patterns.P2.notes.d1.repeat === 1, 'd1');
-    ok(JSON.stringify(s.patterns.P2.rowSteps) === '{"36":3}', 'P2 rows ' + JSON.stringify(s.patterns.P2.rowSteps));
-    ok(JSON.stringify(s.patterns.P1.rowSteps) === '{}', 'P1 rows');
-    return JSON.stringify(s.patterns.P3.rowSteps) === '{"65":1024}' || JSON.stringify(s.patterns.P3.rowSteps);
+    ok(s.patterns.P2.parts.B.notes.d1.chance === 0 && s.patterns.P2.parts.B.notes.d1.repeat === 1, 'd1');
+    ok(JSON.stringify(s.patterns.P2.parts.B.rowSteps) === '{"36":3}', 'P2 rows ' + JSON.stringify(s.patterns.P2.parts.B.rowSteps));
+    ok(JSON.stringify(s.patterns.P1.parts.A.rowSteps) === '{}', 'P1 rows');
+    return JSON.stringify(s.patterns.P3.parts.A.rowSteps) === '{"65":1024}' || JSON.stringify(s.patterns.P3.parts.A.rowSteps);
   });
   r.check('cleanSong: a song using every new field comes through with the same hash', () => {
     const s = rich();
     must(s, { op: 'songSet', key: 'swing', value: 0.6 });
     must(s, { op: 'trackSet', trackId: 'B', key: 'swing', value: 0.5 });
-    must(s, { op: 'noteSet', patternId: 'P2', noteId: 'd1', changes: { chance: 0.35, repeat: 3, start: 5 } });
-    must(s, { op: 'rowSet', patternId: 'P2', pitch: 37, steps: 5 });
-    must(s, { op: 'rowSet', patternId: 'P1', pitch: 64, steps: 7 });
+    must(s, { op: 'noteSet', patternId: 'P2', trackId: 'B', noteId: 'd1', changes: { chance: 0.35, repeat: 3, start: 5 } });
+    must(s, { op: 'rowSet', patternId: 'P2', trackId: 'B', pitch: 37, steps: 5 });
+    must(s, { op: 'rowSet', patternId: 'P1', trackId: 'A', pitch: 64, steps: 7 });
     const out = cleanSong(clone(s), defs);
-    return out !== null && hashSong(out) === hashSong(s) && out.patterns.P2.rowSteps['37'] === 5 && out.patterns.P2.notes.d1.repeat === 3;
+    return out !== null && hashSong(out) === hashSong(s) && out.patterns.P2.parts.B.rowSteps['37'] === 5 && out.patterns.P2.parts.B.notes.d1.repeat === 3;
   });
   r.check('the store: a row length, chance and a track share undo and redo; a dragged share is one undo step', () => {
     const store = createStore({ song: makeBase(), defs, playerTag: 'p' });
     const h0 = hashSong(store.song);
-    ok(store.request({ op: 'rowSet', patternId: 'P2', pitch: 36, steps: 3 }), 'rowSet refused');
-    ok(store.request({ op: 'noteSet', patternId: 'P2', noteId: 'd1', changes: { chance: 0.5 } }), 'chance refused');
+    ok(store.request({ op: 'rowSet', patternId: 'P2', trackId: 'B', pitch: 36, steps: 3 }), 'rowSet refused');
+    ok(store.request({ op: 'noteSet', patternId: 'P2', trackId: 'B', noteId: 'd1', changes: { chance: 0.5 } }), 'chance refused');
     for (const v of [0.9, 0.7, 0.4]) ok(store.request({ op: 'trackSet', trackId: 'B', key: 'swing', value: v }, { gesture: 'drag1' }), 'share refused');
     const h1 = hashSong(store.song);
     ok(store.song.tracks.B.swing === 0.4, 'share not set');
@@ -1574,66 +2815,77 @@ export function runChecks(recorded) {
     ok(hashSong(store.song) === h0, 'undo did not give the start back');
     store.redo(); store.redo(); store.redo();
     ok(hashSong(store.song) === h1, 'redo did not give the end back');
-    return knobKey({ op: 'trackSet', trackId: 'B', key: 'swing', value: 1 }) !== null && knobKey({ op: 'rowSet', patternId: 'P2', pitch: 36, steps: 3 }) === null;
+    return knobKey({ op: 'trackSet', trackId: 'B', key: 'swing', value: 1 }) !== null && knobKey({ op: 'rowSet', patternId: 'P2', trackId: 'B', pitch: 36, steps: 3 }) === null;
   });
   r.check('notes at 1/32 and triplet positions and tiny shifts are kept to the tick', () => {
     const s = makeBase();
-    for (const [id, start] of [['a', 12], ['b', 8], ['c', 16], ['d', 25], ['e', 23]]) must(s, { op: 'noteAdd', patternId: 'P3', note: { id, start, length: 4, pitch: 60 } });
-    const n = s.patterns.P3.notes;
+    for (const [id, start] of [['a', 12], ['b', 8], ['c', 16], ['d', 25], ['e', 23]]) must(s, { op: 'noteAdd', patternId: 'P3', trackId: 'A', note: { id, start, length: 4, pitch: 60 } });
+    const n = s.patterns.P3.parts.A.notes;
     return n.a.start === 12 && n.b.start === 8 && n.c.start === 16 && n.d.start === 25 && n.e.start === 23 &&
       Math.floor(n.d.start / TICKS_PER_STEP) === 1 && Math.floor(n.e.start / TICKS_PER_STEP) === 0;
   });
 
   // ---- 11. Playlist features: blocks trimmed from the left, their names and colours, markers
-  r.group = '11. Playlist features (format 3: block offset, name, colour, markers)';
-  /**
-   * The rich song as a format 2 file would hold it: placements without offsetSteps, name and
-   * color, and no markers at all.
-   * @returns {any}
-   */
-  const format2Song = () => {
-    const raw = clone(rich());
-    raw.format = 2;
-    delete raw.markers;
-    for (const id of Object.keys(raw.placements)) { delete raw.placements[id].offsetSteps; delete raw.placements[id].name; delete raw.placements[id].color; }
-    return raw;
-  };
-  r.check('new placements carry the defaults: offset 0, no name, the track\'s colour', () => {
+  r.group = '11. Playlist features (lanes, block offset, name, colour, markers)';
+  r.check('new placements carry the defaults: offset 0, no name, the pattern\'s colour; a block has a lane and no track', () => {
     const s = makeBase();
     const l = s.placements.L1;
     return l.offsetSteps === 0 && l.name === '' && l.color === -1 && DEFAULTS.placementOffset === 0 && DEFAULTS.placementName === '' &&
-      DEFAULTS.placementColor === -1 && JSON.stringify(Object.keys(l)) === '["id","patternId","trackId","startStep","lengthSteps","offsetSteps","name","color"]';
+      DEFAULTS.placementColor === -1 && JSON.stringify(Object.keys(l)) === '["id","patternId","lane","startStep","lengthSteps","offsetSteps","name","color"]';
   });
-  r.check('a format 2 song opens: same notes and placements, every new field gets its default', () => {
-    const raw = format2Song();
-    const before = JSON.stringify(raw);
-    const s = cleanSong(raw, defs);
-    ok(s !== null && s.format === FORMAT && FORMAT === 3, 'format');
-    ok(JSON.stringify(raw) === before, 'cleanSong changed the file it was given');
-    ok(JSON.stringify(s.markers) === '{}', 'markers');
-    const want = rich();
-    for (const id of Object.keys(want.placements)) {
-      const a = s.placements[id];
-      const b = want.placements[id];
-      ok(!!a && a.patternId === b.patternId && a.trackId === b.trackId && a.startStep === b.startStep && a.lengthSteps === b.lengthSteps, 'placement ' + id);
-      ok(a.offsetSteps === 0 && a.name === '' && a.color === -1, 'defaults of ' + id);
+  r.check('lanes: whole numbers 0..maxLanes-1 from the data; a lane holds no data of its own', () => {
+    const s = makeBase();
+    ok(!('lanes' in s) && !('laneOrder' in s), 'the song keeps something about lanes');
+    for (const [lane, want] of [[0, 0], [3, 3], [4, 3], [2.5, 3], [2.4, 2], [-0.4, 0], [-1, 0], [1e9, 3]]) {
+      must(s, { op: 'placeSet', placementId: 'L1', changes: { lane } });
+      ok(s.placements.L1.lane === want, 'lane ' + lane + ' became ' + s.placements.L1.lane);
     }
-    ok(Object.keys(s.placements).length === Object.keys(want.placements).length, 'placement count');
-    for (const pid of Object.keys(want.patterns)) ok(JSON.stringify(s.patterns[pid].notes) === JSON.stringify(want.patterns[pid].notes), 'notes of ' + pid);
-    // With the defaults in, it is exactly the song a new game would have made.
-    return hashSong(s) === hashSong(want) || 'hash differs';
+    // With other data the playlist has another number of lanes.
+    const two = buildDefs(Object.assign({}, { limits: { maxLanes: 2 } }));
+    const t = createSong(two);
+    ok(applyEdit(t, { op: 'patternAdd', pattern: { id: 'p' } }, two) !== null, 'patternAdd');
+    ok(applyEdit(t, { op: 'placeAdd', placement: { id: 'l', patternId: 'p', lane: 31, startStep: 0 } }, two) !== null, 'placeAdd');
+    const wide = buildDefs({});
+    const w = createSong(wide);
+    applyEdit(w, { op: 'patternAdd', pattern: { id: 'p' } }, wide);
+    applyEdit(w, { op: 'placeAdd', placement: { id: 'l', patternId: 'p', lane: 99, startStep: 0 } }, wide);
+    return t.placements.l.lane === 1 && w.placements.l.lane === 31;
   });
-  r.check('the 2 -> 3 upgrade step does not change what it is given', () => {
-    const raw = format2Song();
-    const before = JSON.stringify(raw);
-    const up = UPGRADES[2](raw, defs);
-    return JSON.stringify(raw) === before && up !== raw && up.format === 3 && up.swing === raw.swing && up.placements === raw.placements;
+  r.check('blocks may overlap on one lane and the same pattern may be placed any number of times: the edits never check (the screens do)', () => {
+    const s = makeBase();
+    const h0 = hashSong(s);
+    /** @type {Object[]} */
+    const undos = [];
+    for (let i = 0; i < 5; i++) undos.push(must(s, { op: 'placeAdd', placement: { id: 'o' + i, patternId: i % 2 ? 'P2' : 'P1', lane: 0, startStep: 4, lengthSteps: 20 } }));
+    undos.push(must(s, { op: 'placeSet', placementId: 'L2', changes: { lane: 0, startStep: 4 } }));
+    undos.push(must(s, { op: 'placeSet', placementId: 'L3', changes: { startStep: 0, lane: 0 } }));
+    const onLane0 = Object.keys(s.placements).filter((id) => s.placements[id].lane === 0);
+    ok(onLane0.length === 8, 'on lane 0: ' + onLane0.length);
+    for (let i = undos.length - 1; i >= 0; i--) must(s, undos[i]);
+    return hashSong(s) === h0;
   });
-  r.check('a format 2 song keeps its swing as it is (only format 1 swing is converted)', () => {
-    const raw = format2Song();
-    raw.swing = 0.45;
-    const s = cleanSong(raw, defs);
-    return s !== null && s.swing === 0.45;
+  r.check('moving a block between lanes and back is exact: undo and redo give back the hashes, and nothing else moves', () => {
+    const s = makeBase();
+    const h0 = hashSong(s);
+    const others = JSON.stringify([s.placements.L2, s.placements.L3, s.patterns, s.tracks]);
+    const undo = must(s, { op: 'placeSet', placementId: 'L1', changes: { lane: 3 } });
+    ok(JSON.stringify(undo) === '{"op":"placeSet","placementId":"L1","changes":{"lane":0}}', 'undo is ' + JSON.stringify(undo));
+    const h1 = hashSong(s);
+    ok(h1 !== h0 && JSON.stringify([s.placements.L2, s.placements.L3, s.patterns, s.tracks]) === others, 'something else changed');
+    const redo = must(s, clone(undo));
+    ok(hashSong(s) === h0, 'undo');
+    must(s, clone(redo));
+    return hashSong(s) === h1 && s.placements.L1.lane === 3;
+  });
+  r.check('a block keeps its lane when its pattern changes, and its pattern when its lane changes', () => {
+    const s = makeBase();
+    must(s, { op: 'placeSet', placementId: 'L1', changes: { lane: 2 } });
+    must(s, { op: 'placeSet', placementId: 'L1', changes: { patternId: 'P2' } });
+    ok(s.placements.L1.lane === 2 && s.placements.L1.patternId === 'P2', 'after the pattern change');
+    must(s, { op: 'placeSet', placementId: 'L1', changes: { lane: 1 } });
+    must(s, { op: 'patternSet', patternId: 'P2', key: 'lengthSteps', value: 4 });
+    must(s, { op: 'patternMove', patternId: 'P2', index: 0 });
+    return s.placements.L1.lane === 1 && s.placements.L1.patternId === 'P2' && s.placements.L1.lengthSteps === 32 && s.placements.L2.lane === 1;
   });
   r.check('clamping: offset, colour, name and marker step are clamped or cut, not refused', () => {
     const s = makeBase();
@@ -1651,7 +2903,7 @@ export function runChecks(recorded) {
     ok(s.placements.L1.name.length === 64, 'name not cut');
     must(s, { op: 'placeSet', placementId: 'L1', changes: { lengthSteps: 0.2 } });
     ok(s.placements.L1.lengthSteps === 1, 'a block is at least one step long');
-    must(s, { op: 'placeAdd', placement: { id: 'L7', patternId: 'P1', startStep: 0, offsetSteps: -3, color: 50, name: 'y'.repeat(99) } });
+    must(s, { op: 'placeAdd', placement: { id: 'L7', patternId: 'P1', lane: 0, startStep: 0, offsetSteps: -3, color: 50, name: 'y'.repeat(99) } });
     ok(s.placements.L7.offsetSteps === 0 && s.placements.L7.color === 11 && s.placements.L7.name.length === 64, 'placeAdd');
     must(s, { op: 'markerAdd', marker: { id: 'M1', step: -40, name: 'm'.repeat(99) } });
     ok(s.markers.M1.step === 0 && s.markers.M1.name.length === 64, 'markerAdd');
@@ -1669,11 +2921,14 @@ export function runChecks(recorded) {
     ok(placementPatternStep({ startStep: 4, lengthSteps: 8 }, 16, 6) === 2 && placementOffset({ startStep: 4 }) === 0, 'a placement without the field');
     return placementPatternStep(l, 0, 100) === 0;
   });
-  r.check('placeSet patternId: only a pattern of the block\'s own track, and the undo puts the old one back', () => {
+  r.check('placeSet patternId: any pattern of the song (also another instrument\'s, also an empty one), and the undo puts the old one back', () => {
     const s = makeBase();
     const h0 = hashSong(s);
-    ok(applyEdit(s, { op: 'placeSet', placementId: 'L2', changes: { patternId: 'P1' } }, defs) === null, 'a synth pattern on the drum track\'s block');
-    ok(hashSong(s) === h0, 'a refused edit changed the song');
+    const u1 = must(s, { op: 'placeSet', placementId: 'L2', changes: { patternId: 'P1' } });
+    ok(s.placements.L2.patternId === 'P1' && s.placements.L2.lane === 1, 'the drum block did not take the synth pattern');
+    must(s, u1);
+    ok(hashSong(s) === h0, 'undo of the first switch');
+    ok(applyEdit(s, { op: 'placeSet', placementId: 'L2', changes: { patternId: 'nope' } }, defs) === null && hashSong(s) === h0, 'a pattern that is not in the song');
     const undo = must(s, { op: 'placeSet', placementId: 'L1', changes: { patternId: 'P3', offsetSteps: 16 } });
     ok(JSON.stringify(undo.changes) === '{"patternId":"P1","offsetSteps":0}', 'undo is ' + JSON.stringify(undo));
     ok(s.placements.L1.lengthSteps === 32 && s.placements.L1.startStep === 0, 'start or length moved');
@@ -1694,7 +2949,7 @@ export function runChecks(recorded) {
     // L3 plays P3 (32 steps) over 32 steps from step 32. Cut it 10 steps in.
     must(s, { op: 'batch', edits: [
       { op: 'placeSet', placementId: 'L3', changes: { lengthSteps: 10 } },
-      { op: 'placeAdd', placement: { id: 'L3b', patternId: 'P3', startStep: 42, lengthSteps: 22, offsetSteps: 10 } },
+      { op: 'placeAdd', placement: { id: 'L3b', patternId: 'P3', lane: 0, startStep: 42, lengthSteps: 22, offsetSteps: 10 } },
     ] });
     const a = s.placements.L3;
     const b = s.placements.L3b;
@@ -1808,6 +3063,54 @@ export function runChecks(recorded) {
     // Blocks and markers are never thinned on the network: every step of a drag is sent.
     return knobKey({ op: 'placeSet', placementId: 'l', changes: { offsetSteps: 2 } }) === null && knobKey({ op: 'markerSet', markerId: 'm', changes: { step: 1 } }) === null;
   });
+  r.check('the store: a block dragged across lanes and along the timeline is one undo step', () => {
+    const store = createStore({ song: makeBase(), defs, playerTag: 'p' });
+    const h0 = hashSong(store.song);
+    for (const [lane, startStep] of [[0, 2], [1, 4], [2, 9], [3, 16], [3, 20]]) {
+      ok(store.request({ op: 'placeSet', placementId: 'L1', changes: { lane, startStep } }, { gesture: 'move1' }), 'placeSet refused');
+    }
+    ok(store.song.placements.L1.lane === 3 && store.song.placements.L1.startStep === 20, 'not moved');
+    const h1 = hashSong(store.song);
+    ok(store.undo() && hashSong(store.song) === h0 && !store.canUndo(), 'one undo did not take the whole drag back');
+    ok(store.redo() && hashSong(store.song) === h1, 'redo');
+    return targetKey({ op: 'placeSet', placementId: 'l', changes: { startStep: 1, lane: 2 } }) === 'placeSet|l|lane,startStep' &&
+      knobKey({ op: 'placeSet', placementId: 'l', changes: { lane: 2 } }) === null;
+  });
+  r.check('removing a pattern takes its blocks on every lane, and only its blocks; the restore puts each back on its lane', () => {
+    const s = makeBase();
+    must(s, { op: 'placeAdd', placement: { id: 'a', patternId: 'P1', lane: 3, startStep: 64, lengthSteps: 8, offsetSteps: 2, name: 'Tail', color: 5 } });
+    must(s, { op: 'placeAdd', placement: { id: 'b', patternId: 'P1', lane: 1, startStep: 0 } });
+    must(s, { op: 'placeAdd', placement: { id: 'c', patternId: 'P2', lane: 3, startStep: 64 } });
+    const h1 = hashSong(s);
+    const restore = must(s, { op: 'patternRemove', patternId: 'P1' });
+    ok(Object.keys(s.placements).sort().join() === 'L2,L3,c', 'left: ' + Object.keys(s.placements).sort().join());
+    ok(restore.placements.length === 3 && restore.placements.every((/** @type {any} */ l) => l.patternId === 'P1'), 'the restore carries ' + restore.placements.length + ' blocks');
+    must(s, clone(restore));
+    return hashSong(s) === h1 && s.placements.a.lane === 3 && s.placements.a.name === 'Tail' && s.placements.b.lane === 1 && s.placements.L1.lane === 0;
+  });
+  r.check('the store: making a pattern, filling it for two instruments, placing it and copying it undo and redo step by step', () => {
+    const store = createStore({ song: makeBase(), defs, playerTag: 'p' });
+    const hashes = [hashSong(store.song)];
+    const pid = store.newId();
+    const edits = [
+      { op: 'patternAdd', pattern: { id: pid }, index: 0 },
+      { op: 'noteAdd', patternId: pid, trackId: 'A', note: { id: store.newId(), start: 0, length: 24, pitch: 60 } },
+      { op: 'noteAdd', patternId: pid, trackId: 'B', note: { id: store.newId(), start: 0, length: 6, pitch: 36 } },
+      { op: 'rowSet', patternId: pid, trackId: 'B', pitch: 36, steps: 3 },
+      { op: 'patternSet', patternId: pid, key: 'color', value: 4 },
+      { op: 'placeAdd', placement: { id: store.newId(), patternId: pid, lane: 2, startStep: 0, lengthSteps: 64 } },
+      { op: 'patternDup', patternId: pid, newId: store.newId(), name: 'Copy' },
+      { op: 'patternMove', patternId: pid, index: 4 },
+      { op: 'trackRemove', trackId: 'B' },
+      { op: 'patternRemove', patternId: pid },
+    ];
+    for (const e of edits) { ok(store.request(e), 'refused: ' + e.op); hashes.push(hashSong(store.song)); }
+    ok(store.song.patternOrder.length === 4 && !store.song.tracks.B, 'the end state');
+    for (let i = edits.length - 1; i >= 0; i--) { ok(store.undo(), 'undo ' + i); ok(hashSong(store.song) === hashes[i], 'undo hash ' + i + ' (' + edits[i].op + ')'); }
+    for (let i = 1; i <= edits.length; i++) { ok(store.redo(), 'redo ' + i); ok(hashSong(store.song) === hashes[i], 'redo hash ' + i + ' (' + edits[i - 1].op + ')'); }
+    return store.redo() === false;
+  });
+
 
   return r.list;
 }

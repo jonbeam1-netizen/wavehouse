@@ -81,8 +81,8 @@ export function createTopBar(ctx) {
   const stop = iconButton(ACTION_STOP, 'Stop and go back to the start', 'M3.5 3.5h9v9h-9z');
 
   // What Space plays: the current pattern number on a loop, or the playlist.
-  const mode = W.createTabs({ group: 'playMode', tabs: [{ id: 'pattern', label: 'Pattern' }, { id: 'song', label: 'Song' }, { id: 'clips', label: 'Clips' }], look: 'segment' });
-  mode.el.title = 'What Play starts next. Pattern: loop the current pattern number. Song: play the playlist. Clips: jam with the clips started in the Clips pane. The tab with the green dot is what plays now.';
+  const mode = W.createTabs({ group: 'playMode', tabs: [{ id: 'pattern', label: 'Pattern' }, { id: 'song', label: 'Song' }], look: 'segment' });
+  mode.el.title = 'What Play starts next. Pattern: loop the picked pattern, with every instrument in it. Song: play the playlist. The tab with the green dot is what plays now.';
 
   // The song: its name (click to rename), whether it is saved, and the Song menu.
   const songName = /** @type {HTMLButtonElement} */ (W.el('button', 'song-name'));
@@ -209,8 +209,8 @@ export function createTopBar(ctx) {
         const el = /** @type {HTMLElement} */ (b);
         W.setClass(el, 'is-playing', s.playing && el.dataset.id === ui.playingMode);
       }
-      const now = s.playing ? ({ pattern: 'a pattern', song: 'the song', clips: 'clips' })[/** @type {'pattern'} */ (ui.playingMode)] || 'music' : '';
-      play.title = s.playing ? 'Playing ' + now + '. Stop (Space)' : 'Play ' + ({ pattern: 'the pattern', song: 'the song', clips: 'the clips' })[/** @type {'pattern'} */ (ui.playMode)] + ' (Space)';
+      const now = s.playing ? ({ pattern: 'a pattern', song: 'the song' })[/** @type {'pattern'} */ (ui.playingMode)] || 'music' : '';
+      play.title = s.playing ? 'Playing ' + now + '. Stop (Space)' : 'Play ' + ({ pattern: 'the pattern', song: 'the song' })[/** @type {'pattern'} */ (ui.playMode)] + ' (Space)';
       // The song's name, renamed in place.
       W.setText(songName, song.name || 'Untitled');
       songName.hidden = ui.renamingSong;
@@ -283,7 +283,7 @@ export function createTopBar(ctx) {
       meter.update({ peaks: m.master, now });
       W.setText(voicesText, String(m.voices));
       W.setText(loadText, Math.round(m.load * 100) + '%');
-      // The sound thread keeps time even when stopped (so clips can start on a bar); the position
+      // The sound thread keeps time even when stopped; the position
       // shown is the song's only while playing.
       const step = Math.max(0, Math.floor(m.playing ? (m.step || 0) : fromStep));
       if (step !== lastStep) {

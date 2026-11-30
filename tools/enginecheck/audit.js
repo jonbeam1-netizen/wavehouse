@@ -95,14 +95,17 @@ export function beatSong(defs, kit) {
   const song = presetSong(defs, 'drums', kit);
   const pads = defs.drums.pads.map((p) => p.id);
   const pitch = (/** @type {string} */ id) => 36 + pads.indexOf(id);
-  const p = createPattern('beat', T, 'Beat', 16);
+  const p = createPattern('beat', 'Beat', 16);
+  /** @type {Object<string, any>} */
+  const beat = {};
   let k = 0;
-  const add = (/** @type {number} */ step, /** @type {string} */ pad, /** @type {number} */ vel) => { p.notes['n' + k] = { id: 'n' + k, start: step * 24, length: 12, pitch: pitch(pad), vel }; k++; };
+  const add = (/** @type {number} */ step, /** @type {string} */ pad, /** @type {number} */ vel) => { beat['n' + k] = { id: 'n' + k, start: step * 24, length: 12, pitch: pitch(pad), vel }; k++; };
   add(0, 'kick', 0.9); add(8, 'kick', 0.9); add(4, 'snare', 0.85); add(12, 'snare', 0.85);
   for (let s = 0; s < 14; s += 2) add(s, 'hatClosed', 0.6);
   add(14, 'hatOpen', 0.6);
-  applyEdit(song, { op: 'patternAdd', pattern: p }, defs);
-  applyEdit(song, { op: 'placeAdd', placement: { id: 'pl', patternId: 'beat', startStep: 0, lengthSteps: 16 } }, defs);
+  p.parts[T] = { notes: beat, rowSteps: {} };
+  if (applyEdit(song, { op: 'patternAdd', pattern: p }, defs) === null) throw new Error('patternAdd refused');
+  if (applyEdit(song, { op: 'placeAdd', placement: { id: 'pl', patternId: 'beat', lane: 0, startStep: 0, lengthSteps: 16 } }, defs) === null) throw new Error('placeAdd refused');
   return song;
 }
 
@@ -250,22 +253,25 @@ export async function eightTracks(engine, defs) {
     applyEdit(song, { op: 'trackAdd', track: createTrack(defs, /** @type {any} */ (kind), id, id, i) }, defs);
     applyEdit(song, kind === 'synth' ? { op: 'patchLoad', trackId: id, params: preset.params, mods: preset.mods, lfos: preset.lfos } : { op: 'patchLoad', trackId: id, params: preset.params }, defs);
     if (kind === 'drums') {
-      const beat = beatSong(defs, preset).patterns.beat;
-      beat.trackId = id;
-      beat.id = 'beat' + i;
-      applyEdit(song, { op: 'patternAdd', pattern: beat }, defs);
-      applyEdit(song, { op: 'placeAdd', placement: { id: 'pl' + i, patternId: beat.id, startStep: 0, lengthSteps: 64 } }, defs);
+      // The standard beat (beatSong), as this track's part of a pattern of its own.
+      const beat = createPattern('beat' + i, 'Beat', 16);
+      beat.parts[id] = beatSong(defs, preset).patterns.beat.parts[T];
+      if (applyEdit(song, { op: 'patternAdd', pattern: beat }, defs) === null) throw new Error('patternAdd refused');
+      if (applyEdit(song, { op: 'placeAdd', placement: { id: 'pl' + i, patternId: beat.id, lane: i, startStep: 0, lengthSteps: 64 } }, defs) === null) throw new Error('placeAdd refused');
       return;
     }
-    const p = createPattern('p' + i, id, id, 64);
+    const p = createPattern('p' + i, id, 64);
+    /** @type {Object<string, any>} */
+    const lineNotes = {};
     const items = /** @type {any[]} */ (line);
     const len = 64 / items.length;
     items.forEach((item, k) => {
       const chord = Array.isArray(item) ? item : [item];
-      chord.forEach((pitch, j) => { p.notes['n' + k + '_' + j] = { id: 'n' + k + '_' + j, start: k * len * 24, length: len * 24 - 6, pitch, vel: 0.8 }; });
+      chord.forEach((pitch, j) => { lineNotes['n' + k + '_' + j] = { id: 'n' + k + '_' + j, start: k * len * 24, length: len * 24 - 6, pitch, vel: 0.8 }; });
     });
-    applyEdit(song, { op: 'patternAdd', pattern: p }, defs);
-    applyEdit(song, { op: 'placeAdd', placement: { id: 'pl' + i, patternId: p.id, startStep: 0, lengthSteps: 64 } }, defs);
+    p.parts[id] = { notes: lineNotes, rowSteps: {} };
+    if (applyEdit(song, { op: 'patternAdd', pattern: p }, defs) === null) throw new Error('patternAdd refused');
+    if (applyEdit(song, { op: 'placeAdd', placement: { id: 'pl' + i, patternId: p.id, lane: i, startStep: 0, lengthSteps: 64 } }, defs) === null) throw new Error('placeAdd refused');
   });
   const r = await engine.renderOfflineDetailed(defs, song, events, 8);
   const limits = r.meters.map((m) => m.limit);

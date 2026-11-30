@@ -54,7 +54,6 @@
     { "code": "Digit1", "alt": true, "action": "paneToggle", "fields": { "id": "playlist" } },
     { "code": "Digit2", "alt": true, "action": "paneToggle", "fields": { "id": "sequencer" } },
     { "code": "Digit3", "alt": true, "action": "paneToggle", "fields": { "id": "pianoroll" } },
-    { "code": "Digit4", "alt": true, "action": "paneToggle", "fields": { "id": "clips" } },
     { "code": "Digit5", "alt": true, "action": "paneToggle", "fields": { "id": "mixer" } },
     { "code": "Digit6", "alt": true, "action": "paneToggle", "fields": { "id": "instrument" } },
     { "code": "Digit7", "alt": true, "action": "paneToggle", "fields": { "id": "keys" } },

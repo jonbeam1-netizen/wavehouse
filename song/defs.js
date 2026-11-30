@@ -17,6 +17,7 @@ export const DEFAULT_LIMITS = Object.freeze({
   maxPatterns: 256,
   maxNotesPerPattern: 1024,
   maxEffects: 8,
+  maxLanes: 32,
   bpmMin: 40,
   bpmMax: 240,
   swingMaxSteps: 1 / 3,
@@ -296,6 +297,7 @@ export function buildDefs(raw) {
     maxPatterns: countOf(lim.maxPatterns, DEFAULT_LIMITS.maxPatterns, 1),
     maxNotesPerPattern: countOf(lim.maxNotesPerPattern, DEFAULT_LIMITS.maxNotesPerPattern, 1),
     maxEffects: countOf(lim.maxEffects, DEFAULT_LIMITS.maxEffects, 0),
+    maxLanes: countOf(lim.maxLanes, DEFAULT_LIMITS.maxLanes, 1),
     bpmMin,
     bpmMax,
     swingMaxSteps: isNumber(lim.swingMaxSteps)

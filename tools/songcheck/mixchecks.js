@@ -9,7 +9,7 @@
 //     duplicate, copy and paste, copy to a track, moving an effect to another track, and that each
 //     is one undo step.
 
-import { createSong, createTrack, createEffect } from '../../song/song.js';
+import { createSong, createTrack, createEffect, createPattern, FORMAT } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
 import { hashSong } from '../../song/hash.js';
 import { createStore } from '../../song/store.js';
@@ -118,9 +118,10 @@ export function runMixChecks(defs) {
   });
 
   // ---- old effects
-  check('an old song\'s effects (without the added settings) open complete, the same as with the defaults written out', () => {
+  check('effects saved without the added settings (and without a link) open complete, the same as with the defaults written out', () => {
+    // A song of today's format whose effects were written before those settings existed.
     /** @type {any} */
-    const raw = { format: 1, name: 'Old', bpm: 120, swing: 0, trackOrder: ['a'], tracks: { a: { id: 'a', name: 'A', kind: 'synth', color: 0, volume: 0.8, pan: 0, mute: false, solo: false, params: {}, mods: [], lfos: [], effects: [], slots: [] } }, patterns: {}, placements: {}, master: { volume: 0.8, effects: [] } };
+    const raw = { format: FORMAT, name: 'Old', bpm: 120, swing: 0, trackOrder: ['a'], tracks: { a: { id: 'a', name: 'A', kind: 'synth', color: 0, volume: 0.8, pan: 0, mute: false, solo: false, swing: 1, params: {}, mods: [], lfos: [], padNames: {}, effects: [] } }, patternOrder: [], patterns: {}, placements: {}, markers: {}, master: { volume: 0.8, effects: [] } };
     const full = JSON.parse(JSON.stringify(raw));
     let n = 0;
     for (const type of Object.keys(ADDED)) {
@@ -166,6 +167,40 @@ export function runMixChecks(defs) {
     store.request({ op: 'fxAdd', trackId: 'a', fx: createEffect(defs, 'compressor', 'c1') });
     store.request({ op: 'fxSet', trackId: 'a', fxId: 'c1', key: 'knee', value: 99 });
     return store.song.tracks.a.effects[0].params.knee === types.compressor.byId.knee.max;
+  });
+
+  // ---- with the game's own limits: lanes, and tracks leaving shared patterns
+  check('the game\'s own limits: the playlist has 32 lanes; a block on lane 31 stays, lane 40 is clamped to it', () => {
+    const { store } = rig(defs);
+    if (defs.limits.maxLanes !== 32) return 'maxLanes is ' + defs.limits.maxLanes;
+    if (!store.request({ op: 'patternAdd', pattern: createPattern('p1') })) return 'patternAdd refused';
+    if (!store.request({ op: 'placeAdd', placement: { id: 'l1', patternId: 'p1', lane: 31, startStep: 0 } })) return 'lane 31 refused';
+    if (!store.request({ op: 'placeAdd', placement: { id: 'l2', patternId: 'p1', lane: 40, startStep: 0 } })) return 'lane 40 refused';
+    if (store.request({ op: 'placeAdd', placement: { id: 'l3', patternId: 'p1', startStep: 0 } })) return 'a block without a lane was taken';
+    return (store.song.placements.l1.lane === 31 && store.song.placements.l2.lane === 31) || 'lanes ' + store.song.placements.l1.lane + ', ' + store.song.placements.l2.lane;
+  });
+  check('removing a track that other tracks listen to, from a pattern it shares: the pattern and its block stay, the links clear, and one undo brings all of it back', () => {
+    const { store } = rig(defs);
+    const comp = createEffect(defs, 'compressor', 'c1');
+    const pump = createEffect(defs, 'pump', 'p1');
+    if (!comp || !pump) return 'no compressor or pump';
+    comp.link = 'b';
+    pump.link = 'b';
+    store.request({ op: 'fxAdd', trackId: 'a', fx: comp });
+    store.request({ op: 'fxAdd', trackId: 'master', fx: pump });
+    store.request({ op: 'patternAdd', pattern: createPattern('p1', 'Groove', 16, 3) });
+    store.request({ op: 'noteAdd', patternId: 'p1', trackId: 'a', note: { id: 'n1', start: 0, length: 24, pitch: 60 } });
+    store.request({ op: 'noteAdd', patternId: 'p1', trackId: 'b', note: { id: 'n1', start: 0, length: 6, pitch: 36 } });
+    store.request({ op: 'placeAdd', placement: { id: 'l1', patternId: 'p1', lane: 5, startStep: 0 } });
+    const h0 = hashSong(store.song);
+    if (!store.request({ op: 'trackRemove', trackId: 'b' })) return 'trackRemove refused';
+    const s = store.song;
+    const gone = !s.tracks.b && !!s.patterns.p1 && !('b' in s.patterns.p1.parts) && !!s.patterns.p1.parts.a.notes.n1 && !!s.placements.l1 &&
+      s.tracks.a.effects[0].link === '' && s.master.effects[0].link === '';
+    store.undo();
+    const back = hashSong(store.song) === h0 && store.song.patterns.p1.parts.b.notes.n1.pitch === 36 && store.song.tracks.a.effects[0].link === 'b' && store.song.master.effects[0].link === 'b';
+    const clean = cleanSong(JSON.parse(JSON.stringify(store.song)), defs);
+    return (gone && back && clean !== null && hashSong(clean) === h0) || 'gone ' + gone + ', back ' + back;
   });
 
   // ---- solo and mute

@@ -272,7 +272,6 @@ async function boot() {
         if (k.has('ghost') || k.has('drag')) safely(() => w.ghost(ui));
         if (k.has('fx')) safely(() => w.fx(song, ui));
         else if (k.has('mixer')) safely(() => w.mixer(song, ui));
-        if (k.has('clips') || k.has('panes')) safely(() => w.clips(song, ui));
         if (k.has('toast')) safely(() => w.toast(ui));
         if (k.has('presence') || k.has('panes') || k.has('roll') || k.has('playlist') || k.has('seq') || k.has('layout')) safely(() => w.presence(ui));
       }
@@ -339,20 +338,17 @@ async function boot() {
       sessionPosition = typeof pos === 'number' && Number.isFinite(pos) ? pos : undefined;
       engine.replaceSession(sessionStore.session, sessionPosition);
     }
-    // A jam started anywhere in the room starts its patterns at its play start (the sequencer's marker).
-    // (The clips of a pattern number are all launched on one step: the pattern's start. It can be
-    // before the play start, when Play starts part way into the pattern.)
-    if (op && op.op === 'play' && op.mode === 'jam') {
-      let at = sessionStore.session.fromStep;
-      for (const l of Object.values(sessionStore.session.launched)) if (l.patternId !== '' && l.atStep < at) at = l.atStep;
-      ui.patternStart = at;
-    }
-    if (op && op.op === 'play') ui.playingMode = op.mode === 'song' ? 'song' : (ui.playingMode === 'clips' ? 'clips' : 'pattern');
+    // A pattern started (or switched) anywhere in the room: the step its first pass is lined up to
+    // (the sequencer's marker counts from it). It can be before the play start, when Play starts
+    // part way into the pattern.
+    const now = sessionStore.session;
+    const whole = !op && !!meta && meta.replace === true;
+    if ((whole || (op && ((op.op === 'play' && op.mode === 'pattern') || op.op === 'pick'))) && now.patternId !== '') ui.patternStart = now.patternAt;
+    if (op && op.op === 'play') ui.playingMode = op.mode === 'song' ? 'song' : 'pattern';
     if (!sessionStore.session.playing) ui.playingMode = '';
     else if (!ui.playingMode) ui.playingMode = sessionStore.session.mode === 'song' ? 'song' : 'pattern';
     redraw('top');
     redraw('playlist');
-    redraw('clips');
   });
 
   /** The newest actions, for checks (GAME.debug.lastActions). */

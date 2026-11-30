@@ -80,7 +80,7 @@ function signals(frames) {
 /**
  * Runs the song's effect chains and mixer over the test signals.
  * @param {FxCode} code
- * @param {Song} song       the old song, opened (cleanSong)
+ * @param {Song} song       the old song's music as a format 4 song (oldsong.js sameSongNow), opened (cleanSong)
  * @param {any} numbers     data/tuning.json "engine"
  * @returns {import('./oldsong.js').Fingerprint}
  */

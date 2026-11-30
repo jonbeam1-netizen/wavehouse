@@ -44,17 +44,22 @@ import { createWinState } from './windows.js';
  * @property {Object<number, Float32Array[]>} tables  wavetable frames by table index, for drawing
  * @property {Object<string, string>} tabs   the chosen tab of small view tab strips, by group
  *                                           (e.g. 'wave-osc1' -> 'table' for the 3D wavetable view)
- * @property {number} pattern                the current pattern number, as a slot index (0 = "Pattern 1")
- * @property {Object<number, number>} patternLen   the length (steps) new patterns get, by pattern number
- * @property {'pattern'|'song'|'clips'} playMode   what Space plays: the pattern number, the playlist, or clips
+ * @property {string} patternId              the pattern this player has picked (a pattern id), or '' when the
+ *                                           picked number has no pattern yet. This is the truth; it is this
+ *                                           player's own, never in the song and never sent as song data
+ * @property {number} pattern                the picked pattern's number: its place in song.patternOrder, from 0
+ *                                           (0 = "Pattern 1"). Kept in step with patternId after every song
+ *                                           change (appPatterns.js). May be one past the last pattern: the
+ *                                           next, not yet made one (it is made with its first note)
+ * @property {Object<number, number>} patternLen   the length (steps) a not yet made pattern gets, by pattern number
+ * @property {'pattern'|'song'} playMode     what Space plays: the picked pattern alone, or the song from the playlist
  * @property {number} patternStart           the song step the current pattern number started on (pattern mode)
  * @property {number} patternFrom            where in the pattern Play starts in Pattern mode, in 16th steps (the piano roll's ruler sets it)
- * @property {'roll'|'playlist'|'clips'|'mod'|'seq'|''} focus   where Delete, copy and paste act (the last place clicked)
+ * @property {'roll'|'playlist'|'mod'|'seq'|''} focus   where Delete, copy and paste act (the last place clicked)
  * @property {any} rollMenu                 the open menu of the piano roll (view/rollMenu.js says what is in it), or null
- * @property {any} plMenu                   the open menu of the playlist or the clips pane (view/playlistMenu.js), or null
+ * @property {any} plMenu                   the open menu of the playlist (view/playlistMenu.js), or null
  * @property {RollView} roll
  * @property {PlaylistView} playlist
- * @property {ClipsView} clips
  * @property {Set<string>} seqFolded         drum tracks folded to one row in the sequencer
  * @property {Object<string, number>} pad    the selected pad of each drum track (also the picked row of the sequencer)
  * @property {{trackId: string, pitch: number, col: number}|null} seqHover   the step under the pointer in the sequencer (col: which shown cell)
@@ -94,7 +99,7 @@ import { createWinState } from './windows.js';
  * @property {any} online                  the online room's status (RoomStatus), or null before any online play
  * @property {{text: string, error: boolean}|null} onlineNote   the last thing online play had to say once
  *                                         the room is gone (a failed join, the host left), shown until the next try
- * @property {''|'pattern'|'song'|'clips'} playingMode   what the music playing now was started as (marked on its tab)
+ * @property {''|'pattern'|'song'} playingMode   what the music playing now was started as (marked on its tab)
  * @property {string} joinCode             the code typed to join, cleaned
  * @property {string} playerName
  * @property {Map<string, {name: string, color: number, p: any, at: number}>} presence   other players' places
@@ -159,17 +164,10 @@ import { createWinState } from './windows.js';
  */
 
 /**
- * Blocks copied in the playlist: each with its track, pattern and place counted from the first one.
+ * Blocks copied in the playlist: each with its lane, pattern and place counted from the first one.
  * @typedef {Object} PlaylistClip
- * @property {{trackId: string, patternId: string, at: number, lengthSteps: number, offsetSteps: number, name: string, color: number}[]} blocks
+ * @property {{lane: number, patternId: string, at: number, lengthSteps: number, offsetSteps: number, name: string, color: number}[]} blocks
  * @property {number} span   steps from the first block's start to the last block's end
- */
-
-/**
- * The clips pane's own choices.
- * @typedef {Object} ClipsView
- * @property {number} start      when a pressed clip starts and stops, in steps (a CLIP_STARTS id; 0 = at once)
- * @property {{trackId: string, n: number}|null} cursor   the cell the arrow keys are on
  */
 
 /** @returns {UiState} */
@@ -202,6 +200,7 @@ export function createUiState() {
     held: new Map(),
     tables: {},
     tabs: {},
+    patternId: '',
     pattern: 0,
     patternLen: {},
     playMode: 'pattern',
@@ -219,7 +218,6 @@ export function createUiState() {
       zoomX: PL_ZOOM.zoomX.start, rowH: PL_ZOOM.rowH.start, scrollX: 0, scrollY: 0, picked: new Set(), paintAll: false,
       snap: 4, tool: 'draw', hover: null, box: null, fresh: [], clip: null, pasteAt: null,
     },
-    clips: { start: 16, cursor: null },
     seqFolded: new Set(),
     pad: {},
     seqHover: null,
@@ -325,15 +323,6 @@ export const PL_TOOLS = [
 /** The playlist's zoom limits: CSS px per step, and CSS px per track row. */
 export const PL_ZOOM = { zoomX: { min: 1, max: 48, start: 7 }, rowH: { min: 18, max: 72, start: 30 } };
 
-/** When a pressed clip starts (and a stopped one stops), in steps; 0 is at once (on the next 16th). */
-export const CLIP_STARTS = [
-  { id: 0, label: 'Now' },
-  { id: 4, label: 'Beat' },
-  { id: 16, label: 'Bar' },
-  { id: 32, label: '2 bars' },
-  { id: 64, label: '4 bars' },
-];
-
 /** Pattern lengths offered, in steps (16 to a bar). */
 export const PATTERN_LENGTHS = [
   { id: '16', label: '1 bar' },
@@ -381,8 +370,8 @@ export const SEQ_DEFAULT_PITCH = 60;
 export const HUMANIZE_AMOUNTS = [0.05, 0.1, 0.15, 0.2, 0.3, 0.5];
 
 /**
- * Keys act on the notes of the piano roll, the blocks of the playlist, the picked row of the
- * sequencer or the clip grid only while that window shows: forgets a focus whose window is hidden.
+ * Keys act on the notes of the piano roll, the blocks of the playlist or the picked row of the
+ * sequencer only while that window shows: forgets a focus whose window is hidden.
  * @param {UiState} ui
  * @returns {void}
  */
@@ -390,7 +379,6 @@ export function dropHiddenFocus(ui) {
   if (ui.focus === 'roll' && !ui.panes.includes('pianoroll')) ui.focus = '';
   if (ui.focus === 'playlist' && !ui.panes.includes('playlist')) ui.focus = '';
   if (ui.focus === 'seq' && !ui.panes.includes('sequencer')) ui.focus = '';
-  if (ui.focus === 'clips' && !ui.panes.includes('clips')) ui.focus = '';
 }
 
 /**

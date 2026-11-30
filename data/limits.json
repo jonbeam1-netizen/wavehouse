@@ -3,6 +3,7 @@
   "maxPatterns": 256,
   "maxNotesPerPattern": 2048,
   "maxEffects": 8,
+  "maxLanes": 32,
   "bpmMin": 40,
   "bpmMax": 240,
   "swingMaxSteps": 0.3333333333

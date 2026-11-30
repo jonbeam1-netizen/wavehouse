@@ -9,12 +9,17 @@
 // markerAdd, markerRemove, markerSet); the play start and the loop go through the session store.
 // One drag is one gesture and one tool use is one batch, so each is one undo step.
 //
-// Two blocks of one track never overlap: the edits do not check that, so everything here does.
+// Two blocks on one lane never overlap: the edits do not check that, so everything here does.
+//
+// STAGE 1a (song format 4): a block sits on a lane and plays every instrument of its pattern. The
+// playlist window still shows one row per track, so until it is rebuilt lane N is simply the row
+// of the N-th track: the row's track id that the window's actions carry is turned into a lane
+// here (laneOf), and a block's row track is song.trackOrder[lane] (rowTrackOf).
 // A move that would land on another block stops at the nearest free place; an edge stops at its
 // neighbour; a paste or a duplicate leaves out the blocks that have no room and says so.
 
-import { STEPS_PER_BAR, MAX_SLOTS, MAX_SONG_STEPS, TRACK_COLORS, placementOffset, copyPlain } from './song/song.js';
-import { patternAt, slotsUsed, blockPatternChoices } from './view/patterns.js';
+import { STEPS_PER_BAR, MAX_SONG_STEPS, TRACK_COLORS, placementOffset } from './song/song.js';
+import { patternIdAt, blockPatternChoices, rowTrackOf } from './view/patterns.js';
 import { playlistViewport } from './view/playlistPane.js';
 import { PL_SNAPS, PL_TOOLS, PL_ZOOM } from './uiState.js';
 import * as A from './input/actions.js';
@@ -66,7 +71,7 @@ function clamp(v, lo, hi) {
  * @param {PlaylistDeps} deps
  */
 export function createPlaylistActions(deps) {
-  const { store, sessionStore, ui, redraw, send } = deps;
+  const { defs, store, sessionStore, ui, redraw, send } = deps;
   /** Fractions of a row the wheel has scrolled, kept until they make a whole row. */
   let rowRest = 0;
 
@@ -94,15 +99,25 @@ export function createPlaylistActions(deps) {
   }
 
   /**
-   * The stretches of a track that blocks take up, leaving some blocks out.
+   * STAGE 1a: the lane of a row of the playlist window (the row of a track), or -1.
    * @param {string} trackId
+   * @returns {number}
+   */
+  function laneOf(trackId) {
+    const lane = store.song.trackOrder.indexOf(trackId);
+    return lane >= 0 && lane < defs.limits.maxLanes ? lane : -1;
+  }
+
+  /**
+   * The stretches of a lane that blocks take up, leaving some blocks out.
+   * @param {number} lane
    * @param {Set<string>} except
    * @returns {{a: number, b: number}[]}
    */
-  function taken(trackId, except) {
+  function taken(lane, except) {
     const out = [];
     for (const p of Object.values(store.song.placements)) {
-      if (p.trackId === trackId && !except.has(p.id)) out.push({ a: p.startStep, b: p.startStep + p.lengthSteps });
+      if (p.lane === lane && !except.has(p.id)) out.push({ a: p.startStep, b: p.startStep + p.lengthSteps });
     }
     return out;
   }
@@ -196,47 +211,29 @@ export function createPlaylistActions(deps) {
   // ---------------------------------------------------------------- painting, picking
 
   /**
-   * Paints the current pattern number on a track (or on every track that has it) at a step. A
-   * block that would run into the next one is cut short to fit; a start inside a block paints nothing.
-   * @param {any} a  placePaint { trackId, step, gesture? }
+   * Paints the picked pattern on a row's lane at a step (an empty pattern too). A block that would
+   * run into the next one on the lane is cut short to fit; a start inside a block paints nothing.
+   * @param {any} a  placePaint { trackId, step, gesture? }   trackId: the row (stage 1a: its lane)
    * @returns {void}
    */
   function placePaint(a) {
-    const ids = ui.playlist.paintAll ? store.song.trackOrder : [a.trackId];
+    const lane = laneOf(a.trackId);
     const step = clamp(Math.round(a.step), 0, MAX_SONG_STEPS - 1);
-    /** @type {Edit[]} */
-    const edits = [];
-    /** @type {string[]} */
-    const made = [];
-    let none = 0;
-    for (const id of ids) {
-      const p = patternAt(store.song, id, ui.pattern);
-      if (!p) { none++; continue; }
-      let length = p.lengthSteps;
-      let blocked = false;
-      for (const t of taken(id, new Set())) {
-        if (step >= t.a && step < t.b) blocked = true;
-        else if (t.a > step) length = Math.min(length, t.a - step);
-      }
-      if (blocked) continue;
-      const pid = store.newId();
-      made.push(pid);
-      edits.push({ op: 'placeAdd', placement: { id: pid, patternId: p.id, trackId: id, startStep: step, lengthSteps: length } });
-    }
+    const p = store.song.patterns[patternIdAt(store.song, ui.pattern)];
     ui.focus = 'playlist';
     ui.playlist.fresh = [];
-    if (!edits.length) {
-      // Nothing to paint with: say why, once per click (a painted-over block needs no words).
-      if (none === ids.length) {
-        const t = store.song.tracks[a.trackId];
-        deps.say(ui.playlist.paintAll
-          ? 'Pattern ' + (ui.pattern + 1) + ' has no notes on any track yet. Write some in the sequencer or the piano roll first.'
-          : (t ? t.name : 'This track') + ' has nothing at Pattern ' + (ui.pattern + 1) + ' yet. Write some notes there first, or pick another pattern number at the left.', true);
-      }
+    if (!p || lane < 0) {
+      if (!p) deps.say('Pattern ' + (ui.pattern + 1) + ' is not made yet. Write a note in it in the sequencer or the piano roll first, or pick another pattern at the left.', true);
       redraw('playlist');
       return;
     }
-    if (send(edits, a.gesture)) ui.playlist.fresh = made;
+    let length = p.lengthSteps;
+    for (const t of taken(lane, new Set())) {
+      if (step >= t.a && step < t.b) { redraw('playlist'); return; }
+      if (t.a > step) length = Math.min(length, t.a - step);
+    }
+    const id = store.newId();
+    if (send([{ op: 'placeAdd', placement: { id, patternId: p.id, lane, startStep: step, lengthSteps: length } }], a.gesture)) ui.playlist.fresh = [id];
   }
 
   /**
@@ -250,11 +247,6 @@ export function createPlaylistActions(deps) {
     else if (a.add) for (const id of ids) pl.picked.add(id);
     else pl.picked = new Set(ids);
     ui.focus = 'playlist';
-    // Picking a block picks its track too, so the sequencer and the piano roll follow.
-    if (ids.length === 1 && !a.toggle && !a.add) {
-      const p = store.song.placements[ids[0]];
-      if (p && ui.selectedTrack !== p.trackId) deps.select(p.trackId);
-    }
     if (ui.plMenu && ui.plMenu.kind === 'block' && !pl.picked.size) ui.plMenu = null;
     redraw('playlist');
   }
@@ -279,11 +271,11 @@ export function createPlaylistActions(deps) {
    */
   function freeMove(origin, want) {
     const moving = new Set(origin.map((o) => o.id));
-    /** @type {Map<string, {a: number, b: number}[]>} */
+    /** @type {Map<number, {a: number, b: number}[]>} */
     const others = new Map();
     for (const o of origin) {
       const p = store.song.placements[o.id];
-      if (!others.has(p.trackId)) others.set(p.trackId, taken(p.trackId, moving));
+      if (!others.has(p.lane)) others.set(p.lane, taken(p.lane, moving));
     }
     let lo = -Infinity;
     for (const o of origin) lo = Math.max(lo, -o.startStep);
@@ -292,7 +284,7 @@ export function createPlaylistActions(deps) {
     for (; d !== 0; d += dir) {
       let ok = true;
       for (const o of origin) {
-        const list = /** @type {{a: number, b: number}[]} */ (others.get(store.song.placements[o.id].trackId));
+        const list = /** @type {{a: number, b: number}[]} */ (others.get(store.song.placements[o.id].lane));
         if (o.startStep + d + o.lengthSteps > MAX_SONG_STEPS || !free(list, o.startStep + d, o.startStep + d + o.lengthSteps)) { ok = false; break; }
       }
       if (ok) break;
@@ -339,7 +331,7 @@ export function createPlaylistActions(deps) {
       let d = want;
       if (a.edge === 'start') while (d > 0 && o.lengthSteps - d < 1) d -= unit;
       else while (d < 0 && o.lengthSteps + d < 1) d += unit;
-      const others = taken(p.trackId, new Set([o.id]));
+      const others = taken(p.lane, new Set([o.id]));
       const end = o.startStep + o.lengthSteps;
       /** @type {Object<string, number>} */
       const changes = {};
@@ -396,7 +388,7 @@ export function createPlaylistActions(deps) {
       {
         op: 'placeAdd',
         placement: {
-          id: store.newId(), patternId: p.patternId, trackId: p.trackId, startStep: p.startStep + c, lengthSteps: p.lengthSteps - c,
+          id: store.newId(), patternId: p.patternId, lane: p.lane, startStep: p.startStep + c, lengthSteps: p.lengthSteps - c,
           offsetSteps: (placementOffset(p) + c) % len, name: p.name || '', color: typeof p.color === 'number' ? p.color : -1,
         },
       },
@@ -426,7 +418,7 @@ export function createPlaylistActions(deps) {
     const end = Math.max(...list.map((p) => p.startStep + p.lengthSteps));
     ui.playlist.clip = {
       blocks: list.map((p) => ({
-        trackId: p.trackId, patternId: p.patternId, at: p.startStep - first, lengthSteps: p.lengthSteps,
+        lane: p.lane, patternId: p.patternId, at: p.startStep - first, lengthSteps: p.lengthSteps,
         offsetSteps: placementOffset(p), name: p.name || '', color: typeof p.color === 'number' ? p.color : -1,
       })),
       span: end - first,
@@ -436,8 +428,8 @@ export function createPlaylistActions(deps) {
   }
 
   /**
-   * Puts copied blocks in at a step, each on its own track. Blocks without room (or whose track
-   * or pattern is gone) are left out. The new blocks are the picked ones afterwards.
+   * Puts copied blocks in at a step, each on its own lane. Blocks without room (or whose pattern
+   * is gone) are left out. The new blocks are the picked ones afterwards.
    * @param {import('./uiState.js').PlaylistClip} clip
    * @param {number} at
    * @param {string} what   for the note to the player ("Paste")
@@ -448,23 +440,23 @@ export function createPlaylistActions(deps) {
     const edits = [];
     /** @type {string[]} */
     const made = [];
-    /** @type {Map<string, {a: number, b: number}[]>} */
+    /** @type {Map<number, {a: number, b: number}[]>} */
     const rooms = new Map();
     let left = 0;
     for (const b of clip.blocks) {
       const pat = store.song.patterns[b.patternId];
-      if (!store.song.tracks[b.trackId] || !pat || pat.trackId !== b.trackId) { left++; continue; }
-      if (!rooms.has(b.trackId)) rooms.set(b.trackId, taken(b.trackId, new Set()));
-      const room = /** @type {{a: number, b: number}[]} */ (rooms.get(b.trackId));
+      if (!pat || !(b.lane >= 0 && b.lane < defs.limits.maxLanes)) { left++; continue; }
+      if (!rooms.has(b.lane)) rooms.set(b.lane, taken(b.lane, new Set()));
+      const room = /** @type {{a: number, b: number}[]} */ (rooms.get(b.lane));
       const start = at + b.at;
       if (start + b.lengthSteps > MAX_SONG_STEPS || !free(room, start, start + b.lengthSteps)) { left++; continue; }
       room.push({ a: start, b: start + b.lengthSteps });
       const id = store.newId();
       made.push(id);
-      edits.push({ op: 'placeAdd', placement: { id, patternId: b.patternId, trackId: b.trackId, startStep: start, lengthSteps: b.lengthSteps, offsetSteps: b.offsetSteps, name: b.name, color: b.color } });
+      edits.push({ op: 'placeAdd', placement: { id, patternId: b.patternId, lane: b.lane, startStep: start, lengthSteps: b.lengthSteps, offsetSteps: b.offsetSteps, name: b.name, color: b.color } });
     }
     ui.focus = 'playlist';
-    if (left) deps.say(what + ': ' + left + (left === 1 ? ' block was' : ' blocks were') + ' left out (no room there, or the track is gone).', !edits.length);
+    if (left) deps.say(what + ': ' + left + (left === 1 ? ' block was' : ' blocks were') + ' left out (no room there, or the pattern is gone).', !edits.length);
     if (!send(edits)) return false;
     ui.playlist.picked = new Set(made);
     return true;
@@ -529,50 +521,38 @@ export function createPlaylistActions(deps) {
   }
 
   /**
-   * Gives the picked blocks patterns of their own: a copy of each pattern at a new pattern
-   * number. Blocks of one pattern number (on any track) stay together at the new number.
+   * Gives the picked blocks patterns of their own: a copy of each pattern (every instrument's
+   * notes, one patternDup edit), put right after it in the song's list. Blocks of one pattern
+   * stay together on its copy.
    * @returns {void}
    */
   function unique() {
     const list = pickedOrSay('Own copy');
     if (!list.length) return;
     const song = store.song;
-    let next = slotsUsed(song);
-    /** @type {Map<string, number>} what the copies are grouped by -> the new pattern number */
-    const numbers = new Map();
     /** @type {Map<string, string>} old pattern id -> new pattern id */
     const copies = new Map();
     /** @type {Edit[]} */
     const edits = [];
     for (const p of list) {
       const pat = song.patterns[p.patternId];
-      const t = song.tracks[p.trackId];
-      if (!pat || !t) continue;
+      if (!pat) continue;
       if (!copies.has(pat.id)) {
-        const slot = t.slots.indexOf(pat.id);
-        const group = slot >= 0 ? 'n' + slot : 'p' + pat.id;
-        if (!numbers.has(group)) numbers.set(group, next++);
-        const n = /** @type {number} */ (numbers.get(group));
-        if (n >= MAX_SLOTS) { deps.say('Own copy: every pattern number is in use.', true); return; }
+        if (song.patternOrder.length + copies.size >= defs.limits.maxPatterns) { deps.say('Own copy: the song cannot hold more patterns.', true); return; }
         const id = store.newId();
-        const copy = copyPlain(pat);
-        copy.id = id;
-        copy.name = 'Pattern ' + (n + 1);
-        copy.notes = {};
-        for (const note of Object.values(pat.notes)) { const nid = store.newId(); copy.notes[nid] = Object.assign({}, note, { id: nid }); }
         copies.set(pat.id, id);
-        edits.push({ op: 'patternAdd', pattern: copy, slot: n });
+        edits.push({ op: 'patternDup', patternId: pat.id, newId: id });
       }
       edits.push({ op: 'placeSet', placementId: p.id, changes: { patternId: copies.get(pat.id) } });
     }
     ui.focus = 'playlist';
     if (!send(edits)) return;
-    const made = [...numbers.values()].map((n) => 'Pattern ' + (n + 1));
-    deps.say((list.length === 1 ? 'The block now plays a copy of its own: ' : 'The blocks now play copies of their own: ') + made.join(', ') + '. Changing it leaves the other blocks alone.');
+    deps.say(list.length === 1 ? 'The block now plays a copy of its own. Changing it leaves the other blocks alone.'
+      : 'The blocks now play copies of their own. Changing them leaves the other blocks alone.');
   }
 
   /**
-   * Points the picked blocks at another pattern of their track.
+   * Points the picked blocks at another pattern of the song.
    * @param {number} index   a place in patternChoices().ids
    * @param {string} [gesture]
    * @returns {void}
@@ -592,11 +572,14 @@ export function createPlaylistActions(deps) {
    */
   function open(id) {
     const p = store.song.placements[id];
-    const t = p ? store.song.tracks[p.trackId] : null;
-    if (!p || !t) return;
-    const slot = t.slots.indexOf(p.patternId);
-    if (slot < 0) { deps.say('This block’s pattern has no pattern number, so the piano roll cannot show it.', true); return; }
-    deps.openRoll(t.id, slot);
+    const n = p ? store.song.patternOrder.indexOf(p.patternId) : -1;
+    if (!p || n < 0) return;
+    // The picked instrument when it has notes in the pattern, else the row's (stage 1a), else the picked one.
+    const pat = store.song.patterns[p.patternId];
+    const row = rowTrackOf(store.song, p);
+    const trackId = pat.parts[ui.selectedTrack] ? ui.selectedTrack : (pat.parts[row] ? row : (ui.selectedTrack || row));
+    if (!store.song.tracks[trackId]) return;
+    deps.openRoll(trackId, n);
   }
 
   /**

@@ -7,8 +7,9 @@
 import { createSong, createTrack, createPattern, TICKS_PER_STEP, swingPosition } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
 import { createSession, applySession } from '../../song/session.js';
-import { cleanSong } from '../../song/validate.js';
+import { cleanSong, songRefusal, REFUSAL_TEXT } from '../../song/validate.js';
 import { Sequencer, SeqTrack, chanceRoll } from '../../engine/seq/sequencer.js';
+import { checkSharedPatterns } from './sharedseq.js';
 
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -85,7 +86,21 @@ export function runSequencer(defs, song, steps, blocks, rate) {
 }
 
 /**
- * A song with a drum track 'kit' and a synth track 'syn', and one pattern on each ('pk', 'ps').
+ * The lane a check's block goes on: one lane per pattern, the way the playlist would show them.
+ * Lanes mean nothing to the sound (the shared-pattern checks prove that).
+ * @param {string} patternId
+ * @returns {number}
+ */
+function laneOf(patternId) {
+  if (patternId === 'pk') return 0;
+  if (patternId === 'ps') return 1;
+  if (patternId === 'pk2') return 2;
+  return 3;
+}
+
+/**
+ * A song with a drum track 'kit' and a synth track 'syn', and two patterns: 'pk' (the checks put
+ * only the kit's notes in it) and 'ps' (only the synth's).
  * @param {Defs} defs
  * @param {number} kitSteps
  * @param {number} synSteps
@@ -96,8 +111,8 @@ function twoTrackSong(defs, kitSteps, synSteps) {
   const must = (/** @type {any} */ edit) => { if (applyEdit(song, edit, defs) === null) throw new Error('edit refused: ' + JSON.stringify(edit).slice(0, 120)); };
   must({ op: 'trackAdd', track: createTrack(defs, 'drums', 'kit', 'Kit', 0) });
   must({ op: 'trackAdd', track: createTrack(defs, 'synth', 'syn', 'Syn', 1) });
-  must({ op: 'patternAdd', pattern: createPattern('pk', 'kit', 'Beat', kitSteps), slot: 0 });
-  must({ op: 'patternAdd', pattern: createPattern('ps', 'syn', 'Line', synSteps), slot: 0 });
+  must({ op: 'patternAdd', pattern: createPattern('pk', 'Beat', kitSteps) });
+  must({ op: 'patternAdd', pattern: createPattern('ps', 'Line', synSteps) });
   return song;
 }
 
@@ -122,7 +137,7 @@ function withEdits(defs, song, edits) {
  * @returns {any}
  */
 function hit(id, tick, pitch, more) {
-  return { op: 'noteAdd', patternId: 'pk', note: Object.assign({ id, start: tick, length: 6, pitch, vel: 1 }, more || {}) };
+  return { op: 'noteAdd', patternId: 'pk', trackId: 'kit', note: Object.assign({ id, start: tick, length: 6, pitch, vel: 1 }, more || {}) };
 }
 
 /**
@@ -135,7 +150,7 @@ function hit(id, tick, pitch, more) {
  * @returns {any}
  */
 function key(id, tick, length, pitch, more) {
-  return { op: 'noteAdd', patternId: 'ps', note: Object.assign({ id, start: tick, length, pitch, vel: 0.8 }, more || {}) };
+  return { op: 'noteAdd', patternId: 'ps', trackId: 'syn', note: Object.assign({ id, start: tick, length, pitch, vel: 0.8 }, more || {}) };
 }
 
 const PLAY_SONG = { block: 0, op: { op: 'play', mode: 'song', fromStep: 0 } };
@@ -147,7 +162,7 @@ const PLAY_SONG = { block: 0, op: { op: 'play', mode: 'song', fromStep: 0 } };
  * @returns {any}
  */
 function place(patternId, lengthSteps) {
-  return { op: 'placeAdd', placement: { id: 'pl-' + patternId, patternId, startStep: 0, lengthSteps } };
+  return { op: 'placeAdd', placement: { id: 'pl-' + patternId, patternId, lane: laneOf(patternId), startStep: 0, lengthSteps } };
 }
 
 /**
@@ -253,9 +268,9 @@ export function checkSeqFeatures(record, defs) {
     const song = twoTrackSong(defs, 4, 4);
     withEdits(defs, song, [
       { op: 'trackAdd', track: createTrack(defs, 'drums', 'kit2', 'Kit 2', 2) },
-      { op: 'patternAdd', pattern: createPattern('pk2', 'kit2', 'Beat 2', 4), slot: 0 },
+      { op: 'patternAdd', pattern: createPattern('pk2', 'Beat 2', 4) },
       hit('a', 24, 36), hit('b', 72, 36),
-      { op: 'noteAdd', patternId: 'pk2', note: { id: 'c', start: 24, length: 6, pitch: 36, vel: 1 } },
+      { op: 'noteAdd', patternId: 'pk2', trackId: 'kit2', note: { id: 'c', start: 24, length: 6, pitch: 36, vel: 1 } },
       key('d', 24, 12, 60),
       place('pk', 4), place('pk2', 4), place('ps', 4),
       { op: 'songSet', key: 'swing', value: 0.8 },
@@ -284,17 +299,20 @@ export function checkSeqFeatures(record, defs) {
     const off = match(samplesOf(r.events, 'syn', false), [2, 3 + late], S);
     return { ok: on.ok && off.ok && r.held === 0, text: 'starts: ' + on.text + '; ends: ' + off.text };
   });
-  check('Swing in clip (jam) mode is the same as in song mode', () => {
+  check('Swing in pattern mode is the same as in song mode', () => {
     const song = withEdits(defs, twoTrackSong(defs, 4, 4), [0, 1, 2, 3].map((s) => hit('n' + s, s * 24, 36)).concat([{ op: 'songSet', key: 'swing', value: 1 }]));
     const r = runSequencer(defs, song, [
-      { block: 0, op: { op: 'play', mode: 'jam', fromStep: 0 } },
-      { block: 0, op: { op: 'launch', trackId: 'kit', patternId: 'pk', atStep: 0 } },
+      { block: 0, op: { op: 'play', mode: 'pattern', fromStep: 0 } },
+      { block: 0, op: { op: 'pick', patternId: 'pk', atStep: 0 } },
     ], Math.floor((7.9 * S) / BLOCK));
     return match(samplesOf(r.events, 'kit', true), [0, 1 + late, 2, 3 + late, 4, 5 + late, 6, 7 + late], S);
   });
 
-  // ---- old songs
-  check('A format 1 song (no new fields) plays exactly as before: starts and ends on the same samples', () => {
+  // ---- old songs. Songs of format 3 or older are not opened any more (song format 4 changed what a
+  // pattern is, and there is no converter). So the two old-song checks became: the old file is
+  // refused with the plain reason, and the same music written as a format 4 song still starts
+  // and ends its notes on the samples the old song did.
+  check('A format 1 song is refused with the plain reason, and the same music as a format 4 song plays exactly as it did: starts and ends on the same samples', () => {
     const raw = {
       format: 1, name: 'Old', bpm: 120, swing: 0, trackOrder: ['kit', 'syn'],
       tracks: {
@@ -308,15 +326,33 @@ export function checkSeqFeatures(record, defs) {
       placements: { l1: { id: 'l1', patternId: 'pk', trackId: 'kit', startStep: 0, lengthSteps: 8 }, l2: { id: 'l2', patternId: 'ps', trackId: 'syn', startStep: 0, lengthSteps: 8 } },
       master: { volume: 1, effects: [] },
     };
-    const song = cleanSong(raw, defs);
-    if (song === null) return { ok: false, text: 'the old song was refused' };
+    const refused = cleanSong(raw, defs) === null && songRefusal(raw) === 'old' && REFUSAL_TEXT.old.length > 10;
+    // The same music the format 4 way: the same tracks, pattern ids, note ids, lengths and blocks.
+    const now = {
+      format: 4, name: 'Old', bpm: 120, swing: 0, trackOrder: ['kit', 'syn'],
+      tracks: {
+        kit: { id: 'kit', name: 'Kit', kind: 'drums', color: 0, volume: 0.8, pan: 0, mute: false, solo: false, params: {}, effects: [] },
+        syn: { id: 'syn', name: 'Syn', kind: 'synth', color: 1, volume: 0.8, pan: 0, mute: false, solo: false, params: {}, effects: [] },
+      },
+      patternOrder: ['pk', 'ps'],
+      patterns: {
+        pk: { id: 'pk', name: 'Beat', lengthSteps: 4, parts: { kit: { notes: raw.patterns.pk.notes } } },
+        ps: { id: 'ps', name: 'Line', lengthSteps: 8, parts: { syn: { notes: raw.patterns.ps.notes } } },
+      },
+      placements: { l1: { id: 'l1', patternId: 'pk', lane: 0, startStep: 0, lengthSteps: 8 }, l2: { id: 'l2', patternId: 'ps', lane: 1, startStep: 0, lengthSteps: 8 } },
+      markers: {},
+      master: { volume: 1, effects: [] },
+    };
+    const song = cleanSong(now, defs);
+    if (song === null) return { ok: false, text: 'the format 4 song was refused' };
     const r = runSequencer(defs, song, [PLAY_SONG], blocksFor(10));
     const kit = match(samplesOf(r.events, 'kit', true), [0, 1, 2.5, 4, 5, 6.5], S);
     const on = match(samplesOf(r.events, 'syn', true), [0.5, 4], S);
     const off = match(samplesOf(r.events, 'syn', false), [2, 6], S);
-    return { ok: kit.ok && on.ok && off.ok && r.held === 0, text: 'drums: ' + kit.text + '; synth starts: ' + on.text + '; synth ends: ' + off.text };
+    return { ok: refused && kit.ok && on.ok && off.ok && r.held === 0,
+      text: 'the old file: ' + (refused ? 'refused ("' + REFUSAL_TEXT.old + '")' : 'NOT refused as old (' + songRefusal(raw) + ')') + '; drums: ' + kit.text + '; synth starts: ' + on.text + '; synth ends: ' + off.text };
   });
-  check('A format 1 song with swing keeps its swing (old 0.2 of a step = still 0.2 of a step late)', () => {
+  check('A format 1 song with swing is refused; the same swing written the format 4 way (0.2 of a step as a share of the most allowed) is still 0.2 of a step late', () => {
     const raw = {
       format: 1, name: 'Old swing', bpm: 120, swing: 0.2, trackOrder: ['kit'],
       tracks: { kit: { id: 'kit', name: 'Kit', kind: 'drums', params: {}, effects: [], slots: [] } },
@@ -324,9 +360,20 @@ export function checkSeqFeatures(record, defs) {
       placements: { l1: { id: 'l1', patternId: 'pk', trackId: 'kit', startStep: 0, lengthSteps: 4 } },
       master: { volume: 1, effects: [] },
     };
-    const song = cleanSong(raw, defs);
-    if (song === null) return { ok: false, text: 'the old song was refused' };
-    return match(samplesOf(runSequencer(defs, song, [PLAY_SONG], blocksFor(4)).events, 'kit', true), [0, 1.2, 3.2], S);
+    const refused = cleanSong(raw, defs) === null && songRefusal(raw) === 'old';
+    const now = {
+      format: 4, name: 'Old swing', bpm: 120, swing: 0.2 / late, trackOrder: ['kit'],
+      tracks: { kit: { id: 'kit', name: 'Kit', kind: 'drums', params: {}, effects: [] } },
+      patternOrder: ['pk'],
+      patterns: { pk: { id: 'pk', name: 'Beat', lengthSteps: 4, parts: { kit: { notes: raw.patterns.pk.notes } } } },
+      placements: { l1: { id: 'l1', patternId: 'pk', lane: 0, startStep: 0, lengthSteps: 4 } },
+      markers: {},
+      master: { volume: 1, effects: [] },
+    };
+    const song = cleanSong(now, defs);
+    if (song === null) return { ok: false, text: 'the format 4 song was refused' };
+    const m = match(samplesOf(runSequencer(defs, song, [PLAY_SONG], blocksFor(4)).events, 'kit', true), [0, 1.2, 3.2], S);
+    return { ok: refused && m.ok, text: 'the old file: ' + (refused ? 'refused' : 'NOT refused as old') + '; ' + m.text };
   });
 
   // ---- same key again, right after
@@ -360,37 +407,37 @@ export function checkSeqFeatures(record, defs) {
 
   // ---- row lengths
   check('Row length: a 3-step kick row loops against a 16-step pattern and starts again with it', () => {
-    const song = withEdits(defs, twoTrackSong(defs, 16, 4), [hit('k', 0, 36), hit('s', 96, 37), hit('late', 120, 36), place('pk', 32), { op: 'rowSet', patternId: 'pk', pitch: 36, steps: 3 }]);
+    const song = withEdits(defs, twoTrackSong(defs, 16, 4), [hit('k', 0, 36), hit('s', 96, 37), hit('late', 120, 36), place('pk', 32), { op: 'rowSet', patternId: 'pk', trackId: 'kit', pitch: 36, steps: 3 }]);
     const r = runSequencer(defs, song, [PLAY_SONG], blocksFor(32));
     const kick = match(samplesOf(r.events, 'kit', true, 36), [0, 3, 6, 9, 12, 15, 16, 19, 22, 25, 28, 31], S);
     const snare = match(samplesOf(r.events, 'kit', true, 37), [4, 20], S);
     return { ok: kick.ok && snare.ok, text: 'kick (the note at step 5 is past the row, silent): ' + kick.text + '; snare (pattern length): ' + snare.text };
   });
-  check('Row lengths against each other: 3 against 5 in one 16-step clip (jam mode)', () => {
-    const song = withEdits(defs, twoTrackSong(defs, 16, 4), [hit('k', 24, 36), hit('s', 0, 37), { op: 'rowSet', patternId: 'pk', pitch: 36, steps: 3 }, { op: 'rowSet', patternId: 'pk', pitch: 37, steps: 5 }]);
+  check('Row lengths against each other: 3 against 5 in one 16-step pattern (pattern mode)', () => {
+    const song = withEdits(defs, twoTrackSong(defs, 16, 4), [hit('k', 24, 36), hit('s', 0, 37), { op: 'rowSet', patternId: 'pk', trackId: 'kit', pitch: 36, steps: 3 }, { op: 'rowSet', patternId: 'pk', trackId: 'kit', pitch: 37, steps: 5 }]);
     const r = runSequencer(defs, song, [
-      { block: 0, op: { op: 'play', mode: 'jam', fromStep: 0 } },
-      { block: 0, op: { op: 'launch', trackId: 'kit', patternId: 'pk', atStep: 0 } },
+      { block: 0, op: { op: 'play', mode: 'pattern', fromStep: 0 } },
+      { block: 0, op: { op: 'pick', patternId: 'pk', atStep: 0 } },
     ], Math.floor((19.5 * S) / BLOCK));
     const kick = match(samplesOf(r.events, 'kit', true, 36), [1, 4, 7, 10, 13, 17], S);
     const snare = match(samplesOf(r.events, 'kit', true, 37), [0, 5, 10, 15, 16], S);
     return { ok: kick.ok && snare.ok, text: 'kick: ' + kick.text + '; snare: ' + snare.text };
   });
   check('Row length as long as the pattern or longer changes nothing; clearing it while playing goes back to the pattern', () => {
-    const long = withEdits(defs, twoTrackSong(defs, 4, 4), [hit('k', 0, 36), hit('k2', 72, 36), place('pk', 8), { op: 'rowSet', patternId: 'pk', pitch: 36, steps: 4 }]);
+    const long = withEdits(defs, twoTrackSong(defs, 4, 4), [hit('k', 0, 36), hit('k2', 72, 36), place('pk', 8), { op: 'rowSet', patternId: 'pk', trackId: 'kit', pitch: 36, steps: 4 }]);
     const a = match(samplesOf(runSequencer(defs, long, [PLAY_SONG], blocksFor(8)).events, 'kit', true), [0, 3, 4, 7], S);
-    const short = withEdits(defs, twoTrackSong(defs, 8, 4), [hit('k', 0, 36), place('pk', 16), { op: 'rowSet', patternId: 'pk', pitch: 36, steps: 2 }]);
+    const short = withEdits(defs, twoTrackSong(defs, 8, 4), [hit('k', 0, 36), place('pk', 16), { op: 'rowSet', patternId: 'pk', trackId: 'kit', pitch: 36, steps: 2 }]);
     // Cleared just after step 5: the hit at step 6 no longer comes, the next is the pattern's own at step 8.
-    const b = match(samplesOf(runSequencer(defs, short, [PLAY_SONG, { block: Math.ceil((5.2 * S) / BLOCK), edit: { op: 'rowSet', patternId: 'pk', pitch: 36, steps: 0 } }], blocksFor(16)).events, 'kit', true), [0, 2, 4, 8], S);
+    const b = match(samplesOf(runSequencer(defs, short, [PLAY_SONG, { block: Math.ceil((5.2 * S) / BLOCK), edit: { op: 'rowSet', patternId: 'pk', trackId: 'kit', pitch: 36, steps: 0 } }], blocksFor(16)).events, 'kit', true), [0, 2, 4, 8], S);
     return { ok: a.ok && b.ok, text: 'long row: ' + a.text + '; cleared while playing: ' + b.text };
   });
   check('Row length on a synth key: a note longer than its row ends when the row comes round again', () => {
-    const song = withEdits(defs, twoTrackSong(defs, 4, 8), [key('a', 0, 96, 60), place('ps', 8), { op: 'rowSet', patternId: 'ps', pitch: 60, steps: 3 }]);
+    const song = withEdits(defs, twoTrackSong(defs, 4, 8), [key('a', 0, 96, 60), place('ps', 8), { op: 'rowSet', patternId: 'ps', trackId: 'syn', pitch: 60, steps: 3 }]);
     const r = runSequencer(defs, song, [PLAY_SONG], blocksFor(12));
     return inOrder(r, 'on@0 off@18000 on@18000 off@36000 on@36000 off@48000');
   });
   check('Row length with repeat and swing together', () => {
-    const song = withEdits(defs, twoTrackSong(defs, 8, 4), [hit('k', 24, 36, { repeat: 2 }), place('pk', 8), { op: 'rowSet', patternId: 'pk', pitch: 36, steps: 3 }, { op: 'songSet', key: 'swing', value: 1 }]);
+    const song = withEdits(defs, twoTrackSong(defs, 8, 4), [hit('k', 24, 36, { repeat: 2 }), place('pk', 8), { op: 'rowSet', patternId: 'pk', trackId: 'kit', pitch: 36, steps: 3 }, { op: 'songSet', key: 'swing', value: 1 }]);
     const r = runSequencer(defs, song, [PLAY_SONG], blocksFor(8));
     return match(samplesOf(r.events, 'kit', true), [1, 1.5, 4, 4.5, 7, 7.5].map((p) => swingPosition(p, late)), S);
   });
@@ -441,13 +488,13 @@ export function checkSeqFeatures(record, defs) {
     const b = stepsHit(runSequencer(defs, chanceSong(0.4, 128, {}), [PLAY_SONG], blocksFor(128, 5512.5), 44100).events, 5512.5);
     return { ok: a.length > 20 && a.join() === b.join(), text: a.length + ' and ' + b.length + ' hits, ' + (a.join() === b.join() ? 'on the same steps' : 'on DIFFERENT steps') };
   });
-  check('Chance for a friend who joins late (clip mode): from the join on, the same hits as the host', () => {
-    const launch = { op: 'launch', trackId: 'kit', patternId: 'pk', atStep: 0 };
+  check('Chance for a friend who joins late (pattern mode): from the join on, the same hits as the host', () => {
+    const launch = { op: 'pick', patternId: 'pk', atStep: 0 };
     const song = withEdits(defs, twoTrackSong(defs, 4, 4), [hit('c1', 0, 36, { chance: 0.5 }), hit('c2', 48, 37, { chance: 0.5 })]);
     const n = blocksFor(256);
-    const host = runSequencer(defs, song, [{ block: 0, op: { op: 'play', mode: 'jam', fromStep: 0 } }, { block: 0, op: launch }], n);
+    const host = runSequencer(defs, song, [{ block: 0, op: { op: 'play', mode: 'pattern', fromStep: 0 } }, { block: 0, op: launch }], n);
     // The friend's sound thread starts 100.3 steps in, with the session and the host's position.
-    const session = { playing: true, mode: 'jam', fromStep: 0, launched: { kit: { patternId: 'pk', atStep: 0 } }, loop: { on: false, startStep: 0, endStep: 16 } };
+    const session = { playing: true, mode: 'pattern', fromStep: 0, patternId: 'pk', patternAt: 0, loop: { on: false, startStep: 0, endStep: 16 } };
     const friend = runSequencer(defs, JSON.parse(JSON.stringify(song)), [{ block: 0, join: { session, position: 100.3 } }], blocksFor(256 - 100.3));
     const hostSteps = host.events.filter((e) => e.on).map((e) => e.pitch + ':' + Math.round(e.sample / S)).filter((t) => Number(t.split(':')[1]) > 100.3);
     const friendSteps = friend.events.filter((e) => e.on).map((e) => e.pitch + ':' + Math.round((e.sample + 100.3 * S) / S));
@@ -472,7 +519,7 @@ export function checkSeqFeatures(record, defs) {
     return { ok: counts.length > 20 && counts.length < 108 && counts.every((c) => c === 4), text: counts.length + ' of 128 steps played, each with ' + (counts.every((c) => c === 4) ? '4 hits' : 'a MIXED number of hits') };
   });
   check('Chance with a row length: each time the row comes round is rolled on its own', () => {
-    const song = withEdits(defs, twoTrackSong(defs, 64, 4), [hit('c1', 0, 36, { chance: 0.5 }), place('pk', 64), { op: 'rowSet', patternId: 'pk', pitch: 36, steps: 1 }]);
+    const song = withEdits(defs, twoTrackSong(defs, 64, 4), [hit('c1', 0, 36, { chance: 0.5 }), place('pk', 64), { op: 'rowSet', patternId: 'pk', trackId: 'kit', pitch: 36, steps: 1 }]);
     const n = samplesOf(runSequencer(defs, song, [PLAY_SONG], blocksFor(64)).events, 'kit', true).length;
     return { ok: n > 16 && n < 48, text: n + ' of 64 turns played' };
   });
@@ -486,8 +533,8 @@ export function checkSeqFeatures(record, defs) {
       edits.push(key('n' + i, i * 24 + (i % 3) * 5, 12 + (i % 5) * 20, 60 + (i % 4), { chance: i % 2 ? 0.6 : 1, repeat: 1 + (i % 4) }));
       edits.push(hit('h' + i, i * 24 + (i % 2) * 7, 36 + (i % 3), { chance: 0.7, repeat: 1 + (i % 3) }));
     }
-    edits.push(place('ps', 64), place('pk', 64), { op: 'rowSet', patternId: 'ps', pitch: 61, steps: 5 }, { op: 'rowSet', patternId: 'ps', pitch: 62, steps: 3 },
-      { op: 'rowSet', patternId: 'pk', pitch: 37, steps: 7 }, { op: 'songSet', key: 'swing', value: 0.9 }, { op: 'trackSet', trackId: 'syn', key: 'swing', value: 0.7 });
+    edits.push(place('ps', 64), place('pk', 64), { op: 'rowSet', patternId: 'ps', trackId: 'syn', pitch: 61, steps: 5 }, { op: 'rowSet', patternId: 'ps', trackId: 'syn', pitch: 62, steps: 3 },
+      { op: 'rowSet', patternId: 'pk', trackId: 'kit', pitch: 37, steps: 7 }, { op: 'songSet', key: 'swing', value: 0.9 }, { op: 'trackSet', trackId: 'syn', key: 'swing', value: 0.7 });
     withEdits(defs, song, edits);
     const n = blocksFor(80);
     const r = runSequencer(defs, song, [{ block: 0, op: { op: 'loopSet', on: true, startStep: 4, endStep: 27 } }, PLAY_SONG, { block: n - 3, op: { op: 'stop' } }], n);
@@ -511,6 +558,7 @@ export function checkSeqFeatures(record, defs) {
   });
 
   checkPlaylistFeatures(record, defs);
+  checkSharedPatterns(record, defs, runSequencer);
 }
 
 /**
@@ -524,7 +572,7 @@ export function checkSeqFeatures(record, defs) {
  */
 function block(id, patternId, startStep, lengthSteps, offsetSteps) {
   /** @type {any} */
-  const placement = { id, patternId, startStep, lengthSteps };
+  const placement = { id, patternId, lane: laneOf(patternId), startStep, lengthSteps };
   if (offsetSteps !== undefined) placement.offsetSteps = offsetSteps;
   return { op: 'placeAdd', placement };
 }
@@ -540,7 +588,7 @@ function eventText(events, track) {
 }
 
 /**
- * The playlist features of song format 3, on the sequencer itself: a block (placement) shorter
+ * The playlist features that came with song format 3, on the sequencer itself: a block (placement) shorter
  * than its pattern, shorter than a bar, trimmed from the left (offsetSteps), and split in two.
  * @param {(group: string, name: string, pass: boolean, detail: string) => void} record
  * @param {Defs} defs
@@ -659,7 +707,7 @@ export function checkPlaylistFeatures(record, defs) {
     }
     edits.push(key('s0', 0, 48, 60), key('s1', 72, 36, 62, { repeat: 2 }), key('s2', 144, 72, 64), key('s3', 228, 48, 65, { chance: 0.6 }),
       key('s4', 288, 45, 67), key('s5', 336, 24, 69, { chance: 0.5, repeat: 3 }), key('s6', 360, 24, 71));
-    edits.push({ op: 'rowSet', patternId: 'pk', pitch: 37, steps: 7 }, { op: 'rowSet', patternId: 'ps', pitch: 60, steps: 5 },
+    edits.push({ op: 'rowSet', patternId: 'pk', trackId: 'kit', pitch: 37, steps: 7 }, { op: 'rowSet', patternId: 'ps', trackId: 'syn', pitch: 60, steps: 5 },
       { op: 'songSet', key: 'swing', value: 0.9 }, { op: 'trackSet', trackId: 'syn', key: 'swing', value: 0.7 });
     return withEdits(defs, twoTrackSong(defs, 16, 16), edits.concat(blocks));
   };
@@ -701,9 +749,9 @@ export function checkPlaylistFeatures(record, defs) {
   check('Trimming, moving and re-pointing a block while it plays: every started note is ended', () => {
     const song = busy([block('k', 'pk', 0, 64), block('s', 'ps', 0, 64)]);
     withEdits(defs, song, [
-      { op: 'patternAdd', pattern: createPattern('ps2', 'syn', 'Other', 8), slot: 1 },
-      { op: 'noteAdd', patternId: 'ps2', note: { id: 'o1', start: 0, length: 150, pitch: 72, vel: 0.8 } },
-      { op: 'noteAdd', patternId: 'ps2', note: { id: 'o2', start: 96, length: 90, pitch: 74, vel: 0.8, repeat: 2 } },
+      { op: 'patternAdd', pattern: createPattern('ps2', 'Other', 8) },
+      { op: 'noteAdd', patternId: 'ps2', trackId: 'syn', note: { id: 'o1', start: 0, length: 150, pitch: 72, vel: 0.8 } },
+      { op: 'noteAdd', patternId: 'ps2', trackId: 'syn', note: { id: 'o2', start: 96, length: 90, pitch: 74, vel: 0.8, repeat: 2 } },
     ]);
     const at = (/** @type {number} */ step) => Math.ceil((step * S) / BLOCK);
     const n = blocksFor(70);

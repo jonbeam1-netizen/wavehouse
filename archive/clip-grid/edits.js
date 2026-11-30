@@ -1,0 +1,1473 @@
+// Every change to a song goes through applyEdit(song, edit, defs). It is the only code that
+// changes a song. The same function runs on the page and inside the sound thread, and replaying
+// the same list of edits always gives the same song, so it never invents ids, never reads a
+// clock and never uses chance.
+//
+// applyEdit changes `song` in place and returns the edit that undoes it. When the edit is not
+// valid for this song (unknown op, unknown id, wrong type, NaN, over a limit, an id that is
+// already taken) it returns null and changes nothing at all: every op checks everything first
+// and only then changes the song. Numbers that are merely out of range are clamped, not refused.
+// The song and the edit never share an object: what comes in is copied, what goes out is copied.
+//
+// General rules for fields:
+//   - An id is a non-empty string of at most 64 characters (not "__proto__").
+//   - A field that is left out (undefined) gets its default where one is listed below;
+//     a field that is there but has the wrong type makes the whole edit invalid.
+//   - Whole-number fields (steps, ticks, pitch, color, index) are rounded.
+//   - An `index` for inserting is clamped to the list (left out = at the end).
+//   - A `slot`, an LFO `index`, a `key` and every id must point at something real, or the edit is invalid.
+//
+// THE OPS (op: fields -> what the undo is)
+//
+// songSet        key: 'name'|'bpm'|'swing'|'masterVolume', value
+//                bpm clamped to limits.bpmMin..bpmMax, swing 0..1 (the amount for the whole song),
+//                masterVolume 0..1.5, name cut to 64 characters.  -> songSet (old value)
+// trackAdd       track (complete Track; missing params get their defaults, unknown params are
+//                dropped; slots must be empty), index?             -> trackRemove
+// trackRemove    trackId. Also removes the track's patterns and their placements, and sets
+//                link '' on every effect (other tracks, master) that linked to it.
+//                                                                  -> trackRestore (a batch of trackRestore
+//                                                                     + fxSet link when links were cleared)
+// trackRestore   track, index, patterns[], placements[]
+//                Puts back everything trackRemove took. The track's slots may point at the
+//                patterns in the list.                             -> trackRemove
+// trackSet       trackId, key: 'name'|'color'|'volume'|'pan'|'mute'|'solo'|'swing', value
+//                color 0..11, volume 0..1.5, pan -1..1, mute and solo are booleans, swing 0..1
+//                (how much of the song's swing this track takes; a track left out of it = 1).
+//                                                                  -> trackSet (old value)
+// trackMove      trackId, index                                    -> trackMove (old index)
+// paramSet       trackId, param (a synth or drum param id of the track's kind), value
+//                Clamped to the ParamDef. choice = index of the choice, toggle = 0 or 1.
+//                                                                  -> paramSet (old value)
+// patchLoad      trackId, params?, mods?, lfos?, padNames?   A whole patch at once (loading a preset).
+//                Drums: padNames {padId: name} are the kit's own pad names (left out = none).
+//                Missing params get their defaults. Synth: mods left out = none, lfos left out
+//                = default shapes (a short list is filled up with defaults, extra shapes are
+//                dropped). Drums (loading a kit): params are checked against the drum param
+//                defs; mods and lfos must be left out or empty.
+//                                                                  -> patchLoad (old patch)
+// modAdd         trackId, mod {id, source, target, amount, curve?, via?, way?}, index?  (synth only, maxMods)
+//                curve -1..1 (0), via: a second source id or '' (''), way: '' | 'one' | 'two' ('')
+//                                                                  -> modRemove
+// modRemove      trackId, modId                                    -> modAdd (same index)
+// modSet         trackId, modId, key: 'source'|'target'|'amount'|'curve'|'via'|'way', value
+//                                                                  -> modSet (old value)
+// padName        trackId (a drum track), pad (a pad id), name ('' = the drum type's own name)
+//                                                                  -> padName (old name)
+// lfoSet         trackId, index (0..lfoCount-1), shape {points: [{x, y, curve}]}
+//                2..64 points, x must not go down, first x is set to 0 and last x to 1.
+//                                                                  -> lfoSet (old shape)
+// fxAdd          trackId (or 'master'), fx {id, type, on, params, link?}, index?   (maxEffects per chain)
+//                link: '' (left out = '') or the id of an existing track that is not the chain's
+//                own track (on 'master' any track). Only 'pump' uses it (sidechain). The same
+//                link rule holds for effects inside trackAdd / trackRestore.
+//                                                                  -> fxRemove
+// fxRemove       trackId (or 'master'), fxId                       -> fxAdd (same index)
+// fxMove         trackId (or 'master'), fxId, index                -> fxMove (old index)
+// fxSet          trackId (or 'master'), fxId, key: a param id of the effect type, 'on' (boolean)
+//                or 'link' (string, same rule as in fxAdd), value  -> fxSet (old value)
+// patternAdd     pattern (complete Pattern), slot? (a slot number, or -1 / left out for none)
+//                Putting it in a slot that holds another pattern replaces that one there.
+//                                                                  -> patternRemove (+ slotSet in a batch
+//                                                                     when a slot was replaced)
+// patternRemove  patternId. Also clears it from its track's slots and removes its placements.
+//                                                                  -> patternRestore (+ slotSets in a batch
+//                                                                     when it sat in more than one slot)
+// patternRestore pattern, slot, placements[]                       -> like patternAdd
+// patternSet     patternId, key: 'name'|'lengthSteps', value       -> patternSet (old value)
+// rowSet         patternId, pitch, steps
+//                The loop length of one row (a key, or a drum pad: 36 + pad index) of a pattern.
+//                pitch must be a whole number the pattern's track can play. steps 1..1024 sets it,
+//                steps 0 clears it (the row then loops with the pattern again). Kept in
+//                pattern.rowSteps[pitch]; a pattern in patternAdd / patternRestore / trackRestore
+//                may carry rowSteps too (left out = none).           -> rowSet (old steps, 0 = none)
+// noteAdd        patternId, note {id, start, length, pitch, vel?, chance?, repeat?}  (maxNotesPerPattern)
+//                start 0.., length 1.. (ticks), pitch 0..127 (drum tracks: 36..36+pads-1), vel 0..1,
+//                chance 0..1 (left out = 1, always plays), repeat 1..4 whole (left out = 1).
+//                                                                  -> noteRemove
+// noteRemove     patternId, noteId                                 -> noteAdd
+// noteSet        patternId, noteId, changes {start?, length?, pitch?, vel?, chance?, repeat?}  (at least one)
+//                                                                  -> noteSet (old values)
+// slotSet        trackId, slot (0..127), patternId ('' empties the slot; else a pattern of this track)
+//                                                                  -> slotSet (old pattern id)
+// placeAdd       placement {id, patternId, trackId?, startStep, lengthSteps?, offsetSteps?, name?, color?}
+//                trackId must be the pattern's track (left out = filled in), lengthSteps left
+//                out = the pattern's length. offsetSteps (whole, 0..MAX_PATTERN_STEPS-1, left
+//                out = 0) is the step of the pattern the block starts playing from; name (cut to
+//                64, left out = '') and color (whole, -1..11, left out = -1: the track's colour)
+//                are the block's own. A placement inside patternRestore / trackRestore may
+//                carry the same fields.                            -> placeRemove
+// placeRemove    placementId                                       -> placeAdd
+// placeSet       placementId, changes {startStep?, lengthSteps?, offsetSteps?, patternId?, name?, color?}
+//                (at least one). patternId must be a pattern of the placement's own track.
+//                                                                  -> placeSet (old values)
+// markerAdd      marker {id, step, name?}   (MAX_MARKERS)
+//                step whole 0..MAX_SONG_STEPS, name cut to 64 (left out = '').
+//                                                                  -> markerRemove
+// markerRemove   markerId                                          -> markerAdd
+// markerSet      markerId, changes {step?, name?}  (at least one)  -> markerSet (old values)
+// batch          edits[] (1..4096). All or nothing: if one fails, the ones before it are undone.
+//                Batches inside batches: at most MAX_BATCH_DEPTH levels and MAX_BATCH_TOTAL edits
+//                in all, checked before anything is applied.
+//                                                                  -> batch of the undos in reverse
+//
+// Track slots never end in '' (the list is cut after the last pattern), so a slot change and
+// its undo always give back the exact same song.
+
+/** @typedef {import('./song.js').Song} Song */
+/** @typedef {import('./song.js').Defs} Defs */
+/** @typedef {import('./song.js').Edit} Edit */
+/** @typedef {import('./song.js').Track} Track */
+/** @typedef {import('./song.js').Pattern} Pattern */
+/** @typedef {import('./song.js').Note} Note */
+/** @typedef {import('./song.js').Placement} Placement */
+/** @typedef {import('./song.js').Marker} Marker */
+/** @typedef {import('./song.js').Mod} Mod */
+/** @typedef {import('./song.js').Effect} Effect */
+/** @typedef {import('./song.js').LfoShape} LfoShape */
+/** @typedef {import('./song.js').ParamDef} ParamDef */
+
+import {
+  TICKS_PER_STEP, TRACK_COLORS, MAX_PATTERN_STEPS, MAX_SONG_STEPS, MAX_SLOTS, MAX_PLACEMENTS, MAX_MARKERS,
+  MAX_LFO_POINTS, MAX_BATCH, MAX_NAME_LENGTH, MAX_ID_LENGTH, RANGES, DEFAULTS,
+  clamp, isNumber, clampParam, copyPlain, paramDefsFor, paramDefFor, pitchRange, defaultLfoShape,
+} from './song.js';
+
+/** Every op name. Use these instead of typing the strings. */
+export const OP = Object.freeze({
+  songSet: 'songSet',
+  trackAdd: 'trackAdd',
+  trackRemove: 'trackRemove',
+  trackRestore: 'trackRestore',
+  trackSet: 'trackSet',
+  trackMove: 'trackMove',
+  paramSet: 'paramSet',
+  patchLoad: 'patchLoad',
+  modAdd: 'modAdd',
+  modRemove: 'modRemove',
+  modSet: 'modSet',
+  padName: 'padName',
+  lfoSet: 'lfoSet',
+  fxAdd: 'fxAdd',
+  fxRemove: 'fxRemove',
+  fxMove: 'fxMove',
+  fxSet: 'fxSet',
+  patternAdd: 'patternAdd',
+  patternRemove: 'patternRemove',
+  patternRestore: 'patternRestore',
+  patternSet: 'patternSet',
+  rowSet: 'rowSet',
+  noteAdd: 'noteAdd',
+  noteRemove: 'noteRemove',
+  noteSet: 'noteSet',
+  slotSet: 'slotSet',
+  placeAdd: 'placeAdd',
+  placeRemove: 'placeRemove',
+  placeSet: 'placeSet',
+  markerAdd: 'markerAdd',
+  markerRemove: 'markerRemove',
+  markerSet: 'markerSet',
+  batch: 'batch',
+});
+
+/** The chain id that means the master effects. */
+export const MASTER = 'master';
+
+/** Highest tick a note may start on or last. */
+const MAX_TICK = MAX_PATTERN_STEPS * TICKS_PER_STEP;
+
+// ---------------------------------------------------------------------------
+// Small checkers. Each returns the clean value, or null when the value is not usable.
+
+/**
+ * Safe own-key check (an id like "toString" must not find the prototype).
+ * @param {Object} obj
+ * @param {string} key
+ * @returns {boolean}
+ */
+function has(obj, key) {
+  return Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+/**
+ * A plain object (not null, not an array).
+ * @param {any} v
+ * @returns {boolean}
+ */
+function isObj(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+/**
+ * A usable id.
+ * @param {any} v
+ * @returns {boolean}
+ */
+function isId(v) {
+  return typeof v === 'string' && v.length > 0 && v.length <= MAX_ID_LENGTH && v !== '__proto__';
+}
+
+/**
+ * A name: left out = fallback, not a string = null, too long = cut.
+ * @param {any} v
+ * @param {string|undefined} fallback  undefined means the name is required
+ * @returns {string|null}
+ */
+function normName(v, fallback) {
+  if (v === undefined) return fallback === undefined ? null : fallback;
+  if (typeof v !== 'string') return null;
+  return v.length > MAX_NAME_LENGTH ? v.slice(0, MAX_NAME_LENGTH) : v;
+}
+
+/**
+ * A boolean: left out = fallback.
+ * @param {any} v
+ * @param {boolean|undefined} fallback  undefined means required
+ * @returns {boolean|null}
+ */
+function normBool(v, fallback) {
+  if (v === undefined) return fallback === undefined ? null : fallback;
+  if (typeof v !== 'boolean') return null;
+  return v;
+}
+
+/**
+ * A number clamped to a range: left out = fallback.
+ * @param {any} v
+ * @param {number} min
+ * @param {number} max
+ * @param {number|undefined} fallback  undefined means required
+ * @returns {number|null}
+ */
+function normNum(v, min, max, fallback) {
+  if (v === undefined) return fallback === undefined ? null : fallback;
+  if (!isNumber(v)) return null;
+  return clamp(v, min, max);
+}
+
+/**
+ * A whole number clamped to a range: left out = fallback.
+ * @param {any} v
+ * @param {number} min
+ * @param {number} max
+ * @param {number|undefined} fallback  undefined means required
+ * @returns {number|null}
+ */
+function normInt(v, min, max, fallback) {
+  if (v === undefined) return fallback === undefined ? null : fallback;
+  if (!isNumber(v)) return null;
+  return clamp(Math.round(v), min, max);
+}
+
+/**
+ * An insert or move position, clamped to 0..last. Left out = last (the end) when allowed.
+ * @param {any} v
+ * @param {number} last
+ * @param {boolean} required
+ * @returns {number|null}
+ */
+function normIndex(v, last, required) {
+  if (v === undefined) return required ? null : last;
+  if (!isNumber(v)) return null;
+  return clamp(Math.round(v), 0, last);
+}
+
+/**
+ * A whole number that must already be inside 0..count-1 (it points at something).
+ * @param {any} v
+ * @param {number} count
+ * @returns {number|null}
+ */
+function exactIndex(v, count) {
+  if (!isNumber(v) || Math.round(v) !== v || v < 0 || v >= count) return null;
+  return v;
+}
+
+/**
+ * Cut '' off the end of a slot list so the same clip grid is always stored the same way.
+ * @param {string[]} slots
+ * @returns {void}
+ */
+function trimSlots(slots) {
+  while (slots.length > 0 && slots[slots.length - 1] === '') slots.pop();
+}
+
+/**
+ * Set one slot, growing the list with '' if needed, then trim.
+ * @param {string[]} slots
+ * @param {number} slot
+ * @param {string} patternId
+ * @returns {void}
+ */
+function writeSlot(slots, slot, patternId) {
+  while (slots.length <= slot) slots.push('');
+  slots[slot] = patternId;
+  trimSlots(slots);
+}
+
+/**
+ * The track with this id, or null.
+ * @param {Song} song
+ * @param {any} id
+ * @returns {Track|null}
+ */
+function getTrack(song, id) {
+  return isId(id) && has(song.tracks, id) ? song.tracks[id] : null;
+}
+
+/**
+ * The pattern with this id, or null.
+ * @param {Song} song
+ * @param {any} id
+ * @returns {Pattern|null}
+ */
+function getPattern(song, id) {
+  return isId(id) && has(song.patterns, id) ? song.patterns[id] : null;
+}
+
+/**
+ * The effect chain of a track, or the master chain for 'master'. Null if no such track.
+ * @param {Song} song
+ * @param {any} trackId
+ * @returns {Effect[]|null}
+ */
+function getChain(song, trackId) {
+  if (trackId === MASTER) return song.master.effects;
+  const track = getTrack(song, trackId);
+  return track ? track.effects : null;
+}
+
+/**
+ * Position of the item with this id in a list, or -1.
+ * @param {{id: string}[]} list
+ * @param {any} id
+ * @returns {number}
+ */
+function indexById(list, id) {
+  if (!isId(id)) return -1;
+  for (let i = 0; i < list.length; i++) if (list[i].id === id) return i;
+  return -1;
+}
+
+/**
+ * True when a mod source id is in the defs.
+ * @param {Defs} defs
+ * @param {any} source
+ * @returns {boolean}
+ */
+function isSource(defs, source) {
+  if (typeof source !== 'string') return false;
+  for (const s of defs.synth.sources) if (s.id === source) return true;
+  return false;
+}
+
+/**
+ * True when a param id is a synth param that can be modulated.
+ * @param {Defs} defs
+ * @param {any} target
+ * @returns {boolean}
+ */
+function isModTarget(defs, target) {
+  const def = paramDefFor(defs, 'synth', target);
+  return def !== null && def.mod === true;
+}
+
+// ---------------------------------------------------------------------------
+// Checkers for whole objects. Each makes a fresh, clean copy, or returns null.
+
+/**
+ * A full params object for a param list: missing ids get their default, unknown ids are dropped.
+ * @param {any} v
+ * @param {ParamDef[]} list
+ * @returns {Object<string, number>|null}
+ */
+function normParams(v, list) {
+  if (v !== undefined && !isObj(v)) return null;
+  /** @type {Object<string, number>} */
+  const out = {};
+  for (const def of list) {
+    if (v !== undefined && has(v, def.id)) {
+      const value = clampParam(def, v[def.id]);
+      if (value === null) return null;
+      out[def.id] = value;
+    } else {
+      out[def.id] = def.default;
+    }
+  }
+  return out;
+}
+
+/**
+ * @param {any} m
+ * @param {Defs} defs
+ * @returns {Mod|null}
+ */
+function normMod(m, defs) {
+  if (!isObj(m) || !isId(m.id)) return null;
+  if (!isSource(defs, m.source) || !isModTarget(defs, m.target)) return null;
+  const amount = normNum(m.amount, RANGES.amount.min, RANGES.amount.max, 0);
+  // Left out (a route saved before these existed) = the value that changes nothing.
+  const curve = normNum(m.curve, -1, 1, 0);
+  const via = m.via === undefined || m.via === '' ? '' : (isSource(defs, m.via) ? m.via : null);
+  const way = m.way === undefined ? '' : normWay(m.way);
+  if (amount === null || curve === null || via === null || way === null) return null;
+  return { id: m.id, source: m.source, target: m.target, amount, curve, via, way };
+}
+
+/**
+ * A route's way: '' (as the source gives it), 'one' or 'two'.
+ * @param {any} v
+ * @returns {string|null}
+ */
+function normWay(v) {
+  return v === '' || v === 'one' || v === 'two' ? v : null;
+}
+
+/**
+ * The names a player gave the pads of a drum track, { padId: name }. Left out = none; a pad the
+ * data does not have and an empty name are dropped.
+ * @param {any} v
+ * @param {Defs} defs
+ * @returns {Object<string, string>|null}
+ */
+function normPadNames(v, defs) {
+  /** @type {Object<string, string>} */
+  const out = {};
+  if (v === undefined) return out;
+  if (!isObj(v)) return null;
+  for (const pad of defs.drums.pads) {
+    if (!has(v, pad.id)) continue;
+    const name = normName(v[pad.id], undefined);
+    if (name === null) return null;
+    if (name !== '') out[pad.id] = name;
+  }
+  return out;
+}
+
+/**
+ * @param {any} v
+ * @param {Defs} defs
+ * @returns {Mod[]|null}
+ */
+function normModList(v, defs) {
+  if (v === undefined) return [];
+  if (!Array.isArray(v) || v.length > defs.synth.maxMods) return null;
+  /** @type {Mod[]} */
+  const out = [];
+  for (const item of v) {
+    const mod = normMod(item, defs);
+    if (mod === null || indexById(out, mod.id) >= 0) return null;
+    out.push(mod);
+  }
+  return out;
+}
+
+/**
+ * @param {any} shape
+ * @returns {LfoShape|null}
+ */
+function normLfo(shape) {
+  if (!isObj(shape) || !Array.isArray(shape.points)) return null;
+  const pts = shape.points;
+  if (pts.length < 2 || pts.length > MAX_LFO_POINTS) return null;
+  /** @type {import('./song.js').LfoPoint[]} */
+  const out = [];
+  for (const p of pts) {
+    if (!isObj(p)) return null;
+    const x = normNum(p.x, 0, 1, undefined);
+    const y = normNum(p.y, 0, 1, undefined);
+    const curve = normNum(p.curve, -1, 1, 0);
+    if (x === null || y === null || curve === null) return null;
+    // Points must already be in order: sorting here could hide a drawing bug.
+    if (out.length > 0 && x < out[out.length - 1].x) return null;
+    out.push({ x, y, curve });
+  }
+  out[0].x = 0;
+  out[out.length - 1].x = 1;
+  return { points: out };
+}
+
+/**
+ * The LFO list of a synth track: left out = default shapes; filled up or cut to lfoCount.
+ * @param {any} v
+ * @param {Defs} defs
+ * @returns {LfoShape[]|null}
+ */
+function normLfoList(v, defs) {
+  const count = defs.synth.lfoCount;
+  if (v !== undefined && !Array.isArray(v)) return null;
+  /** @type {LfoShape[]} */
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    if (v !== undefined && i < v.length) {
+      const shape = normLfo(v[i]);
+      if (shape === null) return null;
+      out.push(shape);
+    } else {
+      out.push(defaultLfoShape());
+    }
+  }
+  return out;
+}
+
+/**
+ * @param {any} fx
+ * @param {Defs} defs
+ * @returns {Effect|null}
+ */
+function normEffect(fx, defs) {
+  if (!isObj(fx) || !isId(fx.id)) return null;
+  if (typeof fx.type !== 'string' || !has(defs.effects.types, fx.type)) return null;
+  const on = normBool(fx.on, true);
+  const params = normParams(fx.params, defs.effects.types[fx.type].params);
+  // An effect saved before links existed has no link: that means ''.
+  const link = fx.link === undefined ? '' : fx.link;
+  if (on === null || params === null) return null;
+  if (link !== '' && !isId(link)) return null;
+  return { id: fx.id, type: fx.type, on, params, link };
+}
+
+/**
+ * True when an effect in the chain of `ownerId` may link to `link`: '' always; otherwise a
+ * track that exists (in the song, or the track being added) and is not the chain's own track.
+ * On the master chain (ownerId 'master') any track is fine.
+ * @param {Song} song
+ * @param {string} ownerId   the track id of the chain, or 'master'
+ * @param {any} link
+ * @returns {boolean}
+ */
+function linkAllowed(song, ownerId, link) {
+  if (link === '') return true;
+  if (!isId(link) || link === ownerId) return false;
+  return has(song.tracks, link);
+}
+
+/**
+ * True when every effect of a track being added links somewhere allowed.
+ * @param {Song} song
+ * @param {Track} track
+ * @returns {boolean}
+ */
+function trackLinksAllowed(song, track) {
+  for (const fx of track.effects) if (!linkAllowed(song, track.id, fx.link)) return false;
+  return true;
+}
+
+/**
+ * @param {any} v
+ * @param {Defs} defs
+ * @returns {Effect[]|null}
+ */
+function normEffectList(v, defs) {
+  if (v === undefined) return [];
+  if (!Array.isArray(v) || v.length > defs.limits.maxEffects) return null;
+  /** @type {Effect[]} */
+  const out = [];
+  for (const item of v) {
+    const fx = normEffect(item, defs);
+    if (fx === null || indexById(out, fx.id) >= 0) return null;
+    out.push(fx);
+  }
+  return out;
+}
+
+/**
+ * @param {any} n
+ * @param {{min: number, max: number}} range  allowed pitches
+ * @returns {Note|null}
+ */
+function normNote(n, range) {
+  if (!isObj(n) || !isId(n.id) || range.max < range.min) return null;
+  const start = normInt(n.start, 0, MAX_TICK - 1, undefined);
+  const length = normInt(n.length, 1, MAX_TICK, undefined);
+  const pitch = normInt(n.pitch, range.min, range.max, undefined);
+  const vel = normNum(n.vel, RANGES.vel.min, RANGES.vel.max, DEFAULTS.noteVel);
+  // A note saved before chance and repeat existed has neither: it always plays, once.
+  const chance = normNum(n.chance, RANGES.chance.min, RANGES.chance.max, DEFAULTS.noteChance);
+  const repeat = normInt(n.repeat, RANGES.repeat.min, RANGES.repeat.max, DEFAULTS.noteRepeat);
+  if (start === null || length === null || pitch === null || vel === null || chance === null || repeat === null) return null;
+  return { id: n.id, start, length, pitch, vel, chance, repeat };
+}
+
+/**
+ * The row lengths of a pattern: { pitch: steps }. Left out = none. Every key must be a whole
+ * number in the allowed pitches, written the plain way ("36", not "036"); steps are clamped.
+ * @param {any} v
+ * @param {{min: number, max: number}} range  allowed pitches
+ * @returns {Object<string, number>|null}
+ */
+function normRowSteps(v, range) {
+  /** @type {Object<string, number>} */
+  const out = {};
+  if (v === undefined) return out;
+  if (!isObj(v)) return null;
+  for (const key of Object.keys(v)) {
+    const pitch = Number(key);
+    if (!Number.isInteger(pitch) || String(pitch) !== key || pitch < range.min || pitch > range.max) return null;
+    const steps = normInt(v[key], 1, MAX_PATTERN_STEPS, undefined);
+    if (steps === null) return null;
+    out[key] = steps;
+  }
+  return out;
+}
+
+/**
+ * A clean copy of a note for a track of this kind, or null when it cannot be one (the same check
+ * noteAdd uses). For song/validate.js, which builds whole patterns at once.
+ * @param {any} note
+ * @param {Defs} defs
+ * @param {'synth'|'drums'} kind
+ * @returns {Note|null}
+ */
+export function cleanNote(note, defs, kind) {
+  return normNote(note, pitchRange(defs, kind));
+}
+
+/**
+ * A pattern for a track of this kind. Does not check that the track exists.
+ * @param {any} p
+ * @param {Defs} defs
+ * @param {'synth'|'drums'} kind
+ * @returns {Pattern|null}
+ */
+function normPattern(p, defs, kind) {
+  if (!isObj(p) || !isId(p.id) || !isId(p.trackId)) return null;
+  const name = normName(p.name, 'Pattern');
+  const lengthSteps = normInt(p.lengthSteps, 1, MAX_PATTERN_STEPS, DEFAULTS.patternSteps);
+  if (name === null || lengthSteps === null) return null;
+  if (p.notes !== undefined && !isObj(p.notes)) return null;
+  const keys = p.notes === undefined ? [] : Object.keys(p.notes);
+  if (keys.length > defs.limits.maxNotesPerPattern) return null;
+  const range = pitchRange(defs, kind);
+  /** @type {Object<string, Note>} */
+  const notes = {};
+  for (const key of keys) {
+    const note = normNote(p.notes[key], range);
+    if (note === null || note.id !== key) return null;
+    notes[key] = note;
+  }
+  const rowSteps = normRowSteps(p.rowSteps, range);
+  if (rowSteps === null) return null;
+  return { id: p.id, trackId: p.trackId, name, lengthSteps, notes, rowSteps };
+}
+
+/**
+ * A placement of one of the given patterns. trackId left out = the pattern's track,
+ * lengthSteps left out = the pattern's length, offsetSteps left out = 0, name left out = '',
+ * color left out = -1 (the track's colour).
+ * @param {any} pl
+ * @param {Object<string, Pattern>} patterns  where the pattern must be found
+ * @returns {Placement|null}
+ */
+function normPlacement(pl, patterns) {
+  if (!isObj(pl) || !isId(pl.id) || !isId(pl.patternId) || !has(patterns, pl.patternId)) return null;
+  const pattern = patterns[pl.patternId];
+  if (pl.trackId !== undefined && pl.trackId !== pattern.trackId) return null;
+  const startStep = normInt(pl.startStep, 0, MAX_SONG_STEPS, undefined);
+  const lengthSteps = normInt(pl.lengthSteps, 1, MAX_SONG_STEPS, pattern.lengthSteps);
+  const offsetSteps = normInt(pl.offsetSteps, 0, MAX_PATTERN_STEPS - 1, DEFAULTS.placementOffset);
+  const name = normName(pl.name, DEFAULTS.placementName);
+  const color = normInt(pl.color, -1, TRACK_COLORS - 1, DEFAULTS.placementColor);
+  if (startStep === null || lengthSteps === null || offsetSteps === null || name === null || color === null) return null;
+  return { id: pl.id, patternId: pl.patternId, trackId: pattern.trackId, startStep, lengthSteps, offsetSteps, name, color };
+}
+
+/**
+ * A marker: a named place on the timeline. name left out = ''.
+ * @param {any} m
+ * @returns {Marker|null}
+ */
+function normMarker(m) {
+  if (!isObj(m) || !isId(m.id)) return null;
+  const step = normInt(m.step, 0, MAX_SONG_STEPS, undefined);
+  const name = normName(m.name, DEFAULTS.markerName);
+  if (step === null || name === null) return null;
+  return { id: m.id, step, name };
+}
+
+/**
+ * A whole track. Slot ids are only checked for shape here; the op checks what they point at.
+ * @param {any} t
+ * @param {Defs} defs
+ * @returns {Track|null}
+ */
+function normTrack(t, defs) {
+  if (!isObj(t) || !isId(t.id) || t.id === MASTER) return null;
+  if (t.kind !== 'synth' && t.kind !== 'drums') return null;
+  const kind = t.kind;
+  const name = normName(t.name, kind === 'drums' ? 'Drums' : 'Synth');
+  const color = normInt(t.color, 0, TRACK_COLORS - 1, 0);
+  const volume = normNum(t.volume, RANGES.volume.min, RANGES.volume.max, DEFAULTS.trackVolume);
+  const pan = normNum(t.pan, RANGES.pan.min, RANGES.pan.max, 0);
+  const mute = normBool(t.mute, false);
+  const solo = normBool(t.solo, false);
+  // A track saved before swing shares existed has none: it takes all of the song's swing.
+  const swing = normNum(t.swing, RANGES.trackSwing.min, RANGES.trackSwing.max, DEFAULTS.trackSwing);
+  const params = normParams(t.params, paramDefsFor(defs, kind));
+  const effects = normEffectList(t.effects, defs);
+  if (name === null || color === null || volume === null || pan === null || mute === null ||
+      solo === null || swing === null || params === null || effects === null) return null;
+  /** @type {Mod[]|null} */
+  let mods = [];
+  /** @type {LfoShape[]|null} */
+  let lfos = [];
+  if (kind === 'synth') {
+    mods = normModList(t.mods, defs);
+    lfos = normLfoList(t.lfos, defs);
+    if (mods === null || lfos === null) return null;
+  } else {
+    // A drum track has no mods and no LFOs.
+    if (t.mods !== undefined && !(Array.isArray(t.mods) && t.mods.length === 0)) return null;
+    if (t.lfos !== undefined && !(Array.isArray(t.lfos) && t.lfos.length === 0)) return null;
+  }
+  /** @type {string[]} */
+  const slots = [];
+  if (t.slots !== undefined) {
+    if (!Array.isArray(t.slots) || t.slots.length > MAX_SLOTS) return null;
+    for (const s of t.slots) {
+      if (s !== '' && !isId(s)) return null;
+      slots.push(s);
+    }
+    trimSlots(slots);
+  }
+  const padNames = kind === 'drums' ? normPadNames(t.padNames, defs) : {};
+  if (padNames === null) return null;
+  return { id: t.id, name, kind, color, volume, pan, mute, solo, swing, params, mods, lfos, padNames, effects, slots };
+}
+
+// ---------------------------------------------------------------------------
+// The ops. Each handler checks everything first, then changes the song, then returns the undo.
+
+/** @typedef {(song: Song, e: Edit, defs: Defs) => (Edit|null)} Handler */
+
+/** @type {Handler} */
+function songSet(song, e, defs) {
+  let value = null;
+  let old;
+  if (e.key === 'name') {
+    value = normName(e.value, undefined);
+    old = song.name;
+  } else if (e.key === 'bpm') {
+    value = normNum(e.value, defs.limits.bpmMin, defs.limits.bpmMax, undefined);
+    old = song.bpm;
+  } else if (e.key === 'swing') {
+    value = normNum(e.value, RANGES.swing.min, RANGES.swing.max, undefined);
+    old = song.swing;
+  } else if (e.key === 'masterVolume') {
+    value = normNum(e.value, RANGES.masterVolume.min, RANGES.masterVolume.max, undefined);
+    old = song.master.volume;
+  } else {
+    return null;
+  }
+  if (value === null) return null;
+  if (e.key === 'masterVolume') song.master.volume = /** @type {number} */ (value);
+  else /** @type {any} */ (song)[e.key] = value;
+  return { op: OP.songSet, key: e.key, value: old };
+}
+
+/** @type {Handler} */
+function trackAdd(song, e, defs) {
+  const track = normTrack(e.track, defs);
+  if (track === null || has(song.tracks, track.id)) return null;
+  if (song.trackOrder.length >= defs.limits.maxTracks) return null;
+  // A new track has no patterns yet, so its slots must be empty.
+  if (track.slots.length > 0) return null;
+  if (!trackLinksAllowed(song, track)) return null;
+  const index = normIndex(e.index, song.trackOrder.length, false);
+  if (index === null) return null;
+  song.tracks[track.id] = track;
+  song.trackOrder.splice(index, 0, track.id);
+  return { op: OP.trackRemove, trackId: track.id };
+}
+
+/** @type {Handler} */
+function trackRemove(song, e) {
+  const track = getTrack(song, e.trackId);
+  if (track === null) return null;
+  const id = track.id;
+  const index = song.trackOrder.indexOf(id);
+  /** @type {Pattern[]} */
+  const patterns = [];
+  /** @type {Object<string, boolean>} */
+  const patternIds = {};
+  for (const pid of Object.keys(song.patterns)) {
+    if (song.patterns[pid].trackId === id) {
+      patterns.push(copyPlain(song.patterns[pid]));
+      patternIds[pid] = true;
+    }
+  }
+  /** @type {Placement[]} */
+  const placements = [];
+  for (const plid of Object.keys(song.placements)) {
+    const pl = song.placements[plid];
+    if (has(patternIds, pl.patternId) || pl.trackId === id) placements.push(copyPlain(pl));
+  }
+  // Effects elsewhere (other tracks, master) that link to this track lose their link.
+  /** @type {Effect[]} */
+  const linked = [];
+  /** @type {Edit[]} */
+  const relink = [];
+  /**
+   * @param {string} ownerId
+   * @param {Effect[]} chain
+   */
+  const collect = (ownerId, chain) => {
+    for (const fx of chain) {
+      if (fx.link === id) {
+        linked.push(fx);
+        relink.push({ op: OP.fxSet, trackId: ownerId, fxId: fx.id, key: 'link', value: id });
+      }
+    }
+  };
+  for (const tid of song.trackOrder) if (tid !== id && has(song.tracks, tid)) collect(tid, song.tracks[tid].effects);
+  collect(MASTER, song.master.effects);
+
+  const restore = { op: OP.trackRestore, track: copyPlain(track), index, patterns, placements };
+  for (const pl of placements) delete song.placements[pl.id];
+  for (const p of patterns) delete song.patterns[p.id];
+  delete song.tracks[id];
+  if (index >= 0) song.trackOrder.splice(index, 1);
+  for (const fx of linked) fx.link = '';
+  if (relink.length === 0) return restore;
+  // Put the track back first, then the links to it.
+  return { op: OP.batch, edits: [restore].concat(relink) };
+}
+
+/** @type {Handler} */
+function trackRestore(song, e, defs) {
+  const track = normTrack(e.track, defs);
+  if (track === null || has(song.tracks, track.id)) return null;
+  if (song.trackOrder.length >= defs.limits.maxTracks) return null;
+  if (!trackLinksAllowed(song, track)) return null;
+  const index = normIndex(e.index, song.trackOrder.length, false);
+  if (index === null) return null;
+
+  if (e.patterns !== undefined && !Array.isArray(e.patterns)) return null;
+  const rawPatterns = e.patterns === undefined ? [] : e.patterns;
+  if (Object.keys(song.patterns).length + rawPatterns.length > defs.limits.maxPatterns) return null;
+  /** @type {Object<string, Pattern>} */
+  const patterns = {};
+  for (const raw of rawPatterns) {
+    const p = normPattern(raw, defs, track.kind);
+    if (p === null || p.trackId !== track.id) return null;
+    if (has(song.patterns, p.id) || has(patterns, p.id)) return null;
+    patterns[p.id] = p;
+  }
+  for (const s of track.slots) if (s !== '' && !has(patterns, s)) return null;
+
+  if (e.placements !== undefined && !Array.isArray(e.placements)) return null;
+  const rawPlacements = e.placements === undefined ? [] : e.placements;
+  if (Object.keys(song.placements).length + rawPlacements.length > MAX_PLACEMENTS) return null;
+  /** @type {Object<string, Placement>} */
+  const placements = {};
+  for (const raw of rawPlacements) {
+    const pl = normPlacement(raw, patterns);
+    if (pl === null || has(song.placements, pl.id) || has(placements, pl.id)) return null;
+    placements[pl.id] = pl;
+  }
+
+  song.tracks[track.id] = track;
+  song.trackOrder.splice(index, 0, track.id);
+  for (const pid of Object.keys(patterns)) song.patterns[pid] = patterns[pid];
+  for (const plid of Object.keys(placements)) song.placements[plid] = placements[plid];
+  return { op: OP.trackRemove, trackId: track.id };
+}
+
+/** @type {Handler} */
+function trackSet(song, e) {
+  const track = getTrack(song, e.trackId);
+  if (track === null) return null;
+  let value = null;
+  if (e.key === 'name') value = normName(e.value, undefined);
+  else if (e.key === 'color') value = normInt(e.value, 0, TRACK_COLORS - 1, undefined);
+  else if (e.key === 'volume') value = normNum(e.value, RANGES.volume.min, RANGES.volume.max, undefined);
+  else if (e.key === 'pan') value = normNum(e.value, RANGES.pan.min, RANGES.pan.max, undefined);
+  else if (e.key === 'mute' || e.key === 'solo') value = normBool(e.value, undefined);
+  else if (e.key === 'swing') value = normNum(e.value, RANGES.trackSwing.min, RANGES.trackSwing.max, undefined);
+  else return null;
+  if (value === null) return null;
+  const old = /** @type {any} */ (track)[e.key];
+  /** @type {any} */ (track)[e.key] = value;
+  return { op: OP.trackSet, trackId: track.id, key: e.key, value: old };
+}
+
+/** @type {Handler} */
+function trackMove(song, e) {
+  const track = getTrack(song, e.trackId);
+  if (track === null) return null;
+  const from = song.trackOrder.indexOf(track.id);
+  if (from < 0) return null;
+  const to = normIndex(e.index, song.trackOrder.length - 1, true);
+  if (to === null) return null;
+  song.trackOrder.splice(from, 1);
+  song.trackOrder.splice(to, 0, track.id);
+  return { op: OP.trackMove, trackId: track.id, index: from };
+}
+
+/** @type {Handler} */
+function paramSet(song, e, defs) {
+  const track = getTrack(song, e.trackId);
+  if (track === null) return null;
+  const def = paramDefFor(defs, track.kind, e.param);
+  if (def === null) return null;
+  const value = clampParam(def, e.value);
+  if (value === null) return null;
+  const old = has(track.params, def.id) ? track.params[def.id] : def.default;
+  track.params[def.id] = value;
+  return { op: OP.paramSet, trackId: track.id, param: def.id, value: old };
+}
+
+/** @type {Handler} */
+function patchLoad(song, e, defs) {
+  const track = getTrack(song, e.trackId);
+  if (track === null) return null;
+  const params = normParams(e.params, paramDefsFor(defs, track.kind));
+  if (params === null) return null;
+  /** @type {Mod[]|null} */
+  let mods = [];
+  /** @type {LfoShape[]|null} */
+  let lfos = [];
+  if (track.kind === 'synth') {
+    mods = normModList(e.mods, defs);
+    lfos = normLfoList(e.lfos, defs);
+    if (mods === null || lfos === null) return null;
+  } else {
+    if (e.mods !== undefined && !(Array.isArray(e.mods) && e.mods.length === 0)) return null;
+    if (e.lfos !== undefined && !(Array.isArray(e.lfos) && e.lfos.length === 0)) return null;
+  }
+  // A kit brings its own pad names (none when it has none); a synth patch has no pads.
+  const padNames = track.kind === 'drums' ? normPadNames(e.padNames, defs) : {};
+  if (padNames === null) return null;
+  const undo = {
+    op: OP.patchLoad, trackId: track.id,
+    params: copyPlain(track.params), mods: copyPlain(track.mods), lfos: copyPlain(track.lfos),
+    padNames: copyPlain(track.padNames || {}),
+  };
+  track.params = params;
+  track.mods = mods;
+  track.lfos = lfos;
+  track.padNames = padNames;
+  return undo;
+}
+
+/** @type {Handler} */
+function modAdd(song, e, defs) {
+  const track = getTrack(song, e.trackId);
+  if (track === null || track.kind !== 'synth') return null;
+  if (track.mods.length >= defs.synth.maxMods) return null;
+  const mod = normMod(e.mod, defs);
+  if (mod === null || indexById(track.mods, mod.id) >= 0) return null;
+  const index = normIndex(e.index, track.mods.length, false);
+  if (index === null) return null;
+  track.mods.splice(index, 0, mod);
+  return { op: OP.modRemove, trackId: track.id, modId: mod.id };
+}
+
+/** @type {Handler} */
+function modRemove(song, e) {
+  const track = getTrack(song, e.trackId);
+  if (track === null) return null;
+  const index = indexById(track.mods, e.modId);
+  if (index < 0) return null;
+  const mod = track.mods[index];
+  track.mods.splice(index, 1);
+  return { op: OP.modAdd, trackId: track.id, mod: copyPlain(mod), index };
+}
+
+/** @type {Handler} */
+function modSet(song, e, defs) {
+  const track = getTrack(song, e.trackId);
+  if (track === null) return null;
+  const index = indexById(track.mods, e.modId);
+  if (index < 0) return null;
+  const mod = track.mods[index];
+  let value = null;
+  if (e.key === 'source') value = isSource(defs, e.value) ? e.value : null;
+  else if (e.key === 'target') value = isModTarget(defs, e.value) ? e.value : null;
+  else if (e.key === 'amount') value = normNum(e.value, RANGES.amount.min, RANGES.amount.max, undefined);
+  else if (e.key === 'curve') value = normNum(e.value, -1, 1, undefined);
+  else if (e.key === 'via') value = e.value === '' || isSource(defs, e.value) ? e.value : null;
+  else if (e.key === 'way') value = normWay(e.value);
+  else return null;
+  if (value === null) return null;
+  const old = /** @type {any} */ (mod)[e.key];
+  /** @type {any} */ (mod)[e.key] = value;
+  return { op: OP.modSet, trackId: track.id, modId: mod.id, key: e.key, value: old };
+}
+
+/** @type {Handler} */
+function padName(song, e, defs) {
+  const track = getTrack(song, e.trackId);
+  if (track === null || track.kind !== 'drums') return null;
+  if (typeof e.pad !== 'string' || !defs.drums.pads.some((p) => p.id === e.pad)) return null;
+  const name = normName(e.name, undefined);
+  if (name === null) return null;
+  if (!isObj(track.padNames)) track.padNames = {};
+  const old = has(track.padNames, e.pad) ? track.padNames[e.pad] : '';
+  if (name === '') delete track.padNames[e.pad]; else track.padNames[e.pad] = name;
+  return { op: OP.padName, trackId: track.id, pad: e.pad, name: old };
+}
+
+/** @type {Handler} */
+function lfoSet(song, e) {
+  const track = getTrack(song, e.trackId);
+  if (track === null || track.kind !== 'synth') return null;
+  const index = exactIndex(e.index, track.lfos.length);
+  if (index === null) return null;
+  const shape = normLfo(e.shape);
+  if (shape === null) return null;
+  const old = copyPlain(track.lfos[index]);
+  track.lfos[index] = shape;
+  return { op: OP.lfoSet, trackId: track.id, index, shape: old };
+}
+
+/** @type {Handler} */
+function fxAdd(song, e, defs) {
+  const chain = getChain(song, e.trackId);
+  if (chain === null || chain.length >= defs.limits.maxEffects) return null;
+  const fx = normEffect(e.fx, defs);
+  if (fx === null || indexById(chain, fx.id) >= 0) return null;
+  if (!linkAllowed(song, e.trackId, fx.link)) return null;
+  const index = normIndex(e.index, chain.length, false);
+  if (index === null) return null;
+  chain.splice(index, 0, fx);
+  return { op: OP.fxRemove, trackId: e.trackId, fxId: fx.id };
+}
+
+/** @type {Handler} */
+function fxRemove(song, e) {
+  const chain = getChain(song, e.trackId);
+  if (chain === null) return null;
+  const index = indexById(chain, e.fxId);
+  if (index < 0) return null;
+  const fx = chain[index];
+  chain.splice(index, 1);
+  return { op: OP.fxAdd, trackId: e.trackId, fx: copyPlain(fx), index };
+}
+
+/** @type {Handler} */
+function fxMove(song, e) {
+  const chain = getChain(song, e.trackId);
+  if (chain === null) return null;
+  const from = indexById(chain, e.fxId);
+  if (from < 0) return null;
+  const to = normIndex(e.index, chain.length - 1, true);
+  if (to === null) return null;
+  const fx = chain[from];
+  chain.splice(from, 1);
+  chain.splice(to, 0, fx);
+  return { op: OP.fxMove, trackId: e.trackId, fxId: fx.id, index: from };
+}
+
+/** @type {Handler} */
+function fxSet(song, e, defs) {
+  const chain = getChain(song, e.trackId);
+  if (chain === null) return null;
+  const index = indexById(chain, e.fxId);
+  if (index < 0) return null;
+  const fx = chain[index];
+  if (e.key === 'on') {
+    const on = normBool(e.value, undefined);
+    if (on === null) return null;
+    const old = fx.on;
+    fx.on = on;
+    return { op: OP.fxSet, trackId: e.trackId, fxId: fx.id, key: 'on', value: old };
+  }
+  if (e.key === 'link') {
+    if (typeof e.value !== 'string' || !linkAllowed(song, e.trackId, e.value)) return null;
+    const old = typeof fx.link === 'string' ? fx.link : '';
+    fx.link = e.value;
+    return { op: OP.fxSet, trackId: e.trackId, fxId: fx.id, key: 'link', value: old };
+  }
+  const type = defs.effects.types[fx.type];
+  if (!type || typeof e.key !== 'string' || !has(type.byId, e.key)) return null;
+  const def = type.byId[e.key];
+  const value = clampParam(def, e.value);
+  if (value === null) return null;
+  const old = has(fx.params, def.id) ? fx.params[def.id] : def.default;
+  fx.params[def.id] = value;
+  return { op: OP.fxSet, trackId: e.trackId, fxId: fx.id, key: def.id, value: old };
+}
+
+/**
+ * A slot field for patternAdd / patternRestore: left out or -1 = no slot.
+ * @param {any} v
+ * @returns {number|null}  -1 for no slot, null when not valid
+ */
+function normPatternSlot(v) {
+  if (v === undefined || v === -1) return -1;
+  return exactIndex(v, MAX_SLOTS);
+}
+
+/**
+ * Shared by patternAdd and patternRestore: check and add a pattern (and placements of it).
+ * @param {Song} song
+ * @param {Edit} e
+ * @param {Defs} defs
+ * @param {boolean} withPlacements
+ * @returns {Edit|null}
+ */
+function addPattern(song, e, defs, withPlacements) {
+  if (!isObj(e.pattern)) return null;
+  const track = getTrack(song, e.pattern.trackId);
+  if (track === null) return null;
+  const pattern = normPattern(e.pattern, defs, track.kind);
+  if (pattern === null || has(song.patterns, pattern.id)) return null;
+  if (Object.keys(song.patterns).length >= defs.limits.maxPatterns) return null;
+  const slot = normPatternSlot(e.slot);
+  if (slot === null) return null;
+
+  /** @type {Placement[]} */
+  const placements = [];
+  if (withPlacements) {
+    if (e.placements !== undefined && !Array.isArray(e.placements)) return null;
+    const raw = e.placements === undefined ? [] : e.placements;
+    if (Object.keys(song.placements).length + raw.length > MAX_PLACEMENTS) return null;
+    /** @type {Object<string, Pattern>} */
+    const only = {};
+    only[pattern.id] = pattern;
+    for (const item of raw) {
+      const pl = normPlacement(item, only);
+      if (pl === null || has(song.placements, pl.id) || indexById(placements, pl.id) >= 0) return null;
+      placements.push(pl);
+    }
+  }
+
+  const oldSlot = slot >= 0 && slot < track.slots.length ? track.slots[slot] : '';
+  song.patterns[pattern.id] = pattern;
+  if (slot >= 0) writeSlot(track.slots, slot, pattern.id);
+  for (const pl of placements) song.placements[pl.id] = pl;
+
+  const remove = { op: OP.patternRemove, patternId: pattern.id };
+  if (oldSlot === '') return remove;
+  // The slot held another pattern: removing the new one leaves the slot empty, so put the old one back too.
+  return { op: OP.batch, edits: [remove, { op: OP.slotSet, trackId: track.id, slot, patternId: oldSlot }] };
+}
+
+/** @type {Handler} */
+function patternAdd(song, e, defs) {
+  return addPattern(song, e, defs, false);
+}
+
+/** @type {Handler} */
+function patternRestore(song, e, defs) {
+  return addPattern(song, e, defs, true);
+}
+
+/** @type {Handler} */
+function patternRemove(song, e) {
+  const pattern = getPattern(song, e.patternId);
+  if (pattern === null) return null;
+  const track = getTrack(song, pattern.trackId);
+  /** @type {number[]} */
+  const slots = [];
+  if (track !== null) {
+    for (let i = 0; i < track.slots.length; i++) if (track.slots[i] === pattern.id) slots.push(i);
+  }
+  /** @type {Placement[]} */
+  const placements = [];
+  for (const plid of Object.keys(song.placements)) {
+    if (song.placements[plid].patternId === pattern.id) placements.push(copyPlain(song.placements[plid]));
+  }
+  const restore = {
+    op: OP.patternRestore,
+    pattern: copyPlain(pattern),
+    slot: slots.length > 0 ? slots[0] : -1,
+    placements,
+  };
+  if (track !== null) {
+    for (const i of slots) track.slots[i] = '';
+    trimSlots(track.slots);
+  }
+  for (const pl of placements) delete song.placements[pl.id];
+  delete song.patterns[pattern.id];
+  if (slots.length <= 1) return restore;
+  // patternRestore has room for one slot, so the other slots go back with slotSet.
+  /** @type {Edit[]} */
+  const edits = [restore];
+  for (let i = 1; i < slots.length; i++) {
+    edits.push({ op: OP.slotSet, trackId: pattern.trackId, slot: slots[i], patternId: pattern.id });
+  }
+  return { op: OP.batch, edits };
+}
+
+/** @type {Handler} */
+function patternSet(song, e) {
+  const pattern = getPattern(song, e.patternId);
+  if (pattern === null) return null;
+  let value = null;
+  if (e.key === 'name') value = normName(e.value, undefined);
+  else if (e.key === 'lengthSteps') value = normInt(e.value, 1, MAX_PATTERN_STEPS, undefined);
+  else return null;
+  if (value === null) return null;
+  const old = /** @type {any} */ (pattern)[e.key];
+  /** @type {any} */ (pattern)[e.key] = value;
+  return { op: OP.patternSet, patternId: pattern.id, key: e.key, value: old };
+}
+
+/** @type {Handler} */
+function rowSet(song, e, defs) {
+  const pattern = getPattern(song, e.patternId);
+  if (pattern === null) return null;
+  const range = patternPitchRange(song, pattern, defs);
+  if (!isNumber(e.pitch) || Math.round(e.pitch) !== e.pitch || e.pitch < range.min || e.pitch > range.max) return null;
+  const steps = normInt(e.steps, 0, MAX_PATTERN_STEPS, undefined);
+  if (steps === null) return null;
+  const key = String(e.pitch);
+  const old = has(pattern.rowSteps, key) ? pattern.rowSteps[key] : 0;
+  if (steps === 0) delete pattern.rowSteps[key];
+  else pattern.rowSteps[key] = steps;
+  return { op: OP.rowSet, patternId: pattern.id, pitch: e.pitch, steps: old };
+}
+
+/**
+ * The pitch range for notes of a pattern (depends on its track's kind).
+ * @param {Song} song
+ * @param {Pattern} pattern
+ * @param {Defs} defs
+ * @returns {{min: number, max: number}}
+ */
+function patternPitchRange(song, pattern, defs) {
+  const track = getTrack(song, pattern.trackId);
+  return pitchRange(defs, track ? track.kind : 'synth');
+}
+
+/** @type {Handler} */
+function noteAdd(song, e, defs) {
+  const pattern = getPattern(song, e.patternId);
+  if (pattern === null) return null;
+  const note = normNote(e.note, patternPitchRange(song, pattern, defs));
+  if (note === null || has(pattern.notes, note.id)) return null;
+  if (Object.keys(pattern.notes).length >= defs.limits.maxNotesPerPattern) return null;
+  pattern.notes[note.id] = note;
+  return { op: OP.noteRemove, patternId: pattern.id, noteId: note.id };
+}
+
+/** @type {Handler} */
+function noteRemove(song, e) {
+  const pattern = getPattern(song, e.patternId);
+  if (pattern === null || !isId(e.noteId) || !has(pattern.notes, e.noteId)) return null;
+  const note = pattern.notes[e.noteId];
+  delete pattern.notes[e.noteId];
+  return { op: OP.noteAdd, patternId: pattern.id, note: copyPlain(note) };
+}
+
+/** @type {Handler} */
+function noteSet(song, e, defs) {
+  const pattern = getPattern(song, e.patternId);
+  if (pattern === null || !isId(e.noteId) || !has(pattern.notes, e.noteId)) return null;
+  if (!isObj(e.changes)) return null;
+  const keys = Object.keys(e.changes);
+  if (keys.length === 0) return null;
+  const range = patternPitchRange(song, pattern, defs);
+  /** @type {Object<string, number>} */
+  const clean = {};
+  for (const key of keys) {
+    const v = e.changes[key];
+    let value = null;
+    if (key === 'start') value = normInt(v, 0, MAX_TICK - 1, undefined);
+    else if (key === 'length') value = normInt(v, 1, MAX_TICK, undefined);
+    else if (key === 'pitch') value = range.max < range.min ? null : normInt(v, range.min, range.max, undefined);
+    else if (key === 'vel') value = normNum(v, RANGES.vel.min, RANGES.vel.max, undefined);
+    else if (key === 'chance') value = normNum(v, RANGES.chance.min, RANGES.chance.max, undefined);
+    else if (key === 'repeat') value = normInt(v, RANGES.repeat.min, RANGES.repeat.max, undefined);
+    if (value === null) return null;
+    clean[key] = value;
+  }
+  const note = pattern.notes[e.noteId];
+  /** @type {Object<string, number>} */
+  const old = {};
+  for (const key of keys) {
+    old[key] = /** @type {any} */ (note)[key];
+    /** @type {any} */ (note)[key] = clean[key];
+  }
+  return { op: OP.noteSet, patternId: pattern.id, noteId: note.id, changes: old };
+}
+
+/** @type {Handler} */
+function slotSet(song, e) {
+  const track = getTrack(song, e.trackId);
+  if (track === null) return null;
+  const slot = exactIndex(e.slot, MAX_SLOTS);
+  if (slot === null) return null;
+  if (e.patternId !== '') {
+    const pattern = getPattern(song, e.patternId);
+    if (pattern === null || pattern.trackId !== track.id) return null;
+  }
+  const old = slot < track.slots.length ? track.slots[slot] : '';
+  writeSlot(track.slots, slot, e.patternId);
+  return { op: OP.slotSet, trackId: track.id, slot, patternId: old };
+}
+
+/** @type {Handler} */
+function placeAdd(song, e) {
+  const pl = normPlacement(e.placement, song.patterns);
+  if (pl === null || has(song.placements, pl.id)) return null;
+  if (Object.keys(song.placements).length >= MAX_PLACEMENTS) return null;
+  song.placements[pl.id] = pl;
+  return { op: OP.placeRemove, placementId: pl.id };
+}
+
+/** @type {Handler} */
+function placeRemove(song, e) {
+  if (!isId(e.placementId) || !has(song.placements, e.placementId)) return null;
+  const pl = song.placements[e.placementId];
+  delete song.placements[e.placementId];
+  return { op: OP.placeAdd, placement: copyPlain(pl) };
+}
+
+/** @type {Handler} */
+function placeSet(song, e) {
+  if (!isId(e.placementId) || !has(song.placements, e.placementId)) return null;
+  if (!isObj(e.changes)) return null;
+  const keys = Object.keys(e.changes);
+  if (keys.length === 0) return null;
+  const pl = song.placements[e.placementId];
+  /** @type {Object<string, number|string>} */
+  const clean = {};
+  for (const key of keys) {
+    /** @type {number|string|null} */
+    let value = null;
+    const raw = e.changes[key];
+    if (key === 'startStep') value = normInt(raw, 0, MAX_SONG_STEPS, undefined);
+    else if (key === 'lengthSteps') value = normInt(raw, 1, MAX_SONG_STEPS, undefined);
+    else if (key === 'offsetSteps') value = normInt(raw, 0, MAX_PATTERN_STEPS - 1, undefined);
+    else if (key === 'name') value = normName(raw, undefined);
+    else if (key === 'color') value = normInt(raw, -1, TRACK_COLORS - 1, undefined);
+    else if (key === 'patternId') {
+      // Another pattern for the block: only one of the block's own track.
+      const pattern = getPattern(song, raw);
+      if (pattern !== null && pattern.trackId === pl.trackId) value = pattern.id;
+    }
+    if (value === null) return null;
+    clean[key] = value;
+  }
+  /** @type {Object<string, number|string>} */
+  const old = {};
+  for (const key of keys) {
+    // A placement kept from before these fields existed gives back the default it stood for.
+    const was = /** @type {any} */ (pl)[key];
+    old[key] = was !== undefined ? was
+      : key === 'offsetSteps' ? DEFAULTS.placementOffset : key === 'name' ? DEFAULTS.placementName : DEFAULTS.placementColor;
+    /** @type {any} */ (pl)[key] = clean[key];
+  }
+  return { op: OP.placeSet, placementId: pl.id, changes: old };
+}
+
+/** @type {Handler} */
+function markerAdd(song, e) {
+  const m = normMarker(e.marker);
+  if (m === null) return null;
+  if (isObj(song.markers) && has(song.markers, m.id)) return null;
+  if (isObj(song.markers) && Object.keys(song.markers).length >= MAX_MARKERS) return null;
+  if (!isObj(song.markers)) song.markers = {};
+  song.markers[m.id] = m;
+  return { op: OP.markerRemove, markerId: m.id };
+}
+
+/** @type {Handler} */
+function markerRemove(song, e) {
+  if (!isId(e.markerId) || !isObj(song.markers) || !has(song.markers, e.markerId)) return null;
+  const m = song.markers[e.markerId];
+  delete song.markers[e.markerId];
+  return { op: OP.markerAdd, marker: copyPlain(m) };
+}
+
+/** @type {Handler} */
+function markerSet(song, e) {
+  if (!isId(e.markerId) || !isObj(song.markers) || !has(song.markers, e.markerId)) return null;
+  if (!isObj(e.changes)) return null;
+  const keys = Object.keys(e.changes);
+  if (keys.length === 0) return null;
+  /** @type {Object<string, number|string>} */
+  const clean = {};
+  for (const key of keys) {
+    /** @type {number|string|null} */
+    let value = null;
+    if (key === 'step') value = normInt(e.changes[key], 0, MAX_SONG_STEPS, undefined);
+    else if (key === 'name') value = normName(e.changes[key], undefined);
+    if (value === null) return null;
+    clean[key] = value;
+  }
+  const m = song.markers[e.markerId];
+  /** @type {Object<string, number|string>} */
+  const old = {};
+  for (const key of keys) {
+    old[key] = /** @type {any} */ (m)[key];
+    /** @type {any} */ (m)[key] = clean[key];
+  }
+  return { op: OP.markerSet, markerId: m.id, changes: old };
+}
+
+/** Deepest batch-in-batch allowed (a batch of plain edits is depth 1). Callers stay at 8 or less; the
+ *  extra room is for undo edits, which can be one level deeper than the edit they undo. */
+export const MAX_BATCH_DEPTH = 10;
+/** Most edits in one batch, counting every level. */
+export const MAX_BATCH_TOTAL = 4 * MAX_BATCH;
+
+/**
+ * Size check for a batch before anything is applied: how many edits it holds at every level,
+ * or -1 when it is too deep or too big (so a crafted batch cannot hang the page or half apply).
+ * @param {any} e
+ * @param {number} depth  1 for the outer batch
+ * @param {{n: number}} count
+ * @returns {boolean}
+ */
+function batchFits(e, depth, count) {
+  if (depth > MAX_BATCH_DEPTH || !Array.isArray(e.edits)) return false;
+  for (const child of e.edits) {
+    count.n += 1;
+    if (count.n > MAX_BATCH_TOTAL) return false;
+    if (isObj(child) && child.op === OP.batch && !batchFits(child, depth + 1, count)) return false;
+  }
+  return true;
+}
+
+/** @type {Handler} */
+function batch(song, e, defs) {
+  if (!Array.isArray(e.edits) || e.edits.length === 0 || e.edits.length > MAX_BATCH) return null;
+  if (!batchFits(e, 1, { n: 0 })) return null;
+  /** @type {Edit[]} */
+  const undos = [];
+  for (const edit of e.edits) {
+    const undo = applyEdit(song, edit, defs);
+    if (undo === null) {
+      // All or nothing: put back what this batch already changed, newest first.
+      // Each undo is exact, so the song ends up as it was before the batch.
+      for (let i = undos.length - 1; i >= 0; i--) applyEdit(song, undos[i], defs);
+      return null;
+    }
+    undos.push(undo);
+  }
+  undos.reverse();
+  return { op: OP.batch, edits: undos };
+}
+
+/** @type {Object<string, Handler>} */
+const HANDLERS = {
+  songSet, trackAdd, trackRemove, trackRestore, trackSet, trackMove, paramSet, patchLoad,
+  modAdd, modRemove, modSet, padName, lfoSet, fxAdd, fxRemove, fxMove, fxSet,
+  patternAdd, patternRemove, patternRestore, patternSet, rowSet, noteAdd, noteRemove, noteSet,
+  slotSet, placeAdd, placeRemove, placeSet, markerAdd, markerRemove, markerSet, batch,
+};
+
+/**
+ * Apply one edit to the song, in place.
+ * @param {Song} song
+ * @param {Edit} edit
+ * @param {Defs} defs
+ * @returns {Edit|null}  the edit that undoes it, or null (and no change) when it is not valid
+ */
+export function applyEdit(song, edit, defs) {
+  if (!isObj(edit) || typeof edit.op !== 'string' || !has(HANDLERS, edit.op)) return null;
+  return HANDLERS[edit.op](song, edit, defs);
+}
+
+/**
+ * Wrap several edits as one batch edit (all or nothing).
+ * @param {Edit[]} edits
+ * @returns {Edit}
+ */
+export function makeBatch(edits) {
+  return { op: OP.batch, edits };
+}

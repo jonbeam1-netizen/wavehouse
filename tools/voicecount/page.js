@@ -267,8 +267,8 @@ async function measureExtras() {
     if (s % 3 === 0) add(11);
     if (s === 14) add(5);
   }
-  applyEdit(busy, { op: 'patternAdd', pattern: { id: 'p', trackId: 'd', name: 'busy', lengthSteps: 16, notes: pnotes } }, defs);
-  applyEdit(busy, { op: 'placeAdd', placement: { id: 'pl', patternId: 'p', startStep: 0, lengthSteps: 256 } }, defs);
+  applyEdit(busy, { op: 'patternAdd', pattern: { id: 'p', name: 'busy', lengthSteps: 16, parts: { d: { notes: pnotes } } } }, defs);
+  applyEdit(busy, { op: 'placeAdd', placement: { id: 'pl', patternId: 'p', lane: 0, startStep: 0, lengthSteps: 256 } }, defs);
   const busyLoad = await loadOf(busy, [{ time: 0, type: 'session', op: { op: 'play', mode: 'song', fromStep: 0 } }]);
   return {
     reverb: withReverb - base, delay: withDelay - base, distortion: withDist - base, compressor: withComp - base,

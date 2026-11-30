@@ -4,7 +4,7 @@
 
 import { createLoopback } from '../../net/loopback.js';
 import { buildDefs } from '../../song/defs.js';
-import { createSong, createTrack, createPattern, createEffect } from '../../song/song.js';
+import { createSong, createTrack, createEffect } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
 import { hashSong, hashValue } from '../../song/hash.js';
 import { makePlayer, startSong, waitFor, settle, sleep, allEqual } from './rig.js';
@@ -24,7 +24,7 @@ export async function loadRealDefs() {
 
 /**
  * A realistic big song on the real defs: 6 synth tracks and a drum track with full params, effects,
- * 14 patterns with about 3000 notes, placements and clip slots.
+ * 14 patterns with about 3000 notes (each pattern holds one instrument's part here), and blocks on 7 lanes.
  * @param {any} defs
  * @param {number} [scale]  1 = about 3000 notes; 0.15 = a few hundred
  * @returns {Object}
@@ -50,8 +50,8 @@ export function bigSong(defs, scale) {
         const id2 = pid + 'n' + n;
         notes[id2] = { id: id2, start: (n * 24) % (64 * 24), length: 12 + (n % 5) * 6, pitch: kind === 'drums' ? 36 + (n % Math.max(1, defs.drums.pads.length)) : 36 + (n * 7) % 48, vel: 0.5 + (n % 5) / 10 };
       }
-      must({ op: 'patternAdd', pattern: { id: pid, trackId: id, name: 'Part ' + k, lengthSteps: 64, notes }, slot: k });
-      must({ op: 'placeAdd', placement: { id: 'L' + t + '-' + k, patternId: pid, startStep: k * 64, lengthSteps: 64 } });
+      must({ op: 'patternAdd', pattern: { id: pid, name: 'Part ' + k, lengthSteps: 64, parts: { [id]: { notes } } } });
+      must({ op: 'placeAdd', placement: { id: 'L' + t + '-' + k, patternId: pid, lane: t, startStep: k * 64, lengthSteps: 64 } });
     }
   }
   return s;
@@ -73,7 +73,7 @@ export async function runMoreChecks(timing, check, extra) {
   const song = bigSong(defs);
   const songBytes = JSON.stringify(song).length;
   extra.push({ name: 'big song (real data files)', bytes: songBytes, tracks: song.trackOrder.length,
-    notes: Object.values(song.patterns).reduce((n, p) => n + Object.keys(/** @type {any} */ (p).notes).length, 0) });
+    notes: Object.values(song.patterns).reduce((n, p) => n + Object.values(/** @type {any} */ (p).parts).reduce((m, part) => m + Object.keys(/** @type {any} */ (part).notes).length, 0), 0) });
   let pos = 77.25;
   const host = makePlayer(loop, 'bh', realTiming, { song, defs, name: 'Big host', getPosition: () => pos });
   const a = makePlayer(loop, 'ba', realTiming, { defs, name: 'A' });
@@ -126,14 +126,14 @@ export async function runMoreChecks(timing, check, extra) {
   await check('big paste by a friend (one batch of 800 notes) while the others edit', async () => {
     /** @type {Object[]} */
     const edits = [];
-    for (let i = 0; i < 800; i++) edits.push({ op: 'noteAdd', patternId: 'P1-0', note: { id: a.store.newId(), start: i % 1500, length: 12, pitch: 40 + (i % 40), vel: 0.7 } });
+    for (let i = 0; i < 800; i++) edits.push({ op: 'noteAdd', patternId: 'P1-0', trackId: 'T1', note: { id: a.store.newId(), start: i % 1500, length: 12, pitch: 40 + (i % 40), vel: 0.7 } });
     ok(JSON.stringify(edits).length > 16300 * 2, 'paste too small');
     ok(a.store.request({ op: 'batch', edits }), 'paste refused locally');
     for (let i = 0; i < 20; i++) { b.store.request({ op: 'paramSet', trackId: 'T2', param: Object.keys(defs.synth.byId)[0], value: i / 20 }, { gesture: 'k' }); await sleep(15); }
     await settle(loop, all);
     const eq = allEqual(host, all);
     if (eq !== true) return eq;
-    return Object.keys(host.store.song.patterns['P1-0'].notes).length === 1000 && noErrors() === true || noErrors();
+    return Object.keys(host.store.song.patterns['P1-0'].parts.T1.notes).length === 1000 && noErrors() === true || noErrors();
   });
 
   await check('big edit by the host (remove a full track, then undo it: a big trackRestore)', async () => {
@@ -143,13 +143,13 @@ export async function runMoreChecks(timing, check, extra) {
     await settle(loop, all);
     const eq = allEqual(host, all);
     if (eq !== true) return eq;
-    return !!a.store.song.tracks.T6 && Object.keys(a.store.song.patterns['P6-0'].notes).length === 300 && noErrors() === true || noErrors();
+    return !!a.store.song.tracks.T6 && Object.keys(a.store.song.patterns['P6-0'].parts.T6.notes).length === 300 && noErrors() === true || noErrors();
   });
 
   await check('a late joiner during a friend\'s big paste ends up equal', async () => {
     /** @type {Object[]} */
     const edits = [];
-    for (let i = 0; i < 500; i++) edits.push({ op: 'noteAdd', patternId: 'P3-1', note: { id: b.store.newId(), start: i % 1500, length: 12, pitch: 60, vel: 0.7 } });
+    for (let i = 0; i < 500; i++) edits.push({ op: 'noteAdd', patternId: 'P3-1', trackId: 'T3', note: { id: b.store.newId(), start: i % 1500, length: 12, pitch: 60, vel: 0.7 } });
     b.store.request({ op: 'batch', edits });
     await c.room.join(host.room.status().code);
     await waitFor(() => c.room.status().link, 8000, 'c in');
@@ -212,11 +212,11 @@ export async function runMoreChecks(timing, check, extra) {
   await check('play without fromStep from a friend: every PC ends with the same session', async () => {
     ok(b.ss.request({ op: 'seek', step: 8 }), 'seek');
     await settle(loop, all);
-    ok(a.ss.request({ op: 'play', mode: 'jam' }), 'play');
+    ok(a.ss.request({ op: 'play', mode: 'pattern' }), 'play');
     await settle(loop, all);
     const eq = allEqual(host, all);
     if (eq !== true) return eq;
-    return all.every((p) => p.ss.session.fromStep === 8 && p.ss.session.mode === 'jam') || 'fromStep differs';
+    return all.every((p) => p.ss.session.fromStep === 8 && p.ss.session.mode === 'pattern') || 'fromStep differs';
   });
 
   // ---- listeners that throw
@@ -226,8 +226,8 @@ export async function runMoreChecks(timing, check, extra) {
     const offB = b.store.subscribe(boom);
     const offS = b.ss.subscribe(boom);
     for (let i = 0; i < 10; i++) {
-      a.store.request({ op: 'noteAdd', patternId: 'P0-0', note: { id: a.store.newId(), start: i * 24, length: 12, pitch: 50, vel: 1 } });
-      b.store.request({ op: 'noteAdd', patternId: 'P0-1', note: { id: b.store.newId(), start: i * 24, length: 12, pitch: 52, vel: 1 } });
+      a.store.request({ op: 'noteAdd', patternId: 'P0-0', trackId: 'T0', note: { id: a.store.newId(), start: i * 24, length: 12, pitch: 50, vel: 1 } });
+      b.store.request({ op: 'noteAdd', patternId: 'P0-1', trackId: 'T0', note: { id: b.store.newId(), start: i * 24, length: 12, pitch: 52, vel: 1 } });
       await sleep(10);
     }
     await settle(loop, all);

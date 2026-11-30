@@ -1,8 +1,11 @@
-// Checks for the mixer and effects round: an old song still sounds the same, and every setting
-// that was added does what its name says, measured on sound made into memory (never the speakers).
-//   - "old songs sound the same" is checked twice: the effects and the mixer alone over test
-//     signals (fxprint.js; nothing but effect and mixer code can make it fail), and the whole old
-//     song with its synths and drums (oldsong.js; it hears every part of the engine),
+// Checks for the mixer and effects round: the music of an old song still sounds the same, and every
+// setting that was added does what its name says, measured on sound made into memory (never the
+// speakers).
+//   - an old-format song file is refused with the plain reason (old songs are not opened since
+//     song format 4), and the same music written as a format 4 song "sounds the same", checked
+//     twice against recordings made before the settings were added: the effects and the mixer
+//     alone over test signals (fxprint.js; nothing but effect and mixer code can make it fail),
+//     and the whole song with its synths and drums (oldsong.js; it hears every part of the engine),
 //   - mix on the EQ, the pump and the utility; widths of the EQ's low and high band,
 //   - the compressor's knee, its "listen to" (sidechain) and its gain-reduction meter,
 //   - the reverb's low cut and high cut,
@@ -12,9 +15,9 @@
 
 import { createSong, createTrack, createEffect } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
-import { cleanSong } from '../../song/validate.js';
+import { cleanSong, songRefusal, REFUSAL_TEXT } from '../../song/validate.js';
 import { eqShape, eqCurveDb, reductionDb } from '../../input/fxMath.js';
-import { oldSongRaw, oldSongEvents, fingerprint, compareFingerprints, OLD_SONG_SECONDS } from './oldsong.js';
+import { oldSongRaw, sameSongNow, oldSongEvents, fingerprint, compareFingerprints, OLD_SONG_SECONDS } from './oldsong.js';
 import { fxFingerprint } from './fxprint.js';
 import { EffectChain } from '../../engine/dsp/fx/chain.js';
 import { TrackStrip, MasterStage } from '../../engine/dsp/mixer.js';
@@ -167,9 +170,10 @@ function hz(midi) {
  * @param {Defs} defs
  * @param {Record} record
  * @param {(text: string) => void} say   shows what is being checked
+ * @param {boolean} [oldOnly]   only the old-song checks at the top (page.js ?only=old)
  * @returns {Promise<void>}
  */
-export async function checkMixRound(engine, defs, record, say) {
+export async function checkMixRound(engine, defs, record, say, oldOnly) {
   /**
    * A tone through one chain of effects.
    * @param {any[]} effects
@@ -187,30 +191,38 @@ export async function checkMixRound(engine, defs, record, say) {
   say('An old song…');
   try {
     const then = await (await fetch(new URL('./oldsong.recorded.json', import.meta.url))).json();
-    const song = cleanSong(oldSongRaw(), defs);
-    if (!song) throw new Error('the old song could not be opened');
+    // The old file itself (song format 1) is not opened any more, and says why in plain words.
+    const old = oldSongRaw();
+    const reason = songRefusal(old);
+    record(G, 'An old-format song file (format 1) is refused with the plain reason', cleanSong(old, defs) === null && reason === 'old' && typeof REFUSAL_TEXT.old === 'string' && REFUSAL_TEXT.old.length > 10,
+      'cleanSong: ' + (cleanSong(old, defs) === null ? 'refused' : 'OPENED') + ', reason "' + reason + '": ' + (reason ? REFUSAL_TEXT[reason] : '(none)'));
+    // The same music written the format 4 way: this is what the recordings are compared with.
+    const song = cleanSong(sameSongNow(), defs);
+    if (!song) throw new Error('the format 4 song with the old music could not be opened');
     const eq = song.tracks.bass.effects.find((e) => e.type === 'eq');
-    record(G, 'An old song opens, and its effects get the new settings at values that change nothing',
+    record(G, 'The same music as a format 4 song opens, and its effects get the new settings at values that change nothing',
       !!eq && eq.params.mix === 1 && eq.params.lowWidth === 1 && song.tracks.bass.effects.find((e) => e.type === 'compressor').params.knee === 6
-      && song.master.effects.find((e) => e.type === 'reverb').params.lowCut === 20 && song.master.effects.find((e) => e.type === 'utility').params.swap === 0,
-      'format ' + song.format + ', EQ mix ' + (eq ? eq.params.mix : '?'));
+      && song.master.effects.find((e) => e.type === 'reverb').params.lowCut === 20 && song.master.effects.find((e) => e.type === 'utility').params.swap === 0
+      && song.tracks.bass.effects.find((e) => e.type === 'pump').link === 'drums' && song.trackOrder.join() === 'bass,keys,drums',
+      'format ' + song.format + ', EQ mix ' + (eq ? eq.params.mix : '?') + ', the bass pump listens to "' + song.tracks.bass.effects.find((e) => e.type === 'pump').link + '"');
     // The effects and the mixer alone, over test signals: no instrument takes part.
     const fxThen = await (await fetch(new URL('./fxprint.recorded.json', import.meta.url))).json();
     const numbers = (await (await fetch(new URL('../../data/tuning.json', import.meta.url))).json()).engine;
     const fc = compareFingerprints(fxFingerprint({ EffectChain, TrackStrip, MasterStage, SynthShared }, song, numbers), fxThen);
-    record(G, 'The effects and the mixer alone treat an old song exactly as before the new settings (all eight effect types, a linked pump, a master chain, the limiter)', fc.same,
+    record(G, 'The effects and the mixer alone treat the old song\'s music exactly as before the new settings (all eight effect types, a linked pump, a master chain, the limiter)', fc.same,
       fc.exact ? 'every sample the same, bit for bit (fingerprint ' + fxThen.hash + ')'
         : 'not bit for bit; biggest difference between stored samples ' + fc.worst.toExponential(2) + (fc.same ? ' (rounding of another PC or browser)' : ''));
     // The whole old song, synths and drums included.
     const r = await engine.renderOfflineDetailed(defs, song, oldSongEvents(), OLD_SONG_SECONDS);
     const c = compareFingerprints(fingerprint(r.buffer), then);
-    record(G, 'A whole old song (synths, drums, effects, mixer) sounds exactly as it did when it was recorded', c.same && r.problems.length === 0,
+    record(G, 'The whole old song\'s music as a format 4 song (synths, drums, effects, mixer) sounds exactly as the old song did when it was recorded', c.same && r.problems.length === 0,
       c.exact ? 'every sample the same, bit for bit (fingerprint ' + then.hash + ')'
         : 'not bit for bit; biggest difference between stored samples ' + c.worst.toExponential(2)
           + (c.same ? ' (rounding of another PC or browser)' : fc.same ? '. The effects and the mixer alone are unchanged (the check above), so a synth or the drum machine now sounds different in an old song' : ''));
   } catch (err) {
     record(G, 'An old song sounds exactly as it did before the new settings', false, String(err));
   }
+  if (oldOnly) return;
 
   // ---- EQ: mix, widths, and the picture's maths
   say('EQ mix and widths…');
