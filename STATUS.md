@@ -1,7 +1,7 @@
 # STATUS: Wavehouse
-- Version: play-test 0.001, published at https://jonbeam1-netizen.github.io/wavehouse/
-- Last change: sequencer round started: FL Studio and Ableton researched, sequencer tested for bugs, findings logged as items 13 and 14 (no game code changed)
-- Next: Jon picks which sequencer fixes and improvements to build
-- Open gripes: 14 (item 13 is the sequencer bugs, item 14 the suggested sequencer improvements)
-- Waiting on Jon: his pick from item 14, and still his ear, his eye and a yes or no on the picks in items 2 to 10
+- Version: play-test 0.001 published; the sequencer round is built on top and not published yet
+- Last change: sequencer rebuilt (row tools, lanes for velocity, chance, repeat and shift, swing, row lengths, finer grids, synth step rows), a theme file for the look, song format 2
+- Next: Jon says whether to publish it as play-test 0.002, then picks the next pane (piano roll, playlist or mixer)
+- Open gripes: 19 (13 to 15 built and waiting for Jon's eye and ear, 16 to 18 are research with suggestions, 19 is resizing in the playlist and piano roll)
+- Waiting on Jon: a yes to publish 0.002, five small sequencer choices, and what "resize things" covers in item 19
 - Updated: 2026-11-29
