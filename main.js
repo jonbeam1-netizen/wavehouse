@@ -411,6 +411,36 @@ async function boot() {
        */
       act: (type, fields) => app.handle(type, Object.assign({ type }, fields || {})),
       /**
+       * @returns {boolean} true when every change asked for has been drawn (no redraw is waiting
+       *   for the next frame). Checks wait on this before they click on a canvas that must show
+       *   what just changed, instead of sleeping a fixed time (a hidden window draws rarely).
+       */
+      drawn: () => !frameAsked,
+      /**
+       * The sampler and the sound bank (stage 3a), until the sampler has its own window.
+       * addSampler(soundId?) adds a sampler (picked), optionally on a built-in sound; sound(id) gives
+       * a built-in sound's samples ({ rate, peak, hash, channels }); setSound(trackId, id) and
+       * padSound(trackId, padId, id or '') are the edits; sounds() lists the built-in sounds.
+       */
+      sampler: {
+        /** @param {string} [soundId] @returns {string} the new track's id ('' when there was no room) */
+        addSampler: (soundId) => {
+          const before = new Set(store.song.trackOrder);
+          app.handle('trackAdd', { type: 'trackAdd', kind: 'sampler' });
+          const id = store.song.trackOrder.find((t) => !before.has(t)) || '';
+          if (id && soundId) store.request({ op: 'trackSet', trackId: id, key: 'sound', value: { kind: 'builtin', id: soundId } });
+          return id;
+        },
+        /** @param {string} trackId @param {string} soundId @returns {boolean} */
+        setSound: (trackId, soundId) => store.request({ op: 'trackSet', trackId, key: 'sound', value: soundId ? { kind: 'builtin', id: soundId } : null }),
+        /** @param {string} trackId @param {string} padId @param {string} soundId @returns {boolean} */
+        padSound: (trackId, padId, soundId) => store.request({ op: 'padSound', trackId, pad: padId, sound: soundId ? { kind: 'builtin', id: soundId } : null }),
+        /** @returns {{id: string, name: string, group: string}[]} */
+        sounds: () => defs.sounds.list.map((s) => ({ id: s.id, name: s.name, group: s.group })),
+        /** @param {string} id */
+        sound: (id) => engine.getSound(defs, id),
+      },
+      /**
        * @param {number} [n]
        * @returns {any[]} the newest actions from the input layer (newest last)
        */

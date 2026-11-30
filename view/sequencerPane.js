@@ -49,7 +49,7 @@ import {
   patternAt, lengthAt, drawNotesPicture, notesByPitch, rowExtent, pickedRow, synthRows, synthLine, noteName,
   addRowPitch, patternName, patternTint, BEAT_TICKS, BAR_TICKS,
 } from './patterns.js';
-import { TICKS_PER_STEP, DRUM_BASE_PITCH, RANGES, DEFAULTS, hasRowLength, padLabel } from '../song/song.js';
+import { TICKS_PER_STEP, DRUM_BASE_PITCH, RANGES, DEFAULTS, hasRowLength, padLabel, playsKeys } from '../song/song.js';
 import { PATTERN_LENGTHS, SEQ_GRIDS, euclidSpan } from '../uiState.js';
 import { evenSpread } from '../input/paramMath.js';
 import { createPresenceLayer } from './presence.js';
@@ -492,7 +492,7 @@ export function createSequencerPane(ctx) {
     for (const n of ri.notes) {
       if (n.start >= ri.limit) continue;
       const strength = (ti.quiet || n.start >= ti.own ? look.quiet : 1) * (previewing ? 0.45 : 1);
-      drawHit(c, n, n.start, y, sh, color, strength, look, t.kind === 'synth');
+      drawHit(c, n, n.start, y, sh, color, strength, look, playsKeys(t.kind));
       if (ri.looped) for (let at = n.start + ri.limit; at < total; at += ri.limit) drawHit(c, n, at, y, sh, color, strength * look.ghost, look, false);
     }
     if (previewing) {
@@ -615,7 +615,7 @@ export function createSequencerPane(ctx) {
       const p = patternAt(song, id, ui.pattern);
       const open = t.kind === 'drums' ? !ui.seqFolded.has(id) : ui.seqOpen.has(id);
       // A synth that is not opened into rows paints steps on its own line, while its part is plain steps.
-      const line = t.kind === 'synth' && !open ? synthLine(p) : { steps: false, pitch: -1 };
+      const line = playsKeys(t.kind) && !open ? synthLine(p) : { steps: false, pitch: -1 };
       /** @type {TrackInfo} */
       const ti = {
         pattern: p, own: p ? p.lengthSteps * TICKS_PER_STEP : total, byPitch: notesByPitch(p), rows: new Map(), hidden: 0,
@@ -629,7 +629,7 @@ export function createSequencerPane(ctx) {
       if (open) {
         const pitches = t.kind === 'drums' ? pads.map((_, i) => DRUM_BASE_PITCH + i) : synthRows(song, ui, id);
         for (const pitch of pitches) { rows.push({ trackId: id, kind: 'row', steps: true, pitch, y, h: pr }); y += pr; }
-        if (t.kind === 'synth') { rows.push({ trackId: id, kind: 'add', steps: false, pitch: -1, y, h: pr + 4 }); y += pr + 4; }
+        if (playsKeys(t.kind)) { rows.push({ trackId: id, kind: 'add', steps: false, pitch: -1, y, h: pr + 4 }); y += pr + 4; }
       }
       ti.bottom = y;
     }
@@ -739,10 +739,12 @@ export function createSequencerPane(ctx) {
       addSynth.dataset.kind = 'synth';
       const addDrums = button('pill-btn seq-new-btn', '+ Drums', ACTION_TRACK_ADD, 'Add a drum kit');
       addDrums.dataset.kind = 'drums';
-      addButtons = [addSynth, addDrums];
+      const addSampler = button('pill-btn seq-new-btn', '+ Sampler', ACTION_TRACK_ADD, 'Add a sampler: one sound you shape, played across the keys');
+      addSampler.dataset.kind = 'sampler';
+      addButtons = [addSynth, addDrums, addSampler];
       const count = W.el('span', 'seq-new-count', song.trackOrder.length + ' / ' + maxTracks);
       count.title = song.trackOrder.length + ' of at most ' + maxTracks + ' instruments';
-      row.append(addSynth, addDrums, count);
+      row.append(addSynth, addDrums, addSampler, count);
       return row;
     }
     const t = song.tracks[r.trackId];
@@ -828,7 +830,7 @@ export function createSequencerPane(ctx) {
     W.setClass(row, 'is-picked', isPicked);
     W.setClass(row, 'is-menu', menuOpen);
     W.setClass(row, 'is-muted', ti.quiet);
-    W.setClass(row, 'is-black-key', t.kind === 'synth' && name.includes('#'));
+    W.setClass(row, 'is-black-key', playsKeys(t.kind) && name.includes('#'));
     // Right click anywhere on the row's name opens the row tools.
     row.dataset.context = ACTION_SEQ_MENU;
     row.dataset.track = t.id;
@@ -1031,7 +1033,7 @@ export function createSequencerPane(ctx) {
           }
         }
         // A synth's own line is called by the instrument and the key its steps play.
-        const laneName = t && picked ? (t.kind === 'synth' && ti && ti.steps ? t.name + ' · ' + noteName(picked.pitch) : rowName(t, picked.pitch)) : '';
+        const laneName = t && picked ? (playsKeys(t.kind) && ti && ti.steps ? t.name + ' · ' + noteName(picked.pitch) : rowName(t, picked.pitch)) : '';
         lane.update({
           kind: LANES[ui.seqLane] ? ui.seqLane : 'vel', track: t || null, pitch: picked ? picked.pitch : -1,
           rowName: laneName, values,
@@ -1051,7 +1053,7 @@ export function createSequencerPane(ctx) {
         menu.update(ui, {
           trackId: mt.id, trackName: mt.name, kind: mt.kind, color: mt.color,
           rowName: m.pitch >= 0 ? (onLine ? mt.name + ' · ' + noteName(m.pitch) : rowName(mt, m.pitch)) : '',
-          synth: mt.kind === 'synth', canRemoveRow: mt.kind === 'synth' && !onLine,
+          synth: playsKeys(mt.kind), canRemoveRow: playsKeys(mt.kind) && !onLine,
           lineSteps: mti.steps, linePitch: mti.stepPitch, open: mti.open,
           shownSteps: steps, rowSteps: ri && ri.looped ? ri.limit / TICKS_PER_STEP : 0,
           rowCells: ri ? Math.ceil(ri.limit / grid) : 16, trackSwing: typeof mt.swing === 'number' ? mt.swing : 1,

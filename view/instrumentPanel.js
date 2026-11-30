@@ -67,6 +67,7 @@ import { createPresetBrowser } from './presetBrowser.js';
 import { emptyState } from './placeholders.js';
 import { createFxRack } from './fxRack.js';
 import { createDrumPanel } from './drumPanel.js';
+import { createSamplerPanel } from './samplerPanel.js';
 import { createMixBox, createRouteMenu, createMixNote } from './mixRoute.js';
 import { playingPattern } from './patterns.js';
 import { winButton } from './windowArea.js';
@@ -191,6 +192,8 @@ export function createInstrumentPanel(ctx) {
   // ---- the main part ----
   const main = W.el('div', 'inst-main');
   const drums = createDrumPanel({ defs });
+  // A sampler: a plain list of its params for now (stage 3b builds its real window).
+  const sampler = createSamplerPanel({ defs });
   // The track's effects: the same rack as in the Mixer. A synth shows it on its Effects page,
   // a drum track under the drum panel.
   const rack = createFxRack({ defs });
@@ -204,7 +207,7 @@ export function createInstrumentPanel(ctx) {
   const none = emptyState('No track selected', 'Add a synth or a drum track on the left, or pick one.');
   const scroll = W.el('div', 'inst-scroll');
   const inner = W.el('div', 'instrument');
-  inner.append(drums.el, fx.el, none);
+  inner.append(drums.el, sampler.el, fx.el, none);
   scroll.append(inner);
   main.append(synth.el, scroll);
 
@@ -377,7 +380,7 @@ export function createInstrumentPanel(ctx) {
     pin.el.setAttribute('aria-pressed', pinned ? 'true' : 'false');
     root.setAttribute('aria-label', t ? 'Instrument: ' + t.name : 'Instrument');
     W.setText(name, t ? t.name : 'Instrument');
-    W.setText(kind, t ? (t.kind === 'synth' ? 'Synth' : 'Drums') : '');
+    W.setText(kind, t ? (t.kind === 'synth' ? 'Synth' : t.kind === 'sampler' ? 'Sampler' : 'Drums') : '');
     root.style.setProperty('--track-color', t ? 'var(--track-' + t.color + ')' : 'var(--line-3)');
     const isSynth = !!t && t.kind === 'synth';
     presets.el.hidden = !isSynth;
@@ -444,7 +447,8 @@ export function createInstrumentPanel(ctx) {
         synth.el.hidden = k !== 'synth';
         scroll.hidden = k === 'synth';
         drums.el.hidden = k !== 'drums';
-        fx.el.hidden = k !== 'drums';
+        sampler.el.hidden = k !== 'sampler';
+        fx.el.hidden = k !== 'drums' && k !== 'sampler';
         none.hidden = !!t;
         synth.glide.hidden = k !== 'synth';
         scopeBox.hidden = !t;
@@ -456,9 +460,10 @@ export function createInstrumentPanel(ctx) {
         applyFold();
       }
       if (t) rack.update(song, ui, t.id);
-      if (t && t.kind === 'drums') mixNote.update(song, t.id);
+      if (t && (t.kind === 'drums' || t.kind === 'sampler')) mixNote.update(song, t.id);
       if (t && t.kind === 'synth') synth.show(song, t, ui);
       if (t && t.kind === 'drums') drums.update(t, ui);
+      if (t && t.kind === 'sampler') sampler.update(t, ui);
       header(song, t, ui);
     },
     /** @param {Song} song @param {UiState} ui */
@@ -468,7 +473,7 @@ export function createInstrumentPanel(ctx) {
       const t = selected(song, ui);
       if (!t) return;
       rack.update(song, ui, t.id);
-      if (t.kind === 'drums') mixNote.update(song, t.id);
+      if (t.kind === 'drums' || t.kind === 'sampler') mixNote.update(song, t.id);
       if (t.kind === 'synth') synth.fx(song, ui, t.id);
       header(song, t, ui);
     },
@@ -477,6 +482,7 @@ export function createInstrumentPanel(ctx) {
       const t = selected(song, ui);
       if (t && t.kind === 'synth') synth.param(t, ui, id);
       if (t && t.kind === 'drums') drums.update(t, ui);
+      if (t && t.kind === 'sampler') sampler.update(t, ui);
     },
     /** @param {Song} song @param {UiState} ui */
     mods(song, ui) {

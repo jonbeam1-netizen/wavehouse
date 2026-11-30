@@ -113,7 +113,7 @@ function makeRow(id) {
     update(t, ui) {
       el.style.setProperty('--track-color', 'var(--track-' + t.color + ')');
       W.setText(name, t.name);
-      W.setText(kind, t.kind === 'synth' ? 'SYN' : 'DRM');
+      W.setText(kind, t.kind === 'synth' ? 'SYN' : t.kind === 'sampler' ? 'SMP' : 'DRM');
       W.setClass(el, 'is-selected', ui.selectedTrack === t.id);
       // Lit while this track's instrument is open in a window.
       W.setClass(open, 'is-on', instWindowOf(ui.win, t.id) !== '');
@@ -163,8 +163,10 @@ export function createTrackList(ctx) {
   addSynth.dataset.kind = 'synth';
   const addDrums = button('pill-btn', '+ Drums', ACTION_TRACK_ADD, 'Add a drum track');
   addDrums.dataset.kind = 'drums';
+  const addSampler = button('pill-btn', '+ Sampler', ACTION_TRACK_ADD, 'Add a sampler: one sound you shape, played across the keys');
+  addSampler.dataset.kind = 'sampler';
   const count = W.el('span', 'panel-tag');
-  head.append(W.el('span', 'tracks-title', 'Tracks'), count, addSynth, addDrums);
+  head.append(W.el('span', 'tracks-title', 'Tracks'), count, addSynth, addDrums, addSampler);
   const list = W.el('div', 'track-rows');
   const empty = W.el('p', 'empty-note', 'No tracks yet. Add one above.');
   root.append(head, list, empty);

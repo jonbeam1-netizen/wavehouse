@@ -159,8 +159,8 @@ export function createApp(deps) {
   // ---------------------------------------------------------------- song and tracks
 
   /**
-   * Adds a track at the end and selects it.
-   * @param {'synth'|'drums'} kind
+   * Adds a track at the end and selects it. A new sampler plays the data's default built-in sound.
+   * @param {'synth'|'drums'|'sampler'} kind
    * @param {string} [name]      a name to start from (a sound's name); numbered if it is taken
    * @param {string} [gesture]   join this to the next edit as one undo step
    * @returns {boolean}
@@ -184,7 +184,7 @@ export function createApp(deps) {
    * A name no instrument of the song has yet: the wanted one, numbered when it is taken
    * ("Kite Pluck 2"); without a wanted name "Synth 1", "Drums 1"...
    * @param {string} name   a name to start from (a sound's name), or ''
-   * @param {'synth'|'drums'} kind
+   * @param {'synth'|'drums'|'sampler'} kind
    * @param {string} [except]   an instrument whose own name does not count as taken
    * @returns {string}
    */
@@ -192,7 +192,7 @@ export function createApp(deps) {
     const song = store.song;
     const names = new Set(song.trackOrder.filter((id) => id !== except).map((id) => song.tracks[id].name));
     if (name && !names.has(name)) return name;
-    const base = name || (kind === 'synth' ? 'Synth' : 'Drums');
+    const base = name || (kind === 'synth' ? 'Synth' : kind === 'sampler' ? 'Sampler' : 'Drums');
     let n = name ? 2 : 1;
     while (names.has(base + ' ' + n)) n++;
     return base + ' ' + n;
@@ -265,7 +265,7 @@ export function createApp(deps) {
     /** @type {Edit[]} */
     const edits = [patchEdit(t, preset)];
     const was = ui.patch[t.id];
-    const plain = new RegExp('^(Synth|Drums)( \\d+)?$').test(t.name);
+    const plain = new RegExp('^(Synth|Drums|Sampler)( \\d+)?$').test(t.name);
     const afterSound = !!was && !!was.name && (t.name === was.name || (t.name.startsWith(was.name + ' ') && /^\d+$/.test(t.name.slice(was.name.length + 1))));
     if (plain || afterSound) {
       const name = freeName(preset.name, t.kind, t.id);
@@ -287,21 +287,25 @@ export function createApp(deps) {
    * @returns {Edit}
    */
   function patchEdit(t, preset) {
-    return t.kind === 'synth'
-      ? { op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), mods: copyPlain(preset.mods || []), lfos: copyPlain(preset.lfos || []) }
-      : { op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), padNames: copyPlain(/** @type {any} */ (preset).padNames || {}) };
+    const p = /** @type {any} */ (preset);
+    if (t.kind === 'synth') return { op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), mods: copyPlain(preset.mods || []), lfos: copyPlain(preset.lfos || []) };
+    // A sampler preset brings its sound (one without a sound keeps the sampler's own).
+    if (t.kind === 'sampler') return p.sound ? { op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), sound: copyPlain(p.sound) } : { op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params) };
+    return { op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), padNames: copyPlain(p.padNames || {}), padSounds: copyPlain(p.padSounds || {}) };
   }
 
   /**
-   * A built-in sound by id: a synth preset or a drum kit.
+   * A built-in sound by id: a synth preset, a drum kit or a sampler preset.
    * @param {string} id
-   * @returns {{kind: 'synth'|'drums', preset: any}|null}
+   * @returns {{kind: 'synth'|'drums'|'sampler', preset: any}|null}
    */
   function findSound(id) {
     const s = defs.presets.synth.find((p) => p.id === id);
     if (s) return { kind: 'synth', preset: s };
     const d = defs.presets.drums.find((p) => p.id === id);
-    return d ? { kind: 'drums', preset: d } : null;
+    if (d) return { kind: 'drums', preset: d };
+    const m = (defs.presets.sampler || []).find((p) => p.id === id);
+    return m ? { kind: 'sampler', preset: m } : null;
   }
 
   /**
@@ -618,7 +622,7 @@ export function createApp(deps) {
         return;
       }
 
-      case A.ACTION_TRACK_ADD: addTrack(action.kind === 'drums' ? 'drums' : 'synth'); return;
+      case A.ACTION_TRACK_ADD: addTrack(action.kind === 'drums' ? 'drums' : action.kind === 'sampler' ? 'sampler' : 'synth'); return;
       case A.ACTION_TRACK_SELECT:
         if (action.id !== ui.selectedTrack && store.song.tracks[action.id]) select(action.id);
         return;

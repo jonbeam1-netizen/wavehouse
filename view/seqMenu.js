@@ -25,10 +25,10 @@ import {
  * @typedef {Object} MenuInfo
  * @property {string} trackId
  * @property {string} trackName
- * @property {'synth'|'drums'} kind
+ * @property {'synth'|'drums'|'sampler'} kind
  * @property {number} color          the instrument's colour (0..11)
  * @property {string} rowName        '' for an instrument's own menu
- * @property {boolean} synth         the instrument is a synth
+ * @property {boolean} synth         the instrument plays keys (a synth or a sampler)
  * @property {boolean} canRemoveRow  the row is a synth's step row for one key (it can be taken away)
  * @property {boolean} lineSteps     the instrument's own line shows step buttons
  * @property {number} linePitch      the key those steps play
@@ -203,7 +203,7 @@ export function createSeqMenu() {
       main.hidden = onTrack || onEuclid;
       euclid.hidden = !onEuclid;
       trackPage.hidden = !onTrack;
-      W.setText(title, onTrack ? info.trackName + ' · ' + (info.synth ? 'synth' : 'drum kit') : onEuclid ? 'Even spread · ' + info.rowName : info.rowName + ' · step tools');
+      W.setText(title, onTrack ? info.trackName + ' · ' + (info.kind === 'sampler' ? 'sampler' : info.synth ? 'synth' : 'drum kit') : onEuclid ? 'Even spread · ' + info.rowName : info.rowName + ' · step tools');
 
       if (onTrack) {
         openRoll.dataset.trackId = info.trackId;

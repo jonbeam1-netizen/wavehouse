@@ -25,10 +25,15 @@ import { mixerLabel, RANGES, DEFAULTS } from '../../song/song.js';
  * @property {ParamDef} def
  * @property {number} value
  * @property {string} name            the full name
- * @property {'synth'|'drums'|'fx'|'slot'|'mix'|'mod'|'modcurve'} kind
+ * @property {'synth'|'drums'|'sampler'|'fx'|'slot'|'mix'|'mod'|'modcurve'} kind
  * @property {Track|null} track       the track it belongs to (null in the mixer)
  * @property {boolean} canMod         a modulation source may be routed to it
  */
+
+/** What the sampler's param groups are called in front of a param's name (data/samplerParams.json groups). */
+export const SAMPLER_GROUPS = Object.freeze({
+  play: 'Play', loop: 'Loop', pitch: 'Pitch', amp: 'Volume env', menv: 'Mod env', lfo: 'LFO', filter: 'Filter', voice: 'Voices',
+});
 
 /** The def of a route's depth and of its curve (they are not in the Defs). */
 const DEPTH_DEF = { id: '', name: 'Depth', kind: /** @type {'number'} */ ('number'), min: -1, max: 1, default: 0, curve: 'lin', unit: '%' };
@@ -138,6 +143,12 @@ export function paramInfo(song, defs, scope, param) {
     const def = defs.synth.byId[param];
     if (!def) return null;
     return { def, value: track.params[param], name: paramTitle(def), kind: 'synth', track, canMod: !!def.mod && def.kind === 'number' };
+  }
+  if (track.kind === 'sampler') {
+    // The sampler's params: its group in front of the name ("Loop · Loop start"). No mod routes.
+    const def = defs.sampler ? defs.sampler.byId[param] : null;
+    if (!def) return null;
+    return { def, value: track.params[param], name: Object.prototype.hasOwnProperty.call(SAMPLER_GROUPS, def.group) ? /** @type {any} */ (SAMPLER_GROUPS)[def.group] + ' · ' + def.name : def.name, kind: 'sampler', track, canMod: false };
   }
   const def = defs.drums.byId[param];
   if (!def) return null;

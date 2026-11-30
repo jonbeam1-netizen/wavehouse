@@ -13,7 +13,7 @@
 // The key, the scale, the chord, the tool, the snap and the zoom are this player's own
 // (uiState.roll): they are not in the song and not sent to friends.
 
-import { TICKS_PER_STEP, STEPS_PER_BAR, MAX_PATTERN_STEPS } from './song/song.js';
+import { TICKS_PER_STEP, STEPS_PER_BAR, MAX_PATTERN_STEPS, playsKeys } from './song/song.js';
 import { patternAt, rollTopRow } from './view/patterns.js';
 import { LANES } from './view/seqLane.js';
 import { SNAPS, ROLL_TOOLS, ROLL_ZOOM, ROLL_MIN_NOTE, STRUM_AMOUNTS, ARP_DIRS } from './uiState.js';
@@ -104,7 +104,7 @@ export function createRollActions(deps) {
   function land(t, pitch) {
     const r = pitchRange(t);
     let p = clamp(Math.round(pitch), r.lo, r.hi);
-    if (t.kind === 'synth' && ui.roll.scaleSnap) p = clamp(nearestInScale(p, ui.roll.key, scaleById(ui.roll.scale)), r.lo, r.hi);
+    if (playsKeys(t.kind) && ui.roll.scaleSnap) p = clamp(nearestInScale(p, ui.roll.key, scaleById(ui.roll.scale)), r.lo, r.hi);
     return p;
   }
 
@@ -140,7 +140,7 @@ export function createRollActions(deps) {
   function addAt(t, rawPitch, start, gesture, strict) {
     const r = pitchRange(t);
     const root = land(t, rawPitch);
-    const chord = t.kind === 'synth' ? chordById(ui.roll.chord) : null;
+    const chord = playsKeys(t.kind) ? chordById(ui.roll.chord) : null;
     const pitches = chord ? chord.steps.map((s) => root + s).filter((p) => p <= r.hi) : [root];
     const length = Math.max(1, ui.roll.lastLength);
     const at = Math.max(0, Math.min(MAX_PATTERN_STEPS * TICKS_PER_STEP - length, Math.round(start)));
@@ -404,8 +404,8 @@ export function createRollActions(deps) {
     const clip = /** @type {any} */ (ui.clipboard);
     if (!t || !clip) return;
     // Synth notes on a drum track would all land on one pad: say so instead.
-    if (clip.kind && clip.kind !== t.kind) {
-      deps.say(clip.kind === 'synth' ? 'Those notes are from a synth: they cannot go on a drum track.' : 'Those are drum hits: they cannot go on a synth track.', true);
+    if (clip.kind && (clip.kind === 'drums') !== (t.kind === 'drums')) {
+      deps.say(clip.kind !== 'drums' ? 'Those notes are from a synth: they cannot go on a drum track.' : 'Those are drum hits: they cannot go on a synth track.', true);
       return;
     }
     const r = pitchRange(t);
@@ -451,7 +451,7 @@ export function createRollActions(deps) {
     const p = t ? patternAt(store.song, t.id, ui.pattern) : null;
     if (!t || !p || !ui.roll.sel.size) return;
     const notes = [...ui.roll.sel].map((id) => p.notes[id]).filter(Boolean);
-    const scale = t.kind === 'synth' && ui.roll.scaleSnap ? scaleById(ui.roll.scale) : null;
+    const scale = playsKeys(t.kind) && ui.roll.scaleSnap ? scaleById(ui.roll.scale) : null;
     if (scale && Math.abs(dRows) === 1 && !dTicks) {
       const r = pitchRange(t);
       const moved = notes.map((n) => ({ n, pitch: scaleShift(n.pitch, dRows, ui.roll.key, scale) }));
@@ -533,7 +533,7 @@ export function createRollActions(deps) {
       }
       case 'arp': {
         const dir = (ARP_DIRS[ui.roll.arp.dir] || ARP_DIRS[0]).id;
-        const octaves = t.kind === 'synth' ? clamp(Math.round(ui.roll.arp.octaves) || 1, 1, 3) : 1;
+        const octaves = playsKeys(t.kind) ? clamp(Math.round(ui.roll.arp.octaves) || 1, 1, 3) : 1;
         res = T.arpeggiate(p.id, notes, g, /** @type {any} */ (dir), octaves, pitchRange(t).hi, () => store.newId());
         none = 'Arpeggiate works on chords: notes that start together.';
         if (!picked.length) res.select = null;

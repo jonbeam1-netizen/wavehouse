@@ -16,6 +16,11 @@
 //     instrument's mixer track, and the instrument window's bar and the mixer strip show the same
 //     number; an effect put into slot 8 of an empty strip and dragged to slot 3; that strip's
 //     meters move while the pattern plays
+//   - stage 3a, the sampler: "+ Sampler" adds one with a line of its own; it plays from the
+//     picked pattern; its instrument window lists its params
+// Before a click on a canvas (or a look at the screen) that must show what just changed, it waits
+// until the game has drawn every change (GAME.debug.drawn), not a fixed time: a hidden browser
+// window draws only about once a second.
 // It does not prove how anything looks or sounds.
 // Results show on the page and on window.GAME.debug.playCheck.
 
@@ -58,6 +63,17 @@ async function until(test, ms) {
     await sleep(50);
   }
   return false;
+}
+
+/**
+ * Waits until the game has drawn every change asked for (GAME.debug.drawn), so a click on a
+ * canvas or a look at the screen finds what just changed. A hidden browser window draws only now
+ * and then: a fixed sleep is not enough there, this waits as long as it takes (up to 5 s).
+ * @param {any} d   the game's GAME.debug
+ * @returns {Promise<boolean>}
+ */
+function shown(d) {
+  return until(() => d.drawn(), 5000);
 }
 
 /**
@@ -121,7 +137,7 @@ async function main() {
   d.act('newSong');
   await sleep(600);
   const song = () => d.song();
-  check('a new song is song format 5 with a first, empty pattern, and the master plus 16 mixer tracks', song().format === 5 && song().patternOrder.length === 1 && Object.keys(song().patterns[song().patternOrder[0]].parts).length === 0
+  check('a new song is song format 6 with a first, empty pattern, and the master plus 16 mixer tracks', song().format === 6 && song().patternOrder.length === 1 && Object.keys(song().patterns[song().patternOrder[0]].parts).length === 0
     && song().mixer.length === 17 && song().trackOrder.every((/** @type {string} */ t) => song().tracks[t].mixer === 0),
   JSON.stringify({ format: song().format, order: song().patternOrder, mixer: song().mixer.length }));
   const drums = song().trackOrder.find((/** @type {string} */ t) => song().tracks[t].kind === 'drums');
@@ -209,6 +225,7 @@ async function main() {
 
   await checkLinks(win, d, { drums, synth, pid });
   await checkMixer(win, d, { drums, synth, pid });
+  await checkSampler(win, d);
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
@@ -329,6 +346,7 @@ async function checkLinks(win, d, ids) {
 
   // The same pattern twice over the same stretch: a click does not do that.
   const before = Object.keys(song().placements).length;
+  await shown(d);
   let at = onPlaylist(1, 0);
   tap(win, at.el, at.x, at.y);
   await sleep(200);
@@ -337,6 +355,7 @@ async function checkLinks(win, d, ids) {
 
   // An empty pattern on a lane, by a click.
   await click('.pat-list .pat-row:nth-child(2)');
+  await shown(d);
   at = onPlaylist(2, 32);
   tap(win, at.el, at.x, at.y);
   await sleep(250);
@@ -348,9 +367,13 @@ async function checkLinks(win, d, ids) {
   d.act('placeSelect', { ids: [] });
   await sleep(150);
   const was = ui().patternId;
+  // The block put there a moment ago must be on the screen before it can be clicked (a hidden
+  // window draws rarely): wait until every change is drawn, not a fixed time.
+  await shown(d);
   at = onPlaylist(2, 34);
   tap(win, at.el, at.x, at.y);
-  await sleep(250);
+  await sleep(50);
+  await shown(d);
   check('a click on a block picks its pattern everywhere (here: the empty pattern 2)', was === p1 && allSay('Pattern 2', p2) && Object.keys(song().placements).length === before + 1, said().join(' | '));
 
   // The sequencer: a line for every instrument; a note picture opens the piano roll.
@@ -358,7 +381,8 @@ async function checkLinks(win, d, ids) {
   d.windows.hide('pianoroll');
   // The kit folded to one line, so every line (and the last one) is in view in the test window.
   if (!ui().seqFolded.has(ids.drums)) d.act('seqFold', { id: ids.drums });
-  await sleep(250);
+  await sleep(50);
+  await shown(d);
   const lines = doc.querySelectorAll('.seq-name-track');
   check('the sequencer has a line for every instrument, with a light and two knobs each',
     lines.length === song().trackOrder.length && [...lines].every((l) => !!l.querySelector('.seq-light') && l.querySelectorAll('.seq-knob').length === 2), String(lines.length));
@@ -383,12 +407,14 @@ async function checkLinks(win, d, ids) {
     const tracksBefore = song().trackOrder.length;
     const line = /** @type {any} */ ([...doc.querySelectorAll('.seq-name-track')].find((l) => /** @type {any} */ (l).dataset.id === ids.synth));
     const r = line.getBoundingClientRect();
+    await shown(d);
     await drag(win, sound, r.left + r.width * 0.6, r.top + r.height / 2);
     const changed = song().trackOrder.length === tracksBefore && song().tracks[ids.synth].name === 'Rubber Sub' && d.hash() !== hashBefore;
     d.act('undo');
     await sleep(200);
     check('a sound dropped on a synth\'s row gives that synth the sound, and one undo takes it back',
       changed && d.hash() === hashBefore && song().tracks[ids.synth].name === nameBefore, song().tracks[ids.synth].name + ' ' + changed);
+    await shown(d);
     const last = $('.seq-name-new').getBoundingClientRect();
     const sound2 = $('.browser-pane .sound-item[data-sound="rubber-sub"]');
     await drag(win, sound2, last.left + last.width * 0.8, last.top + last.height / 2);
@@ -400,6 +426,7 @@ async function checkLinks(win, d, ids) {
       const n = song().trackOrder.length;
       kit.scrollIntoView({ block: 'center' });
       await sleep(100);
+      await shown(d);
       await drag(win, kit, sl.left + sl.width * 0.6, sl.top + sl.height / 2);
       check('a drum kit dropped on a synth\'s row does not replace the synth: it makes a new drum kit',
         song().trackOrder.length === n + 1 && song().tracks[ids.synth].kind === 'synth' && song().tracks[song().trackOrder[n]].kind === 'drums', song().trackOrder.map((/** @type {string} */ t) => song().tracks[t].kind).join(', '));
@@ -451,7 +478,8 @@ async function checkMixer(win, d, ids) {
   d.windows.show('sequencer');
   d.windows.show('mixer');
   if (!ui().seqFolded.has(ids.drums)) d.act('seqFold', { id: ids.drums });
-  await sleep(400);
+  await sleep(100);
+  await shown(d);
   const box = lineBox(ids.synth);
   check('every instrument\'s line in the sequencer has a mixer number box; a new instrument shows "M" (the master)',
     !!box && doc.querySelectorAll('.seq-name-track .mixbox').length === song().trackOrder.length && box.querySelector('input').value === 'M', box ? box.querySelector('input').value : 'no box');
@@ -475,7 +503,8 @@ async function checkMixer(win, d, ids) {
   if (item) item.click();
   await sleep(250);
   d.windows.instrument(ids.synth);
-  await sleep(400);
+  await sleep(100);
+  await shown(d);
   const bar = $('.win:not([hidden]) .inst-mixbox input') || $('.inst-mixbox input');
   const s6 = strip(6);
   const chips = s6 ? [...s6.querySelectorAll('.mx-chip-name')].map((c) => c.textContent) : [];
@@ -491,7 +520,8 @@ async function checkMixer(win, d, ids) {
   for (const w of d.windows.list()) if (w.shown && /^inst/.test(w.id)) d.windows.hide(w.id);
   d.windows.show('mixer');
   d.windows.max('mixer');
-  await sleep(300);
+  await sleep(100);
+  await shown(d);
   strip(9).click();
   await sleep(200);
   const rows = () => [...doc.querySelectorAll('.slot-list .slot')];
@@ -533,6 +563,60 @@ async function checkMixer(win, d, ids) {
     seen > 0.05 && quiet === 0, 'strip 9 ' + seen.toFixed(3) + ', strip 10 ' + quiet);
   check('the speakers stay silent (muted) through the mixer tracks too', d.outputPeakNow() === 0, String(d.outputPeakNow()));
   d.windows.max('mixer');
+}
+
+/**
+ * Stage 3a: the sampler, on the real screens. "+ Sampler" on the sequencer's last line adds one on
+ * the default sound, it gets a line of its own, it plays notes from the picked pattern (its meter
+ * moves while the speakers stay silent), and its instrument window lists its params.
+ * @param {any} win    the game's window
+ * @param {any} d      its GAME.debug
+ * @returns {Promise<void>}
+ */
+async function checkSampler(win, d) {
+  const doc = win.document;
+  const song = () => d.song();
+  d.act('stop');
+  d.act('layoutApply', { id: 'default' });
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+  d.windows.show('sequencer');
+  d.windows.max('sequencer');
+  await sleep(100);
+  await shown(d);
+  const before = song().trackOrder.length;
+  const add = doc.querySelector('.seq-name-new .seq-new-btn[data-kind="sampler"]');
+  if (add) add.click();
+  await sleep(50);
+  await shown(d);
+  const id = song().trackOrder[before];
+  const t = id ? song().tracks[id] : null;
+  const def = d.defs().sampler.defaultSound;
+  const line = id ? [...doc.querySelectorAll('.seq-name-track')].find((l) => /** @type {any} */ (l).dataset.id === id) : null;
+  check('"+ Sampler" on the sequencer\'s last line adds a sampler on the default sound, picks it, and it gets a line of its own',
+    !!add && !!t && t.kind === 'sampler' && !!t.sound && t.sound.id === def && d.ui().selectedTrack === id && !!line,
+    JSON.stringify({ add: !!add, kind: t && t.kind, sound: t && t.sound, line: !!line }));
+  if (!t) return;
+  for (const [i, p] of [60, 64, 67].entries()) d.act('rollAdd', { pitch: p, start: i * 96, gesture: 'pc-smp' + i });
+  await sleep(100);
+  const part = song().patterns[d.ui().patternId].parts[id];
+  d.act('tabSelect', { group: 'playMode', id: 'pattern' });
+  d.act('playToggle');
+  let heard = 0;
+  await until(() => { const m = d.meter(); if (m && m.tracks && m.tracks[id] > heard) heard = m.tracks[id]; return heard > 0.0005; }, 6000);
+  const silent = d.outputPeakNow() === 0;
+  d.act('playToggle');
+  await until(() => { const m = d.meter(); return !!m && !m.playing; }, 3000);
+  check('the sampler plays its notes from the picked pattern (its meter moves) and the speakers stay silent',
+    !!part && Object.keys(part.notes).length === 3 && heard > 0.0005 && silent, JSON.stringify({ notes: part ? Object.keys(part.notes).length : 0, heard, silent }));
+  d.windows.max('sequencer');
+  d.windows.instrument(id);
+  await sleep(100);
+  await shown(d);
+  const panel = doc.querySelector('.win:not([hidden]) .sampler-panel') || doc.querySelector('.sampler-panel:not([hidden])');
+  const controls = panel ? panel.querySelectorAll('[data-scope="' + id + '"]').length : 0;
+  check('its instrument window shows the sampler\'s params (a plain list for now) and says "Sampler"',
+    !!panel && controls >= d.defs().sampler.params.length && [...doc.querySelectorAll('.inst-kind')].some((k) => (k.textContent || '') === 'Sampler'),
+    'controls ' + controls + ' of ' + d.defs().sampler.params.length);
 }
 
 main().catch((err) => {

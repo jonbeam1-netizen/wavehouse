@@ -22,7 +22,7 @@
 // lined up; picking another pattern while it plays switches on the next bar). Song plays the
 // playlist from its play start, with the loop when it is on.
 
-import { createPattern, nextBarStep, TICKS_PER_STEP, STEPS_PER_BAR, DRUM_BASE_PITCH, TRACK_COLORS } from './song/song.js';
+import { createPattern, nextBarStep, TICKS_PER_STEP, STEPS_PER_BAR, DRUM_BASE_PITCH, TRACK_COLORS, playsKeys } from './song/song.js';
 import { lengthAt, patternName, blocksOf } from './view/patterns.js';
 import { createSeqActions } from './appSeq.js';
 import { createRollActions } from './appRoll.js';

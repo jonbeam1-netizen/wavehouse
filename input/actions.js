@@ -50,7 +50,7 @@ export const ACTION_TAB_SELECT = 'tabSelect';
 export const ACTION_NEW_SONG = 'newSong';
 /** Stop the song and go back to the start. */
 export const ACTION_STOP = 'stop';
-/** Add a track. { kind: 'synth'|'drums' } */
+/** Add a track. { kind: 'synth'|'drums'|'sampler' } */
 export const ACTION_TRACK_ADD = 'trackAdd';
 /** Select a track. { id } */
 export const ACTION_TRACK_SELECT = 'trackSelect';

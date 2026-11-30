@@ -11,7 +11,7 @@
 // noteRemove, noteSet, rowSet (and patternAdd in a song that has no pattern at all). One use of a
 // tool is one change (a batch), so it is one undo step; one drag is one gesture, so it is one too.
 
-import { TICKS_PER_STEP, DRUM_BASE_PITCH, hasRowLength } from './song/song.js';
+import { TICKS_PER_STEP, DRUM_BASE_PITCH, hasRowLength, playsKeys } from './song/song.js';
 import { patternAt, lengthAt, pickedRow, rowExtent, synthRows, noteName, addRowPitch } from './view/patterns.js';
 import { LANES } from './view/seqLane.js';
 import { evenSpread } from './input/paramMath.js';
@@ -137,7 +137,7 @@ export function createSeqActions(deps) {
    * @returns {void}
    */
   function keepRow(t, pitch) {
-    if (t.kind !== 'synth') return;
+    if (!playsKeys(t.kind)) return;
     const rows = ui.seqRows[t.id] || (ui.seqRows[t.id] = []);
     if (!rows.includes(pitch)) rows.push(pitch);
   }
@@ -375,7 +375,7 @@ export function createSeqActions(deps) {
    * @returns {void}
    */
   function removeRow(t, pitch) {
-    if (t.kind !== 'synth') return;
+    if (!playsKeys(t.kind)) return;
     const p = patternAt(store.song, t.id, ui.pattern);
     if (p) deps.send(Object.values(p.notes).filter((n) => n.pitch === pitch).map((n) => ({ op: 'noteRemove', patternId: p.id, trackId: p.trackId, noteId: n.id })));
     ui.seqRows[t.id] = (ui.seqRows[t.id] || []).filter((x) => x !== pitch);
@@ -552,7 +552,7 @@ export function createSeqActions(deps) {
       }
       case A.ACTION_SEQ_ROW_ADD: {
         const t = store.song.tracks[a.track];
-        if (!t || t.kind !== 'synth') return true;
+        if (!t || !playsKeys(t.kind)) return true;
         const pitch = addRowPitch(store.song, ui, t.id);
         keepRow(t, pitch);
         delete ui.seqAddPitch[t.id];

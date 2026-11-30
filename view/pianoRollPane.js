@@ -29,7 +29,7 @@
 
 import * as W from './widgets/index.js';
 import { patternAt, lengthAt, noteName, rollTopRow, patternName, patternTint, BEAT_TICKS, BAR_TICKS } from './patterns.js';
-import { TICKS_PER_STEP, DRUM_BASE_PITCH } from '../song/song.js';
+import { TICKS_PER_STEP, DRUM_BASE_PITCH, playsKeys } from '../song/song.js';
 import { SNAPS, ROLL_TOOLS, ROLL_ZOOM } from '../uiState.js';
 import { music, scaleById, chordById, inScale, nearestInScale } from '../musicData.js';
 import { LANES } from './seqLane.js';

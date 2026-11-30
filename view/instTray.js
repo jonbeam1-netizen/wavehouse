@@ -53,14 +53,14 @@ export function createInstTray(ctx) {
         if (!b) { b = makeBar(id); made.set(id, b); }
         if (bars.children[i] !== b.el) bars.insertBefore(b.el, bars.children[i] || null);
         const patch = ui.patch[id];
-        const sound = patch && patch.name ? patch.name : (t.kind === 'synth' ? 'Synth' : 'Drum kit');
+        const sound = patch && patch.name ? patch.name : (t.kind === 'synth' ? 'Synth' : t.kind === 'sampler' ? 'Sampler' : 'Drum kit');
         W.setText(b.name, t.name);
         // A sound named like its track says nothing twice.
-        W.setText(b.sub, sound === t.name ? (t.kind === 'synth' ? 'Synth' : 'Drums') : sound);
+        W.setText(b.sub, sound === t.name ? (t.kind === 'synth' ? 'Synth' : t.kind === 'sampler' ? 'Sampler' : 'Drums') : sound);
         b.el.style.setProperty('--track-color', 'var(--track-' + t.color + ')');
         W.setClass(b.el, 'is-picked', ui.selectedTrack === id);
         W.setClass(b.el, 'is-muted', t.mute);
-        const say = 'Open ' + t.name + ' (' + (t.kind === 'synth' ? 'synth' : 'drum machine') + ')';
+        const say = 'Open ' + t.name + ' (' + (t.kind === 'synth' ? 'synth' : t.kind === 'sampler' ? 'sampler' : 'drum machine') + ')';
         if (b.el.title !== say) { b.el.title = say; b.el.setAttribute('aria-label', say); }
       });
       const none = want.length === 0;
