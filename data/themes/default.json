@@ -555,6 +555,23 @@
     {"name": "smp-ruler", "value": "var(--text-3)", "about": "The times along the top of the wave, and its other small words.", "group": "Sampler wave"},
     {"name": "smp-ruler-bg", "value": "#101113", "about": "The strips along the top (times) and bottom (loop) of the wave.", "group": "Sampler wave"},
     {"name": "smp-wave-font", "value": "11px", "about": "Size of the small words on the wave picture.", "group": "Sampler wave"},
-    {"name": "smp-key-root", "value": "var(--accent)", "about": "The root key, lit on the small keyboard of the Pitch block.", "group": "Sampler wave"}
+    {"name": "smp-key-root", "value": "var(--accent)", "about": "The root key, lit on the small keyboard of the Pitch block.", "group": "Sampler wave"},
+    {"name": "own-missing", "value": "#f0704f", "about": "The \"no sound here\" mark: a loaded sound this PC does not have (its symbol, words, edges).", "group": "Loaded sounds"},
+    {"name": "own-missing-fill", "value": "rgba(240, 112, 79, 0.13)", "about": "The tint under a pad, a line, a chip or a row whose loaded sound is not here.", "group": "Loaded sounds"},
+    {"name": "own-coming", "value": "#7fb0ee", "about": "A loaded sound on its way (its mark, its progress bar, \"Reading…\", the words of what is moving).", "group": "Loaded sounds"},
+    {"name": "own-coming-fill", "value": "rgba(127, 176, 238, 0.14)", "about": "The tint under something on its way, and the empty part of a progress bar.", "group": "Loaded sounds"},
+    {"name": "own-file", "value": "var(--drum-icon-sound)", "about": "The symbol of a sound loaded from a PC (the list, the picker, a player who takes sounds).", "group": "Loaded sounds"},
+    {"name": "own-mark-h", "value": "1.25rem", "about": "Height of a mark badge (the symbol and a word or two).", "group": "Loaded sounds"},
+    {"name": "own-mark-size", "value": "0.95rem", "about": "Size of the symbol in a mark badge.", "group": "Loaded sounds"},
+    {"name": "own-bar-h", "value": "3px", "about": "Height of the progress bar of a sound on its way.", "group": "Loaded sounds"},
+    {"name": "own-drop", "value": "var(--accent)", "about": "The dashed edge of a place a file from the PC is dragged over (it would land there).", "group": "Loaded sounds"},
+    {"name": "own-drop-fill", "value": "var(--accent-fill)", "about": "The tint of a place a file from the PC is dragged over.", "group": "Loaded sounds"},
+    {"name": "own-note-bg", "value": "var(--bg-raised)", "about": "The ground of a quiet note about a load (it was loaded, with something worth knowing).", "group": "Loaded sounds"},
+    {"name": "own-refused", "value": "#f0704f", "about": "The words and edge of a refusal sentence (a file that was not loaded) and of \"cannot be removed\".", "group": "Loaded sounds"},
+    {"name": "own-refused-fill", "value": "rgba(240, 112, 79, 0.10)", "about": "The ground of a refusal sentence.", "group": "Loaded sounds"},
+    {"name": "setting-w", "value": "26rem", "about": "The widest the settings panel gets (title screen, Song menu).", "group": "Loaded sounds"},
+    {"name": "agree-w", "value": "40rem", "about": "The widest the question \"take sounds friends load?\" gets.", "group": "Loaded sounds"},
+    {"name": "agree-backdrop", "value": "rgba(0, 0, 0, 0.62)", "about": "The shade over the screen behind that question.", "group": "Loaded sounds"},
+    {"name": "agree-yes-edge", "value": "var(--accent-dim)", "about": "The edge of its \"Yes, take them\" answer.", "group": "Loaded sounds"}
   ]
 }

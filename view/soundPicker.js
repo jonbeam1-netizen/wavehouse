@@ -5,13 +5,16 @@
 // "back to the drum". A click picks (one undo step) and closes the list; Escape or a click beside it
 // closes it.
 //
-// The place for "a sound from my PC" is kept at the end of the list: loading a player's own file
-// comes in the next stage, so it is shown, switched off, with a word on when.
+// Stage 4: at the top, "This song's sounds": the sounds players loaded into this song (view/ownSounds.js:
+// each with its name, length, size, who plays it, its mark when it is not on this PC, rename and
+// remove, and how much of the song's allowance is used). At the end, "A sound from my PC…" opens the
+// PC's file chooser (a file picker in a label; the input layer reports the file).
 
 import * as W from './widgets/index.js';
 import { iconSvg } from './drumIcons.js';
 import { soundOutline, outlinePath, padName } from './soundBank.js';
 import { padTypeOf } from '../song/song.js';
+import { createSongSoundList, fileButton } from './ownSounds.js';
 import { ACTION_SOUND_PICK, ACTION_CANCEL } from '../input/actions.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
@@ -42,6 +45,10 @@ export function createSoundPicker(ctx) {
   sheet.setAttribute('role', 'dialog');
   const title = W.el('p', 'menu-title');
   sheet.append(title);
+  // The song's own loaded sounds first.
+  const ownCap = W.el('p', 'sub-cap smp-pick-cap', 'This song’s sounds');
+  const own = createSongSoundList({ defs, mode: 'picker' });
+  sheet.append(ownCap, own.el);
 
   /** @type {Map<string, {btn: HTMLButtonElement, path: SVGPathElement, drawn: boolean}>} */
   const items = new Map();
@@ -74,12 +81,9 @@ export function createSoundPicker(ctx) {
   const drumIcon = iconSvg('kick');
   const drumText = W.el('span', '', 'Back to its drum');
   drum.append(drumIcon, drumText);
-  const own = /** @type {HTMLButtonElement} */ (W.el('button', 'menu-item smp-pick-own'));
-  own.type = 'button';
-  own.disabled = true;
-  own.append(iconSvg('sound'), W.el('span', '', 'A sound from my PC…'), W.el('span', 'smp-pick-soon', 'next stage'));
-  own.title = 'Loading a sound file of your own comes in the next stage of the game.';
-  sheet.append(rule, drum, own);
+  const mine = fileButton('menu-item smp-pick-own', 'A sound from my PC…', 'Load a sound file of your own (WAV, MP3, OGG, FLAC; at most ' + defs.limits.maxSoundSeconds + ' seconds) and use it here.');
+  mine.el.prepend(iconSvg('file'));
+  sheet.append(rule, drum, mine.el);
   pop.append(backdrop, sheet);
 
   /** The thing the open list is for, so it is placed and filled once per opening. */
@@ -97,6 +101,9 @@ export function createSoundPicker(ctx) {
       const padDef = forPad ? defs.drums.pads[m.pad] : null;
       const ref = forPad ? (padDef && t.padSounds ? t.padSounds[padDef.id] || null : null) : t.sound;
       const current = ref && ref.kind === 'builtin' ? ref.id : '';
+      const target = { track: t.id, pad: String(forPad ? m.pad : -1), current: ref && ref.kind === 'file' ? ref.id : '' };
+      own.update(song, ui, target);
+      mine.target(target.track, target.pad);
       W.setText(title, forPad ? 'Pad ' + (m.pad + 1) + ' · ' + padName(t, defs, m.pad) + ': what it plays' : t.name + ': its sound');
       for (const [id, it] of items) {
         it.btn.dataset.track = t.id;

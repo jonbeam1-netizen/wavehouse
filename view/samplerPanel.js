@@ -5,9 +5,12 @@
 // the same habits (right-click menu, type a value, Ctrl + click = start value, Shift + drag = fine,
 // the hint line). Everything is on one page; a second page holds the sampler's own effects.
 //
-//   Sample   (large, top left) the sound box (‹ name ›, a click opens the sound picker), what the
-//            sound is, the place for "from my PC" (next stage); the wave picture with its marks
-//            (view/samplerWave.js); under it Play (start, end, fades, gain, normalise, one shot,
+//   Sample   (large, top left) the sound box (‹ name ›, a click opens the sound picker; a mark when
+//            a loaded sound is not on this PC or on its way), what the sound is, "From my PC…" (the
+//            PC's file chooser; a file can also be dropped on the wave picture), the note of a load
+//            (reading…, a refusal sentence, a quiet note); the wave picture with its marks
+//            (view/samplerWave.js; without a sound to draw it says why, with a button that fixes it
+//            where one exists); under it Play (start, end, fades, gain, normalise, one shot,
 //            reverse) and Loop (kind, start, end, crossfade)
 //   Pitch    (top right) the root key as a note name and on a small keyboard (click a key to set it),
 //            the root key, coarse and fine as knobs, follows keys
@@ -30,6 +33,7 @@ import { lfoValueAt } from '../input/paramMath.js';
 import { soundLabel } from '../song/song.js';
 import { createWavePicture, WAVE_PARAMS } from './samplerWave.js';
 import { noteName } from './patterns.js';
+import { soundMark, fixOf, createMark, fileButton, takesFile, createNoteLine, noteFor } from './ownSounds.js';
 import { ACTION_SOUND_MENU, ACTION_SOUND_PICK, ACTION_WAVE_VIEW } from '../input/actions.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
@@ -160,7 +164,7 @@ export function createSamplerPanel(ctx) {
   const soundName = /** @type {HTMLButtonElement} */ (W.el('button', 'choice-name smp-sound-name'));
   const soundText = W.el('span', 'choice-name-text');
   soundName.append(soundText, W.el('span', 'choice-caret'));
-  for (const [btn, dir, say] of /** @type {[HTMLButtonElement, string, string][]} */ ([[prev, '-1', 'The previous built-in sound'], [next, '1', 'The next built-in sound']])) {
+  for (const [btn, dir, say] of /** @type {[HTMLButtonElement, string, string][]} */ ([[prev, '-1', 'The previous sound'], [next, '1', 'The next sound']])) {
     btn.type = 'button';
     btn.dataset.action = ACTION_SOUND_PICK;
     btn.dataset.dir = dir;
@@ -174,25 +178,25 @@ export function createSamplerPanel(ctx) {
   soundName.dataset.pad = '-1';
   soundName.dataset.soundAnchor = '1';
   soundName.title = 'Pick the sound this sampler plays';
-  soundName.dataset.hint = 'The sound this sampler plays. Click for the list of built-in sounds; the arrows step through them.';
+  soundName.dataset.hint = 'The sound this sampler plays. Click for the list: this song’s loaded sounds and the built-in sounds; the arrows step through them.';
   const soundBox = W.el('div', 'choice-box smp-sound-box');
   soundBox.append(prev, soundName, next);
+  // A loaded sound that is not on this PC (or on its way) is marked beside its box.
+  const soundMarkEl = createMark('smp-sound-mark', true);
   const soundInfo = W.el('span', 'smp-sound-info');
-  const ownFile = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn smp-own-file', 'From my PC…'));
-  ownFile.type = 'button';
-  ownFile.disabled = true;
-  ownFile.title = 'Loading a sound file of your own comes in the next stage of the game.';
-  ownFile.dataset.hint = ownFile.title;
+  const ownFile = fileButton('pill-btn smp-own-file', 'From my PC…', 'Load a sound file of your own into this sampler (WAV, MP3, OGG, FLAC; at most ' + defs.limits.maxSoundSeconds + ' seconds). You can also drop a file from your PC on the wave.');
   const fit = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn smp-fit', 'Whole sound'));
   fit.type = 'button';
   fit.dataset.action = ACTION_WAVE_VIEW;
   fit.dataset.fit = '1';
   fit.title = 'Show the whole sound again (or double-click the wave). The wheel over the wave zooms in.';
   fit.dataset.hint = fit.title;
-  const sample = block('sample', 'Sample', { tools: [soundBox, soundInfo] });
+  const sample = block('sample', 'Sample', { tools: [soundBox, soundMarkEl.el, soundInfo] });
   const sampleTail = W.el('span', 'blk-tail');
-  sampleTail.append(fit, ownFile);
+  sampleTail.append(fit, ownFile.el);
   sample.head.append(sampleTail);
+  // Reading a file, a refusal sentence or a quiet note about the last load, under the head.
+  const loadNote = createNoteLine('smp-load-note');
 
   const wave = createWavePicture();
   const waveSay = 'The sound. Drag the marks: Start, End, the loop, and the round fade handles at the top. Wheel: zoom; drag the wave: scroll; double-click: whole sound.';
@@ -225,7 +229,7 @@ export function createSamplerPanel(ctx) {
     named('Loop', [modeDef ? b.choice(modeDef, { caption: 'Kind', list: false, width: '7.6rem' }, { dim: (t) => (t.params['play.oneShot'] || 0) >= 0.5 }) : null, ...loopKnobs],
       'While a note is held, the sound goes round between Loop start and Loop end. Back and forth turns round at both. A one-shot never loops.', 'smp-loop'),
   );
-  sample.el.append(wavePic, sampleFace);
+  sample.el.append(loadNote.el, wavePic, sampleFace);
 
   // ================================================================ Pitch
   const pitchGroup = b.group('pitch');
@@ -493,8 +497,21 @@ export function createSamplerPanel(ctx) {
    * @returns {void}
    */
   function drawWave(t, ui) {
+    const file = !!t.sound && t.sound.kind === 'file';
     const id = t.sound && t.sound.kind === 'builtin' ? t.sound.id : '';
-    const got = id ? ui.sounds[id] || null : null;
+    const key = t.sound ? (file ? 'file:' + t.sound.id : id) : '';
+    const got = key ? ui.sounds[key] || null : null;
+    // A loaded sound: here, on its way, or missing; a file being read for this sampler.
+    const mark = soundMark(ui, t.sound);
+    const reading = ui.ownSounds.busy === 'smp:' + t.id;
+    /** @type {'ready'|'making'|'none'|'reading'|'missing'|'coming'} */
+    let status = !key ? 'none' : got ? 'ready' : 'making';
+    if (reading) status = 'reading';
+    else if (mark) status = mark.kind;
+    const say = status === 'reading' ? { title: 'Reading the file…', text: '', pct: 0, fix: null }
+      : mark && mark.kind === 'coming' ? { title: mark.pct > 0 ? 'Arriving: ' + mark.pct + '%' : 'Asked for: on its way', text: 'A friend loaded this sound. It plays as soon as it has all arrived.', pct: mark.pct, fix: null }
+        : mark ? { title: 'No sound here', text: mark.text + (mark.why === 'noRoom' || mark.why === '' ? ' If you have the file, load it with “From my PC…” and it fills in.' : ''), pct: 0, fix: fixOf(mark) }
+          : null;
     const v = (/** @type {string} */ k) => t.params[k] || 0;
     const active = ui.activeKey && ui.activeKey.startsWith(t.id + '|') ? ui.activeKey.slice(t.id.length + 1) : '';
     const hover = ui.waveHover && ui.waveHover.trackId === t.id ? ui.waveHover.part : '';
@@ -504,24 +521,30 @@ export function createSamplerPanel(ctx) {
     const resets = {};
     for (const [part, param] of Object.entries(WAVE_PARAMS)) resets[part] = byId[param] ? Number(byId[param].default) || 0 : 0;
     wave.update({
-      scope: t.id, sound: got, status: !id ? 'none' : got ? 'ready' : 'making',
+      scope: t.id, sound: reading || (mark && !got) ? null : got, status, say,
       start: v('play.start'), end: t.params['play.end'] === undefined ? 1 : t.params['play.end'], reverse: v('play.reverse') >= 0.5,
       fadeIn: v('play.fadeIn'), fadeOut: v('play.fadeOut'), gainDb: v('play.gain'), normalise: v('play.normalise') >= 0.5,
       loop: Math.round(v('loop.mode')), oneShot: v('play.oneShot') >= 0.5, loopStart: v('loop.start'), loopEnd: v('loop.end'), xfade: v('loop.xfade'),
       view: viewOf(ui, t.id), hot, resets,
     });
     W.setClass(fit, 'is-hidden', viewOf(ui, t.id).to - viewOf(ui, t.id).from >= 0.999);
-    // What the sound is: its group, its length, one or two channels, the key it was made at.
-    const key = id + '|' + (got ? 1 : 0);
-    if (key !== infoFor) {
-      infoFor = key;
+    // What the sound is: its group (or "from a PC"), its length, one or two channels, the key it
+    // was made at (or its own rate).
+    const entry = file && t.sound ? (ui.ownSounds.states[t.sound.id] || null) : null;
+    const infoKey = key + '|' + (got ? 1 : 0) + '|' + (entry ? entry.seconds : '');
+    if (infoKey !== infoFor) {
+      infoFor = infoKey;
       const def = id && defs.sounds ? defs.sounds.byId[id] : null;
       const parts = [];
       if (def) parts.push(def.group);
-      if (got) parts.push((got.frames / got.rate).toFixed(2) + ' s', got.channels.length > 1 ? 'stereo' : 'mono');
+      if (entry) parts.push('Loaded sound', entry.seconds.toFixed(2) + ' s', entry.channels > 1 ? 'stereo' : 'mono', entry.rate + ' a second');
+      else if (got) parts.push((got.frames / got.rate).toFixed(2) + ' s', got.channels.length > 1 ? 'stereo' : 'mono');
       if (def) parts.push('made at ' + noteName(def.root));
       W.setText(soundInfo, parts.join(' · '));
     }
+    soundMarkEl.set(reading ? null : mark);
+    W.setClass(wave.el, 'is-file-over', ui.fileHover === 'wave:' + t.id);
+    loadNote.update(reading, noteFor(ui, (p) => p === 'smp:' + t.id));
   }
 
   // The wave follows the params it shows.
@@ -567,12 +590,14 @@ export function createSamplerPanel(ctx) {
       b.rescope(scoped, t.id);
       for (const btn of [prev, next, soundName]) btn.dataset.track = t.id;
       fit.dataset.scope = t.id;
+      ownFile.target(t.id, '-1');
+      takesFile(wave.el, 'wave:' + t.id, t.id, '-1');
       const onFx = !!ui.synthUi && ui.synthUi.page === 'fx';
       page.hidden = onFx;
       fxPage.hidden = !onFx;
       root.dataset.page = onFx ? 'fx' : 'sound';
       for (const fn of b.all) fn(t, ui);
-      W.setText(soundText, t.sound ? soundLabel(defs, t.sound) : 'No sound');
+      W.setText(soundText, t.sound ? soundLabel(defs, t.sound, song) : 'No sound');
       W.setClass(soundName, 'is-open', !!ui.soundMenu && ui.soundMenu.trackId === t.id && ui.soundMenu.pad < 0);
       param(t, ui, 'pitch.root');
       drawWave(t, ui);

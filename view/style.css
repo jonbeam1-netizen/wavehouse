@@ -13,6 +13,7 @@
 @import url('./patterns.css');
 @import url('./synth/synth.css');
 @import url('./sampler.css');
+@import url('./ownsounds.css');
 
 /* ---- Theme values ----
    A copy of data/themes/default.json, which is where the look lives (view/THEMES.md). The game
@@ -646,6 +647,25 @@
   --smp-ruler-bg: #101113;
   --smp-wave-font: 11px;
   --smp-key-root: var(--accent);
+
+  /* Loaded sounds (stage 4) */
+  --own-missing: #f0704f;
+  --own-missing-fill: rgba(240, 112, 79, 0.13);
+  --own-coming: #7fb0ee;
+  --own-coming-fill: rgba(127, 176, 238, 0.14);
+  --own-file: var(--drum-icon-sound);
+  --own-mark-h: 1.25rem;
+  --own-mark-size: 0.95rem;
+  --own-bar-h: 3px;
+  --own-drop: var(--accent);
+  --own-drop-fill: var(--accent-fill);
+  --own-note-bg: var(--bg-raised);
+  --own-refused: #f0704f;
+  --own-refused-fill: rgba(240, 112, 79, 0.10);
+  --setting-w: 26rem;
+  --agree-w: 40rem;
+  --agree-backdrop: rgba(0, 0, 0, 0.62);
+  --agree-yes-edge: var(--accent-dim);
 }
 
 /* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560

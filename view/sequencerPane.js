@@ -20,6 +20,11 @@
 //                              says which). The line or row the drop would land on is lit.
 // Every drum row shows the symbol of its drum (view/drumIcons.js), the same as in the drum panel and
 // the drum piano roll; a pad that plays a sound of the bank shows the sound symbol and its name.
+// Players' own sounds (stage 4): a sampler's line, a kit's line and a pad row whose loaded sound is
+// not on this PC carry the "no sound here" mark (with the sentence why as its hint); one on its way
+// shows how much has arrived; one being read from a file says so. A sound file dragged from the PC
+// onto a sampler's line, a kit's line (its picked pad) or a pad row loads it there; onto the last
+// line or empty space it makes a new sampler (view/ownSounds.js takesFile; input/fileDrop.js).
 //
 // How it is laid out (one scrolling area, so everything lines up without any scroll listener):
 //
@@ -57,7 +62,8 @@ import {
 } from './patterns.js';
 import { TICKS_PER_STEP, DRUM_BASE_PITCH, RANGES, DEFAULTS, hasRowLength, playsKeys } from '../song/song.js';
 import { iconSvg, padIcon } from './drumIcons.js';
-import { padName, dropOutcome } from './soundBank.js';
+import { padName, dropOutcome, padSoundOf } from './soundBank.js';
+import { soundMark, trackMark, createMark, takesFile } from './ownSounds.js';
 import { PATTERN_LENGTHS, SEQ_GRIDS, euclidSpan } from '../uiState.js';
 import { evenSpread } from '../input/paramMath.js';
 import { createPresenceLayer } from './presence.js';
@@ -301,7 +307,7 @@ export function createSequencerPane(ctx) {
     if (t.kind !== 'drums') return noteName(pitch);
     const pad = pitch - DRUM_BASE_PITCH;
     // The name the player gave the pad, else the bank sound or the drum it plays.
-    return pads[pad] ? padName(t, ctx.defs, pad) : 'Pad ' + (pad + 1);
+    return pads[pad] ? padName(t, ctx.defs, pad, shownSong || undefined) : 'Pad ' + (pad + 1);
   }
 
   /**
@@ -673,16 +679,18 @@ export function createSequencerPane(ctx) {
    */
   function drawNames(song, ui) {
     const picked = pickedRow(song, ui);
-    const key = JSON.stringify([picked, ui.seqMenu && [ui.seqMenu.trackId, ui.seqMenu.pitch], song.trackOrder.map((id) => {
+    const key = JSON.stringify([picked, ui.seqMenu && [ui.seqMenu.trackId, ui.seqMenu.pitch], ui.fileHover, ui.ownSounds.busy, song.trackOrder.map((id) => {
       const t = song.tracks[id];
       const ti = /** @type {TrackInfo} */ (info.get(id));
-      return [id, t.name, t.color, t.kind, t.swing, ti.open, ti.hidden, ti.quiet, ti.steps, ti.stepPitch, ti.count > 0];
+      const m = trackMark(ui, t, ctx.defs);
+      return [id, t.name, t.color, t.kind, t.swing, ti.open, ti.hidden, ti.quiet, ti.steps, ti.stepPitch, ti.count > 0, m ? m.short + m.pads : ''];
     }), rows.map((r) => {
       if (!r.trackId || r.kind !== 'row') return r.kind + r.h;
       const ri = rowInfo(/** @type {TrackInfo} */ (info.get(r.trackId)), r.pitch);
       // The name is in the key too: a drum pad can be renamed or set to another drum, or a sound.
       const rt = song.tracks[r.trackId];
-      return [r.pitch, r.h, ri.hidden, ri.looped ? ri.limit : 0, rowName(rt, r.pitch), rt.kind === 'drums' ? padIcon(rt, ctx.defs, r.pitch - DRUM_BASE_PITCH) : ''];
+      const pm = rt.kind === 'drums' ? soundMark(ui, padSoundOf(rt, ctx.defs, r.pitch - DRUM_BASE_PITCH)) : null;
+      return [r.pitch, r.h, ri.hidden, ri.looped ? ri.limit : 0, rowName(rt, r.pitch), rt.kind === 'drums' ? padIcon(rt, ctx.defs, r.pitch - DRUM_BASE_PITCH) : '', pm ? pm.short : ''];
     })]);
     if (key !== namesKey) {
       namesKey = key;
@@ -765,6 +773,9 @@ export function createSequencerPane(ctx) {
       const count = W.el('span', 'seq-new-count', song.trackOrder.length + ' / ' + maxTracks);
       count.title = song.trackOrder.length + ' of at most ' + maxTracks + ' instruments';
       row.append(addSynth, addDrums, addSampler, count);
+      // A sound file from the PC dropped here: a new sampler with it.
+      takesFile(row, 'seq-new', '', '-1');
+      W.setClass(row, 'is-file-over', ui.fileHover === 'seq-new');
       return row;
     }
     const t = song.tracks[r.trackId];
@@ -822,6 +833,13 @@ export function createSequencerPane(ctx) {
       ctl.append(mute.el, solo.el, volume.el, pan.el, mixSlot);
       row.append(ctl, name);
       controls.set(t.id, { line: row, mute, solo, volume, pan, mix });
+      // Players' own sounds: the "no sound here" mark (or how far it has come), a file being read,
+      // and a sound file from the PC dropped here (a sampler's sound, or a kit's picked pad).
+      lineMarks(row, ui, t, t.kind === 'sampler' ? 'smp:' + t.id : 'pad:' + t.id + ':');
+      if (t.kind === 'sampler' || t.kind === 'drums') {
+        takesFile(row, 'seq:' + t.id, t.id, t.kind === 'drums' ? 'picked' : '-1');
+        W.setClass(row, 'is-file-over', ui.fileHover === 'seq:' + t.id);
+      }
       // Notes past the end of the pattern: kept, not shown. Say so on the instrument's own line
       // when its rows cannot (a folded kit, a synth's picture).
       if (ti.hidden && !ti.open) row.append(hiddenBadge(ti.hidden));
@@ -874,12 +892,18 @@ export function createSequencerPane(ctx) {
       const icon = padIcon(t, ctx.defs, pad);
       play.prepend(iconSvg(icon, 'seq-drum-icon'));
       W.setClass(row, 'has-sound', icon === 'sound');
-      // A sound dropped on this row goes to this pad.
+      // A sound dropped on this row goes to this pad (from the browser, or a file from the PC).
       row.dataset.dropZone = 'pad:' + t.id + ':' + pad;
+      takesFile(row, 'padrow:' + t.id + ':' + pad, t.id, String(pad));
+      W.setClass(row, 'is-file-over', ui.fileHover === 'padrow:' + t.id + ':' + pad);
     }
     play.dataset.pitch = String(r.pitch);
     play.dataset.track = t.id;
     row.append(play);
+    if (t.kind === 'drums') {
+      const pad = r.pitch - DRUM_BASE_PITCH;
+      padMark(row, ui, t, pad);
+    }
     if (ri.looped) {
       const len = W.el('span', 'seq-len-badge', String(ri.limit / TICKS_PER_STEP));
       len.title = 'This row loops every ' + ri.limit / TICKS_PER_STEP + ' steps, against the rest of the pattern. Drag its end marker, or use the row tools, to change it.';
@@ -891,6 +915,52 @@ export function createSequencerPane(ctx) {
     more.dataset.pitch = String(r.pitch);
     row.append(more);
     return row;
+  }
+
+  /**
+   * The marks of players' own sounds on an instrument's line: a file being read for it, else the
+   * "no sound here" mark (or how far the sound has come) with its words.
+   * @param {HTMLElement} row
+   * @param {UiState} ui
+   * @param {Track} t
+   * @param {string} place   the place key a load for this line has ('smp:<id>', or 'pad:<id>:' for any pad)
+   * @returns {void}
+   */
+  function lineMarks(row, ui, t, place) {
+    const busy = ui.ownSounds.busy;
+    if (busy && (busy === place || (place.endsWith(':') && busy.startsWith(place)))) {
+      const r = W.el('span', 'own-reading', 'Reading…');
+      r.title = 'Reading a sound file for ' + t.name;
+      row.append(r);
+      return;
+    }
+    const m = trackMark(ui, t, ctx.defs);
+    if (!m) return;
+    const mark = createMark('seq-own-mark', false);
+    mark.set(t.kind === 'drums' && m.kind === 'missing' ? Object.assign({}, m, { short: m.pads === 1 ? '1 pad silent' : m.pads + ' pads silent' }) : m);
+    row.append(mark.el);
+    W.setClass(row, 'is-own-missing', m.kind === 'missing');
+  }
+
+  /**
+   * The mark of a pad row whose loaded sound is not here (or on its way), or a file being read for it.
+   * @param {HTMLElement} row
+   * @param {UiState} ui
+   * @param {Track} t
+   * @param {number} pad
+   * @returns {void}
+   */
+  function padMark(row, ui, t, pad) {
+    if (ui.ownSounds.busy === 'pad:' + t.id + ':' + pad) {
+      row.append(W.el('span', 'own-reading', 'Reading…'));
+      return;
+    }
+    const m = soundMark(ui, padSoundOf(t, ctx.defs, pad));
+    if (!m) return;
+    const mark = createMark('seq-own-mark', false);
+    mark.set(m);
+    row.append(mark.el);
+    W.setClass(row, 'is-own-missing', m.kind === 'missing');
   }
 
   /**

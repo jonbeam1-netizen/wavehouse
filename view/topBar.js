@@ -5,6 +5,9 @@
 // sound-thread load, the master meter, your own speaker volume and mute (these two are this
 // player's, saved in the settings, not part of the song).
 // Room is left on the right for the room code and the other players (stage 9).
+// Stage 4: the Song menu has "Settings…" (view/dialogs.js createSettingsPanel), and the question
+// "take sounds friends load?" (createAgreeDialog) opens over the workspace when a room is hosted or
+// joined from the Online panel while it is not answered.
 //
 // A window's button: a hidden window shows and comes to the front, a window that lies behind comes
 // to the front, the window in front hides (the same as its keys, written in the button's hint).
@@ -12,7 +15,7 @@
 import * as W from './widgets/index.js';
 import { STEPS_PER_BAR } from '../song/song.js';
 import { ACTION_PLAY_TOGGLE, ACTION_STOP, ACTION_UNDO, ACTION_REDO, ACTION_TOGGLE_MUTE, ACTION_PANE_TOGGLE, ACTION_MENU, ACTION_SONG_RENAME_START, ACTION_SONG_RENAME } from '../input/actions.js';
-import { createSongMenu, createOnlinePanel } from './dialogs.js';
+import { createSongMenu, createOnlinePanel, createAgreeDialog } from './dialogs.js';
 import { createLayoutMenu } from './layoutMenu.js';
 import { createPatternPicker } from './patternList.js';
 import { instWindowOf, frontWindow } from '../windows.js';
@@ -119,6 +122,8 @@ export function createTopBar(ctx) {
   const online = createOnlinePanel({ version: ctx.playtest });
   const onlineBox = W.el('div', 'online-box');
   onlineBox.append(onlineBtn, roomChips, online.el);
+  // Asked once, on the way into a room, while "take sounds from friends" is not answered.
+  const agree = createAgreeDialog({ maxSeconds: ctx.defs.limits.maxSoundSeconds });
 
   const pos = W.el('div', 'readout');
   const posText = W.el('span', 'readout-value', '001.1.1');
@@ -193,6 +198,7 @@ export function createTopBar(ctx) {
     W.el('span', 'topbar-spacer'),
     W.group('topbar-group', [undo, redo]), onlineBox, engineNote, load, meter.el,
     W.group('topbar-group out-group', [volume.el, mute]),
+    agree.el,
   );
   let wasRenaming = false;
   let chipsKey = '';
@@ -228,7 +234,7 @@ export function createTopBar(ctx) {
       W.setText(saved, !sv.available ? 'Not saved here' : sv.dirty ? 'Saving\u2026' : sv.lastSavedAt ? 'Saved' : '');
       saved.title = !sv.available ? 'Songs cannot be kept in this browser (private window or storage blocked). Use Song \u25b8 Save to a file.' : 'Saved in this browser as you work';
       W.setClass(saved, 'is-warn', !sv.available);
-      W.setClass(songMenuBtn, 'is-on', ui.menu === 'song' || ui.menu === 'open' || ui.menu === 'export');
+      W.setClass(songMenuBtn, 'is-on', ui.menu === 'song' || ui.menu === 'open' || ui.menu === 'export' || ui.menu === 'settings');
       songMenu.update(ui);
       // Online: the players of the room as coloured chips.
       const r = ui.online;
@@ -242,11 +248,12 @@ export function createTopBar(ctx) {
         roomChips.replaceChildren(...(inRoom ? r.players : []).map((/** @type {any} */ p) => {
           const chip = W.el('span', 'player' + (p.id === r.me ? ' is-me' : ''), (p.name || '?').slice(0, 1).toUpperCase());
           chip.style.setProperty('--player-color', 'var(--track-' + p.color + ')');
-          chip.title = p.name + (p.host ? ' (host)' : '') + (p.id === r.me ? ' (you)' : '');
+          chip.title = p.name + (p.host ? ' (host)' : '') + (p.id === r.me ? ' (you)' : '') + (p.sounds ? ' · takes sounds friends load' : ' · does not take sounds friends load');
           return chip;
         }));
       }
       online.update(ui);
+      agree.update(ui);
       // A window's button is lit while it shows, and marked when it is the one in front.
       const front = frontWindow(ui.win);
       for (const [id, b] of toggles) {

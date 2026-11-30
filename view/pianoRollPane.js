@@ -35,6 +35,8 @@ import * as W from './widgets/index.js';
 import { patternAt, lengthAt, noteName, rollTopRow, patternName, patternTint, BEAT_TICKS, BAR_TICKS } from './patterns.js';
 import { TICKS_PER_STEP, DRUM_BASE_PITCH, playsKeys } from '../song/song.js';
 import { drawIcon, padIcon } from './drumIcons.js';
+import { soundMark } from './ownSounds.js';
+import { padSoundOf } from './soundBank.js';
 import { padName } from './soundBank.js';
 import { SNAPS, ROLL_TOOLS, ROLL_ZOOM } from '../uiState.js';
 import { music, scaleById, chordById, inScale, nearestInScale } from '../musicData.js';
@@ -259,7 +261,7 @@ export function createPianoRollPane(ctx) {
     const t = view.song.tracks[view.trackId];
     const pad = pitch - DRUM_BASE_PITCH;
     // The name the player gave the pad, else the bank sound or the drum it plays.
-    return pads[pad] ? padName(t, ctx.defs, pad) : 'Pad ' + (pad + 1);
+    return pads[pad] ? padName(t, ctx.defs, pad, view.song) : 'Pad ' + (pad + 1);
   }
 
   /**
@@ -679,14 +681,24 @@ export function createPianoRollPane(ctx) {
         // panel) and its name. A pad that plays a sound of the bank has the sound symbol.
         const t = view.song.tracks[view.trackId];
         const pad = pitch - DRUM_BASE_PITCH;
-        const icon = padIcon(t, ctx.defs, pad);
+        // A pad whose loaded sound is not on this PC: the "no sound here" symbol, a tinted tab and an
+        // edge in the mark's colour (one on its way: the "coming" symbol).
+        const own = soundMark(ui, padSoundOf(t, ctx.defs, pad));
+        const icon = own ? (own.kind === 'missing' ? 'missing' : 'coming') : padIcon(t, ctx.defs, pad);
         const held = ui.held.get(pitch) === view.trackId;
         c.fillStyle = held ? W.token('--roll-tab-hit') : W.token('--roll-tab-bg');
         c.fillRect(0, y + 0.5, keysW - 1, rowH - 1);
+        if (own) {
+          c.fillStyle = own.kind === 'missing' ? W.token('--own-missing-fill') : W.token('--own-coming-fill');
+          c.fillRect(0, y + 0.5, keysW - 1, rowH - 1);
+          c.fillStyle = own.kind === 'missing' ? W.token('--own-missing') : W.token('--own-coming');
+          c.fillRect(0, y + 0.5, 3, rowH - 1);
+        }
         const is = Math.min(rowH - 4, W.tokenPx('--roll-tab-icon', 16));
         let tx = 5;
         if (is >= 8) {
-          drawIcon(c, icon, 4, y + (rowH - is) / 2, is, icon === 'sound' ? W.token('--drum-icon-sound') : W.token('--drum-icon'));
+          const ink = own ? (own.kind === 'missing' ? W.token('--own-missing') : W.token('--own-coming')) : icon === 'sound' ? W.token('--drum-icon-sound') : W.token('--drum-icon');
+          drawIcon(c, icon, 4, y + (rowH - is) / 2, is, ink);
           tx = 4 + is + 5;
         }
         if (rowH >= 9) {

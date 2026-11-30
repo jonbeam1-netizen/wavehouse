@@ -2,6 +2,8 @@
 // sequencer's drum rows, the kit's drum piano roll (its row tabs) and the drum panel's pads. One
 // symbol per drum type of the engine (data/drumParams.json "pads"), a "sound" symbol for a pad that
 // plays a sound of the sound bank instead of its drum, and a "sampler" symbol for a sampler's line.
+// Stage 4: "file" for a sound a player loaded, "missing" for a sound this PC does not have (the
+// "no sound here" mark) and "coming" for one on its way.
 //
 // Each symbol is plain line art on a 20 x 20 grid, written as SVG path text. The same text is used
 // for the page (an <svg> element, drawn with the theme's colours by CSS) and for canvases (Path2D),
@@ -62,6 +64,12 @@ export const ICONS = Object.freeze({
   sound: ['M2.2 4.2h15.6v11.6H2.2Z', 'M4.2 10l1.4-2.6 1.4 5.2 1.4-7.4 1.4 9.6 1.4-6.6 1.4 4.2 1.4-2.4 1.4 1.4 1.4-1.4'],
   // A sampler: a wave between its start and end marks.
   sampler: ['M3 3v14M17 3v14', 'M3 3h2.4M17 17h-2.4', 'M5.4 10l1.2-3.4 1.2 6.8 1.2-8.6 1.2 10 1.2-7 1.2 4.4 1.2-2.2 1.2 1'],
+  // A sound a player loaded from their PC: a sheet with a folded corner and a short wave on it.
+  file: ['M4.6 1.8h7.6l3.6 3.6v12.8H4.6Z', 'M12.2 1.8v3.6h3.6', 'M6.6 12l1.1-2.6 1.1 5.2 1.1-7 1.1 7.6 1.1-4.4 1.1 2 1-.8'],
+  // No sound here: the sound's frame and a flat line, struck through.
+  missing: ['M2.2 4.2h15.6v11.6H2.2Z', 'M4.6 10h10.8', 'M2.6 17.8L17.4 2.2'],
+  // On its way: an arrow coming down into a tray.
+  coming: ['M10 2.4v9.4', 'M6.2 8.2L10 12l3.8-3.8', 'M3 13.4v3.6h14v-3.6'],
 });
 
 /** @type {Map<string, Path2D[]>} canvas paths, made once per symbol */

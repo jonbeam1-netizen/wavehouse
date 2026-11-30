@@ -1,16 +1,21 @@
-// The Browser: a narrow column at the left with our built-in sounds. Synth sounds by kind (the same
-// list as the instrument's preset list), the drum kits, the sampler presets, and the sounds of the
-// sound bank themselves (data/sounds.json: drum hits and one-shots, made by our own engine).
+// The Browser: a narrow column at the left with the sounds. First "This song's sounds": the sound
+// files players loaded into this song (stage 4, view/ownSounds.js: each with its mark when it is not
+// on this PC, rename, remove; "Load from my PC…"; a sound file from the PC can be dropped on the
+// list). Then our built-in sounds: synth sounds by kind (the same list as the instrument's preset
+// list), the drum kits, the sampler presets, and the sounds of the sound bank themselves
+// (data/sounds.json: drum hits and one-shots, made by our own engine).
 //
 // A click loads onto the selected instrument; a drag onto the sequencer places it (app.js
 // soundDrop, view/soundBank.js says what each drop does). A built-in sound: a click gives it to
 // the selected sampler (or the picked pad of the selected kit), else a new sampler; dragged onto a
 // sampler's line it is that sampler's sound, onto a kit's pad row that pad plays it, onto empty
-// space it is a new sampler. Its id here is "bank:<id>", so it never clashes with a preset's.
+// space it is a new sampler. Its id here is "bank:<id>", so it never clashes with a preset's. A
+// loaded sound ("file:<id>") does exactly what a built-in sound does.
 
 import * as W from './widgets/index.js';
 import { createSoundList } from './soundList.js';
 import { BANK } from './soundBank.js';
+import { createSongSoundList, takesFile } from './ownSounds.js';
 import { ACTION_PANE_TOGGLE } from '../input/actions.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
@@ -38,6 +43,13 @@ export function createBrowserPane(ctx) {
   head.append(W.el('span', 'pane-title', 'Browser'), W.el('span', 'topbar-spacer'), close);
 
   const body = W.el('div', 'browser-body');
+  // This song's own loaded sounds (and a sound file from the PC dropped on them goes into the song).
+  const ownHead = W.el('p', 'browser-caption', 'This song’s sounds');
+  ownHead.title = 'Sound files you and your friends loaded into this song. Drop one on a sampler, on a pad row of a kit, or on empty space for a new sampler.';
+  const own = createSongSoundList({ defs, mode: 'browser' });
+  const ownBox = W.el('div', 'browser-own');
+  ownBox.append(ownHead, own.el);
+  takesFile(ownBox, 'browser-song', 'song', '-1');
   const synthHead = W.el('p', 'browser-caption', 'Synth sounds');
   const list = createSoundList({ presets: defs.presets.synth, layout: 'column' });
   const drumsHead = W.el('p', 'browser-caption', 'Drum kits');
@@ -58,7 +70,7 @@ export function createBrowserPane(ctx) {
     return { cap, l };
   });
   const hint = W.el('p', 'empty-note browser-hint', 'Click a sound to load it on the selected instrument (a kit on a drum kit, a synth sound on a synth, a built-in sound on a sampler or the picked pad of a kit; otherwise you get a new instrument). Drag it onto an instrument in the sequencer to change its sound, onto a pad row of a kit for that pad, or onto the sequencer’s last line for a new instrument.');
-  body.append(synthHead, list.el, drumsHead, kits.el, smpHead, samplers.el, bankHead);
+  body.append(ownBox, synthHead, list.el, drumsHead, kits.el, smpHead, samplers.el, bankHead);
   for (const b of banks) body.append(b.cap, b.l.el);
   body.append(hint);
   root.append(head, body);
@@ -72,8 +84,10 @@ export function createBrowserPane(ctx) {
       kits.update(ui, patch && t && t.kind === 'drums' ? patch.id : '');
       samplers.update(ui, patch && t && t.kind === 'sampler' ? patch.id : '');
       // A sampler's own sound is lit among the built-in sounds.
-      const now = t && t.kind === 'sampler' && t.sound ? BANK + t.sound.id : '';
+      const now = t && t.kind === 'sampler' && t.sound && t.sound.kind === 'builtin' ? BANK + t.sound.id : '';
       for (const b of banks) b.l.update(ui, now);
+      own.update(song, ui, { track: 'song', pad: '-1', current: t && t.kind === 'sampler' && t.sound && t.sound.kind === 'file' ? t.sound.id : '' });
+      W.setClass(ownBox, 'is-file-over', ui.fileHover === 'browser-song');
     },
   };
 }

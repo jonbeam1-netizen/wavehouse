@@ -1,0 +1,251 @@
+/* Players' own sound files (stage 4): the marks, the list "This song's sounds", the file buttons,
+   the note of a load, a place a file from the PC is dragged over, the settings, the question on the
+   way into a room, and what the Online panel says about sounds. Every colour and size is a theme
+   value (the own-, agree- and setting- ones in data/themes/default.json, view/THEMES.md). */
+
+/* ---- The marks: "no sound here" and "on its way" ---- */
+.own-mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  padding: 0 0.3rem 0 0.2rem;
+  height: var(--own-mark-h);
+  font-size: var(--fs-2xs);
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  border-radius: 999px;
+  cursor: help;
+}
+.own-mark[hidden] { display: none; }
+.own-mark .own-mark-icon { width: var(--own-mark-size); height: var(--own-mark-size); flex: none; fill: none; stroke: currentColor; stroke-width: var(--drum-icon-w); stroke-linecap: round; stroke-linejoin: round; }
+.own-mark.is-missing { color: var(--own-missing); background: var(--own-missing-fill); box-shadow: inset 0 0 0 1px var(--own-missing); }
+.own-mark.is-coming { position: relative; overflow: hidden; color: var(--own-coming); background: var(--own-coming-fill); box-shadow: inset 0 0 0 1px var(--own-coming); }
+/* How much has arrived: a thin bar along the badge's foot. */
+.own-mark.is-coming::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: var(--own-bar-h);
+  width: calc(var(--own-pct, 0) * 100%);
+  background: var(--own-coming);
+}
+.own-mark:not(:has(.own-mark-text)) { padding: 0 0.15rem; }
+
+/* A progress bar of its own (the wave picture, the Online panel). */
+.own-bar { display: block; height: var(--own-bar-h); min-width: 4rem; border-radius: 2px; background: var(--own-coming-fill); overflow: hidden; position: relative; }
+.own-bar::after { content: ''; position: absolute; inset: 0 auto 0 0; width: calc(var(--own-pct, 0) * 100%); background: var(--own-coming); }
+.own-bar[hidden] { display: none; }
+
+/* A file being read for a place. */
+.own-reading { flex: none; font-size: var(--fs-2xs); font-weight: 650; color: var(--own-coming); white-space: nowrap; }
+
+/* ---- A place a file from the PC is dragged over (input/fileDrop.js) ---- */
+.is-file-over { outline: 2px dashed var(--own-drop); outline-offset: -2px; background-color: var(--own-drop-fill) !important; }
+
+/* ---- The note of a load: reading…, a refusal sentence, a quiet note ---- */
+.own-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  padding: 0.3rem 0.35rem 0.3rem 0.55rem;
+  font-size: var(--fs-xs);
+  line-height: 1.35;
+  color: var(--text-2);
+  background: var(--own-note-bg);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-2);
+}
+.own-note[hidden] { display: none; }
+.own-note.is-error { color: var(--own-refused); border-color: var(--own-refused); background: var(--own-refused-fill); }
+.own-note.is-busy { color: var(--own-coming); border-color: var(--own-coming); background: var(--own-coming-fill); }
+.own-note-text { flex: 1; min-width: 0; }
+.own-note-close { flex: none; width: 1.3rem; height: 1.3rem; margin: -0.1rem 0; }
+.own-note-close[hidden] { display: none; }
+
+/* ---- The file buttons: a label around a hidden file picker ---- */
+label.pill-btn { display: inline-flex; align-items: center; }
+.file-btn-text { pointer-events: none; }
+
+/* ---- The list "This song's sounds" (picker and browser) ---- */
+.own-list { display: grid; gap: 0.25rem; }
+.own-list-head { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; flex-wrap: wrap; padding: 0 0.35rem; }
+.own-use { font-size: var(--fs-2xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.own-items { display: grid; gap: 2px; }
+.own-row { display: flex; align-items: center; gap: 0.25rem; min-width: 0; border-radius: var(--r-1); }
+.own-row.is-missing { box-shadow: inset 3px 0 0 var(--own-missing); background: var(--own-missing-fill); }
+.own-row.is-coming { box-shadow: inset 3px 0 0 var(--own-coming); }
+.own-use-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.4rem;
+  text-align: left;
+  color: var(--text-1);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--r-1);
+  cursor: pointer;
+}
+.own-use-btn:hover, .own-use-btn:focus-visible { background: var(--bg-hover); outline: none; }
+.own-use-btn.is-current { border-color: var(--accent-dim); background: var(--accent-fill); }
+.own-icon { flex: none; width: var(--drum-icon-size); height: var(--drum-icon-size); fill: none; stroke: var(--own-file); stroke-width: var(--drum-icon-w); stroke-linecap: round; stroke-linejoin: round; }
+.own-thumb { flex: none; width: 2.6rem; height: 0.9rem; }
+.own-thumb path { fill: var(--smp-wave-dim); stroke: none; }
+.own-row:not(.is-missing) .own-thumb path { fill: var(--own-file); }
+.own-words { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.own-line { display: flex; align-items: baseline; gap: 0.5rem; min-width: 0; }
+.own-name { flex: 0 1 auto; min-width: min(6.5rem, 100%); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.own-facts { flex: 0 100 auto; min-width: 0; font-size: var(--fs-2xs); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.own-who { grid-column: 1 / -1; min-width: 0; font-size: var(--fs-2xs); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.own-state { grid-column: 1 / -1; font-size: var(--fs-2xs); font-weight: 650; }
+.own-state.is-missing { color: var(--own-missing); }
+.own-state.is-coming { color: var(--own-coming); }
+.own-ren, .own-rm { flex: none; width: 1.5rem; height: 1.5rem; }
+.own-rm.is-unavailable { opacity: 0.4; cursor: help; }
+.own-rename { flex: 1 1 8rem; min-width: 6rem; height: 1.6rem; }
+.own-fix { flex: none; height: 1.5rem; }
+.own-why { margin: 0 0.35rem; font-size: var(--fs-xs); color: var(--own-refused); }
+.own-why[hidden] { display: none; }
+.own-empty { padding: 0.15rem 0.4rem 0.3rem; }
+.own-empty[hidden] { display: none; }
+
+/* In the picker: the list sits above the built-in sounds. */
+.smp-pick-sheet .own-list { margin-bottom: 0.2rem; }
+.smp-pick-own svg { width: var(--drum-icon-size); height: var(--drum-icon-size); fill: none; stroke: var(--own-file); stroke-width: var(--drum-icon-w); stroke-linecap: round; stroke-linejoin: round; }
+
+/* In the browser: its own block at the top. */
+.browser-own { display: grid; gap: 0.2rem; padding-bottom: 0.4rem; margin-bottom: 0.2rem; border-bottom: 1px solid var(--line-1); border-radius: var(--r-1); }
+.own-list-browser .own-list-head { padding: 0 0.2rem; }
+.own-list-browser .own-use-btn { padding: 0.25rem 0.3rem; }
+.own-list-browser .own-thumb { display: none; }
+.own-list-browser .own-line { flex-wrap: wrap; row-gap: 0; }
+.own-list-browser .own-row-mark { display: none; }
+.own-list-browser .own-row { flex-wrap: wrap; }
+.own-list-browser .own-fix { margin: 0 0.3rem 0.25rem auto; }
+
+/* ---- The sampler window ---- */
+.smp-load-note { margin: 0 0 0.35rem; }
+.smp-own-file { gap: 0.3rem; }
+.smp-sound-mark { height: 1.35rem; }
+.smp-wave.is-missing { box-shadow: inset 0 0 0 1px var(--own-missing); }
+.smp-wave-say {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 1rem 1.5rem;
+  text-align: center;
+  pointer-events: none;
+}
+.smp-wave-say[hidden] { display: none; }
+.smp-wave-say-title { margin: 0; font-size: var(--fs-md); font-weight: 700; color: var(--text-1); }
+.smp-wave.is-missing .smp-wave-say-title { color: var(--own-missing); }
+.smp-wave-say-text { margin: 0; max-width: 34rem; font-size: var(--fs-sm); line-height: 1.4; color: var(--text-2); }
+.smp-wave-say-text[hidden] { display: none; }
+.smp-wave-say .own-bar { width: min(16rem, 60%); }
+.smp-wave-fix { pointer-events: auto; height: 1.8rem; font-size: var(--fs-sm); color: var(--text-1); border-color: var(--own-missing); }
+.smp-wave-fix[hidden] { display: none; }
+
+/* ---- The kit ---- */
+.pad-own-mark { position: absolute; top: 0.2rem; right: 0.2rem; height: 1.2rem; }
+.pad.is-missing { box-shadow: inset 0 0 0 2px var(--own-missing); background: var(--own-missing-fill); }
+.pad.is-missing .pad-name { color: var(--own-missing); }
+.pad.is-coming { box-shadow: inset 0 0 0 1px var(--own-coming); }
+.pad.is-reading { box-shadow: inset 0 0 0 1px var(--own-coming); opacity: 0.8; }
+.pad-own-file { height: 1.45rem; }
+.pad-load-note { margin: 0 0 0.35rem; }
+.pad-plays-note.is-own-missing { color: var(--own-missing); white-space: normal; }
+.pad-own-fix { height: 1.45rem; }
+.pad-own-fix[hidden] { display: none; }
+
+/* ---- The sequencer and the mixer ---- */
+.seq-own-mark { margin-left: 0.1rem; }
+.seq-name.is-own-missing { background: var(--own-missing-fill); }
+.mx-own-mark { padding: 0; height: auto; background: none; box-shadow: none; }
+.mx-chip.is-own-missing { box-shadow: inset 0 0 0 1px var(--own-missing); }
+
+/* ---- Settings ---- */
+.settings-panel { display: grid; gap: 0.3rem; min-width: 18rem; max-width: var(--setting-w); }
+.setting-group { margin: 0.2rem 0.2rem 0; font-size: var(--fs-2xs); font-weight: 650; letter-spacing: var(--track); text-transform: uppercase; color: var(--text-3); }
+.setting-row { display: grid; gap: 0.2rem; padding: 0.3rem 0.2rem; }
+.setting-switch { justify-self: start; min-height: 2.1rem; font-size: var(--fs-sm); }
+.setting-say { margin: 0; font-size: var(--fs-xs); line-height: 1.4; color: var(--text-2); }
+.title-settings-btn { height: 1.9rem; font-size: var(--fs-sm); }
+.title-settings-btn.is-on { color: var(--accent); border-color: var(--accent-dim); }
+.title-settings {
+  width: min(100%, var(--setting-w));
+  padding: 0.5rem 0.6rem;
+  text-align: left;
+  background: var(--bg-panel-head);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-3);
+}
+.title-settings[hidden] { display: none; }
+
+/* ---- The question on the way into a room ---- */
+.agree-pop { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+.agree-pop[hidden] { display: none; }
+.agree-backdrop { position: absolute; inset: 0; background: var(--agree-backdrop); }
+.agree-card {
+  position: relative;
+  display: grid;
+  gap: 0.7rem;
+  width: min(100%, var(--agree-w));
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  padding: 1.2rem 1.3rem 1rem;
+  text-align: left;
+  background: var(--bg-panel-head);
+  border: 1px solid var(--line-3);
+  border-radius: var(--r-3);
+  box-shadow: var(--shadow-menu);
+}
+.agree-title { margin: 0; font-size: var(--fs-xs); font-weight: 650; letter-spacing: var(--track); text-transform: uppercase; color: var(--text-2); }
+.agree-ask { margin: 0; font-size: var(--fs-lg, 1.25rem); font-weight: 700; color: var(--text-1); line-height: 1.3; }
+.agree-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.6rem; }
+.agree-choice {
+  display: grid;
+  gap: 0.4rem;
+  align-content: start;
+  padding: 0.75rem 0.85rem;
+  text-align: left;
+  color: var(--text-2);
+  background: var(--bg-raised);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-2);
+  cursor: pointer;
+}
+.agree-choice:hover, .agree-choice:focus-visible { background: var(--bg-hover); border-color: var(--line-3); outline: none; }
+.agree-choice:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.agree-choice-head { display: flex; align-items: center; gap: 0.5rem; }
+.agree-choice-name { font-size: var(--fs-md); font-weight: 700; color: var(--text-1); }
+.agree-choice-text { font-size: var(--fs-sm); line-height: 1.45; }
+.agree-icon { flex: none; width: 1.6rem; height: 1.6rem; fill: none; stroke-width: var(--drum-icon-w); stroke-linecap: round; stroke-linejoin: round; }
+.agree-yes .agree-icon { stroke: var(--own-file); }
+.agree-no .agree-icon { stroke: var(--text-3); }
+.agree-yes { border-color: var(--agree-yes-edge); }
+.agree-host { margin: 0; padding: 0.45rem 0.6rem; font-size: var(--fs-sm); line-height: 1.4; color: var(--text-1); background: var(--own-coming-fill); border-left: 3px solid var(--own-coming); border-radius: var(--r-1); }
+.agree-host[hidden] { display: none; }
+.agree-foot { margin: 0; font-size: var(--fs-xs); color: var(--text-3); }
+
+/* ---- The Online panel ---- */
+.player-sounds { display: inline-flex; align-items: center; margin-left: 0.15rem; }
+.player-sounds-icon { width: 0.95rem; height: 0.95rem; fill: none; stroke-width: var(--drum-icon-w); stroke-linecap: round; stroke-linejoin: round; }
+.player-sounds.is-on .player-sounds-icon { stroke: var(--own-file); }
+.player-sounds.is-off .player-sounds-icon { stroke: var(--text-3); }
+.room-share.is-warn { color: var(--own-refused); }
+.room-moving { display: grid; gap: 0.3rem; margin: 0 0.2rem; }
+.room-moving:empty { display: none; }
+.room-move { display: grid; gap: 0.15rem; }
+.room-move-text { font-size: var(--fs-xs); color: var(--own-coming); font-variant-numeric: tabular-nums; }
+.online-sounds { padding-top: 0.1rem; }
+.menu-online .menu-sheet { min-width: 21rem; }

@@ -13,6 +13,10 @@
 // says so. The wave is drawn as loud as it plays: Gain and Normalise change its height.
 // Zoom and scroll are this player's own (uiState.waveView): the picture shows the shares
 // view.from .. view.to of the sound.
+// Without a sound to draw (stage 4) the picture says why, in words over it (`say`): a file being
+// read, a loaded sound on its way (with how much has arrived), or one this PC does not have (the
+// sentence why, and a button that fixes it where one exists). A file dropped from the PC on the
+// picture is loaded into the sampler (the panel marks the picture as a place that takes one).
 
 import * as W from './widgets/index.js';
 
@@ -23,7 +27,9 @@ import * as W from './widgets/index.js';
  * @typedef {Object} WaveState
  * @property {string} scope          the track id (hit() hands it on)
  * @property {{rate: number, frames: number, channels: Float32Array[]}|null} sound
- * @property {'ready'|'making'|'none'} status
+ * @property {'ready'|'making'|'none'|'reading'|'missing'|'coming'} status
+ * @property {{title: string, text: string, pct: number, fix: {text: string, action: string, on?: string}|null}|null} [say]
+ *           the words over the picture when it has no sound to draw (reading, missing, coming)
  * @property {number} start          shares of the sound (0..1)
  * @property {number} end
  * @property {boolean} reverse
@@ -166,7 +172,19 @@ export function createWavePicture() {
     if (!s.sound) {
       c.fillStyle = W.token('--text-3');
       c.textAlign = 'center';
-      c.fillText(s.status === 'making' ? 'Making the sound…' : 'No sound picked. Pick one with the sound box above.', w / 2, mid, w - 16);
+      // Missing, coming or reading: the words are over the picture (say); a flat line under them.
+      if (s.status === 'missing' || s.status === 'coming' || s.status === 'reading') {
+        c.strokeStyle = s.status === 'missing' ? W.token('--own-missing') : W.token('--display-grid');
+        c.lineWidth = 1;
+        c.setLineDash([4, 4]);
+        c.beginPath();
+        c.moveTo(4, Math.round(mid) + 0.5);
+        c.lineTo(w - 4, Math.round(mid) + 0.5);
+        c.stroke();
+        c.setLineDash([]);
+        return;
+      }
+      c.fillText(s.status === 'making' ? 'Making the sound…' : 'No sound picked. Pick one with the sound box above, or load one from your PC.', w / 2, mid, w - 16);
       return;
     }
     const p = places();
@@ -334,7 +352,16 @@ export function createWavePicture() {
       c.fillText('×' + (1 / span).toFixed(1) + '  · double-click: whole sound', w - 4, top + 9);
     }
   });
-  root.append(sharp.canvas, heads);
+  // The words over the picture when it has no sound to draw, with a button that fixes it.
+  const say = W.el('div', 'smp-wave-say');
+  const sayTitle = W.el('p', 'smp-wave-say-title');
+  const sayText = W.el('p', 'smp-wave-say-text');
+  const sayBar = W.el('div', 'own-bar');
+  const sayFix = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn smp-wave-fix'));
+  sayFix.type = 'button';
+  say.append(sayTitle, sayText, sayBar, sayFix);
+  say.hidden = true;
+  root.append(sharp.canvas, heads, say);
 
   /**
    * @param {number} sx
@@ -393,6 +420,22 @@ export function createWavePicture() {
     /** @param {WaveState} state */
     update(state) {
       st = state;
+      const w = !state.sound && state.say ? state.say : null;
+      say.hidden = !w;
+      if (w) {
+        W.setText(sayTitle, w.title);
+        W.setText(sayText, w.text);
+        sayText.hidden = !w.text;
+        sayBar.hidden = state.status !== 'coming';
+        sayBar.style.setProperty('--own-pct', String(w.pct / 100));
+        sayFix.hidden = !w.fix;
+        if (w.fix) {
+          W.setText(sayFix, w.fix.text);
+          sayFix.dataset.action = w.fix.action;
+          if (w.fix.on) sayFix.dataset.on = w.fix.on; else delete sayFix.dataset.on;
+        }
+      }
+      root.classList.toggle('is-missing', state.status === 'missing');
       root.classList.toggle('is-hot', !!state.hot);
       root.classList.toggle('is-zoomed', state.view.to - state.view.from < 0.999);
       sharp.redraw();

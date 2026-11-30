@@ -2,10 +2,14 @@
 // an action name that input/input.js reports. It never changes anything itself.
 // The ways in: a new song, the song open last time (Continue), hosting a room, or joining a
 // friend's room by its code. Any of those clicks is also what lets the sound start.
+// Stage 4: a small "Settings" button opens this player's settings (view/dialogs.js), and the
+// question "take sounds friends load?" opens over the screen on the way into a room while it is not
+// answered (createAgreeDialog; both answers go on into the room).
 import {
   ACTION_TOGGLE_MUTE, ACTION_NEW_SONG, ACTION_CONTINUE_SONG, ACTION_HOST, ACTION_JOIN,
-  ACTION_PLAYER_NAME, ACTION_JOIN_CODE,
+  ACTION_PLAYER_NAME, ACTION_JOIN_CODE, ACTION_SETTINGS,
 } from '../input/actions.js';
+import { createSettingsPanel, createAgreeDialog } from './dialogs.js';
 
 /** @typedef {import('../engine/engine.js').EngineInfo} EngineInfo */
 
@@ -21,6 +25,8 @@ import {
  * @property {string} [joinCode]
  * @property {string} [online]         what online play is doing, in plain words
  * @property {boolean} [onlineError]
+ * @property {import('../uiState.js').UiState} [ui]   for the settings panel and the question on the way in
+ * @property {number} [maxSoundSeconds]  the longest a loaded sound may be (data/limits.json)
  */
 
 /**
@@ -85,7 +91,7 @@ function statusLine(state) {
 /**
  * Builds the title screen inside root.
  * @param {HTMLElement} root
- * @param {{name: string, playtest: string, date: string}} game
+ * @param {{name: string, playtest: string, date: string, maxSoundSeconds?: number}} game
  * @returns {{el: HTMLElement, update: (state: TitleState) => void}}
  */
 export function createTitleScreen(root, game) {
@@ -120,7 +126,14 @@ export function createTitleScreen(root, game) {
   status.setAttribute('aria-live', 'polite');
   const version = el('p', 'title-version', 'Play-test ' + game.playtest + ' · ' + game.date);
 
-  screen.append(name, tagline, buttons, together, onlineLine, status, version);
+  // Settings: a small button, and the panel under it while it is open.
+  const settingsBtn = button('pill-btn title-settings-btn', 'Settings', ACTION_SETTINGS);
+  settingsBtn.title = 'Your own settings, kept on this PC';
+  const settings = createSettingsPanel();
+  settings.el.classList.add('title-settings');
+  const agree = createAgreeDialog({ maxSeconds: game.maxSoundSeconds || 10 });
+
+  screen.append(name, tagline, buttons, together, onlineLine, status, settingsBtn, settings.el, version, agree.el);
   root.append(screen);
 
   return {
@@ -145,6 +158,11 @@ export function createTitleScreen(root, game) {
       onlineLine.classList.toggle('is-error', !!state.onlineError);
       status.textContent = statusLine(state);
       status.classList.toggle('is-error', !!state.error || state.engine.status === 'failed');
+      const ui = state.ui;
+      settings.el.hidden = !ui || !ui.titleSettings;
+      settingsBtn.classList.toggle('is-on', !!ui && ui.titleSettings);
+      settingsBtn.setAttribute('aria-expanded', ui && ui.titleSettings ? 'true' : 'false');
+      if (ui) { settings.update(ui); agree.update(ui, state.maxSoundSeconds); }
     },
   };
 }

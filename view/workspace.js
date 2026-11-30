@@ -358,7 +358,7 @@ export function createWorkspace(ctx) {
     const sd = ui.soundDrag;
     if (!sd) soundGhost.hidden = true;
     else {
-      const e = soundEntry(defs, sd.sound);
+      const e = soundEntry(defs, sd.sound, shownSong || undefined);
       // Where it would land (view/soundBank.js, the same answer the drop acts on): an instrument of
       // its kind, a sampler, one pad of a kit, or a new instrument.
       const over = typeof sd.over === 'string' ? sd.over : '';

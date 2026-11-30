@@ -1,13 +1,26 @@
 // The top bar's menus and dialogs: the Song menu (new, open from this browser, save to a file,
-// open a file, export WAV) and the Online panel (your name, host a room, join one by its code, the
-// room's code and players, leave). They only draw from the uiState; app.js does the work.
+// open a file, export WAV, settings) and the Online panel (your name, host a room, join one by its
+// code, the room's code and players, leave). They only draw from the uiState; app.js does the work.
+//
+// Stage 4 (players' own sound files):
+//   createSoundsSwitch   the setting "Take sounds from friends" as a switch with a line saying what it
+//                        means now; in the settings panels and the Online panel
+//   createSettingsPanel  the settings: a list of rows, so more settings can be added later (now the
+//                        one switch). Shown from the Song menu ("Settings…") and the title screen
+//   createAgreeDialog    the question asked once on the way into a room (hosting or joining) while
+//                        the setting is not answered: take sounds friends load, or not, with what
+//                        each answer means; both go on into the room
+//   the Online panel     each player's choice as a small mark beside their name, whether this room
+//                        shares loaded sounds, and what is on its way ("Sending Kick 2 to Bo… 40%")
 
 import * as W from './widgets/index.js';
 import {
   ACTION_MENU, ACTION_CANCEL, ACTION_NEW_SONG, ACTION_SAVE_FILE, ACTION_OPEN_FILE, ACTION_EXPORT_WAV,
   ACTION_LIBRARY_OPEN, ACTION_LIBRARY_REMOVE, ACTION_PLAYER_NAME, ACTION_JOIN_CODE, ACTION_HOST,
   ACTION_JOIN, ACTION_LEAVE, ACTION_COPY_CODE, ACTION_REJOIN,
+  ACTION_SOUNDS_ACCEPT, ACTION_SOUNDS_AGREE,
 } from '../input/actions.js';
+import { iconSvg } from './drumIcons.js';
 
 /** @typedef {import('../uiState.js').UiState} UiState */
 
@@ -92,7 +105,9 @@ export function createSongMenu() {
   fileRow.append(W.el('span', '', 'Open a file…'), picker);
   const exportItem = button('menu-item', 'Export WAV…', ACTION_MENU);
   exportItem.dataset.id = 'export';
-  menu.sheet.append(...items, fileRow, W.el('div', 'menu-rule'), exportItem);
+  const settingsItem = button('menu-item', 'Settings…', ACTION_MENU);
+  settingsItem.dataset.id = 'settings';
+  menu.sheet.append(...items, fileRow, W.el('div', 'menu-rule'), exportItem, W.el('div', 'menu-rule'), settingsItem);
 
   // Open from this browser.
   const open = popover('menu-open');
@@ -112,7 +127,12 @@ export function createSongMenu() {
   const expState = W.el('p', 'menu-note');
   exp.sheet.append(W.el('p', 'menu-title', 'Export WAV'), range.el, repeat.el, bits.el, rate.el, go, expState);
 
-  root.append(menu.el, open.el, exp.el);
+  // Settings (this player's own, kept on this PC; not part of the song).
+  const set = popover('menu-settings');
+  const settings = createSettingsPanel();
+  set.sheet.append(settings.el);
+
+  root.append(menu.el, open.el, exp.el, set.el);
   let listKey = '';
 
   return {
@@ -121,6 +141,8 @@ export function createSongMenu() {
       menu.el.hidden = ui.menu !== 'song';
       open.el.hidden = ui.menu !== 'open';
       exp.el.hidden = ui.menu !== 'export';
+      set.el.hidden = ui.menu !== 'settings';
+      if (ui.menu === 'settings') settings.update(ui);
       if (ui.menu === 'open') {
         const lib = ui.library;
         const key = JSON.stringify([lib.list.map((e) => [e.id, e.name, e.savedAt]), ui.confirmRemove, lib.loading, ui.songId]);
@@ -198,6 +220,111 @@ export function roomWords(s, myVersion) {
 }
 
 /**
+ * The setting "Take sounds from friends" as a switch, with a line saying what it means now.
+ * @returns {{el: HTMLElement, update: (ui: UiState) => void}}
+ */
+export function createSoundsSwitch() {
+  const el = W.el('div', 'setting-row sounds-setting');
+  const b = /** @type {HTMLButtonElement} */ (W.el('button', 'button switch setting-switch'));
+  b.type = 'button';
+  b.setAttribute('role', 'switch');
+  b.dataset.action = ACTION_SOUNDS_ACCEPT;
+  const dot = W.el('span', 'switch-dot');
+  b.append(dot, W.el('span', 'switch-text', 'Take sounds from friends'));
+  const say = W.el('p', 'setting-say');
+  el.append(b, say);
+  return {
+    el,
+    update(ui) {
+      const a = ui.ownSounds ? ui.ownSounds.accept : '';
+      const on = a === 'yes';
+      W.setClass(b, 'is-on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+      b.dataset.on = on ? '0' : '1';
+      b.title = on ? 'On: click to stop taking sounds friends load' : 'Off: click to take sounds friends load';
+      W.setText(say, on ? 'On: you hear the sounds friends load into the song. Each file is checked, and only plain sound data is taken.'
+        : a === 'no' ? 'Off: instruments that play a friend’s loaded sound stay silent for you, and are marked. Your own loaded sounds still go to your friends.'
+          : 'Not answered yet (counts as off). You are asked when you host or join a room.');
+    },
+  };
+}
+
+/**
+ * This player's settings, as a list of rows (more can be added later). Kept on this PC, never in
+ * the song.
+ * @returns {{el: HTMLElement, update: (ui: UiState) => void}}
+ */
+export function createSettingsPanel() {
+  const el = W.el('div', 'settings-panel');
+  const sw = createSoundsSwitch();
+  el.append(W.el('p', 'menu-title', 'Settings'), W.el('p', 'setting-group', 'Playing together'), sw.el);
+  return { el, update: (ui) => sw.update(ui) };
+}
+
+/**
+ * The question on the way into a room, while "take sounds from friends" is not answered. A click
+ * beside it (or Escape) calls the way in off; both answers go on into the room.
+ * @param {{maxSeconds: number}} ctx
+ * @returns {{el: HTMLElement, update: (ui: UiState, maxSeconds?: number) => void}}
+ */
+export function createAgreeDialog(ctx) {
+  const el = W.el('div', 'agree-pop');
+  el.hidden = true;
+  const backdrop = W.el('div', 'agree-backdrop');
+  backdrop.dataset.action = ACTION_CANCEL;
+  const card = W.el('div', 'agree-card');
+  card.setAttribute('role', 'dialog');
+  card.setAttribute('aria-modal', 'true');
+  card.setAttribute('aria-label', 'Sounds from friends');
+  const title = W.el('p', 'agree-title', 'Sounds from friends');
+  const ask = W.el('p', 'agree-ask', 'Take the sounds your friends load into the song?');
+  /**
+   * One answer: a big button with what it means under its name.
+   * @param {'yes'|'no'} answer
+   * @param {string} name
+   * @param {string} text
+   * @param {string} icon
+   * @returns {HTMLButtonElement}
+   */
+  const choice = (answer, name, text, icon) => {
+    const b = /** @type {HTMLButtonElement} */ (W.el('button', 'agree-choice agree-' + answer));
+    b.type = 'button';
+    b.dataset.action = ACTION_SOUNDS_AGREE;
+    b.dataset.answer = answer;
+    const head = W.el('span', 'agree-choice-head');
+    head.append(iconSvg(icon, 'agree-icon'), W.el('span', 'agree-choice-name', name));
+    b.append(head, W.el('span', 'agree-choice-text', text));
+    return b;
+  };
+  const yesText = (/** @type {number} */ n) => 'You hear everything. Each file is checked first, and only plain sound data is taken: at most ' + n + ' seconds a sound.';
+  const yes = choice('yes', 'Yes, take them', yesText(ctx.maxSeconds), 'file');
+  const no = choice('no', 'No, thanks', 'You still jam together. Instruments that play a friend’s loaded sound stay silent for you, and are marked.', 'missing');
+  const choices = W.el('div', 'agree-choices');
+  choices.append(yes, no);
+  const hostLine = W.el('p', 'agree-host', 'You are the host: if you say no, loaded sounds cannot be shared in your room at all, not even between your friends.');
+  const foot = W.el('p', 'agree-foot', 'You are asked once. You can change it any time in Settings.');
+  card.append(title, ask, choices, hostLine, foot);
+  el.append(backdrop, card);
+  let shown = false;
+  return {
+    el,
+    /**
+     * @param {UiState} ui
+     * @param {number} [maxSeconds]   the longest a loaded sound may be (data/limits.json), once known
+     */
+    update(ui, maxSeconds) {
+      if (maxSeconds) { const t = yes.querySelector('.agree-choice-text'); if (t) W.setText(/** @type {HTMLElement} */ (t), yesText(maxSeconds)); }
+      const a = ui.agree;
+      el.hidden = !a;
+      hostLine.hidden = !a || a.then !== 'host';
+      // The first answer gets the keyboard's focus once, so Enter or Space answers too.
+      if (a && !shown) queueMicrotask(() => yes.focus());
+      shown = !!a;
+    },
+  };
+}
+
+/**
  * The Online panel.
  * @param {{version: string}} ctx
  * @returns {{el: HTMLElement, update: (ui: UiState) => void}}
@@ -219,9 +346,17 @@ export function createOnlinePanel(ctx) {
   const leave = button('pill-btn', 'Leave (keep the song)', ACTION_LEAVE);
   // Offered when the song keeps differing from the host's.
   const rejoin = button('pill-btn', 'Leave and join again', ACTION_REJOIN);
-  inside.append(W.el('p', 'menu-title', 'Room'), W.group('online-row', [bigCode, copy]), players, W.group('online-row', [leave, rejoin]));
+  // Players' own sounds: whether this room shares them, and what is on its way now.
+  const shareLine = W.el('p', 'menu-note room-share');
+  const moving = W.el('div', 'room-moving');
+  inside.append(W.el('p', 'menu-title', 'Room'), W.group('online-row', [bigCode, copy]), players, shareLine, moving, W.group('online-row', [leave, rejoin]));
   const words = W.el('p', 'menu-note online-words');
-  pop.sheet.append(outside, inside, words);
+  // The setting, here too: it works in a room at once.
+  const sw = createSoundsSwitch();
+  sw.el.classList.add('online-sounds');
+  pop.sheet.append(outside, inside, words, W.el('div', 'menu-rule'), sw.el);
+  let playersKey = '';
+  let movingKey = '';
 
   return {
     el: pop.el,
@@ -236,12 +371,49 @@ export function createOnlinePanel(ctx) {
       if (document.activeElement !== code && code.value !== ui.joinCode) { code.value = ui.joinCode; code.defaultValue = ui.joinCode; }
       if (inRoom) {
         W.setText(bigCode, s.code || '…');
-        players.replaceChildren(...s.players.map((/** @type {any} */ p) => {
-          const chip = W.el('span', 'player-chip' + (p.id === s.me ? ' is-me' : ''), p.name + (p.host ? ' (host)' : '') + (p.id === s.me ? ' (you)' : ''));
-          chip.style.setProperty('--player-color', 'var(--track-' + p.color + ')');
-          return chip;
-        }));
+        const pk = JSON.stringify([s.players, s.me]);
+        if (pk !== playersKey) {
+          playersKey = pk;
+          players.replaceChildren(...s.players.map((/** @type {any} */ p) => {
+            const chip = W.el('span', 'player-chip' + (p.id === s.me ? ' is-me' : ''), p.name + (p.host ? ' (host)' : '') + (p.id === s.me ? ' (you)' : ''));
+            chip.style.setProperty('--player-color', 'var(--track-' + p.color + ')');
+            // Their choice about friends' sounds, as a small mark beside the name.
+            const mark = W.el('span', 'player-sounds' + (p.sounds ? ' is-on' : ' is-off'));
+            mark.append(iconSvg(p.sounds ? 'file' : 'missing', 'player-sounds-icon'));
+            mark.title = p.sounds ? p.name + ' takes sounds friends load' : p.name + ' does not take sounds friends load';
+            mark.setAttribute('aria-label', mark.title);
+            chip.append(mark);
+            chip.title = mark.title;
+            return chip;
+          }));
+        }
+        const o = ui.ownSounds;
+        const host = s.players.find((/** @type {any} */ p) => p.host);
+        W.setText(shareLine, o.shared ? 'Loaded sounds are shared in this room with everyone who takes them (the marks beside the names).'
+          : (s.role === 'host' ? 'You do not take sounds from friends, so loaded sounds are not shared in this room. Switch it on below to share them.'
+            : (host ? host.name : 'The host') + ' does not take sounds from friends, so loaded sounds are not shared in this room.'));
+        W.setClass(shareLine, 'is-warn', !o.shared);
+        // What is on its way: sent from here, and coming here.
+        /** @type {{text: string, pct: number}[]} */
+        const lines = o.sending.map((x) => ({ text: 'Sending ' + x.name + ' to ' + x.to + '… ' + x.pct + '%', pct: x.pct }));
+        for (const id of o.order) {
+          const st = o.states[id];
+          if (st.state === 'arriving') { const pct = Math.floor((st.got / Math.max(1, st.total)) * 100); lines.push({ text: 'Getting ' + st.name + '… ' + pct + '%', pct }); }
+          else if (st.state === 'waiting') lines.push({ text: 'Asked for ' + st.name + '…', pct: 0 });
+        }
+        const mk = JSON.stringify(lines);
+        if (mk !== movingKey) {
+          movingKey = mk;
+          moving.replaceChildren(...lines.map((l) => {
+            const line = W.el('div', 'room-move');
+            const bar = W.el('span', 'own-bar');
+            bar.style.setProperty('--own-pct', String(l.pct / 100));
+            line.append(W.el('span', 'room-move-text', l.text), bar);
+            return line;
+          }));
+        }
       }
+      sw.update(ui);
       rejoin.hidden = !inRoom || s.role !== 'guest' || s.reason !== 'outOfStep';
       // In a room: what it is doing. Outside: the last thing online play had to say (a failed try).
       const note = ui.onlineNote;

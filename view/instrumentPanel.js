@@ -526,7 +526,7 @@ export function createInstrumentPanel(ctx) {
       if (t) rack.update(song, ui, t.id);
       if (t && (t.kind === 'drums' || t.kind === 'sampler')) mixNote.update(song, t.id);
       if (t && t.kind === 'synth') synth.show(song, t, ui);
-      if (t && t.kind === 'drums') drums.update(t, ui);
+      if (t && t.kind === 'drums') drums.update(t, ui, song);
       if (t && t.kind === 'sampler') sampler.update(song, t, ui);
       header(song, t, ui);
     },
@@ -545,7 +545,7 @@ export function createInstrumentPanel(ctx) {
     param(song, ui, id) {
       const t = selected(song, ui);
       if (t && t.kind === 'synth') synth.param(t, ui, id);
-      if (t && t.kind === 'drums') drums.update(t, ui);
+      if (t && t.kind === 'drums') drums.update(t, ui, song);
       if (t && t.kind === 'sampler') sampler.param(t, ui, id);
     },
     /** @param {Song} song @param {UiState} ui */

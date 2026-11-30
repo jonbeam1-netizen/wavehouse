@@ -8,7 +8,8 @@
 //            click (or the button) opens its menu: rename and colour.
 //   who      the instruments that play into it, as small chips in their colours with their names
 //            (two, and "+N" for more). A strip nothing plays into is drawn fainter: at a glance the
-//            strips in use stand out.
+//            strips in use stand out. An instrument whose loaded sound is not on this PC carries
+//            the "no sound here" mark on its chip (stage 4; view/ownSounds.js)
 //   pan, M S its pan, mute and solo (the master: mute, and the safety limiter's sign).
 //   level    a stereo meter (from the meter's mixL / mixR by mixer number) beside its fader, with
 //            the level in dB under it.
@@ -26,6 +27,7 @@ import { RANGES, DEFAULTS, TRACK_COLORS, anyMixerSolo } from '../song/song.js';
 import { reductionDb } from '../input/fxMath.js';
 import { createSlotColumn } from './slotColumn.js';
 import { mixerColor, playersOf } from './mixRoute.js';
+import { trackMark, createMark } from './ownSounds.js';
 import {
   ACTION_STRIP_SELECT, ACTION_STRIP_MENU, ACTION_STRIP_RENAME_START, ACTION_STRIP_RENAME, ACTION_STRIP_COLOR,
   ACTION_SOLO_CLEAR, ACTION_CANCEL,
@@ -182,7 +184,8 @@ function makeStrip(n, defs) {
 
       // Who plays into it.
       const players = playersOf(song, n);
-      const key = players.map((t) => t.id + '/' + t.name + '/' + t.color).join('|');
+      const marks = players.map((t) => trackMark(ui, t, defs));
+      const key = players.map((t, i) => t.id + '/' + t.name + '/' + t.color + '/' + (marks[i] ? marks[i].kind : '')).join('|');
       if (key !== whoKey) {
         whoKey = key;
         const shown = players.length > CHIPS + 1 ? players.slice(0, CHIPS) : players;
@@ -191,6 +194,14 @@ function makeStrip(n, defs) {
           chip.style.setProperty('--track-color', 'var(--track-' + t.color + ')');
           chip.append(W.el('span', 'mx-chip-dot'), W.el('span', 'mx-chip-name', t.name));
           chip.title = t.name + ' plays into ' + (master ? 'the master' : 'mixer track ' + n);
+          const m = marks[players.indexOf(t)];
+          if (m) {
+            const mark = createMark('mx-own-mark');
+            mark.set(m);
+            chip.append(mark.el);
+            chip.title += '. ' + m.text;
+            W.setClass(chip, 'is-own-missing', m.kind === 'missing');
+          }
           return chip;
         }));
         if (players.length > shown.length) {

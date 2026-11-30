@@ -6,10 +6,13 @@
 // drum track).
 //
 // The picked pad:
-//   Plays      its drum, or a built-in sound of the sound bank instead (stage 3b): the sound box
-//              opens the sound picker (view/soundPicker.js, with "back to its drum"), the arrows step
-//              through the sounds. A pad on a sound is marked on the grid (the sound symbol and its
-//              name), and its Character knobs are dimmed: they shape a drum, not a sound
+//   Plays      its drum, or a built-in sound of the sound bank instead (stage 3b), or a sound a
+//              player loaded (stage 4): the sound box opens the sound picker (view/soundPicker.js,
+//              with this song's sounds and "back to its drum"), the arrows step through the sounds,
+//              "From my PC…" loads a file for this pad (a file from the PC can also be dropped on a
+//              pad or on this line). A pad on a sound is marked on the grid (the sound symbol and its
+//              name), and its Character knobs are dimmed: they shape a drum, not a sound. A pad whose
+//              loaded sound is not on this PC carries the "no sound here" mark (on its way: how far)
 //   Drum       which drum the pad plays (any pad can play any of the drums),
 //   Sound      level, pan, tune, decay,
 //   Character  the three knobs every drum reads its own way; their names and tooltips follow the
@@ -25,6 +28,7 @@ import { createSoundList } from './soundList.js';
 import { padTypeOf, soundLabel } from '../song/song.js';
 import { iconSvg, setIcon, padIcon } from './drumIcons.js';
 import { padName, padSoundOf } from './soundBank.js';
+import { soundMark, fixOf, createMark, fileButton, takesFile, createNoteLine, noteFor } from './ownSounds.js';
 import { ACTION_PAD_PLAY, ACTION_PAD_TOOL, ACTION_PAD_RENAME, ACTION_SOUND_MENU, ACTION_SOUND_PICK } from '../input/actions.js';
 
 /** @typedef {import('../song/song.js').Track} Track */
@@ -69,9 +73,11 @@ export function createDrumPanel(ctx) {
     const name = W.el('span', 'pad-name', p.name);
     const mark = W.el('span', 'pad-mark');
     const icon = iconSvg(p.id, 'pad-icon');
-    b.append(W.el('span', 'pad-num', String(i + 1)), icon, name, mark);
+    // A loaded sound this PC does not have (or one on its way).
+    const own = createMark('pad-own-mark');
+    b.append(W.el('span', 'pad-num', String(i + 1)), icon, name, mark, own.el);
     grid.append(b);
-    return { b, name, mark, icon };
+    return { b, name, mark, icon, own };
   });
   padPanel.body.append(grid);
 
@@ -108,9 +114,9 @@ export function createDrumPanel(ctx) {
   playsName.type = 'button';
   playsName.dataset.action = ACTION_SOUND_MENU;
   playsName.dataset.soundAnchor = '1';
-  playsName.title = 'What this pad plays: its drum, or a built-in sound. Click for the list.';
+  playsName.title = 'What this pad plays: its drum, a built-in sound, or a sound loaded into this song. Click for the list.';
   playsName.dataset.hint = playsName.title;
-  for (const [btn, dir, say] of /** @type {[HTMLButtonElement, string, string][]} */ ([[playsPrev, '-1', 'The previous built-in sound'], [playsNext, '1', 'The next built-in sound']])) {
+  for (const [btn, dir, say] of /** @type {[HTMLButtonElement, string, string][]} */ ([[playsPrev, '-1', 'The previous sound'], [playsNext, '1', 'The next sound']])) {
     btn.type = 'button';
     btn.dataset.action = ACTION_SOUND_PICK;
     btn.dataset.dir = dir;
@@ -120,9 +126,17 @@ export function createDrumPanel(ctx) {
   const playsBox = W.el('div', 'choice-box pad-plays-box');
   playsBox.append(playsPrev, playsName, playsNext);
   const playsNote = W.el('span', 'panel-hint pad-plays-note');
+  const playsMark = createMark('pad-plays-mark', true);
+  const playsFile = fileButton('pill-btn pad-own-file', 'From my PC…', 'Load a sound file of your own for this pad (WAV, MP3, OGG, FLAC; at most ' + defs.limits.maxSoundSeconds + ' seconds). You can also drop a file from your PC on a pad.');
+  // The button that fixes a missing sound where one exists (take sounds from friends; fetch again).
+  const playsFix = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn own-fix pad-own-fix'));
+  playsFix.type = 'button';
+  playsFix.hidden = true;
   const plays = W.el('div', 'pad-plays');
-  plays.append(playsIcon, W.el('span', 'sub-cap', 'Plays'), playsBox, playsNote);
-  padSound.body.append(plays);
+  plays.append(playsIcon, W.el('span', 'sub-cap', 'Plays'), playsBox, playsMark.el, playsFile.el, playsNote, playsFix);
+  // Reading a file, a refusal sentence or a quiet note about the last load for this kit.
+  const loadNote = createNoteLine('pad-load-note');
+  padSound.body.append(plays, loadNote.el);
 
   /**
    * @typedef {Object} PadSet
@@ -222,19 +236,27 @@ export function createDrumPanel(ctx) {
     /**
      * @param {Track} t
      * @param {UiState} ui
+     * @param {import('../song/song.js').Song} [song]   for the names of loaded sounds
      * @returns {void}
      */
-    update(t, ui) {
+    update(t, ui, song) {
       rescope(t.id);
       const su = ui.synthUi || { padPick: '', padRename: -1 };
       const picked = ui.pad[t.id] || 0;
       const picking = su.padPick === 'copy' || su.padPick === 'swap';
       padButtons.forEach((p, i) => {
-        const label = padName(t, defs, i);
+        const label = padName(t, defs, i, song);
         W.setText(p.name, label);
         setIcon(p.icon, padIcon(t, defs, i));
-        // A pad that plays a sound of the bank is marked.
+        // A pad that plays a sound of the bank is marked; one whose loaded sound is not here too.
         W.setClass(p.b, 'has-sound', !!padSoundOf(t, defs, i));
+        const own = soundMark(ui, padSoundOf(t, defs, i));
+        p.own.set(own);
+        W.setClass(p.b, 'is-missing', !!own && own.kind === 'missing');
+        W.setClass(p.b, 'is-coming', !!own && own.kind === 'coming');
+        W.setClass(p.b, 'is-reading', ui.ownSounds.busy === 'pad:' + t.id + ':' + i);
+        takesFile(p.b, 'pad:' + t.id + ':' + i, t.id, String(i));
+        W.setClass(p.b, 'is-file-over', ui.fileHover === 'pad:' + t.id + ':' + i);
         W.setClass(p.b, 'is-picked', i === picked);
         W.setClass(p.b, 'is-target', picking && i !== picked);
         const group = Math.round(t.params[pads[i].id + '.group'] || 0);
@@ -243,20 +265,36 @@ export function createDrumPanel(ctx) {
         W.setText(p.mark, (group ? 'G' + group : '') + (group && cuts ? ' ' : '') + (cuts ? '✂' + cuts : ''));
         p.b.title = picking && i !== picked
           ? (su.padPick === 'copy' ? 'Copy onto ' : 'Swap with ') + label
-          : label + ': click to hear it and to show its sound' + (padSoundOf(t, defs, i) ? ' · plays a built-in sound' : '') + (group ? ' · in choke group ' + group : '') + (cuts ? ' · cuts group ' + cuts : '');
+          : label + ': click to hear it and to show its sound' + (own ? ' · ' + own.text : padSoundOf(t, defs, i) ? ' · plays a sound instead of its drum' : '') + (group ? ' · in choke group ' + group : '') + (cuts ? ' · cuts group ' + cuts : '');
       });
       W.setText(pickNote, picking ? (su.padPick === 'copy' ? 'Click the pad to copy onto' : 'Click the pad to swap with') + ' · Esc calls it off' : '');
       W.setClass(padPanel.el, 'is-picking', picking);
       W.setClass(copy, 'is-on', su.padPick === 'copy');
       W.setClass(swap, 'is-on', su.padPick === 'swap');
-      padSound.update({ title: 'Pad ' + (picked + 1) + ' · ' + padName(t, defs, picked) });
+      padSound.update({ title: 'Pad ' + (picked + 1) + ' · ' + padName(t, defs, picked, song) });
       // What it plays: its drum, or a sound of the bank (then its Character knobs do nothing).
       const ref = padSoundOf(t, defs, picked);
       const drumName = pads[padTypeOf(t, defs, picked)].name;
-      W.setText(playsText, ref ? soundLabel(defs, ref) : 'Its drum: ' + drumName);
+      W.setText(playsText, ref ? soundLabel(defs, ref, song) : 'Its drum: ' + drumName);
       setIcon(playsIcon, padIcon(t, defs, picked));
       W.setClass(plays, 'has-sound', !!ref);
-      W.setText(playsNote, ref ? 'A built-in sound: the dimmed knobs shape a drum and do nothing here.' : '');
+      // A loaded sound that is not here: the sentence why (and the button that fixes it, where one exists).
+      const own = soundMark(ui, ref);
+      W.setText(playsNote, own ? own.text : ref ? (ref.kind === 'file' ? 'A loaded sound' : 'A built-in sound') + ': the dimmed knobs shape a drum and do nothing here.' : '');
+      W.setClass(playsNote, 'is-own-missing', !!own && own.kind === 'missing');
+      playsMark.set(own);
+      const fix = fixOf(own);
+      playsFix.hidden = !fix;
+      if (fix) {
+        W.setText(playsFix, fix.text);
+        playsFix.dataset.action = fix.action;
+        if (fix.on) playsFix.dataset.on = fix.on; else delete playsFix.dataset.on;
+      }
+      playsFile.target(t.id, String(picked));
+      takesFile(plays, 'plays:' + t.id, t.id, String(picked));
+      W.setClass(plays, 'is-file-over', ui.fileHover === 'plays:' + t.id);
+      const reading = ui.ownSounds.busy.startsWith('pad:' + t.id + ':');
+      loadNote.update(reading, noteFor(ui, (place) => place.startsWith('pad:' + t.id + ':')));
       // 'picked': the pad picked when the click lands (a click right after picking a pad must not
       // reach the pad shown before).
       for (const btn of [playsPrev, playsNext, playsName]) { btn.dataset.track = t.id; btn.dataset.pad = 'picked'; }
@@ -269,7 +307,7 @@ export function createDrumPanel(ctx) {
         const own = t.padNames && pads[picked] ? t.padNames[pads[picked].id] : '';
         nameBox.value = own || '';
         const sref = padSoundOf(t, defs, picked);
-        nameBox.placeholder = sref ? soundLabel(defs, sref) : pads[padTypeOf(t, defs, picked)].name;
+        nameBox.placeholder = sref ? soundLabel(defs, sref, song) : pads[padTypeOf(t, defs, picked)].name;
         nameBox.focus();
         nameBox.select();
       }
