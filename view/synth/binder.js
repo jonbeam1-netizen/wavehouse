@@ -10,6 +10,10 @@
 //   everything                                    (all)
 // The lists for the moving parts (live dots, playheads, pictures that follow modulation) are
 // liveUpdaters, lfoUpdaters and tableUpdaters, as before.
+//
+// The sampler's window (view/samplerPanel.js) asks a binder of its own for its controls, so they
+// have the same hand habits: it hands the sampler's params as `set` (they take no modulation, so
+// no ring shows, and there are no sources).
 
 import * as W from '../widgets/index.js';
 import { clamp } from '../../input/paramMath.js';
@@ -41,14 +45,17 @@ const DEFAULT_TUNING = {
 const LIST_AT = 4;
 
 /**
- * @param {{defs: Defs, lfoSyncBeats: number[], tuning?: any}} ctx
+ * @param {{defs: Defs, lfoSyncBeats: number[], tuning?: any,
+ *          set?: {params: ParamDef[], byId: Object<string, ParamDef>, sources?: {id: string, name: string}[]}}} ctx
+ *        set: the params the controls are for (default: the synth's, with its modulation sources)
  */
 export function createBinder(ctx) {
   const defs = ctx.defs;
   const E = Object.assign({}, DEFAULT_TUNING, ctx.tuning || {});
-  const sources = defs.synth.sources;
-  const byId = defs.synth.byId;
-  const groups = groupParams(defs.synth.params);
+  const set = ctx.set || defs.synth;
+  const sources = set.sources || [];
+  const byId = set.byId;
+  const groups = groupParams(set.params);
 
   /** @type {Map<string, Array<(t: Track, ui: UiState) => void>>} param id -> updaters */
   const byParam = new Map();

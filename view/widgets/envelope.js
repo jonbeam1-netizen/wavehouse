@@ -1,6 +1,8 @@
 // The envelope display: draws attack, hold, decay, sustain and release, with the curve amounts.
 // Stage widths follow the square root of their times, so a 2 ms attack is still visible next to a
 // 4 s release. The curves use the same shapeCurve as the LFO (input/paramMath.js).
+// An envelope with a delay (the sampler's) is given `delay`: a flat stretch at nothing before the
+// attack, drawn with a faint band. Without it the picture is exactly as before.
 // The three bent stages (attack, decay, release) can be grabbed: hit(x, y) says which stage is
 // under a spot, and input/surfaces/envShape.js turns a drag up or down into that stage's bend.
 
@@ -11,6 +13,7 @@ import { shapeCurve } from '../../input/paramMath.js';
 /**
  * Times in ms, sustain 0..1, curves -1..1.
  * @typedef {Object} EnvelopeState
+ * @property {number} [delay]       ms of silence before the attack (the sampler's envelopes)
  * @property {number} attack
  * @property {number} hold
  * @property {number} decay
@@ -46,13 +49,15 @@ export function createEnvelope() {
     // Stage widths: square root of the time, plus a fixed width for the sustain plateau.
     const tw = (/** @type {number} */ ms) => Math.sqrt(Math.max(0, ms));
     const parts = [tw(env.attack), tw(env.hold), tw(env.decay), 0, tw(env.release)];
+    const lead = tw(env.delay || 0);
     const plateauShare = 0.16;
-    const sum = parts.reduce((a, b) => a + b, 0) || 1;
+    const sum = parts.reduce((a, b) => a + b, 0) + lead || 1;
     const usableW = w - pad * 2;
     const scale = (usableW * (1 - plateauShare)) / sum;
     const widths = parts.map((p) => p * scale);
     widths[3] = usableW * plateauShare;
-    const xs = [pad];
+    // The delay sits before the attack: every stage starts that much later.
+    const xs = [pad + lead * scale];
     for (const wd of widths) xs.push(xs[xs.length - 1] + wd);
     return { xs, widths };
   }
@@ -74,6 +79,12 @@ export function createEnvelope() {
       ctx.fillRect(xs[hov], top, Math.max(widths[hov], 3), usableH);
     }
 
+    // The delay: a faint band before the attack, with the line flat at nothing.
+    if (xs[0] > pad + 0.5) {
+      ctx.fillStyle = token('--env-delay');
+      ctx.fillRect(pad, top, xs[0] - pad, usableH);
+    }
+
     // Grid: quarter levels, and a faint line at each stage boundary.
     ctx.strokeStyle = grid;
     ctx.lineWidth = tokenNumber('--draw-grid-w', 1);
@@ -89,7 +100,8 @@ export function createEnvelope() {
     /** @returns {void} */
     const trace = () => {
       ctx.beginPath();
-      ctx.moveTo(xs[0], yOf(0));
+      ctx.moveTo(pad, yOf(0));
+      ctx.lineTo(xs[0], yOf(0));
       for (let i = 1; i <= steps; i++) { const t = i / steps; ctx.lineTo(xs[0] + widths[0] * t, yOf(shapeCurve(t, env.attackCurve || 0))); }
       ctx.lineTo(xs[2], yOf(1));
       for (let i = 1; i <= steps; i++) { const t = i / steps; ctx.lineTo(xs[2] + widths[2] * t, yOf(1 + (s - 1) * shapeCurve(t, env.decayCurve || 0))); }
@@ -97,7 +109,7 @@ export function createEnvelope() {
       for (let i = 1; i <= steps; i++) { const t = i / steps; ctx.lineTo(xs[4] + widths[4] * t, yOf(s - s * shapeCurve(t, env.releaseCurve || 0))); }
     };
     trace();
-    ctx.lineTo(xs[0], yOf(0));
+    ctx.lineTo(pad, yOf(0));
     ctx.closePath();
     const grad = ctx.createLinearGradient(0, top, 0, bottom);
     grad.addColorStop(0, fillTop);

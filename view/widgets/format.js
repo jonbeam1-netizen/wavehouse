@@ -7,6 +7,9 @@
 /** A real minus sign: lines up with the plus in tabular numbers. */
 const MINUS = '−';
 
+/** Note names, for a key (the sampler's root key reads as "C4"). */
+const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
 /**
  * A number with about three significant digits, never in scientific notation.
  * @param {number} v
@@ -49,6 +52,11 @@ export function formatParts(value, def, opts) {
     const p = Math.round(value * 100);
     if (p === 0) return { num: 'C', unit: '' };
     return { num: (p < 0 ? 'L' : 'R') + Math.abs(p), unit: '' };
+  }
+  // A key (a unitless param called root: the sampler's root key) reads as a note name, 60 = C4.
+  if (!unit && def.id && /(^|\.)root$/.test(def.id)) {
+    const k = Math.round(value);
+    return { num: NOTES[((k % 12) + 12) % 12] + (Math.floor(k / 12) - 1), unit: '' };
   }
   if (opts && opts.gainDb) {
     if (value <= 0.00001) return { num: MINUS + '∞', unit: 'dB' };

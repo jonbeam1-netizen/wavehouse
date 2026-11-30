@@ -1,0 +1,191 @@
+/* The sampler's window (view/samplerPanel.js), the sound picker (view/soundPicker.js), the drum
+   symbols (view/drumIcons.js) where they sit on the page, and the marks of pads that play a sound
+   of the bank. Every colour and size is a theme value (data/themes/default.json, groups "Sampler
+   window", "Sampler wave" and "Drum symbols"); every block and zone of the sampler window has a
+   background value of its own (--smpwin-bg-sample...), so a theme can paint each one differently.
+   The sampler window sits in the same stage as the synth's (view/synth/synth.css): it is drawn
+   smaller in a small window (--inst-zoom), so every size here is the size at scale 1. */
+
+/* ================================================================ the drum symbols */
+.drum-icon {
+  flex: none;
+  width: var(--drum-icon-size);
+  height: var(--drum-icon-size);
+  fill: none;
+  stroke: var(--drum-icon);
+  stroke-width: var(--drum-icon-w);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.drum-icon.icon-sound { stroke: var(--drum-icon-sound); }
+
+/* ================================================================ the sampler window */
+.sampler-panel { position: relative; flex: 1 1 0; min-height: 0; min-width: 0; display: flex; flex-direction: column; padding: var(--synwin-gap); }
+.sampler-panel[hidden] { display: none; }
+
+.smp-page-sound {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--smpwin-side-w);
+  grid-template-rows: minmax(0, 1fr) var(--smpwin-band-h);
+  gap: var(--synwin-gap);
+}
+
+.smp-page[hidden] { display: none; }
+
+.smp-blk-sample { grid-column: 1; grid-row: 1; background: var(--smpwin-bg-sample); }
+.smp-side { grid-column: 2; grid-row: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--synwin-gap); }
+.smp-blk-pitch { flex: none; background: var(--smpwin-bg-pitch); }
+.smp-blk-filter { flex: 1 1 0; background: var(--smpwin-bg-filter); }
+
+/* ---- Sample: the sound box, the wave, Play and Loop ---- */
+.smp-blk-sample .blk-head { gap: 0.5rem; }
+.smp-sound-box { flex: 0 1 15rem; min-width: 9rem; height: 1.45rem; }
+.smp-sound-name { min-width: 0; font-weight: 650; }
+.smp-sound-name.is-open, .pad-plays-name.is-open { background: var(--accent-fill); }
+.smp-sound-info { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--text-3); }
+.smp-blk-sample .blk-tail { gap: 0.3rem; }
+.smp-blk-sample .blk-tail .pill-btn { height: 1.35rem; padding: 0 0.5rem; }
+.smp-fit.is-hidden { display: none; }
+.smp-own-file:disabled { opacity: 0.5; cursor: default; }
+
+.smp-wave-pic { flex: 1 1 0; min-height: 6rem; }
+.smp-wave .display-canvas { cursor: ew-resize; }
+.smp-reads { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.smp-read {
+  position: absolute;
+  left: 0;
+  top: 15px;
+  bottom: 14px;
+  width: 1.5px;
+  margin-left: -0.75px;
+  background: var(--smp-read);
+  will-change: transform;
+}
+
+.smp-sample-face { display: flex; flex-wrap: nowrap; align-items: stretch; gap: 0.3rem 0.8rem; }
+.smp-sample-face .sub-group { flex: 1 1 auto; }
+.smp-sample-face .sub-items { flex-wrap: nowrap; justify-content: flex-start; gap: 0.2rem 0.5rem; }
+.smp-sample-face .sub-items > .knob { flex: 0 1 auto; min-width: 2.9rem; }
+.smp-sample-face .smp-play { flex: 0 1 auto; }
+.smp-sample-face .smp-loop { flex: 1 1 auto; }
+.smp-pills { display: grid; gap: 0.15rem; align-content: end; }
+.smp-pills .toggle-pill { height: 1.25rem; justify-content: flex-start; }
+.smp-sample-face .choice.is-off, .smp-blk .choice.is-off { opacity: var(--synth-dim); }
+
+/* ---- Pitch: the root key's name, the keyboard strip ---- */
+.smp-pitch-top { display: grid; gap: 0.3rem; padding: var(--synwin-pad) var(--synwin-pad) 0; }
+.smp-root-line { display: flex; align-items: baseline; gap: 0.45rem; min-width: 0; margin-left: auto; }
+.smp-root-name { font-size: calc(var(--fs-lg) * 1.15); font-weight: 700; color: var(--smpwin-root); font-variant-numeric: tabular-nums; line-height: 1; }
+.smp-root-say { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
+.smp-keys { height: 2.2rem; }
+.smp-keys .display-canvas { cursor: pointer; }
+.smp-blk-pitch .blk-row > .toggle { align-self: center; }
+
+/* ---- Filter ---- */
+.smp-curve-pic { min-height: 3.2rem; }
+.smp-filter-type { flex: 1 1 auto; min-width: 0; max-width: 9rem; margin-left: auto; display: grid; }
+.smp-filter-type .choice-box { height: 1.35rem; }
+.smp-filter-type .choice-name { min-width: 0; }
+.smp-blk-filter .blk-head .choice-list { top: calc(100% + 0.2rem); bottom: auto; }
+.smp-blk .choice-list { top: auto; bottom: calc(100% + 0.2rem); }
+.smp-blk-filter .choice-list, .smp-side .choice-list { left: auto; right: 0; }
+
+/* ---- the band: envelopes, LFO, voices ---- */
+.smp-band {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.25fr) minmax(0, 1.25fr) minmax(9.4rem, 0.42fr);
+  gap: var(--synwin-gap);
+}
+
+.smp-zone-amp { --zone-bg: var(--smpwin-bg-amp); }
+.smp-zone-menv { --zone-bg: var(--smpwin-bg-menv); }
+.smp-zone-lfo { --zone-bg: var(--smpwin-bg-lfo); }
+.smp-zone-voice { --zone-bg: var(--smpwin-bg-voice); }
+.smp-band .mz-title { cursor: default; }
+.smp-band .envelope, .smp-band .smp-lfo-pic { height: auto; min-height: 0; }
+.smp-band .mz-row > .knob { max-width: 4.6rem; }
+.smp-band .voice-row > .knob { width: auto; max-width: none; }
+.smp-band .choice-list { top: auto; bottom: calc(100% + 0.2rem); }
+.smp-zone-voice .choice-list, .smp-zone-lfo .choice-list { left: auto; right: 0; }
+.smp-amounts { justify-content: flex-start; gap: 0.2rem; padding-top: 0.2rem; border-top: 1px solid var(--synth-sub-line); }
+.smp-amounts > .knob { flex: 1 1 0; }
+.smp-amounts-cap { align-self: center; flex: none; width: 2.6rem; font-size: var(--fs-2xs); font-weight: 650; letter-spacing: var(--track); text-transform: uppercase; color: var(--synth-sub-cap); }
+.smp-lfo-side { width: 7.8rem; }
+.smp-lfo-side .choice-name { min-width: 0; }
+.smp-zone-voice .voice-row { justify-content: flex-start; }
+
+/* ---- the Effects page ---- */
+.smp-page-fx { flex: 1 1 0; min-height: 0; overflow: auto; border: var(--synwin-blk-line-w) solid var(--synwin-blk-line); border-radius: var(--synwin-blk-r); background: var(--smpwin-bg-fx); }
+.smp-fx-slot { padding: 0.4rem 0.5rem; }
+.smp-fx-slot .sec-fx { border: 0; background: none; }
+
+/* A sampler window too low for its page (only below the floor of its scale): the page scrolls. */
+.inst-window[data-kind="sampler"].is-short .sampler-panel { overflow: hidden auto; }
+.inst-window[data-kind="sampler"].is-short .smp-page-sound { flex: none; min-height: 34rem; }
+
+/* ================================================================ the sound picker */
+.smp-pick-pop .choice-backdrop { z-index: 59; }
+.smp-pick-sheet { position: fixed; z-index: 60; width: min(30rem, calc(100vw - 1rem)); max-height: min(32rem, calc(100vh - 1rem)); overflow: auto; }
+.smp-pick-cap { padding: 0.3rem 0.4rem 0.15rem; }
+.smp-pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.6rem, 1fr)); gap: 2px; }
+.smp-pick-item {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  height: 1.9rem;
+  padding: 0 0.45rem;
+  border: 1px solid transparent;
+  border-radius: var(--r-1);
+  background: none;
+  color: var(--text-1);
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.smp-pick-item:hover, .smp-pick-item:focus-visible { background: var(--bg-hover); outline: none; }
+.smp-pick-item.is-current { border-color: var(--accent-dim); background: var(--accent-fill); }
+.smp-pick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.smp-thumb { flex: none; width: 2.6rem; height: 0.95rem; }
+.smp-thumb path { fill: var(--smp-wave-dim); stroke: none; }
+.smp-pick-item.has-thumb .smp-thumb path { fill: var(--smp-wave); }
+.smp-pick-drum, .smp-pick-own { display: flex; align-items: center; gap: 0.5rem; width: 100%; }
+.smp-pick-drum.is-current { color: var(--accent); }
+.smp-pick-own:disabled { opacity: 0.55; cursor: default; background: none; }
+.smp-pick-soon { margin-left: auto; font-size: var(--fs-2xs); letter-spacing: var(--track); text-transform: uppercase; color: var(--text-3); }
+
+/* ================================================================ drum pads on a sound, and their symbols */
+.pad-icon { position: absolute; right: 0.35rem; bottom: 0.3rem; width: 1.35rem; height: 1.35rem; opacity: 0.85; }
+.pad > .pad-name { max-width: calc(100% - 1.6rem); }
+.pad.has-sound { box-shadow: inset 3px 0 0 var(--pad-sound); }
+.pad.has-sound .pad-name { color: var(--drum-icon-sound); }
+.pad-plays { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; padding: 0 0 0.35rem; margin-bottom: 0.3rem; border-bottom: 1px solid var(--synth-sub-line); }
+.pad-plays-icon { width: 1.3rem; height: 1.3rem; }
+.pad-plays-box { flex: 0 1 15rem; min-width: 10rem; height: 1.45rem; }
+.pad-plays-name { min-width: 0; }
+.pad-plays.has-sound .pad-plays-name { color: var(--drum-icon-sound); font-weight: 650; }
+.pad-plays-note { flex: 1 1 12rem; }
+.pad-groups.is-on-sound .pad-character { opacity: var(--synth-dim); }
+
+/* The sequencer: a sampler's symbol before its name, a drum's before each pad row's name. */
+.seq-kind-icon { width: 1rem; height: 1rem; margin-right: 0.3rem; vertical-align: -0.2rem; stroke: var(--seq-sampler-icon); }
+.seq-kind-mark { display: inline-grid; place-items: center; }
+.seq-kind-mark .seq-kind-icon { width: 1.05rem; height: 1.05rem; margin: 0; }
+.seq-drum-icon { margin-right: 0.35rem; vertical-align: -0.25rem; }
+.seq-name-row.has-sound .seq-pad-name { color: var(--drum-icon-sound); }
+
+/* The browser: a built-in sound carries the sound symbol. */
+.sound-item.is-bank { display: flex; align-items: center; gap: 0.4rem; }
+.sound-item.is-bank .sound-icon { width: 0.95rem; height: 0.95rem; }
+.sound-item.is-bank .sound-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.browser-sub { margin: 0.35rem 0 0.1rem; padding: 0 0.4rem; font-size: var(--fs-2xs); font-weight: 650; letter-spacing: var(--track); text-transform: uppercase; color: var(--text-3); }
+
+/* The drop mark on one pad row. */
+.seq-drop-mark.is-pad { border-style: dashed; }

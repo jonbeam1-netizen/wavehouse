@@ -12,6 +12,7 @@
 @import url('./playlist.css');
 @import url('./patterns.css');
 @import url('./synth/synth.css');
+@import url('./sampler.css');
 
 /* ---- Theme values ----
    A copy of data/themes/default.json, which is where the look lives (view/THEMES.md). The game
@@ -206,6 +207,7 @@
   --seq-lane-alt: rgba(255, 255, 255, 0.03);
   --seq-lane-guide: var(--display-grid-strong);
   --seq-lane-bar-alpha: 0.55;
+  --seq-sampler-icon: var(--smp-loop);
 
   /* Mixer sizes */
   --mx-strip-w: 6.6rem;
@@ -314,7 +316,9 @@
 
   /* Piano roll sizes */
   --roll-keys-w: 3.2rem;
-  --roll-pads-w: 5.6rem;
+  --roll-pads-w: 7.4rem;
+  --roll-drum-row-min: 1.5rem;
+  --roll-tab-icon: 1.05rem;
   --roll-ruler-h: 1.35rem;
   --roll-ruler-font: 0.917rem;
   --roll-key-font: 0.917rem;
@@ -373,6 +377,8 @@
   --roll-lane-guide: var(--display-grid-strong);
   --roll-lane-bar-alpha: 0.62;
   --roll-lane-dim-alpha: 0.26;
+  --roll-tab-bg: var(--bg-raised);
+  --roll-tab-hit: var(--accent-fill);
 
   /* Old names kept for pages written before the look (tools/voicecount). Not theme values. */
   --bg: var(--bg-app);
@@ -394,6 +400,7 @@
   --synth-env-h: 4.8rem;
   --synth-scope-h: 3.4rem;
   --env-hover: rgba(166, 139, 246, 0.10);
+  --env-delay: rgba(166, 139, 246, 0.05);
   --filter-curve-a: var(--accent);
   --filter-curve-b: #6fb7d9;
   --filter-fill-a: var(--accent-fill);
@@ -405,6 +412,7 @@
   --fav-off: 0.3;
   --pad-mark: var(--text-3);
   --pad-target: var(--mod);
+  --pad-sound: var(--drum-icon-sound);
 
   /* Synth window */
   --synwin-bg: var(--bg-app);
@@ -601,6 +609,43 @@
   --traybar-sub: var(--text-3);
   --traybar-stripe-w: 4px;
   --traybar-meter-w: 2.6rem;
+
+  /* Drum symbols */
+  --drum-icon: var(--text-2);
+  --drum-icon-sound: #6fc7b5;
+  --drum-icon-size: 1.05rem;
+  --drum-icon-w: 1.5;
+
+  /* Sampler window */
+  --smpwin-bg-sample: var(--bg-panel);
+  --smpwin-bg-pitch: var(--bg-panel);
+  --smpwin-bg-filter: #15191c;
+  --smpwin-bg-amp: #18171c;
+  --smpwin-bg-menv: #18171c;
+  --smpwin-bg-lfo: #18171c;
+  --smpwin-bg-voice: #18171c;
+  --smpwin-bg-fx: var(--bg-panel);
+  --smpwin-band-h: 16.8rem;
+  --smpwin-side-w: 21rem;
+  --smpwin-root: var(--accent);
+
+  /* Sampler wave */
+  --smp-wave: var(--accent);
+  --smp-wave-dim: rgba(171, 167, 157, 0.32);
+  --smp-outside: rgba(0, 0, 0, 0.32);
+  --smp-mark: var(--text-1);
+  --smp-mark-ink: var(--ink-on-bright);
+  --smp-hot: var(--accent-bright);
+  --smp-loop: #6fc7b5;
+  --smp-loop-ink: #0d2420;
+  --smp-loop-fill: rgba(111, 199, 181, 0.10);
+  --smp-xfade: rgba(111, 199, 181, 0.34);
+  --smp-fade: #9fb7e8;
+  --smp-read: rgba(255, 255, 255, 0.85);
+  --smp-ruler: var(--text-3);
+  --smp-ruler-bg: #101113;
+  --smp-wave-font: 11px;
+  --smp-key-root: var(--accent);
 }
 
 /* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560

@@ -1,0 +1,149 @@
+// Our own small symbols for the drums, so a drum looks the same everywhere it is shown: the
+// sequencer's drum rows, the kit's drum piano roll (its row tabs) and the drum panel's pads. One
+// symbol per drum type of the engine (data/drumParams.json "pads"), a "sound" symbol for a pad that
+// plays a sound of the sound bank instead of its drum, and a "sampler" symbol for a sampler's line.
+//
+// Each symbol is plain line art on a 20 x 20 grid, written as SVG path text. The same text is used
+// for the page (an <svg> element, drawn with the theme's colours by CSS) and for canvases (Path2D),
+// so both look alike. Only lines: a theme colours them (`drum-icon`, `drum-icon-sound`); nothing is
+// filled, so the symbols read on any background.
+
+import { svg } from './widgets/dom.js';
+import { padTypeOf } from '../song/song.js';
+
+/** @typedef {import('../song/song.js').Track} Track */
+/** @typedef {import('../song/song.js').Defs} Defs */
+
+/**
+ * A tom seen from the side: the top as an oval, the shell, the bottom edge and a short mount.
+ * @param {number} w   width of the shell (of 20)
+ * @param {number} h   height of the shell
+ * @returns {string[]}
+ */
+function tom(w, h) {
+  const l = (10 - w / 2).toFixed(1);
+  const r = (10 + w / 2).toFixed(1);
+  const top = (17 - h).toFixed(1);
+  const ry = Math.max(1.4, w * 0.16).toFixed(1);
+  const rx = (w / 2).toFixed(1);
+  return [
+    'M' + l + ' ' + top + 'a' + rx + ' ' + ry + ' 0 1 0 ' + w + ' 0a' + rx + ' ' + ry + ' 0 1 0 -' + w + ' 0',
+    'M' + l + ' ' + top + 'V17M' + r + ' ' + top + 'V17',
+    'M' + l + ' 17a' + rx + ' ' + ry + ' 0 0 0 ' + w + ' 0',
+    'M10 ' + (17 - h - 1.6).toFixed(1) + 'V' + Math.max(1.2, 17 - h - 4).toFixed(1),
+  ];
+}
+
+/** The symbols, by drum type id (and 'sound', 'sampler'): SVG path text on a 20 x 20 grid. */
+export const ICONS = Object.freeze({
+  // A bass drum from the front: the head, the beater's mark, two feet.
+  kick: ['M2.6 10.4a7.4 7.4 0 1 0 14.8 0a7.4 7.4 0 1 0 -14.8 0', 'M7.6 10.4a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0 -4.8 0', 'M5 16.6l-1.6 2.4M15 16.6l1.6 2.4'],
+  // A snare from the side: a short shell, and the snare wires under it.
+  snare: ['M3 7.2a7 2.1 0 1 0 14 0a7 2.1 0 1 0 -14 0', 'M3 7.2v6.4M17 7.2v6.4', 'M3 13.6a7 2.1 0 0 0 14 0', 'M4.6 17.8l1.4-1 1.4 1 1.4-1 1.4 1 1.4-1 1.4 1 1.4-1 1.4 1'],
+  // Two palms meeting, with the burst of the clap above.
+  clap: ['M4.6 17.4C3 12.4 4.4 7.4 8.2 5.6C9.6 8.6 9.6 13.2 8.1 17.4Z', 'M15.4 17.4C17 12.4 15.6 7.4 11.8 5.6C10.4 8.6 10.4 13.2 11.9 17.4Z', 'M10 1.2v2.4M6 2.4l1.2 1.7M14 2.4l-1.2 1.7'],
+  // A drum's top with a stick laid across its rim.
+  rim: ['M2.5 12.2a7.5 2.5 0 1 0 15 0a7.5 2.5 0 1 0 -15 0', 'M2.5 12.2v3.6M17.5 12.2v3.6', 'M2.5 15.8a7.5 2.5 0 0 0 15 0', 'M3.4 4.2l12.4 6.1', 'M16.6 7.4l1.8-1.2M17 9.6l2 .2'],
+  // Two cymbals pressed together on a stand.
+  hatClosed: ['M2.4 8.2Q10 4.4 17.6 8.2Q10 9.8 2.4 8.2Z', 'M2.4 9.6Q10 13.2 17.6 9.6', 'M10 11.2v7.4M6.8 18.6h6.4'],
+  // Two cymbals held apart on a stand, with a little air between.
+  hatOpen: ['M2.4 5.6Q10 1.8 17.6 5.6Q10 7.2 2.4 5.6Z', 'M2.4 11.4Q10 7.6 17.6 11.4Q10 13 2.4 11.4Z', 'M10 7.1v2.6M10 12.6v6M6.8 18.6h6.4', 'M1.2 8.6h1.6M17.2 8.6h1.6'],
+  // Toms: the same drum, smaller as it gets higher.
+  tomLow: tom(15, 9),
+  tomMid: tom(12, 7.2),
+  tomHigh: tom(9, 5.6),
+  // A wide cymbal on a stand, with its bell and its shimmer.
+  cymbal: ['M1.4 8.2Q10 3 18.6 8.2Q10 10 1.4 8.2Z', 'M8 6.3Q10 3.9 12 6.3', 'M10 9.4v9.2M6.6 18.6h6.8', 'M3.2 12.4l-1.4 1.8M16.8 12.4l1.4 1.8'],
+  // A cowbell with its handle.
+  bell: ['M6.6 5.2H13.4L16.2 17.2H3.8Z', 'M8.4 5.2V2.4H11.6V5.2', 'M6.2 11.2h7.6'],
+  // A shaker: a capsule with beads in it, and the shake.
+  shaker: ['M4.3 13.5L13.5 4.3a2.6 2.6 0 0 1 3.7 3.7L8 17.2a2.6 2.6 0 0 1 -3.7 -3.7Z', 'M8.6 11.4h.01M11.2 8.8h.01M10.2 12.4h.01', 'M1.6 7.8l2-2M12.6 18.4l2-2'],
+  // A sound of the sound bank: a short wave in a frame.
+  sound: ['M2.2 4.2h15.6v11.6H2.2Z', 'M4.2 10l1.4-2.6 1.4 5.2 1.4-7.4 1.4 9.6 1.4-6.6 1.4 4.2 1.4-2.4 1.4 1.4 1.4-1.4'],
+  // A sampler: a wave between its start and end marks.
+  sampler: ['M3 3v14M17 3v14', 'M3 3h2.4M17 17h-2.4', 'M5.4 10l1.2-3.4 1.2 6.8 1.2-8.6 1.2 10 1.2-7 1.2 4.4 1.2-2.2 1.2 1'],
+});
+
+/** @type {Map<string, Path2D[]>} canvas paths, made once per symbol */
+const canvasPaths = new Map();
+
+/**
+ * The name of a symbol that exists: the name itself, else 'sound'.
+ * @param {string} name
+ * @returns {string}
+ */
+function known(name) {
+  return Object.prototype.hasOwnProperty.call(ICONS, name) ? name : 'sound';
+}
+
+/**
+ * A symbol as an <svg> element, coloured by CSS (stroke: currentColor unless a class says else).
+ * @param {string} name     a drum type id, 'sound' or 'sampler'
+ * @param {string} [cls]    extra class names
+ * @returns {SVGElement}
+ */
+export function iconSvg(name, cls) {
+  const n = known(name);
+  const icon = svg('svg', { class: 'drum-icon icon-' + n + (cls ? ' ' + cls : ''), viewBox: '0 0 20 20', 'aria-hidden': 'true' });
+  for (const d of /** @type {any} */ (ICONS)[n]) icon.append(svg('path', { d }));
+  return icon;
+}
+
+/**
+ * Points an <svg> made by iconSvg at another symbol (a pad set to another drum), in place.
+ * @param {SVGElement} icon
+ * @param {string} name
+ * @returns {void}
+ */
+export function setIcon(icon, name) {
+  const n = known(name);
+  if (icon.dataset.icon === n) return;
+  icon.dataset.icon = n;
+  icon.setAttribute('class', (icon.getAttribute('class') || 'drum-icon').replace(/\bicon-\S+/, 'icon-' + n));
+  icon.replaceChildren(...(/** @type {any} */ (ICONS)[n]).map((/** @type {string} */ d) => svg('path', { d })));
+}
+
+/**
+ * Draws a symbol on a canvas.
+ * @param {CanvasRenderingContext2D} c
+ * @param {string} name
+ * @param {number} x       left edge (canvas px)
+ * @param {number} y       top edge
+ * @param {number} size    width and height
+ * @param {string} color
+ * @param {number} [lineW] line thickness in canvas px (default: about 1.4 at 16 px)
+ * @returns {void}
+ */
+export function drawIcon(c, name, x, y, size, color, lineW) {
+  const n = known(name);
+  let paths = canvasPaths.get(n);
+  if (!paths) {
+    paths = (/** @type {any} */ (ICONS)[n]).map((/** @type {string} */ d) => new Path2D(d));
+    canvasPaths.set(n, paths);
+  }
+  const k = size / 20;
+  c.save();
+  c.translate(x, y);
+  c.scale(k, k);
+  c.strokeStyle = color;
+  c.lineWidth = (lineW || Math.max(1.1, size / 11)) / k;
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  for (const p of /** @type {Path2D[]} */ (paths)) c.stroke(p);
+  c.restore();
+}
+
+/**
+ * The symbol a pad of a kit shows: 'sound' when it plays a bank sound, else its drum type's.
+ * @param {Track} track
+ * @param {Defs} defs
+ * @param {number} index   pad index
+ * @returns {string}
+ */
+export function padIcon(track, defs, index) {
+  const pad = defs.drums.pads[index];
+  if (!pad) return 'sound';
+  if (track && track.padSounds && track.padSounds[pad.id]) return 'sound';
+  const type = defs.drums.pads[padTypeOf(track, defs, index)];
+  return type ? type.id : pad.id;
+}
