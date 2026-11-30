@@ -4,30 +4,47 @@
    theme can paint each one differently; a value may be any CSS background, a picture included.
 
    The window, top to bottom:   bar / page (+ the modulation band under it) / foot / hint line
-   These four sit in one box, the stage (.inst-stage). A synth window with less room than the
-   panel needs draws the stage smaller (--inst-zoom, set by view/instrumentPanel.js, which has the
-   numbers): everything in it, text included, shrinks alike, down to a floor. So every size in
-   this file is the size at scale 1; a theme does not have to think about the scale.
+   These four sit in one box, the stage (.inst-stage). A synth (and a sampler) is one picture: the
+   stage is always laid out at its design size (--inst-design-w x --inst-design-h, class is-fixed)
+   and drawn bigger or smaller as a whole with the window (--inst-zoom), centred in it; numbers and
+   rules in view/instrumentPanel.js and data/layouts.json. Everything in it, text included, grows
+   and shrinks alike. So every size in this file is the size at scale 1, and the proportions at
+   scale 1 are the look at every size; a theme does not have to think about the scale.
    The folds are classes the window sets on itself by the room it is laid out in (the same file):
-   is-fold-osc, is-fold-band, no-scope, is-short. They only show when the window is smaller than
-   the floor allows. */
+   is-fold-osc, is-fold-band, band-docks, no-scope, is-short, is-roomy. For a synth they only show
+   in the last resort, when the desk itself is smaller than the design times the floor (and
+   is-fold-band on the Effects page, which has no band). */
 
 /* ================================================================ the window */
 /* Like an instrument's panel: a drag that misses a control never selects the labels. Text fields still do. */
 .inst-window { background: var(--synwin-bg); user-select: none; }
 .inst-window input { user-select: text; }
 
-/* The stage fills the window. "zoom" (not a transform) scales it: zoom is real layout, so the
-   stage is laid out at window size / zoom and fills the window exactly, text and lines stay
-   sharp, and the menus fixed to the screen are not moved by it. Those menus are outside the stage
-   (.synth-floats, .synth-menus) and keep their usual size. */
+/* The stage. "zoom" (not a transform) scales it: zoom is real layout, so text and lines stay sharp
+   at any scale, and the menus fixed to the screen are not moved by it. Those menus are outside the
+   stage (.synth-floats, .synth-menus) and keep their usual size. It is the box the window's own
+   buttons sit in (top right of the bar). A drum kit's stage, and the last resort, fill the window:
+   laid out at window size / zoom. */
 .inst-stage {
+  position: relative;
   flex: 1 1 0;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
   zoom: var(--inst-zoom, 1);
+}
+
+/* A synth or a sampler: the stage is laid out at the design size and centred, so it is the same
+   picture at every size. Where the window is not the panel's shape, its own background shows
+   round it. */
+.inst-window.is-fixed { align-items: center; justify-content: center; background: var(--synwin-surround); }
+.inst-window.is-fixed > .inst-stage {
+  flex: none;
+  width: var(--inst-design-w);
+  height: var(--inst-design-h);
+  background: var(--synwin-bg);
+  border-radius: inherit;
 }
 
 /* Scaled text keeps the widths it has at scale 1, only smaller: without this the browser rounds

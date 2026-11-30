@@ -9,10 +9,15 @@
         not the size it was asked for until the picture is taken, so pictures are taken with w and h
         in a larger window and cut to size.
         tools/shots.html?view=synth-win&iw=1356&ih=696&w=1920&h=1000   a synth window that is not
-        maximised, made exactly iw x ih (CSS px), in a game of 1920 x 1000. A synth scales with its
-        window (view/instrumentPanel.js), so this is how a size of window is looked at. The views
+        maximised, made exactly iw x ih (CSS px), in a game of 1920 x 1000. A synth is one picture
+        drawn bigger or smaller with its window (view/instrumentPanel.js); a window that is not the
+        panel's shape shows the panel centred, with the window's background round it. The views
         synth-win-small, -medium and -design are sizes kept here; add &page=mix (or fx, routes,
         setup) to any synth-win view for another page.
+        tools/shots.html?view=synth-win-at&s=1.4&w=2400&h=1300   a synth window at the panel's own
+        shape, drawn at scale s (design size x s, plus the frame's edge); smp-win-at the same for a
+        sampler. synth-win-drag: a window at scale 0.8 resized by a real drag of its corner (the
+        window manager's shaped resize) by dx, dy px from the address (&edge=se&dx=300&dy=40).
   Each step is one of:
     { act: [type, fields] }        an action through window.GAME.debug.act
     { click: 'Text' }              a click on the visible button or tab with exactly that text
@@ -37,6 +42,12 @@
     { winPx: [w, h] }              makes the instrument window that size in CSS px (not maximised),
                                    at the top left of the desk. 0, 0 = iw and ih from the address
     { winRem: [w, h] }             the same, in rem (1rem follows the size of the game)
+    { winScale: 1 }                makes the instrument window the panel's own shape at that scale: its
+                                   kind's design size (data/layouts.json) x the scale, plus the frame's
+                                   edge, at the top left of the desk. 0 = s from the address
+    { winDrag: ['se', dx, dy] }    resizes the instrument window by a drag of that edge or corner, through
+                                   the same actions the pointer sends (winResize). '' and 0 = edge, dx
+                                   and dy from the address
     { page: 'mix' }                the synth page with that id (sound, mix, fx, routes, setup);
                                    '' = the one named in the address (&page=), if any
     { routes: true }               a modulation route from every source of the first synth (a
@@ -162,6 +173,14 @@ const VIEWS = {
   'synth-win-design-full': [...FLOAT, { routes: true }, { more: true }, { winRem: [102.25, 49.25] }, { page: '' }],
   // A drum track in the smallest instrument window (it is not scaled: it reflows and scrolls).
   'drums-win-small': [...START, { layout: 'default' }, { inst: 'drums' }, { wait: 300 }, { winRem: [77, 37.25] }],
+  // Item 50, one picture at every size: a window at the panel's own shape at scale s (address &s=),
+  // the same with the band at its widest and the oscillators' second faces, and a window resized by
+  // a real drag of an edge or corner. A drum window at the size it opens at.
+  'synth-win-at': [...FLOAT, { winScale: 0 }, { page: '' }],
+  'synth-win-at-full': [...FLOAT, { routes: true }, { more: true }, { winScale: 0 }, { page: '' }],
+  'synth-win-drag': [...FLOAT, { winScale: 0.8 }, { winDrag: ['', 0, 0] }, { page: '' }],
+  'smp-win-at': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { winScale: 0 }, { wait: 300 }],
+  'drums-win': [...START, { layout: 'default' }, { inst: 'drums' }, { wait: 300 }],
   // Stage 2b: the mixer tracks. Several strips in use (and the rest faint), strip 1 picked with
   // its slots filled with a gap and its compressor's controls; the list of effect types open on an
   // empty slot; the mixer in the default desk.
@@ -494,6 +513,28 @@ async function run() {
     else if (step.winRem) {
       const rem = parseFloat(win.getComputedStyle(frame.contentDocument.documentElement).fontSize) || 16;
       sizeInstWindow(debug, step.winRem[0] * rem, step.winRem[1] * rem);
+    } else if (step.winScale !== undefined) {
+      // The panel's own shape at a scale: the kind's design size from data/layouts.json.
+      const s = step.winScale || Number(query.get('s')) || 1;
+      const id = instWindow(debug);
+      const tid = id ? debug.windows.manager.inst.trackOf(id) : '';
+      const kind = tid && debug.song().tracks[tid] ? debug.song().tracks[tid].kind : '';
+      const layouts = await (await fetch('../data/layouts.json', { cache: 'no-store' })).json();
+      const instDef = layouts.windows.find((d) => d.kind === 'instrument');
+      const k = instDef && instDef.kinds ? instDef.kinds[kind] : null;
+      const rem = parseFloat(win.getComputedStyle(frame.contentDocument.documentElement).fontSize) || 16;
+      const sh = id ? debug.windows.manager.shape(id) : null;
+      const pad = sh ? sh.pad : 2;
+      if (k && k.design) sizeInstWindow(debug, k.design[0] * rem * s + pad, k.design[1] * rem * s + pad);
+    } else if (step.winDrag) {
+      // A drag of an edge or a corner, as the pointer sends it.
+      const id = instWindow(debug);
+      const edge = step.winDrag[0] || query.get('edge') || 'se';
+      const dx = step.winDrag[1] || Number(query.get('dx')) || 0;
+      const dy = step.winDrag[2] || Number(query.get('dy')) || 0;
+      debug.act('winResize', { id, edge, phase: 'start', dx: 0, dy: 0 });
+      for (let i = 1; i <= 4; i++) debug.act('winResize', { id, edge, phase: 'move', dx: dx * i / 4, dy: dy * i / 4 });
+      debug.act('winResize', { id, edge, phase: 'end', dx, dy });
     } else if (step.page !== undefined) {
       const page = step.page || query.get('page') || '';
       const btn = page ? frame.contentDocument.querySelector('.win:not([hidden]) .page-btn[data-id="' + page + '"]') : null;

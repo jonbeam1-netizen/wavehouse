@@ -342,6 +342,7 @@
     {"name": "pad-target", "value": "var(--mod)", "about": "The pads you can pick as the second pad of Copy or Swap, and the note that asks for it.", "group": "Drum panel"},
     {"name": "pad-sound", "value": "var(--drum-icon-sound)", "about": "The edge mark of a drum pad that plays a sound of the sound bank instead of its drum.", "group": "Drum panel"},
     {"name": "synwin-bg", "value": "var(--bg-app)", "about": "The ground of the synth window, seen between its blocks.", "group": "Synth window"},
+    {"name": "synwin-surround", "value": "var(--desk-bg)", "about": "The window's own background round a synth or sampler panel, where the window is not the panel's shape (maximised, or a layout gives it the whole desk) or is larger than the panel's largest scale. Any CSS background.", "group": "Synth window"},
     {"name": "synwin-head-bg", "value": "var(--bg-panel-head)", "about": "The window's bar (track name, page buttons, preset bar).", "group": "Synth window"},
     {"name": "synwin-head-h", "value": "2.5rem", "about": "Smallest height of the window's bar.", "group": "Synth window"},
     {"name": "synwin-gap", "value": "0.3rem", "about": "Space between the blocks of a page, and between the zones of the modulation band.", "group": "Synth window"},

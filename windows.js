@@ -19,8 +19,9 @@
 //   wm.list()                        every window, back to front: {id, title, x, y, w, h, shown, max, front}
 //   wm.snapshot()                    the layout as it is now, as plain data (save)
 //   wm.apply(snapshot)               a saved layout (load). wm.builtin(id) gives a built-in one for this size class
-//   wm.setArea({w, h, rem})          the desk changed size: every window keeps its share of the desk, and
-//                                    is pulled back onto it
+//   wm.setArea({w, h, rem, edge})    the desk changed size: every window keeps its share of the desk, and
+//                                    is pulled back onto it (edge: px a frame's edges take, measured)
+//   wm.shape(id)                     the shape a window keeps while it is resized, or null (see below)
 //   wm.dragStart(id, kind, edge) / wm.dragBy(dx, dy, free) / wm.dragEnd(cancel)    a move or a resize in progress
 //   wm.cascade() / wm.gather()       tile helpers
 //   wm.inst.*                        the instrument windows (see below)
@@ -38,6 +39,17 @@
 // of another kind, for which no place is remembered, takes that kind's preferred size where it is,
 // and never stays under that kind's smallest size.
 //
+// ---- Windows that keep a shape ----
+//
+// A kind that is drawn as one picture at any size (a synth, a sampler: its "design" size in config
+// "kinds", view/instrumentPanel.js draws it bigger or smaller as a whole) makes its window keep the
+// panel's shape: (window width - edge) / (window height - edge) = design width / design height,
+// where edge is the frame's own edge (state.area.edge, measured by view/windowArea.js). Resizing such
+// a window by an edge or a corner follows that shape (shapeOf, resizeBy), and it opens at that shape.
+// Snapping still works for the edge the pointer drags; the other edge follows the shape. Where a
+// window is given a place by something else (maximised, a layout, the desk changing size) it may
+// not have the shape: the panel is then centred in it (view/instrumentPanel.js).
+//
 // Nothing here is in the song and nothing is sent to friends: a layout is each player's own.
 
 /**
@@ -49,14 +61,16 @@
  * @property {'instrument'} [kind]
  * @property {number[]} min          smallest size [w, h] in rem
  * @property {number[]} [prefer]     the size [w, h] in rem it likes to open at when the desk has room
- * @property {Object<string, {min?: number[], prefer?: number[], design?: number[], floor?: number, minRootPx?: number, edge?: number}>} [kinds]
+ * @property {Object<string, {min?: number[], prefer?: number[], design?: number[], floor?: number, minRootPx?: number, maxScale?: number}>} [kinds]
  *                                   an instrument window: its own min and prefer for the kind of
  *                                   instrument it shows (synth, sampler, drums); a kind left out uses
- *                                   min and prefer above. A kind that scales with its window may give
- *                                   its design size, floor, minRootPx and frame edge instead of min:
- *                                   its smallest size is then design x the floor at this rem (never
- *                                   under minRootPx px for 1rem as drawn) plus the edge, so it is
- *                                   never drawn under its floor (view/instrumentPanel.js SCALES)
+ *                                   min and prefer above. A kind that is drawn as one picture gives its
+ *                                   design size (the panel at scale 1, in rem), floor, minRootPx and
+ *                                   maxScale instead (view/instrumentPanel.js reads the same lines):
+ *                                   its smallest size is design x the floor at this rem (never under
+ *                                   minRootPx px for 1rem as drawn) plus the frame's edge, so it is
+ *                                   never drawn under its floor; it opens at the design size (scale 1)
+ *                                   when the desk has room; and it keeps the design's shape
  * @property {number[]} home         where it opens when no layout says: [x, y, w, h] as shares of the desk
  */
 
@@ -86,7 +100,8 @@
 
 /**
  * @typedef {Object} WinState
- * @property {{w: number, h: number, rem: number}} area   the desk, and how many px 1rem is
+ * @property {{w: number, h: number, rem: number, edge: number}} area   the desk, how many px 1rem is,
+ *           and how many px a frame's edges take (left and right together; the same top and bottom)
  * @property {Object<string, Win>} wins
  * @property {string[]} order                 every window id, back to front
  * @property {{x: number[], y: number[]}} guides   the snap lines showing now (CSS px on the desk)
@@ -103,7 +118,7 @@
 /** @returns {WinState} */
 export function createWinState() {
   return {
-    area: { w: 0, h: 0, rem: 14 },
+    area: { w: 0, h: 0, rem: 14, edge: 2 },
     wins: {},
     order: [],
     guides: { x: [], y: [] },
@@ -188,36 +203,85 @@ export function createWindowManager(deps) {
    */
   function minPx(id) {
     const d = defs.get(id);
-    const m = d ? sizesOf(id, d).min : [16, 8];
+    const m = d ? sizesOf(id, d).min : { w: 16 * state.area.rem, h: 8 * state.area.rem };
     const A = state.area;
-    const w = Math.round(m[0] * A.rem);
-    const h = Math.round(m[1] * A.rem);
+    const w = Math.round(m.w);
+    const h = Math.round(m.h);
     return { w: A.w > 0 ? Math.min(w, A.w) : w, h: A.h > 0 ? Math.min(h, A.h) : h };
   }
 
+  /** @returns {number} the px a frame's edges take, left and right together */
+  function edgePx() {
+    return state.area.edge >= 0 ? state.area.edge : 2;
+  }
+
   /**
-   * The smallest and preferred size of a window: an instrument window's are those of the kind of
-   * instrument it shows (config "kinds"), else its own.
+   * The kind line of the instrument an instrument window shows (config "kinds"), or null.
    * @param {string} id
    * @param {WinDef} d
-   * @returns {{min: number[], prefer: number[]|undefined}}
+   * @returns {{min?: number[], prefer?: number[], design?: number[], floor?: number, minRootPx?: number, maxScale?: number}|null}
+   */
+  function kindLine(id, d) {
+    if (d.kind !== 'instrument' || !d.kinds || typeof deps.kindOf !== 'function') return null;
+    const slot = state.inst.slots[id];
+    const kind = slot && slot.trackId ? deps.kindOf(slot.trackId) : '';
+    return (kind && d.kinds[kind]) || null;
+  }
+
+  /**
+   * The smallest and preferred size of a window, in px: an instrument window's are those of the
+   * kind of instrument it shows (config "kinds"), else its own.
+   * @param {string} id
+   * @param {WinDef} d
+   * @returns {{min: {w: number, h: number}, prefer: {w: number, h: number}|null}}
    */
   function sizesOf(id, d) {
-    if (d.kind === 'instrument' && d.kinds && typeof deps.kindOf === 'function') {
-      const slot = state.inst.slots[id];
-      const kind = slot && slot.trackId ? deps.kindOf(slot.trackId) : '';
-      const k = kind ? d.kinds[kind] : null;
-      const prefer = k && Array.isArray(k.prefer) ? k.prefer : d.prefer;
-      if (k && Array.isArray(k.design) && typeof k.floor === 'number') {
-        // Scaled: the floor rises in a small browser window, where 1rem is small (instrumentPanel.js).
-        const rem = state.area.rem > 0 ? state.area.rem : 14;
-        const floor = Math.min(1, Math.max(k.floor, (k.minRootPx || 0) / rem));
-        const edge = k.edge || 0;
-        return { min: [k.design[0] * floor + edge, k.design[1] * floor + edge], prefer };
-      }
-      if (k && Array.isArray(k.min)) return { min: k.min, prefer };
+    const rem = state.area.rem > 0 ? state.area.rem : 14;
+    /** @param {number[]|undefined} r @returns {{w: number, h: number}|null} */
+    const px = (r) => (Array.isArray(r) ? { w: r[0] * rem, h: r[1] * rem } : null);
+    const k = kindLine(id, d);
+    if (k && Array.isArray(k.design) && typeof k.floor === 'number') {
+      // Drawn as one picture: the floor rises in a small browser window, where 1rem is small
+      // (view/instrumentPanel.js). It opens at the design size, unless the kind says otherwise.
+      const floor = Math.min(1, Math.max(k.floor, (k.minRootPx || 0) / rem));
+      const e = edgePx();
+      return {
+        min: { w: k.design[0] * floor * rem + e, h: k.design[1] * floor * rem + e },
+        prefer: px(k.prefer) || { w: k.design[0] * rem + e, h: k.design[1] * rem + e },
+      };
     }
-    return { min: d.min, prefer: d.prefer };
+    if (k && Array.isArray(k.min)) return { min: /** @type {{w: number, h: number}} */ (px(k.min)), prefer: px(k.prefer) || px(d.prefer) };
+    return { min: /** @type {{w: number, h: number}} */ (px(d.min)), prefer: px(k && k.prefer) || px(d.prefer) };
+  }
+
+  /**
+   * The shape a window keeps while it is resized: (w - pad) / (h - pad) = ratio. Only an
+   * instrument window whose kind is drawn as one picture has one.
+   * @param {string} id
+   * @returns {{ratio: number, pad: number}|null}
+   */
+  function shapeOf(id) {
+    const d = defs.get(id);
+    const k = d ? kindLine(id, d) : null;
+    if (!k || !Array.isArray(k.design) || !(k.design[0] > 0) || !(k.design[1] > 0)) return null;
+    return { ratio: k.design[0] / k.design[1], pad: edgePx() };
+  }
+
+  /**
+   * Makes a window the shape it keeps (if it keeps one), no larger than it is, its top left where
+   * it is, and no smaller than its smallest size.
+   * @param {Win} w
+   * @returns {void}
+   */
+  function toShape(w) {
+    const sh = shapeOf(w.id);
+    if (!sh) return;
+    const m = minPx(w.id);
+    let iw = Math.max(1, w.w - sh.pad);
+    let ih = Math.max(1, w.h - sh.pad);
+    if (iw / ih > sh.ratio) iw = ih * sh.ratio; else ih = iw / sh.ratio;
+    w.w = Math.round(Math.max(iw + sh.pad, m.w));
+    w.h = Math.round(Math.max(ih + sh.pad, m.h));
   }
 
   /**
@@ -271,12 +335,15 @@ export function createWindowManager(deps) {
     const d = defs.get(id);
     const A = state.area;
     const r = fromShares(d ? d.home : [0.1, 0.1, 0.8, 0.8], false);
-    const prefer = d ? sizesOf(id, d).prefer : undefined;
+    const prefer = d ? sizesOf(id, d).prefer : null;
     if (d && prefer && A.w > 0) {
-      // A window with a size it likes (the synth unfolds at it): that size when the desk has room.
+      // A window with a size it likes (a synth is drawn at scale 1 at it): that size when the desk
+      // has room; a window that keeps a shape keeps it on a smaller desk.
       const g = gapPx();
-      const w = Math.min(Math.round(prefer[0] * A.rem), A.w - 2 * g);
-      const h = Math.min(Math.round(prefer[1] * A.rem), A.h - 2 * g);
+      const one = /** @type {Win} */ ({ id, x: 0, y: 0, w: Math.min(Math.round(prefer.w), A.w - 2 * g), h: Math.min(Math.round(prefer.h), A.h - 2 * g) });
+      toShape(one);
+      const w = one.w;
+      const h = one.h;
       return { x: Math.round((A.w - w) / 2), y: Math.max(g, Math.round((A.h - h) / 3)), w, h };
     }
     return r;
@@ -444,11 +511,64 @@ export function createWindowManager(deps) {
       bottom = Math.min(A.h, Math.max(v, top + m.h));
       if (l && bottom === l.at) gy.push(l.guide);
     }
+    const sh = shapeOf(w.id);
+    if (sh) {
+      shapedResize(w, s, edge, sh, { left, right, top, bottom }, gx, gy);
+      return;
+    }
     w.x = Math.round(left);
     w.y = Math.round(top);
     w.w = Math.round(right - left);
     w.h = Math.round(bottom - top);
     state.guides = { x: gx, y: gy };
+  }
+
+  /**
+   * A resize of a window that keeps a shape. The edge the pointer drags (snapped as usual) says
+   * how big the window wants to be; the other edge follows the shape. A side edge drives its own
+   * direction; a corner takes whichever of its two edges asks for more, so the window grows
+   * smoothly and the pointer stays on its edge or inside it. The opposite side or corner stays put.
+   * Never under the smallest size, never off the desk.
+   * @param {Win} w
+   * @param {{x: number, y: number, w: number, h: number}} s   where it was when the drag began
+   * @param {string} edge
+   * @param {{ratio: number, pad: number}} sh
+   * @param {{left: number, right: number, top: number, bottom: number}} want   the free resize (snapped, held)
+   * @param {number[]} gx   the guides of the free resize
+   * @param {number[]} gy
+   * @returns {void}
+   */
+  function shapedResize(w, s, edge, sh, want, gx, gy) {
+    const A = state.area;
+    const m = minPx(w.id);
+    const horiz = edge.includes('e') || edge.includes('w');
+    const vert = edge.includes('n') || edge.includes('s');
+    // The inside height each dragged edge asks for.
+    const byW = (want.right - want.left - sh.pad) / sh.ratio;
+    const byH = want.bottom - want.top - sh.pad;
+    let ih = horiz && vert ? Math.max(byW, byH) : horiz ? byW : byH;
+    // What stays put: the opposite side; a side edge keeps the top (or the left) where it is.
+    const fromRight = edge.includes('w');
+    const fromBottom = edge.includes('n');
+    const right = s.x + s.w;
+    const bottom = s.y + s.h;
+    // Held between the smallest size and the room the desk has from what stays put.
+    const roomW = fromRight ? right : A.w - s.x;
+    const roomH = fromBottom ? bottom : A.h - s.y;
+    const lo = Math.max(m.h - sh.pad, (m.w - sh.pad) / sh.ratio);
+    const hi = Math.min(roomH - sh.pad, (roomW - sh.pad) / sh.ratio);
+    ih = Math.max(Math.min(ih, hi), Math.min(lo, hi));
+    const ow = Math.round(ih * sh.ratio + sh.pad);
+    const oh = Math.round(ih + sh.pad);
+    w.w = ow;
+    w.h = oh;
+    w.x = Math.round(fromRight ? right - ow : s.x);
+    w.y = Math.round(fromBottom ? bottom - oh : s.y);
+    // A guide shows only while the edge it caught really lies on its line (the shape may have
+    // taken the edge past it).
+    const xOn = edge.includes('e') ? Math.abs(want.right - (w.x + w.w)) < 1 : Math.abs(want.left - w.x) < 1;
+    const yOn = edge.includes('s') ? Math.abs(want.bottom - (w.y + w.h)) < 1 : Math.abs(want.top - w.y) < 1;
+    state.guides = { x: xOn ? gx : [], y: yOn ? gy : [] };
   }
 
   // ------------------------------------------------------------------ instruments
@@ -543,12 +663,14 @@ export function createWindowManager(deps) {
       // window takes that kind's preferred size where it is (a sampler window is smaller than a synth's).
       if (!r && w.placed && !w.max && kindBefore && typeof deps.kindOf === 'function' && deps.kindOf(trackId) !== kindBefore) {
         const d = defs.get(target);
-        const prefer = d ? sizesOf(target, d).prefer : undefined;
+        const prefer = d ? sizesOf(target, d).prefer : null;
         if (prefer && state.area.w > 0) {
-          w.w = Math.round(prefer[0] * state.area.rem);
-          w.h = Math.round(prefer[1] * state.area.rem);
+          w.w = Math.round(Math.min(prefer.w, state.area.w));
+          w.h = Math.round(Math.min(prefer.h, state.area.h));
         }
       }
+      // With no place of its own remembered, a window that keeps a shape opens at it.
+      if (!r && w.placed && !w.max) toShape(w);
       w.shown = true;
       fit(w);
       // Never exactly on top of another open instrument: a step in, so both title bars show.
@@ -562,6 +684,7 @@ export function createWindowManager(deps) {
         w.y += step;
         w.w = Math.max(m.w, Math.min(w.w, state.area.w - w.x - g));
         w.h = Math.max(m.h, Math.min(w.h, state.area.h - w.y - g));
+        toShape(w);
         fit(w);
       }
       rebase(w);
@@ -712,6 +835,8 @@ export function createWindowManager(deps) {
     },
     /** @param {string} id @returns {WinDef|null} */
     def: (id) => defs.get(id) || null,
+    /** The shape a window keeps while it is resized ({ratio, pad}), or null. */
+    shape: shapeOf,
     /** @param {string} id @returns {Win|null} */
     get: win,
     /** @param {string} id @returns {boolean} */
@@ -799,15 +924,17 @@ export function createWindowManager(deps) {
     /**
      * The desk changed size (the browser window, the browser column, the tray): every window is
      * pulled back onto it. The first time, windows that wait for a place get one.
-     * @param {{w: number, h: number, rem: number}} area
+     * @param {{w: number, h: number, rem: number, edge?: number}} area   edge: px a frame's edges take
+     *                                   (left and right together), measured; 2 when not given
      * @returns {boolean} true when it changed
      */
     setArea(area) {
       const A = state.area;
       const w = Math.round(area.w);
       const h = Math.round(area.h);
-      if (A.w === w && A.h === h && A.rem === area.rem) return false;
-      state.area = { w, h, rem: area.rem > 0 ? area.rem : 14 };
+      const edge = typeof area.edge === 'number' && area.edge >= 0 ? area.edge : 2;
+      if (A.w === w && A.h === h && A.rem === area.rem && A.edge === edge) return false;
+      state.area = { w, h, rem: area.rem > 0 ? area.rem : 14, edge };
       if (pending) { const p = pending; pending = null; wm.apply(p.snap, p.opts); }
       for (const id of state.order) {
         const x = win(id);
