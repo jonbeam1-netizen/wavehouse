@@ -14,6 +14,7 @@ import { checkSeqFeatures } from './seqcheck.js';
 import { chanceRoll } from '../../engine/seq/sequencer.js';
 import { cleanSong } from '../../song/validate.js';
 import { checkSoundprints } from './soundprint.js';
+import { checkSynthRound } from './synthcheck.js';
 import { checkMixRound } from './mixcheck.js';
 
 /** @typedef {import('../../song/song.js').Defs} Defs */
@@ -312,7 +313,9 @@ async function checkPresets(engine, defs) {
   for (const preset of defs.presets.synth) {
     status = 'Preset ' + preset.name + '…';
     draw();
-    const release = Number(preset.params['env1.release'] !== undefined ? preset.params['env1.release'] : defs.synth.byId['env1.release'].default);
+    // The envelope that shapes the volume (envelope 1 unless the preset picks another).
+    const ampRelease = 'env' + (1 + Math.round(Number(preset.params['voice.ampEnv']) || 0)) + '.release';
+    const release = Number(preset.params[ampRelease] !== undefined ? preset.params[ampRelease] : defs.synth.byId[ampRelease].default);
     const hold = 0.8;
     const seconds = Math.min(8, hold + release / 1000 + 0.5);
     const song = songWith(defs, preset);
@@ -1433,6 +1436,9 @@ async function run() {
     status = 'Same sound as before…';
     draw();
     await checkSoundprints(record, data);
+    status = 'Synth and drum round…';
+    draw();
+    /** @type {any} */ (window).GAME.debug.engineCheck.costs = checkSynthRound(record, data).costs;
     status = 'Wavetables…';
     draw();
     await checkTables(engine, data.raw);
