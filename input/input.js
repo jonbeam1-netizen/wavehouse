@@ -55,6 +55,19 @@
 //   pointerAt      { surface, step, row }   the pointer over the piano roll, playlist or sequencer,
 //                  in musical places (for showing friends where this player points); row is a
 //                  pitch (piano roll), a track index (playlist) or -1
+//   any data-context right click   { type: <the data-context value>, ...data-* } a right click on
+//                  an element with data-context (the sequencer's row and track names open their
+//                  menus this way). Inside an element with data-no-menu a right click does nothing
+//                  else, and the browser's own menu never shows there or on a surface.
+//   stepSet        { trackId, pitch, tick, grid, on, phase, gesture }   the sequencer's grid: left
+//                  paints or toggles, right rubs out, a drag carries on along the row
+//   seqRowEnd      { trackId, pitch, steps, phase, gesture }   a row's end marker was dragged
+//   seqLaneSet     { lane, trackId, pitch, grid, values: [{step, value}], phase, gesture }   the
+//                  lane under the sequencer's grid: drag draws, right-drag or Shift + drag a ramp
+//   surfaceHover   also { surface: 'sequencer', target: {trackId, pitch, col, end} | null } and
+//                  { surface: 'seqLane', target: {step} | null }
+//   scope 'seq'    paramChange with scope 'seq' is for the sequencer's own numbers (its grid, the
+//                  numbers of its menus); appSeq.js keeps them, they are not params of the song
 //
 // A knob's modulation ring is a control of its own (data-control="knob" on the SVG ring), so
 // dragging the ring sends paramChange with the ring's own scope and param (the view decides
@@ -69,7 +82,8 @@
 //                 picks, wheel and arrow keys step
 //   number box    drag like a knob; a click without dragging starts typing; Enter keeps, Escape undoes
 //   mod chip      drag it onto a knob that takes modulation
-//   surfaces      see input/surfaces.js and input/surfaces/*.js
+//   surfaces      see input/surfaces.js and input/surfaces/*.js. A surface handler may give the
+//                 right button a drag of its own (secondaryMove, secondaryRelease).
 //   PC keyboard   two rows as a piano (Z row and Q row), - and = move the octave. Key repeat is
 //                 ignored, nothing fires while typing in a text field, and every held note is let
 //                 go when the window loses focus. Space plays and stops, except on a button reached

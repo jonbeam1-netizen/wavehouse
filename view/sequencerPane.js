@@ -339,7 +339,7 @@ export function createSequencerPane(ctx) {
             c.fillStyle = W.token('--text-3');
             c.font = '500 ' + Math.round(W.tokenPx('--seq-ruler-font', 11)) + 'px ' + W.token('--font-ui');
             c.textBaseline = 'middle';
-            c.fillText('Click to write notes, or open the track (▸) for step rows', 10, r.y + r.h / 2);
+            c.fillText('Click for the piano roll, ▸ for step rows', 10, r.y + r.h / 2);
           }
         }
         continue;

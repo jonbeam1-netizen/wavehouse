@@ -21,6 +21,11 @@
 /* The lane: its full height where there is room, a fifth of a short pane, never too small to draw in. */
 .seq-band-bottom { position: sticky; bottom: 0; z-index: 6; height: clamp(3.5rem, 24cqh, var(--seq-lane-h)); border-top: 1px solid var(--line-2); }
 
+/* In a pane too short for both, the rows keep the room and the lane steps aside. */
+@container (max-height: 8.5rem) {
+  .seq-band-bottom { display: none; }
+}
+
 /* The left column of each band: stays put when the grid scrolls sideways. */
 .seq-corner,
 .seq-names,
