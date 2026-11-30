@@ -17,6 +17,18 @@
     { act: [type, fields] }        an action through window.GAME.debug.act
     { click: 'Text' }              a click on the visible button or tab with exactly that text
     { beat: true }                 paints a small drum beat into pattern 1, and blocks on the playlist
+    { song: true }                 a small song that uses everything the pattern windows show: three
+                                   patterns (a drum beat with a melody, a bass line written as plain
+                                   steps with other drums, an empty one), a second synth, and blocks
+                                   on several lanes of the playlist (an empty pattern among them)
+    { pattern: 2 }                 picks a pattern by its number (from 1)
+    { fold: 'drums' }              folds (or opens again) the first track of that kind in the sequencer
+    { patMenu: 'list' | 'bar' }    opens the picked pattern's menu, from the playlist's pattern list
+                                   or from the top bar's picker
+    { seqMenu: 'synth' }           opens the menu of the first instrument of that kind in the sequencer
+    { drag: ['rubber-sub', 'synth'] }   a sound held over the sequencer as if it were being dragged
+                                   from the browser: over the first track of that kind, or over
+                                   'new' (the last line). The picture shows where it would land.
     { layout: 'beat' }             switches to a built-in layout of the floating windows
     { only: 'pianoroll' }          one window alone, maximised (every other window hidden)
     { inst: 'synth' | 'drums' }    opens the instrument window of the first track of that kind
@@ -71,7 +83,30 @@ const VIEWS = {
   pianoroll: [...START, { layout: 'default' }, { only: 'pianoroll' }],
   playlist: [...START, { layout: 'default' }, { beat: true }, { only: 'playlist' }],
   mixer: [...START, { layout: 'default' }, { beat: true }, { only: 'mixer' }],
-  clips: [...START, { layout: 'default' }, { beat: true }, { only: 'clips' }],
+  // The pattern windows on a small song (three patterns, three instruments, blocks on several lanes).
+  // The whole desk: every window shows the same picked pattern.
+  'song-default': [...START, { layout: 'default' }, { song: true }],
+  'song-arrange': [...START, { layout: 'arrange' }, { song: true }],
+  'song-beat': [...START, { layout: 'beat' }, { song: true }],
+  'song-pattern2': [...START, { layout: 'default' }, { song: true }, { pattern: 2 }],
+  'song-empty': [...START, { layout: 'default' }, { song: true }, { pattern: 3 }],
+  // The sequencer alone: every instrument of the picked pattern; the kit folded to one line.
+  'seq-song': [...START, { layout: 'default' }, { song: true }, { only: 'sequencer' }],
+  'seq-pattern2': [...START, { layout: 'default' }, { song: true }, { pattern: 2 }, { only: 'sequencer' }],
+  'seq-folded': [...START, { layout: 'default' }, { song: true }, { fold: 'drums' }, { only: 'sequencer' }],
+  'seq-menu': [...START, { layout: 'default' }, { song: true }, { only: 'sequencer' }, { seqMenu: 'synth' }],
+  // A sound held over the sequencer: over an instrument (it would get the sound), over the last line (a new one).
+  'seq-drop-onto': [...START, { layout: 'default' }, { song: true }, { only: 'sequencer' }, { drag: ['rubber-sub', 'synth'] }],
+  'seq-drop-new': [...START, { layout: 'default' }, { song: true }, { only: 'sequencer' }, { drag: ['rubber-sub', 'new'] }],
+  // The playlist alone: the pattern list at the left, blocks on several lanes; a pattern's menu open.
+  'playlist-song': [...START, { layout: 'default' }, { song: true }, { only: 'playlist' }, { act: ['playlistFit'] }],
+  'pattern-list': [...START, { layout: 'default' }, { song: true }, { only: 'playlist' }, { act: ['playlistFit'] }, { patMenu: 'list' }],
+  // The piano roll on the melody, with the other instruments of the pattern as ghosts.
+  'pianoroll-ghosts': [...START, { layout: 'default' }, { song: true }, { pick: 'synth' }, { only: 'pianoroll' }],
+  'pianoroll-drums': [...START, { layout: 'default' }, { song: true }, { pick: 'drums' }, { only: 'pianoroll' }],
+  // The top bar's pattern picker with its list open, and with the picked pattern's menu.
+  'picker-open': [...START, { layout: 'default' }, { song: true }, { click: 'Pattern 1' }],
+  'picker-menu': [...START, { layout: 'default' }, { song: true }, { patMenu: 'bar' }],
   // The synth window at full size, page by page.
   synth: SYNTH,
   'synth-mix': [...SYNTH, { click: 'Mix' }],
@@ -129,7 +164,65 @@ function paintBeat(debug) {
   [0, 4, 8, 12].forEach((s) => hit(0, s));
   [4, 12].forEach((s) => hit(1, s));
   for (let s = 0; s < 16; s += 2) hit(4, s);
-  for (let bar = 0; bar < 4; bar++) debug.act('placePaint', { trackId: id, step: bar * 16, gesture: 'shotp' + bar });
+  for (let bar = 0; bar < 4; bar++) debug.act('placePaint', { lane: 0, step: bar * 16, gesture: 'shotp' + bar });
+}
+
+/**
+ * A small song that uses everything the pattern windows show.
+ *   Pattern 1 (2 bars)  a drum beat, and a melody on the first synth written as piano roll notes
+ *   Pattern 2 (1 bar)   other drums, and a bass line on a second synth written as plain steps
+ *   Pattern 3           empty
+ * On the playlist: pattern 1 on lane 1, pattern 2 on lane 2 under its second half and after it,
+ * and the empty pattern 3 on lane 3.
+ * @param {any} debug   window.GAME.debug of the game
+ * @returns {void}
+ */
+function paintSong(debug) {
+  const song = () => debug.song();
+  const drums = firstTrack(debug, 'drums');
+  const synth = firstTrack(debug, 'synth');
+  if (!drums || !synth) return;
+  let g = 0;
+  const hit = (track, pitch, step) => debug.act('stepSet', { trackId: track, pitch, tick: step * 24, grid: 24, on: true, phase: 'start', gesture: 'song' + (++g) });
+  // Pattern 1: two bars.
+  debug.act('tabSelect', { group: 'patLen', id: '32' });
+  for (const s of [0, 4, 8, 12, 16, 20, 24, 28]) hit(drums, 36, s);
+  for (const s of [4, 12, 20, 28]) hit(drums, 37, s);
+  for (let s = 0; s < 32; s += 2) hit(drums, 40, s);
+  hit(drums, 41, 14);
+  hit(drums, 41, 30);
+  debug.act('trackSelect', { id: synth });
+  const tune = [[0, 72, 3], [3, 72, 3], [8, 74, 3], [12, 77, 3], [14, 70, 3], [11, 69, 3], [16, 72, 3], [19, 72, 3], [24, 77, 4], [28, 79, 4]];
+  for (const [step, pitch] of tune) debug.act('rollAdd', { pitch, start: step * 24, gesture: 'song' + (++g) });
+  // The melody's notes are three steps long.
+  const p1 = song().patternOrder[0];
+  const ids = Object.keys(song().patterns[p1].parts[synth].notes);
+  for (const id of ids) debug.store.request({ op: 'noteSet', patternId: p1, trackId: synth, noteId: id, changes: { length: 60 } });
+  // A second synth, from the browser.
+  debug.act('soundDrop', { sound: 'rubber-sub', zone: 'sequencer' });
+  const bass = song().trackOrder[song().trackOrder.length - 1];
+  // Pattern 2: one bar, a bass line as plain steps and other drums.
+  debug.act('patternNew');
+  debug.act('tabSelect', { group: 'patLen', id: '16' });
+  for (const s of [0, 3, 6, 8, 11, 14]) hit(bass, 60, s);
+  for (const s of [0, 6, 8, 14]) hit(drums, 36, s);
+  for (const s of [4, 12]) hit(drums, 38, s);
+  for (let s = 2; s < 16; s += 4) hit(drums, 41, s);
+  // Pattern 3: empty.
+  debug.act('patternNew');
+  const order = song().patternOrder;
+  // The playlist.
+  debug.act('patternPick', { id: order[0] });
+  for (const bar of [0, 2, 4]) debug.act('placePaint', { lane: 0, step: bar * 16, gesture: 'songp' + (++g) });
+  debug.act('patternPick', { id: order[1] });
+  for (const bar of [6, 7]) debug.act('placePaint', { lane: 0, step: bar * 16, gesture: 'songp' + (++g) });
+  for (const bar of [2, 3, 4, 5]) debug.act('placePaint', { lane: 1, step: bar * 16, gesture: 'songp' + (++g) });
+  debug.act('patternPick', { id: order[2] });
+  debug.act('placePaint', { lane: 2, step: 0, gesture: 'songp' + (++g) });
+  debug.act('placePaint', { lane: 3, step: 6 * 16, gesture: 'songp' + (++g) });
+  debug.act('placeSelect', { ids: [] });
+  debug.act('patternPick', { id: order[0] });
+  debug.act('trackSelect', { id: synth });
 }
 
 /**
@@ -201,6 +294,18 @@ async function run() {
     if (step.act) debug.act(step.act[0], step.act[1] || {});
     else if (step.click) clickText(frame.contentDocument, step.click);
     else if (step.beat) paintBeat(debug);
+    else if (step.song) paintSong(debug);
+    else if (step.pattern) debug.act('patternSelect', { n: String(step.pattern - 1) });
+    else if (step.fold) debug.act('seqFold', { id: firstTrack(debug, step.fold) });
+    else if (step.patMenu) debug.act('patternMenu', { id: debug.ui().patternId, from: step.patMenu });
+    else if (step.seqMenu) debug.act('seqMenu', { track: firstTrack(debug, step.seqMenu), pitch: '-1' });
+    else if (step.drag) {
+      // As the input layer reports a sound being dragged: where the pointer is, and the zone under it.
+      const onto = step.drag[1] === 'new' ? '' : firstTrack(debug, step.drag[1]);
+      const mark = frame.contentDocument.querySelector(onto ? '.seq-name-track[data-id="' + onto + '"]' : '.seq-name-new');
+      const r = mark ? mark.getBoundingClientRect() : { left: 300, top: 300, width: 100, height: 20 };
+      debug.act('soundDrag', { sound: step.drag[0], phase: 'move', x: r.left + r.width + 140, y: r.top + r.height / 2, over: onto ? 'seq:' + onto : 'sequencer' });
+    }
     else if (step.layout) debug.windows.layout(step.layout);
     else if (step.inst) debug.windows.instrument(firstTrack(debug, step.inst));
     else if (step.pick) debug.act('trackSelect', { id: firstTrack(debug, step.pick) });

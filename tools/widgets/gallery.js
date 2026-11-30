@@ -33,7 +33,7 @@ const S = {
   /** the scope|param whose drop list is open */
   open: '',
   /** @type {Object<string, string>} tab group -> selected id */
-  tabs: { env: 'env2', lfo: 'lfo1', mode: 'jam', lfomode: 'free', view1: 'table', view2: 'wave', view3: 'table' },
+  tabs: { env: 'env2', lfo: 'lfo1', mode: 'pattern', lfomode: 'free', view1: 'table', view2: 'wave', view3: 'table' },
   /** @type {Map<string, LfoShape>} scope|lfo index -> shape */
   shapes: new Map(),
   /** @type {{scope: string, index: number, part: string, at: number}|null} */
@@ -338,7 +338,7 @@ function buildTopBar() {
   const tempo = W.createNumberBox({ def: SONG.bpm, scope: 'song', unit: 'BPM', digits: 2 });
   bind(() => tempo.update({ value: val('song', 'bpm'), active: S.active === key('song', 'bpm') }));
 
-  const mode = tabs('mode', [{ id: 'jam', label: 'Jam' }, { id: 'song', label: 'Song' }], 'segment');
+  const mode = tabs('mode', [{ id: 'pattern', label: 'Pattern' }, { id: 'song', label: 'Song' }], 'segment');
 
   const undo = iconButton('undo', 'Undo (Ctrl+Z)', 'M6 3 2 7l4 4V8.5h4a2.5 2.5 0 0 1 0 5H8v2h2a4.5 4.5 0 0 0 0-9H6z');
   const redo = iconButton('redo', 'Redo (Ctrl+Y)', 'M10 3l4 4-4 4V8.5H6a2.5 2.5 0 0 0 0 5h2v2H6a4.5 4.5 0 0 1 0-9h4z');
