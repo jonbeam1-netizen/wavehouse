@@ -142,7 +142,8 @@ async function main() {
   d.act('newSong');
   await sleep(600);
   const song = () => d.song();
-  check('a new song is song format 6 with a first, empty pattern, and the master plus 16 mixer tracks', song().format === 6 && song().patternOrder.length === 1 && Object.keys(song().patterns[song().patternOrder[0]].parts).length === 0
+  check('a new song is song format 7 with a first, empty pattern, no loaded sounds, and the master plus 16 mixer tracks', song().format === 7 && song().patternOrder.length === 1
+    && !!song().sounds && Object.keys(song().sounds).length === 0 && Object.keys(song().patterns[song().patternOrder[0]].parts).length === 0
     && song().mixer.length === 17 && song().trackOrder.every((/** @type {string} */ t) => song().tracks[t].mixer === 0),
   JSON.stringify({ format: song().format, order: song().patternOrder, mixer: song().mixer.length }));
   const drums = song().trackOrder.find((/** @type {string} */ t) => song().tracks[t].kind === 'drums');
