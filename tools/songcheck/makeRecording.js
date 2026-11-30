@@ -2,6 +2,9 @@
 // fixture when the song format changes (button "Make a new recording" on the page).
 // The replay check itself reads recorded.json and never calls this, so a change in the
 // edits code that changes the song shows up as a failed check.
+//
+// Recorded for song format 4: a pattern is one thing for the whole song and holds a part per
+// instrument, the song keeps the patterns in an order of its own, and blocks sit on free lanes.
 
 import { createSong, createTrack, createPattern, createEffect } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
@@ -9,8 +12,8 @@ import { hashSong } from '../../song/hash.js';
 import { fixtureDefs as defs } from './fixtureDefs.js';
 
 /**
- * Build the recording: about 70 varied edits, each applied as it is made so the restore ops
- * can be taken from real undos.
+ * Build the recording: about 130 varied edits from an EMPTY song, each applied as it is made so
+ * the restore ops can be taken from real undos.
  * @returns {{ edits: Object[], hash: string }}
  */
 export function makeRecording() {
@@ -30,10 +33,13 @@ export function makeRecording() {
     return undo;
   };
 
+  // The song's own settings.
   add({ op: 'songSet', key: 'name', value: 'Replay song' });
   add({ op: 'songSet', key: 'bpm', value: 128 });
   add({ op: 'songSet', key: 'swing', value: 0.2 });
   add({ op: 'songSet', key: 'masterVolume', value: 0.9 });
+
+  // Instruments: a bass (t-1), drums (t-2) and a pad (t-3).
   add({ op: 'trackAdd', track: createTrack(defs, 'synth', 't-1', 'Bass', 3), index: 0 });
   add({ op: 'trackAdd', track: createTrack(defs, 'drums', 't-2', 'Drums', 5), index: 1 });
   add({ op: 'trackAdd', track: createTrack(defs, 'synth', 't-3', 'Pad', 7), index: 0 });
@@ -43,6 +49,8 @@ export function makeRecording() {
   add({ op: 'trackSet', trackId: 't-1', key: 'pan', value: -0.25 });
   add({ op: 'trackSet', trackId: 't-2', key: 'mute', value: true });
   add({ op: 'trackSet', trackId: 't-2', key: 'solo', value: true });
+  add({ op: 'trackSet', trackId: 't-2', key: 'swing', value: 0.5 });
+  add({ op: 'trackSet', trackId: 't-3', key: 'swing', value: 0 });
   add({ op: 'trackMove', trackId: 't-3', index: 2 });
   add({ op: 'paramSet', trackId: 't-1', param: 'filter1.cutoff', value: 440 });
   add({ op: 'paramSet', trackId: 't-1', param: 'osc1.wave', value: 2 });
@@ -57,8 +65,9 @@ export function makeRecording() {
   add({ op: 'modSet', trackId: 't-1', modId: 'm-1', key: 'curve', value: 0.4 });
   add({ op: 'modSet', trackId: 't-1', modId: 'm-1', key: 'via', value: 'macro1' });
   add({ op: 'modSet', trackId: 't-1', modId: 'm-2', key: 'way', value: 'two' });
-  add({ op: 'padName', trackId: 't-2', pad: 'snare', name: 'Crack' });
+  add({ op: 'modAdd', trackId: 't-1', mod: { id: 'm-4', source: 'lfo2', target: 'osc1.level', amount: 0.1, curve: -0.2, via: 'env2', way: 'one' } });
   add({ op: 'modRemove', trackId: 't-1', modId: 'm-1' });
+  add({ op: 'padName', trackId: 't-2', pad: 'snare', name: 'Crack' });
   add({ op: 'lfoSet', trackId: 't-1', index: 0, shape: { points: [{ x: 0, y: 1, curve: 0 }, { x: 1, y: 0, curve: -0.5 }] } });
   add({ op: 'lfoSet', trackId: 't-3', index: 1, shape: { points: [{ x: 0, y: 0, curve: 0 }, { x: 0.25, y: 1, curve: 0.3 }, { x: 0.5, y: 0.2, curve: 0 }, { x: 1, y: 0, curve: 0 }] } });
   add({ op: 'fxAdd', trackId: 't-1', fx: createEffect(defs, 'delay', 'fx-1') });
@@ -70,101 +79,147 @@ export function makeRecording() {
   add({ op: 'fxSet', trackId: 'master', fxId: 'fx-2', key: 'link', value: 't-2' });
   add({ op: 'fxMove', trackId: 't-1', fxId: 'fx-3', index: 1 });
   add({ op: 'fxRemove', trackId: 't-1', fxId: 'fx-1' });
-  add({ op: 'patternAdd', pattern: createPattern('p-1', 't-1', 'Bass A', 16), slot: 0 });
-  add({ op: 'patternAdd', pattern: createPattern('p-2', 't-2', 'Beat', 16), slot: 1 });
-  add({ op: 'patternAdd', pattern: createPattern('p-3', 't-1', 'Bass B', 32), slot: -1 });
-  add({ op: 'patternAdd', pattern: createPattern('p-4', 't-3', 'Pad A', 64), slot: 0 });
-  add({ op: 'noteAdd', patternId: 'p-1', note: { id: 'n-1', start: 0, length: 24, pitch: 36, vel: 0.9 } });
-  add({ op: 'noteAdd', patternId: 'p-1', note: { id: 'n-2', start: 48, length: 24, pitch: 43, vel: 0.7 } });
-  add({ op: 'noteAdd', patternId: 'p-1', note: { id: 'n-3', start: 96, length: 48, pitch: 41 } });
-  add({ op: 'noteAdd', patternId: 'p-2', note: { id: 'n-4', start: 0, length: 6, pitch: 36, vel: 1 } });
-  add({ op: 'noteAdd', patternId: 'p-2', note: { id: 'n-5', start: 96, length: 6, pitch: 37, vel: 0.8 } });
-  add({ op: 'noteAdd', patternId: 'p-2', note: { id: 'n-6', start: 192, length: 6, pitch: 36, vel: 1 } });
-  add({ op: 'noteAdd', patternId: 'p-3', note: { id: 'n-7', start: 12, length: 12, pitch: 50, vel: 0.5 } });
-  add({ op: 'noteAdd', patternId: 'p-4', note: { id: 'n-8', start: 0, length: 1536, pitch: 60, vel: 0.6 } });
-  add({ op: 'noteSet', patternId: 'p-1', noteId: 'n-2', changes: { pitch: 44 } });
-  add({ op: 'noteSet', patternId: 'p-1', noteId: 'n-3', changes: { start: 120, length: 24, vel: 0.33 } });
-  add({ op: 'noteSet', patternId: 'p-2', noteId: 'n-5', changes: { vel: 0.95 } });
-  add({ op: 'noteRemove', patternId: 'p-2', noteId: 'n-6' });
-  add({ op: 'slotSet', trackId: 't-1', slot: 3, patternId: 'p-3' });
-  add({ op: 'slotSet', trackId: 't-1', slot: 4, patternId: 'p-1' });
-  add({ op: 'slotSet', trackId: 't-2', slot: 0, patternId: 'p-2' });
-  add({ op: 'placeAdd', placement: { id: 'l-1', patternId: 'p-1', trackId: 't-1', startStep: 0, lengthSteps: 64 } });
-  add({ op: 'placeAdd', placement: { id: 'l-2', patternId: 'p-2', startStep: 0 } });
-  add({ op: 'placeAdd', placement: { id: 'l-3', patternId: 'p-3', trackId: 't-1', startStep: 64, lengthSteps: 32 } });
-  add({ op: 'placeAdd', placement: { id: 'l-4', patternId: 'p-4', trackId: 't-3', startStep: 0, lengthSteps: 128 } });
+
+  // Patterns: made empty, with a name, a length and a colour, at an index, and with parts.
+  add({ op: 'patternAdd', pattern: createPattern('p-1', 'Main', 16) });
+  add({ op: 'patternAdd', pattern: { id: 'p-2' } });
+  add({ op: 'patternAdd', pattern: createPattern('p-3', 'Break', 32, 4), index: 0 });
+  add({ op: 'patternAdd', index: 1, pattern: { id: 'p-4', name: 'Pad A', color: 11, lengthSteps: 64, parts: {
+    't-3': { notes: { 'n-8': { id: 'n-8', start: 0, length: 1536, pitch: 60, vel: 0.6 } }, rowSteps: { 60: 48 } },
+    't-2': { notes: {}, rowSteps: {} },
+  } } });
+
+  // One pattern, three instruments: every first note makes that instrument's part.
+  add({ op: 'noteAdd', patternId: 'p-1', trackId: 't-1', note: { id: 'n-1', start: 0, length: 24, pitch: 36, vel: 0.9 } });
+  add({ op: 'noteAdd', patternId: 'p-1', trackId: 't-1', note: { id: 'n-2', start: 48, length: 24, pitch: 43, vel: 0.7 } });
+  add({ op: 'noteAdd', patternId: 'p-1', trackId: 't-1', note: { id: 'n-3', start: 96, length: 48, pitch: 41 } });
+  add({ op: 'noteAdd', patternId: 'p-1', trackId: 't-2', note: { id: 'n-4', start: 0, length: 6, pitch: 36, vel: 1 } });
+  add({ op: 'noteAdd', patternId: 'p-1', trackId: 't-2', note: { id: 'n-5', start: 96, length: 6, pitch: 37, vel: 0.8 } });
+  add({ op: 'noteAdd', patternId: 'p-1', trackId: 't-2', note: { id: 'n-6', start: 192, length: 6, pitch: 36, vel: 1 } });
+  // The same note id as the bass's, in the drums' part of the same pattern.
+  add({ op: 'noteAdd', patternId: 'p-1', trackId: 't-2', note: { id: 'n-1', start: 288, length: 6, pitch: 37, vel: 0.4 } });
+  add({ op: 'noteAdd', patternId: 'p-1', trackId: 't-3', note: { id: 'n-7', start: 12, length: 372, pitch: 72, vel: 0.5 } });
+  add({ op: 'noteAdd', patternId: 'p-3', trackId: 't-1', note: { id: 'n-9', start: 12, length: 12, pitch: 50, vel: 0.5 } });
+  add({ op: 'noteAdd', patternId: 'p-3', trackId: 't-2', note: { id: 'n-10', start: 36, length: 6, pitch: 37, vel: 0.7, chance: 0.5, repeat: 3 } });
+  add({ op: 'noteSet', patternId: 'p-1', trackId: 't-1', noteId: 'n-2', changes: { pitch: 44 } });
+  add({ op: 'noteSet', patternId: 'p-1', trackId: 't-1', noteId: 'n-3', changes: { start: 120, length: 24, vel: 0.33 } });
+  add({ op: 'noteSet', patternId: 'p-1', trackId: 't-2', noteId: 'n-5', changes: { vel: 0.95 } });
+  add({ op: 'noteSet', patternId: 'p-1', trackId: 't-2', noteId: 'n-1', changes: { chance: 0.25 } });
+  add({ op: 'noteSet', patternId: 'p-1', trackId: 't-1', noteId: 'n-1', changes: { chance: 0.8, repeat: 2 } });
+  add({ op: 'noteSet', patternId: 'p-1', trackId: 't-2', noteId: 'n-5', changes: { repeat: 4, start: 101 } });
+  add({ op: 'noteRemove', patternId: 'p-1', trackId: 't-2', noteId: 'n-6' });
+  // The pad's only note in the pattern goes: its part goes with it. Then it gets one again.
+  add({ op: 'noteRemove', patternId: 'p-1', trackId: 't-3', noteId: 'n-7' });
+  add({ op: 'noteAdd', patternId: 'p-1', trackId: 't-3', note: { id: 'n-11', start: 0, length: 384, pitch: 67, vel: 0.45, chance: 0.9 } });
+
+  // Row lengths, per instrument: set, changed, cleared; one makes a part, one removes a part.
+  add({ op: 'rowSet', patternId: 'p-1', trackId: 't-2', pitch: 36, steps: 3 });
+  add({ op: 'rowSet', patternId: 'p-1', trackId: 't-2', pitch: 37, steps: 5 });
+  add({ op: 'rowSet', patternId: 'p-1', trackId: 't-2', pitch: 36, steps: 7 });
+  add({ op: 'rowSet', patternId: 'p-1', trackId: 't-1', pitch: 44, steps: 12 });
+  add({ op: 'rowSet', patternId: 'p-1', trackId: 't-1', pitch: 36, steps: 6 });
+  add({ op: 'rowSet', patternId: 'p-1', trackId: 't-2', pitch: 37, steps: 0 });
+  add({ op: 'rowSet', patternId: 'p-2', trackId: 't-3', pitch: 64, steps: 9 });
+  add({ op: 'rowSet', patternId: 'p-2', trackId: 't-3', pitch: 64, steps: 0 });
+  add({ op: 'rowSet', patternId: 'p-3', trackId: 't-2', pitch: 36, steps: 2 });
+
+  // The pattern list: rename, recolour, resize, reorder, copy.
+  add({ op: 'patternSet', patternId: 'p-1', key: 'name', value: 'Main groove' });
+  add({ op: 'patternSet', patternId: 'p-1', key: 'color', value: 6 });
+  add({ op: 'patternSet', patternId: 'p-3', key: 'lengthSteps', value: 48 });
+  add({ op: 'patternSet', patternId: 'p-4', key: 'color', value: -1 });
+  add({ op: 'patternSet', patternId: 'p-3', key: 'name', value: '' });
+  add({ op: 'patternMove', patternId: 'p-1', index: 0 });
+  add({ op: 'patternMove', patternId: 'p-2', index: 1 });
+  add({ op: 'patternDup', patternId: 'p-1', newId: 'p-5' });
+  add({ op: 'patternDup', patternId: 'p-3', newId: 'p-6', name: 'Break 2', index: 0 });
+  add({ op: 'noteSet', patternId: 'p-5', trackId: 't-1', noteId: 'n-1', changes: { pitch: 38 } });
+  add({ op: 'noteRemove', patternId: 'p-5', trackId: 't-2', noteId: 'n-4' });
+  add({ op: 'patternSet', patternId: 'p-5', key: 'name', value: 'Main groove B' });
+
+  // The playlist: any pattern on any lane, blocks on top of each other, an empty pattern placed,
+  // blocks moved between lanes, trimmed, named, coloured, switched to another pattern, split.
+  add({ op: 'placeAdd', placement: { id: 'l-1', patternId: 'p-1', lane: 0, startStep: 0, lengthSteps: 64 } });
+  add({ op: 'placeAdd', placement: { id: 'l-2', patternId: 'p-4', lane: 1, startStep: 0 } });
+  add({ op: 'placeAdd', placement: { id: 'l-3', patternId: 'p-3', lane: 0, startStep: 64, lengthSteps: 32 } });
+  add({ op: 'placeAdd', placement: { id: 'l-4', patternId: 'p-2', lane: 3, startStep: 0, lengthSteps: 128 } });
+  add({ op: 'placeAdd', placement: { id: 'l-5', patternId: 'p-5', lane: 0, startStep: 16, lengthSteps: 16 } });
+  add({ op: 'placeAdd', placement: { id: 'l-6', patternId: 'p-3', lane: 99, startStep: 160, lengthSteps: 20, offsetSteps: 4, name: 'Break run', color: 2 } });
+  add({ op: 'placeAdd', placement: { id: 'l-7', patternId: 'p-1', lane: 2.4, startStep: 0 } });
   add({ op: 'placeSet', placementId: 'l-2', changes: { lengthSteps: 128 } });
   add({ op: 'placeSet', placementId: 'l-3', changes: { startStep: 80, lengthSteps: 16 } });
-  add({ op: 'placeRemove', placementId: 'l-1' });
-  add({ op: 'patternSet', patternId: 'p-1', key: 'name', value: 'Bass main' });
-  add({ op: 'patternSet', patternId: 'p-3', key: 'lengthSteps', value: 48 });
-  add({ op: 'patchLoad', trackId: 't-3', params: { 'osc1.level': 0.5, 'filter1.cutoff': 1200 },
-    mods: [{ id: 'm-3', source: 'lfo2', target: 'osc1.level', amount: 0.2 }] });
-  add({ op: 'batch', edits: [
-    { op: 'noteAdd', patternId: 'p-1', note: { id: 'n-9', start: 168, length: 24, pitch: 48, vel: 0.8 } },
-    { op: 'paramSet', trackId: 't-3', param: 'amp.attack', value: 800 },
-    { op: 'batch', edits: [{ op: 'trackSet', trackId: 't-3', key: 'name', value: 'Pad wide' }] },
-  ] });
-  // Remove and put back with the restore ops (taken from the real undos).
-  const restoreP3 = add({ op: 'patternRemove', patternId: 'p-3' });
-  add({ op: 'placeAdd', placement: { id: 'l-5', patternId: 'p-1', startStep: 128, lengthSteps: 16 } });
-  add(restoreP3);
-  add({ op: 'patchLoad', trackId: 't-2', params: { 'kick.tune': -5, 'snare.level': 0.6, 'kit.drive': 0.3 }, padNames: { kick: 'Boom' } });
-  add({ op: 'padName', trackId: 't-2', pad: 'kick', name: '' });
-  add({ op: 'padName', trackId: 't-2', pad: 'snare', name: 'Snap' });
-  // A sidechain link to t-3, so removing t-3 clears it and the restore (a batch) puts it back.
-  add({ op: 'fxSet', trackId: 't-1', fxId: 'fx-3', key: 'link', value: 't-3' });
-  const restoreT3 = add({ op: 'trackRemove', trackId: 't-3' });
-  add({ op: 'trackAdd', track: createTrack(defs, 'drums', 't-4', 'Perc', 11) });
-  add(restoreT3);
-  add({ op: 'trackRemove', trackId: 't-4' });
-  add({ op: 'patternAdd', pattern: createPattern('p-5', 't-1', 'Fill', 8), slot: 0 });
-  add({ op: 'songSet', key: 'bpm', value: 140.5 });
-  // Format 2: swing shares, chance, repeat, row lengths (set, changed, cleared, and carried by restores).
-  add({ op: 'songSet', key: 'swing', value: 0.65 });
-  add({ op: 'trackSet', trackId: 't-2', key: 'swing', value: 0.5 });
-  add({ op: 'trackSet', trackId: 't-3', key: 'swing', value: 0 });
-  add({ op: 'noteAdd', patternId: 'p-2', note: { id: 'n-10', start: 36, length: 6, pitch: 37, vel: 0.7, chance: 0.5, repeat: 3 } });
-  add({ op: 'noteSet', patternId: 'p-2', noteId: 'n-4', changes: { chance: 0.25 } });
-  add({ op: 'noteSet', patternId: 'p-2', noteId: 'n-5', changes: { repeat: 4, start: 101 } });
-  add({ op: 'noteSet', patternId: 'p-1', noteId: 'n-1', changes: { chance: 0.8, repeat: 2 } });
-  add({ op: 'rowSet', patternId: 'p-2', pitch: 36, steps: 3 });
-  add({ op: 'rowSet', patternId: 'p-2', pitch: 37, steps: 5 });
-  add({ op: 'rowSet', patternId: 'p-2', pitch: 36, steps: 7 });
-  add({ op: 'rowSet', patternId: 'p-1', pitch: 44, steps: 12 });
-  add({ op: 'rowSet', patternId: 'p-2', pitch: 37, steps: 0 });
-  const restoreP2 = add({ op: 'patternRemove', patternId: 'p-2' });
-  add(restoreP2);
-  const restoreT2 = add({ op: 'trackRemove', trackId: 't-2' });
-  add(restoreT2);
-  add({ op: 'batch', edits: [
-    { op: 'rowSet', patternId: 'p-4', pitch: 60, steps: 48 },
-    { op: 'noteSet', patternId: 'p-4', noteId: 'n-8', changes: { repeat: 2, chance: 0.9 } },
-  ] });
-  // Format 3: blocks trimmed from the left, with a name and a colour of their own, switched to
-  // another pattern, split in two; markers (added, moved, renamed, removed); and the restores
-  // that carry trimmed blocks.
-  add({ op: 'placeAdd', placement: { id: 'l-6', patternId: 'p-3', startStep: 160, lengthSteps: 20, offsetSteps: 4, name: 'Bass run', color: 2 } });
+  add({ op: 'placeSet', placementId: 'l-3', changes: { lane: 2 } });
+  add({ op: 'placeSet', placementId: 'l-5', changes: { lane: 1, startStep: 128 } });
   add({ op: 'placeSet', placementId: 'l-3', changes: { startStep: 84, lengthSteps: 12, offsetSteps: 4 } });
-  add({ op: 'placeSet', placementId: 'l-5', changes: { name: 'Outro bass' } });
+  add({ op: 'placeSet', placementId: 'l-5', changes: { name: 'Outro' } });
   add({ op: 'placeSet', placementId: 'l-5', changes: { color: 6 } });
-  add({ op: 'placeSet', placementId: 'l-5', changes: { patternId: 'p-5', lengthSteps: 5 } });
-  add({ op: 'placeSet', placementId: 'l-2', changes: { lengthSteps: 3 } });
+  add({ op: 'placeSet', placementId: 'l-5', changes: { patternId: 'p-6', lengthSteps: 5 } });
+  add({ op: 'placeSet', placementId: 'l-7', changes: { lane: -3, patternId: 'p-2' } });
   add({ op: 'batch', edits: [
-    { op: 'placeSet', placementId: 'l-4', changes: { lengthSteps: 40 } },
-    { op: 'placeAdd', placement: { id: 'l-7', patternId: 'p-4', startStep: 40, lengthSteps: 88, offsetSteps: 40 } },
+    { op: 'placeSet', placementId: 'l-2', changes: { lengthSteps: 40 } },
+    { op: 'placeAdd', placement: { id: 'l-8', patternId: 'p-4', lane: 1, startStep: 40, lengthSteps: 88, offsetSteps: 40 } },
   ] });
   add({ op: 'placeSet', placementId: 'l-6', changes: { offsetSteps: 0, color: -1, name: '' } });
+  add({ op: 'placeRemove', placementId: 'l-1' });
+
+  // Markers.
   add({ op: 'markerAdd', marker: { id: 'k-1', step: 0, name: 'Intro' } });
   add({ op: 'markerAdd', marker: { id: 'k-2', step: 64 } });
   add({ op: 'markerAdd', marker: { id: 'k-3', step: 128, name: 'Drop' } });
   add({ op: 'markerSet', markerId: 'k-2', changes: { name: 'Verse' } });
   add({ op: 'markerSet', markerId: 'k-3', changes: { step: 144, name: 'Late drop' } });
   add({ op: 'markerRemove', markerId: 'k-1' });
-  const restoreP4 = add({ op: 'patternRemove', patternId: 'p-4' });
-  add(restoreP4);
+
+  // Patches.
+  add({ op: 'patchLoad', trackId: 't-3', params: { 'osc1.level': 0.5, 'filter1.cutoff': 1200 },
+    mods: [{ id: 'm-3', source: 'lfo2', target: 'osc1.level', amount: 0.2 }] });
+  add({ op: 'patchLoad', trackId: 't-2', params: { 'kick.tune': -5, 'snare.level': 0.6, 'kit.drive': 0.3 }, padNames: { kick: 'Boom' } });
+  add({ op: 'padName', trackId: 't-2', pad: 'kick', name: '' });
+  add({ op: 'padName', trackId: 't-2', pad: 'snare', name: 'Snap' });
+  add({ op: 'batch', edits: [
+    { op: 'noteAdd', patternId: 'p-3', trackId: 't-1', note: { id: 'n-12', start: 168, length: 24, pitch: 48, vel: 0.8 } },
+    { op: 'paramSet', trackId: 't-3', param: 'amp.attack', value: 800 },
+    { op: 'batch', edits: [{ op: 'trackSet', trackId: 't-3', key: 'name', value: 'Pad wide' }] },
+  ] });
+  add({ op: 'batch', edits: [
+    { op: 'rowSet', patternId: 'p-4', trackId: 't-3', pitch: 60, steps: 40 },
+    { op: 'noteSet', patternId: 'p-4', trackId: 't-3', noteId: 'n-8', changes: { repeat: 2, chance: 0.9 } },
+    { op: 'patternSet', patternId: 'p-4', key: 'name', value: 'Pad long' },
+  ] });
+
+  // Remove and put back with the restore ops (taken from the real undos).
+  // A pattern with two instruments in it and blocks on two lanes; something else happens in between.
+  const restoreP3 = add({ op: 'patternRemove', patternId: 'p-3' });
+  add({ op: 'placeAdd', placement: { id: 'l-9', patternId: 'p-1', lane: 3, startStep: 128, lengthSteps: 16 } });
+  add(restoreP3);
+  // An instrument that plays in several patterns, with a sidechain link to it: its restore is a
+  // batch (the track with its part of every pattern, then the link).
+  add({ op: 'fxSet', trackId: 't-1', fxId: 'fx-3', key: 'link', value: 't-3' });
+  const restoreT3 = add({ op: 'trackRemove', trackId: 't-3' });
+  add({ op: 'trackAdd', track: createTrack(defs, 'drums', 't-4', 'Perc', 11) });
+  add({ op: 'noteAdd', patternId: 'p-4', trackId: 't-4', note: { id: 'n-13', start: 0, length: 6, pitch: 36 } });
+  add(restoreT3);
+  add({ op: 'trackRemove', trackId: 't-4' });
+  // The drums: the master effect links to them, they play in four patterns.
+  const restoreT2 = add({ op: 'trackRemove', trackId: 't-2' });
+  add(restoreT2);
+  // A pattern is removed while its instrument is away: the pattern's restore then leaves that
+  // part out, and the instrument's restore skips the pattern that is gone.
   const restoreT1 = add({ op: 'trackRemove', trackId: 't-1' });
+  const restoreP5 = add({ op: 'patternRemove', patternId: 'p-5' });
   add(restoreT1);
+  add(restoreP5);
+  // And the other way round: the instrument goes while the pattern is away.
+  const restoreP6 = add({ op: 'patternRemove', patternId: 'p-6' });
+  const restoreT2b = add({ op: 'trackRemove', trackId: 't-2' });
+  add(restoreP6);
+  add(restoreT2b);
+
+  add({ op: 'patternAdd', pattern: createPattern('p-7', 'Fill', 8), index: 2 });
+  add({ op: 'placeAdd', placement: { id: 'l-10', patternId: 'p-7', lane: 2, startStep: 200 } });
+  add({ op: 'patternMove', patternId: 'p-7', index: 99 });
+  add({ op: 'songSet', key: 'bpm', value: 140.5 });
+  add({ op: 'songSet', key: 'swing', value: 0.65 });
 
   return { edits, hash: hashSong(song) };
 }
