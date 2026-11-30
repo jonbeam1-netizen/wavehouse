@@ -80,6 +80,13 @@ export const MSG_SOUND_INIT = 'soundInit';
 export const MSG_MAKE_SOUND = 'makeSound';
 
 /**
+ * Page to sound worker: make a player's own sound ready for the bank (its levels). Carries
+ * { job, key, pcm: { rate, channels, frames, data: Int16Array } } (engine/sounds/pcm.js; the
+ * samples are transferred). Answered with MSG_SOUND_MADE (id = key).
+ */
+export const MSG_MAKE_FILE_SOUND = 'makeFileSound';
+
+/**
  * Sound worker to page: one sound is made. Carries { job, id, sound: {rate, peak, hash, levels}|null,
  * error? } (the arrays are transferred).
  */

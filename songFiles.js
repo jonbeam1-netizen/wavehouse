@@ -3,6 +3,13 @@
 //
 // - A song file is JSON: a small header (what it is, the song format, the play-test number that wrote
 //   it, the song name, when) and the song. Opening one always goes through song/validate.js.
+// - Players' own sounds (song format 7) travel inside the file, so a song opens whole on another PC:
+//   `sounds: { id: base64 of the canonical samples }` (engine/sounds/pcm.js). Base64 is a third
+//   bigger than the samples: a 10-second stereo sound (1.92 MB) adds about 2.56 MB of text. Opening
+//   checks every sound against the song's table (size and SHA-256); a wrong one is left out (it is
+//   then "missing"), the song still opens. A sound this PC does not have is simply not in the file.
+// - The library keeps a song's text only; the sounds are kept once each beside it (soundShelf.js),
+//   and a saved song lists its sound ids in its library entry (LibraryEntry.sounds).
 // - The library keeps songs in IndexedDB (one database, named after the game with a version), never in
 //   localStorage (build rule 10 keeps that for settings). If IndexedDB is missing or blocked (private
 //   windows), library.available is false and everything quietly does nothing.
@@ -12,6 +19,7 @@
 // Numbers come from data/files.json (pass it as `config`; left out, the same defaults are used).
 
 import { FORMAT } from './song/song.js';
+import { toBase64, fromBase64, bytesMatch, canHash } from './engine/sounds/pcm.js';
 import { cleanSong, songFormatOf, songRefusal } from './song/validate.js';
 import { GAME_NAME } from './version.js';
 
@@ -26,13 +34,15 @@ export const FILE_EXT = '.wavehouse.json';
 export const LIBRARY_DB = GAME_NAME.toLowerCase() + '-songs-v1';
 
 /** The same numbers as data/files.json, used when no config is passed. */
-export const FILES_DEFAULTS = Object.freeze({ autosaveDelayMs: 1500, autosaveMaxWaitMs: 10000, autosaveRetryMs: 5000, openTimeoutMs: 3000, maxFileBytes: 20000000 });
+export const FILES_DEFAULTS = Object.freeze({ autosaveDelayMs: 1500, autosaveMaxWaitMs: 10000, autosaveRetryMs: 5000, openTimeoutMs: 3000, maxFileBytes: 50000000 });
 
 /**
  * @typedef {Object} OpenResult
  * @property {Song|null} song
  * @property {string} error  '' when fine, else 'notAFile' | 'newer' | 'old' | 'broken' | 'tooBig' | 'missing' | 'unavailable'
- *                          ('old': made with an older play-test, song format 3 or older; those are not opened)
+ *                          ('old': made with an older play-test, song format 6 or older; those are not opened)
+ * @property {Object<string, string>} [fileSounds]  a song file's sounds section as it was read (id -> base64),
+ *                          not checked yet: soundsFromFile checks them
  */
 
 /**
@@ -52,18 +62,70 @@ function num(config, key) {
  * The text of a song file.
  * @param {Song} song
  * @param {{ playtest: string, savedAt?: number }} info  savedAt in ms since 1970 (left out = now)
+ * @param {Object<string, Uint8Array>} [sounds]   the canonical samples of the song's own sounds, by id
+ *        (only ids of the song's table are written; left out = none)
  * @returns {string}
  */
-export function songToFileText(song, info) {
+export function songToFileText(song, info, sounds) {
   const savedAt = info && typeof info.savedAt === 'number' ? info.savedAt : Date.now();
-  return JSON.stringify({
+  /** @type {Object<string, string>} */
+  const section = {};
+  const table = song.sounds || {};
+  if (sounds) for (const id of Object.keys(sounds)) if (Object.prototype.hasOwnProperty.call(table, id)) section[id] = toBase64(sounds[id]);
+  /** @type {Object<string, any>} */
+  const out = {
     kind: FILE_KIND,
     format: FORMAT,
     playtest: info && typeof info.playtest === 'string' ? info.playtest : '',
     name: typeof song.name === 'string' ? song.name : '',
     savedAt: new Date(savedAt).toISOString(),
     song,
-  });
+  };
+  if (Object.keys(section).length > 0) out.sounds = section;
+  return JSON.stringify(out);
+}
+
+/**
+ * The samples of a song's own sounds that this PC has, for writing a song file.
+ * @param {Song} song
+ * @param {{read: (id: string) => Promise<Uint8Array|null>}|null|undefined} shelf   soundShelf.js
+ * @returns {Promise<{sounds: Object<string, Uint8Array>, missing: string[]}>}  missing: ids not on this PC (left out of the file)
+ */
+export async function collectSounds(song, shelf) {
+  /** @type {Object<string, Uint8Array>} */
+  const sounds = {};
+  /** @type {string[]} */
+  const missing = [];
+  for (const id of Object.keys(song.sounds || {})) {
+    const bytes = shelf ? await shelf.read(id) : null;
+    if (bytes && bytes.length === song.sounds[id].bytes) sounds[id] = bytes; else missing.push(id);
+  }
+  return { sounds, missing };
+}
+
+/**
+ * Check a song file's sounds against the opened song's table: every one must decode, have the size
+ * and the SHA-256 the table gives. Wrong ones are left out (bad), and so is anything not in the table.
+ * @param {Object<string, string>|undefined} fileSounds   OpenResult.fileSounds
+ * @param {Song} song   the song as opened (cleanSong)
+ * @returns {Promise<{sounds: Object<string, Uint8Array>, bad: string[], missing: string[]}>}
+ *          missing: sounds of the table the file does not carry
+ */
+export async function soundsFromFile(fileSounds, song) {
+  /** @type {Object<string, Uint8Array>} */
+  const sounds = {};
+  /** @type {string[]} */
+  const bad = [];
+  /** @type {string[]} */
+  const missing = [];
+  const table = song.sounds || {};
+  const section = fileSounds && typeof fileSounds === 'object' && !Array.isArray(fileSounds) ? fileSounds : {};
+  for (const id of Object.keys(table)) {
+    if (!Object.prototype.hasOwnProperty.call(section, id)) { missing.push(id); continue; }
+    const bytes = typeof section[id] === 'string' && section[id].length <= Math.ceil(table[id].bytes / 3) * 4 ? fromBase64(section[id]) : null;
+    if (bytes && canHash() && await bytesMatch(id, table[id], bytes)) sounds[id] = bytes; else bad.push(id);
+  }
+  return { sounds, bad, missing };
 }
 
 /**
@@ -81,9 +143,12 @@ export function songFromFileText(text, defs, config) {
   try { data = JSON.parse(text); } catch (err) { return { song: null, error: 'notAFile' }; }
   if (!data || typeof data !== 'object' || Array.isArray(data)) return { song: null, error: 'notAFile' };
   let raw;
+  /** @type {any} */
+  let fileSounds;
   if (data.kind === FILE_KIND) {
     if (typeof data.format === 'number' && data.format > FORMAT) return { song: null, error: 'newer' };
     raw = data.song;
+    fileSounds = data.sounds;
   } else if (Array.isArray(data.trackOrder) && data.tracks && typeof data.tracks === 'object') {
     raw = data;
   } else {
@@ -93,7 +158,11 @@ export function songFromFileText(text, defs, config) {
   // A song of an older format is not opened (there is no converter): say so, instead of "damaged".
   if (raw && typeof raw === 'object' && !Array.isArray(raw) && songRefusal(raw) === 'old') return { song: null, error: 'old' };
   const song = cleanSong(raw, defs);
-  return song === null ? { song: null, error: 'broken' } : { song, error: '' };
+  if (song === null) return { song: null, error: 'broken' };
+  /** @type {OpenResult} */
+  const out = { song, error: '' };
+  if (fileSounds && typeof fileSounds === 'object' && !Array.isArray(fileSounds)) out.fileSounds = fileSounds;
+  return out;
 }
 
 /**
@@ -116,10 +185,11 @@ export function songFileName(name) {
  * What the "save as file" button needs: a file name and the file's contents.
  * @param {Song} song
  * @param {string} playtest
+ * @param {Object<string, Uint8Array>} [sounds]   the song's own sounds' samples (collectSounds)
  * @returns {{ name: string, blob: Blob }}
  */
-export function makeDownload(song, playtest) {
-  const text = songToFileText(song, { playtest });
+export function makeDownload(song, playtest, sounds) {
+  const text = songToFileText(song, { playtest }, sounds);
   return { name: songFileName(song.name), blob: new Blob([text], { type: 'application/json' }) };
 }
 
@@ -149,6 +219,7 @@ export async function readFile(file, defs, config) {
  * @property {string} name
  * @property {number} savedAt  ms since 1970
  * @property {number} bytes    size of the saved text (characters)
+ * @property {string[]} sounds  ids of the song's own sounds (kept beside the song, soundShelf.js)
  */
 
 /**
@@ -267,7 +338,7 @@ export async function openLibrary(options) {
         /** @type {LibraryEntry[]} */
         const all = await done(tx.objectStore('meta').getAll());
         return all
-          .map((m) => ({ id: m.id, name: m.name, savedAt: m.savedAt, bytes: m.bytes }))
+          .map((m) => ({ id: m.id, name: m.name, savedAt: m.savedAt, bytes: m.bytes, sounds: Array.isArray(m.sounds) ? m.sounds.slice() : [] }))
           .sort((a, b) => (b.savedAt - a.savedAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
       } catch (err) {
         lib.lastError = 'list';
@@ -283,7 +354,7 @@ export async function openLibrary(options) {
         const text = songToFileText(song, { playtest, savedAt });
         const tx = db.transaction(['meta', 'songs'], 'readwrite');
         tx.objectStore('songs').put({ id, text });
-        tx.objectStore('meta').put({ id, name: typeof song.name === 'string' ? song.name : '', savedAt, bytes: text.length });
+        tx.objectStore('meta').put({ id, name: typeof song.name === 'string' ? song.name : '', savedAt, bytes: text.length, sounds: Object.keys(song.sounds || {}) });
         await finished(tx);
         lib.lastError = '';
         return true;

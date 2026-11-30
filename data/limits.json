@@ -8,5 +8,13 @@
   "mixerSlots": 10,
   "bpmMin": 40,
   "bpmMax": 240,
-  "swingMaxSteps": 0.3333333333
+  "swingMaxSteps": 0.3333333333,
+  "maxSoundSeconds": 10,
+  "_aboutMaxSoundSeconds": "A sound file a player loads may be at most this long. A longer file is refused with a note saying how long it is.",
+  "maxSoundBytes": 2000000,
+  "_aboutMaxSoundBytes": "The most bytes one loaded sound may have as 16-bit samples (10 seconds of stereo at 48000 a second is 1920000).",
+  "maxSounds": 32,
+  "_aboutMaxSounds": "How many loaded sounds one song may hold.",
+  "maxSoundsTotalBytes": 32000000,
+  "_aboutMaxSoundsTotal": "The most bytes all loaded sounds of one song may have together (as 16-bit samples). A song file carries them as text, about a third bigger."
 }

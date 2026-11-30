@@ -10,9 +10,9 @@
 //   - strange keys are ignored, and it never throws.
 // A song that is already valid comes out with the same hash, with every field it had.
 //
-// Formats: this play-test opens song format 6 only.
+// Formats: this play-test opens song format 7 only.
 //   - A song with a `format` newer than ours gives null.
-//   - A song of format 5 or older gives null too. Format 6 brought the sampler (a third instrument
+//   - A song of format 6 or older gives null too. Format 7 brought players' own sound files (song.sounds); format 6 the sampler (a third instrument
 //     kind with its sound, and kit pads that play a bank sound); format 5 the mixer the FL way;
 //     format 4 had changed what a pattern is. Each time Jon chose to start fresh: there is no
 //     converter. (The old upgrade steps 1 -> 2 -> 3 lived here until format 4.)
@@ -30,7 +30,7 @@ import { createSession, applySession } from './session.js';
 /**
  * Upgrade steps: UPGRADES[n] takes a raw song of format n (and the defs) and returns it as format
  * n + 1 (a plain-data change only, never changing `raw` itself; cleanSong checks everything afterwards).
- * Empty now: format 6 is the oldest format that is opened.
+ * Empty now: format 7 is the oldest format that is opened.
  * @type {Object<number, (raw: any, defs: Defs) => any>}
  */
 export const UPGRADES = {};
@@ -44,7 +44,7 @@ export const REFUSAL_TEXT = Object.freeze({
 
 /**
  * Whether a raw song can be opened by format, before anything else is looked at:
- * '' (yes), 'old' (format 5 or older: made before the sampler), 'newer'
+ * '' (yes), 'old' (format 6 or older: made before players' own sounds), 'newer'
  * (a format this play-test does not know yet) or 'broken' (not a song at all).
  * REFUSAL_TEXT[reason] is the sentence to show.
  * @param {any} raw
@@ -291,6 +291,18 @@ function rebuild(raw, defs) {
   applyEdit(song, { op: OP.songSet, key: 'name', value: raw.name }, defs);
   applyEdit(song, { op: OP.songSet, key: 'bpm', value: raw.bpm }, defs);
   applyEdit(song, { op: OP.songSet, key: 'swing', value: raw.swing }, defs);
+
+  // Players' own sound files first (song format 7), so the tracks that play them find them. Each
+  // entry on its own: a bad one is left out (a sampler naming it then has no sound, a pad plays its
+  // drum), and the song's limits (how many, how many bytes in all) hold.
+  let sounds = 0;
+  for (const id of keysOf(raw.sounds)) {
+    if (sounds >= limits.maxSounds) break;
+    const e = raw.sounds[id];
+    if (!isObj(e)) continue;
+    const clean = pick(e, { name: 'string', rate: 'number', channels: 'number', frames: 'number', bytes: 'number', hash: 'string' });
+    if (applyEdit(song, { op: OP.soundAdd, id, sound: clean }, defs) !== null) sounds += 1;
+  }
 
   // Tracks in trackOrder first, then any track the order forgot (in the order they are stored).
   const rawTracks = raw.tracks;

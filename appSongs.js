@@ -18,7 +18,7 @@ import { createSong, createTrack, createPattern, copyPlain, patternIsEmpty } fro
 import { createSession } from './song/session.js';
 import { applyEdit } from './song/edits.js';
 import { REFUSAL_TEXT } from './song/validate.js';
-import { makeDownload, readFile } from './songFiles.js';
+import { makeDownload, readFile, collectSounds, soundsFromFile } from './songFiles.js';
 import { saveLastSongId, savePlayerName } from './save.js';
 import { createTransport } from './net/transport.js';
 import { createRoom } from './net/room.js';
@@ -67,6 +67,7 @@ const OPEN_WORDS = {
  * @property {Object} netTiming     data/net.json
  * @property {string} version       the play-test number
  * @property {() => void} freshLayout   shows the workspace with its floating windows (appWindows.js)
+ * @property {import('./soundShelf.js').Shelf} [sounds]   players' own sounds on this PC (stage 4a)
  * @property {() => number|undefined} sessionPosition   the host's play position that came with the
  *                                   last whole session (a join), for starting the sound late
  */
@@ -246,6 +247,13 @@ export function createSongActions(deps) {
     if (id === ui.songId) { say('That song is open now, so it stays. Open another song first to remove it.', true); redraw('top'); return; }
     await library.remove(id);
     if (settings.lastSongId === id) { ui.lastSongName = ''; }
+    // ---- stage 4a: sounds no saved song (and not the open one) uses any more are let go of.
+    if (deps.sounds) {
+      const keep = new Set(Object.keys(store.song.sounds || {}));
+      for (const e of await library.list()) for (const sid of e.sounds || []) keep.add(sid);
+      if (library.available) await deps.sounds.prune(keep);
+    }
+    // ---- end stage 4a
     await refreshLibrary();
   }
 
@@ -255,12 +263,13 @@ export function createSongActions(deps) {
     await openFromLibrary(settings.lastSongId);
   }
 
-  /** Save to a file: a download of the song. @returns {void} */
-  function saveFile() {
-    const d = makeDownload(store.song, deps.version);
+  /** Save to a file: a download of the song, with its own sounds inside (stage 4a). @returns {Promise<void>} */
+  async function saveFile() {
+    const got = await collectSounds(store.song, deps.sounds);
+    const d = makeDownload(store.song, deps.version, got.sounds);
     startDownload(d.name, d.blob);
     closePopovers(ui);
-    say('Saved to your downloads as “' + d.name + '”.');
+    say('Saved to your downloads as “' + d.name + '”.' + (got.missing.length > 0 ? ' ' + got.missing.length + ' loaded sound' + (got.missing.length === 1 ? ' is' : 's are') + ' not on this PC, so the file does not carry ' + (got.missing.length === 1 ? 'it' : 'them') + '.' : ''));
     redraw('top');
   }
 
@@ -276,9 +285,14 @@ export function createSongActions(deps) {
     if (inRoom()) { refuseInRoom('open another song'); return; }
     const r = await readFile(file, defs, deps.filesConfig);
     if (!r.song) { say(/** @type {any} */ (OPEN_WORDS)[r.error] || 'That file could not be opened.', true); return; }
+    // ---- stage 4a: the file's own sounds, each checked against the song's table, kept on this PC first.
+    const got = await soundsFromFile(r.fileSounds, r.song);
+    if (deps.sounds) for (const sid of Object.keys(got.sounds)) await deps.sounds.receive(sid, r.song.sounds[sid], got.sounds[sid]);
+    const lacking = got.bad.length + got.missing.length;
+    // ---- end stage 4a
     // A file opened becomes a new song in this browser's library (its own id).
     openSong(r.song, library.newId());
-    say('Opened “' + (r.song.name || file.name) + '”.');
+    say('Opened “' + (r.song.name || file.name) + '”.' + (lacking > 0 ? ' ' + lacking + ' of its loaded sounds ' + (lacking === 1 ? 'was' : 'were') + ' missing or damaged in the file.' : ''), lacking > 0);
   }
 
   /** Export WAV with the choices in the dialog; it renders silently beside the live sound. @returns {Promise<void>} */
@@ -366,6 +380,8 @@ export function createSongActions(deps) {
     room = createRoom({
       store, sessionStore, defs, version, timing: deps.netTiming, transport,
       me: { name }, getPosition: deps.position,
+      // stage 4a: players' own sounds travel through the room to those who take them.
+      sounds: deps.sounds, acceptSounds: settings.acceptSounds === 'yes',
     });
     room.onStatus = onRoomStatus;
     room.onPresence = onPresence;

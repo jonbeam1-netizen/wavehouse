@@ -74,6 +74,9 @@ class Events {
  * @property {() => number} inFlight              messages on their way right now
  * @property {() => Object<string, number>} inFlightByType  the same, counted per message type
  * @property {() => number} tooBig                messages refused as too big (as PeerJS would), so far
+ * @property {(bytesPerSec: number) => void} setBandwidth   each direction of each link moves at most this
+ *           many bytes a second (0 = no limit, the default); what waits shows as the end's
+ *           dataChannel.bufferedAmount, as on a real connection
  * @property {(label: string) => any} peerClass   the fake PeerJS class itself (for checks of the loopback)
  */
 
@@ -98,6 +101,8 @@ export function createLoopback(options) {
   const flying = new Map();
   let autoId = 0;
   let tooBig = 0;
+  /** bytes a second per direction of a link, 0 = no limit */
+  let bandwidth = 0;
 
   /**
    * Count one message of this type as on its way (n = 1) or as no longer on its way (n = -1).
@@ -138,6 +143,16 @@ export function createLoopback(options) {
       this.open = false;
       this.closed = false;
       this.lastDeliver = 0;
+      /** when this end's "wire" is free again (ms, Date.now() time), with a bandwidth set */
+      this.wireFree = 0;
+      /** A real connection's data channel: bufferedAmount is what waits to go out on the wire. */
+      const end = this;
+      this.dataChannel = {
+        get bufferedAmount() {
+          if (bandwidth <= 0) return 0;
+          return Math.max(0, Math.round(((end.wireFree - Date.now()) * bandwidth) / 1000));
+        },
+      };
       /** @type {{t: number, text: string, type: string}[]} messages on their way to the other end, in order */
       this.queue = [];
       /** @type {any} */
@@ -163,7 +178,13 @@ export function createLoopback(options) {
         this.emit('error', { type: 'message-too-big' });
         return;
       }
-      const t = Math.max(Date.now() + tripMs(), this.lastDeliver);
+      // With a bandwidth, a message first waits for the wire (behind what was sent before it).
+      let leaves = Date.now();
+      if (bandwidth > 0) {
+        this.wireFree = Math.max(Date.now(), this.wireFree) + (utf8Bytes(text) * 1000) / bandwidth;
+        leaves = this.wireFree;
+      }
+      const t = Math.max(leaves + tripMs(), this.lastDeliver);
       this.lastDeliver = t;
       const type = data && typeof data.type === 'string' ? data.type : '?';
       this.queue.push({ t, text, type });
@@ -296,6 +317,7 @@ export function createLoopback(options) {
     },
     restore(label) { cutLabels.delete(label); },
     setDelay(d, j) { delayMs = d; jitterMs = j; },
+    setBandwidth(b) { bandwidth = Math.max(0, b || 0); },
     inFlight: () => inFlight,
     inFlightByType: () => Object.fromEntries(flying),
     tooBig: () => tooBig,

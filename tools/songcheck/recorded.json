@@ -1,7 +1,7 @@
 {
  "about": "Edit replay fixture for tools/song-check.html. Re-record only on purpose, when the song format changes.",
- "format": 6,
- "hash": "e15a74a066b2574c",
+ "format": 7,
+ "hash": "8036413ec3317dd2",
  "edits": [
   {
    "op": "songSet",
@@ -2402,6 +2402,67 @@
      "rowSteps": {}
     }
    }
+  },
+  {
+   "op": "soundAdd",
+   "id": "a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+   "sound": {
+    "name": "kick-01",
+    "rate": 44100,
+    "channels": 2,
+    "frames": 22050,
+    "bytes": 88200,
+    "hash": "a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7"
+   }
+  },
+  {
+   "op": "soundAdd",
+   "id": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+   "sound": {
+    "name": "vox",
+    "rate": 22050,
+    "channels": 1,
+    "frames": 1000,
+    "bytes": 2000,
+    "hash": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+   }
+  },
+  {
+   "op": "soundSet",
+   "id": "a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+   "key": "name",
+   "value": "Kick of mine"
+  },
+  {
+   "op": "trackSet",
+   "trackId": "t-5",
+   "key": "sound",
+   "value": {
+    "kind": "file",
+    "id": "a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7"
+   }
+  },
+  {
+   "op": "padSound",
+   "trackId": "t-2",
+   "pad": "kick",
+   "sound": {
+    "kind": "file",
+    "id": "a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7"
+   }
+  },
+  {
+   "op": "trackSet",
+   "trackId": "t-5",
+   "key": "sound",
+   "value": {
+    "kind": "builtin",
+    "id": "tone"
+   }
+  },
+  {
+   "op": "soundRemove",
+   "id": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
   },
   {
    "op": "patternAdd",

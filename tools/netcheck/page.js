@@ -25,7 +25,7 @@ async function main() {
   const root = /** @type {HTMLElement} */ (document.getElementById('game'));
   root.textContent = '';
   root.appendChild(el('h1', '', 'Wavehouse: online play checks'));
-  const summaryLine = el('p', 'sc-summary', 'Running (about 20 seconds)...');
+  const summaryLine = el('p', 'sc-summary', 'Running (about a minute)...');
   root.appendChild(summaryLine);
   const ul = el('ul', 'sc-list', '');
   root.appendChild(ul);

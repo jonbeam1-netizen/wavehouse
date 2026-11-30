@@ -5,8 +5,9 @@
 import {
   PROCESSOR_NAME, MSG_EDIT, MSG_SONG, MSG_SESSION, MSG_NOTE_ON, MSG_NOTE_OFF, MSG_ALL_OFF, MSG_TABLE,
   MSG_METER, MSG_NEED_TABLES, MSG_PROBLEM, MSG_BUILD_TABLE, MSG_TABLE_BUILT, MSG_WATCH, MSG_SESSION_ALL,
-  MSG_SOUND_ADD, MSG_SOUND_FORGET, MSG_NEED_SOUNDS, MSG_SOUND_INIT, MSG_MAKE_SOUND, MSG_SOUND_MADE,
+  MSG_SOUND_ADD, MSG_SOUND_FORGET, MSG_NEED_SOUNDS, MSG_SOUND_INIT, MSG_MAKE_SOUND, MSG_SOUND_MADE, MSG_MAKE_FILE_SOUND,
 } from './messages.js';
+import { readyFromPcm } from './sounds/pcm.js';
 import { applySession, createSession } from '../song/session.js';
 import { soundKey } from '../song/song.js';
 import { encodeWav } from './wav.js';
@@ -209,6 +210,36 @@ class SoundMaker {
     this.cache.set(id, promise);
     return promise;
   }
+
+  /**
+   * A player's own sound made ready for the bank (its levels), in the worker. Not kept: a file sound
+   * is made again each time it is needed (it may be big, and the page keeps its samples anyway).
+   * @param {string} key   "file:<id>"
+   * @param {import('./sounds/pcm.js').Pcm} pcm   not changed (a copy goes to the worker)
+   * @returns {Promise<ReadySound>}
+   */
+  fromPcm(key, pcm) {
+    const t0 = performance.now();
+    return new Promise((resolve, reject) => {
+      const done = (/** @type {ReadySound|null} */ sound, /** @type {string|undefined} */ error) => {
+        this.ms += performance.now() - t0;
+        if (sound) resolve(sound); else reject(new Error(error || 'sound could not be made: ' + key));
+      };
+      if (this.worker) {
+        const job = this.nextJob++;
+        this.jobs.set(job, done);
+        const copy = { rate: pcm.rate, channels: pcm.channels, frames: pcm.frames, data: pcm.data.slice() };
+        this.worker.postMessage({ type: MSG_MAKE_FILE_SOUND, job, key, pcm: copy }, [copy.data.buffer]);
+      } else {
+        try {
+          const n = this.setup.tuning && this.setup.tuning.engine ? this.setup.tuning.engine.sounds : {};
+          done(Object.assign(readyFromPcm(pcm, n), { hash: key }));
+        } catch (e) {
+          done(null, String(e));
+        }
+      }
+    });
+  }
 }
 
 /**
@@ -374,6 +405,13 @@ export class Engine {
      * @type {(key: string) => void}
      */
     this.onNeedSound = () => {};
+    /**
+     * Where a player's own sound's samples come from when a song starts or renders (song format 7):
+     * the game's sound shelf (soundShelf.js) answers with the canonical samples, or null when this PC
+     * does not have them (the sound is then silent until addPcmSound brings it).
+     * @type {((key: string) => Promise<import('./sounds/pcm.js').Pcm|null>)|null}
+     */
+    this.soundSource = null;
   }
 
   /**
@@ -399,11 +437,18 @@ export class Engine {
     const out = {};
     // The defs are kept even when nothing is needed yet: a sound asked for later is made with them.
     if (!this.defs) this.defs = defs;
-    const wanted = [...new Set(keys)].filter((key) => key.startsWith('builtin:'));
+    const wanted = [...new Set(keys)].filter((key) => key.startsWith('builtin:') || (key.startsWith('file:') && !!this.soundSource));
     if (wanted.length === 0) return out;
     const maker = await this.soundMaker(defs);
     for (const key of wanted) {
-      try { out[key] = await maker.get(key.slice(8)); } catch (err) { this.problemsSeen.push(String(err)); }
+      try {
+        if (key.startsWith('builtin:')) { out[key] = await maker.get(key.slice(8)); continue; }
+        // A player's own sound this PC has: made ready now. One it lacks is left out (silence).
+        const pcm = this.soundSource ? await this.soundSource(key) : null;
+        if (pcm) out[key] = await maker.fromPcm(key, pcm);
+      } catch (err) {
+        this.problemsSeen.push(String(err));
+      }
     }
     return out;
   }
@@ -437,6 +482,27 @@ export class Engine {
    */
   addSound(key, sound) {
     if (this.node) this.node.port.postMessage({ type: MSG_SOUND_ADD, key, sound }, soundBuffers(/** @type {any} */ (sound)));
+  }
+
+  /**
+   * Puts a player's own sound into the sound thread's bank (song format 7): its levels are made in
+   * the sound worker first. Before the engine has started this does nothing (start() asks
+   * soundSource for every sound the song plays).
+   * @param {string} key   "file:<id>"
+   * @param {import('./sounds/pcm.js').Pcm} pcm   the canonical samples (not changed)
+   * @returns {Promise<boolean>} true when it was handed to the sound thread
+   */
+  async addPcmSound(key, pcm) {
+    if (!this.node || !this.defs) return false;
+    try {
+      const sound = await (await this.soundMaker(this.defs)).fromPcm(key, pcm);
+      if (!this.node) return false;
+      this.addSound(key, sound);
+      return true;
+    } catch (err) {
+      this.problemsSeen.push(String(err));
+      return false;
+    }
   }
 
   /**

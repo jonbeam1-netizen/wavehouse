@@ -23,6 +23,10 @@ export const DEFAULT_LIMITS = Object.freeze({
   bpmMin: 40,
   bpmMax: 240,
   swingMaxSteps: 1 / 3,
+  maxSoundSeconds: 10,
+  maxSoundBytes: 2000000,
+  maxSounds: 32,
+  maxSoundsTotalBytes: 32000000,
 });
 
 /** The most swingMaxSteps may be: under one step, so a swung note never passes the next step. */
@@ -352,6 +356,11 @@ export function buildDefs(raw) {
     bpmMax,
     swingMaxSteps: isNumber(lim.swingMaxSteps)
       ? clamp(lim.swingMaxSteps, 0, SWING_MAX_STEPS_CAP) : DEFAULT_LIMITS.swingMaxSteps,
+    // Players' own sound files (song format 7): one sound, and all of a song's sounds together.
+    maxSoundSeconds: isNumber(lim.maxSoundSeconds) && lim.maxSoundSeconds > 0 ? lim.maxSoundSeconds : DEFAULT_LIMITS.maxSoundSeconds,
+    maxSoundBytes: countOf(lim.maxSoundBytes, DEFAULT_LIMITS.maxSoundBytes, 2),
+    maxSounds: countOf(lim.maxSounds, DEFAULT_LIMITS.maxSounds, 0),
+    maxSoundsTotalBytes: countOf(lim.maxSoundsTotalBytes, DEFAULT_LIMITS.maxSoundsTotalBytes, 0),
   };
 
   return {

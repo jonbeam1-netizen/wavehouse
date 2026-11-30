@@ -8,9 +8,11 @@ import {
   effectiveSwing, swingPosition, swingDelaySteps, rowLengthSteps, hasRowLength, repeatHitLength,
   placementOffset, placementPatternStep, partOf, partView, patternLabel, patternIsEmpty,
   soundKey, defaultSoundRef, soundLabel, playsKeys, isTrackKind, paramDefsFor, pitchRange,
+  soundUsers, soundsTotalBytes, SOUND_KINDS, SOUND_ID_LENGTH,
 } from '../../song/song.js';
 import { buildDefs, DEFAULT_LIMITS } from '../../song/defs.js';
-import { applyEdit, OP } from '../../song/edits.js';
+import { applyEdit, OP, cleanSoundEntry } from '../../song/edits.js';
+import { fixtureRaw } from './fixtureDefs.js';
 import { hashSong, hashValue } from '../../song/hash.js';
 import { createSession, applySession, resolveSessionOp, SESSION_OP } from '../../song/session.js';
 import { createStore, knobKey, targetKey } from '../../song/store.js';
@@ -46,6 +48,26 @@ function must(song, edit) {
   if (undo === null) throw new Error('fixture edit not valid: ' + JSON.stringify(edit));
   return undo;
 }
+
+/**
+ * A loaded sound's table entry as the song keeps it (song format 7). The song checks never look at
+ * samples, so the hash is made up: 64 hex digits from one number, the id its first 32.
+ * @param {number} n
+ * @param {number} [frames]
+ * @param {number} [channels]
+ * @param {number} [rate]
+ * @returns {{id: string, entry: {name: string, rate: number, channels: number, frames: number, bytes: number, hash: string}}}
+ */
+function fakeSound(n, frames, channels, rate) {
+  const hash = (n & 255).toString(16).padStart(2, '0').repeat(32);
+  const f = frames === undefined ? 4800 : frames;
+  const c = channels === undefined ? 1 : channels;
+  return { id: hash.slice(0, SOUND_ID_LENGTH), entry: { name: 'Sound ' + n, rate: rate === undefined ? 48000 : rate, channels: c, frames: f, bytes: f * c * 2, hash } };
+}
+
+/** Two loaded sounds the checks use. */
+const F1 = fakeSound(0xa1);
+const F2 = fakeSound(0xb2, 96000, 2, 44100);
 
 /**
  * The base song most checks start from (song format 4: a pattern holds a part per instrument):
@@ -228,6 +250,36 @@ const OP_CASES = [
     return { op: 'padSound', trackId: 'B', pad: 'kick', sound: null }; }, expect: (s) => JSON.stringify(s.tracks.B.padSounds) === '{}' },
   { name: 'trackAdd sampler (its default sound)', make: () => ({ op: 'trackAdd', track: createTrack(defs, 'sampler', 'C', 'Smp', 4) }),
     expect: (s) => s.tracks.C.kind === 'sampler' && s.tracks.C.sound.id === 'tone' && s.tracks.C.params['pitch.keys'] === 1 },
+  // Players' own sounds (song format 7).
+  { name: 'soundAdd: a loaded sound into the song\'s table', make: () => ({ op: 'soundAdd', id: F1.id, sound: Object.assign({ extra: 1 }, F1.entry) }),
+    expect: (s) => JSON.stringify(s.sounds[F1.id]) === JSON.stringify(F1.entry) },
+  { name: 'soundAdd: a stereo sound at 44100 with a long name (cut to 64)', make: () => ({ op: 'soundAdd', id: F2.id, sound: Object.assign({}, F2.entry, { name: 'x'.repeat(80) }) }),
+    expect: (s) => s.sounds[F2.id].name.length === 64 && s.sounds[F2.id].channels === 2 },
+  { name: 'soundRemove: a sound nothing plays', make: (s) => { must(s, { op: 'soundAdd', id: F1.id, sound: F1.entry }); return { op: 'soundRemove', id: F1.id }; },
+    expect: (s) => JSON.stringify(s.sounds) === '{}' },
+  { name: 'soundSet name', make: (s) => { must(s, { op: 'soundAdd', id: F1.id, sound: F1.entry }); return { op: 'soundSet', id: F1.id, key: 'name', value: 'My kick' }; },
+    expect: (s) => s.sounds[F1.id].name === 'My kick' },
+  { name: 'trackSet sound: a sampler plays a loaded sound', make: (s) => { must(s, { op: 'soundAdd', id: F1.id, sound: F1.entry });
+    must(s, { op: 'trackAdd', track: createTrack(defs, 'sampler', 'C', 'Smp', 4) });
+    return { op: 'trackSet', trackId: 'C', key: 'sound', value: { kind: 'file', id: F1.id } }; }, expect: (s) => JSON.stringify(s.tracks.C.sound) === '{"kind":"file","id":"' + F1.id + '"}' },
+  { name: 'padSound: a kit pad plays a loaded sound', make: (s) => { must(s, { op: 'soundAdd', id: F1.id, sound: F1.entry });
+    return { op: 'padSound', trackId: 'B', pad: 'kick', sound: { kind: 'file', id: F1.id } }; }, expect: (s) => s.tracks.B.padSounds.kick.kind === 'file' },
+  { name: 'patchLoad sampler with a loaded sound, and a kit with loaded pad sounds (in one batch)', make: (s) => { must(s, { op: 'soundAdd', id: F1.id, sound: F1.entry });
+    must(s, { op: 'trackAdd', track: createTrack(defs, 'sampler', 'C', 'Smp', 4) });
+    return { op: 'batch', edits: [{ op: 'patchLoad', trackId: 'C', params: {}, sound: { kind: 'file', id: F1.id } }, { op: 'patchLoad', trackId: 'B', params: {}, padSounds: { snare: { kind: 'file', id: F1.id } } }] }; },
+    expect: (s) => s.tracks.C.sound.id === F1.id && s.tracks.B.padSounds.snare.id === F1.id },
+  { name: 'trackAdd sampler on a loaded sound', make: (s) => { must(s, { op: 'soundAdd', id: F2.id, sound: F2.entry });
+    return { op: 'trackAdd', track: Object.assign(createTrack(defs, 'sampler', 'C', 'Smp', 4), { sound: { kind: 'file', id: F2.id } }) }; }, expect: (s) => s.tracks.C.sound.id === F2.id },
+  { name: 'trackRestore: a loaded sound removed while the track was gone is left out (the sampler and the pad come back without it)', make: (s) => {
+    must(s, { op: 'soundAdd', id: F1.id, sound: F1.entry });
+    must(s, { op: 'trackAdd', track: Object.assign(createTrack(defs, 'sampler', 'C', 'Smp', 4), { sound: { kind: 'file', id: F1.id } }) });
+    must(s, { op: 'padSound', trackId: 'B', pad: 'kick', sound: { kind: 'file', id: F1.id } });
+    must(s, { op: 'padSound', trackId: 'B', pad: 'snare', sound: { kind: 'builtin', id: 'thud' } });
+    const backC = must(s, { op: 'trackRemove', trackId: 'C' });
+    const backB = must(s, { op: 'trackRemove', trackId: 'B' });
+    must(s, { op: 'soundRemove', id: F1.id });
+    return { op: 'batch', edits: [backC, backB] }; },
+    expect: (s) => s.tracks.C.sound === null && JSON.stringify(s.tracks.B.padSounds) === '{"snare":{"kind":"builtin","id":"thud"}}' && !!s.patterns.P2.parts.B },
   { name: 'trackAdd sampler without a sound (none: silence)', make: () => { const t = /** @type {any} */ (createTrack(defs, 'sampler', 'C', 'Smp', 4)); delete t.sound; return { op: 'trackAdd', track: t }; },
     expect: (s) => s.tracks.C.sound === null },
   { name: 'trackSet sound of a sampler', make: (s) => { must(s, { op: 'trackAdd', track: createTrack(defs, 'sampler', 'C', 'Smp', 4) });
@@ -564,6 +616,35 @@ const BAD_CASES = [
   { name: 'patchLoad a sound onto a kit', edit: { op: 'patchLoad', trackId: 'B', params: {}, sound: { kind: 'builtin', id: 'tone' } } },
   { name: 'patchLoad pad sounds onto a synth', edit: { op: 'patchLoad', trackId: 'A', params: {}, padSounds: { kick: { kind: 'builtin', id: 'tone' } } } },
   { name: 'patchLoad drums with a bad pad sound', edit: { op: 'patchLoad', trackId: 'B', params: {}, padSounds: { kick: { kind: 'builtin', id: 'nope' } } } },
+  // Players' own sounds (song format 7): the table entry is checked strictly, nothing is clamped.
+  { name: 'soundAdd id that is not the start of the hash', edit: { op: 'soundAdd', id: F2.id, sound: F1.entry } },
+  { name: 'soundAdd hash in capitals', edit: { op: 'soundAdd', id: F1.id.toUpperCase(), sound: Object.assign({}, F1.entry, { hash: F1.entry.hash.toUpperCase() }) } },
+  { name: 'soundAdd hash too short', edit: { op: 'soundAdd', id: F1.id, sound: Object.assign({}, F1.entry, { hash: F1.entry.hash.slice(0, 40) }) } },
+  { name: 'soundAdd rate as text', edit: { op: 'soundAdd', id: F1.id, sound: Object.assign({}, F1.entry, { rate: '48000' }) } },
+  { name: 'soundAdd rate above 48000', edit: { op: 'soundAdd', id: F1.id, sound: Object.assign({}, F1.entry, { rate: 96000 }) } },
+  { name: 'soundAdd rate below 8000', edit: { op: 'soundAdd', id: F1.id, sound: Object.assign({}, F1.entry, { rate: 4000 }) } },
+  { name: 'soundAdd rate not whole', edit: { op: 'soundAdd', id: F1.id, sound: Object.assign({}, F1.entry, { rate: 44100.5 }) } },
+  { name: 'soundAdd three channels', edit: { op: 'soundAdd', id: F1.id, sound: Object.assign({}, F1.entry, { channels: 3, bytes: 4800 * 6 }) } },
+  { name: 'soundAdd bytes that do not fit frames and channels', edit: { op: 'soundAdd', id: F1.id, sound: Object.assign({}, F1.entry, { bytes: 4800 }) } },
+  { name: 'soundAdd no frames', edit: { op: 'soundAdd', id: F1.id, sound: Object.assign({}, F1.entry, { frames: 0, bytes: 0 }) } },
+  { name: 'soundAdd longer than maxSoundSeconds (10.5 s)', edit: { op: 'soundAdd', id: F1.id, sound: Object.assign({}, F1.entry, { frames: 504000, bytes: 1008000 }) } },
+  { name: 'soundAdd more bytes than maxSoundBytes (a declared size of 2.4 MB)', edit: { op: 'soundAdd', id: F1.id, sound: Object.assign({}, F1.entry, { rate: 48000, channels: 2, frames: 600000, bytes: 2400000 }) } },
+  { name: 'soundAdd an id that is already there', prep: (/** @type {any} */ s) => must(s, { op: 'soundAdd', id: F1.id, sound: F1.entry }), edit: { op: 'soundAdd', id: F1.id, sound: F1.entry } },
+  { name: 'soundAdd without the sound', edit: { op: 'soundAdd', id: F1.id } },
+  { name: 'soundAdd name not text', edit: { op: 'soundAdd', id: F1.id, sound: Object.assign({}, F1.entry, { name: 5 }) } },
+  { name: 'soundRemove unknown', edit: { op: 'soundRemove', id: F1.id } },
+  { name: 'soundRemove of a sound a pad plays', prep: (/** @type {any} */ s) => { must(s, { op: 'soundAdd', id: F1.id, sound: F1.entry }); must(s, { op: 'padSound', trackId: 'B', pad: 'kick', sound: { kind: 'file', id: F1.id } }); },
+    edit: { op: 'soundRemove', id: F1.id } },
+  { name: 'soundRemove of a sound a sampler plays', prep: (/** @type {any} */ s) => { must(s, { op: 'soundAdd', id: F1.id, sound: F1.entry }); must(s, { op: 'trackAdd', track: Object.assign(createTrack(defs, 'sampler', 'C', 'S', 0), { sound: { kind: 'file', id: F1.id } }) }); },
+    edit: { op: 'soundRemove', id: F1.id } },
+  { name: 'soundSet unknown sound', edit: { op: 'soundSet', id: F1.id, key: 'name', value: 'x' } },
+  { name: 'soundSet another key', prep: (/** @type {any} */ s) => must(s, { op: 'soundAdd', id: F1.id, sound: F1.entry }), edit: { op: 'soundSet', id: F1.id, key: 'rate', value: 44100 } },
+  { name: 'soundSet name not text', prep: (/** @type {any} */ s) => must(s, { op: 'soundAdd', id: F1.id, sound: F1.entry }), edit: { op: 'soundSet', id: F1.id, key: 'name', value: 3 } },
+  { name: 'padSound a loaded sound the song does not have', edit: { op: 'padSound', trackId: 'B', pad: 'kick', sound: { kind: 'file', id: F1.id } } },
+  { name: 'padSound a kind of sound that does not exist', edit: { op: 'padSound', trackId: 'B', pad: 'kick', sound: { kind: 'sample', id: 'tone' } } },
+  { name: 'trackAdd sampler on a loaded sound the song does not have', edit: { op: 'trackAdd', track: Object.assign(createTrack(defs, 'sampler', 'C', 'x', 0), { sound: { kind: 'file', id: F1.id } }) } },
+  { name: 'patchLoad a sampler with a loaded sound the song does not have', prep: (/** @type {any} */ s) => must(s, { op: 'trackAdd', track: createTrack(defs, 'sampler', 'C', 'S', 0) }),
+    edit: { op: 'patchLoad', trackId: 'C', params: {}, sound: { kind: 'file', id: F1.id } } },
   { name: 'trackAdd over maxTracks (batch rolls back)', edit: { op: 'batch', edits: [
     { op: 'trackAdd', track: createTrack(defs, 'synth', 'C', 'x', 0) },
     { op: 'trackAdd', track: createTrack(defs, 'synth', 'D', 'x', 0) },
@@ -889,11 +970,18 @@ export function runChecks(recorded) {
     buildDefs(raw);
     return JSON.stringify(raw) === before;
   });
-  r.check('createSong is the current format (6) and empty', () => {
+  r.check('createSong is the current format (7) and empty', () => {
     const s = createSong(defs);
-    return FORMAT === 6 && OLDEST_FORMAT === 6 && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
-      JSON.stringify(s.markers) === '{}' && JSON.stringify(s.placements) === '{}' && JSON.stringify(s.patterns) === '{}' &&
-      JSON.stringify(Object.keys(s)) === '["format","name","bpm","swing","trackOrder","tracks","patternOrder","patterns","placements","markers","mixer"]';
+    return FORMAT === 7 && OLDEST_FORMAT === 7 && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
+      JSON.stringify(s.markers) === '{}' && JSON.stringify(s.placements) === '{}' && JSON.stringify(s.patterns) === '{}' && JSON.stringify(s.sounds) === '{}' &&
+      JSON.stringify(Object.keys(s)) === '["format","name","bpm","swing","trackOrder","tracks","patternOrder","patterns","placements","markers","mixer","sounds"]';
+  });
+  r.check('the limits for players\' own sounds: from the file when given, else 10 s, 2 MB, 32 sounds and 32 MB a song', () => {
+    const l = defs.limits;
+    ok(l.maxSoundSeconds === 10 && l.maxSoundBytes === 2000000 && l.maxSounds === 32 && l.maxSoundsTotalBytes === 32000000, JSON.stringify(l));
+    const own = buildDefs(Object.assign({}, fixtureRaw, { limits: Object.assign({}, fixtureRaw.limits, { maxSoundSeconds: 2.5, maxSoundBytes: 1000, maxSounds: 3, maxSoundsTotalBytes: 5000 }) })).limits;
+    ok(own.maxSoundSeconds === 2.5 && own.maxSoundBytes === 1000 && own.maxSounds === 3 && own.maxSoundsTotalBytes === 5000, JSON.stringify(own));
+    return JSON.stringify(SOUND_KINDS) === '["builtin","file"]' && SOUND_ID_LENGTH === 32 && DEFAULT_LIMITS.maxSounds === 32;
   });
   r.check('createSong: the master and every numbered mixer track are there, at their defaults, every slot empty', () => {
     const s = createSong(defs);
@@ -1308,7 +1396,7 @@ export function runChecks(recorded) {
 
   // ---- 3. Replay
   r.group = '3. Edit replay';
-  r.check('recorded.json loaded: song format 6, at least 100 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 100 && /** @type {any} */ (recorded).format === FORMAT ||
+  r.check('recorded.json loaded: song format 7, at least 100 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 100 && /** @type {any} */ (recorded).format === FORMAT ||
     'recorded.json missing, too short, or not of format ' + FORMAT);
   r.check('replay from an empty song gives the recorded hash (through openEditList)', () => {
     ok(recorded !== null, 'no recording');
@@ -1362,11 +1450,20 @@ export function runChecks(recorded) {
     ok(s !== null, 'not opened');
     const smp = s.tracks['t-5'];
     return !!smp && smp.kind === 'sampler' && JSON.stringify(smp.sound) === '{"kind":"builtin","id":"tone"}' && smp.params['pitch.keys'] === 0 && smp.mixer === 3 &&
-      !!s.patterns['p-1'].parts['t-5'] && JSON.stringify(s.tracks['t-2'].padSounds) === '{"snare":{"kind":"builtin","id":"thud"}}' || JSON.stringify(smp);
+      !!s.patterns['p-1'].parts['t-5'] && JSON.stringify(s.tracks['t-2'].padSounds.snare) === '{"kind":"builtin","id":"thud"}' && s.tracks['t-2'].padSounds.kick.kind === 'file' /* format 7 put a loaded sound on the kick */ || JSON.stringify(smp);
   });
-  r.check('an edit list marked format 5 (or 4, 3, 2, 1, or with no format) is refused as "old", before any edit is looked at', () => {
+  r.check('the recorded song uses what format 7 brought: a loaded sound in the table that a sampler and a kit pad play, one renamed, one taken out again', () => {
     ok(recorded !== null, 'no recording');
-    for (const format of [5, 4, 3, 2, 1, undefined]) {
+    const s = openEditList(clone(recorded), defs).song;
+    ok(s !== null, 'not opened');
+    const ids = Object.keys(s.sounds);
+    ok(ids.length === 1, 'sounds: ' + ids.join());
+    const e = s.sounds[ids[0]];
+    return e.name === 'Kick of mine' && e.channels === 2 && JSON.stringify(soundUsers(s, ids[0])) === '[{"trackId":"t-2","pad":"kick"}]' && s.tracks['t-5'].sound.id === 'tone' || JSON.stringify(s.sounds);
+  });
+  r.check('an edit list marked format 6 (or 5, 4, 3, 2, 1, or with no format) is refused as "old", before any edit is looked at', () => {
+    ok(recorded !== null, 'no recording');
+    for (const format of [6, 5, 4, 3, 2, 1, undefined]) {
       const rec = Object.assign(clone(recorded), { format });
       if (format === undefined) delete rec.format;
       const got = openEditList(rec, defs);
@@ -2599,9 +2696,9 @@ export function runChecks(recorded) {
     return out.tracks.C.sound === null && JSON.stringify(out.tracks.B.padSounds) === '{"kick":{"kind":"builtin","id":"tone"}}' && out.tracks.A.sound === null &&
       JSON.stringify(out.tracks.A.padSounds) === '{}' && good !== null && good.tracks.C.sound.id === 'tone' || JSON.stringify([out.tracks.C.sound, out.tracks.B.padSounds]);
   });
-  r.check('formats: a song of format 1, 2, 3, 4 or 5 (or with no format) is refused, and songRefusal says "old"', () => {
+  r.check('formats: a song of format 1, 2, 3, 4, 5 or 6 (or with no format) is refused, and songRefusal says "old"', () => {
     const raw = clone(rich());
-    for (const format of [1, 2, 3, 4, 5]) {
+    for (const format of [1, 2, 3, 4, 5, 6]) {
       const old = Object.assign(clone(raw), { format });
       ok(cleanSong(old, defs) === null, 'format ' + format + ' was opened');
       ok(songRefusal(old) === 'old' && songFormatOf(old) === format, 'format ' + format + ': songRefusal says "' + songRefusal(old) + '"');
@@ -2751,6 +2848,9 @@ export function runChecks(recorded) {
   const fullSong = () => {
     const s = createSong(defs);
     must(s, { op: 'songSet', key: 'name', value: 'Full' });
+    // Players' own sounds (song format 7): one a kit pad plays, one nothing plays.
+    must(s, { op: 'soundAdd', id: F1.id, sound: F1.entry });
+    must(s, { op: 'soundAdd', id: F2.id, sound: F2.entry });
     must(s, { op: 'songSet', key: 'bpm', value: 133 });
     must(s, { op: 'songSet', key: 'swing', value: 0.4 });
     must(s, { op: 'mixSet', mixer: 0, key: 'volume', value: 0.7 });
@@ -2766,7 +2866,7 @@ export function runChecks(recorded) {
       ],
       effects: [{ id: 'sf1', type: 'delay', on: false, params: { time: 250, mix: 0.6, sync: 1 }, link: '' }] } });
     must(s, { op: 'trackAdd', index: 0, track: { id: 'D', name: 'Kit', kind: 'drums', color: 9, volume: 0.4, pan: 0.8, mute: true, solo: true, swing: 0.25, mixer: 4,
-      params: paramsNotDefault(defs.drums.params), padNames: { kick: 'Boom', snare: 'Crack' }, padSounds: { snare: { kind: 'builtin', id: 'thud' } },
+      params: paramsNotDefault(defs.drums.params), padNames: { kick: 'Boom', snare: 'Crack' }, padSounds: { snare: { kind: 'builtin', id: 'thud' }, kick: { kind: 'file', id: F1.id } },
       effects: [{ id: 'df1', type: 'delay', on: false, params: { time: 99, mix: 0.1, sync: 1 }, link: 'S' }, { id: 'df2', type: 'delay', on: false, params: { time: 3, mix: 1, sync: 1 }, link: 'S' }] } });
     // The sampler (song format 6): its sound is not the default one.
     must(s, { op: 'trackAdd', track: { id: 'P', name: 'Smp', kind: 'sampler', color: 3, volume: 0.3, pan: 0.1, mute: true, solo: true, swing: 0.5, mixer: 1,
@@ -2808,7 +2908,9 @@ export function runChecks(recorded) {
   r.check('the full song builds, and every object in it has exactly the fields the song format lists', () => {
     const s = fullSong();
     const keys = (/** @type {any} */ o) => Object.keys(o).join();
-    ok(keys(s) === 'format,name,bpm,swing,trackOrder,tracks,patternOrder,patterns,placements,markers,mixer', 'song: ' + keys(s));
+    ok(keys(s) === 'format,name,bpm,swing,trackOrder,tracks,patternOrder,patterns,placements,markers,mixer,sounds', 'song: ' + keys(s));
+    ok(keys(s.sounds[F1.id]) === 'name,rate,channels,frames,bytes,hash' && Object.keys(s.sounds).length === 2, 'sound entry: ' + keys(s.sounds[F1.id]));
+    ok(keys(s.tracks.D.padSounds.kick) === 'kind,id', 'file sound ref');
     ok(s.mixer.every((mt) => keys(mt) === 'name,color,volume,pan,mute,solo,slots' && mt.slots.length === defs.limits.mixerSlots), 'mixer: ' + keys(s.mixer[0]));
     ok(keys(s.mixer[0].slots[3]) === 'id,type,on,mix,params,link' && keys(s.mixer[2].slots[3]) === 'id,type,on,mix,params,link', 'slot effect: ' + keys(s.mixer[0].slots[3]));
     ok(keys(s.tracks.S) === 'id,name,kind,color,volume,pan,mute,solo,swing,mixer,params,mods,lfos,padNames,sound,padSounds,effects' && keys(s.tracks.D) === keys(s.tracks.S) && keys(s.tracks.P) === keys(s.tracks.S), 'track: ' + keys(s.tracks.S));
@@ -2979,6 +3081,10 @@ export function runChecks(recorded) {
       { op: 'padName', trackId: 'D', pad: 'kick', name: '' },
       { op: 'padSound', trackId: 'D', pad: 'kick', sound: { kind: 'builtin', id: 'tone' } },
       { op: 'padSound', trackId: 'D', pad: 'snare', sound: null },
+      { op: 'soundSet', id: F1.id, key: 'name', value: 'Renamed' },
+      { op: 'trackSet', trackId: 'P', key: 'sound', value: { kind: 'file', id: F2.id } },
+      { op: 'soundAdd', id: fakeSound(0xc3).id, sound: fakeSound(0xc3).entry },
+      { op: 'soundRemove', id: fakeSound(0xc3).id },
       { op: 'trackSet', trackId: 'P', key: 'sound', value: { kind: 'builtin', id: 'tone' } },
       { op: 'paramSet', trackId: 'P', param: 'loop.mode', value: 0 },
       { op: 'patchLoad', trackId: 'P', params: { 'play.start': 0.25 }, sound: null },
@@ -3049,6 +3155,96 @@ export function runChecks(recorded) {
     return out !== null && diff(out, replay, 'replay') === '' || 'replay: ' + (out === null ? 'refused' : diff(out, replay, 'replay'));
   });
 
+
+  // ---- 9c. Players' own sounds (song format 7)
+  r.group = '9c. Players\' own sounds (song format 7)';
+  r.check('the song\'s limits hold: at most maxSounds sounds, at most maxSoundsTotalBytes in all, and a batch that goes over rolls back whole', () => {
+    const small = buildDefs(Object.assign({}, fixtureRaw, { limits: Object.assign({}, fixtureRaw.limits, { maxSounds: 2, maxSoundsTotalBytes: 30000 }) }));
+    const s = createSong(small);
+    const a = fakeSound(1, 4000);
+    const b = fakeSound(2, 4000);
+    const c = fakeSound(3, 4000);
+    ok(applyEdit(s, { op: 'soundAdd', id: a.id, sound: a.entry }, small) !== null, 'first');
+    ok(applyEdit(s, { op: 'soundAdd', id: b.id, sound: b.entry }, small) !== null, 'second');
+    ok(applyEdit(s, { op: 'soundAdd', id: c.id, sound: c.entry }, small) === null, 'a third one went in');
+    applyEdit(s, { op: 'soundRemove', id: b.id }, small);
+    const big = fakeSound(4, 12000);
+    const h = hashSong(s);
+    ok(applyEdit(s, { op: 'soundAdd', id: big.id, sound: big.entry }, small) === null && hashSong(s) === h, '8000 + 24000 bytes went over 30000');
+    const before = hashSong(s);
+    ok(applyEdit(s, { op: 'batch', edits: [{ op: 'soundAdd', id: c.id, sound: c.entry }, { op: 'soundAdd', id: b.id, sound: b.entry }] }, small) === null && hashSong(s) === before, 'the batch did not roll back');
+    return soundsTotalBytes(s) === 8000;
+  });
+  r.check('cleanSoundEntry: exactly the six fields come out, the name cut; a sound of exactly 10 seconds is allowed, one frame more is not', () => {
+    const ten = fakeSound(5, 480000, 1, 48000);
+    const out = cleanSoundEntry(ten.id, Object.assign({ junk: 1 }, ten.entry, { name: 'n'.repeat(70) }), defs);
+    ok(out !== null && Object.keys(out).join() === 'name,rate,channels,frames,bytes,hash' && out.name.length === 64, JSON.stringify(out));
+    const over = fakeSound(5, 480001, 1, 48000);
+    ok(cleanSoundEntry(over.id, over.entry, defs) === null, '10 s + 1 frame accepted');
+    const nameless = Object.assign({}, ten.entry);
+    delete nameless.name;
+    return cleanSoundEntry(ten.id, nameless, defs).name === '' && cleanSoundEntry('__proto__', ten.entry, defs) === null;
+  });
+  r.check('soundUsers lists every sampler and kit pad that plays a sound; soundLabel gives a loaded sound\'s name', () => {
+    const s = makeBase();
+    must(s, { op: 'soundAdd', id: F1.id, sound: F1.entry });
+    must(s, { op: 'trackAdd', track: Object.assign(createTrack(defs, 'sampler', 'C', 'S', 0), { sound: { kind: 'file', id: F1.id } }) });
+    must(s, { op: 'padSound', trackId: 'B', pad: 'snare', sound: { kind: 'file', id: F1.id } });
+    const users = soundUsers(s, F1.id);
+    ok(JSON.stringify(users) === '[{"trackId":"B","pad":"snare"},{"trackId":"C","pad":""}]', JSON.stringify(users));
+    ok(soundUsers(s, F2.id).length === 0, 'F2');
+    ok(soundKey({ kind: 'file', id: F1.id }) === 'file:' + F1.id, 'key');
+    return soundLabel(defs, { kind: 'file', id: F1.id }, s) === 'Sound 161' && soundLabel(defs, { kind: 'file', id: F2.id }, s) === F2.id;
+  });
+  r.check('cleanSong: the table comes through; a bad entry is left out and so are the sampler\'s and pads\' refs to it; refs to a sound not in the table are dropped', () => {
+    const s = makeBase();
+    must(s, { op: 'soundAdd', id: F1.id, sound: F1.entry });
+    must(s, { op: 'soundAdd', id: F2.id, sound: F2.entry });
+    must(s, { op: 'trackAdd', track: Object.assign(createTrack(defs, 'sampler', 'C', 'S', 0), { sound: { kind: 'file', id: F2.id } }) });
+    must(s, { op: 'padSound', trackId: 'B', pad: 'kick', sound: { kind: 'file', id: F1.id } });
+    must(s, { op: 'padSound', trackId: 'B', pad: 'snare', sound: { kind: 'file', id: F2.id } });
+    const same = cleanSong(clone(s), defs);
+    ok(same !== null && hashSong(same) === hashSong(s), 'a good song changed');
+    const raw = clone(s);
+    raw.sounds[F2.id].bytes += 2; // the size no longer fits: the entry is dropped
+    raw.sounds.junk = 5;
+    raw.sounds[fakeSound(9).id] = 'x';
+    raw.tracks.B.padSounds.kick = { kind: 'file', id: fakeSound(7).id }; // not in the table
+    const out = cleanSong(raw, defs);
+    ok(out !== null, 'refused');
+    ok(Object.keys(out.sounds).join() === F1.id, 'table: ' + Object.keys(out.sounds).join());
+    return out.tracks.C.sound === null && JSON.stringify(out.tracks.B.padSounds) === '{}' || JSON.stringify([out.tracks.C.sound, out.tracks.B.padSounds]);
+  });
+  r.check('cleanSong keeps to the song\'s limits for sounds: the first maxSounds good ones, and no more bytes than maxSoundsTotalBytes', () => {
+    const small = buildDefs(Object.assign({}, fixtureRaw, { limits: Object.assign({}, fixtureRaw.limits, { maxSounds: 3, maxSoundsTotalBytes: 20000 }) }));
+    /** @type {any} */
+    const raw = clone(createSong(small));
+    for (let n = 1; n <= 6; n++) { const f = fakeSound(n, 4000); raw.sounds[f.id] = f.entry; }
+    const out = cleanSong(raw, small);
+    ok(out !== null, 'refused');
+    // 3 sounds of 8000 bytes would be 24000: only two fit the 20000.
+    return Object.keys(out.sounds).length === 2 && soundsTotalBytes(out) === 16000 || Object.keys(out.sounds).length + ' / ' + soundsTotalBytes(out);
+  });
+  r.check('two friends load the same file at once: the second soundAdd is refused (the same id), the song has one sound, and both refs work', () => {
+    const host = makeBase();
+    must(host, { op: 'trackAdd', track: createTrack(defs, 'sampler', 'C', 'S', 0) });
+    ok(applyEdit(host, { op: 'soundAdd', id: F1.id, sound: Object.assign({}, F1.entry, { name: 'From Ann' }) }, defs) !== null, 'first');
+    ok(applyEdit(host, { op: 'soundAdd', id: F1.id, sound: Object.assign({}, F1.entry, { name: 'From Bo' }) }, defs) === null, 'second went in');
+    ok(applyEdit(host, { op: 'trackSet', trackId: 'C', key: 'sound', value: { kind: 'file', id: F1.id } }, defs) !== null, 'ann uses it');
+    ok(applyEdit(host, { op: 'padSound', trackId: 'B', pad: 'kick', sound: { kind: 'file', id: F1.id } }, defs) !== null, 'bo uses it');
+    return Object.keys(host.sounds).length === 1 && host.sounds[F1.id].name === 'From Ann';
+  });
+  r.check('a sound in use cannot be removed; once nothing plays it, it can, and one undo brings it back', () => {
+    const s = makeBase();
+    must(s, { op: 'soundAdd', id: F1.id, sound: F1.entry });
+    must(s, { op: 'padSound', trackId: 'B', pad: 'kick', sound: { kind: 'file', id: F1.id } });
+    ok(applyEdit(s, { op: 'soundRemove', id: F1.id }, defs) === null, 'removed while used');
+    must(s, { op: 'padSound', trackId: 'B', pad: 'kick', sound: null });
+    const back = must(s, { op: 'soundRemove', id: F1.id });
+    ok(!(F1.id in s.sounds), 'still there');
+    must(s, back);
+    return JSON.stringify(s.sounds[F1.id]) === JSON.stringify(F1.entry);
+  });
 
   // ---- 10. Sequencer features: swing shares, chance, repeat, row lengths
   r.group = '10. Sequencer features (swing, chance, repeat, row lengths)';

@@ -68,6 +68,7 @@ export function startSong() {
  * @property {Object} defs
  * @property {any[]} replaceMetas   the meta of every session replace this player heard
  * @property {number} beatPhase     where in the keepalive cycle this player's keepalives fall, in ms
+ * @property {any} shelf           its store of sound samples, or null
  */
 
 /**
@@ -75,7 +76,8 @@ export function startSong() {
  * @param {any} loop
  * @param {string} label
  * @param {Object} timing
- * @param {{ song?: Object, version?: string, name?: string, defs?: Object, getPosition?: () => number }} [o]
+ * @param {{ song?: Object, version?: string, name?: string, defs?: Object, getPosition?: () => number, sounds?: any, acceptSounds?: boolean }} [o]
+ *        sounds: the player's store of sound samples (soundShelf.js; players' own sounds, song format 7)
  * @returns {Player}
  */
 export function makePlayer(loop, label, timing, o) {
@@ -87,12 +89,13 @@ export function makePlayer(loop, label, timing, o) {
   // Where in the keepalive cycle this player's "still here" messages fall (its transport's timer starts now).
   const beatPhase = Math.round(performance.now() % /** @type {any} */ (timing).keepaliveMs);
   const room = createRoom({ store, sessionStore: ss, defs, version: opts.version || VERSION, timing, transport,
-    me: { name: opts.name || label }, keepLog: true, getPosition: opts.getPosition || (() => 0) });
+    me: { name: opts.name || label }, keepLog: true, getPosition: opts.getPosition || (() => 0),
+    sounds: opts.sounds, acceptSounds: opts.acceptSounds === true });
   let mirror = clone(store.song);
   let mirrorSession = clone(ss.session);
   /** @type {Player} */
   const p = {
-    label, store, ss, transport, room, defs, beatPhase,
+    label, store, ss, transport, room, defs, beatPhase, shelf: opts.sounds || null,
     replaceMetas: [],
     mirror: () => mirror,
     mirrorSession: () => mirrorSession,

@@ -19,6 +19,7 @@ import { checkMixRound } from './mixcheck.js';
 import { checkSharedSound } from './sharedsound.js';
 import { checkMixerTracks } from './mixtracks.js';
 import { checkSampler } from './samplercheck.js';
+import { checkFileSounds } from './filesoundcheck.js';
 
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -1520,6 +1521,10 @@ async function run() {
         prints: got.prints,
         chain: got.chain,
       });
+    }
+    if (want('sampler') || want('files')) {
+      say('Loaded sounds…');
+      await checkFileSounds(record, data, engine);
     }
     if (want('seq')) await checkSequencer(engine, defs);
     if (want('seq') || want('seqfast')) {

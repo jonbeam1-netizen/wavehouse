@@ -93,6 +93,8 @@ export function loadPeerJs() {
  * @property {() => TransportStatus} status
  * @property {() => Traffic} traffic
  * @property {() => void} resetTraffic
+ * @property {(to: string) => number} backlog    bytes given to one connection that have not left this PC yet
+ *           (to: a friend's guestId on the host, 'host' on a friend); 0 when unknown
  * @property {() => void} dispose
  * @property {((from: string, msg: Object) => void)|null} onMessage      a checked room message
  * @property {((id: string, info: Object, again: boolean) => void)|null} onPeerJoin   host: a friend was let in (again: same guestId as before)
@@ -687,6 +689,16 @@ export function createTransport(o) {
       }, quiet ? 0 : 300);
       Object.assign(st, { role: 'none', phase: 'closed', link: false, server: false, reason: '', peers: 0 });
       emit();
+    },
+    /** @param {string} to */
+    backlog(to) {
+      const c = st.role === 'guest' ? conn : (guests.get(to) || /** @type {any} */ ({})).conn;
+      if (!c) return 0;
+      // RTCDataChannel's own queue, plus what PeerJS holds back before it (counted as full messages).
+      const dc = c.dataChannel;
+      const queued = dc && typeof dc.bufferedAmount === 'number' ? dc.bufferedAmount : 0;
+      const held = typeof c.bufferSize === 'number' ? c.bufferSize * maxBytes : 0;
+      return queued + held;
     },
     status: () => Object.assign({}, st),
     traffic: () => JSON.parse(JSON.stringify(traffic)),

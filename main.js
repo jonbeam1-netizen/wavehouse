@@ -21,6 +21,8 @@ import { createApp } from './app.js';
 import { openLibrary, createAutosave, FILES_DEFAULTS } from './songFiles.js';
 import { roomWords } from './view/dialogs.js';
 import { createThemes } from './view/theme.js';
+import { openShelf } from './soundShelf.js'; // stage 4a
+import { createSoundActions } from './appSounds.js'; // stage 4a
 
 /** @typedef {import('./engine/messages.js').Meter} Meter */
 
@@ -134,6 +136,10 @@ async function boot() {
     ui.lastSongName = entry ? (entry.name || 'Untitled') : '';
     if (!entry) settings.lastSongId = '';
   }
+
+  // ---- stage 4a: players' own sounds, kept beside the songs (soundShelf.js; IndexedDB).
+  const shelf = await openShelf();
+  // ---- end stage 4a
 
   // The floating windows: the manager keeps where each one is in ui.win (windows.js); the
   // workspace draws them. The size class of the browser window picks which remembered layout is used.
@@ -312,7 +318,11 @@ async function boot() {
     library, autosave, filesConfig, netTiming, version: PLAYTEST,
     sessionPosition: () => sessionPosition,
     windows,
+    sounds: shelf, // stage 4a
   });
+  // ---- stage 4a: loading sounds, the setting "take sounds from friends", and the engine's hook-up.
+  const sounds = createSoundActions({ defs, store, engine, settings, shelf, room: () => app.room(), redraw });
+  // ---- end stage 4a
   // The desk tells its size (the browser window, the column beside it): windows stay on it.
   app.windows.setMeasure((u) => workspace.deskSize(u));
   workspace.onDesk((area) => { if (app.windows.deskResized(area)) redraw('all'); });
@@ -440,6 +450,33 @@ async function boot() {
         /** @param {string} id */
         sound: (id) => engine.getSound(defs, id),
       },
+      // ---- stage 4a
+      /**
+       * Players' own sounds (song format 7), until stage 4b has the screens. Every call is what a
+       * screen will do:
+       *   load(channels, rate, name)  numbers -1..1, one array per channel -> Promise<LoadResult>
+       *   loadFile(file)              a File -> Promise<LoadResult> (refusal: the sentence to show)
+       *   list()                      every sound of the song and how it stands here (SoundState[])
+       *   status()                    { accept, shared, inRoom, kept, transfers }
+       *   accept('yes' | 'no' | '')   the setting "take sounds from friends" ('' = not answered)
+       *   remove(id) -> '' or why not; rename(id, name)
+       *   use(trackId, id)            a sampler plays this loaded sound; pad(trackId, padId, id) a kit pad
+       *   shelf                       soundShelf.js itself
+       */
+      sounds: {
+        load: (/** @type {number[][]} */ channels, /** @type {number} */ rate, /** @type {string} */ name) => sounds.loadSamples(channels, rate, name),
+        loadFile: (/** @type {File} */ file) => sounds.loadFile(file),
+        list: () => sounds.states(),
+        status: () => sounds.status(),
+        accept: (/** @type {''|'yes'|'no'} */ answer) => sounds.setAccept(answer),
+        remove: (/** @type {string} */ id) => sounds.remove(id),
+        rename: (/** @type {string} */ id, /** @type {string} */ name) => sounds.rename(id, name),
+        use: (/** @type {string} */ trackId, /** @type {string} */ id) => store.request({ op: 'trackSet', trackId, key: 'sound', value: { kind: 'file', id } }),
+        pad: (/** @type {string} */ trackId, /** @type {string} */ padId, /** @type {string} */ id) => store.request({ op: 'padSound', trackId, pad: padId, sound: { kind: 'file', id } }),
+        shelf,
+        actions: sounds,
+      },
+      // ---- end stage 4a
       /**
        * @param {number} [n]
        * @returns {any[]} the newest actions from the input layer (newest last)

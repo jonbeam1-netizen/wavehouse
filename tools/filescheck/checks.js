@@ -3,8 +3,11 @@
 
 import {
   songToFileText, songFromFileText, songFileName, makeDownload, readFile, openLibrary, createAutosave,
-  FILE_KIND, FILE_EXT, LIBRARY_DB,
+  FILE_KIND, FILE_EXT, LIBRARY_DB, collectSounds, soundsFromFile,
 } from '../../songFiles.js';
+import { openShelf, shelveSound, soundStates, SOUND_TEXT } from '../../soundShelf.js';
+import { entryForPcm, pcmBytes, toBase64, fromBase64, canonicalFromChannels, pcmToChannels, bytesMatch } from '../../engine/sounds/pcm.js';
+import { makeTestPcm } from './testSound.js';
 import { createSong, createTrack, createPattern, createEffect, createSlotEffect, FORMAT } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
 import { hashSong } from '../../song/hash.js';
@@ -14,6 +17,8 @@ import { fixtureDefs as defs } from '../songcheck/fixtureDefs.js';
 
 /** The database the checks use (never the real one). */
 export const CHECK_DB = 'wavehouse-songs-check';
+/** The sounds database the checks use (never the real one). */
+export const CHECK_SOUNDS_DB = 'wavehouse-sounds-check';
 
 /**
  * @typedef {Object} FilesResult
@@ -349,6 +354,175 @@ export async function runFilesChecks(onResult) {
     return calls === 2 && !st.dirty && st.lastError === '' && st.saves === 1 || JSON.stringify(st);
   });
 
+  // ---- players' own sounds (song format 7)
+  const pcmA = makeTestPcm(0.5, 44100, 2, 7);
+  const pcmB = makeTestPcm(10, 48000, 2, 9); // the biggest a sound can be: 10 s of stereo at 48000 = 1.92 MB
+  const madeA = await entryForPcm(pcmA, 'Test A');
+  const madeB = await entryForPcm(pcmB, 'Test B');
+  /**
+   * A sample song that plays both test sounds: a kit pad plays A, a sampler plays B.
+   * @returns {any}
+   */
+  const songWithSounds = () => {
+    const s = sampleSong('With sounds');
+    /** @param {Object} e */
+    const must = (e) => { if (applyEdit(s, e, defs) === null) throw new Error('fixture edit refused ' + JSON.stringify(e).slice(0, 80)); };
+    must({ op: 'soundAdd', id: madeA.id, sound: madeA.entry });
+    must({ op: 'soundAdd', id: madeB.id, sound: madeB.entry });
+    must({ op: 'padSound', trackId: 'B', pad: 'kick', sound: { kind: 'file', id: madeA.id } });
+    must({ op: 'trackAdd', track: Object.assign(createTrack(defs, 'sampler', 'C', 'Mine', 3), { sound: { kind: 'file', id: madeB.id } }) });
+    return s;
+  };
+  await check('the canonical form: a test sound gets a 64-digit SHA-256 whose start is its id; the same samples give the same id, others another', async () => {
+    const again = await entryForPcm(makeTestPcm(0.5, 44100, 2, 7), 'Another name');
+    const other = await entryForPcm(makeTestPcm(0.5, 44100, 2, 8), 'Test A');
+    ok(/^[0-9a-f]{64}$/.test(madeA.entry.hash) && madeA.id === madeA.entry.hash.slice(0, 32), 'hash ' + madeA.entry.hash);
+    ok(again.id === madeA.id && other.id !== madeA.id, 'ids');
+    ok(madeA.entry.bytes === 0.5 * 44100 * 2 * 2 && madeB.entry.bytes === 1920000, 'bytes ' + madeA.entry.bytes + ' ' + madeB.entry.bytes);
+    // The rate and channels are part of what is hashed: the same numbers at another rate are another sound.
+    const otherRate = await entryForPcm(Object.assign({}, pcmA, { rate: 48000 }), 'x');
+    return otherRate.id !== madeA.id;
+  });
+  await check('the canonical form from decoded numbers: equal sides become mono, too long or too big is refused with a plain sentence, 96000 is brought down to 48000', () => {
+    const left = new Float32Array(1000).map((_, i) => Math.sin(i / 10) * 0.5);
+    const mono = canonicalFromChannels([left, left.slice()], 44100, defs.limits);
+    ok(mono.pcm !== null && mono.pcm.channels === 1 && mono.pcm.frames === 1000, 'mono');
+    // Back to numbers and in again gives the very same samples.
+    const back = canonicalFromChannels(pcmToChannels(/** @type {any} */ (mono.pcm)), 44100, defs.limits);
+    ok(back.pcm !== null && back.pcm.data.every((v, i) => v === /** @type {any} */ (mono.pcm).data[i]), 'not the same after a round trip');
+    const long = canonicalFromChannels([new Float32Array(44100 * 12 + 50)], 44100, defs.limits);
+    ok(long.pcm === null && long.refusal === 'This file is 12 seconds long. A sound can be at most 10 seconds: shorten it and load it again.', long.refusal);
+    const hi = canonicalFromChannels([new Float32Array(96000).map((_, i) => Math.sin(i / 20))], 96000, defs.limits);
+    ok(hi.pcm !== null && hi.pcm.rate === 48000 && hi.pcm.frames === 48000 && hi.resampledFrom === 96000, 'resample ' + JSON.stringify(hi.pcm && hi.pcm.frames));
+    const small = canonicalFromChannels([new Float32Array(30000)], 48000, { maxSoundSeconds: 10, maxSoundBytes: 50000 });
+    ok(small.pcm === null && /too big as a sound/.test(small.refusal), small.refusal);
+    const empty = canonicalFromChannels([new Float32Array(0)], 48000, defs.limits);
+    const slow = canonicalFromChannels([new Float32Array(100)], 4000, defs.limits);
+    return empty.refusal === 'This file has no sound in it.' && /at least 8000/.test(slow.refusal) || empty.refusal + ' / ' + slow.refusal;
+  });
+  await check('base64: bytes come back exactly (every length 0..7 and a big sound); junk is refused', () => {
+    for (let n = 0; n < 8; n++) {
+      const b = new Uint8Array(n).map((_, i) => (i * 97 + 13) & 255);
+      const back = fromBase64(toBase64(b));
+      ok(back !== null && back.length === n && back.every((v, i) => v === b[i]), 'length ' + n);
+    }
+    const big = pcmBytes(pcmB);
+    const back = fromBase64(toBase64(big));
+    ok(back !== null && back.length === big.length && back.every((v, i) => v === big[i]), 'big');
+    return fromBase64('abc') === null && fromBase64('ab$=') === null && fromBase64(5) === null && fromBase64('====') === null;
+  });
+  await check('a song file carries its sounds: the round trip gives the same song and the same samples, checked against the table', async () => {
+    const s = songWithSounds();
+    const text = songToFileText(s, { playtest: '1' }, { [madeA.id]: pcmBytes(pcmA), [madeB.id]: pcmBytes(pcmB), notInSong: new Uint8Array(4) });
+    const head = JSON.parse(text);
+    ok(Object.keys(head.sounds).sort().join() === [madeA.id, madeB.id].sort().join(), 'the sounds section: ' + Object.keys(head.sounds).join());
+    const r = songFromFileText(text, defs);
+    ok(r.error === '' && r.song !== null && hashSong(r.song) === hashSong(s), 'song ' + r.error);
+    const got = await soundsFromFile(r.fileSounds, /** @type {any} */ (r.song));
+    ok(got.bad.length === 0 && got.missing.length === 0, JSON.stringify(got.bad) + JSON.stringify(got.missing));
+    const a = got.sounds[madeA.id];
+    const b = got.sounds[madeB.id];
+    return a.length === madeA.entry.bytes && b.length === 1920000 && a.every((v, i) => v === pcmBytes(pcmA)[i]) && b.every((v, i) => v === pcmBytes(pcmB)[i]);
+  });
+  await check('the size a sound adds to a song file: base64, about a third more than its samples (10 s of stereo: 1.92 MB of samples, about 2.56 MB of text)', () => {
+    const s = songWithSounds();
+    const plain = songToFileText(s, { playtest: '1' }).length;
+    const withB = songToFileText(s, { playtest: '1' }, { [madeB.id]: pcmBytes(pcmB) }).length;
+    const added = withB - plain;
+    return added > 2560000 && added < 2560100 || 'added ' + added;
+  });
+  await check('a tampered sound in a file is refused (left out: missing), and the song still opens; a sound left out of the file is missing', async () => {
+    const s = songWithSounds();
+    const bytesA = pcmBytes(pcmA).slice();
+    bytesA[1001] ^= 1; // one bit
+    const text = songToFileText(s, { playtest: '1' }, { [madeA.id]: bytesA });
+    const r = songFromFileText(text, defs);
+    ok(r.song !== null, 'the song did not open');
+    const got = await soundsFromFile(r.fileSounds, /** @type {any} */ (r.song));
+    ok(got.bad.join() === madeA.id && got.missing.join() === madeB.id && Object.keys(got.sounds).length === 0, JSON.stringify([got.bad, got.missing]));
+    // Junk in place of a sound, a sound too long for its entry, a section that is not an object.
+    const junk = JSON.parse(text);
+    junk.sounds[madeA.id] = 'not base64!';
+    junk.sounds[madeB.id] = toBase64(new Uint8Array(1920000 + 30));
+    const r2 = songFromFileText(JSON.stringify(junk), defs);
+    const got2 = await soundsFromFile(r2.fileSounds, /** @type {any} */ (r2.song));
+    const r3 = songFromFileText(JSON.stringify(Object.assign(junk, { sounds: [1, 2] })), defs);
+    const got3 = await soundsFromFile(r3.fileSounds, /** @type {any} */ (r3.song));
+    return got2.bad.length === 2 && got3.missing.length === 2 && r3.song !== null;
+  });
+  await check('a song file of format 6 (made before players\' own sounds) is not opened: "old"', () => {
+    const s = sampleSong('Six');
+    const six = Object.assign(JSON.parse(JSON.stringify(s)), { format: 6 });
+    delete six.sounds;
+    const a = songFromFileText(JSON.stringify({ kind: FILE_KIND, format: 6, song: six }), defs);
+    const b = songFromFileText(JSON.stringify(six), defs);
+    return a.error === 'old' && b.error === 'old' && a.song === null || a.error + ' ' + b.error;
+  });
+  const shelf = await openShelf({ dbName: CHECK_SOUNDS_DB });
+  await check('the sound shelf opens (its own check database) and keeps a sound across a reopen', async () => {
+    ok(shelf.available, 'not available');
+    await shelf.keep(madeA.id, madeA.entry, pcmA);
+    ok(shelf.has(madeA.id), 'not kept');
+    const again = await openShelf({ dbName: CHECK_SOUNDS_DB });
+    ok(again.has(madeA.id), 'not there after a reopen');
+    const pcm = await again.pcm(madeA.id, madeA.entry);
+    again.close();
+    return !!pcm && pcm.frames === pcmA.frames && pcm.channels === 2 && pcm.data.every((v, i) => v === pcmA.data[i]);
+  });
+  await check('the shelf takes bytes from elsewhere only when they match the table (size and SHA-256); a wrong one is not kept', async () => {
+    const wrong = pcmBytes(pcmB).slice();
+    wrong[5] ^= 128;
+    ok(await shelf.receive(madeB.id, madeB.entry, wrong) === false && !shelf.has(madeB.id), 'a wrong sound was kept');
+    ok(await shelf.receive(madeB.id, madeB.entry, pcmBytes(pcmB).slice(0, 100)) === false, 'a short one was kept');
+    ok(await shelf.receive(madeB.id, madeB.entry, pcmBytes(pcmB)) === true && shelf.has(madeB.id), 'the right one was not kept');
+    return await bytesMatch(madeB.id, madeB.entry, /** @type {Uint8Array} */ (await shelf.read(madeB.id)));
+  });
+  await check('collectSounds takes what the shelf has; a song file made from it opens whole; soundStates says here / missing', async () => {
+    const s = songWithSounds();
+    const got = await collectSounds(s, shelf);
+    ok(Object.keys(got.sounds).length === 2 && got.missing.length === 0, 'collect');
+    const d = makeDownload(s, '1', got.sounds);
+    const r = await readFile(new File([d.blob], d.name), defs);
+    ok(r.song !== null && hashSong(r.song) === hashSong(s), 'readFile');
+    const back = await soundsFromFile(r.fileSounds, /** @type {any} */ (r.song));
+    ok(back.bad.length === 0 && Object.keys(back.sounds).length === 2, 'sounds');
+    const states = soundStates(s, { has: (id) => id === madeA.id }, null, '');
+    ok(states.length === 2 && states.find((x) => x.id === madeA.id).state === 'here', 'here');
+    const b = states.find((x) => x.id === madeB.id);
+    return b.state === 'missing' && b.why === 'noRoom' && b.users.length === 1 && b.seconds === 10 || JSON.stringify(b);
+  });
+  await check('shelveSound: a new sound gives one soundAdd, the same sound again gives none; a full song refuses with a sentence', async () => {
+    const s = sampleSong('Shelve');
+    const first = await shelveSound(shelf, s, defs.limits, pcmA, 'Kick');
+    ok(first.refusal === '' && first.edit !== null && first.id === madeA.id, 'first');
+    ok(applyEdit(s, first.edit, defs) !== null, 'its edit');
+    const second = await shelveSound(shelf, s, defs.limits, pcmA, 'Kick again');
+    ok(second.refusal === '' && second.edit === null && second.id === madeA.id, 'second');
+    const full = await shelveSound(shelf, s, Object.assign({}, defs.limits, { maxSounds: 1 }), pcmB, 'B');
+    const heavy = await shelveSound(shelf, s, Object.assign({}, defs.limits, { maxSoundsTotalBytes: 100000 }), pcmB, 'B');
+    return full.refusal === SOUND_TEXT.songFull && heavy.refusal === SOUND_TEXT.songFullBytes;
+  });
+  await check('the library lists a saved song\'s sounds; prune lets go of sounds no song keeps', async () => {
+    const s = songWithSounds();
+    ok(await lib.save('withsounds', s), 'save');
+    const entry = (await lib.list()).find((e) => e.id === 'withsounds');
+    ok(!!entry && entry.sounds.slice().sort().join() === [madeA.id, madeB.id].sort().join(), 'entry ' + JSON.stringify(entry));
+    const gone = await shelf.prune(new Set([madeA.id]));
+    ok(gone === 1 && shelf.has(madeA.id) && !shelf.has(madeB.id), 'prune ' + gone);
+    const again = await openShelf({ dbName: CHECK_SOUNDS_DB });
+    const ids = again.ids();
+    again.close();
+    await lib.remove('withsounds');
+    return ids.join() === madeA.id || ids.join();
+  });
+  await check('no IndexedDB: the shelf keeps sounds for this visit only, and says so', async () => {
+    const none = await openShelf({ indexedDB: null });
+    await none.keep(madeA.id, madeA.entry, pcmA);
+    const pcm = await none.pcm(madeA.id, madeA.entry);
+    return none.available === false && none.has(madeA.id) && !!pcm && pcm.frames === pcmA.frames;
+  });
+  shelf.close();
+
   // ---- no IndexedDB
   await check('no IndexedDB: the library says so, and nothing throws', async () => {
     const none = await openLibrary({ indexedDB: null });
@@ -376,9 +550,10 @@ export async function runFilesChecks(onResult) {
   lib.close();
   await check('the check database is deleted afterwards', async () => {
     ok(await deleteDb(CHECK_DB), 'delete failed');
+    ok(await deleteDb(CHECK_SOUNDS_DB), 'delete of the sounds database failed');
     const names = await dbNames();
     if (names === null) return true;
-    return !names.includes(CHECK_DB) || 'still there: ' + names.join();
+    return !names.includes(CHECK_DB) && !names.includes(CHECK_SOUNDS_DB) || 'still there: ' + names.join();
   });
   return results;
 }

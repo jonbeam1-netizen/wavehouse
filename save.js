@@ -13,6 +13,8 @@ const KEY = 'wavehouse.v' + SAVE_VERSION;
  * @property {string} playerName   the name this player uses in a room ('' = not chosen yet)
  * @property {'reset'|'type'} doubleClick   what a double-click on a knob does (the synth's Setup page)
  * @property {boolean} blockRoutes  copying, swapping and resetting an oscillator or filter takes its modulation routes along
+ * @property {''|'yes'|'no'} acceptSounds   take sounds friends load (their own sound files) in a room:
+ *           '' = not answered yet (the title screen asks before joining; treated as no), 'yes', 'no'
  * @property {{current: Object<string, any>, last: Object<string, string>, own: {name: string, snap: any}[]}} layouts
  *           where the floating windows are (appWindows.js keeps it): `current` is the layout as it was
  *           left, by size class of the browser window; `last` the layout picked last, by size class;
@@ -54,7 +56,7 @@ function cleanLayouts(raw) {
 
 /** @returns {Settings} */
 export function defaultSettings() {
-  return { volume: 1, muted: false, lastSongId: '', playerName: '', favourites: [], lfoShapes: [], doubleClick: 'reset', blockRoutes: true, layouts: cleanLayouts(null) };
+  return { volume: 1, muted: false, lastSongId: '', playerName: '', favourites: [], lfoShapes: [], doubleClick: 'reset', blockRoutes: true, acceptSounds: '', layouts: cleanLayouts(null) };
 }
 
 /**
@@ -72,6 +74,7 @@ export function loadSettings() {
       if (typeof raw.playerName === 'string' && raw.playerName.length <= 24) s.playerName = raw.playerName;
       if (raw.doubleClick === 'type' || raw.doubleClick === 'reset') s.doubleClick = raw.doubleClick;
       if (typeof raw.blockRoutes === 'boolean') s.blockRoutes = raw.blockRoutes;
+      if (raw.acceptSounds === 'yes' || raw.acceptSounds === 'no') s.acceptSounds = raw.acceptSounds;
       s.layouts = cleanLayouts(raw.layouts);
       // This player's favourite sounds (ids) and own LFO shapes: small lists, checked lightly.
       if (Array.isArray(raw.favourites)) s.favourites = raw.favourites.filter((/** @type {any} */ x) => typeof x === 'string' && x.length <= 64).slice(0, 200);
@@ -103,6 +106,7 @@ export function saveSettings(settings) {
     lfoShapes: Array.isArray(settings.lfoShapes) ? settings.lfoShapes : prev.lfoShapes,
     doubleClick: settings.doubleClick === 'type' || settings.doubleClick === 'reset' ? settings.doubleClick : prev.doubleClick,
     blockRoutes: typeof settings.blockRoutes === 'boolean' ? settings.blockRoutes : prev.blockRoutes,
+    acceptSounds: settings.acceptSounds === 'yes' || settings.acceptSounds === 'no' || settings.acceptSounds === '' ? settings.acceptSounds : prev.acceptSounds,
     layouts: settings.layouts && typeof settings.layouts === 'object' ? cleanLayouts(settings.layouts) : prev.layouts,
   };
   try {
@@ -119,6 +123,15 @@ export function saveSettings(settings) {
  */
 export function saveLastSongId(id) {
   saveSettings({ lastSongId: typeof id === 'string' ? id : '' });
+}
+
+/**
+ * Remember whether this player takes sounds friends load ('yes' or 'no'; '' = ask again).
+ * @param {''|'yes'|'no'} answer
+ * @returns {void}
+ */
+export function saveAcceptSounds(answer) {
+  saveSettings({ acceptSounds: answer === 'yes' || answer === 'no' ? answer : '' });
 }
 
 /**
