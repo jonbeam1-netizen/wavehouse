@@ -320,6 +320,13 @@ export function createWavePicture() {
       c.fillText(s.oneShot ? 'One shot: plays to the end, never loops' : 'No loop', 6, bottom + (h - bottom) / 2 + 0.5, w - 12);
     }
 
+    // Played backwards: said in words at the right of the bottom strip, under where a note starts.
+    if (s.reverse) {
+      c.fillStyle = W.token('--smp-mark');
+      c.textAlign = 'right';
+      c.fillText('◀ plays backwards, from End to Start', w - 6, bottom + (h - bottom) / 2 + 0.5, Math.max(10, w * 0.45));
+    }
+
     // Zoomed in: say how far, at the top right.
     if (span < 0.999) {
       c.fillStyle = W.token('--smp-ruler');

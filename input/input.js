@@ -59,8 +59,9 @@
 //   soundDrop      { sound, zone }   a [data-sound] item dropped on a [data-drop-zone]; a plain
 //                  click on the item stays its data-action (no click is sent after a drag).
 //                  zone is the data-drop-zone of the nearest zone under the pointer: 'tracks',
-//                  'sequencer', or 'seq:<trackId>' (an instrument's rows in the sequencer, which
-//                  are zones only while a sound is being dragged; view/sequencerPane.js)
+//                  'sequencer', 'seq:<trackId>' (an instrument's rows in the sequencer, which
+//                  are zones only while a sound is being dragged; view/sequencerPane.js), or
+//                  'pad:<trackId>:<pad>' (one pad row of a kit there)
 //   itemDrag       { group, id, phase: 'move'|'end', x, y, over: index | null, zone: id | null, copy }
 //                  a list item ([data-drag-item] in [data-drag-group]) dragged by its
 //                  [data-drag-handle]. zone: it is over a [data-item-zone] that takes this kind of
@@ -139,6 +140,20 @@
 //   its mixer number, copy }. Controls: scope 'mix:<n>' (a strip's volume, pan, mute, solo),
 //   'slot:<fxId>' (a slot's on, slotMix, link and its effect's params), 'track:<id>' param
 //   'mixer' (the number box)
+//
+//   The sampler and the kit's sounds (stage 3b; appSampler.js):
+//   soundMenu { track, pad }   the sound box of a sampler (pad '-1') or of a kit's picked pad
+//                  (pad 'picked'): opens or closes the sound picker
+//   soundPick { track, pad, id } a built-in sound from the picker (id '' = a pad back to its drum),
+//                  or { track, pad, dir } the box's arrows
+//   waveView { scope, zoom, at } | { scope, shift } | { scope, fit }   the wave picture's own view
+//   The surface 'wave' (input/surfaces/waveMarks.js): its marks are paramChange drags of the
+//   sampler's params, wheel / drag / double-click zoom and scroll it; surfaceHover also
+//   { surface: 'wave', target: {scope, part, param} | null }. The surface 'keyPick'
+//   (input/surfaces/keyPick.js): the root key strip, a paramChange of 'pitch.root'.
+//   A sound dragged from the browser may also land on 'pad:<trackId>:<pad index>' (one pad row of
+//   a kit in the sequencer: that pad plays it). Built-in sounds of the bank carry data-sound
+//   "bank:<id>".
 //
 //   The hand habits on controls (the synth window marks itself with data-control-menu):
 //   controlHover   { target: {scope, param} | null, source, hint }   the control, modulation source

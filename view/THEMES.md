@@ -203,7 +203,7 @@ Their values are in three groups of `data/themes/default.json`:
 |---|---|
 | Synth window (`synwin-`) | The window itself: its bar, the page buttons, the blocks of the Sound page, the modulation band and its tabs, the drag handles of the sources, the foot strip, the hint line, and the Mix, Effects, Routes and Setup pages. Sizes too: the band's height, the foot's, the smallest a picture gets. |
 | Synth panel (`synth-`, `filter-`, `env-`, `scope-`, `fav-`) | What is drawn inside: the two filter curve colours, the envelope hover, the scope's trace, the small captions and lines of control groups, how faint a control is while it does nothing. |
-| Drum panel (`pad-`) | The marks on the drum pads. |
+| Drum panel (`pad-`) | The marks on the drum pads (`pad-sound`: a pad that plays a sound of the bank, stage 3b). |
 
 **A background of its own for every block.** Each block and zone asks for its own value, even
 where they share a colour today, so a theme can paint them differently:
@@ -244,6 +244,26 @@ maker should know:
 Four older values are no longer used, because the pictures now take the room the window gives
 them instead of a fixed height: `synth-wave-h`, `synth-curve-h`, `synth-env-h`, `synth-scope-h`.
 They are still in the file so a theme that names them does not show up as misspelt.
+
+## The sampler window, the sound picker and the drum symbols (stage 3b)
+
+Their values are in four groups of `data/themes/default.json` (stylesheet: `view/sampler.css`;
+the wave picture and the drum piano roll's tabs read them on their canvases):
+
+| Group | What it holds |
+|---|---|
+| Sampler window (`smpwin-`) | A background of its own for every block and zone of the sampler window: `smpwin-bg-sample` (the sound box, the wave, Play and Loop), `smpwin-bg-pitch`, `smpwin-bg-filter`, `smpwin-bg-amp` (Volume envelope), `smpwin-bg-menv` (Mod envelope), `smpwin-bg-lfo`, `smpwin-bg-voice`, `smpwin-bg-fx` (its Effects page). Like the synth's, each is a whole CSS `background`, so it may later be a picture. Also the band's height (`smpwin-band-h`), the width of the Pitch and Filter column (`smpwin-side-w`) and the colour of the big root key name (`smpwin-root`). Heads, edges, paddings and the hint line are the synth window's (`synwin-`) values: the two windows are one family. |
+| Sampler wave (`smp-`) | The wave picture: the wave where it plays (`smp-wave`) and outside (`smp-wave-dim`, with the shade `smp-outside`), the Start and End marks and tags (`smp-mark`, `smp-mark-ink`), a mark under the pointer (`smp-hot`), the loop (`smp-loop`, its bar's words `smp-loop-ink`, its tint `smp-loop-fill`, the crossfade `smp-xfade`), the fades (`smp-fade`), the moving lines where notes read the sound (`smp-read`), the time strip (`smp-ruler`, `smp-ruler-bg`), the size of its small words (`smp-wave-font`), and the root key lit on the small keyboard (`smp-key-root`). The thumbnails of the sound picker use `smp-wave` and `smp-wave-dim`. |
+| Drum symbols (`drum-icon`) | The line art of the drum symbols on the drum pads, the sequencer's drum rows and the drum piano roll's tabs (`drum-icon`), the sound symbol of a pad that plays a sound of the bank (`drum-icon-sound`, also in the browser and the picker), their size (`drum-icon-size`) and line thickness (`drum-icon-w`, in the symbol's own 20 x 20 grid). |
+| Also | `env-delay` (Synth panel: the delay stage of an envelope picture), `pad-sound` (Drum panel: the edge mark of a pad on a sound), `roll-tab-bg`, `roll-tab-hit`, `roll-tab-icon`, `roll-drum-row-min` (the drum piano roll's tabs and the lowest its rows get; `roll-pads-w` grew to 7.4rem for the symbols), `seq-sampler-icon` (the sampler symbol on its line in the sequencer). |
+
+**The symbols are paths, not pictures.** Each drum symbol is SVG path text in
+`view/drumIcons.js`, drawn as lines in the theme's colours on the page and on canvases alike. A
+theme can recolour and thicken them; drawing different symbols means editing that file.
+
+**The sampler window scales like the synth's**, with its own design size (86 x 46 rem inside) and
+a lower floor (66%): `SCALES` in `view/instrumentPanel.js`; look at the views `smp-win-design`,
+`smp-win-min` and `smp-win-small` of `tools/shots.html` after changing sizes.
 
 ## Knobs, faders, switches and tabs: where a theme's own art would go
 
