@@ -49,9 +49,14 @@
  * @property {'instrument'} [kind]
  * @property {number[]} min          smallest size [w, h] in rem
  * @property {number[]} [prefer]     the size [w, h] in rem it likes to open at when the desk has room
- * @property {Object<string, {min: number[], prefer?: number[]}>} [kinds]   an instrument window: its own
- *                                   min and prefer for the kind of instrument it shows (synth,
- *                                   sampler, drums); a kind left out uses min and prefer above
+ * @property {Object<string, {min?: number[], prefer?: number[], design?: number[], floor?: number, minRootPx?: number, edge?: number}>} [kinds]
+ *                                   an instrument window: its own min and prefer for the kind of
+ *                                   instrument it shows (synth, sampler, drums); a kind left out uses
+ *                                   min and prefer above. A kind that scales with its window may give
+ *                                   its design size, floor, minRootPx and frame edge instead of min:
+ *                                   its smallest size is then design x the floor at this rem (never
+ *                                   under minRootPx px for 1rem as drawn) plus the edge, so it is
+ *                                   never drawn under its floor (view/instrumentPanel.js SCALES)
  * @property {number[]} home         where it opens when no layout says: [x, y, w, h] as shares of the desk
  */
 
@@ -202,7 +207,15 @@ export function createWindowManager(deps) {
       const slot = state.inst.slots[id];
       const kind = slot && slot.trackId ? deps.kindOf(slot.trackId) : '';
       const k = kind ? d.kinds[kind] : null;
-      if (k && Array.isArray(k.min)) return { min: k.min, prefer: Array.isArray(k.prefer) ? k.prefer : d.prefer };
+      const prefer = k && Array.isArray(k.prefer) ? k.prefer : d.prefer;
+      if (k && Array.isArray(k.design) && typeof k.floor === 'number') {
+        // Scaled: the floor rises in a small browser window, where 1rem is small (instrumentPanel.js).
+        const rem = state.area.rem > 0 ? state.area.rem : 14;
+        const floor = Math.min(1, Math.max(k.floor, (k.minRootPx || 0) / rem));
+        const edge = k.edge || 0;
+        return { min: [k.design[0] * floor + edge, k.design[1] * floor + edge], prefer };
+      }
+      if (k && Array.isArray(k.min)) return { min: k.min, prefer };
     }
     return { min: d.min, prefer: d.prefer };
   }

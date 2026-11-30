@@ -62,6 +62,21 @@
                                    sampler's wave, the picker's small pictures). A headless browser runs on
                                    virtual time, which does not wait for the sound worker: small fetches from
                                    the test server let real time pass meanwhile
+    Stage 4, players' own sound files:
+    { wav: ['Big Kick', 'kick', 0.8, 44100, 1, 'sampler'] }   a WAV file made here (kick, chord, pad,
+                                   noise; seconds, rate, channels), loaded through the real action
+                                   soundFile (the file chooser itself is the only thing skipped) into:
+                                   'sampler' the first sampler, 'new' a new sampler, 'pad:2' pad 3 of the
+                                   first kit, 'song' only into the song
+    { friend: ['Bo Snare', 'pad:1'] }   a sound a friend loaded that is not on this PC: its entry in the
+                                   song (as a friend's soundAdd), given to pad 2 of the first kit, or
+                                   'sampler', or 'new' (a new sampler), or '' (only in the song)
+    { stage: 'declined' }          what the room would say about missing sounds, staged for a picture:
+                                   'declined' (this player said no), 'notShared' (the host does not share),
+                                   'coming' (on its way, 40%), 'failed' (did not arrive whole)
+    { room: true }                 the Online panel of a room staged for a picture: three friends (one says
+                                   no to sounds), a sound being sent and one arriving (not a real room)
+    { accept: 'yes' | 'no' | '' }  the setting "take sounds from friends"
     { wait: ms }
 
   The layout of the windows is kept on the PC, so every view starts by naming the layout it wants.
@@ -178,11 +193,82 @@ const VIEWS = {
   'drums-pad-picker': [...START, { layout: 'default' }, { padSound: [4, 'clap'] }, { pickPad: 4 }, { inst: 'drums' }, { wait: 300 }, { act: ['synthMax'] }, { soundMenu: 'pad' }, { sounds: true }, { wait: 300 }],
   'seq-sampler': [...START, { layout: 'default' }, { song: true }, { sampler: 'smp-glass-pluck' }, { padSound: [6, 'clap'] }, { only: 'sequencer' }],
   'seq-drop-pad': [...START, { layout: 'default' }, { song: true }, { sampler: 'smp-glass-pluck' }, { only: 'sequencer' }, { padDrag: [1, 'bank:clap'] }],
+  // Stage 4: players' own sound files. The sampler with a loaded sound; the sound picker with "This song's
+  // sounds" (one missing); a refusal sentence; the question on the way into a room (title screen: hosting
+  // and joining); the settings (title screen and Song menu); the Online panel with players' choices and a
+  // transfer (staged); a sampler, a kit (its pads, sequencer rows, drum piano roll) and the mixer with
+  // missing sounds; the browser's list; each kind's smallest instrument window.
+  'own-sampler': [...START, { layout: 'default' }, { accept: 'yes' }, { sampler: '' }, { inst: 'sampler' }, { wait: 300 }, { wav: ['Glass Chord', 'chord', 2.5, 48000, 2, 'sampler'] }, { wait: 600 }, { winPx: [1180, 600] }, { wait: 300 }],
+  'own-sampler-max': [...START, { layout: 'default' }, { accept: 'yes' }, { sampler: '' }, { inst: 'sampler' }, { wait: 300 }, { wav: ['Big Kick', 'kick', 0.8, 44100, 1, 'sampler'] }, { wait: 600 }, { act: ['synthMax'] }, { wait: 300 }],
+  'own-refused': [...START, { layout: 'default' }, { sampler: '' }, { inst: 'sampler' }, { wait: 300 }, { wav: ['Long Pad', 'pad', 14, 22050, 1, 'sampler'] }, { wait: 900 }, { winPx: [1180, 600] }, { wait: 300 }],
+  'own-picker': [...START, { layout: 'default' }, { accept: 'yes' }, { sampler: '' }, { inst: 'sampler' }, { wait: 300 }, { wav: ['Glass Chord', 'chord', 2.5, 48000, 2, 'sampler'] }, { wav: ['Big Kick', 'kick', 0.8, 44100, 1, 'song'] }, { friend: ['Bo Snare', 'pad:1'] }, { wait: 600 }, { act: ['synthMax'] }, { soundMenu: 'sampler' }, { sounds: true }, { wait: 400 }],
+  'own-agree-host': [{ accept: '' }, { act: ['host'] }],
+  'own-agree-join': [{ accept: '' }, { act: ['joinCode', { value: 'K7QX' }] }, { act: ['join'] }],
+  'own-settings': [{ accept: 'no' }, { act: ['settings'] }],
+  'own-settings-menu': [...START, { layout: 'default' }, { accept: 'yes' }, { act: ['menu', { id: 'settings' }] }],
+  'own-room': [...START, { layout: 'default' }, { accept: 'yes' }, { wav: ['Glass Chord', 'chord', 2.5, 48000, 2, 'new'] }, { friend: ['Kick 2', 'pad:0'] }, { wait: 400 }, { room: true }],
+  'own-missing-sampler': [...START, { layout: 'default' }, { accept: 'no' }, { friend: ['Bo Vox Chop', 'new'] }, { inst: 'sampler' }, { wait: 400 }, { winPx: [1180, 600] }, { stage: 'declined' }],
+  'own-missing-shared': [...START, { layout: 'default' }, { accept: 'yes' }, { friend: ['Bo Vox Chop', 'new'] }, { inst: 'sampler' }, { wait: 400 }, { winPx: [1180, 600] }, { stage: 'notShared' }],
+  'own-coming-sampler': [...START, { layout: 'default' }, { accept: 'yes' }, { friend: ['Bo Vox Chop', 'new'] }, { inst: 'sampler' }, { wait: 400 }, { winPx: [1180, 600] }, { stage: 'coming' }],
+  'own-missing-kit': [...START, { layout: 'default' }, { accept: 'no' }, { friend: ['Bo Snare', 'pad:1'] }, { friend: ['Bo Clap', 'pad:3'] }, { pickPad: 1 }, { inst: 'drums' }, { wait: 300 }, { winPx: [1180, 600] }, { stage: 'declined' }],
+  'own-missing-seq': [...START, { layout: 'default' }, { song: true }, { accept: 'no' }, { friend: ['Bo Snare', 'pad:1'] }, { friend: ['Bo Vox Chop', 'new'] }, { wav: ['Big Kick', 'kick', 0.8, 44100, 1, 'pad:0'] }, { wait: 600 }, { stage: 'declined' }],
+  'own-missing-roll': [...START, { layout: 'default' }, { song: true }, { accept: 'no' }, { friend: ['Bo Snare', 'pad:1'] }, { pick: 'drums' }, { only: 'pianoroll' }, { stage: 'declined' }],
+  'own-browser': [...START, { layout: 'default' }, { accept: 'no' }, { wav: ['Glass Chord', 'chord', 2.5, 48000, 2, 'new'] }, { wav: ['Big Kick', 'kick', 0.8, 44100, 1, 'song'] }, { friend: ['Bo Snare', 'pad:1'] }, { wait: 600 }, { stage: 'declined' }],
+  'smp-win-kindmin': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { winRem: [57.25, 31] }, { wait: 300 }],
+  'drums-win-kindmin': [...START, { layout: 'default' }, { inst: 'drums' }, { wait: 300 }, { winRem: [46, 27] }],
   'desk-three': [...START, { layout: 'default' }, { song: true }, { sampler: 'smp-held-air' }, { padSound: [6, 'clap'] }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { winPx: [1180, 600] }],
 };
 
 /** @param {number} ms @returns {Promise<void>} */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * A small WAV file made here (16-bit), as a player's own sound file would be.
+ * @param {any} win    the game's window (its File)
+ * @param {string} name
+ * @param {string} kind   'kick', 'chord', 'pad' or 'noise'
+ * @param {number} secs
+ * @param {number} rate
+ * @param {number} ch
+ * @returns {any} a File of the game's window
+ */
+function makeWav(win, name, kind, secs, rate, ch) {
+  const n = Math.floor(secs * rate);
+  const size = 44 + n * ch * 2;
+  const buf = new ArrayBuffer(size);
+  const v = new DataView(buf);
+  const tag = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  tag(0, 'RIFF'); v.setUint32(4, size - 8, true); tag(8, 'WAVE'); tag(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+  v.setUint16(22, ch, true); v.setUint32(24, rate, true); v.setUint32(28, rate * ch * 2, true); v.setUint16(32, ch * 2, true); v.setUint16(34, 16, true);
+  tag(36, 'data'); v.setUint32(40, n * ch * 2, true);
+  let seed = 11;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed / 2147483647) * 2 - 1; };
+  for (let i = 0; i < n; i++) {
+    const t = i / rate;
+    for (let c = 0; c < ch; c++) {
+      let x = 0;
+      if (kind === 'kick') x = 0.9 * Math.exp(-t * 6) * Math.sin(2 * Math.PI * (55 + 300 * Math.exp(-t * 25)) * t) + (t < 0.05 ? 0.4 * rnd() * (1 - t / 0.05) : 0);
+      else if (kind === 'chord') { const e = Math.min(1, t * 20) * Math.exp(-t * 0.8); x = 0.3 * e * (Math.sin(2 * Math.PI * 220 * t) + Math.sin(2 * Math.PI * (c ? 329.6 : 277.2) * t) + 0.4 * Math.sin(2 * Math.PI * 440 * t * (1 + 0.002 * Math.sin(6 * t)))); }
+      else if (kind === 'noise') x = 0.5 * rnd() * Math.exp(-t * 9);
+      else x = 0.25 * Math.sin(2 * Math.PI * 110 * t) * Math.min(1, t * 2);
+      v.setInt16(44 + (i * ch + c) * 2, Math.max(-32767, Math.min(32767, Math.round(x * 32000))), true);
+    }
+  }
+  return new win.File([buf], name + '.wav', { type: 'audio/wav' });
+}
+
+/**
+ * Where a step's sound goes: [track id, pad] for the action soundFile ('' = a new sampler).
+ * @param {any} debug
+ * @param {string} to   'sampler', 'new', 'song' or 'pad:<n>'
+ * @returns {[string, string]}
+ */
+function placeFor(debug, to) {
+  if (to === 'sampler') return [firstTrack(debug, 'sampler'), '-1'];
+  if (to === 'song') return ['song', '-1'];
+  if (to.startsWith('pad:')) return [firstTrack(debug, 'drums'), to.slice(4)];
+  return ['', '-1'];
+}
 
 /**
  * Clicks the visible button or tab whose text is exactly `text`.
@@ -440,11 +526,64 @@ async function run() {
       for (let i = 0; i < 800; i++) {
         const ui = debug.ui();
         const song = debug.song();
-        const want = song.trackOrder.map((t) => song.tracks[t]).filter((t) => t.kind === 'sampler' && t.sound).map((t) => t.sound.id);
+        const want = song.trackOrder.map((t) => song.tracks[t]).filter((t) => t.kind === 'sampler' && t.sound)
+          .map((t) => (t.sound.kind === 'file' ? 'file:' + t.sound.id : t.sound.id)).filter((k) => !k.startsWith('file:') || debug.sounds.shelf.has(k.slice(5)));
         if (ui.soundMenu) for (const s of debug.defs().sounds.list) want.push(s.id);
         if (want.every((id) => !!ui.sounds[id])) break;
         await fetch('../data/limits.json?wait=' + i, { cache: 'no-store' });
       }
+    } else if (step.wav) {
+      const [nm, kind, secs, rate, ch, to] = step.wav;
+      const [track, pad] = placeFor(debug, to);
+      debug.act('soundFile', { file: makeWav(win, nm, kind, secs, rate, ch), track, pad });
+      for (let i = 0; i < 200 && debug.ui().ownSounds.busy; i++) await fetch('../data/limits.json?load=' + i, { cache: 'no-store' });
+      // Its picture: fetched from the shelf (small fetches let real time pass in a headless browser).
+      for (let i = 0; i < 100; i++) {
+        const s = debug.song();
+        const want = Object.keys(s.sounds || {}).filter((id) => s.trackOrder.some((t) => s.tracks[t].sound && s.tracks[t].sound.id === id) && debug.sounds.shelf.has(id));
+        if (want.every((id) => !!debug.ui().sounds['file:' + id])) break;
+        await fetch('../data/limits.json?draw=' + i, { cache: 'no-store' });
+      }
+    } else if (step.friend) {
+      // A friend's loaded sound, as their soundAdd would put it in the song: not on this PC.
+      const [nm, to] = step.friend;
+      let h = '';
+      for (const ch of nm + 'friend-sound') h += ch.charCodeAt(0).toString(16).padStart(2, '0');
+      h = (h + 'f'.repeat(64)).slice(0, 64).replace(/[^0-9a-f]/g, 'e');
+      const id = h.slice(0, 32);
+      debug.store.request({ op: 'soundAdd', id, sound: { name: nm, rate: 48000, channels: 1, frames: 36000, bytes: 72000, hash: h } });
+      if (to === 'new') { debug.act('trackAdd', { kind: 'sampler' }); debug.sounds.use(debug.ui().selectedTrack, id); debug.act('trackRename', { id: debug.ui().selectedTrack, value: nm }); }
+      else if (to === 'sampler') debug.sounds.use(firstTrack(debug, 'sampler'), id);
+      else if (to.startsWith('pad:')) debug.sounds.pad(firstTrack(debug, 'drums'), debug.defs().drums.pads[Number(to.slice(4))].id, id);
+    } else if (step.accept !== undefined) {
+      debug.sounds.accept(step.accept);
+    } else if (step.stage) {
+      // Staged for a picture: what a room would say about the sounds that are not here.
+      const o = debug.ui().ownSounds;
+      for (const id of o.order) {
+        const st = o.states[id];
+        if (st.state === 'here') continue;
+        if (step.stage === 'coming') Object.assign(st, { state: 'arriving', got: Math.round(st.total * 0.4), why: '', text: '' });
+        else if (step.stage === 'failed') Object.assign(st, { state: 'failed', why: '', text: 'This sound did not arrive whole. Switch "take sounds from friends" off and on again to try once more.' });
+        else if (step.stage === 'notShared') Object.assign(st, { state: 'missing', why: 'notShared', text: 'Missing sound: the host of this room does not pass sounds on.' });
+        else Object.assign(st, { state: 'missing', why: 'declined', text: 'Missing sound: you chose not to take sounds from friends. Turn it on in the settings to hear it.' });
+      }
+      o.inRoom = true;
+      // Every window draws again (cancel closes no window, only menus).
+      debug.act('cancel');
+      await sleep(50);
+    } else if (step.room) {
+      // The Online panel of a room, staged for a picture (no connection is made).
+      const ui = debug.ui();
+      ui.online = { role: 'host', phase: 'open', code: 'K7QX', me: 'host', link: true, reason: '', soundsShared: true,
+        players: [{ id: 'host', name: ui.playerName || 'Jon', color: 0, host: true, sounds: true }, { id: 'p1', name: 'Bo', color: 3, host: false, sounds: true },
+          { id: 'p2', name: 'Cy', color: 6, host: false, sounds: false }, { id: 'p3', name: 'Dee', color: 9, host: false, sounds: true }] };
+      const o = ui.ownSounds;
+      const first = o.order.find((id) => o.states[id].state === 'here');
+      o.inRoom = true; o.shared = true;
+      o.sending = first ? [{ id: first, name: o.states[first].name, to: 'Bo', pct: 40 }, { id: first, name: o.states[first].name, to: 'Dee', pct: 12 }] : [];
+      for (const id of o.order) if (o.states[id].state !== 'here') Object.assign(o.states[id], { state: 'arriving', got: Math.round(o.states[id].total * 0.65) });
+      debug.act('menu', { id: 'online' });
     } else if (step.waveZoom) {
       debug.act('waveView', { scope: firstTrack(debug, 'sampler'), zoom: step.waveZoom[0], at: step.waveZoom[1] });
     }
@@ -458,7 +597,7 @@ async function run() {
   }
   await sleep(300);
   // A headless browser has no song storage, so the game shows a notice about it: not part of the look.
-  for (const el of frame.contentDocument.querySelectorAll('[class*="toast"], [class*="notice"]')) {
+  for (const el of frame.contentDocument.querySelectorAll('[class*="toast"], [class*="notice"], [class*="own-note"]')) {
     if (/cannot be kept in this browser/.test(el.textContent || '')) /** @type {any} */ (el).style.display = 'none';
   }
   document.title = 'ready: ' + name;
