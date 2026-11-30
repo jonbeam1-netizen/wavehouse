@@ -10,6 +10,9 @@ import { fft } from '../../engine/tables/builder.js';
 import { makeSlots } from '../../engine/dsp/slots.js';
 import { makeParamMap } from '../../engine/dsp/paramMap.js';
 import * as QA from './audit.js';
+import { checkSeqFeatures } from './seqcheck.js';
+import { chanceRoll } from '../../engine/seq/sequencer.js';
+import { cleanSong } from '../../song/validate.js';
 
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -879,13 +882,14 @@ async function checkSequencer(engine, defs) {
   const m1 = matchOnsets(onsets(r1, 2000), want1, tol);
   record(g, 'Song mode: notes start on the sample', m1.ok, m1.text);
 
-  // Swing 0.5: the second 16th of each pair is half a step late.
-  const song2 = kickSong(defs, [0, 1, 2, 3], 4, 120, 0.5);
+  // Full swing: the second 16th of each pair is late by the most the data allows (a triplet feel).
+  const late = defs.limits.swingMaxSteps;
+  const song2 = kickSong(defs, [0, 1, 2, 3], 4, 120, 1);
   applyEdit(song2, { op: 'placeAdd', placement: { id: 'pl1', patternId: 'p1', startStep: 0, lengthSteps: 4 } }, defs);
   const r2 = await engine.renderOffline(defs, song2, [play('song', 0)], 4 * step / rate);
-  const want2 = [0, 1.5, 2, 3.5].map((s) => Math.round(s * step) + 1);
+  const want2 = [0, 1 + late, 2, 3 + late].map((s) => Math.round(s * step) + 1);
   const m2 = matchOnsets(onsets(r2, 400), want2, tol);
-  record(g, 'Swing moves every second 16th late', m2.ok, m2.text);
+  record(g, 'Swing moves every second 16th late (full swing, in the sound)', m2.ok, m2.text);
 
   // Jam mode: a launch for step 16 waits for it.
   const song3 = kickSong(defs, [0, 4, 8, 12], 16);
@@ -982,6 +986,103 @@ async function checkSequencer(engine, defs) {
   applyEdit(songL, { op: 'placeAdd', placement: { id: 'pl1', patternId: 'p1', startStep: 0, lengthSteps: 16 } }, defs);
   const rl = await engine.renderOffline(defs, songL, [play('song', 0), { time: 0.5, type: 'noteOn', trackId: 'kit', pitch: 37, vel: 1 }], 1);
   record(g, 'Live drum hits while playing', stats(rl, 0.5, 0.6).peak > 0.01, 'peak of the live hit ' + stats(rl, 0.5, 0.6).peak.toFixed(3));
+}
+
+/**
+ * The sequencer features in the real sound (the sound thread, rendered silently into memory):
+ * the numbers in checkSeqFeatures come from the sequencer alone, these from what it makes.
+ * @param {Engine} engine
+ * @param {Defs} defs
+ * @returns {Promise<void>}
+ */
+async function checkSeqSound(engine, defs) {
+  const g = 'Sequencer features (sound)';
+  const rate = 48000;
+  const tol = 2;
+  /** @type {TimedEvent} */
+  const play = { time: 0, type: 'session', op: { op: 'play', mode: 'song', fromStep: 0 } };
+  /** @type {(song: Song, id: string, steps: number) => void} */
+  const place = (song, id, steps) => { if (applyEdit(song, { op: 'placeAdd', placement: { id: 'pl-' + id, patternId: id, startStep: 0, lengthSteps: steps } }, defs) === null) throw new Error('placeAdd refused'); };
+  /** @type {(song: Song, edit: any) => void} */
+  const must = (song, edit) => { if (applyEdit(song, edit, defs) === null) throw new Error('edit refused: ' + JSON.stringify(edit)); };
+
+  // A roll: one kick with repeat 2 at 40 bpm (a step is 18000 samples, so the hits are 9000 apart).
+  const slow = (60 / 40 / 4) * rate;
+  const roll = kickSong(defs, [0, 2], 4, 40);
+  must(roll, { op: 'noteSet', patternId: 'p1', noteId: 'n0', changes: { repeat: 2 } });
+  place(roll, 'p1', 4);
+  const rr = await engine.renderOffline(defs, roll, [play], 4 * slow / rate);
+  const mr = matchOnsets(onsets(rr, 400), [0, 0.5, 2].map((s) => Math.round(s * slow) + 1), tol);
+  record(g, 'Repeat 2 on a drum hit: two hits half a step apart', mr.ok, mr.text);
+
+  // A row length: the kick row loops every 3 steps inside an 8-step pattern.
+  const step = (60 / 120 / 4) * rate;
+  const rows = kickSong(defs, [0], 8);
+  must(rows, { op: 'rowSet', patternId: 'p1', pitch: 36, steps: 3 });
+  place(rows, 'p1', 16);
+  const rw = await engine.renderOffline(defs, rows, [play], 16 * step / rate);
+  const mw = matchOnsets(onsets(rw, 2000), [0, 3, 6, 8, 11, 14].map((s) => Math.round(s * step) + 1), tol);
+  record(g, 'Row length 3 in an 8-step pattern: hits on steps 0 3 6, then 8 11 14', mw.ok, mw.text);
+
+  // Chance: the hits in the sound are the ones the roll says, and two renders are the same.
+  const dice = kickSong(defs, [0], 1);
+  must(dice, { op: 'noteSet', patternId: 'p1', noteId: 'n0', changes: { chance: 0.5 } });
+  place(dice, 'p1', 32);
+  /** @type {number[]} */
+  const wantSteps = [];
+  for (let s = 0; s < 32; s++) if (chanceRoll('n0', s * 24) < 0.5) wantSteps.push(s);
+  const d1 = await engine.renderOffline(defs, dice, [play], 32 * step / rate);
+  const d2 = await engine.renderOffline(defs, JSON.parse(JSON.stringify(dice)), [play], 32 * step / rate);
+  const md = matchOnsets(onsets(d1, 2000), wantSteps.map((s) => Math.round(s * step) + 1), tol);
+  const diff = maxDifference(d1, d2);
+  record(g, 'Chance 0.5: the hits in the sound are the ones the roll gives, and a second render is the same', md.ok && wantSteps.length > 4 && wantSteps.length < 28 && diff === 0,
+    md.text + ' (' + wantSteps.length + ' of 32 steps), difference between two renders ' + diff);
+
+  // WAV export with chance, repeat, swing and a row length: twice gives the same bytes.
+  const mix = kickSong(defs, [0, 1, 2, 3, 5, 6], 8);
+  must(mix, { op: 'songSet', key: 'swing', value: 0.7 });
+  must(mix, { op: 'noteSet', patternId: 'p1', noteId: 'n1', changes: { chance: 0.5 } });
+  must(mix, { op: 'noteSet', patternId: 'p1', noteId: 'n3', changes: { chance: 0.3, repeat: 3 } });
+  must(mix, { op: 'noteAdd', patternId: 'p1', note: { id: 'sn', start: 30, length: 6, pitch: 37, vel: 1, chance: 0.6 } });
+  must(mix, { op: 'rowSet', patternId: 'p1', pitch: 37, steps: 5 });
+  place(mix, 'p1', 32);
+  const w1 = new Uint8Array(await (await engine.renderWav(defs, mix, { sampleRate: 44100, bits: 16, tailSeconds: 0.5 })).arrayBuffer());
+  const w2 = new Uint8Array(await (await engine.renderWav(defs, JSON.parse(JSON.stringify(mix)), { sampleRate: 44100, bits: 16, tailSeconds: 0.5 })).arrayBuffer());
+  let differ = w1.length === w2.length ? 0 : -1;
+  let loud = 0;
+  if (differ === 0) for (let i = 44; i < w1.length; i++) { if (w1[i] !== w2[i]) differ++; if (w1[i] !== 0) loud++; }
+  record(g, 'WAV export with swing, chance, repeat and a row length: two exports are the same, byte for byte', differ === 0 && loud > 1000, w1.length + ' bytes, ' + (differ < 0 ? 'different lengths' : differ + ' bytes differ'));
+
+  // The same key twice in a row on a synth: the second note is held, not cut off as it starts.
+  const twice = songOf(defs, [{ id: TRACK, kind: 'synth', params: { 'osc1.pos': 0, 'osc1.random': 0, 'env1.release': 30 } }]);
+  const pat = createPattern('tw', TRACK, 'Twice', 8);
+  must(twice, { op: 'patternAdd', pattern: pat });
+  must(twice, { op: 'noteAdd', patternId: 'tw', note: { id: 'a', start: 0, length: 48, pitch: 60, vel: 0.8 } });
+  must(twice, { op: 'noteAdd', patternId: 'tw', note: { id: 'b', start: 48, length: 96, pitch: 60, vel: 0.8 } });
+  place(twice, 'tw', 8);
+  const tw = await engine.renderOffline(defs, twice, [play], 8 * step / rate);
+  const first = rmsIn(tw, 0.5 * step / rate, 1.5 * step / rate);
+  const second = rmsIn(tw, 4 * step / rate, 5.5 * step / rate);
+  const after = rmsIn(tw, 7 * step / rate, 8 * step / rate);
+  record(g, 'The same key twice in a row: the second note sounds for its whole length', first > 0.01 && second > first * 0.5 && after < first * 0.05,
+    'first note ' + first.toFixed(4) + ', second note (steps 4 to 5.5) ' + second.toFixed(4) + ', after it ' + after.toExponential(1));
+
+  // An old song (format 1, no new fields) sounds the same as the same song made today.
+  const today = kickSong(defs, [0, 3, 4, 6], 8);
+  place(today, 'p1', 8);
+  const oldRaw = JSON.parse(JSON.stringify(today));
+  oldRaw.format = 1;
+  for (const id of Object.keys(oldRaw.tracks)) delete oldRaw.tracks[id].swing;
+  for (const pid of Object.keys(oldRaw.patterns)) {
+    delete oldRaw.patterns[pid].rowSteps;
+    for (const nid of Object.keys(oldRaw.patterns[pid].notes)) { delete oldRaw.patterns[pid].notes[nid].chance; delete oldRaw.patterns[pid].notes[nid].repeat; }
+  }
+  const opened = cleanSong(oldRaw, defs);
+  if (opened === null) { record(g, 'An old song opens and sounds the same', false, 'the old song was refused'); return; }
+  const o1 = await engine.renderOffline(defs, today, [play], 8 * step / rate);
+  const o2 = await engine.renderOffline(defs, opened, [play], 8 * step / rate);
+  const mo = matchOnsets(onsets(o2, 2000), [0, 3, 4, 6].map((s) => Math.round(s * step) + 1), tol);
+  record(g, 'An old song (format 1) opens and sounds the same: same hits, no difference in the sound', mo.ok && maxDifference(o1, o2) === 0, mo.text + ', difference ' + maxDifference(o1, o2));
 }
 
 /**
@@ -1340,6 +1441,10 @@ async function run() {
     await checkPump(engine, defs);
     await checkDrums(engine, defs);
     await checkSequencer(engine, defs);
+    status = 'Sequencer features…';
+    draw();
+    checkSeqFeatures(record, defs);
+    await checkSeqSound(engine, defs);
     await checkWav(engine, defs);
     await checkSessionFixes(engine, defs);
     await checkQuality(engine, defs);

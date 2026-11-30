@@ -31,7 +31,7 @@ const HAS_PERFORMANCE = typeof performance !== 'undefined' && typeof performance
 
 /** Edits that only change notes, patterns, clip slots or placements: the sequencer reads those live. */
 const NOTE_OPS = new Set(['noteAdd', 'noteRemove', 'noteSet', 'patternAdd', 'patternRemove', 'patternRestore',
-  'patternSet', 'slotSet', 'placeAdd', 'placeRemove', 'placeSet']);
+  'patternSet', 'rowSet', 'slotSet', 'placeAdd', 'placeRemove', 'placeSet']);
 
 /** @returns {number} real time in milliseconds */
 function clockMs() {
@@ -101,7 +101,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     this.trackL = new Float32Array(this.block);
     this.trackR = new Float32Array(this.block);
     this.spare = new Float32Array(128);
-    this.seqer = new Sequencer(sampleRate);
+    this.seqer = new Sequencer(sampleRate, o.defs.limits.swingMaxSteps);
 
     /** @type {FxBlock} filled in again for every small block */
     this.fxBlock = {

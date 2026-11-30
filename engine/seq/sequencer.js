@@ -11,9 +11,61 @@
 // note it starts is remembered until it has been ended, so no note can get stuck: a removed note,
 // a removed pattern, a stop, a seek, a loop wrap or a clip change all end the notes they leave.
 // Song positions are in steps (16th notes), with fractions.
-import { TICKS_PER_STEP } from '../../song/song.js';
+//
+// What one note turns into (all worked out here, per block, from the song as it is right now):
+//   row length  a pattern may give a pitch (a drum pad, a key) its own loop length, pattern.rowSteps.
+//               That row's notes then come round every so many steps for the whole pattern pass,
+//               starting again when the pattern itself starts again; notes at or past the row's
+//               length do not play. A note of such a row ends at the latest when it comes round again.
+//   chance      a note with chance under 1 is rolled once per time it comes round. The roll is not
+//               random: it is worked out from the note's id and the song step it lands on
+//               (chanceRoll), so every PC in a room, a second listen and a WAV export all get the
+//               same hits. All the repeats of a note share its one roll.
+//   repeat      a note with repeat 2..4 is hit that many times, evenly spread over one step (a roll).
+//               On a synth each hit ends when the next begins; the last one takes what is left of
+//               the note (song.js repeatHitLength).
+//   swing       per track: the song's amount times the track's share times the most the data allows
+//               (limits.swingMaxSteps). It moves where things land, last of all (song.js
+//               swingPosition): on 16ths stay, off 16ths are late, positions in between move in
+//               proportion, note ends too.
+// A note's start is in ticks and is placed to the sample wherever it is: on a step, on a 32nd or a
+// triplet, or shifted a few ticks off the grid.
+import { TICKS_PER_STEP, swingPosition, repeatHitLength } from '../../song/song.js';
+import { DEFAULT_LIMITS, SWING_MAX_STEPS_CAP } from '../../song/defs.js';
 
 /** @typedef {import('../../song/song.js').Song} Song */
+
+/** How far back (in steps) a stretch looks for notes that swing and repeats have pushed into it:
+ *  a repeat starts less than one step after its note, and swing delays by less than one step. */
+const LOOK_BACK = 2;
+
+/**
+ * The roll for one coming-round of a note with chance: a number from 0 up to (not including) 1,
+ * worked out from the note's id and the tick of the song it lands on (before swing). The note
+ * plays when the roll is under its chance. Whole-number maths only (the same on every browser).
+ * @param {string} noteId
+ * @param {number} tick   the song position in ticks, a whole number
+ * @returns {number}
+ */
+export function chanceRoll(noteId, tick) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < noteId.length; i++) {
+    h ^= noteId.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  const t = tick > 0 ? tick : 0;
+  const high = Math.floor(t / 4294967296);
+  h ^= t - high * 4294967296;
+  h = Math.imul(h, 0x01000193);
+  h ^= high;
+  // A final stir, so neighbouring ticks and ids give unrelated rolls.
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
 
 /** The notes one track should start or end in the current block, in sample order. */
 export class EventList {
@@ -53,6 +105,31 @@ export class EventList {
     this.vel[i] = vel;
     this.on[i] = on ? 1 : 0;
   }
+
+  /**
+   * Adds an event in sample order, before any event already at the same sample. Used for a note
+   * that ends where another begins: the end must come first, or it would end the new note too.
+   * @param {number} offset
+   * @param {boolean} on
+   * @param {number} pitch
+   * @param {number} vel
+   * @returns {void}
+   */
+  addBefore(offset, on, pitch, vel) {
+    if (this.count >= this.offset.length) return;
+    let i = this.count++;
+    while (i > 0 && this.offset[i - 1] >= offset) {
+      this.offset[i] = this.offset[i - 1];
+      this.pitch[i] = this.pitch[i - 1];
+      this.vel[i] = this.vel[i - 1];
+      this.on[i] = this.on[i - 1];
+      i--;
+    }
+    this.offset[i] = offset;
+    this.pitch[i] = pitch;
+    this.vel[i] = vel;
+    this.on[i] = on ? 1 : 0;
+  }
 }
 
 /** What the sequencer keeps for one track. */
@@ -78,8 +155,10 @@ export class SeqTrack {
     this.hasNext = false;
     this.next = '';
     this.nextAt = 0;
-    // Notes started and not yet ended: pitch, note id, pattern id, the step its pattern pass
-    // started on, and the step it must end by at the latest.
+    // Notes started and not yet ended: pitch, note id, pattern id, the step its row pass started
+    // on (the pattern pass, plus whole turns of the row for a row with its own length), the step
+    // it must end by at the latest, which hit of a repeated note it is and out of how many, and
+    // the block and sample it started in (so its end never lands on or before its own start).
     this.hPitch = new Int32Array(held);
     /** @type {string[]} */
     this.hNote = new Array(held).fill('');
@@ -87,6 +166,10 @@ export class SeqTrack {
     this.hPat = new Array(held).fill('');
     this.hBase = new Float64Array(held);
     this.hCut = new Float64Array(held);
+    this.hSeg = new Int32Array(held);
+    this.hSegs = new Int32Array(held);
+    this.hBlock = new Float64Array(held);
+    this.hOn = new Int32Array(held);
     this.hCount = 0;
     /** scratch for a late join: which held notes the new clip keeps */
     this.kept = new Uint8Array(held);
@@ -96,11 +179,15 @@ export class SeqTrack {
    * @param {number} pitch
    * @param {string} noteId
    * @param {string} patternId
-   * @param {number} base
-   * @param {number} cut
+   * @param {number} base    the step the note's row pass started on
+   * @param {number} cut     the step it must end by at the latest
+   * @param {number} seg     which hit of a repeated note (0 for a plain note)
+   * @param {number} segs    how many hits the note had when it started (1 for a plain note)
+   * @param {number} block   the number of the block it starts in
+   * @param {number} on      the sample of that block it starts on
    * @returns {void}
    */
-  hold(pitch, noteId, patternId, base, cut) {
+  hold(pitch, noteId, patternId, base, cut, seg, segs, block, on) {
     if (this.hCount >= this.hPitch.length) return;
     const i = this.hCount++;
     this.hPitch[i] = pitch;
@@ -108,6 +195,28 @@ export class SeqTrack {
     this.hPat[i] = patternId;
     this.hBase[i] = base;
     this.hCut[i] = cut;
+    this.hSeg[i] = seg;
+    this.hSegs[i] = segs;
+    this.hBlock[i] = block;
+    this.hOn[i] = on;
+  }
+
+  /**
+   * Moves one remembered note to another place in the lists (closing a gap).
+   * @param {number} from
+   * @param {number} to
+   * @returns {void}
+   */
+  move(from, to) {
+    this.hPitch[to] = this.hPitch[from];
+    this.hNote[to] = this.hNote[from];
+    this.hPat[to] = this.hPat[from];
+    this.hBase[to] = this.hBase[from];
+    this.hCut[to] = this.hCut[from];
+    this.hSeg[to] = this.hSeg[from];
+    this.hSegs[to] = this.hSegs[from];
+    this.hBlock[to] = this.hBlock[from];
+    this.hOn[to] = this.hOn[from];
   }
 
   /**
@@ -140,9 +249,15 @@ export class SeqTrack {
 export class Sequencer {
   /**
    * @param {number} sampleRate
+   * @param {number} [swingMaxSteps]  how late (in steps) full swing makes an off 16th: Defs.limits.swingMaxSteps
    */
-  constructor(sampleRate) {
+  constructor(sampleRate, swingMaxSteps) {
     this.sr = sampleRate;
+    const late = typeof swingMaxSteps === 'number' && swingMaxSteps >= 0 ? swingMaxSteps : DEFAULT_LIMITS.swingMaxSteps;
+    /** how late (in steps) an off 16th is at full swing */
+    this.swingMax = Math.min(late, SWING_MAX_STEPS_CAP);
+    /** counts the blocks made, so a note knows whether it started in the block being made */
+    this.blockNo = 0;
     this.playing = false;
     /** @type {'jam'|'song'} */
     this.mode = 'jam';
@@ -166,7 +281,11 @@ export class Sequencer {
     this.catchNote = new Array(most).fill('');
     this.catchBase = new Float64Array(most);
     this.catchStart = new Float64Array(most);
+    this.catchCut = new Float64Array(most);
+    this.catchSeg = new Int32Array(most);
+    this.catchSegs = new Int32Array(most);
     this.catchKept = new Uint8Array(most);
+    this.catchCount = 0;
     /** the meter's launched map, kept until something in it changes */
     /** @type {Object<string, {patternId: string, atStep: number, on: boolean}>} */
     this.launchedMap = {};
@@ -175,17 +294,34 @@ export class Sequencer {
   }
 
   /**
-   * Where a step lands once swing is applied: every second 16th is late by `swing` of a step, and
-   * the time in between stretches and squeezes to match, so note lengths swing too.
-   * @param {number} g
-   * @param {number} swing
+   * How late (in steps) the off 16ths of one track are right now: the song's swing amount, times
+   * the track's share of it, times the most the data allows. A track saved before shares existed
+   * takes all of it.
+   * @param {Song} song
+   * @param {string} trackId
    * @returns {number}
    */
-  static swing(g, swing) {
-    if (swing <= 0) return g;
-    const pair = Math.floor(g / 2) * 2;
-    const p = g - pair;
-    return pair + (p < 1 ? p * (1 + swing) : 1 + swing + (p - 1) * (1 - swing));
+  swingOf(song, trackId) {
+    const amount = song.swing;
+    if (!(amount > 0)) return 0;
+    const track = song.tracks[trackId];
+    const share = track && typeof track.swing === 'number' ? track.swing : 1;
+    const late = amount * share * this.swingMax;
+    if (!(late > 0)) return 0;
+    return late < SWING_MAX_STEPS_CAP ? late : SWING_MAX_STEPS_CAP;
+  }
+
+  /**
+   * Where a remembered note started, in steps before swing (worked out from the note as it is
+   * now, so a note that is moved while it sounds is followed).
+   * @param {SeqTrack} s
+   * @param {number} i
+   * @param {{start: number}} note
+   * @returns {number}
+   */
+  heldStart(s, i, note) {
+    const segs = s.hSegs[i];
+    return s.hBase[i] + note.start / TICKS_PER_STEP + (segs > 1 ? s.hSeg[i] / segs : 0);
   }
 
   /**
@@ -298,34 +434,10 @@ export class Sequencer {
   catchUp(song, e, patternId, start, lo, a, off, swing) {
     const s = e.seq;
     const at = Math.min(this.frames - 1, Math.max(0, Math.floor(off)));
-    const pattern = song.patterns[patternId];
-    let found = 0;
-    if (pattern && pattern.lengthSteps > 0) {
-      const len = pattern.lengthSteps;
-      const from = Math.max(lo, start);
-      const k0 = Math.max(0, Math.floor((from - 1 - start) / len));
-      const k1 = Math.floor((a - start) / len);
-      for (let k = k0; k <= k1 && found < this.catchPitch.length; k++) {
-        const base = start + k * len;
-        for (const nid in pattern.notes) {
-          const note = pattern.notes[nid];
-          const local = note.start / TICKS_PER_STEP;
-          if (local >= len) continue;
-          const g = base + local;
-          const t = Sequencer.swing(g, swing);
-          if (t < from || t >= a) continue;
-          if (Sequencer.swing(g + note.length / TICKS_PER_STEP, swing) <= a) continue;
-          if (found >= this.catchPitch.length) break;
-          this.catchPitch[found] = note.pitch;
-          this.catchVel[found] = note.vel;
-          this.catchNote[found] = nid;
-          this.catchBase[found] = base;
-          this.catchStart[found] = g;
-          this.catchKept[found] = 0;
-          found++;
-        }
-      }
-    }
+    // The notes (with their chance, repeats and row lengths) that started in [lo, a) and still sound at a.
+    this.catchCount = 0;
+    this.scan(song, e, patternId, start, lo, a, a, off, swing, Infinity, true);
+    const found = this.catchCount;
     const old = s.hCount;
     for (let i = 0; i < old; i++) s.kept[i] = 0;
     for (let c = 0; c < found; c++) {
@@ -333,13 +445,15 @@ export class Sequencer {
         if (s.kept[i] || s.hPitch[i] !== this.catchPitch[c]) continue;
         const hp = song.patterns[s.hPat[i]];
         const hn = hp ? hp.notes[s.hNote[i]] : undefined;
-        if (!hn || Math.abs(s.hBase[i] + hn.start / TICKS_PER_STEP - this.catchStart[c]) > 1e-6) continue;
+        if (!hn || Math.abs(this.heldStart(s, i, hn) - this.catchStart[c]) > 1e-6) continue;
         // The same note is already sounding: it now belongs to the new clip.
         s.kept[i] = 1;
         s.hPat[i] = patternId;
         s.hNote[i] = this.catchNote[c];
         s.hBase[i] = this.catchBase[c];
-        s.hCut[i] = Infinity;
+        s.hCut[i] = this.catchCut[c];
+        s.hSeg[i] = this.catchSeg[c];
+        s.hSegs[i] = this.catchSegs[c];
         this.catchKept[c] = 1;
         break;
       }
@@ -348,10 +462,7 @@ export class Sequencer {
     let w = 0;
     for (let i = 0; i < old; i++) {
       if (!s.kept[i]) { s.events.add(at, false, s.hPitch[i], 0); continue; }
-      if (w !== i) {
-        s.hPitch[w] = s.hPitch[i]; s.hNote[w] = s.hNote[i]; s.hPat[w] = s.hPat[i];
-        s.hBase[w] = s.hBase[i]; s.hCut[w] = s.hCut[i];
-      }
+      if (w !== i) s.move(i, w);
       w++;
     }
     s.hCount = w;
@@ -359,7 +470,8 @@ export class Sequencer {
     for (let c = 0; c < found; c++) {
       if (this.catchKept[c]) continue;
       s.events.add(at, true, this.catchPitch[c], this.catchVel[c]);
-      s.hold(this.catchPitch[c], this.catchNote[c], patternId, this.catchBase[c], Infinity);
+      s.hold(this.catchPitch[c], this.catchNote[c], patternId, this.catchBase[c], this.catchCut[c],
+        this.catchSeg[c], this.catchSegs[c], this.blockNo, at);
     }
   }
 
@@ -415,6 +527,7 @@ export class Sequencer {
   run(song, session, list, entries, frames) {
     for (let t = 0; t < list.length; t++) { list[t].seq.events.count = 0; list[t].seq.events.next = 0; }
     this.frames = frames;
+    this.blockNo += 1;
     this.sps = (Math.max(1, song.bpm) / 60) * 4 / this.sr;
     // Releases asked for between blocks (stop, seek, a clip swapped at once) happen here, after the
     // lists are cleared, so they always reach the instruments.
@@ -463,11 +576,11 @@ export class Sequencer {
    * @returns {void}
    */
   window(song, list, entries, a, b, off) {
-    const swing = song.swing || 0;
     if (this.mode === 'jam') {
       for (let t = 0; t < list.length; t++) {
         const e = list[t];
         const s = e.seq;
+        const swing = this.swingOf(song, e.id);
         if (s.hasNext && s.nextAt < b) {
           this.clipNotes(song, e, s.clip, s.clipAt, a, Math.max(a, s.nextAt), a, off, swing, Infinity);
           s.cutAll(s.nextAt);
@@ -491,11 +604,11 @@ export class Sequencer {
         const e = entries.get(pl.trackId);
         if (!e) continue;
         const plEnd = pl.startStep + pl.lengthSteps;
-        if (plEnd <= a - 1 || pl.startStep >= b) continue;
-        this.clipNotes(song, e, pl.patternId, pl.startStep, a, b, a, off, swing, plEnd);
+        if (plEnd <= a - LOOK_BACK || pl.startStep >= b) continue;
+        this.clipNotes(song, e, pl.patternId, pl.startStep, a, b, a, off, this.swingOf(song, e.id), plEnd);
       }
     }
-    for (let t = 0; t < list.length; t++) this.endNotes(song, list[t], a, b, off, swing);
+    for (let t = 0; t < list.length; t++) this.endNotes(song, list[t], a, b, off, this.swingOf(song, list[t].id));
   }
 
   /**
@@ -513,6 +626,30 @@ export class Sequencer {
    * @returns {void}
    */
   clipNotes(song, e, patternId, start, lo, hi, a, off, swing, until) {
+    this.scan(song, e, patternId, start, lo, hi, a, off, swing, until, false);
+  }
+
+  /**
+   * Goes through every hit of one looping pattern that lands in [lo, hi) once swing is applied:
+   * every pass of the pattern, every turn of a row with its own length, every repeat of a note,
+   * leaving out the coming-rounds a note's chance says no to. A hit that lands before `a` (a late
+   * join) only counts while it is still sounding at `a`.
+   *   collect false: each hit is started (an event on its sample) and remembered until it ends.
+   *   collect true:  each hit is only listed in the catch-up scratch (see catchUp).
+   * @param {Song} song
+   * @param {SeqEntry} e
+   * @param {string} patternId
+   * @param {number} start    the step the pattern's first pass starts on
+   * @param {number} lo
+   * @param {number} hi
+   * @param {number} a        the start of the stretch (offsets count from here)
+   * @param {number} off
+   * @param {number} swing    how late this track's off 16ths are, in steps
+   * @param {number} until    no pass of the pattern starts a note at or after this step (a placement's end)
+   * @param {boolean} collect
+   * @returns {void}
+   */
+  scan(song, e, patternId, start, lo, hi, a, off, swing, until, collect) {
     if (patternId === '' || hi <= lo) return;
     const pattern = song.patterns[patternId];
     if (!pattern) return;
@@ -520,26 +657,75 @@ export class Sequencer {
     if (!(len > 0)) return;
     const from = Math.max(lo, start);
     if (from >= hi) return;
-    // Swing moves a note up to 0.75 of a step later, so look a little earlier than the stretch.
-    const k0 = Math.max(0, Math.floor((from - 1 - start) / len));
+    // Swing and repeats move a hit later, so look a little earlier than the stretch.
+    const early = from - LOOK_BACK;
+    const k0 = Math.max(0, Math.floor((early - start) / len));
     const k1 = Math.floor((hi - start) / len);
     const s = e.seq;
     const notes = pattern.notes;
+    const rows = pattern.rowSteps;
     for (let k = k0; k <= k1; k++) {
       const base = start + k * len;
+      const passEnd = base + len;
       for (const nid in notes) {
         const note = notes[nid];
         const local = note.start / TICKS_PER_STEP;
-        if (local >= len) continue;
-        const g = base + local;
-        if (g >= until) continue;
-        const t = Sequencer.swing(g, swing);
-        if (t < from || t >= hi) continue;
-        // A note from before this stretch (a late join) only starts if it is still sounding.
-        if (t < a && Sequencer.swing(g + note.length / TICKS_PER_STEP, swing) <= a) continue;
-        const offset = Math.min(this.frames - 1, Math.max(0, Math.floor(off + (t - a) / this.sps)));
-        s.events.add(offset, true, note.pitch, note.vel);
-        s.hold(note.pitch, nid, patternId, base, until);
+        // The row's own loop length, when it has one that is shorter than the pattern.
+        let row = len;
+        let ownRow = false;
+        if (rows) {
+          const r = rows[note.pitch];
+          if (r >= 1 && r < len) { row = r; ownRow = true; }
+        }
+        if (local >= row) continue;
+        const chance = note.chance;
+        const segs = note.repeat > 1 ? note.repeat : 1;
+        // The first turn of the row that can still reach this stretch.
+        let turn = Math.floor((early - base - local) / row);
+        if (turn < 0) turn = 0;
+        for (; ; turn++) {
+          const rowBase = base + turn * row;
+          const g0 = rowBase + local;
+          // Written so that a broken number (NaN) ends the loop too.
+          if (!(g0 < passEnd && g0 < until && g0 < hi)) break;
+          if (chance < 1 && chanceRoll(nid, Math.round(g0 * TICKS_PER_STEP)) >= chance) continue;
+          // A note of a row with its own length ends at the latest when it comes round again.
+          let cut = until;
+          if (ownRow) {
+            const again = swingPosition(g0 + row < passEnd ? g0 + row : passEnd + local, swing);
+            if (again < cut) cut = again;
+          }
+          for (let seg = 0; seg < segs; seg++) {
+            const g = seg === 0 ? g0 : g0 + seg / segs;
+            if (g >= until) break;
+            const t = swingPosition(g, swing);
+            if (t < from || t >= hi) continue;
+            // A hit from before this stretch (a late join) only starts if it is still sounding.
+            if (t < a) {
+              let end = swingPosition(g + repeatHitLength(note.length, segs, seg) / TICKS_PER_STEP, swing);
+              if (end > cut) end = cut;
+              if (end <= a) continue;
+            }
+            if (collect) {
+              const c = this.catchCount;
+              if (c >= this.catchPitch.length) return;
+              this.catchPitch[c] = note.pitch;
+              this.catchVel[c] = note.vel;
+              this.catchNote[c] = nid;
+              this.catchBase[c] = rowBase;
+              this.catchStart[c] = g;
+              this.catchCut[c] = cut;
+              this.catchSeg[c] = seg;
+              this.catchSegs[c] = segs;
+              this.catchKept[c] = 0;
+              this.catchCount = c + 1;
+            } else {
+              const offset = Math.min(this.frames - 1, Math.max(0, Math.floor(off + (t - a) / this.sps)));
+              s.events.add(offset, true, note.pitch, note.vel);
+              s.hold(note.pitch, nid, patternId, rowBase, cut, seg, segs, this.blockNo, offset);
+            }
+          }
+        }
       }
     }
   }
@@ -562,17 +748,27 @@ export class Sequencer {
       const note = pattern ? pattern.notes[s.hNote[i]] : undefined;
       // A note that is gone, or whose pitch was changed, ends now.
       let end = -Infinity;
-      if (note && note.pitch === s.hPitch[i]) end = Sequencer.swing(s.hBase[i] + (note.start + note.length) / TICKS_PER_STEP, swing);
+      if (note && note.pitch === s.hPitch[i]) {
+        const length = repeatHitLength(note.length, s.hSegs[i], s.hSeg[i]);
+        end = swingPosition(this.heldStart(s, i, note) + length / TICKS_PER_STEP, swing);
+      }
       if (end > s.hCut[i]) end = s.hCut[i];
-      if (end < b) {
+      let keep = end >= b;
+      if (!keep) {
         const at = end <= a ? Math.floor(off) : Math.floor(off + (end - a) / this.sps);
-        const offset = Math.min(this.frames - 1, Math.max(0, at));
-        s.events.add(offset, false, s.hPitch[i], 0);
-      } else {
-        if (w !== i) {
-          s.hPitch[w] = s.hPitch[i]; s.hNote[w] = s.hNote[i]; s.hPat[w] = s.hPat[i];
-          s.hBase[w] = s.hBase[i]; s.hCut[w] = s.hCut[i];
+        let offset = Math.min(this.frames - 1, Math.max(0, at));
+        // A note never ends on or before the sample it started on: one sample later, or (at the
+        // very end of the block) at the start of the next block.
+        if (s.hBlock[i] === this.blockNo && offset <= s.hOn[i]) {
+          if (s.hOn[i] + 1 < this.frames) offset = s.hOn[i] + 1;
+          else keep = true;
         }
+        // The end goes before anything else on its sample, so a note that starts where this one
+        // ends (the same key again, the next hit of a roll) is not ended along with it.
+        if (!keep) s.events.addBefore(offset, false, s.hPitch[i], 0);
+      }
+      if (keep) {
+        if (w !== i) s.move(i, w);
         w++;
       }
     }
