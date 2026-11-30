@@ -106,7 +106,6 @@
                                    no to sounds), a sound being sent and one arriving (not a real room)
     { accept: 'yes' | 'no' | '' }  the setting "take sounds from friends"
     Item 57, record, metronome, count-in, a MIDI keyboard:
-    { countShow: 13 }              a staged meter of a count-in under way, that many steps before the start
     { midiFake: ['Name', ...] }    MIDI keyboards with these names (a stand-in for Web MIDI, through the
                                    input layer's own code), "Any MIDI keyboard" picked
     { wait: ms }
@@ -281,10 +280,9 @@ const VIEWS = {
   'own-browser': [...START, { layout: 'default' }, { accept: 'no' }, { wav: ['Glass Chord', 'chord', 2.5, 48000, 2, 'new'] }, { wav: ['Big Kick', 'kick', 0.8, 44100, 1, 'song'] }, { friend: ['Bo Snare', 'pad:1'] }, { wait: 600 }, { stage: 'declined' }],
   'smp-win-kindmin': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { winRem: [57.25, 31] }, { wait: 300 }],
   'drums-win-kindmin': [...START, { layout: 'default' }, { inst: 'drums' }, { wait: 300 }, { winRem: [46, 27] }],
-  // Item 57: Record on (armed), the metronome on, snap while recording on; the same during a count-in;
-  // Song > Settings with two MIDI keyboards plugged in (stand-ins).
+  // Item 57: Record on (armed), the metronome on, snap while recording on; Song > Settings with two
+  // MIDI keyboards plugged in (stand-ins). (A count-in needs the sound running: see the steady check's T6.)
   'rec-bar': [...START, { layout: 'default' }, { beat: true }, { act: ['recToggle'] }, { act: ['metronomeToggle'] }, { act: ['recSnapToggle'] }],
-  'rec-count': [...START, { layout: 'default' }, { beat: true }, { act: ['recToggle'] }, { act: ['metronomeToggle'] }, { countShow: 13 }],
   'settings-midi': [...START, { layout: 'default' }, { beat: true }, { midiFake: ['Keystation 49 MK3', 'Studio Pad 25'] }, { wait: 300 }, { act: ['menu', { id: 'settings' }] }],
   'desk-three': [...START, { layout: 'default' }, { song: true }, { sampler: 'smp-held-air' }, { padSound: [6, 'clap'] }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { winPx: [1180, 600] }],
 };
@@ -642,11 +640,6 @@ async function run() {
       const show = () => debug.meterShow(Object.assign({ voices: 0, load: 0, step: 0, playing: false, tracks: {}, tracksL: {}, tracksR: {}, gr: {} }, debug.meter() || {},
         { master: [mixL[0], mixR[0]], mixL, mixR, limit: 0.7 }));
       show();
-      setInterval(show, 40);
-    }
-    else if (step.countShow) {
-      // A count-in staged for a picture: the meter says how many steps are still to come.
-      const show = () => debug.meterShow(Object.assign({ voices: 0, load: 0, step: 0, tracks: {}, tracksL: {}, tracksR: {}, gr: {} }, debug.meter() || {}, { playing: false, countIn: step.countShow }));
       setInterval(show, 40);
     }
     else if (step.midiFake) {
