@@ -484,7 +484,8 @@ export function createPianoRollPane(ctx) {
       c.fillStyle = line.color;
       for (const n of line.notes) {
         const x = xOf(n.start);
-        const nw = line.hits ? 3 : Math.max(3, n.length * ppt - 1);
+        // A drum hit: a mark up to half a step wide, so it reads at a glance; a note: as long as it is held.
+        const nw = line.hits ? Math.max(3, Math.min(9, TICKS_PER_STEP * ppt * 0.45)) : Math.max(3, n.length * ppt - 1);
         if (x + nw < geo.keysW || x > w) continue;
         c.fillRect(x, y, nw, lineH);
       }
