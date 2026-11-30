@@ -30,6 +30,7 @@ import { groupParams, leaf } from './layout.js';
  * @typedef {Object} Extra
  * @property {(t: Track) => boolean} [dim]    also dim it when this is true (it does nothing right now)
  * @property {(t: Track) => string} [name]    a name that follows other settings
+ * @property {string[]} [names]               every name `name` may give (the knob is as wide as the longest)
  * @property {(t: Track) => string} [hint]
  * @property {string} [label]                 a fixed short name in place of the param's own
  */
@@ -175,7 +176,7 @@ export function createBinder(ctx) {
    * @returns {HTMLElement}
    */
   function knob(def, size, x) {
-    const w = W.createKnob({ def, scope: '', size: size || 'sm', label: x && x.label ? x.label : undefined });
+    const w = W.createKnob({ def, scope: '', size: size || 'sm', label: x && x.label ? x.label : undefined, names: x && x.names ? x.names : undefined });
     /** @param {Track} t @param {UiState} ui */
     const update = (t, ui) => {
       const r = routesOf(t, ui, def);

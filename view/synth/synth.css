@@ -126,6 +126,7 @@
 /* The bar's knob lies on its side: the dial, then its name (or its value). */
 .inst-level .knob { --size: 1.7rem; display: flex; align-items: center; gap: 0.3rem; width: auto; }
 .inst-level .knob-label { width: 3.7rem; text-align: left; }
+.inst-level .knob-value { left: 0; transform: none; padding: 0; background: none; }
 .inst-level .meter { --meter-w: 5rem; }
 
 /* ================================================================ pages */

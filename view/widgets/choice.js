@@ -2,6 +2,8 @@
 // such as wavetables and filter types. Whether the list is open is the caller's state (uiState in
 // the game): clicking the name sends choiceOpen, clicking beside the open list sends cancel, and
 // picking an item sends a paramChange. It only draws.
+// Its name is as wide as opts.width, or with no width given as its longest entry: picking another
+// entry never changes its size (open list item 51).
 
 import { el, markControl, markValue, setText, setClass } from './dom.js';
 import { ACTION_CHOICE_OPEN, ACTION_CANCEL } from '../../input/actions.js';
@@ -50,7 +52,20 @@ export function createChoice(opts) {
   name.setAttribute('aria-label', def.name);
   if (opts.width) { name.style.width = opts.width; name.style.minWidth = opts.width; }
   const nameText = el('span', 'choice-name-text');
-  name.append(nameText);
+  if (opts.width || !choices.length) name.append(nameText);
+  else {
+    // No width given: the box is as wide as its longest entry from the start, and stays so, so
+    // picking another entry never pushes what is beside it. Every entry lies, unseen, in the same
+    // place as the one shown (a grid of one cell): the widest sets the width.
+    const stack = el('span', 'choice-name-stack');
+    stack.append(nameText);
+    for (const text of choices) {
+      const ghost = el('span', 'choice-name-ghost', text);
+      ghost.setAttribute('aria-hidden', 'true');
+      stack.append(ghost);
+    }
+    name.append(stack);
+  }
   if (hasList) {
     name.dataset.action = ACTION_CHOICE_OPEN;
     name.dataset.scope = scope;

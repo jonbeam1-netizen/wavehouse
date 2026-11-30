@@ -481,7 +481,8 @@ export function createSoundPage(b) {
     /** @type {Set<ParamDef>} */
     const used = new Set(typeDef ? [typeDef] : []);
     // The extra knob is named after what it does on the chosen type, and dimmed on types that ignore it.
-    const extras = { extra: { dim: (/** @type {Track} */ t) => !extraNames[typeOf(t)], name: (/** @type {Track} */ t) => extraNames[typeOf(t)] || 'Shape' } };
+    // It is as wide as its longest name, so picking another type does not slide the row.
+    const extras = { extra: { dim: (/** @type {Track} */ t) => !extraNames[typeOf(t)], name: (/** @type {Track} */ t) => extraNames[typeOf(t)] || 'Shape', names: [...new Set(['Shape', ...Object.values(extraNames).map(String)])] } };
     const face = W.el('div', 'blk-face blk-face-first');
     face.append(
       row('blk-row', b.controls(g, ['cutoff', 'res', 'drive'], used, extras)),

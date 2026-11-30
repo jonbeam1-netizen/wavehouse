@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wavehouse: steady check</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./songcheck/page.css">
+</head>
+<body>
+  <!-- Starts the real game (muted) in a frame and, for each case, changes a value that changes
+       while the player works (the tempo, a knob being dragged, a fader across 0 dB, a pattern's or
+       a track's name, a count going from 9 to 10, ...) through the real actions and edits. It
+       passes when nothing beside that value moved or changed size by more than half a pixel. It
+       proves that the screens hold still, not how they look. -->
+  <div id="game" class="sc-page">Starting the game (muted)...</div>
+  <script type="module" src="./steadycheck/page.js"></script>
+</body>
+</html>

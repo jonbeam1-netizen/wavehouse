@@ -667,6 +667,10 @@
   --agree-w: 40rem;
   --agree-backdrop: rgba(0, 0, 0, 0.62);
   --agree-yes-edge: var(--accent-dim);
+
+  /* Steady widths: values that change while the player works keep these (item 51) */
+  --knob-value-bg: var(--display-bg);
+  --knob-value-pad: 0.2rem;
 }
 
 /* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560

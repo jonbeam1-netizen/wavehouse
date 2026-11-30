@@ -573,6 +573,8 @@
     {"name": "setting-w", "value": "26rem", "about": "The widest the settings panel gets (title screen, Song menu).", "group": "Loaded sounds"},
     {"name": "agree-w", "value": "40rem", "about": "The widest the question \"take sounds friends load?\" gets.", "group": "Loaded sounds"},
     {"name": "agree-backdrop", "value": "rgba(0, 0, 0, 0.62)", "about": "The shade over the screen behind that question.", "group": "Loaded sounds"},
-    {"name": "agree-yes-edge", "value": "var(--accent-dim)", "about": "The edge of its \"Yes, take them\" answer.", "group": "Loaded sounds"}
+    {"name": "agree-yes-edge", "value": "var(--accent-dim)", "about": "The edge of its \"Yes, take them\" answer.", "group": "Loaded sounds"},
+    {"name": "knob-value-bg", "value": "var(--display-bg)", "about": "The small ground under a knob's value while it is moved or pointed at: the value lies over the name and may reach past the knob, so it reads over a neighbour's name.", "group": "Steady widths"},
+    {"name": "knob-value-pad", "value": "0.2rem", "about": "Room either side of a knob's value on that ground.", "group": "Steady widths"}
   ]
 }

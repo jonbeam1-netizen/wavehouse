@@ -104,7 +104,9 @@ function angleOf(norm) {
 
 /**
  * Builds a knob.
- * @param {{def: ParamDef, scope: string, label?: string, size?: 'sm'|'md'|'lg'}} opts
+ * @param {{def: ParamDef, scope: string, label?: string, size?: 'sm'|'md'|'lg', names?: string[]}} opts
+ *        names: every name the knob may be given later (state.name, a knob whose job changes):
+ *        its label is as wide as the longest from the start, so a new name never widens it
  * @returns {{el: HTMLElement, update: (state: KnobState) => void}}
  */
 export function createKnob(opts) {
@@ -143,6 +145,12 @@ export function createKnob(opts) {
   const name = el('span', 'knob-name', opts.label || def.name);
   const valueText = el('span', 'knob-value');
   label.append(name, valueText);
+  // The names it may take later lie unseen under the one shown: the longest sets the width.
+  for (const n of opts.names || []) {
+    const ghost = el('span', 'knob-name-ghost', n);
+    ghost.setAttribute('aria-hidden', 'true');
+    label.append(ghost);
+  }
   root.append(dial, label);
 
   const bipolar = isBipolar(def);
