@@ -11,14 +11,16 @@
 //           so it opens at the usual size), the synth's volume with the track's meter, pin /
 //           shrink / maximise / close
 //   main    a synth: the page that is picked and, under every page, the modulation band
-//           (view/synth/synthPanel.js). Drums: the drum panel and the track's effects, scrolling,
-//           with a line under them: its mixer track's slots come after these.
+//           (view/synth/synthPanel.js). A sampler: its one page (view/samplerPanel.js) or its
+//           Effects page (the rack and the mixer line). Drums: the drum panel and the track's
+//           effects, scrolling, with a line under them: its mixer track's slots come after these.
 //   foot    glide, the piano strip (the workspace lends it its one keyboard while this window shows
 //           the picked track and the Keyboard window is closed: never two keyboards), the scope
 //   hint    one line that says what is under the pointer or being moved: its full name, its
 //           value, what it does, and the routes on it. Long names are never cut here.
 //
-// A synth scales with its window, like a plugin with a size setting. The synth's pages need a
+// A synth and a sampler scale with their window, like a plugin with a size setting; each has its
+// own design size and floor (SCALES below: the sampler needs much less room than the synth). The synth's pages need a
 // certain room to show everything uncut (SCALE.designW x designH, in rem: the smallest inside of
 // the window at which every page shows all of it with no name squeezed). A window with less room
 // than that draws the same panel smaller: bar, page, foot and hint line sit in one box (the
@@ -40,7 +42,8 @@
 // fast as ever); a spot on a picture (envelope, LFO, piano strip) is turned into the picture's own
 // pixels by its canvas (view/widgets/canvas.js, local); pictures are drawn at the size they have
 // on the screen (the same file).
-// A drum track's panel reflows and scrolls: it is never scaled.
+// A drum track's panel reflows and scrolls: it is never scaled. The sound picker (view/soundPicker.js,
+// a sampler's sound or a kit pad's) is a menu too: outside the stage, at its usual size.
 //
 // Should the window still be smaller than the floor allows (a small browser window: the desk
 // itself has less room), the panel stays at the floor and folds by the room it is laid out in
@@ -67,7 +70,8 @@ import { createPresetBrowser } from './presetBrowser.js';
 import { emptyState } from './placeholders.js';
 import { createFxRack } from './fxRack.js';
 import { createDrumPanel } from './drumPanel.js';
-import { createSamplerPanel } from './samplerPanel.js';
+import { createSamplerPanel, SAMPLER_PAGES } from './samplerPanel.js';
+import { createSoundPicker } from './soundPicker.js';
 import { createMixBox, createRouteMenu, createMixNote } from './mixRoute.js';
 import { playingPattern } from './patterns.js';
 import { winButton } from './windowArea.js';
@@ -93,6 +97,15 @@ import { ACTION_WIN_CLOSE, ACTION_WIN_MAX, ACTION_WIN_SHRINK, ACTION_WIN_PIN, AC
 const SCALE = { designW: 102, designH: 49, floor: 0.75, minRootPx: 10.5 };
 
 /**
+ * The same for each kind that scales. The sampler's design size is the smallest inside of the
+ * window at which its page shows everything uncut at scale 1 (measured with the views smp-win-design
+ * and smp-win-small of tools/shots.html); its floor is lower than the synth's because it has less
+ * on the page, so at the same scale its names are no smaller than the synth's.
+ * @type {Object<string, {designW: number, designH: number, floor: number, minRootPx: number}>}
+ */
+const SCALES = { synth: SCALE, sampler: { designW: 86, designH: 46, floor: 0.66, minRootPx: 10.5 } };
+
+/**
  * Below these sizes of the room the panel is laid out in (in rem) it folds. The width folds are
  * the design width: any narrower and names would be squeezed.
  */
@@ -103,6 +116,8 @@ const FOLD_SLACK = 0.05;
 
 /** What the hint line says when nothing is under the pointer. */
 const IDLE_HINT = 'Right click a control for its menu · Ctrl + click: start value · Shift + drag: fine · Alt + drag: route depth';
+/** The same, in a sampler's window. */
+const IDLE_HINT_SAMPLER = 'Drag the marks on the wave · Wheel on the wave: zoom · Right click a control for its menu · Ctrl + click: start value · Shift + drag: fine';
 
 /**
  * A depth as text, e.g. "+35%".
@@ -151,7 +166,26 @@ export function createInstrumentPanel(ctx) {
     pageBar.append(btn);
   }
 
+  // A sampler's two pages (the same uiState page: 'sound' or 'fx').
+  const smpBar = W.el('nav', 'inst-pages smp-pages-bar');
+  smpBar.setAttribute('aria-label', 'Sampler pages');
+  /** @type {Map<string, HTMLButtonElement>} */
+  const smpButtons = new Map();
+  for (const p of SAMPLER_PAGES) {
+    const btn = /** @type {HTMLButtonElement} */ (W.el('button', 'page-btn', p.label));
+    btn.type = 'button';
+    btn.dataset.action = ACTION_TAB_SELECT;
+    btn.dataset.group = 'synthPage';
+    btn.dataset.id = p.id;
+    btn.dataset.hint = p.hint;
+    btn.append(W.el('span', 'page-btn-mark'));
+    smpButtons.set(p.id, btn);
+    smpBar.append(btn);
+  }
+
   const presets = createPresetBrowser({ presets: defs.presets.synth });
+  // The sampler's presets: the same bar with its own list (no kinds: there are few), no A / B or Random.
+  const smpPresets = createPresetBrowser({ presets: defs.presets.sampler || [], kinds: false, extras: false });
 
   const undo = /** @type {HTMLButtonElement} */ (W.el('button', 'icon-btn inst-undo', '↶'));
   const redo = /** @type {HTMLButtonElement} */ (W.el('button', 'icon-btn inst-redo', '↷'));
@@ -187,13 +221,13 @@ export function createInstrumentPanel(ctx) {
   const close = winButton('close', ACTION_WIN_CLOSE, 'Close this instrument. Open it again from its track or the top bar.');
   const winTools = W.el('div', 'inst-win-tools win-btns');
   winTools.append(pin.el, shrink.el, max.el, close.el);
-  head.append(ident, pageBar, presets.el, history, levelBox, winTools);
+  head.append(ident, pageBar, smpBar, presets.el, smpPresets.el, history, levelBox, winTools);
 
   // ---- the main part ----
   const main = W.el('div', 'inst-main');
   const drums = createDrumPanel({ defs });
-  // A sampler: a plain list of its params for now (stage 3b builds its real window).
-  const sampler = createSamplerPanel({ defs });
+  // A sampler: its own window, built like the synth's (view/samplerPanel.js).
+  const sampler = createSamplerPanel(ctx);
   // The track's effects: the same rack as in the Mixer. A synth shows it on its Effects page,
   // a drum track under the drum panel.
   const rack = createFxRack({ defs });
@@ -207,9 +241,9 @@ export function createInstrumentPanel(ctx) {
   const none = emptyState('No track selected', 'Add a synth or a drum track on the left, or pick one.');
   const scroll = W.el('div', 'inst-scroll');
   const inner = W.el('div', 'instrument');
-  inner.append(drums.el, sampler.el, fx.el, none);
+  inner.append(drums.el, fx.el, none);
   scroll.append(inner);
-  main.append(synth.el, scroll);
+  main.append(synth.el, sampler.el, scroll);
 
   // ---- the foot ----
   const foot = W.el('footer', 'inst-foot');
@@ -237,7 +271,9 @@ export function createInstrumentPanel(ctx) {
   const menus = createControlMenus({ defs });
   // The mixer number's menu: outside the stage, at the usual size.
   const routeMenu = createRouteMenu();
-  root.append(stage, synth.floats, menus.el, routeMenu.el);
+  // The sound picker (a sampler's sound, a kit pad's): outside the stage too.
+  const soundPicker = createSoundPicker({ defs });
+  root.append(stage, synth.floats, menus.el, routeMenu.el, soundPicker.el);
 
   /** @type {string} the kind shown now, so a switch can hide the other panels */
   let shown = '-';
@@ -269,12 +305,13 @@ export function createInstrumentPanel(ctx) {
     const pw = root.clientWidth;
     const ph = root.clientHeight;
     if (!pw || !ph) return;
-    // Only a synth scales. The share of the design size the window has room for, held between
-    // the floor and 1.
+    // A synth and a sampler scale. The share of the design size the window has room for, held
+    // between the floor and 1.
     let next = 1;
-    if (shown === 'synth') {
-      const floor = Math.min(1, Math.max(SCALE.floor, SCALE.minRootPx / rem));
-      const room = Math.min(pw / (SCALE.designW * rem), ph / (SCALE.designH * rem));
+    const sc = SCALES[shown];
+    if (sc) {
+      const floor = Math.min(1, Math.max(sc.floor, sc.minRootPx / rem));
+      const room = Math.min(pw / (sc.designW * rem), ph / (sc.designH * rem));
       next = Math.round(Math.min(1, Math.max(floor, room)) * 10000) / 10000;
     }
     if (next !== scale) {
@@ -286,7 +323,11 @@ export function createInstrumentPanel(ctx) {
     // The folds go by the room the panel is laid out in.
     const w = pw / scale / rem + FOLD_SLACK;
     const h = ph / scale / rem + FOLD_SLACK;
-    const f = { osc: w < FOLD.oscW, band: w < FOLD.bandW || h < FOLD.bandH, scope: w < FOLD.scopeW || h < FOLD.bandH, short: h < FOLD.shortH, tall: h >= FOLD.bandH, roomy: h >= FOLD.roomyH };
+    // The synth's folds belong to the synth's page; a sampler only gives up the scope in a narrow
+    // window and scrolls its page in a low one (below the floor of its scale).
+    const f = shown !== 'sampler'
+      ? { osc: w < FOLD.oscW, band: w < FOLD.bandW || h < FOLD.bandH, scope: w < FOLD.scopeW || h < FOLD.bandH, short: h < FOLD.shortH, tall: h >= FOLD.bandH, roomy: h >= FOLD.roomyH }
+      : { osc: false, band: false, scope: w < FOLD.scopeW, short: h < SCALES.sampler.designH - 2, tall: false, roomy: false };
     if (f.osc === fold.osc && f.band === fold.band && f.scope === fold.scope && f.short === fold.short && f.tall === fold.tall && f.roomy === fold.roomy) return;
     Object.assign(fold, f);
     applyFold();
@@ -328,9 +369,12 @@ export function createInstrumentPanel(ctx) {
     const h = su ? su.hover : null;
     let n = '';
     let v = '';
-    let text = IDLE_HINT;
+    const idle = shown === 'sampler' ? IDLE_HINT_SAMPLER : IDLE_HINT;
+    let text = idle;
     const active = ui.activeKey ? ui.activeKey.split('|') : null;
-    const target = active && active.length === 2 ? { scope: active[0], param: active[1] } : h ? h.target : null;
+    // A mark of the sampler's wave under the pointer counts as its control.
+    const wh = ui.waveHover && ui.waveHover.trackId === trackId ? ui.waveHover : null;
+    const target = active && active.length === 2 ? { scope: active[0], param: active[1] } : wh ? { scope: wh.trackId, param: wh.param } : h ? h.target : null;
     const info = target ? paramInfo(song, defs, target.scope, target.param) : null;
     if (info) {
       n = info.name;
@@ -355,7 +399,7 @@ export function createInstrumentPanel(ctx) {
     W.setText(hintName, n);
     W.setText(hintValue, v);
     W.setText(hintText, text);
-    W.setClass(hint, 'is-idle', !n && text === IDLE_HINT);
+    W.setClass(hint, 'is-idle', !n && text === idle);
   }
 
   /**
@@ -383,17 +427,29 @@ export function createInstrumentPanel(ctx) {
     W.setText(kind, t ? (t.kind === 'synth' ? 'Synth' : t.kind === 'sampler' ? 'Sampler' : 'Drums') : '');
     root.style.setProperty('--track-color', t ? 'var(--track-' + t.color + ')' : 'var(--line-3)');
     const isSynth = !!t && t.kind === 'synth';
+    const isSampler = !!t && t.kind === 'sampler';
     presets.el.hidden = !isSynth;
+    smpPresets.el.hidden = !isSampler;
     pageBar.hidden = !isSynth;
+    smpBar.hidden = !isSampler;
     synth.level.hidden = !isSynth;
     levelBox.hidden = !t;
     if (t && isSynth) presets.update(ui, t.id);
+    if (t && isSampler) smpPresets.update(ui, t.id);
     const now = (su && su.page) || 'sound';
     for (const [id, btn] of pageButtons) {
       const on = id === now;
       W.setClass(btn, 'is-selected', on);
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
+    // A sampler has two pages: its Effects page, and the Sample page for any other.
+    for (const [id, btn] of smpButtons) {
+      const on = id === (now === 'fx' ? 'fx' : 'sound');
+      W.setClass(btn, 'is-selected', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    const smpFx = smpButtons.get('fx');
+    if (smpFx) smpFx.dataset.count = isSampler && t && t.effects.length ? String(t.effects.length) : '';
     // The Routes button says how many routes there are, so the page does not have to be opened to know.
     const routes = pageButtons.get('routes');
     if (routes) routes.dataset.count = isSynth && t && t.mods.length ? String(t.mods.length) : '';
@@ -408,11 +464,16 @@ export function createInstrumentPanel(ctx) {
     menus.update(song, ui, root);
     const rm = ui.routeMenu;
     routeMenu.update(song, ui, winId, rm && t && rm.trackId === t.id && rm.from === winId ? mixBox.el.getBoundingClientRect() : null);
+    // The sound picker opens under the box it was asked from, in the window that shows its track.
+    const sm = ui.soundMenu;
+    const anchor = sm && t && sm.trackId === t.id
+      ? root.querySelector(sm.pad >= 0 ? '.drum-panel [data-sound-anchor]' : '.sampler-panel [data-sound-anchor]') : null;
+    soundPicker.update(song, ui, anchor ? anchor.getBoundingClientRect() : null);
   }
 
   return {
     el: root,
-    surfaces: synth.surfaces,
+    surfaces: [...synth.surfaces, ...sampler.surfaces],
     /** Where the workspace puts its piano strip while this window shows the picked track. */
     pianoSlot,
     /**
@@ -445,17 +506,20 @@ export function createInstrumentPanel(ctx) {
       if (k !== shown) {
         shown = k;
         synth.el.hidden = k !== 'synth';
-        scroll.hidden = k === 'synth';
-        drums.el.hidden = k !== 'drums';
         sampler.el.hidden = k !== 'sampler';
+        scroll.hidden = k === 'synth' || k === 'sampler';
+        drums.el.hidden = k !== 'drums';
         fx.el.hidden = k !== 'drums' && k !== 'sampler';
         none.hidden = !!t;
         synth.glide.hidden = k !== 'synth';
         scopeBox.hidden = !t;
-        // The one rack moves to where this kind of track shows its effects.
+        // The one rack moves to where this kind of track shows its effects: a synth's Effects page,
+        // a sampler's Effects page (with the mixer line), a drum kit's panel.
         (k === 'synth' ? synth.fxSlot : rackHome).append(rack.el);
+        if (k === 'sampler') sampler.fxSlot.append(fx.el);
+        else if (fx.el.parentElement !== inner) inner.insertBefore(fx.el, none);
         root.dataset.kind = k;
-        // A synth scales with the window, a drum panel does not.
+        // A synth and a sampler scale with the window, a drum panel does not.
         fit();
         applyFold();
       }
@@ -463,7 +527,7 @@ export function createInstrumentPanel(ctx) {
       if (t && (t.kind === 'drums' || t.kind === 'sampler')) mixNote.update(song, t.id);
       if (t && t.kind === 'synth') synth.show(song, t, ui);
       if (t && t.kind === 'drums') drums.update(t, ui);
-      if (t && t.kind === 'sampler') sampler.update(t, ui);
+      if (t && t.kind === 'sampler') sampler.update(song, t, ui);
       header(song, t, ui);
     },
     /** @param {Song} song @param {UiState} ui */
@@ -482,7 +546,7 @@ export function createInstrumentPanel(ctx) {
       const t = selected(song, ui);
       if (t && t.kind === 'synth') synth.param(t, ui, id);
       if (t && t.kind === 'drums') drums.update(t, ui);
-      if (t && t.kind === 'sampler') sampler.update(t, ui);
+      if (t && t.kind === 'sampler') sampler.param(t, ui, id);
     },
     /** @param {Song} song @param {UiState} ui */
     mods(song, ui) {
@@ -491,9 +555,24 @@ export function createInstrumentPanel(ctx) {
       header(song, t, ui);
     },
     /** @param {Song} song @param {UiState} ui */
-    lfos(song, ui) { const t = selected(song, ui); if (t && t.kind === 'synth') synth.lfos(t, ui); },
-    /** @param {Song} song @param {UiState} ui */
-    tables(song, ui) { const t = selected(song, ui); if (t && t.kind === 'synth') synth.tables(t, ui); },
+    lfos(song, ui) {
+      const t = selected(song, ui);
+      if (t && t.kind === 'synth') synth.lfos(t, ui);
+      if (t && t.kind === 'sampler') sampler.lfos(t, ui);
+    },
+    /**
+     * The wavetables, or a sampler's sound (its samples came, its zoom changed, a mark is under
+     * the pointer), and the sound picker's small pictures.
+     * @param {Song} song
+     * @param {UiState} ui
+     * @returns {void}
+     */
+    tables(song, ui) {
+      const t = selected(song, ui);
+      if (t && t.kind === 'synth') synth.tables(t, ui);
+      if (t && t.kind === 'sampler') sampler.wave(t, ui);
+      if (ui.soundMenu) header(song, t, ui);
+    },
     /**
      * @param {Song} song
      * @param {UiState} ui
@@ -510,6 +589,7 @@ export function createInstrumentPanel(ctx) {
       const mine = watched !== false;
       if (t && t.kind === 'synth') synth.live(t, ui, mine ? sources : [], now, song.bpm, m);
       if (t && t.kind === 'drums') drums.live(t, ui, now, playingPattern(song, meterMsg, t.id));
+      if (t && t.kind === 'sampler') sampler.live(m, mine);
       if (t && m) {
         // The rack's own meters (a compressor's gain reduction), the track's level, the scope.
         rack.meter(m, now);

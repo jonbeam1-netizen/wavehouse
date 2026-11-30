@@ -4,6 +4,8 @@
 //   A / B   two versions of the sound side by side: the button flips between them. The first flip
 //           copies what you have to the other side, so you can change one and compare.
 //   Random  turns the knobs to random places inside safe ranges (data/randomize.json). One undo step.
+// The sampler's bar is the same with its own presets, without the kinds filter, A / B and Random
+// (opts kinds: false, extras: false).
 
 import * as W from './widgets/index.js';
 import { createSoundList } from './soundList.js';
@@ -30,7 +32,8 @@ function button(cls, text, action, title) {
 }
 
 /**
- * @param {{presets: Preset[]}} ctx
+ * @param {{presets: Preset[], kinds?: boolean, extras?: boolean}} ctx
+ *        kinds: the list's filter by kind (default on); extras: A / B and Random (default on)
  * @returns {{el: HTMLElement, update: (ui: UiState, trackId: string) => void}}
  */
 export function createPresetBrowser(ctx) {
@@ -53,12 +56,15 @@ export function createPresetBrowser(ctx) {
   const abB = W.el('span', 'ab-side', 'B');
   ab.append(abA, abB);
   const random = button('pill-btn', 'Random', ACTION_PATCH_RANDOM, 'Turn the knobs to random places inside safe ranges (routes and LFO shapes stay). One undo step.');
+  const extras = ctx.extras !== false;
+  ab.hidden = !extras;
+  random.hidden = !extras;
 
   const pop = W.el('div', 'preset-pop');
   const backdrop = W.el('div', 'choice-backdrop');
   backdrop.dataset.action = ACTION_CANCEL;
   const sheet = W.el('div', 'preset-sheet');
-  const list = createSoundList({ presets: ctx.presets, layout: 'grid' });
+  const list = createSoundList({ presets: ctx.presets, layout: 'grid', kinds: ctx.kinds !== false, search: ctx.kinds !== false });
   sheet.append(list.el);
   pop.append(backdrop, sheet);
   root.append(W.el('span', 'bar-caption', 'Preset'), box, init, ab, random, pop);

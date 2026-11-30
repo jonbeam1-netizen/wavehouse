@@ -42,6 +42,14 @@ import { createWinState } from './windows.js';
  * @property {number} pcBase                 lowest note of the PC keyboard piano
  * @property {Map<number, string>} held      pitch -> the track it was started on
  * @property {Object<number, Float32Array[]>} tables  wavetable frames by table index, for drawing
+ * @property {Object<string, {rate: number, frames: number, channels: Float32Array[]}>} sounds   the samples of
+ *                                           built-in sounds by id, for drawing (the sampler's wave, the picker's
+ *                                           small pictures); fetched once per visit (appSampler.js)
+ * @property {{trackId: string, pad: number}|null} soundMenu   the open sound picker of an instrument window: the
+ *                                           sampler's own sound (pad -1) or one pad of a kit
+ * @property {Object<string, {from: number, to: number}>} waveView   how far a sampler's wave picture is zoomed and
+ *                                           scrolled, by track id (shares of the sound shown at its edges)
+ * @property {{trackId: string, part: string, param: string}|null} waveHover   the mark of a wave picture under the pointer
  * @property {Object<string, string>} tabs   the chosen tab of small view tab strips, by group
  *                                           (e.g. 'wave-osc1' -> 'table' for the 3D wavetable view)
  * @property {string} patternId              the pattern this player has picked (a pattern id), or '' in a song
@@ -213,6 +221,10 @@ export function createUiState() {
     pcBase: 48,
     held: new Map(),
     tables: {},
+    sounds: {},
+    soundMenu: null,
+    waveView: {},
+    waveHover: null,
     tabs: {},
     patternId: '',
     pattern: 0,
@@ -431,5 +443,8 @@ export function closePopovers(ui) {
   const su = /** @type {any} */ (ui).synthUi;
   const anySynth = !!su && (su.modTarget !== '' || su.lfoMenu >= 0 || su.padPick !== '' || su.padRename >= 0 || !!su.ctlMenu || !!su.blockMenu);
   if (su) { su.modTarget = ''; su.lfoMenu = -1; su.padPick = ''; su.padRename = -1; su.ctlMenu = null; su.blockMenu = null; }
-  return any || anyMix || anySynth;
+  // The sound picker of the sampler and the kit's pads.
+  const anySound = ui.soundMenu !== null;
+  ui.soundMenu = null;
+  return any || anyMix || anySynth || anySound;
 }

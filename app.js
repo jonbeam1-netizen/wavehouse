@@ -12,6 +12,8 @@ import { createPatternActions } from './appPatterns.js';
 import { createMixActions } from './appMix.js';
 import { createSongActions } from './appSongs.js';
 import { createSynthActions } from './appSynth.js';
+import { createSamplerActions } from './appSampler.js';
+import { soundEntry, dropOutcome } from './view/soundBank.js';
 import { DRUM_BASE_PITCH } from './song/song.js';
 import * as A from './input/actions.js';
 
@@ -77,6 +79,8 @@ export function createApp(deps) {
   const tablesPending = new Set();
   /** @type {ReturnType<typeof createSongActions>|null} songs, files and online play (made below) */
   let songs = null;
+  /** @type {ReturnType<typeof createSamplerActions>|null} the sampler and the sound picker (made below) */
+  let samplerActs = null;
 
   /** @returns {Track|null} */
   function selected() {
@@ -88,7 +92,7 @@ export function createApp(deps) {
     const su = /** @type {any} */ (ui).synthUi;
     if (su && (su.ctlMenu || su.blockMenu)) return true;
     return ui.menu !== '' || ui.fxAddOpen !== '' || ui.openChoice !== '' || ui.presetOpen || ui.colorFor !== '' || ui.seqMenu !== null || ui.rollMenu !== null || ui.plMenu !== null || ui.patMenu !== null
-      || ui.slotPop !== null || ui.routeMenu !== null || ui.stripMenu >= 0;
+      || ui.slotPop !== null || ui.routeMenu !== null || ui.stripMenu >= 0 || ui.soundMenu !== null;
   }
 
   /**
@@ -100,8 +104,13 @@ export function createApp(deps) {
     if (typeof engine.watch === 'function') engine.watch(trackId);
   }
 
-  /** Fetches the wavetables the selected synth shows, for drawing. @returns {void} */
+  /**
+   * Fetches what the shown instruments draw: the wavetables of the selected synth, the sound of
+   * every sampler whose window shows (appSampler.js).
+   * @returns {void}
+   */
   function ensureTables() {
+    if (samplerActs) samplerActs.ensureShown();
     const t = selected();
     if (!t || t.kind !== 'synth' || typeof engine.getTable !== 'function') return;
     for (const def of defs.synth.params) {
@@ -176,6 +185,7 @@ export function createApp(deps) {
     const id = store.newId();
     if (!store.request({ op: 'trackAdd', track: createTrack(defs, kind, id, full, color) }, { gesture })) return false;
     if (kind === 'synth') ui.patch[id] = { id: 'init', name: 'Init', changed: false };
+    if (kind === 'sampler') ui.patch[id] = { id: 'smp-init', name: 'Init Sampler', changed: false };
     select(id);
     return true;
   }
@@ -232,26 +242,52 @@ export function createApp(deps) {
   }
 
   /**
-   * A sound from the browser was dropped. On an instrument's rows in the sequencer (zone
-   * 'seq:<trackId>') and of the same kind (a synth sound on a synth, a kit on a drum kit): that
-   * instrument gets the sound. Anywhere else (the track list, empty space or the last line of the
-   * sequencer, an instrument of the other kind): a new instrument with it.
+   * A sound from the browser was dropped (view/soundBank.js dropOutcome says what it does, the
+   * same words the screen showed while it was dragged):
+   *   on an instrument's rows in the sequencer (zone 'seq:<trackId>') of the same kind (a synth
+   *     sound on a synth, a kit on a kit, a sampler preset on a sampler): that instrument gets it;
+   *   a built-in sound on a sampler's rows: the sampler plays it;
+   *   a built-in sound or a sampler preset on one pad row of a kit ('pad:<trackId>:<pad>'): that
+   *     pad plays its sound;
+   *   anywhere else (the track list, empty space, the last line, another kind): a new instrument
+   *     with it (a built-in sound makes a sampler).
+   * Each is one undo step.
    * @param {string} soundId
    * @param {string} [zone]
    * @returns {void}
    */
   function soundDrop(soundId, zone) {
-    const found = findSound(soundId);
-    if (!found) return;
-    const onto = typeof zone === 'string' && zone.startsWith('seq:') ? store.song.tracks[zone.slice(4)] : null;
-    if (onto && onto.kind === found.kind) { replaceSound(onto, found.preset); return; }
+    const e = soundEntry(defs, soundId);
+    const out = dropOutcome(store.song, defs, soundId, zone);
+    if (!e || !out) return;
+    const onto = out.trackId ? store.song.tracks[out.trackId] : null;
+    if (out.act === 'patch' && onto) { replaceSound(onto, e.preset); return; }
+    if (out.act === 'sound' && onto && e.sound && samplerActs) {
+      if (samplerActs.soundOnto(onto, e.sound) && ui.selectedTrack !== onto.id) select(onto.id);
+      return;
+    }
+    if (out.act === 'pad' && onto && e.sound && samplerActs) {
+      if (samplerActs.padOnto(onto, out.pad, e.sound)) {
+        ui.pad[onto.id] = out.pad;
+        if (ui.selectedTrack !== onto.id) select(onto.id);
+        redraw('inst');
+      }
+      return;
+    }
     // The new instrument and its sound are one undo step.
     const gesture = 'drop-' + store.newId();
-    if (!addTrack(found.kind, found.preset.name, gesture)) {
+    if (!addTrack(out.kind, e.name, gesture)) {
       if (songs) songs.say('The song cannot hold more instruments.', true);
       return;
     }
-    loadPatch(found.preset, gesture);
+    if (e.kind === 'bank' && e.sound) {
+      const t = selected();
+      if (t) store.request({ op: 'trackSet', trackId: t.id, key: 'sound', value: e.sound }, { gesture });
+      if (t) ui.patch[t.id] = { id: '', name: 'Init Sampler', changed: true };
+      ensureTables();
+      return;
+    }
+    loadPatch(e.preset, gesture);
   }
 
   /**
@@ -295,29 +331,21 @@ export function createApp(deps) {
   }
 
   /**
-   * A built-in sound by id: a synth preset, a drum kit or a sampler preset.
-   * @param {string} id
-   * @returns {{kind: 'synth'|'drums'|'sampler', preset: any}|null}
-   */
-  function findSound(id) {
-    const s = defs.presets.synth.find((p) => p.id === id);
-    if (s) return { kind: 'synth', preset: s };
-    const d = defs.presets.drums.find((p) => p.id === id);
-    if (d) return { kind: 'drums', preset: d };
-    const m = (defs.presets.sampler || []).find((p) => p.id === id);
-    return m ? { kind: 'sampler', preset: m } : null;
-  }
-
-  /**
-   * A click on a sound: load it on the selected track when the kinds match, else a new track.
-   * @param {string} id
+   * A click on a sound: load it on the selected track when the kinds match, else a new track. A
+   * built-in sound of the bank: the selected sampler plays it, or the picked pad of the selected
+   * kit; else a new sampler with it.
+   * @param {string} id   a preset id or "bank:<id>" (view/soundBank.js)
    * @returns {void}
    */
   function loadSound(id) {
-    const found = findSound(id);
-    if (!found) return;
+    const e = soundEntry(defs, id);
+    if (!e) return;
     const t = selected();
-    if (t && t.kind === found.kind) loadPatch(found.preset);
+    if (e.kind === 'bank' && e.sound && t && samplerActs) {
+      if (t.kind === 'sampler') { samplerActs.soundOnto(t, e.sound); redraw('inst'); return; }
+      if (t.kind === 'drums') { samplerActs.padOnto(t, ui.pad[t.id] || 0, e.sound); redraw('inst'); return; }
+    }
+    if (t && t.kind === e.kind) loadPatch(e.preset);
     else soundDrop(id);
   }
 
@@ -349,7 +377,8 @@ export function createApp(deps) {
   function stepPreset(dir) {
     const t = selected();
     if (!t) return;
-    const list = presetsForTag(defs.presets.synth, ui.presetTag, ui);
+    // A sampler steps through the sampler presets (its list has no kinds).
+    const list = t.kind === 'sampler' ? presetsForTag(defs.presets.sampler || [], '', ui) : presetsForTag(defs.presets.synth, ui.presetTag, ui);
     if (!list.length) return;
     const cur = ui.patch[t.id] ? list.findIndex((p) => p.id === ui.patch[t.id].id) : -1;
     const next = cur < 0 ? (dir > 0 ? 0 : list.length - 1) : (cur + dir + list.length) % list.length;
@@ -574,6 +603,7 @@ export function createApp(deps) {
   });
 
   const synthActs = createSynthActions({ defs, store, ui, settings, saveSettings: deps.saveSettings, redraw, selected, ensureTables, act: (type, a) => handle(type, a) });
+  samplerActs = createSamplerActions({ defs, store, engine, ui, redraw, freeName, select });
 
   // ---------------------------------------------------------------- actions
 
@@ -595,6 +625,8 @@ export function createApp(deps) {
     if (songs && songs.handle(type, action)) return;
     // The floating windows, their layouts and the instrument tray (appWindows.js).
     if (wins.handle(type, action)) return;
+    // The sampler's and the sound picker's own actions (appSampler.js).
+    if (samplerActs && samplerActs.handle(type, action)) return;
     // The synth panel's and the drum panel's own actions (appSynth.js).
     if (synthActs.handle(type, action)) return;
     switch (type) {
@@ -729,7 +761,7 @@ export function createApp(deps) {
    */
   function touchPatch(trackId) {
     const t = store.song.tracks[trackId];
-    if (!t || t.kind !== 'synth') return;
+    if (!t || (t.kind !== 'synth' && t.kind !== 'sampler')) return;
     const p = ui.patch[trackId] || { id: '', name: 'Init', changed: false };
     p.changed = true;
     ui.patch[trackId] = p;
@@ -751,6 +783,8 @@ export function createApp(deps) {
         if (instShows(edit.trackId)) redraw('header');
         // Names, colours, mute and solo show in the sequencer and the playlist too.
         if (edit.key !== 'volume' && edit.key !== 'pan') { redraw('seq'); redraw('playlist'); }
+        // A sampler's sound: its window shows the new wave (fetched once).
+        if (edit.key === 'sound') { touchPatch(edit.trackId); ensureTables(); if (instShows(edit.trackId)) redraw('inst'); }
         return;
       case 'paramSet':
         touchPatch(edit.trackId);
