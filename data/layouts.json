@@ -19,7 +19,7 @@
     { "id": "pianoroll", "title": "Piano roll", "key": "Alt+3", "min": [26, 15], "home": [0.16, 0.1, 0.72, 0.74] },
     { "id": "clips", "title": "Clips", "key": "Alt+4", "min": [18, 10], "home": [0.3, 0.16, 0.42, 0.6] },
     { "id": "mixer", "title": "Mixer", "key": "Alt+5", "min": [28, 19], "home": [0.06, 0.34, 0.86, 0.62] },
-    { "id": "instrument", "title": "Instrument", "key": "Alt+6", "kind": "instrument", "min": [77, 37.25], "prefer": [88, 48], "home": [0.04, 0.03, 0.92, 0.94] },
+    { "id": "instrument", "title": "Instrument", "key": "Alt+6", "kind": "instrument", "min": [77, 37.25], "prefer": [102.25, 49.25], "home": [0.04, 0.03, 0.92, 0.94] },
     { "id": "keys", "title": "Keyboard", "key": "Alt+7", "min": [20, 6], "home": [0.18, 0.78, 0.64, 0.2] }
   ],
   "layouts": [
