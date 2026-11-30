@@ -73,7 +73,7 @@ import { createWinState } from './windows.js';
  * @property {any} plMenu                   the open menu of the playlist (view/playlistMenu.js), or null
  * @property {RollView} roll
  * @property {PlaylistView} playlist
- * @property {Set<string>} seqFolded         drum kits folded to one row in the sequencer (a kit starts open: a row per drum)
+ * @property {Set<string>} seqKitOpen        drum kits opened into a row per drum in the sequencer (a kit starts folded to one row)
  * @property {Object<string, number>} pad    the selected pad of each drum track (also the picked row of the sequencer)
  * @property {{trackId: string, pitch: number, col: number}|null} seqHover   the step under the pointer in the sequencer (col: which shown cell)
  * @property {{trackId: string, pitch: number, page: 'main'|'euclid'}|null} seqMenu   the open menu of the sequencer:
@@ -273,7 +273,7 @@ export function createUiState() {
       zoomX: PL_ZOOM.zoomX.start, rowH: PL_ZOOM.rowH.start, scrollX: 0, scrollY: 0, picked: new Set(),
       snap: 4, tool: 'draw', hover: null, box: null, fresh: [], clip: null, pasteAt: null,
     },
-    seqFolded: new Set(),
+    seqKitOpen: new Set(),
     pad: {},
     seqHover: null,
     seqMenu: null,

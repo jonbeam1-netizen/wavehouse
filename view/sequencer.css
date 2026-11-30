@@ -9,7 +9,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  --seq-ctl-w: calc(1.1rem + 1.15rem + 1.2rem + 2 * var(--seq-knob) + var(--seq-mix-slot-w) + 1.25rem);
+  --seq-ctl-w: calc(var(--seq-fold-w) + 1.15rem + 1.2rem + 2 * var(--seq-knob) + var(--seq-mix-slot-w) + 1.25rem);
 }
 /* The scrolling area is a size container, so the lane can give way in a short pane (cqh below). */
 .seq-scroll { flex: 1; min-height: 0; overflow: auto; container-type: size; }
@@ -122,7 +122,10 @@
 .seq-name-track.is-selected .seq-track-name { border-color: color-mix(in srgb, var(--track-color) 70%, transparent); }
 
 .seq-name .toggle-square { width: 1.2rem; height: 1.2rem; flex: none; font-size: var(--fs-2xs); }
-.seq-fold, .seq-fold-space { width: 1.1rem; height: 1.1rem; flex: none; font-size: var(--fs-xs); }
+.seq-fold, .seq-fold-space { width: var(--seq-fold-w); height: 1.4rem; flex: none; }
+/* The arrow that opens a kit into a row per drum: a real button, easy to see and to hit. */
+.seq-fold { font-size: var(--fs-lg); color: var(--accent); background: var(--bg-hover); border-color: var(--accent-dim); }
+.seq-fold:hover { color: var(--text-1); background: var(--accent-dim); border-color: var(--accent); }
 
 /* The light: lit while the instrument plays, dark while it is muted. A click mutes. */
 .seq-name .seq-light {

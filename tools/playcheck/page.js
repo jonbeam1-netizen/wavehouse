@@ -397,7 +397,7 @@ async function checkLinks(win, d, ids) {
   await click('.pat-list .pat-row');
   d.windows.hide('pianoroll');
   // The kit folded to one line, so every line (and the last one) is in view in the test window.
-  if (!ui().seqFolded.has(ids.drums)) d.act('seqFold', { id: ids.drums });
+  if (ui().seqKitOpen.has(ids.drums)) d.act('seqFold', { id: ids.drums });
   await sleep(50);
   await shown(d);
   const lines = doc.querySelectorAll('.seq-name-track');
@@ -494,7 +494,7 @@ async function checkMixer(win, d, ids) {
   for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
   d.windows.show('sequencer');
   d.windows.show('mixer');
-  if (!ui().seqFolded.has(ids.drums)) d.act('seqFold', { id: ids.drums });
+  if (ui().seqKitOpen.has(ids.drums)) d.act('seqFold', { id: ids.drums });
   await sleep(100);
   await shown(d);
   const box = lineBox(ids.synth);
@@ -781,7 +781,7 @@ async function checkSamplerScreens(win, d, ids) {
   if (!ui().browserOpen) d.act('paneToggle', { id: 'browser' });
   d.windows.show('sequencer');
   d.windows.max('sequencer');
-  if (ui().seqFolded.has(ids.drums)) d.act('seqFold', { id: ids.drums });
+  if (!ui().seqKitOpen.has(ids.drums)) d.act('seqFold', { id: ids.drums });
   await sleep(200);
   await shown(d);
   const pad = d.defs().drums.pads[3];
@@ -965,7 +965,7 @@ async function checkOwnSounds(win, d, ids) {
   if (!ui().browserOpen) d.act('paneToggle', { id: 'browser' });
   d.windows.show('sequencer');
   d.windows.max('sequencer');
-  if (ui().seqFolded.has(ids.drums)) d.act('seqFold', { id: ids.drums });
+  if (!ui().seqKitOpen.has(ids.drums)) d.act('seqFold', { id: ids.drums });
   await sleep(200);
   await shown(d);
   const pads = d.defs().drums.pads;

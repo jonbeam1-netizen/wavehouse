@@ -27,7 +27,8 @@
                                    steps with other drums, an empty one), a second synth, and blocks
                                    on several lanes of the playlist (an empty pattern among them)
     { pattern: 2 }                 picks a pattern by its number (from 1)
-    { fold: 'drums' }              folds (or opens again) the first track of that kind in the sequencer
+    { fold: 'drums' }              opens (or folds again) the first track of that kind in the sequencer
+                                   (a drum kit starts folded to one line)
     { patMenu: 'list' | 'bar' }    opens the picked pattern's menu, from the playlist's pattern list
                                    or from the top bar's picker
     { seqMenu: 'synth' }           opens the menu of the first instrument of that kind in the sequencer
@@ -141,10 +142,12 @@ const VIEWS = {
   'song-beat': [...START, { layout: 'beat' }, { song: true }],
   'song-pattern2': [...START, { layout: 'default' }, { song: true }, { pattern: 2 }],
   'song-empty': [...START, { layout: 'default' }, { song: true }, { pattern: 3 }],
-  // The sequencer alone: every instrument of the picked pattern; the kit folded to one line.
+  // The sequencer alone: every instrument of the picked pattern; the kit folded to one line (as it
+  // starts), and opened into a row per drum.
   'seq-song': [...START, { layout: 'default' }, { song: true }, { only: 'sequencer' }],
   'seq-pattern2': [...START, { layout: 'default' }, { song: true }, { pattern: 2 }, { only: 'sequencer' }],
-  'seq-folded': [...START, { layout: 'default' }, { song: true }, { fold: 'drums' }, { only: 'sequencer' }],
+  'seq-folded': [...START, { layout: 'default' }, { song: true }, { only: 'sequencer' }],
+  'seq-open': [...START, { layout: 'default' }, { song: true }, { fold: 'drums' }, { only: 'sequencer' }],
   'seq-menu': [...START, { layout: 'default' }, { song: true }, { only: 'sequencer' }, { seqMenu: 'synth' }],
   // A sound held over the sequencer: over an instrument (it would get the sound), over the last line (a new one).
   'seq-drop-onto': [...START, { layout: 'default' }, { song: true }, { only: 'sequencer' }, { drag: ['rubber-sub', 'synth'] }],

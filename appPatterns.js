@@ -469,11 +469,11 @@ export function createPatternActions(deps) {
         return true;
       }
       case A.ACTION_SEQ_FOLD: {
-        // A drum kit starts open and can be folded; a synth starts folded and can be opened.
+        // A drum kit and a synth both start folded to one line and can be opened.
         const t = store.song.tracks[a.id];
         if (t && t.kind === 'synth') seq.toggleOpen(t);
-        else if (ui.seqFolded.has(a.id)) ui.seqFolded.delete(a.id);
-        else ui.seqFolded.add(a.id);
+        else if (ui.seqKitOpen.has(a.id)) ui.seqKitOpen.delete(a.id);
+        else ui.seqKitOpen.add(a.id);
         ui.seqHover = null;
         ui.seqMenu = null;
         redraw('seq');

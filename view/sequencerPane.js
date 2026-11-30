@@ -628,7 +628,7 @@ export function createSequencerPane(ctx) {
     for (const id of song.trackOrder) {
       const t = song.tracks[id];
       const p = patternAt(song, id, ui.pattern);
-      const open = t.kind === 'drums' ? !ui.seqFolded.has(id) : ui.seqOpen.has(id);
+      const open = t.kind === 'drums' ? ui.seqKitOpen.has(id) : ui.seqOpen.has(id);
       // A synth that is not opened into rows paints steps on its own line, while its part is plain steps.
       const line = playsKeys(t.kind) && !open ? synthLine(p) : { steps: false, pitch: -1 };
       /** @type {TrackInfo} */

@@ -150,7 +150,7 @@ export function createSongActions(deps) {
     Object.assign(ui.playlist, { scrollX: 0, scrollY: 0, picked: new Set(), fresh: [], box: null, hover: null });
     ui.patternStart = 0;
     ui.patternLen = {};
-    ui.seqFolded.clear();
+    ui.seqKitOpen.clear();
     ui.mixerSel = 0;
     ui.mixerSlot = -1;
     ui.focus = '';

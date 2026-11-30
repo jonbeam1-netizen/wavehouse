@@ -152,7 +152,8 @@
   --bar-h: 2.9rem;
 
   /* Sequencer sizes */
-  --seq-names-w: 21.3rem;
+  --seq-names-w: 21.8rem;
+  --seq-fold-w: 1.6rem;
   --seq-knob: 1.5rem;
   --seq-mix-slot-w: 2.55rem;
   --seq-cell-w: 1.5rem;

@@ -193,14 +193,14 @@ export function addRowPitch(song, ui, trackId) {
  * that is not opened: its own line, while that shows steps. The lane under the grid and the row
  * shortcuts work on it.
  * @param {Song} song
- * @param {{selectedTrack: string, pattern: number, pad: Object<string, number>, seqFolded: Set<string>,
+ * @param {{selectedTrack: string, pattern: number, pad: Object<string, number>, seqKitOpen: Set<string>,
  *          seqOpen: Set<string>, seqRows: Object<string, number[]>, seqPitch: Object<string, number>}} ui
  * @returns {{trackId: string, pitch: number}|null}
  */
 export function pickedRow(song, ui) {
   const t = song.tracks[ui.selectedTrack];
   if (!t) return null;
-  if (t.kind === 'drums') return ui.seqFolded.has(t.id) ? null : { trackId: t.id, pitch: DRUM_BASE_PITCH + (ui.pad[t.id] || 0) };
+  if (t.kind === 'drums') return ui.seqKitOpen.has(t.id) ? { trackId: t.id, pitch: DRUM_BASE_PITCH + (ui.pad[t.id] || 0) } : null;
   if (!ui.seqOpen.has(t.id)) {
     const line = synthLine(patternAt(song, t.id, ui.pattern));
     return line.steps ? { trackId: t.id, pitch: line.pitch } : null;

@@ -127,7 +127,7 @@ An instrument's line in the sequencer (group "Sequencer sizes" and "Sequencer co
 
 | Part | Values | Notes |
 |---|---|---|
-| The names column | `seq-names-w`, `seq-knob`, `seq-mix-slot-w` | `seq-mix-slot-w` is the room for the mixer number box between the pan knob and the name (the box's own values are the `route-` ones, below). The width of the block of controls is worked out from these in `view/sequencer.css` (`--seq-ctl-w`). |
+| The names column | `seq-names-w`, `seq-fold-w`, `seq-knob`, `seq-mix-slot-w` | `seq-mix-slot-w` is the room for the mixer number box between the pan knob and the name (the box's own values are the `route-` ones, below). The width of the block of controls is worked out from these in `view/sequencer.css` (`--seq-ctl-w`). |
 | The light (mute) | `seq-light-on`, `seq-light-glow`, `seq-light-off`, `seq-light-edge` | Lit while the instrument plays. |
 | A step | `seq-cell-w`, `seq-cell-min-w` | A step is `seq-cell-w` wide, but gets narrower in a narrow window (never under `seq-cell-min-w`) so a whole bar stays in view. |
 | A note picture | `seq-picture-bg`, `seq-picture-line` | |
