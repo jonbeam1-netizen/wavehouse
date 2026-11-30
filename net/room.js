@@ -622,9 +622,10 @@ export function createRoom(o) {
     if (!api.onNoteFlash || !edit || typeof edit !== 'object') return;
     if (edit.op === 'batch' && Array.isArray(edit.edits)) { for (const e of edit.edits) flashNotes(from, e); return; }
     if (edit.op !== 'noteAdd' || !edit.note) return;
-    const pattern = store.song.patterns[edit.patternId];
-    if (!pattern || !Object.prototype.hasOwnProperty.call(store.song.patterns, edit.patternId)) return;
-    safeCall(api.onNoteFlash, [from, { trackId: pattern.trackId, patternId: edit.patternId, noteId: edit.note.id }]);
+    // A note edit names its pattern and its instrument (song format 4).
+    if (typeof edit.patternId !== 'string' || !Object.prototype.hasOwnProperty.call(store.song.patterns, edit.patternId)) return;
+    if (typeof edit.trackId !== 'string' || !Object.prototype.hasOwnProperty.call(store.song.tracks, edit.trackId)) return;
+    safeCall(api.onNoteFlash, [from, { trackId: edit.trackId, patternId: edit.patternId, noteId: edit.note.id }]);
   }
 
   /**
