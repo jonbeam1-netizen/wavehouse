@@ -164,7 +164,8 @@ function makeStrip(n, defs) {
       if (!mt) return;
       el.style.setProperty('--strip-color', mixerColor(song, n));
       if (!master) {
-        W.setText(name, mt.name || 'Mixer ' + n);
+        // No name of its own: the number says enough (its name row stays free to double-click).
+        W.setText(name, mt.name);
         W.setClass(name, 'is-unnamed', !mt.name);
         name.title = (mt.name ? mt.name : 'Mixer track ' + n) + ': click to pick, double-click to rename, right click for its menu';
       }

@@ -208,8 +208,8 @@
   --seq-lane-bar-alpha: 0.55;
 
   /* Mixer sizes */
-  --mx-strip-w: 6.1rem;
-  --mx-master-w: 6.4rem;
+  --mx-strip-w: 6.6rem;
+  --mx-master-w: 6.6rem;
   --mx-master-gap: 0.4rem;
   --mx-strip-gap: 3px;
   --mx-pad: 0.35rem;

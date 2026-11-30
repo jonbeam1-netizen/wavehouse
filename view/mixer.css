@@ -114,9 +114,12 @@
   outline: none;
 }
 
-/* The menu button: faint until the strip is pointed at, picked, or its menu is open. */
-.mx-more { flex: none; width: 1rem; height: 1.1rem; font-size: var(--fs-2xs); opacity: 0.3; }
-.mx-strip:hover .mx-more, .mx-strip.is-picked .mx-more, .mx-more:focus-visible { opacity: 1; }
+/* The menu button: it lies over the end of the name, and shows only while the strip is pointed
+   at or its menu is open, so the name has the whole row the rest of the time. */
+.mx-head { position: relative; }
+.mx-more { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 1rem; height: 1.1rem; font-size: var(--fs-2xs); opacity: 0; background: var(--mx-strip-hover-bg); }
+.mx-strip:hover .mx-more, .mx-more:focus-visible { opacity: 1; }
+.mx-strip.is-picked .mx-more { background: var(--mx-strip-picked-bg); }
 .mx-more.is-on { opacity: 1; color: var(--accent); border-color: var(--accent-dim); }
 
 /* ---- Who plays into it: a chip per instrument, in its colour ---- */

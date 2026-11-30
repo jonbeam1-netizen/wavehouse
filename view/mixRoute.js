@@ -292,7 +292,7 @@ export function createMixNote() {
       const fx = count === 0 ? 'no effects in its slots yet' : count + (count === 1 ? ' effect' : ' effects') + ' in its slots';
       const say = t.mixer === 0
         ? 'These are ' + t.name + '’s own effects. After them its sound goes straight into the master (' + fx + '). Give it a mixer track of its own with the number box in the bar.'
-        : 'These are ' + t.name + '’s own effects. After them its sound goes into mixer track ' + mixerWords(song, t.mixer) + ' (' + fx + ', then its fader).';
+        : 'These are ' + t.name + '’s own effects. After them its sound goes into mixer track ' + t.mixer + (mt && mt.name ? ' · ' + mt.name : '') + ' (' + fx + ', then its fader).';
       if (say !== shown) { shown = say; W.setText(text, say); }
     },
   };
