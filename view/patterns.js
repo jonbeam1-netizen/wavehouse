@@ -171,6 +171,32 @@ export function rowExtent(pattern, pitch, steps) {
 }
 
 /**
+ * The patterns the picked blocks of the playlist may play instead: the patterns of their track
+ * that have a pattern number, in number order. Null when nothing is picked or the picked blocks
+ * are on more than one track.
+ * @param {Song} song
+ * @param {Set<string>} picked   placement ids
+ * @returns {{trackId: string, ids: string[], numbers: number[]}|null}  numbers: each pattern's number, counted from 0
+ */
+export function blockPatternChoices(song, picked) {
+  let trackId = '';
+  for (const id of picked) {
+    const p = song.placements[id];
+    if (!p) continue;
+    if (trackId && p.trackId !== trackId) return null;
+    trackId = p.trackId;
+  }
+  const t = trackId ? song.tracks[trackId] : null;
+  if (!t) return null;
+  /** @type {string[]} */
+  const ids = [];
+  /** @type {number[]} */
+  const numbers = [];
+  t.slots.forEach((id, n) => { if (id && song.patterns[id]) { ids.push(id); numbers.push(n); } });
+  return { trackId, ids, numbers };
+}
+
+/**
  * Which pattern of a track is playing right now and where inside it, from the sound thread's
  * meter: in Song mode the block under the song position, in Pattern (jam) mode the launched clip.
  * @param {Song} song

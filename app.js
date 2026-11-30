@@ -59,6 +59,7 @@ const KEY_SHORTCUTS = new Set([
   A.ACTION_SEQ_SHIFT_LEFT, A.ACTION_SEQ_SHIFT_RIGHT,
   A.ACTION_NUDGE_LEFT_FINE, A.ACTION_NUDGE_RIGHT_FINE,
   A.ACTION_ROLL_QUANTIZE, A.ACTION_ROLL_LEGATO, A.ACTION_ROLL_CHOP, A.ACTION_ROLL_GLUE, A.ACTION_ROLL_INVERT,
+  A.ACTION_PLACE_SPLIT_AT_START, A.ACTION_LOOP_TO_PICKED,
 ].filter(Boolean));
 
 /** Depth a new modulation route starts with (a quarter turn of the knob). */
@@ -730,7 +731,7 @@ export function createApp(deps) {
     redraw('top');
     if (!edit || meta.replace) {
       ui.roll.sel.clear();
-      ui.playlist.sel = '';
+      ui.playlist.picked.clear();
       askSettle();
       redraw('all');
       return;

@@ -145,7 +145,7 @@ export function createSongActions(deps) {
     adopt(id);
     Object.assign(ui.roll, { scrollX: 0, scrollY: 72, drumTop: 0, box: null });
     ui.roll.sel.clear();
-    Object.assign(ui.playlist, { scrollX: 0, scrollY: 0, sel: '' });
+    Object.assign(ui.playlist, { scrollX: 0, scrollY: 0, picked: new Set(), fresh: [], box: null, hover: null });
     ui.patternStart = 0;
     ui.patternLen = {};
     ui.seqFolded.clear();

@@ -1,42 +1,145 @@
-// What the pointer means on the playlist (the song timeline):
-//   click the ruler            set where Song mode starts playing (on a bar)
-//   drag along the ruler       set the loop region (whole bars)
-//   click an empty row         paint the current pattern number there (on a bar)
-//   press a block              pick it; drag to move it (by bars); drag its right edge to lengthen it
-//   right-click a block        remove it
-//   wheel                      scroll up and down; Shift + wheel sideways; Ctrl + wheel zooms in time
+// What the pointer means on the playlist (the song timeline).
 //
-// The view's hit(x, y) returns a PlaylistHit (below).
+// On the rows:
+//   Draw tool, click empty space     paint the current pattern number there (snapped); keep the
+//                                    button down and drag to move the new block (one undo step).
+//                                    While blocks are picked, a click on empty space only lets go
+//                                    of them, so a click "away" never drops a block.
+//   Select tool, drag on empty space draw a box: the blocks in it are picked. With any tool,
+//                                    Ctrl + drag does the same, and Shift + drag adds to the picked ones.
+//   Split tool, click a block        cut it in two at the pointer (snapped)
+//   press a block                    pick it (Ctrl or Shift click adds it to, or takes it from, the picked ones)
+//   drag a block                     move the picked blocks in time (snapped)
+//   drag a block's left or right edge   stretch or shorten the picked blocks from that edge
+//                                    (the left edge trims the start: what plays stays where it is)
+//   Alt while dragging               snap to single steps instead of the snap choice
+//   double-click a block             open its pattern in the piano roll
+//   right-click a block              remove it; keep the button down and drag to rub out more (one undo step)
+// On the ruler:
+//   click                            set where Song mode starts playing (snapped)
+//   drag along it                    set the loop region (snapped)
+//   double-click                     add a marker there
+//   a marker: click plays from it, drag moves it, double-click opens its menu, right-click removes it
+// Everywhere:
+//   wheel                            scroll up and down; Shift + wheel sideways; Ctrl + wheel zooms
+//                                    in time at the pointer; Alt + wheel makes the rows taller or shorter
+//   middle button drag               scroll
+//
+// The view's hit(x, y) returns a PlaylistHit (below). Moves and resizes are sent relative to where
+// the blocks were when the drag began (origin), so appPlaylist.js can make each step one exact
+// edit and keep blocks of one track from ever overlapping.
 
 import {
-  ACTION_SONG_SEEK, ACTION_LOOP_SET, ACTION_PLACE_PAINT, ACTION_PLACE_SELECT, ACTION_PLACE_MOVE,
-  ACTION_PLACE_RESIZE, ACTION_PLACE_REMOVE, ACTION_VIEW_CHANGE,
+  ACTION_SONG_SEEK, ACTION_LOOP_SET, ACTION_PLACE_PAINT, ACTION_PLACE_SELECT, ACTION_PLACE_BOX, ACTION_PLACE_MOVE,
+  ACTION_PLACE_RESIZE, ACTION_PLACE_REMOVE, ACTION_PLACE_SPLIT, ACTION_PLACE_OPEN, ACTION_MARKER_ADD, ACTION_MARKER_MOVE,
+  ACTION_MARKER_REMOVE, ACTION_MARKER_MENU, ACTION_VIEW_CHANGE, ACTION_SURFACE_HOVER,
 } from '../actions.js';
 import { pointerAt } from './pianoRoll.js';
 
 /**
  * @typedef {Object} PlaylistHit
- * @property {'ruler'|'block'|'blockEnd'|'row'|'none'} part
- * @property {string} [trackId]
- * @property {string} [placementId]
- * @property {{startStep: number, lengthSteps: number}} [origin]   the block as it is now
- * @property {number} step     song step under the pointer (fractions)
+ * @property {'ruler'|'marker'|'block'|'blockStart'|'blockEnd'|'row'|'none'} part
+ * @property {string} [trackId]        the track of the row under the pointer
+ * @property {string} [placementId]    the block under the pointer
+ * @property {string} [markerId]       the marker under the pointer
+ * @property {number} step             song step under the pointer (fractions, 0 or more)
  * @property {number} x
- * @property {number} zoomX    CSS px per step
- * @property {number} rowH     CSS px per track row
+ * @property {number} y
+ * @property {number} zoomX            CSS px per step
+ * @property {number} rowH             CSS px per track row
+ * @property {number} snap             steps the snap choice snaps to
+ * @property {'draw'|'select'|'split'} tool
+ * @property {{id: string, x: number, y: number, w: number, h: number}[]} blocks   the blocks on screen
+ * @property {Object<string, {startStep: number, lengthSteps: number, offsetSteps?: number}>} placements   every block of the song
+ * @property {Set<string>} picked      the picked blocks
+ * @property {string[]} fresh          the blocks the press in progress has just painted
  */
 
 /** @typedef {import('../surfaces.js').SurfaceContext} SurfaceContext */
 
-const BAR = 16;
-const DRAG_PX = 4;
+/** Pixels the pointer must move before a press becomes a drag. */
+const DRAG_PX = 3;
+/** How much of the wheel's pixels become scrolling (a notch is about 100 px). */
+const WHEEL_X = 0.5;
+const WHEEL_Y = 0.012;
+/** How fast the wheel zooms: the zoom doubles about every 350 px of wheel. */
+const ZOOM_PER_PX = 0.002;
+
+/**
+ * The step size in use: the snap choice, or single steps while Alt is held.
+ * @param {SurfaceContext} ctx
+ * @param {number} snap
+ * @returns {number}
+ */
+function unit(ctx, snap) {
+  return ctx.mods.alt ? 1 : Math.max(1, snap);
+}
 
 /**
  * @param {number} step
- * @returns {number}  the bar the step is in, as its first step
+ * @param {number} u
+ * @returns {number} the grid line at or before the step
  */
-function barOf(step) {
-  return Math.max(0, Math.floor(step / BAR) * BAR);
+function floorTo(step, u) {
+  return Math.max(0, Math.floor(step / u) * u);
+}
+
+/**
+ * @param {number} step
+ * @param {number} u
+ * @returns {number} the nearest grid line
+ */
+function roundTo(step, u) {
+  return Math.max(0, Math.round(step / u) * u);
+}
+
+/**
+ * The blocks an action starts from, as they are now.
+ * @param {string[]} ids
+ * @param {PlaylistHit} h
+ * @returns {{id: string, startStep: number, lengthSteps: number, offsetSteps: number}[]}
+ */
+function originOf(ids, h) {
+  return ids.filter((id) => h.placements[id]).map((id) => {
+    const p = h.placements[id];
+    return { id, startStep: p.startStep, lengthSteps: p.lengthSteps, offsetSteps: p.offsetSteps || 0 };
+  });
+}
+
+/**
+ * Tells the screens what is under the pointer, only when it changed (for the cursor, the outline
+ * round a block, the cut line of the Split tool and the place read-out).
+ * @param {SurfaceContext} ctx
+ * @param {PlaylistHit|null} h
+ * @returns {void}
+ */
+function showHover(ctx, h) {
+  /** @type {{part: string, id: string, markerId: string, trackId: string, step: number}|null} */
+  let target = null;
+  if (h && h.part !== 'none') {
+    const u = unit(ctx, h.snap);
+    // The Split tool cuts at the nearest grid line; the ruler and an empty row read the grid line a
+    // click would land on; a block reads the step the pointer is in.
+    const step = h.tool === 'split' && h.part.startsWith('block') ? roundTo(h.step, u) : floorTo(h.step, h.part === 'ruler' || h.part === 'row' ? u : 1);
+    target = { part: h.part, id: h.placementId || '', markerId: h.markerId || '', trackId: h.trackId || '', step };
+  }
+  const key = target && h ? h.tool + '|' + target.part + '|' + target.id + '|' + target.markerId + '|' + target.trackId + '|' + target.step : '';
+  if (ctx.state.hoverKey === key) return;
+  ctx.state.hoverKey = key;
+  ctx.emit(ACTION_SURFACE_HOVER, { surface: 'playlist', target });
+}
+
+/**
+ * How far the drag has gone, in steps: the grabbed edge (or the grabbed block's start) lands on
+ * the grid, so a block that sat off the grid comes onto it.
+ * @param {SurfaceContext} ctx
+ * @param {any} d   the drag
+ * @param {PlaylistHit} h
+ * @returns {number}
+ */
+function dragSteps(ctx, d, h) {
+  const raw = (h.x - d.x0) / d.zoomX;
+  return roundTo(d.ref + raw, unit(ctx, d.snap)) - d.ref;
 }
 
 /** @type {import('../surfaces.js').SurfaceHandler} */
@@ -44,41 +147,97 @@ export const playlistHandler = {
   press(ctx, hit) {
     const h = /** @type {PlaylistHit|null} */ (hit);
     ctx.state.drag = null;
+    ctx.state.painted = false;
     if (!h || h.part === 'none') return;
+    const add = ctx.mods.shift || ctx.mods.ctrl;
     if (h.part === 'ruler') {
-      ctx.state.drag = { kind: 'ruler', x0: h.x, step0: h.step, moved: false };
+      ctx.state.drag = { kind: 'ruler', x0: h.x, step0: h.step, snap: h.snap, moved: false, loop: null };
+      return;
+    }
+    if (h.part === 'marker') {
+      ctx.state.drag = { kind: 'marker', id: h.markerId, x0: h.x, snap: h.snap, moved: false, gesture: '', last: -1 };
       return;
     }
     if (h.part === 'row') {
-      ctx.emit(ACTION_PLACE_SELECT, { id: '' });
-      if (h.trackId) ctx.emit(ACTION_PLACE_PAINT, { trackId: h.trackId, step: barOf(h.step) });
+      if (add || h.tool === 'select') {
+        // A box to pick blocks with. Without a drag it only lets go of the picked ones.
+        ctx.state.drag = { kind: 'box', x0: h.x, y0: h.y, moved: false, add: ctx.mods.shift, ids: [] };
+        return;
+      }
+      // A click "away" lets go of the picked blocks and does nothing else.
+      if (h.picked.size) { ctx.emit(ACTION_PLACE_SELECT, { ids: [] }); return; }
+      if (h.tool !== 'draw' || !h.trackId) return;
+      // Painting: the block goes in at once; dragging on moves it, and the two are one undo step.
+      const gesture = ctx.newGesture();
+      const at = floorTo(h.step, unit(ctx, h.snap));
+      ctx.emit(ACTION_PLACE_PAINT, { trackId: h.trackId, step: at, gesture });
+      ctx.state.painted = true;
+      ctx.state.drag = { kind: 'move', x0: h.x, zoomX: h.zoomX, snap: h.snap, ref: at, origin: null, gesture, moved: false, toggle: '', only: '', last: 0, fresh: true };
       return;
     }
-    ctx.emit(ACTION_PLACE_SELECT, { id: h.placementId });
-    ctx.state.drag = { kind: h.part === 'blockEnd' ? 'resize' : 'move', id: h.placementId, origin: h.origin, x0: h.x, zoomX: h.zoomX, moved: false, gesture: '', last: 0 };
+    const id = /** @type {string} */ (h.placementId);
+    if (h.tool === 'split' && !add) {
+      ctx.emit(ACTION_PLACE_SPLIT, { id, step: roundTo(h.step, unit(ctx, h.snap)) });
+      return;
+    }
+    const isPicked = h.picked.has(id);
+    if (!isPicked && !add) ctx.emit(ACTION_PLACE_SELECT, { ids: [id] });
+    // What moves: every picked block when this one is among them, else this block.
+    const ids = isPicked ? [...h.picked] : (add ? [...h.picked, id] : [id]);
+    const origin = originOf(ids, h);
+    const own = h.placements[id];
+    const kind = h.part === 'block' ? 'move' : 'resize';
+    const edge = h.part === 'blockStart' ? 'start' : 'end';
+    ctx.state.drag = {
+      kind, edge, x0: h.x, zoomX: h.zoomX, snap: h.snap, origin, gesture: '', moved: false, last: 0,
+      // The step the grabbed thing sits on: it is what lands on the grid.
+      ref: own ? (kind === 'resize' && edge === 'end' ? own.startStep + own.lengthSteps : own.startStep) : 0,
+      toggle: add ? id : '',
+      // Let go without a drag on one of several picked blocks: only that one stays picked.
+      only: !add && isPicked && h.picked.size > 1 ? id : '',
+    };
   },
 
   move(ctx, hit) {
     const h = /** @type {PlaylistHit|null} */ (hit);
     const d = ctx.state.drag;
     if (!d || !h) return;
-    if (!d.moved && Math.abs(h.x - d.x0) < DRAG_PX) return;
+    if (!d.moved && Math.abs(h.x - d.x0) < DRAG_PX && (d.kind !== 'box' || Math.abs(h.y - d.y0) < DRAG_PX)) return;
     const first = !d.moved;
     d.moved = true;
+    const phase = first ? 'start' : 'move';
     if (d.kind === 'ruler') {
-      const a = barOf(Math.min(d.step0, h.step));
-      const b = barOf(Math.max(d.step0, h.step)) + BAR;
-      ctx.emit(ACTION_LOOP_SET, { startStep: a, endStep: b, phase: first ? 'start' : 'move' });
+      const u = unit(ctx, d.snap);
+      const a = floorTo(Math.min(d.step0, h.step), u);
+      const b = Math.max(a + u, Math.ceil(Math.max(d.step0, h.step) / u) * u);
+      if (d.loop && d.loop.a === a && d.loop.b === b) return;
       d.loop = { a, b };
+      ctx.emit(ACTION_LOOP_SET, { startStep: a, endStep: b, phase });
       return;
     }
-    if (first) d.gesture = ctx.newGesture();
-    const dSteps = Math.round((h.x - d.x0) / d.zoomX / BAR) * BAR;
-    if (!first && dSteps === d.last) return;
-    d.last = dSteps;
-    const phase = first ? 'start' : 'move';
-    if (d.kind === 'move') ctx.emit(ACTION_PLACE_MOVE, { id: d.id, origin: d.origin, dStep: dSteps, phase, gesture: d.gesture });
-    else ctx.emit(ACTION_PLACE_RESIZE, { id: d.id, origin: d.origin, dLength: dSteps, phase, gesture: d.gesture });
+    if (d.kind === 'marker') {
+      const step = roundTo(h.step, unit(ctx, d.snap));
+      if (first) d.gesture = ctx.newGesture();
+      if (step === d.last) return;
+      d.last = step;
+      ctx.emit(ACTION_MARKER_MOVE, { id: d.id, step, phase, gesture: d.gesture });
+      return;
+    }
+    if (d.kind === 'box') {
+      const box = { x0: Math.min(d.x0, h.x), y0: Math.min(d.y0, h.y), x1: Math.max(d.x0, h.x), y1: Math.max(d.y0, h.y) };
+      d.ids = h.blocks.filter((r) => r.x < box.x1 && r.x + r.w > box.x0 && r.y < box.y1 && r.y + r.h > box.y0).map((r) => r.id);
+      ctx.emit(ACTION_PLACE_BOX, { box });
+      return;
+    }
+    if (first && !d.fresh) d.gesture = ctx.newGesture();
+    // A block just painted: it is what the drag moves.
+    if (!d.origin) d.origin = originOf(h.fresh, h);
+    if (!d.origin.length) return;
+    const dStep = dragSteps(ctx, d, h);
+    if (!first && dStep === d.last) return;
+    d.last = dStep;
+    if (d.kind === 'move') ctx.emit(ACTION_PLACE_MOVE, { origin: d.origin, dStep, phase, gesture: d.gesture });
+    else ctx.emit(ACTION_PLACE_RESIZE, { origin: d.origin, edge: d.edge, dStep, unit: unit(ctx, d.snap), phase, gesture: d.gesture });
   },
 
   release(ctx) {
@@ -87,35 +246,107 @@ export const playlistHandler = {
     if (!d) return;
     if (d.kind === 'ruler') {
       if (d.moved && d.loop) ctx.emit(ACTION_LOOP_SET, { startStep: d.loop.a, endStep: d.loop.b, phase: 'end' });
-      else ctx.emit(ACTION_SONG_SEEK, { step: barOf(d.step0) });
+      else ctx.emit(ACTION_SONG_SEEK, { step: floorTo(d.step0, unit(ctx, d.snap)) });
       return;
     }
-    if (!d.moved) return;
-    if (d.kind === 'move') ctx.emit(ACTION_PLACE_MOVE, { id: d.id, origin: d.origin, dStep: d.last, phase: 'end', gesture: d.gesture });
-    else ctx.emit(ACTION_PLACE_RESIZE, { id: d.id, origin: d.origin, dLength: d.last, phase: 'end', gesture: d.gesture });
+    if (d.kind === 'marker') {
+      if (d.moved) ctx.emit(ACTION_MARKER_MOVE, { id: d.id, step: d.last, phase: 'end', gesture: d.gesture });
+      else ctx.emit(ACTION_SONG_SEEK, { marker: d.id });
+      return;
+    }
+    if (d.kind === 'box') {
+      if (d.moved) {
+        ctx.emit(ACTION_PLACE_SELECT, { ids: d.ids, add: d.add });
+        ctx.emit(ACTION_PLACE_BOX, { box: null });
+      } else if (!d.add) ctx.emit(ACTION_PLACE_SELECT, { ids: [] });
+      return;
+    }
+    if (d.moved && d.origin && d.origin.length) {
+      if (d.kind === 'move') ctx.emit(ACTION_PLACE_MOVE, { origin: d.origin, dStep: d.last, phase: 'end', gesture: d.gesture });
+      else ctx.emit(ACTION_PLACE_RESIZE, { origin: d.origin, edge: d.edge, dStep: d.last, unit: unit(ctx, d.snap), phase: 'end', gesture: d.gesture });
+    } else if (d.toggle) {
+      ctx.emit(ACTION_PLACE_SELECT, { ids: [d.toggle], toggle: true });
+    } else if (d.only) {
+      ctx.emit(ACTION_PLACE_SELECT, { ids: [d.only] });
+    }
   },
 
-  cancel(ctx) { ctx.state.drag = null; },
+  cancel(ctx) {
+    const d = ctx.state.drag;
+    ctx.state.drag = null;
+    if (!d) return;
+    if (d.kind === 'box' && d.moved) ctx.emit(ACTION_PLACE_BOX, { box: null });
+    // Escape mid-drag puts the blocks back where they were, inside the same undo step.
+    if (d.moved && d.origin && d.origin.length) {
+      if (d.kind === 'move') ctx.emit(ACTION_PLACE_MOVE, { origin: d.origin, dStep: 0, phase: 'end', gesture: d.gesture });
+      else if (d.kind === 'resize') ctx.emit(ACTION_PLACE_RESIZE, { origin: d.origin, edge: d.edge, dStep: 0, phase: 'end', gesture: d.gesture });
+    }
+  },
+
+  doublePress(ctx, hit) {
+    const h = /** @type {PlaylistHit|null} */ (hit);
+    if (!h) return;
+    if (h.part === 'ruler') { ctx.emit(ACTION_MARKER_ADD, { step: roundTo(h.step, unit(ctx, h.snap)) }); return; }
+    if (h.part === 'marker' && h.markerId) { ctx.emit(ACTION_MARKER_MENU, { id: h.markerId }); return; }
+    // Two quick clicks on empty space are two clicks: the first let go of the picked blocks (or
+    // painted), the second paints.
+    if (h.part === 'row') { playlistHandler.press(ctx, hit); ctx.state.drag = null; return; }
+    // The second click of a paint (a block that was not there a moment ago) is not "open it".
+    if (h.placementId && !ctx.state.painted && h.tool !== 'split') ctx.emit(ACTION_PLACE_OPEN, { id: h.placementId });
+    ctx.state.painted = false;
+  },
 
   secondaryPress(ctx, hit) {
     const h = /** @type {PlaylistHit|null} */ (hit);
-    if (h && (h.part === 'block' || h.part === 'blockEnd') && h.placementId) ctx.emit(ACTION_PLACE_REMOVE, { id: h.placementId });
+    // One right-drag is one undo step, however many blocks it rubs out.
+    ctx.state.rub = { gesture: ctx.newGesture(), gone: new Set() };
+    if (!h) return;
+    if (h.part === 'marker' && h.markerId) { ctx.emit(ACTION_MARKER_REMOVE, { id: h.markerId }); return; }
+    if (h.placementId) {
+      ctx.state.rub.gone.add(h.placementId);
+      ctx.emit(ACTION_PLACE_REMOVE, { ids: [h.placementId], gesture: ctx.state.rub.gesture });
+    }
   },
+
+  secondaryMove(ctx, hit) {
+    const h = /** @type {PlaylistHit|null} */ (hit);
+    const rub = ctx.state.rub;
+    if (!h || !rub || !h.placementId || rub.gone.has(h.placementId)) return;
+    rub.gone.add(h.placementId);
+    ctx.emit(ACTION_PLACE_REMOVE, { ids: [h.placementId], gesture: rub.gesture });
+  },
+
+  secondaryRelease(ctx) { ctx.state.rub = null; },
 
   hover(ctx, hit) {
     const h = /** @type {PlaylistHit|null} */ (hit);
-    pointerAt(ctx, 'playlist', h && (h.part === 'row' || h.part === 'block' || h.part === 'blockEnd') ? { step: h.step, row: -1, trackId: h.trackId || '' } : null);
+    showHover(ctx, h);
+    pointerAt(ctx, 'playlist', h && h.part !== 'none' && h.part !== 'ruler' && h.part !== 'marker' ? { step: h.step, row: -1, trackId: h.trackId || '' } : null);
   },
 
   wheel(ctx, hit, w) {
     const h = /** @type {PlaylistHit|null} */ (hit);
     if (!h) return;
-    if (w.ctrl) {
-      ctx.emit(ACTION_VIEW_CHANGE, { view: 'playlist', dx: 0, dy: 0, zoom: w.dy < 0 ? 1.15 : 1 / 1.15, anchor: h.step });
+    // Shift turns a wheel sideways in some browsers, so take whichever way it moved.
+    const turn = Math.abs(w.dy) >= Math.abs(w.dx) ? w.dy : w.dx;
+    if (w.alt || (w.ctrl && w.shift)) {
+      ctx.emit(ACTION_VIEW_CHANGE, { view: 'playlist', dx: 0, dy: 0, zoom: 1, anchor: 0, zoomY: Math.exp(-turn * ZOOM_PER_PX) });
       return;
     }
-    const sideways = w.shift ? w.dy || w.dx : w.dx;
+    if (w.ctrl) {
+      ctx.emit(ACTION_VIEW_CHANGE, { view: 'playlist', dx: 0, dy: 0, zoom: Math.exp(-turn * ZOOM_PER_PX), anchor: h.step });
+      return;
+    }
+    const sideways = w.shift ? turn : w.dx;
     const upDown = w.shift ? 0 : w.dy;
-    ctx.emit(ACTION_VIEW_CHANGE, { view: 'playlist', dx: sideways / h.zoomX, dy: upDown / h.rowH, zoom: 1, anchor: 0 });
+    // A wheel notch (about 100 px) moves about a track row, or half a notch's width sideways.
+    ctx.emit(ACTION_VIEW_CHANGE, { view: 'playlist', dx: (sideways / h.zoomX) * WHEEL_X, dy: upDown * WHEEL_Y, zoom: 1, anchor: 0 });
+  },
+
+  pan(ctx, hit, d) {
+    const h = /** @type {PlaylistHit|null} */ (hit);
+    if (!h) return;
+    // The timeline follows the hand.
+    ctx.emit(ACTION_VIEW_CHANGE, { view: 'playlist', dx: -d.dx / h.zoomX, dy: -d.dy / h.rowH, zoom: 1, anchor: 0 });
   },
 };

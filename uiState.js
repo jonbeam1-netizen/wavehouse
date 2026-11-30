@@ -48,6 +48,7 @@
  * @property {any} plMenu                   the open menu of the playlist or the clips pane (view/playlistMenu.js), or null
  * @property {RollView} roll
  * @property {PlaylistView} playlist
+ * @property {ClipsView} clips
  * @property {Set<string>} seqFolded         drum tracks folded to one row in the sequencer
  * @property {Object<string, number>} pad    the selected pad of each drum track (also the picked row of the sequencer)
  * @property {{trackId: string, pitch: number, col: number}|null} seqHover   the step under the pointer in the sequencer (col: which shown cell)
@@ -134,10 +135,35 @@
  * The playlist's view of the song.
  * @typedef {Object} PlaylistView
  * @property {number} zoomX      CSS px per step
- * @property {number} scrollX    the first step shown
+ * @property {number} rowH       CSS px per track row
+ * @property {number} scrollX    the first step shown (may be a fraction)
  * @property {number} scrollY    the first track row shown
- * @property {string} sel        the selected placement id, or ''
+ * @property {Set<string>} picked   the picked blocks (placement ids)
  * @property {boolean} paintAll  clicking a row paints the pattern number on every track that has it
+ * @property {number} snap       what blocks, the loop and the play start snap to, in steps (a PL_SNAPS id).
+ *                               Alt while dragging snaps to single steps instead
+ * @property {'draw'|'select'|'split'} tool   what a press does (a PL_TOOLS id)
+ * @property {{part: string, id: string, markerId: string, trackId: string, step: number}|null} hover
+ *                               what is under the pointer (step: the snapped step there)
+ * @property {{x0: number, y0: number, x1: number, y1: number}|null} box   the selection box being drawn
+ * @property {string[]} fresh    the blocks the press in progress has just painted (they move with the drag)
+ * @property {PlaylistClip|null} clip   the copied blocks
+ * @property {{at: number, from: number}|null} pasteAt   where the next paste lands (at), as long as the play
+ *                               start is still where it was at the last paste (from)
+ */
+
+/**
+ * Blocks copied in the playlist: each with its track, pattern and place counted from the first one.
+ * @typedef {Object} PlaylistClip
+ * @property {{trackId: string, patternId: string, at: number, lengthSteps: number, offsetSteps: number, name: string, color: number}[]} blocks
+ * @property {number} span   steps from the first block's start to the last block's end
+ */
+
+/**
+ * The clips pane's own choices.
+ * @typedef {Object} ClipsView
+ * @property {number} start      when a pressed clip starts and stops, in steps (a CLIP_STARTS id; 0 = at once)
+ * @property {{trackId: string, n: number}|null} cursor   the cell the arrow keys are on
  */
 
 /**
@@ -196,7 +222,11 @@ export function createUiState() {
       tool: 'draw', key: 0, scale: '', scaleSnap: false, chord: '', ghosts: false, laneOpen: true, lane: 'vel',
       hover: null, laneHover: '', fresh: [], strum: 1, arp: { dir: 0, octaves: 1 },
     },
-    playlist: { zoomX: 7, scrollX: 0, scrollY: 0, sel: '', paintAll: false },
+    playlist: {
+      zoomX: PL_ZOOM.zoomX.start, rowH: PL_ZOOM.rowH.start, scrollX: 0, scrollY: 0, picked: new Set(), paintAll: false,
+      snap: 4, tool: 'draw', hover: null, box: null, fresh: [], clip: null, pasteAt: null,
+    },
+    clips: { start: 16, cursor: null },
     seqFolded: new Set(),
     pad: {},
     seqHover: null,
@@ -280,6 +310,35 @@ export const ARP_DIRS = [
   { id: 'up', label: 'Up' },
   { id: 'down', label: 'Down' },
   { id: 'updown', label: 'Up and down' },
+];
+
+/**
+ * What the playlist can snap to, in steps. Blocks sit on whole 16th steps in the song, so "Step"
+ * is the finest there is (there is no finer "off").
+ */
+export const PL_SNAPS = [
+  { id: 16, label: 'Bar' },
+  { id: 4, label: 'Beat' },
+  { id: 1, label: 'Step' },
+];
+
+/** The playlist's tools: what a press does. */
+export const PL_TOOLS = [
+  { id: 'draw', label: 'Draw' },
+  { id: 'select', label: 'Select' },
+  { id: 'split', label: 'Split' },
+];
+
+/** The playlist's zoom limits: CSS px per step, and CSS px per track row. */
+export const PL_ZOOM = { zoomX: { min: 1, max: 48, start: 7 }, rowH: { min: 18, max: 72, start: 30 } };
+
+/** When a pressed clip starts (and a stopped one stops), in steps; 0 is at once (on the next 16th). */
+export const CLIP_STARTS = [
+  { id: 0, label: 'Now' },
+  { id: 4, label: 'Beat' },
+  { id: 16, label: 'Bar' },
+  { id: 32, label: '2 bars' },
+  { id: 64, label: '4 bars' },
 ];
 
 /** Pattern lengths offered, in steps (16 to a bar). */

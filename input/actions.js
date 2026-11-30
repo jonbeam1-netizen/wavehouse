@@ -159,16 +159,55 @@ export const ACTION_ROLL_REMOVE = 'rollRemove';
 export const ACTION_VEL_SET = 'velSet';
 /** Scroll or zoom a view. { view: 'roll'|'playlist', dx (steps), dy (rows), zoom (factor), anchor (step) } */
 export const ACTION_VIEW_CHANGE = 'viewChange';
-/** Paint the current pattern number on a track at a step. { trackId, step } */
+/** Paint the current pattern number on a track at a step. { trackId, step, gesture? } */
 export const ACTION_PLACE_PAINT = 'placePaint';
-/** Pick a block on the playlist. { id } ('' for none) */
+/** Pick blocks on the playlist. { ids, add (keep the ones picked), toggle } (ids [] for none) */
 export const ACTION_PLACE_SELECT = 'placeSelect';
-/** Move a block. { id, origin: {startStep}, dStep, phase, gesture } */
+/** The playlist's selection box being drawn, or null when it is let go. { box } */
+export const ACTION_PLACE_BOX = 'placeBox';
+/** Move blocks in time. { origin: [{id, startStep, lengthSteps, offsetSteps}], dStep, phase, gesture } */
 export const ACTION_PLACE_MOVE = 'placeMove';
-/** Lengthen or shorten a block. { id, origin: {lengthSteps}, dLength, phase, gesture } */
+/**
+ * Stretch or shorten blocks from one edge. { origin: [as placeMove], edge: 'start'|'end', dStep, unit?, phase, gesture }
+ * The start edge trims the block from the left: what it plays stays where it is in time.
+ * unit: the grid step the drag snaps to (an edge dragged past the other one stops a unit short of it).
+ */
 export const ACTION_PLACE_RESIZE = 'placeResize';
-/** Remove a block. { id } */
+/** Remove blocks. { ids, gesture? } */
 export const ACTION_PLACE_REMOVE = 'placeRemove';
+/** Cut a block in two at a song step (the Split tool). { id, step } */
+export const ACTION_PLACE_SPLIT = 'placeSplit';
+/** Open a block's pattern in the piano roll (a double-click). { id } */
+export const ACTION_PLACE_OPEN = 'placeOpen';
+/** Open or close the playlist's block menu (name, colour, pattern, tools for the picked blocks). */
+export const ACTION_PLACE_MENU = 'placeMenu';
+/**
+ * A tool for the picked blocks. { tool }
+ * tool: 'split' (at the play start), 'loop' (the loop goes round them), 'duplicate' (copies right
+ * after them), 'unique' (each gets a copy of its pattern of its own), 'open' (in the piano roll),
+ * 'remove'.
+ */
+export const ACTION_PLACE_TOOL = 'placeTool';
+/** The name typed for the picked blocks ('' = the pattern's). { value } */
+export const ACTION_PLACE_NAME = 'placeName';
+/** A colour for the picked blocks. { color } (0..11 as a string, '-1' = the track's) */
+export const ACTION_PLACE_COLOR = 'placeColor';
+/** Shortcut: cut the picked blocks (or every block there) at the play start. */
+export const ACTION_PLACE_SPLIT_AT_START = 'placeSplitAtStart';
+/** Shortcut: put the loop round the picked blocks and switch it on. */
+export const ACTION_LOOP_TO_PICKED = 'loopToPicked';
+/** Zoom and scroll the playlist so the whole song shows. */
+export const ACTION_PLAYLIST_FIT = 'playlistFit';
+/** Add a marker (a named place on the timeline). { step? } (left out: at the play start) */
+export const ACTION_MARKER_ADD = 'markerAdd';
+/** Move a marker. { id, step, phase, gesture } */
+export const ACTION_MARKER_MOVE = 'markerMove';
+/** Remove a marker. { id } */
+export const ACTION_MARKER_REMOVE = 'markerRemove';
+/** Open a marker's small menu (its name, play from it, remove it), or close it. { id } */
+export const ACTION_MARKER_MENU = 'markerMenu';
+/** The name typed for a marker. { id, value } */
+export const ACTION_MARKER_NAME = 'markerName';
 /** Set where Song mode starts playing. { step } */
 export const ACTION_SONG_SEEK = 'songSeek';
 /** Set the loop region. { startStep, endStep, phase } */
@@ -190,7 +229,10 @@ export const ACTION_FX_ADD_OPEN = 'fxAddOpen';
 export const ACTION_FX_ADD = 'fxAdd';
 /** Remove an effect. { chain, id } */
 export const ACTION_FX_REMOVE = 'fxRemove';
-/** Start a clip on the next bar (or stop it when it plays). { track, n } */
+/**
+ * Press a cell of the clip grid: start its clip (or stop it when it plays); an empty cell stops
+ * the track's clip. When: the clips pane's start choice (now, beat, bar, 2 or 4 bars). { track, n }
+ */
 export const ACTION_CLIP_LAUNCH = 'clipLaunch';
 /** Start a whole pattern number across every track on the next bar. { n } */
 export const ACTION_CLIP_ROW = 'clipRow';

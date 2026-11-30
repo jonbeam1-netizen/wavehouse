@@ -1,28 +1,73 @@
-// The Playlist pane: the song over time. At the side, the pattern numbers to pick from (with how
-// many tracks have notes in each) and a switch to paint every track at once; then a canvas with a
-// ruler (bars, the play start, the loop), one row per track, and the pattern blocks placed on the
-// bars, each showing its notes and its pattern number. Pointer meaning lives in
-// input/surfaces/playlist.js. The playhead is a thin layer, moved without repainting the blocks.
+// The Playlist pane: the song over time.
+//
+// How it is laid out:
+//
+//   pattern numbers   | corner: bar.beat.step | ruler: markers above; bar numbers, the loop and
+//   to paint with,    |                       |   the play start below
+//   "All tracks"      | track names: colour,  | one row per track with its blocks; one canvas, the
+//                     | name, mute, solo      |   'playlist' surface (input/surfaces/playlist.js
+//                     |                       |   gives presses their meaning)
+//
+// The timeline is not a scrolling box: it draws the part of the song that uiState.playlist says is
+// in view (scrollX in steps, the first track row, zoomX px per step, rowH px per row), so it can
+// zoom about the pointer and never draws blocks that are out of sight.
+//
+// What a block shows: its colour (its own, or its track's), a strip with its name (its own, or
+// its pattern number), a small picture of the notes it really plays (a block trimmed from the
+// left starts part way into its pattern), and a line wherever its pattern starts again. Picked
+// blocks are brighter with a light edge; while you work in another pane the edge is grey, because
+// the keys do not act on them then.
+//
+// The play marker, the outline and grips round the block pointed at, the cut line of the Split
+// tool and the picture of the block a click would paint are thin layers over the canvas, moved
+// without repainting the blocks. Every colour and size comes from the theme (--pl-* in
+// data/themes/default.json).
 
 import * as W from './widgets/index.js';
-import { createSharpCanvas } from './widgets/canvas.js';
-import { tracksWithNotes, slotsUsed, drawNotesPicture } from './patterns.js';
-import { STEPS_PER_BAR } from '../song/song.js';
-import { ACTION_PATTERN_SELECT, ACTION_PAINT_ALL_TOGGLE, ACTION_LOOP_TOGGLE } from '../input/actions.js';
+import { tracksWithNotes, slotsUsed, drawNotesPicture, patternAt, blockPatternChoices } from './patterns.js';
+import { STEPS_PER_BAR, placementOffset } from '../song/song.js';
+import { PL_SNAPS, PL_TOOLS, PL_ZOOM } from '../uiState.js';
+import {
+  ACTION_PATTERN_SELECT, ACTION_PAINT_ALL_TOGGLE, ACTION_LOOP_TOGGLE, ACTION_TRACK_SELECT, ACTION_PLACE_MENU, ACTION_MARKER_ADD,
+  ACTION_PLAYLIST_FIT,
+} from '../input/actions.js';
 import { createPresenceLayer } from './presence.js';
+import { createPlaylistMenu } from './playlistMenu.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Defs} Defs */
+/** @typedef {import('../song/song.js').Placement} Placement */
 /** @typedef {import('../uiState.js').UiState} UiState */
 /** @typedef {import('../song/session.js').Session} Session */
 
+/**
+ * The size of the timeline on screen (CSS px), measured whenever it is drawn. appPlaylist.js
+ * reads it for "zoom to fit" and for zooming about the middle.
+ */
+export const playlistViewport = { w: 0, h: 0, namesW: 0 };
+
 /** Pattern numbers always offered, even when unused. */
 const MIN_NUMBERS = 8;
-
-/** @returns {number} */
-function remPx() {
-  return parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-}
+/** Steps in a beat. */
+const BEAT = 4;
+/** Pixels at each end of a block that grab that end instead of the block. */
+const EDGE = 8;
+/** A block narrower than this is all "middle": its ends are grabbed just outside it instead. */
+const NARROW = 22;
+/** Pixels outside each end of a narrow block that still grab that end. */
+const OUTSIDE = 6;
+/** The narrowest a block is drawn, however short it is. */
+const MIN_BLOCK_W = 3;
+/** Lines closer together than this (px) are left out. */
+const MIN_LINE_GAP = 7;
+/** The least room (px) a bar number needs. */
+const MIN_NUMBER_GAP = 30;
+/** What each tool does, for its tab's tooltip. */
+const TOOL_HINTS = {
+  draw: 'Draw: click a row to paint the current pattern number there, keep the button down to move it. Drag a block to move it, drag either edge to stretch or shorten it. Right click removes.',
+  select: 'Select: drag over empty space to pick blocks with a box (also Ctrl + drag with any tool; Shift + drag adds to the picked ones). Click empty space to let go of them.',
+  split: 'Split: click a block to cut it in two at the pointer. Ctrl+E cuts the picked blocks at the play start.',
+};
 
 /**
  * @param {string} cls
@@ -40,44 +85,177 @@ function button(cls, text, action, title) {
 }
 
 /**
+ * A box with round corners as the current path (a plain box where the browser has no roundRect).
+ * @param {CanvasRenderingContext2D} c
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ * @param {number} r
+ * @returns {void}
+ */
+function box(c, x, y, w, h, r) {
+  c.beginPath();
+  if (typeof c.roundRect === 'function') c.roundRect(x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2)));
+  else c.rect(x, y, w, h);
+}
+
+/**
+ * A song step as bar . beat . step, counted from 1.
+ * @param {number} step
+ * @returns {string}
+ */
+function placeText(step) {
+  const s = Math.max(0, Math.floor(step));
+  return (Math.floor(s / STEPS_PER_BAR) + 1) + '.' + (Math.floor((s % STEPS_PER_BAR) / BEAT) + 1) + '.' + ((s % BEAT) + 1);
+}
+
+/**
  * @param {{defs: Defs}} ctx
  */
 export function createPlaylistPane(ctx) {
   const pads = ctx.defs.drums.pads.length;
-  const loopBtn = button('pill-btn', 'Loop', ACTION_LOOP_TOGGLE, 'Loop the region set on the ruler (drag along the ruler to set it)');
-  const hint = W.el('span', 'panel-hint', 'Click a row to paint · drag the ruler to loop');
-  const tools = [hint, loopBtn];
 
+  // ---- head tools: the tool, snap, the block menu, markers, the loop, zoom ----
+  const toolTabs = W.createTabs({ group: 'plTool', tabs: PL_TOOLS, look: 'segment' });
+  toolTabs.el.classList.add('pl-tool-tabs');
+  for (const b of toolTabs.el.querySelectorAll('[data-id]')) {
+    const el = /** @type {HTMLElement} */ (b);
+    el.title = /** @type {any} */ (TOOL_HINTS)[el.dataset.id || 'draw'] || '';
+  }
+  const snapCaption = W.el('span', 'bar-caption', 'Snap');
+  const snapBox = W.createChoice({
+    def: { id: 'snap', name: 'Snap', kind: 'choice', min: 0, max: PL_SNAPS.length - 1, choices: PL_SNAPS.map((s) => s.label) },
+    scope: 'pl', list: true, width: '4.1rem',
+  });
+  snapBox.el.classList.add('pl-snap-box');
+  snapBox.el.title = 'Snap: what blocks, the loop and the play start land on: bars, beats or single steps. Hold Alt while dragging for single steps.';
+  const blockBtn = button('pill-btn pl-head-btn', 'Block', ACTION_PLACE_MENU, 'The picked blocks: name, colour, which pattern they play, a copy of their own, split, loop, duplicate');
+  const markerBtn = button('pill-btn pl-head-btn', '+ Marker', ACTION_MARKER_ADD, 'Add a marker at the play start (or double-click the ruler). Click a marker to play from it, drag it to move it, double-click it to name it, right click removes it.');
+  const loopBtn = button('pill-btn pl-head-btn', 'Loop', ACTION_LOOP_TOGGLE, 'Loop the region set on the ruler (drag along the ruler to set it; Ctrl+Shift+L puts it round the picked blocks)');
+  const spacer = W.el('span', 'pl-tools-space');
+  const zoomX = W.createFader({
+    def: { id: 'zoomX', name: 'Zoom in time', kind: 'number', min: PL_ZOOM.zoomX.min, max: PL_ZOOM.zoomX.max, default: PL_ZOOM.zoomX.start, curve: 'exp', unit: '' },
+    scope: 'pl', orient: 'h', label: 'Zoom in time',
+  });
+  zoomX.el.classList.add('pl-zoom');
+  zoomX.el.title = 'Zoom in time (also Ctrl + wheel over the timeline; double-click to reset)';
+  const zoomY = W.createFader({
+    def: { id: 'rowH', name: 'Row height', kind: 'number', min: PL_ZOOM.rowH.min, max: PL_ZOOM.rowH.max, default: PL_ZOOM.rowH.start, curve: 'lin', unit: '' },
+    scope: 'pl', orient: 'h', label: 'Row height',
+  });
+  zoomY.el.classList.add('pl-zoom');
+  zoomY.el.title = 'Taller or shorter track rows (also Alt + wheel over the timeline; double-click to reset)';
+  const fitBtn = button('pill-btn pl-head-btn', 'Fit', ACTION_PLAYLIST_FIT, 'Zoom so the whole song shows');
+  // The zoom controls stay together when the head wraps.
+  const zooms = W.el('div', 'pl-zooms');
+  zooms.append(W.el('span', 'pl-zoom-mark', '↔'), zoomX.el, W.el('span', 'pl-zoom-mark', '↕'), zoomY.el, fitBtn);
+  const tools = [toolTabs.el, snapCaption, snapBox.el, blockBtn, markerBtn, loopBtn, spacer, zooms];
+
+  // ---- body ----
   const body = W.el('div', 'playlist');
+  // No browser menu anywhere in the playlist: right click removes.
+  body.dataset.noMenu = '1';
   const side = W.el('div', 'pl-side');
   const paintAll = button('pill-btn pl-paint-all', 'All tracks', ACTION_PAINT_ALL_TOGGLE, 'Paint the pattern number on every track that has it, in one go');
   const numbers = W.el('div', 'pl-numbers');
   side.append(paintAll, W.el('span', 'bar-caption', 'Patterns'), numbers);
+
+  const main = W.el('div', 'pl-main');
+  const corner = W.el('div', 'pl-corner');
+  const where = W.el('span', 'pl-where');
+  where.title = 'Bar . beat . step under the pointer';
+  corner.append(where);
+  const names = W.el('div', 'pl-names');
   const area = W.el('div', 'pl-area');
   const head = W.el('div', 'play-marker pl-head');
   head.hidden = true;
-  body.append(side, area);
+  // The layers over the rows (clipped to them, so nothing shows over the ruler).
+  const over = W.el('div', 'pl-over');
+  const glow = W.el('div', 'pl-block-glow');
+  glow.append(W.el('span', 'pl-grip pl-grip-start'), W.el('span', 'pl-grip pl-grip-end'));
+  const cutLine = W.el('div', 'pl-cut');
+  const preview = W.el('div', 'pl-preview');
+  glow.hidden = cutLine.hidden = preview.hidden = true;
+  over.append(preview, glow, cutLine);
+  const empty = W.el('p', 'empty-note pl-empty', 'No tracks yet. Add a synth or a drum track on the left.');
+  const menu = createPlaylistMenu();
 
   /** @type {{song: Song, ui: UiState, session: Session}|null} */
   let view = null;
-  let headW = 80;
-  let rulerH = 18;
-  let rowH = 30;
-  /** @type {{id: string, x: number, y: number, w: number, h: number, trackId: string}[]} */
+  /** The numbers the timeline is drawn with, worked out at every update (see measure). */
+  const geo = { rulerH: 28, rowH: 30, zoomX: 7, scrollX: 0, scrollY: 0 };
+  /** The blocks on screen, in the order they were drawn. */
+  /** @type {{id: string, x: number, y: number, w: number, h: number}[]} */
   let blocks = [];
+  /** The markers' flags on screen. */
+  /** @type {{id: string, x: number, y: number, w: number, h: number}[]} */
+  let flags = [];
 
-  const sharp = createSharpCanvas('pl-canvas', (c, w, h) => draw(c, w, h));
+  const sharp = W.createSharpCanvas('pl-canvas', (c, w, h) => draw(c, w, h));
   const others = createPresenceLayer();
-  area.append(sharp.canvas, head, others.el);
+  area.append(sharp.canvas, over, head, others.el);
+  main.append(corner, names, area);
+  body.append(side, main, empty, menu.el);
+
+  /** Works out the numbers the timeline is drawn with from the screens' state and the theme. @returns {void} */
+  function measure() {
+    if (!view) return;
+    const pl = view.ui.playlist;
+    geo.rulerH = Math.round(W.tokenPx('--pl-ruler-h', 28));
+    geo.rowH = Math.max(1, Math.round(pl.rowH));
+    geo.zoomX = pl.zoomX;
+    geo.scrollX = pl.scrollX;
+    geo.scrollY = pl.scrollY;
+  }
 
   /**
    * @param {number} step
-   * @returns {number}
+   * @returns {number} the x of a song step on the canvas
    */
   function xOf(step) {
-    const pl = /** @type {any} */ (view).ui.playlist;
-    return headW + (step - pl.scrollX) * pl.zoomX;
+    return (step - geo.scrollX) * geo.zoomX;
   }
+
+  /**
+   * @param {number} index   a place in the song's track order
+   * @returns {number} the y of the top of that track's row on the canvas
+   */
+  function yOfRow(index) {
+    return geo.rulerH + (index - geo.scrollY) * geo.rowH;
+  }
+
+  /**
+   * How many steps apart lines or numbers must be to keep a gap of at least `gap` px: 1 step,
+   * a beat, a bar, then 2, 4, 8... bars.
+   * @param {number} gap
+   * @returns {number}
+   */
+  function stride(gap) {
+    let s = 1;
+    if (s * geo.zoomX < gap) s = BEAT;
+    if (s * geo.zoomX < gap) s = STEPS_PER_BAR;
+    while (s * geo.zoomX < gap) s *= 2;
+    return s;
+  }
+
+  /**
+   * What a block is called on screen: its own name, else its pattern number.
+   * @param {Song} song
+   * @param {Placement} pmt
+   * @param {boolean} long   room for the long form ("Pattern 3" instead of "3")
+   * @returns {string}
+   */
+  function blockLabel(song, pmt, long) {
+    if (pmt.name) return pmt.name;
+    const t = song.tracks[pmt.trackId];
+    const pat = song.patterns[pmt.patternId];
+    const slot = t ? t.slots.indexOf(pmt.patternId) : -1;
+    if (slot >= 0) return long ? 'Pattern ' + (slot + 1) : String(slot + 1);
+    return pat ? pat.name : '';
+  }
+
+  // ---------------------------------------------------------------- drawing
 
   /**
    * @param {CanvasRenderingContext2D} c
@@ -87,124 +265,254 @@ export function createPlaylistPane(ctx) {
    */
   function draw(c, w, h) {
     blocks = [];
+    flags = [];
+    playlistViewport.w = w;
+    playlistViewport.h = h;
     if (!view) return;
     const { song, ui, session } = view;
     const pl = ui.playlist;
     const font = W.token('--font-ui');
-    const lastStep = pl.scrollX + (w - headW) / pl.zoomX;
-
-    // Rows.
+    const rulerH = geo.rulerH;
+    const rowH = geo.rowH;
     const order = song.trackOrder;
-    for (let i = 0; i < order.length; i++) {
-      const y = rulerH + (i - pl.scrollY) * rowH;
-      if (y + rowH < rulerH || y > h) continue;
-      c.fillStyle = i % 2 ? W.token('--bg-inset') : W.token('--display-bg');
-      c.fillRect(headW, y, w - headW, rowH);
+    const firstStep = Math.floor(geo.scrollX);
+    const lastStep = geo.scrollX + w / geo.zoomX;
+    const lineW = W.tokenPx('--pl-grid-line-w', 1);
+    const rowsBottom = Math.min(h, yOfRow(order.length));
+    const anySolo = order.some((id) => song.tracks[id].solo);
+
+    // ---- rows ----
+    for (let i = geo.scrollY; i < order.length; i++) {
+      const y = yOfRow(i);
+      if (y > h) break;
+      c.fillStyle = i % 2 ? W.token('--pl-row-alt') : W.token('--pl-row');
+      c.fillRect(0, y, w, rowH);
+      if (order[i] === ui.selectedTrack) { c.fillStyle = W.token('--pl-row-picked'); c.fillRect(0, y, w, rowH); }
     }
-    // Bars and beats.
-    for (let s = Math.floor(pl.scrollX / 4) * 4; s <= lastStep; s += 4) {
-      const x = Math.round(xOf(s));
-      if (x < headW) continue;
-      const bar = s % STEPS_PER_BAR === 0;
-      if (!bar && pl.zoomX < 4) continue;
-      c.fillStyle = bar ? W.token('--display-grid-strong') : W.token('--display-grid');
-      c.fillRect(x, rulerH, 1, h - rulerH);
+    if (rowsBottom > rulerH) {
+      // Every other bar a shade lighter (every other group of bars when zoomed far out).
+      const group = Math.max(STEPS_PER_BAR, stride(MIN_LINE_GAP * 2));
+      c.fillStyle = W.token('--pl-bar-alt');
+      for (let s = Math.floor(firstStep / (group * 2)) * group * 2 + group; s < lastStep; s += group * 2) {
+        c.fillRect(xOf(s), rulerH, group * geo.zoomX, rowsBottom - rulerH);
+      }
+      // Lines: steps and beats when there is room, bars, and a stronger line every fourth bar.
+      const every = stride(MIN_LINE_GAP);
+      for (let s = Math.ceil(firstStep / every) * every; s <= lastStep; s += every) {
+        const x = Math.round(xOf(s));
+        if (s % (STEPS_PER_BAR * 4) === 0) c.fillStyle = W.token('--pl-bar4-line');
+        else if (s % STEPS_PER_BAR === 0) c.fillStyle = W.token('--pl-bar-line');
+        else if (s % BEAT === 0) c.fillStyle = W.token('--pl-beat-line');
+        else c.fillStyle = W.token('--pl-step-line');
+        c.fillRect(x, rulerH, lineW, rowsBottom - rulerH);
+      }
     }
     // The loop region, faint over the rows.
     const loop = session.loop;
     if (loop.on) {
-      const a = Math.max(headW, xOf(loop.startStep));
-      const b = xOf(loop.endStep);
+      const a = Math.max(0, xOf(loop.startStep));
+      const b = Math.min(w, xOf(loop.endStep));
       if (b > a) { c.fillStyle = W.token('--loop-wash'); c.fillRect(a, rulerH, b - a, h - rulerH); }
     }
+    // Markers and the play start: thin lines down the rows.
+    const markers = Object.values(song.markers || {}).sort((p, q) => p.step - q.step);
+    c.fillStyle = W.token('--pl-marker-line');
+    for (const m of markers) { const x = Math.round(xOf(m.step)); if (x >= 0 && x <= w) c.fillRect(x, rulerH, 1, h - rulerH); }
+    const startX = Math.round(xOf(session.fromStep));
+    if (startX >= 0 && startX <= w) { c.fillStyle = W.token('--pl-start-line'); c.fillRect(startX, rulerH, 1, h - rulerH); }
 
-    // Blocks.
-    for (const pmt of Object.values(song.placements)) {
+    // ---- blocks ----
+    const look = {
+      gap: W.tokenPx('--pl-block-gap', 2), radius: W.tokenPx('--pl-block-radius', 3), edgeW: W.tokenPx('--pl-block-edge-w', 1),
+      pickedW: W.tokenPx('--pl-picked-line-w', 2), headH: Math.round(W.tokenPx('--pl-block-head-h', 13)),
+      fontPx: Math.round(W.tokenPx('--pl-block-font', 11)), bg: W.token('--pl-block-bg'), fill: W.tokenNumber('--pl-block-fill', 0.26),
+      head: W.tokenNumber('--pl-block-head', 0.6), edge: W.tokenNumber('--pl-block-edge', 0.85), quiet: W.tokenNumber('--pl-quiet-alpha', 0.42),
+      text: W.token('--pl-block-text'), picked: W.token(ui.focus === 'playlist' ? '--pl-block-picked' : '--pl-block-picked-idle'),
+      pickedFill: W.token('--pl-block-picked-fill'), repeat: W.token('--block-repeat-line'),
+    };
+    c.save();
+    c.beginPath();
+    c.rect(0, rulerH, w, h - rulerH);
+    c.clip();
+    // The picked blocks are drawn last, so their light edge is never under a neighbour.
+    /** @type {Placement[]} */
+    const list = [];
+    for (const pmt of Object.values(song.placements)) if (!pl.picked.has(pmt.id)) list.push(pmt);
+    for (const pmt of Object.values(song.placements)) if (pl.picked.has(pmt.id)) list.push(pmt);
+    for (const pmt of list) {
       const ti = order.indexOf(pmt.trackId);
       const t = song.tracks[pmt.trackId];
       const pat = song.patterns[pmt.patternId];
       if (ti < 0 || !t || !pat) continue;
-      const y = rulerH + (ti - pl.scrollY) * rowH + 2;
+      const y = yOfRow(ti) + look.gap;
       const x = xOf(pmt.startStep);
-      const bw = pmt.lengthSteps * pl.zoomX;
-      if (x + bw < headW || x > w || y + rowH < rulerH || y > h) continue;
-      const color = W.token('--track-' + t.color);
-      const bh = rowH - 4;
-      c.save();
-      c.beginPath();
-      c.rect(headW, rulerH, w - headW, h - rulerH);
-      c.clip();
-      c.fillStyle = W.token('--bg-raised');
-      c.fillRect(x, y, bw, bh);
-      c.globalAlpha = 0.22;
-      c.fillStyle = color;
-      c.fillRect(x, y, bw, bh);
-      c.globalAlpha = 1;
-      // The notes, once per repeat of the pattern inside the block.
-      for (let s = 0; s < pmt.lengthSteps; s += pat.lengthSteps) {
-        const rw = Math.min(pat.lengthSteps, pmt.lengthSteps - s) * pl.zoomX;
-        drawNotesPicture(c, pat, { x: x + s * pl.zoomX + 2, y: y + bh * 0.38, w: rw - 4, h: bh * 0.56 }, Math.min(pat.lengthSteps, pmt.lengthSteps - s), color, t.kind === 'drums', pads);
-        if (s > 0) { c.fillStyle = W.token('--block-repeat-line'); c.fillRect(x + s * pl.zoomX, y + 2, 1, bh - 4); }
-      }
-      c.fillStyle = color;
-      c.fillRect(x, y, 3, bh);
-      const slot = t.slots.indexOf(pat.id);
-      c.fillStyle = W.token('--text-1');
-      c.font = '600 ' + Math.round(bh * 0.3) + 'px ' + font;
-      c.textBaseline = 'top';
-      c.textAlign = 'left';
-      c.fillText(slot >= 0 ? String(slot + 1) : pat.name, x + 6, y + 3, Math.max(0, bw - 8));
-      if (ui.playlist.sel === pmt.id) {
-        c.strokeStyle = W.token('--text-1');
-        c.lineWidth = 1.5;
-        c.strokeRect(x + 0.75, y + 0.75, bw - 1.5, bh - 1.5);
-      }
-      c.restore();
-      blocks.push({ id: pmt.id, x, y, w: bw, h: bh, trackId: pmt.trackId });
+      const bw = Math.max(MIN_BLOCK_W, pmt.lengthSteps * geo.zoomX - 1);
+      const bh = rowH - look.gap * 2;
+      if (x + bw < 0 || x > w || y + bh < rulerH || y > h) continue;
+      drawBlock(c, song, pmt, { x, y, w: bw, h: bh }, look, t.mute || (anySolo && !t.solo), pl.picked.has(pmt.id), font);
+      blocks.push({ id: pmt.id, x, y, w: bw, h: bh });
     }
-
-    // Track names at the side.
-    c.fillStyle = W.token('--bg-panel');
-    c.fillRect(0, rulerH, headW, h - rulerH);
-    c.font = '600 ' + Math.round(rowH * 0.36) + 'px ' + font;
-    c.textBaseline = 'middle';
-    for (let i = 0; i < order.length; i++) {
-      const y = rulerH + (i - pl.scrollY) * rowH;
-      if (y + rowH < rulerH || y > h) continue;
-      const t = song.tracks[order[i]];
-      c.fillStyle = W.token('--track-' + t.color);
-      c.fillRect(0, y + 3, 3, rowH - 6);
-      c.fillStyle = t.mute ? W.token('--text-3') : W.token('--text-1');
-      c.textAlign = 'left';
-      c.fillText(t.name, 8, y + rowH / 2, headW - 12);
-      c.fillStyle = W.token('--line-1');
-      c.fillRect(0, y + rowH - 1, headW, 1);
+    // The selection box.
+    if (pl.box) {
+      const b = pl.box;
+      c.fillStyle = W.token('--accent-fill');
+      c.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+      c.strokeStyle = W.token('--accent');
+      c.setLineDash([4, 3]);
+      c.lineWidth = 1;
+      c.strokeRect(Math.round(b.x0) + 0.5, Math.round(b.y0) + 0.5, Math.round(b.x1 - b.x0), Math.round(b.y1 - b.y0));
+      c.setLineDash([]);
     }
+    c.restore();
 
-    // Ruler: bar numbers, the loop, the play start.
-    c.fillStyle = W.token('--bg-panel-head');
+    drawRuler(c, w, markers, startX, font);
+  }
+
+  /**
+   * One block.
+   * @param {CanvasRenderingContext2D} c
+   * @param {Song} song
+   * @param {Placement} pmt
+   * @param {{x: number, y: number, w: number, h: number}} r
+   * @param {any} look
+   * @param {boolean} quiet     its track is muted (or another one is soloed)
+   * @param {boolean} isPicked
+   * @param {string} font
+   * @returns {void}
+   */
+  function drawBlock(c, song, pmt, r, look, quiet, isPicked, font) {
+    const t = song.tracks[pmt.trackId];
+    const pat = song.patterns[pmt.patternId];
+    const color = W.token('--track-' + (typeof pmt.color === 'number' && pmt.color >= 0 ? pmt.color : t.color));
+    const strength = quiet ? look.quiet : 1;
+    const headH = Math.min(look.headH, Math.max(0, r.h - 6));
+    c.save();
+    box(c, r.x, r.y, r.w, r.h, look.radius);
+    c.clip();
+    c.fillStyle = look.bg;
+    c.fillRect(r.x, r.y, r.w, r.h);
+    c.globalAlpha = look.fill * strength;
+    c.fillStyle = color;
+    c.fillRect(r.x, r.y, r.w, r.h);
+    c.globalAlpha = look.head * strength;
+    c.fillRect(r.x, r.y, r.w, headH);
+    if (isPicked) { c.globalAlpha = 1; c.fillStyle = look.pickedFill; c.fillRect(r.x, r.y, r.w, r.h); }
+    // The notes it plays: the pattern laid down again and again from where the block starts in it.
+    const len = Math.max(1, pat.lengthSteps);
+    const offset = placementOffset(pmt) % len;
+    const bodyY = r.y + headH + 1;
+    const bodyH = r.h - headH - 3;
+    if (bodyH >= 3) {
+      for (let s = -offset; s < pmt.lengthSteps; s += len) {
+        const px = r.x + s * geo.zoomX;
+        if (px + len * geo.zoomX < 0 || px > playlistViewport.w) continue;
+        c.globalAlpha = strength;
+        drawNotesPicture(c, pat, { x: px + 1, y: bodyY, w: len * geo.zoomX - 2, h: bodyH }, len, color, t.kind === 'drums', pads);
+        // Where the pattern starts again.
+        if (s > 0) { c.globalAlpha = 1; c.fillStyle = look.repeat; c.fillRect(Math.round(px), r.y + headH, 1, r.h - headH); }
+      }
+    }
+    // Its name, on the strip.
+    c.globalAlpha = quiet ? 0.7 : 1;
+    if (r.w > 12 && headH >= 8) {
+      const left = Math.max(r.x, 0);
+      c.fillStyle = look.text;
+      c.font = '650 ' + Math.min(look.fontPx, headH - 1) + 'px ' + font;
+      c.textBaseline = 'middle';
+      c.textAlign = 'left';
+      c.fillText(blockLabel(song, pmt, r.w > 78), left + 5, r.y + headH / 2 + 0.5, Math.max(0, r.x + r.w - left - 8));
+    }
+    c.restore();
+    // Its edge: the colour, or the light edge of a picked block.
+    c.globalAlpha = isPicked ? 1 : look.edge * strength;
+    c.strokeStyle = isPicked ? look.picked : color;
+    c.lineWidth = isPicked ? look.pickedW : look.edgeW;
+    const inset = c.lineWidth / 2;
+    box(c, r.x + inset, r.y + inset, r.w - inset * 2, r.h - inset * 2, look.radius);
+    c.stroke();
+    c.globalAlpha = 1;
+  }
+
+  /**
+   * The ruler: markers in its upper band; bar numbers, beat ticks, the loop and the play start
+   * in its lower band.
+   * @param {CanvasRenderingContext2D} c
+   * @param {number} w
+   * @param {import('../song/song.js').Marker[]} markers   in time order
+   * @param {number} startX    the x of the play start
+   * @param {string} font
+   * @returns {void}
+   */
+  function drawRuler(c, w, markers, startX, font) {
+    if (!view) return;
+    const { session } = view;
+    const rulerH = geo.rulerH;
+    const bandY = Math.round(rulerH * 0.46);
+    const lastStep = geo.scrollX + w / geo.zoomX;
+    c.fillStyle = W.token('--pl-ruler-bg');
     c.fillRect(0, 0, w, rulerH);
+    // The loop region: a band in the lower part, with a solid cap at each end.
+    const loop = session.loop;
     if (loop.endStep > loop.startStep) {
-      const a = Math.max(headW, xOf(loop.startStep));
+      const a = xOf(loop.startStep);
       const b = xOf(loop.endStep);
-      if (b > a) { c.fillStyle = loop.on ? W.token('--accent-dim') : W.token('--line-2'); c.fillRect(a, 2, b - a, rulerH * 0.35); }
+      if (b > 0 && a < w) {
+        c.fillStyle = W.token(loop.on ? '--pl-loop' : '--pl-loop-off');
+        c.globalAlpha = W.tokenNumber('--pl-loop-band', 0.3);
+        c.fillRect(a, bandY, b - a, rulerH - bandY);
+        c.globalAlpha = 1;
+        c.fillRect(a, bandY, b - a, 2);
+        c.fillRect(Math.round(a), bandY, 2, rulerH - bandY);
+        c.fillRect(Math.round(b) - 2, bandY, 2, rulerH - bandY);
+      }
     }
-    c.fillStyle = W.token('--text-2');
-    c.font = '600 ' + Math.round(rulerH * 0.5) + 'px ' + font;
-    c.textBaseline = 'bottom';
-    const every = pl.zoomX * STEPS_PER_BAR < 28 ? 4 : 1;
-    for (let s = Math.ceil(pl.scrollX / STEPS_PER_BAR) * STEPS_PER_BAR; s <= lastStep; s += STEPS_PER_BAR) {
-      const x = xOf(s);
-      if (x < headW) continue;
-      const barNo = s / STEPS_PER_BAR;
-      c.fillRect(x, rulerH * 0.55, 1, rulerH * 0.45);
-      if (barNo % every === 0) c.fillText(String(barNo + 1), x + 3, rulerH - 1);
+    // Ticks and numbers.
+    const size = W.tokenPx('--pl-ruler-font', 11);
+    const tick = stride(MIN_LINE_GAP);
+    const numbered = Math.max(STEPS_PER_BAR, stride(MIN_NUMBER_GAP));
+    c.textBaseline = 'middle';
+    c.textAlign = 'left';
+    for (let s = Math.ceil(Math.floor(geo.scrollX) / tick) * tick; s <= lastStep; s += tick) {
+      const x = Math.round(xOf(s));
+      const bar = s % STEPS_PER_BAR === 0;
+      c.fillStyle = W.token('--pl-ruler-tick');
+      if (bar) c.fillRect(x, bandY, 1, rulerH - bandY);
+      else if (s % BEAT === 0) c.fillRect(x, rulerH - 5, 1, 5);
+      else c.fillRect(x, rulerH - 3, 1, 3);
+      if (bar && s % numbered === 0) {
+        c.fillStyle = W.token('--pl-ruler-text');
+        c.font = '700 ' + Math.round(size) + 'px ' + font;
+        c.fillText(String(s / STEPS_PER_BAR + 1), x + 4, bandY + (rulerH - bandY) / 2 + 0.5);
+      } else if (!bar && s % BEAT === 0 && BEAT * geo.zoomX >= size * 2.6) {
+        c.fillStyle = W.token('--pl-ruler-text-dim');
+        c.font = '500 ' + Math.round(size * 0.88) + 'px ' + font;
+        c.fillText(String((s % STEPS_PER_BAR) / BEAT + 1), x + 4, bandY + (rulerH - bandY) / 2 + 0.5);
+      }
     }
-    const sx = xOf(session.fromStep);
-    if (sx >= headW) {
-      c.fillStyle = W.token('--accent');
+    // Markers: a flag with the name, on a pole down to the rows.
+    const mSize = Math.round(W.tokenPx('--pl-marker-font', 10));
+    c.font = '650 ' + mSize + 'px ' + font;
+    const flagH = Math.max(8, bandY - 2);
+    for (const m of markers) {
+      const x = Math.round(xOf(m.step));
+      const label = m.name || 'Marker';
+      const fw = Math.min(140, Math.ceil(c.measureText(label).width) + 9);
+      if (x + fw < 0 || x > w) continue;
+      c.fillStyle = W.token('--pl-marker-flag');
+      c.fillRect(x, 1, 2, rulerH - 1);
+      box(c, x, 1, fw, flagH, 2);
+      c.fill();
+      c.fillStyle = W.token('--pl-marker-text');
+      c.fillText(label, x + 5, 1 + flagH / 2 + 0.5, fw - 7);
+      flags.push({ id: m.id, x, y: 0, w: fw, h: flagH + 2 });
+    }
+    // The play start: a mark that points down at the rows.
+    if (startX >= -6 && startX <= w + 6) {
+      c.fillStyle = W.token('--pl-start');
       c.beginPath();
-      c.moveTo(sx, rulerH - 1); c.lineTo(sx - 5, rulerH - 8); c.lineTo(sx + 5, rulerH - 8);
+      c.moveTo(startX + 0.5, rulerH);
+      c.lineTo(startX - 5.5, rulerH - 8);
+      c.lineTo(startX + 6.5, rulerH - 8);
       c.closePath();
       c.fill();
     }
@@ -212,31 +520,115 @@ export function createPlaylistPane(ctx) {
     c.fillRect(0, rulerH - 1, w, 1);
   }
 
+  // ---------------------------------------------------------------- what is where
+
   /**
-   * What is under (x, y).
+   * What is under (x, y) on the canvas.
    * @param {number} x
    * @param {number} y
    * @returns {import('../input/surfaces/playlist.js').PlaylistHit|null}
    */
   function hit(x, y) {
     if (!view) return null;
-    const pl = view.ui.playlist;
-    const step = Math.max(0, pl.scrollX + (x - headW) / pl.zoomX);
-    const base = { step, x, zoomX: pl.zoomX, rowH };
-    if (y < rulerH) return x >= headW ? Object.assign(base, { part: /** @type {'ruler'} */ ('ruler') }) : null;
-    if (x < headW) return Object.assign(base, { part: /** @type {'none'} */ ('none') });
+    const { song, ui } = view;
+    const pl = ui.playlist;
+    const step = Math.max(0, geo.scrollX + x / geo.zoomX);
+    /** @type {import('../input/surfaces/playlist.js').PlaylistHit} */
+    const base = {
+      part: 'none', step, x, y, zoomX: geo.zoomX, rowH: geo.rowH, snap: pl.snap, tool: pl.tool,
+      blocks, placements: song.placements, picked: pl.picked, fresh: pl.fresh,
+    };
+    if (y < geo.rulerH) {
+      // The newest flag is drawn on top, so look from the end.
+      for (let i = flags.length - 1; i >= 0; i--) {
+        const f = flags[i];
+        if (x >= f.x - 4 && x <= f.x + f.w + 1 && y <= f.h) return Object.assign(base, { part: /** @type {'marker'} */ ('marker'), markerId: f.id });
+      }
+      return Object.assign(base, { part: /** @type {'ruler'} */ ('ruler') });
+    }
+    const row = Math.floor((y - geo.rulerH) / geo.rowH) + geo.scrollY;
+    const trackId = song.trackOrder[row] || '';
+    // Blocks, the ones drawn last (the picked ones) first. Inside a block its ends grab the edge;
+    // a narrow block is all middle, and its ends are grabbed just outside it.
     for (let i = blocks.length - 1; i >= 0; i--) {
       const b = blocks[i];
-      if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
-        const p = view.song.placements[b.id];
-        const end = x >= b.x + b.w - Math.min(8, b.w / 3);
-        return Object.assign(base, { part: /** @type {'block'|'blockEnd'} */ (end ? 'blockEnd' : 'block'), placementId: b.id, trackId: b.trackId, origin: { startStep: p.startStep, lengthSteps: p.lengthSteps } });
-      }
+      if (y < b.y || y > b.y + b.h || x < b.x || x > b.x + b.w) continue;
+      const zone = b.w < NARROW ? 0 : Math.min(EDGE, b.w / 4);
+      const part = x < b.x + zone ? 'blockStart' : x > b.x + b.w - zone ? 'blockEnd' : 'block';
+      return Object.assign(base, { part: /** @type {any} */ (part), placementId: b.id, trackId });
     }
-    const row = Math.floor((y - rulerH) / rowH + pl.scrollY);
-    const trackId = view.song.trackOrder[row];
+    for (let i = blocks.length - 1; i >= 0; i--) {
+      const b = blocks[i];
+      if (b.w >= NARROW || y < b.y || y > b.y + b.h) continue;
+      if (x >= b.x - OUTSIDE && x < b.x) return Object.assign(base, { part: /** @type {'blockStart'} */ ('blockStart'), placementId: b.id, trackId });
+      if (x > b.x + b.w && x <= b.x + b.w + OUTSIDE) return Object.assign(base, { part: /** @type {'blockEnd'} */ ('blockEnd'), placementId: b.id, trackId });
+    }
     return Object.assign(base, { part: /** @type {'row'|'none'} */ (trackId ? 'row' : 'none'), trackId });
   }
+
+  /**
+   * The layers that follow the pointer: the outline and grips of the block pointed at, the cut
+   * line of the Split tool, the picture of the block a click would paint, the cursor and the
+   * place read-out.
+   * @param {UiState} ui
+   * @returns {void}
+   */
+  function drawHover(ui) {
+    const pl = ui.playlist;
+    const hv = pl.hover;
+    const song = view ? view.song : null;
+    const b = hv && hv.id ? blocks.find((q) => q.id === hv.id) : null;
+    const onBlock = !!b && !!hv && hv.part.startsWith('block');
+    const splitting = onBlock && pl.tool === 'split';
+    over.style.top = geo.rulerH + 'px';
+    glow.hidden = !onBlock || splitting;
+    if (b && onBlock && !splitting) {
+      glow.style.transform = 'translate(' + Math.round(b.x) + 'px,' + Math.round(b.y - geo.rulerH) + 'px)';
+      glow.style.width = Math.round(b.w) + 'px';
+      glow.style.height = Math.round(b.h) + 'px';
+      W.setClass(glow, 'is-start', !!hv && hv.part === 'blockStart');
+      W.setClass(glow, 'is-end', !!hv && hv.part === 'blockEnd');
+      // A narrow block has no room for grips: its ends are grabbed just outside it.
+      W.setClass(glow, 'is-narrow', b.w < NARROW);
+    }
+    // The Split tool: a line where the cut would be, when it is inside the block.
+    const p = b && song ? song.placements[b.id] : null;
+    const cutOk = splitting && !!p && !!hv && hv.step > p.startStep && hv.step < p.startStep + p.lengthSteps;
+    cutLine.hidden = !cutOk;
+    if (b && hv && cutOk) {
+      cutLine.style.transform = 'translate(' + Math.round(xOf(hv.step)) + 'px,' + Math.round(b.y - geo.rulerH) + 'px)';
+      cutLine.style.height = Math.round(b.h) + 'px';
+    }
+    // The Draw tool over empty space: the block a click would paint (nothing while blocks are
+    // picked, because a click then only lets go of them).
+    let painting = false;
+    if (song && hv && hv.part === 'row' && pl.tool === 'draw' && !pl.picked.size) {
+      const pat = patternAt(song, hv.trackId, ui.pattern);
+      const ti = song.trackOrder.indexOf(hv.trackId);
+      if (pat && ti >= 0) {
+        let length = pat.lengthSteps;
+        for (const q of Object.values(song.placements)) if (q.trackId === hv.trackId && q.startStep > hv.step) length = Math.min(length, q.startStep - hv.step);
+        painting = true;
+        const gap = W.tokenPx('--pl-block-gap', 2);
+        preview.style.transform = 'translate(' + Math.round(xOf(hv.step)) + 'px,' + Math.round(yOfRow(ti) - geo.rulerH + gap) + 'px)';
+        preview.style.width = Math.max(MIN_BLOCK_W, Math.round(length * geo.zoomX - 1)) + 'px';
+        preview.style.height = Math.round(geo.rowH - gap * 2) + 'px';
+        preview.style.setProperty('--track-color', 'var(--track-' + song.tracks[hv.trackId].color + ')');
+      }
+    }
+    preview.hidden = !painting;
+    let cursor = '';
+    if (hv) {
+      if (hv.part === 'blockStart' || hv.part === 'blockEnd') cursor = splitting ? 'crosshair' : 'ew-resize';
+      else if (hv.part === 'block') cursor = splitting ? 'crosshair' : 'grab';
+      else if (hv.part === 'marker' || hv.part === 'ruler') cursor = 'pointer';
+      else if (hv.part === 'row' && pl.tool === 'select') cursor = 'crosshair';
+    }
+    sharp.canvas.style.cursor = cursor;
+    W.setText(where, hv && hv.part !== 'none' ? placeText(hv.step) : '');
+  }
+
+  // ---------------------------------------------------------------- the DOM parts
 
   /** The pattern number buttons, rebuilt only when they change. */
   let numbersKey = '';
@@ -253,7 +645,7 @@ export function createPlaylistPane(ctx) {
     if (key === numbersKey) return;
     numbersKey = key;
     numbers.replaceChildren(...counts.map((n, i) => {
-      const b = button('pl-number', '', ACTION_PATTERN_SELECT, 'Pattern ' + (i + 1));
+      const b = button('pl-number', '', ACTION_PATTERN_SELECT, 'Pattern ' + (i + 1) + (n ? ': ' + n + (n === 1 ? ' track has' : ' tracks have') + ' notes in it' : ': empty') + '. Click to paint with it.');
       b.dataset.n = String(i);
       b.append(W.el('span', 'pl-number-name', 'Pattern ' + (i + 1)), W.el('span', 'pl-number-count', n ? String(n) : ''));
       W.setClass(b, 'is-current', i === ui.pattern);
@@ -262,16 +654,77 @@ export function createPlaylistPane(ctx) {
     }));
   }
 
+  /** The names column, rebuilt only when what it shows changed. */
+  let namesKey = '';
+  /**
+   * @param {Song} song
+   * @param {UiState} ui
+   * @returns {void}
+   */
+  function drawNames(song, ui) {
+    const order = song.trackOrder;
+    const anySolo = order.some((id) => song.tracks[id].solo);
+    const key = JSON.stringify([geo.scrollY, geo.rowH, ui.selectedTrack, anySolo, order.map((id) => {
+      const t = song.tracks[id];
+      return [id, t.name, t.color, t.mute, t.solo, t.kind];
+    })]);
+    if (key === namesKey) return;
+    namesKey = key;
+    const rows = [];
+    for (let i = geo.scrollY; i < order.length; i++) {
+      const t = song.tracks[order[i]];
+      const row = W.el('div', 'pl-name');
+      row.style.height = geo.rowH + 'px';
+      row.style.setProperty('--track-color', 'var(--track-' + t.color + ')');
+      row.dataset.action = ACTION_TRACK_SELECT;
+      row.dataset.id = t.id;
+      row.title = t.name + ': click to pick this track';
+      W.setClass(row, 'is-selected', ui.selectedTrack === t.id);
+      W.setClass(row, 'is-muted', t.mute || (anySolo && !t.solo));
+      W.setClass(row, 'is-alt', i % 2 === 1);
+      const scope = 'track:' + t.id;
+      const mute = W.createToggle({ def: { id: 'mute', name: 'Mute', kind: 'toggle', min: 0, max: 1 }, scope, look: 'square', tone: 'mute', label: 'Mute' });
+      const solo = W.createToggle({ def: { id: 'solo', name: 'Solo', kind: 'toggle', min: 0, max: 1 }, scope, look: 'square', tone: 'solo', label: 'Solo' });
+      mute.update({ value: t.mute ? 1 : 0 });
+      solo.update({ value: t.solo ? 1 : 0 });
+      row.append(W.el('span', 'pl-name-text', t.name), mute.el, solo.el);
+      rows.push(row);
+    }
+    names.replaceChildren(...rows);
+  }
+
+  /**
+   * What the block menu needs to know about the picked blocks.
+   * @param {Song} song
+   * @param {UiState} ui
+   * @returns {import('./playlistMenu.js').BlockInfo|null}
+   */
+  function blockInfo(song, ui) {
+    /** @type {Placement[]} */
+    const list = [];
+    for (const id of ui.playlist.picked) { const p = song.placements[id]; if (p) list.push(p); }
+    if (!list.length) return null;
+    const first = list[0];
+    const sameName = list.every((p) => (p.name || '') === (first.name || ''));
+    const sameColor = list.every((p) => p.color === first.color);
+    const choices = blockPatternChoices(song, ui.playlist.picked);
+    const samePattern = list.every((p) => p.patternId === first.patternId);
+    const t = song.tracks[first.trackId];
+    return {
+      count: list.length,
+      name: sameName ? first.name || '' : '',
+      label: blockLabel(song, Object.assign({}, first, { name: '' }), true),
+      color: sameColor ? (typeof first.color === 'number' ? first.color : -1) : -2,
+      trackColor: choices && t ? t.color : -1,
+      patterns: choices ? choices.numbers.map((n) => 'Pattern ' + (n + 1)) : null,
+      pattern: choices && samePattern ? choices.ids.indexOf(first.patternId) : -1,
+    };
+  }
+
   return {
     tools,
     el: body,
     surfaces: [{ name: 'playlist', element: sharp.canvas, hit }],
-    /**
-     * What is under the pointer changed (nothing else did).
-     * @param {UiState} ui
-     * @returns {void}
-     */
-    hover(ui) { void ui; },
     /**
      * @param {Song} song
      * @param {UiState} ui
@@ -279,16 +732,47 @@ export function createPlaylistPane(ctx) {
      * @returns {void}
      */
     update(song, ui, session) {
-      const rem = remPx();
-      headW = Math.round(6.5 * rem);
-      rulerH = Math.round(1.4 * rem);
-      rowH = Math.round(2.3 * rem);
       view = { song, ui, session };
+      measure();
+      const pl = ui.playlist;
+      const none = song.trackOrder.length === 0;
+      empty.hidden = !none;
+      main.hidden = none;
       drawNumbers(song, ui);
-      W.setClass(paintAll, 'is-on', ui.playlist.paintAll);
+      drawNames(song, ui);
+      toolTabs.update({ selected: pl.tool });
+      snapBox.update({ value: Math.max(0, PL_SNAPS.findIndex((s) => s.id === pl.snap)), open: ui.openChoice === 'pl|snap' });
+      zoomX.update({ value: pl.zoomX });
+      zoomY.update({ value: pl.rowH });
+      W.setClass(paintAll, 'is-on', pl.paintAll);
+      paintAll.setAttribute('aria-pressed', pl.paintAll ? 'true' : 'false');
       W.setClass(loopBtn, 'is-on', session.loop.on);
+      loopBtn.setAttribute('aria-pressed', session.loop.on ? 'true' : 'false');
+      const info = blockInfo(song, ui);
+      W.setText(blockBtn, info && info.count > 1 ? info.count + ' blocks' : 'Block');
+      W.setClass(blockBtn, 'is-ready', !!info);
+      W.setClass(blockBtn, 'is-open', !!ui.plMenu && ui.plMenu.kind === 'block');
       sharp.redraw();
+      drawHover(ui);
+
+      // The menu: under the Block button, or under the marker's flag.
+      const m = ui.plMenu;
+      if (m && m.kind === 'block' && info) {
+        menu.update(ui, { kind: 'block', anchor: blockBtn.getBoundingClientRect(), block: info });
+      } else if (m && m.kind === 'marker' && song.markers && song.markers[m.id]) {
+        const f = flags.find((q) => q.id === m.id);
+        const box0 = sharp.canvas.getBoundingClientRect();
+        const left = box0.left + (f ? Math.max(0, f.x) : 0);
+        const top = box0.top + (f ? f.h : geo.rulerH);
+        menu.update(ui, { kind: 'marker', anchor: { left, top, bottom: top }, marker: { id: m.id, name: song.markers[m.id].name, place: placeText(song.markers[m.id].step) } });
+      } else menu.update(ui, null);
     },
+    /**
+     * What is under the pointer changed (nothing else did).
+     * @param {UiState} ui
+     * @returns {void}
+     */
+    hover(ui) { if (view) drawHover(ui); },
     /**
      * Other players' pointers on the timeline.
      * @param {{id: string, name: string, color: number, step: number, trackId: string}[]} list
@@ -296,10 +780,9 @@ export function createPlaylistPane(ctx) {
      */
     presence(list) {
       if (!view) { others.update([]); return; }
-      const pl = view.ui.playlist;
       const order = view.song.trackOrder;
-      others.update(list.map((p) => ({ id: p.id, name: p.name, color: p.color, x: xOf(p.step), y: rulerH + (order.indexOf(p.trackId) - pl.scrollY + 0.5) * rowH }))
-        .filter((d) => d.x >= headW && d.x <= area.clientWidth && d.y >= rulerH && d.y <= area.clientHeight));
+      others.update(list.map((p) => ({ id: p.id, name: p.name, color: p.color, x: xOf(p.step), y: yOfRow(order.indexOf(p.trackId)) + geo.rowH / 2 }))
+        .filter((d) => d.x >= 0 && d.x <= area.clientWidth && d.y >= geo.rulerH && d.y <= area.clientHeight));
     },
     /**
      * The playhead at a song step (null hides it).
@@ -309,7 +792,7 @@ export function createPlaylistPane(ctx) {
     playhead(step) {
       if (step === null || !view) { head.hidden = true; return; }
       const x = xOf(step);
-      if (x < headW || x > area.clientWidth) { head.hidden = true; return; }
+      if (x < 0 || x > area.clientWidth) { head.hidden = true; return; }
       head.hidden = false;
       head.style.transform = 'translateX(' + x + 'px)';
     },

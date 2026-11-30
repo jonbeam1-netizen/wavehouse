@@ -135,7 +135,11 @@ export function createPatternActions(deps) {
     defs, store, sessionStore, ui, redraw, say: deps.say, selected, send, patternFor, growTo, launchIfPlaying, audition,
     pitchRange, position: deps.position, playFrom,
   });
-  const playlist = createPlaylistActions({ defs, store, sessionStore, ui, redraw, say: deps.say, select: deps.select, send, position: deps.position });
+  const playlist = createPlaylistActions({
+    defs, store, sessionStore, ui, redraw, say: deps.say, select: deps.select, send, position: deps.position,
+    // A double-click on a block: its pattern number becomes the current one, and the piano roll opens on it.
+    openRoll: (trackId, slot) => { setPattern(slot); rollOpen(trackId); },
+  });
 
   // ---------------------------------------------------------------- play modes
 
@@ -172,6 +176,8 @@ export function createPatternActions(deps) {
       while (at < 0) { at += len; jamStart += len; }
       ui.patternStart = at;
       launchAll(at);
+      // Said again right before the jam starts: while nothing plays, every session change clears it.
+      ui.playingMode = ui.playMode;
       sessionStore.request({ op: 'play', mode: 'jam', fromStep: jamStart });
       // A running jam keeps its own time, so this only puts the song's play start back.
       if (jamStart !== start) sessionStore.request({ op: 'seek', step: start });

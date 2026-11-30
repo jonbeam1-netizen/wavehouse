@@ -348,6 +348,71 @@
   --fav-off: 0.3;
   --pad-mark: var(--text-3);
   --pad-target: var(--mod);
+
+  /* Playlist sizes */
+  --pl-names-w: 9.2rem;
+  --pl-ruler-h: 2.35rem;
+  --pl-ruler-font: 0.917rem;
+  --pl-marker-font: 0.833rem;
+  --pl-block-font: 0.875rem;
+  --pl-block-head-h: 1.05rem;
+  --pl-block-gap: 2px;
+  --pl-block-radius: 3px;
+  --pl-block-edge-w: 1px;
+  --pl-picked-line-w: 2px;
+  --pl-grid-line-w: 1px;
+  --pl-marker-w: 2px;
+
+  /* Playlist colours */
+  --pl-row: #131417;
+  --pl-row-alt: #17181b;
+  --pl-row-picked: rgba(232, 178, 74, 0.05);
+  --pl-bar-alt: rgba(255, 255, 255, 0.024);
+  --pl-step-line: rgba(255, 255, 255, 0.035);
+  --pl-beat-line: rgba(255, 255, 255, 0.06);
+  --pl-bar-line: rgba(255, 255, 255, 0.13);
+  --pl-bar4-line: var(--seq-bar-line);
+  --pl-block-bg: #202227;
+  --pl-block-fill: 0.26;
+  --pl-block-head: 0.6;
+  --pl-block-edge: 0.85;
+  --pl-block-text: var(--text-1);
+  --pl-block-picked: var(--text-1);
+  --pl-block-picked-fill: rgba(255, 255, 255, 0.13);
+  --pl-block-picked-idle: var(--text-3);
+  --pl-quiet-alpha: 0.42;
+  --pl-hover-line: var(--roll-hover-line);
+  --pl-cut-line: var(--accent-bright);
+  --pl-ruler-bg: var(--seq-ruler-bg);
+  --pl-ruler-text: var(--seq-ruler-text);
+  --pl-ruler-text-dim: var(--seq-ruler-text-dim);
+  --pl-ruler-tick: var(--seq-ruler-tick);
+  --pl-ruler-hover: rgba(255, 255, 255, 0.07);
+  --pl-loop: var(--accent);
+  --pl-loop-off: var(--line-3);
+  --pl-loop-band: 0.3;
+  --pl-start: var(--accent);
+  --pl-start-line: rgba(232, 178, 74, 0.3);
+  --pl-marker-flag: #b9b5aa;
+  --pl-marker-text: #16171a;
+  --pl-marker-line: rgba(185, 181, 170, 0.22);
+  --pl-play-line: var(--accent);
+
+  /* Clips */
+  --clips-cell-h: 2rem;
+  --clips-cell-min-w: 5.5rem;
+  --clips-cell-max-w: 9rem;
+  --clips-num-w: 2.3rem;
+  --clips-gap: 3px;
+  --clips-tint: 24%;
+  --clips-tint-hover: 38%;
+  --clips-edge-tint: 48%;
+  --clips-fill-tint: 72%;
+  --clips-wait-tint: 62%;
+  --clips-empty-line: var(--line-1);
+  --clips-cursor: var(--text-1);
+  --clips-play-mark: var(--text-1);
+  --clips-text: var(--text-1);
 }
 
 /* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560
