@@ -34,11 +34,20 @@
 //     a friend's sound this PC does not have marked on the pad, its sequencer row, the mixer chip and
 //     the sampler's wave; the setting's switch in Settings; the question on the way
 //     into a room (and Escape calls it off, no room made); a sampler window smaller than a synth's
+//   - item 57 (checkItem57): the top bar's Record, metronome, count-in and Snap buttons clicked;
+//     Play with Record on counts in (the bar read-out below zero), then the music starts; PC keys
+//     pressed while recording write notes into the picked pattern (one undo step); the metronome's
+//     clicks counted; a MIDI keyboard (a stand-in for Web MIDI handed to the input layer: real
+//     hardware is not tested) picked in Song > Settings: its notes play with their velocity, the
+//     pitch bend and mod wheel reach the picked synth, a note played on it while recording is
+//     written with its velocity; "Off" lets go; a browser without Web MIDI says so and nothing breaks
 // Before a click on a canvas (or a look at the screen) that must show what just changed, it waits
 // until the game has drawn every change (GAME.debug.drawn), not a fixed time: a hidden browser
 // window draws only about once a second.
 // It does not prove how anything looks or sounds.
 // Results show on the page and on window.GAME.debug.playCheck.
+
+import { SAVE_VERSION } from '../../version.js';
 
 /**
  * @typedef {Object} Result
@@ -246,6 +255,7 @@ async function main() {
   await checkSamplerScreens(win, d, { drums });
   await checkOwnSounds(win, d, { drums });
   await checkSeqJobs(win, d);
+  await checkItem57(win, d);
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
@@ -1370,6 +1380,154 @@ async function checkOwnSounds(win, d, ids) {
     check('a sampler’s window can be made smaller than a synth’s (each kind has its own smallest size)', sampW > 0 && synthW > sampW, sampW + ' < ' + synthW);
   } else check('the sampler’s window shows', false);
   for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+}
+
+/**
+ * Item 57: record what you play, a MIDI keyboard, the metronome and count-in, on the real screen.
+ * @param {any} win    the game's window
+ * @param {any} d      its GAME.debug
+ * @returns {Promise<void>}
+ */
+async function checkItem57(win, d) {
+  const doc = win.document;
+  const ui = () => d.ui();
+  const song = () => d.song();
+  const shownEl = (/** @type {string} */ sel) => [...doc.querySelectorAll(sel)].find((e) => /** @type {any} */ (e).getClientRects().length > 0) || null;
+  const click = (/** @type {string} */ sel) => { const e = /** @type {any} */ (shownEl(sel)); if (e) e.click(); return !!e; };
+  const key = (/** @type {string} */ type, /** @type {string} */ code) => win.dispatchEvent(new win.KeyboardEvent(type, { code, key: code.slice(-1).toLowerCase(), bubbles: true, cancelable: true }));
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+  d.act('cancel');
+  if (d.sessionStore.session.playing) d.act('playToggle');
+  await until(() => !d.meter().playing && !(d.meter().countIn > 0), 3000);
+  const synth = song().trackOrder.find((/** @type {string} */ t) => song().tracks[t].kind === 'synth');
+  d.act('trackSelect', { id: synth });
+  d.act('tabSelect', { group: 'playMode', id: 'pattern' });
+  const pid = ui().patternId;
+  const notesOf = () => Object.values(song().patterns[pid] && song().patterns[pid].parts[synth] ? song().patterns[pid].parts[synth].notes : {});
+
+  // The buttons by the transport.
+  // This player's saved settings (save.js: the one entry, named after the game and SAVE_VERSION).
+  const settingsNow = () => JSON.parse(win.localStorage.getItem('wavehouse.v' + SAVE_VERSION) || '{}');
+  await shown(d);
+  const recBtn = shownEl('.topbar .rec-btn');
+  click('.topbar .rec-btn');
+  await shown(d);
+  const armed = ui().recArmed && !!recBtn && recBtn.classList.contains('is-armed') && !recBtn.classList.contains('is-recording');
+  check('item 57: the Record button by Play and Stop turns recording on (a red dot, not yet recording while stopped)', armed, JSON.stringify({ armed: ui().recArmed, cls: recBtn && recBtn.className }));
+  const metro = shownEl('.topbar .metro-btn');
+  // This browser keeps the player's settings: start from the metronome off.
+  if (settingsNow().metronome) { click('.topbar .metro-btn'); await shown(d); }
+  const wasMetro = !!settingsNow().metronome;
+  click('.topbar .metro-btn');
+  await shown(d);
+  check('the metronome button switches the click on (lit) and keeps it in this player\u2019s settings', !!metro && metro.classList.contains('is-lit') && settingsNow().metronome === true && !wasMetro, JSON.stringify({ was: wasMetro, now: settingsNow().metronome }));
+  // The count-in starts from 1 bar, Snap from off.
+  for (let i = 0; i < 3 && settingsNow().countIn !== 1; i++) { click('.topbar .count-btn'); await shown(d); }
+  if (settingsNow().recSnap) { click('.topbar .rec-snap'); await shown(d); }
+  const words = [];
+  for (let i = 0; i < 3; i++) {
+    click('.topbar .count-btn');
+    await shown(d);
+    words.push((shownEl('.topbar .count-value') || {}).textContent);
+  }
+  // From 1 bar (the default): 2 bars, Off, 1 bar.
+  check('the count-in button goes round: 2 bars, Off, 1 bar (each kept in the settings)', words.join('|') === '2 bars|Off|1 bar' && settingsNow().countIn === 1, words.join('|') + ' / ' + settingsNow().countIn);
+  click('.topbar .rec-snap');
+  await shown(d);
+  check('Snap (while recording) switches on and is kept in the settings', settingsNow().recSnap === true && !!shownEl('.topbar .rec-snap.is-on'), String(settingsNow().recSnap));
+  click('.topbar .rec-snap');
+
+  // Play with Record on: one bar of count-in (the bar read-out below zero), then the music, the clicks.
+  const c0 = d.meter().clicks || 0;
+  const before = notesOf().length;
+  click('.topbar .tbtn[data-action="playToggle"]');
+  const counting = await until(() => d.meter().countIn > 0 && !d.meter().playing, 4000);
+  await sleep(200);
+  await shown(d);
+  const pos = (shownEl('.topbar .readout-value') || {}).textContent || '';
+  check('Play with Record on counts in first: the music waits, the bar read-out counts below zero', counting && /^-0\d\.\d\.\d$/.test(pos), JSON.stringify({ counting, pos, m: { c: d.meter().countIn, p: d.meter().playing } }));
+  const started = await until(() => d.meter().playing && !(d.meter().countIn > 0), 5000);
+  check('after the count-in the music plays and the Record button shows it is recording', started && !!recBtn && recBtn.classList.contains('is-recording'), JSON.stringify({ started, cls: recBtn && recBtn.className }));
+  // Two PC keys while recording (Z = C, C = E): each held a moment.
+  key('keydown', 'KeyZ');
+  await sleep(250);
+  key('keyup', 'KeyZ');
+  await sleep(150);
+  key('keydown', 'KeyC');
+  await sleep(250);
+  key('keyup', 'KeyC');
+  const wrote = await until(() => notesOf().length === before + 2, 4000);
+  const fresh = notesOf().slice(before);
+  const lens = fresh.map((/** @type {any} */ n) => n.length);
+  check('PC keys pressed while recording are written into the picked pattern for the picked instrument, each as long as it was held',
+    wrote && fresh.every((/** @type {any} */ n) => n.length >= 6 && n.length <= 24 * 4 && n.vel > 0), JSON.stringify(fresh));
+  await until(() => (d.meter().clicks || 0) - c0 >= 6, 5000);
+  check('the metronome clicks while the music plays (count-in clicks and beats counted by the sound thread)', (d.meter().clicks || 0) - c0 >= 6, String((d.meter().clicks || 0) - c0));
+  check('the speakers stay silent (muted), clicks and all', d.outputPeakNow() === 0, String(d.outputPeakNow()));
+
+  // A MIDI keyboard: stand-ins for Web MIDI handed to the input layer (real hardware is not tested).
+  /** @type {any} */
+  const fakeIn = { id: 'fk1', name: 'Check Keys 49', state: 'connected', onmidimessage: null };
+  const access = { inputs: new Map([['fk1', fakeIn]]), onstatechange: null };
+  d.input.midi.setRequest(() => Promise.resolve(access));
+  d.act('menu', { id: 'settings' });
+  await until(() => !!shownEl('.menu-settings .midi-pick'), 5000);
+  const anyRow = [...doc.querySelectorAll('.menu-settings .midi-pick')].find((b) => /** @type {any} */ (b).dataset.id === 'all');
+  if (anyRow) /** @type {any} */ (anyRow).click();
+  const listening = await until(() => ui().midi.state === 'on' && typeof fakeIn.onmidimessage === 'function', 3000);
+  await shown(d);
+  const rows = [...doc.querySelectorAll('.menu-settings .midi-pick-name')].map((e) => e.textContent);
+  check('Song > Settings > MIDI keyboard: "Any MIDI keyboard" asks for MIDI, lists the keyboard plugged in and listens to it', listening && rows.includes('Check Keys 49'), JSON.stringify({ midi: ui().midi, rows }));
+  const started0 = d.engine().notesStarted;
+  fakeIn.onmidimessage({ data: new Uint8Array([0x90, 67, 100]) });
+  const midiOn = ui().held.get(67) === synth && d.engine().notesStarted === started0 + 1;
+  await sleep(200);
+  fakeIn.onmidimessage({ data: new Uint8Array([0x80, 67, 0]) });
+  const midiOff = !ui().held.has(67);
+  const wroteMidi = await until(() => notesOf().some((/** @type {any} */ n) => n.pitch === 67), 4000);
+  const midiNote = /** @type {any} */ (notesOf().find((/** @type {any} */ n) => n.pitch === 67));
+  check('a MIDI key plays the picked instrument (even with Settings open) and, while recording, is written with its own velocity (100 of 127)',
+    midiOn && midiOff && wroteMidi && !!midiNote && Math.abs(midiNote.vel - 100 / 127) < 1e-6, JSON.stringify({ midiOn, midiOff, midiNote }));
+  fakeIn.onmidimessage({ data: new Uint8Array([0xe0, 0x7f, 0x7f]) });
+  fakeIn.onmidimessage({ data: new Uint8Array([0xb0, 1, 127]) });
+  const wheels = ui().liveBend === 1 && ui().liveWheel === 1;
+  fakeIn.onmidimessage({ data: new Uint8Array([0xe0, 0, 0x40]) });
+  fakeIn.onmidimessage({ data: new Uint8Array([0xb0, 1, 0]) });
+  check('the pitch bend (all the way up, then the middle) and the mod wheel reach the picked instrument', wheels && ui().liveBend === 0 && ui().liveWheel === 0, JSON.stringify({ bend: ui().liveBend, wheel: ui().liveWheel }));
+  // A take is one undo step (Settings closed first: while a menu is open the keys' undo does nothing).
+  const all = notesOf().length;
+  d.act('cancel');
+  d.act('playToggle');
+  await until(() => !d.meter().playing, 3000);
+  d.act('undo');
+  const afterUndo = notesOf().length;
+  d.act('redo');
+  check('Stop; Undo takes the whole take back at once (the PC keys and the MIDI note), Redo puts it back', afterUndo === before && notesOf().length === all, JSON.stringify({ before, all, afterUndo, redo: notesOf().length }));
+  // Off: the keyboard is let go and no longer listened to.
+  d.act('menu', { id: 'settings' });
+  await until(() => !!shownEl('.menu-settings .midi-pick'), 5000);
+  fakeIn.onmidimessage({ data: new Uint8Array([0x90, 72, 90]) });
+  const offRow = [...doc.querySelectorAll('.menu-settings .midi-pick')].find((b) => /** @type {any} */ (b).dataset.id === '');
+  if (offRow) /** @type {any} */ (offRow).click();
+  await sleep(100);
+  check('"Off" stops listening and lets go of a key still held', ui().midi.state === 'off' && fakeIn.onmidimessage === null && !ui().held.has(72) && settingsNow().midiInput === '', JSON.stringify({ midi: ui().midi.state, held: [...ui().held.keys()], saved: settingsNow().midiInput }));
+  // A browser without Web MIDI: it says so, nothing breaks.
+  d.input.midi.setRequest(null);
+  const had = Object.getOwnPropertyDescriptor(win.navigator, 'requestMIDIAccess');
+  Object.defineProperty(win.navigator, 'requestMIDIAccess', { value: undefined, configurable: true });
+  d.act('midiPick', { id: 'all' });
+  await shown(d);
+  const say = (shownEl('.menu-settings .midi-say') || {}).textContent || '';
+  check('a browser without MIDI: picking a keyboard says it works in Chrome and Edge, and nothing breaks', ui().midi.state === 'unavailable' && /Chrome and Edge/.test(say), JSON.stringify({ state: ui().midi.state, say }));
+  d.act('midiPick', { id: '' });
+  if (had) Object.defineProperty(win.navigator, 'requestMIDIAccess', had); else delete win.navigator.requestMIDIAccess;
+  d.act('cancel');
+  // Back as it was: Record off, metronome off (this browser keeps settings), nothing playing.
+  click('.topbar .rec-btn');
+  if (settingsNow().metronome) click('.topbar .metro-btn');
+  if (settingsNow().recSnap) click('.topbar .rec-snap');
+  await shown(d);
+  check('Record and the metronome off again; this player\u2019s MIDI choice is back to none', !ui().recArmed && !settingsNow().metronome && settingsNow().midiInput === '', JSON.stringify(settingsNow()));
 }
 
 main().catch((err) => {

@@ -319,6 +319,24 @@ The marks are on purpose a colour of their own (not the accent, not the meters' 
 sound never reads as "picked" or as "too loud". A theme that changes `own-missing` should keep it
 clear of `accent` and of the track colours.
 
+## Record, metronome and count-in (item 57)
+
+Their values are the group "Record and metronome" of `data/themes/default.json` (stylesheet:
+`view/style.css`, beside the top bar's buttons). The metronome, the count-in and Snap use the top
+bar's usual looks (`tbtn`, `pill-btn`; lit with the accent).
+
+| Value | What it colours |
+|---|---|
+| `rec` | The record button's dot while Record is on, and its whole face while recording (Record on and the music playing) |
+| `rec-dim` | The record button's edge while Record is on and the music is stopped |
+| `rec-ink` | The dot on the lit face while recording |
+
+`rec` is on purpose its own red, close to but apart from `meter-clip`: a theme may tie them
+together (`var(--meter-clip)`), or keep "recording" clear of "too loud".
+
+The MIDI keyboard's list in Settings (`view/ownsounds.css`, `.midi-pick`) uses the accent for the
+picked keyboard's dot and `warn` for "not available" and "not allowed".
+
 ## Values that hold still (item 51)
 
 A value that changes while the player works (the tempo, a knob being dragged, a name, a count, a
@@ -346,6 +364,8 @@ short (with …). `tools/steady-check.html` proves that nothing moves: run it af
 | `smp-root-name-w`, `smp-root-say-w` | The sampler's root key ("F#-1") and the words after it ("middle C", "key 127"). |
 | `pad-plays-box-w` | The drum panel's "Plays" box. |
 | `title-note-h` | The title screen: the room for three lines of what online play has to say under the buttons. |
+| `count-value-w` | The count-in button's word by the transport ("Off", "1 bar", "2 bars"; item 57). |
+| `midi-list-h` | Settings, MIDI keyboard: the room for the list of keyboards (it scrolls when longer), so plugging one in moves nothing under it. |
 
 Done without a value of its own: a choice with no width given is as wide as its longest entry (every
 entry lies unseen in the same place, `view/widgets/choice.js`); a knob whose name follows another

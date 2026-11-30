@@ -468,6 +468,78 @@ export const CASES = [
     after: async (c) => { drag(c, 'song', 'bpm', 120); letGo(c, 'song', 'bpm'); c.d.ui().online = null; redrawAll(c); await c.size(1920, 1080); },
   },
 
+  // ------------------------------------------------------------------ item 57: record, metronome, count-in, MIDI
+  {
+    item: 'T5', name: 'top bar: the count-in button goes round Off, 1 bar, 2 bars (the button keeps its size, nothing beside it moves)',
+    subject: (c) => c.q('.topbar .count-value'),
+    around: (c) => [...kids(c.q('.topbar')), ...all(c.q('.topbar'), '.tbtn, .pill-btn, .view-toggle')],
+    states: [0, 1, 2, 0].map(() => (/** @type {Ctx} */ c) => { c.d.act('countInStep'); }),
+    after: (c) => { c.d.act('countInStep'); },
+    sameWidthOk: true,
+  },
+  {
+    item: 'T5', name: 'top bar: Record off, on, recording (the music plays), the metronome and Snap switched (nothing moves)',
+    subject: (c) => c.q('.topbar .rec-btn'),
+    text: (c) => (c.d.ui().recArmed ? 'armed' : 'off') + (c.d.sessionStore.session.playing ? ' playing' : '') + ' ' + (c.q('.topbar .metro-btn.is-lit') ? 'click' : '') + (c.q('.topbar .rec-snap.is-on') ? ' snap' : ''),
+    around: (c) => [...kids(c.q('.topbar')), ...all(c.q('.topbar'), '.tbtn, .pill-btn, .view-toggle')],
+    states: [
+      (c) => { c.d.act('recToggle'); },
+      (c) => { c.d.act('metronomeToggle'); c.d.act('recSnapToggle'); },
+      // Playing with Record on (no count-in from here: the count-in button stays at what the player chose).
+      (c) => { c.d.sessionStore.request({ op: 'play', mode: 'pattern', fromStep: 0 }); },
+      (c) => { c.d.sessionStore.request({ op: 'stop' }); c.d.act('recToggle'); c.d.act('metronomeToggle'); c.d.act('recSnapToggle'); },
+    ],
+    sameWidthOk: true,
+  },
+  {
+    item: 'T6', name: 'top bar: the bar read-out during a real count-in ("-02.1.3") and after the stop ("001.1.1"; nothing beside it moves)',
+    subject: (c) => c.q('.topbar .readout-value'),
+    around: (c) => [...kids(c.q('.topbar')), ...all(c.q('.topbar'), '.tbtn, .pill-btn, .view-toggle')],
+    states: [
+      async (c) => {
+        // Two bars of count-in at 60 BPM (8 seconds): long enough to measure in a slow window.
+        c.d.store.request({ op: 'songSet', key: 'bpm', value: 60 });
+        if (!c.d.ui().recArmed) c.d.act('recToggle');
+        while ((c.q('.topbar .count-value') || {}).textContent !== '2 bars') c.d.act('countInStep');
+        c.d.act('playToggle');
+        for (let i = 0; i < 60 && !(c.d.meter() && c.d.meter().countIn > 0); i++) await c.sleep(50);
+      },
+      (c) => { c.d.act('stop'); c.d.act('recToggle'); },
+    ],
+    after: (c) => {
+      c.d.store.request({ op: 'songSet', key: 'bpm', value: 120 });
+      while ((c.q('.topbar .count-value') || {}).textContent !== '1 bar') c.d.act('countInStep');
+    },
+    sameWidthOk: true,
+  },
+  {
+    item: 'T7', name: 'Settings, MIDI keyboard: none, then one and three keyboards plugged in, the browser saying no, a browser without MIDI (nothing under the list moves)',
+    prep: (c) => {
+      // Stand-in keyboards, handed to the input layer instead of the browser's Web MIDI.
+      const access = { inputs: new Map(), onstatechange: /** @type {any} */ (null) };
+      c.keep.midi = access;
+      c.d.input.midi.setRequest(() => Promise.resolve(access));
+      if (c.d.ui().menu !== 'settings') c.d.act('menu', { id: 'settings' });
+    },
+    subject: (c) => c.q('.menu-settings .midi-list'),
+    text: (c) => all(c.q('.menu-settings'), '.midi-pick-name').map((e) => e.textContent).join('|') + ' / ' + c.d.ui().midi.state,
+    around: (c) => [...all(c.q('.menu-settings'), '.setting-group, .setting-switch, .midi-say, .menu-title')],
+    states: [
+      async (c) => { c.d.act('midiPick', { id: 'all' }); await c.sleep(100); },
+      (c) => { const a = c.keep.midi; a.inputs.set('a', { id: 'a', name: 'Keystation 49 MK3', state: 'connected', onmidimessage: null }); a.onstatechange(); },
+      (c) => {
+        const a = c.keep.midi;
+        a.inputs.set('b', { id: 'b', name: 'Studio Pad 25 with a long name that goes on and on', state: 'connected', onmidimessage: null });
+        a.inputs.set('c', { id: 'c', name: 'Third Keys', state: 'connected', onmidimessage: null });
+        a.onstatechange();
+      },
+      async (c) => { c.d.act('midiPick', { id: '' }); c.d.input.midi.setRequest(() => Promise.reject(new Error('no'))); c.d.act('midiPick', { id: 'all' }); await c.sleep(100); },
+      (c) => { c.d.act('midiPick', { id: '' }); c.d.ui().midi = { state: 'unavailable', devices: [], choice: 'all' }; redrawAll(c); },
+    ],
+    after: (c) => { c.d.input.midi.setRequest(null); c.d.act('midiPick', { id: '' }); c.d.act('menu', { id: 'settings' }); },
+    sameWidthOk: true,
+  },
+
   // ------------------------------------------------------------------ the synth window
   {
     item: 'W1', name: 'synth: the Cutoff knob dragged from 20 Hz to 20 kHz shows its value; nothing in the window moves',
