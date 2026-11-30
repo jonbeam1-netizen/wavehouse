@@ -48,23 +48,28 @@ Defs {
 
 Files: `data/synthParams.json`, `data/drumParams.json`, `data/effectParams.json`, `data/limits.json`, `data/wavetables.json`, `data/presets.json` (the engine owner writes these). Values in the song are always in real units (Hz, ms, 0 to 1), never knob positions.
 
-## The song (format 4, the FL way)
+## The song (format 5, the FL way: patterns and the mixer)
 
 A pattern is one thing for the whole song and holds every instrument. The playlist has free lanes: any pattern can sit on any lane. `song/README.md` says the same in more words; the header of `song/edits.js` is the full reference for the edits.
 
-Songs of format 3 or older are **not opened** (there is no converter; Jon chose to start fresh): `cleanSong` gives `null`, `songRefusal(raw)` says `'old'` and `REFUSAL_TEXT.old` is the sentence to show. Sections further down that were written for format 2 and 3 ("Sequencer features", "Playlist features", "Mixer") still hold for everything they say about notes, blocks, markers and effects, with these changes: a pattern no longer belongs to a track, note and row edits name pattern + track, a block has a `lane` instead of a `trackId`, and the clip grid (`slots`, `slotSet`, jam mode, `launch`) is gone (kept in `archive/clip-grid/`).
+Songs of format 4 or older are **not opened** (there is no converter; Jon chose to start fresh, for format 4 and again for format 5): `cleanSong` gives `null`, `songRefusal(raw)` says `'old'` and `REFUSAL_TEXT.old` is the sentence to show. Sections further down that were written for format 2 and 3 ("Sequencer features", "Playlist features", "Mixer") still hold for everything they say about notes, blocks, markers and effects, with these changes: a pattern no longer belongs to a track, note and row edits name pattern + track, a block has a `lane` instead of a `trackId`, and the clip grid (`slots`, `slotSet`, jam mode, `launch`) is gone (kept in `archive/clip-grid/`).
 
 ```
-Song      { format: 4, name, bpm, swing (0..1), trackOrder: id[], tracks: {[id]: Track},
+Song      { format: 5, name, bpm, swing (0..1), trackOrder: id[], tracks: {[id]: Track},
             patternOrder: id[], patterns: {[id]: Pattern},      // patternOrder lists every pattern once, like trackOrder
             placements: {[id]: Placement}, markers: {[id]: Marker},
-            master: { volume, effects: Effect[] } }
+            mixer: MixerTrack[] }               // [0] the master, [1..limits.mixerTracks] the numbered mixer tracks; always all there
+MixerTrack { name ('' = shown as "Master" / its number), color (-1 = default, else 0..11), volume (0..1.5), pan (-1..1),
+            mute, solo (never on the master),
+            slots: (SlotEffect|null)[] }       // always limits.mixerSlots long; gaps are fine; the sound runs slot 0 -> last
+SlotEffect { id, type, on, mix (0..1, 0 = the same as off), params, link ('' or another mixer track's number as a string) }
 Track     { id, name, kind: 'synth'|'drums', color (0..11), volume (0..1.5), pan (-1..1), mute, solo,
             swing (0..1),                  // this instrument's share of the song's swing
+            mixer (0..limits.mixerTracks), // the mixer track it plays into; 0 = straight into the master
             params: {[paramId]: number},   // every param of its kind, always complete
             mods: Mod[], lfos: LfoShape[], // synth only
             padNames: {[padId]: name},     // drums only
-            effects: Effect[] }            // an instrument owns no patterns
+            effects: Effect[] }            // its own effects (the synth's Effects page, the drum rack); it owns no patterns
 Pattern   { id, name ('' = shown as "Pattern N" by its place in patternOrder), color (-1 = default, else 0..11),
             lengthSteps,
             parts: {[trackId]: Part} }     // only instruments that have something in it; may be empty
@@ -77,7 +82,7 @@ Placement { id, patternId, lane (0..limits.maxLanes-1),          // a block on t
 Marker    { id, step, name }
 ```
 
-A part is only kept while it holds something: the first note (or row length) of an instrument in a pattern makes its part, taking away the last one removes it. So every edit and its undo give back the exact same song. `limits.maxNotesPerPattern` counts per part. Stage 2 will add numbered mixer tracks beside `tracks`; nothing here stands in its way.
+A part is only kept while it holds something: the first note (or row length) of an instrument in a pattern makes its part, taking away the last one removes it. So every edit and its undo give back the exact same song. `limits.maxNotesPerPattern` counts per part. The mixer is described in "The mixer (song format 5)" below.
 
 ## Edits
 
@@ -85,18 +90,24 @@ A part is only kept while it holds something: the first note (or row length) of 
 
 | op | fields | notes |
 |---|---|---|
-| `songSet` | key: `name`, `bpm`, `swing`, `masterVolume`; value | |
+| `songSet` | key: `name`, `bpm`, `swing`; value | the master volume is `mixSet` on mixer 0 |
 | `trackAdd` | track (complete), index | undo is `trackRemove` |
 | `trackRemove` | trackId | takes the instrument's part out of every pattern (patterns and blocks stay); undo is `trackRestore` (one step) |
 | `trackRestore` | track, index, parts: {[patternId]: Part} | a part of a pattern that is gone by now is left out |
-| `trackSet` | trackId, key: `name`, `color`, `volume`, `pan`, `mute`, `solo`, `swing`; value | |
+| `trackSet` | trackId, key: `name`, `color`, `volume`, `pan`, `mute`, `solo`, `swing`, `mixer`; value | `mixer` must be a mixer track that is there (not clamped) |
 | `trackMove` | trackId, index | |
 | `paramSet` | trackId, param, value | clamped to the ParamDef |
 | `patchLoad` | trackId, params, mods, lfos, padNames | a whole patch at once |
 | `modAdd` / `modRemove` / `modSet` | trackId, mod / modId / modId, key, value | |
 | `padName` | trackId, pad, name | |
 | `lfoSet` | trackId, index, shape | |
-| `fxAdd` / `fxRemove` / `fxMove` / `fxSet` | trackId or `'master'`, ... | |
+| `fxAdd` / `fxRemove` / `fxMove` / `fxSet` | trackId, ... | an instrument's own effects; no `'master'` chain since format 5 |
+| `mixSet` | mixer, key: `name`, `color`, `volume`, `pan`, `mute`, `solo`; value | `solo` on the master is invalid |
+| `mixFxPut` | mixer, slot, effect | into an empty slot only |
+| `mixFxRemove` | mixer, slot, fxId? | with fxId: only if that effect is there |
+| `mixFxMove` | mixer, from, to, toMixer?, fxId? | to an empty slot = move, to a full one = swap; may go to another mixer track |
+| `mixFxSet` | fxId, key: `on`, `mix`, `link`, `type`; value | finds the effect by id wherever it sits; `type` makes a fresh effect of that type |
+| `mixFxParam` | fxId, param, value | a knob of a slot effect, clamped to the ParamDef |
 | `patternAdd` | pattern {id, name?, color?, lengthSteps?, parts?}, index? | may be empty; parts must be of tracks in the song |
 | `patternRemove` | patternId | also removes its blocks; undo is `patternRestore` |
 | `patternRestore` | pattern, index, placements[] | a part of an instrument that is gone by now is left out |
@@ -117,6 +128,17 @@ A part is only kept while it holds something: the first note (or row length) of 
 - Undos that need more than one step come back as a `batch`.
 - An edit never checks that blocks on one lane do not overlap; that is the screens' job. The sound plays every block either way.
 - The store also has `canUndo()` and `canRedo()`; meta may carry `redo` and `replace`.
+
+## The mixer (song format 5, stage 2a)
+
+Numbered mixer tracks the FL way: a fixed 16 (`limits.mixerTracks`) plus the master, each with 10 effect slots (`limits.mixerSlots`), always all there. A new instrument plays into the master (`mixer: 0`) until it is given a number; several instruments may share one mixer track. `song/README.md` ("The mixer") has the rules in full; in short:
+
+- **Signal path:** instrument voices -> the instrument's own effects -> its volume and pan (and mute / solo) -> its mixer track's bus (the sum of everything routed there) -> slots 1..10 in order -> the mixer track's fader, pan, mute / solo -> the master sum -> the master's slots -> the master fader and pan -> the safety limiter -> out. An instrument on mixer 0 goes straight into the master sum.
+- **Mute and solo:** an instrument is heard when its own mute / solo allow it AND its mixer track's allow it. Instrument solo works among instruments as before. Mixer solo works among the numbered mixer tracks; while one is soloed, the instruments that play straight into the master are silent too. Master mute silences everything; the master has no solo.
+- **A slot's `mix`:** blends the effect with what came in (1 = all of it, as an instrument's own effects always are). 0 is passed by exactly like an effect that is off and costs nothing. It glides when turned.
+- **Links in slots:** a pump or compressor in a mixer slot follows another numbered mixer track by its number (`'3'`), heard after that mixer track's slots and before its fader, one small block late. An instrument's own effects still follow a track id.
+- **Engine:** `engine/dsp/mixer.js` `MixBus` (one per numbered mixer track, all made when the sound thread starts) and `MasterStage` (now with pan and mute). A mixer track with nothing routed to it and nothing ringing is skipped per small block. A song with every instrument on the master and no slot effects makes exactly the samples it made before format 5 (the engine check's recorded fingerprints prove it).
+- **Meters:** `mixL` / `mixR` are arrays by mixer number (0 = the master, the same as `master`), the loudest sample after the fader and pan. `gr` also carries the compressors in mixer slots, by effect id.
 
 ## The session (shared, never saved, never undone)
 
@@ -156,7 +178,7 @@ await engine.start(defs, song, session)        // from a click. Builds wavetable
 engine.applyEdit(edit) / engine.replaceSong(song) / engine.applySession(op)
 engine.noteOn(trackId, pitch, vel) / engine.noteOff(trackId, pitch) / engine.allNotesOff()
 engine.setMuted(bool) / engine.setVolume(0..1) / engine.info()
-engine.onMeter = fn({ master: [l, r], tracks: {[id]: peak}, step, playing, mode, pattern, voices, load })   // about 30 a second
+engine.onMeter = fn({ master: [l, r], tracks: {[id]: peak}, tracksL, tracksR, mixL: number[], mixR: number[], gr, step, playing, mode, pattern, voices, load })   // about 30 a second; mixL/mixR by mixer number, 0 = master
 engine.renderWav(defs, song, { fromStep, toStep }) -> Promise<Blob>   // stage 8, silent
 ```
 

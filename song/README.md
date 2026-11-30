@@ -15,14 +15,35 @@ The song itself as plain data, and the only code that changes it.
 | `defs.js` | Turns the data files into one `Defs` object |
 | `hash.js` | The song's fingerprint |
 
-## How a song is put together (format 4, the FL way)
+## How a song is put together (format 5, the FL way)
 
-- **Instruments** are `song.tracks` (kind `synth` or `drums`), in the order of `song.trackOrder`. An instrument has its sound, effects, volume, pan, mute, solo and its share of the swing. It owns no patterns.
+- **Instruments** are `song.tracks` (kind `synth` or `drums`), in the order of `song.trackOrder`. An instrument has its sound, its own effects, volume, pan, mute, solo, its share of the swing, and `mixer`: the number of the mixer track it plays into (0 = the master). It owns no patterns.
 - **A pattern is one thing for the whole song and holds every instrument.** `song.patterns`, in the order of `song.patternOrder`. A pattern has an id, a name (`''` shows as "Pattern N" by its place in the list), a colour (`-1` = the default), a length in steps, and `parts`: per instrument (by track id) its `notes` and its `rowSteps` (a loop length per row).
   - An instrument that has nothing in a pattern has no part there. The first note makes the part, removing the last one takes it away again.
   - **A pattern may be empty**, can be made empty, and an empty pattern can be put on the playlist.
 - **The playlist has free lanes.** A block (`song.placements`) names a pattern and a `lane` (0 up to `limits.maxLanes - 1`, 32 in `data/limits.json`). Any pattern can sit on any lane. A block plays every instrument that has notes in its pattern. Lanes have no data of their own (no name, no mute). A block keeps its start, length, offset into the pattern, its own name and its own colour (`-1` = the pattern's colour).
-- Markers, the master volume and the master effects are as before.
+- Markers are as before. The master volume and the master effects moved into the mixer (below).
+
+## The mixer (format 5)
+
+- `song.mixer` is a list: `mixer[0]` is the master, `mixer[1]` to `mixer[16]` the numbered mixer tracks (`limits.mixerTracks` in `data/limits.json`). They are always all there, also in an empty song.
+- A mixer track: `name` (`''` shows as "Master" or its number, `mixerLabel`), `color` (`-1` = the default), `volume` (0..1.5, 1 at the start), `pan`, `mute`, `solo` (the master is never soloed) and `slots`.
+- `slots` always has `limits.mixerSlots` (10) places. A place is `null` (empty) or one effect `{ id, type, on, mix, params, link }`. Slots keep their place: an effect can go straight into the 8th slot and gaps stay gaps. In the edits a slot is counted from 0 (slot 0 is the one the screens call "1").
+- An effect id is used once in the whole mixer, so `mixFxSet` and `mixFxParam` find the effect by its id wherever it sits (a friend may have moved it).
+- **The signal path:** the instrument's voices, its own effects, its volume and pan (and its mute and solo), then into its mixer track: the sum of every instrument routed there runs through slots 1 to 10 in order, then the mixer track's fader, pan, mute and solo, into the master sum. Then the master's slots, the master fader and pan, the safety limiter, out. An instrument on mixer 0 goes straight into the master sum.
+- **`mix`** (0..1) is how much of a slot's effect is heard. 1 = all of it. 0 = exactly the same as the effect switched off (and it costs nothing). It is on top of the effect's own Mix knob, which stays one of its params.
+- **Mute and solo.** An instrument is heard when its own mute and solo allow it AND its mixer track's mute and solo allow it. Instrument solo works among the instruments as before. Mixer solo works among the numbered mixer tracks: while one of them is soloed, the other mixer tracks are silent, and so are the instruments that play straight into the master (they are on no soloed mixer track). Muting the master silences everything. (`mixerAudible`, `anyMixerSolo` in `song.js`.)
+- **Following another sound (`link`).** On an instrument's own effect, a pump or compressor follows a track id, as before. In a mixer slot it follows another numbered mixer track by its number written as text (`'3'`); `''` = a pump pumps with the beat, a compressor listens to its own sound. It cannot follow its own mixer track or the master. It hears that mixer track after its slots and before its fader, mute and solo, one small block (32 samples) late, the same rule as for tracks. A move that would make an effect follow its own new mixer track is refused.
+
+| What | Edit |
+|---|---|
+| Play an instrument into mixer track 3 (0 = the master) | `trackSet { trackId, key: 'mixer', value: 3 }` |
+| A mixer track's (or the master's) name, colour, fader, pan, mute, solo | `mixSet { mixer, key, value }` |
+| An effect into an empty slot | `mixFxPut { mixer, slot, effect: createSlotEffect(defs, type, id) }` |
+| Take an effect out | `mixFxRemove { mixer, slot, fxId }` |
+| Move an effect (to an empty slot), swap two (to a full one), or move it to another mixer track | `mixFxMove { mixer, from, to, toMixer?, fxId }` |
+| Switch on / off, its mix, what it follows, another effect type | `mixFxSet { fxId, key: 'on' / 'mix' / 'link' / 'type', value }` |
+| One of its knobs | `mixFxParam { fxId, param, value }` (with a gesture, one undo step per drag, like `fxSet`) |
 
 ## The edits the windows use
 
@@ -46,8 +67,8 @@ Several edits that belong together go in one `batch` (all or nothing, one undo s
 
 - **Overlaps.** The edits never check whether two blocks on one lane overlap: the playlist window keeps them apart (the same rule as before, now per lane). The sound plays every block whatever happens: two blocks of the same pattern that overlap in time both play.
 - **Deleting.** Deleting a pattern removes its blocks. Deleting an instrument removes its part from every pattern. Both undo as one step. If a friend deleted the other thing in the meantime (the instrument whose notes were in the deleted pattern, or the pattern the deleted instrument had notes in), the undo still works and simply leaves out what has nowhere to go.
-- **Limits** (`data/limits.json`): tracks, patterns, lanes, effects per chain, and notes per instrument inside one pattern (`maxNotesPerPattern`).
-- **Old songs.** Songs of format 3 or older are not opened (no converter). `songRefusal(raw)` gives `'old'`, and `REFUSAL_TEXT.old` is the sentence to show: "This song was made with an older play-test and cannot be opened in this one." A recorded list of edits of an older format is refused the same way (`openEditList`).
+- **Limits** (`data/limits.json`): tracks, patterns, lanes, effects per instrument, mixer tracks and slots per mixer track, and notes per instrument inside one pattern (`maxNotesPerPattern`).
+- **Old songs.** Songs of format 4 or older are not opened (no converter). `songRefusal(raw)` gives `'old'`, and `REFUSAL_TEXT.old` is the sentence to show: "This song was made with an older play-test and cannot be opened in this one." A recorded list of edits of an older format is refused the same way (`openEditList`).
 
 ## Playing (the session)
 
