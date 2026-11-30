@@ -106,6 +106,24 @@ export const ACTION_LOOP_TOGGLE = 'loopToggle';
 
 /** A step of the sequencer's drum grid was painted. { trackId, pad, step, on, phase, gesture } */
 export const ACTION_STEP_SET = 'stepSet';
+/** The sequencer's row menu: open it for a pad row, or close it. { track, pad } (strings) */
+export const ACTION_SEQ_MENU = 'seqMenu';
+/** Show another page of the row menu. { page: 'main'|'euclid' } */
+export const ACTION_SEQ_MENU_PAGE = 'seqMenuPage';
+/**
+ * A row tool on a pad row of the current pattern number. { tool, track, pad, n? }
+ * tool: 'fill' (a hit every n steps), 'clear', 'shiftLeft', 'shiftRight', 'copy', 'paste',
+ * 'euclid' (the even spread set in the menu), 'humanize' (small random velocity changes).
+ * Without track and pad it acts on the picked row (the shortcuts).
+ */
+export const ACTION_SEQ_ROW_TOOL = 'seqRowTool';
+/**
+ * Set per-step values of a pad row in the lane under the grid.
+ * { lane: 'vel', trackId, pad, values: [{step, value (0..1)}], phase, gesture }
+ */
+export const ACTION_SEQ_LANE_SET = 'seqLaneSet';
+/** Show or hide the lane under the sequencer's grid. */
+export const ACTION_SEQ_LANE_TOGGLE = 'seqLaneToggle';
 /** Open the piano roll on a track's pattern. { trackId } */
 export const ACTION_ROLL_OPEN = 'rollOpen';
 /** Add a note in the piano roll. { pitch, start (ticks) } */
@@ -207,3 +225,6 @@ export const ACTION_NUDGE_UP = 'nudgeUp';
 export const ACTION_NUDGE_DOWN = 'nudgeDown';
 export const ACTION_NUDGE_UP_OCTAVE = 'nudgeUpOctave';
 export const ACTION_NUDGE_DOWN_OCTAVE = 'nudgeDownOctave';
+/** Shortcuts for the picked row of the sequencer: move its hits one step (wrapping). */
+export const ACTION_SEQ_SHIFT_LEFT = 'seqShiftLeft';
+export const ACTION_SEQ_SHIFT_RIGHT = 'seqShiftRight';

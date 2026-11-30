@@ -147,6 +147,12 @@ export function startPointer(deps) {
         const h = SURFACE_HANDLERS[s.surface.name];
         s.ctx.fine = ev.shiftKey; s.ctx.mods = { shift: ev.shiftKey, ctrl: ev.ctrlKey || ev.metaKey, alt: ev.altKey };
         if (h && h.secondaryPress) h.secondaryPress(s.ctx, hitAt(s, ev));
+        // A surface that gives a right-drag its own meaning (rub out along the way, draw a ramp)
+        // keeps the pointer until the button comes up.
+        if (h && h.secondaryMove) {
+          capture(s.surface.element, ev.pointerId);
+          active = { kind: 'surface', s, pointerId: ev.pointerId, secondary: true };
+        }
       }
       return;
     }
@@ -252,7 +258,8 @@ export function startPointer(deps) {
     if (active.kind === 'surface') {
       const h = SURFACE_HANDLERS[active.s.surface.name];
       active.s.ctx.fine = ev.shiftKey; active.s.ctx.mods = { shift: ev.shiftKey, ctrl: ev.ctrlKey || ev.metaKey, alt: ev.altKey };
-      if (h && h.move) h.move(active.s.ctx, hitAt(active.s, ev));
+      const fn = h ? (active.secondary ? h.secondaryMove : h.move) : null;
+      if (fn) fn(active.s.ctx, hitAt(active.s, ev));
       return;
     }
 
@@ -400,6 +407,7 @@ export function startPointer(deps) {
     if (a.kind === 'surface') {
       const h = SURFACE_HANDLERS[a.s.surface.name];
       if (how === 'cancel') { if (h && h.cancel) h.cancel(a.s.ctx); }
+      else if (a.secondary) { if (h && h.secondaryRelease) h.secondaryRelease(a.s.ctx); }
       else if (h && h.release) h.release(a.s.ctx, null);
       return;
     }
@@ -453,9 +461,25 @@ export function startPointer(deps) {
     if (active && ev.pointerId === active.pointerId) end('finish');
   }, { signal });
 
-  // Right-click on a surface means "remove", not the browser menu.
+  // Right-click on a surface means "remove", not the browser menu. On an element with
+  // data-context it sends that action (with the element's other data-* fields, like a click);
+  // inside an element with data-no-menu it does nothing, and the browser menu stays away.
   root.addEventListener('contextmenu', (ev) => {
-    if (surfaceAt(ev.target)) ev.preventDefault();
+    if (surfaceAt(ev.target)) { ev.preventDefault(); return; }
+    const node = ev.target instanceof Element ? ev.target : null;
+    const named = node ? node.closest('[data-context]') : null;
+    if (named instanceof HTMLElement && root.contains(named)) {
+      ev.preventDefault();
+      /** @type {Object<string, any>} */
+      const fields = {};
+      for (const [key, value] of Object.entries(named.dataset)) {
+        if (key !== 'context' && key !== 'action' && key !== 'dblaction' && key !== 'change') fields[key] = value;
+      }
+      emit(/** @type {string} */ (named.dataset.context), fields);
+      return;
+    }
+    const quiet = node ? node.closest('[data-no-menu]') : null;
+    if (quiet && root.contains(quiet)) ev.preventDefault();
   }, { signal });
 
   // ---- wheel ----

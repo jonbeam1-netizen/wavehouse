@@ -188,7 +188,7 @@ export function createWorkspace(ctx) {
 
   return {
     el: root,
-    surfaces: [...inst.surfaces, { name: 'piano', element: strip.canvas, hit: strip.hit }, seq.surface, ...roll.surfaces, playlist.surface],
+    surfaces: [...inst.surfaces, { name: 'piano', element: strip.canvas, hit: strip.hit }, ...seq.surfaces, ...roll.surfaces, playlist.surface],
     /**
      * Everything.
      * @param {Song} song
@@ -225,6 +225,8 @@ export function createWorkspace(ctx) {
     layout(ui) { layout(ui); },
     /** @param {Song} song @param {UiState} ui */
     seq(song, ui) { if (ui.panes.includes('sequencer')) seq.update(song, ui); },
+    /** The step under the pointer in the sequencer. @param {UiState} ui */
+    seqHover(ui) { if (ui.panes.includes('sequencer')) seq.hover(ui); },
     /** @param {Song} song @param {UiState} ui */
     roll(song, ui) { if (ui.panes.includes('pianoroll')) roll.update(song, ui); },
     /** @param {Song} song @param {UiState} ui @param {import('../song/session.js').Session} session */

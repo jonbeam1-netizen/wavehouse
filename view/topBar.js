@@ -223,8 +223,14 @@ export function createTopBar(ctx) {
       }
       engineNote.hidden = s.engine !== 'failed';
       engineNote.title = s.engineError ? 'The sound engine could not start: ' + s.engineError : '';
-      undo.disabled = !s.canUndo;
-      redo.disabled = !s.canRedo;
+      // Shown as off, never switched off for real: a switched-off button swallows the click, and
+      // this picture is one frame behind the store. A click on Redo straight after Undo landed on
+      // a Redo that still looked (and was) off, so nothing happened. app.js asks the store, which
+      // knows whether there is something to undo or redo.
+      for (const [b, can] of /** @type {[HTMLButtonElement, boolean][]} */ ([[undo, s.canUndo], [redo, s.canRedo]])) {
+        b.setAttribute('aria-disabled', can ? 'false' : 'true');
+        W.setClass(b, 'is-unavailable', !can);
+      }
       tempo.update({ value: song.bpm, active: ui.activeKey === 'song|bpm' });
       volume.update({ value: s.volume, active: ui.activeKey === 'local|volume' });
       const muted = s.muted || s.mutedByAddress;

@@ -332,8 +332,8 @@ body.is-working { overflow: hidden; }
 .empty-text { margin: 0; max-width: 30rem; font-size: var(--fs-xs); color: var(--text-3); }
 
 .line-icon svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
-.tbtn:disabled { opacity: 0.45; cursor: default; }
-.tbtn:disabled:hover { background: var(--bg-raised); border-color: var(--line-2); color: var(--text-2); }
+.tbtn:disabled, .tbtn.is-unavailable { opacity: 0.45; cursor: default; }
+.tbtn:disabled:hover, .tbtn.is-unavailable:hover { background: var(--bg-raised); border-color: var(--line-2); color: var(--text-2); }
 
 .bar-volume { width: 6.5rem; min-width: 0; }
 .bar-volume .fader-head { display: none; }
@@ -761,45 +761,6 @@ body.is-working { overflow: hidden; }
 }
 
 .pill-btn.is-on { color: var(--accent); border-color: var(--accent-dim); background: var(--accent-fill); }
-
-/* Sequencer */
-.seq { height: 100%; overflow: auto; position: relative; }
-.seq-inner { display: grid; grid-template-columns: 11rem max-content; min-height: 100%; }
-.seq-names { position: sticky; left: 0; z-index: 4; background: var(--bg-panel); border-right: 1px solid var(--line-1); }
-.seq-name {
-  display: flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0 0.35rem 0 0.25rem;
-  border-bottom: 1px solid var(--line-1);
-  min-width: 0;
-}
-.seq-name-track { cursor: pointer; box-shadow: inset 3px 0 0 var(--track-color); padding-left: 0.4rem; }
-.seq-name-track:hover { background: rgba(255, 255, 255, 0.02); }
-.seq-name-track.is-selected { background: var(--bg-raised); }
-.seq-name-track.is-muted .seq-track-name { color: var(--text-3); }
-.seq-track-name { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.seq-name .toggle-square { width: 1.2rem; height: 1.2rem; font-size: var(--fs-2xs); }
-.seq-fold, .seq-fold-space { width: 1.1rem; height: 1.1rem; flex: none; font-size: var(--fs-xs); }
-.seq-pad-name {
-  width: 100%;
-  height: 100%;
-  padding: 0 0 0 1.5rem;
-  border: 0;
-  background: none;
-  color: var(--text-2);
-  font-size: var(--fs-xs);
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  cursor: pointer;
-}
-.seq-pad-name:hover { color: var(--text-1); }
-.seq-gridwrap { position: relative; }
-.seq-canvas { display: block; touch-action: none; cursor: pointer; }
-.seq-gridwrap .play-marker { width: 1rem; background: rgba(232, 178, 74, 0.16); border-left: 2px solid var(--accent); opacity: 1; }
-.seq-empty { padding: 1rem; }
 
 /* Piano roll */
 .roll { position: relative; height: 100%; display: flex; flex-direction: column; }

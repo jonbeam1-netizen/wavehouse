@@ -11,6 +11,25 @@ import { el } from './dom.js';
  */
 
 /**
+ * Every canvas made here that is still alive, so a change of theme can redraw them all. Held
+ * weakly: a canvas that was thrown away drops out on its own.
+ * @type {Set<WeakRef<SharpCanvas>>}
+ */
+const made = new Set();
+
+/**
+ * Redraws every sharp canvas that is on the page (the theme changed).
+ * @returns {void}
+ */
+export function redrawAllCanvases() {
+  for (const ref of [...made]) {
+    const c = ref.deref();
+    if (!c) { made.delete(ref); continue; }
+    if (c.canvas.isConnected) c.redraw();
+  }
+}
+
+/**
  * @param {string} className
  * @param {(ctx: CanvasRenderingContext2D, w: number, h: number) => void} draw
  * @returns {SharpCanvas}
@@ -43,5 +62,7 @@ export function createSharpCanvas(className, draw) {
   });
   watcher.observe(canvas);
 
-  return { canvas, redraw, size: () => ({ w, h }) };
+  const sharp = { canvas, redraw, size: () => ({ w, h }) };
+  if (typeof WeakRef === 'function') made.add(new WeakRef(sharp));
+  return sharp;
 }

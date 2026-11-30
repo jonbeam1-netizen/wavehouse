@@ -5,6 +5,7 @@
 @import url('./widgets/widgets.css');
 @import url('./workspace.css');
 @import url('./session.css');
+@import url('./sequencer.css');
 
 /* ---- Design tokens ---- */
 :root {
@@ -106,6 +107,48 @@
   --knob-lg: 3.4rem;
   --control-h: 1.6rem;        /* height of steppers, pills, tabs */
   --bar-h: 2.9rem;            /* the top bar */
+
+  /* Washes laid over a surface. */
+  --hover-wash: rgba(255, 255, 255, 0.03);   /* a list row under the pointer */
+
+  /* The sequencer: sizes. */
+  --seq-names-w: 11rem;       /* width of the names column */
+  --seq-cell-w: 1.5rem;       /* width of one step */
+  --seq-row-track-h: 1.9rem;  /* height of a track's own row */
+  --seq-row-pad-h: 1.4rem;    /* height of a pad row */
+  --seq-ruler-h: 1.35rem;     /* height of the bar ruler */
+  --seq-ruler-font: 0.917rem; /* size of the bar numbers */
+  --seq-lane-h: 4rem;         /* height of the lane under the grid */
+  --seq-step-gap: 2px;        /* air round a step, on every side */
+  --seq-step-radius: 2px;     /* corner of a step */
+  --seq-bar-line-w: 2px;      /* thickness of the line at every bar */
+
+  /* The sequencer: colours. */
+  --seq-beat-a: #141518;      /* row background under beats 1 and 3 */
+  --seq-beat-b: #1f2126;      /* row background under beats 2 and 4 */
+  --seq-step-off: #2b2d33;    /* a step that is off, on beats 1 and 3 */
+  --seq-step-off-alt: #383b43; /* a step that is off, on beats 2 and 4 */
+  --seq-step-outside: #1b1c20; /* an off step past the end of the track's own pattern */
+  --seq-step-on-base: 0.42;   /* how strong the track colour is in the unfilled part of an on step (0 to 1) */
+  --seq-quiet-alpha: 0.4;     /* how strong the steps of a muted track are (0 to 1) */
+  --seq-row-line: var(--line-1);              /* line under a track's own row */
+  --seq-row-picked: rgba(232, 178, 74, 0.10); /* wash over the picked pad row */
+  --seq-track-row: var(--bg-panel-head);      /* a track's own row */
+  --seq-picture-bg: var(--display-bg);        /* box behind a synth track's note picture */
+  --seq-bar-line: #63666f;    /* the line at every bar */
+  --seq-ruler-bg: var(--bg-panel-head);       /* the ruler */
+  --seq-ruler-text: var(--text-1);            /* bar numbers */
+  --seq-ruler-text-dim: var(--text-3);        /* beat numbers */
+  --seq-ruler-tick: var(--line-3);            /* beat and step ticks */
+  --seq-hover-line: rgba(236, 232, 223, 0.85); /* edge of the box round the step under the pointer */
+  --seq-hover-fill: rgba(255, 255, 255, 0.08); /* fill of that box */
+  --seq-marker-fill: rgba(232, 178, 74, 0.20); /* the play marker's band */
+  --seq-marker-line: var(--accent);           /* the play marker's edge and its cap in the ruler */
+  --seq-preview: var(--accent-bright);        /* outline of steps a row tool is about to write */
+  --seq-lane-bg: var(--display-bg);           /* the lane */
+  --seq-lane-alt: rgba(255, 255, 255, 0.03);  /* the lane under beats 2 and 4 */
+  --seq-lane-guide: var(--display-grid-strong); /* the lane's half and full lines */
+  --seq-lane-bar-alpha: 0.55; /* how strong a lane bar is under its bright cap (0 to 1) */
 }
 
 /* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560

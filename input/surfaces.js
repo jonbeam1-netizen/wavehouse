@@ -9,6 +9,7 @@ import { sequencerHandler } from './surfaces/sequencer.js';
 import { pianoRollHandler } from './surfaces/pianoRoll.js';
 import { velocityHandler } from './surfaces/velocity.js';
 import { playlistHandler } from './surfaces/playlist.js';
+import { seqLaneHandler } from './surfaces/seqLane.js';
 
 /**
  * What a view registers.
@@ -38,6 +39,9 @@ import { playlistHandler } from './surfaces/playlist.js';
  * @property {(ctx: SurfaceContext) => void} [cancel]                    the press was called off (Escape, lost focus)
  * @property {(ctx: SurfaceContext, hit: any) => void} [doublePress]     second press soon after the first, in the same place
  * @property {(ctx: SurfaceContext, hit: any) => void} [secondaryPress]  right button down
+ * @property {(ctx: SurfaceContext, hit: any) => void} [secondaryMove]   pointer moved with the right button down
+ *           (a handler that has this keeps the pointer for the whole right-drag)
+ * @property {(ctx: SurfaceContext) => void} [secondaryRelease]          right button up after such a drag
  * @property {(ctx: SurfaceContext, hit: any, name: string) => void} [hover] pointer moved with no button down (hit null when it left)
  * @property {(ctx: SurfaceContext, hit: any, w: {dx: number, dy: number, ctrl: boolean, shift: boolean, alt: boolean}) => void} [wheel]
  *           wheel turned over the surface (dx, dy in CSS px)
@@ -51,4 +55,5 @@ export const SURFACE_HANDLERS = {
   pianoRoll: pianoRollHandler,
   velocity: velocityHandler,
   playlist: playlistHandler,
+  seqLane: seqLaneHandler,
 };

@@ -42,11 +42,19 @@
  * @property {Object<number, number>} patternLen   the length (steps) new patterns get, by pattern number
  * @property {'pattern'|'song'|'clips'} playMode   what Space plays: the pattern number, the playlist, or clips
  * @property {number} patternStart           the song step the current pattern number started on (pattern mode)
- * @property {'roll'|'playlist'|'mod'|''} focus   where Delete, copy and paste act (the last place clicked)
+ * @property {'roll'|'playlist'|'mod'|'seq'|''} focus   where Delete, copy and paste act (the last place clicked)
  * @property {RollView} roll
  * @property {PlaylistView} playlist
  * @property {Set<string>} seqFolded         drum tracks folded to one row in the sequencer
- * @property {Object<string, number>} pad    the selected pad of each drum track
+ * @property {Object<string, number>} pad    the selected pad of each drum track (also the picked row of the sequencer)
+ * @property {{trackId: string, pad: number, step: number}|null} seqHover   the step under the pointer in the sequencer
+ * @property {{trackId: string, pad: number, page: 'main'|'euclid'}|null} seqMenu   the open row menu of the sequencer
+ * @property {{hits: number, rotate: number, span: number}} seqEuclid   the even spread set in the row menu (span: an index into EUCLID_SPANS)
+ * @property {number} seqHumanize            how far Humanize may move a velocity: an index into HUMANIZE_AMOUNTS
+ * @property {SeqClip|null} seqClip          the copied pad row
+ * @property {boolean} seqLaneOpen           the lane under the sequencer's grid is shown
+ * @property {string} seqLane                which per-step value the lane shows (a key of view/seqLane.js LANES)
+ * @property {{step: number}|null} seqLaneHover   the step under the pointer in the lane
  * @property {Object<string, Object<number, number>>} padFlash   track id -> pad -> time it was hit (ms)
  * @property {{notes: {start: number, length: number, pitch: number, vel: number}[], span: number}|null} clipboard
  * @property {number} pasteAt              where the next paste lands (ticks)
@@ -70,6 +78,13 @@
  * @property {Map<string, {name: string, color: number, p: any, at: number}>} presence   other players' places
  * @property {Map<string, {color: number, at: number}>} noteFlash   notes friends just added, by note id
  * @property {{text: string, error: boolean, at: number}|null} message   a short note to the player
+ */
+
+/**
+ * A pad row copied in the sequencer: its hits, and how many steps the row had.
+ * @typedef {Object} SeqClip
+ * @property {{start: number, length: number, vel: number}[]} hits   start in ticks from the row's start
+ * @property {number} steps
  */
 
 /**
@@ -148,6 +163,14 @@ export function createUiState() {
     playlist: { zoomX: 7, scrollX: 0, scrollY: 0, sel: '', paintAll: false },
     seqFolded: new Set(),
     pad: {},
+    seqHover: null,
+    seqMenu: null,
+    seqEuclid: { hits: 4, rotate: 0, span: 1 },
+    seqHumanize: 1,
+    seqClip: null,
+    seqLaneOpen: true,
+    seqLane: 'vel',
+    seqLaneHover: null,
     padFlash: {},
     clipboard: null,
     pasteAt: 0,
@@ -190,6 +213,12 @@ export const PATTERN_LENGTHS = [
   { id: '128', label: '8' },
 ];
 
+/** What the even-spread row tool can spread over, in steps (the result repeats to fill the row). */
+export const EUCLID_SPANS = [8, 16, 32];
+
+/** The amounts Humanize offers: the most a velocity may move, up or down (0..1). */
+export const HUMANIZE_AMOUNTS = [0.05, 0.1, 0.15, 0.2, 0.3, 0.5];
+
 /**
  * How many docked panes fit one above the other in a window this tall (the instrument counts as
  * one when it is docked). A small window shows fewer at once; the oldest opened makes room.
@@ -213,6 +242,7 @@ export function fitPanes(ui) {
   // Keys act on the piano roll's notes or the playlist's block only while that pane shows.
   if (ui.focus === 'roll' && !ui.panes.includes('pianoroll')) ui.focus = '';
   if (ui.focus === 'playlist' && !ui.panes.includes('playlist')) ui.focus = '';
+  if (ui.focus === 'seq' && !ui.panes.includes('sequencer')) ui.focus = '';
 }
 
 /**
@@ -221,13 +251,14 @@ export function fitPanes(ui) {
  * @returns {boolean} true when something was open
  */
 export function closePopovers(ui) {
-  const any = ui.openChoice !== '' || ui.presetOpen || ui.colorFor !== '' || ui.renaming !== '' || ui.menu !== '' || ui.fxAddOpen !== '' || ui.renamingSong;
+  const any = ui.openChoice !== '' || ui.presetOpen || ui.colorFor !== '' || ui.renaming !== '' || ui.menu !== '' || ui.fxAddOpen !== '' || ui.renamingSong || ui.seqMenu !== null;
   ui.openChoice = '';
   ui.presetOpen = false;
   ui.colorFor = '';
   ui.renaming = '';
   ui.menu = '';
   ui.fxAddOpen = '';
+  ui.seqMenu = null;
   ui.renamingSong = false;
   ui.confirmRemove = '';
   return any;

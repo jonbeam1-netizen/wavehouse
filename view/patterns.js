@@ -69,6 +69,59 @@ export function lengthAt(song, slot, chosen) {
 }
 
 /**
+ * The picked pad row of the sequencer: the selected pad of the selected drum track, while its pads
+ * are open (not folded). The lane under the grid and the row shortcuts work on it.
+ * @param {Song} song
+ * @param {{selectedTrack: string, pad: Object<string, number>, seqFolded: Set<string>}} ui
+ * @returns {{trackId: string, pad: number}|null}
+ */
+export function pickedRow(song, ui) {
+  const t = song.tracks[ui.selectedTrack];
+  if (!t || t.kind !== 'drums' || ui.seqFolded.has(t.id)) return null;
+  return { trackId: t.id, pad: ui.pad[t.id] || 0 };
+}
+
+/**
+ * A drum pattern's hits by pad and step, for drawing the step rows: pad -> step -> the loudest
+ * velocity there. Hits at or past `steps` are not in it; they are counted in `hidden` (by pad).
+ * @param {Pattern|null} pattern
+ * @param {number} steps   how many steps are shown
+ * @returns {{rows: Map<number, Map<number, number>>, hidden: Map<number, number>, hiddenTotal: number}}
+ */
+export function padHits(pattern, steps) {
+  /** @type {Map<number, Map<number, number>>} */
+  const rows = new Map();
+  /** @type {Map<number, number>} */
+  const hidden = new Map();
+  let hiddenTotal = 0;
+  if (pattern) {
+    for (const n of Object.values(pattern.notes)) {
+      const pad = n.pitch - DRUM_BASE_PITCH;
+      const step = Math.floor(n.start / TICKS_PER_STEP);
+      if (step >= steps) { hidden.set(pad, (hidden.get(pad) || 0) + 1); hiddenTotal++; continue; }
+      let row = rows.get(pad);
+      if (!row) { row = new Map(); rows.set(pad, row); }
+      row.set(step, Math.max(row.get(step) || 0, n.vel));
+    }
+  }
+  return { rows, hidden, hiddenTotal };
+}
+
+/**
+ * How many of a pattern's notes start at or past the end of the shown steps (kept in the song,
+ * not shown and not played until the pattern is made longer again).
+ * @param {Pattern|null} pattern
+ * @param {number} steps
+ * @returns {number}
+ */
+export function hiddenNotes(pattern, steps) {
+  if (!pattern) return 0;
+  let n = 0;
+  for (const note of Object.values(pattern.notes)) if (Math.floor(note.start / TICKS_PER_STEP) >= steps) n++;
+  return n;
+}
+
+/**
  * Which pattern of a track is playing right now and where inside it, from the sound thread's
  * meter: in Song mode the block under the song position, in Pattern (jam) mode the launched clip.
  * @param {Song} song

@@ -12,6 +12,7 @@
 
 import { createPattern, nextBarStep, TICKS_PER_STEP, STEPS_PER_BAR, DRUM_BASE_PITCH, MAX_SLOTS } from './song/song.js';
 import { patternAt, lengthAt } from './view/patterns.js';
+import { createSeqActions } from './appSeq.js';
 import * as A from './input/actions.js';
 
 /** @typedef {import('./song/song.js').Song} Song */
@@ -143,6 +144,9 @@ export function createPatternActions(deps) {
     return t.kind === 'drums' ? { lo: DRUM_BASE_PITCH, hi: DRUM_BASE_PITCH + pads - 1 } : { lo: 0, hi: 127 };
   }
 
+  // The sequencer's row tools and its lane (appSeq.js) use the helpers above.
+  const seq = createSeqActions({ defs, store, ui, redraw, select: deps.select, say: deps.say, send, patternFor, growTo, launchIfPlaying });
+
   // ---------------------------------------------------------------- play modes
 
   /**
@@ -225,6 +229,8 @@ export function createPatternActions(deps) {
   function stepSet(a) {
     const t = store.song.tracks[a.trackId];
     if (!t || t.kind !== 'drums') return;
+    // The row a press lands on becomes the picked row (the lane and the row shortcuts follow it).
+    if (a.phase === 'start') seq.pick(t, a.pad);
     const pitch = DRUM_BASE_PITCH + a.pad;
     const start = a.step * TICKS_PER_STEP;
     const p = patternAt(store.song, t.id, ui.pattern);
@@ -606,8 +612,14 @@ export function createPatternActions(deps) {
           return true;
         }
         return false;
-      case A.ACTION_COPY: if (rollActive()) copy(); return true;
-      case A.ACTION_PASTE: if (rollActive() || (ui.clipboard && ui.panes.includes('pianoroll'))) paste(); return true;
+      case A.ACTION_COPY:
+        if (seq.active()) seq.rowTool({ tool: 'copy' });
+        else if (rollActive()) copy();
+        return true;
+      case A.ACTION_PASTE:
+        if (seq.active()) seq.rowTool({ tool: 'paste' });
+        else if (rollActive() || (ui.clipboard && ui.panes.includes('pianoroll'))) paste();
+        return true;
       case A.ACTION_DUPLICATE: if (rollActive() && copy()) paste(); return true;
       case A.ACTION_SELECT_ALL: {
         if (!ui.panes.includes('pianoroll')) return true;
@@ -622,7 +634,7 @@ export function createPatternActions(deps) {
       case A.ACTION_NUDGE_DOWN: if (rollActive()) nudge(0, selected() && /** @type {Track} */ (selected()).kind === 'drums' ? 1 : -1); return true;
       case A.ACTION_NUDGE_UP_OCTAVE: if (rollActive()) nudge(0, 12); return true;
       case A.ACTION_NUDGE_DOWN_OCTAVE: if (rollActive()) nudge(0, -12); return true;
-      default: return false;
+      default: return seq.handle(type, a);
     }
   }
 
@@ -649,6 +661,7 @@ export function createPatternActions(deps) {
     const p = t ? patternAt(store.song, t.id, ui.pattern) : null;
     for (const id of [...ui.roll.sel]) if (!p || !p.notes[id]) ui.roll.sel.delete(id);
     if (ui.playlist.sel && !store.song.placements[ui.playlist.sel]) ui.playlist.sel = '';
+    seq.afterEdit();
   }
 
   return { handle, deleteSelection, afterEdit };

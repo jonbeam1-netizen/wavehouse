@@ -55,6 +55,7 @@ const KEY_SHORTCUTS = new Set([
   A.ACTION_NOTE_ON, A.ACTION_OCTAVE_CHANGE, A.ACTION_COPY, A.ACTION_PASTE, A.ACTION_DUPLICATE,
   A.ACTION_SELECT_ALL, A.ACTION_NUDGE_LEFT, A.ACTION_NUDGE_RIGHT, A.ACTION_NUDGE_UP, A.ACTION_NUDGE_DOWN,
   A.ACTION_NUDGE_UP_OCTAVE, A.ACTION_NUDGE_DOWN_OCTAVE, A.ACTION_PATTERN_STEP,
+  A.ACTION_SEQ_SHIFT_LEFT, A.ACTION_SEQ_SHIFT_RIGHT,
 ].filter(Boolean));
 
 /** Depth a new modulation route starts with (a quarter turn of the knob). */
@@ -77,7 +78,7 @@ export function createApp(deps) {
 
   /** @returns {boolean} a menu, dialog, drop list or picker is open */
   function popoverOpen() {
-    return ui.menu !== '' || ui.fxAddOpen !== '' || ui.openChoice !== '' || ui.presetOpen || ui.colorFor !== '';
+    return ui.menu !== '' || ui.fxAddOpen !== '' || ui.openChoice !== '' || ui.presetOpen || ui.colorFor !== '' || ui.seqMenu !== null;
   }
 
   /**
@@ -470,6 +471,8 @@ export function createApp(deps) {
     }
     flashPad(t.id, pitch);
     redraw('inst');
+    // The picked pad is the sequencer's picked row too.
+    redraw('seq');
   }
 
   const patterns = createPatternActions({
@@ -617,7 +620,11 @@ export function createApp(deps) {
       }
       case A.ACTION_MOD_ASSIGN: ui.focus = 'mod'; modAssign(action); return;
       case A.ACTION_MOD_SELECT: ui.selectedMod = action.id; ui.focus = 'mod'; redraw('mods'); return;
-      case A.ACTION_PAD_PLAY: padPlay(Number(action.pad), action.track || ui.selectedTrack); return;
+      case A.ACTION_PAD_PLAY:
+        // A pad name in the sequencer names its track; the drum panel's pads do not.
+        if (action.track) ui.focus = 'seq';
+        padPlay(Number(action.pad), action.track || ui.selectedTrack);
+        return;
       case A.ACTION_MOD_REMOVE: {
         const t = selected();
         if (t) store.request({ op: 'modRemove', trackId: t.id, modId: action.id });

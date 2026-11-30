@@ -102,12 +102,57 @@ export function setClass(node, name, on) {
   if (node.classList.contains(name) !== on) node.classList.toggle(name, on);
 }
 
+/** Theme values read so far, kept until the theme changes (clearTokens). */
+/** @type {Map<string, string>} */
+const tokenCache = new Map();
+
 /**
- * Reads a design token (a CSS variable on :root), for drawing on canvas in the same colours as
- * the page. Read once per draw, so a change of theme shows at the next draw.
+ * Reads a theme value (a CSS variable on :root), for drawing on canvas in the same colours as the
+ * page. Values are remembered until the theme changes: view/theme.js calls clearTokens() and
+ * redraws every canvas, so a new theme shows at once. A value that points at another one
+ * (var(--accent)) comes back worked out.
  * @param {string} name   e.g. '--accent'
  * @returns {string}
  */
 export function token(name) {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  let v = tokenCache.get(name);
+  if (v === undefined) {
+    v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    tokenCache.set(name, v);
+  }
+  return v;
+}
+
+/**
+ * Forgets every theme value read so far (the theme changed).
+ * @returns {void}
+ */
+export function clearTokens() {
+  tokenCache.clear();
+}
+
+/**
+ * A theme value that is a plain number (a line width in px, an opacity).
+ * @param {string} name
+ * @param {number} fallback   used when the value is missing or not a number
+ * @returns {number}
+ */
+export function tokenNumber(name, fallback) {
+  const n = parseFloat(token(name));
+  return Number.isFinite(n) ? n : fallback;
+}
+
+/**
+ * A theme value that is a length, in CSS px now: '1.5rem' follows the window like the rest of the
+ * page, '2px' and a bare number are px.
+ * @param {string} name
+ * @param {number} fallback   px, used when the value is missing
+ * @returns {number}
+ */
+export function tokenPx(name, fallback) {
+  const raw = token(name);
+  const n = parseFloat(raw);
+  if (!Number.isFinite(n)) return fallback;
+  if (raw.endsWith('rem')) return n * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
+  return n;
 }

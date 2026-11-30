@@ -15,4 +15,5 @@ export { createTabs } from './tabs.js';
 export { createPianoStrip } from './pianoStrip.js';
 export { createPanel, group } from './panel.js';
 export { formatValue, formatParts } from './format.js';
-export { el, svg, setText, setClass, token } from './dom.js';
+export { el, svg, setText, setClass, token, tokenNumber, tokenPx, clearTokens } from './dom.js';
+export { createSharpCanvas, redrawAllCanvases } from './canvas.js';

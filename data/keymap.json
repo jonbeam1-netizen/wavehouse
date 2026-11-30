@@ -35,7 +35,9 @@
     { "code": "ArrowLeft", "shift": true, "action": "nudgeLeft" },
     { "code": "ArrowRight", "shift": true, "action": "nudgeRight" },
     { "code": "ArrowUp", "shift": true, "action": "nudgeUpOctave" },
-    { "code": "ArrowDown", "shift": true, "action": "nudgeDownOctave" }
+    { "code": "ArrowDown", "shift": true, "action": "nudgeDownOctave" },
+    { "code": "ArrowLeft", "ctrl": true, "shift": true, "action": "seqShiftLeft" },
+    { "code": "ArrowRight", "ctrl": true, "shift": true, "action": "seqShiftRight" }
   ],
   "drag": {
     "knobPixels": 180,

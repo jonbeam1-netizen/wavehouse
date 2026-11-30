@@ -1,0 +1,206 @@
+/* The Sequencer pane (view/sequencerPane.js, seqLane.js, seqMenu.js). Every colour and size is a
+   theme value: the --seq-* ones are listed with the rest in data/themes/default.json. */
+
+.seq { position: relative; height: 100%; display: flex; flex-direction: column; min-height: 0; }
+/* The scrolling area is a size container, so the lane can give way in a short pane (cqh below). */
+.seq-scroll { flex: 1; min-height: 0; overflow: auto; container-type: size; }
+
+/* As wide as the whole grid (never narrower than the pane), so the parts that stay put at the left
+   have room to stay put however far the grid is scrolled. */
+.seq-inner {
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  min-width: 100%;
+  min-height: 100%;
+}
+
+.seq-band { display: flex; flex: none; }
+.seq-band-mid { flex: 1 0 auto; }
+.seq-band-top { position: sticky; top: 0; z-index: 6; height: var(--seq-ruler-h); }
+/* The lane: its full height where there is room, a fifth of a short pane, never too small to draw in. */
+.seq-band-bottom { position: sticky; bottom: 0; z-index: 6; height: clamp(2.5rem, 20cqh, var(--seq-lane-h)); border-top: 1px solid var(--line-2); }
+
+/* The left column of each band: stays put when the grid scrolls sideways. */
+.seq-corner,
+.seq-names,
+.seq-lane-head {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  flex: none;
+  width: var(--seq-names-w);
+  background: var(--bg-panel);
+  border-right: 1px solid var(--line-2);
+}
+
+/* The right part of each band: as wide as the grid, and on to the edge of the pane. */
+.seq-rulerwrap,
+.seq-gridwrap,
+.seq-lanewrap { position: relative; z-index: 0; flex: 1 0 auto; min-width: 0; }
+
+/* ---- The ruler ---- */
+.seq-corner {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 0.45rem;
+  background: var(--seq-ruler-bg);
+  border-bottom: 1px solid var(--line-1);
+}
+
+.seq-where { font-size: var(--fs-2xs); color: var(--text-2); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+.seq-rulerwrap { background: var(--seq-ruler-bg); border-bottom: 1px solid var(--line-1); overflow: hidden; }
+.seq-ruler { display: block; height: 100%; }
+
+/* ---- The names column ---- */
+.seq-name {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0 0.3rem 0 0.25rem;
+  min-width: 0;
+}
+
+.seq-name-track {
+  cursor: pointer;
+  padding-left: 0.4rem;
+  background: var(--seq-track-row);
+  border-bottom: 1px solid var(--seq-row-line);
+  box-shadow: inset 3px 0 0 var(--track-color);
+}
+
+.seq-name-track:hover { background: var(--bg-raised); }
+.seq-name-track.is-selected { background: var(--bg-raised); box-shadow: inset 4px 0 0 var(--track-color); }
+.seq-name-track.is-muted .seq-track-name { color: var(--text-3); }
+.seq-track-name { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: 650; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seq-name .toggle-square { width: 1.2rem; height: 1.2rem; font-size: var(--fs-2xs); }
+.seq-fold, .seq-fold-space { width: 1.1rem; height: 1.1rem; flex: none; font-size: var(--fs-xs); }
+
+/* A pad row: the colour of its track runs down the left edge as a thin line, so rows read as a group. */
+.seq-name-pad { padding-left: 0; box-shadow: inset 3px 0 0 color-mix(in srgb, var(--track-color) 45%, transparent); }
+.seq-name-pad:hover { background: var(--hover-wash); }
+.seq-name-pad.is-picked { background: var(--seq-row-picked); box-shadow: inset 3px 0 0 var(--accent); }
+.seq-name-pad.is-menu { background: var(--bg-raised); }
+
+.seq-pad-name {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 0 0 1.5rem;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.seq-pad-name:hover { color: var(--text-1); }
+.seq-pad-name:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.seq-name-pad.is-picked .seq-pad-name { color: var(--text-1); font-weight: 650; }
+.seq-name-pad.is-muted .seq-pad-name { color: var(--text-3); }
+
+/* The row tools button: faint until the row is pointed at or picked. */
+.seq-row-menu { width: 1.25rem; height: 1.15rem; font-size: var(--fs-sm); opacity: 0.35; }
+.seq-name-pad:hover .seq-row-menu,
+.seq-name-pad.is-picked .seq-row-menu,
+.seq-name-pad.is-menu .seq-row-menu,
+.seq-row-menu:focus-visible { opacity: 1; }
+.seq-name-pad.is-menu .seq-row-menu { color: var(--accent); border-color: var(--accent-dim); }
+
+/* Notes kept past the end of the pattern. */
+.seq-hidden-badge {
+  flex: none;
+  padding: 0 0.25rem;
+  border: 1px solid var(--line-3);
+  border-radius: var(--r-1);
+  color: var(--text-2);
+  font-size: var(--fs-2xs);
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  cursor: help;
+}
+
+.seq-hidden-hint { font-size: var(--fs-xs); color: var(--meter-high); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; cursor: help; }
+.seq-tools-space { flex: 1; }
+.seq-lane-btn { height: 1.5rem; }
+
+/* ---- The grid ---- */
+.seq-canvas { display: block; touch-action: none; cursor: pointer; }
+
+/* The step under the pointer. */
+.seq-hover {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  pointer-events: none;
+  border: 1px solid var(--seq-hover-line);
+  border-radius: calc(var(--seq-step-radius) + 1px);
+  background: var(--seq-hover-fill);
+  will-change: transform;
+}
+
+/* The play marker: a band over the step that plays, with a solid cap in the ruler. */
+.seq .seq-marker {
+  width: var(--seq-cell-w);
+  background: var(--seq-marker-fill);
+  border-left: 2px solid var(--seq-marker-line);
+  opacity: 1;
+}
+
+.seq-gridwrap > .seq-marker { bottom: auto; }
+.seq .seq-marker-ruler { background: var(--seq-marker-line); border-left: 0; opacity: 0.9; }
+
+.seq-empty { padding: 1rem; }
+
+/* ---- The lane ---- */
+.seq-lane-head {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.1rem;
+  padding: 0 0.45rem 0 0.6rem;
+  overflow: hidden;
+  background: var(--bg-panel-head);
+  box-shadow: inset 3px 0 0 var(--track-color);
+  cursor: help;
+}
+
+.seq-lane-line { display: flex; align-items: baseline; justify-content: space-between; gap: 0.4rem; min-width: 0; }
+
+.seq-lane-title { font-size: var(--fs-2xs); font-weight: 650; letter-spacing: var(--track); text-transform: uppercase; color: var(--text-3); }
+.seq-lane-row { font-size: var(--fs-xs); font-weight: 650; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seq-lane-head.is-empty .seq-lane-row { color: var(--text-3); font-weight: 500; }
+.seq-lane-value { font-size: var(--fs-xs); color: var(--accent); font-variant-numeric: tabular-nums; }
+.seq-lanewrap { background: var(--seq-lane-bg); overflow: hidden; }
+.seq-lane-canvas { display: block; height: 100%; touch-action: none; cursor: ns-resize; }
+
+/* ---- The row menu ---- */
+.seq-menu-pop .choice-backdrop { z-index: 59; }
+.seq-menu { position: fixed; z-index: 60; min-width: 15.5rem; gap: 3px; }
+.seq-menu-page { display: grid; gap: 3px; }
+.seq-menu-line { display: flex; align-items: center; gap: 0.35rem; padding: 0.15rem 0.3rem; min-height: 1.9rem; }
+.seq-menu-line .pill-btn { flex: 1; }
+.seq-menu-caption { width: 4.6rem; flex: none; font-size: var(--fs-sm); color: var(--text-2); }
+.seq-menu-unit { font-size: var(--fs-xs); color: var(--text-3); }
+.seq-menu .choice { flex: 1; }
+.seq-menu .choice-name { justify-content: center; font-variant-numeric: tabular-nums; }
+.seq-menu .seq-menu-apply { flex: 1; min-height: 1.9rem; font-size: var(--fs-sm); }
+
+/* The even spread, small: one square per step. */
+.seq-spread {
+  display: grid;
+  grid-template-columns: repeat(var(--n, 16), minmax(0, 1fr));
+  gap: 2px;
+  margin: 0.25rem 0.3rem 0.1rem;
+}
+
+.seq-spread-step { height: 0.9rem; border-radius: 1px; background: var(--seq-step-off); }
+.seq-spread-step.is-beat { background: var(--seq-step-off-alt); }
+.seq-spread-step.is-on { background: var(--seq-preview); }

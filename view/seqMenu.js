@@ -1,0 +1,151 @@
+// The sequencer's row menu: the tools for one pad row. It opens from the small button on a row
+// or a right click on the pad's name, and sits just under (or above) that row so the row itself
+// stays in view. Two pages: the tools, and the even spread (hits, rotate, over how many steps)
+// with a small picture of the result. New row tools are one more line in build() below.
+// It only draws from the uiState; appSeq.js does the work.
+
+import * as W from './widgets/index.js';
+import { evenSpread } from '../input/paramMath.js';
+import { EUCLID_SPANS, HUMANIZE_AMOUNTS } from '../uiState.js';
+import { ACTION_CANCEL, ACTION_SEQ_ROW_TOOL, ACTION_SEQ_MENU_PAGE } from '../input/actions.js';
+
+/** @typedef {import('../uiState.js').UiState} UiState */
+
+/**
+ * @param {string} cls
+ * @param {string} text
+ * @param {string} action
+ * @param {Object<string, string>} [data]
+ * @param {string} [title]
+ * @returns {HTMLButtonElement}
+ */
+function button(cls, text, action, data, title) {
+  const b = /** @type {HTMLButtonElement} */ (W.el('button', cls, text));
+  b.type = 'button';
+  b.dataset.action = action;
+  if (data) for (const [k, v] of Object.entries(data)) b.dataset[k] = v;
+  if (title) b.title = title;
+  return b;
+}
+
+/**
+ * A line of the menu: a caption, then its controls.
+ * @param {string} caption
+ * @param {(HTMLElement|string)[]} parts
+ * @returns {HTMLElement}
+ */
+function line(caption, parts) {
+  const row = W.el('div', 'seq-menu-line');
+  if (caption) row.append(W.el('span', 'seq-menu-caption', caption));
+  row.append(...parts);
+  return row;
+}
+
+/**
+ * A stepper for one of the menu's own numbers (scope 'seq'; appSeq.js keeps them in the uiState).
+ * @param {string} id
+ * @param {string} name
+ * @param {string[]} choices
+ * @returns {{el: HTMLElement, update: (state: {value: number}) => void}}
+ */
+function stepper(id, name, choices) {
+  return W.createChoice({ def: { id, name, kind: 'choice', min: 0, max: choices.length - 1, choices }, scope: 'seq', list: false, width: '4.2rem' });
+}
+
+/**
+ * @returns {{el: HTMLElement, update: (ui: UiState, padName: string, anchor: DOMRect|null) => void}}
+ */
+export function createSeqMenu() {
+  const root = W.el('div', 'seq-menu-pop');
+  root.hidden = true;
+  // A see-through cover behind the menu: a click anywhere else closes it.
+  const backdrop = W.el('div', 'choice-backdrop');
+  backdrop.dataset.action = ACTION_CANCEL;
+  const sheet = W.el('div', 'menu-sheet seq-menu');
+  root.append(backdrop, sheet);
+  const title = W.el('p', 'menu-title');
+
+  // ---- page: the tools ----
+  const main = W.el('div', 'seq-menu-page');
+  const fills = [2, 4, 8].map((n) => button('pill-btn', String(n), ACTION_SEQ_ROW_TOOL, { tool: 'fill', n: String(n) }, 'Put a hit on every ' + n + ' steps (hits already there stay)'));
+  const spread = button('menu-item', 'Even spread…', ACTION_SEQ_MENU_PAGE, { page: 'euclid' }, 'Spread a number of hits evenly over the row');
+  const left = button('pill-btn', '◂ Left', ACTION_SEQ_ROW_TOOL, { tool: 'shiftLeft' }, 'Move every hit one step earlier; the first comes back in at the end (Ctrl+Shift+Left)');
+  const right = button('pill-btn', 'Right ▸', ACTION_SEQ_ROW_TOOL, { tool: 'shiftRight' }, 'Move every hit one step later; the last comes back in at the start (Ctrl+Shift+Right)');
+  const copy = button('pill-btn', 'Copy row', ACTION_SEQ_ROW_TOOL, { tool: 'copy' }, 'Copy this row’s hits (Ctrl+C)');
+  const paste = button('pill-btn', 'Paste row', ACTION_SEQ_ROW_TOOL, { tool: 'paste' }, 'Replace this row with the copied hits (Ctrl+V). Works on any pad row, in any pattern number.');
+  const amount = stepper('humanize', 'Humanize amount', HUMANIZE_AMOUNTS.map((a) => '±' + Math.round(a * 100) + '%'));
+  const humanize = button('pill-btn', 'Apply', ACTION_SEQ_ROW_TOOL, { tool: 'humanize' }, 'Move every velocity of this row a little, up or down, by chance. Each click is one undo step.');
+  const clear = button('menu-item', 'Clear row', ACTION_SEQ_ROW_TOOL, { tool: 'clear' }, 'Take every hit off this row');
+  main.append(
+    line('Fill every', [...fills, W.el('span', 'seq-menu-unit', 'steps')]),
+    spread,
+    W.el('div', 'menu-rule'),
+    line('Shift', [left, right]),
+    line('', [copy, paste]),
+    W.el('div', 'menu-rule'),
+    line('Humanize', [amount.el, humanize]),
+    W.el('div', 'menu-rule'),
+    clear,
+  );
+
+  // ---- page: even spread ----
+  const euclid = W.el('div', 'seq-menu-page');
+  const maxSpan = EUCLID_SPANS[EUCLID_SPANS.length - 1];
+  const numbers = Array.from({ length: maxSpan + 1 }, (_, i) => String(i));
+  const hits = stepper('euclidHits', 'Hits', numbers);
+  const rotate = stepper('euclidRotate', 'Rotate', numbers.slice(0, maxSpan));
+  const over = stepper('euclidSpan', 'Over', EUCLID_SPANS.map((n) => n + ' steps'));
+  const strip = W.el('div', 'seq-spread');
+  const apply = button('button button-main seq-menu-apply', 'Apply', ACTION_SEQ_ROW_TOOL, { tool: 'euclid' }, 'Write this spread to the row (one undo step)');
+  const back = button('pill-btn', 'Back', ACTION_SEQ_MENU_PAGE, { page: 'main' });
+  euclid.append(
+    line('Hits', [hits.el]),
+    line('Rotate', [rotate.el]),
+    line('Over', [over.el]),
+    strip,
+    W.el('p', 'menu-note', 'The outlines on the row show the result. Nothing changes until you apply.'),
+    line('', [apply, back]),
+  );
+
+  sheet.append(title, main, euclid);
+  /** Every button that names its row, so the row can be written on them. */
+  const rowButtons = [...fills, left, right, copy, paste, humanize, clear, apply];
+  let stripKey = '';
+
+  return {
+    el: root,
+    update(ui, padName, anchor) {
+      const m = ui.seqMenu;
+      root.hidden = !m;
+      if (!m) return;
+      for (const b of rowButtons) { b.dataset.track = m.trackId; b.dataset.pad = String(m.pad); }
+      const onEuclid = m.page === 'euclid';
+      main.hidden = onEuclid;
+      euclid.hidden = !onEuclid;
+      W.setText(title, onEuclid ? 'Even spread · ' + padName : padName + ' · row tools');
+      paste.disabled = !ui.seqClip;
+      amount.update({ value: ui.seqHumanize });
+      const e = ui.seqEuclid;
+      const span = EUCLID_SPANS[e.span] || 16;
+      hits.update({ value: e.hits });
+      rotate.update({ value: e.rotate });
+      over.update({ value: e.span });
+      const key = e.hits + '|' + e.rotate + '|' + span;
+      if (onEuclid && key !== stripKey) {
+        stripKey = key;
+        strip.style.setProperty('--n', String(span));
+        strip.replaceChildren(...evenSpread(e.hits, span, e.rotate).map((on, i) =>
+          W.el('span', 'seq-spread-step' + (on ? ' is-on' : '') + (i % 4 === 0 ? ' is-beat' : ''))));
+      }
+      // Under the row it belongs to; above it when there is no room below.
+      if (anchor) {
+        const box = sheet.getBoundingClientRect();
+        const gap = 2;
+        const below = anchor.bottom + gap + box.height <= window.innerHeight - 4;
+        const top = below ? anchor.bottom + gap : Math.max(4, anchor.top - gap - box.height);
+        sheet.style.left = Math.max(4, Math.min(window.innerWidth - box.width - 4, anchor.left + 8)) + 'px';
+        sheet.style.top = top + 'px';
+      }
+    },
+  };
+}

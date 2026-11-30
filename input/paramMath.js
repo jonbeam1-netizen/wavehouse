@@ -164,3 +164,23 @@ export function lfoValueAt(shape, x) {
   }
   return pts[pts.length - 1].y;
 }
+
+/**
+ * An even spread of hits over a number of steps (a Euclidean rhythm): `hits` hits placed as evenly
+ * as whole steps allow, the first one on step 0, then turned to the right by `rotate` steps.
+ * Shared by the sequencer's preview (view) and the row tool that writes it (app).
+ * @param {number} hits     how many hits (held between 0 and steps)
+ * @param {number} steps    how many steps the spread covers
+ * @param {number} rotate   steps to turn the result to the right (wraps)
+ * @returns {boolean[]} one entry per step, true where a hit falls
+ */
+export function evenSpread(hits, steps, rotate) {
+  const n = Math.max(1, Math.round(steps));
+  const k = Math.max(0, Math.min(n, Math.round(hits)));
+  const turn = ((Math.round(rotate) % n) + n) % n;
+  /** @type {boolean[]} */
+  const out = new Array(n).fill(false);
+  // Step i gets a hit when (i * hits) wraps past the number of steps: 3 over 8 gives x..x..x.
+  for (let i = 0; i < n; i++) if ((i * k) % n < k) out[(i + turn) % n] = true;
+  return out;
+}
