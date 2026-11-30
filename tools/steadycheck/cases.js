@@ -649,6 +649,8 @@ export const CASES = [
     item: 'Q4', name: 'sequencer lane: the value under the pointer (none, then a hit\'s value)',
     prep: (c) => {
       c.d.act('stepSet', { trackId: c.keep.drums, pitch: 36, tick: 0, grid: 24, on: true, phase: 'start', gesture: 'steady-q4' });
+      // The lane shows the picked drum's row, so the kit is opened (a kit starts folded to one line).
+      c.d.ui().seqKitOpen.add(c.keep.drums);
       c.d.ui().pad[c.keep.drums] = 0;
       if (!c.d.ui().seqLaneOpen) c.d.act('seqLaneToggle');
     },
