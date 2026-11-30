@@ -15,13 +15,23 @@ import { Engine } from './engine/engine.js';
 import { startInput } from './input/input.js';
 import { createTitleScreen } from './view/titleScreen.js';
 import { createWorkspace } from './view/workspace.js';
-import { createUiState } from './uiState.js';
+import { createUiState, SNAPS } from './uiState.js';
 import { createWindowManager, sizeClass } from './windows.js';
 import { createApp } from './app.js';
 import { openLibrary, createAutosave, FILES_DEFAULTS } from './songFiles.js';
 import { roomWords } from './view/dialogs.js';
 import { createThemes } from './view/theme.js';
 import { openShelf } from './soundShelf.js'; // stage 4a
+
+/**
+ * The name of a grid in ticks ("1/16"), as the piano roll's snap list calls it.
+ * @param {number} ticks
+ * @returns {string}
+ */
+function snapLabel(ticks) {
+  const s = SNAPS.find((x) => Number(x.id) === ticks);
+  return s ? s.label : '1/16';
+}
 
 /** @typedef {import('./engine/messages.js').Meter} Meter */
 
@@ -189,6 +199,8 @@ async function boot() {
     return {
       playing: sessionStore.session.playing, canUndo: store.canUndo(), canRedo: store.canRedo(),
       muted: settings.muted, mutedByAddress, volume: settings.volume, engine: engine.info().status, engineError: engine.info().error,
+      metronome: !!settings.metronome, countIn: settings.countIn || 0, recSnap: !!settings.recSnap,
+      snapLabel: snapLabel(ui.roll && ui.roll.snap > 1 ? ui.roll.snap : 24),
     };
   }
 
@@ -376,6 +388,8 @@ async function boot() {
     if (ui.focus !== focus && (focus === 'playlist' || ui.focus === 'playlist')) redraw('playlist');
   }, { prefs: () => /** @type {any} */ (settings) });
   for (const s of workspace.surfaces) input.registerSurface(s);
+  // Item 57 B: the MIDI keyboard picked in Settings plays (asked of the browser only when one was picked).
+  app.setMidi(input.midi);
   // An instrument window is built the first time it opens: its drawing surfaces come then.
   workspace.onSurface = (s) => { input.registerSurface(s); };
   input.ready.then(() => { ui.pcBase = input.octave().base; redraw('piano'); });

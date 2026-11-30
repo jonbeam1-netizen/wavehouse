@@ -18,7 +18,7 @@ import {
   ACTION_MENU, ACTION_CANCEL, ACTION_NEW_SONG, ACTION_SAVE_FILE, ACTION_OPEN_FILE, ACTION_EXPORT_WAV,
   ACTION_LIBRARY_OPEN, ACTION_LIBRARY_REMOVE, ACTION_PLAYER_NAME, ACTION_JOIN_CODE, ACTION_HOST,
   ACTION_JOIN, ACTION_LEAVE, ACTION_COPY_CODE, ACTION_REJOIN,
-  ACTION_SOUNDS_ACCEPT, ACTION_SOUNDS_AGREE,
+  ACTION_SOUNDS_ACCEPT, ACTION_SOUNDS_AGREE, ACTION_MIDI_PICK,
 } from '../input/actions.js';
 import { iconSvg } from './drumIcons.js';
 
@@ -250,6 +250,55 @@ export function createSoundsSwitch() {
   };
 }
 
+/** What the MIDI keyboard setting says, by how MIDI stands (input/midi.js). */
+const MIDI_SAY = {
+  off: 'Off. Pick “Any MIDI keyboard” or one keyboard: it plays the picked instrument, with how hard you hit the keys, the pitch bend and the mod wheel. The browser may ask first.',
+  asking: 'Asking the browser for MIDI… (answer its question at the top of the window).',
+  unavailable: 'This browser has no MIDI keyboards (they work in Chrome and Edge). Everything else works as usual.',
+  denied: 'The browser did not allow MIDI. Allow it in the browser’s settings for this site, then pick again.',
+  none: 'No MIDI keyboard is plugged in. Plug one in: it shows here at once.',
+  on: 'Plays the picked instrument: how hard you hit the keys, the pitch bend and the mod wheel (only you hear the wheels; notes you record go to everyone).',
+};
+
+/**
+ * Settings: which MIDI keyboard plays (item 57 B). Each player's own, kept on this PC. A list of
+ * the keyboards plugged in (it keeps its room and scrolls, so plugging one in moves nothing), and
+ * a line saying how it stands.
+ * @returns {{el: HTMLElement, update: (ui: UiState) => void}}
+ */
+export function createMidiSetting() {
+  const el = W.el('div', 'setting-row midi-setting');
+  const list = W.el('div', 'midi-list');
+  list.setAttribute('role', 'radiogroup');
+  list.setAttribute('aria-label', 'MIDI keyboard');
+  const say = W.el('p', 'setting-say midi-say');
+  el.append(list, say);
+  let key = '';
+  return {
+    el,
+    update(ui) {
+      const m = ui.midi || { state: 'off', devices: [], choice: '' };
+      const rows = [{ id: '', name: 'Off' }, { id: 'all', name: 'Any MIDI keyboard' }, ...m.devices];
+      if (m.choice && m.choice !== 'all' && !m.devices.some((d) => d.id === m.choice)) rows.push({ id: m.choice, name: 'The keyboard picked before (not plugged in)' });
+      const k = JSON.stringify([rows, m.choice]);
+      if (k !== key) {
+        key = k;
+        list.replaceChildren(...rows.map((r) => {
+          const b = button('midi-pick' + (r.id === m.choice ? ' is-on' : ''), '', ACTION_MIDI_PICK, r.name);
+          b.dataset.id = r.id;
+          b.setAttribute('role', 'radio');
+          b.setAttribute('aria-checked', r.id === m.choice ? 'true' : 'false');
+          b.append(W.el('span', 'midi-pick-dot'), W.el('span', 'midi-pick-name', r.name));
+          return b;
+        }));
+      }
+      const words = m.state === 'on' ? (m.devices.length === 0 ? MIDI_SAY.none : MIDI_SAY.on) : /** @type {any} */ (MIDI_SAY)[m.state] || MIDI_SAY.off;
+      W.setText(say, words);
+      W.setClass(say, 'is-warn', m.state === 'unavailable' || m.state === 'denied');
+    },
+  };
+}
+
 /**
  * This player's settings, as a list of rows (more can be added later). Kept on this PC, never in
  * the song.
@@ -258,8 +307,10 @@ export function createSoundsSwitch() {
 export function createSettingsPanel() {
   const el = W.el('div', 'settings-panel');
   const sw = createSoundsSwitch();
-  el.append(W.el('p', 'menu-title', 'Settings'), W.el('p', 'setting-group', 'Playing together'), sw.el);
-  return { el, update: (ui) => sw.update(ui) };
+  const midi = createMidiSetting();
+  el.append(W.el('p', 'menu-title', 'Settings'), W.el('p', 'setting-group', 'Playing together'), sw.el,
+    W.el('p', 'setting-group', 'MIDI keyboard'), midi.el);
+  return { el, update: (ui) => { sw.update(ui); midi.update(ui); } };
 }
 
 /**

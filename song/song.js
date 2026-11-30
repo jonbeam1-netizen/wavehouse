@@ -534,6 +534,22 @@ export function swingPosition(pos, delaySteps) {
 }
 
 /**
+ * The other way round from swingPosition: where on the straight grid a position heard with swing
+ * belongs (item 57 A: a note played in time with swung music is written where the sequencer will
+ * play it at that same moment). swingPosition(unswingPosition(p, d), d) gives p back.
+ * @param {number} pos          in steps, with fractions, as heard
+ * @param {number} delaySteps   how late the off 16th is (0 = no swing), below 1
+ * @returns {number}
+ */
+export function unswingPosition(pos, delaySteps) {
+  if (!(delaySteps > 0) || !(delaySteps < 1)) return pos;
+  const pair = Math.floor(pos / 2) * 2;
+  const p = pos - pair;
+  const turn = 1 + delaySteps;
+  return pair + (p < turn ? p / turn : 1 + (p - turn) / (1 - delaySteps));
+}
+
+/**
  * How late (in steps) the off 16ths of a track are: effective swing times the most the data allows.
  * @param {Song} song
  * @param {string} trackId

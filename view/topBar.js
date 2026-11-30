@@ -5,6 +5,10 @@
 // sound-thread load, the master meter, your own speaker volume and mute (these two are this
 // player's, saved in the settings, not part of the song).
 // Room is left on the right for the room code and the other players (stage 9).
+// Item 57: Record beside Play and Stop (armed: notes you play while the music plays go into the
+// picked pattern), then this player's own metronome, count-in (Off, 1 bar, 2 bars; only when
+// recording) and "snap while recording". During a count-in the song position counts up to the
+// start from below zero ("-01.1.1").
 // Stage 4: the Song menu has "Settings…" (view/dialogs.js createSettingsPanel), and the question
 // "take sounds friends load?" (createAgreeDialog) opens over the workspace when a room is hosted or
 // joined from the Online panel while it is not answered.
@@ -14,7 +18,10 @@
 
 import * as W from './widgets/index.js';
 import { STEPS_PER_BAR } from '../song/song.js';
-import { ACTION_PLAY_TOGGLE, ACTION_STOP, ACTION_UNDO, ACTION_REDO, ACTION_TOGGLE_MUTE, ACTION_PANE_TOGGLE, ACTION_MENU, ACTION_SONG_RENAME_START, ACTION_SONG_RENAME } from '../input/actions.js';
+import {
+  ACTION_PLAY_TOGGLE, ACTION_STOP, ACTION_UNDO, ACTION_REDO, ACTION_TOGGLE_MUTE, ACTION_PANE_TOGGLE, ACTION_MENU, ACTION_SONG_RENAME_START, ACTION_SONG_RENAME,
+  ACTION_REC_TOGGLE, ACTION_METRONOME_TOGGLE, ACTION_COUNT_IN_STEP, ACTION_REC_SNAP_TOGGLE,
+} from '../input/actions.js';
 import { createSongMenu, createOnlinePanel, createAgreeDialog } from './dialogs.js';
 import { createLayoutMenu } from './layoutMenu.js';
 import { createPatternPicker } from './patternList.js';
@@ -35,7 +42,14 @@ import { instWindowOf, frontWindow } from '../windows.js';
  * @property {number} volume         this player's speaker volume 0..1
  * @property {string} engine         'off' | 'starting' | 'running' | 'failed'
  * @property {string} [engineError]  why it failed
+ * @property {boolean} [metronome]   item 57: this player's click is on
+ * @property {number} [countIn]      bars of count-in before recording (0, 1, 2)
+ * @property {boolean} [recSnap]     notes played while recording snap to the grid
+ * @property {string} [snapLabel]    that grid's name ("1/16"), for the hint
  */
+
+/** The count-in button's words, by bars. */
+const COUNT_WORDS = ['Off', '1 bar', '2 bars'];
 
 /**
  * A small SVG icon in a 16 x 16 box.
@@ -65,6 +79,10 @@ function iconButton(action, label, path) {
 }
 
 const SPEAKER = 'M2 6h3l4-3v10l-4-3H2zM11 5.5a3.5 3.5 0 0 1 0 5M12.6 3.6a6 6 0 0 1 0 8.8';
+/** A round dot: record. */
+const REC_DOT = 'M8 3.3a4.7 4.7 0 1 0 0 9.4a4.7 4.7 0 1 0 0-9.4z';
+/** A metronome: its body as a frame (even-odd), the arm swung to the right, the foot. */
+const METRONOME = 'M6.1 1.5h3.8l3.3 12.6H2.8zM6.9 3l-2.3 9.6h6.8L9.1 3zM7.5 11.3l3.9-7.6 1.05.55-3.9 7.6zM2 13.5h12V15H2z';
 const SPEAKER_OFF = 'M2 6h3l4-3v10l-4-3H2zM11 6l4 4M15 6l-4 4';
 
 /**
@@ -85,6 +103,21 @@ export function createTopBar(ctx) {
 
   const play = iconButton(ACTION_PLAY_TOGGLE, 'Play / stop (Space)', 'M4.5 2.8v10.4L13 8z');
   const stop = iconButton(ACTION_STOP, 'Stop and go back to the start', 'M3.5 3.5h9v9h-9z');
+  // Item 57: record, and this player's own metronome, count-in and snap while recording.
+  const rec = iconButton(ACTION_REC_TOGGLE, 'Record', REC_DOT);
+  rec.classList.add('rec-btn');
+  const metro = iconButton(ACTION_METRONOME_TOGGLE, 'Metronome', METRONOME);
+  metro.classList.add('metro-btn');
+  const metroPath = /** @type {SVGPathElement} */ (metro.querySelector('path'));
+  metroPath.setAttribute('fill-rule', 'evenodd');
+  const countBtn = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn count-btn'));
+  countBtn.type = 'button';
+  countBtn.dataset.action = ACTION_COUNT_IN_STEP;
+  const countValue = W.el('span', 'count-value', COUNT_WORDS[0]);
+  countBtn.append(W.el('span', 'count-caption', 'Count-in'), countValue);
+  const snapBtn = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn rec-snap', 'Snap'));
+  snapBtn.type = 'button';
+  snapBtn.dataset.action = ACTION_REC_SNAP_TOGGLE;
 
   // What Space plays: the picked pattern on a loop, or the playlist.
   const mode = W.createTabs({ group: 'playMode', tabs: [{ id: 'pattern', label: 'Pattern' }, { id: 'song', label: 'Song' }], look: 'segment' });
@@ -192,7 +225,7 @@ export function createTopBar(ctx) {
 
   bar.append(
     brand, songBox, W.el('span', 'topbar-sep'),
-    W.group('topbar-group', [play, stop]), mode.el, patterns.el, pos, tempo.el,
+    W.group('topbar-group', [play, stop, rec]), W.group('topbar-group rec-group', [metro, countBtn, snapBtn]), mode.el, patterns.el, pos, tempo.el,
     // The window buttons and the Layout menu stay together when the bar wraps.
     W.group('topbar-group win-group', [views, layoutBox]),
     W.el('span', 'topbar-spacer'),
@@ -215,6 +248,23 @@ export function createTopBar(ctx) {
      */
     update(song, ui, s) {
       W.setClass(play, 'is-on', s.playing);
+      // Record: armed (the dot lit), recording (armed while the music plays: the button lit).
+      W.setClass(rec, 'is-armed', ui.recArmed);
+      W.setClass(rec, 'is-recording', ui.recArmed && s.playing);
+      rec.setAttribute('aria-pressed', ui.recArmed ? 'true' : 'false');
+      rec.title = ui.recArmed
+        ? (s.playing ? 'Recording: notes you play go into the picked pattern. Click to stop recording.' : 'Record is on: press Play and the notes you play go into the picked pattern. Click to turn it off.')
+        : 'Record: turn on, then Play. The notes you play (PC keys or a MIDI keyboard) go into the picked pattern for the picked instrument.';
+      W.setClass(metro, 'is-lit', !!s.metronome);
+      metro.setAttribute('aria-pressed', s.metronome ? 'true' : 'false');
+      metro.title = s.metronome ? 'Metronome on: a click on every beat while the music plays (only you hear it). Click to turn it off.' : 'Metronome off: click for a click on every beat while the music plays (only you hear it).';
+      const bars = s.countIn === 1 || s.countIn === 2 ? s.countIn : 0;
+      W.setText(countValue, COUNT_WORDS[bars]);
+      W.setClass(countBtn, 'is-on', bars > 0);
+      countBtn.title = 'Count-in before recording: ' + COUNT_WORDS[bars].toLowerCase() + '. With Record on, Play first clicks ' + (bars ? (bars === 1 ? 'one bar' : 'two bars') : 'nothing') + ', then the music starts. Click for the next choice.';
+      W.setClass(snapBtn, 'is-on', !!s.recSnap);
+      snapBtn.setAttribute('aria-pressed', s.recSnap ? 'true' : 'false');
+      snapBtn.title = s.recSnap ? 'Snap while recording is on: recorded notes start on the grid (the piano roll\u2019s, ' + (s.snapLabel || '1/16') + '). Click for true timing.' : 'Snap while recording is off: recorded notes keep their true timing. Click to snap them to the grid (the piano roll\u2019s, ' + (s.snapLabel || '1/16') + ').';
       mode.update({ selected: ui.playMode });
       patterns.update(song, ui);
       // The selected tab is what Play starts next; a dot marks what is playing now (the room's music).
@@ -301,6 +351,17 @@ export function createTopBar(ctx) {
       W.setText(loadText, Math.round(m.load * 100) + '%');
       // The sound thread keeps time even when stopped; the position
       // shown is the song's only while playing.
+      // A count-in counts up to the start from below zero ("-01.1.1"): the same width as a bar number.
+      if (m.countIn > 0 && !m.playing) {
+        const left = -Math.ceil(m.countIn - 1e-6);
+        if (left !== lastStep) {
+          lastStep = left;
+          const bar = Math.floor(left / STEPS_PER_BAR);
+          const r = left - bar * STEPS_PER_BAR;
+          W.setText(posText, '-' + String(-bar).padStart(2, '0') + '.' + (Math.floor(r / 4) + 1) + '.' + (r % 4 + 1));
+        }
+        return;
+      }
       const step = Math.max(0, Math.floor(m.playing ? (m.step || 0) : fromStep));
       if (step !== lastStep) {
         lastStep = step;

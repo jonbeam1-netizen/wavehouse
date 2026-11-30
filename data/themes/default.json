@@ -638,6 +638,11 @@
     {"name": "smp-root-name-w", "value": "2.7em", "about": "The sampler's root key name (\"C4\", \"F#-1\"): its room, right-aligned, so dragging the root key slides nothing.", "group": "Steady widths"},
     {"name": "smp-root-say-w", "value": "4.9em", "about": "The words after it (\"middle C\", \"key 127\"): their room.", "group": "Steady widths"},
     {"name": "pad-plays-box-w", "value": "14rem", "about": "The drum panel's \"Plays\" box: one width, so a mark, a note or a button that appears beside it moves nothing.", "group": "Steady widths"},
-    {"name": "title-note-h", "value": "4.2em", "about": "The title screen: the room kept for what online play has to say under the buttons (three lines), so a long note or an error never moves the buttons.", "group": "Steady widths"}
+    {"name": "title-note-h", "value": "4.2em", "about": "The title screen: the room kept for what online play has to say under the buttons (three lines), so a long note or an error never moves the buttons.", "group": "Steady widths"},
+    {"name": "rec", "value": "#e5544b", "about": "The record button's dot while it is on, and the record button's face while recording.", "group": "Record and metronome"},
+    {"name": "rec-dim", "value": "rgba(229, 84, 75, 0.45)", "about": "The record button's edge while it is on (armed, the music stopped).", "group": "Record and metronome"},
+    {"name": "rec-ink", "value": "#1a0b0a", "about": "The dot on the record button's lit face while recording.", "group": "Record and metronome"},
+    {"name": "count-value-w", "value": "3.6em", "about": "The count-in button's word (\"Off\", \"1 bar\", \"2 bars\"): one width, so the button never changes size.", "group": "Steady widths"},
+    {"name": "midi-list-h", "value": "7.4rem", "about": "Settings, MIDI keyboard: the room kept for the list of keyboards (it scrolls when longer), so plugging one in or out moves nothing under it.", "group": "Steady widths"}
   ]
 }

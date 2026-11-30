@@ -11,6 +11,8 @@
 //                               the first argument (main.js) keeps working.
 //   input.registerSurface({ name, element, hit(x, y) -> target })  returns an unregister function
 //   input.octave()              -> { octave, base }   the PC piano's octave shift and lowest note
+//   input.midi                  a MIDI keyboard (input/midi.js, item 57 B): use(choice), status(),
+//                               setRequest(fn) for checks
 //   input.ready                 a Promise, settled once data/keymap.json is loaded (keys and drags
 //                               start working then; clicks work at once)
 //   input.stop()                removes every listener (test pages)
@@ -31,8 +33,13 @@
 //   surfaceHover   { surface, target: {scope, index, part, at} | null }     for highlighting
 //   modDrag        { source, phase: 'start'|'move'|'end', x, y (screen px), over: {scope, param} | null }
 //   modAssign      { source, target: {scope, param} }     a chip was dropped on a knob with data-mod="1"
-//   noteOn         { pitch (0..127), vel (0..1), via?: 'pointer' }   noteOff { pitch, via? }
-//                  From the PC keys (no via) or a click on the piano strip surface (via 'pointer').
+//   noteOn         { pitch (0..127), vel (0..1), via?: 'pointer' | 'midi' }   noteOff { pitch, via? }
+//                  From the PC keys (no via), a click on the piano strip surface (via 'pointer'),
+//                  or a MIDI keyboard (via 'midi', with the key's own velocity; input/midi.js)
+//   pitchBend      { value: -1..1 }, modWheel { value: 0..1 }   a MIDI keyboard's wheels
+//   midiStatus     { state, devices, choice }   how MIDI stands (input/midi.js says the states)
+//   recToggle, metronomeToggle, countInStep { dir? }, recSnapToggle, midiPick { id }   data-action
+//                  clicks of the buttons by the transport and of Settings (item 57)
 //   octaveChange   { octave, base }
 //   playToggle, undo, redo, deleteSelection, cancel        {} (shortcuts; see data/keymap.json)
 //   choiceOpen, tabSelect                                  data-action clicks the widgets use
@@ -229,6 +236,7 @@ import { createParamActions } from './paramActions.js';
 import { startPointer } from './pointer.js';
 import { startKeyboard } from './keyboard.js';
 import { startFileDrop } from './fileDrop.js';
+import { startMidi } from './midi.js';
 
 /** @typedef {import('./keyboard.js').Keymap} Keymap */
 /** @typedef {import('./surfaces.js').Surface} Surface */
@@ -237,6 +245,7 @@ import { startFileDrop } from './fileDrop.js';
  * @typedef {Object} InputHandle
  * @property {(surface: Surface) => () => void} registerSurface
  * @property {() => {octave: number, base: number}} octave
+ * @property {import('./midi.js').MidiLayer} midi
  * @property {Promise<void>} ready
  * @property {() => void} stop
  */
@@ -274,6 +283,7 @@ export function startInput(root, onAction, options) {
   });
   const keys = startKeyboard({ root, signal, emit, params, pointer, keymap: () => keymap });
   startFileDrop({ root, signal, emit });
+  const midi = startMidi({ emit, signal });
 
   // Clicks: toggles, choice arrows and list items become paramChange; anything else with a
   // data-action is reported by name. Buttons work with the mouse and with the keyboard (Tab, then
@@ -403,6 +413,7 @@ export function startInput(root, onAction, options) {
   return {
     registerSurface: pointer.registerSurface,
     octave: keys.octave,
+    midi,
     ready,
     stop() {
       keys.releaseAll();

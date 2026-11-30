@@ -19,7 +19,15 @@ const KEY = 'wavehouse.v' + SAVE_VERSION;
  *           where the floating windows are (appWindows.js keeps it): `current` is the layout as it was
  *           left, by size class of the browser window; `last` the layout picked last, by size class;
  *           `own` the player's own named layouts. Each layout is a Snapshot (windows.js)
+ * @property {boolean} metronome    item 57 C: the click on every beat while the music plays
+ * @property {0|1|2} countIn        item 57 C: bars of clicks before recording starts (0 = none)
+ * @property {boolean} recSnap      item 57 A: notes played while recording land on the piano roll's grid
+ * @property {string} midiInput     item 57 B: which MIDI keyboard plays: '' = none (Web MIDI is not
+ *           even asked for), 'all' = any keyboard that is plugged in, else one input's id
  */
+
+/** The longest MIDI input id kept (browsers give short ids; anything longer is not one). */
+const MIDI_ID_MAX = 200;
 
 /** The most text the saved layouts may take (characters of JSON); more than that is not kept. */
 const LAYOUTS_MAX = 60000;
@@ -56,7 +64,10 @@ function cleanLayouts(raw) {
 
 /** @returns {Settings} */
 export function defaultSettings() {
-  return { volume: 1, muted: false, lastSongId: '', playerName: '', favourites: [], lfoShapes: [], doubleClick: 'reset', blockRoutes: true, acceptSounds: '', layouts: cleanLayouts(null) };
+  return {
+    volume: 1, muted: false, lastSongId: '', playerName: '', favourites: [], lfoShapes: [], doubleClick: 'reset', blockRoutes: true, acceptSounds: '', layouts: cleanLayouts(null),
+    metronome: false, countIn: 1, recSnap: false, midiInput: '',
+  };
 }
 
 /**
@@ -76,6 +87,10 @@ export function loadSettings() {
       if (typeof raw.blockRoutes === 'boolean') s.blockRoutes = raw.blockRoutes;
       if (raw.acceptSounds === 'yes' || raw.acceptSounds === 'no') s.acceptSounds = raw.acceptSounds;
       s.layouts = cleanLayouts(raw.layouts);
+      if (typeof raw.metronome === 'boolean') s.metronome = raw.metronome;
+      if (raw.countIn === 0 || raw.countIn === 1 || raw.countIn === 2) s.countIn = raw.countIn;
+      if (typeof raw.recSnap === 'boolean') s.recSnap = raw.recSnap;
+      if (typeof raw.midiInput === 'string' && raw.midiInput.length <= MIDI_ID_MAX) s.midiInput = raw.midiInput;
       // This player's favourite sounds (ids) and own LFO shapes: small lists, checked lightly.
       if (Array.isArray(raw.favourites)) s.favourites = raw.favourites.filter((/** @type {any} */ x) => typeof x === 'string' && x.length <= 64).slice(0, 200);
       if (Array.isArray(raw.lfoShapes)) {
@@ -108,6 +123,10 @@ export function saveSettings(settings) {
     blockRoutes: typeof settings.blockRoutes === 'boolean' ? settings.blockRoutes : prev.blockRoutes,
     acceptSounds: settings.acceptSounds === 'yes' || settings.acceptSounds === 'no' || settings.acceptSounds === '' ? settings.acceptSounds : prev.acceptSounds,
     layouts: settings.layouts && typeof settings.layouts === 'object' ? cleanLayouts(settings.layouts) : prev.layouts,
+    metronome: typeof settings.metronome === 'boolean' ? settings.metronome : prev.metronome,
+    countIn: settings.countIn === 0 || settings.countIn === 1 || settings.countIn === 2 ? settings.countIn : prev.countIn,
+    recSnap: typeof settings.recSnap === 'boolean' ? settings.recSnap : prev.recSnap,
+    midiInput: typeof settings.midiInput === 'string' && settings.midiInput.length <= MIDI_ID_MAX ? settings.midiInput : prev.midiInput,
   };
   try {
     localStorage.setItem(KEY, JSON.stringify(next));

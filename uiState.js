@@ -130,6 +130,12 @@ import { createWinState } from './windows.js';
  *                                         into a room (hosting or joining goes on after the answer)
  * @property {boolean} titleSettings        the title screen's small settings panel is open
  * @property {string} fileHover             the place a file from the PC is dragged over (its zone), or ''
+ * @property {boolean} recArmed             item 57 A: the record button is on (notes played while the music
+ *                                         plays go into the picked pattern)
+ * @property {{state: string, devices: {id: string, name: string}[], choice: string}} midi   item 57 B: how
+ *                                         the MIDI keyboard stands (input/midi.js midiStatus)
+ * @property {number} liveBend              item 57 B: where the MIDI keyboard's pitch bend is now (-1..1)
+ * @property {number} liveWheel             and its mod wheel (0..1)
  */
 
 /**
@@ -324,6 +330,10 @@ export function createUiState() {
     agree: null,
     titleSettings: false,
     fileHover: '',
+    recArmed: false,
+    midi: { state: 'off', devices: [], choice: '' },
+    liveBend: 0,
+    liveWheel: 0,
   };
 }
 

@@ -6,7 +6,8 @@
 /** @typedef {import('../../song/song.js').Track} Track */
 
 /**
- * Which sources swing both ways (-1..1): LFOs set to bipolar, the note, and every random.
+ * Which sources swing both ways (-1..1): LFOs set to bipolar, the note, every random, and a MIDI
+ * keyboard's pitch bend (item 57).
  * @param {{id: string}[]} sources   Defs.synth.sources
  * @param {Track} track
  * @returns {boolean[]} by source index
@@ -14,7 +15,7 @@
 export function bipolarSources(sources, track) {
   return sources.map((s) => {
     if (/^lfo\d+$/.test(s.id)) return (track.params[s.id + '.polarity'] || 0) === 0;
-    return s.id === 'note' || /^rand\d*$/.test(s.id) || /^rnd\d+$/.test(s.id);
+    return s.id === 'note' || s.id === 'bend' || /^rand\d*$/.test(s.id) || /^rnd\d+$/.test(s.id);
   });
 }
 

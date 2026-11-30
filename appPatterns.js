@@ -71,6 +71,8 @@ export function nextPatternColor(song) {
  * @property {(trackId: string, pitch: number, vel: number) => void} flashPad
  * @property {(id: string) => void} showWindow   shows a floating window and brings it to the front
  * @property {(text: string, error?: boolean) => void} say   a short note to the player
+ * @property {() => void} [beforePlay]   right before Play starts the music from a stop (item 57: the
+ *           count-in, when recording is armed)
  */
 
 /**
@@ -212,6 +214,7 @@ export function createPatternActions(deps) {
     const s = sessionStore.session;
     if (s.playing) { sessionStore.request({ op: 'stop' }); redraw('top'); redraw('panes'); return; }
     ui.playingMode = ui.playMode;
+    if (deps.beforePlay) deps.beforePlay();
     // Pattern mode loops the picked pattern, with every instrument in it. It starts where the
     // song's play start is (the pattern is lined up right there), so starting or stopping it never
     // moves where Song will start.

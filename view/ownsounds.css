@@ -189,6 +189,21 @@ label.pill-btn { display: inline-flex; align-items: center; }
 /* Room for three lines whatever the switch says, so switching it never moves what is around it
    (on the title screen, which is centred, it would move every button; item 51). */
 .setting-say { margin: 0; min-height: 4.2em; font-size: var(--fs-xs); line-height: 1.4; color: var(--text-2); }
+/* Item 57 B: the MIDI keyboard. The list keeps its room and scrolls; the line under it keeps room for
+   four lines, so plugging a keyboard in or out, or what the browser answers, moves nothing. */
+.midi-list { display: grid; align-content: start; gap: 0.15rem; height: var(--midi-list-h); overflow-y: auto; }
+.midi-pick {
+  display: flex; align-items: center; gap: 0.5rem; min-height: 1.7rem; padding: 0 0.5rem;
+  background: none; border: 1px solid transparent; border-radius: var(--r-2);
+  color: var(--text-2); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer;
+}
+.midi-pick:hover { background: var(--bg-hover); color: var(--text-1); }
+.midi-pick.is-on { color: var(--text-1); border-color: var(--line-2); background: var(--bg-raised); }
+.midi-pick-dot { flex: none; width: 0.6rem; height: 0.6rem; border-radius: 50%; border: 1px solid var(--line-3); }
+.midi-pick.is-on .midi-pick-dot { background: var(--accent); border-color: var(--accent); }
+.midi-pick-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.midi-say { min-height: 5.6em; }
+.midi-say.is-warn { color: var(--warn); }
 .title-settings-btn { height: 1.9rem; font-size: var(--fs-sm); }
 .title-settings-btn.is-on { color: var(--accent); border-color: var(--accent-dim); }
 .title-settings {

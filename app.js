@@ -14,6 +14,7 @@ import { createSongActions } from './appSongs.js';
 import { createSynthActions } from './appSynth.js';
 import { createSamplerActions } from './appSampler.js';
 import { createSoundActions } from './appSounds.js';
+import { createRecorder } from './appRecord.js';
 import { soundEntry, dropOutcome } from './view/soundBank.js';
 import { DRUM_BASE_PITCH } from './song/song.js';
 import * as A from './input/actions.js';
@@ -86,6 +87,15 @@ export function createApp(deps) {
   let samplerActs = null;
   /** @type {any} players' own sounds: loading, the setting, the marks (appSounds.js; made below) */
   let ownSounds = null;
+  /** @type {import('./input/midi.js').MidiLayer|null} the MIDI keyboard (the input layer's; main.js hands it over) */
+  let midi = null;
+
+  // Item 57: recording what you play, the metronome and the count-in (appRecord.js).
+  const rec = createRecorder({
+    defs, store, sessionStore, engine, ui, settings, saveSettings: deps.saveSettings, redraw,
+    say: (text, error) => { if (songs) songs.say(text, error); },
+  });
+  sessionStore.subscribe(() => { rec.transport(sessionStore.session.playing); });
 
   /** @returns {Track|null} */
   function selected() {
@@ -137,6 +147,12 @@ export function createApp(deps) {
    */
   function select(id) {
     const changed = id !== ui.selectedTrack;
+    // A MIDI keyboard's wheels play the picked instrument: the one left goes back to rest, the new
+    // one takes where the wheels are now (item 57 B).
+    if (changed && (ui.liveBend !== 0 || ui.liveWheel !== 0)) {
+      if (ui.selectedTrack) { engine.bend(ui.selectedTrack, 0); engine.modWheel(ui.selectedTrack, 0); }
+      if (id) { engine.bend(id, ui.liveBend); engine.modWheel(id, ui.liveWheel); }
+    }
     ui.selectedTrack = id;
     // The piano roll shows this instrument now: its notes come into view.
     if (changed) { ui.roll.sel.clear(); ui.roll.fresh = []; patterns.centreRoll(); }
@@ -525,8 +541,11 @@ export function createApp(deps) {
 
   // ---------------------------------------------------------------- notes
 
-  /** Keys held now: the pitch the key or click asked for -> the track and pitch that sound. */
-  /** @type {Map<number, {trackId: string, pitch: number}>} */
+  /**
+   * Keys held now: the pitch the key or click asked for -> the track and pitch that sound, and the
+   * recording tag when the note is being recorded (item 57 A).
+   * @type {Map<number, {trackId: string, pitch: number, tag: number|undefined}>}
+   */
   const sounding = new Map();
 
   /**
@@ -543,26 +562,31 @@ export function createApp(deps) {
 
   /**
    * Plays the selected track. On a drum track the keys hit the pads: each row of the PC keyboard
-   * runs over the pads in order. `exact` pitches (the piano roll's keys, the pads) are played as
-   * they are.
+   * runs over the pads in order; a MIDI keyboard's keys from C1 (36) hit the pads in order, and
+   * round again above and below. `exact` pitches (the piano roll's keys, the pads) are played as
+   * they are. While recording (item 57 A) the note gets a tag, so the sound thread says where it
+   * was played and it is written into the picked pattern when its key comes up.
    * @param {number} pitch
    * @param {number} vel
    * @param {boolean} exact
+   * @param {string} [via]   'midi' for a MIDI keyboard
    * @returns {void}
    */
-  function noteOn(pitch, vel, exact) {
+  function noteOn(pitch, vel, exact, via) {
     const t = selected();
     if (!t || engine.info().status !== 'running') return;
     let play = pitch;
     if (t.kind === 'drums' && !exact) {
       const n = defs.drums.pads.length;
       if (!n) return;
-      play = DRUM_BASE_PITCH + ((((pitch - ui.pcBase) % n) + n) % n);
+      const from = via === 'midi' ? DRUM_BASE_PITCH : ui.pcBase;
+      play = DRUM_BASE_PITCH + ((((pitch - from) % n) + n) % n);
     }
     const was = sounding.get(pitch);
-    if (was) engine.noteOff(was.trackId, was.pitch);
-    engine.noteOn(t.id, play, vel);
-    sounding.set(pitch, { trackId: t.id, pitch: play });
+    if (was) { engine.noteOff(was.trackId, was.pitch, was.tag); rec.noteOff(was.tag); }
+    const tag = rec.noteOn(t, play, vel);
+    engine.noteOn(t.id, play, vel, tag);
+    sounding.set(pitch, { trackId: t.id, pitch: play, tag });
     ui.held.set(play, t.id);
     if (t.kind === 'drums') flashPad(t.id, play);
     redraw('piano');
@@ -575,7 +599,8 @@ export function createApp(deps) {
   function noteOff(pitch) {
     const s = sounding.get(pitch);
     if (!s) return;
-    engine.noteOff(s.trackId, s.pitch);
+    engine.noteOff(s.trackId, s.pitch, s.tag);
+    rec.noteOff(s.tag);
     sounding.delete(pitch);
     ui.held.delete(s.pitch);
     redraw('piano');
@@ -607,6 +632,7 @@ export function createApp(deps) {
     defs, store, sessionStore, engine, ui, redraw, position: deps.position, select, flashPad,
     showWindow: (id) => wins.show(id),
     say: (text, error) => { if (songs) songs.say(text, error); },
+    beforePlay: () => rec.beforePlay(),
   });
   const mix = createMixActions({ defs, store, sessionStore, ui, redraw, position: deps.position, select, showWindow: (id) => wins.show(id) });
   songs = createSongActions({
@@ -649,8 +675,11 @@ export function createApp(deps) {
   function handle(type, a) {
     const action = a || { type };
     // While a menu, dialog or drop list is open, the keyboard's shortcuts do nothing (Escape closes
-    // it). Their backdrop already catches the mouse, so these can only come from keys here.
-    if (KEY_SHORTCUTS.has(type) && popoverOpen()) return;
+    // it). Their backdrop already catches the mouse, so these can only come from keys here. A MIDI
+    // keyboard still plays (a player tries it out in Settings).
+    if (KEY_SHORTCUTS.has(type) && popoverOpen() && action.via !== 'midi') return;
+    // Item 57: the record button, the metronome, the count-in, snap while recording.
+    if (rec.handle(type, action)) return;
     // Players' own sound files: loads, the setting, the question on the way into a room (appSounds.js).
     if (ownSounds && ownSounds.handle(type, action)) return;
     // Patterns, notes, the timeline and the play modes first (appPatterns.js).
@@ -771,9 +800,38 @@ export function createApp(deps) {
       case A.ACTION_PRESET_STEP: stepPreset(Number(action.dir) < 0 ? -1 : 1); return;
       case A.ACTION_PATCH_INIT: loadPatch({ id: 'init', name: 'Init', params: {}, mods: [], lfos: [] }); return;
 
-      case A.ACTION_NOTE_ON: noteOn(action.pitch, action.vel, !!action.exact); return;
+      case A.ACTION_NOTE_ON: noteOn(action.pitch, action.vel, !!action.exact, action.via); return;
       case A.ACTION_NOTE_OFF: noteOff(action.pitch); return;
       case A.ACTION_OCTAVE_CHANGE: ui.pcBase = action.base; redraw('piano'); return;
+
+      // Item 57 B: a MIDI keyboard. Which one plays is this player's own (Settings).
+      case A.ACTION_MIDI_PICK: {
+        const id = typeof action.id === 'string' ? action.id : '';
+        settings.midiInput = id;
+        deps.saveSettings(settings);
+        if (midi) midi.use(id);
+        if (!id) liveRest();
+        redraw('top');
+        redraw('title');
+        return;
+      }
+      case A.ACTION_MIDI_STATUS:
+        ui.midi = { state: action.state || 'off', devices: Array.isArray(action.devices) ? action.devices : [], choice: String(action.choice || '') };
+        redraw('top');
+        redraw('title');
+        return;
+      case A.ACTION_PITCH_BEND: {
+        const v = Math.max(-1, Math.min(1, Number(action.value) || 0));
+        ui.liveBend = v;
+        if (ui.selectedTrack) engine.bend(ui.selectedTrack, v);
+        return;
+      }
+      case A.ACTION_MOD_WHEEL: {
+        const v = Math.max(0, Math.min(1, Number(action.value) || 0));
+        ui.liveWheel = v;
+        if (ui.selectedTrack) engine.modWheel(ui.selectedTrack, v);
+        return;
+      }
       default: return;
     }
   }
@@ -920,6 +978,25 @@ export function createApp(deps) {
     patterns.afterEdit();
   }
 
+  /** The wheels of the MIDI keyboard back to rest on the picked instrument. @returns {void} */
+  function liveRest() {
+    if (ui.liveBend === 0 && ui.liveWheel === 0) return;
+    ui.liveBend = 0;
+    ui.liveWheel = 0;
+    if (ui.selectedTrack) { engine.bend(ui.selectedTrack, 0); engine.modWheel(ui.selectedTrack, 0); }
+  }
+
+  /**
+   * The input layer's MIDI keyboard (main.js hands it over once the input layer runs): the
+   * keyboard picked in Settings plays from now on (asked of the browser only when one was picked).
+   * @param {import('./input/midi.js').MidiLayer} layer
+   * @returns {void}
+   */
+  function setMidi(layer) {
+    midi = layer;
+    if (settings.midiInput) midi.use(settings.midiInput);
+  }
+
   const songActions = songs;
-  return { handle, afterEdit, ensureTables, select, say: songActions.say, room: songActions.room, windows: wins, sounds: ownSounds };
+  return { handle, afterEdit, ensureTables, select, say: songActions.say, room: songActions.room, windows: wins, sounds: ownSounds, setMidi, recorder: rec };
 }

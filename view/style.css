@@ -734,6 +734,12 @@
   --smp-root-say-w: 4.9em;
   --pad-plays-box-w: 14rem;
   --title-note-h: 4.2em;
+  /* Item 57: record, metronome, count-in, the MIDI keyboard in Settings */
+  --rec: #e5544b;
+  --rec-dim: rgba(229, 84, 75, 0.45);
+  --rec-ink: #1a0b0a;
+  --count-value-w: 3.6em;
+  --midi-list-h: 7.4rem;
 }
 
 /* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560
@@ -947,6 +953,17 @@ button { font: inherit; color: inherit; }
 .tbtn:hover { background: var(--bg-hover); border-color: var(--line-3); color: var(--text-1); }
 .tbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tbtn.is-on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+/* Item 57: Record (a red dot when on; the face lit while recording), the metronome, the count-in
+   (its word keeps one width), "snap while recording". */
+.rec-btn.is-armed { color: var(--rec); border-color: var(--rec-dim); }
+.rec-btn.is-recording { background: var(--rec); border-color: var(--rec); color: var(--rec-ink); }
+.rec-btn.is-recording:hover { background: var(--rec); border-color: var(--rec); color: var(--rec-ink); }
+.metro-btn svg { width: 1.05rem; height: 1.05rem; }
+.count-btn { display: inline-flex; align-items: baseline; gap: 0.4em; white-space: nowrap; }
+.count-caption { font-size: var(--fs-2xs); letter-spacing: var(--track); text-transform: uppercase; color: var(--text-3); }
+.count-value { display: inline-block; width: var(--count-value-w); text-align: left; }
+.count-btn.is-on .count-caption { color: inherit; opacity: 0.75; }
 
 /* A sunken read-out (song position, voices). */
 .readout {

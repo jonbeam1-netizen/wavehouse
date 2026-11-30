@@ -5,7 +5,8 @@
 //   Envelopes  a tab per envelope (its handle on the tab), the picture you can bend, its knobs
 //   LFOs       a tab per LFO and per random source (handles on the tabs), the shape editor with
 //              its settings beside it, the speed and start knobs under it
-//   Note       the sources a played note brings: velocity, the key, two random values per note
+//   Note       the sources a played note brings: velocity, the key, two random values per note, and
+//              a MIDI keyboard's pitch bend and mod wheel (item 57), with the pitch bend range
 //   Voicing    how notes are played: poly or mono, how many voices, which envelope is the volume
 //
 // Every source has the same handle (a grip in the modulation colour): press it, drag up onto a
@@ -32,7 +33,7 @@ import {
 /** @typedef {import('./binder.js').Binder} Binder */
 
 /** The sources a played note brings, in the order the Note zone lists them (those the Defs have). */
-const NOTE_SOURCES = ['vel', 'note', 'rand', 'rand2'];
+const NOTE_SOURCES = ['vel', 'note', 'rand', 'rand2', 'bend', 'modwheel'];
 
 /**
  * @param {Binder} b
@@ -303,7 +304,7 @@ export function createModBand(b) {
 
   // ------------------------------------------------------------------ what a note brings
   const noteZone = zone('note');
-  noteZone.head.append(title('note', 'Note', 'What every played note brings along: how hard it was hit, which key, and two random values of its own.'));
+  noteZone.head.append(title('note', 'Note', 'What every played note brings along: how hard it was hit, which key, two random values of its own, and a MIDI keyboard’s pitch bend and mod wheel.'));
   const noteList = W.el('div', 'note-sources');
   for (const id of NOTE_SOURCES) {
     const src = sources.find((s) => s.id === id);
@@ -320,7 +321,7 @@ export function createModBand(b) {
   const voice = b.group('voice');
   /** @type {Set<ParamDef>} */
   const voiceUsed = new Set();
-  noteZone.body.append(noteList, row('mz-row', voice ? b.controls(voice, ['velocity'], voiceUsed) : []));
+  noteZone.body.append(noteList, row('mz-row', voice ? b.controls(voice, ['velocity', 'bendRange'], voiceUsed) : []));
 
   // ------------------------------------------------------------------ voicing
   const voiceZone = zone('voice');

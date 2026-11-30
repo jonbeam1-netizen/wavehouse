@@ -617,3 +617,25 @@ export const ACTION_OWN_SOUND_REMOVE = 'ownSoundRemove';
 export const ACTION_SOUND_NOTE_CLOSE = 'soundNoteClose';
 /** Open or close the small settings panel of the title screen. */
 export const ACTION_SETTINGS = 'settings';
+
+// ---- Item 57: record what you play, a MIDI keyboard, the metronome and the count-in.
+
+/** The record button by the transport: armed or not (this player's own). */
+export const ACTION_REC_TOGGLE = 'recToggle';
+/** The metronome button: the click on every beat on or off (this player's own setting). */
+export const ACTION_METRONOME_TOGGLE = 'metronomeToggle';
+/** The count-in button: off, 1 bar, 2 bars, round again. { dir?: '-1' } goes the other way. */
+export const ACTION_COUNT_IN_STEP = 'countInStep';
+/** "Snap while recording" on or off (this player's own setting). */
+export const ACTION_REC_SNAP_TOGGLE = 'recSnapToggle';
+/** Settings: which MIDI keyboard plays. { id: '' (none) | 'all' (any) | an input's id } */
+export const ACTION_MIDI_PICK = 'midiPick';
+/**
+ * From the input layer (input/midi.js): how MIDI stands. { state: 'off' | 'asking' | 'on' |
+ * 'unavailable' | 'denied', devices: {id, name}[], choice }
+ */
+export const ACTION_MIDI_STATUS = 'midiStatus';
+/** A MIDI keyboard's pitch bend moved. { value: -1..1 } */
+export const ACTION_PITCH_BEND = 'pitchBend';
+/** A MIDI keyboard's mod wheel moved. { value: 0..1 } */
+export const ACTION_MOD_WHEEL = 'modWheel';
