@@ -156,7 +156,33 @@ function kidsBut(el, but) {
  */
 function mixerParts(c, n) {
   const s = c.q('.mx-strip[data-mixer="' + n + '"]');
-  return s ? [s, ...all(s, '.mx-top, .mx-num, .mx-namebox, .mx-namecol, .mx-meter, .mx-limit, .mx-light, .mx-pan, .mx-fader, .fader-track, .mx-marks')] : [];
+  return s ? [s, ...all(s, '.mx-top, .mx-num, .mx-namebox, .mx-namecol, .mx-meter, .mx-limit, .mx-light, .mx-pan, .mx-fader, .fader-track, .mx-marks, .mx-marksrow, .mx-foot')] : [];
+}
+
+/**
+ * Every strip with the parts that hold the route marks (step 53b): the strip, its fader, its slot
+ * marks' row and its foot (the row of the arrow or the route knob). The arrows and knobs come and
+ * go inside the foot; the foot itself must hold still.
+ * @param {Ctx} c
+ * @returns {Element[]}
+ */
+function stripFeet(c) {
+  return all(c.q('.mx-strips'), '.mx-strip, .mx-namebox, .mx-fader, .mx-marksrow, .mx-foot');
+}
+
+/**
+ * Sets a mixer track's routes to exactly these (mixer numbers, at 100 %), through the song's edits.
+ * @param {Ctx} c
+ * @param {number} n
+ * @param {number[]} to   [] = it goes nowhere
+ * @returns {void}
+ */
+function routesSet(c, n, to) {
+  const s = c.d.song();
+  const edits = [];
+  for (const r of s.mixer[n].routes) if (!to.includes(r.to)) edits.push({ op: 'mixRouteRemove', mixer: n, to: r.to });
+  for (const t of to) edits.push({ op: 'mixRouteSet', mixer: n, to: t, amount: 1 });
+  if (edits.length) c.d.store.request({ op: 'batch', edits });
 }
 
 /**
@@ -615,6 +641,60 @@ export const CASES = [
     around: (c) => [...all(c.q('.mx-strips'), '.mx-strip')].slice(0, 6),
     states: [(c) => { c.d.ui().mixerSlot = -1; redrawAll(c); }, (c) => { c.d.act('slotPick', { mixer: '0', slot: '0' }); }],
     after: async (c) => { c.d.ui().mixerSlot = -1; redrawAll(c); },
+    sameWidthOk: true,
+  },
+  // Step 53b: routes between mixer tracks, at the foot of the strips (an arrow, a route knob, the
+  // dot of the picked strip, the "goes nowhere" sign over the slot marks) and under the slots.
+  {
+    item: 'M6', name: 'mixer routes: picking a track that goes nowhere, one with one route, one with seven, and the master: arrows, knobs and lines change, no strip, foot or slot moves',
+    prep: async (c) => {
+      c.d.windows.place('mixer', { x: 0, y: 0, w: 1500, h: 640 });
+      routesSet(c, 2, [1, 3, 4, 5, 6, 7, 8]);
+      routesSet(c, 4, []);
+      await c.settle();
+    },
+    subject: (c) => c.q('.slot-foot'),
+    around: (c) => [...stripFeet(c), ...all(c.q('.slot-list'), '.slot'), c.q('.slot-foot'), c.q('.slot-who'), ...bigParts(c)],
+    states: ['4', '3', '2', '0', '4'].map((n) => (/** @type {Ctx} */ c) => { c.d.act('stripSelect', { mixer: n }); }),
+    after: (c) => { routesSet(c, 2, [0]); routesSet(c, 4, [0]); },
+    sameWidthOk: true,
+  },
+  {
+    item: 'M7', name: 'mixer routes: the picked track sent into a track, another, then into one only, then nowhere, then the master again (arrows become knobs and back)',
+    prep: async (c) => { c.d.act('stripSelect', { mixer: '2' }); await c.settle(); },
+    subject: (c) => c.q('.slot-foot'),
+    around: (c) => [...stripFeet(c), ...all(c.q('.slot-list'), '.slot'), c.q('.slot-foot'), ...bigParts(c)],
+    states: [
+      (c) => { c.d.act('stripRouteAdd', { from: '2', to: '5' }); },
+      (c) => { c.d.act('stripRouteAdd', { from: '2', to: '6' }); },
+      (c) => { c.d.act('stripRouteOnly', { from: '2', to: '6' }); },
+      (c) => { c.d.act('stripRouteRemove', { from: '2', to: '6' }); },
+      (c) => { c.d.act('stripRouteAdd', { from: '2', to: '0' }); },
+    ],
+    after: (c) => { routesSet(c, 2, [0]); },
+    sameWidthOk: true,
+  },
+  {
+    item: 'M8', name: 'mixer routes: a route knob turned from 0 to 100 % (its value over it while it turns): nothing beside it moves',
+    prep: async (c) => { c.d.act('stripSelect', { mixer: '2' }); c.d.act('stripRouteAdd', { from: '2', to: '5' }); await c.settle(); },
+    subject: (c) => c.q('.mx-strip[data-mixer="5"] .mx-route-knob .knob-value'),
+    around: (c) => [...mixerParts(c, 4), ...mixerParts(c, 5), ...mixerParts(c, 6), c.q('.mx-strip[data-mixer="5"] .mx-route-knob'), ...bigParts(c)],
+    states: [0, 0.5, 1, 0.07].map((v) => (/** @type {Ctx} */ c) => { drag(c, 'route:2:5', 'amount', v); }),
+    after: (c) => { letGo(c, 'route:2:5', 'amount'); routesSet(c, 2, [0]); },
+  },
+  {
+    item: 'M9', name: 'mixer routes: a track loses its last route (the "goes nowhere" sign over its slot marks) and gets it back, picked and not picked',
+    prep: async (c) => { c.d.act('stripSelect', { mixer: '1' }); await c.settle(); },
+    subject: (c) => c.q('.mx-strip[data-mixer="4"] .mx-marksrow'),
+    text: (c) => { const s = c.q('.mx-strip[data-mixer="4"] .mx-nowhere'); return (s ? 'nowhere' : 'goes') + ' ' + c.d.ui().mixerSel; },
+    around: (c) => [...mixerParts(c, 3), ...mixerParts(c, 4), ...mixerParts(c, 5), ...stripFeet(c)],
+    states: [
+      (c) => { routesSet(c, 4, []); },
+      (c) => { routesSet(c, 4, [0]); },
+      (c) => { c.d.act('stripSelect', { mixer: '4' }); routesSet(c, 4, []); },
+      (c) => { routesSet(c, 4, [0]); },
+    ],
+    after: (c) => { routesSet(c, 4, [0]); },
     sameWidthOk: true,
   },
 

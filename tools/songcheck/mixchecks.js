@@ -9,7 +9,8 @@
 //     a track, and that each is one undo step;
 //   - stage 2b: the mixer tracks' strips (rename, colour, pick, mixer solo), their slots (put,
 //     move, swap, menu, replace, remove, controls, a slot dropped on another strip) and an
-//     instrument's mixer number (set, next free, show in mixer), each edit naming the effect by id.
+//     instrument's mixer number (set, next free, show in mixer), each edit naming the effect by id;
+//   - step 53b: routes at the foot of the strips (the arrow, its menu, the route knob).
 
 import { createSong, createTrack, createEffect, createSlotEffect, createPattern, FORMAT } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
@@ -456,6 +457,74 @@ export function runMixChecks(defs) {
     act(A.ACTION_ITEM_DROP, { group: 'fx:b', id: 'e1', index: -1, zone: 'a', copy: false });
     act(A.ACTION_FX_TOOL, { tool: 'copyTo', chain: 'b', id: 'e1', to: 'a' });
     return hashSong(store.song) === before && store.song.tracks.b.effects.length === 1;
+  });
+  // ---- step 53b: routes at the foot of the strips (appMixer.js, driven without a screen)
+  /** @param {any} song @param {number} n @returns {string} a track's routes, e.g. "0:1,3:0.4" */
+  const routesOf = (song, n) => song.mixer[n].routes.map((/** @type {any} */ r) => r.to + ':' + r.amount).join(',');
+  check('53b: the arrow adds a route from the picked track (as well as the master, at 100 %), one undo step; only from the picked track', () => {
+    const { store, ui, act } = rig(defs);
+    act(A.ACTION_STRIP_SELECT, { mixer: '2' });
+    act(A.ACTION_STRIP_ROUTE_ADD, { from: '2', to: '5' });
+    const added = routesOf(store.song, 2);
+    // A stale action (the pick changed since it was drawn) does nothing.
+    act(A.ACTION_STRIP_ROUTE_ADD, { from: '3', to: '6' });
+    const stale = routesOf(store.song, 3);
+    store.undo();
+    return (added === '0:1,5:1' && stale === '0:1' && routesOf(store.song, 2) === '0:1' && ui.mixerSel === 2) || JSON.stringify({ added, stale, after: routesOf(store.song, 2) });
+  });
+  check('53b: a route that would close a loop is never asked for (the arrow, its menu and "only" do nothing); the master goes nowhere', () => {
+    const { store, ui, act } = rig(defs);
+    store.request({ op: 'mixRouteSet', mixer: 3, to: 2 });
+    const before = hashSong(store.song);
+    act(A.ACTION_STRIP_SELECT, { mixer: '2' });
+    act(A.ACTION_STRIP_ROUTE_ADD, { from: '2', to: '3' });
+    act(A.ACTION_STRIP_ROUTE_ONLY, { from: '2', to: '3' });
+    act(A.ACTION_STRIP_ROUTE_MENU, { from: '2', to: '3' });
+    const menu = ui.routePop;
+    act(A.ACTION_STRIP_SELECT, { mixer: '0' });
+    act(A.ACTION_STRIP_ROUTE_ADD, { from: '0', to: '3' });
+    return (hashSong(store.song) === before && menu === null) || JSON.stringify({ changed: hashSong(store.song) !== before, menu });
+  });
+  check('53b: "Route to this track only" and "Remove this route" (also the last one: the track then goes nowhere), each one undo step; the menu opens, closes and closes after a line', () => {
+    const { store, ui, act } = rig(defs);
+    act(A.ACTION_STRIP_SELECT, { mixer: '4' });
+    act(A.ACTION_STRIP_ROUTE_ADD, { from: '4', to: '1' });
+    act(A.ACTION_STRIP_ROUTE_ADD, { from: '4', to: '6' });
+    act(A.ACTION_STRIP_ROUTE_MENU, { from: '4', to: '6' });
+    const open = !!ui.routePop && ui.routePop.to === 6;
+    act(A.ACTION_STRIP_ROUTE_MENU, { from: '4', to: '6' });
+    const shut = ui.routePop === null;
+    act(A.ACTION_STRIP_ROUTE_MENU, { from: '4', to: '1' });
+    act(A.ACTION_STRIP_ROUTE_ONLY, { from: '4', to: '1' });
+    const only = routesOf(store.song, 4);
+    const closed = ui.routePop === null;
+    store.undo();
+    const back = routesOf(store.song, 4);
+    act(A.ACTION_STRIP_ROUTE_ONLY, { from: '4', to: '1' });
+    act(A.ACTION_STRIP_ROUTE_REMOVE, { from: '4', to: '1' });
+    const none = routesOf(store.song, 4);
+    store.undo();
+    const again = routesOf(store.song, 4);
+    return (open && shut && closed && only === '1:1' && back === '0:1,1:1,6:1' && none === '' && again === '1:1') || JSON.stringify({ open, shut, closed, only, back, none, again });
+  });
+  check('53b: a route knob (scope route:<from>:<to>) sets the amount, clamped to 0..1; nothing for a route that is not there; picking another strip closes a route menu; Escape closes it', () => {
+    const { store, ui, act, mix } = rig(defs);
+    act(A.ACTION_STRIP_SELECT, { mixer: '2' });
+    act(A.ACTION_STRIP_ROUTE_ADD, { from: '2', to: '5' });
+    const e1 = mix.routeEdit('route:2:5', 'amount', 0.4);
+    const e2 = mix.routeEdit('route:2:5', 'amount', -3);
+    const same = mix.routeEdit('route:2:5', 'amount', 1);
+    const missing = mix.routeEdit('route:2:6', 'amount', 0.5);
+    if (e1) store.request(e1);
+    const set = routesOf(store.song, 2);
+    act(A.ACTION_STRIP_ROUTE_MENU, { from: '2', to: '5' });
+    act(A.ACTION_STRIP_SELECT, { mixer: '3' });
+    const byPick = ui.routePop === null;
+    act(A.ACTION_STRIP_ROUTE_MENU, { from: '3', to: '5' });
+    const reopened = !!ui.routePop;
+    closePopovers(ui);
+    return (!!e1 && !!e2 && e2.amount === 0 && same === null && missing === null && set === '0:1,5:0.4' && byPick && reopened && ui.routePop === null)
+      || JSON.stringify({ e1, e2, same, missing, set, byPick, reopened });
   });
   check('dragging an effect inside its rack still reorders it', () => {
     const { store, act } = rig(defs);

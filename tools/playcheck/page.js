@@ -15,7 +15,9 @@
 //   - stage 2b, the mixer: the number box on a sequencer line (a drag, its menu) sets the
 //     instrument's mixer track, and the instrument window's bar and the mixer strip show the same
 //     number; an effect put into slot 8 of an empty strip and dragged to slot 3; that strip's
-//     meters move while the pattern plays
+//     meters move while the pattern plays; step 53b, routes at the foot of the strips: the arrow,
+//     its right click menu, the route knob (drag, undo, double-click), "remove", a dimmed arrow
+//     where a route would close a loop, the lines following the pick, the "goes nowhere" sign
 //   - stage 3a, the sampler: "+ Sampler" adds one with a line of its own; it plays from the
 //     picked pattern; its instrument window has a control for every param
 //   - stage 3b, the screens: the sampler's sound picked through the real sound picker (one undo
@@ -631,7 +633,135 @@ async function checkMixer(win, d, ids) {
   d.act('undo');
   check('a double-click on a strip\'s name opens its menu with the name field ready; a name typed and Enter renames it (written on its side) and closes the menu',
     focused && renamed === 'Bass bus' && closed, JSON.stringify({ field: !!field, focused, renamed, closed }));
+  await checkRoutes(win, d);
   d.windows.max('mixer');
+}
+
+/**
+ * Step 53b: routes between mixer tracks at the foot of the strips, on the real screens: the arrow
+ * (a click adds a route), its right click menu ("only"), the route knob (a drag, one undo step, a
+ * double-click back to 100 %, a click that keeps the pick), "Remove this route", a dimmed arrow
+ * where a route would close a loop, and the lines following the pick.
+ * @param {any} win
+ * @param {any} d
+ * @returns {Promise<void>}
+ */
+async function checkRoutes(win, d) {
+  const doc = win.document;
+  const song = () => d.song();
+  const ui = () => d.ui();
+  /** @param {string} sel @returns {any} */
+  const $ = (sel) => doc.querySelector(sel);
+  /** @param {number} n @returns {any} */
+  const foot = (n) => $('.mx-strip[data-mixer="' + n + '"] .mx-foot');
+  /** @param {number} n @returns {string} */
+  const routes = (n) => song().mixer[n].routes.map((/** @type {any} */ r) => r.to + ':' + Math.round(r.amount * 100)).join(',');
+  /** @returns {any[]} the lines drawn now */
+  const lines = () => (win.getComputedStyle($('.mx-lines')).display === 'none' ? [] : [...doc.querySelectorAll('.mx-lines .mx-line')]);
+  /** @param {any} el @returns {void} */
+  const rightClick = (el) => { const r = el.getBoundingClientRect(); el.dispatchEvent(new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); };
+  const settle = async () => { await sleep(150); await shown(d); };
+
+  $('.mx-strip[data-mixer="2"]').click();
+  await settle();
+  const arrow5 = foot(5).querySelector('.mx-route-arrow');
+  const arrowShown = !!arrow5 && !arrow5.hidden;
+  arrow5.click();
+  await settle();
+  const knob5 = foot(5).querySelector('.mx-route-knob-box');
+  const ls = lines();
+  // The line into strip 5 ends under the middle of its knob.
+  const line5 = ls.find((l) => l.dataset.to === '5');
+  const end = line5 ? Number((line5.querySelector('path').getAttribute('d') || '').split(' ').slice(-2)[0]) : NaN;
+  const kr = knob5.getBoundingClientRect();
+  const lr = $('.mx-lines').getBoundingClientRect();
+  const endOk = Math.abs(lr.left + end - (kr.left + kr.width / 2)) < 2;
+  check('53b: with mixer track 2 picked, a click on the arrow under strip 5 routes it there as well (one route more, at 100 %); the arrow becomes a knob and a line runs to it',
+    arrowShown && routes(2) === '0:100,5:100' && !knob5.hidden && arrow5.hidden && ls.length === 2 && endOk && ui().mixerSel === 2,
+    JSON.stringify({ arrowShown, routes: routes(2), lines: ls.length, endOk, sel: ui().mixerSel }));
+
+  // The knob: a drag down turns it down, one undo step; a click keeps the pick; a double-click: 100 %.
+  const dial = knob5.querySelector('.knob');
+  const r5 = dial.getBoundingClientRect();
+  await drag(win, dial, r5.left + r5.width / 2, r5.top + r5.height / 2 + 45);
+  await settle();
+  const dragged = song().mixer[2].routes.find((/** @type {any} */ r) => r.to === 5).amount;
+  d.act('undo');
+  const undone = routes(2);
+  d.act('redo');
+  await settle();
+  tap(win, dial, r5.left + r5.width / 2, r5.top + r5.height / 2);
+  dial.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true }));
+  await settle();
+  const keptPick = ui().mixerSel === 2;
+  await sleep(400);
+  tap(win, dial, r5.left + r5.width / 2, r5.top + r5.height / 2);
+  await sleep(60);
+  tap(win, dial, r5.left + r5.width / 2, r5.top + r5.height / 2);
+  await settle();
+  const reset = routes(2);
+  check('53b: the route knob under strip 5, dragged down, sends less (one undo step); a click on it keeps strip 2 picked; a double-click puts it back to 100 %',
+    dragged < 1 && dragged > 0 && undone === '0:100,5:100' && keptPick && reset === '0:100,5:100',
+    JSON.stringify({ dragged, undone, keptPick, reset }));
+
+  // The arrow's right click menu: "Route to this track only"; undo brings the others back.
+  rightClick(foot(6).querySelector('.mx-route-arrow'));
+  await settle();
+  const pop = $('.mx-route-pop:not([hidden])');
+  const lineTexts = pop ? [...pop.querySelectorAll('.menu-item')].filter((b) => !b.hidden).map((b) => b.textContent).join(' | ') : '';
+  const only = pop ? [...pop.querySelectorAll('.menu-item')].find((b) => b.textContent === 'Route to this track only') : null;
+  if (only) only.click();
+  await settle();
+  const onlyRoutes = routes(2);
+  const onlyLines = lines().length;
+  d.act('undo');
+  await settle();
+  check('53b: a right click on the arrow under strip 6 opens its menu ("Route to this track", "Route to this track only"); "only" leaves the one route into 6 (one line); undo brings the others back',
+    lineTexts === 'Route to this track | Route to this track only' && onlyRoutes === '6:100' && onlyLines === 1 && routes(2) === '0:100,5:100' && !$('.mx-route-pop:not([hidden])'),
+    JSON.stringify({ lineTexts, onlyRoutes, onlyLines, after: routes(2) }));
+
+  // The knob's right click menu: "Remove this route".
+  rightClick(foot(5).querySelector('.mx-route-knob-box'));
+  await settle();
+  const pop2 = $('.mx-route-pop:not([hidden])');
+  const knobTexts = pop2 ? [...pop2.querySelectorAll('.menu-item')].filter((b) => !b.hidden).map((b) => b.textContent).join(' | ') : '';
+  const remove = pop2 ? [...pop2.querySelectorAll('.menu-item')].find((b) => b.textContent === 'Remove this route') : null;
+  if (remove) remove.click();
+  await settle();
+  check('53b: a right click on the knob under strip 5 opens its menu ("Route to this track only", "Remove this route"); "Remove" takes the route away and the arrow comes back',
+    knobTexts === 'Route to this track only | Remove this route' && routes(2) === '0:100' && !foot(5).querySelector('.mx-route-arrow').hidden && lines().length === 1,
+    JSON.stringify({ knobTexts, routes: routes(2), lines: lines().length }));
+
+  // A loop is never offered: 6 goes into 2, so 2 into 6 shows a dimmed arrow that does nothing.
+  d.store.request({ op: 'mixRouteSet', mixer: 6, to: 2 });
+  await settle();
+  const a6 = foot(6).querySelector('.mx-route-arrow');
+  const dimmed = a6.classList.contains('is-refused') && /loop/.test(a6.title || '');
+  a6.click();
+  rightClick(a6);
+  await settle();
+  const nothing = routes(2) === '0:100' && !$('.mx-route-pop:not([hidden])') && ui().mixerSel === 2;
+  d.store.request({ op: 'mixRouteRemove', mixer: 6, to: 2 });
+  check('53b: where a route would close a loop (6 already goes into 2) the arrow under strip 6 is dimmed, says why, and a click or right click does nothing',
+    dimmed && nothing, JSON.stringify({ dimmed, title: a6.title, routes: routes(2) }));
+
+  // The lines follow the pick; the master picked shows none; a track with no route shows the sign.
+  $('.mx-strip[data-mixer="3"]').click();
+  await settle();
+  const three = lines().length;
+  const knobAtMaster = !foot(0).querySelector('.mx-route-knob-box').hidden;
+  $('.mx-strip[data-mixer="0"]').click();
+  await settle();
+  const none = lines().length;
+  const arrowsOff = [...doc.querySelectorAll('.mx-route-arrow')].every((a) => a.hidden);
+  d.store.request({ op: 'mixRouteRemove', mixer: 3, to: 0 });
+  await settle();
+  const sign = $('.mx-strip[data-mixer="3"] .mx-nowhere');
+  const signShown = !!sign && !sign.hidden && /goes nowhere/.test(sign.title || '');
+  d.act('undo');
+  await settle();
+  check('53b: the lines follow the pick (strip 3: one line, into the master\'s knob; the master picked: no lines, no arrows); a track with no route left shows the "goes nowhere" sign',
+    three === 1 && knobAtMaster && none === 0 && arrowsOff && signShown && sign.hidden, JSON.stringify({ three, knobAtMaster, none, arrowsOff, signShown }));
 }
 
 /**
