@@ -10,14 +10,14 @@ The song itself as plain data, and the only code that changes it.
 | `song.js` | The types, the limits that are constants, the makers (`createSong`, `createTrack`, `createPattern`, `createEffect`) and small pure helpers |
 | `edits.js` | `applyEdit(song, edit, defs)`: every op, each returning the edit that undoes it. The header lists every op with its fields |
 | `validate.js` | `cleanSong` (anything of today's format in, a valid song or nothing out), `openAnySong` (the open paths' door: converts an older song first), `songRefusal` and `REFUSAL_TEXT` (why a song is not opened), `openEditList` (replays a recorded list of edits), `cleanSession` |
-| `convert.js` | `convertSong`: songs of older formats (play-tests 0.001 to 0.005, formats 1 to 7) brought up to today's, one step per format; `convertedName`, `convertedNote`, `CONVERT_TEXT` |
+| `convert.js` | `convertSong`: songs of older formats (play-tests 0.001 to 0.005 and the builds after it, formats 1 to 8) brought up to today's, one step per format; `convertedName`, `convertedNote`, `CONVERT_TEXT` |
 | `routes.js` | Mixer routes (format 8), read helpers only: `canRoute`, `routeRefusal` + `ROUTE_TEXT`, `routeOf`, `mixerRoutes`, `routeFeeders`, `routeReaches`, `reachesMaster`, `mixerOrder`, `soloPaths`, `routeOpen`, `soloLetsIn` |
 | `store.js` | One player's song: `request(edit)`, undo and redo per player, what waits for the host online |
 | `session.js`, `sessionStore.js` | What the room hears right now (play, stop, which pattern loops). Never saved, never undone |
 | `defs.js` | Turns the data files into one `Defs` object |
 | `hash.js` | The song's fingerprint |
 
-## How a song is put together (format 8, the FL way)
+## How a song is put together (format 9, the FL way)
 
 - **Instruments** are `song.tracks` (kind `synth`, `drums` or `sampler`), in the order of `song.trackOrder`. An instrument has its sound, its own effects, volume, pan, mute, solo, its share of the swing, and `mixer`: the number of the mixer track it plays into (0 = the master). It owns no patterns.
 - **A pattern is one thing for the whole song and holds every instrument.** `song.patterns`, in the order of `song.patternOrder`. A pattern has an id, a name (`''` shows as "Pattern N" by its place in the list), a colour (`-1` = the default), a length in steps, and `parts`: per instrument (by track id) its `notes` and its `rowSteps` (a loop length per row).
@@ -105,6 +105,34 @@ FL's "Route to this track". Every numbered mixer track has `routes`: a list of `
 | "Route to this track only" | `mixRouteOnly { mixer, to, amount? }`: every route of the track is replaced by this one |
 | Back to the start: into the master only | `mixRouteOnly { mixer, to: 0, amount: 1 }` |
 
+## The pan law and more values per note (format 9, item 58)
+
+**The pan law.** `song.panLaw` says how every pan of the song turns a sound: `'old'` or `'even'` (`PAN_LAWS` in `song.js`). The maths is written once, `panGainLeft(pan, even)` / `panGainRight(pan, even)` in `song.js`, used by the sound engine.
+
+- **Old** (formats 1 to 8): the side the pan turns away from is turned down in a straight line, the other stays at 1. A sound in the middle is 3 dB louder than the same sound turned fully to a side.
+- **Even loudness**: the usual equal-power (sine / cosine) law, lifted by 3 dB so a sound in the middle stays exactly as it was (1 and 1). Turned fully to one side, it comes out of that side 3 dB louder (x1.414) and not at all from the other: left² + right² stays the same wherever it is turned.
+- In the middle both laws give exactly 1 and 1, so a song whose pans are all in the middle sounds the same under both.
+- **Where it counts:** an instrument's pan, a mixer track's pan, the master's pan, a drum pad's pan, the sampler's pan (its envelope and LFO pan), and a note's own pan. Not inside the synth (oscillator and sub pans are part of the sound's design and keep their own balance) and not the Utility effect's pan.
+- A new song is `'even'`; a converted song is `'old'`, so it sounds as it did. A format 9 song without the field is given `'even'` by `cleanSong`.
+
+**More values per note.** Every note has, besides vel, chance and repeat:
+
+| Field | Range | Default | Meaning |
+|---|---|---|---|
+| `pan` | -1..1 | 0 | the note's own pan, on top of its instrument's (by the song's pan law) |
+| `release` | 0.25..4 | 1 | how long it rings on after it ends: every envelope's release time of that note times this. A drum hit has no release (nothing changes) |
+| `slide` | 0..1000 ms | 0 | the note starts at the pitch of the note this instrument started before it and glides to its own pitch in that time, whatever the synth's Glide knob and "Glide when" say. 0 = no slide (the Glide knob works as before). On a sampler only while it plays keys. A drum hit does not slide. The very first note after a new song or a new instrument has nothing to slide from |
+
+Chance (from format 2) stays as it was: rolled each time the note comes round, from the note's id and the song position (`chanceRoll` in `engine/seq/sequencer.js`), so every friend's PC, a second listen and a WAV export all play the same choice. The piano roll's lane now shows it too.
+
+Ranges and defaults: `RANGES.notePan`, `RANGES.release`, `RANGES.slide`, `DEFAULTS.notePan`, `DEFAULTS.noteRelease`, `DEFAULTS.noteSlide`, `DEFAULTS.panLaw`, `DEFAULTS.oldPanLaw`. `noteValues(note)` gives a note's chance, repeat, pan, release and slide with the defaults filled in (paste, chop). A recorded note (item 57) gets the defaults.
+
+| What | Edit |
+|---|---|
+| The song's pan law | `songSet { key: 'panLaw', value: 'old' \| 'even' }` (undo gives the old one back) |
+| A note's pan, release or slide | `noteSet { patternId, trackId, noteId, changes: { pan?, release?, slide? } }` (clamped; one drag in the lane is one undo step) |
+| A new note with them | `noteAdd { ..., note: { ..., pan?, release?, slide? } }` (left out = the defaults) |
+
 ## The edits the windows use
 
 | What | Edit |
@@ -114,7 +142,7 @@ FL's "Route to this track". Every numbered mixer track has `routes`: a list of `
 | Rename, recolour, resize | `patternSet { patternId, key: 'name' / 'color' / 'lengthSteps', value }` |
 | Reorder | `patternMove { patternId, index }` |
 | Duplicate | `patternDup { patternId, newId, name?, index? }` (lands right after the one it copies) |
-| A note | `noteAdd { patternId, trackId, note }`, `noteRemove { patternId, trackId, noteId }`, `noteSet { patternId, trackId, noteId, changes }` |
+| A note | `noteAdd { patternId, trackId, note }`, `noteRemove { patternId, trackId, noteId }`, `noteSet { patternId, trackId, noteId, changes }` (changes may carry pan, release, slide: format 9) |
 | A row's own loop length | `rowSet { patternId, trackId, pitch, steps }` (0 clears it) |
 | A block | `placeAdd { placement: { id, patternId, lane, startStep, lengthSteps?, offsetSteps?, name?, color? } }`, `placeRemove { placementId }` |
 | Move, stretch, trim, rename, recolour a block, give it another pattern | `placeSet { placementId, changes: { startStep?, lengthSteps?, offsetSteps?, patternId?, name?, color? } }` |
@@ -134,6 +162,7 @@ Several edits that belong together go in one `batch` (all or nothing, one undo s
   - Proof: `tools/oldsongs/fixtures.js` (old songs), `tools/oldsongs/recorded.json` (how the engines of 0.001 and 0.003 played them), engine-check group `convert` (the converted songs, bit for bit), song-check group 13.
   - From format 7 on every change to the song format adds its step to `CONVERT_STEPS` (Jon: "Yes, songs matter").
   - Format 7 to 8 (play-tests 0.004 and 0.005): every numbered mixer track gets one route, into the master at 1, the master none. That is where every mixer track went before, so the song sounds the same bit for bit. Proof: `tools/oldsongs/song7.json` (a format 7 song with mixer tracks, slots, pans, faders and a muted mixer track), rendered by the engine before routes (`recorded.json`, `f7-mixer`), engine-check group `convert`.
+  - Format 8 to 9 (the builds after 0.005; item 58): the song gets `panLaw: 'old'` (the balance it was made with), every note `pan: 0`, `release: 1`, `slide: 0`. So the song sounds the same bit for bit. Proof: `tools/oldsongs/song8.json` (a format 8 song with instrument, mixer track, master, drum pad, oscillator and sampler pans, pan modulation and a route), rendered by the engine of commit 4054bc8, before format 9 (`recorded.json`, `f8-pan`), engine-check group `convert`; song-check group 13; files-check.
 
 ## Playing (the session)
 
@@ -143,7 +172,7 @@ Several edits that belong together go in one `batch` (all or nothing, one undo s
 
 ## Checks
 
-`tools/song-check.html?mute=1` (no view, no sound): group 13 converts the old songs of `tools/oldsongs/`; every op with undo and redo, refused edits, the edit replay from an empty song (`tools/songcheck/recorded.json`), the store alone and online, `cleanSong`, and one full song that must come through clean + validate with every field unchanged. Group 9c checks players' own sounds (the table, its limits, refs, cleanSong, two friends loading the same sound); group 9d mixer routes (the helpers, loops in every shape, solo in each case, cleanSong, two friends closing a loop at once); `recorded.json` was recorded again for format 8 (the same 185 edits as for format 7, plus 7 route edits).
+`tools/song-check.html?mute=1` (no view, no sound): group 13 converts the old songs of `tools/oldsongs/`; every op with undo and redo, refused edits, the edit replay from an empty song (`tools/songcheck/recorded.json`), the store alone and online, `cleanSong`, and one full song that must come through clean + validate with every field unchanged. Group 9c checks players' own sounds (the table, its limits, refs, cleanSong, two friends loading the same sound); group 9d mixer routes (the helpers, loops in every shape, solo in each case, cleanSong, two friends closing a loop at once); `recorded.json` was recorded again for format 8 (the same 185 edits as for format 7, plus 7 route edits), and again for format 9 (199 edits: 7 more for the pan law and a note's pan, release and slide).
 
 ## The windows (stage 1b)
 
