@@ -291,6 +291,22 @@ function effectsTo(c, trackId, kinds) {
   for (const k of kinds) c.d.act('fxAdd', { chain: trackId, kind: k });
 }
 
+/**
+ * What every case may count on, made once after the new song: its first synth (renamed "Bo"), a
+ * second synth with a long name, its drum kit and its first pattern (c.keep).
+ * @param {Ctx} c
+ * @returns {void}
+ */
+export function setup(c) {
+  c.keep.synth = trackOf(c, 'synth');
+  c.keep.drums = trackOf(c, 'drums');
+  c.keep.synth2 = addTrack(c, 'synth');
+  renameTrack(c, c.keep.synth, 'Bo');
+  renameTrack(c, c.keep.synth2, LONG_NAME);
+  c.d.act('trackSelect', { id: c.keep.synth });
+  c.keep.pid = c.d.ui().patternId;
+}
+
 /** @type {Case[]} */
 export const CASES = [
   // ------------------------------------------------------------------ the top bar
@@ -365,7 +381,7 @@ export const CASES = [
   // ------------------------------------------------------------------ the synth window
   {
     item: 'W1', name: 'synth: the Cutoff knob dragged from 20 Hz to 20 kHz shows its value; nothing in the window moves',
-    prep: async (c) => { c.keep.synth = trackOf(c, 'synth'); await openInst(c, c.keep.synth, 'sound'); },
+    prep: async (c) => { await openInst(c, c.keep.synth, 'sound'); },
     subject: (c) => { const k = control(c, 'knob', c.keep.synth, 'filter1.cutoff'); return k ? k.querySelector('.knob-value') : null; },
     around: (c) => [...all(inst(c), '.knob, .blk, .choice, .blk-head > *')],
     states: [0, 1, 0.55].map((f) => (/** @type {Ctx} */ c) => { const k = control(c, 'knob', c.keep.synth, 'filter1.cutoff'); if (k) drag(c, c.keep.synth, 'filter1.cutoff', at(k, f)); }),
@@ -381,7 +397,7 @@ export const CASES = [
   },
   {
     item: 'W2', name: 'synth Sound page: every choice through its first entries and its last',
-    prep: async (c) => { c.keep.synth = trackOf(c, 'synth'); await openInst(c, c.keep.synth, 'sound'); },
+    prep: async (c) => { await openInst(c, c.keep.synth, 'sound'); },
     subject: (c) => { const b = c.doc.getElementById('steady-values') || c.doc.createElement('span'); b.id = 'steady-values'; b.style.cssText = 'position:fixed;top:-100px;white-space:nowrap;visibility:hidden'; b.textContent = all(inst(c), '.choice-name-text').map((e) => e.textContent).join('|'); if (!b.isConnected) c.doc.body.append(b); return b; },
     around: (c) => [...all(inst(c), '.choice, .choice-box, .blk, .blk-head > *, .knob')],
     states: [0, 1, 2, 3, 99].map((i) => (/** @type {Ctx} */ c) => { setChoices(c, all(inst(c), '.page-sound')[0] || inst(c), i); }),
@@ -389,7 +405,7 @@ export const CASES = [
   },
   {
     item: 'S2', name: 'synth hint line: a knob dragged from a short value to a long one',
-    prep: async (c) => { c.keep.synth = trackOf(c, 'synth'); await openInst(c, c.keep.synth, 'sound'); },
+    prep: async (c) => { await openInst(c, c.keep.synth, 'sound'); },
     subject: (c) => c.q('.inst-hint .hint-value'),
     around: (c) => [c.q('.inst-hint .hint-name'), c.q('.inst-hint .hint-text'), c.q('.inst-hint')],
     states: [0, 1, 0.5].map((f) => (/** @type {Ctx} */ c) => { const k = control(c, 'knob', c.keep.synth, 'filter1.cutoff'); if (k) drag(c, c.keep.synth, 'filter1.cutoff', at(k, f)); }),
@@ -397,13 +413,7 @@ export const CASES = [
   },
   {
     item: 'S3', name: 'synth window bar: a track with a short name, then one with a long name',
-    prep: async (c) => {
-      c.keep.synth = trackOf(c, 'synth');
-      c.keep.synth2 = c.keep.synth2 || addTrack(c, 'synth');
-      renameTrack(c, c.keep.synth, 'Bo');
-      renameTrack(c, c.keep.synth2, LONG_NAME);
-      await openInst(c, c.keep.synth, 'sound');
-    },
+    prep: async (c) => { await openInst(c, c.keep.synth, 'sound'); },
     subject: (c) => c.q('.inst-head .inst-name'),
     around: (c) => [...kidsBut(c.q('.inst-head'), c.q('.inst-id')), ...all(c.q('.inst-head'), '.page-btn')],
     states: [(c) => { c.d.act('trackSelect', { id: c.keep.synth }); }, (c) => { c.d.act('trackSelect', { id: c.keep.synth2 }); }, (c) => { c.d.act('trackSelect', { id: c.keep.synth }); }],
@@ -520,7 +530,7 @@ export const CASES = [
   // ------------------------------------------------------------------ the sequencer
   {
     item: 'Q1', name: 'sequencer head: the picked pattern renamed from short to long',
-    prep: async (c) => { await front(c, 'sequencer'); c.keep.pid = c.d.ui().patternId; },
+    prep: async (c) => { await front(c, 'sequencer'); },
     subject: (c) => c.q('.seq-pattern-chip .pattern-chip-name'),
     around: (c) => [...kidsBut(c.q('.seq-pattern-chip') ? c.q('.seq-pattern-chip').parentElement : null, c.q('.seq-pattern-chip')), c.q('.seq-pattern-chip')],
     states: ['P', LONG_NAME, 'Verse'].map((n) => (/** @type {Ctx} */ c) => { c.d.store.request({ op: 'patternSet', patternId: c.keep.pid, key: 'name', value: n }); }),
@@ -535,7 +545,6 @@ export const CASES = [
   {
     item: 'Q3', name: 'sequencer head: "notes hidden past the end" appears (the Lane button stays put)',
     prep: (c) => {
-      c.keep.drums = trackOf(c, 'drums');
       c.d.store.request({ op: 'patternSet', patternId: c.keep.pid, key: 'lengthSteps', value: 32 });
       c.d.act('stepSet', { trackId: c.keep.drums, pitch: 36, tick: 20 * 24, grid: 24, on: true, phase: 'start', gesture: 'steady-q3' });
     },
@@ -594,7 +603,15 @@ export const CASES = [
     item: 'R3', name: 'piano roll lane: the note under the pointer, "Kick" then "Closed hat"',
     prep: async (c) => {
       c.d.act('trackSelect', { id: c.keep.drums });
-      c.d.act('stepSet', { trackId: c.keep.drums, pitch: 40, tick: 4 * 24, grid: 24, on: true, phase: 'start', gesture: 'steady-r3' });
+      const hat = 36 + c.d.defs().drums.pads.findIndex((/** @type {any} */ p) => p.name === 'Closed hat');
+      for (const [pitch, step] of [[36, 0], [hat, 4]]) {
+        const part = c.d.song().patterns[c.keep.pid].parts[c.keep.drums];
+        const there = part && Object.values(part.notes).some((/** @type {any} */ n) => n.pitch === pitch && n.start === step * 24);
+        if (!there) c.d.act('stepSet', { trackId: c.keep.drums, pitch, tick: step * 24, grid: 24, on: true, phase: 'start', gesture: 'steady-r3-' + pitch });
+      }
+      // Notes picked: the lane says "Picked notes only" beside the read-out.
+      const part = c.d.song().patterns[c.keep.pid].parts[c.keep.drums];
+      c.d.ui().roll.sel = new Set(Object.keys(part.notes));
       c.d.ui().roll.laneOpen = true;
       redrawAll(c);
       await c.settle();
@@ -611,7 +628,7 @@ export const CASES = [
       c.d.ui().roll.laneHover = n ? n.id : '';
       redrawAll(c);
     }),
-    after: (c) => { c.d.ui().roll.laneHover = ''; c.d.ui().roll.laneOpen = false; c.d.act('trackSelect', { id: c.keep.synth }); },
+    after: (c) => { c.d.ui().roll.laneHover = ''; c.d.ui().roll.sel = new Set(); c.d.ui().roll.laneOpen = false; c.d.act('trackSelect', { id: c.keep.synth }); },
   },
 
   // ------------------------------------------------------------------ the playlist

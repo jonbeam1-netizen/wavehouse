@@ -8,6 +8,8 @@
 .pl-tool-tabs .tab { font-size: var(--fs-xs); }
 .pl-snap-box .choice-name { min-width: 0; font-size: var(--fs-xs); }
 .pl-head-btn { height: 1.5rem; white-space: nowrap; }
+/* "Block", "3 blocks", "12 blocks": one width, so + Marker and Loop stay put (item 51). */
+.pl-block-btn { width: var(--pl-block-btn-w); }
 /* The Block button is faint until blocks are picked: its menu works on them. */
 .pl-head-btn[data-action="placeMenu"] { opacity: 0.55; }
 .pl-head-btn.is-ready { opacity: 1; color: var(--text-1); border-color: var(--line-3); }

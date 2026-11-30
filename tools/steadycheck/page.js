@@ -16,7 +16,7 @@
 // GAME.debug.drawn (not a fixed time): a hidden browser window draws only about once a second.
 // It does not prove how anything looks. Results show on the page and on window.GAME.debug.steadyCheck.
 
-import { CASES } from './cases.js';
+import { CASES, setup } from './cases.js';
 
 /**
  * @typedef {Object} Result
@@ -271,6 +271,7 @@ async function main() {
 
   d.act('newSong');
   await until(() => d.ui().screen === 'work', 5000);
+  setup(c);
   await c.settle();
   for (const k of CASES) {
     if (only && !k.item.startsWith(only)) continue;

@@ -277,12 +277,13 @@
 .seq-swing { display: flex; align-items: center; gap: 0.35rem; width: 7.2rem; min-width: 0; }
 .seq-swing .fader-head { order: 2; }
 .seq-swing .fader-name { display: none; }
-.seq-swing .fader-value { min-width: 2.1rem; text-align: right; }
+.seq-swing .fader-value { width: var(--seq-swing-value-w); text-align: right; }
 .seq-swing .fader-track { flex: 1; margin: 0 0.25rem; }
 
-.seq-hidden-hint { font-size: var(--fs-xs); color: var(--meter-high); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; cursor: help; }
-.seq-tools-space { flex: 1; }
-.seq-lane-btn { height: 1.5rem; }
+/* The hint takes the room that is left (it never asks for more, so it never pushes the Lane button
+   to another line) and is cut short with … where that room is small (item 51). */
+.seq-hidden-hint { flex: 1 1 0; font-size: var(--fs-xs); color: var(--meter-high); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; cursor: help; }
+.seq-lane-btn { height: 1.5rem; margin-left: auto; }
 
 /* ---- The grid ---- */
 .seq-canvas { display: block; touch-action: none; cursor: pointer; }

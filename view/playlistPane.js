@@ -136,7 +136,7 @@ export function createPlaylistPane(ctx) {
   });
   snapBox.el.classList.add('pl-snap-box');
   snapBox.el.title = 'Snap: what blocks, the loop and the play start land on: bars, beats or single steps. Hold Alt while dragging for single steps.';
-  const blockBtn = button('pill-btn pl-head-btn', 'Block', ACTION_PLACE_MENU, 'The picked blocks: name, colour, which pattern they play, a copy of their own, split, loop, duplicate');
+  const blockBtn = button('pill-btn pl-head-btn pl-block-btn', 'Block', ACTION_PLACE_MENU, 'The picked blocks: name, colour, which pattern they play, a copy of their own, split, loop, duplicate');
   const markerBtn = button('pill-btn pl-head-btn', '+ Marker', ACTION_MARKER_ADD, 'Add a marker at the play start (or double-click the ruler). Click a marker to play from it, drag it to move it, double-click it to name it, right click removes it.');
   const loopBtn = button('pill-btn pl-head-btn', 'Loop', ACTION_LOOP_TOGGLE, 'Loop the region set on the ruler (drag along the ruler to set it; Ctrl+Shift+L puts it round the picked blocks)');
   const spacer = W.el('span', 'pl-tools-space');

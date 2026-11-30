@@ -24,7 +24,11 @@
 .roll-inst .choice-name { min-width: 0; font-size: var(--fs-sm); font-weight: 650; color: var(--text-1); }
 
 .roll-head-btn { height: 1.5rem; max-width: 12rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.roll-head-btn.is-snap::after { content: ''; display: inline-block; width: 0.4rem; height: 0.4rem; margin-left: 0.35rem; border-radius: 50%; background: var(--accent); vertical-align: 0.05rem; }
+/* Scale and Chord keep one width whatever they name, and the snap dot lies in room kept for it at
+   the button's end, so picking a scale or a chord moves nothing beside them (item 51). */
+.roll-head-btn[data-page="scale"] { position: relative; width: var(--roll-scale-w); max-width: none; padding-right: 1.15rem; }
+.roll-head-btn[data-page="chord"] { width: var(--roll-chord-w); max-width: none; }
+.roll-head-btn.is-snap::after { content: ''; position: absolute; right: 0.45rem; top: 50%; width: 0.4rem; height: 0.4rem; margin-top: -0.2rem; border-radius: 50%; background: var(--accent); }
 .roll-head-btn.is-open { color: var(--text-1); border-color: var(--line-3); background: var(--bg-hover); }
 .roll-snap-box .choice-name { min-width: 0; font-size: var(--fs-xs); }
 .roll-tool-tabs .tab { font-size: var(--fs-xs); }
@@ -158,7 +162,9 @@
 .roll-lane-tabs.tabs-line { gap: 0.8rem; }
 .roll-lane-tabs .tab { height: var(--roll-lane-strip-h); font-size: var(--fs-2xs); }
 .roll-lane-hint { margin-left: auto; font-size: var(--fs-2xs); color: var(--text-3); white-space: nowrap; cursor: help; }
-.roll-lane-value { min-width: 5.5rem; font-size: var(--fs-xs); color: var(--accent); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.roll-lane-value { flex: none; display: flex; justify-content: flex-end; gap: 0.5em; width: var(--roll-lane-value-w); font-size: var(--fs-xs); color: var(--accent); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.roll-lane-value-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.roll-lane-value-num { flex: none; min-width: 3em; text-align: right; }
 .roll-lane-hint:empty + .roll-lane-value { margin-left: auto; }
 .roll-lane-wrap { position: relative; flex: 1; min-height: 0; }
 .roll-lane-canvas { cursor: ns-resize; }

@@ -678,6 +678,12 @@
   --synwin-id-w: 15rem;
   --synwin-page-count-w: 1.3rem;
   --synwin-src-count-w: 1.05rem;
+  --pat-chip-w: 8.5rem;
+  --seq-swing-value-w: 2.9rem;
+  --roll-scale-w: 10rem;
+  --roll-chord-w: 7.5rem;
+  --pl-block-btn-w: 6rem;
+  --roll-lane-value-w: 8.5rem;
 }
 
 /* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560

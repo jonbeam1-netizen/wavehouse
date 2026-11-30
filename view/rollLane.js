@@ -52,7 +52,12 @@ export function createRollLane() {
     el.title = LANES[el.dataset.id || 'vel'].hint + ' Drag a bar to set it, drag across to draw several, right-drag (or Shift + drag) for a straight ramp.';
   }
   const hint = W.el('span', 'roll-lane-hint');
+  // The note under the pointer: its name (cut short when long) and its value, in one fixed width,
+  // so "Kick" or "Closed hat" moves nothing beside it (item 51).
   const readout = W.el('span', 'roll-lane-value');
+  const readName = W.el('span', 'roll-lane-value-name');
+  const readNum = W.el('span', 'roll-lane-value-num');
+  readout.append(readName, readNum);
   strip.append(tabs.el, hint, readout);
   const wrap = W.el('div', 'roll-lane-wrap');
   const sharp = W.createSharpCanvas('roll-canvas roll-lane-canvas', (c, w, h) => draw(c, w, h));
@@ -180,7 +185,8 @@ export function createRollLane() {
     const s = shown;
     const kind = s ? LANES[s.kind] : null;
     const b = hoverId ? stems.find((x) => x.id === hoverId) : null;
-    W.setText(readout, kind && b ? b.name + '  ' + kind.text(b.value) : '');
+    W.setText(readName, kind && b ? b.name : '');
+    W.setText(readNum, kind && b ? kind.text(b.value) : '');
   }
 
   /**

@@ -225,9 +225,10 @@ export function createSequencerPane(ctx) {
   swing.el.title = 'Swing for the whole song: how late every second 16th plays. Each instrument takes a share of it (its menu).';
   const hiddenHint = W.el('span', 'seq-hidden-hint');
   hiddenHint.title = 'These notes sit after the end of the pattern (or of their row). They are kept in the song, but not shown and not played. Choose a longer pattern (Bars) or row to get them back.';
-  const spacer = W.el('span', 'seq-tools-space');
+  // The hint is also the room between the tools and the Lane button: it is always there (empty when
+  // no note is hidden), so its words never move anything (item 51).
   const laneBtn = button('pill-btn seq-lane-btn', 'Lane', ACTION_SEQ_LANE_TOGGLE, 'Show or hide the lane under the steps (velocity, chance, repeat, shift)');
-  const tools = [chip, lenCaption, lengths.el, gridCaption, gridBox.el, swingCaption, swing.el, hiddenHint, spacer, laneBtn];
+  const tools = [chip, lenCaption, lengths.el, gridCaption, gridBox.el, swingCaption, swing.el, hiddenHint, laneBtn];
 
   // ---- body ----
   const body = W.el('div', 'seq');
@@ -1122,7 +1123,6 @@ export function createSequencerPane(ctx) {
       let hidden = 0;
       for (const ti of info.values()) hidden += ti.hidden;
       W.setText(hiddenHint, hidden ? hidden + (hidden === 1 ? ' note' : ' notes') + ' hidden past the end' : '');
-      hiddenHint.hidden = !hidden;
 
       // The lane: the picked row's values, one per shown step that has a hit.
       const picked = pickedRow(song, ui);

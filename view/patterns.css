@@ -146,7 +146,8 @@
   align-items: center;
   gap: 0.35rem;
   flex: none;
-  max-width: 11rem;
+  /* One width whatever the name (item 51): picking or renaming a pattern moves no tool beside it. */
+  width: var(--pat-chip-w);
   height: 1.5rem;
   box-sizing: border-box;
   padding: 0 0.5rem 0 0.4rem;
