@@ -18,6 +18,8 @@ export const DEFAULT_LIMITS = Object.freeze({
   maxNotesPerPattern: 1024,
   maxEffects: 8,
   maxLanes: 32,
+  mixerTracks: 16,
+  mixerSlots: 10,
   bpmMin: 40,
   bpmMax: 240,
   swingMaxSteps: 1 / 3,
@@ -298,6 +300,9 @@ export function buildDefs(raw) {
     maxNotesPerPattern: countOf(lim.maxNotesPerPattern, DEFAULT_LIMITS.maxNotesPerPattern, 1),
     maxEffects: countOf(lim.maxEffects, DEFAULT_LIMITS.maxEffects, 0),
     maxLanes: countOf(lim.maxLanes, DEFAULT_LIMITS.maxLanes, 1),
+    // The numbered mixer tracks (the master is one more, number 0) and the effect slots each has.
+    mixerTracks: countOf(lim.mixerTracks, DEFAULT_LIMITS.mixerTracks, 0),
+    mixerSlots: countOf(lim.mixerSlots, DEFAULT_LIMITS.mixerSlots, 0),
     bpmMin,
     bpmMax,
     swingMaxSteps: isNumber(lim.swingMaxSteps)

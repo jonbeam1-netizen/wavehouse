@@ -2,7 +2,8 @@
 // runChecks(recorded) returns a list of { group, name, pass, detail }.
 
 import {
-  createSong, createTrack, createPattern, createEffect, clampParam, patternLengthTicks,
+  createSong, createTrack, createPattern, createEffect, createSlotEffect, clampParam, patternLengthTicks, slotEffects, findSlot,
+  mixerAudible, anyMixerSolo, mixerLabel,
   DRUM_BASE_PITCH, FORMAT, OLDEST_FORMAT, TICKS_PER_STEP, RANGES, DEFAULTS, MAX_MARKERS, MAX_PATTERN_STEPS, MAX_SONG_STEPS, MAX_PLACEMENTS,
   effectiveSwing, swingPosition, swingDelaySteps, rowLengthSteps, hasRowLength, repeatHitLength,
   placementOffset, placementPatternStep, partOf, partView, patternLabel, patternIsEmpty,
@@ -47,7 +48,8 @@ function must(song, edit) {
 
 /**
  * The base song most checks start from (song format 4: a pattern holds a part per instrument):
- *   tracks A (synth) and B (drums); A has mod m1, effects f1 and f2; master has effect mf1;
+ *   tracks A (synth) and B (drums), both on the master (mixer 0); A has mod m1, effects f1 and f2;
+ *   the master (mixer track 0) has effect mf1 in slot 0 (song format 5);
  *   patterns, in this order: P1 "One" (A plays n1 n2), P2 "Beat" (B plays d1), P3 "Three" (32 steps, empty);
  *   placements L1 (P1, lane 0), L2 (P2, lane 1), L3 (P3, lane 0, right after L1).
  * @returns {Object}
@@ -59,7 +61,7 @@ function makeBase() {
   must(song, { op: OP.modAdd, trackId: 'A', mod: { id: 'm1', source: 'lfo1', target: 'filter1.cutoff', amount: 0.5 } });
   must(song, { op: OP.fxAdd, trackId: 'A', fx: createEffect(defs, 'delay', 'f1') });
   must(song, { op: OP.fxAdd, trackId: 'A', fx: createEffect(defs, 'delay', 'f2') });
-  must(song, { op: OP.fxAdd, trackId: 'master', fx: createEffect(defs, 'delay', 'mf1') });
+  must(song, { op: OP.mixFxPut, mixer: 0, slot: 0, effect: createSlotEffect(defs, 'delay', 'mf1') });
   must(song, { op: OP.patternAdd, pattern: createPattern('P1', 'One', 16) });
   must(song, { op: OP.patternAdd, pattern: createPattern('P2', 'Beat', 16) });
   must(song, { op: OP.patternAdd, pattern: createPattern('P3', 'Three', 32) });
@@ -160,7 +162,7 @@ const OP_CASES = [
   { name: 'songSet name', make: () => ({ op: 'songSet', key: 'name', value: 'Hello' }), expect: (s) => s.name === 'Hello' },
   { name: 'songSet bpm', make: () => ({ op: 'songSet', key: 'bpm', value: 133 }), expect: (s) => s.bpm === 133 },
   { name: 'songSet swing', make: () => ({ op: 'songSet', key: 'swing', value: 0.5 }), expect: (s) => s.swing === 0.5 },
-  { name: 'songSet masterVolume', make: () => ({ op: 'songSet', key: 'masterVolume', value: 0.3 }), expect: (s) => s.master.volume === 0.3 },
+  { name: 'mixSet volume of the master (mixer 0)', make: () => ({ op: 'mixSet', mixer: 0, key: 'volume', value: 0.3 }), expect: (s) => s.mixer[0].volume === 0.3 },
   { name: 'trackAdd synth at index 0', make: () => ({ op: 'trackAdd', track: createTrack(defs, 'synth', 'C', 'New', 4), index: 0 }),
     expect: (s) => s.trackOrder[0] === 'C' && s.tracks.C.lfos.length === 2 },
   { name: 'trackAdd drums at end', make: () => ({ op: 'trackAdd', track: createTrack(defs, 'drums', 'D', 'Kit', 4) }),
@@ -224,16 +226,16 @@ const OP_CASES = [
   { name: 'lfoSet', make: () => ({ op: 'lfoSet', trackId: 'A', index: 1, shape: { points: [{ x: 0.1, y: 0 }, { x: 0.5, y: 0.5, curve: 0.5 }, { x: 0.9, y: 1 }] } }),
     expect: (s) => s.tracks.A.lfos[1].points[0].x === 0 && s.tracks.A.lfos[1].points[2].x === 1 },
   { name: 'fxAdd track', make: () => ({ op: 'fxAdd', trackId: 'B', fx: createEffect(defs, 'delay', 'f3') }), expect: (s) => s.tracks.B.effects.length === 1 },
-  { name: 'fxAdd master at index 0', make: () => ({ op: 'fxAdd', trackId: 'master', fx: createEffect(defs, 'delay', 'mf2'), index: 0 }),
-    expect: (s) => s.master.effects[0].id === 'mf2' },
+  { name: 'mixFxPut into an empty master slot', make: () => ({ op: 'mixFxPut', mixer: 0, slot: 3, effect: createSlotEffect(defs, 'delay', 'mf2') }),
+    expect: (s) => s.mixer[0].slots[3].id === 'mf2' && s.mixer[0].slots[0].id === 'mf1' && s.mixer[0].slots[1] === null },
   { name: 'fxRemove', make: () => ({ op: 'fxRemove', trackId: 'A', fxId: 'f1' }), expect: (s) => s.tracks.A.effects.map((f) => f.id).join() === 'f2' },
-  { name: 'fxRemove master', make: () => ({ op: 'fxRemove', trackId: 'master', fxId: 'mf1' }), expect: (s) => s.master.effects.length === 0 },
+  { name: 'mixFxRemove master slot', make: () => ({ op: 'mixFxRemove', mixer: 0, slot: 0 }), expect: (s) => s.mixer[0].slots.every((f) => f === null) },
   { name: 'fxMove', make: () => ({ op: 'fxMove', trackId: 'A', fxId: 'f2', index: 0 }), expect: (s) => s.tracks.A.effects.map((f) => f.id).join() === 'f2,f1' },
   { name: 'fxSet param', make: () => ({ op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'time', value: 100 }), expect: (s) => s.tracks.A.effects[0].params.time === 100 },
   { name: 'fxSet on', make: () => ({ op: 'fxSet', trackId: 'A', fxId: 'f2', key: 'on', value: false }), expect: (s) => s.tracks.A.effects[1].on === false },
-  { name: 'fxSet master', make: () => ({ op: 'fxSet', trackId: 'master', fxId: 'mf1', key: 'sync', value: 1 }), expect: (s) => s.master.effects[0].params.sync === 1 },
+  { name: 'mixFxParam on the master', make: () => ({ op: 'mixFxParam', fxId: 'mf1', param: 'sync', value: 1 }), expect: (s) => s.mixer[0].slots[0].params.sync === 1 },
   { name: 'fxSet link to another track', make: () => ({ op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'link', value: 'B' }), expect: (s) => s.tracks.A.effects[0].link === 'B' },
-  { name: 'fxSet link on master', make: () => ({ op: 'fxSet', trackId: 'master', fxId: 'mf1', key: 'link', value: 'A' }), expect: (s) => s.master.effects[0].link === 'A' },
+  { name: 'mixFxSet link on the master to mixer track 2', make: () => ({ op: 'mixFxSet', fxId: 'mf1', key: 'link', value: '2' }), expect: (s) => s.mixer[0].slots[0].link === '2' },
   { name: 'fxSet link back to empty', make: (s) => { must(s, { op: 'fxSet', trackId: 'A', fxId: 'f2', key: 'link', value: 'B' });
     return { op: 'fxSet', trackId: 'A', fxId: 'f2', key: 'link', value: '' }; }, expect: (s) => s.tracks.A.effects[1].link === '' },
   { name: 'fxAdd with a link', make: () => ({ op: 'fxAdd', trackId: 'B', fx: Object.assign(createEffect(defs, 'delay', 'f3'), { link: 'A' }) }),
@@ -242,9 +244,58 @@ const OP_CASES = [
     expect: (s) => s.tracks.B.effects[0].link === '' },
   { name: 'trackRemove clears links to it (undo puts them back)', make: (s) => {
     must(s, { op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'link', value: 'B' });
-    must(s, { op: 'fxSet', trackId: 'master', fxId: 'mf1', key: 'link', value: 'B' });
+    must(s, { op: 'mixFxSet', fxId: 'mf1', key: 'link', value: '1' });
     return { op: 'trackRemove', trackId: 'B' };
-  }, expect: (s) => !s.tracks.B && s.tracks.A.effects[0].link === '' && s.master.effects[0].link === '' },
+  }, expect: (s) => !s.tracks.B && s.tracks.A.effects[0].link === '' && s.mixer[0].slots[0].link === '1' },
+  // The mixer (song format 5).
+  { name: 'trackSet mixer (the instrument plays into mixer track 3)', make: () => ({ op: 'trackSet', trackId: 'A', key: 'mixer', value: 3 }),
+    expect: (s) => s.tracks.A.mixer === 3 && s.tracks.B.mixer === 0 },
+  { name: 'trackSet mixer back to the master', make: (s) => { must(s, { op: 'trackSet', trackId: 'A', key: 'mixer', value: 2 }); return { op: 'trackSet', trackId: 'A', key: 'mixer', value: 0 }; },
+    expect: (s) => s.tracks.A.mixer === 0 },
+  { name: 'trackAdd on a mixer track', make: () => ({ op: 'trackAdd', track: Object.assign(createTrack(defs, 'synth', 'C', 'C', 0), { mixer: 4 }) }),
+    expect: (s) => s.tracks.C.mixer === 4 },
+  { name: 'mixSet name', make: () => ({ op: 'mixSet', mixer: 2, key: 'name', value: 'Drum bus' }), expect: (s) => s.mixer[2].name === 'Drum bus' },
+  { name: 'mixSet color', make: () => ({ op: 'mixSet', mixer: 2, key: 'color', value: 5 }), expect: (s) => s.mixer[2].color === 5 },
+  { name: 'mixSet color back to the default (-1)', make: (s) => { must(s, { op: 'mixSet', mixer: 2, key: 'color', value: 5 }); return { op: 'mixSet', mixer: 2, key: 'color', value: -1 }; },
+    expect: (s) => s.mixer[2].color === -1 },
+  { name: 'mixSet volume (clamped to 1.5)', make: () => ({ op: 'mixSet', mixer: 1, key: 'volume', value: 9 }), expect: (s) => s.mixer[1].volume === 1.5 },
+  { name: 'mixSet pan', make: () => ({ op: 'mixSet', mixer: 4, key: 'pan', value: -0.5 }), expect: (s) => s.mixer[4].pan === -0.5 },
+  { name: 'mixSet mute', make: () => ({ op: 'mixSet', mixer: 1, key: 'mute', value: true }), expect: (s) => s.mixer[1].mute === true },
+  { name: 'mixSet mute on the master', make: () => ({ op: 'mixSet', mixer: 0, key: 'mute', value: true }), expect: (s) => s.mixer[0].mute === true },
+  { name: 'mixSet solo', make: () => ({ op: 'mixSet', mixer: 3, key: 'solo', value: true }), expect: (s) => s.mixer[3].solo === true && anyMixerSolo(s) },
+  { name: 'mixSet pan on the master', make: () => ({ op: 'mixSet', mixer: 0, key: 'pan', value: 0.25 }), expect: (s) => s.mixer[0].pan === 0.25 },
+  { name: 'mixFxPut straight into the last slot of a mixer track (gaps are fine)', make: () => ({ op: 'mixFxPut', mixer: 1, slot: 3, effect: createSlotEffect(defs, 'delay', 'x1') }),
+    expect: (s) => s.mixer[1].slots[3].id === 'x1' && s.mixer[1].slots[0] === null && slotEffects(s.mixer[1]).length === 1 && s.mixer[1].slots[3].mix === 1 },
+  { name: 'mixFxPut with a mix and a link', make: () => ({ op: 'mixFxPut', mixer: 2, slot: 1, effect: Object.assign(createSlotEffect(defs, 'delay', 'x1'), { mix: 0.5, link: '1', on: false }) }),
+    expect: (s) => s.mixer[2].slots[1].mix === 0.5 && s.mixer[2].slots[1].link === '1' && s.mixer[2].slots[1].on === false },
+  { name: 'mixFxPut without a mix gets 1 (all of it)', make: () => ({ op: 'mixFxPut', mixer: 2, slot: 0, effect: { id: 'x1', type: 'delay', on: true, params: {} } }),
+    expect: (s) => s.mixer[2].slots[0].mix === 1 && s.mixer[2].slots[0].link === '' && s.mixer[2].slots[0].params.time === 375 },
+  { name: 'mixFxRemove with the right fxId', make: () => ({ op: 'mixFxRemove', mixer: 0, slot: 0, fxId: 'mf1' }), expect: (s) => s.mixer[0].slots[0] === null },
+  { name: 'mixFxMove to an empty slot of the same mixer track', make: () => ({ op: 'mixFxMove', mixer: 0, from: 0, to: 2 }),
+    expect: (s) => s.mixer[0].slots[0] === null && s.mixer[0].slots[2].id === 'mf1' },
+  { name: 'mixFxMove onto a full slot swaps the two', make: (s) => { must(s, { op: 'mixFxPut', mixer: 0, slot: 2, effect: createSlotEffect(defs, 'delay', 'mf2') }); return { op: 'mixFxMove', mixer: 0, from: 0, to: 2, fxId: 'mf1' }; },
+    expect: (s) => s.mixer[0].slots[0].id === 'mf2' && s.mixer[0].slots[2].id === 'mf1' },
+  { name: 'mixFxMove to another mixer track', make: () => ({ op: 'mixFxMove', mixer: 0, from: 0, toMixer: 3, to: 1 }),
+    expect: (s) => s.mixer[0].slots[0] === null && s.mixer[3].slots[1].id === 'mf1' },
+  { name: 'mixFxMove swap across mixer tracks (links allowed on both sides)', make: (s) => {
+    must(s, { op: 'mixFxPut', mixer: 2, slot: 0, effect: Object.assign(createSlotEffect(defs, 'delay', 'x2'), { link: '1' }) });
+    must(s, { op: 'mixFxSet', fxId: 'mf1', key: 'link', value: '3' });
+    return { op: 'mixFxMove', mixer: 0, from: 0, toMixer: 2, to: 0 };
+  }, expect: (s) => s.mixer[0].slots[0].id === 'x2' && s.mixer[2].slots[0].id === 'mf1' && s.mixer[2].slots[0].link === '3' },
+  { name: 'mixFxSet on', make: () => ({ op: 'mixFxSet', fxId: 'mf1', key: 'on', value: false }), expect: (s) => s.mixer[0].slots[0].on === false },
+  { name: 'mixFxSet mix (clamped)', make: () => ({ op: 'mixFxSet', fxId: 'mf1', key: 'mix', value: -3 }), expect: (s) => s.mixer[0].slots[0].mix === 0 },
+  { name: 'mixFxSet mix in part', make: () => ({ op: 'mixFxSet', fxId: 'mf1', key: 'mix', value: 0.5 }), expect: (s) => s.mixer[0].slots[0].mix === 0.5 },
+  { name: 'mixFxSet mix 0', make: () => ({ op: 'mixFxSet', fxId: 'mf1', key: 'mix', value: 0 }), expect: (s) => s.mixer[0].slots[0].mix === 0 },
+  { name: 'mixFxSet link back to ""', make: (s) => { must(s, { op: 'mixFxSet', fxId: 'mf1', key: 'link', value: '4' }); return { op: 'mixFxSet', fxId: 'mf1', key: 'link', value: '' }; },
+    expect: (s) => s.mixer[0].slots[0].link === '' },
+  { name: 'mixFxSet type (a fresh effect: same id, on, mix, link; params at their defaults)', make: (s) => {
+    must(s, { op: 'mixFxParam', fxId: 'mf1', param: 'time', value: 99 });
+    must(s, { op: 'mixFxSet', fxId: 'mf1', key: 'mix', value: 0.4 });
+    return { op: 'mixFxSet', fxId: 'mf1', key: 'type', value: 'gate' };
+  }, expect: (s) => s.mixer[0].slots[0].type === 'gate' && s.mixer[0].slots[0].id === 'mf1' && s.mixer[0].slots[0].mix === 0.4 && s.mixer[0].slots[0].params.amount === 0.5 && !('time' in s.mixer[0].slots[0].params) },
+  { name: 'mixFxParam (clamped)', make: () => ({ op: 'mixFxParam', fxId: 'mf1', param: 'time', value: 99999 }), expect: (s) => s.mixer[0].slots[0].params.time === 2000 },
+  { name: 'mixFxParam on a numbered mixer track', make: (s) => { must(s, { op: 'mixFxPut', mixer: 4, slot: 3, effect: createSlotEffect(defs, 'delay', 'x3') }); return { op: 'mixFxParam', fxId: 'x3', param: 'mix', value: 0.9 }; },
+    expect: (s) => s.mixer[4].slots[3].params.mix === 0.9 && s.mixer[4].slots[3].mix === 1 },
   { name: 'trackRemove keeps the removed track\'s own links', make: (s) => {
     must(s, { op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'link', value: 'B' });
     return { op: 'trackRemove', trackId: 'A' };
@@ -540,7 +591,57 @@ const BAD_CASES = [
   { name: 'lfoSet on drums', edit: { op: 'lfoSet', trackId: 'B', index: 0, shape: { points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] } } },
   { name: 'fxAdd unknown type', edit: { op: 'fxAdd', trackId: 'B', fx: { id: 'f9', type: 'chorus', on: true, params: {} } } },
   { name: 'fxAdd over maxEffects', edit: { op: 'fxAdd', trackId: 'A', fx: createEffect(defs, 'delay', 'f9') } },
-  { name: 'fxAdd id taken in chain', edit: { op: 'fxAdd', trackId: 'master', fx: createEffect(defs, 'delay', 'mf1') } },
+  { name: 'fxAdd id taken in chain', edit: { op: 'fxAdd', trackId: 'B', fx: createEffect(defs, 'delay', 'f3') }, prep: (s) => must(s, { op: 'fxAdd', trackId: 'B', fx: createEffect(defs, 'delay', 'f3') }) },
+  { name: 'fxAdd on "master" (no such chain since song format 5)', edit: { op: 'fxAdd', trackId: 'master', fx: createEffect(defs, 'delay', 'f9') } },
+  { name: 'fxSet on "master"', edit: { op: 'fxSet', trackId: 'master', fxId: 'mf1', key: 'time', value: 9 } },
+  { name: 'songSet masterVolume (gone since song format 5: mixSet on mixer 0)', edit: { op: 'songSet', key: 'masterVolume', value: 0.5 } },
+  { name: 'trackSet mixer past the last mixer track (not clamped)', edit: { op: 'trackSet', trackId: 'A', key: 'mixer', value: 5 } },
+  { name: 'trackSet mixer -1', edit: { op: 'trackSet', trackId: 'A', key: 'mixer', value: -1 } },
+  { name: 'trackSet mixer not whole', edit: { op: 'trackSet', trackId: 'A', key: 'mixer', value: 1.5 } },
+  { name: 'trackSet mixer as text', edit: { op: 'trackSet', trackId: 'A', key: 'mixer', value: '1' } },
+  { name: 'trackAdd with a mixer that is not there', edit: { op: 'trackAdd', track: Object.assign(createTrack(defs, 'synth', 'C', 'C', 0), { mixer: 9 }) } },
+  { name: 'mixSet mixer 5 (there are 4)', edit: { op: 'mixSet', mixer: 5, key: 'volume', value: 1 } },
+  { name: 'mixSet mixer left out', edit: { op: 'mixSet', key: 'volume', value: 1 } },
+  { name: 'mixSet mixer as text', edit: { op: 'mixSet', mixer: '1', key: 'volume', value: 1 } },
+  { name: 'mixSet unknown key', edit: { op: 'mixSet', mixer: 1, key: 'slots', value: [] } },
+  { name: 'mixSet solo on the master', edit: { op: 'mixSet', mixer: 0, key: 'solo', value: true } },
+  { name: 'mixSet mute as number', edit: { op: 'mixSet', mixer: 1, key: 'mute', value: 1 } },
+  { name: 'mixSet volume NaN', edit: { op: 'mixSet', mixer: 1, key: 'volume', value: NaN } },
+  { name: 'mixSet name not a string', edit: { op: 'mixSet', mixer: 1, key: 'name', value: 7 } },
+  { name: 'mixFxPut into a full slot', edit: { op: 'mixFxPut', mixer: 0, slot: 0, effect: createSlotEffect(defs, 'delay', 'x9') } },
+  { name: 'mixFxPut slot past the last', edit: { op: 'mixFxPut', mixer: 1, slot: 4, effect: createSlotEffect(defs, 'delay', 'x9') } },
+  { name: 'mixFxPut slot not whole', edit: { op: 'mixFxPut', mixer: 1, slot: 0.5, effect: createSlotEffect(defs, 'delay', 'x9') } },
+  { name: 'mixFxPut an id already in the mixer (on another mixer track)', edit: { op: 'mixFxPut', mixer: 2, slot: 0, effect: createSlotEffect(defs, 'delay', 'mf1') } },
+  { name: 'mixFxPut unknown type', edit: { op: 'mixFxPut', mixer: 1, slot: 0, effect: { id: 'x9', type: 'chorus', on: true, params: {} } } },
+  { name: 'mixFxPut mix as text', edit: { op: 'mixFxPut', mixer: 1, slot: 0, effect: Object.assign(createSlotEffect(defs, 'delay', 'x9'), { mix: 'half' }) } },
+  { name: 'mixFxPut linked to its own mixer track', edit: { op: 'mixFxPut', mixer: 1, slot: 0, effect: Object.assign(createSlotEffect(defs, 'delay', 'x9'), { link: '1' }) } },
+  { name: 'mixFxPut linked to the master', edit: { op: 'mixFxPut', mixer: 1, slot: 0, effect: Object.assign(createSlotEffect(defs, 'delay', 'x9'), { link: '0' }) } },
+  { name: 'mixFxPut linked to a mixer track that is not there', edit: { op: 'mixFxPut', mixer: 1, slot: 0, effect: Object.assign(createSlotEffect(defs, 'delay', 'x9'), { link: '5' }) } },
+  { name: 'mixFxPut linked to "02" (not written the plain way)', edit: { op: 'mixFxPut', mixer: 1, slot: 0, effect: Object.assign(createSlotEffect(defs, 'delay', 'x9'), { link: '02' }) } },
+  { name: 'mixFxPut linked to a track id', edit: { op: 'mixFxPut', mixer: 1, slot: 0, effect: Object.assign(createSlotEffect(defs, 'delay', 'x9'), { link: 'A' }) } },
+  { name: 'mixFxRemove an empty slot', edit: { op: 'mixFxRemove', mixer: 0, slot: 1 } },
+  { name: 'mixFxRemove with the wrong fxId', edit: { op: 'mixFxRemove', mixer: 0, slot: 0, fxId: 'x9' } },
+  { name: 'mixFxMove from an empty slot', edit: { op: 'mixFxMove', mixer: 0, from: 1, to: 2 } },
+  { name: 'mixFxMove onto the same slot', edit: { op: 'mixFxMove', mixer: 0, from: 0, to: 0 } },
+  { name: 'mixFxMove to a slot past the last', edit: { op: 'mixFxMove', mixer: 0, from: 0, to: 4 } },
+  { name: 'mixFxMove to a mixer track that is not there', edit: { op: 'mixFxMove', mixer: 0, from: 0, toMixer: 5, to: 0 } },
+  { name: 'mixFxMove with the wrong fxId', edit: { op: 'mixFxMove', mixer: 0, from: 0, to: 1, fxId: 'x9' } },
+  { name: 'mixFxMove a pump onto the mixer track it listens to', edit: { op: 'mixFxMove', mixer: 0, from: 0, toMixer: 2, to: 0 },
+    prep: (s) => must(s, { op: 'mixFxSet', fxId: 'mf1', key: 'link', value: '2' }) },
+  { name: 'mixFxMove a swap that would make the other effect listen to its own mixer track', edit: { op: 'mixFxMove', mixer: 1, from: 0, toMixer: 2, to: 0 },
+    prep: (s) => { must(s, { op: 'mixFxPut', mixer: 1, slot: 0, effect: createSlotEffect(defs, 'delay', 'x7') }); must(s, { op: 'mixFxPut', mixer: 2, slot: 0, effect: Object.assign(createSlotEffect(defs, 'delay', 'x8'), { link: '1' }) }); } },
+  { name: 'mixFxSet unknown effect', edit: { op: 'mixFxSet', fxId: 'x9', key: 'on', value: false } },
+  { name: 'mixFxSet on as number', edit: { op: 'mixFxSet', fxId: 'mf1', key: 'on', value: 0 } },
+  { name: 'mixFxSet mix NaN', edit: { op: 'mixFxSet', fxId: 'mf1', key: 'mix', value: NaN } },
+  { name: 'mixFxSet a param id (params go by mixFxParam)', edit: { op: 'mixFxSet', fxId: 'mf1', key: 'time', value: 100 } },
+  { name: 'mixFxSet the same type again', edit: { op: 'mixFxSet', fxId: 'mf1', key: 'type', value: 'delay' } },
+  { name: 'mixFxSet an unknown type', edit: { op: 'mixFxSet', fxId: 'mf1', key: 'type', value: 'chorus' } },
+  { name: 'mixFxSet link to itself (master = 0)', edit: { op: 'mixFxSet', fxId: 'mf1', key: 'link', value: '0' } },
+  { name: 'mixFxSet link not a string', edit: { op: 'mixFxSet', fxId: 'mf1', key: 'link', value: 2 } },
+  { name: 'mixFxParam unknown param', edit: { op: 'mixFxParam', fxId: 'mf1', param: 'amount', value: 1 } },
+  { name: 'mixFxParam "on" (that is mixFxSet)', edit: { op: 'mixFxParam', fxId: 'mf1', param: 'on', value: 1 } },
+  { name: 'mixFxParam as text', edit: { op: 'mixFxParam', fxId: 'mf1', param: 'time', value: 'slow' } },
+  { name: 'mixFxParam on an instrument\'s own effect (not in the mixer)', edit: { op: 'mixFxParam', fxId: 'f1', param: 'time', value: 9 } },
   { name: 'fxAdd unknown chain', edit: { op: 'fxAdd', trackId: 'Q', fx: createEffect(defs, 'delay', 'f9') } },
   { name: 'fxAdd on as number', edit: { op: 'fxAdd', trackId: 'B', fx: Object.assign(createEffect(defs, 'delay', 'f9'), { on: 1 }) } },
   { name: 'fxRemove unknown', edit: { op: 'fxRemove', trackId: 'A', fxId: 'f9' } },
@@ -550,7 +651,7 @@ const BAD_CASES = [
   { name: 'fxSet link to its own track', edit: { op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'link', value: 'A' } },
   { name: 'fxSet link to a missing track', edit: { op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'link', value: 'Z' } },
   { name: 'fxSet link not a string', edit: { op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'link', value: 0 } },
-  { name: 'fxSet link to "master"', edit: { op: 'fxSet', trackId: 'master', fxId: 'mf1', key: 'link', value: 'master' } },
+  { name: 'fxSet link to "master"', edit: { op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'link', value: 'master' } },
   { name: 'fxAdd linked to its own track', edit: { op: 'fxAdd', trackId: 'B', fx: Object.assign(createEffect(defs, 'delay', 'f9'), { link: 'B' }) } },
   { name: 'fxAdd link not a string', edit: { op: 'fxAdd', trackId: 'B', fx: Object.assign(createEffect(defs, 'delay', 'f9'), { link: null }) } },
   { name: 'trackAdd effect linked to itself', edit: { op: 'trackAdd',
@@ -746,11 +847,55 @@ export function runChecks(recorded) {
     buildDefs(raw);
     return JSON.stringify(raw) === before;
   });
-  r.check('createSong is the current format (4) and empty', () => {
+  r.check('createSong is the current format (5) and empty', () => {
     const s = createSong(defs);
-    return FORMAT === 4 && OLDEST_FORMAT === 4 && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.master.effects.length === 0 && s.bpm === 120 && s.swing === 0 &&
+    return FORMAT === 5 && OLDEST_FORMAT === 5 && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
       JSON.stringify(s.markers) === '{}' && JSON.stringify(s.placements) === '{}' && JSON.stringify(s.patterns) === '{}' &&
-      JSON.stringify(Object.keys(s)) === '["format","name","bpm","swing","trackOrder","tracks","patternOrder","patterns","placements","markers","master"]';
+      JSON.stringify(Object.keys(s)) === '["format","name","bpm","swing","trackOrder","tracks","patternOrder","patterns","placements","markers","mixer"]';
+  });
+  r.check('createSong: the master and every numbered mixer track are there, at their defaults, every slot empty', () => {
+    const s = createSong(defs);
+    ok(s.mixer.length === defs.limits.mixerTracks + 1 && defs.limits.mixerTracks === 4 && defs.limits.mixerSlots === 4, 'count ' + s.mixer.length);
+    for (let m = 0; m < s.mixer.length; m++) {
+      const mt = s.mixer[m];
+      ok(JSON.stringify(Object.keys(mt)) === '["name","color","volume","pan","mute","solo","slots"]', 'keys ' + Object.keys(mt).join());
+      ok(mt.name === '' && mt.color === -1 && mt.pan === 0 && mt.mute === false && mt.solo === false && mt.slots.length === 4 && mt.slots.every((f) => f === null), 'mixer ' + m);
+      ok(mt.volume === (m === 0 ? DEFAULTS.masterVolume : DEFAULTS.mixerVolume), 'volume ' + m);
+    }
+    // Without defs (or with defs from an old data file): 16 and 10.
+    const bare = createSong(undefined);
+    const real = buildDefs({});
+    return bare.mixer.length === 17 && bare.mixer[16].slots.length === 10 && real.limits.mixerTracks === 16 && real.limits.mixerSlots === 10 &&
+      DEFAULT_LIMITS.mixerTracks === 16 && DEFAULT_LIMITS.mixerSlots === 10 && buildDefs({ limits: { mixerTracks: 3, mixerSlots: 2 } }).limits.mixerSlots === 2;
+  });
+  r.check('createTrack: a new instrument plays into the master (mixer 0)', () => {
+    const t = createTrack(defs, 'synth', 'x', 'X', 0);
+    return t.mixer === 0 && DEFAULTS.trackMixer === 0 && Object.keys(t).indexOf('mixer') === Object.keys(t).indexOf('swing') + 1;
+  });
+  r.check('createSlotEffect: all of it heard (mix 1), link "", every param at its default; unknown type = null', () => {
+    const f = createSlotEffect(defs, 'delay', 'x');
+    return JSON.stringify(Object.keys(f)) === '["id","type","on","mix","params","link"]' && f.mix === 1 && f.link === '' && f.on === true && f.params.time === 375 &&
+      createSlotEffect(defs, 'nope', 'x') === null;
+  });
+  r.check('slotEffects, findSlot, mixerLabel: the helpers the screens read the mixer with', () => {
+    const s = makeBase();
+    must(s, { op: 'mixFxPut', mixer: 2, slot: 3, effect: createSlotEffect(defs, 'delay', 'z1') });
+    must(s, { op: 'mixFxPut', mixer: 2, slot: 1, effect: createSlotEffect(defs, 'gate', 'z2') });
+    must(s, { op: 'mixSet', mixer: 3, key: 'name', value: 'Vox' });
+    const list = slotEffects(s.mixer[2]).map((f) => f.id).join();
+    const at = findSlot(s, 'z1');
+    return list === 'z2,z1' && at !== null && at.mixer === 2 && at.slot === 3 && findSlot(s, 'f1') === null && findSlot(s, 'mf1').mixer === 0 &&
+      mixerLabel(s, 0) === 'Master' && mixerLabel(s, 2) === '2' && mixerLabel(s, 3) === 'Vox' && slotEffects(null).length === 0 || list;
+  });
+  r.check('mixerAudible: a mixer track\'s own mute and solo; a solo silences the others and leaves the master', () => {
+    const s = makeBase();
+    ok(mixerAudible(s, 0) && mixerAudible(s, 1) && mixerAudible(s, 4) && !anyMixerSolo(s), 'all heard at first');
+    must(s, { op: 'mixSet', mixer: 2, key: 'solo', value: true });
+    ok(anyMixerSolo(s) && mixerAudible(s, 2) && !mixerAudible(s, 1) && mixerAudible(s, 0), 'solo 2');
+    must(s, { op: 'mixSet', mixer: 2, key: 'mute', value: true });
+    ok(!mixerAudible(s, 2), 'a soloed and muted mixer track is silent');
+    must(s, { op: 'mixSet', mixer: 0, key: 'mute', value: true });
+    return !mixerAudible(s, 0) && !mixerAudible(s, 9);
   });
   r.check('new tracks, patterns and notes carry the sequencer defaults', () => {
     const t = createTrack(defs, 'drums', 'x', 'X', 3);
@@ -984,13 +1129,15 @@ export function runChecks(recorded) {
     must(s, clone(plain));
     ok(hashSong(s) === h0, 'not the same song after the restore');
     must(s, { op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'link', value: 'B' });
-    must(s, { op: 'fxSet', trackId: 'master', fxId: 'mf1', key: 'link', value: 'B' });
+    must(s, { op: 'trackAdd', track: Object.assign(createTrack(defs, 'synth', 'C', 'C', 0), { effects: [Object.assign(createEffect(defs, 'delay', 'cf'), { link: 'B' })] }) });
+    // A mixer slot names mixer tracks, never a track: removing B leaves it alone.
+    must(s, { op: 'mixFxSet', fxId: 'mf1', key: 'link', value: '2' });
     const h1 = hashSong(s);
     const linked = must(s, { op: 'trackRemove', trackId: 'B' });
     ok(linked.op === 'batch' && linked.edits.length === 3 && linked.edits[0].op === 'trackRestore' && linked.edits[1].op === 'fxSet' && linked.edits[2].op === 'fxSet', 'the undo with links is ' + JSON.stringify(linked).slice(0, 80));
-    ok(s.tracks.A.effects[0].link === '' && s.master.effects[0].link === '', 'links not cleared');
+    ok(s.tracks.A.effects[0].link === '' && s.tracks.C.effects[0].link === '' && s.mixer[0].slots[0].link === '2', 'links not cleared');
     const redo = must(s, clone(linked));
-    ok(hashSong(s) === h1 && s.tracks.A.effects[0].link === 'B' && s.master.effects[0].link === 'B', 'not the same song after the restore with links');
+    ok(hashSong(s) === h1 && s.tracks.A.effects[0].link === 'B' && s.tracks.C.effects[0].link === 'B', 'not the same song after the restore with links');
     // The redo of that batch is one step again (it removes the track, which clears the links by itself).
     must(s, clone(redo));
     return !s.tracks.B && s.tracks.A.effects[0].link === '' && Object.keys(s.patterns).length === 3 && Object.keys(s.placements).length === 3;
@@ -1049,26 +1196,26 @@ export function runChecks(recorded) {
   r.check('an old song effect without link still works (fxSet, fxRemove + undo, trackRemove)', () => {
     const s = makeBase();
     delete s.tracks.A.effects[0].link;
-    delete s.master.effects[0].link;
+    delete s.tracks.A.effects[1].link;
     const u1 = must(s, { op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'mix', value: 0.5 });
     must(s, u1);
     const u2 = must(s, { op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'link', value: 'B' });
     ok(u2.value === '', 'old link not read as ""');
-    const u3 = must(s, { op: 'fxRemove', trackId: 'master', fxId: 'mf1' });
+    const u3 = must(s, { op: 'fxRemove', trackId: 'A', fxId: 'f2' });
     must(s, u3);
-    ok(s.master.effects[0].link === '', 'restored effect has no link ""');
+    ok(s.tracks.A.effects[1].link === '', 'restored effect has no link ""');
     must(s, { op: 'trackRemove', trackId: 'B' });
     return s.tracks.A.effects[0].link === '';
   });
   r.check('trackRemove with links, through the store: undo and redo give back the hashes', () => {
     const st = createStore({ song: makeBase(), defs });
     st.request({ op: 'fxSet', trackId: 'A', fxId: 'f2', key: 'link', value: 'B' });
-    st.request({ op: 'fxSet', trackId: 'master', fxId: 'mf1', key: 'link', value: 'B' });
+    st.request({ op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'link', value: 'B' });
     const h0 = hashSong(st.song);
     st.request({ op: 'trackRemove', trackId: 'B' });
     const h1 = hashSong(st.song);
     ok(st.undo() && hashSong(st.song) === h0, 'undo');
-    ok(st.song.tracks.A.effects[1].link === 'B' && st.song.master.effects[0].link === 'B', 'links not back');
+    ok(st.song.tracks.A.effects[1].link === 'B' && st.song.tracks.A.effects[0].link === 'B', 'links not back');
     ok(st.redo() && hashSong(st.song) === h1, 'redo');
     return true;
   });
@@ -1078,6 +1225,8 @@ export function runChecks(recorded) {
   for (const c of BAD_CASES) {
     r.check(c.name, () => {
       const s = makeBase();
+      // A case may first set the song up the way it needs (song format 5 mixer cases).
+      if (typeof (/** @type {any} */ (c)).prep === 'function') (/** @type {any} */ (c)).prep(s);
       const h0 = hashSong(s);
       const result = applyEdit(s, c.edit, defs);
       ok(result === null, 'was accepted');
@@ -1090,7 +1239,7 @@ export function runChecks(recorded) {
 
   // ---- 3. Replay
   r.group = '3. Edit replay';
-  r.check('recorded.json loaded: song format 4, at least 100 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 100 && /** @type {any} */ (recorded).format === FORMAT ||
+  r.check('recorded.json loaded: song format 5, at least 100 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 100 && /** @type {any} */ (recorded).format === FORMAT ||
     'recorded.json missing, too short, or not of format ' + FORMAT);
   r.check('replay from an empty song gives the recorded hash (through openEditList)', () => {
     ok(recorded !== null, 'no recording');
@@ -1129,9 +1278,18 @@ export function runChecks(recorded) {
     return shared.length >= 1 && lanes.size >= 3 && emptyPlaced.length >= 1 && coloured.length >= 1 && unnamed.length >= 1 ||
       'shared ' + shared.length + ', lanes ' + lanes.size + ', empty placed ' + emptyPlaced.length + ', coloured ' + coloured.length + ', unnamed ' + unnamed.length;
   });
-  r.check('an edit list marked format 3 (or 1, 2, or with no format) is refused as "old", before any edit is looked at', () => {
+  r.check('the recorded song uses what format 5 brought: instruments sharing a mixer track, slots with gaps, a slot effect on another mixer track, a mixer track named', () => {
     ok(recorded !== null, 'no recording');
-    for (const format of [3, 2, 1, undefined]) {
+    const s = openEditList(clone(recorded), defs).song;
+    ok(s !== null, 'not opened');
+    const onOne = s.trackOrder.filter((id) => s.tracks[id].mixer === 1).length;
+    const m1 = s.mixer[1];
+    return onOne === 2 && m1.name === 'Low end' && m1.slots[0] !== null && m1.slots[2] === null && s.mixer[4].slots[1] !== null && s.mixer[4].slots[1].type === 'delay' &&
+      s.mixer[0].slots[1].link === '2' && s.mixer[0].volume === 0.9 && !anyMixerSolo(s) || JSON.stringify(s.mixer).slice(0, 300);
+  });
+  r.check('an edit list marked format 4 (or 3, 2, 1, or with no format) is refused as "old", before any edit is looked at', () => {
+    ok(recorded !== null, 'no recording');
+    for (const format of [4, 3, 2, 1, undefined]) {
       const rec = Object.assign(clone(recorded), { format });
       if (format === undefined) delete rec.format;
       const got = openEditList(rec, defs);
@@ -1821,6 +1979,52 @@ export function runChecks(recorded) {
     }
     return true;
   });
+  r.check('mixer: two players put an effect into the same empty slot at once: the first the host gets stays, the other is taken back', () => {
+    for (const order of [[0, 1], [1, 0]]) {
+      const rm = room(2);
+      const [a, b] = rm.guests;
+      ok(a.st.request({ op: 'mixFxPut', mixer: 1, slot: 2, effect: createSlotEffect(defs, 'delay', a.st.newId()) }), 'a');
+      ok(b.st.request({ op: 'mixFxPut', mixer: 1, slot: 2, effect: createSlotEffect(defs, 'gate', b.st.newId()) }), 'b');
+      ok(rm.take(order[0]) === true && rm.take(order[1]) === false, 'the host took both');
+      rm.same();
+      ok(rm.host.mixer[1].slots[2].type === (order[0] === 0 ? 'delay' : 'gate'), 'the wrong one stayed');
+    }
+    return true;
+  });
+  r.check('mixer: a player turns a knob on an effect while another moves it to another slot (and mixer track): the knob lands on the moved effect', () => {
+    for (const order of [[0, 1], [1, 0]]) {
+      const rm = room(2);
+      const [a, b] = rm.guests;
+      ok(a.st.request({ op: 'mixFxMove', mixer: 0, from: 0, toMixer: 2, to: 3, fxId: 'mf1' }), 'a moves');
+      ok(b.st.request({ op: 'mixFxParam', fxId: 'mf1', param: 'time', value: 777 }, { gesture: 'k' }), 'b turns');
+      ok(b.st.request({ op: 'mixFxParam', fxId: 'mf1', param: 'time', value: 778 }, { gesture: 'k' }), 'b turns on');
+      for (const i of order) rm.take(i);
+      rm.drain();
+      rm.same();
+      ok(rm.host.mixer[0].slots[0] === null && rm.host.mixer[2].slots[3].params.time === 778, 'after order ' + order.join());
+    }
+    return true;
+  });
+  r.check('mixer: one removes an effect while the other turns its knob: the effect is gone everywhere, the knob edit is taken back', () => {
+    const rm = room(2);
+    const [a, b] = rm.guests;
+    ok(a.st.request({ op: 'mixFxRemove', mixer: 0, slot: 0, fxId: 'mf1' }), 'a');
+    ok(b.st.request({ op: 'mixFxSet', fxId: 'mf1', key: 'mix', value: 0.3 }), 'b');
+    ok(rm.take(0) === true && rm.take(1) === false, 'the host took the knob');
+    rm.same();
+    return rm.host.mixer[0].slots[0] === null;
+  });
+  r.check('mixer: one removes slot 0 by its fxId just after the other moved another effect there: the removal is refused, nothing else is lost', () => {
+    const rm = room(2);
+    const [a, b] = rm.guests;
+    ok(a.st.request({ op: 'mixFxMove', mixer: 0, from: 0, to: 1, fxId: 'mf1' }), 'a moves mf1 away');
+    ok(a.st.request({ op: 'mixFxPut', mixer: 0, slot: 0, effect: createSlotEffect(defs, 'gate', 'gx') }), 'a puts gx in');
+    ok(b.st.request({ op: 'mixFxRemove', mixer: 0, slot: 0, fxId: 'mf1' }), 'b removes what it sees in slot 0');
+    rm.take(0); rm.take(0);
+    ok(rm.take(1) === false, 'the removal of a moved effect was taken');
+    rm.same();
+    return rm.host.mixer[0].slots[0].id === 'gx' && rm.host.mixer[0].slots[1].id === 'mf1';
+  });
   r.check('two players add the same note id to two instruments of one pattern: both notes stay', () => {
     const rm = room(2);
     const [a, b] = rm.guests;
@@ -2096,7 +2300,9 @@ export function runChecks(recorded) {
   const rich = () => {
     const s = makeBase();
     must(s, { op: 'fxSet', trackId: 'A', fxId: 'f2', key: 'link', value: 'B' });
-    must(s, { op: 'fxSet', trackId: 'master', fxId: 'mf1', key: 'link', value: 'A' });
+    must(s, { op: 'mixFxSet', fxId: 'mf1', key: 'link', value: '1' });
+    must(s, { op: 'trackSet', trackId: 'A', key: 'mixer', value: 1 });
+    must(s, { op: 'mixFxPut', mixer: 1, slot: 2, effect: Object.assign(createSlotEffect(defs, 'gate', 'g1'), { mix: 0.3, link: '4' }) });
     must(s, { op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'on', value: false });
     must(s, { op: 'lfoSet', trackId: 'A', index: 1, shape: { points: [{ x: 0, y: 1, curve: 0.5 }, { x: 0.3, y: 0.2, curve: -1 }, { x: 1, y: 0.7, curve: 0 }] } });
     must(s, { op: 'noteAdd', patternId: 'P2', trackId: 'B', note: { id: 'd2', start: 24, length: 6, pitch: 37, vel: 0.5 } });
@@ -2231,7 +2437,28 @@ export function runChecks(recorded) {
   });
   r.check('a sidechain link to a missing track becomes ""; good links stay', () => {
     const s = cleanAfter((raw) => { raw.tracks.A.effects[0].link = 'ZZ'; });
-    return s.tracks.A.effects[0].link === '' && s.tracks.A.effects[1].link === 'B' && s.master.effects[0].link === 'A';
+    return s.tracks.A.effects[0].link === '' && s.tracks.A.effects[1].link === 'B' && s.mixer[0].slots[0].link === '1' && s.mixer[1].slots[2].link === '4';
+  });
+  r.check('mixer: bad settings get their defaults, a bad slot is left empty (the others keep their places), a bad link becomes ""', () => {
+    const s = cleanAfter((raw) => {
+      raw.mixer[2] = { name: 9, color: 'red', volume: 9, pan: 'left', mute: 1, solo: true, slots: [{ id: 'k1', type: 'warp', on: true, params: {} }, null, { id: 'k2', type: 'delay', on: true, mix: 7, params: { time: 'x', mix: 0.2 }, link: '2' }, 'junk'] };
+      raw.mixer[0].solo = true;
+      raw.mixer[3].slots[1] = { id: 'g1', type: 'delay', on: true, params: {} };
+      raw.mixer[4] = 'gone';
+    });
+    const m2 = s.mixer[2];
+    ok(m2.name === '' && m2.color === -1 && m2.volume === 1.5 && m2.pan === 0 && m2.mute === false && m2.solo === true, 'mixer 2: ' + JSON.stringify(m2).slice(0, 120));
+    ok(m2.slots[0] === null && m2.slots[1] === null && m2.slots[2].id === 'k2' && m2.slots[2].mix === 1 && m2.slots[2].params.time === 375 && m2.slots[2].params.mix === 0.2 && m2.slots[2].link === '' && m2.slots[3] === null, 'slots: ' + JSON.stringify(m2.slots));
+    ok(s.mixer[0].solo === false && s.mixer[0].slots[0].id === 'mf1', 'the master');
+    // The same id twice: the first one in mixer order stays.
+    ok(s.mixer[1].slots[2].id === 'g1' && s.mixer[3].slots[1] === null, 'an id twice');
+    return JSON.stringify(s.mixer[4]) === JSON.stringify(createSong(defs).mixer[4]) && s.mixer.length === 5;
+  });
+  r.check('mixer: no mixer at all, or a short one, gives the defaults; an instrument on a mixer track that is not there goes on the master', () => {
+    const a = cleanAfter((raw) => { delete raw.mixer; raw.tracks.A.mixer = 7; raw.tracks.B.mixer = 'two'; });
+    ok(JSON.stringify(a.mixer) === JSON.stringify(createSong(defs).mixer) && a.tracks.A.mixer === 0 && a.tracks.B.mixer === 0, 'no mixer');
+    const b = cleanAfter((raw) => { raw.mixer = raw.mixer.slice(0, 2); raw.tracks.B.mixer = 4; });
+    return b.mixer.length === 5 && b.tracks.A.mixer === 1 && b.tracks.B.mixer === 4 && b.mixer[1].slots[2].id === 'g1' && b.mixer[3].volume === 1;
   });
   r.check('notes: bad values clamped, a note with a broken start left out, key wins over a wrong id', () => {
     const s = cleanAfter((raw) => {
@@ -2274,15 +2501,15 @@ export function runChecks(recorded) {
   r.check('a track of an unknown kind is left out with its part of every pattern; the patterns and their blocks stay', () => {
     const s = cleanAfter((raw) => { raw.tracks.A.kind = 'theremin'; });
     return !s.tracks.A && !!s.patterns.P1 && JSON.stringify(s.patterns.P1.parts) === '{}' && !!s.patterns.P3 && !!s.placements.L1 && !!s.placements.L3 &&
-      !!s.tracks.B && !!s.patterns.P2.parts.B.notes.d2 && s.master.effects[0].link === '' && s.patternOrder.join() === 'P1,P2,P3';
+      !!s.tracks.B && !!s.patterns.P2.parts.B.notes.d2 && s.mixer[0].slots[0].link === '1' && s.mixer[1].slots[2].id === 'g1' && s.patternOrder.join() === 'P1,P2,P3';
   });
   r.check('song settings of the wrong type get defaults; strange keys are ignored', () => {
     const s = cleanAfter((raw) => { raw.bpm = '140'; raw.name = 5; raw.extra = { evil: true }; raw.tracks.A.secret = 1; });
     return s.bpm === 120 && s.name === 'New song' && !('extra' in s) && !('secret' in s.tracks.A) && s.swing === 0.3;
   });
-  r.check('formats: a song of format 1, 2 or 3 (or with no format) is refused, and songRefusal says "old"', () => {
+  r.check('formats: a song of format 1, 2, 3 or 4 (or with no format) is refused, and songRefusal says "old"', () => {
     const raw = clone(rich());
-    for (const format of [1, 2, 3]) {
+    for (const format of [1, 2, 3, 4]) {
       const old = Object.assign(clone(raw), { format });
       ok(cleanSong(old, defs) === null, 'format ' + format + ' was opened');
       ok(songRefusal(old) === 'old' && songFormatOf(old) === format, 'format ' + format + ': songRefusal says "' + songRefusal(old) + '"');
@@ -2291,7 +2518,7 @@ export function runChecks(recorded) {
     const noFormat = clone(raw);
     delete noFormat.format;
     ok(songFormatOf(noFormat) === 1 && songRefusal(noFormat) === 'old' && cleanSong(noFormat, defs) === null, 'a song without a format');
-    ok(songRefusal({ format: 3 }) === 'old' && songRefusal({}) === 'old', 'only the format is looked at');
+    ok(songRefusal({ format: 3 }) === 'old' && songRefusal({ format: 4 }) === 'old' && songRefusal({}) === 'old', 'only the format is looked at');
     return songRefusal(raw) === '' && cleanSong(raw, defs) !== null;
   });
   r.check('formats: a newer song says "newer", junk says "broken"; both are refused', () => {
@@ -2326,9 +2553,9 @@ export function runChecks(recorded) {
     let deep = {};
     for (let i = 0; i < 2000; i++) deep = { format: FORMAT, tracks: deep, trackOrder: [] };
     const junk = [null, undefined, 5, 'song', [], {}, { format: FORMAT }, { format: FORMAT, tracks: 5, trackOrder: [] }, { format: FORMAT, tracks: {}, trackOrder: 'A' }, tricky, trickyFormat, deep,
-      { format: FORMAT, tracks: {}, trackOrder: [], patternOrder: 'x', patterns: { p: 5, q: { parts: 5 }, r: { parts: { nope: {} } } }, placements: { l: { patternId: 'q', startStep: 3 }, m: 5 }, markers: 9, master: null },
+      { format: FORMAT, tracks: {}, trackOrder: [], patternOrder: 'x', patterns: { p: 5, q: { parts: 5 }, r: { parts: { nope: {} } } }, placements: { l: { patternId: 'q', startStep: 3 }, m: 5 }, markers: 9, master: null, mixer: 'x' },
       { format: FORMAT, tracks: { A: null, B: 7, C: [], D: { kind: 'synth', params: null, mods: 'x', lfos: 5, effects: {}, slots: 'P' } },
-        trackOrder: ['A', 'D'], patterns: [], placements: null, master: 3 }];
+        trackOrder: ['A', 'D'], patterns: [], placements: null, master: 3, mixer: [null, 5, { slots: 'x', volume: 'loud' }, { slots: [5, null, { type: 'delay' }] }] }];
     for (const j of junk) {
       const out = cleanSong(j, defs);
       if (out !== null && (!Array.isArray(out.trackOrder) || !Array.isArray(out.patternOrder) || out.format !== FORMAT)) return 'bad output for ' + String(j);
@@ -2345,13 +2572,16 @@ export function runChecks(recorded) {
     raw.trackOrder = Object.keys(raw.tracks).concat(Object.keys(raw.tracks));
     for (let i = 0; i < 300000; i++) raw.patterns.P1.parts.A.notes['k' + i] = { start: i % 300, length: 6, pitch: 60 };
     for (let i = 0; i < 200000; i++) raw.placements['q' + i] = { patternId: 'P1', startStep: i % 1000, lengthSteps: 4 };
-    for (let i = 0; i < 100000; i++) raw.master.effects.push({ id: 'e' + i, type: 'delay', on: true, params: {} });
+    for (let i = 0; i < 100000; i++) raw.tracks.B.effects.push({ id: 'e' + i, type: 'delay', on: true, params: {} });
+    for (let i = 0; i < 100000; i++) raw.mixer[1].slots.push({ id: 'w' + i, type: 'delay', on: true, params: {} });
+    for (let i = 0; i < 100000; i++) raw.mixer.push({ name: 'm' + i, slots: [] });
     const t0 = performance.now();
     const s = cleanSong(raw, defs);
     const ms = performance.now() - t0;
     ok(s !== null, 'refused');
     ok(s.trackOrder.length === defs.limits.maxTracks && Object.keys(s.patterns.P1.parts.A.notes).length === defs.limits.maxNotesPerPattern, 'limits');
-    ok(s.master.effects.length === defs.limits.maxEffects, 'effects ' + s.master.effects.length);
+    ok(s.tracks.B.effects.length === defs.limits.maxEffects, 'effects ' + s.tracks.B.effects.length);
+    ok(s.mixer.length === defs.limits.mixerTracks + 1 && s.mixer[1].slots.length === defs.limits.mixerSlots && s.mixer[1].slots[2].id === 'g1' && s.mixer[1].slots[3] === null, 'mixer ' + s.mixer.length);
     return ms < 3000 || 'took ' + Math.round(ms) + ' ms';
   });
   r.check('a huge crafted song (100k patterns, parts for 50k missing instruments, 100k blocks on wild lanes) is cut to the limits quickly', () => {
@@ -2431,8 +2661,8 @@ export function runChecks(recorded) {
     must(s, { op: 'songSet', key: 'name', value: 'Full' });
     must(s, { op: 'songSet', key: 'bpm', value: 133 });
     must(s, { op: 'songSet', key: 'swing', value: 0.4 });
-    must(s, { op: 'songSet', key: 'masterVolume', value: 0.7 });
-    must(s, { op: 'trackAdd', track: { id: 'S', name: 'Syn', kind: 'synth', color: 5, volume: 1.1, pan: -0.3, mute: true, solo: true, swing: 0.6,
+    must(s, { op: 'mixSet', mixer: 0, key: 'volume', value: 0.7 });
+    must(s, { op: 'trackAdd', track: { id: 'S', name: 'Syn', kind: 'synth', color: 5, volume: 1.1, pan: -0.3, mute: true, solo: true, swing: 0.6, mixer: 2,
       params: paramsNotDefault(defs.synth.params),
       mods: [
         { id: 'm1', source: 'lfo1', target: 'filter1.cutoff', amount: 0.5, curve: -0.4, via: 'macro1', way: 'two' },
@@ -2443,11 +2673,26 @@ export function runChecks(recorded) {
         { points: [{ x: 0, y: 0.4, curve: -0.5 }, { x: 1, y: 0.9, curve: 1 }] },
       ],
       effects: [{ id: 'sf1', type: 'delay', on: false, params: { time: 250, mix: 0.6, sync: 1 }, link: '' }] } });
-    must(s, { op: 'trackAdd', index: 0, track: { id: 'D', name: 'Kit', kind: 'drums', color: 9, volume: 0.4, pan: 0.8, mute: true, solo: true, swing: 0.25,
+    must(s, { op: 'trackAdd', index: 0, track: { id: 'D', name: 'Kit', kind: 'drums', color: 9, volume: 0.4, pan: 0.8, mute: true, solo: true, swing: 0.25, mixer: 4,
       params: paramsNotDefault(defs.drums.params), padNames: { kick: 'Boom', snare: 'Crack' },
       effects: [{ id: 'df1', type: 'delay', on: false, params: { time: 99, mix: 0.1, sync: 1 }, link: 'S' }, { id: 'df2', type: 'delay', on: false, params: { time: 3, mix: 1, sync: 1 }, link: 'S' }] } });
     must(s, { op: 'fxSet', trackId: 'S', fxId: 'sf1', key: 'link', value: 'D' });
-    must(s, { op: 'fxAdd', trackId: 'master', fx: { id: 'mf1', type: 'delay', on: false, params: { time: 1000, mix: 0.9, sync: 1 }, link: 'D' } });
+    must(s, { op: 'mixFxPut', mixer: 0, slot: 3, effect: { id: 'mf1', type: 'delay', on: false, mix: 0.35, params: { time: 1000, mix: 0.9, sync: 1 }, link: '4' } });
+    // Every mixer track with every setting off its default, and an effect in a slot of each.
+    must(s, { op: 'mixSet', mixer: 0, key: 'name', value: 'Main' });
+    must(s, { op: 'mixSet', mixer: 0, key: 'color', value: 11 });
+    must(s, { op: 'mixSet', mixer: 0, key: 'pan', value: -0.1 });
+    must(s, { op: 'mixSet', mixer: 0, key: 'mute', value: true });
+    for (let m = 1; m <= 4; m++) {
+      must(s, { op: 'mixSet', mixer: m, key: 'name', value: 'Bus ' + m });
+      must(s, { op: 'mixSet', mixer: m, key: 'color', value: m });
+      must(s, { op: 'mixSet', mixer: m, key: 'volume', value: 0.5 + m * 0.1 });
+      must(s, { op: 'mixSet', mixer: m, key: 'pan', value: 0.2 * m - 0.5 });
+      must(s, { op: 'mixSet', mixer: m, key: 'mute', value: true });
+      must(s, { op: 'mixSet', mixer: m, key: 'solo', value: true });
+      must(s, { op: 'mixFxPut', mixer: m, slot: m - 1, effect: { id: 'x' + m, type: 'delay', on: false, mix: 0.15 * m, params: { time: 10 * m, mix: 0.05 * m, sync: 1 }, link: String((m % 4) + 1) } });
+    }
+    must(s, { op: 'mixFxPut', mixer: 2, slot: 3, effect: { id: 'g2', type: 'gate', on: false, mix: 0.5, params: { amount: 0.1 }, link: '1' } });
     must(s, { op: 'patternAdd', pattern: { id: 'PA', name: 'Verse', color: 7, lengthSteps: 48, parts: {
       S: { notes: {
         n1: { id: 'n1', start: 30, length: 50, pitch: 61, vel: 0.55, chance: 0.5, repeat: 3 },
@@ -2467,12 +2712,13 @@ export function runChecks(recorded) {
   r.check('the full song builds, and every object in it has exactly the fields the song format lists', () => {
     const s = fullSong();
     const keys = (/** @type {any} */ o) => Object.keys(o).join();
-    ok(keys(s) === 'format,name,bpm,swing,trackOrder,tracks,patternOrder,patterns,placements,markers,master', 'song: ' + keys(s));
-    ok(keys(s.master) === 'volume,effects', 'master: ' + keys(s.master));
-    ok(keys(s.tracks.S) === 'id,name,kind,color,volume,pan,mute,solo,swing,params,mods,lfos,padNames,effects' && keys(s.tracks.D) === keys(s.tracks.S), 'track: ' + keys(s.tracks.S));
+    ok(keys(s) === 'format,name,bpm,swing,trackOrder,tracks,patternOrder,patterns,placements,markers,mixer', 'song: ' + keys(s));
+    ok(s.mixer.every((mt) => keys(mt) === 'name,color,volume,pan,mute,solo,slots' && mt.slots.length === defs.limits.mixerSlots), 'mixer: ' + keys(s.mixer[0]));
+    ok(keys(s.mixer[0].slots[3]) === 'id,type,on,mix,params,link' && keys(s.mixer[2].slots[3]) === 'id,type,on,mix,params,link', 'slot effect: ' + keys(s.mixer[0].slots[3]));
+    ok(keys(s.tracks.S) === 'id,name,kind,color,volume,pan,mute,solo,swing,mixer,params,mods,lfos,padNames,effects' && keys(s.tracks.D) === keys(s.tracks.S), 'track: ' + keys(s.tracks.S));
     ok(keys(s.tracks.S.mods[0]) === 'id,source,target,amount,curve,via,way', 'mod: ' + keys(s.tracks.S.mods[0]));
     ok(keys(s.tracks.S.lfos[0]) === 'points' && keys(s.tracks.S.lfos[0].points[0]) === 'x,y,curve', 'lfo');
-    ok(keys(s.tracks.S.effects[0]) === 'id,type,on,params,link' && keys(s.master.effects[0]) === 'id,type,on,params,link', 'effect: ' + keys(s.tracks.S.effects[0]));
+    ok(keys(s.tracks.S.effects[0]) === 'id,type,on,params,link' && keys(s.tracks.D.effects[1]) === 'id,type,on,params,link', 'effect: ' + keys(s.tracks.S.effects[0]));
     ok(keys(s.patterns.PA) === 'id,name,color,lengthSteps,parts' && keys(s.patterns.PB) === keys(s.patterns.PA), 'pattern: ' + keys(s.patterns.PA));
     ok(keys(s.patterns.PA.parts.S) === 'notes,rowSteps', 'part: ' + keys(s.patterns.PA.parts.S));
     ok(keys(s.patterns.PA.parts.S.notes.n1) === 'id,start,length,pitch,vel,chance,repeat', 'note: ' + keys(s.patterns.PA.parts.S.notes.n1));
@@ -2484,7 +2730,15 @@ export function runChecks(recorded) {
     const s = fullSong();
     const empty = createSong(defs);
     for (const key of ['name', 'bpm', 'swing']) ok(s[key] !== empty[key], 'song.' + key + ' is the default');
-    ok(s.master.volume !== empty.master.volume && s.master.effects.length > 0, 'master');
+    for (let m = 0; m < s.mixer.length; m++) {
+      const mt = s.mixer[m];
+      const plain = empty.mixer[m];
+      for (const key of Object.keys(mt)) {
+        if (m === 0 && key === 'solo') continue; // the master is never soloed
+        ok(JSON.stringify(mt[key]) !== JSON.stringify(plain[key]), 'mixer ' + m + '.' + key + ' is the default');
+      }
+      for (const fx of slotEffects(mt)) ok(fx.on === false && fx.mix !== 1 && fx.link !== '' && JSON.stringify(fx.params) !== JSON.stringify(createSlotEffect(defs, fx.type, 'x').params), 'slot effect ' + fx.id);
+    }
     for (const id of ['S', 'D']) {
       const t = s.tracks[id];
       const plain = /** @type {any} */ (createTrack(defs, t.kind, id, t.kind === 'drums' ? 'Drums' : 'Synth', 0));
@@ -2500,8 +2754,6 @@ export function runChecks(recorded) {
     for (const m of s.tracks.S.mods) ok(m.amount !== 0 && m.curve !== 0 && m.via !== '' && m.way !== '', 'mod ' + m.id);
     ok(s.tracks.S.lfos.every((l) => l.points.every((p) => p.curve !== 0)), 'an LFO point with curve 0');
     ok(Object.keys(s.tracks.D.padNames).length === defs.drums.pads.length, 'a pad without a name');
-    const fx = s.master.effects[0];
-    ok(fx.on === false && fx.link !== '' && fx.params.time !== 375, 'master effect');
     const pa = s.patterns.PA;
     ok(pa.name !== '' && pa.color !== -1 && pa.lengthSteps !== 16 && Object.keys(pa.parts).length === 2, 'pattern PA');
     for (const tid of Object.keys(pa.parts)) {
@@ -2547,7 +2799,9 @@ export function runChecks(recorded) {
     out.tracks.S.lfos[0].points[0].y = 0.5;
     out.tracks.D.padNames.kick = 'x';
     out.tracks.D.effects[0].params.time = 5;
-    out.master.effects[0].link = '';
+    out.mixer[0].slots[3].link = '';
+    out.mixer[2].slots[1] = null;
+    out.mixer[1].volume = 0;
     out.patterns.PA.parts.S.notes.n1.pitch = 1;
     out.patterns.PA.parts.D.rowSteps['36'] = 9;
     out.placements.L1.lane = 0;
@@ -2558,17 +2812,19 @@ export function runChecks(recorded) {
   });
   r.check('taking any one field out of any object of the full song never loses the field: cleanSong puts its default in (or leaves the whole thing out when it cannot be made without it)', () => {
     /** Fields without which the thing cannot be made at all: then it is left out as a whole. */
-    const required = { track: ['kind'], mod: ['id', 'source', 'target'], point: ['x', 'y'], effect: ['id', 'type'], note: ['start', 'length', 'pitch'], placement: ['patternId', 'startStep'], marker: ['step'] };
+    const required = { track: ['kind'], mod: ['id', 'source', 'target'], point: ['x', 'y'], effect: ['id', 'type'], slot: ['id', 'type'], note: ['start', 'length', 'pitch'], placement: ['patternId', 'startStep'], marker: ['step'] };
     /** @type {{kind: string, at: (song: any) => any}[]} */
     const places = [
       { kind: 'song', at: (x) => x },
-      { kind: 'master', at: (x) => x.master },
+      { kind: 'mixer', at: (x) => x.mixer[0] },
+      { kind: 'mixer', at: (x) => x.mixer[3] },
+      { kind: 'slot', at: (x) => x.mixer[0].slots[3] },
+      { kind: 'slot', at: (x) => x.mixer[2].slots[3] },
       { kind: 'track', at: (x) => x.tracks.S },
       { kind: 'track', at: (x) => x.tracks.D },
       { kind: 'mod', at: (x) => x.tracks.S.mods[1] },
       { kind: 'point', at: (x) => x.tracks.S.lfos[1].points[1] },
       { kind: 'effect', at: (x) => x.tracks.D.effects[1] },
-      { kind: 'effect', at: (x) => x.master.effects[0] },
       { kind: 'pattern', at: (x) => x.patterns.PA },
       { kind: 'part', at: (x) => x.patterns.PA.parts.S },
       { kind: 'note', at: (x) => x.patterns.PA.parts.S.notes.n2 },
@@ -2590,7 +2846,7 @@ export function runChecks(recorded) {
         let found;
         try { found = place.at(out); } catch (err) { found = undefined; }
         const needs = /** @type {any} */ (required)[place.kind] || [];
-        if (found === undefined) {
+        if (found === undefined || found === null) {
           ok(needs.includes(key) || (place.kind === 'point'), place.kind + ' was lost because ' + key + ' was missing');
           continue;
         }
@@ -2621,8 +2877,18 @@ export function runChecks(recorded) {
       { op: 'patchLoad', trackId: 'D', params: { 'kick.tune': -5 }, padNames: { snare: 'Snap' } },
       { op: 'fxSet', trackId: 'D', fxId: 'df1', key: 'link', value: '' },
       { op: 'fxMove', trackId: 'D', fxId: 'df2', index: 0 },
-      { op: 'fxRemove', trackId: 'master', fxId: 'mf1' },
-      { op: 'fxAdd', trackId: 'master', fx: createEffect(defs, 'delay', 'mf9') },
+      { op: 'fxRemove', trackId: 'S', fxId: 'sf1' },
+      { op: 'fxAdd', trackId: 'S', fx: createEffect(defs, 'delay', 'sf9') },
+      { op: 'trackSet', trackId: 'S', key: 'mixer', value: 0 },
+      { op: 'mixSet', mixer: 3, key: 'solo', value: false },
+      { op: 'mixSet', mixer: 0, key: 'volume', value: 1 },
+      { op: 'mixFxRemove', mixer: 0, slot: 3, fxId: 'mf1' },
+      { op: 'mixFxPut', mixer: 0, slot: 0, effect: createSlotEffect(defs, 'delay', 'mf9') },
+      { op: 'mixFxMove', mixer: 2, from: 3, toMixer: 3, to: 2 },
+      { op: 'mixFxMove', mixer: 1, from: 0, to: 1, fxId: 'x1' },
+      { op: 'mixFxSet', fxId: 'x4', key: 'mix', value: 1 },
+      { op: 'mixFxSet', fxId: 'x4', key: 'type', value: 'gate' },
+      { op: 'mixFxParam', fxId: 'x3', param: 'time', value: 1 },
       { op: 'patternSet', patternId: 'PA', key: 'color', value: -1 },
       { op: 'patternMove', patternId: 'PB', index: 0 },
       { op: 'patternDup', patternId: 'PA', newId: 'PD' },

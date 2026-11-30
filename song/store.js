@@ -129,6 +129,9 @@ export function targetKey(edit) {
     case OP.paramSet: return 'paramSet|' + edit.trackId + '|' + edit.param;
     case OP.modSet: return 'modSet|' + edit.trackId + '|' + edit.modId + '|' + edit.key;
     case OP.fxSet: return 'fxSet|' + edit.trackId + '|' + edit.fxId + '|' + edit.key;
+    case OP.mixSet: return 'mixSet|' + edit.mixer + '|' + edit.key;
+    case OP.mixFxSet: return 'mixFxSet|' + edit.fxId + '|' + edit.key;
+    case OP.mixFxParam: return 'mixFxParam|' + edit.fxId + '|' + edit.param;
     case OP.patternSet: return 'patternSet|' + edit.patternId + '|' + edit.key;
     case OP.rowSet: return 'rowSet|' + edit.patternId + '|' + edit.trackId + '|' + edit.pitch;
     case OP.lfoSet: return 'lfoSet|' + edit.trackId + '|' + edit.index;
@@ -152,7 +155,10 @@ export function knobKey(edit) {
   if (edit.op === OP.fxSet && edit.key !== 'link') return targetKey(edit);
   if (edit.op === OP.modSet && edit.key === 'amount') return targetKey(edit);
   if (edit.op === OP.trackSet && (edit.key === 'volume' || edit.key === 'pan' || edit.key === 'swing')) return targetKey(edit);
-  if (edit.op === OP.songSet && (edit.key === 'bpm' || edit.key === 'swing' || edit.key === 'masterVolume')) return targetKey(edit);
+  if (edit.op === OP.songSet && (edit.key === 'bpm' || edit.key === 'swing')) return targetKey(edit);
+  if (edit.op === OP.mixSet && (edit.key === 'volume' || edit.key === 'pan')) return targetKey(edit);
+  if (edit.op === OP.mixFxParam) return targetKey(edit);
+  if (edit.op === OP.mixFxSet && (edit.key === 'mix' || edit.key === 'on')) return targetKey(edit);
   return null;
 }
 
@@ -175,7 +181,9 @@ function highestCounter(song, tag) {
     if (n > best) best = n;
   };
   if (!song || typeof song !== 'object') return 0;
-  for (const fx of (song.master && song.master.effects) || []) look(fx.id);
+  for (const mt of Array.isArray(song.mixer) ? song.mixer : []) {
+    for (const fx of (mt && Array.isArray(mt.slots)) ? mt.slots : []) if (fx) look(fx.id);
+  }
   for (const id of Object.keys(song.tracks || {})) {
     const t = song.tracks[id];
     look(id);

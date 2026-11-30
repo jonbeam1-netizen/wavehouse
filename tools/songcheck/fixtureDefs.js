@@ -47,9 +47,11 @@ export const fixtureRaw = {
           { id: 'sync', name: 'Sync', kind: 'toggle', default: 0 },
         ],
       },
+      // A second type, so a mixer slot's effect can change type (song format 5).
+      { id: 'gate', name: 'Gate', params: [{ id: 'amount', name: 'Amount', kind: 'number', min: 0, max: 1, default: 0.5 }] },
     ],
   },
-  limits: { maxTracks: 4, maxPatterns: 8, maxNotesPerPattern: 6, maxLanes: 4, maxEffects: 2, bpmMin: 60, bpmMax: 200 },
+  limits: { maxTracks: 4, maxPatterns: 8, maxNotesPerPattern: 6, maxLanes: 4, maxEffects: 2, mixerTracks: 4, mixerSlots: 4, bpmMin: 60, bpmMax: 200 },
   wavetables: { tables: [{ id: 'basic', name: 'Basic', frames: 4 }] },
   presets: { synth: [{ id: 'init', name: 'Init', kind: 'synth', tag: 'lead', params: { 'osc1.level': 0.5 } }], drums: [] },
 };

@@ -9,7 +9,7 @@
 //     duplicate, copy and paste, copy to a track, moving an effect to another track, and that each
 //     is one undo step.
 
-import { createSong, createTrack, createEffect, createPattern, FORMAT } from '../../song/song.js';
+import { createSong, createTrack, createEffect, createPattern, FORMAT, slotEffects } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
 import { hashSong } from '../../song/hash.js';
 import { createStore } from '../../song/store.js';
@@ -48,7 +48,7 @@ function rig(defs) {
   /** @type {string[]} */
   const selected = [];
   const mixer = createMixerActions({ defs, store, ui, redraw: () => {}, select: (id) => { ui.selectedTrack = id; selected.push(id); } });
-  return { store, ui, selected, act: (type, fields) => mixer.handle(type, Object.assign({ type }, fields || {})) };
+  return { store, ui, selected, mix: mixer, act: (type, fields) => mixer.handle(type, Object.assign({ type }, fields || {})) };
 }
 
 /**
@@ -121,7 +121,7 @@ export function runMixChecks(defs) {
   check('effects saved without the added settings (and without a link) open complete, the same as with the defaults written out', () => {
     // A song of today's format whose effects were written before those settings existed.
     /** @type {any} */
-    const raw = { format: FORMAT, name: 'Old', bpm: 120, swing: 0, trackOrder: ['a'], tracks: { a: { id: 'a', name: 'A', kind: 'synth', color: 0, volume: 0.8, pan: 0, mute: false, solo: false, swing: 1, params: {}, mods: [], lfos: [], padNames: {}, effects: [] } }, patternOrder: [], patterns: {}, placements: {}, markers: {}, master: { volume: 0.8, effects: [] } };
+    const raw = { format: FORMAT, name: 'Old', bpm: 120, swing: 0, trackOrder: ['a'], tracks: { a: { id: 'a', name: 'A', kind: 'synth', color: 0, volume: 0.8, pan: 0, mute: false, solo: false, swing: 1, params: {}, mods: [], lfos: [], padNames: {}, effects: [] } }, patternOrder: [], patterns: {}, placements: {}, markers: {} };
     const full = JSON.parse(JSON.stringify(raw));
     let n = 0;
     for (const type of Object.keys(ADDED)) {
@@ -187,7 +187,7 @@ export function runMixChecks(defs) {
     comp.link = 'b';
     pump.link = 'b';
     store.request({ op: 'fxAdd', trackId: 'a', fx: comp });
-    store.request({ op: 'fxAdd', trackId: 'master', fx: pump });
+    store.request({ op: 'fxAdd', trackId: 'c', fx: pump });
     store.request({ op: 'patternAdd', pattern: createPattern('p1', 'Groove', 16, 3) });
     store.request({ op: 'noteAdd', patternId: 'p1', trackId: 'a', note: { id: 'n1', start: 0, length: 24, pitch: 60 } });
     store.request({ op: 'noteAdd', patternId: 'p1', trackId: 'b', note: { id: 'n1', start: 0, length: 6, pitch: 36 } });
@@ -196,9 +196,9 @@ export function runMixChecks(defs) {
     if (!store.request({ op: 'trackRemove', trackId: 'b' })) return 'trackRemove refused';
     const s = store.song;
     const gone = !s.tracks.b && !!s.patterns.p1 && !('b' in s.patterns.p1.parts) && !!s.patterns.p1.parts.a.notes.n1 && !!s.placements.l1 &&
-      s.tracks.a.effects[0].link === '' && s.master.effects[0].link === '';
+      s.tracks.a.effects[0].link === '' && s.tracks.c.effects[0].link === '';
     store.undo();
-    const back = hashSong(store.song) === h0 && store.song.patterns.p1.parts.b.notes.n1.pitch === 36 && store.song.tracks.a.effects[0].link === 'b' && store.song.master.effects[0].link === 'b';
+    const back = hashSong(store.song) === h0 && store.song.patterns.p1.parts.b.notes.n1.pitch === 36 && store.song.tracks.a.effects[0].link === 'b' && store.song.tracks.c.effects[0].link === 'b';
     const clean = cleanSong(JSON.parse(JSON.stringify(store.song)), defs);
     return (gone && back && clean !== null && hashSong(clean) === h0) || 'gone ' + gone + ', back ' + back;
   });
@@ -325,8 +325,9 @@ export function runMixChecks(defs) {
     act(A.ACTION_FX_TOOL, { tool: 'paste', chain: 'a', id: 'd1' });
     act(A.ACTION_FX_TOOL, { tool: 'paste', chain: 'master' });
     const a = store.song.tracks.a.effects;
-    const m = store.song.master.effects;
-    return (a.map((f) => f.type).join() === 'delay,delay,utility' && a[1].params.feedback === 0.7 && m.length === 1 && m[0].params.feedback === 0.7 && m[0].id !== a[1].id) || a.map((f) => f.type).join() + ' | ' + m.length;
+    // The master's effects are its mixer slots (song format 5): the paste lands in the first empty one.
+    const m = slotEffects(store.song.mixer[0]);
+    return (a.map((f) => f.type).join() === 'delay,delay,utility' && a[1].params.feedback === 0.7 && m.length === 1 && m[0].params.feedback === 0.7 && m[0].id !== a[1].id && store.song.mixer[0].slots[0] === m[0] && m[0].mix === 1) || a.map((f) => f.type).join() + ' | ' + m.length;
   });
   check('copy to a track: a link the new home cannot have (to itself) is left out', () => {
     const { store, act } = rig(defs);
@@ -347,8 +348,29 @@ export function runMixChecks(defs) {
     store.undo();
     const back = store.song.tracks.a.effects.length === 1 && store.song.tracks.a.effects[0].id === 'x1' && store.song.tracks.c.effects.length === 0;
     act(A.ACTION_ITEM_DROP, { group: 'fx:a', id: 'x1', index: -1, zone: 'master', copy: true });
-    const copied = store.song.tracks.a.effects.length === 1 && store.song.master.effects.length === 1;
+    const copied = store.song.tracks.a.effects.length === 1 && slotEffects(store.song.mixer[0]).length === 1;
     return (moved && back && copied) || 'moved ' + moved + ', back ' + back + ', copied ' + copied;
+  });
+  check('stage 2a: the master strip\'s rack works on the master\'s mixer slots (add, switch, knob, reorder, remove; each one undo step)', () => {
+    const { store, act, mix } = rig(defs);
+    act(A.ACTION_FX_ADD, { chain: 'master', kind: 'eq' });
+    act(A.ACTION_FX_ADD, { chain: 'master', kind: 'reverb' });
+    const slots = store.song.mixer[0].slots;
+    if (!slots[0] || slots[0].type !== 'eq' || !slots[1] || slots[1].type !== 'reverb') return 'add: ' + slots.map((f) => (f ? f.type : '-')).join();
+    const eq = slots[0].id;
+    const rev = slots[1].id;
+    act(A.ACTION_FX_TOGGLE, { chain: 'master', id: eq });
+    if (store.song.mixer[0].slots[0].on !== false) return 'toggle';
+    const knob = mix.fxEdit('fx:master:' + rev, 'mix', 0.5);
+    if (!knob || knob.op !== 'mixFxParam' || !store.request(knob) || store.song.mixer[0].slots[1].params.mix !== 0.5) return 'knob ' + JSON.stringify(knob);
+    act(A.ACTION_ITEM_DROP, { group: 'fx:master', id: rev, index: 0 });
+    if (store.song.mixer[0].slots[0].id !== rev || store.song.mixer[0].slots[1].id !== eq) return 'reorder';
+    store.undo();
+    if (store.song.mixer[0].slots[0].id !== eq) return 'reorder undo';
+    act(A.ACTION_FX_REMOVE, { chain: 'master', id: eq });
+    if (store.song.mixer[0].slots[0] !== null || store.song.mixer[0].slots[1].id !== rev) return 'remove';
+    store.undo();
+    return store.song.mixer[0].slots[0].id === eq;
   });
   check('a full chain takes no more: duplicate, paste and a drop leave everything as it was', () => {
     const { store, act } = rig(defs);

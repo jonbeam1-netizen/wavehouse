@@ -14,11 +14,20 @@
  *     (pattern.parts, by track id); the song keeps the patterns in an order of its own
  *     (patternOrder); patterns got a colour. A placement sits on a free lane (placement.lane)
  *     instead of a track's row. The clip grid (track.slots) is gone. Songs of format 3 or older
- *     are not opened: there is no converter (song/validate.js songRefusal says why). */
-export const FORMAT = 4;
+ *     are not opened: there is no converter (song/validate.js songRefusal says why).
+ *  5: the mixer the FL way. song.mixer holds the master (number 0) and the numbered mixer tracks
+ *     (1..limits.mixerTracks), each with a name, colour, volume, pan, mute, solo and a fixed row
+ *     of effect slots (limits.mixerSlots; a slot is null or one effect with a `mix` amount).
+ *     song.master is gone: its volume and effects are mixer track 0. Every instrument got
+ *     `mixer`, the number of the mixer track it plays into (0 = straight to the master).
+ *     Songs of format 4 or older are not opened (no converter). */
+export const FORMAT = 5;
 
 /** The oldest song format this play-test can open. */
-export const OLDEST_FORMAT = 4;
+export const OLDEST_FORMAT = 5;
+
+/** Used when the defs give no mixer counts (createSong without defs). */
+export const MIXER_FALLBACK = Object.freeze({ tracks: 16, slots: 10 });
 
 /** Ticks in one step (a 16th note). 96 ticks to a quarter note. */
 export const TICKS_PER_STEP = 24;
@@ -88,6 +97,12 @@ export const DEFAULTS = Object.freeze({
   patternName: '',
   patternColor: -1,
   markerName: '',
+  /** a new mixer track's fader (1 = as loud as what comes in) */
+  mixerVolume: 1,
+  /** a new instrument plays into the master until it is given a mixer track */
+  trackMixer: 0,
+  /** how much of an effect in a mixer slot is heard (1 = all of it) */
+  slotMix: 1,
 });
 
 // ---------------------------------------------------------------------------
@@ -141,7 +156,9 @@ export const DEFAULTS = Object.freeze({
  * @property {number} maxPatterns
  * @property {number} maxNotesPerPattern   most notes one instrument may have inside one pattern
  * @property {number} maxLanes             how many lanes the playlist has (a placement's lane is 0..maxLanes-1)
- * @property {number} maxEffects
+ * @property {number} maxEffects          most effects in an instrument's own list
+ * @property {number} mixerTracks         the numbered mixer tracks (1..mixerTracks); the master is number 0
+ * @property {number} mixerSlots          effect slots on every mixer track and on the master
  * @property {number} bpmMin
  * @property {number} bpmMax
  * @property {number} swingMaxSteps   how late (in steps) full swing makes an off 16th
@@ -188,6 +205,32 @@ export const DEFAULTS = Object.freeze({
  * @property {boolean} on
  * @property {Object<string, number>} params
  * @property {string} link   a track id or '' (only 'pump' uses it: '' = pump with the beat, a track id = duck under that track)
+ */
+
+/**
+ * An effect in a mixer slot. Like an instrument's effect, plus `mix`. Its link names another
+ * mixer track by number, as a string ('1'..'16'), or '' (a pump: with the beat; a compressor:
+ * its own sound).
+ * @typedef {Object} SlotEffect
+ * @property {string} id
+ * @property {string} type
+ * @property {boolean} on
+ * @property {number} mix     0..1, how much of the effect is heard (1 = all of it, 0 = the same as off)
+ * @property {Object<string, number>} params
+ * @property {string} link
+ */
+
+/**
+ * A mixer track: the master (number 0) or a numbered one. The sound runs through the slots from
+ * the first to the last (gaps are fine), then the fader and the pan.
+ * @typedef {Object} MixerTrack
+ * @property {string} name      '' = shown as "Master" or its number
+ * @property {number} color     -1 = the default colour, else 0..11
+ * @property {number} volume    0..1.5
+ * @property {number} pan       -1..1
+ * @property {boolean} mute
+ * @property {boolean} solo     always false on the master
+ * @property {(SlotEffect|null)[]} slots   always limits.mixerSlots long; null = an empty slot
  */
 
 /**
@@ -271,6 +314,7 @@ export const DEFAULTS = Object.freeze({
  * @property {boolean} mute
  * @property {boolean} solo
  * @property {number} swing    0..1, how much of the song's swing this track takes (1 = all of it)
+ * @property {number} mixer    the mixer track it plays into: 0 = the master, 1..limits.mixerTracks
  * @property {Object<string, number>} params   every param of its kind, always complete
  * @property {Mod[]} mods                      synth only
  * @property {LfoShape[]} lfos                 synth only, Defs.synth.lfoCount of them
@@ -291,7 +335,7 @@ export const DEFAULTS = Object.freeze({
  * @property {Object<string, Pattern>} patterns
  * @property {Object<string, Placement>} placements
  * @property {Object<string, Marker>} markers
- * @property {{ volume: number, effects: Effect[] }} master
+ * @property {MixerTrack[]} mixer   [0] the master, [1..limits.mixerTracks] the numbered mixer tracks
  */
 
 /**
@@ -692,6 +736,10 @@ export function copyPlain(value) {
 export function createSong(defs) {
   const limits = defs && defs.limits;
   const bpm = limits ? clamp(DEFAULTS.bpm, limits.bpmMin, limits.bpmMax) : DEFAULTS.bpm;
+  /** @type {MixerTrack[]} */
+  const mixer = [];
+  const count = mixerTrackCount(defs);
+  for (let i = 0; i <= count; i++) mixer.push(createMixerTrack(defs, i));
   return {
     format: FORMAT,
     name: DEFAULTS.songName,
@@ -703,8 +751,121 @@ export function createSong(defs) {
     patterns: {},
     placements: {},
     markers: {},
-    master: { volume: DEFAULTS.masterVolume, effects: [] },
+    mixer,
   };
+}
+
+/**
+ * How many numbered mixer tracks a song has (the master not counted).
+ * @param {Defs|undefined|null} defs
+ * @returns {number}
+ */
+export function mixerTrackCount(defs) {
+  const n = defs && defs.limits ? defs.limits.mixerTracks : undefined;
+  return isNumber(n) && n >= 0 ? Math.round(n) : MIXER_FALLBACK.tracks;
+}
+
+/**
+ * How many effect slots every mixer track (and the master) has.
+ * @param {Defs|undefined|null} defs
+ * @returns {number}
+ */
+export function mixerSlotCount(defs) {
+  const n = defs && defs.limits ? defs.limits.mixerSlots : undefined;
+  return isNumber(n) && n >= 0 ? Math.round(n) : MIXER_FALLBACK.slots;
+}
+
+/**
+ * A mixer track at its defaults, every slot empty. The master (number 0) is made the same way:
+ * its fader starts at the master's default.
+ * @param {Defs|undefined|null} defs
+ * @param {number} number   0 = the master
+ * @returns {MixerTrack}
+ */
+export function createMixerTrack(defs, number) {
+  /** @type {(SlotEffect|null)[]} */
+  const slots = [];
+  const count = mixerSlotCount(defs);
+  for (let i = 0; i < count; i++) slots.push(null);
+  return {
+    name: '',
+    color: -1,
+    volume: number === 0 ? DEFAULTS.masterVolume : DEFAULTS.mixerVolume,
+    pan: 0,
+    mute: false,
+    solo: false,
+    slots,
+  };
+}
+
+/**
+ * The effects in a mixer track's slots, in the order the sound goes through them (gaps left
+ * out). A new list; the effects are the song's own (read only!).
+ * @param {MixerTrack|undefined|null} mt
+ * @returns {SlotEffect[]}
+ */
+export function slotEffects(mt) {
+  /** @type {SlotEffect[]} */
+  const out = [];
+  if (!mt || !Array.isArray(mt.slots)) return out;
+  for (const fx of mt.slots) if (fx) out.push(fx);
+  return out;
+}
+
+/**
+ * Where an effect sits in the mixer, by its id: { mixer, slot }, or null when no slot holds it.
+ * @param {Song} song
+ * @param {string} fxId
+ * @returns {{mixer: number, slot: number}|null}
+ */
+export function findSlot(song, fxId) {
+  const mixer = song && Array.isArray(song.mixer) ? song.mixer : [];
+  for (let m = 0; m < mixer.length; m++) {
+    const slots = mixer[m] && Array.isArray(mixer[m].slots) ? mixer[m].slots : [];
+    for (let s = 0; s < slots.length; s++) if (slots[s] && slots[s].id === fxId) return { mixer: m, slot: s };
+  }
+  return null;
+}
+
+/**
+ * The name a mixer track shows: its own, else "Master" for 0 and its number for the others.
+ * @param {Song} song
+ * @param {number} number
+ * @returns {string}
+ */
+export function mixerLabel(song, number) {
+  const mt = song && Array.isArray(song.mixer) ? song.mixer[number] : undefined;
+  if (mt && typeof mt.name === 'string' && mt.name !== '') return mt.name;
+  return number === 0 ? 'Master' : String(number);
+}
+
+/**
+ * Whether a mixer track is heard by its own mute and solo (an instrument on it also needs its own
+ * mute and solo to allow it). The master is heard unless it is muted. When any numbered mixer track
+ * is soloed, the ones that are not soloed are silent, and so are the instruments that play straight
+ * into the master (song/README.md, "Mute and solo").
+ * @param {Song} song
+ * @param {number} number
+ * @returns {boolean}
+ */
+export function mixerAudible(song, number) {
+  const mixer = song && Array.isArray(song.mixer) ? song.mixer : [];
+  const mt = mixer[number];
+  if (!mt) return false;
+  if (mt.mute) return false;
+  if (number === 0) return true;
+  return !anyMixerSolo(song) || mt.solo;
+}
+
+/**
+ * True when one of the numbered mixer tracks is soloed.
+ * @param {Song} song
+ * @returns {boolean}
+ */
+export function anyMixerSolo(song) {
+  const mixer = song && Array.isArray(song.mixer) ? song.mixer : [];
+  for (let i = 1; i < mixer.length; i++) if (mixer[i] && mixer[i].solo) return true;
+  return false;
 }
 
 /**
@@ -731,6 +892,7 @@ export function createTrack(defs, kind, id, name, color) {
     mute: false,
     solo: false,
     swing: DEFAULTS.trackSwing,
+    mixer: DEFAULTS.trackMixer,
     params: defaultParams(paramDefsFor(defs, kind)),
     mods: [],
     lfos,
@@ -769,4 +931,18 @@ export function createEffect(defs, type, id) {
   const types = defs.effects.types;
   if (!Object.prototype.hasOwnProperty.call(types, type)) return null;
   return { id, type, on: true, params: defaultParams(types[type].params), link: '' };
+}
+
+/**
+ * A new effect for a mixer slot (every param at its default, all of it heard), or null for an
+ * unknown type. Not put anywhere: send it in a mixFxPut edit.
+ * @param {Defs} defs
+ * @param {string} type
+ * @param {string} id
+ * @returns {SlotEffect|null}
+ */
+export function createSlotEffect(defs, type, id) {
+  const types = defs.effects.types;
+  if (!Object.prototype.hasOwnProperty.call(types, type)) return null;
+  return { id, type, on: true, mix: DEFAULTS.slotMix, params: defaultParams(types[type].params), link: '' };
 }

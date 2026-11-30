@@ -4,6 +4,8 @@
   "maxNotesPerPattern": 2048,
   "maxEffects": 8,
   "maxLanes": 32,
+  "mixerTracks": 16,
+  "mixerSlots": 10,
   "bpmMin": 40,
   "bpmMax": 240,
   "swingMaxSteps": 0.3333333333

@@ -10,11 +10,12 @@
 //   - strange keys are ignored, and it never throws.
 // A song that is already valid comes out with the same hash, with every field it had.
 //
-// Formats: this play-test opens song format 4 only.
+// Formats: this play-test opens song format 5 only.
 //   - A song with a `format` newer than ours gives null.
-//   - A song of format 3 or older gives null too. Format 4 changed what a pattern is (one pattern
-//     for the whole song, holding every instrument, on free playlist lanes), and Jon chose to start
-//     fresh: there is no converter. (The old upgrade steps 1 -> 2 -> 3 lived here until then.)
+//   - A song of format 4 or older gives null too. Format 5 brought the mixer the FL way (numbered
+//     mixer tracks with effect slots, the master folded into it, every instrument naming its mixer
+//     track); format 4 had changed what a pattern is. Both times Jon chose to start fresh: there is
+//     no converter. (The old upgrade steps 1 -> 2 -> 3 lived here until format 4.)
 //   songRefusal(raw) tells the screens which of these it is, and REFUSAL_TEXT has the plain words
 //   to show. openEditList does the same for a recorded list of edits.
 // A later format can add steps to UPGRADES again, one per format number, from OLDEST_FORMAT up.
@@ -23,13 +24,13 @@
 /** @typedef {import('./song.js').Defs} Defs */
 
 import { FORMAT, OLDEST_FORMAT, MAX_PLACEMENTS, MAX_MARKERS, createSong, pitchRange } from './song.js';
-import { applyEdit, cleanNote, OP, MASTER } from './edits.js';
+import { applyEdit, cleanNote, OP } from './edits.js';
 import { createSession, applySession } from './session.js';
 
 /**
  * Upgrade steps: UPGRADES[n] takes a raw song of format n (and the defs) and returns it as format
  * n + 1 (a plain-data change only, never changing `raw` itself; cleanSong checks everything afterwards).
- * Empty now: format 4 is the oldest format that is opened.
+ * Empty now: format 5 is the oldest format that is opened.
  * @type {Object<number, (raw: any, defs: Defs) => any>}
  */
 export const UPGRADES = {};
@@ -43,7 +44,7 @@ export const REFUSAL_TEXT = Object.freeze({
 
 /**
  * Whether a raw song can be opened by format, before anything else is looked at:
- * '' (yes), 'old' (format 3 or older: made before patterns held every instrument), 'newer'
+ * '' (yes), 'old' (format 4 or older: made before the mixer had numbered tracks), 'newer'
  * (a format this play-test does not know yet) or 'broken' (not a song at all).
  * REFUSAL_TEXT[reason] is the sentence to show.
  * @param {any} raw
@@ -181,6 +182,9 @@ function addTrack(song, id, t, defs, links) {
     { id, kind: t.kind, params: usableParams(t.params) },
   );
   if (applyEdit(song, { op: OP.trackAdd, track: base }, defs) === null) return false;
+  // Its mixer track on its own: a number that points nowhere leaves it on the master.
+  const mixer = own(t, 'mixer');
+  if (mixer !== undefined && mixer !== 0) applyEdit(song, { op: OP.trackSet, trackId: id, key: 'mixer', value: mixer }, defs);
   // The names a player gave drum pads, one by one (a bad one is left out, the rest stay).
   if (t.kind === 'drums' && isObj(t.padNames)) {
     for (const pad of defs.drums.pads) {
@@ -275,7 +279,6 @@ function rebuild(raw, defs) {
   applyEdit(song, { op: OP.songSet, key: 'name', value: raw.name }, defs);
   applyEdit(song, { op: OP.songSet, key: 'bpm', value: raw.bpm }, defs);
   applyEdit(song, { op: OP.songSet, key: 'swing', value: raw.swing }, defs);
-  applyEdit(song, { op: OP.songSet, key: 'masterVolume', value: own(raw.master, 'volume') }, defs);
 
   // Tracks in trackOrder first, then any track the order forgot (in the order they are stored).
   const rawTracks = raw.tracks;
@@ -315,9 +318,30 @@ function rebuild(raw, defs) {
     if (applyEdit(song, { op: OP.markerAdd, marker: clean }, defs) !== null) markers += 1;
   }
 
-  addEffects(song, MASTER, own(raw.master, 'effects'), defs, links);
-  // Sidechain links last, when every track is in: a link to a missing track stays ''.
+  // The mixer: the master and the numbered mixer tracks, setting by setting and slot by slot.
+  /** @type {{fxId: string, link: any}[]} */
+  const slotLinks = [];
+  const rawMixer = listOf(raw.mixer);
+  for (let m = 0; m < song.mixer.length && m < rawMixer.length; m++) {
+    const mt = rawMixer[m];
+    if (!isObj(mt)) continue;
+    for (const key of ['name', 'color', 'volume', 'pan', 'mute', 'solo']) {
+      const v = own(mt, key);
+      if (v !== undefined) applyEdit(song, { op: OP.mixSet, mixer: m, key, value: v }, defs);
+    }
+    const slots = listOf(mt.slots);
+    for (let s = 0; s < song.mixer[m].slots.length && s < slots.length; s++) {
+      const fx = slots[s];
+      if (!isObj(fx)) continue;
+      const clean = Object.assign(pick(fx, { id: 'string', type: 'string', on: 'boolean', mix: 'number' }), { params: usableParams(fx.params), link: '' });
+      if (applyEdit(song, { op: OP.mixFxPut, mixer: m, slot: s, effect: clean }, defs) === null) continue;
+      if (typeof fx.link === 'string' && fx.link !== '') slotLinks.push({ fxId: clean.id, link: fx.link });
+    }
+  }
+
+  // Sidechain links last, when everything is in: a link to something missing stays ''.
   for (const l of links) applyEdit(song, { op: OP.fxSet, trackId: l.chainId, fxId: l.fxId, key: 'link', value: l.link }, defs);
+  for (const l of slotLinks) applyEdit(song, { op: OP.mixFxSet, fxId: l.fxId, key: 'link', value: l.link }, defs);
   return song;
 }
 

@@ -25,23 +25,26 @@
 //
 // THE OPS (op: fields -> what the undo is)
 //
-// songSet        key: 'name'|'bpm'|'swing'|'masterVolume', value
+// songSet        key: 'name'|'bpm'|'swing', value
 //                bpm clamped to limits.bpmMin..bpmMax, swing 0..1 (the amount for the whole song),
-//                masterVolume 0..1.5, name cut to 64 characters.  -> songSet (old value)
+//                name cut to 64 characters. (The master volume is mixSet on mixer 0 since song
+//                format 5.)                                        -> songSet (old value)
 // trackAdd       track (complete Track; missing params get their defaults, unknown params are
-//                dropped), index?                                  -> trackRemove
+//                dropped; mixer left out = 0, the master), index?  -> trackRemove
 // trackRemove    trackId. Also removes the track's part from every pattern (the patterns and
-//                the blocks on the playlist stay), and sets link '' on every effect (other
-//                tracks, master) that linked to it.
+//                the blocks on the playlist stay), and sets link '' on every effect of the other
+//                tracks that linked to it. (Mixer slots link to mixer tracks, never to a track.)
 //                                                                  -> trackRestore (a batch of trackRestore
 //                                                                     + fxSet link when links were cleared)
 // trackRestore   track, index, parts? { patternId: { notes, rowSteps } }
 //                Puts back everything trackRemove took. A part for a pattern that is no longer
 //                in the song is left out (somebody removed that pattern in the meantime).
 //                                                                  -> trackRemove
-// trackSet       trackId, key: 'name'|'color'|'volume'|'pan'|'mute'|'solo'|'swing', value
+// trackSet       trackId, key: 'name'|'color'|'volume'|'pan'|'mute'|'solo'|'swing'|'mixer', value
 //                color 0..11, volume 0..1.5, pan -1..1, mute and solo are booleans, swing 0..1
 //                (how much of the song's swing this track takes; a track left out of it = 1).
+//                mixer: the mixer track the instrument plays into, a whole number 0 (the master)
+//                to limits.mixerTracks; any other number makes the edit invalid (not clamped).
 //                                                                  -> trackSet (old value)
 // trackMove      trackId, index                                    -> trackMove (old index)
 // paramSet       trackId, param (a synth or drum param id of the track's kind), value
@@ -65,15 +68,47 @@
 // lfoSet         trackId, index (0..lfoCount-1), shape {points: [{x, y, curve}]}
 //                2..64 points, x must not go down, first x is set to 0 and last x to 1.
 //                                                                  -> lfoSet (old shape)
-// fxAdd          trackId (or 'master'), fx {id, type, on, params, link?}, index?   (maxEffects per chain)
+// fxAdd          trackId, fx {id, type, on, params, link?}, index?   (maxEffects per chain)
+//                An instrument's own effects (the synth's Effects page, the drum rack). Since song
+//                format 5 there is no 'master' chain here: the master's effects are mixer slots.
 //                link: '' (left out = '') or the id of an existing track that is not the chain's
-//                own track (on 'master' any track). Only 'pump' uses it (sidechain). The same
-//                link rule holds for effects inside trackAdd / trackRestore.
-//                                                                  -> fxRemove
-// fxRemove       trackId (or 'master'), fxId                       -> fxAdd (same index)
-// fxMove         trackId (or 'master'), fxId, index                -> fxMove (old index)
-// fxSet          trackId (or 'master'), fxId, key: a param id of the effect type, 'on' (boolean)
+//                own track. Pump and compressor use it (sidechain). The same link rule holds for
+//                effects inside trackAdd / trackRestore.            -> fxRemove
+// fxRemove       trackId, fxId                                     -> fxAdd (same index)
+// fxMove         trackId, fxId, index                              -> fxMove (old index)
+// fxSet          trackId, fxId, key: a param id of the effect type, 'on' (boolean)
 //                or 'link' (string, same rule as in fxAdd), value  -> fxSet (old value)
+//
+// THE MIXER (song format 5). song.mixer[0] is the master, song.mixer[1..limits.mixerTracks] the
+// numbered mixer tracks. `mixer` in these edits is that number: a whole number in range, else the
+// edit is invalid (never clamped: it points at something). `slot` is 0-based (slot 0 is the one the
+// screens call "1"), a whole number 0..limits.mixerSlots-1, also never clamped. A slot effect is
+// {id, type, on, mix, params, link}: mix 0..1 (left out = 1; 0 = the same as off), link '' or another
+// numbered mixer track as a string ('1'..'16', not its own number; on the master any of them).
+// Effect ids are unique in the whole mixer, so set edits find an effect by id wherever it sits.
+// mixSet         mixer, key: 'name'|'color'|'volume'|'pan'|'mute'|'solo', value
+//                name cut to 64 ('' = shown as "Master" / its number), color whole -1..11, volume
+//                0..1.5, pan -1..1, mute and solo booleans. solo on the master (0) is invalid.
+//                                                                  -> mixSet (old value)
+// mixFxPut       mixer, slot, effect   into an EMPTY slot (a full one makes it invalid). The id must
+//                not be in the mixer yet.                          -> mixFxRemove (with fxId)
+// mixFxRemove    mixer, slot, fxId?    the slot must hold an effect; with fxId, that one (so a
+//                friend's move in between cannot make it take out another effect)
+//                                                                  -> mixFxPut (the effect as it was)
+// mixFxMove      mixer, from, to, toMixer?, fxId?   moves the effect in slot `from` to slot `to` of
+//                mixer `toMixer` (left out = the same mixer). An empty slot there: a move; a full
+//                one: the two effects swap places. Each effect's link must be allowed where it
+//                lands (a pump may not end up listening to its own mixer track). From and to the
+//                very same slot is invalid. fxId?: the effect that must be in `from`.
+//                                                                  -> mixFxMove (back again)
+// mixFxSet       fxId, key: 'on'|'mix'|'link'|'type', value
+//                on boolean, mix 0..1 (clamped), link as in mixFxPut, type: another effect type
+//                (it becomes a fresh effect of that type: same id, on, mix and link, every param
+//                at its default; the same type again is invalid).
+//                                                                  -> mixFxSet (old value); for type a
+//                                                                     batch of mixFxRemove + mixFxPut
+// mixFxParam     fxId, param (a param id of the effect's type), value   clamped to the ParamDef
+//                (the same as fxSet with a param id).              -> mixFxParam (old value)
 // patternAdd     pattern {id, name?, color?, lengthSteps?, parts?}, index?   (maxPatterns)
 //                name left out = '' (shown as "Pattern N" by its place in the list), color whole
 //                -1..11 (left out = -1, the default colour), lengthSteps 1..1024 (left out = 16).
@@ -145,6 +180,8 @@
 /** @typedef {import('./song.js').Marker} Marker */
 /** @typedef {import('./song.js').Mod} Mod */
 /** @typedef {import('./song.js').Effect} Effect */
+/** @typedef {import('./song.js').SlotEffect} SlotEffect */
+/** @typedef {import('./song.js').MixerTrack} MixerTrack */
 /** @typedef {import('./song.js').LfoShape} LfoShape */
 /** @typedef {import('./song.js').ParamDef} ParamDef */
 
@@ -173,6 +210,12 @@ export const OP = Object.freeze({
   fxRemove: 'fxRemove',
   fxMove: 'fxMove',
   fxSet: 'fxSet',
+  mixSet: 'mixSet',
+  mixFxPut: 'mixFxPut',
+  mixFxRemove: 'mixFxRemove',
+  mixFxMove: 'mixFxMove',
+  mixFxSet: 'mixFxSet',
+  mixFxParam: 'mixFxParam',
   patternAdd: 'patternAdd',
   patternRemove: 'patternRemove',
   patternRestore: 'patternRestore',
@@ -192,7 +235,7 @@ export const OP = Object.freeze({
   batch: 'batch',
 });
 
-/** The chain id that means the master effects. */
+/** An id no track may have (it was the master's effect chain before song format 5; kept reserved). */
 export const MASTER = 'master';
 
 /** Highest tick a note may start on or last. */
@@ -374,15 +417,76 @@ function dropEmptyPart(pattern, trackId) {
 }
 
 /**
- * The effect chain of a track, or the master chain for 'master'. Null if no such track.
+ * The effect chain of a track (an instrument's own effects). Null if no such track.
  * @param {Song} song
  * @param {any} trackId
  * @returns {Effect[]|null}
  */
 function getChain(song, trackId) {
-  if (trackId === MASTER) return song.master.effects;
   const track = getTrack(song, trackId);
   return track ? track.effects : null;
+}
+
+/**
+ * A mixer track number that points at a mixer track of this song (0 = the master), or null.
+ * @param {Song} song
+ * @param {any} v
+ * @returns {number|null}
+ */
+function mixerIndex(song, v) {
+  return Array.isArray(song.mixer) ? exactIndex(v, song.mixer.length) : null;
+}
+
+/**
+ * A slot number of a mixer track, or null.
+ * @param {MixerTrack} mt
+ * @param {any} v
+ * @returns {number|null}
+ */
+function slotIndex(mt, v) {
+  return exactIndex(v, mt.slots.length);
+}
+
+/**
+ * True when a slot effect on mixer track `owner` may link to `link`: '' always; otherwise the
+ * number of another numbered mixer track, written the plain way ('3', not '03' or '3.0').
+ * @param {Song} song
+ * @param {number} owner
+ * @param {any} link
+ * @returns {boolean}
+ */
+function slotLinkAllowed(song, owner, link) {
+  if (link === '') return true;
+  if (typeof link !== 'string') return false;
+  const n = Number(link);
+  if (!Number.isInteger(n) || String(n) !== link) return false;
+  return n >= 1 && n < song.mixer.length && n !== owner;
+}
+
+/**
+ * True when an effect id is used by any slot of the mixer.
+ * @param {Song} song
+ * @param {string} id
+ * @returns {boolean}
+ */
+function idInMixer(song, id) {
+  for (const mt of song.mixer) for (const fx of mt.slots) if (fx && fx.id === id) return true;
+  return false;
+}
+
+/**
+ * The slot effect with this id and where it sits, or null.
+ * @param {Song} song
+ * @param {any} fxId
+ * @returns {{mixer: number, slot: number, fx: SlotEffect}|null}
+ */
+function findSlotFx(song, fxId) {
+  if (!isId(fxId) || !Array.isArray(song.mixer)) return null;
+  for (let m = 0; m < song.mixer.length; m++) {
+    const slots = song.mixer[m].slots;
+    for (let s = 0; s < slots.length; s++) if (slots[s] && slots[s].id === fxId) return { mixer: m, slot: s, fx: /** @type {SlotEffect} */ (slots[s]) };
+  }
+  return null;
 }
 
 /**
@@ -576,11 +680,25 @@ function normEffect(fx, defs) {
 }
 
 /**
+ * An effect for a mixer slot: like normEffect, plus `mix` (0..1, left out = 1). Its link is only
+ * checked for its shape here ('' or a string); slotLinkAllowed checks where it may point.
+ * @param {any} fx
+ * @param {Defs} defs
+ * @returns {SlotEffect|null}
+ */
+function normSlotEffect(fx, defs) {
+  const base = normEffect(fx, defs);
+  if (base === null) return null;
+  const mix = normNum(fx.mix, 0, 1, DEFAULTS.slotMix);
+  if (mix === null) return null;
+  return { id: base.id, type: base.type, on: base.on, mix, params: base.params, link: base.link };
+}
+
+/**
  * True when an effect in the chain of `ownerId` may link to `link`: '' always; otherwise a
  * track that exists (in the song, or the track being added) and is not the chain's own track.
- * On the master chain (ownerId 'master') any track is fine.
  * @param {Song} song
- * @param {string} ownerId   the track id of the chain, or 'master'
+ * @param {string} ownerId   the track id of the chain
  * @param {any} link
  * @returns {boolean}
  */
@@ -776,12 +894,13 @@ function normMarker(m) {
 }
 
 /**
- * A whole track.
+ * A whole track. Its mixer number must point at a mixer track of the song (left out = 0).
  * @param {any} t
  * @param {Defs} defs
+ * @param {Song} song
  * @returns {Track|null}
  */
-function normTrack(t, defs) {
+function normTrack(t, defs, song) {
   if (!isObj(t) || !isId(t.id) || t.id === MASTER) return null;
   if (t.kind !== 'synth' && t.kind !== 'drums') return null;
   const kind = t.kind;
@@ -795,8 +914,9 @@ function normTrack(t, defs) {
   const swing = normNum(t.swing, RANGES.trackSwing.min, RANGES.trackSwing.max, DEFAULTS.trackSwing);
   const params = normParams(t.params, paramDefsFor(defs, kind));
   const effects = normEffectList(t.effects, defs);
+  const mixer = t.mixer === undefined ? DEFAULTS.trackMixer : mixerIndex(song, t.mixer);
   if (name === null || color === null || volume === null || pan === null || mute === null ||
-      solo === null || swing === null || params === null || effects === null) return null;
+      solo === null || swing === null || mixer === null || params === null || effects === null) return null;
   /** @type {Mod[]|null} */
   let mods = [];
   /** @type {LfoShape[]|null} */
@@ -812,7 +932,7 @@ function normTrack(t, defs) {
   }
   const padNames = kind === 'drums' ? normPadNames(t.padNames, defs) : {};
   if (padNames === null) return null;
-  return { id: t.id, name, kind, color, volume, pan, mute, solo, swing, params, mods, lfos, padNames, effects };
+  return { id: t.id, name, kind, color, volume, pan, mute, solo, swing, mixer, params, mods, lfos, padNames, effects };
 }
 
 // ---------------------------------------------------------------------------
@@ -833,21 +953,17 @@ function songSet(song, e, defs) {
   } else if (e.key === 'swing') {
     value = normNum(e.value, RANGES.swing.min, RANGES.swing.max, undefined);
     old = song.swing;
-  } else if (e.key === 'masterVolume') {
-    value = normNum(e.value, RANGES.masterVolume.min, RANGES.masterVolume.max, undefined);
-    old = song.master.volume;
   } else {
     return null;
   }
   if (value === null) return null;
-  if (e.key === 'masterVolume') song.master.volume = /** @type {number} */ (value);
-  else /** @type {any} */ (song)[e.key] = value;
+  /** @type {any} */ (song)[e.key] = value;
   return { op: OP.songSet, key: e.key, value: old };
 }
 
 /** @type {Handler} */
 function trackAdd(song, e, defs) {
-  const track = normTrack(e.track, defs);
+  const track = normTrack(e.track, defs, song);
   if (track === null || has(song.tracks, track.id)) return null;
   if (song.trackOrder.length >= defs.limits.maxTracks) return null;
   if (!trackLinksAllowed(song, track)) return null;
@@ -888,7 +1004,6 @@ function trackRemove(song, e) {
     }
   };
   for (const tid of song.trackOrder) if (tid !== id && has(song.tracks, tid)) collect(tid, song.tracks[tid].effects);
-  collect(MASTER, song.master.effects);
 
   const restore = { op: OP.trackRestore, track: copyPlain(track), index, parts };
   for (const pid of Object.keys(parts)) delete song.patterns[pid].parts[id];
@@ -902,7 +1017,7 @@ function trackRemove(song, e) {
 
 /** @type {Handler} */
 function trackRestore(song, e, defs) {
-  const track = normTrack(e.track, defs);
+  const track = normTrack(e.track, defs, song);
   if (track === null || has(song.tracks, track.id)) return null;
   if (song.trackOrder.length >= defs.limits.maxTracks) return null;
   if (!trackLinksAllowed(song, track)) return null;
@@ -938,6 +1053,7 @@ function trackSet(song, e) {
   else if (e.key === 'pan') value = normNum(e.value, RANGES.pan.min, RANGES.pan.max, undefined);
   else if (e.key === 'mute' || e.key === 'solo') value = normBool(e.value, undefined);
   else if (e.key === 'swing') value = normNum(e.value, RANGES.trackSwing.min, RANGES.trackSwing.max, undefined);
+  else if (e.key === 'mixer') value = mixerIndex(song, e.value);
   else return null;
   if (value === null) return null;
   const old = /** @type {any} */ (track)[e.key];
@@ -1141,6 +1257,129 @@ function fxSet(song, e, defs) {
   const old = has(fx.params, def.id) ? fx.params[def.id] : def.default;
   fx.params[def.id] = value;
   return { op: OP.fxSet, trackId: e.trackId, fxId: fx.id, key: def.id, value: old };
+}
+
+// ---------------------------------------------------------------------------
+// The mixer (song format 5).
+
+/** @type {Handler} */
+function mixSet(song, e) {
+  const m = mixerIndex(song, e.mixer);
+  if (m === null) return null;
+  const mt = song.mixer[m];
+  let value = null;
+  if (e.key === 'name') value = normName(e.value, undefined);
+  else if (e.key === 'color') value = normInt(e.value, -1, TRACK_COLORS - 1, undefined);
+  else if (e.key === 'volume') value = normNum(e.value, RANGES.volume.min, RANGES.volume.max, undefined);
+  else if (e.key === 'pan') value = normNum(e.value, RANGES.pan.min, RANGES.pan.max, undefined);
+  else if (e.key === 'mute') value = normBool(e.value, undefined);
+  else if (e.key === 'solo') value = m === 0 ? null : normBool(e.value, undefined);
+  else return null;
+  if (value === null) return null;
+  const old = /** @type {any} */ (mt)[e.key];
+  /** @type {any} */ (mt)[e.key] = value;
+  return { op: OP.mixSet, mixer: m, key: e.key, value: old };
+}
+
+/** @type {Handler} */
+function mixFxPut(song, e, defs) {
+  const m = mixerIndex(song, e.mixer);
+  if (m === null) return null;
+  const mt = song.mixer[m];
+  const slot = slotIndex(mt, e.slot);
+  if (slot === null || mt.slots[slot] !== null) return null;
+  const fx = normSlotEffect(e.effect, defs);
+  if (fx === null || idInMixer(song, fx.id) || !slotLinkAllowed(song, m, fx.link)) return null;
+  mt.slots[slot] = fx;
+  return { op: OP.mixFxRemove, mixer: m, slot, fxId: fx.id };
+}
+
+/** @type {Handler} */
+function mixFxRemove(song, e) {
+  const m = mixerIndex(song, e.mixer);
+  if (m === null) return null;
+  const mt = song.mixer[m];
+  const slot = slotIndex(mt, e.slot);
+  if (slot === null) return null;
+  const fx = mt.slots[slot];
+  if (!fx) return null;
+  if (e.fxId !== undefined && e.fxId !== fx.id) return null;
+  mt.slots[slot] = null;
+  return { op: OP.mixFxPut, mixer: m, slot, effect: copyPlain(fx) };
+}
+
+/** @type {Handler} */
+function mixFxMove(song, e) {
+  const m = mixerIndex(song, e.mixer);
+  const tm = e.toMixer === undefined ? m : mixerIndex(song, e.toMixer);
+  if (m === null || tm === null) return null;
+  const from = slotIndex(song.mixer[m], e.from);
+  const to = slotIndex(song.mixer[tm], e.to);
+  if (from === null || to === null || (m === tm && from === to)) return null;
+  const a = song.mixer[m].slots[from];
+  if (!a) return null;
+  if (e.fxId !== undefined && e.fxId !== a.id) return null;
+  const b = song.mixer[tm].slots[to];
+  // Each effect must be allowed to listen where it lands.
+  if (!slotLinkAllowed(song, tm, a.link)) return null;
+  if (b && !slotLinkAllowed(song, m, b.link)) return null;
+  song.mixer[m].slots[from] = b;
+  song.mixer[tm].slots[to] = a;
+  return { op: OP.mixFxMove, mixer: tm, from: to, toMixer: m, to: from, fxId: a.id };
+}
+
+/** @type {Handler} */
+function mixFxSet(song, e, defs) {
+  const at = findSlotFx(song, e.fxId);
+  if (at === null) return null;
+  const fx = at.fx;
+  if (e.key === 'on') {
+    const on = normBool(e.value, undefined);
+    if (on === null) return null;
+    const old = fx.on;
+    fx.on = on;
+    return { op: OP.mixFxSet, fxId: fx.id, key: 'on', value: old };
+  }
+  if (e.key === 'mix') {
+    const mix = normNum(e.value, 0, 1, undefined);
+    if (mix === null) return null;
+    const old = fx.mix;
+    fx.mix = mix;
+    return { op: OP.mixFxSet, fxId: fx.id, key: 'mix', value: old };
+  }
+  if (e.key === 'link') {
+    if (!slotLinkAllowed(song, at.mixer, e.value)) return null;
+    const old = fx.link;
+    fx.link = e.value;
+    return { op: OP.mixFxSet, fxId: fx.id, key: 'link', value: old };
+  }
+  if (e.key === 'type') {
+    if (typeof e.value !== 'string' || !has(defs.effects.types, e.value) || e.value === fx.type) return null;
+    /** @type {SlotEffect} */
+    const fresh = { id: fx.id, type: e.value, on: fx.on, mix: fx.mix, params: normParams(undefined, defs.effects.types[e.value].params) || {}, link: fx.link };
+    const old = copyPlain(fx);
+    song.mixer[at.mixer].slots[at.slot] = fresh;
+    return { op: OP.batch, edits: [
+      { op: OP.mixFxRemove, mixer: at.mixer, slot: at.slot, fxId: fx.id },
+      { op: OP.mixFxPut, mixer: at.mixer, slot: at.slot, effect: old },
+    ] };
+  }
+  return null;
+}
+
+/** @type {Handler} */
+function mixFxParam(song, e, defs) {
+  const at = findSlotFx(song, e.fxId);
+  if (at === null) return null;
+  const fx = at.fx;
+  const type = defs.effects.types[fx.type];
+  if (!type || typeof e.param !== 'string' || !has(type.byId, e.param)) return null;
+  const def = type.byId[e.param];
+  const value = clampParam(def, e.value);
+  if (value === null) return null;
+  const old = has(fx.params, def.id) ? fx.params[def.id] : def.default;
+  fx.params[def.id] = value;
+  return { op: OP.mixFxParam, fxId: fx.id, param: def.id, value: old };
 }
 
 /**
@@ -1473,6 +1712,7 @@ function batch(song, e, defs) {
 const HANDLERS = {
   songSet, trackAdd, trackRemove, trackRestore, trackSet, trackMove, paramSet, patchLoad,
   modAdd, modRemove, modSet, padName, lfoSet, fxAdd, fxRemove, fxMove, fxSet,
+  mixSet, mixFxPut, mixFxRemove, mixFxMove, mixFxSet, mixFxParam,
   patternAdd, patternRemove, patternRestore, patternSet, patternMove, patternDup,
   rowSet, noteAdd, noteRemove, noteSet,
   placeAdd, placeRemove, placeSet, markerAdd, markerRemove, markerSet, batch,

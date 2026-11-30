@@ -3,10 +3,11 @@
 // The replay check itself reads recorded.json and never calls this, so a change in the
 // edits code that changes the song shows up as a failed check.
 //
-// Recorded for song format 4: a pattern is one thing for the whole song and holds a part per
-// instrument, the song keeps the patterns in an order of its own, and blocks sit on free lanes.
+// Recorded for song format 5: a pattern is one thing for the whole song and holds a part per
+// instrument, the song keeps the patterns in an order of its own, blocks sit on free lanes, and the
+// mixer has numbered mixer tracks with effect slots (the master is mixer track 0).
 
-import { createSong, createTrack, createPattern, createEffect } from '../../song/song.js';
+import { createSong, createTrack, createPattern, createEffect, createSlotEffect } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
 import { hashSong } from '../../song/hash.js';
 import { fixtureDefs as defs } from './fixtureDefs.js';
@@ -37,7 +38,7 @@ export function makeRecording() {
   add({ op: 'songSet', key: 'name', value: 'Replay song' });
   add({ op: 'songSet', key: 'bpm', value: 128 });
   add({ op: 'songSet', key: 'swing', value: 0.2 });
-  add({ op: 'songSet', key: 'masterVolume', value: 0.9 });
+  add({ op: 'mixSet', mixer: 0, key: 'volume', value: 0.9 });
 
   // Instruments: a bass (t-1), drums (t-2) and a pad (t-3).
   add({ op: 'trackAdd', track: createTrack(defs, 'synth', 't-1', 'Bass', 3), index: 0 });
@@ -71,12 +72,12 @@ export function makeRecording() {
   add({ op: 'lfoSet', trackId: 't-1', index: 0, shape: { points: [{ x: 0, y: 1, curve: 0 }, { x: 1, y: 0, curve: -0.5 }] } });
   add({ op: 'lfoSet', trackId: 't-3', index: 1, shape: { points: [{ x: 0, y: 0, curve: 0 }, { x: 0.25, y: 1, curve: 0.3 }, { x: 0.5, y: 0.2, curve: 0 }, { x: 1, y: 0, curve: 0 }] } });
   add({ op: 'fxAdd', trackId: 't-1', fx: createEffect(defs, 'delay', 'fx-1') });
-  add({ op: 'fxAdd', trackId: 'master', fx: createEffect(defs, 'delay', 'fx-2') });
+  add({ op: 'mixFxPut', mixer: 0, slot: 1, effect: createSlotEffect(defs, 'delay', 'fx-2') });
   add({ op: 'fxAdd', trackId: 't-1', fx: createEffect(defs, 'delay', 'fx-3'), index: 0 });
   add({ op: 'fxSet', trackId: 't-1', fxId: 'fx-1', key: 'time', value: 250 });
   add({ op: 'fxSet', trackId: 't-1', fxId: 'fx-3', key: 'on', value: false });
-  add({ op: 'fxSet', trackId: 'master', fxId: 'fx-2', key: 'mix', value: 0.4 });
-  add({ op: 'fxSet', trackId: 'master', fxId: 'fx-2', key: 'link', value: 't-2' });
+  add({ op: 'mixFxParam', fxId: 'fx-2', param: 'mix', value: 0.4 });
+  add({ op: 'mixFxSet', fxId: 'fx-2', key: 'link', value: '2' });
   add({ op: 'fxMove', trackId: 't-1', fxId: 'fx-3', index: 1 });
   add({ op: 'fxRemove', trackId: 't-1', fxId: 'fx-1' });
 
@@ -214,6 +215,33 @@ export function makeRecording() {
   const restoreT2b = add({ op: 'trackRemove', trackId: 't-2' });
   add(restoreP6);
   add(restoreT2b);
+
+  // The mixer: instruments routed to mixer tracks, their settings, slots put, moved, swapped,
+  // switched, mixed, retyped, removed and put back.
+  add({ op: 'trackSet', trackId: 't-1', key: 'mixer', value: 1 });
+  add({ op: 'trackSet', trackId: 't-2', key: 'mixer', value: 2 });
+  add({ op: 'trackSet', trackId: 't-3', key: 'mixer', value: 1 });
+  add({ op: 'mixSet', mixer: 1, key: 'name', value: 'Low end' });
+  add({ op: 'mixSet', mixer: 1, key: 'color', value: 3 });
+  add({ op: 'mixSet', mixer: 1, key: 'volume', value: 0.85 });
+  add({ op: 'mixSet', mixer: 2, key: 'pan', value: 0.3 });
+  add({ op: 'mixSet', mixer: 2, key: 'mute', value: true });
+  add({ op: 'mixSet', mixer: 3, key: 'solo', value: true });
+  add({ op: 'mixSet', mixer: 0, key: 'pan', value: -0.05 });
+  add({ op: 'mixFxPut', mixer: 1, slot: 2, effect: createSlotEffect(defs, 'delay', 'fx-4') });
+  add({ op: 'mixFxPut', mixer: 1, slot: 3, effect: Object.assign(createSlotEffect(defs, 'gate', 'fx-5'), { mix: 0.5, link: '2' }) });
+  add({ op: 'mixFxMove', mixer: 1, from: 2, to: 0, fxId: 'fx-4' });
+  add({ op: 'mixFxMove', mixer: 1, from: 0, to: 3 });
+  add({ op: 'mixFxMove', mixer: 1, from: 3, toMixer: 4, to: 1 });
+  add({ op: 'mixFxSet', fxId: 'fx-4', key: 'on', value: false });
+  add({ op: 'mixFxSet', fxId: 'fx-5', key: 'mix', value: 0.25 });
+  add({ op: 'mixFxParam', fxId: 'fx-4', param: 'time', value: 120 });
+  const retype = add({ op: 'mixFxSet', fxId: 'fx-4', key: 'type', value: 'gate' });
+  add({ op: 'mixFxParam', fxId: 'fx-4', param: 'amount', value: 0.9 });
+  add(retype);
+  const putBack = add({ op: 'mixFxRemove', mixer: 1, slot: 0, fxId: 'fx-5' });
+  add(putBack);
+  add({ op: 'mixSet', mixer: 3, key: 'solo', value: false });
 
   add({ op: 'patternAdd', pattern: createPattern('p-7', 'Fill', 8), index: 2 });
   add({ op: 'placeAdd', placement: { id: 'l-10', patternId: 'p-7', lane: 2, startStep: 200 } });
