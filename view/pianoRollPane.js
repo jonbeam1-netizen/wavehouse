@@ -713,6 +713,7 @@ export function createPianoRollPane(ctx) {
       keyGlow.style.width = keysW - 1 + 'px';
       keyGlow.style.fontSize = Math.max(9, Math.min(W.tokenPx('--roll-key-font', 11), rowH + 1)) + 'px';
       W.setText(keyGlow, rowName(hv.pitch));
+      W.setClass(keyGlow, 'is-pad', !!view && view.drums);
     }
     // The note pointed at: an outline, with the end that would be dragged lit.
     const r = hv && hv.id ? rectById.get(hv.id) : null;

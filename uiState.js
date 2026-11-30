@@ -192,7 +192,7 @@ export function createUiState() {
     rollMenu: null,
     plMenu: null,
     roll: {
-      zoomX: 22, rowH: 13, scrollX: 0, scrollY: 72, drumTop: 0, snap: 24, sel: new Set(), lastLength: 24, box: null,
+      zoomX: 22, rowH: 14, scrollX: 0, scrollY: 72, drumTop: 0, snap: 24, sel: new Set(), lastLength: 24, box: null,
       tool: 'draw', key: 0, scale: '', scaleSnap: false, chord: '', ghosts: false, laneOpen: true, lane: 'vel',
       hover: null, laneHover: '', fresh: [], strum: 1, arp: { dir: 0, octaves: 1 },
     },
@@ -262,7 +262,7 @@ export const ROLL_TOOLS = [
 ];
 
 /** How far the piano roll zooms: CSS px per 16th step, and CSS px per note row. */
-export const ROLL_ZOOM = { zoomX: { min: 4, max: 96, start: 22 }, rowH: { min: 7, max: 30, start: 13 } };
+export const ROLL_ZOOM = { zoomX: { min: 4, max: 96, start: 22 }, rowH: { min: 7, max: 30, start: 14 } };
 
 /** The shortest a note can be made in the piano roll, in ticks (a 64th note). */
 export const ROLL_MIN_NOTE = 6;

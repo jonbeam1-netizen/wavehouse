@@ -61,6 +61,9 @@
   will-change: transform;
 }
 
+/* Pad names read from the left, like the names they cover. */
+.roll-key-glow.is-pad { justify-content: flex-start; padding-left: 5px; }
+
 /* The note under the pointer: an outline, and a grip at each end (the one that would be dragged is lit). */
 .roll-note-glow {
   position: absolute;
@@ -130,12 +133,12 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  height: clamp(4rem, 28cqh, calc(var(--roll-lane-h) + var(--roll-lane-strip-h)));
+  height: clamp(3.6rem, 26cqh, calc(var(--roll-lane-h) + var(--roll-lane-strip-h)));
   border-top: 1px solid var(--line-2);
 }
 
 /* In a pane too short for both, the notes keep the room and the lane steps aside. */
-@container (max-height: 9rem) {
+@container (max-height: 11rem) {
   .roll-lane { display: none; }
 }
 
