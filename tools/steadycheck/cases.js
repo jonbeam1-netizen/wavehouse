@@ -397,6 +397,19 @@ export function setup(c) {
   c.keep.pid = c.d.ui().patternId;
 }
 
+/**
+ * Sets the count-in button to a number of bars with its own action (the button's word says where it
+ * is now; the word is drawn again only on the next frame, so the steps are counted, not watched).
+ * @param {Ctx} c
+ * @param {number} bars   0, 1 or 2
+ * @returns {void}
+ */
+function countInTo(c, bars) {
+  const now = ['Off', '1 bar', '2 bars'].indexOf((c.q('.topbar .count-value') || {}).textContent || 'Off');
+  const steps = ((bars - Math.max(0, now)) % 3 + 3) % 3;
+  for (let i = 0; i < steps; i++) c.d.act('countInStep');
+}
+
 /** @type {Case[]} */
 export const CASES = [
   // ------------------------------------------------------------------ the top bar
@@ -500,7 +513,7 @@ export const CASES = [
         // Two bars of count-in at 60 BPM (8 seconds): long enough to measure in a slow window.
         c.d.store.request({ op: 'songSet', key: 'bpm', value: 60 });
         if (!c.d.ui().recArmed) c.d.act('recToggle');
-        while ((c.q('.topbar .count-value') || {}).textContent !== '2 bars') c.d.act('countInStep');
+        countInTo(c, 2);
         c.d.act('playToggle');
         for (let i = 0; i < 60 && !(c.d.meter() && c.d.meter().countIn > 0); i++) await c.sleep(50);
       },
@@ -508,7 +521,7 @@ export const CASES = [
     ],
     after: (c) => {
       c.d.store.request({ op: 'songSet', key: 'bpm', value: 120 });
-      while ((c.q('.topbar .count-value') || {}).textContent !== '1 bar') c.d.act('countInStep');
+      countInTo(c, 1);
     },
     sameWidthOk: true,
   },

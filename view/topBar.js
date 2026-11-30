@@ -158,7 +158,7 @@ export function createTopBar(ctx) {
   const agree = createAgreeDialog({ maxSeconds: ctx.defs.limits.maxSoundSeconds });
 
   const pos = W.el('div', 'readout');
-  const posText = W.el('span', 'readout-value', '001.1.1');
+  const posText = W.el('span', 'readout-value readout-fixed-7', '001.1.1');
   pos.append(W.el('span', 'readout-caption', 'Bar'), posText);
 
   const limits = ctx.defs.limits;

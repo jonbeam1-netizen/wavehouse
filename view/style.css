@@ -984,9 +984,11 @@ button { font: inherit; color: inherit; }
 
 /* A value that changes its number of digits while the song plays keeps the width of its longest
    form, right-aligned, so nothing beside it moves. */
-.readout-fixed-3, .readout-fixed-4 { display: inline-block; text-align: right; }
+.readout-fixed-3, .readout-fixed-4, .readout-fixed-7 { display: inline-block; text-align: right; }
 .readout-fixed-3 { min-width: 3ch; }
 .readout-fixed-4 { min-width: 4ch; }
+/* The bar read-out: "001.1.1", and during a count-in "-02.1.3" (a minus is narrower than a digit). */
+.readout-fixed-7 { min-width: 7ch; }
 
 .readout-caption {
   font-size: var(--fs-xs);
