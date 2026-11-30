@@ -22,8 +22,13 @@ import { hashValue } from '../song/hash.js';
  *     and an index; new ops patternMove and patternDup; patternSet may set color. Placements name
  *     a lane (placeAdd, placeSet). trackRestore carries parts. The clip grid is gone: no slotSet
  *     op, and the session op `launch` (one per track) became `pick` (one pattern for the room);
- *     session mode 'jam' became 'pattern'. A player on protocol 3 or older is refused on hello. */
-export const PROTOCOL = 4;
+ *     session mode 'jam' became 'pattern'.
+ *  5: song format 5, the mixer the FL way. New ops mixSet, mixFxPut, mixFxRemove, mixFxMove,
+ *     mixFxSet, mixFxParam; trackSet may set `mixer`; songSet has no 'masterVolume' any more and
+ *     fxAdd / fxRemove / fxMove / fxSet no 'master' chain (the master is mixer track 0). The song in
+ *     welcome / song carries `mixer` instead of `master`. A player on protocol 4 or older is
+ *     refused on hello. */
+export const PROTOCOL = 5;
 
 /** PeerJS 1.5.4 refuses (silently, with only an 'error' event) one JSON message of this many UTF-8 bytes
  *  or more. net/transport.js sends long messages in pieces under it; net/loopback.js refuses like PeerJS. */

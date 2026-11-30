@@ -153,9 +153,29 @@ export async function runNetChecks(timing, onResult) {
     return s.reason === 'full' && host.room.status().players.length === 4 || JSON.stringify(s);
   });
 
-  await check('this play-test speaks net protocol 4 and song format 4 (hello and accept carry the protocol; another one is refused like another version)', () => {
-    return PROTOCOL === 4 && FORMAT === 4 && make.hello('v', 'g', {}).protocol === 4 && make.accept('v').protocol === 4
-      && host.store.song.format === 4 && g1.store.song.format === 4 || 'protocol ' + PROTOCOL + ', format ' + FORMAT;
+  await check('this play-test speaks net protocol 5 and song format 5 (hello and accept carry the protocol; another one is refused like another version)', () => {
+    return PROTOCOL === 5 && FORMAT === 5 && make.hello('v', 'g', {}).protocol === 5 && make.accept('v').protocol === 5
+      && host.store.song.format === 5 && g1.store.song.format === 5 && Array.isArray(g1.store.song.mixer) && !('master' in g1.store.song) || 'protocol ' + PROTOCOL + ', format ' + FORMAT;
+  });
+
+  await check('mixer edits travel: a friend routes an instrument, sets a mixer track, fills, moves and turns slots; every PC ends with the same mixer', async () => {
+    const mt = g1.store.song.mixer.length - 1;
+    const id = g1.store.newId();
+    const t0 = g1.store.song.trackOrder[0];
+    ok(g1.store.request({ op: 'trackSet', trackId: t0, key: 'mixer', value: mt }), 'route');
+    ok(g1.store.request({ op: 'mixSet', mixer: mt, key: 'name', value: 'Net bus' }), 'name');
+    ok(g1.store.request({ op: 'mixFxPut', mixer: mt, slot: 0, effect: { id, type: 'delay', on: true, mix: 0.5, params: {}, link: '' } }), 'put');
+    ok(g2.store.request({ op: 'mixSet', mixer: 0, key: 'volume', value: 0.9 }), 'master');
+    ok(g1.store.request({ op: 'mixFxMove', mixer: mt, from: 0, to: 4, fxId: id }), 'move');
+    await settle(loop, everyone);
+    // A third friend turns a knob of the effect in its new slot (a drag: thinned on the way).
+    for (let v = 0; v < 20; v++) ok(g3.store.request({ op: 'mixFxParam', fxId: id, param: 'time', value: 100 + v * 50 }, { gesture: 'g3-time' }), 'knob ' + v);
+    await settle(loop, everyone);
+    const h = hashSong(host.store.song);
+    const all = [g1, g2, g3].every((p) => hashSong(p.store.song) === h);
+    const m = host.store.song.mixer[mt];
+    return all && host.store.song.tracks[t0].mixer === mt && m.name === 'Net bus' && m.slots[4] !== null && m.slots[4].id === id && m.slots[0] === null &&
+      host.store.song.mixer[0].volume === 0.9 && m.slots[4].params.time === 1050 || 'all the same: ' + all + ', slot 4: ' + JSON.stringify(m.slots[4]).slice(0, 80);
   });
 
   // ---- bursts with all four

@@ -13,7 +13,7 @@ Numbers live in `data/net.json`. Checks: `tools/net-check.html?mute=1` (loopback
 
 ## Versions
 
-Net `PROTOCOL` 4 goes with song format 4 (patterns that hold every instrument, playlist lanes, the session op `pick`). Players compare the protocol and the play-test version on hello; a player on another one is refused with reason `version` and never joins, so mixed versions cannot jam together.
+Net `PROTOCOL` 5 goes with song format 5 (the mixer the FL way: numbered mixer tracks with effect slots, the master folded in, every instrument naming its mixer track; on top of format 4's patterns that hold every instrument, playlist lanes and the session op `pick`). Players compare the protocol and the play-test version on hello; a player on another one is refused with reason `version` and never joins, so mixed versions cannot jam together.
 
 ## Who decides, and what happens when friends collide
 
@@ -30,6 +30,13 @@ The host holds the true copy of the song and the true order. Every edit goes to 
 | One deletes a pattern and another deletes an instrument that had notes in it, and both undo | Undo the pattern first, then the instrument: everything is back. The other way round, the instrument comes back without its notes in that pattern (the pattern was not there to put them in), and the pattern then comes back without them. Every PC ends with the same song; those notes are lost. |
 | Both reorder or duplicate patterns | The host's order decides. A copy lands right after its source as the list is on the host at that moment; undoing a move puts the pattern back at its old place number. |
 | Both put a block on the same place of a lane | Both blocks are there, on top of each other, and both play. A screen on one PC cannot see the other coming; the playlist window keeps blocks apart only for the player's own moves. |
+| Both put an effect into the same empty mixer slot at once | The one the host gets first goes in. The other one's `mixFxPut` finds the slot full and is refused: on that friend's PC their effect disappears again and the first one shows. Nothing is swapped or pushed down; they can put theirs in another slot. |
+| Both move effects so they land in the same slot | A move to a full slot is a swap, so both moves go through in the host's order and every PC ends with the same slots. |
+| One moves (or swaps) a slot while the other turns a knob on the effect in it | The knob keeps working. Knob and switch edits (`mixFxSet`, `mixFxParam`) name the effect by its id, not by its slot, and ids are unique in the whole mixer, so the turn lands on the same effect wherever it now sits (even on another mixer track). |
+| One removes an effect while the other turns a knob on it | The effect is gone; the knob edits that reach the host after the removal are refused and taken back. Undo by the one who removed it brings it back into its slot (if that slot is still empty; if someone filled it meanwhile, the undo is skipped). |
+| One removes slot 3 while the other has just moved another effect into slot 3 | The screens send `mixFxRemove` and `mixFxMove` with the effect's id (`fxId`), so the removal is refused rather than taking out the effect that arrived there. |
+| One changes an effect's type while the other turns one of its knobs | The type change makes a fresh effect with the same id. A knob of the old type that the new one does not have is refused; a knob both types have (for example `mix`) lands on the new one. |
+| Both turn the same mixer fader, pan or slot knob | The one the host got last wins, on every PC (as for every knob). |
 | Play, stop, and which pattern loops (`pick`) | For the whole room, in the host's order. Which pattern each player has picked on their own screen is their own and is not sent as song data. |
 
 Undo is per player: it undoes that player's own last step, not a friend's.
