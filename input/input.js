@@ -91,6 +91,23 @@
 //   scope 'roll'   paramChange with scope 'roll' is for the piano roll's own numbers (snap, zoom,
 //                  key and scale, the numbers of its menus); appRoll.js keeps them
 //   A surface handler with a `pan` function gets middle-button drags (dx, dy in px) to scroll its view.
+//   The playlist (input/surfaces/playlist.js says what each gesture means):
+//   placePaint     { trackId, step, gesture }   the Draw tool painted the current pattern number
+//   placeMove      { origin: [{id, startStep, lengthSteps, offsetSteps}], dStep, phase, gesture }
+//   placeResize    { origin, edge: 'start'|'end', dStep, unit, phase, gesture }   an edge dragged
+//                  (the start edge trims the block from the left; unit: the grid step in use)
+//   placeRemove    { ids, gesture? }   right click, or a right-drag rubbing out along the way
+//   placeSelect    { ids, add?, toggle? }, placeBox { box | null }   picking blocks, the box being drawn
+//   placeSplit     { id, step }        the Split tool cut a block
+//   placeOpen      { id }              a double-click on a block: its pattern in the piano roll
+//   songSeek       { step } or { marker }   a click on the ruler, or on a marker
+//   loopSet        { startStep, endStep, phase }   a drag along the ruler
+//   markerAdd      { step }            a double-click on the ruler
+//   markerMove     { id, step, phase, gesture }, markerMenu { id }, markerRemove { id }
+//   surfaceHover   also { surface: 'playlist', target: {part, id, markerId, trackId, step} | null }
+//   scope 'pl'     paramChange with scope 'pl' is for the playlist's and the clips pane's own
+//                  numbers (snap, zoom, the pattern of the picked blocks, when a clip starts);
+//                  appPlaylist.js and appMix.js keep them, they are not params of the song
 //
 // A knob's modulation ring is a control of its own (data-control="knob" on the SVG ring), so
 // dragging the ring sends paramChange with the ring's own scope and param (the view decides

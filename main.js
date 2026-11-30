@@ -339,7 +339,11 @@ async function boot() {
   const input = startInput(root, (type, action) => {
     recent.push(action || { type });
     if (recent.length > 60) recent.shift();
+    const focus = ui.focus;
     app.handle(type, action);
+    // The picked blocks of the playlist show whether the keys act on them (the pane the player
+    // works in), so it is drawn again when that changes.
+    if (ui.focus !== focus && (focus === 'playlist' || ui.focus === 'playlist')) redraw('playlist');
   });
   for (const s of workspace.surfaces) input.registerSurface(s);
   input.ready.then(() => { ui.pcBase = input.octave().base; redraw('piano'); });

@@ -95,7 +95,9 @@ for every step of a loop costs nothing.
 
 ## What is themed and what is not yet
 
-Fully from the theme: the sequencer (grid, ruler, lane, row menu), the mixer and the effects racks
+Fully from the theme: the sequencer (grid, ruler, lane, row menu), the piano roll and its lane (the
+`roll-` values), the playlist (rows, ruler, blocks, markers, the loop: the `pl-` values), the clips
+pane (the `clips-` values), the mixer and the effects racks
 (strips, effect names, the limiter's sign, the EQ picture, the gain-reduction meter: the `mx-` and
 `fx-` values), the shared controls (knobs,
 faders, toggles, choices, number boxes, meters, tabs, drawing areas, piano strip), every panel
@@ -110,7 +112,10 @@ Still written in the code, to be moved when someone needs them:
 - Layout sizes of panes and panels (column widths, paddings, gaps) in the stylesheets, apart from
   the sequencer's and the mixer's own sizes. In the mixer and the racks a few small gaps inside a
   row, and the sizes of the menus, are still in `view/mixer.css`.
-- In the piano roll and the playlist: line thicknesses, the sizes of rows and rulers, and the
-  strength a note fades to by velocity. Their colours do come from the theme.
+- In the piano roll, the playlist and the clips pane: the sizes of the menus, the widths of the
+  zoom faders in the heads, and how near the pointer must be to an edge to grab it (that is how
+  it handles, not how it looks). Everything else there comes from the `roll-`, `pl-` and `clips-`
+  values. The height of a playlist row and of a piano roll row are the player's own zoom, not the
+  theme's.
 - The brightness steps of the 3D wavetable picture, and the size of drawn points and handles in
   the envelope and LFO editors.

@@ -52,7 +52,7 @@ Files: `data/synthParams.json`, `data/drumParams.json`, `data/effectParams.json`
 Songs of an older format (saved files, the browser's own copy, a song from a host) are brought up to format 3 when they are opened (`song/validate.js` `UPGRADES`, one step per format number), and sound the same. See "Sequencer features" below for the fields that came with format 2 and "Playlist features" for the ones that came with format 3.
 
 ```
-Song      { format: 2, name, bpm, swing (0..1), trackOrder: id[], tracks: {[id]: Track},
+Song      { format: 3, name, bpm, swing (0..1), trackOrder: id[], tracks: {[id]: Track},
             patterns: {[id]: Pattern}, placements: {[id]: Placement}, markers: {[id]: Marker},
             master: { volume, effects: Effect[] } }
 Track     { id, name, kind: 'synth'|'drums', color (0..11), volume (0..1.5), pan (-1..1), mute, solo,
@@ -360,6 +360,13 @@ placementPatternStep(placement, patternLengthSteps, songStep) -> step // where i
 **Versions.** Song format 3 (`FORMAT` in `song/song.js`). Net `PROTOCOL` 3. `UPGRADES[2]` only sets the format number: every new field gets its default when `cleanSong` rebuilds the song. `cleanSong` leaves out a bad offset, name or colour (the block keeps its place and gets the default) and drops markers without a usable step.
 
 **Checks.** `tools/song-check.html` group 11 (and new cases in groups 1 and 2; the replay fixture `recorded.json` was recorded again for format 3) and `tools/engine-check.html` group "Playlist features" (`checkPlaylistFeatures` in `tools/enginecheck/seqcheck.js`, the sequencer run without sound).
+
+**The screens** (`appPlaylist.js`, `view/playlistPane.js`, `view/playlistMenu.js`, `input/surfaces/playlist.js`; the clips in `appMix.js` and `view/clipsPane.js`)
+
+- The no-overlap rule lives in `appPlaylist.js`, because the edits do not check it: a move that would land on another block of its track stops at the nearest free place on the way back, an edge stops at its neighbour, painting cuts a new block short at the next one, paste and duplicate leave out blocks without room and say so. (Two friends moving blocks at the very same moment can still make an overlap: nothing on one PC can see that coming.)
+- What is this player's own and never in the song: the picked blocks, the tool (Draw, Select, Split), the snap (bar, beat, step; blocks sit on whole 16th steps, so there is nothing finer), zoom and scroll (`uiState.playlist`); when a pressed clip starts (now, beat, bar, 2 or 4 bars) and the clip grid's cursor (`uiState.clips`). The piano roll's own are in `uiState.roll` (tool, snap, key and scale, chord, zoom).
+- A clip's start is worked out by the asker from the song position, as a multiple of the start choice counted from the start of the song, and sent as the launch's `atStep`, so every PC lands on the same step.
+- Pattern mode can start part way into the pattern: `uiState.patternFrom` (a click on the piano roll's ruler). The clips are then launched that many steps before the play start (`appPatterns.js` `playToggle`, `playFrom`).
 
 ## Added for the mixer and effects round
 

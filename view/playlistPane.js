@@ -738,6 +738,8 @@ export function createPlaylistPane(ctx) {
       const none = song.trackOrder.length === 0;
       empty.hidden = !none;
       main.hidden = none;
+      // The corner is exactly as tall as the ruler is drawn (whole px), so names and rows line up.
+      main.style.gridTemplateRows = geo.rulerH + 'px minmax(0, 1fr)';
       drawNumbers(song, ui);
       drawNames(song, ui);
       toolTabs.update({ selected: pl.tool });
