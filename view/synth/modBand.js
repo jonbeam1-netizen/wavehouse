@@ -6,7 +6,7 @@
 //   LFOs       a tab per LFO and per random source (handles on the tabs), the shape editor with
 //              its settings beside it, the speed and start knobs under it
 //   Note       the sources a played note brings: velocity, the key, two random values per note, and
-//              a MIDI keyboard's pitch bend and mod wheel (item 57), with the pitch bend range
+//              a MIDI keyboard's pitch bend and mod wheel (item 57; its Bend range is under Voicing)
 //   Voicing    how notes are played: poly or mono, how many voices, which envelope is the volume
 //
 // Every source has the same handle (a grip in the modulation colour): press it, drag up onto a
@@ -321,7 +321,7 @@ export function createModBand(b) {
   const voice = b.group('voice');
   /** @type {Set<ParamDef>} */
   const voiceUsed = new Set();
-  noteZone.body.append(noteList, row('mz-row', voice ? b.controls(voice, ['velocity', 'bendRange'], voiceUsed) : []));
+  noteZone.body.append(noteList, row('mz-row', voice ? b.controls(voice, ['velocity'], voiceUsed) : []));
 
   // ------------------------------------------------------------------ voicing
   const voiceZone = zone('voice');
