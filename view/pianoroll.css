@@ -1,9 +1,177 @@
-/* The Piano roll pane (view/pianoRollPane.js and its helpers). Every colour and size is a theme
-   value: the --roll-* ones are listed with the rest in data/themes/default.json. */
+/* The Piano roll pane (view/pianoRollPane.js, rollLane.js, rollMenu.js). Every colour and size is a
+   theme value: the --roll-* ones are listed with the rest in data/themes/default.json. */
 
-.roll { position: relative; height: 100%; display: flex; flex-direction: column; }
-.roll-main { position: relative; flex: 1; min-height: 0; }
-.roll-vel { position: relative; flex: none; height: 3.6rem; border-top: 1px solid var(--line-2); }
+/* A size container, so the lane can give way in a short pane (cqh below). */
+.roll { position: relative; height: 100%; display: flex; flex-direction: column; min-height: 0; container-type: size; }
+.roll-main { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .roll-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-.roll-empty { position: absolute; inset: 0; display: grid; place-items: center; background: var(--bg-panel); }
-.roll-title { font-size: var(--fs-sm); font-weight: 650; color: var(--text-1); white-space: nowrap; padding-left: 0.45rem; box-shadow: inset 3px 0 0 var(--track-color); margin-right: auto; }
+.roll-empty { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; background: var(--bg-panel); }
+
+/* ---- The head of the pane. It wraps to a second line in a narrow pane. ---- */
+.pane-pianoroll .pane-tools { flex-wrap: wrap; row-gap: 0.2rem; }
+/* The title takes the room that is left, and is cut short before the tools wrap. */
+.roll-title {
+  flex: 1 1 5rem;
+  padding-left: 0.45rem;
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  color: var(--text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  box-shadow: inset 3px 0 0 var(--track-color);
+}
+
+.roll-head-btn { height: 1.5rem; max-width: 12rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.roll-head-btn.is-open { color: var(--text-1); border-color: var(--line-3); background: var(--bg-hover); }
+.roll-snap-box .choice-name { min-width: 0; font-size: var(--fs-xs); }
+.roll-tool-tabs .tab { font-size: var(--fs-xs); }
+
+/* The two zoom faders: just a track, with an arrow saying which way it zooms. */
+.roll-zooms { display: flex; align-items: center; gap: 0.3rem; flex: none; }
+.roll-zoom { display: flex; align-items: center; width: 3.2rem; min-width: 0; }
+.roll-zoom .fader-head { display: none; }
+.roll-zoom .fader-track { flex: 1; margin: 0; }
+.roll-zoom-mark { font-size: var(--fs-sm); color: var(--text-3); line-height: 1; }
+
+/* ---- The layers over the notes ---- */
+.roll-over { position: absolute; right: 0; bottom: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+.roll-row-glow { position: absolute; left: 0; right: 0; top: 0; background: var(--roll-hover-row); will-change: transform; }
+
+/* The key (or pad name) of the row under the pointer, with its name on it. */
+.roll-key-glow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  padding: 0 0.3rem;
+  overflow: hidden;
+  background: var(--roll-key-hover);
+  color: var(--accent-ink);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* The note under the pointer: an outline, and a grip at each end (the one that would be dragged is lit). */
+.roll-note-glow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--roll-hover-line);
+  border-radius: calc(var(--roll-note-radius) + 1px);
+  will-change: transform;
+}
+
+.roll-grip { position: absolute; top: 2px; bottom: 2px; width: 2px; border-radius: 1px; background: var(--roll-hover-line); opacity: 0.55; }
+.roll-grip-start { left: 2px; }
+.roll-grip-end { right: 2px; }
+.roll-note-glow.is-start .roll-grip-start,
+.roll-note-glow.is-end .roll-grip-end { top: 0; bottom: 0; width: 4px; opacity: 1; background: var(--roll-preview-line); }
+.roll-note-glow.is-start .roll-grip-start { left: -1px; }
+.roll-note-glow.is-end .roll-grip-end { right: -1px; }
+/* A narrow note has no room for grips inside: the end that would be dragged is lit on its edge. */
+.roll-note-glow.is-narrow .roll-grip { display: none; }
+.roll-note-glow.is-narrow.is-start { box-shadow: -3px 0 0 var(--roll-preview-line); }
+.roll-note-glow.is-narrow.is-end { box-shadow: 3px 0 0 var(--roll-preview-line); }
+
+/* What a press would draw. */
+.roll-preview {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  border: 1px dashed var(--roll-preview-line);
+  border-radius: var(--roll-note-radius);
+  background: var(--roll-preview-fill);
+  will-change: transform;
+}
+
+/* Bar . beat . step under the pointer, in the corner above the keys. */
+.roll-where {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-size: var(--fs-2xs);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* The play marker: a line over the notes and the lane, with a cap in the ruler. */
+.roll .roll-head { width: var(--roll-marker-w); background: var(--roll-marker-line); opacity: 1; }
+.roll .roll-head::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: calc(var(--roll-marker-w) / 2 - 5px);
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 7px solid var(--roll-marker-line);
+}
+
+/* ---- The lane ---- */
+/* Its full height where there is room, a quarter of a short pane, never too small to draw in. */
+.roll-lane {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  height: clamp(4rem, 28cqh, calc(var(--roll-lane-h) + var(--roll-lane-strip-h)));
+  border-top: 1px solid var(--line-2);
+}
+
+/* In a pane too short for both, the notes keep the room and the lane steps aside. */
+@container (max-height: 9rem) {
+  .roll-lane { display: none; }
+}
+
+.roll-lane-strip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  height: var(--roll-lane-strip-h);
+  padding: 0 0.5rem 0 0.6rem;
+  background: var(--bg-panel-head);
+  border-bottom: 1px solid var(--line-1);
+  box-shadow: inset 3px 0 0 var(--track-color);
+  overflow: hidden;
+}
+
+.roll-lane-tabs.tabs-line { gap: 0.8rem; }
+.roll-lane-tabs .tab { height: var(--roll-lane-strip-h); font-size: var(--fs-2xs); }
+.roll-lane-hint { margin-left: auto; font-size: var(--fs-2xs); color: var(--text-3); white-space: nowrap; cursor: help; }
+.roll-lane-value { min-width: 5.5rem; font-size: var(--fs-xs); color: var(--accent); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.roll-lane-hint:empty + .roll-lane-value { margin-left: auto; }
+.roll-lane-wrap { position: relative; flex: 1; min-height: 0; }
+.roll-lane-canvas { cursor: ns-resize; }
+
+/* ---- The menus ---- */
+.roll-menu-pop .choice-backdrop { z-index: 59; }
+.roll-menu { position: fixed; z-index: 60; min-width: 19rem; gap: 3px; }
+.roll-menu-page { display: grid; gap: 3px; }
+.roll-menu-line { display: flex; align-items: center; gap: 0.35rem; padding: 0.15rem 0.3rem; min-height: 1.9rem; }
+.roll-menu-line .pill-btn { flex: 1; white-space: nowrap; }
+.roll-menu-caption { width: 4.6rem; flex: none; font-size: var(--fs-sm); color: var(--text-2); }
+.roll-menu .choice { flex: 1; min-width: 0; }
+.roll-menu .choice-name { justify-content: center; }
+.roll-menu .choice.is-off { opacity: 0.45; pointer-events: none; }
+.roll-menu-slot { flex: 1; min-width: 0; display: flex; }
+.roll-menu-toggle { flex: 1; }
+.roll-menu .menu-note { max-width: 21rem; }
+.roll-chords { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px 0.3rem; }
+.roll-chord { padding: 0.3rem 0.55rem; white-space: nowrap; }
+.roll-chord.is-current { background: var(--accent-fill); color: var(--accent); }

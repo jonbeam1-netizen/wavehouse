@@ -70,7 +70,12 @@
  * @property {number} pasteAt              where the next paste lands (ticks)
  * @property {string} mixerSel             the mixer strip whose effects show: a track id or 'master'
  * @property {string} fxAddOpen            the chain whose list of effect types is open, or ''
- * @property {any} itemDrag                the effect being dragged to a new place, or null
+ * @property {any} itemDrag                the effect or mixer strip being dragged to a new place, or null
+ * @property {string} stripMenu            the track whose mixer strip menu is open, or ''
+ * @property {string} stripRenaming        the track whose name is being typed on its mixer strip, or ''
+ * @property {{chain: string, id: string, page: 'main'|'copyTo'}|null} fxMenu   the open menu of an effect in a rack
+ * @property {{type: string, name: string, on: boolean, params: Object<string, number>, link: string}|null} fxClip   the copied effect
+ * @property {{chain: string, id: string, at: number}|null} fxFocus   the effect last asked to be shown in the rack (at: when, ms)
  * @property {''|'song'|'open'|'export'|'online'} menu   the top bar menu or dialog that is open
  * @property {{list: any[], available: boolean, loading: boolean}} library   songs saved in this browser
  * @property {string} confirmRemove        the library song asked about ("remove for good?"), or ''
@@ -109,6 +114,20 @@
  * @property {Set<string>} sel   selected note ids
  * @property {number} lastLength the length (ticks) new notes get: the last note touched
  * @property {{x0: number, y0: number, x1: number, y1: number}|null} box   the selection box being drawn
+ * @property {'draw'|'paint'|'select'} tool   what a press on empty space does (a ROLL_TOOLS id)
+ * @property {number} key        the key note of the scale, 0..11 (C = 0). The scale is this player's own
+ *                               help for writing notes: it is not in the song
+ * @property {string} scale      the scale shown and snapped to (an id from data/scales.json), '' for none
+ * @property {boolean} scaleSnap new and moved notes land on the scale's notes
+ * @property {string} chord      the chord a drawn note is stamped as (an id from data/chords.json), '' for one note
+ * @property {boolean} ghosts    the other tracks' notes at this pattern number show faintly behind
+ * @property {boolean} laneOpen  the lane under the notes is shown
+ * @property {string} lane       which per-note value the lane shows: 'vel', 'chance' or 'repeat'
+ * @property {{part: string, id: string, pitch: number, start: number}|null} hover   what is under the pointer
+ * @property {string} laneHover  the note whose bar is under the pointer in the lane, or ''
+ * @property {string[]} fresh    the notes the press in progress has just drawn (they move with the drag)
+ * @property {number} strum      how far apart Strum puts the notes of a chord: an index into STRUM_AMOUNTS
+ * @property {{dir: number, octaves: number}} arp   how Arpeggiate runs: an index into ARP_DIRS, and 1..3 octaves
  */
 
 /**
@@ -172,7 +191,11 @@ export function createUiState() {
     focus: '',
     rollMenu: null,
     plMenu: null,
-    roll: { zoomX: 22, rowH: 13, scrollX: 0, scrollY: 72, drumTop: 0, snap: 24, sel: new Set(), lastLength: 24, box: null },
+    roll: {
+      zoomX: 22, rowH: 13, scrollX: 0, scrollY: 72, drumTop: 0, snap: 24, sel: new Set(), lastLength: 24, box: null,
+      tool: 'draw', key: 0, scale: '', scaleSnap: false, chord: '', ghosts: false, laneOpen: true, lane: 'vel',
+      hover: null, laneHover: '', fresh: [], strum: 1, arp: { dir: 0, octaves: 1 },
+    },
     playlist: { zoomX: 7, scrollX: 0, scrollY: 0, sel: '', paintAll: false },
     seqFolded: new Set(),
     pad: {},
@@ -195,6 +218,11 @@ export function createUiState() {
     mixerSel: '',
     fxAddOpen: '',
     itemDrag: null,
+    stripMenu: '',
+    stripRenaming: '',
+    fxMenu: null,
+    fxClip: null,
+    fxFocus: null,
     menu: '',
     library: { list: [], available: true, loading: false },
     confirmRemove: '',
@@ -220,7 +248,38 @@ export const SNAPS = [
   { id: '48', label: '1/8' },
   { id: '24', label: '1/16' },
   { id: '12', label: '1/32' },
+  { id: '32', label: '1/8 T' },
+  { id: '16', label: '1/16 T' },
+  { id: '8', label: '1/32 T' },
   { id: '1', label: 'Off' },
+];
+
+/** What a press on empty space does in the piano roll. */
+export const ROLL_TOOLS = [
+  { id: 'draw', label: 'Draw' },
+  { id: 'paint', label: 'Paint' },
+  { id: 'select', label: 'Select' },
+];
+
+/** How far the piano roll zooms: CSS px per 16th step, and CSS px per note row. */
+export const ROLL_ZOOM = { zoomX: { min: 4, max: 96, start: 22 }, rowH: { min: 7, max: 30, start: 13 } };
+
+/** The shortest a note can be made in the piano roll, in ticks (a 64th note). */
+export const ROLL_MIN_NOTE = 6;
+
+/** How far apart Strum puts the notes of a chord, in ticks (24 to a 16th). */
+export const STRUM_AMOUNTS = [
+  { ticks: 2, label: 'Tight' },
+  { ticks: 4, label: 'Light' },
+  { ticks: 6, label: '1/64' },
+  { ticks: 12, label: '1/32' },
+];
+
+/** The ways Arpeggiate can run through a chord. */
+export const ARP_DIRS = [
+  { id: 'up', label: 'Up' },
+  { id: 'down', label: 'Down' },
+  { id: 'updown', label: 'Up and down' },
 ];
 
 /** Pattern lengths offered, in steps (16 to a bar). */
@@ -309,10 +368,15 @@ export function closePopovers(ui) {
   ui.renaming = '';
   ui.menu = '';
   ui.fxAddOpen = '';
+  // The mixer's own: a strip's menu, a name being typed on a strip, an effect's menu.
+  const anyMix = ui.stripMenu !== '' || ui.stripRenaming !== '' || ui.fxMenu !== null;
+  ui.stripMenu = '';
+  ui.stripRenaming = '';
+  ui.fxMenu = null;
   ui.seqMenu = null;
   ui.rollMenu = null;
   ui.plMenu = null;
   ui.renamingSong = false;
   ui.confirmRemove = '';
-  return any;
+  return any || anyMix;
 }

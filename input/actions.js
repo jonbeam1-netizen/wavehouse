@@ -231,6 +231,44 @@ export const ACTION_COPY_CODE = 'copyCode';
 /** Leave the room and join it again with the same code (the song kept differing from the host's). */
 export const ACTION_REJOIN = 'rejoin';
 
+/**
+ * The piano roll's Paint tool: a press and drag lays notes one after another along the way.
+ * { pitch, tick (under the pointer, not snapped), phase, gesture }
+ */
+export const ACTION_ROLL_PAINT = 'rollPaint';
+/**
+ * Change where notes start by dragging their left ends (their ends stay put).
+ * { origin: [{id, start, length}], dStart (ticks), phase, gesture }
+ */
+export const ACTION_ROLL_RESIZE_START = 'rollResizeStart';
+/** Set where in the pattern Play starts (a click on the piano roll's ruler). { step } */
+export const ACTION_ROLL_PLAY_FROM = 'rollPlayFrom';
+/**
+ * Set per-note values in the lane under the piano roll.
+ * { lane: 'vel'|'chance'|'repeat', values: [{id, value (0..1)}], phase, gesture }
+ */
+export const ACTION_ROLL_LANE_SET = 'rollLaneSet';
+/** Show or hide the lane under the piano roll. */
+export const ACTION_ROLL_LANE_TOGGLE = 'rollLaneToggle';
+/** Show or hide the other tracks' notes behind the piano roll's own. */
+export const ACTION_ROLL_GHOSTS = 'rollGhosts';
+/** Open one of the piano roll's menus, or close it when it is open. { page: 'tools'|'scale'|'chord' } */
+export const ACTION_ROLL_MENU = 'rollMenu';
+/** Pick the chord a drawn note is stamped as. { id } ('' for a single note) */
+export const ACTION_ROLL_CHORD = 'rollChord';
+/**
+ * A tool of the piano roll on the picked notes (on every note of the pattern when none is picked).
+ * { tool: 'quantize'|'quantizeEnds'|'legato'|'flipTime'|'flipPitch'|'chop'|'glue'|'strumUp'|'strumDown'|
+ *         'arp'|'duplicate'|'invert'|'selectAll' }
+ */
+export const ACTION_ROLL_TOOL = 'rollTool';
+/** Shortcuts for the piano roll's tools (they act while the player is working in the piano roll). */
+export const ACTION_ROLL_QUANTIZE = 'rollQuantize';
+export const ACTION_ROLL_LEGATO = 'rollLegato';
+export const ACTION_ROLL_CHOP = 'rollChop';
+export const ACTION_ROLL_GLUE = 'rollGlue';
+export const ACTION_ROLL_INVERT = 'rollInvert';
+
 /** Shortcuts (data/keymap.json) for the piano roll and the playlist. */
 export const ACTION_COPY = 'copy';
 export const ACTION_PASTE = 'paste';
@@ -242,6 +280,40 @@ export const ACTION_NUDGE_UP = 'nudgeUp';
 export const ACTION_NUDGE_DOWN = 'nudgeDown';
 export const ACTION_NUDGE_UP_OCTAVE = 'nudgeUpOctave';
 export const ACTION_NUDGE_DOWN_OCTAVE = 'nudgeDownOctave';
+/** A small move left or right (Shift + arrow): a quarter of the grid step. */
+export const ACTION_NUDGE_LEFT_FINE = 'nudgeLeftFine';
+export const ACTION_NUDGE_RIGHT_FINE = 'nudgeRightFine';
 /** Shortcuts for the picked row of the sequencer: move its hits one step (wrapping). */
 export const ACTION_SEQ_SHIFT_LEFT = 'seqShiftLeft';
 export const ACTION_SEQ_SHIFT_RIGHT = 'seqShiftRight';
+
+// ---- Mixer and effects round: strips, effect shortcuts, mute and solo.
+
+/** Open the menu of a mixer strip (rename, colour, move), or close it when it is open. { id } */
+export const ACTION_STRIP_MENU = 'stripMenu';
+/** Start renaming a track on its mixer strip (double-click on the name). { id } */
+export const ACTION_STRIP_RENAME_START = 'stripRenameStart';
+/** The name typed on a mixer strip. { id, value } */
+export const ACTION_STRIP_RENAME = 'stripRename';
+/** Move a track one place left or right in the mixer (and so in the track list). { id, dir: '1'|'-1' } */
+export const ACTION_STRIP_MOVE = 'stripMove';
+/** Switch one effect on or off (a click on its name on a mixer strip). { chain, id } */
+export const ACTION_FX_TOGGLE = 'fxToggle';
+/** Show one effect in the rack: its strip is picked and the rack scrolls to it. { chain, id } */
+export const ACTION_FX_SHOW = 'fxShow';
+/** Open the menu of one effect in the rack, or close it when it is open. { chain, id } */
+export const ACTION_FX_MENU = 'fxMenu';
+/** Show another page of the effect menu. { page: 'main'|'copyTo' } */
+export const ACTION_FX_MENU_PAGE = 'fxMenuPage';
+/**
+ * An effect shortcut. { tool, chain, id, to? }
+ * tool: 'duplicate' (a copy right after it), 'copy' (remember it), 'paste' (the remembered effect
+ * after this one; without id at the end of the chain), 'copyTo' (a copy at the end of chain `to`).
+ */
+export const ACTION_FX_TOOL = 'fxTool';
+/** Take every track out of solo. */
+export const ACTION_SOLO_CLEAR = 'soloClear';
+/** Shortcuts for the picked track: mute, solo it alone, add it to (or take it out of) the solos. */
+export const ACTION_MUTE_PICKED = 'mutePicked';
+export const ACTION_SOLO_PICKED = 'soloPicked';
+export const ACTION_SOLO_ADD_PICKED = 'soloAddPicked';

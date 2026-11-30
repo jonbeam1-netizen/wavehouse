@@ -1,0 +1,25 @@
+{
+  "about": "Chord shapes for the piano roll's chord stamp. steps: semitones above the note that is clicked (0 is that note). Add a chord by adding an entry; ids must be unique. Owned by the piano roll.",
+  "chords": [
+    { "id": "maj", "name": "Major", "steps": [0, 4, 7] },
+    { "id": "min", "name": "Minor", "steps": [0, 3, 7] },
+    { "id": "dim", "name": "Diminished", "steps": [0, 3, 6] },
+    { "id": "aug", "name": "Augmented", "steps": [0, 4, 8] },
+    { "id": "sus2", "name": "Sus 2", "steps": [0, 2, 7] },
+    { "id": "sus4", "name": "Sus 4", "steps": [0, 5, 7] },
+    { "id": "five", "name": "Power (5th)", "steps": [0, 7] },
+    { "id": "octave", "name": "Octave", "steps": [0, 12] },
+    { "id": "maj7", "name": "Major 7th", "steps": [0, 4, 7, 11] },
+    { "id": "min7", "name": "Minor 7th", "steps": [0, 3, 7, 10] },
+    { "id": "dom7", "name": "Dominant 7th", "steps": [0, 4, 7, 10] },
+    { "id": "dim7", "name": "Diminished 7th", "steps": [0, 3, 6, 9] },
+    { "id": "halfDim7", "name": "Half-diminished 7th", "steps": [0, 3, 6, 10] },
+    { "id": "maj6", "name": "Major 6th", "steps": [0, 4, 7, 9] },
+    { "id": "min6", "name": "Minor 6th", "steps": [0, 3, 7, 9] },
+    { "id": "add9", "name": "Add 9", "steps": [0, 4, 7, 14] },
+    { "id": "minAdd9", "name": "Minor add 9", "steps": [0, 3, 7, 14] },
+    { "id": "maj9", "name": "Major 9th", "steps": [0, 4, 7, 11, 14] },
+    { "id": "min9", "name": "Minor 9th", "steps": [0, 3, 7, 10, 14] },
+    { "id": "dom9", "name": "Dominant 9th", "steps": [0, 4, 7, 10, 14] }
+  ]
+}

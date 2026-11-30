@@ -6,6 +6,7 @@
 @import url('./workspace.css');
 @import url('./session.css');
 @import url('./sequencer.css');
+@import url('./mixer.css');
 @import url('./pianoroll.css');
 @import url('./playlist.css');
 @import url('./clips.css');
@@ -191,6 +192,129 @@
   --seq-lane-alt: rgba(255, 255, 255, 0.03);
   --seq-lane-guide: var(--display-grid-strong);
   --seq-lane-bar-alpha: 0.55;
+
+  /* Mixer sizes */
+  --mx-strip-w: 9rem;
+  --mx-master-w: 9rem;
+  --mx-master-gap: 0.4rem;
+  --mx-strip-gap: 3px;
+  --mx-pad: 0.35rem;
+  --mx-strip-pad: 0.25rem 0.3rem 0.3rem;
+  --mx-row-gap: 0.25rem;
+  --mx-col-gap: 0.35rem;
+  --mx-color-bar-h: 3px;
+  --mx-head-h: 1.4rem;
+  --mx-readout-h: 1.1rem;
+  --mx-meter-bar-w: 0.34rem;
+  --mx-cap-w: 1.6rem;
+  --mx-button-h: 1.35rem;
+  --mx-fx-row-h: 1.2rem;
+  --mx-fx-font: 0.833rem;
+  --mx-fx-lamp: 0.45rem;
+  --mx-fx-fade: 0.5rem;
+  --mx-drop-line-w: 3px;
+  --mx-rack-w: clamp(15rem, 36%, 32rem);
+
+  /* Mixer colours */
+  --mx-strip-bg: var(--bg-panel-head);
+  --mx-strip-line: var(--line-1);
+  --mx-strip-hover-bg: #202226;
+  --mx-strip-hover-line: var(--line-3);
+  --mx-strip-picked-bg: var(--bg-raised);
+  --mx-strip-picked-line: var(--accent);
+  --mx-master-color: var(--text-2);
+  --mx-num-wash: 22%;
+  --mx-name-quiet: var(--text-3);
+  --mx-quiet-alpha: 0.45;
+  --mx-limit-idle: var(--text-3);
+  --mx-limit-on: var(--meter-clip);
+  --mx-limit-ink: var(--ink-on-bright);
+  --mx-fx-bg: var(--bg-inset);
+  --mx-fx-hover-bg: var(--bg-hover);
+  --mx-fx-text-on: var(--text-1);
+  --mx-fx-text-off: var(--text-3);
+  --mx-fx-lamp-on: var(--accent);
+  --mx-fx-lamp-off: var(--line-3);
+  --mx-drop: var(--accent-bright);
+
+  /* Effects rack */
+  --fx-module-min-w: 12rem;
+  --fx-module-bg: var(--bg-panel-head);
+  --fx-module-line: var(--line-1);
+  --fx-module-hover-line: var(--line-3);
+  --fx-off-alpha: 0.45;
+  --fx-row-caption-w: 2.3rem;
+  --fx-picture-h: 4.4rem;
+  --fx-eq-font: 0.75rem;
+  --fx-curve-w: 1.6;
+  --fx-curve: var(--accent);
+  --fx-curve-off: var(--accent-dim);
+  --fx-curve-fill: var(--accent-fill);
+  --fx-band-dot: var(--text-1);
+  --fx-band-dot-r: 2.5;
+  --fx-gr-h: 0.5rem;
+  --fx-gr: var(--meter-high);
+  --fx-note: var(--text-2);
+  --fx-focus-ring: var(--accent-bright);
+
+  /* Piano roll sizes */
+  --roll-keys-w: 3.2rem;
+  --roll-pads-w: 5.6rem;
+  --roll-ruler-h: 1.35rem;
+  --roll-ruler-font: 0.917rem;
+  --roll-key-font: 0.917rem;
+  --roll-lane-h: 4.2rem;
+  --roll-lane-strip-h: 1.35rem;
+  --roll-note-radius: 2px;
+  --roll-note-gap: 1px;
+  --roll-note-edge-w: 1px;
+  --roll-picked-line-w: 2px;
+  --roll-grid-line-w: 1px;
+  --roll-bar-line-w: 2px;
+  --roll-lane-stem-w: 3px;
+  --roll-lane-cap-h: 2px;
+  --roll-marker-w: 2px;
+
+  /* Piano roll colours */
+  --roll-row: #191a1e;
+  --roll-row-black: #111215;
+  --roll-row-out: rgba(0, 0, 0, 0.42);
+  --roll-row-root: rgba(232, 178, 74, 0.09);
+  --roll-row-line: rgba(0, 0, 0, 0.32);
+  --roll-octave-line: rgba(255, 255, 255, 0.13);
+  --roll-beat-alt: rgba(255, 255, 255, 0.03);
+  --roll-grid-line: rgba(255, 255, 255, 0.05);
+  --roll-beat-line: rgba(255, 255, 255, 0.12);
+  --roll-bar-line: var(--seq-bar-line);
+  --roll-end-line: var(--accent-dim);
+  --roll-note-base: #0c0d0f;
+  --roll-note-vel-min: 0.42;
+  --roll-note-edge: rgba(0, 0, 0, 0.5);
+  --roll-note-ink: rgba(0, 0, 0, 0.62);
+  --roll-note-cut: rgba(12, 13, 15, 0.72);
+  --roll-picked-line: var(--text-1);
+  --roll-picked-wash: rgba(255, 255, 255, 0.3);
+  --roll-ghost-alpha: 0.24;
+  --roll-box-line: var(--accent);
+  --roll-box-fill: var(--accent-fill);
+  --roll-hover-row: rgba(255, 255, 255, 0.05);
+  --roll-hover-line: rgba(236, 232, 223, 0.9);
+  --roll-preview-line: var(--accent-bright);
+  --roll-preview-fill: rgba(232, 178, 74, 0.16);
+  --roll-key-hover: var(--accent);
+  --roll-key-ink: #4a4740;
+  --roll-key-out: rgba(0, 0, 0, 0.38);
+  --roll-key-root: var(--accent);
+  --roll-ruler-bg: var(--seq-ruler-bg);
+  --roll-ruler-text: var(--seq-ruler-text);
+  --roll-ruler-text-dim: var(--seq-ruler-text-dim);
+  --roll-ruler-tick: var(--seq-ruler-tick);
+  --roll-start-mark: var(--accent);
+  --roll-marker-line: var(--accent);
+  --roll-lane-bg: var(--display-bg);
+  --roll-lane-guide: var(--display-grid-strong);
+  --roll-lane-bar-alpha: 0.62;
+  --roll-lane-dim-alpha: 0.26;
 
   /* Old names kept for pages written before the look (tools/voicecount). Not theme values. */
   --bg: var(--bg-app);

@@ -1,29 +1,91 @@
-// The Piano roll pane: the notes of one pattern (the selected track at the current pattern number)
-// on a canvas: piano keys down the side (drum patterns: pad names), a ruler with bars and beats,
-// the grid, the notes in the track's colour (picked ones lit), and a velocity lane underneath.
-// Pointer meaning lives in input/surfaces/pianoRoll.js and velocity.js; this file draws and answers
-// hit(x, y). The playhead is a thin layer over both canvases, moved without repainting the notes.
+// The Piano roll pane: the notes of one pattern (the selected track at the current pattern number).
+//
+// How it is laid out:
+//
+//   corner: bar.beat.step | ruler: bar numbers, beat ticks, the play start, the pattern's end
+//   keys (drum tracks:    | the notes, on rows; one canvas, the 'pianoRoll' surface
+//   pad names)            |   (input/surfaces/pianoRoll.js gives presses their meaning)
+//   --------------------- lane strip: Velocity | Chance | Repeat tabs, the value pointed at
+//   the lane: one bar per note (view/rollLane.js, the 'rollLane' surface)
+//
+// The roll is not a scrolling box: it draws the part of the pattern that uiState.roll says is in
+// view (scrollX in steps, the top row, zoomX px per step, rowH px per row), so it can zoom about
+// the pointer and never draws notes that are out of sight.
+//
+// What a note shows: its velocity as how strong its colour is, a chance under 100% as stripes, a
+// repeat as cuts at its start, its name when there is room. Picked notes are bright with a light
+// edge. Both ends of a note are darker grips: drag either one to resize it.
+// What the rows show: black-key rows darker, an octave line under every C; with a scale chosen,
+// rows outside it are shaded and the key note's rows are marked.
+//
+// The play marker, the lit row and key, the outline round the note pointed at and the picture of
+// the note a press would draw are thin layers over the canvas, moved without repainting the
+// notes. Every colour and size comes from the theme (--roll-* in data/themes/default.json).
 
 import * as W from './widgets/index.js';
-import { createSharpCanvas } from './widgets/canvas.js';
-import { patternAt, lengthAt } from './patterns.js';
-import { TICKS_PER_STEP, STEPS_PER_BAR, DRUM_BASE_PITCH } from '../song/song.js';
-import { SNAPS } from '../uiState.js';
+import { patternAt, lengthAt, noteName, rollTopRow, BEAT_TICKS, BAR_TICKS } from './patterns.js';
+import { TICKS_PER_STEP, DRUM_BASE_PITCH } from '../song/song.js';
+import { SNAPS, ROLL_TOOLS, ROLL_ZOOM } from '../uiState.js';
+import { music, scaleById, chordById, inScale, nearestInScale } from '../musicData.js';
+import { LANES } from './seqLane.js';
 import { createPresenceLayer } from './presence.js';
+import { createRollLane, ROLL_LANE_ORDER } from './rollLane.js';
+import { createRollMenu } from './rollMenu.js';
+import { ACTION_ROLL_MENU, ACTION_ROLL_GHOSTS, ACTION_ROLL_LANE_TOGGLE } from '../input/actions.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
+/** @typedef {import('../song/song.js').Note} Note */
 /** @typedef {import('../song/song.js').Defs} Defs */
 /** @typedef {import('../uiState.js').UiState} UiState */
 
 /** Which notes of an octave are black keys. */
 const BLACK = [false, true, false, true, false, false, true, false, true, false, true, false];
-const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-/** Pixels from a note's right end that grab its length instead of the note. */
-const EDGE = 6;
+/** Pixels at each end of a note that grab that end instead of the note. */
+const EDGE = 7;
+/** A note narrower than this is all "middle": its ends are grabbed just outside it instead. */
+const NARROW = 12;
+/** Pixels outside each end of a narrow note that still grab that end. */
+const OUTSIDE = 5;
+/** The narrowest a note is drawn, however short it is. */
+const MIN_NOTE_W = 3;
+/** The most notes of a chord the "what a press would draw" picture shows. */
+const MAX_PREVIEW = 6;
+/** What each tool does, for its tab's tooltip. */
+const TOOL_HINTS = {
+  draw: 'Draw: click empty space to put in a note, keep the button down to move it. Drag a note to move it, drag either end to resize it. Right click rubs out.',
+  paint: 'Paint: press and drag over empty space to lay notes one after another.',
+  select: 'Select: drag over empty space to pick notes with a box (also Ctrl + drag with any tool). Click empty space to let go of them.',
+};
 
-/** @returns {number} */
-function remPx() {
-  return parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+/**
+ * @param {string} cls
+ * @param {string} text
+ * @param {string} action
+ * @param {string} [title]
+ * @returns {HTMLButtonElement}
+ */
+function button(cls, text, action, title) {
+  const b = /** @type {HTMLButtonElement} */ (W.el('button', cls, text));
+  b.type = 'button';
+  b.dataset.action = action;
+  if (title) { b.title = title; b.setAttribute('aria-label', title); }
+  return b;
+}
+
+/**
+ * A box with round corners as the current path (a plain box where the browser has no roundRect).
+ * @param {CanvasRenderingContext2D} c
+ * @param {number} x
+ * @param {number} y
+ * @param {number} w
+ * @param {number} h
+ * @param {number} r
+ * @returns {void}
+ */
+function box(c, x, y, w, h, r) {
+  c.beginPath();
+  if (typeof c.roundRect === 'function') c.roundRect(x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2)));
+  else c.rect(x, y, w, h);
 }
 
 /**
@@ -31,40 +93,106 @@ function remPx() {
  */
 export function createPianoRollPane(ctx) {
   const pads = ctx.defs.drums.pads;
-  const title = W.el('span', 'roll-title');
-  const snaps = W.createTabs({ group: 'snap', tabs: SNAPS, look: 'segment' });
-  const snapCaption = W.el('span', 'bar-caption', 'Snap');
-  const tools = [title, snapCaption, snaps.el];
 
+  // ---- head tools: what is shown, the tool, snap, scale, chord, ghosts, the tools menu, zoom, lane ----
+  const title = W.el('span', 'roll-title');
+  const toolTabs = W.createTabs({ group: 'rollTool', tabs: ROLL_TOOLS, look: 'segment' });
+  toolTabs.el.classList.add('roll-tool-tabs');
+  for (const b of toolTabs.el.querySelectorAll('[data-id]')) {
+    const el = /** @type {HTMLElement} */ (b);
+    el.title = /** @type {any} */ (TOOL_HINTS)[el.dataset.id || 'draw'] || '';
+  }
+  const snapBox = W.createChoice({
+    def: { id: 'snap', name: 'Snap', kind: 'choice', min: 0, max: SNAPS.length - 1, choices: SNAPS.map((s) => s.label) },
+    scope: 'roll', list: true, width: '4.3rem',
+  });
+  snapBox.el.classList.add('roll-snap-box');
+  snapBox.el.title = 'Snap: the grid notes snap to, straight or triplet (T) steps, or off. Hold Alt while dragging to ignore it.';
+  const scaleBtn = button('pill-btn roll-head-btn', 'Scale', ACTION_ROLL_MENU, 'Light up a scale in the roll, and snap notes to it');
+  scaleBtn.dataset.page = 'scale';
+  const chordBtn = button('pill-btn roll-head-btn', 'Chord', ACTION_ROLL_MENU, 'Stamp a whole chord with every note you draw');
+  chordBtn.dataset.page = 'chord';
+  const ghostBtn = button('pill-btn roll-head-btn', 'Ghosts', ACTION_ROLL_GHOSTS, 'Show the other tracks’ notes at this pattern number faintly behind these');
+  const toolsBtn = button('pill-btn roll-head-btn', 'Tools', ACTION_ROLL_MENU, 'Quantize, legato, chop, glue, flip, strum, arpeggiate, pick all or invert, duplicate');
+  toolsBtn.dataset.page = 'tools';
+  const zoomX = W.createFader({
+    def: { id: 'zoomX', name: 'Zoom in time', kind: 'number', min: ROLL_ZOOM.zoomX.min, max: ROLL_ZOOM.zoomX.max, default: ROLL_ZOOM.zoomX.start, curve: 'exp', unit: '' },
+    scope: 'roll', orient: 'h', label: 'Zoom in time',
+  });
+  zoomX.el.classList.add('roll-zoom');
+  zoomX.el.title = 'Zoom in time (also Ctrl + wheel over the notes; double-click to reset)';
+  const zoomY = W.createFader({
+    def: { id: 'rowH', name: 'Row height', kind: 'number', min: ROLL_ZOOM.rowH.min, max: ROLL_ZOOM.rowH.max, default: ROLL_ZOOM.rowH.start, curve: 'lin', unit: '' },
+    scope: 'roll', orient: 'h', label: 'Row height',
+  });
+  zoomY.el.classList.add('roll-zoom');
+  zoomY.el.title = 'Taller or shorter rows (also Alt + wheel over the notes; double-click to reset)';
+  // The two zoom faders stay together when the head wraps.
+  const zooms = W.el('div', 'roll-zooms');
+  zooms.append(W.el('span', 'roll-zoom-mark', '↔'), zoomX.el, W.el('span', 'roll-zoom-mark', '↕'), zoomY.el);
+  const laneBtn = button('pill-btn roll-head-btn', 'Lane', ACTION_ROLL_LANE_TOGGLE, 'Show or hide the lane under the notes (velocity, chance, repeat)');
+  const tools = [title, toolTabs.el, snapBox.el, scaleBtn, chordBtn, ghostBtn, toolsBtn, zooms, laneBtn];
+
+  // ---- body ----
   const body = W.el('div', 'roll');
+  // No browser menu anywhere in the piano roll: right click rubs out.
+  body.dataset.noMenu = '1';
   const rollBox = W.el('div', 'roll-main');
-  const velBox = W.el('div', 'roll-vel');
   const head = W.el('div', 'play-marker roll-head');
   head.hidden = true;
   const empty = W.el('p', 'empty-note roll-empty', 'Pick a track to write notes for it.');
+  const where = W.el('span', 'roll-where');
+  where.title = 'Bar . beat . step under the pointer';
+  // The layers over the notes (clipped to the rows, so nothing shows over the keys or the ruler).
+  const over = W.el('div', 'roll-over');
+  const rowGlow = W.el('div', 'roll-row-glow');
+  const noteGlow = W.el('div', 'roll-note-glow');
+  noteGlow.append(W.el('span', 'roll-grip roll-grip-start'), W.el('span', 'roll-grip roll-grip-end'));
+  /** @type {HTMLElement[]} */
+  const previews = [];
+  for (let i = 0; i < MAX_PREVIEW; i++) { const p = W.el('div', 'roll-preview'); p.hidden = true; previews.push(p); }
+  rowGlow.hidden = true;
+  noteGlow.hidden = true;
+  over.append(rowGlow, ...previews, noteGlow);
+  const keyGlow = W.el('div', 'roll-key-glow');
+  keyGlow.hidden = true;
 
   /** @type {{song: Song, ui: UiState, trackId: string, drums: boolean, len: number}|null} */
   let view = null;
-  let keysW = 40;
-  let rulerH = 18;
+  /** The numbers the roll is drawn with, worked out at every update (see measure). */
+  const geo = { keysW: 40, rulerH: 18, rowH: 13, zoomX: 22, scrollX: 0, top: 72 };
+  /** The notes on screen, in the order they were drawn (the last one is on top). */
   /** @type {{id: string, x: number, y: number, w: number, h: number}[]} */
   let rects = [];
-  /** @type {{id: string, x: number}[]} */
-  let bars = [];
+  /** @type {Map<string, {id: string, x: number, y: number, w: number, h: number}>} */
+  let rectById = new Map();
 
-  const roll = createSharpCanvas('roll-canvas', (c, w, h) => drawRoll(c, w, h));
-  const vel = createSharpCanvas('roll-canvas', (c, w, h) => drawVel(c, w, h));
+  const roll = W.createSharpCanvas('roll-canvas', (c, w, h) => drawRoll(c, w, h));
   const others = createPresenceLayer();
-  rollBox.append(roll.canvas, others.el);
-  velBox.append(vel.canvas);
-  body.append(rollBox, velBox, head, empty);
+  rollBox.append(roll.canvas, over, keyGlow, where, others.el);
+  const lane = createRollLane();
+  const menu = createRollMenu();
+  body.append(rollBox, lane.el, head, empty, menu.el);
 
   /**
-   * @returns {{zoomX: number, rowH: number, scrollX: number, top: number}} the view numbers in use
+   * Works out the numbers the roll is drawn with from the screens' state and the theme.
+   * @returns {void}
    */
-  function v() {
-    const r = /** @type {any} */ (view).ui.roll;
-    return { zoomX: r.zoomX, rowH: r.rowH, scrollX: r.scrollX, top: view && view.drums ? r.drumTop : r.scrollY };
+  function measure() {
+    if (!view) return;
+    const r = view.ui.roll;
+    geo.keysW = Math.round(W.tokenPx(view.drums ? '--roll-pads-w' : '--roll-keys-w', view.drums ? 64 : 40));
+    geo.rulerH = Math.round(W.tokenPx('--roll-ruler-h', 17));
+    geo.rowH = Math.max(1, Math.round(r.rowH));
+    geo.zoomX = r.zoomX;
+    geo.scrollX = r.scrollX;
+    geo.top = rollTopRow(r, view.drums, pads.length, areaH());
+  }
+
+  /** @returns {number} CSS px of the note rows on screen */
+  function areaH() {
+    const h = roll.size().h;
+    return h > geo.rulerH ? h - geo.rulerH : 200;
   }
 
   /**
@@ -73,9 +201,8 @@ export function createPianoRollPane(ctx) {
    * @returns {number}
    */
   function yOf(pitch) {
-    const n = v();
-    const row = view && view.drums ? pitch - DRUM_BASE_PITCH - n.top : n.top - pitch;
-    return rulerH + row * n.rowH;
+    const row = view && view.drums ? pitch - DRUM_BASE_PITCH - geo.top : geo.top - pitch;
+    return geo.rulerH + row * geo.rowH;
   }
 
   /**
@@ -84,10 +211,9 @@ export function createPianoRollPane(ctx) {
    * @returns {number}
    */
   function pitchAt(y) {
-    const n = v();
-    const row = Math.floor((y - rulerH) / n.rowH);
-    if (view && view.drums) return DRUM_BASE_PITCH + Math.max(0, Math.min(pads.length - 1, n.top + row));
-    return Math.max(0, Math.min(127, n.top - row));
+    const row = Math.floor((y - geo.rulerH) / geo.rowH);
+    if (view && view.drums) return DRUM_BASE_PITCH + Math.max(0, Math.min(pads.length - 1, geo.top + row));
+    return Math.max(0, Math.min(127, geo.top - row));
   }
 
   /**
@@ -95,9 +221,47 @@ export function createPianoRollPane(ctx) {
    * @returns {number}
    */
   function xOf(tick) {
-    const n = v();
-    return keysW + (tick / TICKS_PER_STEP - n.scrollX) * n.zoomX;
+    return geo.keysW + (tick / TICKS_PER_STEP - geo.scrollX) * geo.zoomX;
   }
+
+  /**
+   * What a row is called.
+   * @param {number} pitch
+   * @returns {string}
+   */
+  function rowName(pitch) {
+    if (!view || !view.drums) return noteName(pitch);
+    const pad = pads[pitch - DRUM_BASE_PITCH];
+    return pad ? pad.name : 'Pad ' + (pitch - DRUM_BASE_PITCH + 1);
+  }
+
+  /**
+   * The row a drawn note would land on (the same sum appRoll.js does): on the scale when "snap
+   * to scale" is on.
+   * @param {number} pitch
+   * @returns {number}
+   */
+  function land(pitch) {
+    if (!view || view.drums || !view.ui.roll.scaleSnap) return pitch;
+    return Math.max(0, Math.min(127, nearestInScale(pitch, view.ui.roll.key, scaleById(view.ui.roll.scale))));
+  }
+
+  /**
+   * How far apart the grid lines are, in ticks: the snap, made coarser while its lines would be
+   * too close together to read.
+   * @returns {number}
+   */
+  function gridTicks() {
+    const snap = view ? view.ui.roll.snap : TICKS_PER_STEP;
+    let g = snap > 1 ? snap : TICKS_PER_STEP;
+    const ppt = geo.zoomX / TICKS_PER_STEP;
+    if (g * ppt < 5) g = TICKS_PER_STEP;
+    if (g * ppt < 5) g = BEAT_TICKS;
+    if (g * ppt < 5) g = BAR_TICKS;
+    return g;
+  }
+
+  // ---------------------------------------------------------------- drawing
 
   /**
    * @param {CanvasRenderingContext2D} c
@@ -107,165 +271,377 @@ export function createPianoRollPane(ctx) {
    */
   function drawRoll(c, w, h) {
     rects = [];
+    rectById = new Map();
     if (!view) return;
+    measure();
     const { song, ui, trackId, drums, len } = view;
     const t = song.tracks[trackId];
-    const n = v();
+    if (!t) return;
+    const { keysW, rulerH, rowH, zoomX, scrollX, top } = geo;
     const p = patternAt(song, trackId, ui.pattern);
     const color = W.token('--track-' + t.color);
+    const font = W.token('--font-ui');
+    const scale = drums ? null : scaleById(ui.roll.scale);
+    const ppt = zoomX / TICKS_PER_STEP;
+    const firstTick = Math.max(0, Math.floor(scrollX * TICKS_PER_STEP));
+    const lastTick = (scrollX + (w - keysW) / zoomX) * TICKS_PER_STEP;
+    const rowsShown = Math.ceil((h - rulerH) / rowH) + 1;
+    /**
+     * The pitch of the i-th row from the top, or -1 past the last row.
+     * @param {number} i
+     * @returns {number}
+     */
+    const rowPitch = (i) => {
+      const pitch = drums ? DRUM_BASE_PITCH + top + i : top - i;
+      return (drums ? pitch - DRUM_BASE_PITCH >= pads.length : pitch < 0) ? -1 : pitch;
+    };
 
-    // Rows.
-    const rowsShown = Math.ceil((h - rulerH) / n.rowH) + 1;
+    // Everything in the rows is clipped to them, so nothing runs under the keys or the ruler.
+    c.save();
+    c.beginPath();
+    c.rect(keysW, rulerH, w - keysW, h - rulerH);
+    c.clip();
+
+    // Rows: black-key rows darker; with a scale, rows outside it shaded and the key note marked.
+    let rowsEnd = rulerH;
     for (let i = 0; i < rowsShown; i++) {
-      const pitch = drums ? DRUM_BASE_PITCH + n.top + i : n.top - i;
-      if (drums ? pitch - DRUM_BASE_PITCH >= pads.length : pitch < 0) break;
-      const y = rulerH + i * n.rowH;
-      const dark = !drums && BLACK[pitch % 12];
-      c.fillStyle = dark ? W.token('--display-bg') : W.token('--bg-inset');
-      c.fillRect(keysW, y, w - keysW, n.rowH);
-      if (!drums && pitch % 12 === 0) { c.fillStyle = W.token('--display-grid-strong'); c.fillRect(keysW, y + n.rowH - 1, w - keysW, 1); }
-      if (drums) { c.fillStyle = W.token('--display-grid'); c.fillRect(keysW, y + n.rowH - 1, w - keysW, 1); }
+      const pitch = rowPitch(i);
+      if (pitch < 0) break;
+      const y = rulerH + i * rowH;
+      rowsEnd = y + rowH;
+      const dark = drums ? (pitch - DRUM_BASE_PITCH) % 2 === 1 : BLACK[pitch % 12];
+      c.fillStyle = dark ? W.token('--roll-row-black') : W.token('--roll-row');
+      c.fillRect(keysW, y, w - keysW, rowH);
+      if (scale) {
+        if (!inScale(pitch, ui.roll.key, scale)) { c.fillStyle = W.token('--roll-row-out'); c.fillRect(keysW, y, w - keysW, rowH); }
+        else if ((((pitch - ui.roll.key) % 12) + 12) % 12 === 0) { c.fillStyle = W.token('--roll-row-root'); c.fillRect(keysW, y, w - keysW, rowH); }
+      }
+      // A line under every row; a stronger one under every C (the octave).
+      const octave = !drums && pitch % 12 === 0;
+      if (rowH >= 6 || octave) {
+        c.fillStyle = octave ? W.token('--roll-octave-line') : W.token('--roll-row-line');
+        c.fillRect(keysW, y + rowH - 1, w - keysW, 1);
+      }
+    }
+    // Below the last row there is nothing to write on.
+    if (rowsEnd < h) { c.fillStyle = W.token('--bg-panel'); c.fillRect(keysW, rowsEnd, w - keysW, h - rowsEnd); }
+
+    // Beats: every other beat a shade lighter, like the sequencer.
+    c.fillStyle = W.token('--roll-beat-alt');
+    for (let tk = Math.floor(firstTick / BEAT_TICKS) * BEAT_TICKS; tk <= lastTick; tk += BEAT_TICKS) {
+      if ((tk / BEAT_TICKS) % 2 === 1) c.fillRect(xOf(tk), rulerH, BEAT_TICKS * ppt, rowsEnd - rulerH);
+    }
+    // Grid lines: the snap, then beats, then bars, each stronger than the last.
+    const g = gridTicks();
+    const lineW = W.tokenPx('--roll-grid-line-w', 1);
+    const barW = W.tokenPx('--roll-bar-line-w', 2);
+    for (let tk = Math.floor(firstTick / g) * g; tk <= lastTick; tk += g) {
+      if (tk % BAR_TICKS === 0) continue;
+      c.fillStyle = tk % BEAT_TICKS === 0 ? W.token('--roll-beat-line') : W.token('--roll-grid-line');
+      c.fillRect(Math.round(xOf(tk)), rulerH, lineW, rowsEnd - rulerH);
+    }
+    c.fillStyle = W.token('--roll-bar-line');
+    for (let tk = Math.floor(firstTick / BAR_TICKS) * BAR_TICKS; tk <= lastTick; tk += BAR_TICKS) {
+      c.fillRect(Math.round(xOf(tk)) - Math.floor(barW / 2), rulerH, barW, rowsEnd - rulerH);
     }
 
-    // Time grid: steps, beats, bars; past the pattern's end, shaded.
-    const firstStep = Math.floor(n.scrollX);
-    const lastStep = Math.ceil(n.scrollX + (w - keysW) / n.zoomX);
-    for (let s = firstStep; s <= lastStep; s++) {
-      const x = Math.round(keysW + (s - n.scrollX) * n.zoomX);
-      if (x < keysW) continue;
-      const bar = s % STEPS_PER_BAR === 0;
-      const beat = s % 4 === 0;
-      if (!beat && n.zoomX < 9) continue;
-      c.fillStyle = bar ? W.token('--line-3') : beat ? W.token('--display-grid-strong') : W.token('--display-grid');
-      c.fillRect(x, rulerH, 1, h - rulerH);
+    const gap = rowH >= 9 ? W.tokenPx('--roll-note-gap', 1) : 0.5;
+    const radius = W.tokenPx('--roll-note-radius', 2);
+
+    // Ghosts: the other synth tracks' notes at this pattern number, faint, behind this track's.
+    if (ui.roll.ghosts && !drums) {
+      c.globalAlpha = W.tokenNumber('--roll-ghost-alpha', 0.22);
+      for (const id of song.trackOrder) {
+        const other = song.tracks[id];
+        if (id === trackId || other.kind !== 'synth') continue;
+        const gp = patternAt(song, id, ui.pattern);
+        if (!gp) continue;
+        c.fillStyle = W.token('--track-' + other.color);
+        for (const note of Object.values(gp.notes)) {
+          const x = xOf(note.start);
+          const nw = Math.max(MIN_NOTE_W, note.length * ppt - 1);
+          const y = yOf(note.pitch);
+          if (x + nw < keysW || x > w || y + rowH < rulerH || y > h) continue;
+          box(c, x, y + gap, nw, rowH - gap * 2, radius);
+          c.fill();
+        }
+      }
+      c.globalAlpha = 1;
     }
+
+    // Past the pattern's end: shaded, with a line where it ends.
     const endX = xOf(len * TICKS_PER_STEP);
-    if (endX < w) { c.fillStyle = W.token('--shade-past-end'); c.fillRect(Math.max(keysW, endX), rulerH, w - Math.max(keysW, endX), h - rulerH); }
+    if (endX < w) {
+      const from = Math.max(keysW, endX);
+      c.fillStyle = W.token('--shade-past-end');
+      c.fillRect(from, rulerH, w - from, h - rulerH);
+      if (endX >= keysW) { c.fillStyle = W.token('--roll-end-line'); c.fillRect(Math.round(endX) - 1, rulerH, 2, h - rulerH); }
+    }
 
-    // Notes.
+    // Notes: the picked ones last, so they lie on top and are the first to be grabbed.
     if (p) {
-      for (const note of Object.values(p.notes)) {
-        const x = xOf(note.start);
-        const y = yOf(note.pitch);
-        const nw = Math.max(3, (note.length / TICKS_PER_STEP) * n.zoomX - 1);
-        if (x + nw < keysW || x > w || y + n.rowH < rulerH || y > h) continue;
-        const sel = ui.roll.sel.has(note.id);
-        c.globalAlpha = 0.5 + 0.5 * note.vel;
-        c.fillStyle = color;
-        c.fillRect(x, y + 1, nw, n.rowH - 2);
-        c.globalAlpha = 1;
-        if (sel) {
-          c.strokeStyle = W.token('--text-1');
-          c.lineWidth = 1.5;
-          c.strokeRect(x + 0.75, y + 1.75, nw - 1.5, n.rowH - 3.5);
+      const look = {
+        velMin: W.tokenNumber('--roll-note-vel-min', 0.45), base: W.token('--roll-note-base'), edge: W.token('--roll-note-edge'),
+        edgeW: W.tokenPx('--roll-note-edge-w', 1), grip: W.token('--note-grip'), ink: W.token('--roll-note-ink'),
+        pickedLine: W.token('--roll-picked-line'), pickedW: W.tokenPx('--roll-picked-line-w', 2), pickedWash: W.token('--roll-picked-wash'),
+        cut: W.token('--roll-note-cut'), stripe: W.tokenPx('--seq-chance-stripe', 4),
+      };
+      const fresh = new Set(ui.roll.fresh);
+      const notes = Object.values(p.notes);
+      const lit = (/** @type {Note} */ n) => ui.roll.sel.has(n.id) || fresh.has(n.id);
+      for (const pass of [false, true]) {
+        for (const note of notes) {
+          if (lit(note) !== pass) continue;
+          const x = xOf(note.start);
+          const y = yOf(note.pitch);
+          const nw = Math.max(MIN_NOTE_W, note.length * ppt - 1);
+          if (x + nw < keysW || x > w || y + rowH < rulerH || y > h) continue;
+          drawNote(c, note, x, y + gap, nw, rowH - gap * 2, color, pass, look, radius, ppt, font, drums);
+          // A friend just added this note: a ring in their colour for a moment.
+          const fl = ui.noteFlash.get(note.id);
+          if (fl && performance.now() - fl.at < 1200) {
+            c.strokeStyle = W.token('--track-' + fl.color);
+            c.lineWidth = 2;
+            c.strokeRect(x - 1.5, y - 0.5, nw + 3, rowH + 1);
+          }
+          const r = { id: note.id, x, y, w: nw, h: rowH };
+          rects.push(r);
+          rectById.set(note.id, r);
         }
-        // The grip for the length: a darker strip at the right end.
-        c.fillStyle = W.token('--note-grip');
-        c.fillRect(x + nw - Math.min(4, nw / 3), y + 1, Math.min(4, nw / 3), n.rowH - 2);
-        // A friend just added this note: a ring in their colour for a moment.
-        const fl = ui.noteFlash.get(note.id);
-        if (fl && performance.now() - fl.at < 1200) {
-          c.strokeStyle = W.token('--track-' + fl.color);
-          c.lineWidth = 2;
-          c.strokeRect(x - 1.5, y - 0.5, nw + 3, n.rowH + 1);
-        }
-        rects.push({ id: note.id, x, y, w: nw, h: n.rowH });
       }
     }
 
     // The selection box.
     if (ui.roll.box) {
       const b = ui.roll.box;
-      c.strokeStyle = W.token('--accent');
+      c.fillStyle = W.token('--roll-box-fill');
+      c.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+      c.strokeStyle = W.token('--roll-box-line');
       c.setLineDash([4, 3]);
       c.lineWidth = 1;
       c.strokeRect(b.x0 + 0.5, b.y0 + 0.5, b.x1 - b.x0, b.y1 - b.y0);
       c.setLineDash([]);
-      c.fillStyle = W.token('--accent-fill');
-      c.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
     }
+    c.restore();
 
-    // Keys (or pad names) down the side.
-    c.fillStyle = W.token('--bg-panel');
-    c.fillRect(0, rulerH, keysW, h - rulerH);
-    const font = Math.max(9, Math.min(11, n.rowH - 2));
-    c.font = '600 ' + font + 'px ' + W.token('--font-ui');
-    c.textBaseline = 'middle';
-    for (let i = 0; i < rowsShown; i++) {
-      const pitch = drums ? DRUM_BASE_PITCH + n.top + i : n.top - i;
-      if (drums ? pitch - DRUM_BASE_PITCH >= pads.length : pitch < 0) break;
-      const y = rulerH + i * n.rowH;
-      if (drums) {
-        c.fillStyle = W.token('--bg-raised');
-        c.fillRect(0, y + 0.5, keysW - 1, n.rowH - 1);
-        c.fillStyle = W.token('--text-2');
-        c.textAlign = 'left';
-        const pad = pads[pitch - DRUM_BASE_PITCH];
-        c.fillText(pad ? pad.name : '', 4, y + n.rowH / 2, keysW - 6);
-      } else {
-        const black = BLACK[pitch % 12];
-        c.fillStyle = black ? W.token('--key-black') : W.token('--key-white');
-        c.fillRect(0, y + 0.5, black ? keysW * 0.62 : keysW - 1, n.rowH - 1);
-        if (pitch % 12 === 0 && n.rowH >= 9) {
-          c.fillStyle = W.token('--key-edge');
-          c.textAlign = 'right';
-          c.fillText(NOTE_NAMES[0] + (Math.floor(pitch / 12) - 1), keysW - 4, y + n.rowH / 2);
-        }
+    drawKeys(c, h, rowsShown, rowPitch, scale, font);
+    drawRuler(c, w, firstTick, lastTick, ppt, font);
+  }
+
+  /**
+   * One note.
+   * @param {CanvasRenderingContext2D} c
+   * @param {Note} note
+   * @param {number} x
+   * @param {number} y
+   * @param {number} nw
+   * @param {number} nh
+   * @param {string} color
+   * @param {boolean} picked
+   * @param {any} look
+   * @param {number} radius
+   * @param {number} ppt      CSS px per tick
+   * @param {string} font
+   * @param {boolean} drums
+   * @returns {void}
+   */
+  function drawNote(c, note, x, y, nw, nh, color, picked, look, radius, ppt, font, drums) {
+    // A dark base first, so a soft note is a dimmer note, not a see-through one.
+    c.fillStyle = look.base;
+    box(c, x, y, nw, nh, radius);
+    c.fill();
+    c.globalAlpha = look.velMin + (1 - look.velMin) * note.vel;
+    c.fillStyle = color;
+    c.fill();
+    c.globalAlpha = 1;
+    const chance = typeof note.chance === 'number' ? note.chance : 1;
+    const repeat = note.repeat || 1;
+    c.save();
+    box(c, x, y, nw, nh, radius);
+    c.clip();
+    if (picked) { c.fillStyle = look.pickedWash; c.fillRect(x, y, nw, nh); }
+    if (chance < 1) {
+      // Stripes cut out of the note: the less likely, the wider the gaps.
+      c.fillStyle = look.cut;
+      const gapW = 1 + (1 - chance) * (look.stripe - 1);
+      c.beginPath();
+      for (let d = -nh; d < nw + nh; d += look.stripe + 1) {
+        c.moveTo(x + d, y + nh);
+        c.lineTo(x + d + gapW, y + nh);
+        c.lineTo(x + d + gapW + nh, y);
+        c.lineTo(x + d + nh, y);
+        c.closePath();
       }
+      c.fill();
     }
-
-    // Ruler: bar numbers.
-    c.fillStyle = W.token('--bg-panel-head');
-    c.fillRect(0, 0, w, rulerH);
-    c.fillStyle = W.token('--line-1');
-    c.fillRect(0, rulerH - 1, w, 1);
-    c.fillStyle = W.token('--text-2');
-    c.textAlign = 'left';
-    c.font = '600 ' + Math.round(rulerH * 0.55) + 'px ' + W.token('--font-ui');
-    for (let s = Math.ceil(n.scrollX / STEPS_PER_BAR) * STEPS_PER_BAR; s <= lastStep; s += STEPS_PER_BAR) {
-      const x = keysW + (s - n.scrollX) * n.zoomX;
-      if (x < keysW) continue;
-      c.fillRect(x, rulerH * 0.45, 1, rulerH * 0.55);
-      c.fillText(String(s / STEPS_PER_BAR + 1), x + 3, rulerH / 2);
+    if (repeat > 1) {
+      // A roll: the first step of the note cut into as many parts as it is hit.
+      c.fillStyle = look.cut;
+      const span = Math.min(nw, TICKS_PER_STEP * ppt);
+      for (let i = 1; i < repeat; i++) c.fillRect(Math.round(x + (span * i) / repeat) - 1, y, 2, nh);
+    }
+    // Grips: a darker strip at each end, where the note is resized.
+    if (nw >= 18) {
+      c.fillStyle = look.grip;
+      c.fillRect(x, y, 3, nh);
+      c.fillRect(x + nw - 3, y, 3, nh);
+    }
+    // The note's name, when there is room for it.
+    if (!drums && nh >= 10 && nw >= 26) {
+      c.fillStyle = look.ink;
+      c.font = '600 ' + Math.min(11, Math.round(nh - 2)) + 'px ' + font;
+      c.textBaseline = 'middle';
+      c.textAlign = 'left';
+      c.fillText(noteName(note.pitch), x + 5, y + nh / 2 + 0.5, nw - 8);
+    }
+    c.restore();
+    if (picked) {
+      c.strokeStyle = look.pickedLine;
+      c.lineWidth = look.pickedW;
+      box(c, x + look.pickedW / 2, y + look.pickedW / 2, nw - look.pickedW, nh - look.pickedW, radius);
+      c.stroke();
+    } else if (nh >= 5) {
+      c.strokeStyle = look.edge;
+      c.lineWidth = look.edgeW;
+      box(c, x + look.edgeW / 2, y + look.edgeW / 2, nw - look.edgeW, nh - look.edgeW, radius);
+      c.stroke();
     }
   }
 
   /**
+   * The keys (or pad names) down the side.
    * @param {CanvasRenderingContext2D} c
-   * @param {number} w
    * @param {number} h
+   * @param {number} rowsShown
+   * @param {(i: number) => number} rowPitch
+   * @param {import('../musicData.js').Scale|null} scale
+   * @param {string} font
    * @returns {void}
    */
-  function drawVel(c, w, h) {
-    bars = [];
+  function drawKeys(c, h, rowsShown, rowPitch, scale, font) {
     if (!view) return;
-    const { song, ui, trackId } = view;
-    const t = song.tracks[trackId];
-    const p = patternAt(song, trackId, ui.pattern);
+    const { keysW, rulerH, rowH } = geo;
+    const { drums, ui } = view;
     c.fillStyle = W.token('--bg-panel');
-    c.fillRect(0, 0, keysW, h);
-    c.fillStyle = W.token('--text-3');
-    c.font = '600 ' + 10 + 'px ' + W.token('--font-ui');
-    c.textBaseline = 'top';
-    c.textAlign = 'left';
-    c.fillText('VEL', 4, 4);
-    c.fillStyle = W.token('--display-grid');
-    c.fillRect(keysW, Math.round(h / 2) + 0.5, w - keysW, 1);
-    if (!p) return;
-    const color = W.token('--track-' + t.color);
-    const pad = 3;
-    for (const note of Object.values(p.notes)) {
-      const x = xOf(note.start);
-      if (x < keysW - 2 || x > w) continue;
-      const bh = (h - pad * 2) * note.vel;
-      c.fillStyle = color;
-      c.globalAlpha = ui.roll.sel.size && !ui.roll.sel.has(note.id) ? 0.45 : 1;
-      c.fillRect(x, h - pad - bh, 3, bh);
-      c.fillRect(x - 2, h - pad - bh, 7, 2);
-      c.globalAlpha = 1;
-      bars.push({ id: note.id, x: x + 1.5 });
+    c.fillRect(0, rulerH, keysW, h - rulerH);
+    const size = Math.max(8, Math.min(W.tokenPx('--roll-key-font', 11), rowH - 2));
+    c.font = '600 ' + size + 'px ' + font;
+    c.textBaseline = 'middle';
+    for (let i = 0; i < rowsShown; i++) {
+      const pitch = rowPitch(i);
+      if (pitch < 0) break;
+      const y = rulerH + i * rowH;
+      if (drums) {
+        c.fillStyle = W.token('--bg-raised');
+        c.fillRect(0, y + 0.5, keysW - 1, rowH - 1);
+        if (rowH >= 9) {
+          c.fillStyle = W.token('--text-2');
+          c.textAlign = 'left';
+          const pad = pads[pitch - DRUM_BASE_PITCH];
+          c.fillText(pad ? pad.name : '', 5, y + rowH / 2 + 0.5, keysW - 8);
+        }
+        continue;
+      }
+      const semi = pitch % 12;
+      const black = BLACK[semi];
+      // A white key under every row, with a line where two white keys meet (E/F and B/C).
+      c.fillStyle = W.token('--key-white');
+      c.fillRect(0, y, keysW - 1, rowH);
+      if (semi === 0 || semi === 5) { c.fillStyle = W.token('--key-edge'); c.fillRect(0, y + rowH - 1, keysW - 1, 1); }
+      if (black) {
+        c.fillStyle = W.token('--key-black');
+        c.fillRect(0, y, Math.round(keysW * 0.62), rowH);
+      }
+      const root = !!scale && (((pitch - ui.roll.key) % 12) + 12) % 12 === 0;
+      if (scale && !inScale(pitch, ui.roll.key, scale)) { c.fillStyle = W.token('--roll-key-out'); c.fillRect(0, y, keysW - 1, rowH); }
+      if (root) { c.fillStyle = W.token('--roll-key-root'); c.fillRect(keysW - 5, y, 4, rowH - 1); }
+      // Every C carries its name; with tall rows, every white key does.
+      if (rowH >= 8 && (semi === 0 || (rowH >= 15 && !black))) {
+        c.fillStyle = semi === 0 ? W.token('--roll-key-ink') : W.token('--key-edge');
+        c.textAlign = 'right';
+        c.fillText(noteName(pitch), keysW - (root ? 8 : 5), y + rowH / 2 + 0.5);
+      }
     }
+    c.fillStyle = W.token('--line-2');
+    c.fillRect(keysW - 1, rulerH, 1, h - rulerH);
   }
+
+  /**
+   * The ruler: a number at every bar, a tick and a small number at every beat, a short tick at
+   * every 16th when there is room; where Play starts, and where the pattern ends.
+   * @param {CanvasRenderingContext2D} c
+   * @param {number} w
+   * @param {number} firstTick
+   * @param {number} lastTick
+   * @param {number} ppt
+   * @param {string} font
+   * @returns {void}
+   */
+  function drawRuler(c, w, firstTick, lastTick, ppt, font) {
+    if (!view) return;
+    const { keysW, rulerH } = geo;
+    c.fillStyle = W.token('--roll-ruler-bg');
+    c.fillRect(0, 0, w, rulerH);
+    c.save();
+    c.beginPath();
+    c.rect(keysW, 0, w - keysW, rulerH);
+    c.clip();
+    const size = W.tokenPx('--roll-ruler-font', 11);
+    c.textBaseline = 'middle';
+    c.textAlign = 'left';
+    if (TICKS_PER_STEP * ppt >= 7) {
+      c.fillStyle = W.token('--roll-ruler-tick');
+      for (let tk = Math.floor(firstTick / TICKS_PER_STEP) * TICKS_PER_STEP; tk <= lastTick; tk += TICKS_PER_STEP) {
+        if (tk % BEAT_TICKS !== 0) c.fillRect(Math.round(xOf(tk)), rulerH - 3, 1, 3);
+      }
+    }
+    const beatW = BEAT_TICKS * ppt;
+    if (beatW >= 9) {
+      for (let tk = Math.floor(firstTick / BEAT_TICKS) * BEAT_TICKS; tk <= lastTick; tk += BEAT_TICKS) {
+        if (tk % BAR_TICKS === 0) continue;
+        const x = Math.round(xOf(tk));
+        c.fillStyle = W.token('--roll-ruler-tick');
+        c.fillRect(x, Math.round(rulerH * 0.45), 1, rulerH);
+        if (beatW >= size * 2.4) {
+          c.fillStyle = W.token('--roll-ruler-text-dim');
+          c.font = '500 ' + Math.round(size * 0.9) + 'px ' + font;
+          c.fillText(String((tk % BAR_TICKS) / BEAT_TICKS + 1), x + 4, rulerH / 2 + 1);
+        }
+      }
+    }
+    const barW = W.tokenPx('--roll-bar-line-w', 2);
+    const barPx = BAR_TICKS * ppt;
+    const every = barPx < size * 1.8 ? 4 : 1;
+    for (let tk = Math.floor(firstTick / BAR_TICKS) * BAR_TICKS; tk <= lastTick; tk += BAR_TICKS) {
+      const x = Math.round(xOf(tk));
+      c.fillStyle = W.token('--roll-bar-line');
+      c.fillRect(x - Math.floor(barW / 2), 0, barW, rulerH);
+      if ((tk / BAR_TICKS) % every !== 0) continue;
+      c.fillStyle = W.token('--roll-ruler-text');
+      c.font = '700 ' + Math.round(size) + 'px ' + font;
+      c.fillText(String(tk / BAR_TICKS + 1), x + 4, rulerH / 2 + 1);
+    }
+    // Where the pattern ends.
+    const endX = Math.round(xOf(view.len * TICKS_PER_STEP));
+    c.fillStyle = W.token('--roll-end-line');
+    c.fillRect(endX - 1, 0, 2, rulerH);
+    // Where Play starts in Pattern mode: a small flag (a click on the ruler moves it).
+    const sx = Math.round(xOf(Math.min(view.len - 1, Math.max(0, view.ui.patternFrom || 0)) * TICKS_PER_STEP));
+    c.fillStyle = W.token('--roll-start-mark');
+    c.beginPath();
+    c.moveTo(sx, rulerH - 1);
+    c.lineTo(sx - 5, rulerH - 8);
+    c.lineTo(sx + 5, rulerH - 8);
+    c.closePath();
+    c.fill();
+    c.restore();
+    c.fillStyle = W.token('--line-1');
+    c.fillRect(0, rulerH - 1, w, 1);
+    c.fillStyle = W.token('--line-2');
+    c.fillRect(keysW - 1, 0, 1, rulerH);
+  }
+
+  // ---------------------------------------------------------------- what is under the pointer
 
   /**
    * What is under (x, y) on the note canvas.
@@ -276,35 +652,109 @@ export function createPianoRollPane(ctx) {
   function hit(x, y) {
     if (!view) return null;
     const { song, ui, trackId } = view;
-    const n = v();
+    const { keysW, rulerH, rowH, zoomX, scrollX } = geo;
     const p = patternAt(song, trackId, ui.pattern);
-    /** @type {Object<string, {start: number, length: number, pitch: number}>} */
-    const notes = {};
-    if (p) for (const note of Object.values(p.notes)) notes[note.id] = note;
-    const tick = Math.max(0, (n.scrollX + (x - keysW) / n.zoomX) * TICKS_PER_STEP);
-    const base = { tick, pitch: pitchAt(y), x, y, snap: ui.roll.snap, zoomX: n.zoomX, rowH: n.rowH, rects, notes, sel: ui.roll.sel };
-    if (y < rulerH) return Object.assign(base, { part: /** @type {'ruler'} */ ('ruler') });
+    const tick = Math.max(0, (scrollX + (x - keysW) / zoomX) * TICKS_PER_STEP);
+    const base = {
+      tick, pitch: pitchAt(y), x, y, snap: ui.roll.snap, zoomX, rowH, areaH: areaH(), rowsAbove: Math.max(0, (y - rulerH) / rowH),
+      tool: ui.roll.tool, rects, notes: p ? p.notes : {}, sel: ui.roll.sel, fresh: ui.roll.fresh,
+    };
+    if (y < rulerH) return Object.assign(base, { part: /** @type {'ruler'|'none'} */ (x >= keysW ? 'ruler' : 'none') });
     if (x < keysW) return Object.assign(base, { part: /** @type {'key'} */ ('key') });
+    // On a note: its ends resize, its middle moves. A narrow note is all middle.
     for (let i = rects.length - 1; i >= 0; i--) {
       const r = rects[i];
-      if (x >= r.x && x <= r.x + r.w && y >= r.y && y < r.y + r.h) {
-        const end = x >= r.x + r.w - Math.min(EDGE, r.w / 3);
-        return Object.assign(base, { part: /** @type {'note'|'noteEnd'} */ (end ? 'noteEnd' : 'note'), id: r.id });
+      if (x < r.x || x > r.x + r.w || y < r.y || y >= r.y + r.h) continue;
+      /** @type {'note'|'noteStart'|'noteEnd'} */
+      let part = 'note';
+      if (r.w >= NARROW) {
+        const inner = Math.min(EDGE, r.w / 3);
+        if (x >= r.x + r.w - inner) part = 'noteEnd';
+        else if (x <= r.x + inner) part = 'noteStart';
       }
+      return Object.assign(base, { part, id: r.id });
+    }
+    // Just outside a narrow note: that end of it (so even a tiny note can be resized).
+    for (let i = rects.length - 1; i >= 0; i--) {
+      const r = rects[i];
+      if (r.w >= NARROW || y < r.y || y >= r.y + r.h) continue;
+      if (x > r.x + r.w && x <= r.x + r.w + OUTSIDE) return Object.assign(base, { part: /** @type {'noteEnd'} */ ('noteEnd'), id: r.id });
+      if (x < r.x && x >= r.x - OUTSIDE) return Object.assign(base, { part: /** @type {'noteStart'} */ ('noteStart'), id: r.id });
     }
     return Object.assign(base, { part: /** @type {'empty'} */ ('empty') });
   }
 
   /**
-   * What is under (x, y) on the velocity lane.
-   * @param {number} x
-   * @param {number} y
-   * @returns {import('../input/surfaces/velocity.js').VelHit|null}
+   * The layers that follow the pointer: the lit row and key, the outline and grips of the note
+   * pointed at, the picture of the note a press would draw, the cursor, and the place in bars
+   * and beats. Nothing is repainted for them.
+   * @param {UiState} ui
+   * @returns {void}
    */
-  function velHit(x, y) {
-    if (!view) return null;
-    const { h } = vel.size();
-    return { x, v: Math.max(0, Math.min(1, (h - 3 - y) / Math.max(1, h - 6))), bars };
+  function drawHover(ui) {
+    const hv = view ? ui.roll.hover : null;
+    const { keysW, rulerH, rowH } = geo;
+    over.style.left = keysW + 'px';
+    over.style.top = rulerH + 'px';
+    where.style.width = keysW + 'px';
+    where.style.height = rulerH + 'px';
+    const onRow = !!hv && hv.part !== 'ruler';
+    const y = hv ? yOf(hv.pitch) : 0;
+    rowGlow.hidden = !hv || !onRow || hv.part === 'key';
+    keyGlow.hidden = !onRow;
+    if (hv && onRow) {
+      rowGlow.style.transform = 'translateY(' + (y - rulerH) + 'px)';
+      rowGlow.style.height = rowH + 'px';
+      keyGlow.style.transform = 'translateY(' + y + 'px)';
+      keyGlow.style.height = rowH + 'px';
+      keyGlow.style.width = keysW - 1 + 'px';
+      keyGlow.style.fontSize = Math.max(9, Math.min(W.tokenPx('--roll-key-font', 11), rowH + 1)) + 'px';
+      W.setText(keyGlow, rowName(hv.pitch));
+    }
+    // The note pointed at: an outline, with the end that would be dragged lit.
+    const r = hv && hv.id ? rectById.get(hv.id) : null;
+    noteGlow.hidden = !r;
+    if (r && hv) {
+      noteGlow.style.transform = 'translate(' + (r.x - keysW) + 'px,' + (r.y - rulerH) + 'px)';
+      noteGlow.style.width = r.w + 'px';
+      noteGlow.style.height = r.h + 'px';
+      W.setClass(noteGlow, 'is-start', hv.part === 'noteStart');
+      W.setClass(noteGlow, 'is-end', hv.part === 'noteEnd');
+      W.setClass(noteGlow, 'is-narrow', r.w < NARROW);
+    }
+    // What a press would draw: the note (or the chord), on the grid, at the length new notes get.
+    const drawing = !!hv && !!view && hv.part === 'empty' && ui.roll.tool !== 'select' && ui.roll.sel.size === 0 && !ui.roll.box;
+    /** @type {number[]} */
+    let pitches = [];
+    if (drawing && hv && view) {
+      const root = land(hv.pitch);
+      const chord = view.drums ? null : chordById(ui.roll.chord);
+      pitches = chord ? chord.steps.map((s) => root + s).filter((pt) => pt <= 127).slice(0, MAX_PREVIEW) : [root];
+    }
+    previews.forEach((el, i) => {
+      el.hidden = i >= pitches.length;
+      if (el.hidden || !hv) return;
+      el.style.transform = 'translate(' + (xOf(hv.start) - keysW) + 'px,' + (yOf(pitches[i]) - rulerH) + 'px)';
+      el.style.width = Math.max(MIN_NOTE_W, (Math.max(1, ui.roll.lastLength) / TICKS_PER_STEP) * geo.zoomX - 1) + 'px';
+      el.style.height = rowH + 'px';
+    });
+    // The cursor says what a press would do.
+    let cursor = '';
+    if (hv) {
+      if (hv.part === 'noteStart' || hv.part === 'noteEnd') cursor = 'ew-resize';
+      else if (hv.part === 'note') cursor = 'move';
+      else if (hv.part === 'key' || hv.part === 'ruler') cursor = 'pointer';
+      else if (drawing) cursor = 'crosshair';
+    }
+    roll.canvas.style.cursor = cursor;
+    // Where the pointer is, in bars, beats and 16th steps.
+    let text = '';
+    if (hv && hv.part !== 'key' && hv.part !== 'ruler') {
+      const tk = hv.start;
+      text = (Math.floor(tk / BAR_TICKS) + 1) + '.' + (Math.floor((tk % BAR_TICKS) / BEAT_TICKS) + 1) + '.' + (Math.floor((tk % BEAT_TICKS) / TICKS_PER_STEP) + 1);
+    }
+    W.setText(where, text);
+    lane.hover(ui.roll.laneHover || (hv && hv.id ? hv.id : ''));
   }
 
   return {
@@ -312,7 +762,7 @@ export function createPianoRollPane(ctx) {
     el: body,
     surfaces: [
       { name: 'pianoRoll', element: roll.canvas, hit },
-      { name: 'velocity', element: vel.canvas, hit: velHit },
+      lane.surface,
     ],
     /**
      * @param {Song} song
@@ -321,31 +771,88 @@ export function createPianoRollPane(ctx) {
      */
     update(song, ui) {
       const t = song.tracks[ui.selectedTrack];
-      snaps.update({ selected: String(ui.roll.snap) });
+      const r = ui.roll;
+      snapBox.update({ value: Math.max(0, SNAPS.findIndex((s) => Number(s.id) === r.snap)), open: ui.openChoice === 'roll|snap' });
+      toolTabs.update({ selected: r.tool });
+      zoomX.update({ value: r.zoomX });
+      zoomY.update({ value: r.rowH });
+      W.setClass(laneBtn, 'is-on', r.laneOpen);
+      laneBtn.setAttribute('aria-pressed', r.laneOpen ? 'true' : 'false');
+      W.setClass(ghostBtn, 'is-on', r.ghosts);
+      ghostBtn.setAttribute('aria-pressed', r.ghosts ? 'true' : 'false');
+      lane.el.hidden = !r.laneOpen || !t;
       if (!t) {
         view = null;
         empty.hidden = false;
         W.setText(title, '');
+        over.hidden = true;
+        keyGlow.hidden = true;
+        W.setText(where, '');
+        menu.update(ui, null);
+        lane.update(null);
         roll.redraw();
-        vel.redraw();
         return;
       }
       empty.hidden = true;
-      const rem = remPx();
-      keysW = Math.round((t.kind === 'drums' ? 5.2 : 2.8) * rem);
-      rulerH = Math.round(1.3 * rem);
-      view = { song, ui, trackId: t.id, drums: t.kind === 'drums', len: lengthAt(song, ui.pattern, ui.patternLen) };
+      over.hidden = false;
+      const drums = t.kind === 'drums';
+      view = { song, ui, trackId: t.id, drums, len: lengthAt(song, ui.pattern, ui.patternLen) };
+      measure();
       W.setText(title, t.name + ' · Pattern ' + (ui.pattern + 1));
       title.style.setProperty('--track-color', 'var(--track-' + t.color + ')');
+      body.style.setProperty('--track-color', 'var(--track-' + t.color + ')');
+
+      // The scale and chord buttons say what is chosen; a drum track has neither.
+      const scale = drums ? null : scaleById(r.scale);
+      const chord = drums ? null : chordById(r.chord);
+      W.setText(scaleBtn, scale ? music.keys[r.key] + ' ' + scale.name + (r.scaleSnap ? ' · snap' : '') : 'Scale');
+      W.setClass(scaleBtn, 'is-on', !!scale);
+      W.setText(chordBtn, chord ? chord.name : 'Chord');
+      W.setClass(chordBtn, 'is-on', !!chord);
+      scaleBtn.disabled = drums;
+      chordBtn.disabled = drums;
+      ghostBtn.disabled = drums;
+
       roll.redraw();
-      vel.redraw();
+
+      // The lane: one bar per note on screen.
+      if (r.laneOpen) {
+        const kindId = ROLL_LANE_ORDER.includes(r.lane) ? r.lane : 'vel';
+        const kind = LANES[kindId];
+        const p = patternAt(song, t.id, ui.pattern);
+        const w = roll.size().w || 2000;
+        /** @type {import('./rollLane.js').LaneBar[]} */
+        const bars = [];
+        if (p) {
+          for (const n of Object.values(p.notes)) {
+            const x = xOf(n.start);
+            if (x < geo.keysW - 1 || x > w) continue;
+            bars.push({ id: n.id, x, pitch: n.pitch, value: kind.read(n, TICKS_PER_STEP), picked: r.sel.has(n.id), name: rowName(n.pitch) });
+          }
+        }
+        lane.update({
+          kind: kindId, bars, anyPicked: r.sel.size > 0, color: W.token('--track-' + t.color),
+          keysW: geo.keysW, scrollX: geo.scrollX, zoomX: geo.zoomX, lenTicks: view.len * TICKS_PER_STEP,
+        });
+      }
+
+      // The menu, under the button that opened it.
+      const m = ui.rollMenu;
+      if (m) {
+        const from = m.page === 'scale' ? scaleBtn : m.page === 'chord' ? chordBtn : toolsBtn;
+        const g = r.snap > 1 ? r.snap : TICKS_PER_STEP;
+        const snapLabel = SNAPS.find((s) => Number(s.id) === g);
+        menu.update(ui, { anchor: from.getBoundingClientRect(), picked: r.sel.size, gridLabel: snapLabel ? snapLabel.label : '1/16', drums });
+      } else menu.update(ui, null);
+      W.setClass(toolsBtn, 'is-open', !!m && m.page === 'tools');
+      drawHover(ui);
     },
     /**
      * What is under the pointer changed (nothing else did).
      * @param {UiState} ui
      * @returns {void}
      */
-    hover(ui) { void ui; },
+    hover(ui) { drawHover(ui); },
     /**
      * Other players' pointers on this pattern.
      * @param {{id: string, name: string, color: number, step: number, row: number}[]} list
@@ -355,8 +862,8 @@ export function createPianoRollPane(ctx) {
       if (!view) { others.update([]); return; }
       const w = rollBox.clientWidth;
       const h = rollBox.clientHeight;
-      others.update(list.map((p) => ({ id: p.id, name: p.name, color: p.color, x: xOf(p.step * TICKS_PER_STEP), y: yOf(p.row) + v().rowH / 2 }))
-        .filter((d) => d.x >= keysW && d.x <= w && d.y >= rulerH && d.y <= h));
+      others.update(list.map((p) => ({ id: p.id, name: p.name, color: p.color, x: xOf(p.step * TICKS_PER_STEP), y: yOf(p.row) + geo.rowH / 2 }))
+        .filter((d) => d.x >= geo.keysW && d.x <= w && d.y >= geo.rulerH && d.y <= h));
     },
     /**
      * The playhead, in steps from the pattern start (null hides it).
@@ -365,10 +872,10 @@ export function createPianoRollPane(ctx) {
      */
     playhead(step) {
       if (step === null || !view) { head.hidden = true; return; }
-      const x = keysW + (step - view.ui.roll.scrollX) * view.ui.roll.zoomX;
-      if (x < keysW || x > body.clientWidth) { head.hidden = true; return; }
+      const x = geo.keysW + (step - geo.scrollX) * geo.zoomX;
+      if (x < geo.keysW || x > body.clientWidth) { head.hidden = true; return; }
       head.hidden = false;
-      head.style.transform = 'translateX(' + x + 'px)';
+      head.style.transform = 'translateX(' + Math.round(x) + 'px)';
     },
   };
 }

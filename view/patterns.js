@@ -240,3 +240,19 @@ export function drawNotesPicture(ctx, pattern, box, steps, color, drums, pads) {
     ctx.fillRect(x, Math.max(box.y, y), w, Math.max(1.5, Math.min(rh, 3)));
   }
 }
+
+/**
+ * The row at the top of the piano roll: the highest pitch shown (a synth track) or the first pad
+ * shown (a drum track), kept in range so the last row can always be scrolled to and no empty
+ * room shows past the first or the last row.
+ * @param {{scrollY: number, drumTop: number, rowH: number}} roll   uiState.roll
+ * @param {boolean} drums
+ * @param {number} pads      how many pads a drum track has
+ * @param {number} areaH     CSS px of the note rows on screen
+ * @returns {number}
+ */
+export function rollTopRow(roll, drums, pads, areaH) {
+  const rows = Math.max(1, Math.floor(areaH / Math.max(1, Math.round(roll.rowH))));
+  if (drums) return Math.max(0, Math.min(Math.max(0, pads - rows), Math.round(roll.drumTop)));
+  return Math.max(Math.min(127, rows - 1), Math.min(127, Math.round(roll.scrollY)));
+}

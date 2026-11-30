@@ -1,27 +1,38 @@
-// The part of app.js for the Piano roll: what its actions mean (notes added, moved, resized,
-// removed, picked; the velocity lane; copy and paste; the arrow keys; its scroll and zoom).
+// The part of app.js for the Piano roll: what its actions mean. Notes drawn, painted, moved,
+// resized at either end, rubbed out and picked; the lane under the notes (velocity, chance,
+// repeat); the tools (quantize, legato, flip, chop, glue, strum, arpeggiate: the sums are in
+// rollTools.js); the chord stamp and the scale; copy and paste; the arrow keys; scroll and zoom.
 // Split out of appPatterns.js only to keep each file readable; appPatterns.js hands the actions it
 // does not know here.
 //
 // The piano roll shows the pattern of the selected track at the current pattern number. A track
 // gets its pattern at a number the first time a note is put there: patternAdd (with the slot) and
 // the first noteAdd go in one batch, so it is one undo step. Many notes changed at once are one
-// batch; a drag is one gesture.
+// batch; a drag is one gesture. The song changes only through edits that exist: noteAdd,
+// noteRemove, noteSet, patternAdd, patternSet.
+//
+// The key, the scale, the chord, the tool, the snap and the zoom are this player's own
+// (uiState.roll): they are not in the song and not sent to friends.
 
-import { TICKS_PER_STEP, STEPS_PER_BAR } from './song/song.js';
-import { patternAt } from './view/patterns.js';
+import { TICKS_PER_STEP, STEPS_PER_BAR, MAX_PATTERN_STEPS } from './song/song.js';
+import { patternAt, rollTopRow } from './view/patterns.js';
+import { LANES } from './view/seqLane.js';
+import { SNAPS, ROLL_TOOLS, ROLL_ZOOM, ROLL_MIN_NOTE, STRUM_AMOUNTS, ARP_DIRS } from './uiState.js';
+import { music, scaleById, chordById, nearestInScale, scaleShift } from './musicData.js';
+import * as T from './rollTools.js';
 import * as A from './input/actions.js';
 
 /** @typedef {import('./song/song.js').Track} Track */
 /** @typedef {import('./song/song.js').Pattern} Pattern */
+/** @typedef {import('./song/song.js').Note} Note */
 /** @typedef {import('./song/song.js').Edit} Edit */
 /** @typedef {import('./song/song.js').Defs} Defs */
 /** @typedef {import('./uiState.js').UiState} UiState */
 
 /** Velocity of a new note. */
 const NEW_VEL = 0.8;
-/** Zoom limits (CSS px per step). */
-const ROLL_ZOOM = { min: 4, max: 90 };
+/** The lanes the piano roll offers (view/seqLane.js LANES says how each value is read and written). */
+const ROLL_LANES = ['vel', 'chance', 'repeat'];
 
 /**
  * @typedef {Object} RollDeps
@@ -44,6 +55,16 @@ const ROLL_ZOOM = { min: 4, max: 90 };
  */
 
 /**
+ * @param {number} v
+ * @param {number} lo
+ * @param {number} hi
+ * @returns {number}
+ */
+function clamp(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+/**
  * @param {RollDeps} deps
  */
 export function createRollActions(deps) {
@@ -51,6 +72,11 @@ export function createRollActions(deps) {
   const pads = defs.drums.pads.length;
   /** Fractions of a row the wheel has scrolled, kept until they make a whole row. */
   let rollRowRest = 0;
+  /** CSS px of the note rows on screen, as the roll last told (for keeping the scroll in range). */
+  let areaH = 200;
+  /** The Paint drag in progress: its gesture, how far apart its notes are, the last cell it filled. */
+  /** @type {{gesture: string, stride: number, last: number|null}|null} */
+  let painting = null;
 
   /** @returns {boolean} the piano roll shows and the player is working in it (keys act on its notes) */
   function active() {
@@ -63,6 +89,25 @@ export function createRollActions(deps) {
     return t ? patternAt(store.song, t.id, ui.pattern) : null;
   }
 
+  /** @returns {number} the grid step in ticks: the snap, or a 16th while the snap is off */
+  function grid() {
+    return ui.roll.snap > 1 ? ui.roll.snap : TICKS_PER_STEP;
+  }
+
+  /**
+   * The row a note lands on: inside what the track can play, and on the scale when "snap to
+   * scale" is on (synth tracks).
+   * @param {Track} t
+   * @param {number} pitch
+   * @returns {number}
+   */
+  function land(t, pitch) {
+    const r = pitchRange(t);
+    let p = clamp(Math.round(pitch), r.lo, r.hi);
+    if (t.kind === 'synth' && ui.roll.scaleSnap) p = clamp(nearestInScale(p, ui.roll.key, scaleById(ui.roll.scale)), r.lo, r.hi);
+    return p;
+  }
+
   /** Scrolls the piano roll so the pattern's notes (or middle C) are in view. @returns {void} */
   function centre() {
     const t = selected();
@@ -71,40 +116,111 @@ export function createRollActions(deps) {
     const notes = p ? Object.values(p.notes) : [];
     if (t.kind === 'drums') { ui.roll.drumTop = 0; return; }
     if (!notes.length) { ui.roll.scrollY = 72; return; }
+    // The highest note a few rows under the top; when everything fits, the notes sit in the middle.
     const hi = Math.max(...notes.map((n) => n.pitch));
-    ui.roll.scrollY = Math.min(127, hi + 6);
+    const lo = Math.min(...notes.map((n) => n.pitch));
+    const rows = Math.max(1, Math.floor(areaH / Math.max(1, Math.round(ui.roll.rowH))));
+    const spare = rows - (hi - lo + 1);
+    ui.roll.scrollY = Math.min(127, hi + (spare > 0 ? Math.max(2, Math.floor(spare / 2)) : 2));
+  }
+
+  // ---------------------------------------------------------------- notes
+
+  /**
+   * Puts a note (or the chord that is chosen, with the note as its lowest) at a place. A row
+   * that already has a note there is left alone.
+   * @param {Track} t
+   * @param {number} rawPitch
+   * @param {number} start        ticks
+   * @param {string} [gesture]
+   * @param {boolean} [strict]    leave out a note that would overlap one of the same row at all
+   *                              (painting); else only one that would start inside one
+   * @returns {{ids: string[], taken: string}}  the notes put in, and a note that was in the way of the lowest
+   */
+  function addAt(t, rawPitch, start, gesture, strict) {
+    const r = pitchRange(t);
+    const root = land(t, rawPitch);
+    const chord = t.kind === 'synth' ? chordById(ui.roll.chord) : null;
+    const pitches = chord ? chord.steps.map((s) => root + s).filter((p) => p <= r.hi) : [root];
+    const length = Math.max(1, ui.roll.lastLength);
+    const at = Math.max(0, Math.min(MAX_PATTERN_STEPS * TICKS_PER_STEP - length, Math.round(start)));
+    const p = shown();
+    const there = p ? Object.values(p.notes) : [];
+    /** @type {Edit[]} */
+    const edits = [];
+    const pat = patternFor(t.id, edits);
+    /** @type {string[]} */
+    const ids = [];
+    let taken = '';
+    for (const pitch of pitches) {
+      const busy = there.find((n) => n.pitch === pitch && n.start < (strict ? at + length : at + 1) && n.start + n.length > at);
+      if (busy) { if (pitch === root) taken = busy.id; continue; }
+      const id = store.newId();
+      ids.push(id);
+      edits.push({ op: 'noteAdd', patternId: pat.id, note: { id, start: at, length, pitch, vel: NEW_VEL } });
+    }
+    if (!ids.length) return { ids, taken };
+    growTo(pat.id, pat.lengthSteps, at + length, edits);
+    if (!send(edits, gesture)) {
+      deps.say('This pattern cannot take more notes.', true);
+      return { ids: [], taken: '' };
+    }
+    for (const e of edits) if (e.op === 'noteAdd') audition(t.id, e.note.pitch, NEW_VEL);
+    if (pat.isNew) launchIfPlaying(t.id, pat.id);
+    return { ids, taken };
   }
 
   /**
-   * @param {any} a  rollAdd { pitch, start }
+   * The Draw tool: a note where the press landed. The drag that follows moves it.
+   * @param {any} a  rollAdd { pitch, start, gesture }
    * @returns {void}
    */
   function rollAdd(a) {
     const t = selected();
     if (!t) return;
-    const r = pitchRange(t);
-    const pitch = Math.max(r.lo, Math.min(r.hi, a.pitch));
-    /** @type {Edit[]} */
-    const edits = [];
-    const pat = patternFor(t.id, edits);
-    const id = store.newId();
-    const length = Math.max(1, ui.roll.lastLength);
-    edits.push({ op: 'noteAdd', patternId: pat.id, note: { id, start: Math.max(0, a.start), length, pitch, vel: NEW_VEL } });
-    growTo(pat.id, pat.lengthSteps, a.start + length, edits);
-    if (!send(edits, a.gesture)) return;
-    ui.roll.sel = new Set([id]);
+    const made = addAt(t, a.pitch, a.start, a.gesture, false);
+    ui.roll.fresh = made.ids;
+    // The place was taken: show the note that is there instead of stacking one on top of it.
+    if (!made.ids.length && made.taken) ui.roll.sel = new Set([made.taken]);
     ui.focus = 'roll';
-    audition(t.id, pitch, NEW_VEL);
-    if (pat.isNew) launchIfPlaying(t.id, pat.id);
+    redraw('roll');
   }
 
   /**
-   * @param {any} a  rollMove { origin, dStart, dPitch, gesture }
+   * The Paint tool: notes one after another along the drag, each as long as the last note
+   * touched, on the row the pointer is on. One drag is one undo step.
+   * @param {any} a  rollPaint { pitch, tick, phase, gesture }
+   * @returns {void}
+   */
+  function paint(a) {
+    if (a.phase === 'end') {
+      painting = null;
+      return;
+    }
+    const t = selected();
+    if (!t) return;
+    if (!painting || painting.gesture !== a.gesture) {
+      const g = grid();
+      painting = { gesture: a.gesture, stride: Math.max(g, Math.ceil(Math.max(1, ui.roll.lastLength) / g) * g), last: null };
+    }
+    const cell = Math.floor(Math.max(0, a.tick) / painting.stride);
+    if (painting.last !== null && cell === painting.last) return;
+    // Every cell between the last one filled and this one, so a fast drag leaves no gaps.
+    const from = painting.last === null ? cell : painting.last + Math.sign(cell - painting.last);
+    const dir = cell >= from ? 1 : -1;
+    for (let c = from; dir > 0 ? c <= cell : c >= cell; c += dir) addAt(t, a.pitch, c * painting.stride, a.gesture, true);
+    painting.last = cell;
+    ui.focus = 'roll';
+  }
+
+  /**
+   * @param {any} a  rollMove { origin, dStart, dPitch, phase, gesture }
    * @returns {void}
    */
   function rollMove(a) {
     const t = selected();
     const p = t ? patternAt(store.song, t.id, ui.pattern) : null;
+    if (a.phase === 'end' && ui.roll.fresh.length) { ui.roll.fresh = []; redraw('roll'); }
     if (!t || !p) return;
     const origin = a.origin.filter((/** @type {any} */ o) => p.notes[o.id]);
     if (!origin.length) return;
@@ -112,48 +228,103 @@ export function createRollActions(deps) {
     // Keep the group together at the edges: the whole move stops where the first note would.
     let dStart = a.dStart;
     let dPitch = a.dPitch;
+    // One note alone lands on the scale when "snap to scale" is on (a group keeps its shape).
+    if (origin.length === 1 && dPitch !== 0) dPitch = land(t, origin[0].pitch + dPitch) - origin[0].pitch;
     for (const o of origin) {
       dStart = Math.max(dStart, -o.start);
       dPitch = Math.max(Math.min(dPitch, r.hi - o.pitch), r.lo - o.pitch);
     }
     /** @type {Edit[]} */
-    const edits = origin.map((/** @type {any} */ o) => ({ op: 'noteSet', patternId: p.id, noteId: o.id, changes: { start: o.start + dStart, pitch: o.pitch + dPitch } }));
-    growTo(p.id, p.lengthSteps, Math.max(...origin.map((/** @type {any} */ o) => o.start + dStart + o.length)), edits);
+    const edits = [];
+    for (const o of origin) {
+      const n = p.notes[o.id];
+      if (n.start !== o.start + dStart || n.pitch !== o.pitch + dPitch) edits.push({ op: 'noteSet', patternId: p.id, noteId: o.id, changes: { start: o.start + dStart, pitch: o.pitch + dPitch } });
+    }
     const before = p.notes[origin[0].id].pitch;
-    send(edits, a.gesture);
+    const vel = p.notes[origin[0].id].vel;
+    if (edits.length) {
+      growTo(p.id, p.lengthSteps, Math.max(...origin.map((/** @type {any} */ o) => o.start + dStart + o.length)), edits);
+      send(edits, a.gesture);
+    }
     ui.roll.lastLength = origin[0].length;
     ui.focus = 'roll';
-    if (origin.length === 1 && origin[0].pitch + dPitch !== before && a.phase !== 'end') audition(t.id, origin[0].pitch + dPitch, p.notes[origin[0].id].vel);
+    if (origin.length === 1 && origin[0].pitch + dPitch !== before && a.phase !== 'end') audition(t.id, origin[0].pitch + dPitch, vel);
   }
 
   /**
-   * @param {any} a  rollResize { origin, dLength, gesture }
+   * The shortest a resize may leave a note: one grid step (a 16th at most) while it snaps, a 64th
+   * while it moves freely.
+   * @param {boolean} free
+   * @returns {number}
+   */
+  function minLength(free) {
+    return free || ui.roll.snap <= 1 ? ROLL_MIN_NOTE : Math.max(ROLL_MIN_NOTE, Math.min(ui.roll.snap, TICKS_PER_STEP));
+  }
+
+  /**
+   * The right ends of notes dragged: their lengths change.
+   * @param {any} a  rollResize { origin, dLength, free, gesture }
    * @returns {void}
    */
   function rollResize(a) {
     const t = selected();
     const p = t ? patternAt(store.song, t.id, ui.pattern) : null;
     if (!t || !p) return;
-    const min = Math.max(1, Math.min(ui.roll.snap, TICKS_PER_STEP));
+    const min = minLength(!!a.free);
     const origin = a.origin.filter((/** @type {any} */ o) => p.notes[o.id]);
+    if (!origin.length) return;
     /** @type {Edit[]} */
-    const edits = origin.map((/** @type {any} */ o) => ({ op: 'noteSet', patternId: p.id, noteId: o.id, changes: { length: Math.max(min, o.length + a.dLength) } }));
-    if (!edits.length) return;
-    growTo(p.id, p.lengthSteps, Math.max(...origin.map((/** @type {any} */ o) => o.start + Math.max(min, o.length + a.dLength))), edits);
-    send(edits, a.gesture);
-    ui.roll.lastLength = Math.max(min, origin[0].length + a.dLength);
+    const edits = [];
+    let end = 0;
+    for (const o of origin) {
+      const length = Math.max(Math.min(min, o.length), o.length + a.dLength);
+      end = Math.max(end, o.start + length);
+      if (p.notes[o.id].length !== length) edits.push({ op: 'noteSet', patternId: p.id, noteId: o.id, changes: { length } });
+    }
+    if (edits.length) {
+      growTo(p.id, p.lengthSteps, end, edits);
+      send(edits, a.gesture);
+    }
+    ui.roll.lastLength = Math.max(Math.min(min, origin[0].length), origin[0].length + a.dLength);
+    ui.focus = 'roll';
+  }
+
+  /**
+   * The left ends of notes dragged: where they start changes, where they end stays.
+   * @param {any} a  rollResizeStart { origin, dStart, free, gesture }
+   * @returns {void}
+   */
+  function rollResizeStart(a) {
+    const t = selected();
+    const p = t ? patternAt(store.song, t.id, ui.pattern) : null;
+    if (!t || !p) return;
+    const min = minLength(!!a.free);
+    const origin = a.origin.filter((/** @type {any} */ o) => p.notes[o.id]);
+    if (!origin.length) return;
+    /** @type {Edit[]} */
+    const edits = [];
+    for (const o of origin) {
+      // Not before the start of the pattern, and never shorter than the shortest note.
+      const d = clamp(a.dStart, -o.start, Math.max(0, o.length - Math.min(min, o.length)));
+      const n = p.notes[o.id];
+      if (n.start !== o.start + d || n.length !== o.length - d) edits.push({ op: 'noteSet', patternId: p.id, noteId: o.id, changes: { start: o.start + d, length: o.length - d } });
+    }
+    if (edits.length) send(edits, a.gesture);
+    const first = origin[0];
+    ui.roll.lastLength = first.length - clamp(a.dStart, -first.start, Math.max(0, first.length - Math.min(min, first.length)));
     ui.focus = 'roll';
   }
 
   /**
    * Removes notes of the shown pattern.
    * @param {string[]} ids
+   * @param {string} [gesture]   a right-drag rubs out many notes as one undo step
    * @returns {void}
    */
-  function removeNotes(ids) {
+  function removeNotes(ids, gesture) {
     const p = shown();
     if (!p) return;
-    send(ids.filter((id) => p.notes[id]).map((id) => ({ op: 'noteRemove', patternId: p.id, noteId: id })));
+    send(ids.filter((id) => p.notes[id]).map((id) => ({ op: 'noteRemove', patternId: p.id, noteId: id })), gesture);
     for (const id of ids) ui.roll.sel.delete(id);
   }
 
@@ -173,16 +344,30 @@ export function createRollActions(deps) {
   }
 
   /**
-   * @param {any} a  velSet { changes, gesture }
+   * The lane under the notes: per-note values drawn (velocity, chance or repeat).
+   * @param {any} a  rollLaneSet { lane, values: [{id, value}], gesture }
    * @returns {void}
    */
-  function velSet(a) {
+  function laneSet(a) {
     const p = shown();
-    if (!p) return;
-    send(a.changes.filter((/** @type {any} */ c) => p.notes[c.id] && p.notes[c.id].vel !== c.vel)
-      .map((/** @type {any} */ c) => ({ op: 'noteSet', patternId: p.id, noteId: c.id, changes: { vel: c.vel } })), a.gesture);
+    const kind = ROLL_LANES.includes(a.lane) ? LANES[a.lane] : null;
     ui.focus = 'roll';
+    if (!p || !kind || !Array.isArray(a.values)) return;
+    /** @type {Edit[]} */
+    const edits = [];
+    for (const v of a.values) {
+      const n = p.notes[v.id];
+      if (!n) continue;
+      const all = kind.write(n, v.value, TICKS_PER_STEP);
+      /** @type {Object<string, number>} */
+      const changes = {};
+      for (const [k, val] of Object.entries(all)) if (/** @type {any} */ (n)[k] !== val) changes[k] = val;
+      if (Object.keys(changes).length) edits.push({ op: 'noteSet', patternId: p.id, noteId: n.id, changes });
+    }
+    send(edits, a.gesture);
   }
+
+  // ---------------------------------------------------------------- copy, paste, the arrow keys
 
   /**
    * Copies the picked notes (times kept relative to the first one).
@@ -199,7 +384,10 @@ export function createRollActions(deps) {
     // The copy covers whole beats, so a paste lands on the grid the way it was copied.
     const beat = 4 * TICKS_PER_STEP;
     const span = Math.max(beat, Math.ceil((end - first) / beat) * beat);
-    ui.clipboard = { notes: notes.map((n) => ({ start: n.start - first, length: n.length, pitch: n.pitch, vel: n.vel })), span, from: p.id, kind: t.kind };
+    ui.clipboard = /** @type {any} */ ({
+      notes: notes.map((n) => ({ start: n.start - first, length: n.length, pitch: n.pitch, vel: n.vel, chance: n.chance, repeat: n.repeat })),
+      span, from: p.id, kind: t.kind,
+    });
     ui.pasteAt = first + span;
     return true;
   }
@@ -234,10 +422,14 @@ export function createRollActions(deps) {
       ids.push(id);
       const start = at + n.start;
       end = Math.max(end, start + n.length);
-      edits.push({ op: 'noteAdd', patternId: pat.id, note: { id, start, length: n.length, pitch: Math.max(r.lo, Math.min(r.hi, n.pitch)), vel: n.vel } });
+      /** @type {any} */
+      const note = { id, start, length: n.length, pitch: clamp(n.pitch, r.lo, r.hi), vel: n.vel };
+      if (typeof n.chance === 'number') note.chance = n.chance;
+      if (typeof n.repeat === 'number') note.repeat = n.repeat;
+      edits.push({ op: 'noteAdd', patternId: pat.id, note });
     }
     growTo(pat.id, pat.lengthSteps, end, edits);
-    if (!send(edits)) return;
+    if (!send(edits)) { deps.say('This pattern cannot take more notes.', true); return; }
     ui.roll.sel = new Set(ids);
     ui.pasteAt = at + clip.span;
     ui.focus = 'roll';
@@ -245,7 +437,8 @@ export function createRollActions(deps) {
   }
 
   /**
-   * Arrow keys: move the picked notes by the snap, a semitone, or an octave.
+   * Arrow keys: move the picked notes in time, by a row, or by an octave. With "snap to scale"
+   * on, one row up or down is the next note of the scale for every picked note.
    * @param {number} dTicks
    * @param {number} dRows
    * @returns {void}
@@ -254,31 +447,182 @@ export function createRollActions(deps) {
     const t = selected();
     const p = t ? patternAt(store.song, t.id, ui.pattern) : null;
     if (!t || !p || !ui.roll.sel.size) return;
-    const origin = [...ui.roll.sel].map((id) => p.notes[id]).filter(Boolean).map((n) => ({ id: n.id, start: n.start, pitch: n.pitch, length: n.length }));
-    rollMove({ origin, dStart: dTicks, dPitch: dRows, phase: 'end', gesture: undefined });
+    const notes = [...ui.roll.sel].map((id) => p.notes[id]).filter(Boolean);
+    const scale = t.kind === 'synth' && ui.roll.scaleSnap ? scaleById(ui.roll.scale) : null;
+    if (scale && Math.abs(dRows) === 1 && !dTicks) {
+      const r = pitchRange(t);
+      const moved = notes.map((n) => ({ n, pitch: scaleShift(n.pitch, dRows, ui.roll.key, scale) }));
+      if (moved.some((m) => m.pitch < r.lo || m.pitch > r.hi)) return;
+      send(moved.filter((m) => m.pitch !== m.n.pitch).map((m) => ({ op: 'noteSet', patternId: p.id, noteId: m.n.id, changes: { pitch: m.pitch } })));
+      if (moved.length === 1) audition(t.id, moved[0].pitch, moved[0].n.vel);
+      return;
+    }
+    const origin = notes.map((n) => ({ id: n.id, start: n.start, pitch: n.pitch, length: n.length }));
+    rollMove({ origin, dStart: dTicks, dPitch: dRows, phase: 'key', gesture: undefined });
+  }
+
+  // ---------------------------------------------------------------- tools
+
+  /**
+   * Where the last note ends once some edits are applied (to make the pattern long enough).
+   * @param {Pattern} p
+   * @param {Edit[]} edits
+   * @returns {number} ticks
+   */
+  function endAfter(p, edits) {
+    let end = 0;
+    for (const e of edits) {
+      if (e.op === 'noteAdd') end = Math.max(end, e.note.start + e.note.length);
+      else if (e.op === 'noteSet') {
+        const n = p.notes[e.noteId];
+        if (!n) continue;
+        const start = typeof e.changes.start === 'number' ? e.changes.start : n.start;
+        const length = typeof e.changes.length === 'number' ? e.changes.length : n.length;
+        end = Math.max(end, start + length);
+      }
+    }
+    return end;
+  }
+
+  /**
+   * One use of a tool, on the picked notes (on every note of the pattern when none is picked).
+   * Each use is one undo step.
+   * @param {string} name   see ACTION_ROLL_TOOL
+   * @returns {void}
+   */
+  function tool(name) {
+    const t = selected();
+    const p = t ? patternAt(store.song, t.id, ui.pattern) : null;
+    ui.focus = 'roll';
+    if (!t || !p) { deps.say('No notes here yet.'); return; }
+    const all = Object.values(p.notes);
+    const picked = all.filter((n) => ui.roll.sel.has(n.id));
+    const notes = picked.length ? picked : all;
+    const g = grid();
+    if (name === 'selectAll') { ui.roll.sel = new Set(all.map((n) => n.id)); redraw('roll'); return; }
+    if (name === 'invert') { ui.roll.sel = new Set(all.filter((n) => !ui.roll.sel.has(n.id)).map((n) => n.id)); redraw('roll'); return; }
+    if (name === 'duplicate') {
+      if (!picked.length) deps.say('Pick the notes to duplicate first.');
+      else if (copy()) paste();
+      return;
+    }
+    if (!notes.length) { deps.say('No notes here yet.'); return; }
+    /** @type {T.ToolResult|null} */
+    let res = null;
+    let none = 'Nothing to change.';
+    switch (name) {
+      case 'quantize': res = T.quantize(p.id, notes, g, false); none = 'Every note starts on the grid already.'; break;
+      case 'quantizeEnds': res = T.quantize(p.id, notes, g, true); none = 'Every note starts and ends on the grid already.'; break;
+      case 'legato': res = T.legato(p.id, notes); none = 'Every note already runs up to the next one.'; break;
+      case 'flipTime': res = T.flipTime(p.id, notes); break;
+      case 'flipPitch': res = T.flipPitch(p.id, notes); break;
+      case 'chop': res = T.chop(p.id, notes, g, () => store.newId()); none = 'No note is longer than one grid step: nothing to chop.'; if (!picked.length) res.select = null; break;
+      case 'glue':
+        if (picked.length < 2) { deps.say('Pick two or more notes of the same pitch to glue them.'); return; }
+        res = T.glue(p.id, picked);
+        none = 'Glue joins picked notes of the same pitch: none of the picked ones share a pitch.';
+        break;
+      case 'strumUp': case 'strumDown': {
+        const amount = (STRUM_AMOUNTS[ui.roll.strum] || STRUM_AMOUNTS[0]).ticks;
+        res = T.strum(p.id, notes, amount, name === 'strumDown');
+        none = 'Strum works on chords: notes that start together.';
+        break;
+      }
+      case 'arp': {
+        const dir = (ARP_DIRS[ui.roll.arp.dir] || ARP_DIRS[0]).id;
+        const octaves = t.kind === 'synth' ? clamp(Math.round(ui.roll.arp.octaves) || 1, 1, 3) : 1;
+        res = T.arpeggiate(p.id, notes, g, /** @type {any} */ (dir), octaves, pitchRange(t).hi, () => store.newId());
+        none = 'Arpeggiate works on chords: notes that start together.';
+        if (!picked.length) res.select = null;
+        break;
+      }
+      default: return;
+    }
+    if (!res.edits.length) { deps.say(none); return; }
+    growTo(p.id, p.lengthSteps, endAfter(p, res.edits), res.edits);
+    if (!send(res.edits)) { deps.say('That would be more notes than a pattern can hold.', true); return; }
+    if (res.select) ui.roll.sel = new Set(res.select);
+    redraw('roll');
+  }
+
+  // ---------------------------------------------------------------- the view
+
+  /**
+   * Keeps the scroll inside what there is to see (the rows the track has, the longest pattern).
+   * @returns {void}
+   */
+  function keepInRange() {
+    const r = ui.roll;
+    const t = selected();
+    const drums = !!t && t.kind === 'drums';
+    const top = rollTopRow(r, drums, pads, areaH);
+    if (drums) r.drumTop = top; else r.scrollY = top;
+    r.scrollX = clamp(r.scrollX, 0, MAX_PATTERN_STEPS - 4);
   }
 
   /**
    * Scrolls or zooms the piano roll.
-   * @param {any} a  viewChange { view: 'roll', dx, dy, zoom, anchor }
+   * @param {any} a  viewChange { view: 'roll', dx, dy, zoom, anchor, zoomY, anchorPitch, rowsAbove, areaH }
    * @returns {void}
    */
   function viewChange(a) {
     const r = ui.roll;
-    if (a.zoom !== 1) {
-      const z = Math.max(ROLL_ZOOM.min, Math.min(ROLL_ZOOM.max, r.zoomX * a.zoom));
+    const t = selected();
+    const drums = !!t && t.kind === 'drums';
+    if (a.areaH > 0) areaH = a.areaH;
+    keepInRange();
+    if (a.zoom && a.zoom !== 1) {
+      const z = clamp(r.zoomX * a.zoom, ROLL_ZOOM.zoomX.min, ROLL_ZOOM.zoomX.max);
       r.scrollX = Math.max(0, a.anchor - (a.anchor - r.scrollX) * (r.zoomX / z));
       r.zoomX = z;
     }
-    r.scrollX = Math.max(0, r.scrollX + a.dx);
-    rollRowRest += a.dy;
+    if (a.zoomY && a.zoomY !== 1) {
+      // The row under the pointer stays under the pointer.
+      const before = Math.max(1, Math.round(r.rowH));
+      r.rowH = clamp(r.rowH * a.zoomY, ROLL_ZOOM.rowH.min, ROLL_ZOOM.rowH.max);
+      const after = Math.max(1, Math.round(r.rowH));
+      if (after !== before && typeof a.anchorPitch === 'number' && typeof a.rowsAbove === 'number') {
+        const rows = Math.floor((a.rowsAbove * before) / after);
+        if (drums) r.drumTop = a.anchorPitch - 36 - rows; else r.scrollY = a.anchorPitch + rows;
+      }
+    }
+    r.scrollX = Math.max(0, r.scrollX + (a.dx || 0));
+    rollRowRest += a.dy || 0;
     const whole = Math.trunc(rollRowRest);
     rollRowRest -= whole;
-    const t = selected();
-    if (t && t.kind === 'drums') r.drumTop = Math.max(0, Math.min(pads - 1, r.drumTop - whole));
-    else r.scrollY = Math.max(12, Math.min(127, r.scrollY + whole));
+    if (drums) r.drumTop -= whole; else r.scrollY += whole;
+    keepInRange();
     redraw('roll');
   }
+
+  /**
+   * A number of the piano roll's own was changed (scope 'roll'): the snap, the zoom faders, the
+   * key and scale, the numbers of its menus. None of them is in the song.
+   * @param {string} param
+   * @param {number} value
+   * @returns {void}
+   */
+  function rollNumber(param, value) {
+    const r = ui.roll;
+    const v = Math.round(value);
+    if (param === 'snap') r.snap = Math.max(1, Number(SNAPS[clamp(v, 0, SNAPS.length - 1)].id) || TICKS_PER_STEP);
+    else if (param === 'zoomX') r.zoomX = clamp(value, ROLL_ZOOM.zoomX.min, ROLL_ZOOM.zoomX.max);
+    else if (param === 'rowH') r.rowH = clamp(value, ROLL_ZOOM.rowH.min, ROLL_ZOOM.rowH.max);
+    else if (param === 'key') r.key = ((v % 12) + 12) % 12;
+    else if (param === 'scale') {
+      // The first place of the stepper is "no scale".
+      const s = music.scales[v - 1];
+      r.scale = s ? s.id : '';
+      if (!s) r.scaleSnap = false;
+    } else if (param === 'scaleSnap') r.scaleSnap = value >= 0.5 && !!scaleById(r.scale);
+    else if (param === 'strum') r.strum = clamp(v, 0, STRUM_AMOUNTS.length - 1);
+    else if (param === 'arpDir') r.arp.dir = clamp(v, 0, ARP_DIRS.length - 1);
+    else if (param === 'arpOct') r.arp.octaves = clamp(v + 1, 1, 3);
+    keepInRange();
+    redraw('roll');
+  }
+
+  // ---------------------------------------------------------------- the actions
 
   /**
    * Handles the actions of this part. Returns false for the ones it does not know, and for the
@@ -290,18 +634,62 @@ export function createRollActions(deps) {
   function handle(type, a) {
     switch (type) {
       case A.ACTION_ROLL_ADD: rollAdd(a); return true;
+      case A.ACTION_ROLL_PAINT: paint(a); return true;
       case A.ACTION_ROLL_SELECT: rollSelect(a); return true;
-      case A.ACTION_ROLL_BOX: ui.roll.box = a.box; redraw('roll'); return true;
+      case A.ACTION_ROLL_BOX: ui.roll.box = a.box; ui.focus = 'roll'; redraw('roll'); return true;
       case A.ACTION_ROLL_MOVE: rollMove(a); return true;
       case A.ACTION_ROLL_RESIZE: rollResize(a); return true;
-      case A.ACTION_ROLL_REMOVE: removeNotes(a.ids); ui.focus = 'roll'; return true;
-      case A.ACTION_VEL_SET: velSet(a); return true;
+      case A.ACTION_ROLL_RESIZE_START: rollResizeStart(a); return true;
+      case A.ACTION_ROLL_REMOVE: removeNotes(a.ids, a.gesture); ui.focus = 'roll'; return true;
+      case A.ACTION_ROLL_LANE_SET: laneSet(a); return true;
+      // The old name of the lane's action, kept for anything that still sends it.
+      case A.ACTION_VEL_SET: laneSet({ lane: 'vel', values: (a.changes || []).map((/** @type {any} */ c) => ({ id: c.id, value: c.vel })), gesture: a.gesture }); return true;
+      case A.ACTION_ROLL_LANE_TOGGLE: ui.roll.laneOpen = !ui.roll.laneOpen; redraw('roll'); return true;
+      case A.ACTION_ROLL_GHOSTS: ui.roll.ghosts = !ui.roll.ghosts; redraw('roll'); return true;
+      case A.ACTION_ROLL_PLAY_FROM: ui.focus = 'roll'; deps.playFrom(Number(a.step) || 0); return true;
+      case A.ACTION_ROLL_MENU: {
+        const page = a.page === 'scale' || a.page === 'chord' ? a.page : 'tools';
+        ui.rollMenu = ui.rollMenu && ui.rollMenu.page === page ? null : { page };
+        ui.openChoice = '';
+        redraw('roll');
+        return true;
+      }
+      case A.ACTION_ROLL_CHORD:
+        ui.roll.chord = chordById(String(a.id || '')) ? String(a.id) : '';
+        ui.rollMenu = null;
+        redraw('roll');
+        return true;
+      case A.ACTION_ROLL_TOOL: ui.rollMenu = null; tool(String(a.tool)); redraw('roll'); return true;
+      case A.ACTION_ROLL_QUANTIZE: if (!active()) return false; tool('quantize'); return true;
+      case A.ACTION_ROLL_LEGATO: if (!active()) return false; tool('legato'); return true;
+      case A.ACTION_ROLL_CHOP: if (!active()) return false; tool('chop'); return true;
+      case A.ACTION_ROLL_GLUE: if (!active()) return false; tool('glue'); return true;
+      case A.ACTION_ROLL_INVERT: if (!active()) return false; tool('invert'); return true;
       case A.ACTION_VIEW_CHANGE: if (a.view !== 'roll') return false; viewChange(a); return true;
+      case A.ACTION_SURFACE_HOVER:
+        if (a.surface === 'pianoRoll') { ui.roll.hover = a.target || null; redraw('rollHover'); return true; }
+        if (a.surface === 'rollLane') { ui.roll.laneHover = a.target ? String(a.target.id) : ''; redraw('rollHover'); return true; }
+        return false;
+      case A.ACTION_PARAM_CHANGE:
+        if (!a.target || a.target.scope !== 'roll') return false;
+        if (a.via === 'list') ui.openChoice = '';
+        rollNumber(a.target.param, a.value);
+        return true;
+      case A.ACTION_CHOICE_OPEN: {
+        if (!a.target || a.target.scope !== 'roll') return false;
+        const key = a.target.scope + '|' + a.target.param;
+        ui.openChoice = ui.openChoice === key ? '' : key;
+        redraw('roll');
+        return true;
+      }
       case A.ACTION_TAB_SELECT:
-        if (a.group === 'snap') { ui.roll.snap = Math.max(1, Number(a.id) || 24); redraw('roll'); return true; }
+        if (a.group === 'rollTool') { if (ROLL_TOOLS.some((x) => x.id === a.id)) ui.roll.tool = a.id; ui.focus = 'roll'; redraw('roll'); return true; }
+        if (a.group === 'rollLane') { if (ROLL_LANES.includes(a.id)) { ui.roll.lane = a.id; ui.roll.laneOpen = true; } redraw('roll'); return true; }
         return false;
       case A.ACTION_COPY: if (!active()) return false; copy(); return true;
       case A.ACTION_PASTE:
+        // Also while the player is somewhere that has nothing to paste (the mixer, the track
+        // list): copied notes still go to the piano roll that is on show.
         if (!active() && !(ui.clipboard && ui.panes.includes('pianoroll') && ui.focus !== 'playlist' && ui.focus !== 'clips')) return false;
         paste();
         return true;
@@ -312,14 +700,21 @@ export function createRollActions(deps) {
         if (p) { ui.roll.sel = new Set(Object.keys(p.notes)); ui.focus = 'roll'; redraw('roll'); }
         return true;
       }
-      case A.ACTION_NUDGE_LEFT: if (!active()) return false; nudge(-ui.roll.snap, 0); return true;
-      case A.ACTION_NUDGE_RIGHT: if (!active()) return false; nudge(ui.roll.snap, 0); return true;
+      case A.ACTION_NUDGE_LEFT: if (!active()) return false; nudge(-grid(), 0); return true;
+      case A.ACTION_NUDGE_RIGHT: if (!active()) return false; nudge(grid(), 0); return true;
+      case A.ACTION_NUDGE_LEFT_FINE: if (!active()) return false; nudge(-fine(), 0); return true;
+      case A.ACTION_NUDGE_RIGHT_FINE: if (!active()) return false; nudge(fine(), 0); return true;
       case A.ACTION_NUDGE_UP: if (!active()) return false; nudge(0, selected() && /** @type {Track} */ (selected()).kind === 'drums' ? -1 : 1); return true;
       case A.ACTION_NUDGE_DOWN: if (!active()) return false; nudge(0, selected() && /** @type {Track} */ (selected()).kind === 'drums' ? 1 : -1); return true;
       case A.ACTION_NUDGE_UP_OCTAVE: if (!active()) return false; nudge(0, 12); return true;
       case A.ACTION_NUDGE_DOWN_OCTAVE: if (!active()) return false; nudge(0, -12); return true;
       default: return false;
     }
+  }
+
+  /** @returns {number} a small move in time (Shift + arrow): a quarter of the grid step, one tick while the snap is off */
+  function fine() {
+    return ui.roll.snap > 1 ? Math.max(1, Math.round(ui.roll.snap / 4)) : 1;
   }
 
   /**
@@ -338,6 +733,7 @@ export function createRollActions(deps) {
   function afterEdit() {
     const p = shown();
     for (const id of [...ui.roll.sel]) if (!p || !p.notes[id]) ui.roll.sel.delete(id);
+    if (ui.roll.fresh.length) ui.roll.fresh = ui.roll.fresh.filter((id) => !!p && !!p.notes[id]);
   }
 
   return { handle, deleteSelection, afterEdit, active, centre };

@@ -2,6 +2,7 @@
 // engine and the views share (song/defs.js buildDefs). Also hands back the raw files the engine
 // needs as they are: the wavetable recipes and the tuning numbers.
 import { buildDefs } from './song/defs.js';
+import { setMusic } from './musicData.js';
 
 /** @typedef {import('./song/song.js').Defs} Defs */
 
@@ -14,6 +15,9 @@ const FILES = {
   wavetables: 'wavetables.json',
   presets: 'presets.json',
   tuning: 'tuning.json',
+  // The piano roll's scales and chord shapes (kept in musicData.js, not part of the Defs).
+  scales: 'scales.json',
+  chords: 'chords.json',
 };
 
 /**
@@ -41,6 +45,7 @@ export async function loadData() {
   /** @type {Object<string, any>} */
   const raw = {};
   names.forEach((name, i) => { raw[name] = parsed[i]; });
+  setMusic(raw.scales, raw.chords);
   return {
     defs: buildDefs(raw),
     engine: { wavetables: raw.wavetables, tuning: raw.tuning },

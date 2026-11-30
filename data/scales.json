@@ -1,0 +1,19 @@
+{
+  "about": "Scales for the piano roll's scale highlight and snap. steps: semitones above the key note that belong to the scale (0 is the key note itself). Add a scale by adding an entry; ids must be unique. Owned by the piano roll.",
+  "keys": ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"],
+  "scales": [
+    { "id": "major", "name": "Major", "steps": [0, 2, 4, 5, 7, 9, 11] },
+    { "id": "minor", "name": "Minor", "steps": [0, 2, 3, 5, 7, 8, 10] },
+    { "id": "harmonicMinor", "name": "Harmonic minor", "steps": [0, 2, 3, 5, 7, 8, 11] },
+    { "id": "melodicMinor", "name": "Melodic minor", "steps": [0, 2, 3, 5, 7, 9, 11] },
+    { "id": "dorian", "name": "Dorian", "steps": [0, 2, 3, 5, 7, 9, 10] },
+    { "id": "phrygian", "name": "Phrygian", "steps": [0, 1, 3, 5, 7, 8, 10] },
+    { "id": "lydian", "name": "Lydian", "steps": [0, 2, 4, 6, 7, 9, 11] },
+    { "id": "mixolydian", "name": "Mixolydian", "steps": [0, 2, 4, 5, 7, 9, 10] },
+    { "id": "locrian", "name": "Locrian", "steps": [0, 1, 3, 5, 6, 8, 10] },
+    { "id": "majorPenta", "name": "Major pentatonic", "steps": [0, 2, 4, 7, 9] },
+    { "id": "minorPenta", "name": "Minor pentatonic", "steps": [0, 3, 5, 7, 10] },
+    { "id": "blues", "name": "Blues", "steps": [0, 3, 5, 6, 7, 10] },
+    { "id": "wholeTone", "name": "Whole tone", "steps": [0, 2, 4, 6, 8, 10] }
+  ]
+}
