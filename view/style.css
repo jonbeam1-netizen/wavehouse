@@ -7,148 +7,189 @@
 @import url('./session.css');
 @import url('./sequencer.css');
 
-/* ---- Design tokens ---- */
+/* ---- Theme values ----
+   A copy of data/themes/default.json, which is where the look lives (view/THEMES.md). The game
+   applies that file over these at start-up; this copy is what the very first frame and the test
+   pages under tools/ (which do not load a theme) are drawn with. Keep the two the same: the
+   game says so in the console at start-up when they differ, and GAME.debug.theme.check() lists
+   the differences. */
 :root {
   color-scheme: dark;
 
-  /* Surfaces, from the deepest back to the most raised. */
-  --bg-app: #0f1012;          /* the page behind every panel */
-  --bg-panel: #17181b;        /* a panel */
-  --bg-panel-head: #1c1d21;   /* a panel's title bar, drop lists */
-  --bg-inset: #111214;        /* sunken parts: fields, fader tracks, steppers */
-  --bg-raised: #24262b;       /* raised parts: knob bodies, buttons */
-  --bg-hover: #2c2e34;        /* a raised part under the pointer */
+  /* Surfaces */
+  --bg-app: #0f1012;
+  --bg-panel: #17181b;
+  --bg-panel-head: #1c1d21;
+  --bg-inset: #111214;
+  --bg-raised: #24262b;
+  --bg-hover: #2c2e34;
 
-  /* Lines. */
-  --line-1: #24262b;          /* hairlines: panel edges, between groups */
-  --line-2: #33363d;          /* control borders, knob tracks */
-  --line-3: #4a4d55;          /* borders under the pointer, open lists */
+  /* Lines */
+  --line-1: #24262b;
+  --line-2: #33363d;
+  --line-3: #4a4d55;
 
-  /* Text, warm white to faint. */
-  --text-1: #ece8df;          /* values, titles */
-  --text-2: #aba79d;          /* labels */
-  --text-3: #74716a;          /* units, scale ticks, hints */
+  /* Text */
+  --text-1: #ece8df;
+  --text-2: #aba79d;
+  --text-3: #74716a;
+  --ink-on-bright: #141414;
+  --player-ink: #121212;
 
-  /* The one accent (brass): values, "on", the selected thing. Use it for nothing else. */
+  /* Accent */
   --accent: #e8b24a;
-  --accent-bright: #f7cf7a;   /* the accent under the pointer */
-  --accent-dim: #7d6331;      /* value arcs on a switched-off section */
-  --accent-fill: rgba(232, 178, 74, 0.13);  /* soft fill under a drawn wave */
-  --accent-ink: #1f1705;      /* text on an accent background */
+  --accent-bright: #f7cf7a;
+  --accent-dim: #7d6331;
+  --accent-fill: rgba(232, 178, 74, 0.13);
+  --accent-ink: #1f1705;
+  --accent-glow: rgba(232, 178, 74, 0.6);
 
-  /* The modulation colour (lilac): mod rings, sources, envelopes, LFOs. */
+  /* Modulation */
   --mod: #a68bf6;
   --mod-bright: #cbb9ff;
   --mod-dim: rgba(166, 139, 246, 0.30);
   --mod-fill: rgba(166, 139, 246, 0.22);
-  --mod-wash: rgba(166, 139, 246, 0.08);    /* background of a source chip */
+  --mod-wash: rgba(166, 139, 246, 0.08);
+  --mod-ink: #160f2b;
+  --mod-ghost-bg: #231d38;
+  --mod-row-hover: rgba(255, 255, 255, 0.025);
 
-  /* Meters. */
-  --meter-low: #73c487;       /* safe level */
-  --meter-high: #e8b24a;      /* close to the top */
-  --meter-clip: #ec5a4a;      /* over 0 dB */
+  /* Meters */
+  --meter-low: #73c487;
+  --meter-high: #e8b24a;
+  --meter-clip: #ec5a4a;
+  --clip-glow: rgba(236, 90, 74, 0.7);
 
-  /* Drawing areas (wave, envelope, LFO). */
+  /* Drawing areas */
   --display-bg: #0c0d0f;
   --display-grid: #1b1d21;
   --display-grid-strong: #2a2d33;
+  --draw-grid-w: 1;
+  --draw-curve-w: 1.6;
+  --draw-front-w: 1.8;
+  --draw-hover-w: 2.6;
+  --draw-point-w: 1.4;
 
-  /* Piano keys. */
+  /* Piano keys */
   --key-white: #d8d4ca;
   --key-edge: #77736b;
   --key-black: #1b1c1f;
 
-  /* 12 track colours (they colour players too). Mid-bright, even spacing round the colour wheel
-     with a stone grey to finish, so each reads on the dark panels and next to the others. */
-  --track-0: #ef7a6a;   /* coral */
-  --track-1: #f09a4c;   /* tangerine */
-  --track-2: #dcc04e;   /* mustard */
-  --track-3: #a5cf5a;   /* lime */
-  --track-4: #5cc77f;   /* green */
-  --track-5: #4cc2b2;   /* teal */
-  --track-6: #56b2e6;   /* sky */
-  --track-7: #7092f0;   /* blue */
-  --track-8: #9b7ff0;   /* violet */
-  --track-9: #cb7ae0;   /* orchid */
-  --track-10: #ee76aa;  /* rose */
-  --track-11: #b6a88e;  /* stone */
+  /* Track colours */
+  --track-0: #ef7a6a;
+  --track-1: #f09a4c;
+  --track-2: #dcc04e;
+  --track-3: #a5cf5a;
+  --track-4: #5cc77f;
+  --track-5: #4cc2b2;
+  --track-6: #56b2e6;
+  --track-7: #7092f0;
+  --track-8: #9b7ff0;
+  --track-9: #cb7ae0;
+  --track-10: #ee76aa;
+  --track-11: #b6a88e;
 
-  /* Old names kept for pages written before the look (tools/voicecount). */
+  /* Washes and shadows */
+  --hover-wash: rgba(255, 255, 255, 0.02);
+  --shadow-window: 0 0 2rem rgba(0, 0, 0, 0.45);
+  --shadow-pop: 0 0.6rem 1.6rem rgba(0, 0, 0, 0.55);
+  --shadow-menu: 0 0.8rem 2rem rgba(0, 0, 0, 0.6);
+  --shadow-drag: 0 0.4rem 1rem rgba(0, 0, 0, 0.5);
+  --shadow-cap: 0 2px 4px rgba(0, 0, 0, 0.45);
+  --friend-ring: rgba(0, 0, 0, 0.5);
+  --pointer-ring: rgba(0, 0, 0, 0.55);
+  --shade-past-end: rgba(0, 0, 0, 0.35);
+  --note-grip: rgba(0, 0, 0, 0.25);
+  --loop-wash: rgba(232, 178, 74, 0.05);
+  --block-repeat-line: rgba(0, 0, 0, 0.35);
+
+  /* Knobs and faders */
+  --knob-edge: #393c43;
+  --knob-shine: rgba(255, 255, 255, 0.035);
+  --knob-track-w: 3;
+  --knob-pointer-w: 2;
+  --knob-mod-w: 2.4;
+  --knob-mod-track-w: 1.4;
+  --fader-cap-top: #3a3d44;
+  --fader-cap-bottom: #2a2c31;
+  --fader-cap-edge: #50535b;
+  --fader-cap-top-hover: #43464e;
+  --fader-cap-bottom-hover: #303238;
+
+  /* Corners */
+  --r-1: 3px;
+  --r-2: 5px;
+  --r-3: 7px;
+
+  /* Spacing */
+  --s-1: 0.25rem;
+  --s-2: 0.5rem;
+  --s-3: 0.75rem;
+  --s-4: 1rem;
+
+  /* Type */
+  --font-ui: system-ui, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --fs-2xs: 0.833rem;
+  --fs-xs: 0.917rem;
+  --fs-sm: 1rem;
+  --fs-md: 1.083rem;
+  --fs-lg: 1.333rem;
+  --track: 0.08em;
+
+  /* Control sizes */
+  --knob-sm: 2.1rem;
+  --knob-md: 2.6rem;
+  --knob-lg: 3.4rem;
+  --control-h: 1.6rem;
+  --bar-h: 2.9rem;
+
+  /* Sequencer sizes */
+  --seq-names-w: 11rem;
+  --seq-cell-w: 1.5rem;
+  --seq-row-track-h: 1.9rem;
+  --seq-row-pad-h: 1.4rem;
+  --seq-ruler-h: 1.35rem;
+  --seq-ruler-font: 0.917rem;
+  --seq-lane-h: 4rem;
+  --seq-step-gap: 2px;
+  --seq-step-radius: 2px;
+  --seq-bar-line-w: 2px;
+
+  /* Sequencer colours */
+  --seq-beat-a: #141518;
+  --seq-beat-b: #1f2126;
+  --seq-step-off: #2b2d33;
+  --seq-step-off-alt: #383b43;
+  --seq-step-outside: #1b1c20;
+  --seq-step-on-base: 0.42;
+  --seq-quiet-alpha: 0.4;
+  --seq-row-line: var(--line-1);
+  --seq-row-picked: rgba(232, 178, 74, 0.10);
+  --seq-name-hover: rgba(255, 255, 255, 0.04);
+  --seq-track-row: var(--bg-panel-head);
+  --seq-picture-bg: var(--display-bg);
+  --seq-bar-line: #63666f;
+  --seq-ruler-bg: var(--bg-panel-head);
+  --seq-ruler-text: var(--text-1);
+  --seq-ruler-text-dim: var(--text-3);
+  --seq-ruler-tick: var(--line-3);
+  --seq-hover-line: rgba(236, 232, 223, 0.85);
+  --seq-hover-fill: rgba(255, 255, 255, 0.08);
+  --seq-marker-fill: rgba(232, 178, 74, 0.20);
+  --seq-marker-line: var(--accent);
+  --seq-preview: var(--accent-bright);
+  --seq-lane-bg: var(--display-bg);
+  --seq-lane-alt: rgba(255, 255, 255, 0.03);
+  --seq-lane-guide: var(--display-grid-strong);
+  --seq-lane-bar-alpha: 0.55;
+
+  /* Old names kept for pages written before the look (tools/voicecount). Not theme values. */
   --bg: var(--bg-app);
   --panel: var(--bg-panel);
   --line: var(--line-2);
   --text: var(--text-1);
   --dim: var(--text-2);
   --warn: var(--meter-clip);
-
-  /* Corners. */
-  --r-1: 3px;                 /* small parts: list items, meter bars */
-  --r-2: 5px;                 /* controls: buttons, fields */
-  --r-3: 7px;                 /* panels, drop lists */
-
-  /* Spacing steps. Everything is in rem, so the whole panel grows with the window. */
-  --s-1: 0.25rem;
-  --s-2: 0.5rem;
-  --s-3: 0.75rem;
-  --s-4: 1rem;
-
-  /* Type. 1rem is 12px in a small window and up to 16px in a big one (see html below). */
-  --font-ui: system-ui, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --fs-2xs: 0.833rem;         /* scale ticks only (10px small) */
-  --fs-xs: 0.917rem;          /* labels, values on knobs (11px small) */
-  --fs-sm: 1rem;              /* control text (12px small) */
-  --fs-md: 1.083rem;          /* body text, number boxes (13px small) */
-  --fs-lg: 1.333rem;          /* screen headings */
-  --track: 0.08em;            /* letter spacing for small capitals titles */
-
-  /* Control sizes. */
-  --knob-sm: 2.1rem;
-  --knob-md: 2.6rem;
-  --knob-lg: 3.4rem;
-  --control-h: 1.6rem;        /* height of steppers, pills, tabs */
-  --bar-h: 2.9rem;            /* the top bar */
-
-  /* Washes laid over a surface. */
-  --hover-wash: rgba(255, 255, 255, 0.03);   /* a list row under the pointer */
-
-  /* The sequencer: sizes. */
-  --seq-names-w: 11rem;       /* width of the names column */
-  --seq-cell-w: 1.5rem;       /* width of one step */
-  --seq-row-track-h: 1.9rem;  /* height of a track's own row */
-  --seq-row-pad-h: 1.4rem;    /* height of a pad row */
-  --seq-ruler-h: 1.35rem;     /* height of the bar ruler */
-  --seq-ruler-font: 0.917rem; /* size of the bar numbers */
-  --seq-lane-h: 4rem;         /* height of the lane under the grid */
-  --seq-step-gap: 2px;        /* air round a step, on every side */
-  --seq-step-radius: 2px;     /* corner of a step */
-  --seq-bar-line-w: 2px;      /* thickness of the line at every bar */
-
-  /* The sequencer: colours. */
-  --seq-beat-a: #141518;      /* row background under beats 1 and 3 */
-  --seq-beat-b: #1f2126;      /* row background under beats 2 and 4 */
-  --seq-step-off: #2b2d33;    /* a step that is off, on beats 1 and 3 */
-  --seq-step-off-alt: #383b43; /* a step that is off, on beats 2 and 4 */
-  --seq-step-outside: #1b1c20; /* an off step past the end of the track's own pattern */
-  --seq-step-on-base: 0.42;   /* how strong the track colour is in the unfilled part of an on step (0 to 1) */
-  --seq-quiet-alpha: 0.4;     /* how strong the steps of a muted track are (0 to 1) */
-  --seq-row-line: var(--line-1);              /* line under a track's own row */
-  --seq-row-picked: rgba(232, 178, 74, 0.10); /* wash over the picked pad row */
-  --seq-track-row: var(--bg-panel-head);      /* a track's own row */
-  --seq-picture-bg: var(--display-bg);        /* box behind a synth track's note picture */
-  --seq-bar-line: #63666f;    /* the line at every bar */
-  --seq-ruler-bg: var(--bg-panel-head);       /* the ruler */
-  --seq-ruler-text: var(--text-1);            /* bar numbers */
-  --seq-ruler-text-dim: var(--text-3);        /* beat numbers */
-  --seq-ruler-tick: var(--line-3);            /* beat and step ticks */
-  --seq-hover-line: rgba(236, 232, 223, 0.85); /* edge of the box round the step under the pointer */
-  --seq-hover-fill: rgba(255, 255, 255, 0.08); /* fill of that box */
-  --seq-marker-fill: rgba(232, 178, 74, 0.20); /* the play marker's band */
-  --seq-marker-line: var(--accent);           /* the play marker's edge and its cap in the ruler */
-  --seq-preview: var(--accent-bright);        /* outline of steps a row tool is about to write */
-  --seq-lane-bg: var(--display-bg);           /* the lane */
-  --seq-lane-alt: rgba(255, 255, 255, 0.03);  /* the lane under beats 2 and 4 */
-  --seq-lane-guide: var(--display-grid-strong); /* the lane's half and full lines */
-  --seq-lane-bar-alpha: 0.55; /* how strong a lane bar is under its bright cap (0 to 1) */
 }
 
 /* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560
@@ -393,7 +434,7 @@ button { font: inherit; color: inherit; }
   place-items: center;
   font-size: var(--fs-xs);
   font-weight: 700;
-  color: #121212;
+  color: var(--player-ink);
   background: var(--player-color, var(--track-11));
   box-shadow: 0 0 0 2px var(--bg-panel);
 }

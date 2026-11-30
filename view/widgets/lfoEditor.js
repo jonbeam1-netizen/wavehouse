@@ -3,7 +3,7 @@
 // input.registerSurface({ name: 'lfoShape', element: editor.canvas, hit: editor.hit }); the
 // meaning of drags lives in input/surfaces/lfoShape.js.
 
-import { el, token } from './dom.js';
+import { el, token, tokenNumber } from './dom.js';
 import { createSharpCanvas } from './canvas.js';
 import { clamp, lfoValueAt, shapeCurve } from '../../input/paramMath.js';
 
@@ -54,7 +54,7 @@ export function createLfoEditor(opts) {
     const hover = state.hover || null;
 
     // Grid: beats across, quarter levels up, the middle line a little brighter.
-    ctx.lineWidth = 1;
+    ctx.lineWidth = tokenNumber('--draw-grid-w', 1);
     ctx.strokeStyle = token('--display-grid');
     ctx.beginPath();
     for (let i = 0; i <= gridX; i++) { const x = Math.round(f.px(i / gridX)) + 0.5; ctx.moveTo(x, PAD); ctx.lineTo(x, h - PAD); }
@@ -89,7 +89,7 @@ export function createLfoEditor(opts) {
     ctx.fill();
     trace();
     ctx.strokeStyle = mod;
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = tokenNumber('--draw-curve-w', 1.6);
     ctx.lineJoin = 'round';
     ctx.stroke();
 
@@ -105,7 +105,7 @@ export function createLfoEditor(opts) {
         if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
       ctx.strokeStyle = token('--mod-bright');
-      ctx.lineWidth = 2.6;
+      ctx.lineWidth = tokenNumber('--draw-hover-w', 2.6);
       ctx.stroke();
       const mx = f.px((a.x + b.x) / 2);
       const my = f.py(a.y + (b.y - a.y) * shapeCurve(0.5, a.curve));
@@ -120,7 +120,7 @@ export function createLfoEditor(opts) {
     if (state.phase !== undefined && state.phase !== null) {
       const x = Math.round(f.px(state.phase)) + 0.5;
       ctx.strokeStyle = token('--text-3');
-      ctx.lineWidth = 1;
+      ctx.lineWidth = tokenNumber('--draw-grid-w', 1);
       ctx.beginPath();
       ctx.moveTo(x, PAD); ctx.lineTo(x, h - PAD);
       ctx.stroke();
@@ -138,7 +138,7 @@ export function createLfoEditor(opts) {
       ctx.arc(f.px(p.x), f.py(p.y), on ? 4.6 : 3.4, 0, Math.PI * 2);
       ctx.fillStyle = on ? mod : bg;
       ctx.fill();
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = tokenNumber('--draw-curve-w', 1.6);
       ctx.strokeStyle = on ? token('--mod-bright') : mod;
       ctx.stroke();
     });

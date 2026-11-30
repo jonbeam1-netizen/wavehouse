@@ -140,7 +140,7 @@ export function createPianoRollPane(ctx) {
       c.fillRect(x, rulerH, 1, h - rulerH);
     }
     const endX = xOf(len * TICKS_PER_STEP);
-    if (endX < w) { c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(Math.max(keysW, endX), rulerH, w - Math.max(keysW, endX), h - rulerH); }
+    if (endX < w) { c.fillStyle = W.token('--shade-past-end'); c.fillRect(Math.max(keysW, endX), rulerH, w - Math.max(keysW, endX), h - rulerH); }
 
     // Notes.
     if (p) {
@@ -160,7 +160,7 @@ export function createPianoRollPane(ctx) {
           c.strokeRect(x + 0.75, y + 1.75, nw - 1.5, n.rowH - 3.5);
         }
         // The grip for the length: a darker strip at the right end.
-        c.fillStyle = 'rgba(0,0,0,0.25)';
+        c.fillStyle = W.token('--note-grip');
         c.fillRect(x + nw - Math.min(4, nw / 3), y + 1, Math.min(4, nw / 3), n.rowH - 2);
         // A friend just added this note: a ring in their colour for a moment.
         const fl = ui.noteFlash.get(note.id);

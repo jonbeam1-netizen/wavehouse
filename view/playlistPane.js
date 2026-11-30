@@ -115,7 +115,7 @@ export function createPlaylistPane(ctx) {
     if (loop.on) {
       const a = Math.max(headW, xOf(loop.startStep));
       const b = xOf(loop.endStep);
-      if (b > a) { c.fillStyle = 'rgba(232,178,74,0.05)'; c.fillRect(a, rulerH, b - a, h - rulerH); }
+      if (b > a) { c.fillStyle = W.token('--loop-wash'); c.fillRect(a, rulerH, b - a, h - rulerH); }
     }
 
     // Blocks.
@@ -144,7 +144,7 @@ export function createPlaylistPane(ctx) {
       for (let s = 0; s < pmt.lengthSteps; s += pat.lengthSteps) {
         const rw = Math.min(pat.lengthSteps, pmt.lengthSteps - s) * pl.zoomX;
         drawNotesPicture(c, pat, { x: x + s * pl.zoomX + 2, y: y + bh * 0.38, w: rw - 4, h: bh * 0.56 }, Math.min(pat.lengthSteps, pmt.lengthSteps - s), color, t.kind === 'drums', pads);
-        if (s > 0) { c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(x + s * pl.zoomX, y + 2, 1, bh - 4); }
+        if (s > 0) { c.fillStyle = W.token('--block-repeat-line'); c.fillRect(x + s * pl.zoomX, y + 2, 1, bh - 4); }
       }
       c.fillStyle = color;
       c.fillRect(x, y, 3, bh);

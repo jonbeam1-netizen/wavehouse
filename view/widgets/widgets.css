@@ -102,13 +102,13 @@
   display: block;
 }
 
-.knob-track { fill: none; stroke: var(--line-2); stroke-width: 3; stroke-linecap: round; }
-.knob-arc { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; }
-.knob-body { fill: var(--bg-raised); stroke: #393c43; stroke-width: 1; }
-.knob-shine { fill: rgba(255, 255, 255, 0.035); }
-.knob-pointer { stroke: var(--text-1); stroke-width: 2; stroke-linecap: round; }
-.knob-modtrack { fill: none; stroke: var(--mod-dim); stroke-width: 1.4; visibility: hidden; }
-.knob-modarc { fill: none; stroke: var(--mod); stroke-width: 2.4; stroke-linecap: round; }
+.knob-track { fill: none; stroke: var(--line-2); stroke-width: var(--knob-track-w); stroke-linecap: round; }
+.knob-arc { fill: none; stroke: var(--accent); stroke-width: var(--knob-track-w); stroke-linecap: round; }
+.knob-body { fill: var(--bg-raised); stroke: var(--knob-edge); stroke-width: 1; }
+.knob-shine { fill: var(--knob-shine); }
+.knob-pointer { stroke: var(--text-1); stroke-width: var(--knob-pointer-w); stroke-linecap: round; }
+.knob-modtrack { fill: none; stroke: var(--mod-dim); stroke-width: var(--knob-mod-track-w); visibility: hidden; }
+.knob-modarc { fill: none; stroke: var(--mod); stroke-width: var(--knob-mod-w); stroke-linecap: round; }
 .knob-live { fill: var(--mod-bright); stroke: var(--bg-panel); stroke-width: 1; }
 
 .knob.has-mod .knob-modtrack { visibility: visible; }
@@ -278,10 +278,10 @@
   width: 1.7rem;
   height: 0.85rem;
   transform: translate(-50%, 50%);
-  background: linear-gradient(#3a3d44, #2a2c31);
-  border: 1px solid #50535b;
+  background: linear-gradient(var(--fader-cap-top), var(--fader-cap-bottom));
+  border: 1px solid var(--fader-cap-edge);
   border-radius: var(--r-1);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--shadow-cap);
 }
 
 .fader-mixer .fader-thumb::after {
@@ -296,7 +296,7 @@
   border-radius: 1px;
 }
 
-.fader-mixer:hover .fader-thumb, .fader-mixer.is-active .fader-thumb { background: linear-gradient(#43464e, #303238); }
+.fader-mixer:hover .fader-thumb, .fader-mixer.is-active .fader-thumb { background: linear-gradient(var(--fader-cap-top-hover), var(--fader-cap-bottom-hover)); }
 .fader-mixer:hover .fader-thumb::after, .fader-mixer.is-active .fader-thumb::after { background: var(--accent-bright); }
 
 .fader-readout {
@@ -353,7 +353,7 @@
 }
 
 .toggle-pill.is-on { color: var(--text-1); }
-.toggle-pill.is-on .toggle-led { background: var(--accent); box-shadow: 0 0 0.35rem rgba(232, 178, 74, 0.6); }
+.toggle-pill.is-on .toggle-led { background: var(--accent); box-shadow: 0 0 0.35rem var(--accent-glow); }
 
 .toggle-square {
   width: 1.45rem;
@@ -365,7 +365,7 @@
 }
 
 .toggle-square.tone-solo.is-on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.toggle-square.tone-mute.is-on { background: var(--text-2); border-color: var(--text-2); color: #141414; }
+.toggle-square.tone-mute.is-on { background: var(--text-2); border-color: var(--text-2); color: var(--ink-on-bright); }
 .toggle-square.is-on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 
 /* ---- Choice ---- */
@@ -465,7 +465,7 @@
   background: var(--bg-panel-head);
   border: 1px solid var(--line-3);
   border-radius: var(--r-3);
-  box-shadow: 0 0.6rem 1.6rem rgba(0, 0, 0, 0.55);
+  box-shadow: var(--shadow-pop);
 }
 
 .choice-list.is-long {
@@ -583,7 +583,7 @@
 
 .meter-v .meter-clip { height: 0.3rem; }
 .meter-h .meter-clip { width: 0.3rem; }
-.meter-clip.is-on { background: var(--meter-clip); box-shadow: 0 0 0.3rem rgba(236, 90, 74, 0.7); }
+.meter-clip.is-on { background: var(--meter-clip); box-shadow: 0 0 0.3rem var(--clip-glow); }
 
 .meter-bars { flex: 1; display: flex; gap: 2px; }
 .meter-v .meter-bars { flex-direction: row; }
@@ -666,7 +666,7 @@
   display: none;
 }
 
-.modchip.has-targets .modchip-count { display: inline-block; background: var(--mod); color: #160f2b; }
+.modchip.has-targets .modchip-count { display: inline-block; background: var(--mod); color: var(--mod-ink); }
 
 /* The picture that follows the pointer during a drag. It must not catch the pointer. */
 .modchip-ghost {
@@ -676,8 +676,8 @@
   z-index: 60;
   pointer-events: none;
   border-color: var(--mod);
-  background: #231d38;
-  box-shadow: 0 0.4rem 1rem rgba(0, 0, 0, 0.5);
+  background: var(--mod-ghost-bg);
+  box-shadow: var(--shadow-drag);
 }
 
 /* ---- Tabs ---- */

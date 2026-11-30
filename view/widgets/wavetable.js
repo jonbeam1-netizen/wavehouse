@@ -2,7 +2,7 @@
 // its two nearest frames). 'stack' draws the frames one behind the other, leaning back to the
 // right, with the current frame lit, so the whole table's movement reads at a glance.
 
-import { el, token } from './dom.js';
+import { el, token, tokenNumber } from './dom.js';
 import { createSharpCanvas } from './canvas.js';
 
 /**
@@ -62,7 +62,7 @@ export function createWaveDisplay(opts) {
     const mid = h / 2;
     const amp = (h - pad * 2) / 2;
     ctx.strokeStyle = grid;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = tokenNumber('--draw-grid-w', 1);
     ctx.beginPath();
     ctx.moveTo(pad, Math.round(mid) + 0.5); ctx.lineTo(w - pad, Math.round(mid) + 0.5);
     for (let q = 1; q < 4; q++) { const x = Math.round(pad + ((w - pad * 2) * q) / 4) + 0.5; ctx.moveTo(x, pad); ctx.lineTo(x, h - pad); }
@@ -98,7 +98,7 @@ export function createWaveDisplay(opts) {
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
     ctx.strokeStyle = accent;
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = tokenNumber('--draw-curve-w', 1.6);
     ctx.lineJoin = 'round';
     ctx.stroke();
   }
@@ -151,18 +151,18 @@ export function createWaveDisplay(opts) {
       traceAt(frames[idx], k);
       ctx.globalAlpha = 0.18 + 0.32 * (1 - k);
       ctx.strokeStyle = dim;
-      ctx.lineWidth = 1;
+      ctx.lineWidth = tokenNumber('--draw-grid-w', 1);
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
     const kc = frames.length > 1 ? current / (frames.length - 1) : 0;
     traceAt(frames[current], kc);
     ctx.strokeStyle = accent;
-    ctx.lineWidth = 1.8;
+    ctx.lineWidth = tokenNumber('--draw-front-w', 1.8);
     ctx.stroke();
     // The floor line of the table, so the lean reads as depth.
     ctx.strokeStyle = grid;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = tokenNumber('--draw-grid-w', 1);
     ctx.beginPath();
     ctx.moveTo(pad, baseY); ctx.lineTo(pad + depthX, baseY - depthY);
     ctx.moveTo(pad + waveW, baseY); ctx.lineTo(w - pad, baseY - depthY);

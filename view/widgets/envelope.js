@@ -2,7 +2,7 @@
 // Stage widths follow the square root of their times, so a 2 ms attack is still visible next to a
 // 4 s release. The curves use the same shapeCurve as the LFO (input/paramMath.js).
 
-import { el, token } from './dom.js';
+import { el, token, tokenNumber } from './dom.js';
 import { createSharpCanvas } from './canvas.js';
 import { shapeCurve } from '../../input/paramMath.js';
 
@@ -55,7 +55,7 @@ export function createEnvelope() {
 
     // Grid: quarter levels, and a faint line at each stage boundary.
     ctx.strokeStyle = grid;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = tokenNumber('--draw-grid-w', 1);
     ctx.beginPath();
     for (let q = 1; q < 4; q++) { const y = Math.round(top + (usableH * q) / 4) + 0.5; ctx.moveTo(pad, y); ctx.lineTo(w - pad, y); }
     for (let i = 1; i < xs.length - 1; i++) { const x = Math.round(xs[i]) + 0.5; ctx.moveTo(x, top); ctx.lineTo(x, bottom); }
@@ -86,14 +86,14 @@ export function createEnvelope() {
 
     trace();
     ctx.strokeStyle = line;
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = tokenNumber('--draw-curve-w', 1.6);
     ctx.lineJoin = 'round';
     ctx.stroke();
 
     // Small nodes where the stages meet.
     ctx.fillStyle = token('--display-bg');
     ctx.strokeStyle = line;
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = tokenNumber('--draw-point-w', 1.4);
     for (const [x, y] of [[xs[1], yOf(1)], [xs[3], yOf(s)], [xs[4], yOf(s)]]) {
       ctx.beginPath();
       ctx.arc(x, y, 2.6, 0, Math.PI * 2);
@@ -105,7 +105,7 @@ export function createEnvelope() {
     if (env.level !== undefined && env.level !== null) {
       const y = yOf(Math.min(1, Math.max(0, env.level)));
       ctx.strokeStyle = token('--mod-dim');
-      ctx.lineWidth = 1;
+      ctx.lineWidth = tokenNumber('--draw-grid-w', 1);
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
       ctx.moveTo(pad, y); ctx.lineTo(w - pad, y);

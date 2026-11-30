@@ -79,7 +79,7 @@
 
 /* A pad row: the colour of its track runs down the left edge as a thin line, so rows read as a group. */
 .seq-name-pad { padding-left: 0; box-shadow: inset 3px 0 0 color-mix(in srgb, var(--track-color) 45%, transparent); }
-.seq-name-pad:hover { background: var(--hover-wash); }
+.seq-name-pad:hover { background: var(--seq-name-hover); }
 .seq-name-pad.is-picked { background: var(--seq-row-picked); box-shadow: inset 3px 0 0 var(--accent); }
 .seq-name-pad.is-menu { background: var(--bg-raised); }
 
@@ -201,6 +201,6 @@
   margin: 0.25rem 0.3rem 0.1rem;
 }
 
-.seq-spread-step { height: 0.9rem; border-radius: 1px; background: var(--seq-step-off); }
+.seq-spread-step { height: 0.9rem; border-radius: var(--seq-step-radius); background: var(--seq-step-off); }
 .seq-spread-step.is-beat { background: var(--seq-step-off-alt); }
 .seq-spread-step.is-on { background: var(--seq-preview); }

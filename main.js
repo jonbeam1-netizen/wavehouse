@@ -19,6 +19,7 @@ import { createUiState, fitPanes } from './uiState.js';
 import { createApp } from './app.js';
 import { openLibrary, createAutosave, FILES_DEFAULTS } from './songFiles.js';
 import { roomWords } from './view/dialogs.js';
+import { createThemes } from './view/theme.js';
 
 /** @typedef {import('./engine/messages.js').Meter} Meter */
 
@@ -71,6 +72,13 @@ async function boot() {
   const mutedByAddress = new URLSearchParams(location.search).get('mute') === '1';
   const settings = loadSettings();
   const ui = createUiState();
+
+  // The look: the default theme file is applied to the page before anything is drawn. If the file
+  // cannot be read, the copy of it in view/style.css still draws the page.
+  const themes = createThemes(await fetchData('themes/default.json'));
+  themes.apply(null);
+  const themeDrift = themes.check();
+  if (themeDrift.length) console.warn('Theme: view/style.css and data/themes/default.json differ in ' + themeDrift.length + ' value(s). GAME.debug.theme.check() lists them.');
 
   root.replaceChildren();
   const title = createTitleScreen(root, { name: GAME_NAME, playtest: PLAYTEST, date: PLAYTEST_DATE });
@@ -333,6 +341,9 @@ async function boot() {
   ui.room = { w: window.innerWidth, h: window.innerHeight };
 
   redraw('title');
+  // A theme applied later (GAME.debug.theme, a theme picker one day): every screen draws again,
+  // so sizes that come from the theme are worked out afresh.
+  themes.onChange = () => { redraw('title'); redraw('all'); };
 
   // Debug helpers live on window.GAME.debug and nowhere else.
   /** @type {any} */ (window).GAME = {
@@ -373,6 +384,13 @@ async function boot() {
        */
       lastActions: (n) => recent.slice(-(n || 20)),
       input,
+      /**
+       * The look (view/theme.js, view/THEMES.md). theme.apply({ values: { accent: '#4cc2b2' } })
+       * tries a theme, theme.set('accent', '#4cc2b2') one value, theme.reset() goes back to the
+       * default, theme.names() lists every value with what it colours, theme.check() compares
+       * the default file with its copy in view/style.css.
+       */
+      theme: themes,
     },
   };
 }
