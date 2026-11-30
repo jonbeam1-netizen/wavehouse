@@ -4,6 +4,14 @@ Read this first in a new session. The rules for this project are in CLAUDE.md.
 
 ## Where we left off
 
+**2026-11-30, end of the session: play-test 0.005 is live and nothing is running.** Everything Jon said go on is built, checked and published (items 35 to 51). He has seen pictures only: nobody has heard any of it or used it by hand, and a room with friends on different PCs is untested. Start the next session by asking for his notes on 0.004 and 0.005.
+
+- **Waiting on Jon:** his notes by eye and ear; a try with a friend on another PC; about a dozen small choices, each with a working default (listed in the 0.004 block below and in items 50 and 51).
+- **Asked about, not on the list yet:** "Save as WAV" for a loaded sound; a song as JSON plus separate WAVs; time stretching in the sampler; the test file `.claude/launch.json` in the public repository shows the Windows folder name of this PC (there since the first publish; the manager offered to change it).
+- **On hold until his go:** the second way of working (items 33, 37; needs our own names for the two modes); a UI round over all windows from his markup; a fuller Settings screen (item 22); speed work, last; his Serum skins as themes (item 31, parked); the name check (item 1: a "WAVE HOUSE" trademark filing was flagged, Jon has not ruled).
+- **Leftovers on disk, not in git:** three finished work copies of builders under `.claude/worktrees/` (branches `worktree-agent-adfd535836b170f25`, `-ab7fada5e615eff52`, `-a014ee75b69b6b5e8`), all merged into main. They can be removed when Jon agrees; nothing in them is unmerged.
+- **How testing went this session (useful next time):** when nobody has the session open, the in-app browser draws about one frame a second: check pages still pass but slowly (the steady check takes about 15 minutes there), and checks that click a canvas can fail while the game is right; a hidden, muted Edge (`msedge --headless`) with `tools/shots.html` is the way to take full-size pictures; two builders at once only with one of them in its own work copy and its own test server port (8799), never sharing the in-app browser.
+
 **2026-11-27: every stage (1 to 10) is built and play-test 0.001 is published.** Jon approved "All stages, no stops" and then "when everything is done publish that live on github and link me". He has not heard or seen any of it yet: the sound and the look are the agents' and the manager's judgement only.
 
 - Play link: https://jonbeam1-netizen.github.io/wavehouse/
@@ -227,6 +235,12 @@ Jon chose "All stages, no stops" without answering the open questions, so these 
 | new | A pattern and a clip are the same thing: a pattern belongs to one track, sits in that track's clip grid column, and can also be placed on the timeline. |
 
 ### Agreed with Jon
+
+2026-11-30, rules Jon set for the whole program while trying 0.003 and 0.004 (his words quoted; they bind every builder):
+- **The FL way first.** "we need to make this more like FL Studio and less Ableton" and "we need to make them seprate modes": the FL-style way of working is built first and all the way through; Ableton-like parts wait for a second mode of their own and are not blended in.
+- **Nothing shifts.** "we need to have our UI not shift around and warp ... check the entire UI through out": a value that changes while the player works must never move or resize what is beside it. `tools/steady-check.html` proves it; new screens add a case there.
+- **Instrument panels scale as one.** "everything should scale as one when resizing the window please": a synth or sampler panel keeps one arrangement and proportions and is drawn bigger or smaller as a whole; nothing in it stretches.
+- **Keep working, then publish.** "dont publish just keep working untill theres nothing to work on or you at a stop then jsut publish it unless you think its not wise to": inside work he has approved, do not stop to ask between steps; publish when it is done and checked; still stop for money, a usage limit, and choices only he can make.
 
 2026-11-30, after play-test 0.004: **"Yes, songs matter".** From song format 7 on, every change to how songs are stored comes with a converter, so a song saved by 0.004 or later opens in every later play-test (from the browser's song list and from a song file, loaded sounds included). No more "start fresh". A builder who changes the song format must: write the converter, add a recorded format 7 song (with a loaded sound) to the check pages and prove it opens and sounds the same, and say so in the report. Songs of 0.001 to 0.003 stay unopened unless Jon asks for a converter for them. Jon asked (item 49): they now open as converted copies. Also that day: WAV export is enough, no MP3 work (item 48); licences are no concern for sounds players load themselves (item 40).
 
