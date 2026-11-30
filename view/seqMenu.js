@@ -1,28 +1,43 @@
-// The sequencer's menus. One for a step row: its tools. It opens from the small button on a row
-// or a right click on the row's name, and sits just under (or above) that row so the row itself
-// stays in view. Two pages: the tools, and the even spread (hits, rotate, over how many steps)
-// with a small picture of the result. One for a track: its share of the song's swing.
+// The sequencer's menus. One for a row of steps: its tools. It opens from the small button on a
+// row or a right click on the row's name, and sits just under (or above) that row so the row
+// itself stays in view. Two pages: the tools, and the even spread (hits, rotate, over how many
+// steps) with a small picture of the result.
+// One for an instrument (its own line): open its piano roll, the tools for its steps (while its
+// line shows steps), step rows for each key (a synth), its name, its colour, its share of the
+// song's swing, and remove.
 // A new row tool is one more line in the row page below.
-// It only draws from the uiState; appSeq.js does the work.
+// It only draws from the uiState; appSeq.js does the work (the name, the colour and removing an
+// instrument are the same actions the track list sends: app.js).
 
 import * as W from './widgets/index.js';
 import { evenSpread } from '../input/paramMath.js';
+import { TRACK_COLORS } from '../song/song.js';
 import { EUCLID_SPANS, EUCLID_MAX, HUMANIZE_AMOUNTS, euclidSpan } from '../uiState.js';
-import { ACTION_CANCEL, ACTION_SEQ_ROW_TOOL, ACTION_SEQ_MENU_PAGE } from '../input/actions.js';
+import {
+  ACTION_CANCEL, ACTION_SEQ_ROW_TOOL, ACTION_SEQ_MENU_PAGE, ACTION_SEQ_MENU, ACTION_SEQ_FOLD, ACTION_ROLL_OPEN,
+  ACTION_TRACK_RENAME, ACTION_TRACK_COLOR, ACTION_TRACK_REMOVE,
+} from '../input/actions.js';
 
 /** @typedef {import('../uiState.js').UiState} UiState */
 
 /**
  * What the pane tells the menu about the row or track it is open on.
  * @typedef {Object} MenuInfo
+ * @property {string} trackId
  * @property {string} trackName
- * @property {string} rowName        '' for a track's own menu
- * @property {boolean} synth         the track is a synth (its rows can be taken away)
- * @property {number} shownSteps     16th steps the pattern number shows
+ * @property {'synth'|'drums'} kind
+ * @property {number} color          the instrument's colour (0..11)
+ * @property {string} rowName        '' for an instrument's own menu
+ * @property {boolean} synth         the instrument is a synth
+ * @property {boolean} canRemoveRow  the row is a synth's step row for one key (it can be taken away)
+ * @property {boolean} lineSteps     the instrument's own line shows step buttons
+ * @property {number} linePitch      the key those steps play
+ * @property {boolean} open          the instrument is opened into rows under its line
+ * @property {number} shownSteps     16th steps the picked pattern shows
  * @property {number} rowSteps       the row's own loop length in 16th steps, 0 when it has none
  * @property {number} rowCells       how many shown steps the row has
- * @property {number} trackSwing     the track's share of the song's swing (0..1)
- * @property {DOMRect|null} anchor   the row or track line the menu belongs to
+ * @property {number} trackSwing     the instrument's share of the song's swing (0..1)
+ * @property {DOMRect|null} anchor   the row or line the menu belongs to
  */
 
 /**
@@ -86,10 +101,10 @@ export function createSeqMenu() {
   const left = button('pill-btn', '◂ Left', ACTION_SEQ_ROW_TOOL, { tool: 'shiftLeft' }, 'Move every hit one step earlier; the first comes back in at the end (Ctrl+Shift+Left)');
   const right = button('pill-btn', 'Right ▸', ACTION_SEQ_ROW_TOOL, { tool: 'shiftRight' }, 'Move every hit one step later; the last comes back in at the start (Ctrl+Shift+Right)');
   const copy = button('pill-btn', 'Copy row', ACTION_SEQ_ROW_TOOL, { tool: 'copy' }, 'Copy this row’s hits (Ctrl+C)');
-  const paste = button('pill-btn', 'Paste row', ACTION_SEQ_ROW_TOOL, { tool: 'paste' }, 'Replace this row with the copied hits (Ctrl+V). Works on any row, in any pattern number.');
+  const paste = button('pill-btn', 'Paste row', ACTION_SEQ_ROW_TOOL, { tool: 'paste' }, 'Replace this row with the copied hits (Ctrl+V). Works on any row, in any pattern.');
   const amount = stepper('humanize', 'Humanize amount', HUMANIZE_AMOUNTS.map((a) => '±' + Math.round(a * 100) + '%'));
   const humanize = button('pill-btn', 'Apply', ACTION_SEQ_ROW_TOOL, { tool: 'humanize' }, 'Move every velocity of this row a little, up or down, by chance. Each click is one undo step.');
-  // The row's own loop length: a stepper made again whenever the pattern number's length changes.
+  // The row's own loop length: a stepper made again whenever the pattern's length changes.
   const lengthSlot = W.el('div', 'seq-menu-slot');
   /** @type {{el: HTMLElement, update: (state: {value: number}) => void}|null} */
   let lengthBox = null;
@@ -131,16 +146,46 @@ export function createSeqMenu() {
     line('', [apply, back]),
   );
 
-  // ---- a track: its share of the swing ----
+  // ---- an instrument: its piano roll, its steps, its name, colour and swing share, remove ----
   const trackPage = W.el('div', 'seq-menu-page');
+  const openRoll = button('menu-item', 'Open the piano roll', ACTION_ROLL_OPEN, {}, 'Write this instrument’s notes for the picked pattern in the piano roll');
+  const stepTools = button('menu-item', 'Step tools…', ACTION_SEQ_MENU, {}, 'Fill, even spread, shift, copy and paste, length, humanize and clear for the steps on this line');
+  const keyRows = button('menu-item', 'Step rows for each key', ACTION_SEQ_FOLD, {}, 'Open this synth into a row of steps for every key it plays, with a line to add more keys');
+  const nameField = /** @type {HTMLInputElement} */ (W.el('input', 'name-field seq-menu-field'));
+  nameField.type = 'text';
+  nameField.maxLength = 64;
+  nameField.spellcheck = false;
+  nameField.autocomplete = 'off';
+  nameField.dataset.change = ACTION_TRACK_RENAME;
+  nameField.setAttribute('aria-label', 'Name of the instrument');
+  const swatches = W.el('div', 'pl-swatches');
+  /** @type {HTMLButtonElement[]} */
+  const swatchButtons = [];
+  for (let i = 0; i < TRACK_COLORS; i++) {
+    const b = button('pl-swatch', '', ACTION_TRACK_COLOR, { color: String(i) }, 'Colour ' + (i + 1));
+    b.style.setProperty('--swatch', 'var(--track-' + i + ')');
+    swatchButtons.push(b);
+  }
+  swatches.append(...swatchButtons);
   const swingSlot = W.el('div', 'seq-menu-slot');
   /** @type {{el: HTMLElement, update: (state: {value: number, active?: boolean}) => void}|null} */
   let swingBox = null;
   let swingFor = '';
+  const swingLine = line('Swing', [swingSlot]);
+  swingLine.title = 'How much of the song’s swing this instrument takes: 100% swings with the song, 0% plays straight.';
+  const removeTrack = button('menu-item seq-menu-danger', 'Remove instrument', ACTION_TRACK_REMOVE, {}, 'Take this instrument out of the song, with its notes in every pattern. Undo brings it back.');
   trackPage.append(
-    line('Swing', [swingSlot]),
-    W.el('p', 'menu-note', 'How much of the song’s swing this track takes: 100% swings with the song, 0% plays straight.'),
+    openRoll, stepTools, keyRows,
+    W.el('div', 'menu-rule'),
+    line('Name', [nameField]),
+    line('Colour', [swatches]),
+    swingLine,
+    W.el('div', 'menu-rule'),
+    removeTrack,
   );
+  /** The open menu (uiState.seqMenu) the name field was last filled for. */
+  /** @type {any} */
+  let filledFor = null;
 
   sheet.append(title, main, euclid, trackPage);
   /** Every button that names its row, so the row can be written on them. */
@@ -152,15 +197,28 @@ export function createSeqMenu() {
     update(ui, info) {
       const m = ui.seqMenu;
       root.hidden = !m || !info;
-      if (!m || !info) return;
+      if (!m || !info) { filledFor = null; return; }
       const onTrack = m.pitch < 0;
       const onEuclid = !onTrack && m.page === 'euclid';
       main.hidden = onTrack || onEuclid;
       euclid.hidden = !onEuclid;
       trackPage.hidden = !onTrack;
-      W.setText(title, onTrack ? info.trackName + ' · track' : onEuclid ? 'Even spread · ' + info.rowName : info.rowName + ' · row tools');
+      W.setText(title, onTrack ? info.trackName + ' · ' + (info.synth ? 'synth' : 'drum kit') : onEuclid ? 'Even spread · ' + info.rowName : info.rowName + ' · step tools');
 
       if (onTrack) {
+        openRoll.dataset.trackId = info.trackId;
+        stepTools.dataset.track = info.trackId;
+        stepTools.dataset.pitch = String(info.linePitch);
+        stepTools.hidden = !info.lineSteps;
+        keyRows.dataset.id = info.trackId;
+        keyRows.hidden = !info.synth;
+        W.setText(keyRows, info.open ? 'Fold the step rows' : 'Step rows for each key');
+        nameField.dataset.id = info.trackId;
+        // The typed name is left alone while it is being typed.
+        if (filledFor !== m || document.activeElement !== nameField) { nameField.value = info.trackName; nameField.defaultValue = info.trackName; }
+        filledFor = m;
+        swatchButtons.forEach((s, i) => { s.dataset.id = info.trackId; W.setClass(s, 'is-current', info.color === i); });
+        removeTrack.dataset.id = info.trackId;
         if (swingFor !== m.trackId || !swingBox) {
           swingFor = m.trackId;
           swingBox = W.createFader({
@@ -173,7 +231,7 @@ export function createSeqMenu() {
       } else {
         for (const b of rowButtons) { b.dataset.track = m.trackId; b.dataset.pitch = String(m.pitch); }
         paste.disabled = !ui.seqClip;
-        remove.hidden = !info.synth;
+        remove.hidden = !info.canRemoveRow;
         amount.update({ value: ui.seqHumanize });
         // The length stepper counts 16th steps; its last place is the whole pattern.
         if (lengthSteps !== info.shownSteps || !lengthBox) {

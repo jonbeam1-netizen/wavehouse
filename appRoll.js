@@ -5,11 +5,10 @@
 // Split out of appPatterns.js only to keep each file readable; appPatterns.js hands the actions it
 // does not know here.
 //
-// The piano roll shows the pattern of the selected track at the current pattern number. A track
-// gets its pattern at a number the first time a note is put there: patternAdd (with the slot) and
-// the first noteAdd go in one batch, so it is one undo step. Many notes changed at once are one
-// batch; a drag is one gesture. The song changes only through edits that exist: noteAdd,
-// noteRemove, noteSet, patternAdd, patternSet.
+// The piano roll shows one instrument inside the picked pattern: the selected instrument's part
+// of it. Its instrument box switches to another instrument (that is selecting it). Many notes
+// changed at once are one batch; a drag is one gesture. The song changes only through edits that
+// exist: noteAdd, noteRemove, noteSet, patternSet (and patternAdd in a song with no pattern at all).
 //
 // The key, the scale, the chord, the tool, the snap and the zoom are this player's own
 // (uiState.roll): they are not in the song and not sent to friends.
@@ -43,6 +42,7 @@ const ROLL_LANES = ['vel', 'chance', 'repeat'];
  * @property {(kind: string, arg?: string) => void} redraw
  * @property {(text: string, error?: boolean) => void} say
  * @property {() => Track|null} selected
+ * @property {(trackId: string) => void} select   selects an instrument (the roll's instrument box)
  * @property {(edits: Edit[], gesture?: string) => boolean} send
  * @property {(trackId: string, edits: Edit[]) => {id: string, trackId: string, isNew: boolean, lengthSteps: number}} patternFor
  * @property {(patternId: string, lengthSteps: number, endTick: number, edits: Edit[]) => void} growTo
@@ -114,14 +114,14 @@ export function createRollActions(deps) {
     if (!t) return;
     const p = patternAt(store.song, t.id, ui.pattern);
     const notes = p ? Object.values(p.notes) : [];
-    if (t.kind === 'drums') { ui.roll.drumTop = 0; return; }
-    if (!notes.length) { ui.roll.scrollY = 72; return; }
-    // The highest note a few rows under the top; when everything fits, the notes sit in the middle.
-    const hi = Math.max(...notes.map((n) => n.pitch));
-    const lo = Math.min(...notes.map((n) => n.pitch));
-    const rows = Math.max(1, Math.floor(areaH / Math.max(1, Math.round(ui.roll.rowH))));
-    const spare = rows - (hi - lo + 1);
-    ui.roll.scrollY = Math.min(127, hi + (spare > 0 ? Math.max(2, Math.floor(spare / 2)) : 2));
+    if (t.kind === 'drums') { ui.roll.drumTop = 0; ui.roll.fit = null; return; }
+    // The span of keys to show: the notes there are, or the octave above middle C for an empty
+    // part. The roll puts it in the middle of the rows it really has on screen (rollTopRow), so
+    // this is right also for a window that is not laid out yet.
+    const hi = notes.length ? Math.max(...notes.map((n) => n.pitch)) : 72;
+    const lo = notes.length ? Math.min(...notes.map((n) => n.pitch)) : 60;
+    ui.roll.fit = { lo, hi };
+    ui.roll.scrollY = rollTopRow(ui.roll, false, pads, areaH);
   }
 
   // ---------------------------------------------------------------- notes
@@ -575,6 +575,8 @@ export function createRollActions(deps) {
     const t = selected();
     const drums = !!t && t.kind === 'drums';
     if (a.areaH > 0) areaH = a.areaH;
+    // The player takes over the scroll: from where the roll stands now.
+    if (r.fit) { if (!drums) r.scrollY = rollTopRow(r, false, pads, areaH); r.fit = null; }
     keepInRange();
     if (a.zoom && a.zoom !== 1) {
       const z = clamp(r.zoomX * a.zoom, ROLL_ZOOM.zoomX.min, ROLL_ZOOM.zoomX.max);
@@ -610,6 +612,14 @@ export function createRollActions(deps) {
   function rollNumber(param, value) {
     const r = ui.roll;
     const v = Math.round(value);
+    if (param === 'track') {
+      // The instrument box: another instrument of the same pattern.
+      const id = store.song.trackOrder[clamp(v, 0, store.song.trackOrder.length - 1)];
+      if (id && id !== ui.selectedTrack) deps.select(id);
+      ui.focus = 'roll';
+      redraw('roll');
+      return;
+    }
     if (param === 'snap') r.snap = Math.max(1, Number(SNAPS[clamp(v, 0, SNAPS.length - 1)].id) || TICKS_PER_STEP);
     else if (param === 'zoomX') r.zoomX = clamp(value, ROLL_ZOOM.zoomX.min, ROLL_ZOOM.zoomX.max);
     else if (param === 'rowH') r.rowH = clamp(value, ROLL_ZOOM.rowH.min, ROLL_ZOOM.rowH.max);

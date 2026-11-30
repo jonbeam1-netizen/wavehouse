@@ -1,6 +1,19 @@
-// The Sequencer pane: one row per track for the current pattern number. A track opens into step
-// rows: a drum track one per pad, a synth track one per pitch it uses (plus rows added by hand).
-// Folded, a track shows a small picture of its notes, and a press on it opens the piano roll.
+// The Sequencer pane: every instrument of the song, for the picked pattern. One line per
+// instrument, and under it the rows it branches out into:
+//
+//   an instrument's own line   its light (mute), solo, volume and pan, its name (a click opens its
+//                              instrument window), a button for its piano roll, and at the right:
+//                                - step buttons, while its part of the pattern holds only plain
+//                                  steps (a synth: nothing yet, or notes of one key no longer than
+//                                  a step), or
+//                                - a small picture of its notes, when they were written in the
+//                                  piano roll (a click on the picture opens the piano roll there)
+//   a drum kit                 opens into a row per drum under its line (the arrow folds it to the
+//                              one line, which then shows a picture of all its hits)
+//   a synth                    can be opened into a step row per key (its menu), with a line to add one
+//   the last line              + Synth, + Drums; a sound dragged from the browser onto it (or onto
+//                              empty space) becomes a new instrument, onto an instrument it
+//                              replaces that instrument's sound. The line the drop would land on is lit.
 //
 // How it is laid out (one scrolling area, so everything lines up without any scroll listener):
 //
@@ -22,48 +35,61 @@
 // repeat as cuts into 2, 3 or 4, a small shift by starting later in its cell. A row with a loop
 // length of its own has an end marker; past it, faint copies of its steps show what will play.
 //
-// The names column (colour, name, mute, solo, fold, row tools) is DOM; the steps are one canvas.
-// The play marker and the box round the step under the pointer are thin layers over the canvas,
-// moved without repainting the steps. Every colour and size comes from the theme (--seq-* in
+// The names column is DOM; the steps are one canvas. The play marker, the box round the step
+// under the pointer and the mark of a sound being dropped are thin layers over the canvas, moved
+// without repainting the steps. Every colour and size comes from the theme (--seq-* in
 // data/themes/default.json).
+//
+// A later stage adds a mixer track number to every instrument's line: its place is kept
+// (.seq-mix-slot, between the pan knob and the name; --seq-mix-slot-w wide, 0 for now).
 
 import * as W from './widgets/index.js';
 import {
-  patternAt, lengthAt, drawNotesPicture, notesByPitch, rowExtent, pickedRow, synthRows, noteName,
-  addRowPitch, BEAT_TICKS, BAR_TICKS,
+  patternAt, lengthAt, drawNotesPicture, notesByPitch, rowExtent, pickedRow, synthRows, synthLine, noteName,
+  addRowPitch, patternName, patternTint, BEAT_TICKS, BAR_TICKS,
 } from './patterns.js';
-import { TICKS_PER_STEP, DRUM_BASE_PITCH, hasRowLength, padLabel } from '../song/song.js';
+import { TICKS_PER_STEP, DRUM_BASE_PITCH, RANGES, DEFAULTS, hasRowLength, padLabel } from '../song/song.js';
 import { PATTERN_LENGTHS, SEQ_GRIDS, euclidSpan } from '../uiState.js';
 import { evenSpread } from '../input/paramMath.js';
 import { createPresenceLayer } from './presence.js';
 import { createSeqLane, LANES } from './seqLane.js';
 import { createSeqMenu } from './seqMenu.js';
 import {
-  ACTION_PATTERN_STEP, ACTION_TRACK_SELECT, ACTION_SEQ_FOLD, ACTION_PAD_PLAY, ACTION_SEQ_MENU,
-  ACTION_SEQ_LANE_TOGGLE, ACTION_SEQ_ROW_PLAY, ACTION_SEQ_ROW_ADD,
+  ACTION_TRACK_SELECT, ACTION_TRACK_ADD, ACTION_SEQ_FOLD, ACTION_PAD_PLAY, ACTION_SEQ_MENU,
+  ACTION_SEQ_LANE_TOGGLE, ACTION_SEQ_ROW_PLAY, ACTION_SEQ_ROW_ADD, ACTION_INSTRUMENT_OPEN, ACTION_ROLL_OPEN,
 } from '../input/actions.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Track} Track */
-/** @typedef {import('../song/song.js').Pattern} Pattern */
+/** @typedef {import('../song/song.js').PartView} Pattern */
 /** @typedef {import('../song/song.js').Note} Note */
 /** @typedef {import('../song/song.js').Defs} Defs */
 /** @typedef {import('../uiState.js').UiState} UiState */
 
 /** Room at the right end of the grid for the end markers of rows that loop with the pattern (px). */
 const END_PAD = 10;
+/** Room kept free at the right for a scrollbar, when working out how wide a step can be (px). */
+const SCROLLBAR = 14;
 /** How near the pointer must be to a row's end marker to take hold of it (px). */
 const END_GRAB = 5;
 /** The narrowest a hit is drawn, however late it starts in its cell (px). */
 const MIN_HIT = 5;
 /** Every note name, for the pitch stepper of a synth track's "add row" line. */
 const PITCH_NAMES = Array.from({ length: 128 }, (_, p) => noteName(p));
+/** An instrument's volume and pan as ParamDefs, so the kit's knobs can show them. */
+const VOLUME = { id: 'volume', name: 'Volume', kind: /** @type {'number'} */ ('number'), min: RANGES.volume.min, max: RANGES.volume.max, default: DEFAULTS.trackVolume, curve: 'lin', unit: '' };
+const PAN = { id: 'pan', name: 'Pan', kind: /** @type {'number'} */ ('number'), min: RANGES.pan.min, max: RANGES.pan.max, default: 0, curve: 'lin', unit: '' };
+const MUTE = { id: 'mute', name: 'Mute', kind: /** @type {'toggle'} */ ('toggle'), min: 0, max: 1, default: 0 };
+const SOLO = { id: 'solo', name: 'Solo', kind: /** @type {'toggle'} */ ('toggle'), min: 0, max: 1, default: 0 };
 
 /**
  * @typedef {Object} Row
- * @property {string} trackId
- * @property {'track'|'row'|'add'} kind   a track's own line, a step row, a synth track's "add a row" line
- * @property {number} pitch               the step row's pitch (drums: 36 + pad index), else -1
+ * @property {string} trackId              '' for the last line (add an instrument)
+ * @property {'track'|'row'|'add'|'new'} kind   an instrument's own line, a step row under it, a synth's
+ *                                         "add a row" line, the last line (add an instrument)
+ * @property {boolean} steps               it is painted with steps: every 'row', and an instrument's
+ *                                         own line while that shows step buttons
+ * @property {number} pitch                the pitch its steps play (drums: 36 + pad index), else -1
  * @property {number} y
  * @property {number} h
  */
@@ -79,15 +105,31 @@ const PITCH_NAMES = Array.from({ length: 128 }, (_, p) => noteName(p));
  */
 
 /**
- * What the grid needs to know about a track at the current pattern number.
+ * What the grid needs to know about an instrument in the picked pattern.
  * @typedef {Object} TrackInfo
- * @property {Pattern|null} pattern
- * @property {number} own                  ticks of the pattern's own length (what is shown when it has none)
+ * @property {Pattern|null} pattern        its part of the picked pattern
+ * @property {number} own                  ticks of the pattern's own length (what is shown when there is none)
  * @property {Map<number, Note[]>} byPitch
  * @property {Map<number, RowInfo>} rows   by pitch, for the pitches that have notes or a row
  * @property {number} hidden               notes kept past the end, over all its rows
- * @property {boolean} quiet               muted, or another track is soloed
- * @property {boolean} open                opened into step rows
+ * @property {boolean} quiet               muted, or another instrument is soloed
+ * @property {boolean} open                opened into step rows under its line
+ * @property {boolean} steps               its own line shows step buttons
+ * @property {number} stepPitch            the key those steps play
+ * @property {number} count                how many notes it has in the pattern
+ * @property {number} top                  y of its own line
+ * @property {number} bottom               y under its last row
+ */
+
+/**
+ * The knobs and switches of one instrument's line, kept so they can be set without rebuilding
+ * the line (a rebuild would cut a knob drag short).
+ * @typedef {Object} LineControls
+ * @property {HTMLElement} line
+ * @property {{el: HTMLElement, update: (state: {value: number}) => void}} mute
+ * @property {{el: HTMLElement, update: (state: {value: number}) => void}} solo
+ * @property {{el: HTMLElement, update: (state: {value: number, active?: boolean}) => void}} volume
+ * @property {{el: HTMLElement, update: (state: {value: number, active?: boolean}) => void}} pan
  */
 
 /**
@@ -122,21 +164,34 @@ function box(c, x, y, w, h, r) {
 }
 
 /**
+ * The small picture on the "open the piano roll" button: a few notes on rows.
+ * @returns {SVGElement}
+ */
+function rollIcon() {
+  const s = W.svg('svg', { viewBox: '0 0 14 12', 'aria-hidden': 'true', class: 'seq-roll-icon' });
+  s.append(
+    W.svg('rect', { x: 1, y: 1.5, width: 5, height: 2.2, rx: 0.6 }),
+    W.svg('rect', { x: 5, y: 5, width: 6, height: 2.2, rx: 0.6 }),
+    W.svg('rect', { x: 8.5, y: 8.5, width: 4.5, height: 2.2, rx: 0.6 }),
+  );
+  return s;
+}
+
+/**
  * @param {{defs: Defs}} ctx
  */
 export function createSequencerPane(ctx) {
   const pads = ctx.defs.drums.pads;
+  const maxTracks = ctx.defs.limits.maxTracks;
 
-  // ---- head tools: pattern number, length, grid, swing, the hidden-notes hint, the lane switch ----
-  const prev = button('choice-step', '‹', ACTION_PATTERN_STEP, 'Previous pattern number');
-  prev.dataset.dir = '-1';
-  const next = button('choice-step', '›', ACTION_PATTERN_STEP, 'Next pattern number');
-  next.dataset.dir = '1';
-  const label = W.el('span', 'choice-name pattern-name');
-  const picker = W.el('div', 'choice-box pattern-picker');
-  picker.append(prev, label, next);
+  // ---- head tools: which pattern, its length, grid, swing, the hidden-notes hint, the lane switch ----
+  const chip = W.el('span', 'pattern-chip seq-pattern-chip');
+  const chipName = W.el('span', 'pattern-chip-name');
+  chip.append(W.el('span', 'pattern-chip-dot'), chipName);
+  chip.title = 'The picked pattern: every row here is one instrument inside it. Pick another in the top bar, in the playlist’s pattern list, or by clicking a block on the playlist.';
   const lengths = W.createTabs({ group: 'patLen', tabs: PATTERN_LENGTHS, look: 'segment' });
   const lenCaption = W.el('span', 'bar-caption', 'Bars');
+  lengths.el.title = 'How long the picked pattern is, for every instrument in it';
   const gridCaption = W.el('span', 'bar-caption', 'Grid');
   const gridBox = W.createChoice({
     def: { id: 'grid', name: 'Grid', kind: 'choice', min: 0, max: SEQ_GRIDS.length - 1, choices: SEQ_GRIDS.map((g) => g.label) },
@@ -150,29 +205,31 @@ export function createSequencerPane(ctx) {
     scope: 'song', orient: 'h', label: 'Swing',
   });
   swing.el.classList.add('seq-swing');
-  swing.el.title = 'Swing for the whole song: how late every second 16th plays. Each track takes a share of it (right click a track’s name).';
+  swing.el.title = 'Swing for the whole song: how late every second 16th plays. Each instrument takes a share of it (its menu).';
   const hiddenHint = W.el('span', 'seq-hidden-hint');
   hiddenHint.title = 'These notes sit after the end of the pattern (or of their row). They are kept in the song, but not shown and not played. Choose a longer pattern (Bars) or row to get them back.';
   const spacer = W.el('span', 'seq-tools-space');
   const laneBtn = button('pill-btn seq-lane-btn', 'Lane', ACTION_SEQ_LANE_TOGGLE, 'Show or hide the lane under the steps (velocity, chance, repeat, shift)');
-  const tools = [picker, lenCaption, lengths.el, gridCaption, gridBox.el, swingCaption, swing.el, hiddenHint, spacer, laneBtn];
+  const tools = [chip, lenCaption, lengths.el, gridCaption, gridBox.el, swingCaption, swing.el, hiddenHint, spacer, laneBtn];
 
   // ---- body ----
   const body = W.el('div', 'seq');
   // No browser menu anywhere in the sequencer: right click rubs out or opens the tools.
   body.dataset.noMenu = '1';
+  // A sound dragged from the browser and dropped anywhere here that is not an instrument: a new instrument.
+  body.dataset.dropZone = 'sequencer';
   const scroll = W.el('div', 'seq-scroll');
   const inner = W.el('div', 'seq-inner');
   const corner = W.el('div', 'seq-corner');
   const where = W.el('span', 'seq-where');
   where.title = 'Bar . beat . step under the pointer';
-  corner.append(where);
+  corner.append(W.el('span', 'seq-corner-caption', 'Instruments'), where);
   const rulerWrap = W.el('div', 'seq-rulerwrap');
   const names = W.el('div', 'seq-names');
   const gridWrap = W.el('div', 'seq-gridwrap');
   /** @type {Row[]} */
   let rows = [];
-  /** 16th steps the pattern number shows, and the same in ticks. */
+  /** 16th steps the picked pattern shows, and the same in ticks. */
   let steps = 16;
   let total = 16 * TICKS_PER_STEP;
   /** Ticks per shown step, px per shown step, px per tick. */
@@ -198,7 +255,9 @@ export function createSequencerPane(ctx) {
   const marker = W.el('div', 'play-marker seq-marker');
   marker.hidden = true;
   const others = createPresenceLayer();
-  gridWrap.append(sharp.canvas, hoverBox, marker, others.el);
+  // While a sound is dragged, each instrument's rows are a place to drop it (see drawDrop).
+  const dropZones = W.el('div', 'seq-drop-zones');
+  gridWrap.append(sharp.canvas, hoverBox, marker, others.el, dropZones);
 
   const lane = createSeqLane();
   const menu = createSeqMenu();
@@ -207,13 +266,17 @@ export function createSequencerPane(ctx) {
   const top = W.el('div', 'seq-band seq-band-top');
   top.append(corner, rulerWrap);
   const mid = W.el('div', 'seq-band seq-band-mid');
-  mid.append(names, gridWrap);
+  // Where a dragged sound would land: a lit band over the names and the grid.
+  const dropMark = W.el('div', 'seq-drop-mark');
+  dropMark.hidden = true;
+  const dropText = W.el('span', 'seq-drop-text');
+  dropMark.append(dropText);
+  mid.append(names, gridWrap, dropMark);
   const bottom = W.el('div', 'seq-band seq-band-bottom');
   bottom.append(lane.head, lane.wrap);
   inner.append(top, mid, bottom);
   scroll.append(inner);
-  const empty = W.el('p', 'empty-note seq-empty', 'No tracks yet. Add a synth or a drum track on the left.');
-  body.append(scroll, empty, menu.el);
+  body.append(scroll, menu.el);
 
   /**
    * @param {Track} t
@@ -244,6 +307,16 @@ export function createSequencerPane(ctx) {
       ti.rows.set(pitch, ri);
     }
     return ri;
+  }
+
+  /**
+   * The row with step buttons for a track and a pitch (a step row, or the instrument's own line).
+   * @param {string} trackId
+   * @param {number} pitch
+   * @returns {Row|null}
+   */
+  function stepRow(trackId, pitch) {
+    return rows.find((q) => q.steps && q.trackId === trackId && q.pitch === pitch) || null;
   }
 
   // ---------------------------------------------------------------- drawing
@@ -310,95 +383,132 @@ export function createSequencerPane(ctx) {
       stripe: W.tokenPx('--seq-chance-stripe', 4),
     };
     const gridW = total * ppt;
-    const cells = Math.ceil(total / grid);
     const picked = pickedRow(song, ui);
     const hv = ui.seqHover;
+    const fontPx = Math.round(W.tokenPx('--seq-ruler-font', 11));
+    const font = W.token('--font-ui');
     // The even spread being set in the row menu, shown on its row before it is applied.
     const m = ui.seqMenu && ui.seqMenu.pitch >= 0 && ui.seqMenu.page === 'euclid' ? ui.seqMenu : null;
 
     for (const r of rows) {
+      if (r.kind === 'new') {
+        // The last line: where a new instrument goes.
+        c.fillStyle = W.token('--seq-new-row');
+        c.fillRect(0, r.y, w, r.h);
+        c.fillStyle = W.token('--text-3');
+        c.font = '500 ' + fontPx + 'px ' + font;
+        c.textBaseline = 'middle';
+        c.fillText('Drag a sound from the browser here for a new instrument, or onto an instrument to change its sound', 10, r.y + r.h / 2, Math.max(40, gridW - 16));
+        continue;
+      }
       const t = song.tracks[r.trackId];
       const ti = info.get(r.trackId);
       if (!t || !ti) continue;
       const color = W.token('--track-' + t.color);
-      if (r.kind !== 'row') {
-        c.fillStyle = W.token('--seq-track-row');
-        c.fillRect(0, r.y, w, r.h);
-        if (r.kind === 'add') continue;
-        c.fillStyle = W.token('--seq-row-line');
-        c.fillRect(0, r.y + r.h - 1, w, 1);
-        // A folded track shows a picture of its notes.
-        if (!ti.open) {
-          c.fillStyle = W.token('--seq-picture-bg');
-          box(c, 2, r.y + 3, gridW - 4, r.h - 7, look.radius);
-          c.fill();
-          if (ti.pattern && Object.keys(ti.pattern.notes).length) {
-            c.globalAlpha = ti.quiet ? look.quiet : 1;
-            drawNotesPicture(c, ti.pattern, { x: 4, y: r.y + 5, w: gridW - 8, h: r.h - 11 }, steps, color, t.kind === 'drums', pads.length);
-            c.globalAlpha = 1;
-          } else if (t.kind === 'synth') {
-            c.fillStyle = W.token('--text-3');
-            c.font = '500 ' + Math.round(W.tokenPx('--seq-ruler-font', 11)) + 'px ' + W.token('--font-ui');
-            c.textBaseline = 'middle';
-            c.fillText('Click for the piano roll, ▸ for step rows', 10, r.y + r.h / 2);
-          }
-        }
+      if (r.steps) {
+        drawStepRow(c, r, t, ti, color, look, picked, hv, m, ui, gridW);
+        if (r.kind === 'track') { c.fillStyle = W.token('--seq-row-line'); c.fillRect(0, r.y + r.h - 1, w, 1); }
         continue;
       }
-
-      // A step row. First the beats: every other beat is a shade lighter.
-      const ri = rowInfo(ti, r.pitch);
-      for (let b = 0; b * BEAT_TICKS < total; b++) {
-        c.fillStyle = b % 2 ? look.beatB : look.beatA;
-        c.fillRect(b * BEAT_TICKS * ppt, r.y, Math.min(BEAT_TICKS, total - b * BEAT_TICKS) * ppt, r.h);
-      }
-      const isPicked = !!picked && picked.trackId === t.id && picked.pitch === r.pitch;
-      if (isPicked) { c.fillStyle = W.token('--seq-row-picked'); c.fillRect(0, r.y, gridW, r.h); }
-      const y = r.y + look.gap;
-      const sh = r.h - look.gap * 2;
-      const sw = cellW - look.gap * 2;
-      // Off steps: dark keys. Past the track's own pattern end, and past the row's own length
-      // (where the ghosts go), fainter still.
-      for (let col = 0; col < cells; col++) {
-        const tick = col * grid;
-        c.fillStyle = tick >= ti.own || tick >= ri.limit ? look.outside : (Math.floor(tick / BEAT_TICKS) % 2 ? look.offB : look.offA);
-        box(c, col * cellW + look.gap, y, sw, sh, look.radius);
-        c.fill();
-      }
-      const previewing = !!m && m.trackId === t.id && m.pitch === r.pitch;
-      // Hits, each where it really starts; then, for a row with its own length, faint copies of
-      // them all the way to the end of the pattern: what will play there.
-      for (const n of ri.notes) {
-        if (n.start >= ri.limit) continue;
-        const strength = (ti.quiet || n.start >= ti.own ? look.quiet : 1) * (previewing ? 0.45 : 1);
-        drawHit(c, n, n.start, y, sh, color, strength, look, t.kind === 'synth');
-        if (ri.looped) for (let at = n.start + ri.limit; at < total; at += ri.limit) drawHit(c, n, at, y, sh, color, strength * look.ghost, look, false);
-      }
-      if (previewing) {
-        const span = euclidSpan(ui.seqEuclid.span, Math.ceil(ri.limit / grid));
-        const spread = evenSpread(Math.min(span, ui.seqEuclid.hits), span, ui.seqEuclid.rotate);
-        c.strokeStyle = W.token('--seq-preview');
-        c.lineWidth = 2;
-        for (let col = 0; col * grid < ri.limit; col++) {
-          if (!spread[col % span]) continue;
-          box(c, col * cellW + look.gap + 1, y + 1, sw - 2, sh - 2, look.radius);
-          c.stroke();
-        }
-      }
-      // The end marker: always on a row with its own length; on the picked row and the row
-      // pointed at it waits at the end of the pattern, to be dragged in.
-      const hot = !!hv && hv.trackId === t.id && hv.pitch === r.pitch;
-      if (ri.looped || isPicked || hot) {
-        const x = Math.round(ri.looped ? ri.limit * ppt : gridW + 3);
-        c.fillStyle = ri.looped ? W.token('--seq-row-end') : W.token('--seq-row-end-idle');
-        c.fillRect(x - 1, r.y + 1, 3, r.h - 2);
-        c.fillRect(x - 3, r.y + Math.round(r.h / 2) - 3, 7, 6);
+      c.fillStyle = W.token('--seq-track-row');
+      c.fillRect(0, r.y, w, r.h);
+      if (r.kind === 'add') continue;
+      c.fillStyle = W.token('--seq-row-line');
+      c.fillRect(0, r.y + r.h - 1, w, 1);
+      // An instrument's own line without step buttons. Opened into rows: nothing to add here.
+      // Else a picture of its notes (a click on it opens the piano roll).
+      if (ti.open) continue;
+      c.fillStyle = W.token('--seq-picture-bg');
+      box(c, 2, r.y + 3, gridW - 4, r.h - 7, look.radius);
+      c.fill();
+      c.strokeStyle = W.token('--seq-picture-line');
+      c.lineWidth = 1;
+      box(c, 2.5, r.y + 3.5, gridW - 5, r.h - 8, look.radius);
+      c.stroke();
+      if (ti.pattern && ti.count) {
+        c.globalAlpha = ti.quiet ? look.quiet : 1;
+        drawNotesPicture(c, ti.pattern, { x: 5, y: r.y + 6, w: gridW - 10, h: r.h - 13 }, steps, color, t.kind === 'drums', pads.length);
+        c.globalAlpha = 1;
+      } else {
+        c.fillStyle = W.token('--text-3');
+        c.font = '500 ' + fontPx + 'px ' + font;
+        c.textBaseline = 'middle';
+        c.fillText(t.kind === 'drums' ? 'No hits in this pattern yet. Open the kit (the arrow) to paint steps.' : 'Click for the piano roll', 10, r.y + r.h / 2, Math.max(40, gridW - 16));
       }
     }
     // Bar lines over everything, in the gutter between two steps.
     const barW = W.tokenPx('--seq-bar-line-w', 2);
+    const last = rows.length ? rows[rows.length - 1] : null;
+    const linesEnd = last && last.kind === 'new' ? last.y : h;
     c.fillStyle = W.token('--seq-bar-line');
-    for (let t = BAR_TICKS; t < total; t += BAR_TICKS) c.fillRect(Math.round(t * ppt) - Math.floor(barW / 2), 0, barW, h);
+    for (let t = BAR_TICKS; t < total; t += BAR_TICKS) c.fillRect(Math.round(t * ppt) - Math.floor(barW / 2), 0, barW, linesEnd);
+  }
+
+  /**
+   * One row of step buttons: a drum's row, a synth's row for one key, or a synth's own line.
+   * @param {CanvasRenderingContext2D} c
+   * @param {Row} r
+   * @param {Track} t
+   * @param {TrackInfo} ti
+   * @param {string} color
+   * @param {any} look
+   * @param {{trackId: string, pitch: number}|null} picked
+   * @param {any} hv        uiState.seqHover
+   * @param {any} m         the open row menu while it shows the even spread, else null
+   * @param {UiState} ui
+   * @param {number} gridW
+   * @returns {void}
+   */
+  function drawStepRow(c, r, t, ti, color, look, picked, hv, m, ui, gridW) {
+    const cells = Math.ceil(total / grid);
+    // First the beats: every other beat is a shade lighter.
+    const ri = rowInfo(ti, r.pitch);
+    for (let b = 0; b * BEAT_TICKS < total; b++) {
+      c.fillStyle = b % 2 ? look.beatB : look.beatA;
+      c.fillRect(b * BEAT_TICKS * ppt, r.y, Math.min(BEAT_TICKS, total - b * BEAT_TICKS) * ppt, r.h);
+    }
+    const isPicked = !!picked && picked.trackId === t.id && picked.pitch === r.pitch;
+    if (isPicked) { c.fillStyle = W.token('--seq-row-picked'); c.fillRect(0, r.y, gridW, r.h); }
+    const y = r.y + look.gap;
+    const sh = r.h - look.gap * 2;
+    const sw = cellW - look.gap * 2;
+    // Off steps: dark keys. Past the pattern's own end, and past the row's own length (where the
+    // ghosts go), fainter still.
+    for (let col = 0; col < cells; col++) {
+      const tick = col * grid;
+      c.fillStyle = tick >= ti.own || tick >= ri.limit ? look.outside : (Math.floor(tick / BEAT_TICKS) % 2 ? look.offB : look.offA);
+      box(c, col * cellW + look.gap, y, sw, sh, look.radius);
+      c.fill();
+    }
+    const previewing = !!m && m.trackId === t.id && m.pitch === r.pitch;
+    // Hits, each where it really starts; then, for a row with its own length, faint copies of
+    // them all the way to the end of the pattern: what will play there.
+    for (const n of ri.notes) {
+      if (n.start >= ri.limit) continue;
+      const strength = (ti.quiet || n.start >= ti.own ? look.quiet : 1) * (previewing ? 0.45 : 1);
+      drawHit(c, n, n.start, y, sh, color, strength, look, t.kind === 'synth');
+      if (ri.looped) for (let at = n.start + ri.limit; at < total; at += ri.limit) drawHit(c, n, at, y, sh, color, strength * look.ghost, look, false);
+    }
+    if (previewing) {
+      const span = euclidSpan(ui.seqEuclid.span, Math.ceil(ri.limit / grid));
+      const spread = evenSpread(Math.min(span, ui.seqEuclid.hits), span, ui.seqEuclid.rotate);
+      c.strokeStyle = W.token('--seq-preview');
+      c.lineWidth = 2;
+      for (let col = 0; col * grid < ri.limit; col++) {
+        if (!spread[col % span]) continue;
+        box(c, col * cellW + look.gap + 1, y + 1, sw - 2, sh - 2, look.radius);
+        c.stroke();
+      }
+    }
+    // The end marker: always on a row with its own length; on the picked row and the row
+    // pointed at it waits at the end of the pattern, to be dragged in.
+    const hot = !!hv && hv.trackId === t.id && hv.pitch === r.pitch;
+    if (ri.looped || isPicked || hot) {
+      const x = Math.round(ri.looped ? ri.limit * ppt : gridW + 3);
+      c.fillStyle = ri.looped ? W.token('--seq-row-end') : W.token('--seq-row-end-idle');
+      c.fillRect(x - 1, r.y + 1, 3, r.h - 2);
+      c.fillRect(x - 3, r.y + Math.round(r.h / 2) - 3, 7, 6);
+    }
   }
 
   /**
@@ -472,13 +582,19 @@ export function createSequencerPane(ctx) {
   // ---------------------------------------------------------------- layout
 
   /**
-   * Works out the rows (tracks, and the step rows of open tracks) in px, and what each track holds.
+   * Works out the rows (every instrument, and the rows of open ones) in px, and what each
+   * instrument holds in the picked pattern.
    * @param {Song} song
    * @param {UiState} ui
    * @returns {void}
    */
   function layout(song, ui) {
-    cellW = Math.round(W.tokenPx('--seq-cell-w', 18));
+    // A step is as wide as the theme says, but in a narrow pane it gets narrower (down to the
+    // theme's smallest), so a whole bar of 16ths stays in view next to the names.
+    const widest = Math.round(W.tokenPx('--seq-cell-w', 18));
+    const narrowest = Math.min(widest, Math.round(W.tokenPx('--seq-cell-min-w', 14)));
+    const room = scroll.clientWidth - Math.round(W.tokenPx('--seq-names-w', 200)) - END_PAD - SCROLLBAR;
+    cellW = room > 0 ? Math.max(narrowest, Math.min(widest, Math.floor(room / 16))) : widest;
     grid = SEQ_GRIDS.some((g) => g.id === ui.seqGrid) ? ui.seqGrid : TICKS_PER_STEP;
     ppt = cellW / grid;
     total = steps * TICKS_PER_STEP;
@@ -492,22 +608,35 @@ export function createSequencerPane(ctx) {
       const t = song.tracks[id];
       const p = patternAt(song, id, ui.pattern);
       const open = t.kind === 'drums' ? !ui.seqFolded.has(id) : ui.seqOpen.has(id);
+      // A synth that is not opened into rows paints steps on its own line, while its part is plain steps.
+      const line = t.kind === 'synth' && !open ? synthLine(p) : { steps: false, pitch: -1 };
       /** @type {TrackInfo} */
-      const ti = { pattern: p, own: p ? p.lengthSteps * TICKS_PER_STEP : total, byPitch: notesByPitch(p), rows: new Map(), hidden: 0, quiet: t.mute || (anySolo && !t.solo), open };
+      const ti = {
+        pattern: p, own: p ? p.lengthSteps * TICKS_PER_STEP : total, byPitch: notesByPitch(p), rows: new Map(), hidden: 0,
+        quiet: t.mute || (anySolo && !t.solo), open, steps: line.steps, stepPitch: line.pitch,
+        count: p ? Object.keys(p.notes).length : 0, top: y, bottom: y,
+      };
       info.set(id, ti);
       for (const pitch of ti.byPitch.keys()) ti.hidden += rowInfo(ti, pitch).hidden;
-      rows.push({ trackId: id, kind: 'track', pitch: -1, y, h: tr });
+      rows.push({ trackId: id, kind: 'track', steps: line.steps, pitch: line.steps ? line.pitch : -1, y, h: tr });
       y += tr;
-      if (!open) continue;
-      const pitches = t.kind === 'drums' ? pads.map((_, i) => DRUM_BASE_PITCH + i) : synthRows(song, ui, id);
-      for (const pitch of pitches) { rows.push({ trackId: id, kind: 'row', pitch, y, h: pr }); y += pr; }
-      if (t.kind === 'synth') { rows.push({ trackId: id, kind: 'add', pitch: -1, y, h: pr + 4 }); y += pr + 4; }
+      if (open) {
+        const pitches = t.kind === 'drums' ? pads.map((_, i) => DRUM_BASE_PITCH + i) : synthRows(song, ui, id);
+        for (const pitch of pitches) { rows.push({ trackId: id, kind: 'row', steps: true, pitch, y, h: pr }); y += pr; }
+        if (t.kind === 'synth') { rows.push({ trackId: id, kind: 'add', steps: false, pitch: -1, y, h: pr + 4 }); y += pr + 4; }
+      }
+      ti.bottom = y;
     }
+    // The last line: add an instrument.
+    const nh = Math.round(W.tokenPx('--seq-row-new-h', 26));
+    rows.push({ trackId: '', kind: 'new', steps: false, pitch: -1, y, h: nh });
+    const rowsEnd = y;
+    y += nh;
     const width = Math.ceil(total * ppt) + END_PAD + 'px';
     sharp.canvas.style.width = width;
     sharp.canvas.style.height = Math.max(1, y) + 'px';
-    // The play marker and the lines it crosses end with the last row.
-    marker.style.height = Math.max(1, y) + 'px';
+    // The play marker and the lines it crosses end with the last instrument.
+    marker.style.height = Math.max(1, rowsEnd) + 'px';
     ruler.canvas.style.width = width;
   }
 
@@ -516,6 +645,13 @@ export function createSequencerPane(ctx) {
   /** The pitch steppers of the "add row" lines, by track id. */
   /** @type {Map<string, {el: HTMLElement, update: (state: {value: number}) => void}>} */
   let addBoxes = new Map();
+  /** The knobs and switches of every instrument's line, by track id. */
+  /** @type {Map<string, LineControls>} */
+  let controls = new Map();
+  /** The buttons of the last line. */
+  /** @type {HTMLButtonElement[]} */
+  let addButtons = [];
+
   /**
    * @param {Song} song
    * @param {UiState} ui
@@ -523,12 +659,12 @@ export function createSequencerPane(ctx) {
    */
   function drawNames(song, ui) {
     const picked = pickedRow(song, ui);
-    const key = JSON.stringify([ui.selectedTrack, picked, ui.seqMenu && [ui.seqMenu.trackId, ui.seqMenu.pitch], song.trackOrder.map((id) => {
+    const key = JSON.stringify([picked, ui.seqMenu && [ui.seqMenu.trackId, ui.seqMenu.pitch], song.trackOrder.map((id) => {
       const t = song.tracks[id];
       const ti = /** @type {TrackInfo} */ (info.get(id));
-      return [id, t.name, t.color, t.mute, t.solo, t.kind, t.swing, ti.open, ti.hidden, ti.quiet];
+      return [id, t.name, t.color, t.kind, t.swing, ti.open, ti.hidden, ti.quiet, ti.steps, ti.stepPitch, ti.count > 0];
     }), rows.map((r) => {
-      if (r.kind !== 'row') return r.kind === 'add' ? 'a' : r.h;
+      if (!r.trackId || r.kind !== 'row') return r.kind + r.h;
       const ri = rowInfo(/** @type {TrackInfo} */ (info.get(r.trackId)), r.pitch);
       // The row's name is in the key too: a drum pad can be renamed or set to another drum.
       return [r.pitch, r.h, ri.hidden, ri.looped ? ri.limit : 0, rowName(song.tracks[r.trackId], r.pitch)];
@@ -537,9 +673,46 @@ export function createSequencerPane(ctx) {
       namesKey = key;
       names.replaceChildren();
       addBoxes = new Map();
+      controls = new Map();
+      addButtons = [];
       for (const r of rows) names.append(nameLine(song, ui, r, picked));
+      // The places a dragged sound can be dropped on an instrument: its line and the rows under it.
+      dropZones.replaceChildren(...song.trackOrder.map((id) => {
+        const ti = /** @type {TrackInfo} */ (info.get(id));
+        const z = W.el('div', 'seq-drop-zone');
+        z.dataset.dropZone = 'seq:' + id;
+        z.style.top = ti.top + 'px';
+        z.style.height = ti.bottom - ti.top + 'px';
+        return z;
+      }));
     }
     for (const [id, boxEl] of addBoxes) boxEl.update({ value: addRowPitch(song, ui, id) });
+    drawControls(song, ui);
+  }
+
+  /**
+   * Sets the lights, the knobs and the picked mark of every instrument's line, in place.
+   * @param {Song} song
+   * @param {UiState} ui
+   * @returns {void}
+   */
+  function drawControls(song, ui) {
+    for (const [id, c] of controls) {
+      const t = song.tracks[id];
+      if (!t) continue;
+      const scope = 'track:' + id;
+      c.mute.update({ value: t.mute ? 1 : 0 });
+      c.solo.update({ value: t.solo ? 1 : 0 });
+      c.volume.update({ value: t.volume, active: ui.activeKey === scope + '|volume' });
+      c.pan.update({ value: t.pan, active: ui.activeKey === scope + '|pan' });
+      c.volume.el.title = 'Volume of ' + t.name + ': ' + W.formatValue(t.volume, VOLUME, { gainDb: true }) + '. Drag up or down; double-click for the start value.';
+      c.pan.el.title = 'Pan of ' + t.name + ': ' + W.formatValue(t.pan, PAN) + '. Drag up or down; double-click for the centre.';
+      c.mute.el.title = t.mute ? t.name + ' is muted. Click to hear it again.' : 'Lit: ' + t.name + ' plays. Click to mute it.';
+      W.setClass(c.line, 'is-selected', ui.selectedTrack === id);
+      W.setClass(c.line, 'is-muted', t.mute);
+    }
+    const full = song.trackOrder.length >= maxTracks;
+    for (const b of addButtons) b.disabled = full;
   }
 
   /**
@@ -551,48 +724,83 @@ export function createSequencerPane(ctx) {
    * @returns {HTMLElement}
    */
   function nameLine(song, ui, r, picked) {
-    const t = song.tracks[r.trackId];
-    const ti = /** @type {TrackInfo} */ (info.get(r.trackId));
     const row = W.el('div', 'seq-name seq-name-' + r.kind);
     row.style.height = r.h + 'px';
+    if (r.kind === 'new') {
+      // The last line: add an instrument.
+      const addSynth = button('pill-btn seq-new-btn', '+ Synth', ACTION_TRACK_ADD, 'Add a synth instrument');
+      addSynth.dataset.kind = 'synth';
+      const addDrums = button('pill-btn seq-new-btn', '+ Drums', ACTION_TRACK_ADD, 'Add a drum kit');
+      addDrums.dataset.kind = 'drums';
+      addButtons = [addSynth, addDrums];
+      const count = W.el('span', 'seq-new-count', song.trackOrder.length + ' / ' + maxTracks);
+      count.title = song.trackOrder.length + ' of at most ' + maxTracks + ' instruments';
+      row.append(addSynth, addDrums, count);
+      return row;
+    }
+    const t = song.tracks[r.trackId];
+    const ti = /** @type {TrackInfo} */ (info.get(r.trackId));
     row.style.setProperty('--track-color', 'var(--track-' + t.color + ')');
-    const menuOpen = !!ui.seqMenu && ui.seqMenu.trackId === t.id && ui.seqMenu.pitch === r.pitch;
+    // A sound dropped on any line of an instrument lands on that instrument.
+    row.dataset.dropZone = 'seq:' + t.id;
+    const menuOpen = !!ui.seqMenu && ui.seqMenu.trackId === t.id && (ui.seqMenu.pitch === r.pitch || (r.kind === 'track' && ui.seqMenu.pitch === ti.stepPitch && ti.steps));
 
     if (r.kind === 'track') {
       row.dataset.action = ACTION_TRACK_SELECT;
       row.dataset.id = t.id;
-      // Right click on the track's line opens its own menu (its share of the swing).
+      // Right click on the instrument's line opens its own menu.
       row.dataset.context = ACTION_SEQ_MENU;
       row.dataset.track = t.id;
       row.dataset.pitch = '-1';
-      W.setClass(row, 'is-selected', ui.selectedTrack === t.id);
-      W.setClass(row, 'is-muted', t.mute);
       W.setClass(row, 'is-menu', menuOpen);
-      const fold = button('icon-btn seq-fold', ti.open ? '▾' : '▸', ACTION_SEQ_FOLD, ti.open ? 'Fold the step rows' : t.kind === 'drums' ? 'Open the pads' : 'Open step rows for this synth');
-      fold.dataset.id = t.id;
-      row.append(fold, W.el('span', 'seq-track-name', t.name));
-      // Notes past the end of the pattern: kept, not shown. Say so on the track's own line when
-      // its rows cannot (a folded track).
+      W.setClass(row, 'is-quiet', ti.quiet);
+      W.setClass(row, 'has-notes', ti.count > 0);
+      // The controls at the left are one block of a fixed width, so the names of all lines (and the
+      // drum names under a kit) start in one column.
+      const ctl = W.el('span', 'seq-ctl');
+      // The arrow: a drum kit folds to one line and opens into a row per drum. A synth has it
+      // only while it is opened into step rows (its menu opens it).
+      if (t.kind === 'drums' || ti.open) {
+        const fold = button('icon-btn seq-fold', ti.open ? '▾' : '▸', ACTION_SEQ_FOLD, ti.open ? (t.kind === 'drums' ? 'Fold the kit to one line' : 'Fold the step rows') : 'Open the kit: a row for every drum');
+        fold.dataset.id = t.id;
+        ctl.append(fold);
+      } else ctl.append(W.el('span', 'seq-fold-space'));
+      const scope = 'track:' + t.id;
+      const mute = W.createToggle({ def: MUTE, scope, look: 'square', tone: 'mute', label: 'Mute' });
+      mute.el.classList.add('seq-light');
+      const solo = W.createToggle({ def: SOLO, scope, look: 'square', tone: 'solo', label: 'Solo' });
+      solo.el.title = 'Solo: hear only ' + t.name + ' (Ctrl + click adds it to the solos)';
+      const volume = W.createKnob({ def: VOLUME, scope, size: 'sm', label: 'Volume' });
+      volume.el.classList.add('seq-knob');
+      const pan = W.createKnob({ def: PAN, scope, size: 'sm', label: 'Pan' });
+      pan.el.classList.add('seq-knob');
+      // Kept free for the mixer track number of a later stage.
+      const mixSlot = W.el('span', 'seq-mix-slot');
+      const name = button('seq-track-name', t.name, ACTION_INSTRUMENT_OPEN, t.name + ': click to open this instrument. Right click for its menu.');
+      name.dataset.id = t.id;
+      ctl.append(mute.el, solo.el, volume.el, pan.el, mixSlot);
+      row.append(ctl, name);
+      controls.set(t.id, { line: row, mute, solo, volume, pan });
+      // Notes past the end of the pattern: kept, not shown. Say so on the instrument's own line
+      // when its rows cannot (a folded kit, a synth's picture).
       if (ti.hidden && !ti.open) row.append(hiddenBadge(ti.hidden));
       if (t.swing < 1) {
         const share = W.el('span', 'seq-swing-badge', Math.round(t.swing * 100) + '%');
-        share.title = 'This track takes ' + Math.round(t.swing * 100) + '% of the song’s swing. Right click the name to change it.';
+        share.title = 'This instrument takes ' + Math.round(t.swing * 100) + '% of the song’s swing. Its menu changes it.';
         row.append(share);
       }
-      const more = button('icon-btn seq-row-menu', '⋯', ACTION_SEQ_MENU, 'Track menu for ' + t.name + ': its share of the swing');
+      const roll = button('icon-btn seq-roll-btn', '', ACTION_ROLL_OPEN, 'Piano roll: write ' + t.name + '’s notes for this pattern');
+      roll.dataset.trackId = t.id;
+      roll.append(rollIcon());
+      const more = button('icon-btn seq-row-menu', '⋯', ACTION_SEQ_MENU, 'Menu for ' + t.name + ': piano roll, step tools, name, colour, swing, remove');
       more.dataset.track = t.id;
       more.dataset.pitch = '-1';
-      const scope = 'track:' + t.id;
-      const mute = W.createToggle({ def: { id: 'mute', name: 'Mute', kind: 'toggle', min: 0, max: 1 }, scope, look: 'square', tone: 'mute', label: 'Mute' });
-      const solo = W.createToggle({ def: { id: 'solo', name: 'Solo', kind: 'toggle', min: 0, max: 1 }, scope, look: 'square', tone: 'solo', label: 'Solo' });
-      mute.update({ value: t.mute ? 1 : 0 });
-      solo.update({ value: t.solo ? 1 : 0 });
-      row.append(more, mute.el, solo.el);
+      row.append(roll, more);
       return row;
     }
 
     if (r.kind === 'add') {
-      // A synth track's last line: pick a pitch, add a step row for it.
+      // A synth's last line while it is opened: pick a pitch, add a step row for it.
       const pitchBox = W.createChoice({
         def: { id: 'addPitch:' + t.id, name: 'Pitch of the new row', kind: 'choice', min: 0, max: 127, choices: PITCH_NAMES },
         scope: 'seq', list: false, width: '2.6rem',
@@ -661,7 +869,8 @@ export function createSequencerPane(ctx) {
     const t = r ? shownSong.tracks[r.trackId] : null;
     const ti = r ? info.get(r.trackId) : null;
     if (!r || !t || !ti) return none;
-    if (r.kind !== 'row') {
+    if (!r.steps) {
+      // An instrument's own line that shows a picture of its notes: a press opens the piano roll.
       const picture = r.kind === 'track' && !ti.open && x < total * ppt;
       return picture ? Object.assign(none, { part: 'notes', trackId: t.id }) : none;
     }
@@ -688,7 +897,7 @@ export function createSequencerPane(ctx) {
    */
   function drawHover(ui) {
     const hv = ui.seqHover;
-    const r = hv ? rows.find((q) => q.kind === 'row' && q.trackId === hv.trackId && q.pitch === hv.pitch) : null;
+    const r = hv ? stepRow(hv.trackId, hv.pitch) : null;
     const onStep = !!r && !!hv && !hv.end;
     hoverBox.hidden = !onStep;
     if (r && hv && onStep) {
@@ -705,6 +914,34 @@ export function createSequencerPane(ctx) {
     const picked = shownSong ? pickedRow(shownSong, ui) : null;
     const onPicked = onStep && !!hv && !!picked && hv.trackId === picked.trackId && hv.pitch === picked.pitch;
     lane.hover(ui.seqLaneHover ? ui.seqLaneHover.step : hv && onPicked ? hv.col : null);
+  }
+
+  /**
+   * Where a sound being dragged from the browser would land, lit: the instrument it would go on
+   * (its line and its rows), or the last line for a new instrument.
+   * @param {Song} song
+   * @param {UiState} ui
+   * @returns {void}
+   */
+  function drawDrop(song, ui) {
+    const sd = ui.soundDrag;
+    W.setClass(body, 'is-sound-drag', !!sd);
+    const over = sd && typeof sd.over === 'string' ? sd.over : '';
+    const here = over === 'sequencer' || over.startsWith('seq:');
+    dropMark.hidden = !here;
+    if (!sd || !here) return;
+    const drums = (ctx.defs.presets.drums || []).some((p) => p.id === sd.sound);
+    const t = over.startsWith('seq:') ? song.tracks[over.slice(4)] : null;
+    const ti = t ? info.get(t.id) : null;
+    // A sound only goes on an instrument of its own kind; anywhere else it makes a new one.
+    const onto = !!t && !!ti && (t.kind === 'drums') === drums;
+    const last = rows[rows.length - 1];
+    const y = onto && ti ? ti.top : last ? last.y : 0;
+    const h = onto && ti ? ti.bottom - ti.top : last ? last.h : 0;
+    dropMark.style.top = y + 'px';
+    dropMark.style.height = h + 'px';
+    W.setClass(dropMark, 'is-new', !onto);
+    W.setText(dropText, onto && t ? 'Drop: ' + t.name + ' gets this ' + (drums ? 'kit' : 'sound') : 'Drop: a new instrument with this ' + (drums ? 'kit' : 'sound'));
   }
 
   // ---------------------------------------------------------------- the play marker
@@ -749,15 +986,14 @@ export function createSequencerPane(ctx) {
       shownSong = song;
       shownUi = ui;
       steps = lengthAt(song, ui.pattern, ui.patternLen);
-      W.setText(label, 'Pattern ' + (ui.pattern + 1));
+      const pat = song.patterns[ui.patternId] || null;
+      W.setText(chipName, pat ? patternName(song, pat.id) : 'No pattern');
+      chip.style.setProperty('--pattern-color', patternTint(pat));
       lengths.update({ selected: String(steps) });
       layout(song, ui);
       gridBox.update({ value: Math.max(0, SEQ_GRIDS.findIndex((g) => g.id === grid)) });
       swing.update({ value: song.swing || 0, active: ui.activeKey === 'song|swing' });
       drawNames(song, ui);
-      const none = song.trackOrder.length === 0;
-      empty.hidden = !none;
-      scroll.hidden = none;
       namesW = names.getBoundingClientRect().width;
 
       // Notes past the end of the pattern or of their row: a plain hint, so nothing is lost without a word.
@@ -785,9 +1021,11 @@ export function createSequencerPane(ctx) {
             if (n.start < ri.limit && !values.has(cell)) values.set(cell, kind.read(n, grid));
           }
         }
+        // A synth's own line is called by the instrument and the key its steps play.
+        const laneName = t && picked ? (t.kind === 'synth' && ti && ti.steps ? t.name + ' · ' + noteName(picked.pitch) : rowName(t, picked.pitch)) : '';
         lane.update({
           kind: LANES[ui.seqLane] ? ui.seqLane : 'vel', track: t || null, pitch: picked ? picked.pitch : -1,
-          rowName: t && picked ? rowName(t, picked.pitch) : '', values,
+          rowName: laneName, values,
           grid, ticks: total, limit: ri ? ri.limit : total, own: ti ? ti.own : total, ppt,
           width: Math.ceil(total * ppt) + END_PAD, quiet: !!ti && ti.quiet,
         });
@@ -795,13 +1033,17 @@ export function createSequencerPane(ctx) {
 
       // The menu, under the line it belongs to.
       const m = ui.seqMenu;
-      const mi = m ? rows.findIndex((q) => q.trackId === m.trackId && (m.pitch < 0 ? q.kind === 'track' : q.kind === 'row' && q.pitch === m.pitch)) : -1;
       const mt = m ? song.tracks[m.trackId] : null;
       const mti = mt ? info.get(mt.id) : null;
+      const mi = m ? rows.findIndex((q) => q.trackId === m.trackId && (m.pitch < 0 ? q.kind === 'track' : q.steps && q.pitch === m.pitch)) : -1;
       if (m && mt && mti && mi >= 0) {
         const ri = m.pitch >= 0 ? rowInfo(mti, m.pitch) : null;
+        const onLine = rows[mi].kind === 'track';
         menu.update(ui, {
-          trackName: mt.name, rowName: m.pitch >= 0 ? rowName(mt, m.pitch) : '', synth: mt.kind === 'synth',
+          trackId: mt.id, trackName: mt.name, kind: mt.kind, color: mt.color,
+          rowName: m.pitch >= 0 ? (onLine ? mt.name + ' · ' + noteName(m.pitch) : rowName(mt, m.pitch)) : '',
+          synth: mt.kind === 'synth', canRemoveRow: mt.kind === 'synth' && !onLine,
+          lineSteps: mti.steps, linePitch: mti.stepPitch, open: mti.open,
           shownSteps: steps, rowSteps: ri && ri.looped ? ri.limit / TICKS_PER_STEP : 0,
           rowCells: ri ? Math.ceil(ri.limit / grid) : 16, trackSwing: typeof mt.swing === 'number' ? mt.swing : 1,
           anchor: names.children[mi] ? names.children[mi].getBoundingClientRect() : null,
@@ -811,6 +1053,7 @@ export function createSequencerPane(ctx) {
       ruler.redraw();
       sharp.redraw();
       drawHover(ui);
+      drawDrop(song, ui);
     },
     /**
      * The step under the pointer changed (nothing else did).
@@ -826,6 +1069,18 @@ export function createSequencerPane(ctx) {
       if (now !== hotRow) { hotRow = now; sharp.redraw(); }
     },
     /**
+     * An instrument's knob moved, or a sound is being dragged over the pane (nothing else changed):
+     * the knobs and lights are set and the drop mark is moved, without repainting the steps.
+     * @param {Song} song
+     * @param {UiState} ui
+     * @returns {void}
+     */
+    touch(song, ui) {
+      if (shownSong !== song) return;
+      drawControls(song, ui);
+      drawDrop(song, ui);
+    },
+    /**
      * Other players' pointers on the steps.
      * @param {{id: string, name: string, color: number, step: number, trackId: string, pad: number}[]} list
      * @returns {void}
@@ -838,8 +1093,9 @@ export function createSequencerPane(ctx) {
       }).filter(Boolean));
     },
     /**
-     * The play marker: where the current pattern number is now (pattern mode only). The time comes
-     * from the sound thread's meter, never from the frame rate.
+     * The play marker: where the picked pattern is now, while it sounds (looping alone in Pattern
+     * mode, or under the song position in Song mode). The time comes from the sound thread's
+     * meter, never from the frame rate.
      * @param {number|null} step   16th step within the pattern (with fractions), or null to hide
      * @returns {void}
      */

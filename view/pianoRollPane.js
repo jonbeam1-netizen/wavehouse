@@ -1,4 +1,9 @@
-// The Piano roll pane: the notes of one pattern (the selected track at the current pattern number).
+// The Piano roll pane: the notes of one instrument inside the picked pattern (the selected
+// instrument's part of it). Its head says both: a box with the instrument's name (its arrows and
+// its list switch to another instrument without leaving the window) and the pattern's name.
+// With Ghosts on, the other instruments of the same pattern show faintly: other synths' notes
+// behind this one's, on their own keys, and what cannot sit on these rows (drum hits in a synth's
+// roll, everything else in a drum kit's roll) as marks in a thin strip along the bottom.
 //
 // How it is laid out:
 //
@@ -23,7 +28,7 @@
 // notes. Every colour and size comes from the theme (--roll-* in data/themes/default.json).
 
 import * as W from './widgets/index.js';
-import { patternAt, lengthAt, noteName, rollTopRow, BEAT_TICKS, BAR_TICKS } from './patterns.js';
+import { patternAt, lengthAt, noteName, rollTopRow, patternName, patternTint, BEAT_TICKS, BAR_TICKS } from './patterns.js';
 import { TICKS_PER_STEP, DRUM_BASE_PITCH } from '../song/song.js';
 import { SNAPS, ROLL_TOOLS, ROLL_ZOOM } from '../uiState.js';
 import { music, scaleById, chordById, inScale, nearestInScale } from '../musicData.js';
@@ -48,6 +53,8 @@ const NARROW = 12;
 const OUTSIDE = 5;
 /** The narrowest a note is drawn, however short it is. */
 const MIN_NOTE_W = 3;
+/** The most instruments the ghost strip along the bottom shows, one thin line each. */
+const MAX_STRIP = 6;
 /** The most notes of a chord the "what a press would draw" picture shows. */
 const MAX_PREVIEW = 6;
 /** What each tool does, for its tab's tooltip. */
@@ -94,8 +101,19 @@ function box(c, x, y, w, h, r) {
 export function createPianoRollPane(ctx) {
   const pads = ctx.defs.drums.pads;
 
-  // ---- head tools: what is shown, the tool, snap, scale, chord, ghosts, the tools menu, zoom, lane ----
-  const title = W.el('span', 'roll-title');
+  // ---- head tools: which instrument and pattern, the tool, snap, scale, chord, ghosts, the tools menu, zoom, lane ----
+  // The instrument: a stepper with a list, made again whenever the instruments or their names change.
+  const instSlot = W.el('div', 'roll-inst');
+  instSlot.title = 'The instrument whose notes show. The arrows and the list switch to another instrument of the same pattern.';
+  /** @type {{el: HTMLElement, update: (state: {value: number, open?: boolean}) => void}|null} */
+  let instBox = null;
+  let instKey = '';
+  const chip = W.el('span', 'pattern-chip roll-pattern-chip');
+  const chipName = W.el('span', 'pattern-chip-name');
+  chip.append(W.el('span', 'pattern-chip-dot'), chipName);
+  chip.title = 'The picked pattern. Pick another in the top bar, in the playlist’s pattern list, or by clicking a block on the playlist.';
+  const title = W.el('div', 'roll-title');
+  title.append(instSlot, chip);
   const toolTabs = W.createTabs({ group: 'rollTool', tabs: ROLL_TOOLS, look: 'segment' });
   toolTabs.el.classList.add('roll-tool-tabs');
   for (const b of toolTabs.el.querySelectorAll('[data-id]')) {
@@ -112,7 +130,7 @@ export function createPianoRollPane(ctx) {
   scaleBtn.dataset.page = 'scale';
   const chordBtn = button('pill-btn roll-head-btn', 'Chord', ACTION_ROLL_MENU, 'Stamp a whole chord with every note you draw');
   chordBtn.dataset.page = 'chord';
-  const ghostBtn = button('pill-btn roll-head-btn', 'Ghosts', ACTION_ROLL_GHOSTS, 'Show the other tracks’ notes at this pattern number faintly behind these');
+  const ghostBtn = button('pill-btn roll-head-btn', 'Ghosts', ACTION_ROLL_GHOSTS, 'Show the other instruments of this pattern faintly: other synths’ notes behind these, drum hits (or, in a drum kit’s roll, everything else) as marks along the bottom');
   const toolsBtn = button('pill-btn roll-head-btn', 'Tools', ACTION_ROLL_MENU, 'Quantize, legato, chop, glue, flip, strum, arpeggiate, pick all or invert, duplicate');
   toolsBtn.dataset.page = 'tools';
   const zoomX = W.createFader({
@@ -140,7 +158,7 @@ export function createPianoRollPane(ctx) {
   const rollBox = W.el('div', 'roll-main');
   const head = W.el('div', 'play-marker roll-head');
   head.hidden = true;
-  const empty = W.el('p', 'empty-note roll-empty', 'Pick a track to write notes for it.');
+  const empty = W.el('p', 'empty-note roll-empty', 'No instrument yet. Add a synth or a drum kit in the sequencer to write notes for it.');
   const where = W.el('span', 'roll-where');
   where.title = 'Bar . beat . step under the pointer';
   // The layers over the notes (clipped to the rows, so nothing shows over the keys or the ruler).
@@ -348,7 +366,7 @@ export function createPianoRollPane(ctx) {
     const gap = rowH >= 9 ? W.tokenPx('--roll-note-gap', 1) : 0.5;
     const radius = W.tokenPx('--roll-note-radius', 2);
 
-    // Ghosts: the other synth tracks' notes at this pattern number, faint, behind this track's.
+    // Ghosts: the other synths of the same pattern, faint, behind this instrument's notes.
     if (ui.roll.ghosts && !drums) {
       c.globalAlpha = W.tokenNumber('--roll-ghost-alpha', 0.22);
       for (const id of song.trackOrder) {
@@ -422,10 +440,56 @@ export function createPianoRollPane(ctx) {
       c.strokeRect(b.x0 + 0.5, b.y0 + 0.5, b.x1 - b.x0, b.y1 - b.y0);
       c.setLineDash([]);
     }
+    if (ui.roll.ghosts) drawGhostStrip(c, w, h, ppt);
     c.restore();
 
     drawKeys(c, h, rowsShown, rowPitch, scale, font);
     drawRuler(c, w, firstTick, lastTick, ppt, font);
+  }
+
+  /**
+   * The ghost strip along the bottom of the rows: the instruments of the same pattern whose notes
+   * cannot sit on these rows, one thin line each, in their own colours. In a synth's roll: the
+   * drum kits' hits. In a drum kit's roll: every other instrument. It shows when things happen,
+   * not which key.
+   * @param {CanvasRenderingContext2D} c
+   * @param {number} w
+   * @param {number} h
+   * @param {number} ppt   CSS px per tick
+   * @returns {void}
+   */
+  function drawGhostStrip(c, w, h, ppt) {
+    if (!view) return;
+    const { song, ui, trackId, drums } = view;
+    /** @type {{color: string, notes: Note[], hits: boolean}[]} */
+    const lines = [];
+    for (const id of song.trackOrder) {
+      const other = song.tracks[id];
+      if (id === trackId || (!drums && other.kind !== 'drums')) continue;
+      const gp = patternAt(song, id, ui.pattern);
+      const notes = gp ? Object.values(gp.notes) : [];
+      if (notes.length && lines.length < MAX_STRIP) lines.push({ color: W.token('--track-' + other.color), notes, hits: other.kind === 'drums' });
+    }
+    if (!lines.length) return;
+    const lineH = Math.round(W.tokenPx('--roll-ghost-line-h', 4));
+    const stripH = lines.length * (lineH + 1) + 3;
+    const top = h - stripH;
+    c.fillStyle = W.token('--roll-ghost-strip-bg');
+    c.fillRect(geo.keysW, top, w - geo.keysW, stripH);
+    c.fillStyle = W.token('--roll-row-line');
+    c.fillRect(geo.keysW, top, w - geo.keysW, 1);
+    c.globalAlpha = W.tokenNumber('--roll-ghost-strip-alpha', 0.75);
+    lines.forEach((line, i) => {
+      const y = top + 2 + i * (lineH + 1);
+      c.fillStyle = line.color;
+      for (const n of line.notes) {
+        const x = xOf(n.start);
+        const nw = line.hits ? 3 : Math.max(3, n.length * ppt - 1);
+        if (x + nw < geo.keysW || x > w) continue;
+        c.fillRect(x, y, nw, lineH);
+      }
+    });
+    c.globalAlpha = 1;
   }
 
   /**
@@ -785,10 +849,26 @@ export function createPianoRollPane(ctx) {
       W.setClass(ghostBtn, 'is-on', r.ghosts);
       ghostBtn.setAttribute('aria-pressed', r.ghosts ? 'true' : 'false');
       lane.el.hidden = !r.laneOpen || !t;
+      // The picked pattern, by name and colour.
+      const pat = song.patterns[ui.patternId] || null;
+      W.setText(chipName, pat ? patternName(song, pat.id) : 'No pattern');
+      chip.style.setProperty('--pattern-color', patternTint(pat));
+      // The instrument box: every instrument of the song, in the song's order.
+      const ik = song.trackOrder.map((id) => id + ':' + song.tracks[id].name).join('|');
+      if (ik !== instKey || !instBox) {
+        instKey = ik;
+        const namesNow = song.trackOrder.map((id) => song.tracks[id].name);
+        instBox = namesNow.length ? W.createChoice({
+          def: { id: 'track', name: 'Instrument', kind: 'choice', min: 0, max: namesNow.length - 1, choices: namesNow },
+          scope: 'roll', list: true, width: '8.5rem',
+        }) : null;
+        instSlot.replaceChildren(...(instBox ? [instBox.el] : []));
+      }
+      if (instBox && t) instBox.update({ value: Math.max(0, song.trackOrder.indexOf(t.id)), open: ui.openChoice === 'roll|track' });
+      title.style.setProperty('--track-color', t ? 'var(--track-' + t.color + ')' : 'transparent');
       if (!t) {
         view = null;
         empty.hidden = false;
-        W.setText(title, '');
         over.hidden = true;
         keyGlow.hidden = true;
         W.setText(where, '');
@@ -802,8 +882,6 @@ export function createPianoRollPane(ctx) {
       const drums = t.kind === 'drums';
       view = { song, ui, trackId: t.id, drums, len: lengthAt(song, ui.pattern, ui.patternLen) };
       measure();
-      W.setText(title, t.name + ' · Pattern ' + (ui.pattern + 1));
-      title.style.setProperty('--track-color', 'var(--track-' + t.color + ')');
       body.style.setProperty('--track-color', 'var(--track-' + t.color + ')');
 
       // The scale and chord buttons say what is chosen; a drum track has neither.
@@ -817,7 +895,6 @@ export function createPianoRollPane(ctx) {
       W.setClass(chordBtn, 'is-on', !!chord);
       scaleBtn.disabled = drums;
       chordBtn.disabled = drums;
-      ghostBtn.disabled = drums;
 
       roll.redraw();
 

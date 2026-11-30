@@ -5,9 +5,10 @@
 //
 // A row is a track and a pitch (drums: 36 + pad index). Every tool works on the steps you can see:
 // the shown grid (ui.seqGrid ticks per step; the grid is only a way of looking, it is not in the
-// song) and the row's own steps (up to the end of the pattern number, or up to the row's own loop
-// length when it has one). The song changes only through edits that exist: noteAdd, noteRemove,
-// noteSet, rowSet, and patternAdd when the track has no pattern at this number yet. One use of a
+// song) and the row's own steps (up to the end of the picked pattern, or up to the row's own loop
+// length when it has one). A synth's own line is such a row too, while it shows steps (the key
+// its notes share, C4 for an empty part). The song changes only through edits that exist: noteAdd,
+// noteRemove, noteSet, rowSet (and patternAdd in a song that has no pattern at all). One use of a
 // tool is one change (a batch), so it is one undo step; one drag is one gesture, so it is one too.
 
 import { TICKS_PER_STEP, DRUM_BASE_PITCH, hasRowLength } from './song/song.js';
@@ -55,7 +56,7 @@ export function createSeqActions(deps) {
     return ui.focus === 'seq' && ui.panes.includes('sequencer');
   }
 
-  /** @returns {number} how many 16th steps the current pattern number shows */
+  /** @returns {number} how many 16th steps the picked pattern shows */
   function shownSteps() {
     return lengthAt(store.song, ui.pattern, ui.patternLen);
   }
@@ -193,8 +194,8 @@ export function createSeqActions(deps) {
       const start = cell * g;
       const length = stepLength(t);
       edits.push({ op: 'noteAdd', patternId: pat.id, trackId: pat.trackId, note: { id: store.newId(), start, length, pitch, vel: NEW_VEL } });
-      // The sequencer shows as many steps as the longest pattern at this number: a step past this
-      // pattern's own end makes it longer (whole bars), in the same change, so the step sounds.
+      // A step past the pattern's own end makes it longer (whole bars), in the same change, so
+      // the step sounds.
       deps.growTo(pat.id, pat.lengthSteps, start + length, edits);
       if (deps.send(edits, a.gesture)) {
         deps.audition(t.id, pitch, NEW_VEL);
@@ -289,7 +290,7 @@ export function createSeqActions(deps) {
       hits: notes.map((n) => ({ start: n.start, length: n.length, vel: n.vel, chance: typeof n.chance === 'number' ? n.chance : 1, repeat: n.repeat || 1 })),
       ticks: limitOf(p, pitch),
     };
-    deps.say('Copied ' + rowName(t, pitch) + ': ' + notes.length + (notes.length === 1 ? ' hit' : ' hits') + '. Paste it on any row, in any pattern number.');
+    deps.say('Copied ' + rowName(t, pitch) + ': ' + notes.length + (notes.length === 1 ? ' hit' : ' hits') + '. Paste it on any row, in any pattern.');
   }
 
   /**
@@ -349,7 +350,7 @@ export function createSeqActions(deps) {
    * Sets a row's own loop length, or takes it away.
    * @param {Track} t
    * @param {number} pitch
-   * @param {number} steps      16th steps; 0, or as long as the pattern number or more, clears it
+   * @param {number} steps      16th steps; 0, or as long as the pattern or more, clears it
    * @param {string} [gesture]
    * @returns {void}
    */

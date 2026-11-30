@@ -1,4 +1,6 @@
-// The workspace's top bar: the name and play-test number, play and stop, the song position, the
+// The workspace's top bar: the name and play-test number, play and stop, what Play starts (the
+// picked pattern or the song), the pattern picker (view/patternList.js: the picked pattern's name,
+// arrows, a list, + for a new one), the song position, the
 // tempo, a button for every floating window and the Layout menu, undo and redo, voices and
 // sound-thread load, the master meter, your own speaker volume and mute (these two are this
 // player's, saved in the settings, not part of the song).
@@ -12,6 +14,7 @@ import { STEPS_PER_BAR } from '../song/song.js';
 import { ACTION_PLAY_TOGGLE, ACTION_STOP, ACTION_UNDO, ACTION_REDO, ACTION_TOGGLE_MUTE, ACTION_PANE_TOGGLE, ACTION_MENU, ACTION_SONG_RENAME_START, ACTION_SONG_RENAME } from '../input/actions.js';
 import { createSongMenu, createOnlinePanel } from './dialogs.js';
 import { createLayoutMenu } from './layoutMenu.js';
+import { createPatternPicker } from './patternList.js';
 import { instWindowOf, frontWindow } from '../windows.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
@@ -80,9 +83,12 @@ export function createTopBar(ctx) {
   const play = iconButton(ACTION_PLAY_TOGGLE, 'Play / stop (Space)', 'M4.5 2.8v10.4L13 8z');
   const stop = iconButton(ACTION_STOP, 'Stop and go back to the start', 'M3.5 3.5h9v9h-9z');
 
-  // What Space plays: the current pattern number on a loop, or the playlist.
+  // What Space plays: the picked pattern on a loop, or the playlist.
   const mode = W.createTabs({ group: 'playMode', tabs: [{ id: 'pattern', label: 'Pattern' }, { id: 'song', label: 'Song' }], look: 'segment' });
   mode.el.title = 'What Play starts next. Pattern: loop the picked pattern, with every instrument in it. Song: play the playlist. The tab with the green dot is what plays now.';
+
+  // Which pattern is picked: the sequencer and the piano roll show it, the playlist places it.
+  const patterns = createPatternPicker();
 
   // The song: its name (click to rename), whether it is saved, and the Song menu.
   const songName = /** @type {HTMLButtonElement} */ (W.el('button', 'song-name'));
@@ -181,7 +187,7 @@ export function createTopBar(ctx) {
 
   bar.append(
     brand, songBox, W.el('span', 'topbar-sep'),
-    W.group('topbar-group', [play, stop]), mode.el, pos, tempo.el,
+    W.group('topbar-group', [play, stop]), mode.el, patterns.el, pos, tempo.el,
     // The window buttons and the Layout menu stay together when the bar wraps.
     W.group('topbar-group win-group', [views, layoutBox]),
     W.el('span', 'topbar-spacer'),
@@ -204,6 +210,7 @@ export function createTopBar(ctx) {
     update(song, ui, s) {
       W.setClass(play, 'is-on', s.playing);
       mode.update({ selected: ui.playMode });
+      patterns.update(song, ui);
       // The selected tab is what Play starts next; a dot marks what is playing now (the room's music).
       for (const b of mode.el.querySelectorAll('[data-id]')) {
         const el = /** @type {HTMLElement} */ (b);

@@ -44,14 +44,19 @@ import { createWinState } from './windows.js';
  * @property {Object<number, Float32Array[]>} tables  wavetable frames by table index, for drawing
  * @property {Object<string, string>} tabs   the chosen tab of small view tab strips, by group
  *                                           (e.g. 'wave-osc1' -> 'table' for the 3D wavetable view)
- * @property {string} patternId              the pattern this player has picked (a pattern id), or '' when the
- *                                           picked number has no pattern yet. This is the truth; it is this
- *                                           player's own, never in the song and never sent as song data
+ * @property {string} patternId              the pattern this player has picked (a pattern id), or '' in a song
+ *                                           with no pattern at all. This is the truth: the top bar's picker,
+ *                                           the playlist's pattern list, the sequencer and the piano roll all
+ *                                           show it. It is this player's own, never in the song and never sent
+ *                                           as song data
  * @property {number} pattern                the picked pattern's number: its place in song.patternOrder, from 0
  *                                           (0 = "Pattern 1"). Kept in step with patternId after every song
- *                                           change (appPatterns.js). May be one past the last pattern: the
- *                                           next, not yet made one (it is made with its first note)
- * @property {Object<number, number>} patternLen   the length (steps) a not yet made pattern gets, by pattern number
+ *                                           change (appPatterns.js)
+ * @property {Object<number, number>} patternLen   the length (steps) a pattern gets when a song with no pattern
+ *                                           gets its first one, by pattern number
+ * @property {{id: string, from: 'list'|'bar'}|null} patMenu   the open menu of a pattern (view/patternMenu.js):
+ *                                           which pattern, and whether it was opened from the playlist's
+ *                                           pattern list or from the top bar's picker
  * @property {'pattern'|'song'} playMode     what Space plays: the picked pattern alone, or the song from the playlist
  * @property {number} patternStart           the song step the current pattern number started on (pattern mode)
  * @property {number} patternFrom            where in the pattern Play starts in Pattern mode, in 16th steps (the piano roll's ruler sets it)
@@ -60,11 +65,11 @@ import { createWinState } from './windows.js';
  * @property {any} plMenu                   the open menu of the playlist (view/playlistMenu.js), or null
  * @property {RollView} roll
  * @property {PlaylistView} playlist
- * @property {Set<string>} seqFolded         drum tracks folded to one row in the sequencer
+ * @property {Set<string>} seqFolded         drum kits folded to one row in the sequencer (a kit starts open: a row per drum)
  * @property {Object<string, number>} pad    the selected pad of each drum track (also the picked row of the sequencer)
  * @property {{trackId: string, pitch: number, col: number}|null} seqHover   the step under the pointer in the sequencer (col: which shown cell)
  * @property {{trackId: string, pitch: number, page: 'main'|'euclid'}|null} seqMenu   the open menu of the sequencer:
- *                                         a row's tools, or a track's own menu (pitch -1)
+ *                                         a row's tools, or an instrument's own menu (pitch -1)
  * @property {{hits: number, rotate: number, span: number}} seqEuclid   the even spread set in the row menu (span: an index into EUCLID_SPANS)
  * @property {number} seqHumanize            how far Humanize may move a velocity: an index into HUMANIZE_AMOUNTS
  * @property {SeqClip|null} seqClip          the copied row
@@ -121,6 +126,9 @@ import { createWinState } from './windows.js';
  * @property {number} rowH       CSS px per note row
  * @property {number} scrollX    the first step shown (may be a fraction)
  * @property {number} scrollY    the highest pitch shown at the top
+ * @property {{lo: number, hi: number}|null} fit   a span of keys the roll was asked to show in the middle of
+ *                               its rows (when a pattern or instrument is opened), until the player scrolls.
+ *                               The view works out the top row from it with the height it really has
  * @property {number} drumTop    the first pad shown at the top (drum patterns)
  * @property {number} snap       ticks to snap to (1 = off)
  * @property {Set<string>} sel   selected note ids
@@ -132,7 +140,7 @@ import { createWinState } from './windows.js';
  * @property {string} scale      the scale shown and snapped to (an id from data/scales.json), '' for none
  * @property {boolean} scaleSnap new and moved notes land on the scale's notes
  * @property {string} chord      the chord a drawn note is stamped as (an id from data/chords.json), '' for one note
- * @property {boolean} ghosts    the other tracks' notes at this pattern number show faintly behind
+ * @property {boolean} ghosts    the other instruments of the same pattern show faintly behind
  * @property {boolean} laneOpen  the lane under the notes is shown
  * @property {string} lane       which per-note value the lane shows: 'vel', 'chance' or 'repeat'
  * @property {{part: string, id: string, pitch: number, start: number}|null} hover   what is under the pointer
@@ -146,16 +154,15 @@ import { createWinState } from './windows.js';
  * The playlist's view of the song.
  * @typedef {Object} PlaylistView
  * @property {number} zoomX      CSS px per step
- * @property {number} rowH       CSS px per track row
+ * @property {number} rowH       CSS px per lane
  * @property {number} scrollX    the first step shown (may be a fraction)
- * @property {number} scrollY    the first track row shown
+ * @property {number} scrollY    the first lane shown (0 = "Track 1")
  * @property {Set<string>} picked   the picked blocks (placement ids)
- * @property {boolean} paintAll  clicking a row paints the pattern number on every track that has it
- * @property {number} snap       what blocks, the loop and the play start snap to, in steps (a PL_SNAPS id).
+ * @property {number} snap      what blocks, the loop and the play start snap to, in steps (a PL_SNAPS id).
  *                               Alt while dragging snaps to single steps instead
  * @property {'draw'|'select'|'split'} tool   what a press does (a PL_TOOLS id)
- * @property {{part: string, id: string, markerId: string, trackId: string, step: number}|null} hover
- *                               what is under the pointer (step: the snapped step there)
+ * @property {{part: string, id: string, markerId: string, lane: number, step: number}|null} hover
+ *                               what is under the pointer (lane: the lane there, -1 for none; step: the snapped step there)
  * @property {{x0: number, y0: number, x1: number, y1: number}|null} box   the selection box being drawn
  * @property {string[]} fresh    the blocks the press in progress has just painted (they move with the drag)
  * @property {PlaylistClip|null} clip   the copied blocks
@@ -203,6 +210,7 @@ export function createUiState() {
     patternId: '',
     pattern: 0,
     patternLen: {},
+    patMenu: null,
     playMode: 'pattern',
     patternStart: 0,
     patternFrom: 0,
@@ -210,12 +218,12 @@ export function createUiState() {
     rollMenu: null,
     plMenu: null,
     roll: {
-      zoomX: 22, rowH: 14, scrollX: 0, scrollY: 72, drumTop: 0, snap: 24, sel: new Set(), lastLength: 24, box: null,
-      tool: 'draw', key: 0, scale: '', scaleSnap: false, chord: '', ghosts: false, laneOpen: true, lane: 'vel',
+      zoomX: 22, rowH: 14, scrollX: 0, scrollY: 72, fit: null, drumTop: 0, snap: 24, sel: new Set(), lastLength: 24, box: null,
+      tool: 'draw', key: 0, scale: '', scaleSnap: false, chord: '', ghosts: true, laneOpen: true, lane: 'vel',
       hover: null, laneHover: '', fresh: [], strum: 1, arp: { dir: 0, octaves: 1 },
     },
     playlist: {
-      zoomX: PL_ZOOM.zoomX.start, rowH: PL_ZOOM.rowH.start, scrollX: 0, scrollY: 0, picked: new Set(), paintAll: false,
+      zoomX: PL_ZOOM.zoomX.start, rowH: PL_ZOOM.rowH.start, scrollX: 0, scrollY: 0, picked: new Set(),
       snap: 4, tool: 'draw', hover: null, box: null, fresh: [], clip: null, pasteAt: null,
     },
     seqFolded: new Set(),
@@ -320,8 +328,8 @@ export const PL_TOOLS = [
   { id: 'split', label: 'Split' },
 ];
 
-/** The playlist's zoom limits: CSS px per step, and CSS px per track row. */
-export const PL_ZOOM = { zoomX: { min: 1, max: 48, start: 7 }, rowH: { min: 18, max: 72, start: 30 } };
+/** The playlist's zoom limits: CSS px per step, and CSS px per lane. */
+export const PL_ZOOM = { zoomX: { min: 1, max: 48, start: 7 }, rowH: { min: 18, max: 96, start: 44 } };
 
 /** Pattern lengths offered, in steps (16 to a bar). */
 export const PATTERN_LENGTHS = [
@@ -387,7 +395,8 @@ export function dropHiddenFocus(ui) {
  * @returns {boolean} true when something was open
  */
 export function closePopovers(ui) {
-  const any = ui.openChoice !== '' || ui.presetOpen || ui.colorFor !== '' || ui.renaming !== '' || ui.menu !== '' || ui.fxAddOpen !== '' || ui.renamingSong || ui.seqMenu !== null || ui.rollMenu !== null || ui.plMenu !== null;
+  const any = ui.openChoice !== '' || ui.presetOpen || ui.colorFor !== '' || ui.renaming !== '' || ui.menu !== '' || ui.fxAddOpen !== '' || ui.renamingSong || ui.seqMenu !== null || ui.rollMenu !== null || ui.plMenu !== null || ui.patMenu !== null;
+  ui.patMenu = null;
   ui.openChoice = '';
   ui.presetOpen = false;
   ui.colorFor = '';

@@ -9,19 +9,19 @@
 
 /* ---- The head of the pane. It wraps to a second line in a narrow pane. ---- */
 .pane-pianoroll .pane-tools { flex-wrap: wrap; row-gap: 0.2rem; }
-/* The title takes the room that is left, and is cut short before the tools wrap. */
+/* What shows: the instrument (a box that switches to another one) and the picked pattern. */
 .roll-title {
-  flex: 1 1 3.5rem;
-  padding-left: 0.45rem;
-  font-size: var(--fs-sm);
-  font-weight: 650;
-  color: var(--text-1);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 0 1 auto;
   min-width: 0;
+  padding-left: 0.45rem;
   box-shadow: inset 3px 0 0 var(--track-color);
 }
+
+.roll-inst { min-width: 0; }
+.roll-inst .choice-name { min-width: 0; font-size: var(--fs-sm); font-weight: 650; color: var(--text-1); }
 
 .roll-head-btn { height: 1.5rem; max-width: 12rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .roll-head-btn.is-snap::after { content: ''; display: inline-block; width: 0.4rem; height: 0.4rem; margin-left: 0.35rem; border-radius: 50%; background: var(--accent); vertical-align: 0.05rem; }

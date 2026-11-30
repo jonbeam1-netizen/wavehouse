@@ -644,7 +644,6 @@
 .pane-tools .choice-box { height: 1.5rem; }
 .pane-tools .tabs-segment { height: 1.5rem; }
 .pane-tools .tabs-segment .tab { padding: 0 0.45rem; }
-.pattern-picker .pattern-name { min-width: 5.6rem; justify-content: center; cursor: default; font-weight: 600; }
 
 /* A thin layer over a canvas for the play position; moved, never repainted with the notes. */
 .play-marker {
@@ -662,7 +661,7 @@
 
 .pill-btn.is-on { color: var(--accent); border-color: var(--accent-dim); background: var(--accent-fill); }
 
-/* The piano roll, the playlist and the clips pane have their own files: pianoroll.css, playlist.css, clips.css. */
+/* The piano roll, the playlist and the pattern lists have their own files: pianoroll.css, playlist.css, patterns.css. */
 
 /* ---- Drum panel ---- */
 .drum-panel .synth-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }

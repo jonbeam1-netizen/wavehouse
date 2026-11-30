@@ -10,6 +10,7 @@
 @import url('./mixer.css');
 @import url('./pianoroll.css');
 @import url('./playlist.css');
+@import url('./patterns.css');
 @import url('./synth/synth.css');
 
 /* ---- Theme values ----
@@ -149,10 +150,14 @@
   --bar-h: 2.9rem;
 
   /* Sequencer sizes */
-  --seq-names-w: 12rem;
+  --seq-names-w: 18.5rem;
+  --seq-knob: 1.5rem;
+  --seq-mix-slot-w: 0rem;
   --seq-cell-w: 1.5rem;
+  --seq-cell-min-w: 1.05rem;
   --seq-row-track-h: 1.9rem;
   --seq-row-pad-h: 1.4rem;
+  --seq-row-new-h: 2.2rem;
   --seq-ruler-h: 1.35rem;
   --seq-ruler-font: 0.917rem;
   --seq-lane-h: 4.6rem;
@@ -179,6 +184,14 @@
   --seq-name-hover: rgba(255, 255, 255, 0.04);
   --seq-track-row: var(--bg-panel-head);
   --seq-picture-bg: var(--display-bg);
+  --seq-picture-line: var(--line-2);
+  --seq-new-row: var(--bg-panel);
+  --seq-light-on: var(--meter-low);
+  --seq-light-glow: rgba(115, 196, 135, 0.55);
+  --seq-light-off: #2b2d33;
+  --seq-light-edge: rgba(0, 0, 0, 0.55);
+  --seq-drop-line: var(--accent);
+  --seq-drop-fill: rgba(232, 178, 74, 0.16);
   --seq-bar-line: #63666f;
   --seq-ruler-bg: var(--bg-panel-head);
   --seq-ruler-text: var(--text-1);
@@ -296,6 +309,9 @@
   --roll-picked-line: var(--text-1);
   --roll-picked-wash: rgba(255, 255, 255, 0.3);
   --roll-ghost-alpha: 0.24;
+  --roll-ghost-line-h: 6px;
+  --roll-ghost-strip-bg: rgba(12, 13, 15, 0.82);
+  --roll-ghost-strip-alpha: 0.9;
   --roll-box-line: var(--accent);
   --roll-box-fill: var(--accent-fill);
   --roll-hover-row: rgba(255, 255, 255, 0.05);
@@ -410,7 +426,7 @@
   --knob-ring-r: 21.6;
 
   /* Playlist sizes */
-  --pl-names-w: 9.2rem;
+  --pl-names-w: 4.9rem;
   --pl-ruler-h: 2.35rem;
   --pl-ruler-font: 0.917rem;
   --pl-marker-font: 0.833rem;
@@ -426,6 +442,8 @@
   /* Playlist colours */
   --pl-row: #131417;
   --pl-row-alt: #17181b;
+  --pl-lane-line: rgba(0, 0, 0, 0.35);
+  --pl-lane-text: var(--text-2);
   --pl-row-picked: rgba(232, 178, 74, 0.05);
   --pl-bar-alt: rgba(255, 255, 255, 0.024);
   --pl-step-line: rgba(255, 255, 255, 0.035);
@@ -440,6 +458,11 @@
   --pl-block-picked: var(--text-1);
   --pl-block-picked-fill: rgba(255, 255, 255, 0.13);
   --pl-block-picked-idle: var(--text-3);
+  --pl-block-current: var(--accent-bright);
+  --pl-block-current-w: 3px;
+  --pl-block-twice: var(--meter-clip);
+  --pl-block-twice-ink: #ffffff;
+  --pl-block-empty-text: rgba(236, 232, 223, 0.5);
   --pl-quiet-alpha: 0.42;
   --pl-hover-line: var(--roll-hover-line);
   --pl-cut-line: var(--accent-bright);
@@ -458,21 +481,19 @@
   --pl-marker-line: rgba(185, 181, 170, 0.22);
   --pl-play-line: var(--accent);
 
-  /* Clips */
-  --clips-cell-h: 2rem;
-  --clips-cell-min-w: 5.5rem;
-  --clips-cell-max-w: 9rem;
-  --clips-num-w: 2.3rem;
-  --clips-gap: 3px;
-  --clips-tint: 24%;
-  --clips-tint-hover: 38%;
-  --clips-edge-tint: 48%;
-  --clips-fill-tint: 72%;
-  --clips-wait-tint: 62%;
-  --clips-empty-line: var(--line-1);
-  --clips-cursor: var(--text-1);
-  --clips-play-mark: var(--text-1);
-  --clips-text: var(--text-1);
+  /* Patterns */
+  --pattern-default: #8f97a6;
+  --pat-list-w: 10.5rem;
+  --pat-row-h: 1.65rem;
+  --pat-picker-w: 8.5rem;
+  --pat-mark: 0.62rem;
+  --pat-text: var(--text-1);
+  --pat-text-empty: var(--text-3);
+  --pat-picked-bg: rgba(232, 178, 74, 0.16);
+  --pat-picked-line: var(--accent);
+  --pat-picked-text: var(--accent-bright);
+  --pat-drop-line: var(--accent);
+  --pat-chip-bg: var(--bg-inset);
 
   /* Windows */
   --side-w: 13.5rem;

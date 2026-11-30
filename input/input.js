@@ -57,7 +57,10 @@
 //   paneToggle with the id of their window.
 //   soundDrag      { sound, phase: 'start'|'move'|'end', x, y, over: zone | null }   for drawing
 //   soundDrop      { sound, zone }   a [data-sound] item dropped on a [data-drop-zone]; a plain
-//                  click on the item stays its data-action (no click is sent after a drag)
+//                  click on the item stays its data-action (no click is sent after a drag).
+//                  zone is the data-drop-zone of the nearest zone under the pointer: 'tracks',
+//                  'sequencer', or 'seq:<trackId>' (an instrument's rows in the sequencer, which
+//                  are zones only while a sound is being dragged; view/sequencerPane.js)
 //   itemDrag       { group, id, phase: 'move'|'end', x, y, over: index | null, zone: id | null, copy }
 //                  a list item ([data-drag-item] in [data-drag-group]) dragged by its
 //                  [data-drag-handle]. zone: it is over a [data-item-zone] that takes this kind of
@@ -65,11 +68,12 @@
 //                  data-zone-id). copy: Ctrl is held
 //   itemDrop       { group, id, index }   dropped on the place [data-drag-index] of the same group,
 //                  or { group, id, index: -1, zone, copy } dropped on a zone (an effect dropped on
-//                  a mixer strip). No click follows a drag
+//                  a mixer strip). No click follows a drag. The pattern list of the playlist uses
+//                  it too (group 'patterns': a pattern dragged to another place in the list)
 //   any data-file file picker   { type: <the data-file value>, file: File | null }
 //   pointerAt      { surface, step, row }   the pointer over the piano roll, playlist or sequencer,
 //                  in musical places (for showing friends where this player points); row is a
-//                  pitch (piano roll), a track index (playlist) or -1
+//                  pitch (piano roll), a lane (playlist) or -1
 //   any data-context right click   { type: <the data-context value>, ...data-* } a right click on
 //                  an element with data-context (the sequencer's row and track names open their
 //                  menus this way). Inside an element with data-no-menu a right click does nothing
@@ -101,8 +105,10 @@
 //                  key and scale, the numbers of its menus); appRoll.js keeps them
 //   A surface handler with a `pan` function gets middle-button drags (dx, dy in px) to scroll its view.
 //   The playlist (input/surfaces/playlist.js says what each gesture means):
-//   placePaint     { trackId, step, gesture }   the Draw tool painted the current pattern number
-//   placeMove      { origin: [{id, startStep, lengthSteps, offsetSteps}], dStep, phase, gesture }
+//   placePaint     { lane, step, gesture }   the Draw tool put the picked pattern on a lane
+//   placePick      { id }              a plain press on a block: its pattern becomes the picked one
+//   placeMove      { origin: [{id, startStep, lengthSteps, offsetSteps, lane}], dStep, dLane, phase,
+//                    gesture }         blocks dragged in time and up or down to other lanes
 //   placeResize    { origin, edge: 'start'|'end', dStep, unit, phase, gesture }   an edge dragged
 //                  (the start edge trims the block from the left; unit: the grid step in use)
 //   placeRemove    { ids, gesture? }   right click, or a right-drag rubbing out along the way
@@ -113,10 +119,14 @@
 //   loopSet        { startStep, endStep, phase }   a drag along the ruler
 //   markerAdd      { step }            a double-click on the ruler
 //   markerMove     { id, step, phase, gesture }, markerMenu { id }, markerRemove { id }
-//   surfaceHover   also { surface: 'playlist', target: {part, id, markerId, trackId, step} | null }
-//   scope 'pl'     paramChange with scope 'pl' is for the playlist's and the clips pane's own
-//                  numbers (snap, zoom, the pattern of the picked blocks, when a clip starts);
-//                  appPlaylist.js and appMix.js keep them, they are not params of the song
+//   surfaceHover   also { surface: 'playlist', target: {part, id, markerId, lane, step} | null }
+//   The patterns (view/patternList.js; all data-action clicks and data-context right clicks):
+//   patternPick { id }, patternStep { dir }, patternNew, patternMenu { id, from }, patternName
+//   { id, value }, patternColor { id, color }, patternTool { tool, id }; a pattern dragged in the
+//   pattern list is an itemDrag / itemDrop of the group 'patterns'
+//   scope 'pl'     paramChange with scope 'pl' is for the playlist's own numbers (snap, zoom,
+//                  the pattern of the picked blocks); appPlaylist.js keeps them, they are not
+//                  params of the song
 //
 //   The hand habits on controls (the synth window marks itself with data-control-menu):
 //   controlHover   { target: {scope, param} | null, source, hint }   the control, modulation source
@@ -152,7 +162,7 @@
 //   windows       drag the title bar to move, an edge or a corner to resize (both snap; hold Alt to
 //                 move freely; Escape puts the window back), press anywhere in a window to bring it
 //                 to the front, double-click the title bar to maximise or restore. Alt+1 Playlist,
-//                 Alt+2 Sequencer, Alt+3 Piano roll, Alt+4 Clips, Alt+5 Mixer, Alt+6 the picked
+//                 Alt+2 Sequencer, Alt+3 Piano roll, Alt+5 Mixer, Alt+6 the picked
 //                 track's instrument, Alt+7 Keyboard, Alt+B the column at the left; F maximises the
 //                 instrument. Alt let go on its own is kept from the browser's menu.
 //   PC keyboard   two rows as a piano (Z row and Q row), - and = move the octave. Key repeat is

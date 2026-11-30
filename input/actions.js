@@ -88,21 +88,46 @@ export const ACTION_PANE_TOGGLE = 'paneToggle';
 export const ACTION_INSTRUMENT_OPEN = 'instrumentOpen';
 /** A sound from the browser is being dragged (for drawing). { sound, phase, x, y, over: zone | null } */
 export const ACTION_SOUND_DRAG = 'soundDrag';
-/** A sound was dropped on a zone (data-drop-zone: 'tracks', 'sequencer'). { sound, zone } */
+/**
+ * A sound was dropped on a zone (data-drop-zone). { sound, zone }
+ * zone: 'tracks' or 'sequencer' (a new instrument with that sound), or 'seq:<trackId>' (a row of
+ * the sequencer: that instrument gets the sound when it is of the same kind, else a new instrument).
+ */
 export const ACTION_SOUND_DROP = 'soundDrop';
 
 // ---- Patterns, sequencer, piano roll, playlist (stages 5 and 6).
 
-/** Pick the current pattern number. { n } (a slot index, as a string) */
+/** Pick a pattern by its number (its place in the song's list). { n } (from 0, as a string) */
 export const ACTION_PATTERN_SELECT = 'patternSelect';
-/** The next or previous pattern number. { dir: '1'|'-1' } */
+/** The pattern before or after the picked one. { dir: '1'|'-1' } */
 export const ACTION_PATTERN_STEP = 'patternStep';
-/** Fold a track to one row in the sequencer, or open it into step rows again. { id } */
+/**
+ * Pick a pattern by its id: the top bar's picker, the playlist's pattern list, the sequencer and
+ * the piano roll all show it. { id }
+ */
+export const ACTION_PATTERN_PICK = 'patternPick';
+/** Make a new, empty pattern at the end of the list and pick it. */
+export const ACTION_PATTERN_NEW = 'patternNew';
+/**
+ * Open a pattern's menu (name, colour, duplicate, move, delete), or close it when it is open.
+ * { id, from: 'list'|'bar' } from: the playlist's pattern list (id: that row's pattern), or the
+ * top bar's picker (always the picked pattern). The menu sits under whichever asked.
+ */
+export const ACTION_PATTERN_MENU = 'patternMenu';
+/** The name typed for a pattern ('' = it shows "Pattern N" again). { id, value } */
+export const ACTION_PATTERN_NAME = 'patternName';
+/** A colour for a pattern. { id, color } (0..11 as a string, '-1' = the default colour) */
+export const ACTION_PATTERN_COLOR = 'patternColor';
+/**
+ * A tool of the pattern menu. { tool, id }
+ * tool: 'duplicate' (a copy right after it, picked), 'up' / 'down' (one place in the list),
+ * 'delete' (the pattern and its blocks on the playlist; the last pattern leaves a fresh empty one).
+ */
+export const ACTION_PATTERN_TOOL = 'patternTool';
+/** Fold a drum kit to one row in the sequencer or open it into a row per drum; open a synth into step rows or fold it. { id } */
 export const ACTION_SEQ_FOLD = 'seqFold';
 /** Hear a drum pad (and pick it in the drum panel). { pad } (an index, as a string) */
 export const ACTION_PAD_PLAY = 'padPlay';
-/** Paint the pattern number on every track at once in the playlist, or not. */
-export const ACTION_PAINT_ALL_TOGGLE = 'paintAllToggle';
 /** Loop the region set on the playlist ruler, or not. */
 export const ACTION_LOOP_TOGGLE = 'loopToggle';
 
@@ -143,7 +168,7 @@ export const ACTION_SEQ_ROW_PLAY = 'seqRowPlay';
 export const ACTION_SEQ_ROW_ADD = 'seqRowAdd';
 /** Show or hide the lane under the sequencer's grid. */
 export const ACTION_SEQ_LANE_TOGGLE = 'seqLaneToggle';
-/** Open the piano roll on a track's pattern. { trackId } */
+/** Open the piano roll on an instrument inside the picked pattern. { trackId } */
 export const ACTION_ROLL_OPEN = 'rollOpen';
 /** Add a note in the piano roll. { pitch, start (ticks) } */
 export const ACTION_ROLL_ADD = 'rollAdd';
@@ -161,13 +186,18 @@ export const ACTION_ROLL_REMOVE = 'rollRemove';
 export const ACTION_VEL_SET = 'velSet';
 /** Scroll or zoom a view. { view: 'roll'|'playlist', dx (steps), dy (rows), zoom (factor), anchor (step) } */
 export const ACTION_VIEW_CHANGE = 'viewChange';
-/** Paint the current pattern number on a track at a step. { trackId, step, gesture? } */
+/** Put the picked pattern on a lane of the playlist at a step (an empty pattern too). { lane, step, gesture? } */
 export const ACTION_PLACE_PAINT = 'placePaint';
+/** A plain press on a block of the playlist: its pattern becomes the picked one everywhere. { id } (a placement id) */
+export const ACTION_PLACE_PICK = 'placePick';
 /** Pick blocks on the playlist. { ids, add (keep the ones picked), toggle } (ids [] for none) */
 export const ACTION_PLACE_SELECT = 'placeSelect';
 /** The playlist's selection box being drawn, or null when it is let go. { box } */
 export const ACTION_PLACE_BOX = 'placeBox';
-/** Move blocks in time. { origin: [{id, startStep, lengthSteps, offsetSteps}], dStep, phase, gesture } */
+/**
+ * Move blocks in time and between lanes.
+ * { origin: [{id, startStep, lengthSteps, offsetSteps, lane}], dStep, dLane, phase, gesture }
+ */
 export const ACTION_PLACE_MOVE = 'placeMove';
 /**
  * Stretch or shorten blocks from one edge. { origin: [as placeMove], edge: 'start'|'end', dStep, unit?, phase, gesture }
@@ -192,7 +222,7 @@ export const ACTION_PLACE_MENU = 'placeMenu';
 export const ACTION_PLACE_TOOL = 'placeTool';
 /** The name typed for the picked blocks ('' = the pattern's). { value } */
 export const ACTION_PLACE_NAME = 'placeName';
-/** A colour for the picked blocks. { color } (0..11 as a string, '-1' = the track's) */
+/** A colour for the picked blocks. { color } (0..11 as a string, '-1' = the pattern's) */
 export const ACTION_PLACE_COLOR = 'placeColor';
 /** Shortcut: cut the picked blocks (or every block there) at the play start. */
 export const ACTION_PLACE_SPLIT_AT_START = 'placeSplitAtStart';
@@ -285,7 +315,7 @@ export const ACTION_ROLL_PLAY_FROM = 'rollPlayFrom';
 export const ACTION_ROLL_LANE_SET = 'rollLaneSet';
 /** Show or hide the lane under the piano roll. */
 export const ACTION_ROLL_LANE_TOGGLE = 'rollLaneToggle';
-/** Show or hide the other tracks' notes behind the piano roll's own. */
+/** Show or hide the other instruments of the same pattern behind the piano roll's own notes. */
 export const ACTION_ROLL_GHOSTS = 'rollGhosts';
 /** Open one of the piano roll's menus, or close it when it is open. { page: 'tools'|'scale'|'chord' } */
 export const ACTION_ROLL_MENU = 'rollMenu';

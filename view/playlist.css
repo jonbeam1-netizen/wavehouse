@@ -1,7 +1,7 @@
 /* The Playlist pane (view/playlistPane.js, playlistMenu.js). Every colour and size is a theme
    value: the --pl-* ones are listed with the rest in data/themes/default.json. */
 
-.playlist { position: relative; display: grid; grid-template-columns: 7.6rem minmax(0, 1fr); height: 100%; min-height: 0; }
+.playlist { position: relative; display: grid; grid-template-columns: var(--pat-list-w) minmax(0, 1fr); height: 100%; min-height: 0; }
 
 /* ---- The head of the pane. It wraps to a second line in a narrow pane. ---- */
 .pane-playlist .pane-tools { flex-wrap: wrap; row-gap: 0.2rem; }
@@ -21,54 +21,10 @@
 .pl-zoom .fader-track { flex: 1; margin: 0; }
 .pl-zoom-mark { font-size: var(--fs-sm); color: var(--text-3); line-height: 1; }
 
-/* ---- The pattern numbers to paint with ---- */
-.pl-side {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  min-height: 0;
-  padding: 0.4rem;
-  background: var(--bg-panel);
-  border-right: 1px solid var(--line-1);
-  overflow: auto;
-}
+/* ---- The pattern list at the left (view/patternList.js; its looks are in patterns.css) ---- */
+.pl-side { min-width: 0; min-height: 0; background: var(--bg-panel); border-right: 1px solid var(--line-2); overflow: hidden; }
 
-.pl-numbers { display: grid; gap: 1px; }
-
-.pl-number {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.3rem;
-  height: 1.5rem;
-  padding: 0 0.4rem;
-  border: 0;
-  border-radius: var(--r-1);
-  background: none;
-  color: var(--text-2);
-  font-size: var(--fs-xs);
-  cursor: pointer;
-}
-
-.pl-number:hover { background: var(--bg-hover); color: var(--text-1); }
-.pl-number:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.pl-number.is-empty { color: var(--text-3); }
-.pl-number.is-current { background: var(--accent-fill); color: var(--accent); font-weight: 650; box-shadow: inset 3px 0 0 var(--accent); }
-
-.pl-number-count {
-  min-width: 1.1rem;
-  padding: 0 0.25rem;
-  border-radius: 0.55rem;
-  background: var(--line-2);
-  color: var(--text-1);
-  font-size: var(--fs-2xs);
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.pl-number-count:empty { display: none; }
-
-/* ---- The timeline: a corner and the names at the left, the canvas at the right ---- */
+/* ---- The timeline: a corner and the lane names at the left, the canvas at the right ---- */
 .pl-main {
   display: grid;
   grid-template-columns: var(--pl-names-w) minmax(0, 1fr);
@@ -91,28 +47,23 @@
 
 .pl-names { overflow: hidden; background: var(--bg-panel); border-right: 1px solid var(--line-2); }
 
+/* A lane's name: only its number ("Track 1"); a lane has no data of its own. */
 .pl-name {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
   box-sizing: border-box;
-  padding: 0 0.3rem 0 0.55rem;
+  padding: 0 0.3rem 0 0.5rem;
   min-width: 0;
-  border-bottom: 1px solid var(--line-1);
-  box-shadow: inset 3px 0 0 var(--track-color);
-  cursor: pointer;
+  border-bottom: 1px solid var(--pl-lane-line);
+  background: var(--pl-row);
+  cursor: default;
 }
 
-.pl-name.is-alt { background: color-mix(in srgb, var(--bg-raised) 28%, transparent); }
-.pl-name:hover { background: var(--bg-raised); }
-.pl-name.is-selected { background: var(--bg-raised); box-shadow: inset 4px 0 0 var(--track-color); }
-.pl-name-text { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: 650; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pl-name.is-muted .pl-name-text { color: var(--text-3); }
-.pl-name .toggle-square { width: 1.15rem; height: 1.15rem; flex: none; font-size: var(--fs-2xs); }
+.pl-name.is-alt { background: var(--pl-row-alt); }
+.pl-name-text { flex: 1; min-width: 0; font-size: var(--fs-xs); font-weight: 550; color: var(--pl-lane-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .pl-area { position: relative; grid-column: 2; grid-row: 1 / span 2; min-width: 0; min-height: 0; overflow: hidden; }
 .pl-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-.pl-empty { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; background: var(--bg-panel); }
 
 /* The play marker: a line over the ruler and the rows. */
 .pl-area > .pl-head { width: var(--pl-marker-w); background: var(--pl-play-line); opacity: 0.9; }
@@ -150,7 +101,15 @@
   box-sizing: border-box;
   border: 1px dashed var(--track-color, var(--pl-hover-line));
   border-radius: var(--pl-block-radius);
-  background: color-mix(in srgb, var(--track-color, transparent) 14%, transparent);
+  background: color-mix(in srgb, var(--track-color, transparent) 18%, transparent);
+  padding: 0 0.3rem;
+  overflow: hidden;
+  color: var(--pl-block-text);
+  font-size: var(--pl-block-font);
+  font-weight: 650;
+  line-height: var(--pl-block-head-h);
+  white-space: nowrap;
+  opacity: 0.85;
   will-change: transform;
 }
 
@@ -182,5 +141,5 @@
 .pl-swatch:hover { transform: scale(1.12); }
 .pl-swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .pl-swatch.is-current { box-shadow: 0 0 0 2px var(--text-1); }
-/* "The track's colour": the track's colour with a corner cut, so it reads as "no colour of its own". */
+/* "The pattern's colour": that colour with a corner cut, so it reads as "no colour of its own". */
 .pl-swatch-track { margin-right: 0.3rem; background: linear-gradient(135deg, var(--swatch, var(--line-3)) 0 62%, var(--bg-inset) 62% 100%); }

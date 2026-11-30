@@ -1,7 +1,8 @@
 // The list of our built-in sounds, by kind (bass, lead, keys, pad...). One component, used in
 // three places: the Browser pane, the preset list of the instrument window and the kit list of
 // the drum panel. A click on a sound loads it onto the selected track (data-action presetLoad);
-// dragging it (data-sound) onto the track list or the sequencer makes a new track with it. The
+// dragging it (data-sound) onto an instrument's row in the sequencer gives that instrument the
+// sound, and onto the sequencer's last line (or the track list) makes a new instrument with it. The
 // star beside a sound marks it as one of this player's favourites (kept in the browser, not in
 // the song); the "Favourites" kind shows only those. Typing in the search box narrows the list by
 // name. Players cannot load their own files: this lists only what the game comes with.
@@ -67,7 +68,7 @@ export function createSoundList(opts) {
     b.dataset.action = ACTION_PRESET_LOAD;
     b.dataset.id = p.id;
     b.dataset.sound = p.id;
-    b.title = p.name + ': click to load on the selected track, drag onto the tracks for a new track';
+    b.title = p.name + ': click to load it on the selected instrument. Drag it onto an instrument in the sequencer to change that instrument’s sound, or onto the sequencer’s last line for a new instrument.';
     b.append(W.el('span', 'sound-name', p.name), W.el('span', 'sound-tag', p.tag));
     const fav = /** @type {HTMLButtonElement} */ (W.el('button', 'sound-fav', '★'));
     fav.type = 'button';

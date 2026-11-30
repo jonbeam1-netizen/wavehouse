@@ -1,18 +1,18 @@
 // Patterns, read from the song. A pattern is one thing for the whole song and holds a part per
-// instrument (song format 4). "Pattern N" is the N-th pattern of song.patternOrder, counted from 1.
-// Pure helpers (they only read the song), plus one small drawing helper for the note pictures the
-// sequencer and the playlist show.
+// instrument (song format 4). "Pattern N" is the N-th pattern of song.patternOrder, counted from 1;
+// a pattern with a name of its own shows that name instead. Pure helpers (they only read the song),
+// plus the small drawing helpers for the note pictures the sequencer and the playlist show.
 //
-// STAGE 1a NOTE: the sequencer, piano roll and playlist windows were built for "a pattern per
-// track at a pattern number". Until they are rebuilt (stage 1b) these helpers keep that shape for
-// them: patternAt gives one instrument's part of the pattern at a number (a PartView), and the
-// playlist treats lane N as the row of the N-th track (rowTrackOf).
+// The picked pattern is the player's own (uiState.patternId, with its number uiState.pattern kept
+// in step by appPatterns.js). The windows read one instrument's part of it with patternAt (a
+// PartView: the part's notes and row lengths with the pattern's id and length).
 
-import { STEPS_PER_BAR, TICKS_PER_STEP, DRUM_BASE_PITCH, rowLengthSteps, hasRowLength, placementPatternStep, partView } from '../song/song.js';
+import { STEPS_PER_BAR, TICKS_PER_STEP, DRUM_BASE_PITCH, rowLengthSteps, hasRowLength, placementPatternStep, partView, patternLabel } from '../song/song.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').PartView} Pattern */
 /** @typedef {import('../song/song.js').Placement} Placement */
+/** @typedef {import('../song/song.js').Note} Note */
 
 /** Ticks in one beat (a quarter note) and in one bar. */
 export const BEAT_TICKS = 4 * TICKS_PER_STEP;
@@ -20,6 +20,15 @@ export const BAR_TICKS = STEPS_PER_BAR * TICKS_PER_STEP;
 
 /** Length (steps) a new pattern gets when nothing else says. */
 export const DEFAULT_PATTERN_STEPS = STEPS_PER_BAR;
+
+/** The pitch the steps of a synth's own line play when it has no notes yet (C4). */
+export const STEP_PITCH = 60;
+/** The longest a note may be and still count as a plain step (the widest step the grid offers, a 1/8 triplet). */
+const PLAIN_MAX_TICKS = 32;
+/** The thinnest band (px) an instrument gets in a pattern's picture before the bands are laid over each other. */
+const MIN_BAND = 3;
+/** The tallest a drum hit is drawn in a note picture (px). */
+const MAX_HIT_H = 5;
 
 /**
  * The id of the pattern at a pattern number (its place in the song's list, from 0), or ''.
@@ -46,13 +55,42 @@ export function patternAt(song, trackId, n) {
 }
 
 /**
- * How many tracks have notes in the pattern at this number.
+ * What a pattern is called on screen: its own name, else "Pattern N" by its place in the list.
  * @param {Song} song
- * @param {number} n
+ * @param {string} patternId
+ * @returns {string}  '' when the pattern is not in the song
+ */
+export function patternName(song, patternId) {
+  return patternLabel(song, patternId);
+}
+
+/**
+ * The colour of a pattern as a CSS value: its own (one of the track colours), or the default
+ * pattern colour.
+ * @param {{color: number}|null|undefined} pattern
+ * @returns {string}  a var(--...) for stylesheets
+ */
+export function patternTint(pattern) {
+  return 'var(' + patternToken(pattern) + ')';
+}
+
+/**
+ * The same as a theme value name, for canvas code (W.token).
+ * @param {{color: number}|null|undefined} pattern
+ * @returns {string}
+ */
+export function patternToken(pattern) {
+  return pattern && pattern.color >= 0 ? '--track-' + pattern.color : '--pattern-default';
+}
+
+/**
+ * How many instruments have notes in a pattern (0 = an empty pattern).
+ * @param {Song} song
+ * @param {string} patternId
  * @returns {number}
  */
-export function tracksWithNotes(song, n) {
-  const pattern = song.patterns[patternIdAt(song, n)];
+export function partsWithNotes(song, patternId) {
+  const pattern = song.patterns[patternId];
   if (!pattern) return 0;
   let count = 0;
   for (const id of song.trackOrder) {
@@ -63,17 +101,20 @@ export function tracksWithNotes(song, n) {
 }
 
 /**
- * How many patterns the song has.
+ * How many blocks on the playlist play a pattern.
  * @param {Song} song
+ * @param {string} patternId
  * @returns {number}
  */
-export function slotsUsed(song) {
-  return song.patternOrder.length;
+export function blocksOf(song, patternId) {
+  let n = 0;
+  for (const p of Object.values(song.placements)) if (p.patternId === patternId) n++;
+  return n;
 }
 
 /**
- * The length (steps) of the pattern at a number, or (when it is not made yet) what the player
- * chose for it, or one bar.
+ * The length (steps) of the pattern at a number, or (when there is none) what the player chose
+ * for it, or one bar.
  * @param {Song} song
  * @param {number} n
  * @param {Object<number, number>} chosen   uiState.patternLen
@@ -85,31 +126,21 @@ export function lengthAt(song, n, chosen) {
 }
 
 /**
- * STAGE 1a: the track whose row a block is drawn on, while the playlist still shows one row per
- * track: lane N is the row of the N-th track. '' for a lane past the last track.
- * @param {Song} song
- * @param {Placement} placement
- * @returns {string}
+ * What a synth's own line shows in the sequencer for a part: step buttons while the part holds
+ * only plain steps (nothing, or notes of one pitch that are each no longer than a step), else a
+ * small picture of its notes (it was written in the piano roll).
+ * @param {{notes: Object<string, Note>}|null} part
+ * @returns {{steps: boolean, pitch: number}}  pitch: the key the steps play
  */
-export function rowTrackOf(song, placement) {
-  return song.trackOrder[placement.lane] || '';
-}
-
-/**
- * STAGE 1a: one instrument's part of a block's pattern to draw as its picture: the part of the
- * row's own track when it has one, else the first instrument that has notes in the pattern.
- * Null for an empty pattern.
- * @param {Song} song
- * @param {Placement} placement
- * @returns {Pattern|null}
- */
-export function blockPart(song, placement) {
-  const pattern = song.patterns[placement.patternId];
-  if (!pattern) return null;
-  const own = rowTrackOf(song, placement);
-  if (own && pattern.parts[own]) return partView(song, pattern.id, own);
-  for (const id of song.trackOrder) if (pattern.parts[id]) return partView(song, pattern.id, id);
-  return null;
+export function synthLine(part) {
+  let pitch = -1;
+  if (part) {
+    for (const n of Object.values(part.notes)) {
+      if (pitch < 0) pitch = n.pitch;
+      if (n.pitch !== pitch || n.length > PLAIN_MAX_TICKS) return { steps: false, pitch };
+    }
+  }
+  return { steps: true, pitch: pitch < 0 ? STEP_PITCH : pitch };
 }
 
 /** Note names, for the step rows of a synth track. */
@@ -157,9 +188,10 @@ export function addRowPitch(song, ui, trackId) {
 }
 
 /**
- * The picked step row of the sequencer: on the selected track, while its rows are open. For a
- * drum track it is the selected pad; for a synth track the row picked last (else its first row).
- * The lane under the grid and the row shortcuts work on it.
+ * The picked step row of the sequencer, on the selected instrument. A drum kit that is open: the
+ * selected pad. A synth opened into step rows: the row picked last (else its first row). A synth
+ * that is not opened: its own line, while that shows steps. The lane under the grid and the row
+ * shortcuts work on it.
  * @param {Song} song
  * @param {{selectedTrack: string, pattern: number, pad: Object<string, number>, seqFolded: Set<string>,
  *          seqOpen: Set<string>, seqRows: Object<string, number[]>, seqPitch: Object<string, number>}} ui
@@ -169,7 +201,10 @@ export function pickedRow(song, ui) {
   const t = song.tracks[ui.selectedTrack];
   if (!t) return null;
   if (t.kind === 'drums') return ui.seqFolded.has(t.id) ? null : { trackId: t.id, pitch: DRUM_BASE_PITCH + (ui.pad[t.id] || 0) };
-  if (!ui.seqOpen.has(t.id)) return null;
+  if (!ui.seqOpen.has(t.id)) {
+    const line = synthLine(patternAt(song, t.id, ui.pattern));
+    return line.steps ? { trackId: t.id, pitch: line.pitch } : null;
+  }
   const rows = synthRows(song, ui, t.id);
   if (!rows.length) return null;
   const want = ui.seqPitch[t.id];
@@ -179,10 +214,10 @@ export function pickedRow(song, ui) {
 /**
  * A pattern's notes by pitch, each list in time order, for drawing the step rows.
  * @param {Pattern|null} pattern
- * @returns {Map<number, import('../song/song.js').Note[]>}
+ * @returns {Map<number, Note[]>}
  */
 export function notesByPitch(pattern) {
-  /** @type {Map<number, import('../song/song.js').Note[]>} */
+  /** @type {Map<number, Note[]>} */
   const rows = new Map();
   if (pattern) {
     for (const n of Object.values(pattern.notes)) {
@@ -201,7 +236,7 @@ export function notesByPitch(pattern) {
  * shown as real steps nor played.
  * @param {Pattern|null} pattern
  * @param {number} pitch
- * @param {number} steps    how many 16th steps the pattern number shows
+ * @param {number} steps    how many 16th steps the pattern shows
  * @returns {{ticks: number, looped: boolean}}  looped: the row has a loop length shorter than what is shown
  */
 export function rowExtent(pattern, pitch, steps) {
@@ -215,24 +250,46 @@ export function rowExtent(pattern, pitch, steps) {
  * the song's order (any pattern can sit on any lane). Null when nothing is picked.
  * @param {Song} song
  * @param {Set<string>} picked   placement ids
- * @returns {{trackId: string, ids: string[], numbers: number[]}|null}  numbers: each pattern's number, counted from 0;
- *          trackId: the row track of the first picked block (stage 1a, for its colour), or ''
+ * @returns {{ids: string[], names: string[]}|null}
  */
 export function blockPatternChoices(song, picked) {
-  let first = null;
-  for (const id of picked) {
-    const p = song.placements[id];
-    if (p) { first = p; break; }
-  }
-  if (!first) return null;
+  let any = false;
+  for (const id of picked) if (song.placements[id]) { any = true; break; }
+  if (!any) return null;
   const ids = song.patternOrder.filter((id) => !!song.patterns[id]);
-  return { trackId: rowTrackOf(song, first), ids, numbers: ids.map((id) => song.patternOrder.indexOf(id)) };
+  return { ids, names: ids.map((id) => patternName(song, id)) };
+}
+
+/**
+ * Where inside a pattern the music is right now, from the sound thread's meter: in Pattern mode
+ * while that pattern is the one looping, in Song mode while a block of it lies under the song
+ * position. Null while the pattern is not sounding.
+ * @param {Song} song
+ * @param {import('../engine/messages.js').Meter|null} m
+ * @param {string} patternId
+ * @returns {number|null}  16th steps from the pattern's start, with fractions
+ */
+export function playingStep(song, m, patternId) {
+  const pat = patternId ? song.patterns[patternId] : null;
+  if (!m || !m.playing || !pat) return null;
+  const len = Math.max(1, pat.lengthSteps);
+  if (m.mode === 'song') {
+    for (const p of Object.values(song.placements)) {
+      if (p.patternId !== patternId || m.step < p.startStep || m.step >= p.startStep + p.lengthSteps) continue;
+      // A block trimmed from the left starts part way into its pattern (its offsetSteps).
+      return placementPatternStep(p, len, m.step);
+    }
+    return null;
+  }
+  const l = m.pattern;
+  if (!l || !l.on || l.patternId !== patternId) return null;
+  return (((m.step - l.atStep) % len) + len) % len;
 }
 
 /**
  * Which pattern a track is playing right now and where inside it, from the sound thread's
  * meter: in Song mode the first block under the song position whose pattern has a part for the
- * track, in Pattern mode the pattern that is looping.
+ * track, in Pattern mode the pattern that is looping. (The drum panel lights its pads with it.)
  * @param {Song} song
  * @param {import('../engine/messages.js').Meter|null} m
  * @param {string} trackId
@@ -260,10 +317,10 @@ export function playingPattern(song, m, trackId) {
 }
 
 /**
- * Draws a small picture of a pattern's notes into a box: drums as dots per pad, synths as short
- * bars between the lowest and highest note.
+ * Draws a small picture of one instrument's notes into a box: drums as marks on a line per drum
+ * that is hit, synths as short bars between the lowest and highest note.
  * @param {CanvasRenderingContext2D} ctx
- * @param {Pattern} pattern
+ * @param {{notes: Object<string, Note>}} pattern   a part, or a PartView
  * @param {{x: number, y: number, w: number, h: number}} box
  * @param {number} steps      how many steps the box's width stands for
  * @param {string} color
@@ -277,13 +334,17 @@ export function drawNotesPicture(ctx, pattern, box, steps, color, drums, pads) {
   const perTick = box.w / (steps * TICKS_PER_STEP);
   ctx.fillStyle = color;
   if (drums) {
-    const rows = Math.max(1, pads);
-    const rh = box.h / rows;
+    // One line per drum that is hit (not per drum of the kit), so a beat on three drums fills
+    // the box with three clear lines instead of three thin ones among nine empty.
+    const used = [...new Set(notes.map((n) => n.pitch))].sort((a, b) => a - b);
+    const rows = Math.max(1, Math.min(Math.max(1, pads), used.length));
+    const rh = Math.min(MAX_HIT_H, box.h / rows);
+    const top = box.y + (box.h - rh * rows) / 2;
+    const w = Math.max(1.5, Math.min(3, TICKS_PER_STEP * perTick * 0.6));
     for (const n of notes) {
       const x = box.x + n.start * perTick;
       if (x > box.x + box.w) continue;
-      const y = box.y + (n.pitch - DRUM_BASE_PITCH) * rh;
-      ctx.fillRect(x, y, Math.max(1.5, Math.min(3, TICKS_PER_STEP * perTick * 0.6)), Math.max(1, rh - 0.5));
+      ctx.fillRect(x, top + used.indexOf(n.pitch) * rh, w, Math.max(1, rh - (rh >= 3 ? 1 : 0.5)));
     }
     return;
   }
@@ -294,20 +355,55 @@ export function drawNotesPicture(ctx, pattern, box, steps, color, drums, pads) {
   const mid = (lo + hi) / 2;
   const top = mid + span / 2;
   const rh = Math.max(1, box.h / span);
+  const thick = Math.max(1.5, Math.min(rh, 3));
   for (const n of notes) {
     const x = box.x + n.start * perTick;
     if (x > box.x + box.w) continue;
     const w = Math.max(1.5, Math.min(box.x + box.w - x, n.length * perTick - 0.5));
     const y = box.y + (top - n.pitch - 0.5) * rh;
-    ctx.fillRect(x, Math.max(box.y, y), w, Math.max(1.5, Math.min(rh, 3)));
+    ctx.fillRect(x, Math.max(box.y, Math.min(box.y + box.h - thick, y)), w, thick);
   }
+}
+
+/**
+ * Draws a small picture of everything a pattern holds: every instrument that has notes in it, in
+ * the song's order, each in its own colour. Each instrument gets a band of its own, one under the
+ * other (drums as hits, synths as their notes); when the box is too low for that, the instruments
+ * are laid over each other instead.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {Song} song
+ * @param {import('../song/song.js').Pattern} pattern
+ * @param {{x: number, y: number, w: number, h: number}} box
+ * @param {number} steps      how many steps the box's width stands for
+ * @param {(trackColor: number) => string} colorOf   an instrument's colour (0..11) as a canvas colour
+ * @param {number} pads       pad count (drums)
+ * @returns {number} how many instruments were drawn (0 = the pattern is empty)
+ */
+export function drawPatternPicture(ctx, song, pattern, box, steps, colorOf, pads) {
+  /** @type {string[]} */
+  const ids = [];
+  for (const id of song.trackOrder) {
+    const part = pattern.parts[id];
+    if (part && Object.keys(part.notes).length) ids.push(id);
+  }
+  if (!ids.length) return 0;
+  const bandH = box.h / ids.length;
+  const banded = bandH >= MIN_BAND;
+  ids.forEach((id, i) => {
+    const t = song.tracks[id];
+    const band = banded ? { x: box.x, y: box.y + i * bandH, w: box.w, h: Math.max(1, bandH - (ids.length > 1 ? 1 : 0)) } : box;
+    drawNotesPicture(ctx, pattern.parts[id], band, steps, colorOf(t.color), t.kind === 'drums', pads);
+  });
+  return ids.length;
 }
 
 /**
  * The row at the top of the piano roll: the highest pitch shown (a synth track) or the first pad
  * shown (a drum track), kept in range so the last row can always be scrolled to and no empty
  * room shows past the first or the last row.
- * @param {{scrollY: number, drumTop: number, rowH: number}} roll   uiState.roll
+ * A synth's roll that was asked to show a span of keys (roll.fit, set when a pattern is opened)
+ * puts that span in the middle of the rows there really are on screen.
+ * @param {{scrollY: number, drumTop: number, rowH: number, fit?: {lo: number, hi: number}|null}} roll   uiState.roll
  * @param {boolean} drums
  * @param {number} pads      how many pads a drum track has
  * @param {number} areaH     CSS px of the note rows on screen
@@ -316,5 +412,11 @@ export function drawNotesPicture(ctx, pattern, box, steps, color, drums, pads) {
 export function rollTopRow(roll, drums, pads, areaH) {
   const rows = Math.max(1, Math.floor(areaH / Math.max(1, Math.round(roll.rowH))));
   if (drums) return Math.max(0, Math.min(Math.max(0, pads - rows), Math.round(roll.drumTop)));
-  return Math.max(Math.min(127, rows - 1), Math.min(127, Math.round(roll.scrollY)));
+  let top = Math.round(roll.scrollY);
+  if (roll.fit) {
+    // The highest key a few rows under the top; when the whole span fits, it sits in the middle.
+    const spare = rows - (roll.fit.hi - roll.fit.lo + 1);
+    top = roll.fit.hi + (spare > 0 ? Math.max(2, Math.floor(spare / 2)) : 2);
+  }
+  return Math.max(Math.min(127, rows - 1), Math.min(127, top));
 }

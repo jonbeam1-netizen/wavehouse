@@ -4,22 +4,25 @@
 // start and the loop on the ruler; scroll and zoom. Split out of appPatterns.js only to keep each
 // file readable; appPatterns.js hands the actions it does not know here.
 //
-// A block is a placement of a pattern on its track's row (ARCHITECTURE.md, "Playlist features").
-// The song changes only through edits that exist (placeAdd, placeRemove, placeSet, patternAdd,
+// A block is a placement of a pattern on a lane (song format 4): lanes are free, any pattern can
+// sit on any lane, and a block plays every instrument that has notes in its pattern. A click on
+// empty space puts the picked pattern there, an empty one too. A press on a block makes its
+// pattern the picked one everywhere (appPatterns.js pickPattern).
+// The song changes only through edits that exist (placeAdd, placeRemove, placeSet, patternDup,
 // markerAdd, markerRemove, markerSet); the play start and the loop go through the session store.
 // One drag is one gesture and one tool use is one batch, so each is one undo step.
 //
 // Two blocks on one lane never overlap: the edits do not check that, so everything here does.
-//
-// STAGE 1a (song format 4): a block sits on a lane and plays every instrument of its pattern. The
-// playlist window still shows one row per track, so until it is rebuilt lane N is simply the row
-// of the N-th track: the row's track id that the window's actions carry is turned into a lane
-// here (laneOf), and a block's row track is song.trackOrder[lane] (rowTrackOf).
-// A move that would land on another block stops at the nearest free place; an edge stops at its
+// A move that would land on another block stops at the nearest free place (first along the lane
+// it was dragged to, then lane by lane back towards where it came from); an edge stops at its
 // neighbour; a paste or a duplicate leaves out the blocks that have no room and says so.
+//
+// The same pattern twice over the same stretch (on two lanes) starts every note twice. A click
+// never does that: it is refused with a word why. It can still be done on purpose by dragging a
+// block there; the playlist then marks both blocks "2x" (view/playlistPane.js).
 
 import { STEPS_PER_BAR, MAX_SONG_STEPS, TRACK_COLORS, placementOffset } from './song/song.js';
-import { patternIdAt, blockPatternChoices, rowTrackOf } from './view/patterns.js';
+import { blockPatternChoices, patternName } from './view/patterns.js';
 import { playlistViewport } from './view/playlistPane.js';
 import { PL_SNAPS, PL_TOOLS, PL_ZOOM } from './uiState.js';
 import * as A from './input/actions.js';
@@ -41,6 +44,7 @@ const FIT_AIR = 0.06;
  * @property {number} startStep
  * @property {number} lengthSteps
  * @property {number} offsetSteps
+ * @property {number} lane
  */
 
 /**
@@ -54,7 +58,8 @@ const FIT_AIR = 0.06;
  * @property {(trackId: string) => void} select
  * @property {(edits: Edit[], gesture?: string) => boolean} send
  * @property {() => number} position          the song step the sound thread is at now
- * @property {(trackId: string, slot: number) => void} openRoll   opens the piano roll on a track's pattern number
+ * @property {(patternId: string) => boolean} pickPattern   makes a pattern the picked one everywhere
+ * @property {(trackId: string, patternId: string) => void} openRoll   picks a pattern and opens the piano roll on an instrument in it
  */
 
 /**
@@ -72,7 +77,9 @@ function clamp(v, lo, hi) {
  */
 export function createPlaylistActions(deps) {
   const { defs, store, sessionStore, ui, redraw, send } = deps;
-  /** Fractions of a row the wheel has scrolled, kept until they make a whole row. */
+  /** How many lanes the playlist has. */
+  const lanes = Math.max(1, defs.limits.maxLanes || 1);
+  /** Fractions of a lane the wheel has scrolled, kept until they make a whole lane. */
   let rowRest = 0;
 
   /** @returns {boolean} the playlist shows and the player is working in it (keys act on its blocks) */
@@ -99,13 +106,19 @@ export function createPlaylistActions(deps) {
   }
 
   /**
-   * STAGE 1a: the lane of a row of the playlist window (the row of a track), or -1.
-   * @param {string} trackId
+   * The lane a block of this pattern already plays on somewhere inside a stretch, other than the
+   * lane asked about (-1 for none): putting the pattern there too would start every note twice.
+   * @param {string} patternId
+   * @param {number} lane
+   * @param {number} a
+   * @param {number} b
    * @returns {number}
    */
-  function laneOf(trackId) {
-    const lane = store.song.trackOrder.indexOf(trackId);
-    return lane >= 0 && lane < defs.limits.maxLanes ? lane : -1;
+  function playsOn(patternId, lane, a, b) {
+    for (const p of Object.values(store.song.placements)) {
+      if (p.patternId === patternId && p.lane !== lane && a < p.startStep + p.lengthSteps && b > p.startStep) return p.lane;
+    }
+    return -1;
   }
 
   /**
@@ -141,7 +154,8 @@ export function createPlaylistActions(deps) {
     pl.zoomX = clamp(pl.zoomX, PL_ZOOM.zoomX.min, PL_ZOOM.zoomX.max);
     pl.rowH = clamp(pl.rowH, PL_ZOOM.rowH.min, PL_ZOOM.rowH.max);
     pl.scrollX = clamp(pl.scrollX, 0, MAX_SONG_STEPS);
-    pl.scrollY = clamp(Math.round(pl.scrollY), 0, Math.max(0, store.song.trackOrder.length - 1));
+    // The lanes scroll until the last one sits at the bottom of the window.
+    pl.scrollY = clamp(Math.round(pl.scrollY), 0, Math.max(0, lanes - Math.max(1, playlistViewport.rows)));
   }
 
   /**
@@ -211,19 +225,19 @@ export function createPlaylistActions(deps) {
   // ---------------------------------------------------------------- painting, picking
 
   /**
-   * Paints the picked pattern on a row's lane at a step (an empty pattern too). A block that would
-   * run into the next one on the lane is cut short to fit; a start inside a block paints nothing.
-   * @param {any} a  placePaint { trackId, step, gesture? }   trackId: the row (stage 1a: its lane)
+   * Puts the picked pattern on a lane at a step (an empty pattern too). A block that would run
+   * into the next one on the lane is cut short to fit; a start inside a block puts nothing.
+   * @param {any} a  placePaint { lane, step, gesture? }
    * @returns {void}
    */
   function placePaint(a) {
-    const lane = laneOf(a.trackId);
+    const lane = Math.round(Number(a.lane));
     const step = clamp(Math.round(a.step), 0, MAX_SONG_STEPS - 1);
-    const p = store.song.patterns[patternIdAt(store.song, ui.pattern)];
+    const p = store.song.patterns[ui.patternId];
     ui.focus = 'playlist';
     ui.playlist.fresh = [];
-    if (!p || lane < 0) {
-      if (!p) deps.say('Pattern ' + (ui.pattern + 1) + ' is not made yet. Write a note in it in the sequencer or the piano roll first, or pick another pattern at the left.', true);
+    if (!p || !(lane >= 0 && lane < lanes)) {
+      if (!p) deps.say('There is no pattern to place yet. Press + in the pattern list for a new one.', true);
       redraw('playlist');
       return;
     }
@@ -231,6 +245,14 @@ export function createPlaylistActions(deps) {
     for (const t of taken(lane, new Set())) {
       if (step >= t.a && step < t.b) { redraw('playlist'); return; }
       if (t.a > step) length = Math.min(length, t.a - step);
+    }
+    // The same pattern over the same stretch on another lane would start every note twice: a
+    // click never does that by accident.
+    const other = playsOn(p.id, lane, step, step + length);
+    if (other >= 0) {
+      deps.say(patternName(store.song, p.id) + ' already plays here, on Track ' + (other + 1) + '. Placed twice over the same stretch, every note would sound twice. Pick another pattern, or another place.', true);
+      redraw('playlist');
+      return;
     }
     const id = store.newId();
     if (send([{ op: 'placeAdd', placement: { id, patternId: p.id, lane, startStep: step, lengthSteps: length } }], a.gesture)) ui.playlist.fresh = [id];
@@ -263,47 +285,72 @@ export function createPlaylistActions(deps) {
   }
 
   /**
-   * How far a group of blocks may move: the asked distance when every block lands on free room,
-   * else the nearest distance on the way back to where they were that does.
+   * How far a group of blocks may move, in time and in lanes: the asked distances when every
+   * block lands on free room. Else, on the lanes asked for, the nearest distance in time on the
+   * way back to where they were that does; and when there is none, the same one lane nearer to
+   * where they came from, and so on (where they came from is always free).
    * @param {Origin[]} origin
-   * @param {number} want
-   * @returns {number}
+   * @param {number} want       steps
+   * @param {number} wantLane   lanes
+   * @returns {{d: number, dLane: number}}
    */
-  function freeMove(origin, want) {
+  function freeMove(origin, want, wantLane) {
     const moving = new Set(origin.map((o) => o.id));
     /** @type {Map<number, {a: number, b: number}[]>} */
     const others = new Map();
-    for (const o of origin) {
-      const p = store.song.placements[o.id];
-      if (!others.has(p.lane)) others.set(p.lane, taken(p.lane, moving));
-    }
+    /**
+     * @param {number} lane
+     * @returns {{a: number, b: number}[]}
+     */
+    const room = (lane) => {
+      let list = others.get(lane);
+      if (!list) { list = taken(lane, moving); others.set(lane, list); }
+      return list;
+    };
+    // The whole group stays on the lanes there are, and after the song's first step.
     let lo = -Infinity;
-    for (const o of origin) lo = Math.max(lo, -o.startStep);
-    let d = Math.max(lo, Math.round(want));
-    const dir = d > 0 ? -1 : 1;
-    for (; d !== 0; d += dir) {
-      let ok = true;
-      for (const o of origin) {
-        const list = /** @type {{a: number, b: number}[]} */ (others.get(store.song.placements[o.id].lane));
-        if (o.startStep + d + o.lengthSteps > MAX_SONG_STEPS || !free(list, o.startStep + d, o.startStep + d + o.lengthSteps)) { ok = false; break; }
-      }
-      if (ok) break;
+    let laneLo = -Infinity;
+    let laneHi = Infinity;
+    for (const o of origin) {
+      lo = Math.max(lo, -o.startStep);
+      laneLo = Math.max(laneLo, -o.lane);
+      laneHi = Math.min(laneHi, lanes - 1 - o.lane);
     }
-    return d;
+    const d0 = Math.max(lo, Math.round(want));
+    let dLane = clamp(Math.round(wantLane) || 0, laneLo, laneHi);
+    const laneDir = dLane > 0 ? -1 : 1;
+    for (;;) {
+      const dir = d0 > 0 ? -1 : 1;
+      for (let d = d0; ; d += dir) {
+        let ok = true;
+        for (const o of origin) {
+          if (o.startStep + d + o.lengthSteps > MAX_SONG_STEPS || !free(room(o.lane + dLane), o.startStep + d, o.startStep + d + o.lengthSteps)) { ok = false; break; }
+        }
+        if (ok) return { d, dLane };
+        if (d === 0) break;
+      }
+      if (dLane === 0) return { d: 0, dLane: 0 };
+      dLane += laneDir;
+    }
   }
 
   /**
-   * @param {any} a  placeMove { origin, dStep, phase, gesture }
+   * @param {any} a  placeMove { origin, dStep, dLane, phase, gesture }
    * @returns {void}
    */
   function placeMove(a) {
-    const origin = alive(a.origin);
+    const origin = alive(a.origin).map((/** @type {any} */ o) => Object.assign({}, o, { lane: typeof o.lane === 'number' ? o.lane : store.song.placements[o.id].lane }));
     if (!origin.length) return;
-    const d = freeMove(origin, Number(a.dStep) || 0);
+    const to = freeMove(origin, Number(a.dStep) || 0, Number(a.dLane) || 0);
     /** @type {Edit[]} */
     const edits = [];
     for (const o of origin) {
-      if (store.song.placements[o.id].startStep !== o.startStep + d) edits.push({ op: 'placeSet', placementId: o.id, changes: { startStep: o.startStep + d } });
+      const p = store.song.placements[o.id];
+      /** @type {Object<string, number>} */
+      const changes = {};
+      if (p.startStep !== o.startStep + to.d) changes.startStep = o.startStep + to.d;
+      if (p.lane !== o.lane + to.dLane) changes.lane = o.lane + to.dLane;
+      if (Object.keys(changes).length) edits.push({ op: 'placeSet', placementId: o.id, changes });
     }
     ui.focus = 'playlist';
     send(edits, a.gesture);
@@ -445,7 +492,7 @@ export function createPlaylistActions(deps) {
     let left = 0;
     for (const b of clip.blocks) {
       const pat = store.song.patterns[b.patternId];
-      if (!pat || !(b.lane >= 0 && b.lane < defs.limits.maxLanes)) { left++; continue; }
+      if (!pat || !(b.lane >= 0 && b.lane < lanes)) { left++; continue; }
       if (!rooms.has(b.lane)) rooms.set(b.lane, taken(b.lane, new Set()));
       const room = /** @type {{a: number, b: number}[]} */ (rooms.get(b.lane));
       const start = at + b.at;
@@ -505,8 +552,8 @@ export function createPlaylistActions(deps) {
    * @returns {void}
    */
   function nudge(dSteps) {
-    const origin = picked().map((p) => ({ id: p.id, startStep: p.startStep, lengthSteps: p.lengthSteps, offsetSteps: placementOffset(p) }));
-    if (origin.length) placeMove({ origin, dStep: dSteps, phase: 'end', gesture: undefined });
+    const origin = picked().map((p) => ({ id: p.id, startStep: p.startStep, lengthSteps: p.lengthSteps, offsetSteps: placementOffset(p), lane: p.lane }));
+    if (origin.length) placeMove({ origin, dStep: dSteps, dLane: 0, phase: 'end', gesture: undefined });
   }
 
   /** Puts the loop round the picked blocks and switches it on. @returns {void} */
@@ -566,20 +613,19 @@ export function createPlaylistActions(deps) {
   }
 
   /**
-   * Opens a block's pattern in the piano roll.
+   * Opens a block's pattern in the piano roll: on the picked instrument when it has notes in the
+   * pattern, else on the first instrument that has, else on the picked one.
    * @param {string} id
    * @returns {void}
    */
   function open(id) {
     const p = store.song.placements[id];
-    const n = p ? store.song.patternOrder.indexOf(p.patternId) : -1;
-    if (!p || n < 0) return;
-    // The picked instrument when it has notes in the pattern, else the row's (stage 1a), else the picked one.
-    const pat = store.song.patterns[p.patternId];
-    const row = rowTrackOf(store.song, p);
-    const trackId = pat.parts[ui.selectedTrack] ? ui.selectedTrack : (pat.parts[row] ? row : (ui.selectedTrack || row));
-    if (!store.song.tracks[trackId]) return;
-    deps.openRoll(trackId, n);
+    const pat = p ? store.song.patterns[p.patternId] : null;
+    if (!p || !pat) return;
+    const first = store.song.trackOrder.find((tid) => !!pat.parts[tid]) || '';
+    const trackId = pat.parts[ui.selectedTrack] ? ui.selectedTrack : (first || ui.selectedTrack || store.song.trackOrder[0] || '');
+    if (!store.song.tracks[trackId]) { deps.pickPattern(pat.id); return; }
+    deps.openRoll(trackId, pat.id);
   }
 
   /**
@@ -638,6 +684,12 @@ export function createPlaylistActions(deps) {
       case A.ACTION_VIEW_CHANGE: if (a.view !== 'playlist') return false; viewChange(a); return true;
       case A.ACTION_PLAYLIST_FIT: fit(); return true;
       case A.ACTION_PLACE_PAINT: placePaint(a); return true;
+      case A.ACTION_PLACE_PICK: {
+        // A press on a block: the pattern it plays is the picked pattern everywhere.
+        const p = store.song.placements[a.id];
+        if (p) deps.pickPattern(p.patternId);
+        return true;
+      }
       case A.ACTION_PLACE_SELECT: placeSelect(a); return true;
       case A.ACTION_PLACE_BOX: pl.box = a.box || null; redraw('playlist'); return true;
       case A.ACTION_PLACE_MOVE: placeMove(a); return true;
@@ -714,7 +766,7 @@ export function createPlaylistActions(deps) {
         redraw('playlist');
         return true;
       }
-      case A.ACTION_PAINT_ALL_TOGGLE: pl.paintAll = !pl.paintAll; redraw('playlist'); return true;
+
       case A.ACTION_TAB_SELECT:
         if (a.group !== 'plTool') return false;
         pl.tool = PL_TOOLS.some((t) => t.id === a.id) ? a.id : 'draw';
@@ -736,7 +788,6 @@ export function createPlaylistActions(deps) {
         const key = a.target.scope + '|' + a.target.param;
         ui.openChoice = ui.openChoice === key ? '' : key;
         redraw('playlist');
-        redraw('clips');
         return true;
       }
       // The shared shortcuts, while the playlist is where the player is working.

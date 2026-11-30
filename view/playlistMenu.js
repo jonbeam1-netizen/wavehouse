@@ -21,10 +21,11 @@ import {
  * @property {number} count          how many blocks are picked
  * @property {string} name           their own name ('' when they have none, or not all the same)
  * @property {string} label          what the first one is called without a name of its own ("Pattern 3")
- * @property {number} color          their own colour 0..11, -1 for the track's, -2 when they differ
- * @property {number} trackColor     their track's colour, -1 when they are on more than one track
- * @property {string[]|null} patterns   the patterns they could play instead (null: more than one track)
+ * @property {number} color          their own colour 0..11, -1 for their pattern's, -2 when they differ
+ * @property {string} patternColor   their pattern's colour as a CSS value, '' when they play different patterns
+ * @property {string[]|null} patterns   the patterns they could play instead: every pattern of the song, by name
  * @property {number} pattern        which of those they play now, -1 when they differ
+ * @property {boolean} twice         one of them lies over another block of the same pattern (its notes play twice there)
  */
 
 /**
@@ -98,11 +99,11 @@ export function createPlaylistMenu() {
   // ---- the picked blocks ----
   const blockPage = W.el('div', 'pl-menu-page');
   const nameField = textField(ACTION_PLACE_NAME, 'Name of the picked blocks');
-  nameField.title = 'A name of its own for the block. Empty: it shows its pattern number.';
+  nameField.title = 'A name of its own for the block. Empty: it shows its pattern’s name.';
   const swatches = W.el('div', 'pl-swatches');
   /** @type {HTMLButtonElement[]} */
   const swatchButtons = [];
-  const own = button('pl-swatch pl-swatch-track', '', ACTION_PLACE_COLOR, { color: '-1' }, 'The track’s colour');
+  const own = button('pl-swatch pl-swatch-track', '', ACTION_PLACE_COLOR, { color: '-1' }, 'The pattern’s colour');
   swatchButtons.push(own);
   for (let i = 0; i < TRACK_COLORS; i++) {
     const b = button('pl-swatch', '', ACTION_PLACE_COLOR, { color: String(i) }, 'Colour ' + (i + 1));
@@ -114,9 +115,9 @@ export function createPlaylistMenu() {
   /** @type {{el: HTMLElement, update: (state: {value: number, off?: boolean}) => void}|null} */
   let patternBox = null;
   let patternKey = '';
-  const unique = button('pill-btn', 'Own copy', ACTION_PLACE_TOOL, { tool: 'unique' }, 'Give the picked blocks a copy of their pattern at a new pattern number. Changing it then leaves the other blocks of the old pattern alone.');
+  const unique = button('pill-btn', 'Own copy', ACTION_PLACE_TOOL, { tool: 'unique' }, 'Give the picked blocks a copy of their pattern as a new pattern. Changing it then leaves the other blocks of the old pattern alone.');
   const patternLine = line('Plays', [patternSlot, unique]);
-  patternLine.title = 'Which pattern the picked blocks play. The arrows step through the patterns of their track.';
+  patternLine.title = 'Which pattern the picked blocks play. The arrows step through the patterns of the song.';
   const patternNote = W.el('p', 'menu-note');
   blockPage.append(
     line('Name', [nameField]),
@@ -158,7 +159,7 @@ export function createPlaylistMenu() {
         // The typed name is left alone while it is being typed.
         if (fresh || document.activeElement !== nameField) { nameField.value = b.name; nameField.defaultValue = b.name; }
         nameField.placeholder = b.count === 1 ? b.label : 'No name';
-        own.style.setProperty('--swatch', b.trackColor >= 0 ? 'var(--track-' + b.trackColor + ')' : 'var(--line-3)');
+        own.style.setProperty('--swatch', b.patternColor || 'var(--line-3)');
         swatchButtons.forEach((s, i) => W.setClass(s, 'is-current', b.color === i - 1));
         // Which pattern they play: a stepper over the patterns of their track.
         const key = b.patterns ? b.patterns.join('|') : '';
@@ -166,13 +167,15 @@ export function createPlaylistMenu() {
           patternKey = key;
           patternBox = W.createChoice({
             def: { id: 'blockPattern', name: 'Pattern the blocks play', kind: 'choice', min: 0, max: b.patterns.length - 1, choices: b.patterns },
-            scope: 'pl', list: false, width: '5.6rem',
+            scope: 'pl', list: false, width: '7.2rem',
           });
           patternSlot.replaceChildren(patternBox.el);
         }
         patternLine.hidden = !b.patterns || !b.patterns.length;
         if (patternBox && b.patterns) patternBox.update({ value: Math.max(0, b.pattern), off: b.pattern < 0 });
-        W.setText(patternNote, !b.patterns ? 'The picked blocks are on more than one track: pick blocks of one track to choose their pattern.' : b.pattern < 0 ? 'The picked blocks play different patterns.' : '');
+        W.setText(patternNote, (b.pattern < 0 ? 'The picked blocks play different patterns. ' : '')
+          + (b.twice ? 'Marked 2×: this block lies over another block of the same pattern, so every note plays twice there (drums twice as loud). Move one of them, or give it another pattern.' : ''));
+        W.setClass(patternNote, 'is-error', b.twice);
       } else if (info.kind === 'marker' && info.marker) {
         const k = info.marker;
         W.setText(title, 'Marker · ' + k.place);

@@ -87,7 +87,7 @@ export function createApp(deps) {
   function popoverOpen() {
     const su = /** @type {any} */ (ui).synthUi;
     if (su && (su.ctlMenu || su.blockMenu)) return true;
-    return ui.menu !== '' || ui.fxAddOpen !== '' || ui.openChoice !== '' || ui.presetOpen || ui.colorFor !== '' || ui.seqMenu !== null || ui.rollMenu !== null || ui.plMenu !== null;
+    return ui.menu !== '' || ui.fxAddOpen !== '' || ui.openChoice !== '' || ui.presetOpen || ui.colorFor !== '' || ui.seqMenu !== null || ui.rollMenu !== null || ui.plMenu !== null || ui.patMenu !== null;
   }
 
   /**
@@ -121,7 +121,10 @@ export function createApp(deps) {
    * @returns {void}
    */
   function select(id) {
+    const changed = id !== ui.selectedTrack;
     ui.selectedTrack = id;
+    // The piano roll shows this instrument now: its notes come into view.
+    if (changed) { ui.roll.sel.clear(); ui.roll.fresh = []; patterns.centreRoll(); }
     ui.selectedMod = '';
     ui.presetOpen = false;
     ui.openChoice = '';
@@ -165,19 +168,30 @@ export function createApp(deps) {
     let color = 0;
     while (color < TRACK_COLORS && used.has(color)) color++;
     if (color >= TRACK_COLORS) color = song.trackOrder.length % TRACK_COLORS;
-    const names = new Set(song.trackOrder.map((id) => song.tracks[id].name));
-    let full = name || '';
-    if (!full || names.has(full)) {
-      const base = name || (kind === 'synth' ? 'Synth' : 'Drums');
-      let n = name ? 2 : 1;
-      while (names.has(base + ' ' + n)) n++;
-      full = base + ' ' + n;
-    }
+    const full = freeName(name || '', kind);
     const id = store.newId();
     if (!store.request({ op: 'trackAdd', track: createTrack(defs, kind, id, full, color) }, { gesture })) return false;
     if (kind === 'synth') ui.patch[id] = { id: 'init', name: 'Init', changed: false };
     select(id);
     return true;
+  }
+
+  /**
+   * A name no instrument of the song has yet: the wanted one, numbered when it is taken
+   * ("Kite Pluck 2"); without a wanted name "Synth 1", "Drums 1"...
+   * @param {string} name   a name to start from (a sound's name), or ''
+   * @param {'synth'|'drums'} kind
+   * @param {string} [except]   an instrument whose own name does not count as taken
+   * @returns {string}
+   */
+  function freeName(name, kind, except) {
+    const song = store.song;
+    const names = new Set(song.trackOrder.filter((id) => id !== except).map((id) => song.tracks[id].name));
+    if (name && !names.has(name)) return name;
+    const base = name || (kind === 'synth' ? 'Synth' : 'Drums');
+    let n = name ? 2 : 1;
+    while (names.has(base + ' ' + n)) n++;
+    return base + ' ' + n;
   }
 
   /**
@@ -214,17 +228,64 @@ export function createApp(deps) {
   }
 
   /**
-   * A sound from the browser was dropped on the tracks or the sequencer: a new track with it.
+   * A sound from the browser was dropped. On an instrument's rows in the sequencer (zone
+   * 'seq:<trackId>') and of the same kind (a synth sound on a synth, a kit on a drum kit): that
+   * instrument gets the sound. Anywhere else (the track list, empty space or the last line of the
+   * sequencer, an instrument of the other kind): a new instrument with it.
    * @param {string} soundId
+   * @param {string} [zone]
    * @returns {void}
    */
-  function soundDrop(soundId) {
+  function soundDrop(soundId, zone) {
     const found = findSound(soundId);
     if (!found) return;
-    // The new track and its sound are one undo step.
+    const onto = typeof zone === 'string' && zone.startsWith('seq:') ? store.song.tracks[zone.slice(4)] : null;
+    if (onto && onto.kind === found.kind) { replaceSound(onto, found.preset); return; }
+    // The new instrument and its sound are one undo step.
     const gesture = 'drop-' + store.newId();
-    if (!addTrack(found.kind, found.preset.name, gesture)) return;
+    if (!addTrack(found.kind, found.preset.name, gesture)) {
+      if (songs) songs.say('The song cannot hold more instruments.', true);
+      return;
+    }
     loadPatch(found.preset, gesture);
+  }
+
+  /**
+   * Gives an instrument another sound (a sound dropped on its row in the sequencer). An instrument
+   * that is still called after its sound takes the new sound's name with it. One undo step.
+   * @param {Track} t
+   * @param {any} preset
+   * @returns {void}
+   */
+  function replaceSound(t, preset) {
+    /** @type {Edit[]} */
+    const edits = [patchEdit(t, preset)];
+    const was = ui.patch[t.id];
+    const plain = new RegExp('^(Synth|Drums)( \\d+)?$').test(t.name);
+    const afterSound = !!was && !!was.name && (t.name === was.name || (t.name.startsWith(was.name + ' ') && /^\d+$/.test(t.name.slice(was.name.length + 1))));
+    if (plain || afterSound) {
+      const name = freeName(preset.name, t.kind, t.id);
+      if (name !== t.name) edits.push({ op: 'trackSet', trackId: t.id, key: 'name', value: name });
+    }
+    if (!store.request(edits.length === 1 ? edits[0] : { op: 'batch', edits })) return;
+    ui.patch[t.id] = { id: preset.id, name: preset.name, changed: false };
+    if (ui.selectedTrack !== t.id) select(t.id);
+    ui.presetOpen = false;
+    ui.selectedMod = '';
+    ensureTables();
+    redraw('all');
+  }
+
+  /**
+   * The edit that loads a whole patch onto an instrument (a synth preset, or a drum kit).
+   * @param {Track} t
+   * @param {{params: Object, mods?: any[], lfos?: any[]}} preset
+   * @returns {Edit}
+   */
+  function patchEdit(t, preset) {
+    return t.kind === 'synth'
+      ? { op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), mods: copyPlain(preset.mods || []), lfos: copyPlain(preset.lfos || []) }
+      : { op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), padNames: copyPlain(/** @type {any} */ (preset).padNames || {}) };
   }
 
   /**
@@ -263,10 +324,7 @@ export function createApp(deps) {
   function loadPatch(preset, gesture) {
     const t = selected();
     if (!t) return;
-    const edit = t.kind === 'synth'
-      ? { op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), mods: copyPlain(preset.mods || []), lfos: copyPlain(preset.lfos || []) }
-      : { op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), padNames: copyPlain(/** @type {any} */ (preset).padNames || {}) };
-    const ok = store.request(edit, { gesture });
+    const ok = store.request(patchEdit(t, preset), { gesture });
     if (!ok) return;
     ui.patch[t.id] = { id: preset.id, name: preset.name, changed: false };
     ui.presetOpen = false;
@@ -586,7 +644,7 @@ export function createApp(deps) {
         redraw('ghost');
         if (action.phase !== 'move') redraw('browser');
         return;
-      case A.ACTION_SOUND_DROP: soundDrop(action.sound); return;
+      case A.ACTION_SOUND_DROP: soundDrop(action.sound, action.zone); return;
       case A.ACTION_CHOICE_OPEN: {
         if (!action.target) return;
         const key = action.target.scope + '|' + action.target.param;
@@ -724,6 +782,8 @@ export function createApp(deps) {
     }
     // An undone patch load leaves a patch nobody named: call it changed.
     if (edit.op === 'patchLoad' && meta.undo) touchPatch(edit.trackId);
+    // The same for a sound dropped on an instrument's row (a batch: the patch, and the new name).
+    if (edit.op === 'batch' && meta.undo) for (const e of edit.edits || []) if (e && e.op === 'patchLoad') touchPatch(e.trackId);
     askSettle();
     redrawFor(edit);
   }

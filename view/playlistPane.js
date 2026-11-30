@@ -2,21 +2,29 @@
 //
 // How it is laid out:
 //
-//   pattern numbers   | corner: bar.beat.step | ruler: markers above; bar numbers, the loop and
-//   to paint with,    |                       |   the play start below
-//   "All tracks"      | track names: colour,  | one row per track with its blocks; one canvas, the
-//                     | name, mute, solo      |   'playlist' surface (input/surfaces/playlist.js
-//                     |                       |   gives presses their meaning)
+//   the pattern list   | corner: bar.beat.step | ruler: markers above; bar numbers, the loop and
+//   (view/             |                       |   the play start below
+//   patternList.js):   | lane names:           | the lanes with their blocks; one canvas, the
+//   every pattern, the | "Track 1" ... (as     |   'playlist' surface (input/surfaces/playlist.js
+//   picked one marked  | many as the song has  |   gives presses their meaning)
+//                      | lanes: limits.maxLanes)|
+//
+// Lanes are free: any pattern can sit on any lane, and a lane has no data of its own (its name is
+// only its number). A click on empty space puts the picked pattern there, also an empty one. A
+// press on a block makes its pattern the picked one everywhere.
 //
 // The timeline is not a scrolling box: it draws the part of the song that uiState.playlist says is
-// in view (scrollX in steps, the first track row, zoomX px per step, rowH px per row), so it can
-// zoom about the pointer and never draws blocks that are out of sight.
+// in view (scrollX in steps, the first lane, zoomX px per step, rowH px per lane), so it can zoom
+// about the pointer and never draws blocks that are out of sight.
 //
-// What a block shows: its colour (its own, or its track's), a strip with its name (its own, or
-// its pattern number), a small picture of the notes it really plays (a block trimmed from the
-// left starts part way into its pattern), and a line wherever its pattern starts again. Picked
-// blocks are brighter with a light edge; while you work in another pane the edge is grey, because
-// the keys do not act on them then.
+// What a block shows: its colour (its own, or its pattern's), a strip with its name (its own, or
+// its pattern's), a small picture of everything it really plays (every instrument that has notes
+// in its pattern, each in a band of its own colour; a block trimmed from the left starts part way
+// into its pattern), and a line wherever its pattern starts again. A block of an empty pattern
+// shows an empty body. Blocks of the picked pattern have a bright line along the top. Two blocks
+// of the same pattern that lie over each other in time (on two lanes) play every note twice: both
+// are marked "2x". Picked blocks are brighter with a light edge; while you work in another pane
+// the edge is grey, because the keys do not act on them then.
 //
 // The play marker, the outline and grips round the block pointed at, the cut line of the Split
 // tool and the picture of the block a click would paint are thin layers over the canvas, moved
@@ -24,15 +32,13 @@
 // data/themes/default.json).
 
 import * as W from './widgets/index.js';
-import { tracksWithNotes, slotsUsed, drawNotesPicture, patternIdAt, blockPatternChoices, rowTrackOf, blockPart } from './patterns.js';
+import { drawPatternPicture, blockPatternChoices, patternName, patternToken, patternTint } from './patterns.js';
 import { STEPS_PER_BAR, placementOffset } from '../song/song.js';
 import { PL_SNAPS, PL_TOOLS, PL_ZOOM } from '../uiState.js';
-import {
-  ACTION_PATTERN_SELECT, ACTION_PAINT_ALL_TOGGLE, ACTION_LOOP_TOGGLE, ACTION_TRACK_SELECT, ACTION_PLACE_MENU, ACTION_MARKER_ADD,
-  ACTION_PLAYLIST_FIT,
-} from '../input/actions.js';
+import { ACTION_LOOP_TOGGLE, ACTION_PLACE_MENU, ACTION_MARKER_ADD, ACTION_PLAYLIST_FIT } from '../input/actions.js';
 import { createPresenceLayer } from './presence.js';
 import { createPlaylistMenu } from './playlistMenu.js';
+import { createPatternList } from './patternList.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Defs} Defs */
@@ -41,13 +47,12 @@ import { createPlaylistMenu } from './playlistMenu.js';
 /** @typedef {import('../song/session.js').Session} Session */
 
 /**
- * The size of the timeline on screen (CSS px), measured whenever it is drawn. appPlaylist.js
- * reads it for "zoom to fit" and for zooming about the middle.
+ * The size of the timeline on screen (CSS px), measured whenever it is drawn, and how many whole
+ * lanes fit under its ruler. appPlaylist.js reads it for "zoom to fit", for zooming about the
+ * middle and for how far the lanes can scroll.
  */
-export const playlistViewport = { w: 0, h: 0, namesW: 0 };
+export const playlistViewport = { w: 0, h: 0, namesW: 0, rows: 1 };
 
-/** Pattern numbers always offered, even when unused. */
-const MIN_NUMBERS = 8;
 /** Steps in a beat. */
 const BEAT = 4;
 /** Pixels at each end of a block that grab that end instead of the block. */
@@ -64,7 +69,7 @@ const MIN_LINE_GAP = 7;
 const MIN_NUMBER_GAP = 30;
 /** What each tool does, for its tab's tooltip. */
 const TOOL_HINTS = {
-  draw: 'Draw: click a row to paint the current pattern number there, keep the button down to move it. Drag a block to move it, drag either edge to stretch or shorten it. Right click removes.',
+  draw: 'Draw: click a lane to put the picked pattern there, keep the button down to move it. Drag a block to move it in time or to another lane, drag either edge to stretch or shorten it. Right click removes.',
   select: 'Select: drag over empty space to pick blocks with a box (also Ctrl + drag with any tool; Shift + drag adds to the picked ones). Click empty space to let go of them.',
   split: 'Split: click a block to cut it in two at the pointer. Ctrl+E cuts the picked blocks at the play start.',
 };
@@ -115,6 +120,7 @@ function placeText(step) {
  */
 export function createPlaylistPane(ctx) {
   const pads = ctx.defs.drums.pads.length;
+  const lanes = Math.max(1, ctx.defs.limits.maxLanes || 1);
 
   // ---- head tools: the tool, snap, the block menu, markers, the loop, zoom ----
   const toolTabs = W.createTabs({ group: 'plTool', tabs: PL_TOOLS, look: 'segment' });
@@ -145,7 +151,7 @@ export function createPlaylistPane(ctx) {
     scope: 'pl', orient: 'h', label: 'Row height',
   });
   zoomY.el.classList.add('pl-zoom');
-  zoomY.el.title = 'Taller or shorter track rows (also Alt + wheel over the timeline; double-click to reset)';
+  zoomY.el.title = 'Taller or shorter lanes (also Alt + wheel over the timeline; double-click to reset)';
   const fitBtn = button('pill-btn pl-head-btn', 'Fit', ACTION_PLAYLIST_FIT, 'Zoom so the whole song shows');
   // The zoom controls stay together when the head wraps.
   const zooms = W.el('div', 'pl-zooms');
@@ -156,10 +162,10 @@ export function createPlaylistPane(ctx) {
   const body = W.el('div', 'playlist');
   // No browser menu anywhere in the playlist: right click removes.
   body.dataset.noMenu = '1';
+  // The pattern list: every pattern of the song, the picked one marked.
+  const patterns = createPatternList();
   const side = W.el('div', 'pl-side');
-  const paintAll = button('pill-btn pl-paint-all', 'All tracks', ACTION_PAINT_ALL_TOGGLE, 'Paint the pattern number on every track that has it, in one go');
-  const numbers = W.el('div', 'pl-numbers');
-  side.append(paintAll, W.el('span', 'bar-caption', 'Patterns'), numbers);
+  side.append(patterns.el);
 
   const main = W.el('div', 'pl-main');
   const corner = W.el('div', 'pl-corner');
@@ -178,7 +184,6 @@ export function createPlaylistPane(ctx) {
   const preview = W.el('div', 'pl-preview');
   glow.hidden = cutLine.hidden = preview.hidden = true;
   over.append(preview, glow, cutLine);
-  const empty = W.el('p', 'empty-note pl-empty', 'No tracks yet. Add a synth or a drum track on the left.');
   const menu = createPlaylistMenu();
 
   /** @type {{song: Song, ui: UiState, session: Session}|null} */
@@ -196,7 +201,7 @@ export function createPlaylistPane(ctx) {
   const others = createPresenceLayer();
   area.append(sharp.canvas, over, head, others.el);
   main.append(corner, names, area);
-  body.append(side, main, empty, menu.el);
+  body.append(side, main, menu.el);
 
   /** Works out the numbers the timeline is drawn with from the screens' state and the theme. @returns {void} */
   function measure() {
@@ -218,8 +223,8 @@ export function createPlaylistPane(ctx) {
   }
 
   /**
-   * @param {number} index   a place in the song's track order
-   * @returns {number} the y of the top of that track's row on the canvas
+   * @param {number} index   a lane (0 = "Track 1")
+   * @returns {number} the y of the top of that lane on the canvas
    */
   function yOfRow(index) {
     return geo.rulerH + (index - geo.scrollY) * geo.rowH;
@@ -240,7 +245,7 @@ export function createPlaylistPane(ctx) {
   }
 
   /**
-   * What a block is called on screen: its own name, else its pattern number.
+   * What a block is called on screen: its own name, else its pattern's.
    * @param {Song} song
    * @param {Placement} pmt
    * @param {boolean} long   room for the long form ("Pattern 3" instead of "3")
@@ -252,6 +257,34 @@ export function createPlaylistPane(ctx) {
     if (pat && pat.name) return pat.name;
     const n = song.patternOrder.indexOf(pmt.patternId);
     return n < 0 ? '' : (long ? 'Pattern ' + (n + 1) : String(n + 1));
+  }
+
+  /**
+   * The blocks that lie over another block of the same pattern in time (on another lane): there
+   * every note of the pattern is started twice.
+   * @param {Song} song
+   * @returns {Set<string>} placement ids
+   */
+  function doubledBlocks(song) {
+    /** @type {Map<string, Placement[]>} */
+    const byPattern = new Map();
+    for (const p of Object.values(song.placements)) {
+      const list = byPattern.get(p.patternId);
+      if (list) list.push(p); else byPattern.set(p.patternId, [p]);
+    }
+    /** @type {Set<string>} */
+    const out = new Set();
+    for (const list of byPattern.values()) {
+      if (list.length < 2) continue;
+      list.sort((a, b) => a.startStep - b.startStep);
+      for (let i = 0; i < list.length; i++) {
+        for (let j = i + 1; j < list.length && list[j].startStep < list[i].startStep + list[i].lengthSteps; j++) {
+          out.add(list[i].id);
+          out.add(list[j].id);
+        }
+      }
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------- drawing
@@ -273,20 +306,22 @@ export function createPlaylistPane(ctx) {
     const font = W.token('--font-ui');
     const rulerH = geo.rulerH;
     const rowH = geo.rowH;
-    const order = song.trackOrder;
     const firstStep = Math.floor(geo.scrollX);
     const lastStep = geo.scrollX + w / geo.zoomX;
     const lineW = W.tokenPx('--pl-grid-line-w', 1);
-    const rowsBottom = Math.min(h, yOfRow(order.length));
-    const anySolo = order.some((id) => song.tracks[id].solo);
+    const rowsBottom = Math.min(h, yOfRow(lanes));
+    playlistViewport.rows = Math.max(1, Math.floor((h - rulerH) / rowH));
 
-    // ---- rows ----
-    for (let i = geo.scrollY; i < order.length; i++) {
+    // ---- lanes ----
+    c.fillStyle = W.token('--bg-panel');
+    c.fillRect(0, rulerH, w, h - rulerH);
+    for (let i = geo.scrollY; i < lanes; i++) {
       const y = yOfRow(i);
       if (y > h) break;
       c.fillStyle = i % 2 ? W.token('--pl-row-alt') : W.token('--pl-row');
       c.fillRect(0, y, w, rowH);
-      if (order[i] === ui.selectedTrack) { c.fillStyle = W.token('--pl-row-picked'); c.fillRect(0, y, w, rowH); }
+      c.fillStyle = W.token('--pl-lane-line');
+      c.fillRect(0, y + rowH - 1, w, 1);
     }
     if (rowsBottom > rulerH) {
       // Every other bar a shade lighter (every other group of bars when zoomed far out).
@@ -325,10 +360,14 @@ export function createPlaylistPane(ctx) {
       gap: W.tokenPx('--pl-block-gap', 2), radius: W.tokenPx('--pl-block-radius', 3), edgeW: W.tokenPx('--pl-block-edge-w', 1),
       pickedW: W.tokenPx('--pl-picked-line-w', 2), headH: Math.round(W.tokenPx('--pl-block-head-h', 13)),
       fontPx: Math.round(W.tokenPx('--pl-block-font', 11)), bg: W.token('--pl-block-bg'), fill: W.tokenNumber('--pl-block-fill', 0.26),
-      head: W.tokenNumber('--pl-block-head', 0.6), edge: W.tokenNumber('--pl-block-edge', 0.85), quiet: W.tokenNumber('--pl-quiet-alpha', 0.42),
+      head: W.tokenNumber('--pl-block-head', 0.6), edge: W.tokenNumber('--pl-block-edge', 0.85),
       text: W.token('--pl-block-text'), picked: W.token(ui.focus === 'playlist' ? '--pl-block-picked' : '--pl-block-picked-idle'),
       pickedFill: W.token('--pl-block-picked-fill'), repeat: W.token('--block-repeat-line'),
+      current: W.token('--pl-block-current'), currentW: W.tokenPx('--pl-block-current-w', 2),
+      twice: W.token('--pl-block-twice'), twiceInk: W.token('--pl-block-twice-ink'),
+      emptyText: W.token('--pl-block-empty-text'), patternId: ui.patternId,
     };
+    const doubled = doubledBlocks(song);
     c.save();
     c.beginPath();
     c.rect(0, rulerH, w, h - rulerH);
@@ -339,19 +378,15 @@ export function createPlaylistPane(ctx) {
     for (const pmt of Object.values(song.placements)) if (!pl.picked.has(pmt.id)) list.push(pmt);
     for (const pmt of Object.values(song.placements)) if (pl.picked.has(pmt.id)) list.push(pmt);
     for (const pmt of list) {
-      // STAGE 1a: lane N is drawn on the row of the N-th track; a block on a lane past the last
-      // track is not shown until the playlist has real lanes.
-      const ti = pmt.lane;
-      const t = song.tracks[rowTrackOf(song, pmt)];
       const pat = song.patterns[pmt.patternId];
-      if (!t || !pat) continue;
-      const y = yOfRow(ti) + look.gap;
+      if (!pat) continue;
+      const y = yOfRow(pmt.lane) + look.gap;
       const x = xOf(pmt.startStep);
       const bw = Math.max(MIN_BLOCK_W, pmt.lengthSteps * geo.zoomX - 1);
       const bh = rowH - look.gap * 2;
       if (x + bw < 0 || x > w || y + bh < rulerH || y > h) continue;
-      // A block plays every instrument of its pattern, so no single track's mute dims it.
-      drawBlock(c, song, pmt, { x, y, w: bw, h: bh }, look, false, pl.picked.has(pmt.id), font);
+      // A block plays every instrument of its pattern, so no single instrument's mute dims it.
+      drawBlock(c, song, pmt, { x, y, w: bw, h: bh }, look, doubled.has(pmt.id), pl.picked.has(pmt.id), font);
       blocks.push({ id: pmt.id, x, y, w: bw, h: bh });
     }
     // The selection box.
@@ -377,21 +412,16 @@ export function createPlaylistPane(ctx) {
    * @param {Placement} pmt
    * @param {{x: number, y: number, w: number, h: number}} r
    * @param {any} look
-   * @param {boolean} quiet     its track is muted (or another one is soloed)
+   * @param {boolean} twice     it lies over another block of the same pattern: its notes play twice there
    * @param {boolean} isPicked
    * @param {string} font
    * @returns {void}
    */
-  function drawBlock(c, song, pmt, r, look, quiet, isPicked, font) {
-    const t = song.tracks[rowTrackOf(song, pmt)];
+  function drawBlock(c, song, pmt, r, look, twice, isPicked, font) {
     const pat = song.patterns[pmt.patternId];
-    // The block's own colour, else its pattern's, else (stage 1a) the colour of the row's track.
-    const own = typeof pmt.color === 'number' && pmt.color >= 0 ? pmt.color : (pat.color >= 0 ? pat.color : (t ? t.color : 0));
-    const color = W.token('--track-' + own);
-    // STAGE 1a: the picture shows one instrument's notes (the row's, else the first that has any).
-    const pic = blockPart(song, pmt);
-    const picTrack = pic ? song.tracks[pic.trackId] : null;
-    const strength = quiet ? look.quiet : 1;
+    // The block's own colour, else its pattern's.
+    const color = typeof pmt.color === 'number' && pmt.color >= 0 ? W.token('--track-' + pmt.color) : W.token(patternToken(pat));
+    const strength = 1;
     const headH = Math.min(look.headH, Math.max(0, r.h - 6));
     c.save();
     box(c, r.x, r.y, r.w, r.h, look.radius);
@@ -409,25 +439,53 @@ export function createPlaylistPane(ctx) {
     const offset = placementOffset(pmt) % len;
     const bodyY = r.y + headH + 1;
     const bodyH = r.h - headH - 3;
+    let drawn = 0;
     if (bodyH >= 3) {
       for (let s = -offset; s < pmt.lengthSteps; s += len) {
         const px = r.x + s * geo.zoomX;
         if (px + len * geo.zoomX < 0 || px > playlistViewport.w) continue;
         c.globalAlpha = strength;
-        if (pic && picTrack) drawNotesPicture(c, pic, { x: px + 1, y: bodyY, w: len * geo.zoomX - 2, h: bodyH }, len, color, picTrack.kind === 'drums', pads);
+        // Everything the pattern holds: every instrument that has notes in it, in its own colour.
+        drawn = drawPatternPicture(c, song, pat, { x: px + 1, y: bodyY, w: len * geo.zoomX - 2, h: bodyH }, len, (n) => W.token('--track-' + n), pads);
         // Where the pattern starts again.
         if (s > 0) { c.globalAlpha = 1; c.fillStyle = look.repeat; c.fillRect(Math.round(px), r.y + headH, 1, r.h - headH); }
       }
+      // An empty pattern: say so, when there is room (it is a real block; it plays nothing yet).
+      if (!drawn && r.w > 54 && bodyH >= 9) {
+        const left = Math.max(r.x, 0);
+        c.globalAlpha = 1;
+        c.fillStyle = look.emptyText;
+        c.font = '500 ' + Math.min(look.fontPx, bodyH) + 'px ' + font;
+        c.textBaseline = 'middle';
+        c.textAlign = 'left';
+        c.fillText('empty', left + 5, bodyY + bodyH / 2, Math.max(0, r.x + r.w - left - 8));
+      }
     }
     // Its name, on the strip.
-    c.globalAlpha = quiet ? 0.7 : 1;
+    c.globalAlpha = 1;
+    const badgeW = twice && r.w > 34 && headH >= 8 ? Math.round(look.fontPx * 1.9) : 0;
     if (r.w > 12 && headH >= 8) {
       const left = Math.max(r.x, 0);
       c.fillStyle = look.text;
       c.font = '650 ' + Math.min(look.fontPx, headH - 1) + 'px ' + font;
       c.textBaseline = 'middle';
       c.textAlign = 'left';
-      c.fillText(blockLabel(song, pmt, r.w > 78), left + 5, r.y + headH / 2 + 0.5, Math.max(0, r.x + r.w - left - 8));
+      c.fillText(blockLabel(song, pmt, r.w > 78), left + 5, r.y + headH / 2 + 0.5, Math.max(0, r.x + r.w - left - 8 - badgeW));
+    }
+    // It lies over another block of the same pattern: a warning mark at the right of the strip.
+    if (badgeW) {
+      c.globalAlpha = 1;
+      c.fillStyle = look.twice;
+      c.fillRect(r.x + r.w - badgeW, r.y, badgeW, headH);
+      c.fillStyle = look.twiceInk;
+      c.font = '700 ' + Math.min(look.fontPx, headH - 1) + 'px ' + font;
+      c.textAlign = 'center';
+      c.fillText('2×', r.x + r.w - badgeW / 2, r.y + headH / 2 + 0.5);
+      c.textAlign = 'left';
+    } else if (twice) {
+      c.globalAlpha = 1;
+      c.fillStyle = look.twice;
+      c.fillRect(r.x, r.y + r.h - 3, r.w, 3);
     }
     c.restore();
     // Its edge: the colour, or the light edge of a picked block.
@@ -438,6 +496,11 @@ export function createPlaylistPane(ctx) {
     box(c, r.x + inset, r.y + inset, r.w - inset * 2, r.h - inset * 2, look.radius);
     c.stroke();
     c.globalAlpha = 1;
+    // A block of the picked pattern: a bright line along its top, over its edge.
+    if (pmt.patternId === look.patternId && r.w > 6) {
+      c.fillStyle = look.current;
+      c.fillRect(r.x + 2, r.y, r.w - 4 - badgeW, look.currentW);
+    }
   }
 
   /**
@@ -542,7 +605,7 @@ export function createPlaylistPane(ctx) {
     const step = Math.max(0, geo.scrollX + x / geo.zoomX);
     /** @type {import('../input/surfaces/playlist.js').PlaylistHit} */
     const base = {
-      part: 'none', step, x, y, zoomX: geo.zoomX, rowH: geo.rowH, snap: pl.snap, tool: pl.tool,
+      part: 'none', lane: -1, step, x, y, zoomX: geo.zoomX, rowH: geo.rowH, snap: pl.snap, tool: pl.tool,
       blocks, placements: song.placements, picked: pl.picked, fresh: pl.fresh,
     };
     if (y < geo.rulerH) {
@@ -554,7 +617,8 @@ export function createPlaylistPane(ctx) {
       return Object.assign(base, { part: /** @type {'ruler'} */ ('ruler') });
     }
     const row = Math.floor((y - geo.rulerH) / geo.rowH) + geo.scrollY;
-    const trackId = song.trackOrder[row] || '';
+    const lane = row >= 0 && row < lanes ? row : -1;
+    base.lane = lane;
     // Blocks, the ones drawn last (the picked ones) first. Inside a block its ends grab the edge;
     // a narrow block is all middle, and its ends are grabbed just outside it.
     for (let i = blocks.length - 1; i >= 0; i--) {
@@ -562,15 +626,15 @@ export function createPlaylistPane(ctx) {
       if (y < b.y || y > b.y + b.h || x < b.x || x > b.x + b.w) continue;
       const zone = b.w < NARROW ? 0 : Math.min(EDGE, b.w / 4);
       const part = x < b.x + zone ? 'blockStart' : x > b.x + b.w - zone ? 'blockEnd' : 'block';
-      return Object.assign(base, { part: /** @type {any} */ (part), placementId: b.id, trackId });
+      return Object.assign(base, { part: /** @type {any} */ (part), placementId: b.id });
     }
     for (let i = blocks.length - 1; i >= 0; i--) {
       const b = blocks[i];
       if (b.w >= NARROW || y < b.y || y > b.y + b.h) continue;
-      if (x >= b.x - OUTSIDE && x < b.x) return Object.assign(base, { part: /** @type {'blockStart'} */ ('blockStart'), placementId: b.id, trackId });
-      if (x > b.x + b.w && x <= b.x + b.w + OUTSIDE) return Object.assign(base, { part: /** @type {'blockEnd'} */ ('blockEnd'), placementId: b.id, trackId });
+      if (x >= b.x - OUTSIDE && x < b.x) return Object.assign(base, { part: /** @type {'blockStart'} */ ('blockStart'), placementId: b.id });
+      if (x > b.x + b.w && x <= b.x + b.w + OUTSIDE) return Object.assign(base, { part: /** @type {'blockEnd'} */ ('blockEnd'), placementId: b.id });
     }
-    return Object.assign(base, { part: /** @type {'row'|'none'} */ (trackId ? 'row' : 'none'), trackId });
+    return Object.assign(base, { part: /** @type {'row'|'none'} */ (lane >= 0 ? 'row' : 'none') });
   }
 
   /**
@@ -610,8 +674,8 @@ export function createPlaylistPane(ctx) {
     // picked, because a click then only lets go of them).
     let painting = false;
     if (song && hv && hv.part === 'row' && pl.tool === 'draw' && !pl.picked.size) {
-      const pat = song.patterns[patternIdAt(song, ui.pattern)];
-      const ti = song.trackOrder.indexOf(hv.trackId);
+      const pat = song.patterns[ui.patternId];
+      const ti = hv.lane;
       if (pat && ti >= 0) {
         let length = pat.lengthSteps;
         for (const q of Object.values(song.placements)) if (q.lane === ti && q.startStep > hv.step) length = Math.min(length, q.startStep - hv.step);
@@ -620,7 +684,9 @@ export function createPlaylistPane(ctx) {
         preview.style.transform = 'translate(' + Math.round(xOf(hv.step)) + 'px,' + Math.round(yOfRow(ti) - geo.rulerH + gap) + 'px)';
         preview.style.width = Math.max(MIN_BLOCK_W, Math.round(length * geo.zoomX - 1)) + 'px';
         preview.style.height = Math.round(geo.rowH - gap * 2) + 'px';
-        preview.style.setProperty('--track-color', 'var(--track-' + song.tracks[hv.trackId].color + ')');
+        // The picture of the block a click would put there carries the picked pattern's colour and name.
+        preview.style.setProperty('--track-color', patternTint(pat));
+        W.setText(preview, length * geo.zoomX > 60 ? patternName(song, pat.id) : '');
       }
     }
     preview.hidden = !painting;
@@ -637,64 +703,24 @@ export function createPlaylistPane(ctx) {
 
   // ---------------------------------------------------------------- the DOM parts
 
-  /** The pattern number buttons, rebuilt only when they change. */
-  let numbersKey = '';
-  /**
-   * @param {Song} song
-   * @param {UiState} ui
-   * @returns {void}
-   */
-  function drawNumbers(song, ui) {
-    const count = Math.max(MIN_NUMBERS, slotsUsed(song) + 1, ui.pattern + 1);
-    const counts = [];
-    for (let i = 0; i < count; i++) counts.push(tracksWithNotes(song, i));
-    const key = count + '|' + ui.pattern + '|' + counts.join(',');
-    if (key === numbersKey) return;
-    numbersKey = key;
-    numbers.replaceChildren(...counts.map((n, i) => {
-      const b = button('pl-number', '', ACTION_PATTERN_SELECT, 'Pattern ' + (i + 1) + (n ? ': ' + n + (n === 1 ? ' track has' : ' tracks have') + ' notes in it' : ': empty') + '. Click to paint with it.');
-      b.dataset.n = String(i);
-      b.append(W.el('span', 'pl-number-name', 'Pattern ' + (i + 1)), W.el('span', 'pl-number-count', n ? String(n) : ''));
-      W.setClass(b, 'is-current', i === ui.pattern);
-      W.setClass(b, 'is-empty', n === 0);
-      return b;
-    }));
-  }
-
-  /** The names column, rebuilt only when what it shows changed. */
+  /** The lane names, rebuilt only when what shows changed. */
   let namesKey = '';
   /**
-   * @param {Song} song
-   * @param {UiState} ui
+   * The names of the lanes in view: "Track 1", "Track 2"... A lane has no data of its own, so
+   * its name is only its number.
    * @returns {void}
    */
-  function drawNames(song, ui) {
-    const order = song.trackOrder;
-    const anySolo = order.some((id) => song.tracks[id].solo);
-    const key = JSON.stringify([geo.scrollY, geo.rowH, ui.selectedTrack, anySolo, order.map((id) => {
-      const t = song.tracks[id];
-      return [id, t.name, t.color, t.mute, t.solo, t.kind];
-    })]);
+  function drawNames() {
+    const key = geo.scrollY + '|' + geo.rowH + '|' + lanes;
     if (key === namesKey) return;
     namesKey = key;
     const rows = [];
-    for (let i = geo.scrollY; i < order.length; i++) {
-      const t = song.tracks[order[i]];
+    for (let i = geo.scrollY; i < lanes; i++) {
       const row = W.el('div', 'pl-name');
       row.style.height = geo.rowH + 'px';
-      row.style.setProperty('--track-color', 'var(--track-' + t.color + ')');
-      row.dataset.action = ACTION_TRACK_SELECT;
-      row.dataset.id = t.id;
-      row.title = t.name + ': click to pick this track';
-      W.setClass(row, 'is-selected', ui.selectedTrack === t.id);
-      W.setClass(row, 'is-muted', t.mute || (anySolo && !t.solo));
+      row.title = 'Track ' + (i + 1) + ': a lane of the playlist. Any pattern can sit on any lane.';
       W.setClass(row, 'is-alt', i % 2 === 1);
-      const scope = 'track:' + t.id;
-      const mute = W.createToggle({ def: { id: 'mute', name: 'Mute', kind: 'toggle', min: 0, max: 1 }, scope, look: 'square', tone: 'mute', label: 'Mute' });
-      const solo = W.createToggle({ def: { id: 'solo', name: 'Solo', kind: 'toggle', min: 0, max: 1 }, scope, look: 'square', tone: 'solo', label: 'Solo' });
-      mute.update({ value: t.mute ? 1 : 0 });
-      solo.update({ value: t.solo ? 1 : 0 });
-      row.append(W.el('span', 'pl-name-text', t.name), mute.el, solo.el);
+      row.append(W.el('span', 'pl-name-text', 'Track ' + (i + 1)));
       rows.push(row);
     }
     names.replaceChildren(...rows);
@@ -716,15 +742,16 @@ export function createPlaylistPane(ctx) {
     const sameColor = list.every((p) => p.color === first.color);
     const choices = blockPatternChoices(song, ui.playlist.picked);
     const samePattern = list.every((p) => p.patternId === first.patternId);
-    const t = song.tracks[rowTrackOf(song, first)];
+    const doubled = doubledBlocks(song);
     return {
       count: list.length,
       name: sameName ? first.name || '' : '',
       label: blockLabel(song, Object.assign({}, first, { name: '' }), true),
       color: sameColor ? (typeof first.color === 'number' ? first.color : -1) : -2,
-      trackColor: choices && t ? t.color : -1,
-      patterns: choices ? choices.numbers.map((n) => 'Pattern ' + (n + 1)) : null,
+      patternColor: samePattern ? patternTint(song.patterns[first.patternId]) : '',
+      patterns: choices ? choices.names : null,
       pattern: choices && samePattern ? choices.ids.indexOf(first.patternId) : -1,
+      twice: list.some((p) => doubled.has(p.id)),
     };
   }
 
@@ -742,19 +769,14 @@ export function createPlaylistPane(ctx) {
       view = { song, ui, session };
       measure();
       const pl = ui.playlist;
-      const none = song.trackOrder.length === 0;
-      empty.hidden = !none;
-      main.hidden = none;
-      // The corner is exactly as tall as the ruler is drawn (whole px), so names and rows line up.
+      // The corner is exactly as tall as the ruler is drawn (whole px), so names and lanes line up.
       main.style.gridTemplateRows = geo.rulerH + 'px minmax(0, 1fr)';
-      drawNumbers(song, ui);
-      drawNames(song, ui);
+      patterns.update(song, ui);
+      drawNames();
       toolTabs.update({ selected: pl.tool });
       snapBox.update({ value: Math.max(0, PL_SNAPS.findIndex((s) => s.id === pl.snap)), open: ui.openChoice === 'pl|snap' });
       zoomX.update({ value: pl.zoomX });
       zoomY.update({ value: pl.rowH });
-      W.setClass(paintAll, 'is-on', pl.paintAll);
-      paintAll.setAttribute('aria-pressed', pl.paintAll ? 'true' : 'false');
       W.setClass(loopBtn, 'is-on', session.loop.on);
       loopBtn.setAttribute('aria-pressed', session.loop.on ? 'true' : 'false');
       const info = blockInfo(song, ui);
@@ -784,13 +806,12 @@ export function createPlaylistPane(ctx) {
     hover(ui) { if (view) drawHover(ui); },
     /**
      * Other players' pointers on the timeline.
-     * @param {{id: string, name: string, color: number, step: number, trackId: string}[]} list
+     * @param {{id: string, name: string, color: number, step: number, row: number}[]} list   row: the lane
      * @returns {void}
      */
     presence(list) {
       if (!view) { others.update([]); return; }
-      const order = view.song.trackOrder;
-      others.update(list.map((p) => ({ id: p.id, name: p.name, color: p.color, x: xOf(p.step), y: yOfRow(order.indexOf(p.trackId)) + geo.rowH / 2 }))
+      others.update(list.map((p) => ({ id: p.id, name: p.name, color: p.color, x: xOf(p.step), y: yOfRow(p.row) + geo.rowH / 2 }))
         .filter((d) => d.x >= 0 && d.x <= area.clientWidth && d.y >= geo.rulerH && d.y <= area.clientHeight));
     },
     /**

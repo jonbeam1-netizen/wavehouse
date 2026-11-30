@@ -188,9 +188,6 @@ body.is-working { overflow: hidden; }
   border-bottom: 1px solid var(--win-bar-line);
 }
 
-/* The window's name and what it shows are in the title bar: the piano roll's own copy steps aside. */
-.win .roll-title { display: none; }
-
 .win-body.pane-body {
   flex: 1 1 0;
   min-height: 0;

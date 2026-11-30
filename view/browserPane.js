@@ -30,7 +30,7 @@ export function createBrowserPane(ctx) {
   const list = createSoundList({ presets: ctx.defs.presets.synth, layout: 'column' });
   const drumsHead = W.el('p', 'browser-caption', 'Drum kits');
   const kits = createSoundList({ presets: ctx.defs.presets.drums || [], layout: 'column', kinds: false });
-  const hint = W.el('p', 'empty-note browser-hint', 'Click a sound to load it on the selected track (a kit on a drum track, a synth sound on a synth track; otherwise you get a new track). Drag it onto the tracks for a new track.');
+  const hint = W.el('p', 'empty-note browser-hint', 'Click a sound to load it on the selected instrument (a kit on a drum kit, a synth sound on a synth; otherwise you get a new instrument). Drag it onto an instrument in the sequencer to change its sound, or onto the sequencer’s last line for a new instrument.');
   body.append(synthHead, list.el, drumsHead, kits.el, hint);
   root.append(head, body);
 

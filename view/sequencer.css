@@ -1,7 +1,16 @@
 /* The Sequencer pane (view/sequencerPane.js, seqLane.js, seqMenu.js). Every colour and size is a
    theme value: the --seq-* ones are listed with the rest in data/themes/default.json. */
 
-.seq { position: relative; height: 100%; display: flex; flex-direction: column; min-height: 0; }
+/* --seq-ctl-w: how wide the block of controls at the left of an instrument's line is (arrow, light,
+   solo, two knobs, the place kept for the mixer number, and the gaps between them). */
+.seq {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  --seq-ctl-w: calc(1.1rem + 1.15rem + 1.2rem + 2 * var(--seq-knob) + var(--seq-mix-slot-w) + 1.25rem);
+}
 /* The scrolling area is a size container, so the lane can give way in a short pane (cqh below). */
 .seq-scroll { flex: 1; min-height: 0; overflow: auto; container-type: size; }
 
@@ -16,7 +25,7 @@
 }
 
 .seq-band { display: flex; flex: none; }
-.seq-band-mid { flex: 1 0 auto; }
+.seq-band-mid { position: relative; flex: 1 0 auto; }
 .seq-band-top { position: sticky; top: 0; z-index: 6; height: var(--seq-ruler-h); }
 /* The lane: its full height where there is room, a fifth of a short pane, never too small to draw in. */
 .seq-band-bottom { position: sticky; bottom: 0; z-index: 6; height: clamp(3.5rem, 24cqh, var(--seq-lane-h)); border-top: 1px solid var(--line-2); }
@@ -48,12 +57,14 @@
 .seq-corner {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  padding: 0 0.45rem;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0 0.45rem 0 0.55rem;
   background: var(--seq-ruler-bg);
   border-bottom: 1px solid var(--line-1);
 }
 
+.seq-corner-caption { font-size: var(--fs-2xs); color: var(--text-3); letter-spacing: var(--track); text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; }
 .seq-where { font-size: var(--fs-2xs); color: var(--text-2); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
 .seq-rulerwrap { background: var(--seq-ruler-bg); border-bottom: 1px solid var(--line-1); overflow: hidden; }
 .seq-ruler { display: block; height: 100%; }
@@ -67,8 +78,11 @@
   min-width: 0;
 }
 
+/* An instrument's own line: arrow, light (mute), solo, volume, pan, [mixer number, later], name,
+   piano roll, menu. */
 .seq-name-track {
   cursor: pointer;
+  gap: 0.3rem;
   padding-left: 0.4rem;
   background: var(--seq-track-row);
   border-bottom: 1px solid var(--seq-row-line);
@@ -79,12 +93,64 @@
 .seq-name-track.is-selected { background: var(--bg-raised); box-shadow: inset 4px 0 0 var(--track-color); }
 .seq-name-track.is-muted .seq-track-name { color: var(--text-3); }
 .seq-name-track.is-menu .seq-row-menu { opacity: 1; color: var(--accent); border-color: var(--accent-dim); }
-/* A track's menu button takes room from its name, so it shows only while the line is pointed at. */
-.seq-name-track .seq-row-menu { display: none; }
-.seq-name-track:hover .seq-row-menu, .seq-name-track.is-menu .seq-row-menu { display: inline-grid; opacity: 1; }
-.seq-track-name { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: 650; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.seq-name .toggle-square { width: 1.2rem; height: 1.2rem; font-size: var(--fs-2xs); }
+.seq-name-track .seq-row-menu { opacity: 0.45; }
+.seq-name-track:hover .seq-row-menu, .seq-name-track.is-selected .seq-row-menu { opacity: 1; }
+
+.seq-ctl { display: flex; align-items: center; gap: 0.25rem; flex: none; width: var(--seq-ctl-w); }
+
+/* The name is a button: a click opens the instrument. */
+.seq-track-name {
+  flex: 1;
+  min-width: 0;
+  height: calc(100% - 0.35rem);
+  padding: 0 0.35rem;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-1);
+  background: var(--bg-inset);
+  color: var(--text-1);
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.seq-track-name:hover { border-color: var(--track-color); background: var(--bg-hover); }
+.seq-track-name:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.seq-name-track.is-selected .seq-track-name { border-color: color-mix(in srgb, var(--track-color) 70%, transparent); }
+
+.seq-name .toggle-square { width: 1.2rem; height: 1.2rem; flex: none; font-size: var(--fs-2xs); }
 .seq-fold, .seq-fold-space { width: 1.1rem; height: 1.1rem; flex: none; font-size: var(--fs-xs); }
+
+/* The light: lit while the instrument plays, dark while it is muted. A click mutes. */
+.seq-name .seq-light {
+  width: 0.95rem;
+  height: 0.95rem;
+  margin: 0 0.1rem;
+  border-radius: 50%;
+  border: 1px solid var(--seq-light-edge);
+  background: var(--seq-light-on);
+  box-shadow: 0 0 0.35rem var(--seq-light-glow);
+  font-size: 0;
+  color: transparent;
+}
+
+.seq-name .seq-light.is-on { background: var(--seq-light-off); border-color: var(--line-3); box-shadow: none; }
+/* Another instrument is soloed: this one is silent though it is not muted. */
+.seq-name-track.is-quiet .seq-light:not(.is-on) { opacity: 0.4; box-shadow: none; }
+
+/* The small volume and pan knobs: only the dial. Their value is in the tooltip. */
+.seq-name .seq-knob { --size: var(--seq-knob); flex: none; width: var(--seq-knob); gap: 0; }
+.seq-name .seq-knob .knob-label { display: none; }
+.seq-mix-slot { flex: none; width: var(--seq-mix-slot-w); }
+
+/* The piano roll button: brighter on an instrument that has notes in the pattern. */
+.seq-roll-btn { width: 1.35rem; height: 1.2rem; flex: none; }
+.seq-roll-icon { width: 0.95rem; height: 0.8rem; fill: var(--text-3); }
+.seq-roll-btn:hover .seq-roll-icon { fill: var(--text-1); }
+.seq-name-track.has-notes .seq-roll-icon { fill: var(--track-color); }
 
 /* A pad row: the colour of its track runs down the left edge as a thin line, so rows read as a group. */
 .seq-name-row { padding-left: 0; box-shadow: inset 3px 0 0 color-mix(in srgb, var(--track-color) 45%, transparent); }
@@ -96,7 +162,7 @@
   flex: 1;
   min-width: 0;
   height: 100%;
-  padding: 0 0 0 1.5rem;
+  padding: 0 0 0 calc(var(--seq-ctl-w) + 1.1rem);
   border: 0;
   background: none;
   color: var(--text-2);
@@ -163,6 +229,47 @@
 .seq-name-add .choice-step { width: 0.95rem; }
 .seq-add-btn { height: 1.25rem; padding: 0 0.4rem; }
 
+/* The last line: add an instrument. */
+.seq-name-new { gap: 0.35rem; padding: 0 0.4rem; background: var(--seq-new-row); border-top: 1px solid var(--line-1); }
+.seq-new-btn { height: 1.45rem; padding: 0 0.55rem; white-space: nowrap; }
+.seq-new-count { margin-left: auto; font-size: var(--fs-2xs); color: var(--text-3); font-variant-numeric: tabular-nums; cursor: help; }
+
+/* ---- A sound dragged from the browser ---- */
+/* Each instrument's rows are a place to drop it while one is being dragged (never otherwise, so
+   the steps under them stay clickable). */
+.seq-drop-zones { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.seq-drop-zone { position: absolute; left: 0; right: 0; pointer-events: none; }
+.seq.is-sound-drag .seq-drop-zone { pointer-events: auto; }
+.seq.is-sound-drag { outline: 1px dashed var(--accent-dim); outline-offset: -3px; }
+
+/* Where it would land: a lit band over the names and the grid. */
+.seq-drop-mark {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 7;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  pointer-events: none;
+  border: 2px solid var(--seq-drop-line);
+  border-radius: var(--r-1);
+  background: var(--seq-drop-fill);
+}
+
+.seq-drop-text {
+  position: sticky;
+  left: calc(var(--seq-names-w) + 0.5rem);
+  margin: 0.15rem 0.5rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: var(--r-1);
+  background: var(--seq-drop-line);
+  color: var(--accent-ink);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 /* The head of the pane: grid and swing. It wraps to a second line in a narrow pane. */
 .pane-sequencer .pane-tools { flex-wrap: wrap; row-gap: 0.2rem; }
 .seq-grid-box .choice-box { height: 1.5rem; }
@@ -204,7 +311,6 @@
 .seq-gridwrap > .seq-marker { bottom: auto; }
 .seq .seq-marker-ruler { background: var(--seq-marker-line); border-left: 0; opacity: 0.9; }
 
-.seq-empty { padding: 1rem; }
 
 /* ---- The lane ---- */
 .seq-lane-head {
@@ -244,6 +350,8 @@
 .seq-menu-unit { font-size: var(--fs-xs); color: var(--text-3); }
 .seq-menu .choice { flex: 1; }
 .seq-menu-slot { flex: 1; min-width: 0; display: flex; }
+.seq-menu-field { flex: 1; width: auto; min-width: 0; }
+.seq-menu-danger { color: var(--meter-clip); }
 .seq-menu-slot .fader { flex: 1; }
 .seq-menu .choice-name { justify-content: center; font-variant-numeric: tabular-nums; }
 .seq-menu .seq-menu-apply { flex: 1; min-height: 1.9rem; font-size: var(--fs-sm); }

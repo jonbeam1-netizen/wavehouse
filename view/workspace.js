@@ -1,6 +1,7 @@
 // The workspace: a desk of free floating windows.
 //
-//   top bar (fixed): transport, tempo, the window buttons, the Layout menu, undo, meters, your output
+//   top bar (fixed): transport, the pattern picker, tempo, the window buttons, the Layout menu,
+//                    undo, meters, your output
 //   column at the left (fixed, can be hidden): the tracks above, our built-in sounds below
 //   the desk: Playlist, Sequencer, Piano roll, Mixer, Keyboard and the instrument windows,
 //             each a window that is moved, resized, laid over the others, maximised and closed
@@ -32,7 +33,7 @@ import { paramTitle } from './synth/layout.js';
 import { createSequencerPane } from './sequencerPane.js';
 import { createPianoRollPane } from './pianoRollPane.js';
 import { createPlaylistPane } from './playlistPane.js';
-import { lengthAt, playingPattern } from './patterns.js';
+import { playingStep, patternName } from './patterns.js';
 import { createMixerPane } from './mixerPane.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
@@ -76,11 +77,10 @@ export function createWorkspace(ctx) {
 
   // Each pane in its frame. The pane only fills the box it is given.
   area.add(defOf('playlist'), { el: playlist.el, tools: playlist.tools });
-  const seqFrame = area.add(defOf('sequencer'), { el: seq.el, tools: seq.tools });
+  // (The sequencer takes sounds dragged from the browser itself: its pane marks where they may land.)
+  area.add(defOf('sequencer'), { el: seq.el, tools: seq.tools });
   area.add(defOf('pianoroll'), { el: roll.el, tools: roll.tools });
   area.add(defOf('mixer'), { el: mixer.el, tools: mixer.tools, toolsInBar: true });
-  // The sequencer takes sounds dragged from the browser (a new track).
-  seqFrame.el.dataset.dropZone = 'sequencer';
   // The Keyboard window: the piano strip's home while it is open.
   const keysBox = W.el('div', 'keys-pane');
   area.add(defOf('keys'), { el: keysBox });
@@ -182,7 +182,8 @@ export function createWorkspace(ctx) {
       const base = { id, name: pr.name, color: pr.color, step: p.step };
       // The piano roll shows the friend's pointer only when it is on the same pattern.
       if (p.view === 'pianoRoll' && p.trackId === ui.selectedTrack && p.pattern === ui.pattern) inRoll.push(Object.assign(base, { row: p.row }));
-      if (p.view === 'playlist') inList.push(Object.assign(base, { trackId: p.trackId }));
+      // On the playlist the row is the lane the friend points at.
+      if (p.view === 'playlist' && p.row >= 0) inList.push(Object.assign(base, { row: p.row }));
       if (p.view === 'sequencer' && p.pattern === ui.pattern) inSeq.push(Object.assign(base, { trackId: p.trackId, pad: typeof p.pad === 'number' ? p.pad : -1 }));
     }
     if (shown(ui, 'pianoroll')) roll.presence(inRoll);
@@ -281,10 +282,11 @@ export function createWorkspace(ctx) {
    */
   function drawTitles(song, ui) {
     const t = song.tracks[ui.selectedTrack];
-    const pat = 'Pattern ' + (ui.pattern + 1);
+    // The sequencer and the piano roll always say which pattern they show: the picked one.
+    const pat = patternName(song, ui.patternId) || 'No pattern';
     area.title('playlist', song.name || 'Untitled');
     area.title('sequencer', pat);
-    area.title('pianoroll', t ? t.name + ', ' + pat : '');
+    area.title('pianoroll', t ? t.name + ' · ' + pat : pat);
     const picked = ui.mixerSel === 'master' ? null : (song.tracks[ui.mixerSel] || t || null);
     area.title('mixer', picked ? picked.name : 'Master');
     area.title('keys', t ? t.name : '');
@@ -354,17 +356,26 @@ export function createWorkspace(ctx) {
     const sd = ui.soundDrag;
     if (!sd) soundGhost.hidden = true;
     else {
-      const p = defs.presets.synth.find((x) => x.id === sd.sound);
-      W.setText(soundGhost, (p ? p.name : sd.sound) + (sd.over ? '  →  new track' : ''));
-      W.setClass(soundGhost, 'is-over', !!sd.over);
+      const kit = (defs.presets.drums || []).find((x) => x.id === sd.sound);
+      const p = kit || defs.presets.synth.find((x) => x.id === sd.sound);
+      // Where it would land: on an instrument of its own kind (a row of the sequencer), else a new instrument.
+      const over = typeof sd.over === 'string' ? sd.over : '';
+      const onto = over.startsWith('seq:') && shownSong ? shownSong.tracks[over.slice(4)] : null;
+      const same = !!onto && (onto.kind === 'drums') === !!kit;
+      W.setText(soundGhost, (p ? p.name : sd.sound) + (!over ? '' : same && onto ? '  →  ' + onto.name : '  →  new instrument'));
+      W.setClass(soundGhost, 'is-over', !!over);
       soundGhost.hidden = false;
       soundGhost.style.transform = 'translate(' + (sd.x + 12) + 'px,' + (sd.y + 14) + 'px)';
     }
     W.setClass(tracks.el, 'is-drop-ready', !!sd);
     W.setClass(tracks.el, 'is-drop', !!sd && sd.over === 'tracks');
-    W.setClass(seqFrame.el, 'is-drop-ready', !!sd);
-    W.setClass(seqFrame.el, 'is-drop', !!sd && sd.over === 'sequencer');
+    // The sequencer lights the line the sound would land on.
+    if (shownSong && shown(ui, 'sequencer')) seq.touch(shownSong, ui);
   }
+
+  /** The song the workspace last drew (the pictures that follow the pointer need its names). */
+  /** @type {Song|null} */
+  let shownSong = null;
 
   /**
    * @param {UiState} ui
@@ -407,6 +418,7 @@ export function createWorkspace(ctx) {
      * @returns {void}
      */
     update(song, ui, status, session) {
+      shownSong = song;
       layout(song, ui, session, true);
       if (shown(ui, 'sequencer')) seq.update(song, ui);
       if (shown(ui, 'pianoroll')) roll.update(song, ui);
@@ -425,13 +437,18 @@ export function createWorkspace(ctx) {
     /** @param {Song} song @param {UiState} ui */
     tracks(song, ui) { if (ui.browserOpen) tracks.update(song, ui); tray.update(song, ui); },
     /** @param {Song} song @param {UiState} ui @param {string} id */
-    row(song, ui, id) { if (ui.browserOpen) tracks.row(song, ui, id); tray.update(song, ui); },
+    row(song, ui, id) {
+      if (ui.browserOpen) tracks.row(song, ui, id);
+      tray.update(song, ui);
+      // The same instrument's light and knobs on its line in the sequencer, set in place.
+      if (shown(ui, 'sequencer')) seq.touch(song, ui);
+    },
     /** @param {Song} song @param {UiState} ui */
     browser(song, ui) { if (ui.browserOpen) browser.update(song, ui); },
     /** @param {Song} song @param {UiState} ui @param {Session} session */
     layout(song, ui, session) { layout(song, ui, session); },
     /** @param {Song} song @param {UiState} ui */
-    seq(song, ui) { if (shown(ui, 'sequencer')) seq.update(song, ui); drawTitles(song, ui); },
+    seq(song, ui) { shownSong = song; if (shown(ui, 'sequencer')) seq.update(song, ui); drawTitles(song, ui); },
     /** The step under the pointer in the sequencer. @param {UiState} ui */
     seqHover(ui) { if (shown(ui, 'sequencer')) seq.hover(ui); },
     /** @param {Song} song @param {UiState} ui */
@@ -475,20 +492,12 @@ export function createWorkspace(ctx) {
       tray.meter(m.tracks || {}, now);
       const sources = Array.isArray(m.sources) ? m.sources : [];
       eachInst(ui, (p, v, id, picked) => p.live(song, v, sources, now, m, picked));
-      // Play markers: thin layers moved over the canvases, which are not repainted for them.
-      const jam = m.playing && m.mode !== 'song';
-      if (shown(ui, 'sequencer')) {
-        if (jam) {
-          const len = lengthAt(song, ui.pattern, ui.patternLen);
-          const rel = m.step - ui.patternStart;
-          seq.marker(rel >= 0 ? rel % len : null);
-        } else seq.marker(null);
-      }
-      if (shown(ui, 'pianoroll')) {
-        const p = playingPattern(song, m, ui.selectedTrack);
-        const shownId = song.patternOrder[ui.pattern];
-        roll.playhead(p && p.pattern.id === shownId ? p.step : null);
-      }
+      // Play markers: thin layers moved over the canvases, which are not repainted for them. The
+      // sequencer and the piano roll show theirs while the picked pattern is sounding: looping
+      // alone in Pattern mode, or under the song position in Song mode.
+      const at = shown(ui, 'sequencer') || shown(ui, 'pianoroll') ? playingStep(song, m, ui.patternId) : null;
+      if (shown(ui, 'sequencer')) seq.marker(at);
+      if (shown(ui, 'pianoroll')) roll.playhead(at);
       if (shown(ui, 'playlist')) playlist.playhead(m.playing && m.mode === 'song' ? m.step : null);
       if (shown(ui, 'mixer')) mixer.meter(m, now);
     },

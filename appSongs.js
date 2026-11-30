@@ -26,6 +26,7 @@ import { cleanCode, isCode, versionTag } from './net/protocol.js';
 import { closePopovers } from './uiState.js';
 import { startDownload } from './view/download.js';
 import { roomWords } from './view/dialogs.js';
+import { PATTERN_COLOR_ORDER } from './appPatterns.js';
 import * as A from './input/actions.js';
 
 /** @typedef {import('./song/song.js').Song} Song */
@@ -139,7 +140,7 @@ export function createSongActions(deps) {
     sessionStore.request({ op: 'loopSet', on: fresh.loop.on, startStep: fresh.loop.startStep, endStep: fresh.loop.endStep });
     store.replace(song);
     adopt(id);
-    Object.assign(ui.roll, { scrollX: 0, scrollY: 72, drumTop: 0, box: null });
+    Object.assign(ui.roll, { scrollX: 0, scrollY: 72, fit: null, drumTop: 0, box: null });
     ui.roll.sel.clear();
     Object.assign(ui.playlist, { scrollX: 0, scrollY: 0, picked: new Set(), fresh: [], box: null, hover: null });
     ui.patternStart = 0;
@@ -192,7 +193,7 @@ export function createSongActions(deps) {
     const synth = startTrack(song, 'synth', START_SYNTH, 0);
     const kit = startTrack(song, 'drums', START_KIT, 3);
     // "Pattern 1" is there from the start (empty), so it can be picked, written in and placed at once.
-    applyEdit(song, { op: 'patternAdd', pattern: createPattern(store.newId()) }, defs);
+    applyEdit(song, { op: 'patternAdd', pattern: createPattern(store.newId(), '', undefined, PATTERN_COLOR_ORDER[0]) }, defs);
     openSong(song, library.newId());
     if (synth.preset) ui.patch[synth.id] = { id: synth.preset.id, name: synth.preset.name, changed: false };
     // The kit's name shows on its bar in the instrument tray, and it is marked in the browser.
