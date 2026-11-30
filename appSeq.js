@@ -38,7 +38,7 @@ const MIN_VEL = 0.02;
  * @property {(trackId: string) => void} select
  * @property {(text: string, error?: boolean) => void} say
  * @property {(edits: Edit[], gesture?: string) => boolean} send
- * @property {(trackId: string, edits: Edit[]) => {id: string, isNew: boolean, lengthSteps: number}} patternFor
+ * @property {(trackId: string, edits: Edit[]) => {id: string, trackId: string, isNew: boolean, lengthSteps: number}} patternFor
  * @property {(patternId: string, lengthSteps: number, endTick: number, edits: Edit[]) => void} growTo
  * @property {(trackId: string, patternId: string) => void} launchIfPlaying
  * @property {(trackId: string, pitch: number, vel: number) => void} audition
@@ -192,7 +192,7 @@ export function createSeqActions(deps) {
       const pat = deps.patternFor(t.id, edits);
       const start = cell * g;
       const length = stepLength(t);
-      edits.push({ op: 'noteAdd', patternId: pat.id, note: { id: store.newId(), start, length, pitch, vel: NEW_VEL } });
+      edits.push({ op: 'noteAdd', patternId: pat.id, trackId: pat.trackId, note: { id: store.newId(), start, length, pitch, vel: NEW_VEL } });
       // The sequencer shows as many steps as the longest pattern at this number: a step past this
       // pattern's own end makes it longer (whole bars), in the same change, so the step sounds.
       deps.growTo(pat.id, pat.lengthSteps, start + length, edits);
@@ -201,7 +201,7 @@ export function createSeqActions(deps) {
         if (pat.isNew) deps.launchIfPlaying(t.id, pat.id);
       }
     } else if (p) {
-      for (const n of there) edits.push({ op: 'noteRemove', patternId: p.id, noteId: n.id });
+      for (const n of there) edits.push({ op: 'noteRemove', patternId: p.id, trackId: p.trackId, noteId: n.id });
       deps.send(edits, a.gesture);
     }
   }
@@ -225,7 +225,7 @@ export function createSeqActions(deps) {
     for (const n of rowNotes(p, pitch)) {
       const c = Math.floor(n.start / g);
       if (wanted(c) || keepOthers) has.add(c);
-      else if (p) edits.push({ op: 'noteRemove', patternId: p.id, noteId: n.id });
+      else if (p) edits.push({ op: 'noteRemove', patternId: p.id, trackId: p.trackId, noteId: n.id });
     }
     /** @type {number[]} */
     const add = [];
@@ -236,7 +236,7 @@ export function createSeqActions(deps) {
     const pat = deps.patternFor(t.id, first);
     edits.unshift(...first);
     const length = stepLength(t);
-    for (const c of add) edits.push({ op: 'noteAdd', patternId: pat.id, note: { id: store.newId(), start: c * g, length, pitch, vel: NEW_VEL } });
+    for (const c of add) edits.push({ op: 'noteAdd', patternId: pat.id, trackId: pat.trackId, note: { id: store.newId(), start: c * g, length, pitch, vel: NEW_VEL } });
     // A hit past this pattern's own end makes it longer (whole bars), so the hit sounds.
     deps.growTo(pat.id, pat.lengthSteps, add[add.length - 1] * g + length, edits);
     return { edits, pat };
@@ -270,7 +270,7 @@ export function createSeqActions(deps) {
     const edits = notes.map((n) => {
       const start = (((n.start + dir * grid()) % span) + span) % span;
       end = Math.max(end, start + Math.min(n.length, TICKS_PER_STEP));
-      return { op: 'noteSet', patternId: p.id, noteId: n.id, changes: { start } };
+      return { op: 'noteSet', patternId: p.id, trackId: p.trackId, noteId: n.id, changes: { start } };
     });
     deps.growTo(p.id, p.lengthSteps, Math.min(end, span), edits);
     deps.send(edits);
@@ -310,14 +310,14 @@ export function createSeqActions(deps) {
     /** @type {{id: string, isNew: boolean, lengthSteps: number}|null} */
     let pat = null;
     if (fits.length) pat = deps.patternFor(t.id, edits);
-    if (p) for (const n of rowNotes(p, pitch)) edits.push({ op: 'noteRemove', patternId: p.id, noteId: n.id });
+    if (p) for (const n of rowNotes(p, pitch)) edits.push({ op: 'noteRemove', patternId: p.id, trackId: p.trackId, noteId: n.id });
     let end = 0;
     if (pat) {
       for (const h of fits) {
         // A drum hit pasted on a synth row (or the other way) takes the length a new step has there.
         const length = t.kind === 'drums' ? TICKS_PER_STEP : h.length;
         end = Math.max(end, h.start + Math.min(length, TICKS_PER_STEP));
-        edits.push({ op: 'noteAdd', patternId: pat.id, note: { id: store.newId(), start: h.start, length, pitch, vel: h.vel, chance: h.chance, repeat: h.repeat } });
+        edits.push({ op: 'noteAdd', patternId: pat.id, trackId: pat.trackId, note: { id: store.newId(), start: h.start, length, pitch, vel: h.vel, chance: h.chance, repeat: h.repeat } });
       }
       deps.growTo(pat.id, pat.lengthSteps, Math.min(end, limit), edits);
     }
@@ -340,7 +340,7 @@ export function createSeqActions(deps) {
     const edits = [];
     for (const n of notes) {
       const vel = Math.round(Math.min(1, Math.max(MIN_VEL, n.vel + (Math.random() * 2 - 1) * amount)) * 1000) / 1000;
-      if (vel !== n.vel) edits.push({ op: 'noteSet', patternId: p.id, noteId: n.id, changes: { vel } });
+      if (vel !== n.vel) edits.push({ op: 'noteSet', patternId: p.id, trackId: p.trackId, noteId: n.id, changes: { vel } });
     }
     deps.send(edits);
   }
@@ -360,10 +360,10 @@ export function createSeqActions(deps) {
     if (!p && !want) return;
     /** @type {Edit[]} */
     const edits = [];
-    const pat = p ? { id: p.id, isNew: false } : deps.patternFor(t.id, edits);
+    const pat = p ? { id: p.id, trackId: p.trackId, isNew: false } : deps.patternFor(t.id, edits);
     const now = p && hasRowLength(p, pitch) ? p.rowSteps[pitch] : 0;
     if (p && now === want) return;
-    edits.push({ op: 'rowSet', patternId: pat.id, pitch, steps: want });
+    edits.push({ op: 'rowSet', patternId: pat.id, trackId: pat.trackId, pitch, steps: want });
     if (deps.send(edits, gesture) && pat.isNew) deps.launchIfPlaying(t.id, pat.id);
   }
 
@@ -376,7 +376,7 @@ export function createSeqActions(deps) {
   function removeRow(t, pitch) {
     if (t.kind !== 'synth') return;
     const p = patternAt(store.song, t.id, ui.pattern);
-    if (p) deps.send(Object.values(p.notes).filter((n) => n.pitch === pitch).map((n) => ({ op: 'noteRemove', patternId: p.id, noteId: n.id })));
+    if (p) deps.send(Object.values(p.notes).filter((n) => n.pitch === pitch).map((n) => ({ op: 'noteRemove', patternId: p.id, trackId: p.trackId, noteId: n.id })));
     ui.seqRows[t.id] = (ui.seqRows[t.id] || []).filter((x) => x !== pitch);
   }
 
@@ -444,7 +444,7 @@ export function createSeqActions(deps) {
       /** @type {Object<string, number>} */
       const changes = {};
       for (const [k, v] of Object.entries(all)) if (/** @type {any} */ (n)[k] !== v) changes[k] = v;
-      if (Object.keys(changes).length) edits.push({ op: 'noteSet', patternId: p.id, noteId: n.id, changes });
+      if (Object.keys(changes).length) edits.push({ op: 'noteSet', patternId: p.id, trackId: p.trackId, noteId: n.id, changes });
     }
     deps.send(edits, a.gesture);
   }

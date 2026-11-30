@@ -2,7 +2,7 @@
 //
 //   top bar (fixed): transport, tempo, the window buttons, the Layout menu, undo, meters, your output
 //   column at the left (fixed, can be hidden): the tracks above, our built-in sounds below
-//   the desk: Playlist, Sequencer, Piano roll, Clips, Mixer, Keyboard and the instrument windows,
+//   the desk: Playlist, Sequencer, Piano roll, Mixer, Keyboard and the instrument windows,
 //             each a window that is moved, resized, laid over the others, maximised and closed
 //   the tray (fixed, along the bottom): a small bar for every instrument that is not open
 //
@@ -34,7 +34,6 @@ import { createPianoRollPane } from './pianoRollPane.js';
 import { createPlaylistPane } from './playlistPane.js';
 import { lengthAt, playingPattern } from './patterns.js';
 import { createMixerPane } from './mixerPane.js';
-import { createClipsPane } from './clipsPane.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Defs} Defs */
@@ -64,7 +63,6 @@ export function createWorkspace(ctx) {
   const roll = createPianoRollPane({ defs });
   const playlist = createPlaylistPane({ defs });
   const mixer = createMixerPane({ defs });
-  const clips = createClipsPane();
   const strip = W.createPianoStrip({ low: PIANO_LOW, high: PIANO_HIGH });
   const tray = createInstTray({ meterMs: config.barMeterMs || 110 });
 
@@ -80,7 +78,6 @@ export function createWorkspace(ctx) {
   area.add(defOf('playlist'), { el: playlist.el, tools: playlist.tools });
   const seqFrame = area.add(defOf('sequencer'), { el: seq.el, tools: seq.tools });
   area.add(defOf('pianoroll'), { el: roll.el, tools: roll.tools });
-  area.add(defOf('clips'), { el: clips.el, tools: clips.tools, toolsInBar: true });
   area.add(defOf('mixer'), { el: mixer.el, tools: mixer.tools, toolsInBar: true });
   // The sequencer takes sounds dragged from the browser (a new track).
   seqFrame.el.dataset.dropZone = 'sequencer';
@@ -288,7 +285,6 @@ export function createWorkspace(ctx) {
     area.title('playlist', song.name || 'Untitled');
     area.title('sequencer', pat);
     area.title('pianoroll', t ? t.name + ', ' + pat : '');
-    area.title('clips', '');
     const picked = ui.mixerSel === 'master' ? null : (song.tracks[ui.mixerSel] || t || null);
     area.title('mixer', picked ? picked.name : 'Master');
     area.title('keys', t ? t.name : '');
@@ -307,7 +303,6 @@ export function createWorkspace(ctx) {
     else if (id === 'pianoroll') roll.update(song, ui);
     else if (id === 'playlist') playlist.update(song, ui, session);
     else if (id === 'mixer') mixer.update(song, ui);
-    else if (id === 'clips') clips.update(song, ui);
     else if (id === 'keys') drawPiano(ui);
     else if (instIds.includes(id)) {
       const slot = ui.win.inst.slots[id];
@@ -417,7 +412,6 @@ export function createWorkspace(ctx) {
       if (shown(ui, 'pianoroll')) roll.update(song, ui);
       if (shown(ui, 'playlist')) playlist.update(song, ui, session);
       if (shown(ui, 'mixer')) mixer.update(song, ui);
-      if (shown(ui, 'clips')) clips.update(song, ui);
       drawToast(ui);
       drawPresence(ui);
       top.update(song, ui, status);
@@ -451,7 +445,6 @@ export function createWorkspace(ctx) {
     /** @param {Song} song @param {UiState} ui */
     mixer(song, ui) { if (shown(ui, 'mixer')) mixer.update(song, ui); drawTitles(song, ui); },
     /** @param {Song} song @param {UiState} ui */
-    clips(song, ui) { if (shown(ui, 'clips')) clips.update(song, ui); },
     /** The effects racks (the mixer's and the instrument windows'). @param {Song} song @param {UiState} ui */
     fx(song, ui) {
       if (shown(ui, 'mixer')) mixer.update(song, ui);
@@ -493,13 +486,11 @@ export function createWorkspace(ctx) {
       }
       if (shown(ui, 'pianoroll')) {
         const p = playingPattern(song, m, ui.selectedTrack);
-        const t = song.tracks[ui.selectedTrack];
-        const shownId = t && t.slots[ui.pattern];
+        const shownId = song.patternOrder[ui.pattern];
         roll.playhead(p && p.pattern.id === shownId ? p.step : null);
       }
       if (shown(ui, 'playlist')) playlist.playhead(m.playing && m.mode === 'song' ? m.step : null);
       if (shown(ui, 'mixer')) mixer.meter(m, now);
-      if (shown(ui, 'clips')) clips.live(song, m);
     },
   };
   return api;

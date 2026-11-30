@@ -79,7 +79,7 @@ export const ACTION_MOD_REMOVE = 'modRemove';
 /**
  * A window's button in the top bar, or its keys: a hidden window shows and comes to the front, a
  * window that lies behind comes to the front, the window in front hides. { id }
- * id: a window ('playlist', 'sequencer', 'pianoroll', 'clips', 'mixer', 'keys'), 'instrument' (the
+ * id: a window ('playlist', 'sequencer', 'pianoroll', 'mixer', 'keys'), 'instrument' (the
  * picked track's instrument window; hiding shrinks it to its bar in the tray), or 'browser' (the
  * column at the left: shown or hidden).
  */
@@ -215,7 +215,9 @@ export const ACTION_SONG_SEEK = 'songSeek';
 /** Set the loop region. { startStep, endStep, phase } */
 export const ACTION_LOOP_SET = 'loopSet';
 
-// ---- Mixer, effects, clips, songs, online play (stages 4, 7, 8, 9).
+// ---- Mixer, effects, songs, online play (stages 4, 7, 8, 9).
+// (The clip grid's actions clipLaunch, clipRow, clipStop and clipStopAll went with the clip grid:
+// archive/clip-grid/.)
 
 /** A list item (an effect in the rack) being dragged. { group, id, phase, x, y, over } */
 export const ACTION_ITEM_DRAG = 'itemDrag';
@@ -231,17 +233,6 @@ export const ACTION_FX_ADD_OPEN = 'fxAddOpen';
 export const ACTION_FX_ADD = 'fxAdd';
 /** Remove an effect. { chain, id } */
 export const ACTION_FX_REMOVE = 'fxRemove';
-/**
- * Press a cell of the clip grid: start its clip (or stop it when it plays); an empty cell stops
- * the track's clip. When: the clips pane's start choice (now, beat, bar, 2 or 4 bars). { track, n }
- */
-export const ACTION_CLIP_LAUNCH = 'clipLaunch';
-/** Start a whole pattern number across every track on the next bar. { n } */
-export const ACTION_CLIP_ROW = 'clipRow';
-/** Stop a track's clip on the next bar. { track } */
-export const ACTION_CLIP_STOP = 'clipStop';
-/** Stop every clip on the next bar. */
-export const ACTION_CLIP_STOP_ALL = 'clipStopAll';
 /** Open a menu or dialog of the top bar ('song', 'open', 'export', 'online'), or close it. { id } */
 export const ACTION_MENU = 'menu';
 /** Start renaming the song (click on its name). */

@@ -41,7 +41,7 @@ import { sizeClass } from './windows.js';
  * Whose keys they are: Delete, copy, paste and the arrows act in the window in front. The windows
  * that take such keys, and the focus (uiState.focus) each one stands for.
  */
-const FOCUS = { playlist: 'playlist', pianoroll: 'roll', sequencer: 'seq', clips: 'clips' };
+const FOCUS = { playlist: 'playlist', pianoroll: 'roll', sequencer: 'seq' };
 
 /**
  * @param {WindowDeps} deps

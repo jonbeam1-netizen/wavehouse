@@ -3,16 +3,22 @@
 // appSeq.js (sequencer), appRoll.js (piano roll), appPlaylist.js (playlist). Split out of app.js
 // only to keep each file readable; app.js hands every action here first.
 //
-// Pattern numbers: "Pattern N" is slot N - 1 of every track. A track gets its pattern at a number
-// the first time a note is put there: patternAdd (with the slot) and the first noteAdd go in one
-// batch, so it is one undo step. Many notes changed at once are one batch; a drag is one gesture.
+// Patterns (song format 4): a pattern is one thing for the whole song and holds every instrument.
+// "Pattern N" is the N-th pattern of song.patternOrder. The picked pattern is this player's own:
+// ui.patternId (the truth) and ui.pattern (its number, kept in step after every song change by
+// syncPicked). The number may be one past the last pattern: the next, not yet made one. It is made
+// (patternAdd) in the same batch as the first note put there, so that is one undo step.
+// Many notes changed at once are one batch; a drag is one gesture.
 //
-// Play modes: Pattern loops the current pattern number (a jam where every track that has the
-// number is launched; switching numbers while playing switches on the next bar). Song plays the
-// playlist from its play start, with the loop when it is on.
+// Play modes (the player's own choice, ui.playMode): Pattern loops the picked pattern alone, with
+// every instrument that has notes in it (session op `pick` says which pattern and where it is
+// lined up; switching patterns while it plays switches on the next bar). Song plays the playlist
+// from its play start, with the loop when it is on.
+//
+// STAGE 1a: the windows are not rebuilt yet. What they still lack is listed in song/README.md.
 
-import { createPattern, nextBarStep, TICKS_PER_STEP, STEPS_PER_BAR, DRUM_BASE_PITCH, MAX_SLOTS } from './song/song.js';
-import { patternAt, lengthAt } from './view/patterns.js';
+import { createPattern, nextBarStep, TICKS_PER_STEP, STEPS_PER_BAR, DRUM_BASE_PITCH } from './song/song.js';
+import { lengthAt, patternIdAt } from './view/patterns.js';
 import { createSeqActions } from './appSeq.js';
 import { createRollActions } from './appRoll.js';
 import { createPlaylistActions } from './appPlaylist.js';
@@ -66,29 +72,52 @@ export function createPatternActions(deps) {
   }
 
   /**
-   * The pattern of a track at the current number, made in the same change when it is missing.
+   * The picked pattern, made in the same change when the picked number has none yet. The edits
+   * for a track's notes in it name the pattern and the track.
    * @param {string} trackId
    * @param {Edit[]} edits      the patternAdd goes in here when the pattern is new
-   * @returns {{id: string, isNew: boolean, lengthSteps: number}}
+   * @returns {{id: string, trackId: string, isNew: boolean, lengthSteps: number}}
    */
   function patternFor(trackId, edits) {
-    const p = patternAt(store.song, trackId, ui.pattern);
-    if (p) return { id: p.id, isNew: false, lengthSteps: p.lengthSteps };
+    const pid = patternIdAt(store.song, ui.pattern);
+    const pattern = pid ? store.song.patterns[pid] : null;
+    if (pattern) return { id: pattern.id, trackId, isNew: false, lengthSteps: pattern.lengthSteps };
     const id = store.newId();
     const len = lengthAt(store.song, ui.pattern, ui.patternLen);
-    edits.push({ op: 'patternAdd', pattern: createPattern(id, trackId, 'Pattern ' + (ui.pattern + 1), len), slot: ui.pattern });
-    return { id, isNew: true, lengthSteps: len };
+    // At the end of the song's list: the picked number is then exactly this new pattern's.
+    edits.push({ op: 'patternAdd', pattern: createPattern(id, '', len) });
+    return { id, trackId, isNew: true, lengthSteps: len };
   }
 
   /**
-   * A pattern made just now joins in at once when the pattern number is playing.
+   * A pattern made just now is the one that plays, at once, when pattern mode is playing.
    * @param {string} trackId
    * @param {string} patternId
    * @returns {void}
    */
   function launchIfPlaying(trackId, patternId) {
+    void trackId;
     const s = sessionStore.session;
-    if (s.playing && s.mode === 'jam' && ui.playMode === 'pattern') sessionStore.request({ op: 'launch', trackId, patternId, atStep: ui.patternStart });
+    if (s.playing && s.mode === 'pattern' && ui.playMode === 'pattern' && s.patternId !== patternId) sessionStore.request({ op: 'pick', patternId, atStep: ui.patternStart });
+  }
+
+  /**
+   * Keeps the picked pattern's number in step with the song: the pattern keeps being the picked
+   * one when others are added, removed or moved around it. When it is gone (or none was made yet),
+   * the number stays where it was (inside the list, or one past its end) and names what is there now.
+   * @returns {boolean} true when the number or the pattern changed
+   */
+  function syncPicked() {
+    const order = store.song.patternOrder;
+    const wasN = ui.pattern;
+    const wasId = ui.patternId;
+    const at = ui.patternId ? order.indexOf(ui.patternId) : -1;
+    if (at >= 0) ui.pattern = at;
+    else {
+      ui.pattern = Math.max(0, Math.min(Math.min(order.length, defs.limits.maxPatterns - 1), Math.round(ui.pattern) || 0));
+      ui.patternId = order[ui.pattern] || '';
+    }
+    return ui.pattern !== wasN || ui.patternId !== wasId;
   }
 
   /**
@@ -137,22 +166,20 @@ export function createPatternActions(deps) {
   });
   const playlist = createPlaylistActions({
     defs, store, sessionStore, ui, redraw, say: deps.say, select: deps.select, send, position: deps.position,
-    // A double-click on a block: its pattern number becomes the current one, and the piano roll opens on it.
-    openRoll: (trackId, slot) => { setPattern(slot); rollOpen(trackId); },
+    // A double-click on a block: its pattern becomes the picked one, and the piano roll opens on it.
+    openRoll: (trackId, n) => { setPattern(n); rollOpen(trackId); },
   });
 
   // ---------------------------------------------------------------- play modes
 
   /**
-   * Launches every track's pattern at the current number (tracks without one stop) at a step.
+   * Says which pattern pattern mode plays: the picked one, lined up to a step ('' when the picked
+   * number has no pattern yet: silence).
    * @param {number} atStep
    * @returns {void}
    */
   function launchAll(atStep) {
-    for (const id of store.song.trackOrder) {
-      const p = patternAt(store.song, id, ui.pattern);
-      sessionStore.request({ op: 'launch', trackId: id, patternId: p ? p.id : '', atStep });
-    }
+    sessionStore.request({ op: 'pick', patternId: patternIdAt(store.song, ui.pattern), atStep });
   }
 
   /** Space: play the current mode, or stop. @returns {void} */
@@ -160,26 +187,25 @@ export function createPatternActions(deps) {
     const s = sessionStore.session;
     if (s.playing) { sessionStore.request({ op: 'stop' }); redraw('top'); redraw('panes'); return; }
     ui.playingMode = ui.playMode;
-    // Pattern and Clips both start the jam with the current pattern number on every track; in
-    // Clips each clip then goes its own way (appMix.js), in Pattern the number switches them all.
-    // The jam starts where the song's play start is (the clips are launched right there), so
-    // starting or stopping a jam never moves where Song will start.
-    if (ui.playMode === 'pattern' || ui.playMode === 'clips') {
+    // Pattern mode loops the picked pattern, with every instrument in it. It starts where the
+    // song's play start is (the pattern is lined up right there), so starting or stopping it never
+    // moves where Song will start.
+    if (ui.playMode === 'pattern') {
       const start = s.fromStep;
       // Pattern mode can start part way into the pattern (the play start on the piano roll's
-      // ruler): the clips are lined up that many steps earlier. Where that would be before the
-      // song's first step, the jam itself starts a pattern length later instead.
+      // ruler): the pattern is lined up that many steps earlier. Where that would be before the
+      // song's first step, playing itself starts a pattern length later instead.
       const len = lengthAt(store.song, ui.pattern, ui.patternLen);
-      const from = ui.playMode === 'pattern' ? Math.max(0, Math.min(len - 1, Math.round(ui.patternFrom) || 0)) : 0;
+      const from = Math.max(0, Math.min(len - 1, Math.round(ui.patternFrom) || 0));
       let at = start - from;
       let jamStart = start;
       while (at < 0) { at += len; jamStart += len; }
       ui.patternStart = at;
       launchAll(at);
-      // Said again right before the jam starts: while nothing plays, every session change clears it.
+      // Said again right before it starts: while nothing plays, every session change clears it.
       ui.playingMode = ui.playMode;
-      sessionStore.request({ op: 'play', mode: 'jam', fromStep: jamStart });
-      // A running jam keeps its own time, so this only puts the song's play start back.
+      sessionStore.request({ op: 'play', mode: 'pattern', fromStep: jamStart });
+      // A running pattern keeps its own time, so this only puts the song's play start back.
       if (jamStart !== start) sessionStore.request({ op: 'seek', step: start });
     } else {
       sessionStore.request({ op: 'play', mode: 'song', fromStep: s.fromStep });
@@ -198,7 +224,7 @@ export function createPatternActions(deps) {
     const from = Math.max(0, Math.min(len - 1, Math.round(step) || 0));
     ui.patternFrom = from;
     const s = sessionStore.session;
-    if (s.playing && s.mode === 'jam' && ui.playMode === 'pattern') {
+    if (s.playing && s.mode === 'pattern' && ui.playMode === 'pattern') {
       let at = Math.ceil(deps.position()) - from;
       while (at < 0) at += len;
       ui.patternStart = at;
@@ -208,19 +234,22 @@ export function createPatternActions(deps) {
   }
 
   /**
-   * Picks a pattern number. While the pattern number plays, the switch happens on the next bar.
+   * Picks a pattern by its number (its place in the song's list; one past the last pattern is the
+   * next, not yet made one). While pattern mode plays, the switch happens on the next bar.
    * @param {number} n
    * @returns {void}
    */
   function setPattern(n) {
-    const next = Math.max(0, Math.min(MAX_SLOTS - 1, Math.round(n)));
+    const most = Math.min(store.song.patternOrder.length, defs.limits.maxPatterns - 1);
+    const next = Math.max(0, Math.min(most, Math.round(n) || 0));
     if (next === ui.pattern) return;
     ui.pattern = next;
+    ui.patternId = patternIdAt(store.song, next);
     ui.roll.sel.clear();
     // The piano roll follows the pattern number: show the new pattern's notes.
     if (ui.panes.includes('pianoroll')) roll.centre();
     const s = sessionStore.session;
-    if (s.playing && s.mode === 'jam' && ui.playMode === 'pattern') {
+    if (s.playing && s.mode === 'pattern' && ui.playMode === 'pattern') {
       const at = nextBarStep(Math.ceil(deps.position()));
       ui.patternStart = at;
       launchAll(at);
@@ -229,8 +258,8 @@ export function createPatternActions(deps) {
   }
 
   /**
-   * Sets the length of the current pattern number on every track that has it (one undo step), and
-   * for patterns made there later.
+   * Sets the length of the picked pattern (for every instrument: it has one length), or the
+   * length the picked number's pattern gets when it is made.
    * @param {number} steps
    * @returns {void}
    */
@@ -238,10 +267,8 @@ export function createPatternActions(deps) {
     ui.patternLen[ui.pattern] = steps;
     /** @type {Edit[]} */
     const edits = [];
-    for (const id of store.song.trackOrder) {
-      const p = patternAt(store.song, id, ui.pattern);
-      if (p && p.lengthSteps !== steps) edits.push({ op: 'patternSet', patternId: p.id, key: 'lengthSteps', value: steps });
-    }
+    const p = store.song.patterns[patternIdAt(store.song, ui.pattern)];
+    if (p && p.lengthSteps !== steps) edits.push({ op: 'patternSet', patternId: p.id, key: 'lengthSteps', value: steps });
     if (!send(edits)) redraw('panes');
   }
 
@@ -298,7 +325,7 @@ export function createPatternActions(deps) {
           if (a.id === ui.playMode) return true;
           // The tab only chooses what Play and Space start next. It never stops the music (that is
           // the whole room's): what plays now is marked on its own tab (view/topBar.js).
-          ui.playMode = a.id === 'song' || a.id === 'clips' ? a.id : 'pattern';
+          ui.playMode = a.id === 'song' ? 'song' : 'pattern';
           redraw('top');
           redraw('panes');
           return true;
@@ -331,6 +358,7 @@ export function createPatternActions(deps) {
    * @returns {void}
    */
   function afterEdit() {
+    if (syncPicked()) { ui.roll.sel.clear(); redraw('panes'); }
     roll.afterEdit();
     playlist.afterEdit();
     seq.afterEdit();

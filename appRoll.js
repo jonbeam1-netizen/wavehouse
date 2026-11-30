@@ -44,7 +44,7 @@ const ROLL_LANES = ['vel', 'chance', 'repeat'];
  * @property {(text: string, error?: boolean) => void} say
  * @property {() => Track|null} selected
  * @property {(edits: Edit[], gesture?: string) => boolean} send
- * @property {(trackId: string, edits: Edit[]) => {id: string, isNew: boolean, lengthSteps: number}} patternFor
+ * @property {(trackId: string, edits: Edit[]) => {id: string, trackId: string, isNew: boolean, lengthSteps: number}} patternFor
  * @property {(patternId: string, lengthSteps: number, endTick: number, edits: Edit[]) => void} growTo
  * @property {(trackId: string, patternId: string) => void} launchIfPlaying
  * @property {(trackId: string, pitch: number, vel: number) => void} audition
@@ -157,7 +157,7 @@ export function createRollActions(deps) {
       if (busy) { if (pitch === root) taken = busy.id; continue; }
       const id = store.newId();
       ids.push(id);
-      edits.push({ op: 'noteAdd', patternId: pat.id, note: { id, start: at, length, pitch, vel: NEW_VEL } });
+      edits.push({ op: 'noteAdd', patternId: pat.id, trackId: pat.trackId, note: { id, start: at, length, pitch, vel: NEW_VEL } });
     }
     if (!ids.length) return { ids, taken };
     growTo(pat.id, pat.lengthSteps, at + length, edits);
@@ -238,7 +238,7 @@ export function createRollActions(deps) {
     const edits = [];
     for (const o of origin) {
       const n = p.notes[o.id];
-      if (n.start !== o.start + dStart || n.pitch !== o.pitch + dPitch) edits.push({ op: 'noteSet', patternId: p.id, noteId: o.id, changes: { start: o.start + dStart, pitch: o.pitch + dPitch } });
+      if (n.start !== o.start + dStart || n.pitch !== o.pitch + dPitch) edits.push({ op: 'noteSet', patternId: p.id, trackId: p.trackId, noteId: o.id, changes: { start: o.start + dStart, pitch: o.pitch + dPitch } });
     }
     const before = p.notes[origin[0].id].pitch;
     const vel = p.notes[origin[0].id].vel;
@@ -279,7 +279,7 @@ export function createRollActions(deps) {
     for (const o of origin) {
       const length = Math.max(Math.min(min, o.length), o.length + a.dLength);
       end = Math.max(end, o.start + length);
-      if (p.notes[o.id].length !== length) edits.push({ op: 'noteSet', patternId: p.id, noteId: o.id, changes: { length } });
+      if (p.notes[o.id].length !== length) edits.push({ op: 'noteSet', patternId: p.id, trackId: p.trackId, noteId: o.id, changes: { length } });
     }
     if (edits.length) {
       growTo(p.id, p.lengthSteps, end, edits);
@@ -307,7 +307,7 @@ export function createRollActions(deps) {
       // Not before the start of the pattern, and never shorter than the shortest note.
       const d = clamp(a.dStart, -o.start, Math.max(0, o.length - Math.min(min, o.length)));
       const n = p.notes[o.id];
-      if (n.start !== o.start + d || n.length !== o.length - d) edits.push({ op: 'noteSet', patternId: p.id, noteId: o.id, changes: { start: o.start + d, length: o.length - d } });
+      if (n.start !== o.start + d || n.length !== o.length - d) edits.push({ op: 'noteSet', patternId: p.id, trackId: p.trackId, noteId: o.id, changes: { start: o.start + d, length: o.length - d } });
     }
     if (edits.length) send(edits, a.gesture);
     const first = origin[0];
@@ -324,7 +324,7 @@ export function createRollActions(deps) {
   function removeNotes(ids, gesture) {
     const p = shown();
     if (!p) return;
-    send(ids.filter((id) => p.notes[id]).map((id) => ({ op: 'noteRemove', patternId: p.id, noteId: id })), gesture);
+    send(ids.filter((id) => p.notes[id]).map((id) => ({ op: 'noteRemove', patternId: p.id, trackId: p.trackId, noteId: id })), gesture);
     for (const id of ids) ui.roll.sel.delete(id);
   }
 
@@ -365,7 +365,7 @@ export function createRollActions(deps) {
       /** @type {Object<string, number>} */
       const changes = {};
       for (const [k, val] of Object.entries(all)) if (/** @type {any} */ (n)[k] !== val) changes[k] = val;
-      if (Object.keys(changes).length) edits.push({ op: 'noteSet', patternId: p.id, noteId: n.id, changes });
+      if (Object.keys(changes).length) edits.push({ op: 'noteSet', patternId: p.id, trackId: p.trackId, noteId: n.id, changes });
     }
     send(edits, a.gesture);
   }
@@ -429,7 +429,7 @@ export function createRollActions(deps) {
       const note = { id, start, length: n.length, pitch: clamp(n.pitch, r.lo, r.hi), vel: n.vel };
       if (typeof n.chance === 'number') note.chance = n.chance;
       if (typeof n.repeat === 'number') note.repeat = n.repeat;
-      edits.push({ op: 'noteAdd', patternId: pat.id, note });
+      edits.push({ op: 'noteAdd', patternId: pat.id, trackId: pat.trackId, note });
     }
     growTo(pat.id, pat.lengthSteps, end, edits);
     if (!send(edits)) { deps.say('This pattern cannot take more notes.', true); return; }
@@ -456,7 +456,7 @@ export function createRollActions(deps) {
       const r = pitchRange(t);
       const moved = notes.map((n) => ({ n, pitch: scaleShift(n.pitch, dRows, ui.roll.key, scale) }));
       if (moved.some((m) => m.pitch < r.lo || m.pitch > r.hi)) return;
-      send(moved.filter((m) => m.pitch !== m.n.pitch).map((m) => ({ op: 'noteSet', patternId: p.id, noteId: m.n.id, changes: { pitch: m.pitch } })));
+      send(moved.filter((m) => m.pitch !== m.n.pitch).map((m) => ({ op: 'noteSet', patternId: p.id, trackId: p.trackId, noteId: m.n.id, changes: { pitch: m.pitch } })));
       if (moved.length === 1) audition(t.id, moved[0].pitch, moved[0].n.vel);
       return;
     }
@@ -542,6 +542,8 @@ export function createRollActions(deps) {
       default: return;
     }
     if (!res.edits.length) { deps.say(none); return; }
+    // The tools (rollTools.js) name the pattern; the notes are this track's part of it.
+    for (const e of res.edits) e.trackId = p.trackId;
     growTo(p.id, p.lengthSteps, endAfter(p, res.edits), res.edits);
     if (!send(res.edits)) { deps.say('That would be more notes than a pattern can hold.', true); return; }
     if (res.select) ui.roll.sel = new Set(res.select);

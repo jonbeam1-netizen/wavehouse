@@ -14,7 +14,7 @@
 // (ui.onlineNote, shown on the title screen or as a note) and the room is left, so the player can
 // simply try again or start a song.
 
-import { createSong, createTrack, copyPlain } from './song/song.js';
+import { createSong, createTrack, createPattern, copyPlain, patternIsEmpty } from './song/song.js';
 import { createSession } from './song/session.js';
 import { applyEdit } from './song/edits.js';
 import { makeDownload, readFile } from './songFiles.js';
@@ -149,6 +149,7 @@ export function createSongActions(deps) {
     ui.playingMode = '';
     ui.onlineNote = null;
     ui.pattern = 0;
+    ui.patternId = song.patternOrder[0] || '';
     ui.patch = {};
     for (const tid of song.trackOrder) if (song.tracks[tid].kind === 'synth') ui.patch[tid] = { id: '', name: 'Sound', changed: false };
     ui.held.clear();
@@ -182,12 +183,14 @@ export function createSongActions(deps) {
     return { id, name, preset };
   }
 
-  /** A new song: one synth track and one drum track with good sounds. @returns {void} */
+  /** A new song: one synth track and one drum track with good sounds, and an empty first pattern. @returns {void} */
   function newSong() {
     if (inRoom()) { refuseInRoom('start another song'); return; }
     const song = createSong(defs);
     const synth = startTrack(song, 'synth', START_SYNTH, 0);
     const kit = startTrack(song, 'drums', START_KIT, 3);
+    // "Pattern 1" is there from the start (empty), so it can be picked, written in and placed at once.
+    applyEdit(song, { op: 'patternAdd', pattern: createPattern(store.newId()) }, defs);
     openSong(song, library.newId());
     if (synth.preset) ui.patch[synth.id] = { id: synth.preset.id, name: synth.preset.name, changed: false };
     // The kit's name shows on its bar in the instrument tray, and it is marked in the browser.
@@ -289,7 +292,7 @@ export function createSongActions(deps) {
     if (range === 'pattern') {
       const times = [2, 4, 8].includes(Number(ui.tabs.wavRepeat)) ? Number(ui.tabs.wavRepeat) : 4;
       job = patternJob(ui.pattern, times);
-      if (!job) { ui.exporting = 'Pattern ' + (ui.pattern + 1) + ' has no notes on any track yet.'; redraw('top'); return; }
+      if (!job) { ui.exporting = 'Pattern ' + (ui.pattern + 1) + ' has no notes on any instrument yet.'; redraw('top'); return; }
       job.options.bits = bits;
       job.options.sampleRate = sampleRate;
     } else {
@@ -312,29 +315,19 @@ export function createSongActions(deps) {
 
   /**
    * What "this pattern, repeated N times" renders: a copy of the song (never the real one) whose
-   * playlist is replaced, with the song's own edits, by the pattern number placed back to back on
-   * every track that has it. Each track repeats its own pattern for the whole length, the way a jam
-   * loops it, and the length is N times the longest of them.
-   * @param {number} n       the pattern number (slot)
+   * playlist is replaced, with the song's own edits, by the pattern placed back to back on one
+   * lane. A block plays every instrument that has notes in the pattern.
+   * @param {number} n       the pattern's number (its place in the song's list)
    * @param {number} times
-   * @returns {{song: Song, options: any, label: string}|null}  null when no track has notes there
+   * @returns {{song: Song, options: any, label: string}|null}  null when there is no such pattern or it has no notes
    */
   function patternJob(n, times) {
     const song = copyPlain(store.song);
-    const used = song.trackOrder
-      .map((id) => song.patterns[song.tracks[id].slots[n] || ''])
-      .filter((p) => p && Object.keys(p.notes).length > 0);
-    if (!used.length) return null;
+    const p = song.patterns[song.patternOrder[n] || ''];
+    if (!p || patternIsEmpty(p)) return null;
     for (const id of Object.keys(song.placements)) applyEdit(song, { op: 'placeRemove', placementId: id }, defs);
-    const longest = Math.max(...used.map((p) => p.lengthSteps));
-    const total = longest * times;
-    let k = 0;
-    for (const p of used) {
-      for (let at = 0; at < total; at += p.lengthSteps) {
-        k += 1;
-        applyEdit(song, { op: 'placeAdd', placement: { id: 'wav-' + k, patternId: p.id, trackId: p.trackId, startStep: at, lengthSteps: Math.min(p.lengthSteps, total - at) } }, defs);
-      }
-    }
+    const total = p.lengthSteps * times;
+    applyEdit(song, { op: 'placeAdd', placement: { id: 'wav-1', patternId: p.id, lane: 0, startStep: 0, lengthSteps: total } }, defs);
     return { song, options: { fromStep: 0, toStep: total }, label: ' (pattern ' + (n + 1) + ' x' + times + ')' };
   }
 
