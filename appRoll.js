@@ -337,6 +337,7 @@ export function createRollActions(deps) {
     if (a.toggle) { for (const id of a.ids) { if (sel.has(id)) sel.delete(id); else sel.add(id); } }
     else if (a.add) for (const id of a.ids) sel.add(id);
     else ui.roll.sel = new Set(a.ids);
+    ui.roll.fresh = [];
     const p = shown();
     if (p && a.ids.length === 1 && p.notes[a.ids[0]]) ui.roll.lastLength = p.notes[a.ids[0]].length;
     ui.focus = 'roll';
@@ -350,7 +351,9 @@ export function createRollActions(deps) {
    */
   function laneSet(a) {
     const p = shown();
-    const kind = ROLL_LANES.includes(a.lane) ? LANES[a.lane] : null;
+    // The lane that is chosen now says what a height means (the screen that sent the heights
+    // may still have been showing the lane chosen a moment before).
+    const kind = ROLL_LANES.includes(ui.roll.lane) ? LANES[ui.roll.lane] : null;
     ui.focus = 'roll';
     if (!p || !kind || !Array.isArray(a.values)) return;
     /** @type {Edit[]} */

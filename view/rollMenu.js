@@ -151,13 +151,16 @@ export function createRollMenu() {
   );
 
   sheet.append(title, tools, scalePage, chordPage);
+  /** The open menu (uiState.rollMenu) the sheet was last placed for. */
+  /** @type {any} */
+  let placedFor = null;
 
   return {
     el: root,
     update(ui, info) {
       const m = ui.rollMenu;
       root.hidden = !m || !info;
-      if (!m || !info) return;
+      if (!m || !info) { placedFor = null; return; }
       const page = m.page;
       tools.hidden = page !== 'tools';
       scalePage.hidden = page !== 'scale';
@@ -189,8 +192,11 @@ export function createRollMenu() {
         }
         for (const b of chordButtons) W.setClass(b, 'is-current', (b.dataset.id || '') === ui.roll.chord);
       }
-      // Under the button it belongs to; above it when there is no room below.
-      if (info.anchor) {
+      // Under the button it belongs to; above it when there is no room below. Placed once when
+      // it opens, so it stays put under the pointer while its steppers are clicked (the button's
+      // own text, and with it the button's place, may change with every click).
+      if (info.anchor && placedFor !== m) {
+        placedFor = m;
         const box = sheet.getBoundingClientRect();
         const gap = 3;
         const below = info.anchor.bottom + gap + box.height <= window.innerHeight - 4;

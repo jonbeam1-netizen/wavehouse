@@ -54,7 +54,7 @@ const MAX_PREVIEW = 6;
 const TOOL_HINTS = {
   draw: 'Draw: click empty space to put in a note, keep the button down to move it. Drag a note to move it, drag either end to resize it. Right click rubs out.',
   paint: 'Paint: press and drag over empty space to lay notes one after another.',
-  select: 'Select: drag over empty space to pick notes with a box (also Ctrl + drag with any tool). Click empty space to let go of them.',
+  select: 'Select: drag over empty space to pick notes with a box (also Ctrl + drag with any tool; Shift + drag adds to the picked notes). Click empty space to let go of them.',
 };
 
 /**
@@ -651,6 +651,9 @@ export function createPianoRollPane(ctx) {
    */
   function hit(x, y) {
     if (!view) return null;
+    // The numbers as they are right now (several wheel turns can arrive between two redraws, and
+    // each must zoom about the place the pointer is really on).
+    measure();
     const { song, ui, trackId } = view;
     const { keysW, rulerH, rowH, zoomX, scrollX } = geo;
     const p = patternAt(song, trackId, ui.pattern);
@@ -805,9 +808,11 @@ export function createPianoRollPane(ctx) {
       // The scale and chord buttons say what is chosen; a drum track has neither.
       const scale = drums ? null : scaleById(r.scale);
       const chord = drums ? null : chordById(r.chord);
-      W.setText(scaleBtn, scale ? music.keys[r.key] + ' ' + scale.name + (r.scaleSnap ? ' · snap' : '') : 'Scale');
+      W.setText(scaleBtn, scale ? music.keys[r.key] + ' ' + scale.name : 'Scale');
       W.setClass(scaleBtn, 'is-on', !!scale);
-      W.setText(chordBtn, chord ? chord.name : 'Chord');
+      // A dot on the button while notes snap to the scale.
+      W.setClass(scaleBtn, 'is-snap', !!scale && r.scaleSnap);
+      W.setText(chordBtn, chord ? 'Chord: ' + chord.short : 'Chord');
       W.setClass(chordBtn, 'is-on', !!chord);
       scaleBtn.disabled = drums;
       chordBtn.disabled = drums;

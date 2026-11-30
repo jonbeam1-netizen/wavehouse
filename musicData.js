@@ -14,6 +14,7 @@
  * @typedef {Object} Chord
  * @property {string} id
  * @property {string} name
+ * @property {string} short     a short name, for a button
  * @property {number[]} steps   semitones above the clicked note
  */
 
@@ -29,7 +30,7 @@ export const music = {
  * A list of { id, name, steps } with only the usable entries (whole steps from 0 up).
  * @param {any} list
  * @param {number} most   the highest step allowed
- * @returns {{id: string, name: string, steps: number[]}[]}
+ * @returns {{id: string, name: string, short: string, steps: number[]}[]}
  */
 function cleanShapes(list, most) {
   const out = [];
@@ -39,7 +40,7 @@ function cleanShapes(list, most) {
     const steps = [...new Set(item.steps.filter((/** @type {any} */ s) => Number.isInteger(s) && s >= 0 && s <= most))].sort((a, b) => a - b);
     if (!steps.length) continue;
     seen.add(item.id);
-    out.push({ id: item.id, name: item.name, steps });
+    out.push({ id: item.id, name: item.name, short: typeof item.short === 'string' && item.short ? item.short : item.name, steps });
   }
   return out;
 }

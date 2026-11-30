@@ -13,6 +13,7 @@
 //   Select tool drag           a box: the notes in it become the picked ones (Shift: added to them);
 //                              a press without a drag lets go of the picked notes
 //   Ctrl + drag (any tool)     the same box
+//   Shift + drag (any tool)    a box that adds to the picked notes (a Shift or Ctrl click never puts a note in)
 // Everywhere:
 //   Alt while dragging         ignore the snap (move, resize and draw freely)
 //   press a key at the side    hear that note (drag along the keys to run over them)
@@ -179,7 +180,7 @@ export const pianoRollHandler = {
       return;
     }
     if (h.part === 'empty') {
-      if (ctx.mods.ctrl || h.tool === 'select') {
+      if (ctx.mods.ctrl || ctx.mods.shift || h.tool === 'select') {
         // A box to pick notes. Shift keeps the ones already picked.
         ctx.state.drag = { kind: 'box', x0: h.x, y0: h.y, moved: false, add: ctx.mods.shift, ids: [] };
         return;
@@ -315,6 +316,7 @@ export const pianoRollHandler = {
     if (d.kind === 'paint') ctx.emit(ACTION_ROLL_PAINT, { pitch: -1, tick: 0, phase: 'end', gesture: d.gesture });
     // Escape mid-drag puts the notes back where they were, inside the same undo step.
     if (d.moved && d.origin && d.origin.length && (d.kind === 'move' || d.kind === 'resizeEnd' || d.kind === 'resizeStart')) sendDrag(ctx, d, 'end', 0, 0);
+    else if (d.fresh) ctx.emit(ACTION_ROLL_MOVE, { origin: [], dStart: 0, dPitch: 0, phase: 'end', gesture: d.gesture });
   },
 
   secondaryPress(ctx, hit) {
