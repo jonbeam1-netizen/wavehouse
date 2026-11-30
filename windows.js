@@ -839,7 +839,8 @@ export function createWindowManager(deps) {
       return snap;
     },
     /**
-     * Applies a layout. Windows it does not name are hidden. The instrument window shows the
+     * Applies a layout. Windows it does not name are hidden and forget their place (they open at
+     * their home the next time). The instrument window shows the
      * track picked now (appWindows.js sees to that); the extra instrument windows close.
      * @param {Snapshot} snap
      * @param {{tiled?: boolean}} [opts]   tiled: the places are cells of a tiling (built-in layouts)
@@ -862,8 +863,11 @@ export function createWindowManager(deps) {
           continue;
         }
         if (!s || !Array.isArray(s.r) || s.r.length !== 4 || !s.r.every((v) => typeof v === 'number' && Number.isFinite(v))) {
+          // A window the layout does not name is hidden, and opens at its home the next time.
           w.shown = false;
           w.max = false;
+          w.placed = false;
+          w.base = null;
           continue;
         }
         Object.assign(w, fromShares(s.r, tiled));

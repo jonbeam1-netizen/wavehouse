@@ -38,6 +38,12 @@ import { sizeClass } from './windows.js';
  */
 
 /**
+ * Whose keys they are: Delete, copy, paste and the arrows act in the window in front. The windows
+ * that take such keys, and the focus (uiState.focus) each one stands for.
+ */
+const FOCUS = { playlist: 'playlist', pianoroll: 'roll', sequencer: 'seq', clips: 'clips' };
+
+/**
  * @param {WindowDeps} deps
  */
 export function createWindowActions(deps) {
@@ -94,6 +100,18 @@ export function createWindowActions(deps) {
     redraw('top');
     if (!all) { redraw('tracks'); redraw('header'); redraw('piano'); }
     saveSoon();
+  }
+
+  /**
+   * A window was pressed or came to the front: the keys follow it. An instrument window keeps the
+   * focus of its picked modulation route; the mixer and the keyboard take the keys from the editors.
+   * @param {string} id
+   * @returns {void}
+   */
+  function focusOn(id) {
+    const f = /** @type {any} */ (FOCUS)[id];
+    if (f) ui.focus = f;
+    else if (!(wm.inst.isInst(id) && ui.focus === 'mod')) ui.focus = '';
   }
 
   /** The desk as it is right now (the column may just have been shown or hidden). @returns {void} */
@@ -173,6 +191,7 @@ export function createWindowActions(deps) {
     }
     if (!wm.get(id) || wm.inst.isInst(id)) return;
     const did = wm.toggle(id);
+    if (did !== 'hidden') focusOn(id);
     changed(did === 'shown');
   }
 
@@ -276,6 +295,7 @@ export function createWindowActions(deps) {
           // An instrument window is its track: a press in it picks that track.
           const t = wm.inst.isInst(id) ? wm.inst.trackOf(id) : '';
           if (t && t !== ui.selectedTrack && store.song.tracks[t]) deps.select(t);
+          focusOn(id);
           if (wm.front(id)) { sync(); redraw('layout'); redraw('top'); redraw('piano'); saveSoon(); }
           return true;
         }
