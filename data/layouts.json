@@ -1,5 +1,5 @@
 {
-  "about": "The floating windows of the workspace: which windows there are, how small each may get, how they snap, and the built-in layouts. Read by windows.js (the window manager). Sizes are in rem (1rem follows the browser window, 12 to 16 px) unless a line says otherwise. A place is [x, y, width, height] as shares (0 to 1) of the desk, the area the windows float on. In a built-in layout the places tile the desk; the gap is cut out of them when they are used.",
+  "about": "The floating windows of the workspace: which windows there are, how small each may get, how they snap, and the built-in layouts. Read by windows.js (the window manager). Sizes are in rem (1rem follows the browser window, 12 to 16 px) unless a line says otherwise. A place is [x, y, width, height] as shares (0 to 1) of the desk, the area the windows float on. In a built-in layout the places tile the desk; the gap is cut out of them when they are used. The instrument window: a synth scales with its window down to a floor (view/instrumentPanel.js, SCALE), so its smallest size is the synth's design size times that floor (102 x 49 rem times 0.75, plus the frame's edge), and the size it likes to open at is the design size itself.",
   "classes": [
     { "id": "s", "maxW": 1100, "maxH": 640, "about": "A small browser window: narrower than maxW or lower than maxH (CSS px)." },
     { "id": "m", "maxW": 1500, "about": "A laptop-sized window." },
@@ -19,7 +19,7 @@
     { "id": "pianoroll", "title": "Piano roll", "key": "Alt+3", "min": [26, 15], "home": [0.16, 0.1, 0.72, 0.74] },
     { "id": "clips", "title": "Clips", "key": "Alt+4", "min": [18, 10], "home": [0.3, 0.16, 0.42, 0.6] },
     { "id": "mixer", "title": "Mixer", "key": "Alt+5", "min": [28, 19], "home": [0.06, 0.34, 0.86, 0.62] },
-    { "id": "instrument", "title": "Instrument", "key": "Alt+6", "kind": "instrument", "min": [38, 22], "prefer": [88, 48], "home": [0.04, 0.03, 0.92, 0.94] },
+    { "id": "instrument", "title": "Instrument", "key": "Alt+6", "kind": "instrument", "min": [77, 37.25], "prefer": [88, 48], "home": [0.04, 0.03, 0.92, 0.94] },
     { "id": "keys", "title": "Keyboard", "key": "Alt+7", "min": [20, 6], "home": [0.18, 0.78, 0.64, 0.2] }
   ],
   "layouts": [
