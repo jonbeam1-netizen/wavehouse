@@ -21,11 +21,36 @@ export const MSG_SESSION = 'session';
  */
 export const MSG_SESSION_ALL = 'sessionAll';
 
-/** Play a note now. Carries { trackId, pitch, vel }. */
+/**
+ * Play a note now. Carries { trackId, pitch, vel, tag?, heard? }. With a tag (item 57 A, a note
+ * being recorded) the sound thread answers MSG_NOTE_AT: where in the song the note was played.
+ * heard: the sample frame (of the sound thread's clock) the player was hearing when the key went
+ * down, so the answer is where the player heard the music, not where the message arrived.
+ */
 export const MSG_NOTE_ON = 'noteOn';
 
-/** Let a note go. Carries { trackId, pitch }. */
+/** Let a note go. Carries { trackId, pitch, tag?, heard? } (tag and heard as MSG_NOTE_ON). */
 export const MSG_NOTE_OFF = 'noteOff';
+
+/**
+ * A live controller of the picked instrument (item 57 B, a MIDI keyboard). Carries { trackId,
+ * value }: pitch bend -1..1 (0 = in the middle), the mod wheel 0..1. Each player's own
+ * performance: never in the song, never sent to friends. A synth plays it (its pitch bend range,
+ * the mod sources 'bend' and 'modwheel'); other instruments keep it and ignore it.
+ */
+export const MSG_BEND = 'bend';
+export const MSG_MOD_WHEEL = 'modWheel';
+
+/** The metronome on or off (item 57 C; each player's own). Carries { on }. */
+export const MSG_CLICK = 'click';
+
+/**
+ * A count-in for the next play (item 57 C). Carries { beats } (0 = none). The next session op
+ * 'play' that arrives within data/tuning.json engine.countInWaitMs is held for that many beats of
+ * clicks, then the music starts on a block boundary right after the last click's beat. A stop,
+ * another play or a whole session ends it.
+ */
+export const MSG_COUNT_IN = 'countIn';
 
 /** Fade every sounding note out quickly. Carries nothing. */
 export const MSG_ALL_OFF = 'allOff';
@@ -53,6 +78,14 @@ export const MSG_METER = 'meter';
 
 /** The song uses wavetables the sound thread does not have yet. Carries { indices: number[] }. */
 export const MSG_NEED_TABLES = 'needTables';
+
+/**
+ * Where a tagged live note was played (item 57 A). Carries { tag, on, step, playing }: step is the
+ * song position (steps, with fractions) the player was hearing at the moment given by `heard`
+ * (or when the message arrived, when there was none); during a count-in it counts on from before
+ * the start (the start minus the steps still to come). playing: the music plays or counts in.
+ */
+export const MSG_NOTE_AT = 'noteAt';
 
 /** Something the sound thread could not do (an edit it refused). Carries { text }. */
 export const MSG_PROBLEM = 'problem';
@@ -128,18 +161,26 @@ export const MSG_SOUND_MADE = 'soundMade';
  * @property {Float32Array} scope    the newest stretch of the watched track's output (left and right
  *                                    mixed, after its effects, oldest sample first), for the scope on
  *                                    its panel; empty when nothing is watched
+ * @property {number} countIn         item 57: steps still to come before a counted-in play starts (0 = no
+ *                                    count-in under way)
+ * @property {number} clicks          metronome clicks made since the start (for checks)
  */
 
 /**
  * One thing to do at a set time in an offline render (engine.renderOffline).
  * @typedef {Object} TimedEvent
  * @property {number} time      seconds from the start
- * @property {'noteOn'|'noteOff'|'edit'|'allOff'|'session'|'sessionAll'} type
+ * @property {'noteOn'|'noteOff'|'edit'|'allOff'|'session'|'sessionAll'|'click'|'countIn'|'bend'|'modWheel'} type
  * @property {Object} [session]  a whole session (sessionAll)
  * @property {number} [position] where to play from (sessionAll)
  * @property {string} [trackId]
  * @property {number} [pitch]
  * @property {number} [vel]
+ * @property {number} [tag]      noteOn / noteOff: answer with MSG_NOTE_AT (checks of recording)
+ * @property {number} [heard]    noteOn / noteOff: the frame the player was hearing
+ * @property {boolean} [on]      click: the metronome on or off
+ * @property {number} [beats]    countIn
+ * @property {number} [value]    bend (-1..1), modWheel (0..1)
  * @property {Object} [edit]
  * @property {Object} [op]      a session op (play, stop, pick, seek, loopSet)
  */

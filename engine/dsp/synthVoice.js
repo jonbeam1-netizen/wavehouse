@@ -438,6 +438,8 @@ export class SynthVoice {
     if (S.srcNote >= 0) src[S.srcNote] = note < -1 ? -1 : note > 1 ? 1 : note;
     if (S.srcRand >= 0) src[S.srcRand] = this.rand;
     if (S.srcRand2 >= 0) src[S.srcRand2] = this.rand2;
+    if (S.srcBend >= 0) src[S.srcBend] = track.bendNow;
+    if (S.srcModWheel >= 0) src[S.srcModWheel] = track.wheelNow;
     for (let r = 0; r < S.rnd.length; r++) {
       if (S.srcRnd[r] >= 0) src[S.srcRnd[r]] = B[S.rnd[r].each] >= 0.5 ? track.rnd.value[r] : this.rnd.value[r];
     }
@@ -722,7 +724,7 @@ export class SynthVoice {
       const O = S.osc[o];
       const semiBase = B[O.semi];
       const semi = Math.round(semiBase) + (pv[O.semi] - semiBase);
-      this.oscHz[o] = pitchHz(this.pitchNow + (B[O.octave] - 3) * 12 + semi + pv[O.fine] / 100);
+      this.oscHz[o] = pitchHz(this.pitchNow + track.bendSemis + (B[O.octave] - 3) * 12 + semi + pv[O.fine] / 100);
     }
 
     for (let o = 0; o < OSC_COUNT; o++) {
@@ -926,7 +928,7 @@ export class SynthVoice {
       const level = pv[S.sub.level];
       if (level > 1e-5 || this.subLevelPrev > 1e-5) {
         const table = sh.sub;
-        const hz = pitchHz(this.pitchNow + (B[S.sub.octave] - 2) * 12);
+        const hz = pitchHz(this.pitchNow + track.bendSemis + (B[S.sub.octave] - 2) * 12);
         const lvl = levelFor(table, hz, sr);
         const shape = Math.min(table.frames - 1, Math.round(B[S.sub.shape]));
         const w0 = (lvl * table.frames + shape) * (table.size + 1);
@@ -988,7 +990,7 @@ export class SynthVoice {
       const used = f === 0 ? this.hasB1 : this.hasB2;
       if (used && B[F.on] >= 0.5) {
         const key = B[F.key];
-        const cutoff = key > 0 ? pv[F.cutoff] * Math.pow(2, ((this.pitchNow - keyCenter) / 12) * key) : pv[F.cutoff];
+        const cutoff = key > 0 ? pv[F.cutoff] * Math.pow(2, ((this.pitchNow + track.bendSemis - keyCenter) / 12) * key) : pv[F.cutoff];
         runFilter(this.filters[f], Math.round(B[F.type]), busL, busR, n, cutoff, pv[F.res], pv[F.drive], pv[F.mix],
           ctx, sh.dryL, sh.dryR, sh.g3, F.extra >= 0 ? pv[F.extra] : 0);
       }
@@ -1162,7 +1164,7 @@ export class SynthVoice {
     } else {
       table = sh.sub;
       if (!table) return false;
-      hz = pitchHz(this.pitchNow + (track.base[track.S.sub.octave] - 2) * 12);
+      hz = pitchHz(this.pitchNow + track.bendSemis + (track.base[track.S.sub.octave] - 2) * 12);
       const shape = Math.min(table.frames - 1, Math.round(track.base[track.S.sub.shape]));
       w0 = (levelFor(table, hz * fewer, rate) * table.frames + shape) * (table.size + 1);
       w1 = w0;

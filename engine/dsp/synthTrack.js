@@ -99,6 +99,15 @@ export class SynthTrack {
     this.moving = new Uint8Array(count);
     const n = shared.numbers;
     this.smoothCoef = 1 - Math.exp(-shared.block / ((n.smoothMs * shared.sampleRate) / 1000));
+    // A MIDI keyboard's pitch bend (-1..1) and mod wheel (0..1), this player's own performance
+    // (item 57 B): where the hand put them, and where they are now after a short glide (so a wheel's
+    // steps never zip). bendSemis: the semitones every voice is bent by right now.
+    this.liveCoef = 1 - Math.exp(-shared.block / (((n.liveSmoothMs === undefined ? 8 : n.liveSmoothMs) * shared.sampleRate) / 1000));
+    this.bendGoal = 0;
+    this.bendNow = 0;
+    this.bendSemis = 0;
+    this.wheelGoal = 0;
+    this.wheelNow = 0;
     this.swapStep = shared.block / Math.max(1, (n.tableSwapMs * shared.sampleRate) / 1000);
 
     // Mod routes, sorted by target: targets[t] is a param slot, its routes run from
@@ -228,6 +237,7 @@ export class SynthTrack {
     this.srcBi.fill(0);
     for (let l = 0; l < S.lfo.length; l++) if (S.srcLfo[l] >= 0 && B[S.lfo[l].polarity] === 0) this.srcBi[S.srcLfo[l]] = 1;
     if (S.srcNote >= 0) this.srcBi[S.srcNote] = 1;
+    if (S.srcBend >= 0) this.srcBi[S.srcBend] = 1;
     if (S.srcRand >= 0) this.srcBi[S.srcRand] = 1;
     if (S.srcRand2 >= 0) this.srcBi[S.srcRand2] = 1;
     for (let r = 0; r < S.srcRnd.length; r++) if (S.srcRnd[r] >= 0) this.srcBi[S.srcRnd[r]] = 1;
@@ -552,6 +562,25 @@ export class SynthTrack {
     return best;
   }
 
+  /**
+   * The pitch bend of a MIDI keyboard (item 57 B): every voice of the track moves by value x the
+   * track's pitch bend range, and the mod source 'bend' follows.
+   * @param {number} value  -1..1
+   * @returns {void}
+   */
+  setBend(value) {
+    this.bendGoal = value;
+  }
+
+  /**
+   * The mod wheel of a MIDI keyboard (item 57 B): the mod source 'modwheel'.
+   * @param {number} value  0..1
+   * @returns {void}
+   */
+  setModWheel(value) {
+    this.wheelGoal = value;
+  }
+
   /** Every note fades out quickly (stop, panic). @returns {void} */
   allOff() {
     for (const v of this.voices) if (v.active) v.fadeOut(this.panicSamples);
@@ -605,6 +634,15 @@ export class SynthTrack {
       }
     }
     this.sharedLfos(n);
+    // The keyboard's pitch bend and mod wheel glide to where the hand put them.
+    if (this.bendNow !== this.bendGoal || this.wheelNow !== this.wheelGoal) {
+      const c = n === this.shared.block ? this.liveCoef : Math.min(1, this.liveCoef * n / this.shared.block);
+      this.bendNow += (this.bendGoal - this.bendNow) * c;
+      this.wheelNow += (this.wheelGoal - this.wheelNow) * c;
+      if (Math.abs(this.bendGoal - this.bendNow) < 1e-5) this.bendNow = this.bendGoal;
+      if (Math.abs(this.wheelGoal - this.wheelNow) < 1e-5) this.wheelNow = this.wheelGoal;
+    }
+    this.bendSemis = this.S.voice.bendRange >= 0 ? this.bendNow * B[this.S.voice.bendRange] : 0;
     let sounding = 0;
     for (let i = 0; i < this.voices.length; i++) {
       const v = this.voices[i];

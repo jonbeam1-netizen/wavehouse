@@ -10,11 +10,14 @@
 //      every mixer track it is routed to and / or the master sum, times each route's level (song
 //      format 8; a mixer solo opens and closes routes, song/routes.js),
 //   4. the master stage (the master's slots, its fader and pan, the safety limiter),
-//   5. now and then tells the page the levels, where the song is and how busy it is.
+//   5. this player's own metronome click and count-in (item 57 C), after the master stage,
+//   6. now and then tells the page the levels, where the song is and how busy it is.
 import {
   PROCESSOR_NAME, MSG_EDIT, MSG_SONG, MSG_SESSION, MSG_NOTE_ON, MSG_NOTE_OFF, MSG_ALL_OFF, MSG_TABLE,
   MSG_METER, MSG_NEED_TABLES, MSG_PROBLEM, MSG_WATCH, MSG_SESSION_ALL, MSG_SOUND_ADD, MSG_SOUND_FORGET, MSG_NEED_SOUNDS,
+  MSG_BEND, MSG_MOD_WHEEL, MSG_CLICK, MSG_COUNT_IN, MSG_NOTE_AT,
 } from '../messages.js';
+import { Click } from '../dsp/click.js';
 import { SoundBank } from '../dsp/soundBank.js';
 import { SamplerTrack } from '../dsp/sampler.js';
 import { applyEdit } from '../../song/edits.js';
@@ -41,6 +44,10 @@ const HAS_PERFORMANCE = typeof performance !== 'undefined' && typeof performance
 
 /** How many samples of the watched track go to the page with each meter, for the scope on its panel. */
 const SCOPE_SIZE = 2048;
+
+/** Steps in a beat and in a bar (4/4; ARCHITECTURE.md "Time"). */
+const BEAT_STEPS = 4;
+const BAR_STEPS = 16;
 
 /** Edits that only change notes, patterns or placements: the sequencer reads those live. */
 const NOTE_OPS = new Set(['noteAdd', 'noteRemove', 'noteSet', 'patternAdd', 'patternRemove', 'patternRestore',
@@ -137,6 +144,29 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     this.spare = new Float32Array(128);
     this.seqer = new Sequencer(sampleRate, o.defs.limits.swingMaxSteps);
 
+    // Item 57 C: this player's metronome and count-in (never in the song, off in offline renders).
+    this.click = new Click(sampleRate, o.numbers.click);
+    this.clickOn = false;
+    /** a count-in asked for the next play: beats, and the frame it was asked at */
+    this.countArm = 0;
+    this.countArmFrame = 0;
+    /** @type {{op: string, mode: string, fromStep: number}|null} the play held back while the count-in clicks */
+    this.countHeld = null;
+    /** the frame the held play starts on (a block boundary), a beat in samples, steps per sample */
+    this.countEnd = 0;
+    this.countBeat = 0;
+    this.countSps = 0;
+    /** how long (samples) a count-in asked for waits for its play */
+    this.countWait = Math.max(0, ((o.numbers.countInWaitMs === undefined ? 3000 : o.numbers.countInWaitMs) * sampleRate) / 1000);
+    /** the next count-in beat to click (0 based), how many there are, the frame of the first */
+    this.countNext = 0;
+    this.countBeats = 0;
+    this.countFirst = 0;
+    /** the audio context's frame when this thread made its first sample (its clock vs. ours) */
+    this.ctxFrame0 = 0;
+    /** how far back (samples) a note's `heard` frame may lie and still be believed */
+    this.noteBack = ((o.numbers.noteAtMaxBackMs === undefined ? 500 : o.numbers.noteAtMaxBackMs) * sampleRate) / 1000;
+
     /** @type {FxBlock} filled in again for every small block */
     this.fxBlock = {
       bpm: this.song.bpm,
@@ -174,7 +204,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     /** @type {any} the meter message, reused */
     this.meter = {
       type: MSG_METER, master: [0, 0], tracks: {}, tracksL: {}, tracksR: {}, gr: {}, step: 0, playing: false, mode: 'pattern', pattern: null,
-      voices: 0, load: 0, limit: 1, busyMs: 0, frames: 0, problems: 0, sources: [], reads: [],
+      voices: 0, load: 0, limit: 1, busyMs: 0, frames: 0, problems: 0, sources: [], reads: [], countIn: 0, clicks: 0,
       // Per mixer track by number (0 = the master, the same as `master`): loudest left and right
       // sample after its fader and pan.
       mixL: new Array(mixCount + 1).fill(0), mixR: new Array(mixCount + 1).fill(0),
@@ -208,8 +238,11 @@ class WavehouseProcessor extends AudioWorkletProcessor {
    */
   onMessage(msg) {
     if (!msg || typeof msg.type !== 'string') return;
-    if (msg.type === MSG_NOTE_ON) this.noteOn(msg.trackId, msg.pitch, msg.vel);
-    else if (msg.type === MSG_NOTE_OFF) this.noteOff(msg.trackId, msg.pitch);
+    if (msg.type === MSG_NOTE_ON) this.noteOn(msg.trackId, msg.pitch, msg.vel, msg.tag, msg.heard);
+    else if (msg.type === MSG_NOTE_OFF) this.noteOff(msg.trackId, msg.pitch, msg.tag, msg.heard);
+    else if (msg.type === MSG_BEND || msg.type === MSG_MOD_WHEEL) this.live(msg.type, msg.trackId, msg.value);
+    else if (msg.type === MSG_CLICK) this.clickOn = msg.on === true;
+    else if (msg.type === MSG_COUNT_IN) this.armCountIn(msg.beats);
     else if (msg.type === MSG_ALL_OFF) this.allOff();
     else if (msg.type === MSG_EDIT) this.edit(msg.edit);
     else if (msg.type === MSG_SONG) this.replaceSong(msg.song);
@@ -243,8 +276,12 @@ class WavehouseProcessor extends AudioWorkletProcessor {
    * @returns {void}
    */
   runEvent(e) {
-    if (e.type === 'noteOn') this.noteOn(e.trackId || '', e.pitch || 60, e.vel === undefined ? 0.8 : e.vel);
-    else if (e.type === 'noteOff') this.noteOff(e.trackId || '', e.pitch || 60);
+    if (e.type === 'noteOn') this.noteOn(e.trackId || '', e.pitch || 60, e.vel === undefined ? 0.8 : e.vel, e.tag, e.heard);
+    else if (e.type === 'noteOff') this.noteOff(e.trackId || '', e.pitch || 60, e.tag, e.heard);
+    else if (e.type === 'bend') this.live(MSG_BEND, e.trackId || '', e.value);
+    else if (e.type === 'modWheel') this.live(MSG_MOD_WHEEL, e.trackId || '', e.value);
+    else if (e.type === 'click') this.clickOn = e.on === true;
+    else if (e.type === 'countIn') this.armCountIn(e.beats);
     else if (e.type === 'allOff') this.allOff();
     else if (e.type === 'edit') this.edit(e.edit);
     else if (e.type === 'session') this.sessionOp(e.op);
@@ -257,8 +294,155 @@ class WavehouseProcessor extends AudioWorkletProcessor {
    * @returns {void}
    */
   sessionOp(op) {
+    if (!op || typeof op !== 'object') return;
+    // A count-in under way ends with a stop or another play (other ops only change what the held
+    // play finds when it starts). A count-in asked for is used by the next play only.
+    if (this.countHeld && (op.op === 'stop' || op.op === 'play')) this.countHeld = null;
+    const beats = op.op === 'play' && this.countArm > 0 && this.frames - this.countArmFrame <= this.countWait ? this.countArm : 0;
+    if (op.op === 'play') this.countArm = 0;
     if (!applySession(this.session, op)) return;
+    if (beats > 0 && !this.seqer.playing) { this.startCountIn(op, beats); return; }
     this.seqer.onSession(op, this.session, this.entries, this.song);
+  }
+
+  /**
+   * A count-in is asked for the next play (item 57 C).
+   * @param {any} beats
+   * @returns {void}
+   */
+  armCountIn(beats) {
+    this.countArm = Math.max(0, Math.min(16, Math.round(Number(beats) || 0)));
+    this.countArmFrame = this.frames;
+  }
+
+  /**
+   * Holds a play back for a count-in: the clicks are laid out so that the music starts on a block
+   * boundary exactly one beat after the last click (the first click lands a little after now).
+   * @param {any} op       the play op (already in the session)
+   * @param {number} beats
+   * @returns {void}
+   */
+  startCountIn(op, beats) {
+    const spb = (sampleRate * 60) / Math.max(1, this.song.bpm);
+    const total = beats * spb;
+    const blocks = Math.ceil(total / 128) * 128;
+    this.countHeld = { op: 'play', mode: op.mode === 'song' ? 'song' : 'pattern', fromStep: Number(op.fromStep) || 0 };
+    this.countEnd = this.frames + blocks;
+    this.countBeat = spb;
+    this.countSps = BEAT_STEPS / spb;
+    this.countBeats = beats;
+    this.countNext = 0;
+    this.countFirst = this.frames + (blocks - total);
+  }
+
+  /**
+   * The count-in's clicks that fall in the block starting at `frame`, and the held play once its
+   * frame has come (before the sequencer runs, so the music starts on that very sample).
+   * @param {number} frame
+   * @param {number} frames
+   * @returns {void}
+   */
+  countInBlock(frame, frames) {
+    if (!this.countHeld) return;
+    if (frame >= this.countEnd) {
+      const held = this.countHeld;
+      this.countHeld = null;
+      this.seqer.onSession(held, { mode: held.mode, fromStep: held.fromStep }, this.entries, this.song);
+      return;
+    }
+    while (this.countNext < this.countBeats) {
+      const at = this.countFirst + this.countNext * this.countBeat;
+      if (at >= frame + frames) break;
+      this.click.trigger(Math.max(0, at - frame), this.countNext % (BAR_STEPS / BEAT_STEPS) === 0);
+      this.countNext++;
+    }
+  }
+
+  /**
+   * The metronome's beats inside the music of the block the sequencer just worked out: every beat
+   * of the song (in pattern mode counted from the pattern's own start), the first of a bar marked.
+   * @returns {void}
+   */
+  metronomeBlock() {
+    const q = this.seqer;
+    if (!this.clickOn || !q.playing || !(q.sps > 0)) return;
+    const base = q.mode === 'pattern' && q.pat !== '' ? q.patAt : 0;
+    const loop = this.session.loop;
+    if (q.wrapAt >= 0 && loop) {
+      this.beatsIn(q.blockStep, loop.endStep, 0, base);
+      this.beatsIn(loop.startStep, q.pos, q.wrapAt, base);
+    } else this.beatsIn(q.blockStep, q.pos, 0, base);
+  }
+
+  /**
+   * Clicks for the beats in [a, b) of the song, a stretch that starts at sample `off` of the block.
+   * @param {number} a
+   * @param {number} b
+   * @param {number} off
+   * @param {number} base   the step the bars count from
+   * @returns {void}
+   */
+  beatsIn(a, b, off, base) {
+    const sps = this.seqer.sps;
+    let k = Math.ceil((a - base) / BEAT_STEPS - 1e-9);
+    for (let p = base + k * BEAT_STEPS; p < b; k++, p = base + k * BEAT_STEPS) {
+      this.click.trigger(off + (p - a) / sps, ((k % 4) + 4) % 4 === 0);
+    }
+  }
+
+  /**
+   * Where the music a player hears was at the frame `heard` (item 57 A): the song position (steps)
+   * at the start of the next block, moved back by the samples since then. During a count-in it
+   * counts towards the start (the start minus the steps still to come). NaN while nothing plays.
+   * @param {any} heard
+   * @returns {number}
+   */
+  positionHeard(heard) {
+    const q = this.seqer;
+    const sps = ((Math.max(1, this.song.bpm) / 60) * BEAT_STEPS) / sampleRate;
+    let now = NaN;
+    if (this.countHeld) now = this.countHeld.fromStep - (this.countEnd - this.frames) * sps;
+    else if (q.playing) {
+      now = q.pos;
+      const loop = this.session.loop;
+      // The song loop goes round at the start of the next block.
+      if (q.mode === 'song' && loop && loop.on && now >= loop.endStep) now = loop.startStep + (now - loop.endStep);
+    }
+    if (!Number.isFinite(now)) return NaN;
+    // `heard` is a frame of the audio context's clock; this.frames counts from this thread's start.
+    const back = typeof heard === 'number' && Number.isFinite(heard) ? this.frames + this.ctxFrame0 - heard : -1;
+    return back >= 0 && back <= this.noteBack ? now - back * sps : now;
+  }
+
+  /**
+   * Answers a tagged live note: where it was played (MSG_NOTE_AT).
+   * @param {any} tag
+   * @param {boolean} on
+   * @param {any} heard
+   * @returns {void}
+   */
+  noteAt(tag, on, heard) {
+    if (typeof tag !== 'number' || !Number.isFinite(tag)) return;
+    const step = this.positionHeard(heard);
+    const playing = Number.isFinite(step);
+    this.port.postMessage({ type: MSG_NOTE_AT, tag, on, step: playing ? step : 0, playing });
+  }
+
+  /**
+   * A live controller of one instrument (pitch bend, the mod wheel; item 57 B): a synth plays it,
+   * the other kinds ignore it.
+   * @param {string} type   MSG_BEND or MSG_MOD_WHEEL
+   * @param {any} trackId
+   * @param {any} value
+   * @returns {void}
+   */
+  live(type, trackId, value) {
+    const entry = typeof trackId === 'string' ? this.entries.get(trackId) : undefined;
+    if (!entry || !(entry.inst instanceof SynthTrack)) return;
+    const v = Number(value);
+    if (!Number.isFinite(v)) return;
+    if (type === MSG_BEND) entry.inst.setBend(Math.max(-1, Math.min(1, v)));
+    else entry.inst.setModWheel(Math.max(0, Math.min(1, v)));
   }
 
   /**
@@ -280,6 +464,8 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       fresh.patternAt = Math.max(0, session.patternAt);
     }
     this.session = fresh;
+    this.countHeld = null;
+    this.countArm = 0;
     this.seqer.replaceSession(fresh, position, this.entries, this.song);
   }
 
@@ -309,9 +495,12 @@ class WavehouseProcessor extends AudioWorkletProcessor {
    * @param {string} trackId
    * @param {number} pitch
    * @param {number} vel
+   * @param {number} [tag]     answer with where it was played (item 57 A)
+   * @param {number} [heard]   the frame the player was hearing when the key went down
    * @returns {void}
    */
-  noteOn(trackId, pitch, vel) {
+  noteOn(trackId, pitch, vel, tag, heard) {
+    if (tag !== undefined) this.noteAt(tag, true, heard);
     const entry = this.entries.get(trackId);
     if (!entry || entry.strip.dying) return;
     const p = Math.max(0, Math.min(127, Math.round(Number(pitch) || 0)));
@@ -322,9 +511,12 @@ class WavehouseProcessor extends AudioWorkletProcessor {
   /**
    * @param {string} trackId
    * @param {number} pitch
+   * @param {number} [tag]     answer with where it was let go (item 57 A)
+   * @param {number} [heard]
    * @returns {void}
    */
-  noteOff(trackId, pitch) {
+  noteOff(trackId, pitch, tag, heard) {
+    if (tag !== undefined) this.noteAt(tag, false, heard);
     const entry = this.entries.get(trackId);
     if (!entry) return;
     entry.inst.noteOff(Math.max(0, Math.min(127, Math.round(Number(pitch) || 0))));
@@ -776,6 +968,8 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     const L = out[0];
     const R = out.length > 1 ? out[1] : this.spare;
     const frames = L.length;
+    // The audio context's clock against ours (for where a live note was heard, item 57 A).
+    if (typeof currentFrame === 'number') this.ctxFrame0 = currentFrame - this.frames;
     L.fill(0);
     R.fill(0);
     const tL = this.trackL;
@@ -787,7 +981,10 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       this.runEvent(this.events[this.nextEvent].event);
       this.nextEvent++;
     }
+    // A counted-in play starts on its block (item 57 C), before the sequencer works the block out.
+    this.countInBlock(this.frames, frames);
     this.seqer.run(this.song, this.session, this.list, this.entries, frames);
+    this.metronomeBlock();
     const ctx = this.fxBlock;
     ctx.bpm = this.song.bpm;
     ctx.stepsPerSample = this.seqer.sps;
@@ -839,6 +1036,8 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       for (let k = 1; k < buses.length; k++) { const b = /** @type {MixBus} */ (buses[k]); b.level = b.levelNow; }
       this.master.process(L, R, at, n, mctx);
     }
+    // This player's click, after the master stage (its effects and limiter never touch it).
+    this.click.render(L, R, frames);
     // A route that waited for a turned-round one to fade out may now be mixed in its place.
     if (this.reorder && !this.anyRouteDying()) this.routesSet(false);
     if (out.length > 2) for (let ch = 2; ch < out.length; ch++) out[ch].fill(0);
@@ -942,6 +1141,8 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     m.playing = this.seqer.playing;
     m.mode = this.seqer.playing ? this.seqer.mode : this.session.mode;
     m.pattern = this.seqer.picked();
+    m.countIn = this.countHeld ? Math.max(0, (this.countEnd - this.frames) * this.countSps) : 0;
+    m.clicks = this.click.started;
     const sources = this.meterSources;
     sources.length = 0;
     const watched = this.watched ? this.entries.get(this.watched) : undefined;

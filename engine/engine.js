@@ -6,6 +6,7 @@ import {
   PROCESSOR_NAME, MSG_EDIT, MSG_SONG, MSG_SESSION, MSG_NOTE_ON, MSG_NOTE_OFF, MSG_ALL_OFF, MSG_TABLE,
   MSG_METER, MSG_NEED_TABLES, MSG_PROBLEM, MSG_BUILD_TABLE, MSG_TABLE_BUILT, MSG_WATCH, MSG_SESSION_ALL,
   MSG_SOUND_ADD, MSG_SOUND_FORGET, MSG_NEED_SOUNDS, MSG_SOUND_INIT, MSG_MAKE_SOUND, MSG_SOUND_MADE, MSG_MAKE_FILE_SOUND,
+  MSG_BEND, MSG_MOD_WHEEL, MSG_CLICK, MSG_COUNT_IN, MSG_NOTE_AT,
 } from './messages.js';
 import { readyFromPcm } from './sounds/pcm.js';
 import { applySession, createSession } from '../song/session.js';
@@ -392,6 +393,13 @@ export class Engine {
     this.onChange = () => {};
     /** @type {(meter: Meter) => void} about 30 times a second while the engine runs */
     this.onMeter = () => {};
+    /**
+     * @type {(at: {tag: number, on: boolean, step: number, playing: boolean}) => void} where a tagged
+     * live note was played (item 57 A, recording; MSG_NOTE_AT)
+     */
+    this.onNoteAt = () => {};
+    /** the metronome is on (item 57 C); kept here so a sound thread started later gets it too */
+    this.clickOn = false;
     /** @type {string[]} what the sound thread reported as wrong (kept short) */
     this.problemsSeen = [];
     /** @type {SoundMaker|null} makes the built-in sounds (made with the defs on the first start or render) */
@@ -634,6 +642,7 @@ export class Engine {
       master.connect(context.destination);
       node.port.onmessage = (event) => this.onThreadMessage(event.data);
       this.node = node;
+      if (this.clickOn) node.port.postMessage({ type: MSG_CLICK, on: true });
       this.master = master;
       this.analyser = analyser;
       this.analyserBuffer = new Float32Array(analyser.fftSize);
@@ -669,6 +678,8 @@ export class Engine {
         }
       }
       this.onMeter(m);
+    } else if (msg.type === MSG_NOTE_AT) {
+      this.onNoteAt({ tag: msg.tag, on: msg.on === true, step: Number(msg.step) || 0, playing: msg.playing === true });
     } else if (msg.type === MSG_NEED_TABLES) {
       this.sendTables(msg.indices);
     } else if (msg.type === MSG_NEED_SOUNDS) {
@@ -763,11 +774,14 @@ export class Engine {
    * @param {string} trackId
    * @param {number} pitch  0..127
    * @param {number} vel    0..1
+   * @param {number} [tag]   a note being recorded (item 57 A): the sound thread answers where it was
+   *                         played (onNoteAt), counted from what the speakers were playing just now
    * @returns {void}
    */
-  noteOn(trackId, pitch, vel) {
+  noteOn(trackId, pitch, vel, tag) {
     if (!this.node) return;
-    this.node.port.postMessage({ type: MSG_NOTE_ON, trackId, pitch, vel });
+    if (typeof tag === 'number') this.node.port.postMessage({ type: MSG_NOTE_ON, trackId, pitch, vel, tag, heard: this.heardFrame() });
+    else this.node.port.postMessage({ type: MSG_NOTE_ON, trackId, pitch, vel });
     if (this.state.notesStarted === this.state.notesFinished) this.state.lastNotePeak = 0;
     this.state.notesStarted++;
     this.lastNoteAt = performance.now();
@@ -777,10 +791,68 @@ export class Engine {
   /**
    * @param {string} trackId
    * @param {number} pitch
+   * @param {number} [tag]   a note being recorded: answered with where it was let go (onNoteAt)
    * @returns {void}
    */
-  noteOff(trackId, pitch) {
-    if (this.node) this.node.port.postMessage({ type: MSG_NOTE_OFF, trackId, pitch });
+  noteOff(trackId, pitch, tag) {
+    if (!this.node) return;
+    if (typeof tag === 'number') this.node.port.postMessage({ type: MSG_NOTE_OFF, trackId, pitch, tag, heard: this.heardFrame() });
+    else this.node.port.postMessage({ type: MSG_NOTE_OFF, trackId, pitch });
+  }
+
+  /**
+   * The frame of the audio clock the speakers are playing right now (what the player hears), or
+   * undefined when the browser cannot say. A note played now was meant for this moment of the
+   * music, not for the moment its message reaches the sound thread (item 57 A).
+   * @returns {number|undefined}
+   */
+  heardFrame() {
+    const c = this.context;
+    if (!c || typeof c.getOutputTimestamp !== 'function') return undefined;
+    const ts = c.getOutputTimestamp();
+    if (!ts || !(Number(ts.contextTime) > 0) || !(Number(ts.performanceTime) > 0)) return undefined;
+    const t = Number(ts.contextTime) + (performance.now() - Number(ts.performanceTime)) / 1000;
+    return Math.round(t * c.sampleRate);
+  }
+
+  /**
+   * A MIDI keyboard's pitch bend on one instrument (item 57 B; this player's own, never sent).
+   * @param {string} trackId
+   * @param {number} value  -1..1
+   * @returns {void}
+   */
+  bend(trackId, value) {
+    if (this.node) this.node.port.postMessage({ type: MSG_BEND, trackId, value });
+  }
+
+  /**
+   * A MIDI keyboard's mod wheel on one instrument (item 57 B; this player's own, never sent).
+   * @param {string} trackId
+   * @param {number} value  0..1
+   * @returns {void}
+   */
+  modWheel(trackId, value) {
+    if (this.node) this.node.port.postMessage({ type: MSG_MOD_WHEEL, trackId, value });
+  }
+
+  /**
+   * This player's metronome on or off (item 57 C). Never in a WAV export.
+   * @param {boolean} on
+   * @returns {void}
+   */
+  setClick(on) {
+    this.clickOn = !!on;
+    if (this.node) this.node.port.postMessage({ type: MSG_CLICK, on: this.clickOn });
+  }
+
+  /**
+   * A count-in for the next play (item 57 C): ask right before the play op; the sound thread
+   * clicks that many beats, then starts the music. 0 = none.
+   * @param {number} beats
+   * @returns {void}
+   */
+  countIn(beats) {
+    if (this.node) this.node.port.postMessage({ type: MSG_COUNT_IN, beats: Math.max(0, Math.round(beats) || 0) });
   }
 
   /** Every sounding note fades out quickly. @returns {void} */
@@ -895,7 +967,8 @@ export class Engine {
    * @param {number} [rate]
    * @param {{session?: any, position?: number}} [begin]  start the sound thread with this session
    *   (and position), the way start() does for a room that is already playing
-   * @returns {Promise<{buffer: AudioBuffer, meters: Meter[], problems: string[]}>}
+   * @returns {Promise<{buffer: AudioBuffer, meters: Meter[], problems: string[], notesAt: any[]}>}
+   *   notesAt: the sound thread's answers to tagged notes (MSG_NOTE_AT), in order
    */
   async renderOfflineDetailed(defs, song, events, seconds, rate, begin) {
     const data = await this.getData();
@@ -919,9 +992,12 @@ export class Engine {
     const meters = [];
     /** @type {string[]} */
     const problems = [];
+    /** @type {any[]} */
+    const notesAt = [];
     node.port.onmessage = (event) => {
       const msg = event.data;
       if (msg && msg.type === MSG_METER) meters.push(msg);
+      else if (msg && msg.type === MSG_NOTE_AT) notesAt.push(msg);
       else if (msg && msg.type === MSG_PROBLEM) problems.push(msg.text);
       else if (msg && msg.type === MSG_NEED_TABLES) problems.push('needed tables during an offline render: ' + msg.indices.join(','));
       else if (msg && msg.type === MSG_NEED_SOUNDS) problems.push('needed sounds during an offline render: ' + msg.keys.join(','));
@@ -931,6 +1007,6 @@ export class Engine {
     // The last messages from the sound thread arrive a moment after the render ends.
     await new Promise((resolve) => setTimeout(resolve, 30));
     node.port.onmessage = null;
-    return { buffer, meters, problems };
+    return { buffer, meters, problems, notesAt };
   }
 }

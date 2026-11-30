@@ -27,7 +27,9 @@
     {"id": "rand", "name": "Note rand 1"},
     {"id": "rand2", "name": "Note rand 2"},
     {"id": "rnd1", "name": "Random 1"},
-    {"id": "rnd2", "name": "Random 2"}
+    {"id": "rnd2", "name": "Random 2"},
+    {"id": "bend", "name": "Pitch bend"},
+    {"id": "modwheel", "name": "Mod wheel"}
   ],
   "params": [
     {"id": "osc1.on", "name": "On", "group": "osc1", "kind": "toggle", "min": 0, "max": 1, "default": 1, "curve": "lin", "unit": "", "mod": false},
@@ -258,6 +260,7 @@
     {"id": "voice.velocity", "name": "Vel sense", "group": "voice", "kind": "number", "min": 0, "max": 1, "default": 0.6, "curve": "lin", "unit": "%", "mod": false, "hint": "How much a softer hit lowers the volume."},
     {"id": "voice.level", "name": "Volume", "group": "voice", "kind": "number", "min": 0, "max": 1, "default": 0.72, "curve": "lin", "unit": "%", "mod": true},
     {"id": "voice.ampEnv", "name": "Volume env", "group": "voice", "kind": "choice", "min": 0, "max": 3, "default": 0, "curve": "lin", "unit": "", "choices": ["Env 1", "Env 2", "Env 3", "Env 4"], "mod": false, "hint": "Which envelope shapes the volume of every note."},
-    {"id": "voice.quality", "name": "Quality", "group": "voice", "kind": "choice", "min": 0, "max": 2, "default": 1, "curve": "lin", "unit": "", "choices": ["Draft", "Normal", "High"], "mod": false, "hint": "How carefully warped oscillators are made. Draft = lightest on the PC, a little harsher up high. High = cleanest, costs more of the PC."}
+    {"id": "voice.quality", "name": "Quality", "group": "voice", "kind": "choice", "min": 0, "max": 2, "default": 1, "curve": "lin", "unit": "", "choices": ["Draft", "Normal", "High"], "mod": false, "hint": "How carefully warped oscillators are made. Draft = lightest on the PC, a little harsher up high. High = cleanest, costs more of the PC."},
+    {"id": "voice.bendRange", "name": "Bend range", "group": "voice", "kind": "number", "min": 0, "max": 24, "default": 2, "curve": "lin", "unit": "st", "mod": false, "step": 1, "hint": "How far a MIDI keyboard's pitch bend wheel bends every note, up and down, in semitones."}
   ]
 }

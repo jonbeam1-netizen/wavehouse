@@ -278,6 +278,9 @@ export class Sequencer {
     this.sps = 0;
     /** position at the start of the current block (for effects that follow the beat) */
     this.blockStep = 0;
+    /** the sample of the current block where a song loop went round to its start (-1: it did not);
+        the metronome follows the music over the wrap (item 57) */
+    this.wrapAt = -1;
     /** end every note at the start of the next block (stop, seek, new song) */
     this.flush = false;
     /** samples in the current block */
@@ -558,6 +561,7 @@ export class Sequencer {
       s.cut = false;
     }
     this.flush = false;
+    this.wrapAt = -1;
     if (!this.playing) {
       // Not playing: a beat clock of its own keeps going, so a beat pump still pumps under live notes.
       this.blockStep = this.free;
@@ -575,6 +579,7 @@ export class Sequencer {
     const end = s0 + frames * this.sps;
     if (this.mode === 'song' && loop && loop.on && end > loop.endStep && s0 < loop.endStep) {
       const wrapAt = (loop.endStep - s0) / this.sps;
+      this.wrapAt = wrapAt;
       this.window(song, list, entries, s0, loop.endStep, 0);
       for (let t = 0; t < list.length; t++) list[t].seq.releaseAll(Math.min(frames - 1, Math.floor(wrapAt)));
       const rest = end - loop.endStep;

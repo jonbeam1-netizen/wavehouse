@@ -50,7 +50,7 @@ export const MAX_UNISON = 16;
  * @property {{rate: number, sync: number, beats: number, mode: number, phase: number, rise: number, delay: number, smooth: number, polarity: number, shared: number}[]} lfo
  * @property {{kind: number, sync: number, beats: number, each: number, rate: number}[]} rnd   the random sources (rnd1, rnd2...), as many as the data has
  * @property {number[]} macro
- * @property {{mode: number, voices: number, glide: number, velocity: number, level: number, glideMode: number, glideCurve: number, ampEnv: number, quality: number}} voice
+ * @property {{mode: number, voices: number, glide: number, velocity: number, level: number, glideMode: number, glideCurve: number, ampEnv: number, quality: number, bendRange: number}} voice
  * @property {string[]} sourceIds   mod source ids in Defs order (the order the voice keeps their values)
  * @property {number[]} srcEnv      where each envelope's value sits among the sources (-1: not a source)
  * @property {number[]} srcLfo
@@ -60,6 +60,8 @@ export const MAX_UNISON = 16;
  * @property {number} srcRand
  * @property {number} srcRand2     the second per-note random value
  * @property {number[]} srcRnd     the random sources
+ * @property {number} srcBend      a MIDI keyboard's pitch bend (-1..1; item 57)
+ * @property {number} srcModWheel  a MIDI keyboard's mod wheel (0..1; item 57)
  */
 
 /**
@@ -134,6 +136,7 @@ export function makeSlots(map, synth) {
     voice: {
       mode: s('voice.mode'), voices: s('voice.voices'), glide: s('voice.glide'), velocity: s('voice.velocity'), level: s('voice.level'),
       glideMode: opt('voice.glideMode'), glideCurve: opt('voice.glideCurve'), ampEnv: opt('voice.ampEnv'), quality: opt('voice.quality'),
+      bendRange: opt('voice.bendRange'),
     },
     sourceIds,
     srcEnv: env.map((_, i) => src('env' + (i + 1))),
@@ -144,5 +147,7 @@ export function makeSlots(map, synth) {
     srcRand: src('rand'),
     srcRand2: src('rand2'),
     srcRnd: rnd.map((_, i) => src('rnd' + (i + 1))),
+    srcBend: src('bend'),
+    srcModWheel: src('modwheel'),
   };
 }

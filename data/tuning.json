@@ -55,6 +55,10 @@
     "noiseDarkOctaves": 9,
     "noiseBrightOctaves": 9,
     "meterHz": 30,
+    "click": { "hz": 1320, "accentHz": 1980, "bodyHz": 660, "decayMs": 26, "level": 0.2, "accentLevel": 0.3, "attackMs": 0.5 },
+    "countInWaitMs": 3000,
+    "liveSmoothMs": 8,
+    "noteAtMaxBackMs": 500,
     "limiter": { "threshold": 0.89, "releaseMs": 150, "ceiling": 0.98 },
     "fx": {
       "smoothMs": 30,
