@@ -10,7 +10,8 @@ import { toNorm, fromNorm, snapValue, rangeOf, defaultOf } from './paramMath.js'
 /**
  * @typedef {Object} ParamActions
  * @property {(info: ControlInfo, value: number, phase: 'start'|'move'|'end', gesture: string, via: string) => void} send
- * @property {(info: ControlInfo, value: number, via: string) => void} once         one-shot change (click, list, typed, reset)
+ * @property {(info: ControlInfo, value: number, via: string, mods?: {ctrl: boolean, shift: boolean, alt: boolean}) => void} once
+ *           one-shot change (click, list, typed, reset); mods: the keys held during a click
  * @property {(info: ControlInfo, normSteps: number, via: string, wrap?: boolean) => void} nudge
  *           move by normSteps of the knob's travel (a stepped control moves by whole steps, sign only)
  * @property {(info: ControlInfo) => void} reset   back to the default
@@ -28,9 +29,20 @@ export function createParamActions(emit, newGesture, joinMs) {
   /** @type {{el: HTMLElement|null, via: string, at: number, gesture: string, value: number}} */
   const last = { el: null, via: '', at: 0, gesture: '', value: 0 };
 
-  /** @type {ParamActions['send']} */
-  function send(info, value, phase, gesture, via) {
-    emit(ACTION_PARAM_CHANGE, { target: { scope: info.target.scope, param: info.target.param }, value, phase, gesture, via });
+  /**
+   * @param {ControlInfo} info
+   * @param {number} value
+   * @param {'start'|'move'|'end'} phase
+   * @param {string} gesture
+   * @param {string} via
+   * @param {{ctrl: boolean, shift: boolean, alt: boolean}} [mods]  the keys held during a click
+   * @returns {void}
+   */
+  function send(info, value, phase, gesture, via, mods) {
+    /** @type {Object<string, any>} */
+    const fields = { target: { scope: info.target.scope, param: info.target.param }, value, phase, gesture, via };
+    if (mods) fields.mods = mods;
+    emit(ACTION_PARAM_CHANGE, fields);
   }
 
   /**
@@ -58,11 +70,11 @@ export function createParamActions(emit, newGesture, joinMs) {
 
   return {
     send,
-    once(info, value, via) {
+    once(info, value, via, mods) {
       const v = snapValue(value, info.def);
       const g = newGesture();
       last.el = null;
-      send(info, v, 'end', g, via);
+      send(info, v, 'end', g, via, mods);
     },
     nudge(info, normSteps, via, wrap) {
       const { gesture, base } = joined(info, via);

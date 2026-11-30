@@ -299,9 +299,12 @@ export function startPointer(deps) {
         active.dragging = true;
       }
       active.over = indexAt(ev.clientX, ev.clientY, active.group);
+      // Not over a place in its own list: perhaps over a zone that takes it (an effect over a mixer strip).
+      active.zone = active.over === null ? itemZoneAt(ev.clientX, ev.clientY, active.group) : null;
+      active.copy = ev.ctrlKey || ev.metaKey;
       active.lastX = ev.clientX;
       active.lastY = ev.clientY;
-      emit(ACTION_ITEM_DRAG, { group: active.group, id: active.id, phase: 'move', x: ev.clientX, y: ev.clientY, over: active.over });
+      emit(ACTION_ITEM_DRAG, { group: active.group, id: active.id, phase: 'move', x: ev.clientX, y: ev.clientY, over: active.over, zone: active.zone, copy: active.copy });
       return;
     }
 
@@ -395,6 +398,21 @@ export function startPointer(deps) {
   }
 
   /**
+   * The zone under a screen point that takes a dragged list item of this group: an element with
+   * data-item-zone naming the group's kind (the part before ':'), and its id in data-zone-id.
+   * @param {number} x
+   * @param {number} y
+   * @param {string} group
+   * @returns {string|null}
+   */
+  function itemZoneAt(x, y, group) {
+    const node = document.elementFromPoint(x, y);
+    const el = node ? node.closest('[data-item-zone]') : null;
+    if (!(el instanceof HTMLElement) || !root.contains(el)) return null;
+    return el.dataset.itemZone === group.split(':')[0] ? el.dataset.zoneId || null : null;
+  }
+
+  /**
    * Hover over surfaces (no button down).
    * @param {PointerEvent} ev
    * @returns {void}
@@ -438,9 +456,13 @@ export function startPointer(deps) {
     }
     if (a.kind === 'item') {
       if (!a.dragging) return;
+      // The pointer may go up over the handle it started on: that must not also be a click.
+      swallowClick = true;
+      setTimeout(() => { swallowClick = false; }, 0);
       const over = how === 'cancel' ? null : a.over;
       if (over !== null) emit(ACTION_ITEM_DROP, { group: a.group, id: a.id, index: over });
-      emit(ACTION_ITEM_DRAG, { group: a.group, id: a.id, phase: 'end', x: a.lastX || 0, y: a.lastY || 0, over: null });
+      else if (how !== 'cancel' && a.zone) emit(ACTION_ITEM_DROP, { group: a.group, id: a.id, index: -1, zone: a.zone, copy: !!a.copy });
+      emit(ACTION_ITEM_DRAG, { group: a.group, id: a.id, phase: 'end', x: a.lastX || 0, y: a.lastY || 0, over: null, zone: null, copy: false });
       return;
     }
     if (a.kind === 'sound') {

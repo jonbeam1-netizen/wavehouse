@@ -8,7 +8,7 @@ The fixed contracts between the parts of the game. CLAUDE.md holds the rules and
 |---|---|---|---|
 | `song/` | The song as plain data, every edit, the store, the hash | nothing outside `song/` | DOM, audio, clock, fetch, Math.random, Date |
 | `engine/` | Everything that makes sound. Page side (`engine.js`) and sound thread (`worklet/`, `dsp/`) | `song/` (read only) | DOM, screens. Never changes the song except by applying an edit it was sent |
-| `view/` | All drawing (DOM and canvas) | `song/` types, `input/actions.js`, `input/paramMath.js` (pure maths: value to knob position, curve shapes) | changing the song, listening to devices |
+| `view/` | All drawing (DOM and canvas) | `song/` types, `input/actions.js`, `input/paramMath.js` (pure maths: value to knob position, curve shapes), `input/fxMath.js` (pure maths: the EQ picture) | changing the song, listening to devices |
 | `input/` | Turns devices into actions. The only place with `addEventListener` for mouse, keys, wheel, touch | `song/` types | drawing, sound |
 | `net/` | Online play behind connect, send, receive (stage 9) | `song/` (types, hash, copy helpers, `knobKey`) | game logic in the transport, DOM (except loading the PeerJS script) |
 | `data/` | Numbers and sounds as JSON | | code |
@@ -360,3 +360,36 @@ placementPatternStep(placement, patternLengthSteps, songStep) -> step // where i
 **Versions.** Song format 3 (`FORMAT` in `song/song.js`). Net `PROTOCOL` 3. `UPGRADES[2]` only sets the format number: every new field gets its default when `cleanSong` rebuilds the song. `cleanSong` leaves out a bad offset, name or colour (the block keeps its place and gets the default) and drops markers without a usable step.
 
 **Checks.** `tools/song-check.html` group 11 (and new cases in groups 1 and 2; the replay fixture `recorded.json` was recorded again for format 3) and `tools/engine-check.html` group "Playlist features" (`checkPlaylistFeatures` in `tools/enginecheck/seqcheck.js`, the sequencer run without sound).
+
+## Added for the mixer and effects round
+
+No new song fields and no format change: everything below is new effect params (data), one more use of `Effect.link`, more in the meter, and screens.
+
+**Effect params added** (`data/effectParams.json`). Each default changes nothing, so a song from before them sounds the same; `cleanSong` and `fxAdd` fill them in. `tools/engine-check.html` renders an old-format song and compares it bit for bit with a recording made before they existed (`tools/enginecheck/oldsong.js`, `oldsong.recorded.json`: never re-record that file to make a failing check pass).
+
+| Type | Param | Range | Default | Meaning |
+|---|---|---|---|---|
+| `eq` | `lowWidth`, `highWidth` | 0.4..3 | 1 | how wide the slope of the low and high band is (1 = the plain shelf, under 1 steeper with a small bump, over 1 gentler) |
+| `eq`, `pump`, `utility` | `mix` | 0..1 | 1 | how much of the effect is heard (every type has a `mix` now) |
+| `compressor` | `knee` | 0..24 dB | 6 | width of the soft knee |
+| `reverb` | `lowCut`, `highCut` | 20..2000 Hz, 1000..20000 Hz | 20, 20000 | 12 dB per octave cuts on the reverb alone; at the end of their range they are not run |
+| `utility` | `mono`, `invertL`, `invertR`, `swap` | toggles | 0 | applied in this order: swap left and right, invert, width (mono = width 0), gain, pan |
+
+An effect type may also carry `short` (a name of at most 7 letters for a mixer strip): `Defs.effects.types[id].short`, the full name when the data gives none.
+
+**Effect.link, second use.** A `compressor` with a link listens to that track's level instead of its own sound (a sidechain), exactly like a linked `pump`: `fxSet` key `link`, `''` = itself. Both hear the linked track after its effects and before its fader, mute and solo, one small block (32 samples) late.
+
+**Meter, added fields** (`engine/messages.js`): `tracksL` and `tracksR` (`{[trackId]: peak}`, after the fader and the pan; `tracks` stays the louder of the two), and `gr` (`{[fxId]: smallest gain since the last meter}` for every compressor in every chain, 1 = not turning down). `limit` (the master limiter's smallest gain) was already there; the mixer now shows it.
+
+**Shared maths.** `input/fxMath.js` is pure maths a screen may import, like `input/paramMath.js`: the EQ picture (`eqShape`, `eqCurveDb`, `eqFreqPos`) and `reductionDb`. The engine keeps its own copy of the shelf and bell formulas (`engine/dsp/fx/common.js`); engine-check measures the engine's EQ against `eqCurveDb`, so the picture cannot drift from the sound unnoticed.
+
+**Screens and actions.** `appMixer.js` (root) holds what the mixer's and the racks' actions mean; `appMix.js` hands every action to it first and keeps the clips. Its header is the reference. In short:
+
+- Solo: a click on S solos that track alone (a `batch` of `trackSet`, one undo step), a click on a lit S takes it out, Ctrl + click adds or removes one. The input layer sends the held keys with a toggle click (`paramChange.mods`).
+- Keys (`data/keymap.json`): Shift+M mute, Shift+S solo alone, Alt+Shift+S add to the solos (all on the picked track), Shift+U every solo off.
+- Strips: the picked strip is the picked track's (`shownChain` in `view/mixerPane.js`), or the master's after a click on it. Rename, colour and move from the strip's menu; a strip dragged by its name is a `trackMove`.
+- Effects: duplicate, copy, paste and "copy to track" are `fxAdd` with a new id; an effect dropped on another strip is a `batch` of `fxAdd` and `fxRemove` (Ctrl: only the `fxAdd`). A copy drops a link its new chain cannot have.
+- Dragging list items (`input/pointer.js`): an `itemDrag` may also be over a zone (`data-item-zone` naming the group's kind, `data-zone-id`), and `itemDrop` then carries `{ index: -1, zone, copy }`.
+- uiState: `stripMenu`, `stripRenaming`, `fxMenu`, `fxClip`, `fxFocus`.
+
+**Checks.** `tools/engine-check.html` group "Mixer and effects" (`tools/enginecheck/mixcheck.js`), `tools/song-check.html` group 12 (`tools/songcheck/mixchecks.js`: the data, and the mixer's actions driven without a screen).

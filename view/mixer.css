@@ -1,0 +1,386 @@
+/* The Mixer pane and the effects racks (view/mixerPane.js, view/fxRack.js). Every colour and size
+   is a theme value: the --mx-* and --fx-* ones are listed with the rest in
+   data/themes/default.json. */
+
+/* ---- The mixer: strips, then the picked strip's effects ---- */
+.mixer {
+  height: 100%;
+  display: flex;
+  min-height: 0;
+}
+
+.pane-mixer .pane-body { overflow: hidden; }
+.mx-tools-space { flex: 1; }
+.mx-solo-off { height: 1.5rem; }
+
+.mx-strips {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  gap: var(--mx-strip-gap);
+  padding: var(--mx-pad);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
+/* A strip is as tall as the pane: the fader and the meters take what the name row leaves. */
+.mx-strip {
+  position: relative;
+  flex: none;
+  width: var(--mx-strip-w);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mx-row-gap);
+  padding: var(--mx-strip-pad);
+  background: var(--mx-strip-bg);
+  border: 1px solid var(--mx-strip-line);
+  border-top: var(--mx-color-bar-h) solid var(--track-color, var(--line-2));
+  border-radius: var(--r-2);
+  cursor: pointer;
+}
+
+.mx-strip:hover { background: var(--mx-strip-hover-bg); border-color: var(--mx-strip-hover-line); border-top-color: var(--track-color, var(--line-2)); }
+
+/* The picked strip: lifted, ringed, its number filled with the track's colour. */
+.mx-strip.is-picked {
+  background: var(--mx-strip-picked-bg);
+  border-color: var(--mx-strip-picked-line);
+  border-top-color: var(--track-color, var(--accent));
+  box-shadow: 0 0 0 1px var(--mx-strip-picked-line);
+}
+
+/* The master stays in view at the right however many strips there are: the others scroll under it. */
+.mx-master { position: sticky; right: 0; z-index: 2; width: var(--mx-master-w); margin-left: var(--mx-master-gap); box-shadow: calc(-1 * var(--mx-master-gap)) 0 0 var(--bg-panel); }
+.mx-master.is-picked { box-shadow: 0 0 0 1px var(--mx-strip-picked-line), calc(-1 * var(--mx-master-gap)) 0 0 var(--bg-panel); }
+
+/* ---- The name row ---- */
+.mx-head { flex: none; display: flex; align-items: center; gap: 0.3rem; height: var(--mx-head-h); min-width: 0; }
+
+.mx-num {
+  flex: none;
+  min-width: 1.15rem;
+  padding: 0 0.2rem;
+  height: 1.05rem;
+  line-height: 1.05rem;
+  text-align: center;
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--track-color);
+  background: color-mix(in srgb, var(--track-color) var(--mx-num-wash), transparent);
+  border-radius: var(--r-1);
+}
+
+.mx-strip.is-picked .mx-num { color: var(--ink-on-bright); background: var(--track-color); }
+
+.mx-name {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: var(--mx-head-h);
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: none;
+}
+
+.mx-strip:hover .mx-name { color: var(--text-1); }
+.mx-strip.is-picked .mx-name { color: var(--text-1); font-weight: 700; }
+.mx-strip.is-muted .mx-name, .mx-strip.is-quiet .mx-name { color: var(--mx-name-quiet); }
+
+.mx-rename {
+  flex: 1;
+  min-width: 0;
+  height: 1.3rem;
+  padding: 0 0.25rem;
+  font: inherit;
+  font-size: var(--fs-xs);
+  color: var(--text-1);
+  background: var(--display-bg);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-1);
+  outline: none;
+}
+
+/* The menu button: faint until the strip is pointed at, picked, or its menu is open. */
+.mx-more { width: 1.1rem; height: 1.1rem; font-size: var(--fs-xs); opacity: 0.3; }
+.mx-strip:hover .mx-more, .mx-strip.is-picked .mx-more, .mx-more:focus-visible { opacity: 1; }
+.mx-more.is-on { opacity: 1; color: var(--accent); border-color: var(--accent-dim); }
+
+/* ---- The level and the side column ---- */
+.mx-main { flex: 1; min-height: 0; display: flex; gap: var(--mx-col-gap); }
+
+/* The meters stand as tall as the fader's track; the level in dB sits under the fader. */
+.mx-level { flex: none; min-height: 0; display: flex; align-items: stretch; gap: 0.2rem; }
+.mx-level .meter-v { height: auto; margin-bottom: calc(var(--mx-readout-h) + var(--mx-row-gap)); }
+.mx-level .meter-v .meter-bar { width: var(--mx-meter-bar-w); }
+.mx-strip .fader-mixer { grid-template-rows: minmax(0, 1fr) var(--mx-readout-h); gap: var(--mx-row-gap); min-height: 0; }
+.mx-strip .fader-body { height: auto; min-height: 0; gap: 0.15rem; }
+.mx-strip .fader-mixer .fader-track { margin: 0 0.6rem 0 0.3rem; }
+.mx-strip .fader-mixer .fader-thumb { width: var(--mx-cap-w); }
+.mx-strip .fader-scale { width: 1.05rem; }
+.mx-strip .fader-readout { line-height: var(--mx-readout-h); font-size: var(--fs-2xs); }
+.mx-strip.is-muted .mx-level, .mx-strip.is-quiet .mx-level { opacity: var(--mx-quiet-alpha); }
+
+.mx-side { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--mx-row-gap); }
+.mx-buttons { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 0.2rem; }
+.mx-buttons .toggle-square { width: auto; height: var(--mx-button-h); }
+
+/* Pan: a short sideways fader that fills from the middle. */
+.mx-pan.fader-h { flex: none; min-width: 0; gap: 0.1rem; }
+.mx-pan .fader-head { font-size: var(--fs-2xs); gap: 0.2rem; }
+.mx-pan .fader-track { margin: 0.12rem 0.2rem 0.2rem; }
+
+/* The master: the limiter's sign where a track has mute, solo and pan. */
+.mx-limit {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.1rem;
+  height: var(--mx-limit-h);
+  padding: 0 0.2rem;
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.06em;
+  color: var(--mx-limit-idle);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-1);
+  cursor: help;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.mx-limit-value { letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.mx-limit.is-on { color: var(--mx-limit-ink); background: var(--mx-limit-on); border-color: var(--mx-limit-on); box-shadow: 0 0 0.4rem var(--clip-glow); }
+
+/* ---- The effects of a strip, by name ---- */
+/* More effects than fit: the list scrolls (the wheel), and its last line fades out to say so. */
+.mx-fx {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-bottom: var(--mx-fx-fade);
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--mx-fx-fade)), transparent);
+}
+
+.mx-fx-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.28rem;
+  width: 100%;
+  height: var(--mx-fx-row-h);
+  padding: 0 0.25rem;
+  font-size: var(--mx-fx-font);
+  font-weight: 600;
+  line-height: 1;
+  text-align: left;
+  color: var(--mx-fx-text-off);
+  background: var(--mx-fx-bg);
+  border: 0;
+  border-radius: var(--r-1);
+  cursor: pointer;
+}
+
+.mx-fx-row.is-on { color: var(--mx-fx-text-on); }
+.mx-fx-row:hover { color: var(--text-1); background: var(--mx-fx-hover-bg); }
+.mx-fx-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.mx-fx-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The lamp: a ring when the effect is off, lit when it is on. */
+.mx-fx-lamp { flex: none; width: var(--mx-fx-lamp); height: var(--mx-fx-lamp); border-radius: 50%; border: 1px solid var(--mx-fx-lamp-off); }
+.mx-fx-row.is-on .mx-fx-lamp { background: var(--mx-fx-lamp-on); border-color: var(--mx-fx-lamp-on); box-shadow: 0 0 0.3rem var(--accent-glow); }
+
+/* ---- Dragging: a strip to a new place, an effect onto a strip ---- */
+.mx-strip.is-dragging { opacity: 0.45; }
+.mx-strip.is-drop-before { box-shadow: calc(-1 * var(--mx-drop-line-w)) 0 0 var(--mx-drop); }
+.mx-strip.is-drop-after { box-shadow: var(--mx-drop-line-w) 0 0 var(--mx-drop); }
+.mx-strip.is-fx-drop { border-color: var(--mx-drop); box-shadow: 0 0 0 1px var(--mx-drop); }
+
+.mx-strip.is-fx-drop::after {
+  content: attr(data-drop-word);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 0.2rem 0.5rem;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--accent-ink);
+  background: var(--mx-drop);
+  border-radius: var(--r-2);
+  box-shadow: var(--shadow-drag);
+  pointer-events: none;
+}
+
+/* ---- A strip's menu ---- */
+.mx-menu-pop .choice-backdrop, .fx-menu-pop .choice-backdrop { z-index: 59; }
+.mx-menu, .fx-menu { position: fixed; z-index: 60; gap: 3px; }
+.mx-menu { min-width: 11.6rem; }
+.mx-menu .menu-item:disabled, .fx-menu .menu-item:disabled { opacity: 0.4; cursor: default; background: none; }
+.mx-menu-line { display: flex; align-items: center; gap: 0.35rem; padding: 0.15rem 0.3rem; min-height: 1.9rem; }
+.mx-menu-line .pill-btn { flex: 1; }
+.mx-menu-caption { flex: none; width: 3.2rem; margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
+.mx-menu-colors-caption { width: auto; padding: 0.15rem 0.3rem 0; }
+.mx-menu-colors { display: grid; grid-template-columns: repeat(6, 1.4rem); gap: 0.3rem; padding: 0.2rem 0.3rem 0.3rem; }
+
+/* ---- The rack beside the strips ---- */
+.mx-rack {
+  flex: 0 1 auto;
+  width: var(--mx-rack-w);
+  min-width: 0;
+  overflow: auto;
+  border-left: 1px solid var(--line-1);
+  padding: 0.35rem 0.5rem 0.5rem;
+}
+
+/* ---- The effects rack (mixer and instrument window) ---- */
+.fx-rack { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
+.fx-head { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.45rem; min-height: var(--control-h); }
+.fx-head-dot { flex: none; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--track-color, var(--line-3)); }
+.fx-head-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-1); }
+.mx-rack .fx-head-title { text-transform: none; letter-spacing: 0; font-size: var(--fs-sm); }
+.fx-head .panel-tag { flex: none; }
+
+.fx-pop { position: absolute; right: 0; top: calc(100% + 3px); z-index: 45; }
+.fx-pop .choice-backdrop { z-index: 44; }
+/* In the instrument window the rack is the last section, at the bottom of its scroll: open upward. */
+.inst-window .fx-pop { top: auto; bottom: calc(100% + 3px); }
+
+.fx-types {
+  position: relative;
+  z-index: 45;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(6.5rem, 1fr));
+  gap: 2px;
+  padding: 0.35rem;
+  background: var(--bg-panel-head);
+  border: 1px solid var(--line-3);
+  border-radius: var(--r-3);
+  box-shadow: var(--shadow-pop);
+}
+
+.fx-type {
+  padding: 0.4rem 0.6rem;
+  text-align: left;
+  font-size: var(--fs-sm);
+  color: var(--text-1);
+  background: none;
+  border: 0;
+  border-radius: var(--r-1);
+  cursor: pointer;
+}
+
+.fx-type:hover, .fx-type:focus-visible { background: var(--bg-hover); outline: none; }
+
+.fx-modules {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--fx-module-min-w), 1fr));
+  gap: 0.4rem;
+  align-items: start;
+}
+
+/* ---- One effect ---- */
+.fx {
+  min-width: 0;
+  background: var(--fx-module-bg);
+  border: 1px solid var(--fx-module-line);
+  border-radius: var(--r-2);
+}
+
+.fx:hover { border-color: var(--fx-module-hover-line); }
+.fx.is-menu { border-color: var(--accent-dim); }
+
+.fx-top {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.3rem 0.25rem 0.25rem;
+  border-bottom: 1px solid var(--fx-module-line);
+}
+
+.fx-name { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: 650; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fx.is-menu .fx-more { color: var(--accent); border-color: var(--accent-dim); }
+
+/* The handle: two columns of small dots. */
+.fx-grip {
+  flex: none;
+  width: 0.7rem;
+  height: 1.1rem;
+  cursor: grab;
+  background-image: radial-gradient(circle, var(--text-3) 1px, transparent 1.3px);
+  background-size: 0.35rem 0.35rem;
+  background-position: 0 0.05rem;
+  border-radius: var(--r-1);
+}
+
+.fx-grip:hover { background-image: radial-gradient(circle, var(--text-1) 1px, transparent 1.3px); }
+
+.fx-body { display: grid; gap: 0.35rem; padding: 0.35rem 0.35rem 0.4rem; }
+.fx-body .choice-row { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.fx-body .choice-row:empty { display: none; }
+.fx-knobs { display: flex; flex-wrap: wrap; gap: 0.25rem 0.35rem; }
+.fx-knobs:empty { display: none; }
+
+/* Knobs in named rows (the EQ: one row per band): the row's name on a thin line, the knobs under it. */
+.fx-rows { display: grid; gap: 0.25rem; }
+.fx-row { display: grid; gap: 0.1rem; }
+.fx-row-caption { display: flex; align-items: center; gap: 0.4rem; font-size: var(--fs-2xs); font-weight: 650; letter-spacing: var(--track); text-transform: uppercase; color: var(--text-3); }
+.fx-row-caption::after { content: ''; flex: 1; height: 1px; background: var(--fx-module-line); }
+.fx-row-knobs { display: flex; gap: 0.1rem; }
+
+/* Switched off: the controls stay usable, drawn faint. */
+.fx.is-off .fx-body { opacity: var(--fx-off-alpha); }
+.fx.is-off .fx-name { color: var(--text-3); }
+
+/* What the effect hears when it listens to another track. */
+.fx-note { margin: 0; font-size: var(--fs-2xs); line-height: 1.35; color: var(--fx-note); }
+
+/* The EQ's curve. */
+.fx-picture { height: var(--fx-picture-h); border: 1px solid var(--line-1); border-radius: var(--r-1); overflow: hidden; cursor: help; }
+.fx-eq { display: block; width: 100%; height: 100%; }
+
+/* The compressor's gain-reduction meter: the bar grows from the right, like a needle pulled back. */
+.fx-gr { display: flex; align-items: center; gap: 0.35rem; cursor: help; }
+.fx-gr-label { flex: none; font-size: var(--fs-2xs); font-weight: 700; letter-spacing: var(--track); color: var(--text-3); }
+.fx-gr-bar { position: relative; flex: 1; height: var(--fx-gr-h); background: var(--bg-inset); border: 1px solid var(--line-1); border-radius: 999px; overflow: hidden; }
+.fx-gr-fill { position: absolute; top: 0; bottom: 0; right: 0; width: calc(var(--level, 0) * 100%); background: var(--fx-gr); }
+.fx-gr-value { flex: none; min-width: 3.9rem; text-align: right; font-size: var(--fs-2xs); font-variant-numeric: tabular-nums; color: var(--text-3); }
+.fx-gr.is-working .fx-gr-value { color: var(--fx-gr); }
+.fx-gr.is-working .fx-gr-label { color: var(--text-2); }
+
+/* Dragging an effect to a new place in the rack. */
+.fx.is-dragging { opacity: 0.45; }
+.fx.is-drop-before, .fx.is-drop-after { outline: var(--mx-drop-line-w) solid var(--mx-drop); outline-offset: 1px; }
+
+/* An effect asked for from a mixer strip flashes once. */
+@keyframes fx-flash {
+  from { box-shadow: 0 0 0 2px var(--fx-focus-ring), 0 0 1rem var(--accent-glow); }
+  to { box-shadow: 0 0 0 2px transparent, 0 0 1rem transparent; }
+}
+
+.fx.is-focus { animation: fx-flash 1.4s ease-out 1; }
+
+.fx-rack > .empty-note { padding: 0.2rem 0; }
+
+/* ---- An effect's menu ---- */
+.fx-menu { min-width: 12.5rem; }
+.fx-menu-page { display: grid; gap: 2px; }
+.fx-menu-tracks { display: grid; gap: 2px; max-height: 14rem; overflow-y: auto; }
+.fx-menu-track { display: flex; align-items: center; gap: 0.45rem; }
+.fx-menu-track-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fx-menu-dot { flex: none; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--track-color); }
+.fx-menu .pill-btn { justify-self: start; margin: 0.2rem 0.3rem 0.1rem; }

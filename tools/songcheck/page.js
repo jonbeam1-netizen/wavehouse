@@ -3,6 +3,8 @@
 
 import { runChecks } from './checks.js';
 import { makeRecording } from './makeRecording.js';
+import { runMixChecks } from './mixchecks.js';
+import { loadData } from '../../dataLoader.js';
 import { FORMAT } from '../../song/song.js';
 
 /** @typedef {import('./checks.js').CheckResult} CheckResult */
@@ -109,6 +111,12 @@ async function main() {
   window.removeEventListener('error', onError);
   results.push({ group: '8b. Online undo, listeners, ids, session ops', name: 'the throwing listeners\' errors were reported afterwards (not swallowed)',
     pass: reported === 6, detail: reported === 6 ? '' : 'reported ' + reported + ', expected 6' });
+  // The mixer and effects checks run with the game's real data files.
+  try {
+    results.push(...runMixChecks((await loadData()).defs));
+  } catch (err) {
+    results.push({ group: 'Mixer and effects', name: 'the data files of the game could be read', pass: false, detail: String(err) });
+  }
   const passed = results.filter((r) => r.pass).length;
   const summary = { passed, failed: results.length - passed };
 

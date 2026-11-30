@@ -20,7 +20,8 @@
 //   any data-action click   { type: <the data-action value>, ...every other data-* attribute as a
 //                             string (data-id -> id), target?: {scope, param} when data-param is set }
 //   paramChange    { target: {scope, param}, value (real units), phase: 'start'|'move'|'end',
-//                    gesture, via: 'drag'|'wheel'|'key'|'click'|'list'|'type'|'reset' }
+//                    gesture, via: 'drag'|'wheel'|'key'|'click'|'list'|'type'|'reset',
+//                    mods?: {ctrl, shift, alt} (the keys held; only with a click on a toggle) }
 //                  A drag sends start, move..., end with one gesture string. One-shot changes
 //                  (click, wheel tick, arrow key, reset, typed value) send only 'end'; quick
 //                  repeats on the same control (wheel, held arrow) share one gesture, so the store
@@ -48,9 +49,14 @@
 //   soundDrag      { sound, phase: 'start'|'move'|'end', x, y, over: zone | null }   for drawing
 //   soundDrop      { sound, zone }   a [data-sound] item dropped on a [data-drop-zone]; a plain
 //                  click on the item stays its data-action (no click is sent after a drag)
-//   itemDrag       { group, id, phase: 'move'|'end', x, y, over: index | null }   a list item
-//                  ([data-drag-item] in [data-drag-group]) dragged by its [data-drag-handle]
-//   itemDrop       { group, id, index }   dropped on the place [data-drag-index] of the same group
+//   itemDrag       { group, id, phase: 'move'|'end', x, y, over: index | null, zone: id | null, copy }
+//                  a list item ([data-drag-item] in [data-drag-group]) dragged by its
+//                  [data-drag-handle]. zone: it is over a [data-item-zone] that takes this kind of
+//                  item (the zone names the part of the group before ':', e.g. 'fx'; its id is
+//                  data-zone-id). copy: Ctrl is held
+//   itemDrop       { group, id, index }   dropped on the place [data-drag-index] of the same group,
+//                  or { group, id, index: -1, zone, copy } dropped on a zone (an effect dropped on
+//                  a mixer strip). No click follows a drag
 //   any data-file file picker   { type: <the data-file value>, file: File | null }
 //   pointerAt      { surface, step, row }   the pointer over the piano roll, playlist or sequencer,
 //                  in musical places (for showing friends where this player points); row is a
@@ -68,6 +74,23 @@
 //                  { surface: 'seqLane', target: {step} | null }
 //   scope 'seq'    paramChange with scope 'seq' is for the sequencer's own numbers (its grid, the
 //                  numbers of its menus); appSeq.js keeps them, they are not params of the song
+//   The piano roll (input/surfaces/pianoRoll.js and rollLane.js say what each gesture means):
+//   rollAdd        { pitch, start (ticks), gesture }   the Draw tool put a note in
+//   rollPaint      { pitch, tick, phase, gesture }     the Paint tool, along a drag
+//   rollMove       { origin: [{id, start, pitch, length}], dStart, dPitch, phase, gesture }
+//   rollResize     { origin, dLength, free, phase, gesture }   right ends dragged (free: Alt, no snap)
+//   rollResizeStart { origin, dStart, free, phase, gesture }   left ends dragged
+//   rollRemove     { ids, gesture? }   right click, or a right-drag rubbing out along the way
+//   rollSelect     { ids, add?, toggle? }, rollBox { box | null }   picking notes, the box being drawn
+//   rollPlayFrom   { step }            a click on the roll's ruler: where Play starts in the pattern
+//   rollLaneSet    { lane, values: [{id, value (0..1)}], phase, gesture }   the lane under the notes
+//   viewChange     { view: 'roll'|'playlist', dx (steps), dy (rows), zoom, anchor (step), and for
+//                    the roll: zoomY, anchorPitch, rowsAbove, areaH }   wheel, middle-drag, ruler drag
+//   surfaceHover   also { surface: 'pianoRoll', target: {part, id, pitch, start} | null } and
+//                  { surface: 'rollLane', target: {id} | null }
+//   scope 'roll'   paramChange with scope 'roll' is for the piano roll's own numbers (snap, zoom,
+//                  key and scale, the numbers of its menus); appRoll.js keeps them
+//   A surface handler with a `pan` function gets middle-button drags (dx, dy in px) to scroll its view.
 //
 // A knob's modulation ring is a control of its own (data-control="knob" on the SVG ring), so
 // dragging the ring sends paramChange with the ring's own scope and param (the view decides
@@ -78,12 +101,16 @@
 //   knob, fader   drag up/down (a sideways fader: left/right), Shift = fine, double-click = default,
 //                 wheel = nudge, arrow keys / Page Up / Page Down / Home / End when focused
 //   toggle        click (or Enter/Space when reached with Tab)
+//                 A click on a solo button solos that track alone; Ctrl + click adds it to the
+//                 solos (appMixer.js decides that from the mods the click carries)
 //   choice        the arrows step (and wrap), the name opens the list (choiceOpen), a list item
 //                 picks, wheel and arrow keys step
 //   number box    drag like a knob; a click without dragging starts typing; Enter keeps, Escape undoes
 //   mod chip      drag it onto a knob that takes modulation
 //   surfaces      see input/surfaces.js and input/surfaces/*.js. A surface handler may give the
 //                 right button a drag of its own (secondaryMove, secondaryRelease).
+//   mixer keys    Shift+M mutes the picked track, Shift+S solos it alone, Alt+Shift+S adds it to
+//                 the solos, Shift+U takes every track out of solo (data/keymap.json)
 //   PC keyboard   two rows as a piano (Z row and Q row), - and = move the octave. Key repeat is
 //                 ignored, nothing fires while typing in a text field, and every held note is let
 //                 go when the window loses focus. Space plays and stops, except on a button reached
@@ -143,7 +170,8 @@ export function startInput(root, onAction, options) {
     const control = findControl(node, root);
     if (control && control.dataset.control === 'toggle') {
       const info = readControl(control);
-      params.once(info, info.value >= 0.5 ? 0 : 1, 'click');
+      // The keys held go with it: Ctrl + click on a solo button adds that track to the solos.
+      params.once(info, info.value >= 0.5 ? 0 : 1, 'click', { ctrl: event.ctrlKey || event.metaKey, shift: event.shiftKey, alt: event.altKey });
       return;
     }
     if (control && control.dataset.control === 'choice') {

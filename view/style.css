@@ -208,6 +208,7 @@
   --mx-meter-bar-w: 0.34rem;
   --mx-cap-w: 1.6rem;
   --mx-button-h: 1.35rem;
+  --mx-limit-h: 2.4rem;
   --mx-fx-row-h: 1.2rem;
   --mx-fx-font: 0.833rem;
   --mx-fx-lamp: 0.45rem;
@@ -243,7 +244,6 @@
   --fx-module-line: var(--line-1);
   --fx-module-hover-line: var(--line-3);
   --fx-off-alpha: 0.45;
-  --fx-row-caption-w: 2.3rem;
   --fx-picture-h: 4.4rem;
   --fx-eq-font: 0.75rem;
   --fx-curve-w: 1.6;

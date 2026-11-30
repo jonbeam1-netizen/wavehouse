@@ -148,6 +148,8 @@ export function createInstrumentPanel(ctx) {
       const t = selected(song, ui);
       if (t && t.kind === 'synth') synth.live(t, ui, sources, now, song.bpm);
       if (t && t.kind === 'drums') drums.live(t, ui, now, playingPattern(song, meter, t.id));
+      // The rack's own meters (a compressor's gain reduction).
+      if (t && meter) rack.meter(meter, now);
     },
   };
 }
