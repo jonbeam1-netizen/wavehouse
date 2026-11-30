@@ -17,11 +17,14 @@
 //           divided by that: the song swings exactly as before, up to today's full swing.
 //           Tracks get swing 1, notes chance 1 and repeat 1, patterns no row lengths: all of
 //           these are simply the defaults for fields an old song does not have.
+//   2 -> 3: nothing to convert. Placements get offsetSteps 0, name '' and color -1 (the track's
+//           colour), the song gets an empty set of markers: the defaults, which change nothing,
+//           so the song plays exactly as before.
 
 /** @typedef {import('./song.js').Song} Song */
 /** @typedef {import('./song.js').Defs} Defs */
 
-import { FORMAT, MAX_SLOTS, MAX_PLACEMENTS, RANGES, createSong, clamp, pitchRange } from './song.js';
+import { FORMAT, MAX_SLOTS, MAX_PLACEMENTS, MAX_MARKERS, RANGES, createSong, clamp, pitchRange } from './song.js';
 import { applyEdit, cleanNote, OP, MASTER } from './edits.js';
 import { createSession, applySession } from './session.js';
 
@@ -37,6 +40,7 @@ export const UPGRADES = {
     const swing = max > 0 ? clamp(old / max, RANGES.swing.min, RANGES.swing.max) : 0;
     return Object.assign({}, raw, { format: 2, swing });
   },
+  2: (raw) => Object.assign({}, raw, { format: 3 }),
 };
 
 /**
@@ -274,8 +278,19 @@ function rebuild(raw, defs) {
     const pl = raw.placements[id];
     if (!isObj(pl)) continue;
     // trackId is left out on purpose: placeAdd takes it from the pattern, so a wrong one cannot lose the placement.
-    const clean = Object.assign(pick(pl, { patternId: 'string', startStep: 'number', lengthSteps: 'number' }), { id });
+    // A bad offset, name or colour is left out too (the block then gets the default), so it cannot lose the block.
+    const clean = Object.assign(pick(pl, { patternId: 'string', startStep: 'number', lengthSteps: 'number', offsetSteps: 'number', name: 'string', color: 'number' }), { id });
     if (applyEdit(song, { op: OP.placeAdd, placement: clean }, defs) !== null) placements += 1;
+  }
+
+  // Markers: the first MAX_MARKERS good ones (a marker needs a step; a bad name is left out).
+  let markers = 0;
+  for (const id of keysOf(raw.markers)) {
+    if (markers >= MAX_MARKERS) break;
+    const m = raw.markers[id];
+    if (!isObj(m)) continue;
+    const clean = Object.assign(pick(m, { step: 'number', name: 'string' }), { id });
+    if (applyEdit(song, { op: OP.markerAdd, marker: clean }, defs) !== null) markers += 1;
   }
 
   addEffects(song, MASTER, own(raw.master, 'effects'), defs, links);

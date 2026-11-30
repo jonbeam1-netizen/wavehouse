@@ -3,14 +3,15 @@
 
 import {
   createSong, createTrack, createPattern, createEffect, clampParam, patternLengthTicks,
-  DRUM_BASE_PITCH, FORMAT, TICKS_PER_STEP, RANGES, DEFAULTS,
+  DRUM_BASE_PITCH, FORMAT, TICKS_PER_STEP, RANGES, DEFAULTS, MAX_MARKERS, MAX_PATTERN_STEPS, MAX_SONG_STEPS,
   effectiveSwing, swingPosition, swingDelaySteps, rowLengthSteps, hasRowLength, repeatHitLength,
+  placementOffset, placementPatternStep,
 } from '../../song/song.js';
 import { buildDefs, DEFAULT_LIMITS } from '../../song/defs.js';
 import { applyEdit, OP } from '../../song/edits.js';
 import { hashSong, hashValue } from '../../song/hash.js';
 import { createSession, applySession } from '../../song/session.js';
-import { createStore, knobKey } from '../../song/store.js';
+import { createStore, knobKey, targetKey } from '../../song/store.js';
 import { createSessionStore } from '../../song/sessionStore.js';
 import { cleanSong, cleanSession, songFormatOf, UPGRADES } from '../../song/validate.js';
 import { fixtureDefs as defs } from './fixtureDefs.js';
@@ -260,6 +261,36 @@ const OP_CASES = [
   { name: 'placeRemove', make: () => ({ op: 'placeRemove', placementId: 'L2' }), expect: (s) => !s.placements.L2 },
   { name: 'placeSet', make: () => ({ op: 'placeSet', placementId: 'L1', changes: { startStep: 16, lengthSteps: 8 } }),
     expect: (s) => s.placements.L1.startStep === 16 && s.placements.L1.lengthSteps === 8 },
+  { name: 'placeAdd with an offset, a name and a colour', make: () => ({ op: 'placeAdd', placement: { id: 'L5', patternId: 'P3', startStep: 200, lengthSteps: 5, offsetSteps: 12, name: 'Drop', color: 7 } }),
+    expect: (s) => s.placements.L5.offsetSteps === 12 && s.placements.L5.name === 'Drop' && s.placements.L5.color === 7 && s.placements.L5.lengthSteps === 5 },
+  { name: 'placeSet offsetSteps (a block trimmed from the left, shorter than a bar)', make: () => ({ op: 'placeSet', placementId: 'L1', changes: { startStep: 6, lengthSteps: 3, offsetSteps: 6 } }),
+    expect: (s) => s.placements.L1.startStep === 6 && s.placements.L1.lengthSteps === 3 && s.placements.L1.offsetSteps === 6 },
+  { name: 'placeSet patternId (another pattern of the same track)', make: () => ({ op: 'placeSet', placementId: 'L1', changes: { patternId: 'P3' } }),
+    expect: (s) => s.placements.L1.patternId === 'P3' && s.placements.L1.trackId === 'A' && s.placements.L1.lengthSteps === 32 },
+  { name: 'placeSet name', make: () => ({ op: 'placeSet', placementId: 'L2', changes: { name: 'Intro beat' } }),
+    expect: (s) => s.placements.L2.name === 'Intro beat' && s.placements.L2.color === -1 },
+  { name: 'placeSet color', make: () => ({ op: 'placeSet', placementId: 'L2', changes: { color: 4 } }),
+    expect: (s) => s.placements.L2.color === 4 && s.placements.L2.name === '' },
+  { name: 'placeSet everything at once', make: () => ({ op: 'placeSet', placementId: 'L3', changes: { startStep: 40, lengthSteps: 20, offsetSteps: 8, patternId: 'P1', name: 'x', color: 0 } }),
+    expect: (s) => JSON.stringify(s.placements.L3) === JSON.stringify({ id: 'L3', patternId: 'P1', trackId: 'A', startStep: 40, lengthSteps: 20, offsetSteps: 8, name: 'x', color: 0 }) },
+  { name: 'patternRemove and its restore carry a trimmed, named, coloured block', make: (s) => {
+    must(s, { op: 'placeSet', placementId: 'L3', changes: { offsetSteps: 9, name: 'Fill', color: 3, lengthSteps: 7 } });
+    return { op: 'patternRemove', patternId: 'P3' };
+  }, expect: (s) => !s.placements.L3 },
+  { name: 'trackRemove and its restore carry a trimmed, named, coloured block', make: (s) => {
+    must(s, { op: 'placeSet', placementId: 'L2', changes: { offsetSteps: 4, name: 'Half', color: 11, lengthSteps: 8 } });
+    return { op: 'trackRemove', trackId: 'B' };
+  }, expect: (s) => !s.placements.L2 },
+  { name: 'markerAdd', make: () => ({ op: 'markerAdd', marker: { id: 'M1', step: 64, name: 'Verse' } }),
+    expect: (s) => s.markers.M1.step === 64 && s.markers.M1.name === 'Verse' },
+  { name: 'markerAdd (name left out)', make: () => ({ op: 'markerAdd', marker: { id: 'M2', step: 16.4 } }),
+    expect: (s) => s.markers.M2.step === 16 && s.markers.M2.name === '' },
+  { name: 'markerRemove', make: (s) => { must(s, { op: 'markerAdd', marker: { id: 'M1', step: 64, name: 'Verse' } }); return { op: 'markerRemove', markerId: 'M1' }; },
+    expect: (s) => !s.markers.M1 && JSON.stringify(s.markers) === '{}' },
+  { name: 'markerSet step', make: (s) => { must(s, { op: 'markerAdd', marker: { id: 'M1', step: 64, name: 'Verse' } }); return { op: 'markerSet', markerId: 'M1', changes: { step: 96 } }; },
+    expect: (s) => s.markers.M1.step === 96 && s.markers.M1.name === 'Verse' },
+  { name: 'markerSet name and step', make: (s) => { must(s, { op: 'markerAdd', marker: { id: 'M1', step: 64, name: 'Verse' } }); return { op: 'markerSet', markerId: 'M1', changes: { name: 'Chorus', step: 0 } }; },
+    expect: (s) => s.markers.M1.step === 0 && s.markers.M1.name === 'Chorus' },
   { name: 'batch of mixed edits', make: () => ({ op: 'batch', edits: [
     { op: 'songSet', key: 'bpm', value: 90 },
     { op: 'noteAdd', patternId: 'P1', note: { id: 'n5', start: 0, length: 6, pitch: 70 } },
@@ -425,7 +456,29 @@ const BAD_CASES = [
   { name: 'placeAdd no startStep', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 'P1' } } },
   { name: 'placeRemove unknown', edit: { op: 'placeRemove', placementId: 'L9' } },
   { name: 'placeSet no changes', edit: { op: 'placeSet', placementId: 'L1', changes: {} } },
-  { name: 'placeSet unknown key', edit: { op: 'placeSet', placementId: 'L1', changes: { patternId: 'P3' } } },
+  { name: 'placeSet unknown key', edit: { op: 'placeSet', placementId: 'L1', changes: { trackId: 'B' } } },
+  { name: 'placeSet one bad key among good ones', edit: { op: 'placeSet', placementId: 'L1', changes: { startStep: 4, id: 'L9' } } },
+  { name: 'placeSet patternId of another track', edit: { op: 'placeSet', placementId: 'L1', changes: { patternId: 'P2' } } },
+  { name: 'placeSet patternId unknown', edit: { op: 'placeSet', placementId: 'L1', changes: { patternId: 'P9' } } },
+  { name: 'placeSet patternId not text', edit: { op: 'placeSet', placementId: 'L1', changes: { patternId: 3 } } },
+  { name: 'placeSet patternId "" ', edit: { op: 'placeSet', placementId: 'L1', changes: { patternId: '' } } },
+  { name: 'placeSet offsetSteps as text', edit: { op: 'placeSet', placementId: 'L1', changes: { offsetSteps: '4' } } },
+  { name: 'placeSet offsetSteps NaN', edit: { op: 'placeSet', placementId: 'L1', changes: { offsetSteps: NaN } } },
+  { name: 'placeSet name not text', edit: { op: 'placeSet', placementId: 'L1', changes: { name: 5 } } },
+  { name: 'placeSet color as text', edit: { op: 'placeSet', placementId: 'L1', changes: { color: 'red' } } },
+  { name: 'placeSet a good change with a bad patternId (nothing changes)', edit: { op: 'placeSet', placementId: 'L1', changes: { startStep: 48, patternId: 'P2' } } },
+  { name: 'placeAdd offsetSteps as text', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 'P1', startStep: 0, offsetSteps: 'x' } } },
+  { name: 'placeAdd name not text', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 'P1', startStep: 0, name: 7 } } },
+  { name: 'placeAdd color as text', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 'P1', startStep: 0, color: 'x' } } },
+  { name: 'markerAdd no marker', edit: { op: 'markerAdd' } },
+  { name: 'markerAdd no id', edit: { op: 'markerAdd', marker: { step: 4 } } },
+  { name: 'markerAdd no step', edit: { op: 'markerAdd', marker: { id: 'M9', name: 'x' } } },
+  { name: 'markerAdd step as text', edit: { op: 'markerAdd', marker: { id: 'M9', step: '4' } } },
+  { name: 'markerAdd name not text', edit: { op: 'markerAdd', marker: { id: 'M9', step: 4, name: 4 } } },
+  { name: 'markerAdd id __proto__', edit: { op: 'markerAdd', marker: { id: '__proto__', step: 4 } } },
+  { name: 'markerRemove unknown', edit: { op: 'markerRemove', markerId: 'M9' } },
+  { name: 'markerRemove an id from the prototype', edit: { op: 'markerRemove', markerId: 'toString' } },
+  { name: 'markerSet unknown marker', edit: { op: 'markerSet', markerId: 'M9', changes: { step: 4 } } },
   { name: 'batch empty', edit: { op: 'batch', edits: [] } },
   { name: 'batch not a list', edit: { op: 'batch', edits: { op: 'songSet', key: 'bpm', value: 100 } } },
   { name: 'batch with a bad edit in the middle (rolls back)', edit: { op: 'batch', edits: [
@@ -471,9 +524,10 @@ export function runChecks(recorded) {
     buildDefs(raw);
     return JSON.stringify(raw) === before;
   });
-  r.check('createSong is the current format (2) and empty', () => {
+  r.check('createSong is the current format (3) and empty', () => {
     const s = createSong(defs);
-    return FORMAT === 2 && s.format === FORMAT && s.trackOrder.length === 0 && s.master.effects.length === 0 && s.bpm === 120 && s.swing === 0;
+    return FORMAT === 3 && s.format === FORMAT && s.trackOrder.length === 0 && s.master.effects.length === 0 && s.bpm === 120 && s.swing === 0 &&
+      JSON.stringify(s.markers) === '{}' && JSON.stringify(s.placements) === '{}';
   });
   r.check('new tracks, patterns and notes carry the sequencer defaults', () => {
     const t = createTrack(defs, 'drums', 'x', 'X', 3);
@@ -1401,6 +1455,10 @@ export function runChecks(recorded) {
     ok(JSON.stringify(raw) === before && up !== raw && up.format === 2, 'changed its input');
     return UPGRADES[1]({ swing: 'x' }, defs).swing === 0 && UPGRADES[1]({ swing: -3 }, defs).swing === 0 && UPGRADES[1]({}, defs).swing === 0;
   });
+  r.check('a format 1 song comes all the way up to the current format', () => {
+    const s = cleanSong(oldSong(0.2), defs);
+    return s !== null && s.format === FORMAT && JSON.stringify(s.markers) === '{}' && s.placements.L1.offsetSteps === 0;
+  });
   r.check('effectiveSwing = song amount x track share; swingDelaySteps scales it by the data', () => {
     const s = makeBase();
     ok(effectiveSwing(s, 'A') === 0 && swingDelaySteps(s, 'A', defs) === 0, 'default is not 0');
@@ -1508,6 +1566,231 @@ export function runChecks(recorded) {
     const n = s.patterns.P3.notes;
     return n.a.start === 12 && n.b.start === 8 && n.c.start === 16 && n.d.start === 25 && n.e.start === 23 &&
       Math.floor(n.d.start / TICKS_PER_STEP) === 1 && Math.floor(n.e.start / TICKS_PER_STEP) === 0;
+  });
+
+  // ---- 11. Playlist features: blocks trimmed from the left, their names and colours, markers
+  r.group = '11. Playlist features (format 3: block offset, name, colour, markers)';
+  /**
+   * The rich song as a format 2 file would hold it: placements without offsetSteps, name and
+   * color, and no markers at all.
+   * @returns {any}
+   */
+  const format2Song = () => {
+    const raw = clone(rich());
+    raw.format = 2;
+    delete raw.markers;
+    for (const id of Object.keys(raw.placements)) { delete raw.placements[id].offsetSteps; delete raw.placements[id].name; delete raw.placements[id].color; }
+    return raw;
+  };
+  r.check('new placements carry the defaults: offset 0, no name, the track\'s colour', () => {
+    const s = makeBase();
+    const l = s.placements.L1;
+    return l.offsetSteps === 0 && l.name === '' && l.color === -1 && DEFAULTS.placementOffset === 0 && DEFAULTS.placementName === '' &&
+      DEFAULTS.placementColor === -1 && JSON.stringify(Object.keys(l)) === '["id","patternId","trackId","startStep","lengthSteps","offsetSteps","name","color"]';
+  });
+  r.check('a format 2 song opens: same notes and placements, every new field gets its default', () => {
+    const raw = format2Song();
+    const before = JSON.stringify(raw);
+    const s = cleanSong(raw, defs);
+    ok(s !== null && s.format === FORMAT && FORMAT === 3, 'format');
+    ok(JSON.stringify(raw) === before, 'cleanSong changed the file it was given');
+    ok(JSON.stringify(s.markers) === '{}', 'markers');
+    const want = rich();
+    for (const id of Object.keys(want.placements)) {
+      const a = s.placements[id];
+      const b = want.placements[id];
+      ok(!!a && a.patternId === b.patternId && a.trackId === b.trackId && a.startStep === b.startStep && a.lengthSteps === b.lengthSteps, 'placement ' + id);
+      ok(a.offsetSteps === 0 && a.name === '' && a.color === -1, 'defaults of ' + id);
+    }
+    ok(Object.keys(s.placements).length === Object.keys(want.placements).length, 'placement count');
+    for (const pid of Object.keys(want.patterns)) ok(JSON.stringify(s.patterns[pid].notes) === JSON.stringify(want.patterns[pid].notes), 'notes of ' + pid);
+    // With the defaults in, it is exactly the song a new game would have made.
+    return hashSong(s) === hashSong(want) || 'hash differs';
+  });
+  r.check('the 2 -> 3 upgrade step does not change what it is given', () => {
+    const raw = format2Song();
+    const before = JSON.stringify(raw);
+    const up = UPGRADES[2](raw, defs);
+    return JSON.stringify(raw) === before && up !== raw && up.format === 3 && up.swing === raw.swing && up.placements === raw.placements;
+  });
+  r.check('a format 2 song keeps its swing as it is (only format 1 swing is converted)', () => {
+    const raw = format2Song();
+    raw.swing = 0.45;
+    const s = cleanSong(raw, defs);
+    return s !== null && s.swing === 0.45;
+  });
+  r.check('clamping: offset, colour, name and marker step are clamped or cut, not refused', () => {
+    const s = makeBase();
+    must(s, { op: 'placeSet', placementId: 'L1', changes: { offsetSteps: -9 } });
+    ok(s.placements.L1.offsetSteps === 0, 'offset below 0');
+    must(s, { op: 'placeSet', placementId: 'L1', changes: { offsetSteps: 1e9 } });
+    ok(s.placements.L1.offsetSteps === MAX_PATTERN_STEPS - 1, 'offset too big: ' + s.placements.L1.offsetSteps);
+    must(s, { op: 'placeSet', placementId: 'L1', changes: { offsetSteps: 5.6 } });
+    ok(s.placements.L1.offsetSteps === 6, 'offset not rounded');
+    must(s, { op: 'placeSet', placementId: 'L1', changes: { color: 99 } });
+    ok(s.placements.L1.color === 11, 'colour too big');
+    must(s, { op: 'placeSet', placementId: 'L1', changes: { color: -8 } });
+    ok(s.placements.L1.color === -1, 'colour below -1');
+    must(s, { op: 'placeSet', placementId: 'L1', changes: { name: 'n'.repeat(200) } });
+    ok(s.placements.L1.name.length === 64, 'name not cut');
+    must(s, { op: 'placeSet', placementId: 'L1', changes: { lengthSteps: 0.2 } });
+    ok(s.placements.L1.lengthSteps === 1, 'a block is at least one step long');
+    must(s, { op: 'placeAdd', placement: { id: 'L7', patternId: 'P1', startStep: 0, offsetSteps: -3, color: 50, name: 'y'.repeat(99) } });
+    ok(s.placements.L7.offsetSteps === 0 && s.placements.L7.color === 11 && s.placements.L7.name.length === 64, 'placeAdd');
+    must(s, { op: 'markerAdd', marker: { id: 'M1', step: -40, name: 'm'.repeat(99) } });
+    ok(s.markers.M1.step === 0 && s.markers.M1.name.length === 64, 'markerAdd');
+    must(s, { op: 'markerSet', markerId: 'M1', changes: { step: 1e12 } });
+    return s.markers.M1.step === MAX_SONG_STEPS || 'marker step ' + s.markers.M1.step;
+  });
+  r.check('an offset longer than the pattern is kept (the pattern may grow again); the helpers wrap it', () => {
+    const s = makeBase();
+    must(s, { op: 'placeSet', placementId: 'L1', changes: { offsetSteps: 40, startStep: 100 } });
+    const l = s.placements.L1;
+    ok(l.offsetSteps === 40 && placementOffset(l) === 40, 'kept');
+    // P1 is 16 steps long: 40 steps in is step 8 of the pattern.
+    ok(placementPatternStep(l, 16, 100) === 8 && placementPatternStep(l, 16, 107.5) === 15.5 && placementPatternStep(l, 16, 108) === 0, 'wrap');
+    ok(placementPatternStep(l, 16, 99) === 7, 'before the block it still lands inside the pattern');
+    ok(placementPatternStep({ startStep: 4, lengthSteps: 8 }, 16, 6) === 2 && placementOffset({ startStep: 4 }) === 0, 'a placement without the field');
+    return placementPatternStep(l, 0, 100) === 0;
+  });
+  r.check('placeSet patternId: only a pattern of the block\'s own track, and the undo puts the old one back', () => {
+    const s = makeBase();
+    const h0 = hashSong(s);
+    ok(applyEdit(s, { op: 'placeSet', placementId: 'L2', changes: { patternId: 'P1' } }, defs) === null, 'a synth pattern on the drum track\'s block');
+    ok(hashSong(s) === h0, 'a refused edit changed the song');
+    const undo = must(s, { op: 'placeSet', placementId: 'L1', changes: { patternId: 'P3', offsetSteps: 16 } });
+    ok(JSON.stringify(undo.changes) === '{"patternId":"P1","offsetSteps":0}', 'undo is ' + JSON.stringify(undo));
+    ok(s.placements.L1.lengthSteps === 32 && s.placements.L1.startStep === 0, 'start or length moved');
+    must(s, undo);
+    return hashSong(s) === h0;
+  });
+  r.check('removing the pattern a block was switched to takes the block with it, and the restore brings it back', () => {
+    const s = makeBase();
+    must(s, { op: 'placeSet', placementId: 'L1', changes: { patternId: 'P3', name: 'Moved', offsetSteps: 3 } });
+    const h1 = hashSong(s);
+    const restore = must(s, { op: 'patternRemove', patternId: 'P3' });
+    ok(!s.placements.L1 && !s.placements.L3, 'blocks of the removed pattern stayed');
+    must(s, clone(restore));
+    return hashSong(s) === h1 && s.placements.L1.name === 'Moved' && s.placements.L1.offsetSteps === 3;
+  });
+  r.check('a split block is two valid blocks: the right part starts where the left ends, with the offset moved on', () => {
+    const s = makeBase();
+    // L3 plays P3 (32 steps) over 32 steps from step 32. Cut it 10 steps in.
+    must(s, { op: 'batch', edits: [
+      { op: 'placeSet', placementId: 'L3', changes: { lengthSteps: 10 } },
+      { op: 'placeAdd', placement: { id: 'L3b', patternId: 'P3', startStep: 42, lengthSteps: 22, offsetSteps: 10 } },
+    ] });
+    const a = s.placements.L3;
+    const b = s.placements.L3b;
+    for (let step = 32; step < 64; step += 0.5) {
+      const part = step < 42 ? a : b;
+      ok(placementPatternStep(part, 32, step) === step - 32, 'pattern position at step ' + step);
+    }
+    return a.startStep + a.lengthSteps === b.startStep;
+  });
+  r.check('markers: the limit holds, an id is used once, and undo and redo are exact', () => {
+    const s = makeBase();
+    const h0 = hashSong(s);
+    for (let i = 0; i < MAX_MARKERS; i++) must(s, { op: 'markerAdd', marker: { id: 'k' + i, step: i * 16, name: 'Part ' + i } });
+    ok(applyEdit(s, { op: 'markerAdd', marker: { id: 'over', step: 3 } }, defs) === null, 'one more than the limit went in');
+    ok(applyEdit(s, { op: 'markerAdd', marker: { id: 'k3', step: 3 } }, defs) === null, 'a taken id went in');
+    const undo = must(s, { op: 'markerRemove', markerId: 'k5' });
+    ok(undo.op === 'markerAdd' && undo.marker.name === 'Part 5' && undo.marker.step === 80, 'undo is ' + JSON.stringify(undo));
+    must(s, clone(undo));
+    ok(Object.keys(s.markers).length === MAX_MARKERS, 'count');
+    for (let i = 0; i < MAX_MARKERS; i++) must(s, { op: 'markerRemove', markerId: 'k' + i });
+    return hashSong(s) === h0 && MAX_MARKERS === 256;
+  });
+  r.check('markers stay when tracks and patterns go (they belong to the song)', () => {
+    const s = makeBase();
+    must(s, { op: 'markerAdd', marker: { id: 'M1', step: 32, name: 'Drop' } });
+    must(s, { op: 'trackRemove', trackId: 'A' });
+    must(s, { op: 'trackRemove', trackId: 'B' });
+    return JSON.stringify(s.markers) === '{"M1":{"id":"M1","step":32,"name":"Drop"}}';
+  });
+  r.check('cleanSong: a song using every new field comes through with the same hash', () => {
+    const s = rich();
+    must(s, { op: 'placeSet', placementId: 'L1', changes: { startStep: 5, lengthSteps: 3, offsetSteps: 13, name: 'Tail', color: 9 } });
+    must(s, { op: 'placeSet', placementId: 'L3', changes: { patternId: 'P1', offsetSteps: 2 } });
+    must(s, { op: 'markerAdd', marker: { id: 'M1', step: 0, name: 'Intro' } });
+    must(s, { op: 'markerAdd', marker: { id: 'M2', step: 64, name: '' } });
+    const out = cleanSong(clone(s), defs);
+    return out !== null && hashSong(out) === hashSong(s) && out.placements.L1.offsetSteps === 13 && out.markers.M2.step === 64 && out !== s && out.markers !== s.markers;
+  });
+  r.check('cleanSong: bad values in the new placement fields get the default, and never lose the block', () => {
+    const s = cleanAfter((raw) => {
+      raw.placements.L1.offsetSteps = 'late';
+      raw.placements.L1.name = 77;
+      raw.placements.L1.color = null;
+      raw.placements.L2.offsetSteps = -5;
+      raw.placements.L2.color = 400;
+      raw.placements.L2.name = 'z'.repeat(300);
+      raw.placements.L3.offsetSteps = 7.5;
+      raw.placements.L3.color = -1;
+    });
+    const p = s.placements;
+    ok(!!p.L1 && !!p.L2 && !!p.L3, 'a block was lost');
+    ok(p.L1.offsetSteps === 0 && p.L1.name === '' && p.L1.color === -1, 'L1 ' + JSON.stringify(p.L1));
+    ok(p.L2.offsetSteps === 0 && p.L2.color === 11 && p.L2.name.length === 64, 'L2 ' + JSON.stringify(p.L2));
+    return p.L3.offsetSteps === 8 && p.L3.color === -1 || JSON.stringify(p.L3);
+  });
+  r.check('cleanSong drops bad markers and keeps the good ones (key is the id)', () => {
+    const s = cleanAfter((raw) => {
+      raw.markers = {
+        good: { id: 'good', step: 48, name: 'Verse' },
+        noStep: { id: 'noStep', name: 'x' },
+        textStep: { id: 'textStep', step: '8' },
+        notAnObject: 5,
+        nothing: null,
+        list: [1, 2],
+        wrongId: { id: 'other', step: 12, name: 'By key' },
+        badName: { id: 'badName', step: 20, name: 9 },
+        far: { id: 'far', step: 1e12 },
+        frac: { id: 'frac', step: 3.7, name: 'n'.repeat(100) },
+      };
+    });
+    const m = s.markers;
+    ok(JSON.stringify(Object.keys(m).sort()) === '["badName","far","frac","good","wrongId"]', 'kept ' + Object.keys(m).sort().join());
+    ok(m.good.step === 48 && m.good.name === 'Verse', 'good');
+    ok(m.wrongId.id === 'wrongId' && m.wrongId.step === 12, 'wrongId');
+    ok(m.badName.name === '' && m.badName.step === 20, 'badName');
+    return m.far.step === MAX_SONG_STEPS && m.frac.step === 4 && m.frac.name.length === 64;
+  });
+  r.check('cleanSong: markers that are not an object are ignored, and no more than the limit get in', () => {
+    for (const junk of [null, 5, 'markers', [{ id: 'a', step: 1 }]]) {
+      const s = cleanAfter((raw) => { raw.markers = junk; });
+      ok(JSON.stringify(s.markers) === '{}', 'junk markers gave ' + JSON.stringify(s.markers));
+    }
+    const s = cleanAfter((raw) => {
+      raw.markers = {};
+      for (let i = 0; i < MAX_MARKERS + 40; i++) raw.markers['m' + i] = { id: 'm' + i, step: i };
+    });
+    return Object.keys(s.markers).length === MAX_MARKERS;
+  });
+  r.check('the store: a dragged block edge is one undo step; so is a dragged marker', () => {
+    const store = createStore({ song: makeBase(), defs, playerTag: 'p' });
+    const h0 = hashSong(store.song);
+    // Dragging the left edge of L3 to the right: start, length and offset change together.
+    for (const d of [1, 2, 5, 9]) {
+      ok(store.request({ op: 'placeSet', placementId: 'L3', changes: { startStep: 32 + d, lengthSteps: 32 - d, offsetSteps: d } }, { gesture: 'edge1' }), 'placeSet refused');
+    }
+    ok(store.song.placements.L3.startStep === 41 && store.song.placements.L3.lengthSteps === 23 && store.song.placements.L3.offsetSteps === 9, 'not set');
+    ok(store.request({ op: 'markerAdd', marker: { id: store.newId(), step: 16, name: 'A' } }), 'markerAdd refused');
+    const mid = Object.keys(store.song.markers)[0];
+    for (const step of [20, 24, 32]) ok(store.request({ op: 'markerSet', markerId: mid, changes: { step } }, { gesture: 'mark1' }), 'markerSet refused');
+    const h1 = hashSong(store.song);
+    store.undo();
+    ok(store.song.markers[mid].step === 16, 'one undo did not take the whole marker drag back');
+    store.undo();
+    ok(Object.keys(store.song.markers).length === 0, 'markerAdd not undone');
+    store.undo();
+    ok(hashSong(store.song) === h0, 'one undo did not take the whole edge drag back');
+    store.redo(); store.redo(); store.redo();
+    ok(hashSong(store.song) === h1, 'redo did not give the end back');
+    ok(targetKey({ op: 'markerSet', markerId: 'm', changes: { step: 1 } }) === 'markerSet|m|step', 'targetKey of markerSet');
+    ok(targetKey({ op: 'placeSet', placementId: 'l', changes: { startStep: 1, offsetSteps: 2, lengthSteps: 3 } }) === 'placeSet|l|lengthSteps,offsetSteps,startStep', 'targetKey of placeSet');
+    // Blocks and markers are never thinned on the network: every step of a drag is sent.
+    return knobKey({ op: 'placeSet', placementId: 'l', changes: { offsetSteps: 2 } }) === null && knobKey({ op: 'markerSet', markerId: 'm', changes: { step: 1 } }) === null;
   });
 
   return r.list;

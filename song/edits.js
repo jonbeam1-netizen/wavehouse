@@ -86,12 +86,22 @@
 //                                                                  -> noteSet (old values)
 // slotSet        trackId, slot (0..127), patternId ('' empties the slot; else a pattern of this track)
 //                                                                  -> slotSet (old pattern id)
-// placeAdd       placement {id, patternId, trackId?, startStep, lengthSteps?}
+// placeAdd       placement {id, patternId, trackId?, startStep, lengthSteps?, offsetSteps?, name?, color?}
 //                trackId must be the pattern's track (left out = filled in), lengthSteps left
-//                out = the pattern's length.                       -> placeRemove
+//                out = the pattern's length. offsetSteps (whole, 0..MAX_PATTERN_STEPS-1, left
+//                out = 0) is the step of the pattern the block starts playing from; name (cut to
+//                64, left out = '') and color (whole, -1..11, left out = -1: the track's colour)
+//                are the block's own. A placement inside patternRestore / trackRestore may
+//                carry the same fields.                            -> placeRemove
 // placeRemove    placementId                                       -> placeAdd
-// placeSet       placementId, changes {startStep?, lengthSteps?}  (at least one)
+// placeSet       placementId, changes {startStep?, lengthSteps?, offsetSteps?, patternId?, name?, color?}
+//                (at least one). patternId must be a pattern of the placement's own track.
 //                                                                  -> placeSet (old values)
+// markerAdd      marker {id, step, name?}   (MAX_MARKERS)
+//                step whole 0..MAX_SONG_STEPS, name cut to 64 (left out = '').
+//                                                                  -> markerRemove
+// markerRemove   markerId                                          -> markerAdd
+// markerSet      markerId, changes {step?, name?}  (at least one)  -> markerSet (old values)
 // batch          edits[] (1..4096). All or nothing: if one fails, the ones before it are undone.
 //                Batches inside batches: at most MAX_BATCH_DEPTH levels and MAX_BATCH_TOTAL edits
 //                in all, checked before anything is applied.
@@ -107,13 +117,14 @@
 /** @typedef {import('./song.js').Pattern} Pattern */
 /** @typedef {import('./song.js').Note} Note */
 /** @typedef {import('./song.js').Placement} Placement */
+/** @typedef {import('./song.js').Marker} Marker */
 /** @typedef {import('./song.js').Mod} Mod */
 /** @typedef {import('./song.js').Effect} Effect */
 /** @typedef {import('./song.js').LfoShape} LfoShape */
 /** @typedef {import('./song.js').ParamDef} ParamDef */
 
 import {
-  TICKS_PER_STEP, TRACK_COLORS, MAX_PATTERN_STEPS, MAX_SONG_STEPS, MAX_SLOTS, MAX_PLACEMENTS,
+  TICKS_PER_STEP, TRACK_COLORS, MAX_PATTERN_STEPS, MAX_SONG_STEPS, MAX_SLOTS, MAX_PLACEMENTS, MAX_MARKERS,
   MAX_LFO_POINTS, MAX_BATCH, MAX_NAME_LENGTH, MAX_ID_LENGTH, RANGES, DEFAULTS,
   clamp, isNumber, clampParam, copyPlain, paramDefsFor, paramDefFor, pitchRange, defaultLfoShape,
 } from './song.js';
@@ -148,6 +159,9 @@ export const OP = Object.freeze({
   placeAdd: 'placeAdd',
   placeRemove: 'placeRemove',
   placeSet: 'placeSet',
+  markerAdd: 'markerAdd',
+  markerRemove: 'markerRemove',
+  markerSet: 'markerSet',
   batch: 'batch',
 });
 
@@ -600,7 +614,8 @@ function normPattern(p, defs, kind) {
 
 /**
  * A placement of one of the given patterns. trackId left out = the pattern's track,
- * lengthSteps left out = the pattern's length.
+ * lengthSteps left out = the pattern's length, offsetSteps left out = 0, name left out = '',
+ * color left out = -1 (the track's colour).
  * @param {any} pl
  * @param {Object<string, Pattern>} patterns  where the pattern must be found
  * @returns {Placement|null}
@@ -611,8 +626,24 @@ function normPlacement(pl, patterns) {
   if (pl.trackId !== undefined && pl.trackId !== pattern.trackId) return null;
   const startStep = normInt(pl.startStep, 0, MAX_SONG_STEPS, undefined);
   const lengthSteps = normInt(pl.lengthSteps, 1, MAX_SONG_STEPS, pattern.lengthSteps);
-  if (startStep === null || lengthSteps === null) return null;
-  return { id: pl.id, patternId: pl.patternId, trackId: pattern.trackId, startStep, lengthSteps };
+  const offsetSteps = normInt(pl.offsetSteps, 0, MAX_PATTERN_STEPS - 1, DEFAULTS.placementOffset);
+  const name = normName(pl.name, DEFAULTS.placementName);
+  const color = normInt(pl.color, -1, TRACK_COLORS - 1, DEFAULTS.placementColor);
+  if (startStep === null || lengthSteps === null || offsetSteps === null || name === null || color === null) return null;
+  return { id: pl.id, patternId: pl.patternId, trackId: pattern.trackId, startStep, lengthSteps, offsetSteps, name, color };
+}
+
+/**
+ * A marker: a named place on the timeline. name left out = ''.
+ * @param {any} m
+ * @returns {Marker|null}
+ */
+function normMarker(m) {
+  if (!isObj(m) || !isId(m.id)) return null;
+  const step = normInt(m.step, 0, MAX_SONG_STEPS, undefined);
+  const name = normName(m.name, DEFAULTS.markerName);
+  if (step === null || name === null) return null;
+  return { id: m.id, step, name };
 }
 
 /**
@@ -1229,23 +1260,81 @@ function placeSet(song, e) {
   if (!isObj(e.changes)) return null;
   const keys = Object.keys(e.changes);
   if (keys.length === 0) return null;
-  /** @type {Object<string, number>} */
+  const pl = song.placements[e.placementId];
+  /** @type {Object<string, number|string>} */
   const clean = {};
   for (const key of keys) {
+    /** @type {number|string|null} */
     let value = null;
-    if (key === 'startStep') value = normInt(e.changes[key], 0, MAX_SONG_STEPS, undefined);
-    else if (key === 'lengthSteps') value = normInt(e.changes[key], 1, MAX_SONG_STEPS, undefined);
+    const raw = e.changes[key];
+    if (key === 'startStep') value = normInt(raw, 0, MAX_SONG_STEPS, undefined);
+    else if (key === 'lengthSteps') value = normInt(raw, 1, MAX_SONG_STEPS, undefined);
+    else if (key === 'offsetSteps') value = normInt(raw, 0, MAX_PATTERN_STEPS - 1, undefined);
+    else if (key === 'name') value = normName(raw, undefined);
+    else if (key === 'color') value = normInt(raw, -1, TRACK_COLORS - 1, undefined);
+    else if (key === 'patternId') {
+      // Another pattern for the block: only one of the block's own track.
+      const pattern = getPattern(song, raw);
+      if (pattern !== null && pattern.trackId === pl.trackId) value = pattern.id;
+    }
     if (value === null) return null;
     clean[key] = value;
   }
-  const pl = song.placements[e.placementId];
-  /** @type {Object<string, number>} */
+  /** @type {Object<string, number|string>} */
   const old = {};
   for (const key of keys) {
-    old[key] = /** @type {any} */ (pl)[key];
+    // A placement kept from before these fields existed gives back the default it stood for.
+    const was = /** @type {any} */ (pl)[key];
+    old[key] = was !== undefined ? was
+      : key === 'offsetSteps' ? DEFAULTS.placementOffset : key === 'name' ? DEFAULTS.placementName : DEFAULTS.placementColor;
     /** @type {any} */ (pl)[key] = clean[key];
   }
   return { op: OP.placeSet, placementId: pl.id, changes: old };
+}
+
+/** @type {Handler} */
+function markerAdd(song, e) {
+  const m = normMarker(e.marker);
+  if (m === null) return null;
+  if (isObj(song.markers) && has(song.markers, m.id)) return null;
+  if (isObj(song.markers) && Object.keys(song.markers).length >= MAX_MARKERS) return null;
+  if (!isObj(song.markers)) song.markers = {};
+  song.markers[m.id] = m;
+  return { op: OP.markerRemove, markerId: m.id };
+}
+
+/** @type {Handler} */
+function markerRemove(song, e) {
+  if (!isId(e.markerId) || !isObj(song.markers) || !has(song.markers, e.markerId)) return null;
+  const m = song.markers[e.markerId];
+  delete song.markers[e.markerId];
+  return { op: OP.markerAdd, marker: copyPlain(m) };
+}
+
+/** @type {Handler} */
+function markerSet(song, e) {
+  if (!isId(e.markerId) || !isObj(song.markers) || !has(song.markers, e.markerId)) return null;
+  if (!isObj(e.changes)) return null;
+  const keys = Object.keys(e.changes);
+  if (keys.length === 0) return null;
+  /** @type {Object<string, number|string>} */
+  const clean = {};
+  for (const key of keys) {
+    /** @type {number|string|null} */
+    let value = null;
+    if (key === 'step') value = normInt(e.changes[key], 0, MAX_SONG_STEPS, undefined);
+    else if (key === 'name') value = normName(e.changes[key], undefined);
+    if (value === null) return null;
+    clean[key] = value;
+  }
+  const m = song.markers[e.markerId];
+  /** @type {Object<string, number|string>} */
+  const old = {};
+  for (const key of keys) {
+    old[key] = /** @type {any} */ (m)[key];
+    /** @type {any} */ (m)[key] = clean[key];
+  }
+  return { op: OP.markerSet, markerId: m.id, changes: old };
 }
 
 /** Deepest batch-in-batch allowed (a batch of plain edits is depth 1). Callers stay at 8 or less; the
@@ -1297,7 +1386,7 @@ const HANDLERS = {
   songSet, trackAdd, trackRemove, trackRestore, trackSet, trackMove, paramSet, patchLoad,
   modAdd, modRemove, modSet, lfoSet, fxAdd, fxRemove, fxMove, fxSet,
   patternAdd, patternRemove, patternRestore, patternSet, rowSet, noteAdd, noteRemove, noteSet,
-  slotSet, placeAdd, placeRemove, placeSet, batch,
+  slotSet, placeAdd, placeRemove, placeSet, markerAdd, markerRemove, markerSet, batch,
 };
 
 /**

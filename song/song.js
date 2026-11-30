@@ -4,8 +4,10 @@
 
 /** The song format number. Bump it when the shape of the song changes.
  *  2: swing became an amount (0..1) with a share per track; notes got chance and repeat;
- *     patterns got rowSteps (a loop length per pitch / pad). */
-export const FORMAT = 2;
+ *     patterns got rowSteps (a loop length per pitch / pad).
+ *  3: placements got offsetSteps (a block trimmed from the left), a name and a colour of their
+ *     own; the song got markers (named places on the timeline). */
+export const FORMAT = 3;
 
 /** Ticks in one step (a 16th note). 96 ticks to a quarter note. */
 export const TICKS_PER_STEP = 24;
@@ -30,6 +32,9 @@ export const MAX_SLOTS = 128;
 
 /** Most placements on the timeline (not in the limits file yet). */
 export const MAX_PLACEMENTS = 4096;
+
+/** Most markers on the timeline. */
+export const MAX_MARKERS = 256;
 
 /** Most points in one drawn LFO shape. */
 export const MAX_LFO_POINTS = 64;
@@ -69,6 +74,10 @@ export const DEFAULTS = Object.freeze({
   trackSwing: 1,
   noteChance: 1,
   noteRepeat: 1,
+  placementOffset: 0,
+  placementName: '',
+  placementColor: -1,
+  markerName: '',
 });
 
 // ---------------------------------------------------------------------------
@@ -192,7 +201,20 @@ export const DEFAULTS = Object.freeze({
  * @property {string} patternId
  * @property {string} trackId
  * @property {number} startStep
- * @property {number} lengthSteps   longer than the pattern = it repeats
+ * @property {number} lengthSteps   longer than the pattern = it repeats; shorter = it plays only that part
+ * @property {number} offsetSteps   whole, 0..MAX_PATTERN_STEPS-1: the step of the pattern the block starts
+ *                                  playing from (a block trimmed from the left); the pattern still loops
+ *                                  at its own length inside the block
+ * @property {string} name          '' = show the pattern's number or name
+ * @property {number} color         -1 = the track's colour, else 0..11
+ */
+
+/**
+ * A named place on the timeline.
+ * @typedef {Object} Marker
+ * @property {string} id
+ * @property {number} step   whole, 0..MAX_SONG_STEPS
+ * @property {string} name
  */
 
 /**
@@ -223,6 +245,7 @@ export const DEFAULTS = Object.freeze({
  * @property {Object<string, Track>} tracks
  * @property {Object<string, Pattern>} patterns
  * @property {Object<string, Placement>} placements
+ * @property {Object<string, Marker>} markers
  * @property {{ volume: number, effects: Effect[] }} master
  */
 
@@ -387,6 +410,33 @@ export function repeatHitLength(lengthTicks, repeat, index) {
 }
 
 /**
+ * The step a placement starts its pattern from (0 for a placement saved before blocks could be
+ * trimmed from the left).
+ * @param {Placement} placement
+ * @returns {number}
+ */
+export function placementOffset(placement) {
+  const off = placement.offsetSteps;
+  return isNumber(off) && off > 0 ? off : 0;
+}
+
+/**
+ * Where inside its pattern a placement is at a song step: the pattern loops at its own length
+ * inside the block, counted from the block's offset. The engine lines the pattern up the same
+ * way (its first pass starts on startStep - offsetSteps). For steps before the block's start
+ * the answer is still inside the pattern (it counts backwards round the loop).
+ * @param {Placement} placement
+ * @param {number} patternLengthSteps
+ * @param {number} songStep              may have fractions
+ * @returns {number}  0 up to (not including) patternLengthSteps
+ */
+export function placementPatternStep(placement, patternLengthSteps, songStep) {
+  if (!(patternLengthSteps > 0)) return 0;
+  const rel = (songStep - placement.startStep + placementOffset(placement)) % patternLengthSteps;
+  return rel < 0 ? rel + patternLengthSteps : rel;
+}
+
+/**
  * The first step of the bar after (or at) this step. Used to line up clip launches.
  * @param {number} step
  * @returns {number}
@@ -507,6 +557,7 @@ export function createSong(defs) {
     tracks: {},
     patterns: {},
     placements: {},
+    markers: {},
     master: { volume: DEFAULTS.masterVolume, effects: [] },
   };
 }

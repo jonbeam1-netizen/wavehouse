@@ -6,7 +6,10 @@
 //              the clip's atStep. A launch for a later step waits for it; for an earlier step it
 //              joins in as if it had started then. patternId '' stops the track at atStep.
 //   song mode: the placements on the timeline; with the loop on it goes round between the loop's
-//              start and end.
+//              start and end. A placement plays its pattern lined up to its start minus its
+//              offsetSteps (a block trimmed from the left starts part way into the pattern), and
+//              only the hits from its own start up to its own end: a block can be shorter than
+//              its pattern, and a note that would have started before the block does not sound.
 // It reads the song live, so a note that is edited while it plays is picked up at once. Every
 // note it starts is remembered until it has been ended, so no note can get stuck: a removed note,
 // a removed pattern, a stop, a seek, a loop wrap or a clip change all end the notes they leave.
@@ -436,7 +439,7 @@ export class Sequencer {
     const at = Math.min(this.frames - 1, Math.max(0, Math.floor(off)));
     // The notes (with their chance, repeats and row lengths) that started in [lo, a) and still sound at a.
     this.catchCount = 0;
-    this.scan(song, e, patternId, start, lo, a, a, off, swing, Infinity, true);
+    this.scan(song, e, patternId, start, lo, a, a, off, swing, Infinity, -Infinity, true);
     const found = this.catchCount;
     const old = s.hCount;
     for (let i = 0; i < old; i++) s.kept[i] = 0;
@@ -582,20 +585,20 @@ export class Sequencer {
         const s = e.seq;
         const swing = this.swingOf(song, e.id);
         if (s.hasNext && s.nextAt < b) {
-          this.clipNotes(song, e, s.clip, s.clipAt, a, Math.max(a, s.nextAt), a, off, swing, Infinity);
+          this.clipNotes(song, e, s.clip, s.clipAt, a, Math.max(a, s.nextAt), a, off, swing, Infinity, -Infinity);
           s.cutAll(s.nextAt);
           this.endNotes(song, e, a, b, off, swing);
           s.clip = s.next;
           s.clipAt = s.nextAt;
           s.hasNext = false;
-          this.clipNotes(song, e, s.clip, s.clipAt, Math.max(a, s.clipAt), b, a, off, swing, Infinity);
+          this.clipNotes(song, e, s.clip, s.clipAt, Math.max(a, s.clipAt), b, a, off, swing, Infinity, -Infinity);
         } else if (s.catchFrom === s.catchFrom) {
           // Joined late: notes since the clip's step that are still sounding start now.
           this.catchUp(song, e, s.clip, s.clipAt, s.catchFrom, a, off, swing);
           s.catchFrom = NaN;
-          this.clipNotes(song, e, s.clip, s.clipAt, a, b, a, off, swing, Infinity);
+          this.clipNotes(song, e, s.clip, s.clipAt, a, b, a, off, swing, Infinity, -Infinity);
         } else {
-          this.clipNotes(song, e, s.clip, s.clipAt, a, b, a, off, swing, Infinity);
+          this.clipNotes(song, e, s.clip, s.clipAt, a, b, a, off, swing, Infinity, -Infinity);
         }
       }
     } else {
@@ -605,7 +608,10 @@ export class Sequencer {
         if (!e) continue;
         const plEnd = pl.startStep + pl.lengthSteps;
         if (plEnd <= a - LOOK_BACK || pl.startStep >= b) continue;
-        this.clipNotes(song, e, pl.patternId, pl.startStep, a, b, a, off, this.swingOf(song, e.id), plEnd);
+        // The pattern is lined up to the block's start minus its offset (a block trimmed from the
+        // left); only what lies between the block's own start and end plays.
+        const offset = pl.offsetSteps > 0 ? pl.offsetSteps : 0;
+        this.clipNotes(song, e, pl.patternId, pl.startStep - offset, a, b, a, off, this.swingOf(song, e.id), plEnd, pl.startStep);
       }
     }
     for (let t = 0; t < list.length; t++) this.endNotes(song, list[t], a, b, off, this.swingOf(song, list[t].id));
@@ -623,10 +629,11 @@ export class Sequencer {
    * @param {number} off
    * @param {number} swing
    * @param {number} until    no pass of the pattern starts a note at or after this step (a placement's end)
+   * @param {number} since    no note starts before this step (a placement's own start; -Infinity for a clip)
    * @returns {void}
    */
-  clipNotes(song, e, patternId, start, lo, hi, a, off, swing, until) {
-    this.scan(song, e, patternId, start, lo, hi, a, off, swing, until, false);
+  clipNotes(song, e, patternId, start, lo, hi, a, off, swing, until, since) {
+    this.scan(song, e, patternId, start, lo, hi, a, off, swing, until, since, false);
   }
 
   /**
@@ -639,17 +646,20 @@ export class Sequencer {
    * @param {Song} song
    * @param {SeqEntry} e
    * @param {string} patternId
-   * @param {number} start    the step the pattern's first pass starts on
+   * @param {number} start    the step the pattern's first pass starts on (for a placement with an
+   *                          offset this is before the placement's own start)
    * @param {number} lo
    * @param {number} hi
    * @param {number} a        the start of the stretch (offsets count from here)
    * @param {number} off
    * @param {number} swing    how late this track's off 16ths are, in steps
    * @param {number} until    no pass of the pattern starts a note at or after this step (a placement's end)
+   * @param {number} since    no note whose place before swing is earlier than this step starts, nor
+   *                          any of its repeats (a placement's own start; -Infinity for a clip)
    * @param {boolean} collect
    * @returns {void}
    */
-  scan(song, e, patternId, start, lo, hi, a, off, swing, until, collect) {
+  scan(song, e, patternId, start, lo, hi, a, off, swing, until, since, collect) {
     if (patternId === '' || hi <= lo) return;
     const pattern = song.patterns[patternId];
     if (!pattern) return;
@@ -688,6 +698,8 @@ export class Sequencer {
           const g0 = rowBase + local;
           // Written so that a broken number (NaN) ends the loop too.
           if (!(g0 < passEnd && g0 < until && g0 < hi)) break;
+          // Cut off by the left edge of its block: it does not sound (and takes no roll).
+          if (g0 < since) continue;
           if (chance < 1 && chanceRoll(nid, Math.round(g0 * TICKS_PER_STEP)) >= chance) continue;
           // A note of a row with its own length ends at the latest when it comes round again.
           let cut = until;

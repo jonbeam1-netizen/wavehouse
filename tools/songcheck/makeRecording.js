@@ -135,6 +135,30 @@ export function makeRecording() {
     { op: 'rowSet', patternId: 'p-4', pitch: 60, steps: 48 },
     { op: 'noteSet', patternId: 'p-4', noteId: 'n-8', changes: { repeat: 2, chance: 0.9 } },
   ] });
+  // Format 3: blocks trimmed from the left, with a name and a colour of their own, switched to
+  // another pattern, split in two; markers (added, moved, renamed, removed); and the restores
+  // that carry trimmed blocks.
+  add({ op: 'placeAdd', placement: { id: 'l-6', patternId: 'p-3', startStep: 160, lengthSteps: 20, offsetSteps: 4, name: 'Bass run', color: 2 } });
+  add({ op: 'placeSet', placementId: 'l-3', changes: { startStep: 84, lengthSteps: 12, offsetSteps: 4 } });
+  add({ op: 'placeSet', placementId: 'l-5', changes: { name: 'Outro bass' } });
+  add({ op: 'placeSet', placementId: 'l-5', changes: { color: 6 } });
+  add({ op: 'placeSet', placementId: 'l-5', changes: { patternId: 'p-5', lengthSteps: 5 } });
+  add({ op: 'placeSet', placementId: 'l-2', changes: { lengthSteps: 3 } });
+  add({ op: 'batch', edits: [
+    { op: 'placeSet', placementId: 'l-4', changes: { lengthSteps: 40 } },
+    { op: 'placeAdd', placement: { id: 'l-7', patternId: 'p-4', startStep: 40, lengthSteps: 88, offsetSteps: 40 } },
+  ] });
+  add({ op: 'placeSet', placementId: 'l-6', changes: { offsetSteps: 0, color: -1, name: '' } });
+  add({ op: 'markerAdd', marker: { id: 'k-1', step: 0, name: 'Intro' } });
+  add({ op: 'markerAdd', marker: { id: 'k-2', step: 64 } });
+  add({ op: 'markerAdd', marker: { id: 'k-3', step: 128, name: 'Drop' } });
+  add({ op: 'markerSet', markerId: 'k-2', changes: { name: 'Verse' } });
+  add({ op: 'markerSet', markerId: 'k-3', changes: { step: 144, name: 'Late drop' } });
+  add({ op: 'markerRemove', markerId: 'k-1' });
+  const restoreP4 = add({ op: 'patternRemove', patternId: 'p-4' });
+  add(restoreP4);
+  const restoreT1 = add({ op: 'trackRemove', trackId: 't-1' });
+  add(restoreT1);
 
   return { edits, hash: hashSong(song) };
 }

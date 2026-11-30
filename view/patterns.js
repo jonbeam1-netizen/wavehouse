@@ -3,7 +3,7 @@
 // or none yet. Pure helpers (they only read the song), plus one small drawing helper for the
 // note pictures the sequencer and the playlist show.
 
-import { STEPS_PER_BAR, TICKS_PER_STEP, DRUM_BASE_PITCH, rowLengthSteps, hasRowLength } from '../song/song.js';
+import { STEPS_PER_BAR, TICKS_PER_STEP, DRUM_BASE_PITCH, rowLengthSteps, hasRowLength, placementPatternStep } from '../song/song.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Pattern} Pattern */
@@ -184,7 +184,8 @@ export function playingPattern(song, m, trackId) {
     for (const p of Object.values(song.placements)) {
       if (p.trackId !== trackId || m.step < p.startStep || m.step >= p.startStep + p.lengthSteps) continue;
       const pat = song.patterns[p.patternId];
-      return pat ? { pattern: pat, step: (m.step - p.startStep) % pat.lengthSteps } : null;
+      // A block trimmed from the left starts part way into its pattern (its offsetSteps).
+      return pat ? { pattern: pat, step: placementPatternStep(p, pat.lengthSteps, m.step) } : null;
     }
     return null;
   }

@@ -14,8 +14,10 @@
 import { hashValue } from '../song/hash.js';
 
 /** Raised when a message changes shape; every player must have the same one (the play-test number is checked too).
- *  2: song format 2 (edits carry swing shares, note chance and repeat, row lengths: the rowSet op). */
-export const PROTOCOL = 2;
+ *  2: song format 2 (edits carry swing shares, note chance and repeat, row lengths: the rowSet op).
+ *  3: song format 3 (placements carry offsetSteps, name and color; placeSet may change those and
+ *     patternId; markers: the markerAdd, markerRemove and markerSet ops). */
+export const PROTOCOL = 3;
 
 /** PeerJS 1.5.4 refuses (silently, with only an 'error' event) one JSON message of this many UTF-8 bytes
  *  or more. net/transport.js sends long messages in pieces under it; net/loopback.js refuses like PeerJS. */

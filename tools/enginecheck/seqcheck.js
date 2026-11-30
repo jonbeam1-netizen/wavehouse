@@ -1,4 +1,5 @@
 // Checks of the sequencer features (swing shares, chance, repeats, row lengths, off-grid starts)
+// and of the playlist features (blocks shorter than their pattern, trimmed from the left, split)
 // straight on the sequencer, without making any sound: the same Sequencer class the sound thread
 // uses is run block by block here, and the notes it starts and ends are compared, to the sample,
 // with where they should be. Part of tools/engine-check.html (page.js runs it and adds a few
@@ -507,5 +508,233 @@ export function checkSeqFeatures(record, defs) {
     const left = Object.keys(sounding).filter((p) => sounding[Number(p)] === 1).length;
     const starts = samplesOf(r.events, 'syn', true).length;
     return { ok: left === 0 && r.held === 0 && starts > 40 && order, text: starts + ' synth notes started, ' + left + ' keys left sounding, ' + r.held + ' still remembered' + (order ? '' : ', events out of order') + ', ends without a sounding key: ' + strayEnds };
+  });
+
+  checkPlaylistFeatures(record, defs);
+}
+
+/**
+ * A placement edit anywhere on the timeline.
+ * @param {string} id
+ * @param {string} patternId
+ * @param {number} startStep
+ * @param {number} lengthSteps
+ * @param {number} [offsetSteps]
+ * @returns {any}
+ */
+function block(id, patternId, startStep, lengthSteps, offsetSteps) {
+  /** @type {any} */
+  const placement = { id, patternId, startStep, lengthSteps };
+  if (offsetSteps !== undefined) placement.offsetSteps = offsetSteps;
+  return { op: 'placeAdd', placement };
+}
+
+/**
+ * Every event of one track as text, in the order the sequencer gave them: "sample:on:pitch:vel".
+ * @param {SeqEvent[]} events
+ * @param {string} track
+ * @returns {string[]}
+ */
+function eventText(events, track) {
+  return events.filter((e) => e.track === track).map((e) => e.sample + ':' + (e.on ? 'on' : 'off') + ':' + e.pitch + ':' + e.vel);
+}
+
+/**
+ * The playlist features of song format 3, on the sequencer itself: a block (placement) shorter
+ * than its pattern, shorter than a bar, trimmed from the left (offsetSteps), and split in two.
+ * @param {(group: string, name: string, pass: boolean, detail: string) => void} record
+ * @param {Defs} defs
+ * @returns {void}
+ */
+export function checkPlaylistFeatures(record, defs) {
+  const g = 'Playlist features (short, trimmed and split blocks)';
+  const S = 6000; // samples a step at 120 bpm, 48 kHz
+  const late = defs.limits.swingMaxSteps;
+  /**
+   * @param {string} name
+   * @param {() => {ok: boolean, text: string}} fn
+   */
+  const check = (name, fn) => {
+    try {
+      const r = fn();
+      record(g, name, r.ok, r.text);
+    } catch (err) {
+      record(g, name, false, 'threw: ' + (err instanceof Error ? err.message : String(err)));
+    }
+  };
+
+  check('A block shorter than its pattern plays only that part, and a held synth note ends with the block', () => {
+    const song = withEdits(defs, twoTrackSong(defs, 16, 16), [
+      hit('a', 0, 36), hit('b', 96, 36), hit('c', 192, 36), hit('d', 288, 36),
+      key('k', 96, 96, 60), key('k2', 240, 24, 62),
+      block('b1', 'pk', 0, 6), block('b2', 'ps', 0, 6),
+    ]);
+    const r = runSequencer(defs, song, [PLAY_SONG], blocksFor(20));
+    const kit = match(samplesOf(r.events, 'kit', true), [0, 4], S);
+    const on = match(samplesOf(r.events, 'syn', true), [4], S);
+    const off = match(samplesOf(r.events, 'syn', false), [6], S);
+    return { ok: kit.ok && on.ok && off.ok && r.held === 0, text: 'drums: ' + kit.text + '; synth starts: ' + on.text + '; synth ends (at the block\'s end, step 6): ' + off.text };
+  });
+  check('A block shorter than a bar, off the bar lines: 3 steps from step 5', () => {
+    const song = withEdits(defs, twoTrackSong(defs, 16, 4), [0, 1, 2, 3, 4].map((s) => hit('n' + s, s * 24, 36)).concat([block('b1', 'pk', 5, 3)]));
+    const r = runSequencer(defs, song, [PLAY_SONG], blocksFor(26));
+    return match(samplesOf(r.events, 'kit', true), [5, 6, 7], S);
+  });
+  check('A one-step block plays one step of its pattern', () => {
+    const song = withEdits(defs, twoTrackSong(defs, 16, 4), [hit('a', 0, 36), hit('b', 12, 37), hit('c', 24, 38), block('b1', 'pk', 9, 1)]);
+    const r = runSequencer(defs, song, [PLAY_SONG], blocksFor(26));
+    const first = match(samplesOf(r.events, 'kit', true, 36), [9], S);
+    const second = match(samplesOf(r.events, 'kit', true, 37), [9.5], S);
+    return { ok: first.ok && second.ok && samplesOf(r.events, 'kit', true, 38).length === 0, text: 'on the step: ' + first.text + '; a 32nd later: ' + second.text + '; the next step: ' + samplesOf(r.events, 'kit', true, 38).length + ' hits' };
+  });
+  check('offsetSteps: the block starts part way into the pattern and wraps round to the pattern\'s start', () => {
+    // An 8-step pattern with hits on steps 0, 2 and 6; a 12-step block from song step 16 that starts 5 steps in.
+    const song = withEdits(defs, twoTrackSong(defs, 8, 4), [hit('a', 0, 36), hit('b', 48, 37), hit('c', 144, 38), block('b1', 'pk', 16, 12, 5)]);
+    const r = runSequencer(defs, song, [PLAY_SONG], blocksFor(32));
+    const a = match(samplesOf(r.events, 'kit', true, 36), [19, 27], S);
+    const b = match(samplesOf(r.events, 'kit', true, 37), [21], S);
+    const c = match(samplesOf(r.events, 'kit', true, 38), [17, 25], S);
+    return { ok: a.ok && b.ok && c.ok, text: 'step 0 of the pattern: ' + a.text + '; step 2: ' + b.text + '; step 6: ' + c.text };
+  });
+  check('offsetSteps longer than the pattern counts round the loop (offset 21 in an 8-step pattern = 5)', () => {
+    const make = (/** @type {number} */ offset) => withEdits(defs, twoTrackSong(defs, 8, 4), [hit('a', 0, 36), hit('b', 48, 37), hit('c', 144, 38), block('b1', 'pk', 16, 12, offset)]);
+    const five = eventText(runSequencer(defs, make(5), [PLAY_SONG], blocksFor(32)).events, 'kit');
+    const big = eventText(runSequencer(defs, make(21), [PLAY_SONG], blocksFor(32)).events, 'kit');
+    return { ok: five.length === 10 && five.join() === big.join(), text: five.length + ' and ' + big.length + ' events, ' + (five.join() === big.join() ? 'the same' : 'DIFFERENT') };
+  });
+  check('Left trim: a note that starts before the block\'s start does not sound, nor its later repeats; a note right on the start does', () => {
+    const song = withEdits(defs, twoTrackSong(defs, 8, 8), [
+      hit('roll', 36, 36, { repeat: 4 }),   // step 1.5: two of its four hits would land at or after the trim
+      hit('just', 47, 38),                  // one tick before the trim
+      hit('on', 48, 37),                    // right on it
+      key('long', 0, 192, 60),              // held across the trim
+      key('at', 48, 24, 62),
+      block('b1', 'pk', 16, 6, 2), block('b2', 'ps', 16, 6, 2),
+    ]);
+    const r = runSequencer(defs, song, [PLAY_SONG], blocksFor(30));
+    const kit = eventText(r.events, 'kit').filter((t) => t.includes(':on:')).map((t) => t.split(':')[2]).join();
+    const at = match(samplesOf(r.events, 'kit', true, 37), [16], S);
+    const synOn = match(samplesOf(r.events, 'syn', true), [16], S);
+    const synOff = match(samplesOf(r.events, 'syn', false), [17], S);
+    const held = samplesOf(r.events, 'syn', true, 60).length;
+    return { ok: kit === '37' && at.ok && synOn.ok && synOff.ok && held === 0 && r.held === 0,
+      text: 'drum pitches started: ' + (kit || 'none') + ' (want only 37); on the start: ' + at.text + '; synth starts: ' + synOn.text + '; the held note started ' + held + ' times' };
+  });
+  check('Left trim with swing: hits keep their swing, and one that belongs before the block stays out', () => {
+    // A 4-step pattern with hits on steps 1 and 3 (off 16ths) and 2; a 4-step block from song step 16 that starts 2 steps in.
+    const song = withEdits(defs, twoTrackSong(defs, 4, 4), [hit('a', 24, 36), hit('b', 72, 36), hit('c', 48, 37), block('b1', 'pk', 16, 4, 2), { op: 'songSet', key: 'swing', value: 1 }]);
+    const r = runSequencer(defs, song, [PLAY_SONG], blocksFor(26));
+    const off = match(samplesOf(r.events, 'kit', true, 36), [17 + late, 19 + late], S);
+    const on = match(samplesOf(r.events, 'kit', true, 37), [16], S);
+    return { ok: off.ok && on.ok, text: 'off 16ths: ' + off.text + '; on the start: ' + on.text };
+  });
+  check('A placement without offsetSteps (kept from before blocks could be trimmed) plays exactly as before', () => {
+    const make = () => withEdits(defs, twoTrackSong(defs, 4, 8), [hit('a', 0, 36), hit('b', 24, 37), hit('c', 60, 36), key('d', 12, 36, 60), key('e', 96, 48, 64), block('l1', 'pk', 0, 8), block('l2', 'ps', 0, 8)]);
+    const now = make();
+    const old = make();
+    for (const id of Object.keys(old.placements)) {
+      const pl = /** @type {any} */ (old.placements[id]);
+      delete pl.offsetSteps; delete pl.name; delete pl.color;
+    }
+    const a = runSequencer(defs, now, [PLAY_SONG], blocksFor(10));
+    const b = runSequencer(defs, old, [PLAY_SONG], blocksFor(10));
+    const kit = match(samplesOf(b.events, 'kit', true), [0, 1, 2.5, 4, 5, 6.5], S);
+    const on = match(samplesOf(b.events, 'syn', true), [0.5, 4], S);
+    const off = match(samplesOf(b.events, 'syn', false), [2, 6], S);
+    const same = eventText(a.events, 'kit').join() === eventText(b.events, 'kit').join() && eventText(a.events, 'syn').join() === eventText(b.events, 'syn').join();
+    return { ok: kit.ok && on.ok && off.ok && same && b.held === 0, text: 'drums: ' + kit.text + '; synth starts: ' + on.text + '; synth ends: ' + off.text + '; with and without the field ' + (same ? 'the same' : 'DIFFERENT') };
+  });
+  /**
+   * A busy song for the split checks: swing, chance, repeats and row lengths on both tracks, and
+   * nothing sounding at step 14 of either pattern (so a cut there goes between the notes).
+   * @param {any[]} blocks   the placements
+   * @returns {Song}
+   */
+  const busy = (blocks) => {
+    /** @type {any[]} */
+    const edits = [];
+    for (let i = 0; i < 16; i++) {
+      if (i === 13) continue;
+      edits.push(hit('h' + i, i * 24 + (i % 2) * 7, 36 + (i % 3), Object.assign({ repeat: 1 + (i % 3) }, i % 4 === 1 ? { chance: 0.7 } : {})));
+    }
+    edits.push(key('s0', 0, 48, 60), key('s1', 72, 36, 62, { repeat: 2 }), key('s2', 144, 72, 64), key('s3', 228, 48, 65, { chance: 0.6 }),
+      key('s4', 288, 45, 67), key('s5', 336, 24, 69, { chance: 0.5, repeat: 3 }), key('s6', 360, 24, 71));
+    edits.push({ op: 'rowSet', patternId: 'pk', pitch: 37, steps: 7 }, { op: 'rowSet', patternId: 'ps', pitch: 60, steps: 5 },
+      { op: 'songSet', key: 'swing', value: 0.9 }, { op: 'trackSet', trackId: 'syn', key: 'swing', value: 0.7 });
+    return withEdits(defs, twoTrackSong(defs, 16, 16), edits.concat(blocks));
+  };
+  check('Splitting a block: the two parts play exactly what the unsplit block played (same events on the same samples)', () => {
+    const n = blocksFor(52);
+    const whole = runSequencer(defs, busy([block('k', 'pk', 8, 40), block('s', 'ps', 8, 40)]), [PLAY_SONG], n);
+    // Cut 14 steps in (song step 22): the left part keeps its start, the right part starts 14 steps into the pattern.
+    const split = runSequencer(defs, busy([block('k', 'pk', 8, 14), block('k2', 'pk', 22, 26, 14), block('s', 'ps', 8, 14), block('s2', 'ps', 22, 26, 14)]), [PLAY_SONG], n);
+    const kitSame = eventText(whole.events, 'kit').join() === eventText(split.events, 'kit').join();
+    const synSame = eventText(whole.events, 'syn').join() === eventText(split.events, 'syn').join();
+    const count = eventText(whole.events, 'kit').length + eventText(whole.events, 'syn').length;
+    return { ok: kitSame && synSame && count > 100 && split.held === 0, text: count + ' events; drums ' + (kitSame ? 'the same' : 'DIFFERENT') + ', synth ' + (synSame ? 'the same' : 'DIFFERENT') };
+  });
+  check('Splitting twice (the last part\'s offset is longer than the pattern) still plays the same', () => {
+    const n = blocksFor(52);
+    const whole = runSequencer(defs, busy([block('k', 'pk', 8, 40), block('s', 'ps', 8, 40)]), [PLAY_SONG], n);
+    const split = runSequencer(defs, busy([
+      block('k', 'pk', 8, 14), block('k2', 'pk', 22, 16, 14), block('k3', 'pk', 38, 10, 30),
+      block('s', 'ps', 8, 14), block('s2', 'ps', 22, 16, 14), block('s3', 'ps', 38, 10, 30),
+    ]), [PLAY_SONG], n);
+    const kitSame = eventText(whole.events, 'kit').join() === eventText(split.events, 'kit').join();
+    const synSame = eventText(whole.events, 'syn').join() === eventText(split.events, 'syn').join();
+    return { ok: kitSame && synSame && split.held === 0, text: 'drums ' + (kitSame ? 'the same' : 'DIFFERENT') + ', synth ' + (synSame ? 'the same' : 'DIFFERENT') };
+  });
+  check('A cut through a held note: the note ends at the cut and is not started again in the right part', () => {
+    const song = withEdits(defs, twoTrackSong(defs, 8, 8), [key('long', 0, 192, 60), block('a', 'ps', 0, 4), block('b', 'ps', 4, 4, 4)]);
+    const r = runSequencer(defs, song, [PLAY_SONG], blocksFor(10));
+    return inOrder(r, 'on@0 off@24000');
+  });
+  check('Dragging a block\'s left edge to the right is the same as starting later: what is left plays where it was', () => {
+    // The same 8-step pattern twice: untouched from step 8, and trimmed by 3 steps (start 11, 3 steps shorter, offset 3).
+    const notes = [hit('a', 0, 36), hit('b', 72, 37), hit('c', 96, 38), hit('d', 168, 36)];
+    const whole = runSequencer(defs, withEdits(defs, twoTrackSong(defs, 8, 4), notes.concat([block('b1', 'pk', 8, 8)])), [PLAY_SONG], blocksFor(20));
+    const cut = runSequencer(defs, withEdits(defs, twoTrackSong(defs, 8, 4), notes.concat([block('b1', 'pk', 11, 5, 3)])), [PLAY_SONG], blocksFor(20));
+    const want = eventText(whole.events, 'kit').filter((t) => Number(t.split(':')[0]) >= 11 * S - 1);
+    const got = eventText(cut.events, 'kit');
+    return { ok: got.length === 6 && got.join() === want.join(), text: got.length + ' events after the trim, ' + (got.join() === want.join() ? 'the same as the untouched block from step 11 on' : 'DIFFERENT: ' + got.join(' ') + ' / ' + want.join(' ')) };
+  });
+  check('Trimming, moving and re-pointing a block while it plays: every started note is ended', () => {
+    const song = busy([block('k', 'pk', 0, 64), block('s', 'ps', 0, 64)]);
+    withEdits(defs, song, [
+      { op: 'patternAdd', pattern: createPattern('ps2', 'syn', 'Other', 8), slot: 1 },
+      { op: 'noteAdd', patternId: 'ps2', note: { id: 'o1', start: 0, length: 150, pitch: 72, vel: 0.8 } },
+      { op: 'noteAdd', patternId: 'ps2', note: { id: 'o2', start: 96, length: 90, pitch: 74, vel: 0.8, repeat: 2 } },
+    ]);
+    const at = (/** @type {number} */ step) => Math.ceil((step * S) / BLOCK);
+    const n = blocksFor(70);
+    const r = runSequencer(defs, song, [
+      PLAY_SONG,
+      { block: at(5.3), edit: { op: 'placeSet', placementId: 's', changes: { startStep: 6, lengthSteps: 58, offsetSteps: 6 } } },
+      { block: at(9.1), edit: { op: 'placeSet', placementId: 's', changes: { offsetSteps: 11 } } },
+      { block: at(13.6), edit: { op: 'placeSet', placementId: 's', changes: { patternId: 'ps2' } } },
+      { block: at(18.2), edit: { op: 'placeSet', placementId: 's', changes: { lengthSteps: 14 } } },
+      { block: at(24.4), edit: { op: 'placeSet', placementId: 's', changes: { startStep: 22, lengthSteps: 30, offsetSteps: 3, patternId: 'ps' } } },
+      { block: at(31.7), edit: { op: 'placeSet', placementId: 'k', changes: { startStep: 33, lengthSteps: 9, offsetSteps: 1 } } },
+      { block: at(40.2), edit: { op: 'placeRemove', placementId: 's' } },
+    ], n);
+    /** @type {Object<number, number>} */
+    const sounding = {};
+    for (const e of r.events) {
+      if (e.track !== 'syn') continue;
+      if (e.on) sounding[e.pitch] = 1;
+      else sounding[e.pitch] = 0;
+    }
+    const left = Object.keys(sounding).filter((p) => sounding[Number(p)] === 1).length;
+    const starts = samplesOf(r.events, 'syn', true).length;
+    const lastKit = Math.max(...samplesOf(r.events, 'kit', true));
+    return { ok: left === 0 && r.held === 0 && starts > 10 && lastKit < 42 * S, text: starts + ' synth notes started, ' + left + ' keys left sounding, ' + r.held + ' still remembered; the last drum hit at step ' + (lastKit / S).toFixed(2) + ' (the drum block now ends at 42)' };
+  });
+  check('The song loop over a trimmed block: every time round gives the same hits', () => {
+    const song = busy([block('k', 'pk', 2, 30, 9), block('s', 'ps', 4, 20, 3)]);
+    const r = runSequencer(defs, song, [{ block: 0, op: { op: 'loopSet', on: true, startStep: 0, endStep: 32 } }, PLAY_SONG], blocksFor(96));
+    const round = (/** @type {number} */ k) => r.events.filter((e) => e.on && e.sample >= k * 32 * S && e.sample < (k + 1) * 32 * S).map((e) => ({ what: e.track + ':' + e.pitch, at: e.sample - k * 32 * S }));
+    const alike = (/** @type {{what: string, at: number}[]} */ x, /** @type {{what: string, at: number}[]} */ y) => x.length === y.length && x.every((e, i) => e.what === y[i].what && Math.abs(e.at - y[i].at) <= 1);
+    const same = alike(round(0), round(1)) && alike(round(1), round(2));
+    return { ok: same && round(0).length > 20, text: round(0).length + ' hits per round, ' + (same ? 'the same each time' : 'DIFFERENT') };
   });
 }

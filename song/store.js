@@ -134,6 +134,7 @@ export function targetKey(edit) {
     case OP.lfoSet: return 'lfoSet|' + edit.trackId + '|' + edit.index;
     case OP.noteSet: return 'noteSet|' + edit.patternId + '|' + edit.noteId + '|' + Object.keys(edit.changes).sort().join(',');
     case OP.placeSet: return 'placeSet|' + edit.placementId + '|' + Object.keys(edit.changes).sort().join(',');
+    case OP.markerSet: return 'markerSet|' + edit.markerId + '|' + Object.keys(edit.changes).sort().join(',');
     default: return null;
   }
 }
