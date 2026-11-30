@@ -1,7 +1,7 @@
 {
  "about": "Edit replay fixture for tools/song-check.html. Re-record only on purpose, when the song format changes.",
- "format": 8,
- "hash": "0c9d3a2cd4f74ba0",
+ "format": 9,
+ "hash": "b380bd5f5348c26b",
  "edits": [
   {
    "op": "songSet",
@@ -1242,7 +1242,10 @@
         "pitch": 50,
         "vel": 0.5,
         "chance": 1,
-        "repeat": 1
+        "repeat": 1,
+        "pan": 0,
+        "release": 1,
+        "slide": 0
        },
        "n-12": {
         "id": "n-12",
@@ -1251,7 +1254,10 @@
         "pitch": 48,
         "vel": 0.8,
         "chance": 1,
-        "repeat": 1
+        "repeat": 1,
+        "pan": 0,
+        "release": 1,
+        "slide": 0
        }
       },
       "rowSteps": {}
@@ -1265,7 +1271,10 @@
         "pitch": 37,
         "vel": 0.7,
         "chance": 0.5,
-        "repeat": 3
+        "repeat": 3,
+        "pan": 0,
+        "release": 1,
+        "slide": 0
        }
       },
       "rowSteps": {
@@ -1439,7 +1448,10 @@
          "pitch": 67,
          "vel": 0.45,
          "chance": 0.9,
-         "repeat": 1
+         "repeat": 1,
+         "pan": 0,
+         "release": 1,
+         "slide": 0
         }
        },
        "rowSteps": {}
@@ -1453,7 +1465,10 @@
          "pitch": 60,
          "vel": 0.6,
          "chance": 0.9,
-         "repeat": 2
+         "repeat": 2,
+         "pan": 0,
+         "release": 1,
+         "slide": 0
         }
        },
        "rowSteps": {
@@ -1469,7 +1484,10 @@
          "pitch": 67,
          "vel": 0.45,
          "chance": 0.9,
-         "repeat": 1
+         "repeat": 1,
+         "pan": 0,
+         "release": 1,
+         "slide": 0
         }
        },
        "rowSteps": {}
@@ -1533,7 +1551,10 @@
        "pitch": 36,
        "vel": 1,
        "chance": 1,
-       "repeat": 1
+       "repeat": 1,
+       "pan": 0,
+       "release": 1,
+       "slide": 0
       },
       "n-5": {
        "id": "n-5",
@@ -1542,7 +1563,10 @@
        "pitch": 37,
        "vel": 0.95,
        "chance": 1,
-       "repeat": 4
+       "repeat": 4,
+       "pan": 0,
+       "release": 1,
+       "slide": 0
       },
       "n-1": {
        "id": "n-1",
@@ -1551,7 +1575,10 @@
        "pitch": 37,
        "vel": 0.4,
        "chance": 0.25,
-       "repeat": 1
+       "repeat": 1,
+       "pan": 0,
+       "release": 1,
+       "slide": 0
       }
      },
      "rowSteps": {
@@ -1567,7 +1594,10 @@
        "pitch": 37,
        "vel": 0.95,
        "chance": 1,
-       "repeat": 4
+       "repeat": 4,
+       "pan": 0,
+       "release": 1,
+       "slide": 0
       },
       "n-1": {
        "id": "n-1",
@@ -1576,7 +1606,10 @@
        "pitch": 37,
        "vel": 0.4,
        "chance": 0.25,
-       "repeat": 1
+       "repeat": 1,
+       "pan": 0,
+       "release": 1,
+       "slide": 0
       }
      },
      "rowSteps": {
@@ -1592,7 +1625,10 @@
        "pitch": 37,
        "vel": 0.7,
        "chance": 0.5,
-       "repeat": 3
+       "repeat": 3,
+       "pan": 0,
+       "release": 1,
+       "slide": 0
       }
      },
      "rowSteps": {
@@ -1608,7 +1644,10 @@
        "pitch": 37,
        "vel": 0.7,
        "chance": 0.5,
-       "repeat": 3
+       "repeat": 3,
+       "pan": 0,
+       "release": 1,
+       "slide": 0
       }
      },
      "rowSteps": {
@@ -1729,7 +1768,10 @@
        "pitch": 36,
        "vel": 0.9,
        "chance": 0.8,
-       "repeat": 2
+       "repeat": 2,
+       "pan": 0,
+       "release": 1,
+       "slide": 0
       },
       "n-2": {
        "id": "n-2",
@@ -1738,7 +1780,10 @@
        "pitch": 44,
        "vel": 0.7,
        "chance": 1,
-       "repeat": 1
+       "repeat": 1,
+       "pan": 0,
+       "release": 1,
+       "slide": 0
       },
       "n-3": {
        "id": "n-3",
@@ -1747,7 +1792,10 @@
        "pitch": 41,
        "vel": 0.33,
        "chance": 1,
-       "repeat": 1
+       "repeat": 1,
+       "pan": 0,
+       "release": 1,
+       "slide": 0
       }
      },
      "rowSteps": {
@@ -1764,7 +1812,10 @@
        "pitch": 38,
        "vel": 0.9,
        "chance": 0.8,
-       "repeat": 2
+       "repeat": 2,
+       "pan": 0,
+       "release": 1,
+       "slide": 0
       },
       "n-2": {
        "id": "n-2",
@@ -1773,7 +1824,10 @@
        "pitch": 44,
        "vel": 0.7,
        "chance": 1,
-       "repeat": 1
+       "repeat": 1,
+       "pan": 0,
+       "release": 1,
+       "slide": 0
       },
       "n-3": {
        "id": "n-3",
@@ -1782,7 +1836,10 @@
        "pitch": 41,
        "vel": 0.33,
        "chance": 1,
-       "repeat": 1
+       "repeat": 1,
+       "pan": 0,
+       "release": 1,
+       "slide": 0
       }
      },
      "rowSteps": {
@@ -1799,7 +1856,10 @@
        "pitch": 50,
        "vel": 0.5,
        "chance": 1,
-       "repeat": 1
+       "repeat": 1,
+       "pan": 0,
+       "release": 1,
+       "slide": 0
       }
      },
      "rowSteps": {}
@@ -1813,7 +1873,10 @@
        "pitch": 50,
        "vel": 0.5,
        "chance": 1,
-       "repeat": 1
+       "repeat": 1,
+       "pan": 0,
+       "release": 1,
+       "slide": 0
       },
       "n-12": {
        "id": "n-12",
@@ -1822,7 +1885,10 @@
        "pitch": 48,
        "vel": 0.8,
        "chance": 1,
-       "repeat": 1
+       "repeat": 1,
+       "pan": 0,
+       "release": 1,
+       "slide": 0
       }
      },
      "rowSteps": {}
@@ -1846,7 +1912,10 @@
         "pitch": 67,
         "vel": 0.45,
         "chance": 0.9,
-        "repeat": 1
+        "repeat": 1,
+        "pan": 0,
+        "release": 1,
+        "slide": 0
        }
       },
       "rowSteps": {}
@@ -1860,7 +1929,10 @@
         "pitch": 37,
         "vel": 0.95,
         "chance": 1,
-        "repeat": 4
+        "repeat": 4,
+        "pan": 0,
+        "release": 1,
+        "slide": 0
        },
        "n-1": {
         "id": "n-1",
@@ -1869,7 +1941,10 @@
         "pitch": 37,
         "vel": 0.4,
         "chance": 0.25,
-        "repeat": 1
+        "repeat": 1,
+        "pan": 0,
+        "release": 1,
+        "slide": 0
        }
       },
       "rowSteps": {
@@ -1906,7 +1981,10 @@
         "pitch": 37,
         "vel": 0.7,
         "chance": 0.5,
-        "repeat": 3
+        "repeat": 3,
+        "pan": 0,
+        "release": 1,
+        "slide": 0
        }
       },
       "rowSteps": {
@@ -1922,7 +2000,10 @@
         "pitch": 50,
         "vel": 0.5,
         "chance": 1,
-        "repeat": 1
+        "repeat": 1,
+        "pan": 0,
+        "release": 1,
+        "slide": 0
        }
       },
       "rowSteps": {}
@@ -1983,7 +2064,10 @@
        "pitch": 36,
        "vel": 1,
        "chance": 1,
-       "repeat": 1
+       "repeat": 1,
+       "pan": 0,
+       "release": 1,
+       "slide": 0
       },
       "n-5": {
        "id": "n-5",
@@ -1992,7 +2076,10 @@
        "pitch": 37,
        "vel": 0.95,
        "chance": 1,
-       "repeat": 4
+       "repeat": 4,
+       "pan": 0,
+       "release": 1,
+       "slide": 0
       },
       "n-1": {
        "id": "n-1",
@@ -2001,7 +2088,10 @@
        "pitch": 37,
        "vel": 0.4,
        "chance": 0.25,
-       "repeat": 1
+       "repeat": 1,
+       "pan": 0,
+       "release": 1,
+       "slide": 0
       }
      },
      "rowSteps": {
@@ -2017,7 +2107,10 @@
        "pitch": 37,
        "vel": 0.7,
        "chance": 0.5,
-       "repeat": 3
+       "repeat": 3,
+       "pan": 0,
+       "release": 1,
+       "slide": 0
       }
      },
      "rowSteps": {
@@ -2033,7 +2126,10 @@
        "pitch": 37,
        "vel": 0.95,
        "chance": 1,
-       "repeat": 4
+       "repeat": 4,
+       "pan": 0,
+       "release": 1,
+       "slide": 0
       },
       "n-1": {
        "id": "n-1",
@@ -2042,7 +2138,10 @@
        "pitch": 37,
        "vel": 0.4,
        "chance": 0.25,
-       "repeat": 1
+       "repeat": 1,
+       "pan": 0,
+       "release": 1,
+       "slide": 0
       }
      },
      "rowSteps": {
@@ -2396,7 +2495,10 @@
        "pitch": 62,
        "vel": 0.7,
        "chance": 1,
-       "repeat": 1
+       "repeat": 1,
+       "pan": 0,
+       "release": 1,
+       "slide": 0
       }
      },
      "rowSteps": {}
@@ -2502,6 +2604,69 @@
    "op": "mixRouteRemove",
    "mixer": 4,
    "to": 0
+  },
+  {
+   "op": "songSet",
+   "key": "panLaw",
+   "value": "old"
+  },
+  {
+   "op": "songSet",
+   "key": "panLaw",
+   "value": "even"
+  },
+  {
+   "op": "noteAdd",
+   "patternId": "p-1",
+   "trackId": "t-3",
+   "note": {
+    "id": "n-15",
+    "start": 192,
+    "length": 96,
+    "pitch": 74,
+    "vel": 0.6,
+    "pan": -0.4,
+    "release": 2.5,
+    "slide": 120
+   }
+  },
+  {
+   "op": "noteSet",
+   "patternId": "p-1",
+   "trackId": "t-3",
+   "noteId": "n-11",
+   "changes": {
+    "pan": 1.5,
+    "slide": 40
+   }
+  },
+  {
+   "op": "noteSet",
+   "patternId": "p-1",
+   "trackId": "t-5",
+   "noteId": "n-14",
+   "changes": {
+    "release": 0.5
+   }
+  },
+  {
+   "op": "noteSet",
+   "patternId": "p-1",
+   "trackId": "t-2",
+   "noteId": "n-4",
+   "changes": {
+    "pan": -1
+   }
+  },
+  {
+   "op": "noteSet",
+   "patternId": "p-1",
+   "trackId": "t-3",
+   "noteId": "n-15",
+   "changes": {
+    "slide": 0,
+    "release": 1
+   }
   },
   {
    "op": "patternAdd",

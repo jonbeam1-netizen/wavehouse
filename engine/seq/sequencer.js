@@ -39,6 +39,9 @@
 //   repeat      a note with repeat 2..4 is hit that many times, evenly spread over one step (a roll).
 //               On a synth each hit ends when the next begins; the last one takes what is left of
 //               the note (song.js repeatHitLength).
+//   pan, release, slide   (song format 9) travel with the note's start to the instrument, which
+//               plays them (a note's own pan on top of its instrument's, its release time scaled,
+//               a slide from the note before). A note's end carries the defaults (0, 1, 0).
 //   swing       per track: the song's amount times the track's share times the most the data allows
 //               (limits.swingMaxSteps). It moves where things land, last of all (song.js
 //               swingPosition): on 16ths stay, off 16ths are late, positions in between move in
@@ -92,6 +95,10 @@ export class EventList {
     this.pitch = new Int32Array(size);
     this.vel = new Float32Array(size);
     this.on = new Uint8Array(size);
+    /** song format 9: the note's own pan (-1..1), release scale and slide (ms); 0, 1, 0 for an end */
+    this.pan = new Float64Array(size);
+    this.rel = new Float64Array(size);
+    this.slide = new Float64Array(size);
     this.count = 0;
     /** how far the track has got through the list while making the block */
     this.next = 0;
@@ -103,22 +110,19 @@ export class EventList {
    * @param {boolean} on
    * @param {number} pitch
    * @param {number} vel
+   * @param {number} [pan]     the note's own pan (left out = 0)
+   * @param {number} [rel]     its release scale (left out = 1)
+   * @param {number} [slide]   its slide in ms (left out = 0)
    * @returns {void}
    */
-  add(offset, on, pitch, vel) {
+  add(offset, on, pitch, vel, pan, rel, slide) {
     if (this.count >= this.offset.length) return;
     let i = this.count++;
     while (i > 0 && this.offset[i - 1] > offset) {
-      this.offset[i] = this.offset[i - 1];
-      this.pitch[i] = this.pitch[i - 1];
-      this.vel[i] = this.vel[i - 1];
-      this.on[i] = this.on[i - 1];
+      this.shift(i);
       i--;
     }
-    this.offset[i] = offset;
-    this.pitch[i] = pitch;
-    this.vel[i] = vel;
-    this.on[i] = on ? 1 : 0;
+    this.put(i, offset, on, pitch, vel, pan, rel, slide);
   }
 
   /**
@@ -134,16 +138,47 @@ export class EventList {
     if (this.count >= this.offset.length) return;
     let i = this.count++;
     while (i > 0 && this.offset[i - 1] >= offset) {
-      this.offset[i] = this.offset[i - 1];
-      this.pitch[i] = this.pitch[i - 1];
-      this.vel[i] = this.vel[i - 1];
-      this.on[i] = this.on[i - 1];
+      this.shift(i);
       i--;
     }
+    this.put(i, offset, on, pitch, vel, 0, 1, 0);
+  }
+
+  /**
+   * Moves event i - 1 up to i.
+   * @param {number} i
+   * @returns {void}
+   */
+  shift(i) {
+    this.offset[i] = this.offset[i - 1];
+    this.pitch[i] = this.pitch[i - 1];
+    this.vel[i] = this.vel[i - 1];
+    this.on[i] = this.on[i - 1];
+    this.pan[i] = this.pan[i - 1];
+    this.rel[i] = this.rel[i - 1];
+    this.slide[i] = this.slide[i - 1];
+  }
+
+  /**
+   * Writes event i.
+   * @param {number} i
+   * @param {number} offset
+   * @param {boolean} on
+   * @param {number} pitch
+   * @param {number} vel
+   * @param {number|undefined} pan
+   * @param {number|undefined} rel
+   * @param {number|undefined} slide
+   * @returns {void}
+   */
+  put(i, offset, on, pitch, vel, pan, rel, slide) {
     this.offset[i] = offset;
     this.pitch[i] = pitch;
     this.vel[i] = vel;
     this.on[i] = on ? 1 : 0;
+    this.pan[i] = pan === undefined ? 0 : pan;
+    this.rel[i] = rel === undefined ? 1 : rel;
+    this.slide[i] = slide === undefined ? 0 : slide;
   }
 }
 
@@ -291,6 +326,9 @@ export class Sequencer {
     const most = 256;
     this.catchPitch = new Int32Array(most);
     this.catchVel = new Float32Array(most);
+    this.catchPan = new Float64Array(most);
+    this.catchRel = new Float64Array(most);
+    this.catchSlide = new Float64Array(most);
     /** @type {string[]} */
     this.catchNote = new Array(most).fill('');
     this.catchBase = new Float64Array(most);
@@ -498,7 +536,7 @@ export class Sequencer {
     // ...then the new pattern's missing notes start.
     for (let c = 0; c < found; c++) {
       if (this.catchKept[c]) continue;
-      s.events.add(at, true, this.catchPitch[c], this.catchVel[c]);
+      s.events.add(at, true, this.catchPitch[c], this.catchVel[c], this.catchPan[c], this.catchRel[c], this.catchSlide[c]);
       s.hold(this.catchPitch[c], this.catchNote[c], patternId, this.catchBase[c], this.catchCut[c],
         this.catchSeg[c], this.catchSegs[c], this.blockNo, at);
     }
@@ -761,6 +799,9 @@ export class Sequencer {
               if (c >= this.catchPitch.length) return;
               this.catchPitch[c] = note.pitch;
               this.catchVel[c] = note.vel;
+              this.catchPan[c] = note.pan || 0;
+              this.catchRel[c] = note.release > 0 ? note.release : 1;
+              this.catchSlide[c] = note.slide || 0;
               this.catchNote[c] = nid;
               this.catchBase[c] = rowBase;
               this.catchStart[c] = g;
@@ -771,7 +812,7 @@ export class Sequencer {
               this.catchCount = c + 1;
             } else {
               const offset = Math.min(this.frames - 1, Math.max(0, Math.floor(off + (t - a) / this.sps)));
-              s.events.add(offset, true, note.pitch, note.vel);
+              s.events.add(offset, true, note.pitch, note.vel, note.pan || 0, note.release > 0 ? note.release : 1, note.slide || 0);
               s.hold(note.pitch, nid, patternId, rowBase, cut, seg, segs, this.blockNo, offset);
             }
           }

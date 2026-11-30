@@ -1,11 +1,11 @@
 // convertSong(raw, defs): brings a song saved by an older play-test up to today's song format, as
-// plain data, one small step per format number (1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8). Plain data in,
+// plain data, one small step per format number (1 -> 2 -> ... -> 8 -> 9). Plain data in,
 // plain data out: no DOM, no audio, no clock. It never changes `raw`. The result is NOT trusted yet:
 // the open path puts it through cleanSong (song/validate.js) like any other song.
 //
 // Which play-test saved which format: 0.001 = format 1, 0.002 = format 2, 0.003 = format 3,
 // 0.004 and 0.005 = format 7. Formats 4, 5 and 6 were only ever on the test server between 0.003
-// and 0.004.
+// and 0.004; format 8 only on test builds after 0.005 (they still said 0.005).
 //
 // The steps (each also says why the song sounds the same afterwards):
 //   1 -> 2  swing used to be how late the off 16ths are, in steps (0..0.75). It is now an amount
@@ -49,6 +49,13 @@
 //           That is exactly where every mixer track went before routes, so the song sounds the
 //           same bit for bit (proven on a recorded format 7 song: tools/oldsongs/song7.json,
 //           engine-check group "convert").
+//   8 -> 9  the pan law and more values per note. The song gets `panLaw: 'old'`, the balance every
+//           pan used up to format 8 (a sound in the middle 3 dB louder than one turned fully to one
+//           side); new songs get 'even'. Every note gets `pan: 0`, `release: 1` and `slide: 0`: in
+//           the middle (only its instrument's pan counts, as before), the instrument's own release,
+//           no slide. So the song sounds the same bit for bit (proven on a recorded format 8 song:
+//           tools/oldsongs/song8.json, with instrument, mixer, master, drum pad, oscillator and
+//           sampler pans and routes, engine-check group "convert").
 //
 // convertSong gives { raw, from, report } or null when the song is not shaped like a song of its
 // format at all. songFiles.js decides what the player is told (CONVERT_TEXT, convertedNote).
@@ -79,7 +86,7 @@ import { FORMAT, RANGES, DEFAULTS, MAX_ID_LENGTH, MAX_NAME_LENGTH, MAX_PATTERN_S
  *  6 were never published: 2 was a build before 0.002, and 4 to 6 builds that still said 0.003).
  *  A song file and a song in the library say which play-test wrote them (their header's
  *  `playtest`); playtestLabel prefers that: 0.002 saved format 3 too. */
-export const FORMAT_PLAYTEST = Object.freeze({ 1: '0.001', 2: '0.002', 3: '0.003', 4: '0.003', 5: '0.003', 6: '0.003', 7: '0.004' });
+export const FORMAT_PLAYTEST = Object.freeze({ 1: '0.001', 2: '0.002', 3: '0.003', 4: '0.003', 5: '0.003', 6: '0.003', 7: '0.004', 8: '0.005' });
 
 /** Plain words for the screens. */
 export const CONVERT_TEXT = Object.freeze({
@@ -452,10 +459,41 @@ function sevenToEight(raw) {
 }
 
 /**
+ * 8 -> 9: the old pan law, and every note in the middle, with its instrument's own release and no
+ * slide. (Parts and notes that are not shaped like ones are left as they are: cleanSong then drops
+ * them or gives them the same defaults.)
+ * @param {any} raw
+ * @returns {any}
+ */
+function eightToNine(raw) {
+  /** @type {any} */
+  const patterns = {};
+  for (const pid of keysOf(raw.patterns)) {
+    const p = raw.patterns[pid];
+    if (!isObj(p) || !isObj(p.parts)) { patterns[pid] = p; continue; }
+    /** @type {any} */
+    const parts = {};
+    for (const tid of keysOf(p.parts)) {
+      const part = p.parts[tid];
+      if (!isObj(part) || !isObj(part.notes)) { parts[tid] = part; continue; }
+      /** @type {any} */
+      const notes = {};
+      for (const nid of keysOf(part.notes)) {
+        const n = part.notes[nid];
+        notes[nid] = isObj(n) ? Object.assign({}, n, { pan: DEFAULTS.notePan, release: DEFAULTS.noteRelease, slide: DEFAULTS.noteSlide }) : n;
+      }
+      parts[tid] = Object.assign({}, part, { notes });
+    }
+    patterns[pid] = Object.assign({}, p, { parts });
+  }
+  return Object.assign({}, raw, { format: 9, panLaw: DEFAULTS.oldPanLaw, patterns: isObj(raw.patterns) ? patterns : raw.patterns });
+}
+
+/**
  * The steps by the format they start from.
  * @type {Object<number, (raw: any, defs: Defs, report: ConvertReport) => any>}
  */
-export const CONVERT_STEPS = Object.freeze({ 1: oneToTwo, 2: twoToThree, 3: threeToFour, 4: fourToFive, 5: fiveToSix, 6: sixToSeven, 7: sevenToEight });
+export const CONVERT_STEPS = Object.freeze({ 1: oneToTwo, 2: twoToThree, 3: threeToFour, 4: fourToFive, 5: fiveToSix, 6: sixToSeven, 7: sevenToEight, 8: eightToNine });
 
 /**
  * The format number a raw song says it has (1 when it is left out), or -1 when it is not usable.

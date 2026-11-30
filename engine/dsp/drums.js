@@ -33,7 +33,7 @@
 import { makeParamMap } from './paramMap.js';
 import { softClip } from './filter.js';
 import { readAt, levelFor } from './soundBank.js';
-import { soundKey } from '../../song/song.js';
+import { soundKey, panGainLeft, panGainRight } from '../../song/song.js';
 
 /** @typedef {import('../../song/song.js').Track} Track */
 /** @typedef {import('../../song/song.js').ParamDef} ParamDef */
@@ -284,6 +284,10 @@ export class DrumTrack {
   constructor(id, sampleRate, numbers, drumDefs, block, bank) {
     this.id = id;
     this.sr = sampleRate;
+    /** the song's pan law is the even one (song format 9; the processor sets it) */
+    this.panEven = false;
+    /** the pan of the note being hit (song format 9), added to its pad's pan */
+    this.notePan = 0;
     this.numbers = numbers;
     this.dn = numbers.drums;
     this.map = makeParamMap(drumDefs.params);
@@ -387,9 +391,12 @@ export class DrumTrack {
    * Hits the pad `pitch - 36`.
    * @param {number} pitch
    * @param {number} vel
+   * @param {number} [pan]   the note's own pan, -1..1, on top of the pad's (song format 9; left out = 0).
+   *                         A hit has no release and no slide: a note's release and slide do nothing here.
    * @returns {void}
    */
-  noteOn(pitch, vel) {
+  noteOn(pitch, vel, pan) {
+    this.notePan = pan === undefined ? 0 : pan;
     const pad = pitch - 36;
     if (pad < 0 || pad >= this.pads.length) return;
     // A pad that plays a sound from the bank.
@@ -485,9 +492,9 @@ export class DrumTrack {
     const drive = this.get(S.drive, 0);
     if (drive > 1e-4) { h.push = 1 + drive * this.dn.driveMax; h.after = 1 / Math.sqrt(h.push); } else { h.push = 0; h.after = 1; }
     const level = this.get(S.level, 0.8) * (0.2 + 0.8 * vel) * Math.pow(10, (this.dn.outputDb || 0) / 20);
-    const pan = Math.max(-1, Math.min(1, this.get(S.pan, 0)));
-    h.gL = level * (pan > 0 ? 1 - pan : 1);
-    h.gR = level * (pan < 0 ? 1 + pan : 1);
+    const pan = Math.max(-1, Math.min(1, this.notePan !== 0 ? this.get(S.pan, 0) + this.notePan : this.get(S.pan, 0)));
+    h.gL = level * panGainLeft(pan, this.panEven);
+    h.gR = level * panGainRight(pan, this.panEven);
     h.active = true;
     h.pad = pad;
     h.order = this.nextOrder++;
@@ -671,9 +678,9 @@ export class DrumTrack {
     if (drive > 1e-4) { v.push = 1 + drive * this.dn.driveMax; v.after = 1 / Math.sqrt(v.push); } else { v.push = 0; v.after = 1; }
     // Each kind of drum has its own natural gain (tuning.json), so the default kit is balanced.
     const level = this.get(S.level, 0.8) * (0.2 + 0.8 * vel) * this.padGain[type];
-    const pan = Math.max(-1, Math.min(1, this.get(S.pan, 0)));
-    v.gL = level * (pan > 0 ? 1 - pan : 1);
-    v.gR = level * (pan < 0 ? 1 + pan : 1);
+    const pan = Math.max(-1, Math.min(1, this.notePan !== 0 ? this.get(S.pan, 0) + this.notePan : this.get(S.pan, 0)));
+    v.gL = level * panGainLeft(pan, this.panEven);
+    v.gR = level * panGainRight(pan, this.panEven);
   }
 
   /**

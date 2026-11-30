@@ -155,9 +155,10 @@ export async function runNetChecks(timing, onResult) {
     return s.reason === 'full' && host.room.status().players.length === 4 || JSON.stringify(s);
   });
 
-  await check('this play-test speaks net protocol 8 and song format 8 (hello and accept carry the protocol; the song carries routes)', () => {
-    return PROTOCOL === 8 && FORMAT === 8 && make.hello('v', 'g', {}).protocol === 8 && make.accept('v').protocol === 8
-      && host.store.song.format === 8 && g1.store.song.format === 8 && Array.isArray(g1.store.song.mixer) && !('master' in g1.store.song)
+  await check('this play-test speaks net protocol 9 and song format 9 (hello and accept carry the protocol; the song carries routes and its pan law)', () => {
+    return PROTOCOL === 9 && FORMAT === 9 && make.hello('v', 'g', {}).protocol === 9 && make.accept('v').protocol === 9
+      && host.store.song.format === 9 && g1.store.song.format === 9 && Array.isArray(g1.store.song.mixer) && !('master' in g1.store.song)
+      && g1.store.song.panLaw === host.store.song.panLaw && (g1.store.song.panLaw === 'even' || g1.store.song.panLaw === 'old')
       && g1.store.song.mixer.every((/** @type {any} */ mt, /** @type {number} */ n) => JSON.stringify(mt.routes) === (n === 0 ? '[]' : '[{"to":0,"amount":1}]')) || 'protocol ' + PROTOCOL + ', format ' + FORMAT;
   });
 
@@ -167,6 +168,25 @@ export async function runNetChecks(timing, onResult) {
     const realStringify = JSON.stringify;
     /** @type {any} */ (JSON).stringify = function (/** @type {any} */ v, /** @type {any[]} */ ...rest) {
       if (v && typeof v === 'object' && v.type === 'hello') v = Object.assign({}, v, { protocol: 7 });
+      return realStringify.call(JSON, v, ...rest);
+    };
+    try {
+      await old.room.join(code);
+      await waitFor(() => old.transport.status().phase === 'failed', 3000, 'refuse');
+    } finally {
+      /** @type {any} */ (JSON).stringify = realStringify;
+    }
+    const s = old.room.status();
+    old.transport.dispose();
+    return s.reason === 'version' && host.room.status().players.length === 4 || JSON.stringify(s);
+  });
+
+  await check('a player on net protocol 8 (the builds before the pan law and per-note pan, release and slide) is refused like another version, even with the same play-test number', async () => {
+    const old = makePlayer(loop, 'old8', timing);
+    // Its hello says protocol 8: every hello sent while it joins is changed on its way out.
+    const realStringify = JSON.stringify;
+    /** @type {any} */ (JSON).stringify = function (/** @type {any} */ v, /** @type {any[]} */ ...rest) {
+      if (v && typeof v === 'object' && v.type === 'hello') v = Object.assign({}, v, { protocol: 8 });
       return realStringify.call(JSON, v, ...rest);
     };
     try {
@@ -232,6 +252,21 @@ export async function runNetChecks(timing, onResult) {
     const m = host.store.song.mixer;
     return all && JSON.stringify(m[1].routes) === '[{"to":0,"amount":1},{"to":2,"amount":0.15}]' && JSON.stringify(m[3].routes) === '[{"to":2,"amount":1}]' &&
       JSON.stringify(m[4].routes) === '[]' || 'all the same: ' + all + ', routes ' + JSON.stringify(m.slice(1, 5).map((x) => x.routes));
+  });
+
+  await check('the pan law and a note\'s pan, release and slide travel: a friend switches the song to the old law, another adds a note with all three, a third draws its pan (a drag); every PC ends the same', async () => {
+    ok(g1.store.request({ op: 'songSet', key: 'panLaw', value: 'old' }), 'law');
+    ok(g2.store.request({ op: 'noteAdd', patternId: 'P1', trackId: 'T1', note: { id: 'N58', start: 48, length: 24, pitch: 64, vel: 0.7, pan: 0.3, release: 2, slide: 90 } }), 'note');
+    await settle(loop, everyone);
+    for (let v = 0; v < 12; v++) ok(g3.store.request({ op: 'noteSet', patternId: 'P1', trackId: 'T1', noteId: 'N58', changes: { pan: -v / 12 } }, { gesture: 'g3-pan' }), 'pan ' + v);
+    ok(host.store.request({ op: 'noteSet', patternId: 'P1', trackId: 'T1', noteId: 'N0', changes: { release: 0.5, slide: 30 } }), 'host');
+    await settle(loop, everyone);
+    const h = hashSong(host.store.song);
+    const all = [g1, g2, g3].every((p) => hashSong(p.store.song) === h && p.mirrorErrors.length === 0);
+    const notes = host.store.song.patterns.P1.parts.T1.notes;
+    const n = notes.N58, n0 = notes.N0;
+    return all && host.store.song.panLaw === 'old' && n.pan === -11 / 12 && n.release === 2 && n.slide === 90 && n0.release === 0.5 && n0.slide === 30 && n0.pan === 0 ||
+      'all the same: ' + all + ', law ' + host.store.song.panLaw + ', ' + JSON.stringify(n) + ' ' + JSON.stringify(n0);
   });
 
   await check('two friends at once close a loop (5 into 6 and 6 into 5, each fine alone): the host takes the first it gets, refuses the other; every PC ends the same, with one of the two', async () => {
@@ -306,8 +341,9 @@ export async function runNetChecks(timing, onResult) {
     if (eq !== true) return eq;
     const parts = host.store.song.patterns.P1.parts;
     const n = notesIn(host.store.song, 'P1');
-    if (n !== 41) return 'notes in P1: ' + n;
-    return Object.keys(parts.T1.notes).length === 21 && Object.keys(parts.T2.notes).length === 10 && Object.keys(parts.T3.notes).length === 10
+    // 40 new ones, plus N0 of the room's start and N58 of the song format 9 check above.
+    if (n !== 42) return 'notes in P1: ' + n;
+    return Object.keys(parts.T1.notes).length === 22 && Object.keys(parts.T2.notes).length === 10 && Object.keys(parts.T3.notes).length === 10
       || 'per instrument: ' + Object.keys(parts).map((id) => id + ' ' + Object.keys(parts[id].notes).length).join(', ');
   });
 
@@ -537,6 +573,12 @@ export async function runNetChecks(timing, onResult) {
     const st = g4.room.status();
     const colors = new Set(st.players.map((p) => p.color));
     return st.me === 'g4' && colors.size === st.players.length && st.players.length === 4 || JSON.stringify(st.players);
+  });
+
+  await check('the late joiner got the song\'s pan law and the notes\' pan, release and slide with the song', () => {
+    const s = g4.store.song;
+    const n = s.patterns.P1 && s.patterns.P1.parts.T1 ? s.patterns.P1.parts.T1.notes.N58 : null;
+    return s.panLaw === 'old' && !!n && n.pan === -11 / 12 && n.release === 2 && n.slide === 90 || JSON.stringify({ law: s.panLaw, n });
   });
 
   await check('the late joiner got the mixer routes with the song (1 into the master and 2, 3 into 2 only, 4 into nothing)', () => {

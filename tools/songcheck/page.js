@@ -125,7 +125,15 @@ async function main() {
     } catch (err) {
       song7 = null;
     }
-    results.push(...runConvertChecks(realDefs, song7));
+    // Item 58: the recorded format 8 song (pans everywhere, a sampler, routes).
+    let song8 = null;
+    try {
+      const res = await fetch(new URL('../oldsongs/song8.json', import.meta.url), { cache: 'no-store' });
+      if (res.ok) song8 = await res.json();
+    } catch (err) {
+      song8 = null;
+    }
+    results.push(...runConvertChecks(realDefs, song7, song8));
     // Item 57: recording what you play.
     results.push(...runRecordChecks(realDefs));
   } catch (err) {

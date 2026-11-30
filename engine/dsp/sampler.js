@@ -14,7 +14,7 @@
 import { makeParamMap, shapeCurve } from './paramMap.js';
 import { FilterState, runFilter } from './filter.js';
 import { readAt, levelFor } from './soundBank.js';
-import { soundKey } from '../../song/song.js';
+import { soundKey, panGainLeft, panGainRight } from '../../song/song.js';
 
 /** @typedef {import('../../song/song.js').Track} Track */
 /** @typedef {import('../../song/song.js').Defs} Defs */
@@ -52,6 +52,8 @@ class Env {
     this.t = 0;
     this.lvl = 0;
     this.from = 0;
+    /** the note's release time, times the envelope's own (song format 9; 1 = as set) */
+    this.relScale = 1;
   }
 
   /**
@@ -115,7 +117,7 @@ class Env {
     } else if (st === ST_SUSTAIN) {
       lvl = B[s[4]];
     } else {
-      const dur = B[s[5]] * perMs;
+      const dur = B[s[5]] * perMs * this.relScale;
       t = dur > 1 ? t + n / dur : 1;
       if (t >= 1) { lvl = 0; st = ST_IDLE; t = 0; } else {
         const e = Math.pow(2, B[s[8]] * 3);
@@ -157,6 +159,11 @@ class SamplerVoice {
     this.gainPrev = 0;
     this.panLPrev = 1;
     this.panRPrev = 1;
+    /** the note's own pan, -1..1, added to the pan the envelope and LFO give (song format 9) */
+    this.notePan = 0;
+    /** a slide (song format 9): semitones still to go to the note's own pitch, and how many go per sample */
+    this.slideSt = 0;
+    this.slideStep = 0;
     /** a quick fade-out (a stolen, cut or panicked note): 1 down to 0 */
     this.fade = 1;
     this.fadeStep = 0;
@@ -241,6 +248,10 @@ export class SamplerTrack {
     this.g3 = new Float64Array(3);
     this.key = '';
     this.nextOrder = 0;
+    /** the song's pan law is the even one (song format 9; the processor sets it) */
+    this.panEven = false;
+    /** the last key a note started on (a slide starts there), -1 = none yet */
+    this.lastPitch = -1;
     this.problems = 0;
     this.stealSamples = ((numbers.stealFadeMs || 6) * sampleRate) / 1000;
     this.panicSamples = ((numbers.panicFadeMs || 30) * sampleRate) / 1000;
@@ -331,9 +342,16 @@ export class SamplerTrack {
   /**
    * @param {number} pitch
    * @param {number} vel
+   * @param {number} [pan]     the note's own pan, -1..1 (song format 9; left out = 0)
+   * @param {number} [rel]     its release time, times the envelopes' own (left out = 1)
+   * @param {number} [slideMs] its slide (left out or 0 = none): it starts at the pitch of the note
+   *                           before it and glides to its own in that time (only while the sampler
+   *                           plays keys: with Keys off every note has the same pitch)
    * @returns {void}
    */
-  noteOn(pitch, vel) {
+  noteOn(pitch, vel, pan, rel, slideMs) {
+    const from = this.lastPitch;
+    this.lastPitch = pitch;
     const sound = this.bank.get(this.key);
     // A sound that is not in the bank (yet): silence, and the next note after it arrives plays.
     if (!sound) return;
@@ -363,6 +381,16 @@ export class SamplerTrack {
       for (const v of this.voices) if (v.fade < voice.fade) voice = v;
     }
     this.start(voice, pitch, vel, sound);
+    if (!voice.active || voice.pitch !== pitch) return;
+    const r = rel !== undefined && rel > 0 ? rel : 1;
+    voice.amp.relScale = r;
+    voice.menv.relScale = r;
+    voice.notePan = pan === undefined ? 0 : pan;
+    const samples = slideMs !== undefined && slideMs > 0 ? (slideMs * this.sr) / 1000 : 0;
+    if (samples >= 16 && from >= 0 && from !== pitch && B[P.keys] >= 0.5) {
+      voice.slideSt = from - pitch;
+      voice.slideStep = voice.slideSt / samples;
+    }
   }
 
   /**
@@ -420,6 +448,11 @@ export class SamplerTrack {
     v.gainPrev = 0;
     v.panLPrev = 1;
     v.panRPrev = 1;
+    v.notePan = 0;
+    v.slideSt = 0;
+    v.slideStep = 0;
+    v.amp.relScale = 1;
+    v.menv.relScale = 1;
     v.fade = 1;
     v.fadeStep = 0;
     v.amp.start(B[this.ampSlots[0]] > 0);
@@ -523,7 +556,13 @@ export class SamplerTrack {
     // How fast the sound is read, and which level of it.
     const keys = B[P.keys] >= 0.5;
     const root = B[P.root];
-    const st = (keys ? v.pitch - root : 0) + B[P.coarse] + B[P.fine] / 100 + B[P.menvPitch] * m + B[P.lfoPitch] * lfo;
+    let st = (keys ? v.pitch - root : 0) + B[P.coarse] + B[P.fine] / 100 + B[P.menvPitch] * m + B[P.lfoPitch] * lfo;
+    // A slide (song format 9): from the note before, in a straight line, block by block.
+    if (v.slideSt !== 0) {
+      st += v.slideSt;
+      const left = v.slideSt - v.slideStep * n;
+      v.slideSt = (v.slideSt > 0) === (left > 0) && left !== 0 ? left : 0;
+    }
     let step = (sound.rate / sr) * Math.pow(2, st / 12);
     if (step > this.sn.maxStep) step = this.sn.maxStep;
     const k = levelFor(step, sound.levels.length);
@@ -541,9 +580,10 @@ export class SamplerTrack {
     if (lv !== 0) { const y = (lfo + 1) * 0.5; vol *= lv > 0 ? 1 - lv * (1 - y) : 1 + lv * y; }
     if (finished) vol = 0;
     let pan = B[P.menvPan] * m + B[P.lfoPan] * lfo;
+    if (v.notePan !== 0) pan += v.notePan;
     pan = pan < -1 ? -1 : pan > 1 ? 1 : pan;
-    const panL = pan > 0 ? 1 - pan : 1;
-    const panR = pan < 0 ? 1 + pan : 1;
+    const panL = panGainLeft(pan, this.panEven);
+    const panR = panGainRight(pan, this.panEven);
 
     // Per sample: read, loop, fade at the edges.
     const vL = this.vL;

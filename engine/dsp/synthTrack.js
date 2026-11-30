@@ -9,6 +9,7 @@ import { OSC_COUNT } from './slots.js';
 import { FILTER_COMB, FILTER_COMB_HOLLOW } from './filter.js';
 import { halfbandTaps } from './fx/common.js';
 import { RandomBank } from './randomSource.js';
+import { panGainLeft, panGainRight } from '../../song/song.js';
 
 /** @typedef {import('./paramMap.js').ParamMap} ParamMap */
 /** @typedef {import('./slots.js').Slots} Slots */
@@ -157,6 +158,8 @@ export class SynthTrack {
     this.held = new Int32Array(128);
     this.heldCount = 0;
     this.lastPitch = -1;
+    /** the song's pan law is the even one (song format 9; the processor sets it) */
+    this.panEven = false;
     this.nextOrder = 0;
     this.problems = 0;
     this.stealSamples = (n.stealFadeMs * shared.sampleRate) / 1000;
@@ -394,15 +397,26 @@ export class SynthTrack {
   /**
    * @param {number} pitch
    * @param {number} vel
+   * @param {number} [pan]     the note's own pan, -1..1 (song format 9; left out = 0, the middle)
+   * @param {number} [rel]     its release time, times the envelopes' own (left out = 1)
+   * @param {number} [slideMs] its slide (left out or 0 = none): it starts at the pitch of the note
+   *                           before it on this instrument and glides to its own in that time,
+   *                           whatever the Glide knob and "Glide when" say
    * @returns {void}
    */
-  noteOn(pitch, vel) {
+  noteOn(pitch, vel, pan, rel, slideMs) {
     const B = this.base;
     const mode = B[this.S.voice.mode];
-    const glide = B[this.S.voice.glide] > 0.5;
+    const own = slideMs !== undefined && slideMs > 0 && this.lastPitch >= 0;
+    const glideMs = own ? /** @type {number} */ (slideMs) : 0;
+    const glide = own || B[this.S.voice.glide] > 0.5;
+    const p = pan === undefined ? 0 : pan;
+    const panL = p === 0 ? 1 : panGainLeft(p, this.panEven);
+    const panR = p === 0 ? 1 : panGainRight(p, this.panEven);
+    const release = rel !== undefined && rel > 0 ? rel : 1;
     // Glide "only when notes overlap": slide only if a key is still held when this one comes.
     let slide = true;
-    if (this.S.voice.glideMode >= 0 && B[this.S.voice.glideMode] === GLIDE_OVERLAP) {
+    if (!own && this.S.voice.glideMode >= 0 && B[this.S.voice.glideMode] === GLIDE_OVERLAP) {
       slide = false;
       if (mode === MODE_POLY) { for (const v of this.voices) if (v.active && v.gate && !v.leaving) { slide = true; break; } }
       else slide = this.heldCount > 0;
@@ -421,7 +435,8 @@ export class SynthTrack {
         sounding--;
       }
       const v = this.freeVoice();
-      v.start(this, pitch, vel, glide && slide && this.lastPitch >= 0 ? this.lastPitch : pitch);
+      v.noteValues(panL, panR, release, true);
+      v.start(this, pitch, vel, glide && slide && this.lastPitch >= 0 ? this.lastPitch : pitch, glideMs);
     } else {
       const wasHeld = this.heldCount > 0;
       this.forget(pitch);
@@ -430,11 +445,13 @@ export class SynthTrack {
       // Coming from poly mode, extra voices may still sound: fade all but one.
       for (const other of this.voices) if (other !== v && other.active && !other.leaving) other.fadeOut(this.stealSamples);
       if (v) {
-        if (mode === MODE_LEGATO && wasHeld && v.gate) v.retarget(this, pitch, slide);
-        else v.retrigger(this, pitch, vel, slide);
+        v.noteValues(panL, panR, release, false);
+        if (mode === MODE_LEGATO && wasHeld && v.gate) v.retarget(this, pitch, slide, glideMs);
+        else v.retrigger(this, pitch, vel, slide, glideMs);
       } else {
         v = this.freeVoice();
-        v.start(this, pitch, vel, glide && slide && this.lastPitch >= 0 ? this.lastPitch : pitch);
+        v.noteValues(panL, panR, release, true);
+        v.start(this, pitch, vel, glide && slide && this.lastPitch >= 0 ? this.lastPitch : pitch, glideMs);
       }
     }
     this.lastPitch = pitch;

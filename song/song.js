@@ -38,12 +38,20 @@ import { soloPaths } from './routes.js';
  *     tracks its sound goes into (0 = the master) and how much (0..1). A numbered track starts with
  *     one route, into the master at 1; the master's list is always empty. No loops (song/routes.js).
  *     Songs of format 7 are converted (each numbered track: one route into the master at 1, which
- *     is where every mixer track went before, so they sound the same). */
-export const FORMAT = 8;
+ *     is where every mixer track went before, so they sound the same).
+ *  9: the pan law and more values per note. The song got `panLaw`: 'old' (the balance used up to
+ *     format 8: the middle is 3 dB louder than a sound turned fully to one side) or 'even' (equal
+ *     loudness wherever a sound is turned: the usual sine / cosine law, lifted so the middle stays
+ *     exactly as loud as before). A new song is 'even'; a converted older song is 'old', so it
+ *     sounds the same. Every note got `pan` (-1..1, 0 = the middle), `release` (0.25..4, how
+ *     long its release lasts compared to the instrument's own, 1 = the same) and `slide` (0..1000
+ *     ms: the note starts at the pitch of the note before it on that instrument and glides to its
+ *     own in that time; 0 = no slide). Songs of format 8 are converted (song/convert.js). */
+export const FORMAT = 9;
 
 /** The oldest song format cleanSong opens. Older songs (formats 1 to 7) are converted first by
  *  song/convert.js when the game opens them (openAnySong in validate.js). */
-export const OLDEST_FORMAT = 8;
+export const OLDEST_FORMAT = 9;
 
 /** The instrument kinds. 'synth' and 'sampler' play keys (pitch 0..127); 'drums' plays pads. */
 export const TRACK_KINDS = Object.freeze(['synth', 'drums', 'sampler']);
@@ -89,6 +97,11 @@ export const MAX_PLACEMENTS = 4096;
 /** Most markers on the timeline. */
 export const MAX_MARKERS = 256;
 
+/** The pan laws a song may use (song format 9): 'old' is the balance of formats 1 to 8 (a side is
+ *  turned down as the pan goes the other way, the middle is 3 dB louder than a sound turned fully
+ *  to one side); 'even' keeps the loudness even wherever a sound is turned (panGainLeft). */
+export const PAN_LAWS = Object.freeze(['old', 'even']);
+
 /** Most points in one drawn LFO shape. */
 export const MAX_LFO_POINTS = 64;
 
@@ -107,6 +120,12 @@ export const RANGES = Object.freeze({
   trackSwing: Object.freeze({ min: 0, max: 1 }),
   chance: Object.freeze({ min: 0, max: 1 }),
   repeat: Object.freeze({ min: 1, max: 4 }),
+  /** a note's own pan (song format 9) */
+  notePan: Object.freeze({ min: -1, max: 1 }),
+  /** a note's release, times the instrument's own release time (song format 9) */
+  release: Object.freeze({ min: 0.25, max: 4 }),
+  /** a note's slide from the note before it, in ms (song format 9; 0 = no slide) */
+  slide: Object.freeze({ min: 0, max: 1000 }),
   masterVolume: Object.freeze({ min: 0, max: 1.5 }),
   volume: Object.freeze({ min: 0, max: 1.5 }),
   pan: Object.freeze({ min: -1, max: 1 }),
@@ -127,6 +146,14 @@ export const DEFAULTS = Object.freeze({
   trackSwing: 1,
   noteChance: 1,
   noteRepeat: 1,
+  /** song format 9: a note in the middle, with the instrument's own release, and no slide */
+  notePan: 0,
+  noteRelease: 1,
+  noteSlide: 0,
+  /** song format 9: a new song keeps the loudness even when a sound is panned */
+  panLaw: 'even',
+  /** what a song converted from format 8 or older keeps: the balance it was made with */
+  oldPanLaw: 'old',
   placementOffset: 0,
   placementName: '',
   placementColor: -1,
@@ -330,6 +357,10 @@ export const DEFAULTS = Object.freeze({
  * @property {number} vel      0..1
  * @property {number} chance   0..1, how often the note plays (1 = always)
  * @property {number} repeat   1..4, how many times it is hit, evenly spaced inside one step (a roll)
+ * @property {number} pan      -1..1, the note's own pan on top of its instrument's (0 = the middle; format 9)
+ * @property {number} release  0.25..4, its release time times the instrument's own (1 = the same; format 9)
+ * @property {number} slide    0..1000 ms: it starts at the pitch of the note before it on its instrument and
+ *                             glides to its own in that time (0 = no slide; synth and sampler; format 9)
  */
 
 /**
@@ -421,6 +452,8 @@ export const DEFAULTS = Object.freeze({
  * @property {string} name
  * @property {number} bpm
  * @property {number} swing    0..1, the swing amount of the whole song
+ * @property {'old'|'even'} panLaw   how a pan turns a sound (format 9): 'old' the balance of formats 1 to 8,
+ *                                   'even' equal loudness wherever it is turned (panGainLeft)
  * @property {string[]} trackOrder
  * @property {Object<string, Track>} tracks
  * @property {string[]} patternOrder           every pattern id once, in the order the song lists them
@@ -480,6 +513,72 @@ export function clampParam(def, value) {
     return clamp(Math.round(value), def.min, def.max);
   }
   return clamp(value, def.min, def.max);
+}
+
+// ---------------------------------------------------------------------------
+// The pan law (song format 9). The sound engine and the screens use these same two functions, so
+// what a pan does is written down once. A pan is -1 (fully left) .. 0 (the middle) .. 1 (fully right).
+//   'old'   the balance of formats 1 to 8: the side the pan turns away from is turned down in a
+//           straight line, the other side stays at 1. A sound in the middle is 3 dB louder than
+//           the same sound turned fully to one side.
+//   'even'  the usual equal-power law (left = cos, right = sin of a quarter turn), lifted by 3 dB
+//           so a sound in the middle stays exactly as loud as before (1 and 1). Turned fully to
+//           one side it comes out of that side 3 dB louder (x1.414) and not at all from the other,
+//           so its loudness stays even wherever it is turned.
+// At pan 0 both laws give exactly 1 and 1, so a sound in the middle is the same under both.
+
+/**
+ * Whether a song turns pans with the even-loudness law. A song without the field (never the case
+ * for format 9 once cleaned) counts as the old one.
+ * @param {{panLaw?: string}|null|undefined} song
+ * @returns {boolean}
+ */
+export function panIsEven(song) {
+  return !!song && song.panLaw === 'even';
+}
+
+/**
+ * The left side's gain for a pan.
+ * @param {number} pan    -1..1 (clamped)
+ * @param {boolean} even  the even-loudness law (else the old one)
+ * @returns {number}
+ */
+export function panGainLeft(pan, even) {
+  const p = pan < -1 ? -1 : pan > 1 ? 1 : pan;
+  if (!even) return p > 0 ? 1 - p : 1;
+  if (p === 0) return 1;
+  if (p >= 1) return 0;
+  return Math.SQRT2 * Math.cos(((p + 1) * Math.PI) / 4);
+}
+
+/**
+ * The right side's gain for a pan.
+ * @param {number} pan    -1..1 (clamped)
+ * @param {boolean} even  the even-loudness law (else the old one)
+ * @returns {number}
+ */
+export function panGainRight(pan, even) {
+  const p = pan < -1 ? -1 : pan > 1 ? 1 : pan;
+  if (!even) return p < 0 ? 1 + p : 1;
+  if (p === 0) return 1;
+  if (p <= -1) return 0;
+  return Math.SQRT2 * Math.sin(((p + 1) * Math.PI) / 4);
+}
+
+/**
+ * The per-note values of song format 9 (pan, release, slide) and the older chance and repeat of a
+ * note, for copying a note's values onto a new one (paste, chop). Missing ones get their defaults.
+ * @param {Partial<Note>} n
+ * @returns {{chance: number, repeat: number, pan: number, release: number, slide: number}}
+ */
+export function noteValues(n) {
+  return {
+    chance: isNumber(n.chance) ? /** @type {number} */ (n.chance) : DEFAULTS.noteChance,
+    repeat: isNumber(n.repeat) ? /** @type {number} */ (n.repeat) : DEFAULTS.noteRepeat,
+    pan: isNumber(n.pan) ? /** @type {number} */ (n.pan) : DEFAULTS.notePan,
+    release: isNumber(n.release) ? /** @type {number} */ (n.release) : DEFAULTS.noteRelease,
+    slide: isNumber(n.slide) ? /** @type {number} */ (n.slide) : DEFAULTS.noteSlide,
+  };
 }
 
 /**
@@ -952,6 +1051,7 @@ export function createSong(defs) {
     name: DEFAULTS.songName,
     bpm,
     swing: DEFAULTS.swing,
+    panLaw: DEFAULTS.panLaw,
     trackOrder: [],
     tracks: {},
     patternOrder: [],

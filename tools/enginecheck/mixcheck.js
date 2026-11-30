@@ -13,7 +13,7 @@
 //   - a left and a right level per track, and the master limiter's report.
 // The EQ is also measured against the maths its picture is drawn with (input/fxMath.js).
 
-import { createSong, createTrack, createEffect, slotEffects, FORMAT } from '../../song/song.js';
+import { createSong, createTrack, createEffect, slotEffects, FORMAT, panGainLeft, panGainRight } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
 import { cleanSong, songRefusal, REFUSAL_TEXT } from '../../song/validate.js';
 import { eqShape, eqCurveDb, reductionDb } from '../../input/fxMath.js';
@@ -398,7 +398,9 @@ export async function checkMixRound(engine, defs, record, say, oldOnly) {
   const part = await sides(0.5);
   record(G, 'A track panned fully left shows on the left meter only', left[0] > 0.01 && left[1] < 1e-6, 'left ' + left[0].toFixed(3) + ', right ' + left[1].toExponential(1));
   record(G, 'A centred track shows the same on both meters', mid[0] > 0.01 && Math.abs(mid[0] - mid[1]) < 1e-6, 'left ' + mid[0].toFixed(3) + ', right ' + mid[1].toFixed(3));
-  record(G, 'A track panned half right shows the left side at half', Math.abs(part[0] / part[1] - 0.5) < 0.02, 'left ' + part[0].toFixed(3) + ', right ' + part[1].toFixed(3));
+  // A new song turns pans by the even-loudness law (song format 9): half right is left x0.541, right x1.307.
+  const wantHalf = panGainLeft(0.5, true) / panGainRight(0.5, true);
+  record(G, 'A track panned half right shows the left side at ' + wantHalf.toFixed(3) + ' of the right (the even-loudness pan law of a new song)', Math.abs(part[0] / part[1] - wantHalf) < 0.02, 'left ' + part[0].toFixed(3) + ', right ' + part[1].toFixed(3));
   const loud = songOf(defs, [{ id: T, kind: 'synth', params: SINE }]);
   loud.mixer[0].volume = 1.5;
   loud.tracks[T].volume = 1.5;

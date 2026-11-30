@@ -109,6 +109,8 @@ export function sameSongNow() {
   raw.markers = {};
   raw.mixer = [{ volume: raw.master.volume, slots: raw.master.effects }];
   delete raw.master;
+  // An old song keeps the pan law it was made with (song format 9: 'old', as song/convert.js gives it).
+  raw.panLaw = 'old';
   return raw;
 }
 

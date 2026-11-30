@@ -1033,11 +1033,12 @@ export function runChecks(recorded) {
     buildDefs(raw);
     return JSON.stringify(raw) === before;
   });
-  r.check('createSong is the current format (8) and empty', () => {
+  r.check('createSong is the current format (9) and empty, with the even-loudness pan law', () => {
     const s = createSong(defs);
-    return FORMAT === 8 && OLDEST_FORMAT === 8 && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
+    return FORMAT === 9 && OLDEST_FORMAT === 9 && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
+      s.panLaw === 'even' &&
       JSON.stringify(s.markers) === '{}' && JSON.stringify(s.placements) === '{}' && JSON.stringify(s.patterns) === '{}' && JSON.stringify(s.sounds) === '{}' &&
-      JSON.stringify(Object.keys(s)) === '["format","name","bpm","swing","trackOrder","tracks","patternOrder","patterns","placements","markers","mixer","sounds"]';
+      JSON.stringify(Object.keys(s)) === '["format","name","bpm","swing","panLaw","trackOrder","tracks","patternOrder","patterns","placements","markers","mixer","sounds"]';
   });
   r.check('the limits for players\' own sounds: from the file when given, else 10 s, 2 MB, 32 sounds and 32 MB a song', () => {
     const l = defs.limits;
@@ -1461,7 +1462,7 @@ export function runChecks(recorded) {
 
   // ---- 3. Replay
   r.group = '3. Edit replay';
-  r.check('recorded.json loaded: song format 8, at least 100 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 100 && /** @type {any} */ (recorded).format === FORMAT ||
+  r.check('recorded.json loaded: song format 9, at least 100 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 100 && /** @type {any} */ (recorded).format === FORMAT ||
     'recorded.json missing, too short, or not of format ' + FORMAT);
   r.check('replay from an empty song gives the recorded hash (through openEditList)', () => {
     ok(recorded !== null, 'no recording');
@@ -1532,6 +1533,15 @@ export function runChecks(recorded) {
     ok(s !== null, 'not opened');
     const r = s.mixer.map((/** @type {any} */ m) => JSON.stringify(m.routes)).join(' ');
     return r === '[] [{"to":0,"amount":1},{"to":3,"amount":0.75}] [{"to":3,"amount":1}] [{"to":0,"amount":0.9}] []' || r;
+  });
+  r.check('the recorded song uses what format 9 brought: the pan law switched and back, notes with their own pan, release and slide (a pan past the edge clamped)', () => {
+    ok(recorded !== null, 'no recording');
+    const s = openEditList(clone(recorded), defs).song;
+    ok(s !== null, 'not opened');
+    const p1 = s.patterns['p-1'].parts;
+    const a = p1['t-3'].notes['n-15'], b = p1['t-3'].notes['n-11'], c = p1['t-5'].notes['n-14'], d = p1['t-2'].notes['n-4'];
+    return s.panLaw === 'even' && a.pan === -0.4 && a.release === 1 && a.slide === 0 && b.pan === 1 && b.slide === 40 && b.release === 1 &&
+      c.release === 0.5 && c.pan === 0 && d.pan === -1 && d.slide === 0 || JSON.stringify({ law: s.panLaw, a, b, c, d });
   });
   r.check('an edit list marked format 7 (or 6, 5, 4, 3, 2, 1, or with no format) is refused as "old", before any edit is looked at', () => {
     ok(recorded !== null, 'no recording');
@@ -2925,6 +2935,8 @@ export function runChecks(recorded) {
     must(s, { op: 'soundAdd', id: F2.id, sound: F2.entry });
     must(s, { op: 'songSet', key: 'bpm', value: 133 });
     must(s, { op: 'songSet', key: 'swing', value: 0.4 });
+    // Song format 9: the pan law that is not the default of a new song.
+    must(s, { op: 'songSet', key: 'panLaw', value: 'old' });
     must(s, { op: 'mixSet', mixer: 0, key: 'volume', value: 0.7 });
     must(s, { op: 'trackAdd', track: { id: 'S', name: 'Syn', kind: 'synth', color: 5, volume: 1.1, pan: -0.3, mute: true, solo: true, swing: 0.6, mixer: 2,
       params: paramsNotDefault(defs.synth.params),
@@ -2970,10 +2982,10 @@ export function runChecks(recorded) {
     must(s, { op: 'mixRouteRemove', mixer: 4, to: 0 });
     must(s, { op: 'patternAdd', pattern: { id: 'PA', name: 'Verse', color: 7, lengthSteps: 48, parts: {
       S: { notes: {
-        n1: { id: 'n1', start: 30, length: 50, pitch: 61, vel: 0.55, chance: 0.5, repeat: 3 },
-        n2: { id: 'n2', start: 1100, length: 7, pitch: 127, vel: 0.05, chance: 0.01, repeat: 4 },
+        n1: { id: 'n1', start: 30, length: 50, pitch: 61, vel: 0.55, chance: 0.5, repeat: 3, pan: -0.25, release: 2, slide: 80 },
+        n2: { id: 'n2', start: 1100, length: 7, pitch: 127, vel: 0.05, chance: 0.01, repeat: 4, pan: 1, release: 0.25, slide: 1000 },
       }, rowSteps: { 61: 5, 70: 12 } },
-      D: { notes: { n1: { id: 'n1', start: 7, length: 6, pitch: 37, vel: 0.9, chance: 0.25, repeat: 2 } }, rowSteps: { 36: 3 } },
+      D: { notes: { n1: { id: 'n1', start: 7, length: 6, pitch: 37, vel: 0.9, chance: 0.25, repeat: 2, pan: 0.5, release: 3, slide: 12 } }, rowSteps: { 36: 3 } },
     } } });
     must(s, { op: 'patternAdd', pattern: { id: 'PB' } });
     must(s, { op: 'patternAdd', index: 0, pattern: { id: 'PC', name: 'Rows only', color: 0, lengthSteps: 1, parts: { D: { rowSteps: { 37: 1 } } } } });
@@ -2987,7 +2999,7 @@ export function runChecks(recorded) {
   r.check('the full song builds, and every object in it has exactly the fields the song format lists', () => {
     const s = fullSong();
     const keys = (/** @type {any} */ o) => Object.keys(o).join();
-    ok(keys(s) === 'format,name,bpm,swing,trackOrder,tracks,patternOrder,patterns,placements,markers,mixer,sounds', 'song: ' + keys(s));
+    ok(keys(s) === 'format,name,bpm,swing,panLaw,trackOrder,tracks,patternOrder,patterns,placements,markers,mixer,sounds', 'song: ' + keys(s));
     ok(keys(s.sounds[F1.id]) === 'name,rate,channels,frames,bytes,hash' && Object.keys(s.sounds).length === 2, 'sound entry: ' + keys(s.sounds[F1.id]));
     ok(keys(s.tracks.D.padSounds.kick) === 'kind,id', 'file sound ref');
     ok(s.mixer.every((mt) => keys(mt) === 'name,color,volume,pan,mute,solo,slots,routes' && mt.slots.length === defs.limits.mixerSlots), 'mixer: ' + keys(s.mixer[0]));
@@ -3000,7 +3012,7 @@ export function runChecks(recorded) {
     ok(keys(s.tracks.S.effects[0]) === 'id,type,on,params,link' && keys(s.tracks.D.effects[1]) === 'id,type,on,params,link', 'effect: ' + keys(s.tracks.S.effects[0]));
     ok(keys(s.patterns.PA) === 'id,name,color,lengthSteps,parts' && keys(s.patterns.PB) === keys(s.patterns.PA), 'pattern: ' + keys(s.patterns.PA));
     ok(keys(s.patterns.PA.parts.S) === 'notes,rowSteps', 'part: ' + keys(s.patterns.PA.parts.S));
-    ok(keys(s.patterns.PA.parts.S.notes.n1) === 'id,start,length,pitch,vel,chance,repeat', 'note: ' + keys(s.patterns.PA.parts.S.notes.n1));
+    ok(keys(s.patterns.PA.parts.S.notes.n1) === 'id,start,length,pitch,vel,chance,repeat,pan,release,slide', 'note: ' + keys(s.patterns.PA.parts.S.notes.n1));
     ok(keys(s.placements.L1) === 'id,patternId,lane,startStep,lengthSteps,offsetSteps,name,color' && keys(s.placements.L2) === keys(s.placements.L1), 'placement: ' + keys(s.placements.L1));
     ok(keys(s.markers.M1) === 'id,step,name', 'marker: ' + keys(s.markers.M1));
     return s.trackOrder.join() === 'D,S,P' && s.patternOrder.join() === 'PC,PA,PB' && Object.keys(s.tracks.S.params).length === defs.synth.params.length &&
@@ -3009,7 +3021,7 @@ export function runChecks(recorded) {
   r.check('the full song really has a value that is not the default in every field', () => {
     const s = fullSong();
     const empty = createSong(defs);
-    for (const key of ['name', 'bpm', 'swing']) ok(s[key] !== empty[key], 'song.' + key + ' is the default');
+    for (const key of ['name', 'bpm', 'swing', 'panLaw']) ok(s[key] !== empty[key], 'song.' + key + ' is the default');
     for (let m = 0; m < s.mixer.length; m++) {
       const mt = s.mixer[m];
       const plain = empty.mixer[m];
@@ -3042,7 +3054,7 @@ export function runChecks(recorded) {
       ok(Object.keys(pa.parts[tid].rowSteps).length > 0, 'part ' + tid + ' has no row length');
       for (const nid of Object.keys(pa.parts[tid].notes)) {
         const n = pa.parts[tid].notes[nid];
-        ok(n.start !== 0 && n.vel !== 0.8 && n.chance !== 1 && n.repeat !== 1, 'note ' + tid + '/' + nid);
+        ok(n.start !== 0 && n.vel !== 0.8 && n.chance !== 1 && n.repeat !== 1 && n.pan !== 0 && n.release !== 1 && n.slide !== 0, 'note ' + tid + '/' + nid);
       }
     }
     for (const id of ['L1', 'L3']) {

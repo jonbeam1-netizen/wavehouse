@@ -107,6 +107,14 @@ export class SynthVoice {
     this.glideT = 1;
     this.glideDt = 0;
     this.glideBend = 0;
+    /** the note's own pan as a left and a right gain (song format 9), and where the last block
+     *  ended (a legato note that changes it glides there); 1 and 1 = the middle, nothing to do */
+    this.notePanL = 1;
+    this.notePanR = 1;
+    this.panPrevL = 1;
+    this.panPrevR = 1;
+    /** the note's release time, times the envelopes' own (song format 9; 1 = as set) */
+    this.relScale = 1;
     this.age = 0;
     this.rng = (seed * 2654435761) | 1;
 
@@ -202,9 +210,10 @@ export class SynthVoice {
    * @param {number} pitch
    * @param {number} vel
    * @param {number} fromPitch  where the pitch glides from (the same as pitch for no glide)
+   * @param {number} [glideMs]  a note's own slide time (song format 9); left out or 0 = the Glide knob
    * @returns {void}
    */
-  start(track, pitch, vel, fromPitch) {
+  start(track, pitch, vel, fromPitch, glideMs) {
     this.rand2 = this.rnd.random() * 2 - 1;
     for (let r = 0; r < this.rnd.count; r++) this.rnd.restart(r, track.base[track.S.rnd[r].kind]);
     const B = track.base;
@@ -219,7 +228,7 @@ export class SynthVoice {
     this.rand = this.random() * 2 - 1;
     this.order = track.nextOrder++;
     this.pitchNow = fromPitch;
-    this.setGlide(track, pitch, true);
+    this.setGlide(track, pitch, true, glideMs);
     this.age = 0;
     for (let e = 0; e < this.envCount; e++) {
       this.stage[e] = STAGE_ATTACK;
@@ -277,15 +286,16 @@ export class SynthVoice {
    * @param {number} pitch
    * @param {number} vel
    * @param {boolean} slide  false: jump to the pitch (glide set to "only when notes overlap")
+   * @param {number} [glideMs]  a note's own slide time (song format 9); left out or 0 = the Glide knob
    * @returns {void}
    */
-  retrigger(track, pitch, vel, slide) {
+  retrigger(track, pitch, vel, slide, glideMs) {
     const sens = track.base[track.S.voice.velocity];
     this.pitch = pitch;
     this.vel = vel;
     this.velFactor = 1 - sens + sens * vel;
     this.gate = true;
-    this.setGlide(track, pitch, slide);
+    this.setGlide(track, pitch, slide, glideMs);
     this.age = 0;
     for (let e = 0; e < this.envCount; e++) {
       this.stage[e] = STAGE_ATTACK;
@@ -300,23 +310,42 @@ export class SynthVoice {
    * @param {SynthTrack} track
    * @param {number} pitch
    * @param {boolean} slide
+   * @param {number} [glideMs]  a note's own slide time (song format 9); left out or 0 = the Glide knob
    * @returns {void}
    */
-  retarget(track, pitch, slide) {
+  retarget(track, pitch, slide, glideMs) {
     this.pitch = pitch;
     this.gate = true;
-    this.setGlide(track, pitch, slide);
+    this.setGlide(track, pitch, slide, glideMs);
+  }
+
+  /**
+   * A note's own values (song format 9): its pan (as gains by the song's pan law) and its release
+   * scale. A fresh voice starts at the new pan; a voice that goes on (mono, legato) glides there
+   * over its next block.
+   * @param {number} panL
+   * @param {number} panR
+   * @param {number} rel
+   * @param {boolean} fresh
+   * @returns {void}
+   */
+  noteValues(panL, panR, rel, fresh) {
+    this.notePanL = panL;
+    this.notePanR = panR;
+    if (fresh) { this.panPrevL = panL; this.panPrevR = panR; }
+    this.relScale = rel;
   }
 
   /**
    * @param {SynthTrack} track
    * @param {number} pitch
    * @param {boolean} slide  false: no glide this time
+   * @param {number} [glideMs] a note's own slide time (song format 9); left out or 0 = the Glide knob
    * @returns {void}
    */
-  setGlide(track, pitch, slide) {
+  setGlide(track, pitch, slide, glideMs) {
     this.pitchGoal = pitch;
-    const ms = track.base[track.S.voice.glide];
+    const ms = glideMs !== undefined && glideMs > 0 ? glideMs : track.base[track.S.voice.glide];
     const samples = (ms * track.shared.sampleRate) / 1000;
     if (samples < 16 || this.pitchNow === pitch || !slide) {
       this.pitchNow = pitch;
@@ -554,7 +583,8 @@ export class SynthVoice {
       } else if (st === STAGE_SUSTAIN) {
         lvl = pv[S.sustain];
       } else {
-        const dur = pv[S.release] * perMs;
+        // A note's own release (song format 9) scales every envelope's release time alike.
+        const dur = pv[S.release] * perMs * this.relScale;
         t = dur > 1 ? t + n / dur : 1;
         if (t >= 1) { lvl = 0; st = STAGE_IDLE; t = 0; } else {
           const x = exps[e * 3 + 2] === 1 ? t : Math.pow(t, exps[e * 3 + 2]);
@@ -1038,6 +1068,22 @@ export class SynthVoice {
         dL[i] *= w;
         dR[i] *= w;
       }
+    }
+    // The note's own pan (song format 9), gliding across the block when it changed. A note in the
+    // middle (1 and 1) is left alone, so it makes exactly the numbers it made before format 9.
+    const pl1 = this.notePanL, pr1 = this.notePanR;
+    const pl0 = this.panPrevL, pr0 = this.panPrevR;
+    if (pl1 !== 1 || pr1 !== 1 || pl0 !== 1 || pr0 !== 1) {
+      const stepL = (pl1 - pl0) / n, stepR = (pr1 - pr0) / n;
+      let panL = pl0, panR = pr0;
+      for (let i = 0; i < n; i++) {
+        panL += stepL;
+        panR += stepR;
+        dL[i] *= panL;
+        dR[i] *= panR;
+      }
+      this.panPrevL = pl1;
+      this.panPrevR = pr1;
     }
     const amp = this.lvl[ampEnv] * this.velFactor * pv[S.voice.level] * E.voiceGain * (fading ? 1 : fadeNow);
     const g0 = this.ampPrev;

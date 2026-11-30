@@ -10,6 +10,8 @@
 //      every mixer track it is routed to and / or the master sum, times each route's level (song
 //      format 8; a mixer solo opens and closes routes, song/routes.js),
 //   4. the master stage (the master's slots, its fader and pan, the safety limiter),
+//      (every pan of 2 to 4, and a note's own pan inside the instruments, turns by the song's pan
+//      law, song format 9: this.panEven, from song.panLaw, see lawSet),
 //   5. this player's own metronome click and count-in (item 57 C), after the master stage,
 //   6. now and then tells the page the levels, where the song is and how busy it is.
 import {
@@ -21,7 +23,7 @@ import { Click } from '../dsp/click.js';
 import { SoundBank } from '../dsp/soundBank.js';
 import { SamplerTrack } from '../dsp/sampler.js';
 import { applyEdit } from '../../song/edits.js';
-import { slotEffects } from '../../song/song.js';
+import { slotEffects, panIsEven } from '../../song/song.js';
 import { mixerRoutes, mixerOrder, soloPaths, routeOpen, soloLetsIn } from '../../song/routes.js';
 import { applySession, createSession } from '../../song/session.js';
 import { makeParamMap } from '../dsp/paramMap.js';
@@ -113,7 +115,8 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     this.bank = new SoundBank();
     for (const key of Object.keys(o.sounds || {})) this.bank.add(key, /** @type {any} */ (o.sounds)[key]);
     /** @type {FxEnv} */
-    this.fxEnv = { sampleRate, block: this.block, fx: o.numbers.fx, filterContext: this.shared.filterContext };
+    // The song's pan law (format 9): the strips read it from fxEnv, the instruments from their own panEven.
+    this.fxEnv = { sampleRate, block: this.block, fx: o.numbers.fx, filterContext: this.shared.filterContext, panEven: panIsEven(this.song) };
     this.master = new MasterStage(this.fxEnv, o.numbers.trackFadeMs, o.numbers.limiter);
     this.masterSet();
     this.master.volume = this.master.goal;
@@ -759,6 +762,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       this.updateStrips(false);
     } else if (op === 'songSet') {
       this.shared.bpm = song.bpm;
+      if (edit.key === 'panLaw') this.lawSet();
     } else if (op === 'mixSet') {
       // A fader, pan, mute or solo of a mixer track (a solo opens and closes routes and holds back
       // the instruments whose sound does not pass through a soloed track).
@@ -811,11 +815,25 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     if (!song || typeof song !== 'object' || !song.tracks) return;
     this.song = song;
     this.shared.bpm = song.bpm;
+    this.fxEnv.panEven = panIsEven(song);
     this.masterSet();
     this.mixersSet(false, true);
     this.seqer.flush = true;
     this.syncTracks(false);
     this.meterFxDirty = true;
+  }
+
+  /**
+   * The song's pan law changed (song format 9): every pan of the mixer and of the instruments' own
+   * notes turns by the new one from now on (the levels glide there, so nothing clicks).
+   * @returns {void}
+   */
+  lawSet() {
+    this.fxEnv.panEven = panIsEven(this.song);
+    for (const entry of this.list) entry.inst.panEven = this.fxEnv.panEven === true;
+    this.masterSet();
+    this.mixersSet(false, false);
+    this.updateStrips(false);
   }
 
   /** @returns {boolean} */
@@ -870,11 +888,13 @@ class WavehouseProcessor extends AudioWorkletProcessor {
           level: 0, levelNow: 0, dc: new Float64Array(4),
         };
         this.entries.set(id, entry);
+        entry.inst.panEven = this.fxEnv.panEven === true;
         entry.inst.load(track, true);
         entry.strip.set(track, solo, true, true, this.heldBySolo(entry.mixer));
         this.seqer.addTrack(entry, this.session);
       } else {
         entry.mixer = this.mixerOf(track);
+        entry.inst.panEven = this.fxEnv.panEven === true;
         entry.inst.load(track, snap);
         entry.strip.set(track, solo, snap, true, this.heldBySolo(entry.mixer));
       }
@@ -927,7 +947,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       const i = ev.next;
       const o = Math.max(cur, ev.offset[i]);
       if (o > cur) { inst.render(tL, tR, o - cur, cur - at); cur = o; }
-      if (ev.on[i]) inst.noteOn(ev.pitch[i], ev.vel[i]); else inst.noteOff(ev.pitch[i]);
+      if (ev.on[i]) inst.noteOn(ev.pitch[i], ev.vel[i], ev.pan[i], ev.rel[i], ev.slide[i]); else inst.noteOff(ev.pitch[i]);
       ev.next++;
     }
     if (cur < at + n) inst.render(tL, tR, at + n - cur, cur - at);

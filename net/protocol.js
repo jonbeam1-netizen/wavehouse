@@ -46,8 +46,13 @@ import { hashValue } from '../song/hash.js';
  *     route that would close a loop is refused when the host applies it, in the host's true order,
  *     so two friends who each add a route that is fine alone but closes a loop together end with
  *     the same song: the second one in the host's order comes back `refused` to its sender. A
- *     player on protocol 7 or older is refused on hello. */
-export const PROTOCOL = 8;
+ *     player on protocol 7 or older is refused on hello.
+ *  9: song format 9, the pan law and more values per note. songSet may set 'panLaw' ('old' or
+ *     'even'); noteAdd / noteSet (and every pattern or part in patternAdd, patternRestore,
+ *     trackRestore) carry a note's pan, release and slide. The song in welcome / song carries
+ *     `panLaw`. No new message. A player on protocol 8 or older is refused on hello (it would play
+ *     the notes without their pan, release and slide, and every pan with the old law). */
+export const PROTOCOL = 9;
 
 /** PeerJS 1.5.4 refuses (silently, with only an 'error' event) one JSON message of this many UTF-8 bytes
  *  or more. net/transport.js sends long messages in pieces under it; net/loopback.js refuses like PeerJS. */

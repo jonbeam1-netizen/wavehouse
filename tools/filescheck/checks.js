@@ -488,7 +488,8 @@ export async function runFilesChecks(onResult) {
     delete six.sounds;
     const a = songFromFileText(JSON.stringify({ kind: FILE_KIND, format: 6, song: six }), defs);
     const b = songFromFileText(JSON.stringify(six), defs);
-    const same = !!a.song && JSON.stringify(Object.assign({}, a.song, { name: '' })) === JSON.stringify(Object.assign({}, s, { name: '' }));
+    // On its way it passed format 8 to 9 as well: it keeps the old pan law.
+    const same = !!a.song && JSON.stringify(Object.assign({}, a.song, { name: '' })) === JSON.stringify(Object.assign({}, s, { name: '', panLaw: 'old' }));
     return a.error === '' && b.error === '' && !!a.converted && a.converted.from === 6 && same && a.song.name === 'Six (from 0.003)' || a.error + ' ' + b.error;
   });
   await check('a song file of format 7 (play-tests 0.004 and 0.005, made before mixer routes) opens converted: every mixer track into the master, the same music, named after the play-test in its header', () => {
@@ -497,7 +498,8 @@ export async function runFilesChecks(onResult) {
     for (const mt of seven.mixer) delete mt.routes;
     const a = songFromFileText(JSON.stringify({ kind: FILE_KIND, format: 7, playtest: '0.005', name: 'Seven', song: seven }), defs);
     const b = songFromFileText(JSON.stringify(seven), defs);
-    const same = !!a.song && JSON.stringify(Object.assign({}, a.song, { name: '' })) === JSON.stringify(Object.assign({}, s, { name: '' }));
+    // On its way it passed format 8 to 9 as well: it keeps the old pan law.
+    const same = !!a.song && JSON.stringify(Object.assign({}, a.song, { name: '' })) === JSON.stringify(Object.assign({}, s, { name: '', panLaw: 'old' }));
     const routes = !!a.song && a.song.mixer.every((/** @type {any} */ mt, /** @type {number} */ n) => JSON.stringify(mt.routes) === (n === 0 ? '[]' : '[{"to":0,"amount":1}]'));
     return a.error === '' && b.error === '' && !!a.converted && a.converted.from === 7 && same && routes && a.song.name === 'Seven (from 0.005)' &&
       !!b.song && b.song.name === 'Seven (from 0.004)' || a.error + ' ' + b.error + ' ' + (a.song && a.song.name);
@@ -517,6 +519,27 @@ export async function runFilesChecks(onResult) {
       return a.volume === b.volume && a.pan === b.pan && a.mute === b.mute && a.name === b.name;
     });
     return kept && s.name === 'Mixed down (from 0.005)' && s.format === FORMAT || 'kept ' + kept + ', ' + s.name;
+  });
+  await check('a song file of format 8 (the builds after 0.005, made before the pan law) opens converted: the old pan law, every note in the middle with its own release and no slide, the same music', () => {
+    const s = sampleSong('Eight');
+    const eight = Object.assign(JSON.parse(JSON.stringify(s)), { format: 8 });
+    delete eight.panLaw;
+    for (const p of Object.values(eight.patterns)) for (const part of Object.values(/** @type {any} */ (p).parts)) for (const n of Object.values(/** @type {any} */ (part).notes)) { delete n.pan; delete n.release; delete n.slide; }
+    const a = songFromFileText(JSON.stringify({ kind: FILE_KIND, format: 8, playtest: '0.005', name: 'Eight', song: eight }), defs);
+    const same = !!a.song && JSON.stringify(Object.assign({}, a.song, { name: '' })) === JSON.stringify(Object.assign({}, s, { name: '', panLaw: 'old' }));
+    return a.error === '' && !!a.converted && a.converted.from === 8 && same && a.song.name === 'Eight (from 0.005)' && a.song.panLaw === 'old' || a.error + ' ' + (a.song && a.song.name);
+  });
+  await check('the recorded format 8 song (tools/oldsongs/song8.json, pans everywhere, a sampler, a route) opens from a song file, converted, with the old pan law and every pan kept', async () => {
+    const res = await fetch(new URL('../oldsongs/song8.json', import.meta.url), { cache: 'no-store' });
+    if (!res.ok) return 'song8.json could not be read';
+    const raw = await res.json();
+    const r = songFromFileText(JSON.stringify({ kind: FILE_KIND, format: 8, playtest: '0.005', name: raw.name, song: raw }), defs);
+    const s = /** @type {any} */ (r.song);
+    if (!s || !r.converted) return 'not opened converted: ' + r.error;
+    // The check defs have fewer mixer tracks than the game's: compare what both have.
+    const kept = s.mixer.every((/** @type {any} */ mt, /** @type {number} */ n) => mt.pan === raw.mixer[n].pan && mt.volume === raw.mixer[n].volume) &&
+      s.trackOrder.every((/** @type {string} */ id) => s.tracks[id].pan === raw.tracks[id].pan);
+    return kept && s.panLaw === 'old' && s.name === 'Panned about (from 0.005)' && s.format === FORMAT || 'kept ' + kept + ', ' + s.name + ', ' + s.panLaw;
   });
   await check('an old song file opens as "<name> (from <play-test>)", taking the play-test its header names (0.002 saved format 3 too); the sentence names it and the clip grid', () => {
     const s = sampleSong('Old');

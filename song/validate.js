@@ -10,11 +10,11 @@
 //   - strange keys are ignored, and it never throws.
 // A song that is already valid comes out with the same hash, with every field it had.
 //
-// Formats: cleanSong opens song format 8 only.
+// Formats: cleanSong opens song format 9 only.
 //   - A song with a `format` newer than ours gives null.
-//   - A song of format 7 or older gives null too: songRefusal says 'old'. Such a song is not
+//   - A song of format 8 or older gives null too: songRefusal says 'old'. Such a song is not
 //     refused any more on the way in: openAnySong (below) first brings it up to today's format
-//     with convertSong (song/convert.js, one step per format: 1 -> 2 -> ... -> 8, each written
+//     with convertSong (song/convert.js, one step per format: 1 -> 2 -> ... -> 9, each written
 //     down there with why the song sounds the same), renames it "<name> (from 0.003)" and then
 //     puts it through cleanSong like any other song. The open paths (songFiles.js) use
 //     openAnySong; the screens open a converted song as a new copy and say so.
@@ -35,7 +35,7 @@ import { convertSong, convertedName, playtestLabel } from './convert.js';
 /**
  * Upgrade steps: UPGRADES[n] takes a raw song of format n (and the defs) and returns it as format
  * n + 1 (a plain-data change only, never changing `raw` itself; cleanSong checks everything afterwards).
- * Empty: cleanSong opens format 8 only. Older songs go through openAnySong / convertSong.
+ * Empty: cleanSong opens format 9 only. Older songs go through openAnySong / convertSong.
  * @type {Object<number, (raw: any, defs: Defs) => any>}
  */
 export const UPGRADES = {};
@@ -49,7 +49,7 @@ export const REFUSAL_TEXT = Object.freeze({
 
 /**
  * Whether a raw song can be opened by format, before anything else is looked at:
- * '' (yes), 'old' (format 7 or older: made before mixer routes), 'newer'
+ * '' (yes), 'old' (format 8 or older: made before the pan law and per-note pan, release and slide), 'newer'
  * (a format this play-test does not know yet) or 'broken' (not a song at all).
  * REFUSAL_TEXT[reason] is the sentence to show.
  * @param {any} raw
@@ -242,7 +242,7 @@ function goodPart(p, defs, kind) {
     const n = p.notes[key];
     if (!isObj(n)) continue;
     // The key is the note's id in a valid song; a note whose id field differs is taken by its key.
-    const note = cleanNote(Object.assign(pick(n, { start: 'number', length: 'number', pitch: 'number', vel: 'number', chance: 'number', repeat: 'number' }), { id: key }), defs, kind);
+    const note = cleanNote(Object.assign(pick(n, { start: 'number', length: 'number', pitch: 'number', vel: 'number', chance: 'number', repeat: 'number', pan: 'number', release: 'number', slide: 'number' }), { id: key }), defs, kind);
     if (note === null) continue;
     notes[key] = note;
     count += 1;
@@ -296,6 +296,8 @@ function rebuild(raw, defs) {
   applyEdit(song, { op: OP.songSet, key: 'name', value: raw.name }, defs);
   applyEdit(song, { op: OP.songSet, key: 'bpm', value: raw.bpm }, defs);
   applyEdit(song, { op: OP.songSet, key: 'swing', value: raw.swing }, defs);
+  // Song format 9: the pan law. Left out or unknown: the default of a new song (createSong).
+  applyEdit(song, { op: OP.songSet, key: 'panLaw', value: raw.panLaw }, defs);
 
   // Players' own sound files first (song format 7), so the tracks that play them find them. Each
   // entry on its own: a bad one is left out (a sampler naming it then has no sound, a pad plays its

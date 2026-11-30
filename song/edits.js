@@ -25,9 +25,10 @@
 //
 // THE OPS (op: fields -> what the undo is)
 //
-// songSet        key: 'name'|'bpm'|'swing', value
+// songSet        key: 'name'|'bpm'|'swing'|'panLaw', value
 //                bpm clamped to limits.bpmMin..bpmMax, swing 0..1 (the amount for the whole song),
-//                name cut to 64 characters. (The master volume is mixSet on mixer 0 since song
+//                name cut to 64 characters, panLaw 'old' or 'even' (song format 9; anything else
+//                is refused). (The master volume is mixSet on mixer 0 since song
 //                format 5.)                                        -> songSet (old value)
 // trackAdd       track (complete Track; missing params get their defaults, unknown params are
 //                dropped; mixer left out = 0, the master), index?  -> trackRemove
@@ -169,13 +170,15 @@
 //                again). Kept in pattern.parts[trackId].rowSteps[pitch]; a part in patternAdd /
 //                patternRestore / trackRestore may carry rowSteps too (left out = none).
 //                                                                  -> rowSet (old steps, 0 = none)
-// noteAdd        patternId, trackId, note {id, start, length, pitch, vel?, chance?, repeat?}
+// noteAdd        patternId, trackId, note {id, start, length, pitch, vel?, chance?, repeat?, pan?, release?, slide?}
 //                (maxNotesPerPattern: per instrument in one pattern)
 //                start 0.., length 1.. (ticks), pitch 0..127 (drum tracks: 36..36+pads-1), vel 0..1,
 //                chance 0..1 (left out = 1, always plays), repeat 1..4 whole (left out = 1).
+//                Song format 9: pan -1..1 (left out = 0, the middle), release 0.25..4 (left out =
+//                1, the instrument's own release), slide 0..1000 ms (left out = 0, no slide).
 //                                                                  -> noteRemove
 // noteRemove     patternId, trackId, noteId                        -> noteAdd
-// noteSet        patternId, trackId, noteId, changes {start?, length?, pitch?, vel?, chance?, repeat?}
+// noteSet        patternId, trackId, noteId, changes {start?, length?, pitch?, vel?, chance?, repeat?, pan?, release?, slide?}
 //                (at least one)                                    -> noteSet (old values)
 // placeAdd       placement {id, patternId, lane, startStep, lengthSteps?, offsetSteps?, name?, color?}
 //                (MAX_PLACEMENTS) Any pattern, also an empty one, on any lane. lane: whole,
@@ -233,7 +236,7 @@
 import {
   SOUND_ID_LENGTH, SOUND_MIN_RATE, SOUND_MAX_RATE, soundUsers, soundsTotalBytes,
   TICKS_PER_STEP, TRACK_COLORS, MAX_PATTERN_STEPS, MAX_SONG_STEPS, MAX_PLACEMENTS, MAX_MARKERS,
-  MAX_LFO_POINTS, MAX_BATCH, MAX_NAME_LENGTH, MAX_ID_LENGTH, RANGES, DEFAULTS,
+  MAX_LFO_POINTS, MAX_BATCH, MAX_NAME_LENGTH, MAX_ID_LENGTH, RANGES, DEFAULTS, PAN_LAWS,
   clamp, isNumber, clampParam, copyPlain, paramDefsFor, paramDefFor, pitchRange, defaultLfoShape, isTrackKind,
 } from './song.js';
 import { routeOf, routeRefusal } from './routes.js';
@@ -899,8 +902,14 @@ function normNote(n, range) {
   // A note saved before chance and repeat existed has neither: it always plays, once.
   const chance = normNum(n.chance, RANGES.chance.min, RANGES.chance.max, DEFAULTS.noteChance);
   const repeat = normInt(n.repeat, RANGES.repeat.min, RANGES.repeat.max, DEFAULTS.noteRepeat);
+  // Song format 9: a note left without them sits in the middle, keeps its instrument's release
+  // and does not slide (it sounds as every note did before).
+  const pan = normNum(n.pan, RANGES.notePan.min, RANGES.notePan.max, DEFAULTS.notePan);
+  const release = normNum(n.release, RANGES.release.min, RANGES.release.max, DEFAULTS.noteRelease);
+  const slide = normNum(n.slide, RANGES.slide.min, RANGES.slide.max, DEFAULTS.noteSlide);
   if (start === null || length === null || pitch === null || vel === null || chance === null || repeat === null) return null;
-  return { id: n.id, start, length, pitch, vel, chance, repeat };
+  if (pan === null || release === null || slide === null) return null;
+  return { id: n.id, start, length, pitch, vel, chance, repeat, pan, release, slide };
 }
 
 /**
@@ -1110,6 +1119,11 @@ function songSet(song, e, defs) {
   } else if (e.key === 'swing') {
     value = normNum(e.value, RANGES.swing.min, RANGES.swing.max, undefined);
     old = song.swing;
+  } else if (e.key === 'panLaw') {
+    // Song format 9: which pan law the whole song uses (song.js PAN_LAWS). Not clamped: a law
+    // this play-test does not know is refused.
+    value = typeof e.value === 'string' && PAN_LAWS.includes(e.value) ? e.value : null;
+    old = song.panLaw;
   } else {
     return null;
   }
@@ -1862,6 +1876,9 @@ function noteSet(song, e, defs) {
     else if (key === 'vel') value = normNum(v, RANGES.vel.min, RANGES.vel.max, undefined);
     else if (key === 'chance') value = normNum(v, RANGES.chance.min, RANGES.chance.max, undefined);
     else if (key === 'repeat') value = normInt(v, RANGES.repeat.min, RANGES.repeat.max, undefined);
+    else if (key === 'pan') value = normNum(v, RANGES.notePan.min, RANGES.notePan.max, undefined);
+    else if (key === 'release') value = normNum(v, RANGES.release.min, RANGES.release.max, undefined);
+    else if (key === 'slide') value = normNum(v, RANGES.slide.min, RANGES.slide.max, undefined);
     if (value === null) return null;
     clean[key] = value;
   }

@@ -3,7 +3,11 @@
 // slot effects, its fader, pan and mute, then its routes: song format 8) and the master stage (the
 // master's slot effects, its fader and pan, and a safety limiter so a loud patch can never clip
 // hard). Every level change glides over a block, so nothing clicks.
+// Every pan here (instrument, mixer track, master) turns by the song's pan law (song format 9,
+// song.js panGainLeft): env.panEven, set by the processor from song.panLaw before the strips take
+// their settings. With the old law, or with a pan in the middle, the numbers are those of format 8.
 import { EffectChain } from './fx/chain.js';
+import { panGainLeft, panGainRight } from '../../song/song.js';
 
 /** @typedef {import('../../song/song.js').Track} Track */
 /** @typedef {import('../../song/song.js').Effect} Effect */
@@ -31,6 +35,8 @@ export class TrackStrip {
     /** the track was removed: fade out, then drop */
     this.dying = false;
     this.chain = new EffectChain(env);
+    /** the shared environment: its panEven says which pan law the song uses */
+    this.fxEnv = env;
   }
 
   /**
@@ -46,9 +52,9 @@ export class TrackStrip {
   set(track, anySolo, snap, effects, held) {
     const audible = !track.mute && (!anySolo || track.solo) && held !== true;
     this.goal = this.dying || !audible ? 0 : track.volume;
-    const pan = track.pan;
-    this.goalL = pan > 0 ? 1 - pan : 1;
-    this.goalR = pan < 0 ? 1 + pan : 1;
+    const even = this.fxEnv.panEven === true;
+    this.goalL = panGainLeft(track.pan, even);
+    this.goalR = panGainRight(track.pan, even);
     if (effects !== false) this.chain.load(track.effects);
     if (snap) { this.gain = this.goal; this.panL = this.goalL; this.panR = this.goalR; }
   }
@@ -174,9 +180,9 @@ export class MixBus {
   set(mt, effects, snap, reload) {
     const s = this.strip;
     s.goal = mt.mute ? 0 : mt.volume;
-    const pan = mt.pan;
-    s.goalL = pan > 0 ? 1 - pan : 1;
-    s.goalR = pan < 0 ? 1 + pan : 1;
+    const even = s.fxEnv.panEven === true;
+    s.goalL = panGainLeft(mt.pan, even);
+    s.goalR = panGainRight(mt.pan, even);
     if (reload !== false) s.chain.load(effects);
     if (snap) { s.gain = s.goal; s.panL = s.goalL; s.panR = s.goalR; }
   }
@@ -362,6 +368,8 @@ export class MasterStage {
     this.goalL = 1;
     this.goalR = 1;
     this.chain = new EffectChain(env);
+    /** the shared environment: its panEven says which pan law the song uses */
+    this.fxEnv = env;
     this.bufL = new Float32Array(env.block);
     this.bufR = new Float32Array(env.block);
     this.threshold = limiter.threshold;
@@ -384,8 +392,9 @@ export class MasterStage {
   set(volume, effects, pan, mute) {
     this.goal = mute === true ? 0 : Number.isFinite(volume) ? volume : 1;
     const p = Number.isFinite(pan) ? /** @type {number} */ (pan) : 0;
-    this.goalL = p > 0 ? 1 - p : 1;
-    this.goalR = p < 0 ? 1 + p : 1;
+    const even = this.fxEnv.panEven === true;
+    this.goalL = panGainLeft(p, even);
+    this.goalR = panGainRight(p, even);
     this.chain.load(effects);
   }
 

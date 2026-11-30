@@ -5,7 +5,7 @@
 // real data files. No view, no sound. (That they SOUND the same is tools/engine-check.html,
 // group "convert", against the old engines' recorded sound.)
 
-import { FORMAT, MAX_NAME_LENGTH, createSong, createTrack, createPattern } from '../../song/song.js';
+import { FORMAT, MAX_NAME_LENGTH, createSong, createTrack, createPattern, panGainLeft, panGainRight } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
 import { hashSong } from '../../song/hash.js';
 import { cleanSong, openAnySong, songRefusal } from '../../song/validate.js';
@@ -15,7 +15,7 @@ import { oldSong1, oldSong2, oldSong3, masterFollower3 } from '../oldsongs/fixtu
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('./checks.js').CheckResult} CheckResult */
 
-const GROUP = '13. Old songs converted (play-tests 0.001 to 0.005, song formats 1 to 7)';
+const GROUP = '13. Old songs converted (play-tests 0.001 to 0.005 and the builds after it, song formats 1 to 8)';
 
 /**
  * A deep copy of plain data.
@@ -36,15 +36,51 @@ function names(song) {
 }
 
 /**
- * A song of format 7 (play-tests 0.004 and 0.005) made from today's: no routes on any mixer track.
+ * A song of format 8 (the builds after 0.005) made from today's: no pan law, and notes without
+ * their own pan, release and slide.
+ * @param {any} song   a song of today's format
+ * @returns {any}
+ */
+function asFormat8(song) {
+  const raw = clone(song);
+  raw.format = 8;
+  delete raw.panLaw;
+  for (const p of Object.values(raw.patterns)) {
+    for (const part of Object.values(/** @type {any} */ (p).parts)) {
+      for (const n of Object.values(/** @type {any} */ (part).notes)) { delete n.pan; delete n.release; delete n.slide; }
+    }
+  }
+  return raw;
+}
+
+/**
+ * A song of format 7 (play-tests 0.004 and 0.005) made from today's: also no routes on any mixer track.
  * @param {any} song   a song of today's format
  * @returns {any}
  */
 function asFormat7(song) {
-  const raw = clone(song);
+  const raw = asFormat8(song);
   raw.format = 7;
   for (const mt of raw.mixer) delete mt.routes;
   return raw;
+}
+
+/**
+ * A converted song's notes without the values format 9 added, when those are the defaults
+ * (pan 0, release 1, slide 0); a note with anything else keeps them, so a compare then fails.
+ * @param {any} patterns
+ * @returns {any}
+ */
+function withoutNoteDefaults(patterns) {
+  const out = clone(patterns);
+  for (const p of Object.values(out)) {
+    for (const part of Object.values(/** @type {any} */ (p).parts)) {
+      for (const n of Object.values(/** @type {any} */ (part).notes)) {
+        if (n.pan === 0 && n.release === 1 && n.slide === 0) { delete n.pan; delete n.release; delete n.slide; }
+      }
+    }
+  }
+  return out;
 }
 
 /**
@@ -52,9 +88,11 @@ function asFormat7(song) {
  * @param {Defs} defs   the game's real defs
  * @param {any} [song7]  tools/oldsongs/song7.json (a format 7 song with mixer tracks, slots, pans and a
  *                       mute, whose sound before routes is recorded), when the page could read it
+ * @param {any} [song8]  tools/oldsongs/song8.json (a format 8 song with pans everywhere and a sampler,
+ *                       whose sound before format 9 is recorded), when the page could read it
  * @returns {CheckResult[]}
  */
-export function runConvertChecks(defs, song7) {
+export function runConvertChecks(defs, song7, song8) {
   /** @type {CheckResult[]} */
   const list = [];
   /**
@@ -272,10 +310,10 @@ export function runConvertChecks(defs, song7) {
     applyEdit(s, { op: 'mixSet', mixer: 3, key: 'pan', value: 0.5 }, defs);
     const raw = asFormat7(s);
     const before = JSON.stringify(raw);
+    const out = /** @type {any} */ (CONVERT_STEPS)[7](clone(raw), defs, { clips: 0, sharedPatterns: 0, ownPatterns: 0, followers: 0 });
     const conv = convertSong(raw, defs);
-    if (!conv) return 'not converted';
-    const out = conv.raw;
-    const ok = out.format === 8 && conv.from === 7 && JSON.stringify(raw) === before && JSON.stringify(out.mixer[0].routes) === '[]' &&
+    if (!conv || !out) return 'not converted';
+    const ok = out.format === 8 && conv.from === 7 && conv.raw.format === FORMAT && JSON.stringify(raw) === before && JSON.stringify(out.mixer[0].routes) === '[]' &&
       out.mixer.slice(1).every((/** @type {any} */ mt) => JSON.stringify(mt.routes) === '[{"to":0,"amount":1}]');
     // Everything but the routes and the format is exactly what it was.
     const back = clone(out);
@@ -291,6 +329,8 @@ export function runConvertChecks(defs, song7) {
     const o = openAnySong(asFormat7(s), defs, '0.005');
     if (!o.song || !o.converted) return 'did not open converted: ' + o.reason;
     applyEdit(s, { op: 'songSet', key: 'name', value: 'Late night (from 0.005)' }, defs);
+    // On its way it passed format 8 to 9 as well: it keeps the old pan law.
+    applyEdit(s, { op: 'songSet', key: 'panLaw', value: 'old' }, defs);
     return o.converted.from === 7 && o.song.name === 'Late night (from 0.005)' && hashSong(o.song) === hashSong(s) && songRefusal(asFormat7(s)) === 'old' || o.song.name;
   });
   check('the recorded format 7 song (tools/oldsongs/song7.json: mixer tracks, slots, pans, a muted mixer track) converts and keeps every mixer setting and slot', () => {
@@ -317,8 +357,94 @@ export function runConvertChecks(defs, song7) {
         delete tracks[id].params[p];
       }
     }
-    return s.format === 8 && s.trackOrder.join() === raw.trackOrder.join() && s.mixer[4].mute === true && s.tracks.lead.mixer === 4 && JSON.stringify(tracks) === JSON.stringify(raw.tracks) &&
-      JSON.stringify(s.patterns) === JSON.stringify(raw.patterns) || 'something else changed';
+    return s.format === 9 && s.panLaw === 'old' && s.trackOrder.join() === raw.trackOrder.join() && s.mixer[4].mute === true && s.tracks.lead.mixer === 4 && JSON.stringify(tracks) === JSON.stringify(raw.tracks) &&
+      JSON.stringify(withoutNoteDefaults(s.patterns)) === JSON.stringify(raw.patterns) || 'something else changed';
+  });
+
+  // Song format 8 to 9 (item 58): the pan law and more values per note.
+  check('format 8 to 9: the song gets the old pan law; every note gets pan 0, release 1, slide 0; nothing else changes', () => {
+    const s = createSong(defs);
+    applyEdit(s, { op: 'trackAdd', track: createTrack(defs, 'synth', 'a', 'A', 2) }, defs);
+    applyEdit(s, { op: 'patternAdd', pattern: createPattern('p', 'P', 16) }, defs);
+    applyEdit(s, { op: 'noteAdd', patternId: 'p', trackId: 'a', note: { id: 'n', start: 24, length: 48, pitch: 60, vel: 0.7, chance: 0.5, repeat: 2 } }, defs);
+    applyEdit(s, { op: 'mixSet', mixer: 2, key: 'pan', value: -0.6 }, defs);
+    const raw = asFormat8(s);
+    const before = JSON.stringify(raw);
+    const conv = convertSong(raw, defs);
+    if (!conv) return 'not converted';
+    const out = conv.raw;
+    const n = out.patterns.p.parts.a.notes.n;
+    const ok = out.format === 9 && conv.from === 8 && out.panLaw === 'old' && JSON.stringify(raw) === before && n.pan === 0 && n.release === 1 && n.slide === 0 &&
+      n.chance === 0.5 && n.repeat === 2 && typeof CONVERT_STEPS[8] === 'function';
+    const back = asFormat8(out);
+    return ok && JSON.stringify(back) === before || JSON.stringify({ law: out.panLaw, n });
+  });
+  check('format 8 opens converted as a new copy and comes out the same song as today\'s with the old pan law (hash for hash)', () => {
+    const s = createSong(defs);
+    applyEdit(s, { op: 'songSet', key: 'name', value: 'Routed' }, defs);
+    applyEdit(s, { op: 'trackAdd', track: Object.assign(createTrack(defs, 'drums', 'k', 'K', 1), { mixer: 1, pan: 0.4 }) }, defs);
+    applyEdit(s, { op: 'patternAdd', pattern: createPattern('p', '', 16) }, defs);
+    applyEdit(s, { op: 'noteAdd', patternId: 'p', trackId: 'k', note: { id: 'n', start: 0, length: 6, pitch: 36, vel: 1 } }, defs);
+    applyEdit(s, { op: 'mixRouteSet', mixer: 1, to: 2, amount: 0.5 }, defs);
+    const o = openAnySong(asFormat8(s), defs, '0.005');
+    if (!o.song || !o.converted) return 'did not open converted: ' + o.reason;
+    applyEdit(s, { op: 'songSet', key: 'name', value: 'Routed (from 0.005)' }, defs);
+    applyEdit(s, { op: 'songSet', key: 'panLaw', value: 'old' }, defs);
+    return o.converted.from === 8 && o.song.name === 'Routed (from 0.005)' && hashSong(o.song) === hashSong(s) && songRefusal(asFormat8(s)) === 'old' || o.song.name;
+  });
+  check('the recorded format 8 song (tools/oldsongs/song8.json: pans on instruments, mixer tracks, the master, drum pads, oscillators and a sampler, routes) converts and keeps everything', () => {
+    if (!song8) return 'tools/oldsongs/song8.json could not be read';
+    const raw = clone(song8);
+    const o = openAnySong(raw, defs);
+    const s = /** @type {any} */ (o.song);
+    if (!s || !o.converted) return 'did not open converted: ' + o.reason;
+    const notes = Object.values(s.patterns).flatMap((/** @type {any} */ p) => Object.values(p.parts).flatMap((/** @type {any} */ part) => Object.values(part.notes)));
+    if (!notes.every((/** @type {any} */ n) => n.pan === 0 && n.release === 1 && n.slide === 0)) return 'a note is not at the defaults';
+    // Every knob the song had keeps its value (a knob added since, like the synth's Bend range, is at its default).
+    for (const id of Object.keys(raw.tracks)) {
+      for (const p of Object.keys(raw.tracks[id].params)) if (s.tracks[id].params[p] !== raw.tracks[id].params[p]) return 'track ' + id + ' knob ' + p;
+      for (const key of ['pan', 'volume', 'mixer', 'mute', 'solo']) if (s.tracks[id][key] !== raw.tracks[id][key]) return 'track ' + id + ' ' + key;
+    }
+    return s.format === 9 && s.panLaw === 'old' && o.converted.from === 8 && JSON.stringify(s.mixer) === JSON.stringify(raw.mixer) &&
+      JSON.stringify(withoutNoteDefaults(s.patterns)) === JSON.stringify(raw.patterns) && JSON.stringify(s.placements) === JSON.stringify(raw.placements) && notes.length > 40 || 'something else changed';
+  });
+  check('the pan laws: in the middle both give exactly 1 and 1; the old one is the balance of format 8; the even one keeps left² + right² the same everywhere', () => {
+    for (const even of [false, true]) if (panGainLeft(0, even) !== 1 || panGainRight(0, even) !== 1) return 'middle, even ' + even;
+    for (let i = -20; i <= 20; i++) {
+      const p = i / 20;
+      if (panGainLeft(p, false) !== (p > 0 ? 1 - p : 1) || panGainRight(p, false) !== (p < 0 ? 1 + p : 1)) return 'old law at ' + p;
+      const l = panGainLeft(p, true), r = panGainRight(p, true);
+      if (Math.abs(l * l + r * r - 2) > 1e-12 || l < 0 || r < 0) return 'even law at ' + p + ': ' + l + ', ' + r;
+      if ((p < 0 && !(l > r)) || (p > 0 && !(r > l))) return 'even law side at ' + p;
+    }
+    return panGainLeft(1, true) === 0 && panGainRight(-1, true) === 0 && Math.abs(panGainRight(1, true) - Math.SQRT2) < 1e-12 && panGainLeft(2, true) === 0 || 'edges';
+  });
+  check('the pan law is a named edit with undo; an unknown law is refused; cleanSong keeps it, and a format 9 song without one gets the even law', () => {
+    const s = createSong(defs);
+    const undo = applyEdit(s, { op: 'songSet', key: 'panLaw', value: 'old' }, defs);
+    if (s.panLaw !== 'old' || !undo || undo.value !== 'even') return 'set: ' + JSON.stringify(undo);
+    if (applyEdit(s, { op: 'songSet', key: 'panLaw', value: 'loud' }, defs) !== null || applyEdit(s, { op: 'songSet', key: 'panLaw', value: 1 }, defs) !== null) return 'unknown law taken';
+    const kept = cleanSong(clone(s), defs);
+    applyEdit(s, undo, defs);
+    const bare = clone(s);
+    delete bare.panLaw;
+    const fresh = cleanSong(bare, defs);
+    return s.panLaw === 'even' && !!kept && kept.panLaw === 'old' && !!fresh && fresh.panLaw === 'even' || JSON.stringify([s.panLaw, kept && kept.panLaw, fresh && fresh.panLaw]);
+  });
+  check('a note\'s pan, release and slide: clamped, left out = the defaults, wrong type refused, undo puts them back', () => {
+    const s = createSong(defs);
+    applyEdit(s, { op: 'trackAdd', track: createTrack(defs, 'synth', 'a', 'A', 2) }, defs);
+    applyEdit(s, { op: 'patternAdd', pattern: createPattern('p', 'P', 16) }, defs);
+    applyEdit(s, { op: 'noteAdd', patternId: 'p', trackId: 'a', note: { id: 'n', start: 0, length: 24, pitch: 60 } }, defs);
+    const n = s.patterns.p.parts.a.notes.n;
+    if (n.pan !== 0 || n.release !== 1 || n.slide !== 0) return 'defaults ' + JSON.stringify(n);
+    const undo = applyEdit(s, { op: 'noteSet', patternId: 'p', trackId: 'a', noteId: 'n', changes: { pan: -3, release: 9, slide: 5000 } }, defs);
+    if (n.pan !== -1 || n.release !== 4 || n.slide !== 1000) return 'clamped ' + JSON.stringify(n);
+    if (applyEdit(s, { op: 'noteSet', patternId: 'p', trackId: 'a', noteId: 'n', changes: { pan: 'left' } }, defs) !== null) return 'a word for a pan was taken';
+    if (applyEdit(s, { op: 'noteAdd', patternId: 'p', trackId: 'a', note: { id: 'm', start: 0, length: 24, pitch: 61, slide: null } }, defs) !== null) return 'a null slide was taken';
+    applyEdit(s, /** @type {any} */ (undo), defs);
+    applyEdit(s, { op: 'noteSet', patternId: 'p', trackId: 'a', noteId: 'n', changes: { release: 0.1 } }, defs);
+    return n.pan === 0 && n.slide === 0 && n.release === 0.25 || JSON.stringify(n);
   });
   check('a song of today\'s format is not converted (openAnySong opens it as it is)', () => {
     const s = createSong(defs);

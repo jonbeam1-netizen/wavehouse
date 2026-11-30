@@ -9,6 +9,8 @@
  * @property {number} block               samples in one small block
  * @property {any} fx                     data/tuning.json engine.fx
  * @property {import('../filter.js').FilterContext} filterContext
+ * @property {boolean} [panEven]          the song's pan law is the even one (song format 9; the mixer's
+ *                                        strips read it when they take their settings; left out = the old one)
  */
 
 /**

@@ -254,4 +254,10 @@ export const RENDERS = [
   // a pump following mixer track 1, a switched-off EQ and a muted mixer track). Rendered by the
   // engine of commit c17f6b3, the last before mixer routes (song format 8).
   { id: 'f7-mixer', fixture: 'file:song7.json', engine: 'c17f6b3', seconds: 9, stopAt: 8.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
+  // Format 8 (the builds after 0.005), kept as a file: tools/oldsongs/song8.json (the format 7 song
+  // above with routes, made "Panned about": pans on instruments, mixer tracks and the master, drum
+  // pads and oscillators panned, a sampler with its own pan and pan modulation, a route into
+  // another mixer track). Rendered by the engine of commit 4054bc8, the last before song format 9
+  // (the pan law and per-note pan, release and slide).
+  { id: 'f8-pan', fixture: 'file:song8.json', engine: '4054bc8', seconds: 9, stopAt: 8.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
 ];

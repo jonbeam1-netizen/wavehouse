@@ -9,6 +9,7 @@
 // sampler with its sound and kit pads that play bank sounds. Recorded again for song format 7: the
 // song's table of loaded sounds (soundAdd, soundSet, soundRemove; a sampler and a pad play one).
 // Recorded again for song format 8: mixer routes (mixRouteSet, mixRouteRemove, mixRouteOnly).
+// Recorded again for song format 9: the pan law (songSet panLaw) and a note's pan, release and slide.
 
 import { createSong, createTrack, createPattern, createEffect, createSlotEffect } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
@@ -282,6 +283,16 @@ export function makeRecording() {
   add({ op: 'mixRouteRemove', mixer: 4, to: 1 });
   add({ op: 'mixRouteSet', mixer: 3, to: 0, amount: 0.9 });
   add({ op: 'mixRouteRemove', mixer: 4, to: 0 });
+
+  // Song format 9: the pan law switched to the old one and back; notes with their own pan, release
+  // and slide (one added with all three, others set; a pan past the edge is clamped; a kit hit's pan).
+  add({ op: 'songSet', key: 'panLaw', value: 'old' });
+  add({ op: 'songSet', key: 'panLaw', value: 'even' });
+  add({ op: 'noteAdd', patternId: 'p-1', trackId: 't-3', note: { id: 'n-15', start: 192, length: 96, pitch: 74, vel: 0.6, pan: -0.4, release: 2.5, slide: 120 } });
+  add({ op: 'noteSet', patternId: 'p-1', trackId: 't-3', noteId: 'n-11', changes: { pan: 1.5, slide: 40 } });
+  add({ op: 'noteSet', patternId: 'p-1', trackId: 't-5', noteId: 'n-14', changes: { release: 0.5 } });
+  add({ op: 'noteSet', patternId: 'p-1', trackId: 't-2', noteId: 'n-4', changes: { pan: -1 } });
+  add({ op: 'noteSet', patternId: 'p-1', trackId: 't-3', noteId: 'n-15', changes: { slide: 0, release: 1 } });
 
   add({ op: 'patternAdd', pattern: createPattern('p-7', 'Fill', 8), index: 2 });
   add({ op: 'placeAdd', placement: { id: 'l-10', patternId: 'p-7', lane: 2, startStep: 200 } });
