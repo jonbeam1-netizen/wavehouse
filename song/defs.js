@@ -19,7 +19,11 @@ export const DEFAULT_LIMITS = Object.freeze({
   maxEffects: 8,
   bpmMin: 40,
   bpmMax: 240,
+  swingMaxSteps: 1 / 3,
 });
+
+/** The most swingMaxSteps may be: under one step, so a swung note never passes the next step. */
+export const SWING_MAX_STEPS_CAP = 0.9;
 
 /** Used when the synth file leaves a count out. */
 export const DEFAULT_SYNTH_COUNTS = Object.freeze({ lfoCount: 4, macroCount: 8, maxMods: 32 });
@@ -252,6 +256,8 @@ export function buildDefs(raw) {
     maxEffects: countOf(lim.maxEffects, DEFAULT_LIMITS.maxEffects, 0),
     bpmMin,
     bpmMax,
+    swingMaxSteps: isNumber(lim.swingMaxSteps)
+      ? clamp(lim.swingMaxSteps, 0, SWING_MAX_STEPS_CAP) : DEFAULT_LIMITS.swingMaxSteps,
   };
 
   return {

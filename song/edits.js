@@ -20,8 +20,8 @@
 // THE OPS (op: fields -> what the undo is)
 //
 // songSet        key: 'name'|'bpm'|'swing'|'masterVolume', value
-//                bpm clamped to limits.bpmMin..bpmMax, swing 0..0.75, masterVolume 0..1.5,
-//                name cut to 64 characters.                       -> songSet (old value)
+//                bpm clamped to limits.bpmMin..bpmMax, swing 0..1 (the amount for the whole song),
+//                masterVolume 0..1.5, name cut to 64 characters.  -> songSet (old value)
 // trackAdd       track (complete Track; missing params get their defaults, unknown params are
 //                dropped; slots must be empty), index?             -> trackRemove
 // trackRemove    trackId. Also removes the track's patterns and their placements, and sets
@@ -31,8 +31,9 @@
 // trackRestore   track, index, patterns[], placements[]
 //                Puts back everything trackRemove took. The track's slots may point at the
 //                patterns in the list.                             -> trackRemove
-// trackSet       trackId, key: 'name'|'color'|'volume'|'pan'|'mute'|'solo', value
-//                color 0..11, volume 0..1.5, pan -1..1, mute and solo are booleans.
+// trackSet       trackId, key: 'name'|'color'|'volume'|'pan'|'mute'|'solo'|'swing', value
+//                color 0..11, volume 0..1.5, pan -1..1, mute and solo are booleans, swing 0..1
+//                (how much of the song's swing this track takes; a track left out of it = 1).
 //                                                                  -> trackSet (old value)
 // trackMove      trackId, index                                    -> trackMove (old index)
 // paramSet       trackId, param (a synth or drum param id of the track's kind), value
@@ -70,11 +71,18 @@
 //                                                                     when it sat in more than one slot)
 // patternRestore pattern, slot, placements[]                       -> like patternAdd
 // patternSet     patternId, key: 'name'|'lengthSteps', value       -> patternSet (old value)
-// noteAdd        patternId, note {id, start, length, pitch, vel?}  (maxNotesPerPattern)
-//                start 0.., length 1.. (ticks), pitch 0..127 (drum tracks: 36..36+pads-1), vel 0..1.
+// rowSet         patternId, pitch, steps
+//                The loop length of one row (a key, or a drum pad: 36 + pad index) of a pattern.
+//                pitch must be a whole number the pattern's track can play. steps 1..1024 sets it,
+//                steps 0 clears it (the row then loops with the pattern again). Kept in
+//                pattern.rowSteps[pitch]; a pattern in patternAdd / patternRestore / trackRestore
+//                may carry rowSteps too (left out = none).           -> rowSet (old steps, 0 = none)
+// noteAdd        patternId, note {id, start, length, pitch, vel?, chance?, repeat?}  (maxNotesPerPattern)
+//                start 0.., length 1.. (ticks), pitch 0..127 (drum tracks: 36..36+pads-1), vel 0..1,
+//                chance 0..1 (left out = 1, always plays), repeat 1..4 whole (left out = 1).
 //                                                                  -> noteRemove
 // noteRemove     patternId, noteId                                 -> noteAdd
-// noteSet        patternId, noteId, changes {start?, length?, pitch?, vel?}  (at least one)
+// noteSet        patternId, noteId, changes {start?, length?, pitch?, vel?, chance?, repeat?}  (at least one)
 //                                                                  -> noteSet (old values)
 // slotSet        trackId, slot (0..127), patternId ('' empties the slot; else a pattern of this track)
 //                                                                  -> slotSet (old pattern id)
@@ -132,6 +140,7 @@ export const OP = Object.freeze({
   patternRemove: 'patternRemove',
   patternRestore: 'patternRestore',
   patternSet: 'patternSet',
+  rowSet: 'rowSet',
   noteAdd: 'noteAdd',
   noteRemove: 'noteRemove',
   noteSet: 'noteSet',
@@ -520,8 +529,33 @@ function normNote(n, range) {
   const length = normInt(n.length, 1, MAX_TICK, undefined);
   const pitch = normInt(n.pitch, range.min, range.max, undefined);
   const vel = normNum(n.vel, RANGES.vel.min, RANGES.vel.max, DEFAULTS.noteVel);
-  if (start === null || length === null || pitch === null || vel === null) return null;
-  return { id: n.id, start, length, pitch, vel };
+  // A note saved before chance and repeat existed has neither: it always plays, once.
+  const chance = normNum(n.chance, RANGES.chance.min, RANGES.chance.max, DEFAULTS.noteChance);
+  const repeat = normInt(n.repeat, RANGES.repeat.min, RANGES.repeat.max, DEFAULTS.noteRepeat);
+  if (start === null || length === null || pitch === null || vel === null || chance === null || repeat === null) return null;
+  return { id: n.id, start, length, pitch, vel, chance, repeat };
+}
+
+/**
+ * The row lengths of a pattern: { pitch: steps }. Left out = none. Every key must be a whole
+ * number in the allowed pitches, written the plain way ("36", not "036"); steps are clamped.
+ * @param {any} v
+ * @param {{min: number, max: number}} range  allowed pitches
+ * @returns {Object<string, number>|null}
+ */
+function normRowSteps(v, range) {
+  /** @type {Object<string, number>} */
+  const out = {};
+  if (v === undefined) return out;
+  if (!isObj(v)) return null;
+  for (const key of Object.keys(v)) {
+    const pitch = Number(key);
+    if (!Number.isInteger(pitch) || String(pitch) !== key || pitch < range.min || pitch > range.max) return null;
+    const steps = normInt(v[key], 1, MAX_PATTERN_STEPS, undefined);
+    if (steps === null) return null;
+    out[key] = steps;
+  }
+  return out;
 }
 
 /**
@@ -559,7 +593,9 @@ function normPattern(p, defs, kind) {
     if (note === null || note.id !== key) return null;
     notes[key] = note;
   }
-  return { id: p.id, trackId: p.trackId, name, lengthSteps, notes };
+  const rowSteps = normRowSteps(p.rowSteps, range);
+  if (rowSteps === null) return null;
+  return { id: p.id, trackId: p.trackId, name, lengthSteps, notes, rowSteps };
 }
 
 /**
@@ -595,10 +631,12 @@ function normTrack(t, defs) {
   const pan = normNum(t.pan, RANGES.pan.min, RANGES.pan.max, 0);
   const mute = normBool(t.mute, false);
   const solo = normBool(t.solo, false);
+  // A track saved before swing shares existed has none: it takes all of the song's swing.
+  const swing = normNum(t.swing, RANGES.trackSwing.min, RANGES.trackSwing.max, DEFAULTS.trackSwing);
   const params = normParams(t.params, paramDefsFor(defs, kind));
   const effects = normEffectList(t.effects, defs);
   if (name === null || color === null || volume === null || pan === null || mute === null ||
-      solo === null || params === null || effects === null) return null;
+      solo === null || swing === null || params === null || effects === null) return null;
   /** @type {Mod[]|null} */
   let mods = [];
   /** @type {LfoShape[]|null} */
@@ -622,7 +660,7 @@ function normTrack(t, defs) {
     }
     trimSlots(slots);
   }
-  return { id: t.id, name, kind, color, volume, pan, mute, solo, params, mods, lfos, effects, slots };
+  return { id: t.id, name, kind, color, volume, pan, mute, solo, swing, params, mods, lfos, effects, slots };
 }
 
 // ---------------------------------------------------------------------------
@@ -773,6 +811,7 @@ function trackSet(song, e) {
   else if (e.key === 'volume') value = normNum(e.value, RANGES.volume.min, RANGES.volume.max, undefined);
   else if (e.key === 'pan') value = normNum(e.value, RANGES.pan.min, RANGES.pan.max, undefined);
   else if (e.key === 'mute' || e.key === 'solo') value = normBool(e.value, undefined);
+  else if (e.key === 'swing') value = normNum(e.value, RANGES.trackSwing.min, RANGES.trackSwing.max, undefined);
   else return null;
   if (value === null) return null;
   const old = /** @type {any} */ (track)[e.key];
@@ -1073,6 +1112,21 @@ function patternSet(song, e) {
   return { op: OP.patternSet, patternId: pattern.id, key: e.key, value: old };
 }
 
+/** @type {Handler} */
+function rowSet(song, e, defs) {
+  const pattern = getPattern(song, e.patternId);
+  if (pattern === null) return null;
+  const range = patternPitchRange(song, pattern, defs);
+  if (!isNumber(e.pitch) || Math.round(e.pitch) !== e.pitch || e.pitch < range.min || e.pitch > range.max) return null;
+  const steps = normInt(e.steps, 0, MAX_PATTERN_STEPS, undefined);
+  if (steps === null) return null;
+  const key = String(e.pitch);
+  const old = has(pattern.rowSteps, key) ? pattern.rowSteps[key] : 0;
+  if (steps === 0) delete pattern.rowSteps[key];
+  else pattern.rowSteps[key] = steps;
+  return { op: OP.rowSet, patternId: pattern.id, pitch: e.pitch, steps: old };
+}
+
 /**
  * The pitch range for notes of a pattern (depends on its track's kind).
  * @param {Song} song
@@ -1122,6 +1176,8 @@ function noteSet(song, e, defs) {
     else if (key === 'length') value = normInt(v, 1, MAX_TICK, undefined);
     else if (key === 'pitch') value = range.max < range.min ? null : normInt(v, range.min, range.max, undefined);
     else if (key === 'vel') value = normNum(v, RANGES.vel.min, RANGES.vel.max, undefined);
+    else if (key === 'chance') value = normNum(v, RANGES.chance.min, RANGES.chance.max, undefined);
+    else if (key === 'repeat') value = normInt(v, RANGES.repeat.min, RANGES.repeat.max, undefined);
     if (value === null) return null;
     clean[key] = value;
   }
@@ -1240,7 +1296,7 @@ function batch(song, e, defs) {
 const HANDLERS = {
   songSet, trackAdd, trackRemove, trackRestore, trackSet, trackMove, paramSet, patchLoad,
   modAdd, modRemove, modSet, lfoSet, fxAdd, fxRemove, fxMove, fxSet,
-  patternAdd, patternRemove, patternRestore, patternSet, noteAdd, noteRemove, noteSet,
+  patternAdd, patternRemove, patternRestore, patternSet, rowSet, noteAdd, noteRemove, noteSet,
   slotSet, placeAdd, placeRemove, placeSet, batch,
 };
 

@@ -3,7 +3,8 @@
 
 import {
   createSong, createTrack, createPattern, createEffect, clampParam, patternLengthTicks,
-  DRUM_BASE_PITCH, FORMAT,
+  DRUM_BASE_PITCH, FORMAT, TICKS_PER_STEP, RANGES, DEFAULTS,
+  effectiveSwing, swingPosition, swingDelaySteps, rowLengthSteps, hasRowLength, repeatHitLength,
 } from '../../song/song.js';
 import { buildDefs, DEFAULT_LIMITS } from '../../song/defs.js';
 import { applyEdit, OP } from '../../song/edits.js';
@@ -11,7 +12,7 @@ import { hashSong, hashValue } from '../../song/hash.js';
 import { createSession, applySession } from '../../song/session.js';
 import { createStore, knobKey } from '../../song/store.js';
 import { createSessionStore } from '../../song/sessionStore.js';
-import { cleanSong, cleanSession, songFormatOf } from '../../song/validate.js';
+import { cleanSong, cleanSession, songFormatOf, UPGRADES } from '../../song/validate.js';
 import { fixtureDefs as defs } from './fixtureDefs.js';
 
 /**
@@ -143,6 +144,8 @@ const OP_CASES = [
   { name: 'trackSet pan', make: () => ({ op: 'trackSet', trackId: 'A', key: 'pan', value: 0.5 }), expect: (s) => s.tracks.A.pan === 0.5 },
   { name: 'trackSet mute', make: () => ({ op: 'trackSet', trackId: 'B', key: 'mute', value: true }), expect: (s) => s.tracks.B.mute === true },
   { name: 'trackSet solo', make: () => ({ op: 'trackSet', trackId: 'B', key: 'solo', value: true }), expect: (s) => s.tracks.B.solo === true },
+  { name: 'trackSet swing (the track\'s share of the song\'s swing)', make: () => ({ op: 'trackSet', trackId: 'B', key: 'swing', value: 0.25 }),
+    expect: (s) => s.tracks.B.swing === 0.25 && s.tracks.A.swing === 1 },
   { name: 'trackMove', make: () => ({ op: 'trackMove', trackId: 'B', index: 0 }), expect: (s) => s.trackOrder.join() === 'B,A' },
   { name: 'paramSet number', make: () => ({ op: 'paramSet', trackId: 'A', param: 'filter1.cutoff', value: 500 }), expect: (s) => s.tracks.A.params['filter1.cutoff'] === 500 },
   { name: 'paramSet choice', make: () => ({ op: 'paramSet', trackId: 'A', param: 'osc1.wave', value: 2 }), expect: (s) => s.tracks.A.params['osc1.wave'] === 2 },
@@ -216,8 +219,34 @@ const OP_CASES = [
   { name: 'patternSet name', make: () => ({ op: 'patternSet', patternId: 'P1', key: 'name', value: 'Uno' }), expect: (s) => s.patterns.P1.name === 'Uno' },
   { name: 'patternSet lengthSteps', make: () => ({ op: 'patternSet', patternId: 'P1', key: 'lengthSteps', value: 64 }),
     expect: (s) => s.patterns.P1.lengthSteps === 64 && patternLengthTicks(s.patterns.P1) === 64 * 24 },
+  { name: 'rowSet sets a row length (drum pad)', make: () => ({ op: 'rowSet', patternId: 'P2', pitch: 37, steps: 3 }),
+    expect: (s) => s.patterns.P2.rowSteps['37'] === 3 && Object.keys(s.patterns.P2.rowSteps).length === 1 },
+  { name: 'rowSet sets a row length (synth key)', make: () => ({ op: 'rowSet', patternId: 'P1', pitch: 60, steps: 5 }),
+    expect: (s) => s.patterns.P1.rowSteps['60'] === 5 },
+  { name: 'rowSet changes a row length (undo gives the old one back)', make: (s) => { must(s, { op: 'rowSet', patternId: 'P2', pitch: 36, steps: 3 });
+    return { op: 'rowSet', patternId: 'P2', pitch: 36, steps: 7 }; }, expect: (s) => s.patterns.P2.rowSteps['36'] === 7 },
+  { name: 'rowSet steps 0 clears a row length (undo puts it back)', make: (s) => { must(s, { op: 'rowSet', patternId: 'P2', pitch: 36, steps: 3 });
+    return { op: 'rowSet', patternId: 'P2', pitch: 36, steps: 0 }; }, expect: (s) => !('36' in s.patterns.P2.rowSteps) },
+  { name: 'patternAdd with rowSteps', make: () => ({ op: 'patternAdd', pattern: { id: 'P4', trackId: 'B', name: 'N', lengthSteps: 16, notes: {}, rowSteps: { 36: 3, 37: 5 } }, slot: 1 }),
+    expect: (s) => s.patterns.P4.rowSteps['36'] === 3 && s.patterns.P4.rowSteps['37'] === 5 },
+  { name: 'patternRemove with row lengths (the restore carries them)', make: (s) => { must(s, { op: 'rowSet', patternId: 'P2', pitch: 37, steps: 6 });
+    return { op: 'patternRemove', patternId: 'P2' }; }, expect: (s) => !s.patterns.P2 },
+  { name: 'trackRemove with row lengths, chance, repeat (the restore carries them)', make: (s) => {
+    must(s, { op: 'rowSet', patternId: 'P2', pitch: 37, steps: 6 });
+    must(s, { op: 'noteSet', patternId: 'P2', noteId: 'd1', changes: { chance: 0.5, repeat: 3 } });
+    must(s, { op: 'trackSet', trackId: 'B', key: 'swing', value: 0.5 });
+    return { op: 'trackRemove', trackId: 'B' };
+  }, expect: (s) => !s.tracks.B && !s.patterns.P2 },
   { name: 'noteAdd', make: () => ({ op: 'noteAdd', patternId: 'P1', note: { id: 'n3', start: 96, length: 12, pitch: 67, vel: 0.5 } }),
-    expect: (s) => s.patterns.P1.notes.n3.pitch === 67 },
+    expect: (s) => s.patterns.P1.notes.n3.pitch === 67 && s.patterns.P1.notes.n3.chance === 1 && s.patterns.P1.notes.n3.repeat === 1 },
+  { name: 'noteAdd with chance and repeat', make: () => ({ op: 'noteAdd', patternId: 'P2', note: { id: 'd3', start: 48, length: 6, pitch: 36, vel: 1, chance: 0.4, repeat: 3 } }),
+    expect: (s) => s.patterns.P2.notes.d3.chance === 0.4 && s.patterns.P2.notes.d3.repeat === 3 },
+  { name: 'noteSet chance', make: () => ({ op: 'noteSet', patternId: 'P1', noteId: 'n1', changes: { chance: 0.25 } }),
+    expect: (s) => s.patterns.P1.notes.n1.chance === 0.25 && s.patterns.P1.notes.n1.repeat === 1 },
+  { name: 'noteSet repeat', make: () => ({ op: 'noteSet', patternId: 'P2', noteId: 'd1', changes: { repeat: 4 } }),
+    expect: (s) => s.patterns.P2.notes.d1.repeat === 4 && s.patterns.P2.notes.d1.chance === 1 },
+  { name: 'noteSet a small time shift (an off-grid start stays as given)', make: () => ({ op: 'noteSet', patternId: 'P2', noteId: 'd1', changes: { start: 29 } }),
+    expect: (s) => s.patterns.P2.notes.d1.start === 29 && Math.floor(s.patterns.P2.notes.d1.start / TICKS_PER_STEP) === 1 },
   { name: 'noteAdd drums, default vel', make: () => ({ op: 'noteAdd', patternId: 'P2', note: { id: 'd2', start: 24, length: 6, pitch: 37 } }),
     expect: (s) => s.patterns.P2.notes.d2.vel === 0.8 },
   { name: 'noteRemove', make: () => ({ op: 'noteRemove', patternId: 'P1', noteId: 'n1' }), expect: (s) => !s.patterns.P1.notes.n1 },
@@ -364,6 +393,29 @@ const BAD_CASES = [
   { name: 'noteSet no changes', edit: { op: 'noteSet', patternId: 'P1', noteId: 'n1', changes: {} } },
   { name: 'noteSet unknown key', edit: { op: 'noteSet', patternId: 'P1', noteId: 'n1', changes: { id: 'x' } } },
   { name: 'noteSet NaN', edit: { op: 'noteSet', patternId: 'P1', noteId: 'n1', changes: { start: 5, vel: NaN } } },
+  { name: 'noteSet chance NaN', edit: { op: 'noteSet', patternId: 'P1', noteId: 'n1', changes: { chance: NaN } } },
+  { name: 'noteSet chance as text', edit: { op: 'noteSet', patternId: 'P1', noteId: 'n1', changes: { chance: '0.5' } } },
+  { name: 'noteSet repeat as text', edit: { op: 'noteSet', patternId: 'P1', noteId: 'n1', changes: { repeat: '2' } } },
+  { name: 'noteSet repeat Infinity', edit: { op: 'noteSet', patternId: 'P1', noteId: 'n1', changes: { repeat: Infinity } } },
+  { name: 'noteAdd chance as text', edit: { op: 'noteAdd', patternId: 'P1', note: { id: 'n9', start: 0, length: 6, pitch: 60, chance: 'often' } } },
+  { name: 'noteAdd repeat null', edit: { op: 'noteAdd', patternId: 'P1', note: { id: 'n9', start: 0, length: 6, pitch: 60, repeat: null } } },
+  { name: 'trackSet swing as text', edit: { op: 'trackSet', trackId: 'A', key: 'swing', value: '1' } },
+  { name: 'trackSet swing NaN', edit: { op: 'trackSet', trackId: 'A', key: 'swing', value: NaN } },
+  { name: 'trackAdd swing as text', edit: { op: 'trackAdd', track: Object.assign(createTrack(defs, 'synth', 'C', 'x', 0), { swing: 'lots' }) } },
+  { name: 'songSet swing as text', edit: { op: 'songSet', key: 'swing', value: '0.5' } },
+  { name: 'rowSet unknown pattern', edit: { op: 'rowSet', patternId: 'P9', pitch: 36, steps: 3 } },
+  { name: 'rowSet no pitch', edit: { op: 'rowSet', patternId: 'P2', steps: 3 } },
+  { name: 'rowSet pitch not whole', edit: { op: 'rowSet', patternId: 'P2', pitch: 36.5, steps: 3 } },
+  { name: 'rowSet pitch as text', edit: { op: 'rowSet', patternId: 'P2', pitch: '36', steps: 3 } },
+  { name: 'rowSet pitch that is not a pad', edit: { op: 'rowSet', patternId: 'P2', pitch: 60, steps: 3 } },
+  { name: 'rowSet pitch 128 on a synth', edit: { op: 'rowSet', patternId: 'P1', pitch: 128, steps: 3 } },
+  { name: 'rowSet no steps', edit: { op: 'rowSet', patternId: 'P2', pitch: 36 } },
+  { name: 'rowSet steps as text', edit: { op: 'rowSet', patternId: 'P2', pitch: 36, steps: '3' } },
+  { name: 'rowSet steps NaN', edit: { op: 'rowSet', patternId: 'P2', pitch: 36, steps: NaN } },
+  { name: 'patternAdd rowSteps not an object', edit: { op: 'patternAdd', slot: -1, pattern: Object.assign(createPattern('P9', 'B', 'x', 4), { rowSteps: [3] }) } },
+  { name: 'patternAdd rowSteps for a pitch that is not a pad', edit: { op: 'patternAdd', slot: -1, pattern: Object.assign(createPattern('P9', 'B', 'x', 4), { rowSteps: { 60: 3 } }) } },
+  { name: 'patternAdd rowSteps key not a plain whole number', edit: { op: 'patternAdd', slot: -1, pattern: Object.assign(createPattern('P9', 'B', 'x', 4), { rowSteps: { '036': 3 } }) } },
+  { name: 'patternAdd rowSteps value as text', edit: { op: 'patternAdd', slot: -1, pattern: Object.assign(createPattern('P9', 'B', 'x', 4), { rowSteps: { 36: 'three' } }) } },
   { name: 'slotSet pattern of another track', edit: { op: 'slotSet', trackId: 'A', slot: 1, patternId: 'P2' } },
   { name: 'slotSet slot -1', edit: { op: 'slotSet', trackId: 'A', slot: -1, patternId: 'P1' } },
   { name: 'slotSet unknown pattern', edit: { op: 'slotSet', trackId: 'A', slot: 1, patternId: 'P9' } },
@@ -419,9 +471,23 @@ export function runChecks(recorded) {
     buildDefs(raw);
     return JSON.stringify(raw) === before;
   });
-  r.check('createSong is format 1 and empty', () => {
+  r.check('createSong is the current format (2) and empty', () => {
     const s = createSong(defs);
-    return s.format === FORMAT && s.trackOrder.length === 0 && s.master.effects.length === 0 && s.bpm === 120;
+    return FORMAT === 2 && s.format === FORMAT && s.trackOrder.length === 0 && s.master.effects.length === 0 && s.bpm === 120 && s.swing === 0;
+  });
+  r.check('new tracks, patterns and notes carry the sequencer defaults', () => {
+    const t = createTrack(defs, 'drums', 'x', 'X', 3);
+    const p = createPattern('p', 'x', 'P', 16);
+    return t.swing === 1 && DEFAULTS.trackSwing === 1 && DEFAULTS.noteChance === 1 && DEFAULTS.noteRepeat === 1 &&
+      JSON.stringify(p.rowSteps) === '{}' && RANGES.swing.max === 1 && RANGES.repeat.min === 1 && RANGES.repeat.max === 4 &&
+      RANGES.chance.min === 0 && RANGES.chance.max === 1 && defs.limits.swingMaxSteps > 0.33 && defs.limits.swingMaxSteps < 0.34;
+  });
+  r.check('buildDefs: swingMaxSteps from the limits file, kept under one step, default a triplet feel', () => {
+    const a = buildDefs({ limits: { swingMaxSteps: 0.25 } }).limits.swingMaxSteps;
+    const b = buildDefs({ limits: { swingMaxSteps: 5 } }).limits.swingMaxSteps;
+    const c = buildDefs({ limits: { swingMaxSteps: -1 } }).limits.swingMaxSteps;
+    const d = buildDefs({ limits: { swingMaxSteps: 'x' } }).limits.swingMaxSteps;
+    return a === 0.25 && b < 1 && c === 0 && d === DEFAULT_LIMITS.swingMaxSteps && Math.abs(d - 1 / 3) < 1e-12 || [a, b, c, d].join();
   });
   r.check('createTrack synth: params complete, triangle LFOs', () => {
     const t = createTrack(defs, 'synth', 'x', 'X', 3);
@@ -487,9 +553,22 @@ export function runChecks(recorded) {
     must(s, { op: 'modSet', trackId: 'A', modId: 'm1', key: 'amount', value: 5 });
     must(s, { op: 'placeSet', placementId: 'L1', changes: { lengthSteps: -4 } });
     must(s, { op: 'songSet', key: 'name', value: 'x'.repeat(200) });
+    must(s, { op: 'trackSet', trackId: 'A', key: 'swing', value: 5 });
+    must(s, { op: 'trackSet', trackId: 'B', key: 'swing', value: -5 });
+    must(s, { op: 'noteAdd', patternId: 'P1', note: { id: 'c3', start: 0, length: 6, pitch: 60, chance: 7, repeat: 99 } });
+    must(s, { op: 'noteAdd', patternId: 'P1', note: { id: 'c4', start: 0, length: 6, pitch: 60, chance: -7, repeat: -2 } });
+    must(s, { op: 'noteSet', patternId: 'P1', noteId: 'n1', changes: { chance: 1.5, repeat: 2.6 } });
+    must(s, { op: 'rowSet', patternId: 'P2', pitch: 36, steps: 99999 });
+    must(s, { op: 'rowSet', patternId: 'P2', pitch: 37, steps: 2.4 });
     const n1 = s.patterns.P1.notes.c1;
     const n2 = s.patterns.P2.notes.c2;
-    return s.tracks.A.params['filter1.cutoff'] === 20000 && s.tracks.A.params['osc1.wave'] === 0 && s.bpm === 200 && s.swing === 0.75 &&
+    const c3 = s.patterns.P1.notes.c3;
+    const c4 = s.patterns.P1.notes.c4;
+    ok(s.tracks.A.swing === 1 && s.tracks.B.swing === 0, 'track swing');
+    ok(c3.chance === 1 && c3.repeat === 4 && c4.chance === 0 && c4.repeat === 1, 'note chance and repeat');
+    ok(s.patterns.P1.notes.n1.chance === 1 && s.patterns.P1.notes.n1.repeat === 3, 'noteSet chance and repeat');
+    ok(s.patterns.P2.rowSteps['36'] === 1024 && s.patterns.P2.rowSteps['37'] === 2, 'row steps');
+    return s.tracks.A.params['filter1.cutoff'] === 20000 && s.tracks.A.params['osc1.wave'] === 0 && s.bpm === 200 && s.swing === 1 &&
       s.tracks.A.color === 11 && s.tracks.A.pan === -1 && s.patterns.P1.lengthSteps === 1 &&
       n1.start === 0 && n1.length === 1 && n1.pitch === 127 && n1.vel === 1 &&
       n2.start === 11 && n2.pitch === DRUM_BASE_PITCH + 1 && s.tracks.A.mods[0].amount === 1 &&
@@ -1215,13 +1294,15 @@ export function runChecks(recorded) {
   });
   r.check('formats: newer refused, broken refused, missing taken as 1', () => {
     const raw = clone(rich());
-    ok(cleanSong(Object.assign(clone(raw), { format: 2 }), defs) === null, 'newer accepted');
-    ok(songFormatOf(Object.assign(clone(raw), { format: 2 })) === 2, 'songFormatOf');
+    ok(cleanSong(Object.assign(clone(raw), { format: FORMAT + 1 }), defs) === null, 'newer accepted');
+    ok(songFormatOf(Object.assign(clone(raw), { format: FORMAT + 1 })) === FORMAT + 1, 'songFormatOf');
     ok(cleanSong(Object.assign(clone(raw), { format: 0 }), defs) === null, 'format 0 accepted');
     ok(cleanSong(Object.assign(clone(raw), { format: '1' }), defs) === null, 'format "1" accepted');
+    // No format at all means format 1: it goes through the same upgrade as a format 1 song.
     const noFormat = clone(raw);
     delete noFormat.format;
-    return hashSong(cleanSong(noFormat, defs)) === hashSong(raw);
+    const asOne = Object.assign(clone(raw), { format: 1 });
+    return songFormatOf(noFormat) === 1 && hashSong(cleanSong(noFormat, defs)) === hashSong(cleanSong(asOne, defs));
   });
   r.check('garbage never throws (and never gives a song that is not shaped like one)', () => {
     const tricky = {};
@@ -1233,7 +1314,7 @@ export function runChecks(recorded) {
         trackOrder: ['A', 'D'], patterns: [], placements: null, master: 3 }];
     for (const j of junk) {
       const out = cleanSong(j, defs);
-      if (out !== null && (!Array.isArray(out.trackOrder) || out.format !== 1)) return 'bad output for ' + String(j);
+      if (out !== null && (!Array.isArray(out.trackOrder) || out.format !== FORMAT)) return 'bad output for ' + String(j);
     }
     const last = cleanSong(junk[junk.length - 1], defs);
     return last !== null && last.trackOrder.join() === 'D' && cleanSong(tricky, defs) === null;
@@ -1265,6 +1346,168 @@ export function runChecks(recorded) {
     ok(cleanSession(null) === null && cleanSession(5) === null, 'junk accepted');
     const fixed = cleanSession({ playing: 'yes', mode: 'disco', fromStep: -5, launched: { A: { patternId: 7 }, B: 3 }, loop: { on: true, startStep: 10, endStep: 2 } });
     return fixed !== null && fixed.playing === false && Object.keys(fixed.launched).length === 0 && fixed.loop.endStep === 11 || JSON.stringify(fixed);
+  });
+
+  // ---- 10. Sequencer features: swing shares, chance, repeat, row lengths
+  r.group = '10. Sequencer features (swing, chance, repeat, row lengths)';
+  /**
+   * The rich song as a format 1 file would hold it: no track swing, no chance or repeat on notes,
+   * no rowSteps on patterns, and swing as "steps late" (0..0.75).
+   * @param {number} oldSwing
+   * @returns {any}
+   */
+  const oldSong = (oldSwing) => {
+    const raw = clone(rich());
+    raw.format = 1;
+    raw.swing = oldSwing;
+    for (const id of Object.keys(raw.tracks)) delete raw.tracks[id].swing;
+    for (const pid of Object.keys(raw.patterns)) {
+      delete raw.patterns[pid].rowSteps;
+      for (const nid of Object.keys(raw.patterns[pid].notes)) { delete raw.patterns[pid].notes[nid].chance; delete raw.patterns[pid].notes[nid].repeat; }
+    }
+    return raw;
+  };
+  r.check('a format 1 song opens: every new field gets the value that changes nothing', () => {
+    const s = cleanSong(oldSong(0), defs);
+    ok(s !== null && s.format === FORMAT && s.swing === 0, 'song');
+    for (const id of s.trackOrder) ok(s.tracks[id].swing === 1, 'track swing of ' + id);
+    for (const pid of Object.keys(s.patterns)) {
+      ok(JSON.stringify(s.patterns[pid].rowSteps) === '{}', 'rowSteps of ' + pid);
+      for (const nid of Object.keys(s.patterns[pid].notes)) {
+        const n = s.patterns[pid].notes[nid];
+        ok(n.chance === 1 && n.repeat === 1, 'note ' + nid);
+      }
+    }
+    // Apart from the new fields it is the same song: the same as the rich song with swing 0.
+    const want = rich();
+    must(want, { op: 'songSet', key: 'swing', value: 0 });
+    return hashSong(s) === hashSong(want);
+  });
+  r.check('a format 1 song keeps its swing: the off 16ths are exactly as late as before', () => {
+    for (const old of [0.05, 0.2, 1 / 3, 0.1234]) {
+      const s = cleanSong(oldSong(old), defs);
+      ok(s !== null, 'refused');
+      const late = swingDelaySteps(s, 'A', defs);
+      ok(Math.abs(late - old) < 1e-12, 'old swing ' + old + ' now plays ' + late + ' steps late');
+    }
+    // More than today's full swing (never reachable from the screens) becomes full swing.
+    const most = cleanSong(oldSong(0.75), defs);
+    return most.swing === 1 && Math.abs(swingDelaySteps(most, 'A', defs) - defs.limits.swingMaxSteps) < 1e-12;
+  });
+  r.check('the upgrade step does not change what it is given, and junk swing becomes 0', () => {
+    const raw = oldSong(0.2);
+    const before = JSON.stringify(raw);
+    const up = UPGRADES[1](raw, defs);
+    ok(JSON.stringify(raw) === before && up !== raw && up.format === 2, 'changed its input');
+    return UPGRADES[1]({ swing: 'x' }, defs).swing === 0 && UPGRADES[1]({ swing: -3 }, defs).swing === 0 && UPGRADES[1]({}, defs).swing === 0;
+  });
+  r.check('effectiveSwing = song amount x track share; swingDelaySteps scales it by the data', () => {
+    const s = makeBase();
+    ok(effectiveSwing(s, 'A') === 0 && swingDelaySteps(s, 'A', defs) === 0, 'default is not 0');
+    must(s, { op: 'songSet', key: 'swing', value: 0.8 });
+    must(s, { op: 'trackSet', trackId: 'B', key: 'swing', value: 0.5 });
+    ok(effectiveSwing(s, 'A') === 0.8 && effectiveSwing(s, 'B') === 0.4, 'product');
+    ok(effectiveSwing(s, 'nope') === 0, 'missing track');
+    ok(Math.abs(swingDelaySteps(s, 'B', defs) - 0.4 * defs.limits.swingMaxSteps) < 1e-15, 'delay');
+    must(s, { op: 'trackSet', trackId: 'B', key: 'swing', value: 0 });
+    return effectiveSwing(s, 'B') === 0;
+  });
+  r.check('swingPosition: on 16ths stay, off 16ths are late by the delay, in between in proportion, order kept', () => {
+    const d = 1 / 3;
+    const near = (/** @type {number} */ a, /** @type {number} */ b) => Math.abs(a - b) < 1e-12;
+    ok(swingPosition(0, d) === 0 && swingPosition(2, d) === 2 && swingPosition(16, d) === 16, 'even steps moved');
+    ok(near(swingPosition(1, d), 1 + d) && near(swingPosition(7, d), 7 + d), 'odd steps not late by the delay');
+    ok(near(swingPosition(0.5, d), 0.5 + d / 2), 'a 32nd before the off 16th is half as late');
+    ok(near(swingPosition(1.5, d), 1.5 + d / 2), 'a 32nd after the off 16th is half as late');
+    ok(near(swingPosition(2 / 3, d), 2 / 3 + d * 2 / 3) && near(swingPosition(4 / 3, d), 4 / 3 + d * 2 / 3), 'triplet positions');
+    ok(swingPosition(5.25, 0) === 5.25 && swingPosition(5.25, -1) === 5.25, 'no delay must change nothing');
+    let last = -1;
+    for (let t = 0; t <= 96; t++) {
+      const p = swingPosition(t / TICKS_PER_STEP, 0.9);
+      if (!(p > last)) return 'order lost at tick ' + t;
+      last = p;
+    }
+    return true;
+  });
+  r.check('rowLengthSteps / hasRowLength: own length when set and shorter, else the pattern length', () => {
+    const s = makeBase();
+    const p = s.patterns.P2;
+    ok(rowLengthSteps(p, 36) === 16 && hasRowLength(p, 36) === false, 'unset');
+    must(s, { op: 'rowSet', patternId: 'P2', pitch: 36, steps: 3 });
+    must(s, { op: 'rowSet', patternId: 'P2', pitch: 37, steps: 40 });
+    ok(rowLengthSteps(p, 36) === 3 && hasRowLength(p, 36) === true, 'set');
+    ok(rowLengthSteps(p, 37) === 16 && hasRowLength(p, 37) === true, 'longer than the pattern');
+    must(s, { op: 'patternSet', patternId: 'P2', key: 'lengthSteps', value: 64 });
+    ok(rowLengthSteps(p, 37) === 40, 'the kept length comes back when the pattern grows');
+    must(s, { op: 'rowSet', patternId: 'P2', pitch: 36, steps: 0 });
+    // An old pattern object without rowSteps at all must not throw.
+    return rowLengthSteps(p, 36) === 64 && hasRowLength(p, 36) === false && rowLengthSteps({ lengthSteps: 8, notes: {} }, 36) === 8;
+  });
+  r.check('repeatHitLength: hits spread over one step, the last takes what is left of the note', () => {
+    ok(repeatHitLength(24, 1, 0) === 24 && repeatHitLength(100, 1, 0) === 100, 'repeat 1');
+    ok(repeatHitLength(24, 2, 0) === 12 && repeatHitLength(24, 2, 1) === 12, '2 in one step');
+    ok(repeatHitLength(48, 2, 0) === 12 && repeatHitLength(48, 2, 1) === 36, 'the last hit of a long note');
+    ok(repeatHitLength(6, 2, 0) === 6 && repeatHitLength(6, 2, 1) === 6, 'a short note: every hit as long as the note');
+    ok(repeatHitLength(24, 3, 0) === 8 && repeatHitLength(24, 3, 2) === 8 && repeatHitLength(24, 4, 3) === 6, '3 and 4');
+    return true;
+  });
+  r.check('cleanSong: bad values in the new fields are clamped, defaulted or left out, never fatal', () => {
+    const s = cleanAfter((raw) => {
+      raw.swing = 9;
+      raw.tracks.A.swing = 'all';
+      raw.tracks.B.swing = -4;
+      raw.patterns.P1.notes.n1.chance = 3;
+      raw.patterns.P1.notes.n1.repeat = 9.7;
+      raw.patterns.P1.notes.n2.chance = 'maybe';
+      raw.patterns.P1.notes.n2.repeat = null;
+      raw.patterns.P2.notes.d1.chance = -1;
+      raw.patterns.P2.notes.d1.repeat = 0;
+      raw.patterns.P2.rowSteps = { 36: 3.4, 37: 'x', 60: 4, '036': 2, nope: 2, 38: 5 };
+      raw.patterns.P1.rowSteps = [1, 2, 3];
+      raw.patterns.P3.rowSteps = { 64: 0, 65: 99999, 66: -3, 200: 4, 67: NaN };
+    });
+    const n = s.patterns.P1.notes;
+    ok(s.swing === 1 && s.tracks.A.swing === 1 && s.tracks.B.swing === 0, 'swing ' + s.swing + ' ' + s.tracks.A.swing + ' ' + s.tracks.B.swing);
+    ok(n.n1.chance === 1 && n.n1.repeat === 4, 'n1 ' + JSON.stringify(n.n1));
+    ok(n.n2.chance === 1 && n.n2.repeat === 1, 'n2 ' + JSON.stringify(n.n2));
+    ok(s.patterns.P2.notes.d1.chance === 0 && s.patterns.P2.notes.d1.repeat === 1, 'd1');
+    ok(JSON.stringify(s.patterns.P2.rowSteps) === '{"36":3}', 'P2 rows ' + JSON.stringify(s.patterns.P2.rowSteps));
+    ok(JSON.stringify(s.patterns.P1.rowSteps) === '{}', 'P1 rows');
+    return JSON.stringify(s.patterns.P3.rowSteps) === '{"65":1024}' || JSON.stringify(s.patterns.P3.rowSteps);
+  });
+  r.check('cleanSong: a song using every new field comes through with the same hash', () => {
+    const s = rich();
+    must(s, { op: 'songSet', key: 'swing', value: 0.6 });
+    must(s, { op: 'trackSet', trackId: 'B', key: 'swing', value: 0.5 });
+    must(s, { op: 'noteSet', patternId: 'P2', noteId: 'd1', changes: { chance: 0.35, repeat: 3, start: 5 } });
+    must(s, { op: 'rowSet', patternId: 'P2', pitch: 37, steps: 5 });
+    must(s, { op: 'rowSet', patternId: 'P1', pitch: 64, steps: 7 });
+    const out = cleanSong(clone(s), defs);
+    return out !== null && hashSong(out) === hashSong(s) && out.patterns.P2.rowSteps['37'] === 5 && out.patterns.P2.notes.d1.repeat === 3;
+  });
+  r.check('the store: a row length, chance and a track share undo and redo; a dragged share is one undo step', () => {
+    const store = createStore({ song: makeBase(), defs, playerTag: 'p' });
+    const h0 = hashSong(store.song);
+    ok(store.request({ op: 'rowSet', patternId: 'P2', pitch: 36, steps: 3 }), 'rowSet refused');
+    ok(store.request({ op: 'noteSet', patternId: 'P2', noteId: 'd1', changes: { chance: 0.5 } }), 'chance refused');
+    for (const v of [0.9, 0.7, 0.4]) ok(store.request({ op: 'trackSet', trackId: 'B', key: 'swing', value: v }, { gesture: 'drag1' }), 'share refused');
+    const h1 = hashSong(store.song);
+    ok(store.song.tracks.B.swing === 0.4, 'share not set');
+    store.undo();
+    ok(store.song.tracks.B.swing === 1, 'one undo did not take the whole drag back');
+    store.undo();
+    store.undo();
+    ok(hashSong(store.song) === h0, 'undo did not give the start back');
+    store.redo(); store.redo(); store.redo();
+    ok(hashSong(store.song) === h1, 'redo did not give the end back');
+    return knobKey({ op: 'trackSet', trackId: 'B', key: 'swing', value: 1 }) !== null && knobKey({ op: 'rowSet', patternId: 'P2', pitch: 36, steps: 3 }) === null;
+  });
+  r.check('notes at 1/32 and triplet positions and tiny shifts are kept to the tick', () => {
+    const s = makeBase();
+    for (const [id, start] of [['a', 12], ['b', 8], ['c', 16], ['d', 25], ['e', 23]]) must(s, { op: 'noteAdd', patternId: 'P3', note: { id, start, length: 4, pitch: 60 } });
+    const n = s.patterns.P3.notes;
+    return n.a.start === 12 && n.b.start === 8 && n.c.start === 16 && n.d.start === 25 && n.e.start === 23 &&
+      Math.floor(n.d.start / TICKS_PER_STEP) === 1 && Math.floor(n.e.start / TICKS_PER_STEP) === 0;
   });
 
   return r.list;

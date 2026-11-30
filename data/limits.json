@@ -4,5 +4,6 @@
   "maxNotesPerPattern": 2048,
   "maxEffects": 8,
   "bpmMin": 40,
-  "bpmMax": 240
+  "bpmMax": 240,
+  "swingMaxSteps": 0.3333333333
 }

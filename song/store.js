@@ -130,6 +130,7 @@ export function targetKey(edit) {
     case OP.modSet: return 'modSet|' + edit.trackId + '|' + edit.modId + '|' + edit.key;
     case OP.fxSet: return 'fxSet|' + edit.trackId + '|' + edit.fxId + '|' + edit.key;
     case OP.patternSet: return 'patternSet|' + edit.patternId + '|' + edit.key;
+    case OP.rowSet: return 'rowSet|' + edit.patternId + '|' + edit.pitch;
     case OP.lfoSet: return 'lfoSet|' + edit.trackId + '|' + edit.index;
     case OP.noteSet: return 'noteSet|' + edit.patternId + '|' + edit.noteId + '|' + Object.keys(edit.changes).sort().join(',');
     case OP.placeSet: return 'placeSet|' + edit.placementId + '|' + Object.keys(edit.changes).sort().join(',');
@@ -149,7 +150,7 @@ export function knobKey(edit) {
   if (edit.op === OP.paramSet) return targetKey(edit);
   if (edit.op === OP.fxSet && edit.key !== 'link') return targetKey(edit);
   if (edit.op === OP.modSet && edit.key === 'amount') return targetKey(edit);
-  if (edit.op === OP.trackSet && (edit.key === 'volume' || edit.key === 'pan')) return targetKey(edit);
+  if (edit.op === OP.trackSet && (edit.key === 'volume' || edit.key === 'pan' || edit.key === 'swing')) return targetKey(edit);
   if (edit.op === OP.songSet && (edit.key === 'bpm' || edit.key === 'swing' || edit.key === 'masterVolume')) return targetKey(edit);
   return null;
 }

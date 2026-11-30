@@ -2,8 +2,10 @@
 // This file runs on the page and inside the sound thread, so it touches no DOM, audio, clock,
 // fetch, Math.random or Date, and imports nothing from outside song/.
 
-/** The song format number. Bump it when the shape of the song changes. */
-export const FORMAT = 1;
+/** The song format number. Bump it when the shape of the song changes.
+ *  2: swing became an amount (0..1) with a share per track; notes got chance and repeat;
+ *     patterns got rowSteps (a loop length per pitch / pad). */
+export const FORMAT = 2;
 
 /** Ticks in one step (a 16th note). 96 ticks to a quarter note. */
 export const TICKS_PER_STEP = 24;
@@ -43,7 +45,10 @@ export const MAX_ID_LENGTH = 64;
 
 /** Range of a few song and track numbers, kept in one place for edits.js and the views. */
 export const RANGES = Object.freeze({
-  swing: Object.freeze({ min: 0, max: 0.75 }),
+  swing: Object.freeze({ min: 0, max: 1 }),
+  trackSwing: Object.freeze({ min: 0, max: 1 }),
+  chance: Object.freeze({ min: 0, max: 1 }),
+  repeat: Object.freeze({ min: 1, max: 4 }),
   masterVolume: Object.freeze({ min: 0, max: 1.5 }),
   volume: Object.freeze({ min: 0, max: 1.5 }),
   pan: Object.freeze({ min: -1, max: 1 }),
@@ -61,6 +66,9 @@ export const DEFAULTS = Object.freeze({
   trackVolume: 0.8,
   patternSteps: 16,
   noteVel: 0.8,
+  trackSwing: 1,
+  noteChance: 1,
+  noteRepeat: 1,
 });
 
 // ---------------------------------------------------------------------------
@@ -114,6 +122,7 @@ export const DEFAULTS = Object.freeze({
  * @property {number} maxEffects
  * @property {number} bpmMin
  * @property {number} bpmMax
+ * @property {number} swingMaxSteps   how late (in steps) full swing makes an off 16th
  */
 
 /**
@@ -162,6 +171,8 @@ export const DEFAULTS = Object.freeze({
  * @property {number} length   ticks, at least 1
  * @property {number} pitch    0..127 (drums: DRUM_BASE_PITCH + pad index)
  * @property {number} vel      0..1
+ * @property {number} chance   0..1, how often the note plays (1 = always)
+ * @property {number} repeat   1..4, how many times it is hit, evenly spaced inside one step (a roll)
  */
 
 /**
@@ -171,6 +182,8 @@ export const DEFAULTS = Object.freeze({
  * @property {string} name
  * @property {number} lengthSteps
  * @property {Object<string, Note>} notes
+ * @property {Object<string, number>} rowSteps   pitch -> loop length in steps of that row (pad or key);
+ *                                               a pitch that is not in it loops with the pattern
  */
 
 /**
@@ -192,6 +205,7 @@ export const DEFAULTS = Object.freeze({
  * @property {number} pan      -1..1
  * @property {boolean} mute
  * @property {boolean} solo
+ * @property {number} swing    0..1, how much of the song's swing this track takes (1 = all of it)
  * @property {Object<string, number>} params   every param of its kind, always complete
  * @property {Mod[]} mods                      synth only
  * @property {LfoShape[]} lfos                 synth only, Defs.synth.lfoCount of them
@@ -204,7 +218,7 @@ export const DEFAULTS = Object.freeze({
  * @property {number} format
  * @property {string} name
  * @property {number} bpm
- * @property {number} swing
+ * @property {number} swing    0..1, the swing amount of the whole song
  * @property {string[]} trackOrder
  * @property {Object<string, Track>} tracks
  * @property {Object<string, Pattern>} patterns
@@ -279,6 +293,97 @@ export function patternLengthTicks(pattern) {
  */
 export function stepsToTicks(steps) {
   return steps * TICKS_PER_STEP;
+}
+
+/**
+ * The swing a track really plays with, 0..1: the song's amount times the track's share.
+ * 0 for a track that is not in the song.
+ * @param {Song} song
+ * @param {string} trackId
+ * @returns {number}
+ */
+export function effectiveSwing(song, trackId) {
+  const track = Object.prototype.hasOwnProperty.call(song.tracks, trackId) ? song.tracks[trackId] : null;
+  if (!track) return 0;
+  const amount = isNumber(song.swing) ? song.swing : DEFAULTS.swing;
+  const share = isNumber(track.swing) ? track.swing : DEFAULTS.trackSwing;
+  return clamp(amount * share, 0, 1);
+}
+
+/**
+ * Where a position lands once swing is applied. Positions are in steps (16th notes) with fractions.
+ * Steps come in pairs: the first of a pair (an even step) stays where it is, the second (an odd
+ * step, the off 16th) is late by `delaySteps`. Everything in between moves in proportion, so the
+ * first step of the pair is stretched and the second squeezed: a note half way to the off 16th is
+ * half as late, and a note after the off 16th is less and less late until the next pair starts on
+ * time. Order is always kept. The engine uses this same function for note starts and ends.
+ * @param {number} pos          in steps
+ * @param {number} delaySteps   0 to less than 1: how late the off 16th is, in steps
+ * @returns {number}
+ */
+export function swingPosition(pos, delaySteps) {
+  if (!(delaySteps > 0)) return pos;
+  const pair = Math.floor(pos / 2) * 2;
+  const p = pos - pair;
+  return pair + (p < 1 ? p * (1 + delaySteps) : 1 + delaySteps + (p - 1) * (1 - delaySteps));
+}
+
+/**
+ * How late (in steps) the off 16ths of a track are: effective swing times the most the data allows.
+ * @param {Song} song
+ * @param {string} trackId
+ * @param {Defs} defs
+ * @returns {number}
+ */
+export function swingDelaySteps(song, trackId, defs) {
+  return effectiveSwing(song, trackId) * defs.limits.swingMaxSteps;
+}
+
+/**
+ * The loop length, in steps, of one row (a pitch or drum pad) of a pattern: its own length from
+ * `rowSteps` when one is set, never more than the pattern's length; else the pattern's length.
+ * @param {Pattern} pattern
+ * @param {number} pitch
+ * @returns {number}
+ */
+export function rowLengthSteps(pattern, pitch) {
+  const rows = pattern.rowSteps;
+  if (rows && Object.prototype.hasOwnProperty.call(rows, pitch)) {
+    const own = rows[pitch];
+    if (isNumber(own) && own >= 1 && own < pattern.lengthSteps) return own;
+  }
+  return pattern.lengthSteps;
+}
+
+/**
+ * True when a row of a pattern has a loop length of its own set (even one that changes nothing
+ * because it is as long as the pattern or longer).
+ * @param {Pattern} pattern
+ * @param {number} pitch
+ * @returns {boolean}
+ */
+export function hasRowLength(pattern, pitch) {
+  return !!pattern.rowSteps && Object.prototype.hasOwnProperty.call(pattern.rowSteps, pitch);
+}
+
+/**
+ * A repeated note (a roll) is hit `repeat` times, spread evenly over one step from its start:
+ * hit `index` starts `index * TICKS_PER_STEP / repeat` ticks after the note's start. This gives
+ * how long that hit lasts, in ticks: until the next hit, or as long as the note if that is
+ * shorter; the last hit gets what is left of the note (at least as much as the others).
+ * Drum hits play out by themselves, so for drums only the starts matter.
+ * @param {number} lengthTicks   the note's length
+ * @param {number} repeat        1..4
+ * @param {number} index         which hit, 0..repeat-1
+ * @returns {number}
+ */
+export function repeatHitLength(lengthTicks, repeat, index) {
+  if (!(repeat > 1)) return lengthTicks;
+  const gap = TICKS_PER_STEP / repeat;
+  const each = lengthTicks < gap ? lengthTicks : gap;
+  if (index < repeat - 1) return each;
+  const left = lengthTicks - index * gap;
+  return left > each ? left : each;
 }
 
 /**
@@ -429,6 +534,7 @@ export function createTrack(defs, kind, id, name, color) {
     pan: 0,
     mute: false,
     solo: false,
+    swing: DEFAULTS.trackSwing,
     params: defaultParams(paramDefsFor(defs, kind)),
     mods: [],
     lfos,
@@ -453,6 +559,7 @@ export function createPattern(id, trackId, name, lengthSteps) {
     name,
     lengthSteps: clamp(Math.round(steps), 1, MAX_PATTERN_STEPS),
     notes: {},
+    rowSteps: {},
   };
 }
 

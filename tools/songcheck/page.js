@@ -3,6 +3,7 @@
 
 import { runChecks } from './checks.js';
 import { makeRecording } from './makeRecording.js';
+import { FORMAT } from '../../song/song.js';
 
 /** @typedef {import('./checks.js').CheckResult} CheckResult */
 
@@ -42,7 +43,7 @@ function newRecordingText() {
   const rec = makeRecording();
   return JSON.stringify({
     about: 'Edit replay fixture for tools/song-check.html. Re-record only on purpose, when the song format changes.',
-    format: 1,
+    format: FORMAT,
     hash: rec.hash,
     edits: rec.edits,
   }, null, 1);

@@ -12,21 +12,32 @@
 //
 // Formats: a song with a `format` newer than ours gives null (songFormatOf tells the screens why).
 // An older format is first brought up to date by UPGRADES, one step per format number.
+//   1 -> 2: swing used to be how late the off 16ths are, in steps (0..0.75). It is now an amount
+//           (0..1) of the most the data allows (limits.swingMaxSteps), so the old number is
+//           divided by that: the song swings exactly as before, up to today's full swing.
+//           Tracks get swing 1, notes chance 1 and repeat 1, patterns no row lengths: all of
+//           these are simply the defaults for fields an old song does not have.
 
 /** @typedef {import('./song.js').Song} Song */
 /** @typedef {import('./song.js').Defs} Defs */
 
-import { FORMAT, MAX_SLOTS, MAX_PLACEMENTS, createSong } from './song.js';
+import { FORMAT, MAX_SLOTS, MAX_PLACEMENTS, RANGES, createSong, clamp, pitchRange } from './song.js';
 import { applyEdit, cleanNote, OP, MASTER } from './edits.js';
 import { createSession, applySession } from './session.js';
 
 /**
- * Upgrade steps: UPGRADES[n] takes a raw song of format n and returns it as format n + 1
- * (a plain-data change only; cleanSong checks everything afterwards). Empty while there is only format 1.
- * Example for later: UPGRADES[1] = (raw) => Object.assign({}, raw, { format: 2, ... });
- * @type {Object<number, (raw: any) => any>}
+ * Upgrade steps: UPGRADES[n] takes a raw song of format n (and the defs) and returns it as format
+ * n + 1 (a plain-data change only, never changing `raw` itself; cleanSong checks everything afterwards).
+ * @type {Object<number, (raw: any, defs: Defs) => any>}
  */
-export const UPGRADES = {};
+export const UPGRADES = {
+  1: (raw, defs) => {
+    const max = defs.limits.swingMaxSteps;
+    const old = typeof raw.swing === 'number' && Number.isFinite(raw.swing) ? Math.max(0, raw.swing) : 0;
+    const swing = max > 0 ? clamp(old / max, RANGES.swing.min, RANGES.swing.max) : 0;
+    return Object.assign({}, raw, { format: 2, swing });
+  },
+};
 
 /**
  * The format number a raw song says it has: a whole number, 1 when it is left out, or -1 when
@@ -148,7 +159,7 @@ function addEffects(song, chainId, rawEffects, defs, links) {
 function addTrack(song, id, t, defs, links) {
   if (!isObj(t) || (t.kind !== 'synth' && t.kind !== 'drums')) return false;
   const base = Object.assign(
-    pick(t, { name: 'string', color: 'number', volume: 'number', pan: 'number', mute: 'boolean', solo: 'boolean' }),
+    pick(t, { name: 'string', color: 'number', volume: 'number', pan: 'number', mute: 'boolean', solo: 'boolean', swing: 'number' }),
     { id, kind: t.kind, params: usableParams(t.params) },
   );
   if (applyEdit(song, { op: OP.trackAdd, track: base }, defs) === null) return false;
@@ -188,12 +199,23 @@ function addPattern(song, id, p, defs) {
     const n = p.notes[key];
     if (!isObj(n)) continue;
     // The key is the note's id in a valid song; a note whose id field differs is taken by its key.
-    const note = cleanNote(Object.assign(pick(n, { start: 'number', length: 'number', pitch: 'number', vel: 'number' }), { id: key }), defs, kind);
+    const note = cleanNote(Object.assign(pick(n, { start: 'number', length: 'number', pitch: 'number', vel: 'number', chance: 'number', repeat: 'number' }), { id: key }), defs, kind);
     if (note === null) continue;
     notes[key] = note;
     count += 1;
   }
-  const base = Object.assign(pick(p, { trackId: 'string', name: 'string', lengthSteps: 'number' }), { id, notes });
+  // Row lengths: only the usable ones (a whole pitch this track can play, at least one step).
+  const range = pitchRange(defs, kind);
+  /** @type {Object<string, number>} */
+  const rowSteps = {};
+  for (const key of keysOf(p.rowSteps)) {
+    const pitch = Number(key);
+    const steps = p.rowSteps[key];
+    if (!Number.isInteger(pitch) || String(pitch) !== key || pitch < range.min || pitch > range.max) continue;
+    if (typeof steps !== 'number' || !Number.isFinite(steps) || Math.round(steps) < 1) continue;
+    rowSteps[key] = steps;
+  }
+  const base = Object.assign(pick(p, { trackId: 'string', name: 'string', lengthSteps: 'number' }), { id, notes, rowSteps });
   return applyEdit(song, { op: OP.patternAdd, pattern: base, slot: -1 }, defs) !== null;
 }
 
@@ -304,7 +326,7 @@ export function cleanSong(raw, defs) {
     while (format < FORMAT) {
       const step = UPGRADES[format];
       if (typeof step !== 'function') return null;
-      data = step(data);
+      data = step(data, defs);
       format += 1;
       if (!isObj(data)) return null;
     }

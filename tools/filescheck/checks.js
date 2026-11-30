@@ -5,7 +5,7 @@ import {
   songToFileText, songFromFileText, songFileName, makeDownload, readFile, openLibrary, createAutosave,
   FILE_KIND, FILE_EXT, LIBRARY_DB,
 } from '../../songFiles.js';
-import { createSong, createTrack, createPattern, createEffect } from '../../song/song.js';
+import { createSong, createTrack, createPattern, createEffect, FORMAT } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
 import { hashSong } from '../../song/hash.js';
 import { createStore } from '../../song/store.js';
@@ -118,7 +118,7 @@ export async function runFilesChecks(onResult) {
     const s = sampleSong('Round trip');
     const text = songToFileText(s, { playtest: '0.042', savedAt: Date.UTC(2026, 10, 27, 12, 0, 0) });
     const head = JSON.parse(text);
-    ok(head.kind === FILE_KIND && head.format === 1 && head.playtest === '0.042' && head.name === 'Round trip' && head.savedAt === '2026-11-27T12:00:00.000Z', 'header ' + text.slice(0, 120));
+    ok(head.kind === FILE_KIND && head.format === FORMAT && head.playtest === '0.042' && head.name === 'Round trip' && head.savedAt === '2026-11-27T12:00:00.000Z', 'header ' + text.slice(0, 120));
     const back = songFromFileText(text, defs);
     return back.error === '' && hashSong(back.song) === hashSong(s) || back.error;
   });
@@ -131,8 +131,8 @@ export async function runFilesChecks(onResult) {
     const s = sampleSong('x');
     const cases = [
       [42, 'notAFile'], ['hello', 'notAFile'], ['[]', 'notAFile'], ['{"kind":"other"}', 'notAFile'], ['null', 'notAFile'],
-      [JSON.stringify({ kind: FILE_KIND, format: 2, song: s }), 'newer'],
-      [JSON.stringify({ kind: FILE_KIND, format: 1, song: Object.assign({}, s, { format: 3 }) }), 'newer'],
+      [JSON.stringify({ kind: FILE_KIND, format: FORMAT + 1, song: s }), 'newer'],
+      [JSON.stringify({ kind: FILE_KIND, format: 1, song: Object.assign({}, s, { format: FORMAT + 1 }) }), 'newer'],
       [JSON.stringify({ kind: FILE_KIND, format: 1, song: 'nope' }), 'broken'],
       [JSON.stringify({ kind: FILE_KIND, format: 1, song: { tracks: [] } }), 'broken'],
     ];

@@ -114,6 +114,27 @@ export function makeRecording() {
   add({ op: 'trackRemove', trackId: 't-4' });
   add({ op: 'patternAdd', pattern: createPattern('p-5', 't-1', 'Fill', 8), slot: 0 });
   add({ op: 'songSet', key: 'bpm', value: 140.5 });
+  // Format 2: swing shares, chance, repeat, row lengths (set, changed, cleared, and carried by restores).
+  add({ op: 'songSet', key: 'swing', value: 0.65 });
+  add({ op: 'trackSet', trackId: 't-2', key: 'swing', value: 0.5 });
+  add({ op: 'trackSet', trackId: 't-3', key: 'swing', value: 0 });
+  add({ op: 'noteAdd', patternId: 'p-2', note: { id: 'n-10', start: 36, length: 6, pitch: 37, vel: 0.7, chance: 0.5, repeat: 3 } });
+  add({ op: 'noteSet', patternId: 'p-2', noteId: 'n-4', changes: { chance: 0.25 } });
+  add({ op: 'noteSet', patternId: 'p-2', noteId: 'n-5', changes: { repeat: 4, start: 101 } });
+  add({ op: 'noteSet', patternId: 'p-1', noteId: 'n-1', changes: { chance: 0.8, repeat: 2 } });
+  add({ op: 'rowSet', patternId: 'p-2', pitch: 36, steps: 3 });
+  add({ op: 'rowSet', patternId: 'p-2', pitch: 37, steps: 5 });
+  add({ op: 'rowSet', patternId: 'p-2', pitch: 36, steps: 7 });
+  add({ op: 'rowSet', patternId: 'p-1', pitch: 44, steps: 12 });
+  add({ op: 'rowSet', patternId: 'p-2', pitch: 37, steps: 0 });
+  const restoreP2 = add({ op: 'patternRemove', patternId: 'p-2' });
+  add(restoreP2);
+  const restoreT2 = add({ op: 'trackRemove', trackId: 't-2' });
+  add(restoreT2);
+  add({ op: 'batch', edits: [
+    { op: 'rowSet', patternId: 'p-4', pitch: 60, steps: 48 },
+    { op: 'noteSet', patternId: 'p-4', noteId: 'n-8', changes: { repeat: 2, chance: 0.9 } },
+  ] });
 
   return { edits, hash: hashSong(song) };
 }
