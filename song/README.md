@@ -15,7 +15,7 @@ The song itself as plain data, and the only code that changes it.
 | `defs.js` | Turns the data files into one `Defs` object |
 | `hash.js` | The song's fingerprint |
 
-## How a song is put together (format 6, the FL way)
+## How a song is put together (format 7, the FL way)
 
 - **Instruments** are `song.tracks` (kind `synth`, `drums` or `sampler`), in the order of `song.trackOrder`. An instrument has its sound, its own effects, volume, pan, mute, solo, its share of the swing, and `mixer`: the number of the mixer track it plays into (0 = the master). It owns no patterns.
 - **A pattern is one thing for the whole song and holds every instrument.** `song.patterns`, in the order of `song.patternOrder`. A pattern has an id, a name (`''` shows as "Pattern N" by its place in the list), a colour (`-1` = the default), a length in steps, and `parts`: per instrument (by track id) its `notes` and its `rowSteps` (a loop length per row).
@@ -30,7 +30,7 @@ The song itself as plain data, and the only code that changes it.
 - **Its sound** is `track.sound`: a SoundRef `{ kind: 'builtin', id }` naming a sound of `data/sounds.json`, or `null` (no sound: silence). A new sampler starts on `data/samplerParams.json` `defaultSound`. Every other kind has `sound: null`.
 - **Kit pads that play a sound:** `track.padSounds` on a drum kit, `{ padId: SoundRef }`. A pad in it plays that sound of the bank as a one-shot instead of its drum voice; a pad not in it plays exactly as before. Every other kind has `padSounds: {}`.
 - **A sound is only named in the song, never stored in it.** Every PC makes the built-in sounds itself. `soundKey(ref)` gives the key the engine's sound bank knows it by (`"builtin:kick"`), `soundLabel(defs, ref)` its name.
-- Only kind `'builtin'` is accepted now; a sound this play-test does not know is refused by the edits and dropped by `cleanSong` (the sampler then has no sound, the pad plays its drum). The next stage adds kind `'file'` (a player's own sound file, see `ARCHITECTURE.md`, "Added for stage 3a").
+- A sound this play-test does not know is refused by the edits and dropped by `cleanSong` (the sampler then has no sound, the pad plays its drum). Since format 7 a SoundRef may also be kind `'file'`: a player's own sound file ("Players' own sounds", below).
 
 | What | Edit |
 |---|---|
@@ -40,6 +40,27 @@ The song itself as plain data, and the only code that changes it.
 | A sampler preset (params and its sound) | `patchLoad { trackId, params, sound? }` (sound left out = the sampler keeps its sound) |
 | A kit pad plays a bank sound / its drum again | `padSound { trackId, pad, sound: SoundRef \| null }` |
 | A kit with its own pad sounds | `patchLoad { trackId, params, padNames?, padSounds? }` (left out = none) |
+
+## Players' own sounds (format 7)
+
+Players load their own sound files into the sampler and onto kit pads. The song only lists them and names them; the samples are never in the song.
+
+- **The table:** `song.sounds[id] = { name, rate, channels, frames, bytes, hash }` (`SoundEntry` in `song.js`). It is always there (`{}` in a new song). `hash` is the SHA-256 (64 hex digits) of the sound's canonical samples (`engine/sounds/pcm.js`: 16-bit, 1 or 2 channels, its own rate from 8000 to 48000); `id` is its first 32 digits (`SOUND_ID_LENGTH`), so the same file loaded twice, or by two friends at once, is one sound. `bytes` = frames x channels x 2.
+- **A SoundRef** may now be `{ kind: 'file', id }` (`SOUND_KINDS` = builtin, file) wherever a built-in one may be: a sampler's `sound`, a kit pad's entry in `padSounds`, `patchLoad`. It must name an entry of the table; anything else is refused. `soundKey` gives `"file:<id>"`, the engine's key. `soundLabel(defs, ref, song)` gives a loaded sound's name (pass the song).
+- **Strict:** nothing in an entry is clamped (it describes samples that exist). One sound at most `limits.maxSoundSeconds` (10) and `limits.maxSoundBytes` (2 000 000); a song at most `limits.maxSounds` (32) sounds and `limits.maxSoundsTotalBytes` (32 000 000) in all (`data/limits.json`).
+- **Removing a sound that is in use is refused.** `soundUsers(song, id)` lists every sampler and kit pad that plays it, so the screens can say who. Once nothing plays it, `soundRemove` takes it out; its undo puts it back.
+- **Undoing a track removal** after a friend took the track's loaded sound out of the song brings the track back without it (the sampler has no sound, the pad plays its drum), the same way a part of a pattern that is gone is left out.
+- `cleanSong` puts the table in first (entry by entry, within the song's limits), then the tracks; a bad entry is left out and so are the refs to it.
+
+| What | Edit |
+|---|---|
+| A loaded sound into the song | `soundAdd { id, sound: { name, rate, channels, frames, bytes, hash } }` (soundShelf.js `shelveSound` makes it) |
+| Take it out (only when nothing plays it) | `soundRemove { id }` |
+| Rename it | `soundSet { id, key: 'name', value }` |
+| A sampler plays it | `trackSet { trackId, key: 'sound', value: { kind: 'file', id } }` |
+| A kit pad plays it | `padSound { trackId, pad, sound: { kind: 'file', id } }` |
+
+Where the samples live (`soundShelf.js`, IndexedDB), how song files carry them (`songFiles.js`) and how they travel to friends (`net/README.md`, "Sounds"): see those files. Songs of format 6 or older are refused (`REFUSAL_TEXT.old`): Jon chose to start fresh again.
 
 ## The mixer (format 5)
 
@@ -85,7 +106,7 @@ Several edits that belong together go in one `batch` (all or nothing, one undo s
 - **Overlaps.** The edits never check whether two blocks on one lane overlap: the playlist window keeps them apart (the same rule as before, now per lane). The sound plays every block whatever happens: two blocks of the same pattern that overlap in time both play.
 - **Deleting.** Deleting a pattern removes its blocks. Deleting an instrument removes its part from every pattern. Both undo as one step. If a friend deleted the other thing in the meantime (the instrument whose notes were in the deleted pattern, or the pattern the deleted instrument had notes in), the undo still works and simply leaves out what has nowhere to go.
 - **Limits** (`data/limits.json`): tracks, patterns, lanes, effects per instrument, mixer tracks and slots per mixer track, and notes per instrument inside one pattern (`maxNotesPerPattern`).
-- **Old songs.** Songs of format 5 or older are not opened (no converter). `songRefusal(raw)` gives `'old'`, and `REFUSAL_TEXT.old` is the sentence to show: "This song was made with an older play-test and cannot be opened in this one." A recorded list of edits of an older format is refused the same way (`openEditList`).
+- **Old songs.** Songs of format 6 or older are not opened (no converter). `songRefusal(raw)` gives `'old'`, and `REFUSAL_TEXT.old` is the sentence to show: "This song was made with an older play-test and cannot be opened in this one." A recorded list of edits of an older format is refused the same way (`openEditList`).
 
 ## Playing (the session)
 
@@ -95,7 +116,7 @@ Several edits that belong together go in one `batch` (all or nothing, one undo s
 
 ## Checks
 
-`tools/song-check.html?mute=1` (no view, no sound): every op with undo and redo, refused edits, the edit replay from an empty song (`tools/songcheck/recorded.json`), the store alone and online, `cleanSong`, and one full song that must come through clean + validate with every field unchanged.
+`tools/song-check.html?mute=1` (no view, no sound): every op with undo and redo, refused edits, the edit replay from an empty song (`tools/songcheck/recorded.json`), the store alone and online, `cleanSong`, and one full song that must come through clean + validate with every field unchanged. Group 9c checks players' own sounds (the table, its limits, refs, cleanSong, two friends loading the same sound); `recorded.json` was recorded again for format 7 (it loads, renames, plays and removes sounds).
 
 ## The windows (stage 1b)
 

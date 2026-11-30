@@ -6,7 +6,8 @@
 // Recorded for song format 6: a pattern is one thing for the whole song and holds a part per
 // instrument, the song keeps the patterns in an order of its own, blocks sit on free lanes, the
 // mixer has numbered mixer tracks with effect slots (the master is mixer track 0), and there is a
-// sampler with its sound and kit pads that play bank sounds.
+// sampler with its sound and kit pads that play bank sounds. Recorded again for song format 7: the
+// song's table of loaded sounds (soundAdd, soundSet, soundRemove; a sampler and a pad play one).
 
 import { createSong, createTrack, createPattern, createEffect, createSlotEffect } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
@@ -258,6 +259,18 @@ export function makeRecording() {
   add({ op: 'trackSet', trackId: 't-5', key: 'mixer', value: 3 });
   const restoreT5 = add({ op: 'trackRemove', trackId: 't-5' });
   add(restoreT5);
+
+  // Players' own sounds (song format 7): two loaded sounds, one renamed and played by a new sampler
+  // and a kit pad, the other taken out again. The hashes are made up (the edits never see samples).
+  const hashA = 'a7'.repeat(32);
+  const hashB = '5e'.repeat(32);
+  add({ op: 'soundAdd', id: hashA.slice(0, 32), sound: { name: 'kick-01', rate: 44100, channels: 2, frames: 22050, bytes: 88200, hash: hashA } });
+  add({ op: 'soundAdd', id: hashB.slice(0, 32), sound: { name: 'vox', rate: 22050, channels: 1, frames: 1000, bytes: 2000, hash: hashB } });
+  add({ op: 'soundSet', id: hashA.slice(0, 32), key: 'name', value: 'Kick of mine' });
+  add({ op: 'trackSet', trackId: 't-5', key: 'sound', value: { kind: 'file', id: hashA.slice(0, 32) } });
+  add({ op: 'padSound', trackId: 't-2', pad: 'kick', sound: { kind: 'file', id: hashA.slice(0, 32) } });
+  add({ op: 'trackSet', trackId: 't-5', key: 'sound', value: { kind: 'builtin', id: 'tone' } });
+  add({ op: 'soundRemove', id: hashB.slice(0, 32) });
 
   add({ op: 'patternAdd', pattern: createPattern('p-7', 'Fill', 8), index: 2 });
   add({ op: 'placeAdd', placement: { id: 'l-10', patternId: 'p-7', lane: 2, startStep: 200 } });

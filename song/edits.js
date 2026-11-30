@@ -38,7 +38,9 @@
 //                                                                     + fxSet link when links were cleared)
 // trackRestore   track, index, parts? { patternId: { notes, rowSteps } }
 //                Puts back everything trackRemove took. A part for a pattern that is no longer
-//                in the song is left out (somebody removed that pattern in the meantime).
+//                in the song is left out (somebody removed that pattern in the meantime), and so
+//                is a file sound no longer in song.sounds (the sampler comes back with no sound,
+//                the pad plays its drum).
 //                                                                  -> trackRemove
 // trackSet       trackId, key: 'name'|'color'|'volume'|'pan'|'mute'|'solo'|'swing'|'mixer'|'sound', value
 //                color 0..11, volume 0..1.5, pan -1..1, mute and solo are booleans, swing 0..1
@@ -46,7 +48,9 @@
 //                mixer: the mixer track the instrument plays into, a whole number 0 (the master)
 //                to limits.mixerTracks; any other number makes the edit invalid (not clamped).
 //                sound (samplers only): a SoundRef { kind: 'builtin', id } naming a sound of
-//                data/sounds.json, or null (no sound: silence). Anything else is invalid.
+//                data/sounds.json, { kind: 'file', id } naming an entry of song.sounds (song
+//                format 7), or null (no sound: silence). Anything else is invalid. (The same
+//                SoundRef rule holds for padSound, patchLoad's sound and padSounds, trackAdd.)
 //                                                                  -> trackSet (old value)
 // trackMove      trackId, index                                    -> trackMove (old index)
 // paramSet       trackId, param (a synth, drum or sampler param id of the track's kind), value
@@ -172,6 +176,20 @@
 //                                                                  -> markerRemove
 // markerRemove   markerId                                          -> markerAdd
 // markerSet      markerId, changes {step?, name?}  (at least one)  -> markerSet (old values)
+//
+// PLAYERS' OWN SOUND FILES (song format 7). song.sounds[id] = { name, rate, channels, frames, bytes,
+// hash }: what a loaded sound file is, never its samples (those live beside the song and travel as
+// their own messages). id = the first SOUND_ID_LENGTH (32) hex digits of hash, so one file loaded
+// twice is one sound. Nothing in an entry is clamped (it describes samples that exist): rate whole
+// SOUND_MIN_RATE..SOUND_MAX_RATE, channels 1 or 2, frames whole >= 1, bytes = frames * channels * 2,
+// at most limits.maxSoundBytes and limits.maxSoundSeconds long, hash 64 lower-case hex digits.
+// soundAdd       id, sound {name, rate, channels, frames, bytes, hash}. The id must be new; the song
+//                may hold at most limits.maxSounds sounds and limits.maxSoundsTotalBytes in all.
+//                                                                  -> soundRemove
+// soundRemove    id. Refused while a sampler or a kit pad plays it (song.js soundUsers lists who).
+//                                                                  -> soundAdd (the entry as it was)
+// soundSet       id, key: 'name', value (cut to 64; '' allowed)    -> soundSet (old name)
+//
 // batch          edits[] (1..4096). All or nothing: if one fails, the ones before it are undone.
 //                Batches inside batches: at most MAX_BATCH_DEPTH levels and MAX_BATCH_TOTAL edits
 //                in all, checked before anything is applied.
@@ -194,6 +212,7 @@
 /** @typedef {import('./song.js').ParamDef} ParamDef */
 
 import {
+  SOUND_ID_LENGTH, SOUND_MIN_RATE, SOUND_MAX_RATE, soundUsers, soundsTotalBytes,
   TICKS_PER_STEP, TRACK_COLORS, MAX_PATTERN_STEPS, MAX_SONG_STEPS, MAX_PLACEMENTS, MAX_MARKERS,
   MAX_LFO_POINTS, MAX_BATCH, MAX_NAME_LENGTH, MAX_ID_LENGTH, RANGES, DEFAULTS,
   clamp, isNumber, clampParam, copyPlain, paramDefsFor, paramDefFor, pitchRange, defaultLfoShape, isTrackKind,
@@ -241,6 +260,9 @@ export const OP = Object.freeze({
   markerAdd: 'markerAdd',
   markerRemove: 'markerRemove',
   markerSet: 'markerSet',
+  soundAdd: 'soundAdd',
+  soundRemove: 'soundRemove',
+  soundSet: 'soundSet',
   batch: 'batch',
 });
 
@@ -606,20 +628,37 @@ function normPadNames(v, defs) {
 }
 
 /**
- * A SoundRef: { kind: 'builtin', id } naming a built-in sound of the data (data/sounds.json), or
- * null (no sound). Returns undefined when the value is neither (the edit is then invalid). Only
- * kind and id are kept. (The next stage adds kind 'file', checked against the song's table of
- * loaded sounds.)
+ * The song's table of players' own sound files (song.sounds), or an empty one to read from.
+ * @param {Song} song
+ * @returns {Object<string, import('./song.js').SoundEntry>}
+ */
+function soundTable(song) {
+  return isObj(song.sounds) ? song.sounds : {};
+}
+
+/**
+ * A SoundRef: { kind: 'builtin', id } naming a built-in sound of the data (data/sounds.json),
+ * { kind: 'file', id } naming an entry of the song's table of sound files (song.sounds), or null
+ * (no sound). Returns undefined when the value is none of these (the edit is then invalid). Only
+ * kind and id are kept.
  * @param {any} v
  * @param {Defs} defs
+ * @param {Song} song
  * @returns {import('./song.js').SoundRef|null|undefined}
  */
-function normSound(v, defs) {
+function normSound(v, defs, song) {
   if (v === null) return null;
-  if (!isObj(v) || v.kind !== 'builtin' || !isId(v.id)) return undefined;
-  const sounds = defs.sounds ? defs.sounds.byId : {};
-  if (!has(sounds, v.id)) return undefined;
-  return { kind: 'builtin', id: v.id };
+  if (!isObj(v) || !isId(v.id)) return undefined;
+  if (v.kind === 'builtin') {
+    const sounds = defs.sounds ? defs.sounds.byId : {};
+    if (!has(sounds, v.id)) return undefined;
+    return { kind: 'builtin', id: v.id };
+  }
+  if (v.kind === 'file') {
+    if (!has(soundTable(song), v.id)) return undefined;
+    return { kind: 'file', id: v.id };
+  }
+  return undefined;
 }
 
 /**
@@ -627,20 +666,50 @@ function normSound(v, defs) {
  * data does not have, a null and a bad SoundRef make it invalid.
  * @param {any} v
  * @param {Defs} defs
+ * @param {Song} song
  * @returns {Object<string, import('./song.js').SoundRef>|null}
  */
-function normPadSounds(v, defs) {
+function normPadSounds(v, defs, song) {
   /** @type {Object<string, import('./song.js').SoundRef>} */
   const out = {};
   if (v === undefined) return out;
   if (!isObj(v)) return null;
   for (const key of Object.keys(v)) {
     if (!defs.drums.pads.some((p) => p.id === key)) return null;
-    const ref = normSound(v[key], defs);
+    const ref = normSound(v[key], defs, song);
     if (!ref) return null;
     out[key] = ref;
   }
   return out;
+}
+
+/**
+ * A file sound's table entry, checked strictly (nothing is clamped: it describes samples that exist).
+ * Returns null when anything is off: the id must be the first SOUND_ID_LENGTH digits of the hash,
+ * the rate whole and in range, 1 or 2 channels, bytes = frames * channels * 2, and the sound within
+ * the limits for one sound. The name is cut to 64 characters.
+ * @param {any} id
+ * @param {any} v
+ * @param {Defs} defs
+ * @returns {import('./song.js').SoundEntry|null}
+ */
+export function cleanSoundEntry(id, v, defs) {
+  if (!isId(id) || !isObj(v)) return null;
+  const name = normName(v.name, '');
+  if (name === null) return null;
+  const rate = v.rate;
+  const channels = v.channels;
+  const frames = v.frames;
+  const bytes = v.bytes;
+  const hash = v.hash;
+  if (typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash) || hash.slice(0, SOUND_ID_LENGTH) !== id) return null;
+  if (!Number.isInteger(rate) || rate < SOUND_MIN_RATE || rate > SOUND_MAX_RATE) return null;
+  if (channels !== 1 && channels !== 2) return null;
+  if (!Number.isInteger(frames) || frames < 1) return null;
+  if (bytes !== frames * channels * 2) return null;
+  const lim = defs.limits;
+  if (bytes > lim.maxSoundBytes || frames > Math.floor(lim.maxSoundSeconds * rate)) return null;
+  return { name, rate, channels, frames, bytes, hash };
 }
 
 /**
@@ -989,12 +1058,12 @@ function normTrack(t, defs, song) {
   const padNames = kind === 'drums' ? normPadNames(t.padNames, defs) : {};
   if (padNames === null) return null;
   // Pad sounds belong to a kit; anything but an empty set on another kind is invalid.
-  const padSounds = kind === 'drums' ? normPadSounds(t.padSounds, defs) : (emptyOrMissing(t.padSounds) ? {} : null);
+  const padSounds = kind === 'drums' ? normPadSounds(t.padSounds, defs, song) : (emptyOrMissing(t.padSounds) ? {} : null);
   if (padSounds === null) return null;
   // The sampler's sound (left out = none). Another kind has none: only null or left out.
   /** @type {import('./song.js').SoundRef|null|undefined} */
   let sound = null;
-  if (kind === 'sampler') sound = t.sound === undefined ? null : normSound(t.sound, defs);
+  if (kind === 'sampler') sound = t.sound === undefined ? null : normSound(t.sound, defs, song);
   else if (t.sound !== undefined && t.sound !== null) sound = undefined;
   if (sound === undefined) return null;
   return { id: t.id, name, kind, color, volume, pan, mute, solo, swing, mixer, params, mods, lfos, padNames, sound, padSounds, effects };
@@ -1082,7 +1151,10 @@ function trackRemove(song, e) {
 
 /** @type {Handler} */
 function trackRestore(song, e, defs) {
-  const track = normTrack(e.track, defs, song);
+  // A file sound the track played that is no longer in the song's table (a friend removed it while
+  // the track was gone) is left out, as a part of a pattern that is gone is: the sampler comes back
+  // without a sound, the pad plays its drum again.
+  const track = normTrack(withoutGoneSounds(e.track, song), defs, song);
   if (track === null || has(song.tracks, track.id)) return null;
   if (song.trackOrder.length >= defs.limits.maxTracks) return null;
   if (!trackLinksAllowed(song, track)) return null;
@@ -1107,6 +1179,29 @@ function trackRestore(song, e, defs) {
   return { op: OP.trackRemove, trackId: track.id };
 }
 
+/**
+ * A copy of a raw track without the file sounds the song's table does not have (anything else is
+ * left as it is, for normTrack to judge).
+ * @param {any} t
+ * @param {Song} song
+ * @returns {any}
+ */
+function withoutGoneSounds(t, song) {
+  if (!isObj(t)) return t;
+  const table = soundTable(song);
+  /** @param {any} ref @returns {boolean} */
+  const gone = (ref) => isObj(ref) && ref.kind === 'file' && !(isId(ref.id) && has(table, ref.id));
+  let out = t;
+  if (gone(t.sound)) out = Object.assign({}, out, { sound: null });
+  if (isObj(t.padSounds) && Object.keys(t.padSounds).some((k) => gone(t.padSounds[k]))) {
+    /** @type {Object<string, any>} */
+    const pads = {};
+    for (const k of Object.keys(t.padSounds)) if (!gone(t.padSounds[k])) pads[k] = t.padSounds[k];
+    out = Object.assign({}, out, { padSounds: pads });
+  }
+  return out;
+}
+
 /** @type {Handler} */
 function trackSet(song, e, defs) {
   const track = getTrack(song, e.trackId);
@@ -1114,7 +1209,7 @@ function trackSet(song, e, defs) {
   if (e.key === 'sound') {
     // A sampler's sound: a SoundRef or null (copied in, the old one copied out for the undo).
     if (track.kind !== 'sampler') return null;
-    const ref = normSound(e.value, defs);
+    const ref = normSound(e.value, defs, song);
     if (ref === undefined) return null;
     const was = track.sound === undefined ? null : copyPlain(track.sound);
     track.sound = ref;
@@ -1183,14 +1278,14 @@ function patchLoad(song, e, defs) {
   // patch has no pads.
   const padNames = track.kind === 'drums' ? normPadNames(e.padNames, defs) : {};
   if (padNames === null) return null;
-  const padSounds = track.kind === 'drums' ? normPadSounds(e.padSounds, defs) : (emptyOrMissing(e.padSounds) ? {} : null);
+  const padSounds = track.kind === 'drums' ? normPadSounds(e.padSounds, defs, song) : (emptyOrMissing(e.padSounds) ? {} : null);
   if (padSounds === null) return null;
   // A sampler patch may bring its sound (left out = keep the one it has); other kinds have none.
   /** @type {import('./song.js').SoundRef|null|undefined} */
   let sound = track.kind === 'sampler' ? (track.sound === undefined ? null : track.sound) : null;
   if (e.sound !== undefined) {
     if (track.kind !== 'sampler') return null;
-    sound = normSound(e.sound, defs);
+    sound = normSound(e.sound, defs, song);
     if (sound === undefined) return null;
   }
   /** @type {Edit} */
@@ -1273,7 +1368,7 @@ function padSound(song, e, defs) {
   const track = getTrack(song, e.trackId);
   if (track === null || track.kind !== 'drums') return null;
   if (typeof e.pad !== 'string' || !defs.drums.pads.some((p) => p.id === e.pad)) return null;
-  const ref = normSound(e.sound, defs);
+  const ref = normSound(e.sound, defs, song);
   if (ref === undefined) return null;
   if (!isObj(track.padSounds)) track.padSounds = {};
   const old = has(track.padSounds, e.pad) ? copyPlain(track.padSounds[e.pad]) : null;
@@ -1791,6 +1886,46 @@ function batchFits(e, depth, count) {
   return true;
 }
 
+// ---------------------------------------------------------------------------
+// Players' own sound files (song format 7). The table only describes a sound; its samples never
+// pass through an edit.
+
+/** @type {Handler} */
+function soundAdd(song, e, defs) {
+  const entry = cleanSoundEntry(e.id, e.sound, defs);
+  if (entry === null) return null;
+  const table = soundTable(song);
+  if (has(table, e.id)) return null;
+  const lim = defs.limits;
+  if (Object.keys(table).length >= lim.maxSounds) return null;
+  if (soundsTotalBytes(song) + entry.bytes > lim.maxSoundsTotalBytes) return null;
+  if (!isObj(song.sounds)) song.sounds = {};
+  song.sounds[e.id] = entry;
+  return { op: OP.soundRemove, id: e.id };
+}
+
+/** @type {Handler} */
+function soundRemove(song, e) {
+  const table = soundTable(song);
+  if (!isId(e.id) || !has(table, e.id)) return null;
+  // A sound in use stays: the samplers and pads that play it must be given another sound first.
+  if (soundUsers(song, e.id).length > 0) return null;
+  const old = copyPlain(table[e.id]);
+  delete song.sounds[e.id];
+  return { op: OP.soundAdd, id: e.id, sound: old };
+}
+
+/** @type {Handler} */
+function soundSet(song, e) {
+  const table = soundTable(song);
+  if (!isId(e.id) || !has(table, e.id) || e.key !== 'name') return null;
+  const name = normName(e.value, undefined);
+  if (name === null) return null;
+  const old = table[e.id].name;
+  table[e.id].name = name;
+  return { op: OP.soundSet, id: e.id, key: 'name', value: old };
+}
+
 /** @type {Handler} */
 function batch(song, e, defs) {
   if (!Array.isArray(e.edits) || e.edits.length === 0 || e.edits.length > MAX_BATCH) return null;
@@ -1818,7 +1953,8 @@ const HANDLERS = {
   mixSet, mixFxPut, mixFxRemove, mixFxMove, mixFxSet, mixFxParam,
   patternAdd, patternRemove, patternRestore, patternSet, patternMove, patternDup,
   rowSet, noteAdd, noteRemove, noteSet,
-  placeAdd, placeRemove, placeSet, markerAdd, markerRemove, markerSet, batch,
+  placeAdd, placeRemove, placeSet, markerAdd, markerRemove, markerSet,
+  soundAdd, soundRemove, soundSet, batch,
 };
 
 /**

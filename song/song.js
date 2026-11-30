@@ -25,17 +25,33 @@
  *     its own params of data/samplerParams.json), naming its sound in `track.sound`; drum kits
  *     got `padSounds` (a pad may play a sound from the bank instead of its drum voice). Every
  *     track carries both fields (null and {} where its kind has no use for them). Songs of
- *     format 5 or older are not opened (no converter: Jon chose to start fresh again). */
-export const FORMAT = 6;
+ *     format 5 or older are not opened (no converter: Jon chose to start fresh again).
+ *  7: players' own sounds. song.sounds is a table of the sound files players loaded, by id (the
+ *     start of the SHA-256 of the sound's samples): { name, rate, channels, frames, bytes, hash }.
+ *     A SoundRef may be { kind: 'file', id } naming an entry of it. The samples are never in the
+ *     song: they live beside it (soundShelf.js) and travel as their own messages (net/README.md).
+ *     Songs of format 6 or older are not opened (no converter: Jon chose to start fresh). */
+export const FORMAT = 7;
 
 /** The oldest song format this play-test can open. */
-export const OLDEST_FORMAT = 6;
+export const OLDEST_FORMAT = 7;
 
 /** The instrument kinds. 'synth' and 'sampler' play keys (pitch 0..127); 'drums' plays pads. */
 export const TRACK_KINDS = Object.freeze(['synth', 'drums', 'sampler']);
 
-/** The kinds of sound a SoundRef may name. Only built-in sounds for now; the next stage adds 'file'. */
-export const SOUND_KINDS = Object.freeze(['builtin']);
+/** The kinds of sound a SoundRef may name: a built-in sound of data/sounds.json, or a player's own
+ *  sound file listed in song.sounds (song format 7). */
+export const SOUND_KINDS = Object.freeze(['builtin', 'file']);
+
+/** How many hex digits of a file sound's SHA-256 make its id (128 bits: two different sounds never
+ *  share one in practice). */
+export const SOUND_ID_LENGTH = 32;
+
+/** The highest sample rate a file sound keeps (higher ones are resampled down to it when loaded). */
+export const SOUND_MAX_RATE = 48000;
+
+/** The lowest sample rate a file sound may have. */
+export const SOUND_MIN_RATE = 8000;
 
 /** Used when the defs give no mixer counts (createSong without defs). */
 export const MIXER_FALLBACK = Object.freeze({ tracks: 16, slots: 10 });
@@ -175,6 +191,10 @@ export const DEFAULTS = Object.freeze({
  * @property {number} bpmMin
  * @property {number} bpmMax
  * @property {number} swingMaxSteps   how late (in steps) full swing makes an off 16th
+ * @property {number} maxSoundSeconds      the longest one sound file may be
+ * @property {number} maxSoundBytes        the most PCM bytes one sound file may have
+ * @property {number} maxSounds            how many sound files one song may hold
+ * @property {number} maxSoundsTotalBytes  the most PCM bytes all sound files of one song may have together
  */
 
 /**
@@ -202,11 +222,24 @@ export const DEFAULTS = Object.freeze({
 
 /**
  * Which sound a sampler (or a kit pad) plays: a sound of the sound bank. kind 'builtin' = a sound
- * of data/sounds.json by its id. (The next stage adds kind 'file': a player's own sound file, by
- * the id the song's table of loaded sounds gives it.)
+ * of data/sounds.json by its id; kind 'file' = a player's own sound file, by its id in song.sounds.
  * @typedef {Object} SoundRef
- * @property {'builtin'} kind
+ * @property {'builtin'|'file'} kind
  * @property {string} id
+ */
+
+/**
+ * A player's own sound file in the song's table (song.sounds[id]). Only what the sound is, never its
+ * samples: those are 16-bit PCM, `channels` interleaved, `frames` long, `bytes` = frames * channels * 2,
+ * and `hash` is the SHA-256 (64 hex digits) of the sound's canonical bytes (soundShelf.js), whose
+ * first SOUND_ID_LENGTH digits are the id.
+ * @typedef {Object} SoundEntry
+ * @property {string} name      what the player called it (the file name at first), up to 64 characters
+ * @property {number} rate      samples a second, SOUND_MIN_RATE..SOUND_MAX_RATE, whole
+ * @property {number} channels  1 or 2
+ * @property {number} frames    whole, at least 1
+ * @property {number} bytes     frames * channels * 2
+ * @property {string} hash      64 lower-case hex digits
  */
 
 /**
@@ -375,6 +408,7 @@ export const DEFAULTS = Object.freeze({
  * @property {Object<string, Placement>} placements
  * @property {Object<string, Marker>} markers
  * @property {MixerTrack[]} mixer   [0] the master, [1..limits.mixerTracks] the numbered mixer tracks
+ * @property {Object<string, SoundEntry>} sounds   players' own sound files, by id (song format 7)
  */
 
 /**
@@ -708,16 +742,57 @@ export function defaultSoundRef(defs) {
 }
 
 /**
- * The name a sound shows: a built-in sound's name, or its id when the data does not know it.
+ * The name a sound shows: a built-in sound's name, a file sound's name in the song's table (pass the
+ * song), or its id when neither knows it.
  * @param {Defs} defs
  * @param {SoundRef|null|undefined} ref
+ * @param {Song} [song]
  * @returns {string}   '' for no sound
  */
-export function soundLabel(defs, ref) {
+export function soundLabel(defs, ref, song) {
   if (!ref || typeof ref !== 'object') return '';
   const sounds = defs && defs.sounds ? defs.sounds.byId : {};
   if (ref.kind === 'builtin' && Object.prototype.hasOwnProperty.call(sounds, ref.id)) return sounds[ref.id].name;
+  const table = song && song.sounds && typeof song.sounds === 'object' ? song.sounds : {};
+  if (ref.kind === 'file' && typeof ref.id === 'string' && Object.prototype.hasOwnProperty.call(table, ref.id)) return table[ref.id].name || 'Sound';
   return String(ref.id || '');
+}
+
+/**
+ * Who in the song uses a file sound: every sampler that plays it and every kit pad that plays it.
+ * A sound that is used cannot be removed from the table (soundRemove is refused); the screens show
+ * this list to say why.
+ * @param {Song} song
+ * @param {string} id   a file sound's id
+ * @returns {{trackId: string, pad: string}[]}   pad '' for a sampler
+ */
+export function soundUsers(song, id) {
+  /** @type {{trackId: string, pad: string}[]} */
+  const out = [];
+  for (const trackId of song.trackOrder) {
+    const t = song.tracks[trackId];
+    if (!t) continue;
+    if (t.sound && t.sound.kind === 'file' && t.sound.id === id) out.push({ trackId, pad: '' });
+    if (t.padSounds && typeof t.padSounds === 'object') {
+      for (const pad of Object.keys(t.padSounds)) {
+        const ref = t.padSounds[pad];
+        if (ref && ref.kind === 'file' && ref.id === id) out.push({ trackId, pad });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * The PCM bytes of every file sound in the song's table, added up.
+ * @param {Song} song
+ * @returns {number}
+ */
+export function soundsTotalBytes(song) {
+  let n = 0;
+  const table = song.sounds && typeof song.sounds === 'object' ? song.sounds : {};
+  for (const id of Object.keys(table)) n += table[id].bytes;
+  return n;
 }
 
 /**
@@ -848,6 +923,7 @@ export function createSong(defs) {
     placements: {},
     markers: {},
     mixer,
+    sounds: {},
   };
 }
 
