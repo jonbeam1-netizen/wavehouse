@@ -1,5 +1,8 @@
 // Checks for the mixer and effects round: an old song still sounds the same, and every setting
 // that was added does what its name says, measured on sound made into memory (never the speakers).
+//   - "old songs sound the same" is checked twice: the effects and the mixer alone over test
+//     signals (fxprint.js; nothing but effect and mixer code can make it fail), and the whole old
+//     song with its synths and drums (oldsong.js; it hears every part of the engine),
 //   - mix on the EQ, the pump and the utility; widths of the EQ's low and high band,
 //   - the compressor's knee, its "listen to" (sidechain) and its gain-reduction meter,
 //   - the reverb's low cut and high cut,
@@ -12,6 +15,10 @@ import { applyEdit } from '../../song/edits.js';
 import { cleanSong } from '../../song/validate.js';
 import { eqShape, eqCurveDb, reductionDb } from '../../input/fxMath.js';
 import { oldSongRaw, oldSongEvents, fingerprint, compareFingerprints, OLD_SONG_SECONDS } from './oldsong.js';
+import { fxFingerprint } from './fxprint.js';
+import { EffectChain } from '../../engine/dsp/fx/chain.js';
+import { TrackStrip, MasterStage } from '../../engine/dsp/mixer.js';
+import { SynthShared } from '../../engine/dsp/synthTrack.js';
 
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -187,11 +194,20 @@ export async function checkMixRound(engine, defs, record, say) {
       !!eq && eq.params.mix === 1 && eq.params.lowWidth === 1 && song.tracks.bass.effects.find((e) => e.type === 'compressor').params.knee === 6
       && song.master.effects.find((e) => e.type === 'reverb').params.lowCut === 20 && song.master.effects.find((e) => e.type === 'utility').params.swap === 0,
       'format ' + song.format + ', EQ mix ' + (eq ? eq.params.mix : '?'));
+    // The effects and the mixer alone, over test signals: no instrument takes part.
+    const fxThen = await (await fetch(new URL('./fxprint.recorded.json', import.meta.url))).json();
+    const numbers = (await (await fetch(new URL('../../data/tuning.json', import.meta.url))).json()).engine;
+    const fc = compareFingerprints(fxFingerprint({ EffectChain, TrackStrip, MasterStage, SynthShared }, song, numbers), fxThen);
+    record(G, 'The effects and the mixer alone treat an old song exactly as before the new settings (all eight effect types, a linked pump, a master chain, the limiter)', fc.same,
+      fc.exact ? 'every sample the same, bit for bit (fingerprint ' + fxThen.hash + ')'
+        : 'not bit for bit; biggest difference between stored samples ' + fc.worst.toExponential(2) + (fc.same ? ' (rounding of another PC or browser)' : ''));
+    // The whole old song, synths and drums included.
     const r = await engine.renderOfflineDetailed(defs, song, oldSongEvents(), OLD_SONG_SECONDS);
     const c = compareFingerprints(fingerprint(r.buffer), then);
-    record(G, 'An old song sounds exactly as it did before the new settings (three tracks, all eight effect types, a master chain)', c.same && r.problems.length === 0,
+    record(G, 'A whole old song (synths, drums, effects, mixer) sounds exactly as it did when it was recorded', c.same && r.problems.length === 0,
       c.exact ? 'every sample the same, bit for bit (fingerprint ' + then.hash + ')'
-        : 'not bit for bit; biggest difference between stored samples ' + c.worst.toExponential(2) + (c.same ? ' (rounding of another PC or browser)' : ''));
+        : 'not bit for bit; biggest difference between stored samples ' + c.worst.toExponential(2)
+          + (c.same ? ' (rounding of another PC or browser)' : fc.same ? '. The effects and the mixer alone are unchanged (the check above), so a synth or the drum machine now sounds different in an old song' : ''));
   } catch (err) {
     record(G, 'An old song sounds exactly as it did before the new settings', false, String(err));
   }

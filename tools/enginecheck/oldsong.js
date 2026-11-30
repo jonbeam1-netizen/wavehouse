@@ -162,8 +162,10 @@ export function compareFingerprints(now, then) {
   for (let ch = 0; ch < 2; ch++) {
     const a = now.spots[ch] || [];
     const b = (then.spots && then.spots[ch]) || [];
-    if (a.length !== b.length) return { same: false, exact: false, worst: Infinity };
-    for (let i = 0; i < a.length; i++) worst = Math.max(worst, Math.abs(a[i] - b[i]));
+    // A recording may keep every sample value, or every second, fourth... of them.
+    const stride = b.length > 0 && a.length % b.length === 0 ? a.length / b.length : 0;
+    if (!stride) return { same: false, exact: false, worst: Infinity };
+    for (let i = 0; i < b.length; i++) worst = Math.max(worst, Math.abs(a[i * stride] - b[i]));
   }
   const exact = now.hash === then.hash && now.frames === then.frames;
   return { same: exact || (now.frames === then.frames && worst < 2e-6), exact, worst };

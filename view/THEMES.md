@@ -95,7 +95,9 @@ for every step of a loop costs nothing.
 
 ## What is themed and what is not yet
 
-Fully from the theme: the sequencer (grid, ruler, lane, row menu), the shared controls (knobs,
+Fully from the theme: the sequencer (grid, ruler, lane, row menu), the mixer and the effects racks
+(strips, effect names, the limiter's sign, the EQ picture, the gain-reduction meter: the `mx-` and
+`fx-` values), the shared controls (knobs,
 faders, toggles, choices, number boxes, meters, tabs, drawing areas, piano strip), every panel
 background, line, text colour, accent, modulation colour, track colour, shadow and corner.
 
@@ -106,7 +108,8 @@ Still written in the code, to be moved when someone needs them:
 - Small fixed corners of 1px and 2px on tiny parts (meter bars, fader thumbs), and fully round
   shapes (lamps, dots, pills).
 - Layout sizes of panes and panels (column widths, paddings, gaps) in the stylesheets, apart from
-  the sequencer's own sizes.
+  the sequencer's and the mixer's own sizes. In the mixer and the racks a few small gaps inside a
+  row, and the sizes of the menus, are still in `view/mixer.css`.
 - In the piano roll and the playlist: line thicknesses, the sizes of rows and rulers, and the
   strength a note fades to by velocity. Their colours do come from the theme.
 - The brightness steps of the 3D wavetable picture, and the size of drawn points and handles in

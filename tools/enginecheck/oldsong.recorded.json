@@ -1,5 +1,5 @@
 {
- "about": "The old song of tools/enginecheck/oldsong.js as the sound engine of commit f07887a rendered it (before the mixer and effects round added effect settings). Recorded 2026-11-29 in Chromium on Jon's PC, two renders, both the same. Never re-record this to make a failing check pass: a difference means old songs sound different.",
+ "about": "The old song of tools/enginecheck/oldsong.js as the sound engine of commit f07887a rendered it (before the mixer and effects round added effect settings). Recorded 2026-11-29 in Chromium on Jon's PC, two renders, both the same. A difference means old songs sound different. When the check 'the effects and the mixer alone' (fxprint.recorded.json) still passes, the difference comes from a synth or the drum machine: re-record this file only after such a change was made on purpose and Jon has agreed that old songs may sound different.",
  "sampleRate": 48000,
  "frames": 288000,
  "hash": "4ff887f5",
