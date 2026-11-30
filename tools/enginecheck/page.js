@@ -13,6 +13,7 @@ import * as QA from './audit.js';
 import { checkSeqFeatures } from './seqcheck.js';
 import { chanceRoll } from '../../engine/seq/sequencer.js';
 import { cleanSong } from '../../song/validate.js';
+import { checkSoundprints } from './soundprint.js';
 
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -1428,6 +1429,9 @@ async function run() {
     const defs = data.defs;
     const engine = new Engine({ muted: true, volume: 0, data: data.engine });
     checkData(data.raw, defs);
+    status = 'Same sound as before…';
+    draw();
+    await checkSoundprints(record, data);
     status = 'Wavetables…';
     draw();
     await checkTables(engine, data.raw);
