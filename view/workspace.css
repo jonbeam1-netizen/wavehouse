@@ -252,12 +252,11 @@
 }
 
 /* ---- Track list ---- */
-/* The room for a scroll bar is always kept: the list growing past the column (a ninth track) never
-   narrows everything in it (item 51). */
+/* Only the rows scroll: the head with its count and add buttons stays outside them, so a list that
+   grows past the column (a ninth track) never narrows the head (item 51). */
 .track-list {
   min-height: 0;
-  overflow: auto;
-  scrollbar-gutter: stable;
+  overflow: hidden;
   background: var(--bg-panel);
   border-right: 1px solid var(--line-1);
   display: flex;
@@ -291,7 +290,7 @@
 .tracks-head .pill-btn { flex: 1 1 40%; padding: 0 0.4rem; }
 .track-list > .empty-note { padding: 0.8rem 0.6rem; }
 
-.track-rows { display: flex; flex-direction: column; }
+.track-rows { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow: auto; }
 
 .track-row {
   position: relative;

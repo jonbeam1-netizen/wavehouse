@@ -331,8 +331,9 @@ Done without a value of its own: a choice with no width given is as wide as its 
 entry lies unseen in the same place, `view/widgets/choice.js`); a knob whose name follows another
 setting (a filter's or a drum's "extra" knob) is as wide as its longest name; "More" / "Back", the
 title screen's "Sound on" / "Muted" likewise; things that come and go beside others keep their place
-unseen (the class `is-unseen` in `view/style.css`) instead of being hidden; lists that can grow past
-their box keep the room for a scroll bar (`scrollbar-gutter: stable`).
+unseen (the class `is-unseen` in `view/style.css`) instead of being hidden; the playlist's pattern
+list and the synth's route list keep the room for a scroll bar (`scrollbar-gutter: stable`), and in
+the track list only the rows scroll, so the head with its add buttons never narrows.
 
 ## Knobs, faders, switches and tabs: where a theme's own art would go
 
