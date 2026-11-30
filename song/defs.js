@@ -124,6 +124,8 @@ export function buildParamDef(raw, idOverride, groupOverride, allowMod) {
     // An optional step (1 = whole numbers only: unison counts, semitones). The controls honour it.
     if (isNumber(raw.step) && raw.step > 0) def.step = raw.step;
   }
+  // An optional plain explanation, shown as the control's tooltip.
+  if (typeof raw.hint === 'string' && raw.hint !== '') def.hint = raw.hint;
   return def;
 }
 
@@ -184,7 +186,44 @@ function presetList(value, kind) {
     };
     if (Array.isArray(item.mods)) preset.mods = copyPlain(item.mods);
     if (Array.isArray(item.lfos)) preset.lfos = copyPlain(item.lfos);
+    if (item.padNames && typeof item.padNames === 'object') preset.padNames = copyPlain(item.padNames);
     out.push(preset);
+  }
+  return out;
+}
+
+/**
+ * A pad param as one pad has it. Most are the same for every pad; a few differ per pad:
+ *   "choices": "pads"         the choices are the pads' names (the drum type of a pad),
+ *   "padDefault": "index"     the default is the pad's own place in the list,
+ *   "padDefaults": {padId: n} the default of the pads named, the plain default for the others.
+ * @param {any} p       the raw pad param
+ * @param {string} padId
+ * @param {IdName[]} pads
+ * @returns {any} raw, or a changed copy of it
+ */
+function padParamFor(p, padId, pads) {
+  const byPad = p.padDefaults && typeof p.padDefaults === 'object' && has(p.padDefaults, padId);
+  if (p.choices !== 'pads' && p.padDefault !== 'index' && !byPad) return p;
+  const copy = Object.assign({}, p);
+  if (p.choices === 'pads') copy.choices = pads.map((x) => x.name);
+  if (p.padDefault === 'index') copy.default = pads.findIndex((x) => x.id === padId);
+  else if (byPad) copy.default = p.padDefaults[padId];
+  return copy;
+}
+
+/**
+ * A list of LFO shapes from a data file: [{ id, name, points }].
+ * @param {any} value
+ * @returns {{id: string, name: string, points: any[]}[]}
+ */
+function shapeList(value) {
+  const out = [];
+  for (const item of listOf(value)) {
+    if (!item || typeof item !== 'object' || !Array.isArray(item.points)) continue;
+    const id = idOf(item.id);
+    if (id === null) continue;
+    out.push({ id, name: typeof item.name === 'string' ? item.name : id, points: copyPlain(item.points) });
   }
   return out;
 }
@@ -202,6 +241,8 @@ export function buildDefs(raw) {
   const lim = r.limits && typeof r.limits === 'object' ? r.limits : {};
   const wt = r.wavetables && typeof r.wavetables === 'object' ? r.wavetables : {};
   const pr = r.presets && typeof r.presets === 'object' ? r.presets : {};
+  const ls = r.lfoShapes && typeof r.lfoShapes === 'object' ? r.lfoShapes : {};
+  const rz = r.randomize && typeof r.randomize === 'object' ? r.randomize : {};
 
   // Synth.
   /** @type {ParamDef[]} */
@@ -220,7 +261,7 @@ export function buildDefs(raw) {
     for (const p of listOf(dp.padParams)) {
       const rel = p && typeof p === 'object' ? idOf(p.id) : null;
       if (rel === null) continue;
-      addParam(drumParams, drumById, buildParamDef(p, pad.id + '.' + rel, pad.id, false));
+      addParam(drumParams, drumById, buildParamDef(padParamFor(p, pad.id, pads), pad.id + '.' + rel, pad.id, false));
     }
   }
   for (const p of listOf(dp.kitParams)) addParam(drumParams, drumById, buildParamDef(p, null, null, false));
@@ -270,8 +311,14 @@ export function buildDefs(raw) {
       lfoCount: countOf(sp.lfoCount, DEFAULT_SYNTH_COUNTS.lfoCount, 0),
       macroCount: countOf(sp.macroCount, DEFAULT_SYNTH_COUNTS.macroCount, 0),
       maxMods: countOf(sp.maxMods, DEFAULT_SYNTH_COUNTS.maxMods, 0),
+      // Captions of the filter's extra knob, by filter type index (types not in it ignore the knob).
+      filterExtraNames: sp.filterExtraNames && typeof sp.filterExtraNames === 'object' ? copyPlain(sp.filterExtraNames) : {},
+      // The built-in LFO shapes (data/lfoShapes.json) and the randomize ranges (data/randomize.json).
+      lfoShapes: shapeList(ls.shapes),
+      randomize: copyPlain(rz),
     },
-    drums: { pads, params: drumParams, byId: drumById },
+    // labels: what tone, snap, color and sweep do on each drum type, by pad id (data/drumParams.json).
+    drums: { pads, params: drumParams, byId: drumById, labels: dp.padLabels && typeof dp.padLabels === 'object' ? copyPlain(dp.padLabels) : {} },
     effects: { types },
     limits,
     presets: { synth: presetList(pr.synth, 'synth'), drums: presetList(pr.drums, 'drums') },
