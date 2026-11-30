@@ -64,8 +64,13 @@ export const MSG_TABLE_BUILT = 'tableBuilt';
  * @property {Object<string, number>} tracks  loudest sample per track id (the louder of left and right)
  * @property {Object<string, number>} tracksL  the same for the left side alone, after the fader and the pan
  * @property {Object<string, number>} tracksR  and for the right side
- * @property {Object<string, number>} gr      per compressor (by effect id, every chain): the smallest gain
+ * @property {Object<string, number>} gr      per compressor (by effect id, every chain: instruments' own
+ *                                    effects and every mixer slot, the master's too): the smallest gain
  *                                    it used since the last meter (1 = it did not turn down)
+ * @property {number[]} mixL          per mixer track by number (index 0 = the master, then 1..16): the
+ *                                    loudest left sample since the last meter, after its fader and pan
+ *                                    (the master's: after the limiter, the same as master[0])
+ * @property {number[]} mixR          the same for the right side
  * @property {number} step            song position of the sequencer, in steps with fractions
  * @property {boolean} playing
  * @property {'pattern'|'song'} mode   the picked pattern alone, or the song from the playlist

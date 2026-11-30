@@ -13,6 +13,7 @@
 // they are the same on every PC.
 
 import { fingerprint } from './oldsong.js';
+import { slotEffects } from '../../song/song.js';
 
 /** @typedef {import('../../song/song.js').Song} Song */
 
@@ -80,7 +81,7 @@ function signals(frames) {
 /**
  * Runs the song's effect chains and mixer over the test signals.
  * @param {FxCode} code
- * @param {Song} song       the old song's music as a format 4 song (oldsong.js sameSongNow), opened (cleanSong)
+ * @param {Song} song       the old song's music as a song of today's format (oldsong.js sameSongNow), opened (cleanSong)
  * @param {any} numbers     data/tuning.json "engine"
  * @returns {import('./oldsong.js').Fingerprint}
  */
@@ -102,7 +103,8 @@ export function fxFingerprint(code, song, numbers) {
     return strip;
   });
   const master = new code.MasterStage(env, numbers.trackFadeMs, numbers.limiter);
-  master.set(song.master.volume, song.master.effects);
+  // Since song format 5 the master is mixer track 0: its volume, and its slots in order.
+  master.set(song.mixer[0].volume, slotEffects(song.mixer[0]));
   master.volume = master.goal;
   const sps = (song.bpm / 15) / RATE;
   const ctx = { bpm: song.bpm, beatStep: 0, stepsPerSample: sps, levelOf: (/** @type {string} */ id) => level[id] || 0 };

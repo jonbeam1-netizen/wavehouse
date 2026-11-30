@@ -13,7 +13,7 @@
 //   - a left and a right level per track, and the master limiter's report.
 // The EQ is also measured against the maths its picture is drawn with (input/fxMath.js).
 
-import { createSong, createTrack, createEffect } from '../../song/song.js';
+import { createSong, createTrack, createEffect, slotEffects } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
 import { cleanSong, songRefusal, REFUSAL_TEXT } from '../../song/validate.js';
 import { eqShape, eqCurveDb, reductionDb } from '../../input/fxMath.js';
@@ -42,7 +42,7 @@ const SINE = { 'osc1.pos': 0, 'osc1.random': 0, 'env1.attack': 2, 'env1.release'
  */
 function songOf(defs, tracks) {
   const song = createSong(defs);
-  song.master.volume = 1;
+  song.mixer[0].volume = 1;
   tracks.forEach((t, i) => {
     const track = createTrack(defs, t.kind, t.id, t.id, i);
     Object.assign(track.params, t.params || {});
@@ -196,13 +196,13 @@ export async function checkMixRound(engine, defs, record, say, oldOnly) {
     const reason = songRefusal(old);
     record(G, 'An old-format song file (format 1) is refused with the plain reason', cleanSong(old, defs) === null && reason === 'old' && typeof REFUSAL_TEXT.old === 'string' && REFUSAL_TEXT.old.length > 10,
       'cleanSong: ' + (cleanSong(old, defs) === null ? 'refused' : 'OPENED') + ', reason "' + reason + '": ' + (reason ? REFUSAL_TEXT[reason] : '(none)'));
-    // The same music written the format 4 way: this is what the recordings are compared with.
+    // The same music written the way of today's format (5): this is what the recordings are compared with.
     const song = cleanSong(sameSongNow(), defs);
-    if (!song) throw new Error('the format 4 song with the old music could not be opened');
+    if (!song) throw new Error('the format ' + 5 + ' song with the old music could not be opened');
     const eq = song.tracks.bass.effects.find((e) => e.type === 'eq');
-    record(G, 'The same music as a format 4 song opens, and its effects get the new settings at values that change nothing',
+    record(G, 'The same music as a song of today\'s format opens, and its effects get the new settings at values that change nothing',
       !!eq && eq.params.mix === 1 && eq.params.lowWidth === 1 && song.tracks.bass.effects.find((e) => e.type === 'compressor').params.knee === 6
-      && song.master.effects.find((e) => e.type === 'reverb').params.lowCut === 20 && song.master.effects.find((e) => e.type === 'utility').params.swap === 0
+      && slotEffects(song.mixer[0]).find((e) => e.type === 'reverb').params.lowCut === 20 && slotEffects(song.mixer[0]).find((e) => e.type === 'utility').params.swap === 0
       && song.tracks.bass.effects.find((e) => e.type === 'pump').link === 'drums' && song.trackOrder.join() === 'bass,keys,drums',
       'format ' + song.format + ', EQ mix ' + (eq ? eq.params.mix : '?') + ', the bass pump listens to "' + song.tracks.bass.effects.find((e) => e.type === 'pump').link + '"');
     // The effects and the mixer alone, over test signals: no instrument takes part.
@@ -215,7 +215,7 @@ export async function checkMixRound(engine, defs, record, say, oldOnly) {
     // The whole old song, synths and drums included.
     const r = await engine.renderOfflineDetailed(defs, song, oldSongEvents(), OLD_SONG_SECONDS);
     const c = compareFingerprints(fingerprint(r.buffer), then);
-    record(G, 'The whole old song\'s music as a format 4 song (synths, drums, effects, mixer) sounds exactly as the old song did when it was recorded', c.same && r.problems.length === 0,
+    record(G, 'The whole old song\'s music as a song of today\'s format (synths, drums, effects, mixer) sounds exactly as the old song did when it was recorded', c.same && r.problems.length === 0,
       c.exact ? 'every sample the same, bit for bit (fingerprint ' + then.hash + ')'
         : 'not bit for bit; biggest difference between stored samples ' + c.worst.toExponential(2)
           + (c.same ? ' (rounding of another PC or browser)' : fc.same ? '. The effects and the mixer alone are unchanged (the check above), so a synth or the drum machine now sounds different in an old song' : ''));
@@ -400,7 +400,7 @@ export async function checkMixRound(engine, defs, record, say, oldOnly) {
   record(G, 'A centred track shows the same on both meters', mid[0] > 0.01 && Math.abs(mid[0] - mid[1]) < 1e-6, 'left ' + mid[0].toFixed(3) + ', right ' + mid[1].toFixed(3));
   record(G, 'A track panned half right shows the left side at half', Math.abs(part[0] / part[1] - 0.5) < 0.02, 'left ' + part[0].toFixed(3) + ', right ' + part[1].toFixed(3));
   const loud = songOf(defs, [{ id: T, kind: 'synth', params: SINE }]);
-  loud.master.volume = 1.5;
+  loud.mixer[0].volume = 1.5;
   loud.tracks[T].volume = 1.5;
   const lr = await engine.renderOfflineDetailed(defs, loud, [60, 64, 67, 72].flatMap((p) => note(p, 0, 0.5)), 0.7);
   const quiet = await engine.renderOfflineDetailed(defs, songOf(defs, [{ id: T, kind: 'synth', params: SINE }]), note(60, 0, 0.5), 0.7);

@@ -2,21 +2,25 @@
 // sound crackle. It keeps its own copy of the song and changes it only with the same applyEdit the
 // store uses, so both copies always agree. Per block of sound (128 samples) it:
 //   1. lets the sequencer work out which notes start and end inside the block, to the sample,
-//   2. per small block (32 samples), per track: the instrument (synth voices or drum hits), made in
-//      pieces split at those samples, then the track's effects, volume, pan, mute and solo,
-//   3. the master stage (master effects, master volume, safety limiter),
-//   4. now and then tells the page the levels, where the song is and how busy it is.
+//   2. per small block (32 samples), per instrument: the instrument (synth voices or drum hits), made
+//      in pieces split at those samples, then its own effects, volume, pan, mute and solo, added into
+//      its mixer track's bus (or straight into the master sum for mixer 0),
+//   3. per numbered mixer track that has sound (or a tail): its slots 1..10, then its fader, pan,
+//      mute and solo, added into the master sum,
+//   4. the master stage (the master's slots, its fader and pan, the safety limiter),
+//   5. now and then tells the page the levels, where the song is and how busy it is.
 import {
   PROCESSOR_NAME, MSG_EDIT, MSG_SONG, MSG_SESSION, MSG_NOTE_ON, MSG_NOTE_OFF, MSG_ALL_OFF, MSG_TABLE,
   MSG_METER, MSG_NEED_TABLES, MSG_PROBLEM, MSG_WATCH, MSG_SESSION_ALL,
 } from '../messages.js';
 import { applyEdit } from '../../song/edits.js';
+import { slotEffects, anyMixerSolo } from '../../song/song.js';
 import { applySession, createSession } from '../../song/session.js';
 import { makeParamMap } from '../dsp/paramMap.js';
 import { makeSlots } from '../dsp/slots.js';
 import { SynthShared, SynthTrack } from '../dsp/synthTrack.js';
 import { DrumTrack } from '../dsp/drums.js';
-import { TrackStrip, MasterStage } from '../dsp/mixer.js';
+import { TrackStrip, MasterStage, MixBus } from '../dsp/mixer.js';
 import { Sequencer, SeqTrack } from '../seq/sequencer.js';
 
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -49,7 +53,8 @@ function clockMs() {
  * @property {SynthTrack|DrumTrack} inst
  * @property {TrackStrip} strip
  * @property {SeqTrack} seq
- * @property {number} level      loudest sample after its effects, before its volume, in the small block before
+ * @property {number} mixer      the mixer track it plays into (0 = straight into the master sum)
+ * @property {number} level     loudest sample after its effects, before its volume, in the small block before
  * @property {number} levelNow   the same for the small block being made
  * @property {Float64Array} dc    the DC blocker's memory (left in, left out, right in, right out)
  */
@@ -93,8 +98,17 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     /** @type {FxEnv} */
     this.fxEnv = { sampleRate, block: this.block, fx: o.numbers.fx, filterContext: this.shared.filterContext };
     this.master = new MasterStage(this.fxEnv, o.numbers.trackFadeMs, o.numbers.limiter);
-    this.master.set(this.song.master.volume, this.song.master.effects);
+    this.masterSet();
     this.master.volume = this.master.goal;
+    this.master.panL = this.master.goalL;
+    this.master.panR = this.master.goalR;
+
+    // The numbered mixer tracks, all made now (index 0 is the master stage above). One with
+    // nothing routed to it and nothing ringing costs a check per small block.
+    const mixCount = Math.max(0, Math.round(o.defs.limits.mixerTracks || 0));
+    /** @type {(MixBus|null)[]} */
+    this.buses = [null];
+    for (let k = 1; k <= mixCount; k++) this.buses.push(new MixBus(this.fxEnv, o.numbers.trackFadeMs, k));
 
     /** @type {Map<string, TrackEntry>} */
     this.entries = new Map();
@@ -116,6 +130,18 @@ class WavehouseProcessor extends AudioWorkletProcessor {
         return e ? e.level : 0;
       },
     };
+    /** @type {FxBlock} the same for the mixer's slots: their links name a mixer track by number ('1'..'16') */
+    this.mixBlock = {
+      bpm: this.song.bpm,
+      beatStep: 0,
+      stepsPerSample: 0,
+      levelOf: (id) => {
+        const k = +id;
+        const bus = k >= 1 && k < this.buses.length ? this.buses[k] : null;
+        return bus ? bus.level : 0;
+      },
+    };
+    this.mixersSet(true, true);
 
     /** @type {{frame: number, event: TimedEvent}[]} */
     this.events = (o.events || [])
@@ -132,6 +158,9 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     this.meter = {
       type: MSG_METER, master: [0, 0], tracks: {}, tracksL: {}, tracksR: {}, gr: {}, step: 0, playing: false, mode: 'pattern', pattern: null,
       voices: 0, load: 0, limit: 1, busyMs: 0, frames: 0, problems: 0, sources: [],
+      // Per mixer track by number (0 = the master, the same as `master`): loudest left and right
+      // sample after its fader and pan.
+      mixL: new Array(mixCount + 1).fill(0), mixR: new Array(mixCount + 1).fill(0),
     };
     /** the track whose mod sources go into the meter ('' for none) */
     this.watched = typeof o.watch === 'string' ? o.watch : '';
@@ -299,8 +328,57 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     if (this.afterEdit(edit)) {
       // Tracks came or went somewhere in it: bring the whole list in line once.
       this.syncTracks(false);
-      this.master.set(this.song.master.volume, this.song.master.effects);
     }
+  }
+
+  /**
+   * The master stage from the song's mixer track 0 (its fader, pan, mute and slots).
+   * @returns {void}
+   */
+  masterSet() {
+    const mt = Array.isArray(this.song.mixer) ? this.song.mixer[0] : null;
+    if (!mt) { this.master.set(1, []); return; }
+    this.master.set(mt.volume, slotEffects(mt), mt.pan, mt.mute);
+  }
+
+  /**
+   * Every numbered mixer track from the song (fader, pan, mute, solo, and the slots when asked).
+   * @param {boolean} snap
+   * @param {boolean} reload  also reload the slots
+   * @returns {void}
+   */
+  mixersSet(snap, reload) {
+    const mixer = Array.isArray(this.song.mixer) ? this.song.mixer : [];
+    const solo = anyMixerSolo(this.song);
+    for (let k = 1; k < this.buses.length; k++) {
+      const bus = /** @type {MixBus} */ (this.buses[k]);
+      const mt = mixer[k];
+      if (mt) bus.set(mt, reload ? slotEffects(mt) : [], solo, snap, reload);
+      else bus.set({ name: '', color: -1, volume: 0, pan: 0, mute: true, solo: false, slots: [] }, [], solo, snap, true);
+    }
+  }
+
+  /**
+   * The slots of one mixer track (0 = the master) read again from the song.
+   * @param {number} k
+   * @returns {void}
+   */
+  mixerSlotsSet(k) {
+    if (k === 0) { this.masterSet(); return; }
+    const bus = k >= 1 && k < this.buses.length ? this.buses[k] : null;
+    const mt = Array.isArray(this.song.mixer) ? this.song.mixer[k] : null;
+    if (bus && mt) bus.strip.chain.load(slotEffects(mt));
+  }
+
+  /**
+   * The mixer track an instrument plays into, as this sound thread has it (0 when the number
+   * points nowhere).
+   * @param {Track} track
+   * @returns {number}
+   */
+  mixerOf(track) {
+    const k = track && typeof track.mixer === 'number' ? track.mixer : 0;
+    return k >= 1 && k < this.buses.length ? k : 0;
   }
 
   /**
@@ -329,11 +407,25 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       // The fast path for a knob turn: one number, read back from the song (already clamped).
       if (entry && track) entry.inst.setParam(edit.param, track.params[edit.param]);
     } else if (op === 'trackSet') {
-      // Volume, pan, mute, solo: levels only (a solo touches every track's level).
+      // Volume, pan, mute, solo: levels only (a solo touches every track's level). The mixer
+      // track it plays into: from the next small block on its sound goes there.
+      if (edit.key === 'mixer' && entry && track) entry.mixer = this.mixerOf(track);
       this.updateStrips(false);
     } else if (op === 'songSet') {
       this.shared.bpm = song.bpm;
-      this.master.set(song.master.volume, song.master.effects);
+    } else if (op === 'mixSet') {
+      // A fader, pan, mute or solo of a mixer track (a solo there also silences the instruments
+      // that play straight into the master).
+      if (edit.mixer === 0) this.masterSet();
+      else this.mixersSet(false, false);
+      if (edit.key === 'solo') this.updateStrips(false);
+    } else if (op === 'mixFxPut' || op === 'mixFxRemove' || op === 'mixFxMove') {
+      this.mixerSlotsSet(Math.round(edit.mixer));
+      if (op === 'mixFxMove' && edit.toMixer !== undefined && edit.toMixer !== edit.mixer) this.mixerSlotsSet(Math.round(edit.toMixer));
+      this.meterFxDirty = true;
+    } else if (op === 'mixFxSet' || op === 'mixFxParam') {
+      const at = this.slotOf(edit.fxId);
+      if (at >= 0) this.mixerSlotsSet(at);
     } else if (op === 'patchLoad') {
       if (entry && track) entry.inst.load(track, false);
     } else if (op === 'modAdd' || op === 'modRemove' || op === 'modSet') {
@@ -341,11 +433,23 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     } else if (op === 'lfoSet') {
       if (synth && track) synth.setLfo(Math.round(edit.index), track.lfos[Math.round(edit.index)]);
     } else if (op === 'fxAdd' || op === 'fxRemove' || op === 'fxMove' || op === 'fxSet') {
-      if (edit.trackId === 'master') this.master.set(song.master.volume, song.master.effects);
-      else if (entry && track) entry.strip.chain.load(track.effects);
+      if (entry && track) entry.strip.chain.load(track.effects);
       if (op === 'fxAdd' || op === 'fxRemove') this.meterFxDirty = true;
     }
     return false;
+  }
+
+  /**
+   * The mixer track whose slots hold this effect id, or -1.
+   * @param {any} fxId
+   * @returns {number}
+   */
+  slotOf(fxId) {
+    const mixer = Array.isArray(this.song.mixer) ? this.song.mixer : [];
+    for (let k = 0; k < mixer.length; k++) {
+      for (const fx of mixer[k].slots) if (fx && fx.id === fxId) return k;
+    }
+    return -1;
   }
 
   /**
@@ -356,9 +460,11 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     if (!song || typeof song !== 'object' || !song.tracks) return;
     this.song = song;
     this.shared.bpm = song.bpm;
-    this.master.set(song.master.volume, song.master.effects);
+    this.masterSet();
+    this.mixersSet(false, true);
     this.seqer.flush = true;
     this.syncTracks(false);
+    this.meterFxDirty = true;
   }
 
   /** @returns {boolean} */
@@ -374,9 +480,10 @@ class WavehouseProcessor extends AudioWorkletProcessor {
    */
   updateStrips(effects) {
     const solo = this.anySolo();
+    const mixSolo = anyMixerSolo(this.song);
     for (const id of this.song.trackOrder) {
       const entry = this.entries.get(id);
-      if (entry) entry.strip.set(this.song.tracks[id], solo, false, effects);
+      if (entry) entry.strip.set(this.song.tracks[id], solo, false, effects, mixSolo && entry.mixer === 0);
     }
   }
 
@@ -389,6 +496,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
   syncTracks(snap) {
     const song = this.song;
     const solo = this.anySolo();
+    const mixSolo = anyMixerSolo(song);
     const sq = this.numbers.seq;
     /** @type {TrackEntry[]} */
     const list = [];
@@ -407,15 +515,17 @@ class WavehouseProcessor extends AudioWorkletProcessor {
           id, kind: track.kind, inst,
           strip: new TrackStrip(this.fxEnv, this.numbers.trackFadeMs),
           seq: new SeqTrack(sq.maxEvents, sq.maxHeld),
+          mixer: this.mixerOf(track),
           level: 0, levelNow: 0, dc: new Float64Array(4),
         };
         this.entries.set(id, entry);
         entry.inst.load(track, true);
-        entry.strip.set(track, solo, true);
+        entry.strip.set(track, solo, true, true, mixSolo && entry.mixer === 0);
         this.seqer.addTrack(entry, this.session);
       } else {
+        entry.mixer = this.mixerOf(track);
         entry.inst.load(track, snap);
-        entry.strip.set(track, solo, snap);
+        entry.strip.set(track, solo, snap, true, mixSolo && entry.mixer === 0);
       }
       list.push(entry);
     }
@@ -526,6 +636,10 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     const ctx = this.fxBlock;
     ctx.bpm = this.song.bpm;
     ctx.stepsPerSample = this.seqer.sps;
+    const mctx = this.mixBlock;
+    mctx.bpm = ctx.bpm;
+    mctx.stepsPerSample = ctx.stepsPerSample;
+    const buses = this.buses;
 
     for (let at = 0; at < frames; at += this.block) {
       const n = Math.min(this.block, frames - at);
@@ -535,6 +649,8 @@ class WavehouseProcessor extends AudioWorkletProcessor {
         this.nextEvent++;
       }
       ctx.beatStep = this.seqer.blockStep + at * this.seqer.sps;
+      mctx.beatStep = ctx.beatStep;
+      for (let k = 1; k < buses.length; k++) /** @type {MixBus} */ (buses[k]).fed = false;
       for (let t = 0; t < this.list.length; t++) {
         const entry = this.list[t];
         const strip = entry.strip;
@@ -551,11 +667,20 @@ class WavehouseProcessor extends AudioWorkletProcessor {
           if (b > peak) peak = b;
         }
         entry.levelNow = peak;
-        strip.mix(tL, tR, n, L, R, at);
+        if (entry.mixer === 0) strip.mix(tL, tR, n, L, R, at);
+        else {
+          // Into its mixer track's bus (cleared by the first instrument that feeds it).
+          const bus = /** @type {MixBus} */ (buses[entry.mixer]);
+          bus.feed(n);
+          strip.mix(tL, tR, n, bus.busL, bus.busR, 0);
+        }
       }
-      // Levels for sidechain pumps: what each track made in this small block, read in the next.
+      // The numbered mixer tracks, after every instrument: slots, fader, pan into the master sum.
+      for (let k = 1; k < buses.length; k++) /** @type {MixBus} */ (buses[k]).process(n, L, R, at, mctx);
+      // Levels for sidechain pumps: what each track (and mixer track) made in this small block, read in the next.
       for (let t = 0; t < this.list.length; t++) this.list[t].level = this.list[t].levelNow;
-      this.master.process(L, R, at, n, ctx);
+      for (let k = 1; k < buses.length; k++) { const b = /** @type {MixBus} */ (buses[k]); b.level = b.levelNow; }
+      this.master.process(L, R, at, n, mctx);
     }
     if (out.length > 2) for (let ch = 2; ch < out.length; ch++) out[ch].fill(0);
 
@@ -635,6 +760,18 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       voices += entry.inst.activeCount();
     }
     this.meterGr(this.master.chain, m.gr);
+    // The mixer tracks: their own levels (after the fader and pan) and their compressors.
+    m.mixL[0] = this.master.peakL;
+    m.mixR[0] = this.master.peakR;
+    for (let k = 1; k < this.buses.length; k++) {
+      const strip = /** @type {MixBus} */ (this.buses[k]).strip;
+      m.mixL[k] = strip.peakL;
+      m.mixR[k] = strip.peakR;
+      strip.peak = 0;
+      strip.peakL = 0;
+      strip.peakR = 0;
+      this.meterGr(strip.chain, m.gr);
+    }
     m.voices = voices;
     m.load = audioMs > 0 ? this.windowBusy / audioMs : 0;
     m.limit = this.master.lowestGain;

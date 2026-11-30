@@ -17,6 +17,7 @@ import { checkSoundprints } from './soundprint.js';
 import { checkSynthRound } from './synthcheck.js';
 import { checkMixRound } from './mixcheck.js';
 import { checkSharedSound } from './sharedsound.js';
+import { checkMixerTracks } from './mixtracks.js';
 
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -38,7 +39,7 @@ const TRACK = 't1';
  *   data, prints, synth, tables, presets, edits, voices, mono, edges, mods, effects, pump, mix,
  *   old (only the old-song checks of the mix group), drums, seq (everything about the sequencer),
  *   seqfast (only the sequencer checks that make no sound), shared (the shared-pattern sound
- *   checks), wav, session, quality.
+ *   checks), mixer (the numbered mixer tracks of song format 5), wav, session, quality.
  * @type {string[]}
  */
 const ONLY = (new URLSearchParams(location.search).get('only') || '').split(',').map((s) => s.trim()).filter((s) => s !== '');
@@ -603,7 +604,8 @@ function songOf(defs, tracks, masterEffects) {
     track.effects = t.effects || [];
     if (applyEdit(song, { op: 'trackAdd', track, index: i }, defs) === null) throw new Error('trackAdd refused for ' + t.id);
   });
-  if (masterEffects) song.master.effects = masterEffects;
+  // The master's effects go into its mixer slots, in order (song format 5).
+  if (masterEffects) masterEffects.forEach((fx, i) => { song.mixer[0].slots[i] = Object.assign({ mix: 1 }, fx); });
   return song;
 }
 
@@ -1498,6 +1500,14 @@ async function run() {
     if (want('effects')) await checkEffects(engine, defs);
     if (want('pump')) await checkPump(engine, defs);
     if (want('mix') || want('old')) await checkMixRound(engine, defs, record, say, !want('mix'));
+    if (want('mixer')) {
+      const prints = await checkMixerTracks(engine, defs, record, say);
+      // The text for mixtracks.recorded.json, for re-recording on purpose.
+      /** @type {any} */ (window).GAME.debug.engineCheck.mixPrints = () => JSON.stringify({
+        about: 'Fingerprints of the mixer-track renders of tools/enginecheck/mixtracks.js, recorded with the engine of stage 2a (song format 5). Re-record only on purpose.',
+        prints,
+      });
+    }
     if (want('drums')) await checkDrums(engine, defs);
     if (want('seq')) await checkSequencer(engine, defs);
     if (want('seq') || want('seqfast')) {

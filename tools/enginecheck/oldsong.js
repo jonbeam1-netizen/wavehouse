@@ -90,18 +90,23 @@ export function oldSongRaw() {
 }
 
 /**
- * The old song written the format 4 way: everything the sound is made from is the same (tracks in
- * the same order, params, effects with only the old settings, links, master). What format 4 took
- * away is left out (`slots`), what it added is there and empty (patternOrder, markers). Not
- * cleaned yet: put it through cleanSong, as a file would be.
+ * The old song written the way of today's format (5): everything the sound is made from is the
+ * same (tracks in the same order, params, effects with only the old settings, links, the master's
+ * volume and effects). What format 4 took away is left out (`slots`), what it added is there and
+ * empty (patternOrder, markers). Format 5 moved the master into the mixer: its volume and its
+ * effects (in the same order, from the first slot on) are mixer track 0; every track plays
+ * straight into it (no `mixer` number = 0). Not cleaned yet: put it through cleanSong, as a file
+ * would be.
  * @returns {any}
  */
 export function sameSongNow() {
   const raw = oldSongRaw();
-  raw.format = 4;
+  raw.format = 5;
   for (const id of Object.keys(raw.tracks)) delete raw.tracks[id].slots;
   raw.patternOrder = [];
   raw.markers = {};
+  raw.mixer = [{ volume: raw.master.volume, slots: raw.master.effects }];
+  delete raw.master;
   return raw;
 }
 

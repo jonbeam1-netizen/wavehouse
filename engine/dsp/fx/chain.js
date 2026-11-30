@@ -3,7 +3,9 @@
 //   - an effect that is added, removed, switched on or off fades in or out over a few ms,
 //   - moving an effect to another place dips the whole chain to silence for a few ms, swaps the
 //     order at the bottom of the dip and comes back up.
-// An effect that is off costs nothing. A chain whose input and output have both been silent for a
+// An effect that is off costs nothing, and so does one in a mixer slot whose mix is 0 (it is then
+// passed by exactly as if it were off). A mixer slot's mix (0..1) blends the effect with what came
+// in; an instrument's own effects have no mix (all of it). A chain whose input and output have both been silent for a
 // while goes to sleep (the sound thread then skips it until sound comes in again), so reverb and
 // delay tails ring out fully first.
 import { Distortion } from './distortion.js';
@@ -38,6 +40,10 @@ const MAKERS = {
  * @property {number} target   1 on, 0 off or being removed
  * @property {number} fade     how far in it is now, 0..1
  * @property {boolean} removing
+ * @property {number} mix      how much of it is heard now, 0..1 (a mixer slot's mix; 1 for an
+ *                             instrument's own effect, which has none)
+ * @property {number} mixGoal  where the mix is going
+ * @property {boolean} cold    it was skipped (mix 0) and must start clean when it is heard again
  */
 
 export class EffectChain {
@@ -65,7 +71,12 @@ export class EffectChain {
   /** @returns {boolean} nothing in the chain does anything now */
   empty() {
     if (this.pending) return false;
-    for (const s of this.slots) if (s.target > 0 || s.fade > 0) return false;
+    for (const s of this.slots) {
+      if (s.target === 0 && s.fade === 0) continue;
+      // Mixed all the way out (and not fading): it is passed by, like an effect that is off.
+      if (s.mix === 0 && s.mixGoal === 0 && s.fade === s.target) continue;
+      return false;
+    }
     return true;
   }
 
@@ -89,11 +100,15 @@ export class EffectChain {
     const wanted = [];
     for (const fx of list) {
       let slot = old.get(fx.id);
+      // A mixer slot's mix (an instrument's own effect has none: all of it).
+      const mix = typeof fx.mix === 'number' && fx.mix >= 0 ? Math.min(1, fx.mix) : 1;
       if (!slot || slot.type !== fx.type) {
-        slot = { id: fx.id, type: fx.type, proc: MAKERS[/** @type {keyof MAKERS} */ (fx.type)](this.env), target: 0, fade: 0, removing: false };
+        // A new effect starts at its mix (it fades in by its own fade).
+        slot = { id: fx.id, type: fx.type, proc: MAKERS[/** @type {keyof MAKERS} */ (fx.type)](this.env), target: 0, fade: 0, removing: false, mix, mixGoal: mix, cold: false };
       }
       slot.proc.set(fx.params || {}, typeof fx.link === 'string' ? fx.link : '');
       slot.target = fx.on === false ? 0 : 1;
+      slot.mixGoal = mix;
       slot.removing = false;
       wanted.push(slot);
     }
@@ -156,17 +171,34 @@ export class EffectChain {
         if (slot.removing) dead++;
         continue;
       }
-      if (slot.fade === 1 && slot.target === 1) {
+      // A mixer slot's mix glides to its goal as fast as a fade, and lands on it exactly.
+      const m0 = slot.mix;
+      let m1 = m0;
+      if (m0 !== slot.mixGoal) {
+        m1 = slot.mixGoal > m0 ? Math.min(slot.mixGoal, m0 + fadeStep) : Math.max(slot.mixGoal, m0 - fadeStep);
+        slot.mix = m1;
+      }
+      const f0 = slot.fade;
+      const f1 = f0 === slot.target ? f0 : slot.target > f0 ? Math.min(1, f0 + fadeStep) : Math.max(0, f0 - fadeStep);
+      if (m0 === 0 && m1 === 0) {
+        // Mixed all the way out: passed by, the same as off (and it costs nothing). It starts
+        // clean when it is heard again.
+        slot.fade = f1;
+        slot.cold = true;
+        continue;
+      }
+      if (f0 === 1 && slot.target === 1 && m0 === 1 && m1 === 1) {
         slot.proc.process(L, R, 0, n, ctx);
         continue;
       }
-      // Fading in or out: blend the effect with what came in, a little more each sample.
-      if (slot.fade === 0) slot.proc.reset();
+      // Fading in or out, or mixed in part: blend the effect with what came in, a little more each sample.
+      if (f0 === 0 || slot.cold) { slot.proc.reset(); slot.cold = false; }
       const dL = this.dryL, dR = this.dryR;
       for (let i = 0; i < n; i++) { dL[i] = L[i]; dR[i] = R[i]; }
       slot.proc.process(L, R, 0, n, ctx);
-      const g0 = slot.fade;
-      const g1 = slot.target > g0 ? Math.min(1, g0 + fadeStep) : Math.max(0, g0 - fadeStep);
+      // Times a mix of 1 is exact, so an instrument's own effect fades exactly as before mixes existed.
+      const g0 = f0 * m0;
+      const g1 = f1 * m1;
       const dg = (g1 - g0) / n;
       let g = g0;
       for (let i = 0; i < n; i++) {
@@ -174,7 +206,7 @@ export class EffectChain {
         L[i] = dL[i] + (L[i] - dL[i]) * g;
         R[i] = dR[i] + (R[i] - dR[i]) * g;
       }
-      slot.fade = g1;
+      slot.fade = f1;
     }
     if (dead > 0) {
       // Drop effects that have faded out after being removed (in place: no new memory).
