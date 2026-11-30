@@ -92,6 +92,12 @@
     },
     "drums": {
       "voicesPerTrack": 24,
+      "spareVoices": 6,
+      "driveMax": 6,
+      "sweepMs": 40,
+      "velPitchSt": 12,
+      "velDecayRange": 0.75,
+      "velToneRange": 0.5,
       "outputDb": -3,
       "chokeMs": 6,
       "attackMs": 0.4,

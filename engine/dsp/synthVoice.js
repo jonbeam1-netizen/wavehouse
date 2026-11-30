@@ -1013,7 +1013,21 @@ export class SynthVoice {
     let fadeNow = this.fade - this.fadeStep * n;
     if (fadeNow < 0) fadeNow = 0;
     const ampEnv = track.ampEnv;
-    const amp = this.lvl[ampEnv] * this.velFactor * pv[S.voice.level] * E.voiceGain * fadeNow;
+    // A voice that is fading out (stolen, or stopped) follows a soft S-curve worked out for every
+    // sample: a straight fade has a corner at each end, and a corner on a pure tone is a faint tick.
+    const fading = this.fadeStep !== 0;
+    if (fading) {
+      let f = this.fade;
+      const fs = this.fadeStep;
+      for (let i = 0; i < n; i++) {
+        f -= fs;
+        if (f < 0) f = 0;
+        const w = f * f * (3 - 2 * f);
+        dL[i] *= w;
+        dR[i] *= w;
+      }
+    }
+    const amp = this.lvl[ampEnv] * this.velFactor * pv[S.voice.level] * E.voiceGain * (fading ? 1 : fadeNow);
     const g0 = this.ampPrev;
     const dg = (amp - g0) / n;
     let g = g0;

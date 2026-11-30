@@ -1,5 +1,5 @@
 {
-  "about": "Pads are made by small drum voices of our own (no samples). Every pad has the same 7 params; each kind of drum reads tone, snap and color in its own way (see engine/dsp/drums.js). Decay is a multiple of the pad's own natural length.",
+  "about": "Pads are made by small drum voices of our own (no samples). Every pad has the same params; each kind of drum reads tone, snap and color in its own way (see engine/dsp/drums.js). padLabels says what those knobs are called on each drum type and what they do there ([name, what it does]; an empty name = that drum does not use the knob). Decay is a multiple of the pad's own natural length. A pad param may have \"choices\": \"pads\" (its choices are the pads' names), \"padDefault\": \"index\" (its default is the pad's own place) or \"padDefaults\" (a default per pad id).",
   "pads": [
     {"id": "kick", "name": "Kick"},
     {"id": "snare", "name": "Snare"},
@@ -15,14 +15,38 @@
     {"id": "shaker", "name": "Shaker"}
   ],
   "padParams": [
-    {"id": "level", "name": "Level", "kind": "number", "min": 0, "max": 1, "default": 0.8, "curve": "lin", "unit": "%"},
-    {"id": "pan", "name": "Pan", "kind": "number", "min": -1, "max": 1, "default": 0, "curve": "lin", "unit": ""},
-    {"id": "tune", "name": "Tune", "kind": "number", "min": -24, "max": 24, "default": 0, "curve": "lin", "unit": "st"},
-    {"id": "decay", "name": "Decay", "kind": "number", "min": 0.1, "max": 4, "default": 1, "curve": "exp", "unit": "x"},
+    {"id": "level", "name": "Level", "kind": "number", "min": 0, "max": 1, "default": 0.8, "curve": "lin", "unit": "%", "hint": "How loud the pad is."},
+    {"id": "pan", "name": "Pan", "kind": "number", "min": -1, "max": 1, "default": 0, "curve": "lin", "unit": "", "hint": "Left or right."},
+    {"id": "tune", "name": "Tune", "kind": "number", "min": -24, "max": 24, "default": 0, "curve": "lin", "unit": "st", "hint": "The pitch of the pad, in semitones."},
+    {"id": "decay", "name": "Decay", "kind": "number", "min": 0.1, "max": 4, "default": 1, "curve": "exp", "unit": "x", "hint": "How long the hit rings, as a multiple of the drum's natural length."},
     {"id": "tone", "name": "Tone", "kind": "number", "min": 0, "max": 1, "default": 0.5, "curve": "lin", "unit": "%"},
     {"id": "snap", "name": "Snap", "kind": "number", "min": 0, "max": 1, "default": 0.5, "curve": "lin", "unit": "%"},
-    {"id": "color", "name": "Color", "kind": "number", "min": 0, "max": 1, "default": 0.5, "curve": "lin", "unit": "%"}
+    {"id": "color", "name": "Color", "kind": "number", "min": 0, "max": 1, "default": 0.5, "curve": "lin", "unit": "%"},
+    {"id": "drive", "name": "Drive", "kind": "number", "min": 0, "max": 1, "default": 0, "curve": "lin", "unit": "%", "hint": "Pushes this pad alone into soft clipping: thicker and louder, then crunchy."},
+    {"id": "sweep", "name": "Sweep", "kind": "number", "min": -48, "max": 48, "default": 0, "curve": "lin", "unit": "st", "hint": "An extra pitch sweep: the hit starts this many semitones above (or, below 0, under) its note and settles on it."},
+    {"id": "sweepTime", "name": "Sweep time", "kind": "number", "min": 0.25, "max": 4, "default": 1, "curve": "exp", "unit": "x", "hint": "How long the pitch sweep takes (the drum's own drop and the extra Sweep), as a multiple of its natural time."},
+    {"id": "velPitch", "name": "Vel > pitch", "kind": "number", "min": -1, "max": 1, "default": 0, "curve": "lin", "unit": "", "hint": "How much a softer hit changes the pitch. Right = soft hits sound lower, left = higher. A full hit always sounds as Tune says."},
+    {"id": "velDecay", "name": "Vel > decay", "kind": "number", "min": -1, "max": 1, "default": 0, "curve": "lin", "unit": "", "hint": "How much a softer hit changes the length. Right = soft hits are shorter, left = longer."},
+    {"id": "velTone", "name": "Vel > tone", "kind": "number", "min": -1, "max": 1, "default": 0, "curve": "lin", "unit": "", "hint": "How much a softer hit changes the tone knob. Right = soft hits get less of it (mostly duller), left = more."},
+    {"id": "type", "name": "Drum", "kind": "choice", "choices": "pads", "padDefault": "index", "curve": "lin", "unit": "", "hint": "Which drum this pad plays. Any pad can play any of the drums."},
+    {"id": "group", "name": "Group", "kind": "number", "min": 0, "max": 8, "default": 0, "padDefaults": {"hatOpen": 1}, "curve": "lin", "unit": "", "step": 1, "hint": "The choke group this pad is in (0 = none). A pad in a group is silenced by any other pad that cuts that group."},
+    {"id": "cuts", "name": "Cuts", "kind": "number", "min": 0, "max": 8, "default": 0, "padDefaults": {"hatClosed": 1}, "curve": "lin", "unit": "", "step": 1, "hint": "The choke group this pad silences when it is hit (0 = none). Example: the closed hat cuts group 1 and the open hat is in group 1, so a closed hat stops a ringing open hat. Give two pads the same Group and Cuts number and they cut each other."},
+    {"id": "selfCut", "name": "Cuts itself", "kind": "toggle", "default": 0, "curve": "lin", "unit": "", "hint": "On = a new hit of this pad stops its own hit that is still ringing (tight, never piling up). Off = hits ring over each other."}
   ],
+  "padLabels": {
+    "kick": {"tone": ["Drop", "How deep the pitch of the kick drops at the start."], "snap": ["Click", "The click at the very start."], "color": ["Drop time", "How long the pitch drop lasts."], "sweep": ["Sweep", ""]},
+    "snare": {"tone": ["Bright", "How bright the noise of the snare is."], "snap": ["Click", "The click at the very start."], "color": ["Noise", "Noise against the drum's body tone."], "sweep": ["Sweep", ""]},
+    "clap": {"tone": ["Bright", "How bright the clap is."], "snap": ["Spread", "The gaps between the single claps."], "color": ["Tail", "How long the tail after the claps is."], "sweep": ["", "A clap has no pitch to sweep."]},
+    "rim": {"tone": ["Bright", "How bright the noise part is."], "snap": ["Click", "The click at the very start."], "color": ["Noise", "How much noise is in it."], "sweep": ["Sweep", ""]},
+    "hatClosed": {"tone": ["Bright", "How bright the hat is."], "snap": ["Click", "The click at the very start."], "color": ["Metal", "Metal ring against noise."], "sweep": ["Sweep", ""]},
+    "hatOpen": {"tone": ["Bright", "How bright the hat is."], "snap": ["Click", "The click at the very start."], "color": ["Metal", "Metal ring against noise."], "sweep": ["Sweep", ""]},
+    "tomLow": {"tone": ["Drop", "How deep the pitch of the tom drops at the start."], "snap": ["Click", "The click at the very start."], "color": ["Noise", "How much noise is in it."], "sweep": ["Sweep", ""]},
+    "tomMid": {"tone": ["Drop", "How deep the pitch of the tom drops at the start."], "snap": ["Click", "The click at the very start."], "color": ["Noise", "How much noise is in it."], "sweep": ["Sweep", ""]},
+    "tomHigh": {"tone": ["Drop", "How deep the pitch of the tom drops at the start."], "snap": ["Click", "The click at the very start."], "color": ["Noise", "How much noise is in it."], "sweep": ["Sweep", ""]},
+    "cymbal": {"tone": ["Bright", "How bright the cymbal is."], "snap": ["Click", "The click at the very start."], "color": ["Metal", "Metal ring against noise."], "sweep": ["Sweep", ""]},
+    "bell": {"tone": ["Bright", "How bright the bell is."], "snap": ["", "The bell does not use this knob."], "color": ["Length", "How long the bell rings."], "sweep": ["Sweep", ""]},
+    "shaker": {"tone": ["Bright", "How bright the shaker is."], "snap": ["Attack", "How fast the shake starts."], "color": ["", "The shaker does not use this knob."], "sweep": ["", "A shaker has no pitch to sweep."]}
+  },
   "kitParams": [
     {"id": "kit.volume", "name": "Volume", "kind": "number", "min": 0, "max": 1, "default": 0.75, "curve": "lin", "unit": "%"},
     {"id": "kit.tune", "name": "Tune", "kind": "number", "min": -12, "max": 12, "default": 0, "curve": "lin", "unit": "st"},

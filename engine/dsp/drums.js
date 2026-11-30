@@ -3,7 +3,8 @@
 //   a noise or "metal" source (six square waves at uneven ratios) through one filter,
 //   a short click at the start (the snap),
 //   each with its own fading level.
-// Every pad has the same seven params; each kind of drum reads tone, snap and color its own way:
+// Every pad has the same params; each kind of drum reads tone, snap and color its own way (the
+// names the panel shows for them per drum are in data/drumParams.json "padLabels"):
 //   kick   tone: pitch drop depth   snap: click   color: how long the drop lasts
 //   snare  tone: noise brightness   snap: click   color: noise against body
 //   clap   tone: brightness         snap: gaps between the claps   color: tail length
@@ -12,7 +13,18 @@
 //   toms   tone: pitch drop depth   snap: click   color: noise
 //   bell   tone: brightness         snap: -       color: length
 //   shaker tone: brightness         snap: how fast it starts   color: -
-// A hit costs a small part of one synth voice. A closed hat cuts off a ringing open hat.
+// A hit costs a small part of one synth voice.
+//
+// On top of those, per pad (all default to "as it always was"):
+//   type       which drum the pad plays (any of the pads' own drums),
+//   drive      soft clipping of the pad's own sound,
+//   sweep      extra pitch sweep in semitones (from that far above or below, down or up to the
+//              note) and sweepTime, how long it takes,
+//   group, cuts, selfCut   choke groups: a hit silences every ringing pad whose group is the
+//              number this pad cuts; selfCut makes a pad silence its own older hits. A kit's closed
+//              hat cuts group 1 and its open hat is in group 1, which is the old fixed rule.
+//   velPitch, velDecay, velTone   how much a softer hit changes pitch, length and tone (a full
+//              hit always sounds as the knobs say).
 import { makeParamMap } from './paramMap.js';
 import { softClip } from './filter.js';
 
@@ -69,6 +81,12 @@ class DrumVoice {
     this.gL = 0; this.gR = 0;
     this.choke = 0;
     this.chokeStep = 0;
+    /** the choke group this hit is in (0 = none) */
+    this.group = 0;
+    /** soft clipping of this hit: 0 = none, else the gain before the clip and the gain after */
+    this.push = 0; this.after = 1;
+    /** the metal tones' share of the pitch sweep (0 = they stay put) */
+    this.mSweep = 0;
   }
 
   /**
@@ -137,11 +155,24 @@ class DrumVoice {
         let src = noise * this.noiseMix;
         if (mCount > 0) {
           let m = 0;
-          for (let j = 0; j < mCount; j++) {
-            let p = this.mPh[j] + this.mF[j];
-            p -= p | 0;
-            this.mPh[j] = p;
-            m += p < 0.5 ? 1 : -1;
+          if (this.mSweep !== 0) {
+            // A swept metal pad: its tones start off pitch and settle (the body is silent, so
+            // the sweep's own fade is moved on here).
+            const bend = 1 + this.mSweep * pe;
+            if (envB <= OFF) pe *= this.peCoef;
+            for (let j = 0; j < mCount; j++) {
+              let p = this.mPh[j] + this.mF[j] * bend;
+              p -= p | 0;
+              this.mPh[j] = p;
+              m += p < 0.5 ? 1 : -1;
+            }
+          } else {
+            for (let j = 0; j < mCount; j++) {
+              let p = this.mPh[j] + this.mF[j];
+              p -= p | 0;
+              this.mPh[j] = p;
+              m += p < 0.5 ? 1 : -1;
+            }
           }
           src += m * (this.metalMix / mCount);
         }
@@ -157,6 +188,7 @@ class DrumVoice {
         out += noise * envC * this.clickAmp;
         envC *= this.coefC;
       }
+      if (this.push !== 0) out = softClip(out * this.push) * this.after;
       if (att < this.attLen) { out *= att / this.attLen; att++; }
       if (this.chokeStep > 0) { choke -= this.chokeStep; if (choke < 0) choke = 0; out *= choke; }
       outL[at + i] += out * this.gL;
@@ -199,7 +231,8 @@ export class DrumTrack {
     this.padSlots = this.pads.map((p) => {
       /** @type {Object<string, number>} */
       const s = {};
-      for (const key of ['level', 'pan', 'tune', 'decay', 'tone', 'snap', 'color']) {
+      for (const key of ['level', 'pan', 'tune', 'decay', 'tone', 'snap', 'color', 'type', 'drive', 'sweep', 'sweepTime',
+        'group', 'cuts', 'selfCut', 'velPitch', 'velDecay', 'velTone']) {
         const i = this.map.index[p + '.' + key];
         s[key] = i === undefined ? -1 : i;
       }
@@ -213,7 +246,10 @@ export class DrumTrack {
     this.closedHat = this.pads.indexOf('hatClosed');
     /** @type {DrumVoice[]} */
     this.voices = [];
-    for (let i = 0; i < this.dn.voicesPerTrack; i++) this.voices.push(new DrumVoice(i + 7));
+    // A few spare voices: when every voice is busy, the oldest hit fades out on its own voice
+    // while the new hit starts on a spare one (so a stolen hit never stops with a step).
+    const pool = this.dn.voicesPerTrack + (this.dn.spareVoices || 0);
+    for (let i = 0; i < pool; i++) this.voices.push(new DrumVoice(i + 7));
     this.nextOrder = 0;
     this.problems = 0;
     this.driveNow = 0;
@@ -269,19 +305,67 @@ export class DrumTrack {
    */
   noteOn(pitch, vel) {
     const pad = pitch - 36;
-    if (pad < 0 || pad >= this.pads.length || !this.models[pad]) return;
+    if (pad < 0 || pad >= this.pads.length || !this.models[this.typeOf(pad)]) return;
     const chokeSamples = (this.dn.chokeMs * this.sr) / 1000;
-    if (pad === this.closedHat && this.openHat >= 0) {
-      for (const v of this.voices) if (v.active && v.pad === this.openHat && v.chokeStep === 0) { v.choke = 1; v.chokeStep = 1 / chokeSamples; }
+    // Choke groups: this hit silences every ringing hit of another pad whose group is the one
+    // this pad cuts (a closed hat cutting the open hat), and its own older hits if set to.
+    const cuts = this.cutsOf(pad);
+    if (cuts > 0) {
+      for (const v of this.voices) if (v.active && v.pad !== pad && v.group === cuts && v.chokeStep === 0) { v.choke = 1; v.chokeStep = 1 / chokeSamples; }
+    }
+    const S = this.padSlots[pad];
+    if (S.selfCut >= 0 && this.base[S.selfCut] >= 0.5) {
+      for (const v of this.voices) if (v.active && v.pad === pad && v.chokeStep === 0) { v.choke = 1; v.chokeStep = 1 / chokeSamples; }
+    }
+    // Every voice busy: the oldest hit (it has faded the most) fades out quickly.
+    let sounding = 0;
+    for (const v of this.voices) if (v.active && v.chokeStep === 0) sounding++;
+    if (sounding >= this.dn.voicesPerTrack) {
+      let oldest = null;
+      for (const v of this.voices) if (v.active && v.chokeStep === 0 && (!oldest || v.order < oldest.order)) oldest = v;
+      if (oldest) { oldest.choke = 1; oldest.chokeStep = 1 / chokeSamples; }
     }
     let voice = null;
     for (const v of this.voices) if (!v.active) { voice = v; break; }
     if (!voice) {
-      // All busy: the oldest hit is cut short (it has faded the most).
+      // No spare voice left either (very fast playing): the hit that has faded the most is reused.
       voice = this.voices[0];
-      for (const v of this.voices) if (v.order < voice.order) voice = v;
+      for (const v of this.voices) if (v.chokeStep > 0 && (voice.chokeStep === 0 || v.choke < voice.choke)) voice = v;
+      if (voice.chokeStep === 0) for (const v of this.voices) if (v.order < voice.order) voice = v;
     }
     this.trigger(voice, pad, Math.max(0, Math.min(1, vel)));
+  }
+
+  /**
+   * The drum a pad plays: a pad index (its own unless the pad was set to another drum type).
+   * @param {number} pad
+   * @returns {number}
+   */
+  typeOf(pad) {
+    const slot = this.padSlots[pad].type;
+    if (slot < 0) return pad;
+    const t = Math.round(this.base[slot]);
+    return t >= 0 && t < this.pads.length ? t : pad;
+  }
+
+  /**
+   * The choke group a pad is in (0 = none). Without the param in the data: the open hat is in group 1.
+   * @param {number} pad
+   * @returns {number}
+   */
+  groupOf(pad) {
+    const slot = this.padSlots[pad].group;
+    return slot >= 0 ? Math.round(this.base[slot]) : (pad === this.openHat ? 1 : 0);
+  }
+
+  /**
+   * The choke group a pad cuts (0 = none). Without the param in the data: the closed hat cuts group 1.
+   * @param {number} pad
+   * @returns {number}
+   */
+  cutsOf(pad) {
+    const slot = this.padSlots[pad].cuts;
+    return slot >= 0 ? Math.round(this.base[slot]) : (pad === this.closedHat ? 1 : 0);
   }
 
   /** Drum hits play out by themselves: letting go of the key does nothing. @returns {void} */
@@ -327,14 +411,24 @@ export class DrumTrack {
    */
   trigger(v, pad, vel) {
     const sr = this.sr;
-    const m = this.models[pad];
+    const type = this.typeOf(pad);
+    const m = this.models[type];
     const S = this.padSlots[pad];
     const K = this.kitSlots;
-    const tone = this.get(S.tone, 0.5);
+    // How much a softer hit changes things (0 at a full hit, -1 at the softest).
+    const soft = vel - 1;
+    const velTone = this.get(S.velTone, 0);
+    let tone = this.get(S.tone, 0.5);
+    if (velTone !== 0) tone = Math.max(0, Math.min(1, tone + velTone * soft * this.dn.velToneRange));
     const snap = this.get(S.snap, 0.5);
     const color = this.get(S.color, 0.5);
-    const pitchMul = Math.pow(2, (this.get(S.tune, 0) + this.get(K.tune, 0)) / 12);
-    const dm = this.get(S.decay, 1) * this.get(K.decay, 1);
+    const velPitch = this.get(S.velPitch, 0);
+    const pitchMul = velPitch !== 0
+      ? Math.pow(2, (this.get(S.tune, 0) + this.get(K.tune, 0) + velPitch * soft * this.dn.velPitchSt) / 12)
+      : Math.pow(2, (this.get(S.tune, 0) + this.get(K.tune, 0)) / 12);
+    const velDecay = this.get(S.velDecay, 0);
+    let dm = this.get(S.decay, 1) * this.get(K.decay, 1);
+    if (velDecay !== 0) dm *= Math.max(0.1, 1 + velDecay * soft * this.dn.velDecayRange);
     const bright = 0.7 + 0.6 * vel;
     const hz = (m.hz || 100) * pitchMul;
     v.active = true;
@@ -351,6 +445,8 @@ export class DrumTrack {
     v.nAmp = 0; v.envN = 0; v.coefN = 0; v.noiseMix = 1; v.metalMix = 0; v.mCount = 0;
     v.bursts = 0; v.burstLen = 1; v.burstVal = 0; v.burstCoef = 0;
     v.clickAmp = 0; v.envC = 0; v.coefC = 0;
+    v.group = this.groupOf(pad);
+    v.mSweep = 0;
     const model = m.model;
     const click = (m.clickMs || 2);
     if (model === 'kick') {
@@ -399,8 +495,21 @@ export class DrumTrack {
       v.attLen = Math.max(1, (m.attackMs * (1.5 - snap) * sr) / 1000);
       v.setFilter(sr, m.noiseHz * (0.6 + tone * 0.6) * bright, 1.1, HIGH);
     }
+    // The pad's extra pitch sweep: the body (and the metal tones) start that many semitones off
+    // and settle on the note. A drum with no sweep of its own gets a plain one.
+    const sweepSt = this.get(S.sweep, 0);
+    const sweepTime = this.get(S.sweepTime, 1);
+    if (sweepSt !== 0) {
+      const extra = Math.pow(2, sweepSt / 12) - 1;
+      if (v.peCoef === 0) v.peCoef = decayCoef(this.dn.sweepMs * sweepTime, sr);
+      else if (sweepTime !== 1) v.peCoef = Math.pow(v.peCoef, 1 / sweepTime);
+      v.sweep += extra;
+      if (v.mCount > 0) v.mSweep = extra;
+    } else if (sweepTime !== 1 && v.peCoef > 0) v.peCoef = Math.pow(v.peCoef, 1 / sweepTime);
+    const drive = this.get(S.drive, 0);
+    if (drive > 1e-4) { v.push = 1 + drive * this.dn.driveMax; v.after = 1 / Math.sqrt(v.push); } else { v.push = 0; v.after = 1; }
     // Each kind of drum has its own natural gain (tuning.json), so the default kit is balanced.
-    const level = this.get(S.level, 0.8) * (0.2 + 0.8 * vel) * this.padGain[pad];
+    const level = this.get(S.level, 0.8) * (0.2 + 0.8 * vel) * this.padGain[type];
     const pan = Math.max(-1, Math.min(1, this.get(S.pan, 0)));
     v.gL = level * (pan > 0 ? 1 - pan : 1);
     v.gR = level * (pan < 0 ? 1 + pan : 1);
