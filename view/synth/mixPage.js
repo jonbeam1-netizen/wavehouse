@@ -45,7 +45,7 @@ export function createMixPage(b) {
     head.append(W.el('h3', 'blk-title', name));
     const top = W.el('div', 'mix-top');
     const topDef = o.top ? byId[g.id + '.' + o.top] : undefined;
-    if (topDef) top.append(b.choice(topDef, { caption: true, compact: true, list: true, width: '4.6rem' }));
+    if (topDef) top.append(b.choice(topDef, { caption: true, compact: true, list: true }));
     const levelDef = byId[g.id + '.' + o.level];
     const mid = W.el('div', 'mix-mid');
     if (levelDef) mid.append(b.fader(levelDef, { orient: 'v', label: o.levelName || levelDef.name }));
@@ -73,7 +73,7 @@ export function createMixPage(b) {
   outHead.append(W.el('h3', 'blk-title', 'Output'));
   const outTop = W.el('div', 'mix-top');
   const routing = byId['filters.routing'];
-  if (routing) outTop.append(b.choice(routing, { caption: 'Filters', list: false, width: '4.2rem' }));
+  if (routing) outTop.append(b.choice(routing, { caption: 'Filters', list: false }));
   const outMid = W.el('div', 'mix-mid');
   const meter = W.createMeter({ channels: 2, orient: 'v' });
   const volume = byId['voice.level'];

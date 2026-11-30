@@ -337,18 +337,19 @@ export function createSoundPage(b) {
     const more = W.el('div', 'blk-face blk-face-more sub-groups');
     for (const part of [
       named('Unison', [
-        ...(uniMode ? [b.choice(uniMode, Object.assign({ width: '4.4rem' }, listed), { dim: solo })] : []),
-        ...(uniRange ? [b.choice(uniRange, Object.assign({ width: '4.4rem' }, listed), { dim: solo })] : []),
+        ...(uniMode ? [b.choice(uniMode, Object.assign({ width: '5.1rem' }, listed), { dim: solo })] : []),
+        ...(uniRange ? [b.choice(uniRange, Object.assign({ width: '5.2rem' }, listed), { dim: solo })] : []),
         ...b.controls(g, ['width', 'uniBias'], used, { width: { dim: solo }, uniBias: { dim: solo } }),
       ], 'Copies of the oscillator played together. Stack tunes the copies as octaves, fifths or a chord; Width is how far they are spread left to right; Bias leans them up or down.'),
-      named('FM', fmFrom ? [b.choice(fmFrom, Object.assign({ width: '3.6rem' }, listed), { dim: (t) => Math.round(t.params[id('warp')] || 0) !== 6 })] : [],
-        'Which oscillator bends this one when its Warp is set to FM.'),
       named('Ring', [
-        ...(ringMode ? [b.choice(ringMode, Object.assign({ width: '3.2rem' }, listed))] : []),
-        ...(ringFrom ? [b.choice(ringFrom, Object.assign({ width: '3.6rem' }, listed), { dim: noRing })] : []),
+        ...(ringMode ? [b.choice(ringMode, Object.assign({ width: '3.4rem' }, listed))] : []),
+        ...(ringFrom ? [b.choice(ringFrom, Object.assign({ width: '4.2rem' }, listed), { dim: noRing })] : []),
         ...b.controls(g, ['ringAmt'], used, { ringAmt: { dim: noRing } }),
       ], 'Multiplies this oscillator by another one.'),
-      named('Output', out ? [b.choice(out, { compact: true, list: true, width: '4.6rem' })] : [], 'Where this oscillator goes: into a filter, both, or past them.'),
+      named('Paths', [
+        ...(fmFrom ? [b.choice(fmFrom, Object.assign({ width: '4.2rem' }, listed), { dim: (t) => Math.round(t.params[id('warp')] || 0) !== 6 })] : []),
+        ...(out ? [b.choice(out, Object.assign({ width: '5.1rem' }, listed))] : []),
+      ], 'FM from: which oscillator bends this one when its Warp is set to FM. Output: where this oscillator goes: into a filter, both, or past them.'),
     ]) if (part) more.append(part);
     // A param the data file gained later still shows, at the end of the second face.
     const left = rest.filter((d) => !used.has(d));

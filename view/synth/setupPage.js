@@ -17,7 +17,7 @@ const HABITS = [
   ['Wheel', 'nudge the control under the pointer'],
   ['Right click', 'the control’s menu: modulate with, its routes, start value, type a value, copy and paste'],
   ['Ctrl + click', 'back to the start value'],
-  ['Double-click', 'your choice on the left: back to the start value, or type a value'],
+  ['Double-click', 'your choice under Your habits: back to the start value, or type a value'],
   ['Alt + drag', 'on a knob with a route: the depth of the route you touched last'],
   ['Drag a handle', 'from a source in the band below onto a knob: a new route'],
   ['Drag the ring', 'around a knob with a route: that route’s depth'],

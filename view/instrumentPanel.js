@@ -16,8 +16,11 @@
 // screen: docked, or beside the browser and the track list. The classes it sets:
 //   is-fold-osc    too narrow for three oscillators: they (and the two filters) become tabs
 //   is-fold-band   too narrow or too low for the whole modulation band: it shrinks to its tabs
+//   band-docks     folded only because it is narrow: a zone opened from the tabs takes a row of its
+//                  own above them (the page makes room) instead of lying over the page
 //   no-scope       the foot strip gives up the scope
 //   is-short       too low for a page that does not scroll: the page scrolls, the foot goes away
+//   is-roomy       tall: the modulation band takes a share of the extra height
 // The sizes are in rem, so they follow the text size, and the text is never shrunk to fit.
 //
 // The whole window is marked data-control-menu: a right click on any control in it (synth, drum
@@ -41,7 +44,7 @@ import { ACTION_PANE_TOGGLE, ACTION_INSTRUMENT_DOCK, ACTION_SYNTH_MAX, ACTION_UN
 /** @typedef {import('../uiState.js').UiState} UiState */
 
 /** Below these sizes of the window itself (in rem) it folds. */
-const FOLD = { oscW: 82, bandW: 82, bandH: 46, scopeW: 70, shortH: 37 };
+const FOLD = { oscW: 82, bandW: 82, bandH: 46, scopeW: 70, shortH: 37, roomyH: 58 };
 
 /** What the hint line says when nothing is under the pointer. */
 const IDLE_HINT = 'Right click a control for its menu · Ctrl + click: start value · Shift + drag: fine · Alt + drag: route depth';
@@ -173,13 +176,15 @@ export function createInstrumentPanel(ctx) {
   /** @type {string} the kind shown now, so a switch can hide the other panels */
   let shown = '-';
   /** What the window's own size folds (set by the watcher below). */
-  const fold = { osc: false, band: false, scope: false, short: false };
+  const fold = { osc: false, band: false, scope: false, short: false, tall: false, roomy: false };
   let page = 'sound';
 
   /** @returns {void} */
   function applyFold() {
     W.setClass(root, 'is-fold-osc', fold.osc);
     W.setClass(root, 'is-fold-band', fold.band || (shown === 'synth' && page === 'fx'));
+    W.setClass(root, 'band-docks', fold.tall);
+    W.setClass(root, 'is-roomy', fold.roomy);
     W.setClass(root, 'no-scope', fold.scope);
     W.setClass(root, 'is-short', fold.short);
     synth.setFold(fold.band || page === 'fx');
@@ -192,8 +197,8 @@ export function createInstrumentPanel(ctx) {
     const w = box.width / rem;
     const h = box.height / rem;
     if (!w || !h) return;
-    const next = { osc: w < FOLD.oscW, band: w < FOLD.bandW || h < FOLD.bandH, scope: w < FOLD.scopeW || h < FOLD.bandH, short: h < FOLD.shortH };
-    if (next.osc === fold.osc && next.band === fold.band && next.scope === fold.scope && next.short === fold.short) return;
+    const next = { osc: w < FOLD.oscW, band: w < FOLD.bandW || h < FOLD.bandH, scope: w < FOLD.scopeW || h < FOLD.bandH, short: h < FOLD.shortH, tall: h >= FOLD.bandH, roomy: h >= FOLD.roomyH };
+    if (next.osc === fold.osc && next.band === fold.band && next.scope === fold.scope && next.short === fold.short && next.tall === fold.tall && next.roomy === fold.roomy) return;
     Object.assign(fold, next);
     applyFold();
   });
