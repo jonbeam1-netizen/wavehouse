@@ -9,7 +9,8 @@ The song itself as plain data, and the only code that changes it.
 |---|---|
 | `song.js` | The types, the limits that are constants, the makers (`createSong`, `createTrack`, `createPattern`, `createEffect`) and small pure helpers |
 | `edits.js` | `applyEdit(song, edit, defs)`: every op, each returning the edit that undoes it. The header lists every op with its fields |
-| `validate.js` | `cleanSong` (anything in, a valid song or nothing out), `songRefusal` and `REFUSAL_TEXT` (why a song is not opened), `openEditList` (replays a recorded list of edits), `cleanSession` |
+| `validate.js` | `cleanSong` (anything of today's format in, a valid song or nothing out), `openAnySong` (the open paths' door: converts an older song first), `songRefusal` and `REFUSAL_TEXT` (why a song is not opened), `openEditList` (replays a recorded list of edits), `cleanSession` |
+| `convert.js` | `convertSong`: songs of older formats (play-tests 0.001 to 0.003, formats 1 to 6) brought up to today's, one step per format; `convertedName`, `convertedNote`, `CONVERT_TEXT` |
 | `store.js` | One player's song: `request(edit)`, undo and redo per player, what waits for the host online |
 | `session.js`, `sessionStore.js` | What the room hears right now (play, stop, which pattern loops). Never saved, never undone |
 | `defs.js` | Turns the data files into one `Defs` object |
@@ -60,7 +61,7 @@ Players load their own sound files into the sampler and onto kit pads. The song 
 | A sampler plays it | `trackSet { trackId, key: 'sound', value: { kind: 'file', id } }` |
 | A kit pad plays it | `padSound { trackId, pad, sound: { kind: 'file', id } }` |
 
-Where the samples live (`soundShelf.js`, IndexedDB), how song files carry them (`songFiles.js`) and how they travel to friends (`net/README.md`, "Sounds"): see those files. Songs of format 6 or older are refused (`REFUSAL_TEXT.old`): Jon chose to start fresh again.
+Where the samples live (`soundShelf.js`, IndexedDB), how song files carry them (`songFiles.js`) and how they travel to friends (`net/README.md`, "Sounds"): see those files. Songs of format 6 or older are converted when they are opened ("Old songs", below).
 
 ## The mixer (format 5)
 
@@ -106,7 +107,11 @@ Several edits that belong together go in one `batch` (all or nothing, one undo s
 - **Overlaps.** The edits never check whether two blocks on one lane overlap: the playlist window keeps them apart (the same rule as before, now per lane). The sound plays every block whatever happens: two blocks of the same pattern that overlap in time both play.
 - **Deleting.** Deleting a pattern removes its blocks. Deleting an instrument removes its part from every pattern. Both undo as one step. If a friend deleted the other thing in the meantime (the instrument whose notes were in the deleted pattern, or the pattern the deleted instrument had notes in), the undo still works and simply leaves out what has nowhere to go.
 - **Limits** (`data/limits.json`): tracks, patterns, lanes, effects per instrument, mixer tracks and slots per mixer track, and notes per instrument inside one pattern (`maxNotesPerPattern`).
-- **Old songs.** Songs of format 6 or older are not opened (no converter). `songRefusal(raw)` gives `'old'`, and `REFUSAL_TEXT.old` is the sentence to show: "This song was made with an older play-test and cannot be opened in this one." A recorded list of edits of an older format is refused the same way (`openEditList`).
+- **Old songs (item 49).** A song saved by play-test 0.001, 0.002 or 0.003 (formats 1 to 3), or by a test build before 0.004 (formats 4 to 6), is converted when it is opened: `openAnySong` runs `convertSong` (`convert.js`), names the song "<old name> (from 0.003)" and cleans it. The screens open it as a NEW copy; the old one is never written over. `cleanSong` alone still opens today's format only (`songRefusal` says `'old'` for an older one). A recorded list of edits of an older format is still refused (`openEditList`, `REFUSAL_TEXT.old`).
+  - What happens to an old song, in plain words: the instruments' clips in clip grid slot N become one pattern "Pattern N" (those of the most common length). A clip of another length, a pattern that sat in no slot, and a clip whose playlist blocks would otherwise also start other instruments get a pattern of their own, named after the instrument ("Kite Pluck 2"), so every block plays exactly what it played before. Each old instrument row becomes a playlist lane, in track order. The master becomes mixer track 0; every instrument plays into it. The clip grid itself is gone; the player is told how many clips it had and that they are kept as patterns.
+  - Not kept bit for bit: a master effect that followed an instrument. That instrument now plays into a mixer track of its own and the effect follows it; it hears the instrument after its volume and pan, so it may duck a little differently. The player is told.
+  - Proof: `tools/oldsongs/fixtures.js` (old songs), `tools/oldsongs/recorded.json` (how the engines of 0.001 and 0.003 played them), engine-check group `convert` (the converted songs, bit for bit), song-check group 13.
+  - From format 7 on every change to the song format adds its step to `CONVERT_STEPS` (Jon: "Yes, songs matter").
 
 ## Playing (the session)
 
@@ -116,7 +121,7 @@ Several edits that belong together go in one `batch` (all or nothing, one undo s
 
 ## Checks
 
-`tools/song-check.html?mute=1` (no view, no sound): every op with undo and redo, refused edits, the edit replay from an empty song (`tools/songcheck/recorded.json`), the store alone and online, `cleanSong`, and one full song that must come through clean + validate with every field unchanged. Group 9c checks players' own sounds (the table, its limits, refs, cleanSong, two friends loading the same sound); `recorded.json` was recorded again for format 7 (it loads, renames, plays and removes sounds).
+`tools/song-check.html?mute=1` (no view, no sound): group 13 converts the old songs of `tools/oldsongs/`; every op with undo and redo, refused edits, the edit replay from an empty song (`tools/songcheck/recorded.json`), the store alone and online, `cleanSong`, and one full song that must come through clean + validate with every field unchanged. Group 9c checks players' own sounds (the table, its limits, refs, cleanSong, two friends loading the same sound); `recorded.json` was recorded again for format 7 (it loads, renames, plays and removes sounds).
 
 ## The windows (stage 1b)
 

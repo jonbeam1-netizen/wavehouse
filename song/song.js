@@ -30,10 +30,12 @@
  *     start of the SHA-256 of the sound's samples): { name, rate, channels, frames, bytes, hash }.
  *     A SoundRef may be { kind: 'file', id } naming an entry of it. The samples are never in the
  *     song: they live beside it (soundShelf.js) and travel as their own messages (net/README.md).
- *     Songs of format 6 or older are not opened (no converter: Jon chose to start fresh). */
+ *     Songs of format 6 or older were not opened at first; since item 49 they are converted when
+ *     they are opened (song/convert.js, one step per format). */
 export const FORMAT = 7;
 
-/** The oldest song format this play-test can open. */
+/** The oldest song format cleanSong opens. Older songs (formats 1 to 6) are converted first by
+ *  song/convert.js when the game opens them (openAnySong in validate.js). */
 export const OLDEST_FORMAT = 7;
 
 /** The instrument kinds. 'synth' and 'sampler' play keys (pitch 0..127); 'drums' plays pads. */
