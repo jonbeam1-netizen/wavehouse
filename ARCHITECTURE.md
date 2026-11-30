@@ -47,13 +47,14 @@ Defs {
 
 Files: `data/synthParams.json`, `data/drumParams.json`, `data/effectParams.json`, `data/limits.json`, `data/wavetables.json`, `data/presets.json` (the engine owner writes these). Values in the song are always in real units (Hz, ms, 0 to 1), never knob positions.
 
-## The song (format 2)
+## The song (format 3)
 
-Format 1 songs (saved files, the browser's own copy, a song from a host) are brought up to format 2 when they are opened (`song/validate.js` `UPGRADES`), and sound the same. See "Sequencer features" below for the fields that came with format 2.
+Songs of an older format (saved files, the browser's own copy, a song from a host) are brought up to format 3 when they are opened (`song/validate.js` `UPGRADES`, one step per format number), and sound the same. See "Sequencer features" below for the fields that came with format 2 and "Playlist features" for the ones that came with format 3.
 
 ```
 Song      { format: 2, name, bpm, swing (0..1), trackOrder: id[], tracks: {[id]: Track},
-            patterns: {[id]: Pattern}, placements: {[id]: Placement}, master: { volume, effects: Effect[] } }
+            patterns: {[id]: Pattern}, placements: {[id]: Placement}, markers: {[id]: Marker},
+            master: { volume, effects: Effect[] } }
 Track     { id, name, kind: 'synth'|'drums', color (0..11), volume (0..1.5), pan (-1..1), mute, solo,
             swing (0..1),                  // this track's share of the song's swing
             params: {[paramId]: number},   // every param of its kind, always complete
@@ -68,7 +69,10 @@ Pattern   { id, trackId, name, lengthSteps, notes: {[id]: Note},
             rowSteps: {[pitch]: steps} }   // a loop length per row (pad or key); a pitch not in it loops with the pattern
 Note      { id, start, length, pitch (0..127), vel (0..1),     // drums: pitch = 36 + pad index
             chance (0..1), repeat (1..4) }
-Placement { id, patternId, trackId, startStep, lengthSteps }   // on the timeline; longer than the pattern = it repeats
+Placement { id, patternId, trackId, startStep, lengthSteps,    // on the timeline; longer than the pattern = it repeats,
+            offsetSteps,                                       //   shorter = it plays only that part; offsetSteps: the step of the
+            name, color }                                      //   pattern it starts from. name '' and color -1 = the pattern's and the track's
+Marker    { id, step, name }                                   // a named place on the timeline
 ```
 
 A pattern belongs to one track. The same pattern can sit in the clip grid (the track's `slots`) and be placed on the timeline. That is how both ways of working share one song.
@@ -104,9 +108,12 @@ A pattern belongs to one track. The same pattern can sit in the clip grid (the t
 | `noteRemove` | patternId, noteId | |
 | `noteSet` | patternId, noteId, changes: {start?, length?, pitch?, vel?, chance?, repeat?} | |
 | `slotSet` | trackId, slot, patternId | |
-| `placeAdd` | placement | |
+| `placeAdd` | placement | `offsetSteps`, `name`, `color` may be left out (0, '', -1) |
 | `placeRemove` | placementId | |
-| `placeSet` | placementId, changes: {startStep?, lengthSteps?} | |
+| `placeSet` | placementId, changes: {startStep?, lengthSteps?, offsetSteps?, patternId?, name?, color?} | `patternId`: a pattern of the same track |
+| `markerAdd` | marker | undo is `markerRemove` |
+| `markerRemove` | markerId | undo is `markerAdd` |
+| `markerSet` | markerId, changes: {step?, name?} | |
 | `batch` | edits[] | all or nothing; undo is the undos in reverse |
 
 Filled in while building (the header of `song/edits.js` is the full reference):
@@ -302,3 +309,54 @@ repeatHitLength(lengthTicks, repeat, index) -> ticks   // how long hit `index` (
 **Versions.** Song format 2 (`FORMAT` in `song/song.js`). Net `PROTOCOL` 2. A file or a host's song of format 1 is upgraded by `cleanSong`; the old swing number (how late, in steps) is divided by `swingMaxSteps`, so it is exactly as late as before (old values over a third of a step, which no screen could set, become full swing).
 
 **Checks.** `tools/song-check.html` group 10 and `tools/engine-check.html` groups "Sequencer features" (the sequencer run without sound, `tools/enginecheck/seqcheck.js`) and "Sequencer features (sound)".
+
+## Playlist features (song format 3: blocks trimmed from the left, block names and colours, markers)
+
+Everything here is in the song, travels as edits and undoes like every other edit. An old song has none of these fields; on opening, each gets the value that changes nothing.
+
+**Fields**
+
+| Where | Field | Range | Default | Meaning |
+|---|---|---|---|---|
+| `placement.offsetSteps` | whole number | 0..`MAX_PATTERN_STEPS` - 1 | 0 | the step of its pattern the block starts playing from (a block trimmed from the left). The pattern still loops at its own length inside the block. A value longer than the pattern is kept and counts round the loop |
+| `placement.lengthSteps` | whole number | 1..`MAX_SONG_STEPS` | the pattern's length | unchanged in the song, new in meaning: a block may be shorter than its pattern and shorter than a bar (it then plays only that part) |
+| `placement.name` | text | up to 64 characters | `''` | the block's own name; `''` means show the pattern's number or name |
+| `placement.color` | whole number | -1..11 | -1 | the block's own colour; -1 means the track's colour |
+| `song.markers` | `{ [id]: { id, step, name } }` | step whole 0..`MAX_SONG_STEPS`, name up to 64 characters, at most `MAX_MARKERS` (256) | `{}` | named places on the timeline. They belong to the song, not to a track |
+
+Defaults as constants in `song/song.js`: `DEFAULTS.placementOffset`, `DEFAULTS.placementName`, `DEFAULTS.placementColor`, `DEFAULTS.markerName`.
+
+**Edits** (out-of-range numbers are clamped and rounded, a wrong type makes the edit invalid)
+
+| Edit | Payload | Undo |
+|---|---|---|
+| new block | `{ op: 'placeAdd', placement: { id, patternId, startStep, lengthSteps?, offsetSteps?, name?, color? } }` | `placeRemove` |
+| move, stretch, trim, rename, recolour | `{ op: 'placeSet', placementId, changes: { startStep?, lengthSteps?, offsetSteps?, patternId?, name?, color? } }` (at least one) | `placeSet` with the old values |
+| another pattern for a block | `placeSet` with `patternId`: an existing pattern of the block's own track, else the edit is invalid. Start, length and offset stay as they are | `placeSet` with the old pattern |
+| markers | `{ op: 'markerAdd', marker: { id, step, name? } }`, `{ op: 'markerRemove', markerId }`, `{ op: 'markerSet', markerId, changes: { step?, name? } }` | `markerRemove`, `markerAdd`, `markerSet` with the old values |
+
+`patternRestore` and `trackRestore` carry the new placement fields inside their placements. Edits asked with the same `gesture` are one undo step, as everywhere (a dragged edge that changes `startStep`, `lengthSteps` and `offsetSteps` together, a dragged marker). Neither `placeSet` nor `markerSet` is a "knob" edit: on the network every step of a drag is sent. An edit never checks that blocks of one track do not overlap; that is the screens' job.
+
+How the usual moves are written:
+
+- **Trim from the left by d steps** (d may be negative to open it up again): `startStep + d`, `lengthSteps - d`, `offsetSteps = (offsetSteps + d) mod pattern.lengthSteps`.
+- **Trim from the right**: `lengthSteps` only.
+- **Split c steps in**: a batch of `placeSet { lengthSteps: c }` on the block and `placeAdd` of a new block at `startStep + c` with `lengthSteps - c` and `offsetSteps + c` (same pattern, name and colour).
+- **Its own copy**: a batch of `patternAdd` (a copy of the pattern under a new id) and `placeSet { patternId }`.
+
+**Helpers for the screens** (`song/song.js`, pure)
+
+```
+placementOffset(placement) -> steps                                   // 0 for a placement without the field
+placementPatternStep(placement, patternLengthSteps, songStep) -> step // where inside its pattern the block is at a song step
+```
+
+**What the engine does with them** (song mode and WAV export; clips are not placements and are untouched)
+
+- A placement's pattern is lined up to `startStep - offsetSteps`: at song step s the pattern position is `(s - startStep + offsetSteps) mod pattern.lengthSteps`. Row lengths, repeats, chance (rolled from the note's id and the song tick, as before) and swing (counted in song steps, as before) all work from that line-up, so two blocks made by splitting one play exactly what the unsplit block played.
+- Only hits from the placement's own start up to its own end play. A note whose place before swing is earlier than `startStep` does not sound, nor do its later repeats: a note cut by the left edge is silent, it is not started late. A note still sounding at the block's end is ended there (as before). So a cut through a held synth note ends the note at the cut, and the right part does not start it again.
+- A placement without `offsetSteps` plays exactly as before.
+
+**Versions.** Song format 3 (`FORMAT` in `song/song.js`). Net `PROTOCOL` 3. `UPGRADES[2]` only sets the format number: every new field gets its default when `cleanSong` rebuilds the song. `cleanSong` leaves out a bad offset, name or colour (the block keeps its place and gets the default) and drops markers without a usable step.
+
+**Checks.** `tools/song-check.html` group 11 (and new cases in groups 1 and 2; the replay fixture `recorded.json` was recorded again for format 3) and `tools/engine-check.html` group "Playlist features" (`checkPlaylistFeatures` in `tools/enginecheck/seqcheck.js`, the sequencer run without sound).
