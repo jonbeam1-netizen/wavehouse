@@ -1,8 +1,255 @@
-/* The synth panel and the drum panel: what was added on top of workspace.css (which still holds
-   the 12 column grid and the first version of these panels). Every colour and size is a theme
-   value (data/themes/default.json, groups "Synth panel" and "Drum panel"). */
+/* The synth window (and the drum panel inside the same window). Every colour and size is a theme
+   value (data/themes/default.json, groups "Synth window", "Synth panel" and "Drum panel"). Every
+   block and zone has a background value of its own (--synwin-bg-osc1, --synwin-bg-env...), so a
+   theme can paint each one differently; a value may be any CSS background, a picture included.
 
-/* ---- named groups of controls inside a section ---- */
+   The window, top to bottom:   bar / page (+ the modulation band under it) / foot / hint line
+   The folds are classes the window sets on itself by its own size (view/instrumentPanel.js):
+   is-fold-osc, is-fold-band, no-scope, is-short. Text is never shrunk to fit. */
+
+/* ================================================================ the window */
+.ws-body { position: relative; }
+.inst-window.is-max { z-index: 30; border-left: 0; }
+.inst-window { background: var(--synwin-bg); }
+.inst-window.is-docked { background: var(--synwin-bg); }
+
+.inst-main { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.inst-main > .inst-scroll { flex: 1 1 0; }
+
+/* ---- the bar ---- */
+.inst-head {
+  gap: 0.3rem 0.6rem;
+  padding: 0.3rem 0.5rem;
+  min-height: var(--synwin-head-h);
+  background: var(--synwin-head-bg);
+}
+
+.inst-id { display: flex; align-items: center; gap: 0.45rem; min-width: 0; flex: 0 1 auto; }
+.inst-name { max-width: 11rem; overflow: hidden; text-overflow: ellipsis; }
+
+.inst-pages { display: flex; gap: 2px; flex: none; }
+
+.page-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  height: 1.9rem;
+  padding: 0 0.7rem;
+  border: 1px solid transparent;
+  border-radius: var(--r-2);
+  background: none;
+  color: var(--synwin-page-text);
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.page-btn:hover { color: var(--text-1); background: var(--bg-hover); }
+.page-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.page-btn.is-selected {
+  color: var(--synwin-page-on-text);
+  background: var(--synwin-page-on-bg);
+  border-color: var(--synwin-blk-line);
+  box-shadow: inset 0 -2px 0 var(--synwin-page-on);
+}
+
+/* How many routes or effects there are, on the button of their page. */
+.page-btn[data-count]:not([data-count=""])::after {
+  content: attr(data-count);
+  min-width: 1rem;
+  padding: 0 0.2rem;
+  border-radius: 0.5rem;
+  background: var(--synwin-page-count-bg);
+  color: var(--synwin-page-count-text);
+  font-size: var(--fs-2xs);
+  line-height: 1rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.inst-head .preset-bar { gap: 0.3rem; }
+.inst-head .preset-bar > .bar-caption { display: none; }
+.inst-head .preset-box { width: 12.5rem; }
+.inst-history { display: flex; gap: 2px; flex: none; }
+.inst-history .icon-btn { font-size: var(--fs-lg); }
+.inst-history .icon-btn:disabled { opacity: 0.35; cursor: default; }
+
+.inst-level { display: flex; align-items: center; gap: 0.45rem; flex: none; }
+/* The bar's knob lies on its side: the dial, then its name (or its value). */
+.inst-level .knob { --size: 1.7rem; display: flex; align-items: center; gap: 0.3rem; width: auto; }
+.inst-level .knob-label { width: 3.7rem; text-align: left; }
+.inst-level .meter { --meter-w: 5rem; }
+
+/* ================================================================ pages */
+.synth-panel { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.synth-pages { flex: 1 1 0; min-height: 0; min-width: 0; display: flex; flex-direction: column; padding: var(--synwin-gap); }
+.synth-page { flex: 1 1 0; min-height: 0; min-width: 0; }
+
+/* ---- a block: head, bar, picture, face ---- */
+.blk {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border: var(--synwin-blk-line-w) solid var(--synwin-blk-line);
+  border-radius: var(--synwin-blk-r);
+  background: var(--synwin-bg-block);
+}
+
+.blk-sub { background: var(--synwin-bg-sub); }
+.blk-osc1 { background: var(--synwin-bg-osc1); }
+.blk-osc2 { background: var(--synwin-bg-osc2); }
+.blk-osc3 { background: var(--synwin-bg-osc3); }
+.blk-noise { background: var(--synwin-bg-noise); }
+.blk-filter1 { background: var(--synwin-bg-filter1); }
+.blk-filter2 { background: var(--synwin-bg-filter2); }
+
+.blk-head, .mix-head, .mz-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: var(--synwin-blk-head-h);
+  padding: 0 0.3rem 0 0.4rem;
+  background: var(--synwin-blk-head-bg);
+  border-bottom: var(--synwin-blk-line-w) solid var(--synwin-blk-line);
+  border-radius: calc(var(--synwin-blk-r) - 1px) calc(var(--synwin-blk-r) - 1px) 0 0;
+}
+
+.blk-title {
+  margin: 0;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--synwin-blk-title);
+  white-space: nowrap;
+}
+
+.blk-tail { margin-left: auto; display: flex; align-items: center; gap: 0.15rem; }
+.blk-menu { width: 1.4rem; height: 1.4rem; }
+
+/* "More": the block's second face. The mark says something behind it is away from its start. */
+.blk-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 1.35rem;
+  padding: 0 0.4rem;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-1);
+  background: var(--bg-raised);
+  color: var(--text-2);
+  font-size: var(--fs-2xs);
+  font-weight: 650;
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.blk-fold:hover { color: var(--text-1); border-color: var(--line-3); }
+.blk-fold.is-on { color: var(--accent); border-color: var(--accent-dim); background: var(--accent-fill); }
+.blk-fold-mark { width: 0.4rem; height: 0.4rem; border-radius: 50%; background: var(--line-3); }
+.blk-fold.has-mark .blk-fold-mark { background: var(--synwin-fold-mark); box-shadow: 0 0 0.3rem var(--accent-glow); }
+
+.blk-bar { flex: none; display: flex; align-items: center; gap: 0.3rem; padding: var(--synwin-pad) var(--synwin-pad) 0; min-width: 0; }
+.blk-bar > .choice { flex: 1 1 auto; display: grid; }
+.blk-bar .choice-name { min-width: 0; }
+.blk-bar .tabs-segment { flex: none; }
+.blk-bar .tabs-segment .tab { padding: 0 0.4rem; font-size: var(--fs-2xs); }
+
+.blk-pic {
+  position: relative;
+  flex: 1 1 var(--synwin-pic-min-h);
+  min-height: var(--synwin-pic-min-h);
+  margin: var(--synwin-pad) var(--synwin-pad) 0;
+}
+
+.blk-pic > .display, .synth-panel .blk-pic > .display { position: absolute; inset: 0; width: auto; height: auto; }
+
+.wave-note {
+  position: absolute;
+  left: 0.45rem;
+  bottom: 0.3rem;
+  font-size: var(--fs-2xs);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--synth-sub-cap);
+  pointer-events: none;
+}
+
+.blk-face { flex: none; padding: var(--synwin-pad); display: grid; gap: 0.3rem; min-width: 0; }
+.blk .blk-face-more { display: none; }
+.blk.is-more .blk-face-first { display: none; }
+.blk.is-more .blk-face-more { display: flex; }
+
+/* A block that is switched off stays usable, drawn faint. */
+.blk.is-off .blk-face, .blk.is-off .blk-pic, .blk.is-off .blk-bar { opacity: var(--synwin-off); }
+.blk.is-off .blk-title { color: var(--text-3); }
+
+.blk-row { display: flex; align-items: flex-end; justify-content: space-around; gap: 0.25rem 0.1rem; min-width: 0; }
+/* A knob is as wide as its name needs; what room is left over is shared out. */
+.blk-row > .knob { flex: 1 1 auto; width: auto; min-width: 2.4rem; }
+.blk-row > .choice { flex: none; }
+.blk-stack { justify-content: center; }
+.blk-stack > .choice { flex: 1 1 auto; display: grid; }
+.blk-stack .choice-name { min-width: 0; }
+
+.blk-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.3rem; align-items: stretch; }
+.blk-knobs { display: grid; gap: 0.3rem; min-width: 0; align-content: space-between; }
+/* Pan and level stand at the block's edge. */
+.blk-edge { display: flex; flex-direction: column; justify-content: space-between; padding-left: 0.3rem; border-left: 1px solid var(--synth-sub-line); }
+.blk-edge > .knob { flex: none; width: 3rem; }
+
+/* A warp: its kind, and its amount as a small fader right under it. */
+.blk-warps { align-items: stretch; gap: 0.4rem; }
+.blk-warp { flex: 1 1 0; min-width: 0; display: grid; gap: 0.15rem; align-content: end; }
+.blk-warp > .choice { display: grid; }
+.blk-warp .choice-name { min-width: 0; }
+.blk-warp .fader-h { min-width: 0; gap: 0.1rem; }
+.blk-warp .fader-h .fader-track { margin: 0.15rem 0.3rem 0.2rem; }
+
+/* Choices without step arrows (the wheel, the keys and the list still step them). */
+.choice-compact .choice-step { display: none; }
+.choice-compact .choice-name { border-left: 0; border-right: 0; border-radius: var(--r-2); }
+
+/* Lists open towards where there is room: up from the lower rows of a block, the band and the
+   foot; to the left from the blocks at the right edge. */
+.blk-face .choice-list, .mod-band .choice-list, .inst-foot .choice-list, .mix-under .choice-list { top: auto; bottom: calc(100% + 0.2rem); }
+.blk-filter .choice-list, .blk-noise .choice-list, .mix-filter .choice-list, .mix-out .choice-list, .mz-voice .choice-list, .mz-note .choice-list { left: auto; right: 0; }
+
+/* ---- the Sound page: sub | oscillators | noise | filters ---- */
+.page-sound {
+  display: grid;
+  grid-template-columns: minmax(6.7rem, 0.36fr) minmax(0, 3fr) minmax(6.7rem, 0.36fr) minmax(0, 1.42fr);
+  gap: var(--synwin-gap);
+}
+
+.page-sound[hidden], .synth-page[hidden] { display: none; }
+
+.blk-set { display: flex; flex-direction: column; gap: var(--synwin-gap); min-width: 0; min-height: 0; }
+.blk-set-head { flex: none; display: none; align-items: center; gap: 0.5rem; min-height: var(--synwin-blk-head-h); }
+.blk-set-filter .blk-set-head { display: flex; justify-content: flex-end; }
+.blk-set-head .tabs { display: none; }
+.blk-set-tool { display: inline-flex; align-items: center; gap: 0.35rem; margin-left: auto; }
+.blk-set-body { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr)); gap: var(--synwin-gap); }
+
+/* Folded: the oscillators (and the filters) are tabs. */
+.is-fold-osc .page-sound { grid-template-columns: minmax(6.2rem, 0.5fr) minmax(0, 2.4fr) minmax(6.2rem, 0.5fr) minmax(0, 1.7fr); }
+.is-fold-osc .blk-set-head { display: flex; }
+.is-fold-osc .blk-set-head .tabs { display: flex; }
+.is-fold-osc .blk-set-body { grid-template-columns: minmax(0, 1fr); }
+.is-fold-osc .blk-set .blk.is-tab-off { display: none; }
+.is-fold-osc .blk-set-osc .blk-row > .knob { max-width: 4.4rem; }
+
+/* Too low for a page that does not scroll: it scrolls, and the pictures keep a height worth reading. */
+.is-short .synth-pages { overflow: auto; }
+.is-short .page-sound { flex: none; min-height: 21rem; }
+.is-short .blk-pic { flex-basis: 5.5rem; }
+
+/* ---- named groups of controls (the second face of an oscillator, the drum pad) ---- */
 .sub-groups {
   display: flex;
   flex-wrap: wrap;
@@ -43,46 +290,170 @@
 .sub-items > .choice .choice-name { min-width: 3.2rem; }
 .sub-items > .toggle { margin: 0 0.15rem 0.15rem; }
 .sub-items > .choice.is-off, .sub-items > .knob.is-off { opacity: var(--synth-dim); }
+.blk-face-more .sub-items > .knob { min-width: 2.9rem; }
+.blk-face-more { gap: 0.3rem 0.7rem; align-content: flex-start; }
 
-/* ---- sections: where each sits in the 12 column grid ---- */
-.synth-panel .sec-rnd, .synth-panel .sec-macros, .synth-panel .sec-voice { grid-column: span 4; }
-
-@container inst (max-width: 80rem) {
-  .synth-panel .sec-rnd, .synth-panel .sec-macros { grid-column: span 6; }
-  .synth-panel .sec-voice { grid-column: span 12; }
+/* ================================================================ the modulation band */
+.mod-band {
+  position: relative;
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(10.5rem, 0.95fr) minmax(0, 2.35fr) minmax(0, 2.9fr) minmax(7.6rem, 0.7fr) minmax(9.6rem, 0.85fr);
+  gap: var(--synwin-gap);
+  height: var(--synwin-band-h);
+  padding: 0 var(--synwin-gap) var(--synwin-gap);
 }
 
-@container inst (max-width: 46rem) {
-  .synth-panel .sec-rnd, .synth-panel .sec-macros, .synth-panel .sec-voice { grid-column: span 12; }
+.mz {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border: var(--synwin-blk-line-w) solid var(--synwin-blk-line);
+  border-radius: var(--synwin-blk-r);
+  background: var(--zone-bg);
 }
 
-/* ---- oscillator ---- */
-.synth-panel .wave-wrap .wave-display { height: var(--synth-wave-h); }
-.wave-note {
-  position: absolute;
-  left: 0.45rem;
-  top: 0.3rem;
-  font-size: var(--fs-2xs);
+.mz-macros { --zone-bg: var(--synwin-bg-macros); }
+.mz-env { --zone-bg: var(--synwin-bg-env); }
+.mz-lfo { --zone-bg: var(--synwin-bg-lfo); }
+.mz-note { --zone-bg: var(--synwin-bg-note); }
+.mz-voice { --zone-bg: var(--synwin-bg-voice); }
+
+.mz-head { padding: 0; align-items: stretch; overflow: hidden; }
+.mz-title {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.5rem;
+  border: 0;
+  background: none;
+  color: var(--synwin-blk-title);
+  font-size: var(--fs-xs);
+  font-weight: 700;
   letter-spacing: var(--track);
   text-transform: uppercase;
-  color: var(--synth-sub-cap);
-  pointer-events: none;
+  white-space: nowrap;
+  cursor: default;
 }
 
-/* ---- filters ---- */
-.synth-panel .filter-curve { height: var(--synth-curve-h); width: 100%; }
-.filter-col-1 .sub-title { color: var(--filter-curve-a); }
-.filter-col-2 .sub-title { color: var(--filter-curve-b); }
-.filter-col.is-off .sub-title { opacity: var(--synth-dim); }
+.mz-tag { align-self: center; margin: 0 0.4rem; flex: none; }
+.mz-body { position: relative; flex: 1 1 0; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 0.3rem; padding: var(--synwin-pad); }
+.mz-close { display: none; position: absolute; right: 0.25rem; top: 0.25rem; z-index: 2; }
+.mz-row { flex: none; display: flex; align-items: flex-end; justify-content: space-around; gap: 0.25rem 0.2rem; min-width: 0; }
+.mz-row > .knob { flex: 1 1 auto; width: auto; min-width: 2.4rem; max-width: 5rem; }
+
+/* ---- a source's tab and its handle ---- */
+.src-tabs { flex: 1 1 auto; display: flex; min-width: 0; }
+
+.src-tab {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  min-width: 0;
+  padding: 0 0.2rem;
+  border-right: 1px solid var(--synwin-blk-line);
+  color: var(--text-3);
+}
+
+.src-tab:hover { color: var(--text-1); }
+.src-tab.is-selected { color: var(--text-1); background: var(--synwin-tab-on-bg); box-shadow: inset 0 2px 0 var(--synwin-tab-on); }
+
+.src-tab-name {
+  align-self: stretch;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.src-tab-name:focus-visible, .mz-title:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* The handle: press it, drag up onto a knob, let go. */
+.src-handle {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  height: 1.3rem;
+  padding: 0 0.22rem;
+  border: 1px solid var(--synwin-handle-line);
+  border-radius: var(--r-1);
+  background: var(--synwin-handle-bg);
+  color: var(--text-1);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.src-handle:hover { border-color: var(--synwin-handle); background: var(--mod-fill); }
+.src-handle.is-dragging { opacity: 0.45; cursor: grabbing; }
+.src-handle.has-text { padding: 0 0.4rem 0 0.3rem; gap: 0.35rem; height: var(--control-h); }
+.src-handle-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* Six dots: "you can pick this up". */
+.src-grip {
+  width: 0.4rem;
+  height: 0.75rem;
+  flex: none;
+  background-image: radial-gradient(circle, var(--synwin-handle) 0.09rem, transparent 0.1rem);
+  background-size: 0.2rem 0.25rem;
+}
+
+.src-count {
+  display: none;
+  min-width: 0.95rem;
+  height: 0.95rem;
+  padding: 0 0.18rem;
+  border-radius: 0.5rem;
+  background: var(--synwin-handle);
+  color: var(--mod-ink);
+  font-size: var(--fs-2xs);
+  line-height: 0.95rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.src-handle.has-targets .src-count { display: inline-block; }
+/* Where the source is right now, while sound plays. */
+.src-level { position: absolute; left: 1px; right: 1px; bottom: 0; height: 2px; border-radius: 1px; background: linear-gradient(to right, var(--mod-bright) calc(var(--level, 0) * 100%), transparent 0); }
+
+/* ---- macros ---- */
+.macro-grid { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 0 0.3rem; align-items: center; }
+.macro-cell { display: flex; align-items: center; justify-content: center; gap: 0.25rem; min-width: 0; }
+.macro-cell > .knob { width: auto; min-width: 3.3rem; }
 
 /* ---- envelopes ---- */
-.synth-panel .sec-env .envelope { height: var(--synth-env-h); }
+.mod-band .env-page, .mod-band .lfo-page { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 0.3rem; }
+.mod-band .env-page[hidden], .mod-band .lfo-page[hidden] { display: none; }
+.env-top, .lfo-top { flex: 1 1 0; min-height: 3.6rem; display: grid; gap: 0.35rem; }
+.env-top { grid-template-columns: minmax(0, 1fr) auto; }
+.lfo-top { grid-template-columns: auto minmax(0, 1fr); }
+.mod-band .envelope, .mod-band .lfo-editor { height: auto; min-height: 0; }
 .envelope.can-bend .display-canvas { cursor: ns-resize; }
+.env-bends { display: grid; grid-template-columns: repeat(2, auto); align-content: space-between; justify-items: center; gap: 0.2rem; }
+.env-bends > .knob { width: 3.3rem; }
+.env-bends > .toggle { align-self: center; }
 
-/* ---- LFOs ---- */
-.lfo-wrap { position: relative; display: block; }
-.lfo-tools { position: absolute; right: 0.3rem; top: 0.3rem; display: flex; gap: 0.25rem; }
-.lfo-tools .pill-btn { height: 1.35rem; padding: 0 0.45rem; background: var(--bg-panel-head); }
+/* ---- LFOs and random sources ---- */
+.lfo-side { display: flex; flex-direction: column; justify-content: space-between; gap: 0.2rem; min-width: 0; width: 7rem; }
+.lfo-side > .choice { display: grid; }
+.lfo-side .choice-name { min-width: 0; }
+.lfo-side .pill-btn, .lfo-side .toggle-pill { width: 100%; justify-content: flex-start; }
+.lfo-side .pill-btn { text-align: left; }
+.rnd-row { justify-content: flex-start; gap: 0.4rem 0.7rem; flex-wrap: wrap; }
+.rnd-row > .knob { flex: none; width: 3.3rem; }
+.rnd-note { margin: 0; max-width: 34rem; font-size: var(--fs-xs); line-height: 1.4; color: var(--text-3); }
 
 .lfo-shape-sheet { position: fixed; z-index: 60; width: min(27rem, calc(100vw - 1rem)); max-height: min(30rem, calc(100vh - 1rem)); overflow: auto; }
 .shape-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.6rem, 1fr)); gap: 2px; }
@@ -110,26 +481,206 @@
 .shape-icon { flex: none; width: 2.1rem; height: 0.95rem; }
 .shape-icon path { fill: none; stroke: var(--mod); stroke-width: 1.3; stroke-linejoin: round; }
 
-/* ---- random sources: side by side when there is room, one under the other when not ---- */
-.rnd-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr)); gap: 0.5rem 0.9rem; }
-.rnd-col { display: grid; gap: 0.4rem; align-content: start; min-width: 0; }
-.rnd-col .sub-group { border-top: 0; padding-top: 0; }
+/* ---- what a note brings, voicing ---- */
+.note-sources { display: grid; gap: 0.25rem; }
+.note-sources .src-handle { width: 100%; }
+.mz-note .mz-row { margin-top: auto; }
+.voice-row { justify-content: flex-start; gap: 0.3rem 0.6rem; flex-wrap: wrap; }
+.voice-row > .knob { flex: none; width: 3.3rem; }
+.voice-glide { display: none; }
 
-/* ---- voice and scope ---- */
-.scope-wrap { display: grid; gap: 0.2rem; }
-.synth-panel .scope { height: var(--synth-scope-h); width: 100%; }
-
-/* ---- a knob that cannot take the modulation source held over it ---- */
-.knob.is-no-drop .knob-body { stroke: var(--knob-no-drop); }
-.knob.is-no-drop .knob-name { color: var(--knob-no-drop); }
-.knob.is-no-drop .knob-value { visibility: visible; color: var(--knob-no-drop); }
-.modchip-ghost.is-no { border-color: var(--knob-no-drop); color: var(--knob-no-drop); }
-
-/* ---- the modulation list ---- */
-.synth-panel .mod-row {
-  grid-template-columns: minmax(7.4rem, 9rem) minmax(7.4rem, 9rem) minmax(8rem, 1.2fr) minmax(6rem, 1fr) minmax(5rem, 0.7fr) 6.2rem 1.4rem;
+/* ---- the band folded to its tabs ---- */
+.is-fold-band .mod-band {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  height: auto;
+  padding: 0;
+  border-top: var(--synwin-blk-line-w) solid var(--synwin-blk-line);
+  background: var(--synwin-blk-head-bg);
 }
 
+.is-fold-band .mz { display: contents; }
+.is-fold-band .mz-head { flex: 0 0 auto; border-bottom: 0; border-right: 1px solid var(--synwin-blk-line); border-radius: 0; }
+.is-fold-band .mz-env .mz-head { flex: 2 1 auto; }
+.is-fold-band .mz-lfo .mz-head { flex: 4 1 auto; }
+.is-fold-band .mz-title { cursor: pointer; }
+.is-fold-band .mz-title:hover { color: var(--text-1); background: var(--bg-hover); }
+.is-fold-band .mz-tag { display: none; }
+.is-fold-band .mz-body { display: none; }
+/* Only the open zone's tabs stay lit: the others are just a way in. */
+.is-fold-band .mz:not(.is-open) .src-tab.is-selected { background: none; box-shadow: none; color: var(--text-2); }
+.is-fold-band .mz.is-open .mz-head { background: var(--synwin-tab-on-bg); }
+.is-fold-band .mz.is-open .mz-title { color: var(--accent); }
+
+.is-fold-band .mz.is-open .mz-body {
+  display: flex;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  z-index: 15;
+  height: var(--synwin-band-h);
+  max-height: 70vh;
+  padding: 0.45rem 2.2rem 0.45rem 0.6rem;
+  background: var(--zone-bg);
+  border-top: var(--synwin-blk-line-w) solid var(--line-3);
+  border-bottom: var(--synwin-blk-line-w) solid var(--synwin-blk-line);
+  box-shadow: var(--shadow-pop);
+}
+
+.is-fold-band .mz.is-open .mz-close { display: inline-grid; }
+/* A handle is being dragged: the open zone lets the page through, so every knob can be reached. */
+.is-fold-band .mod-band.is-dragging .mz.is-open .mz-body { opacity: 0; pointer-events: none; }
+.is-fold-band .macro-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 40rem; }
+.is-fold-band .note-sources { grid-template-columns: repeat(2, minmax(0, 14rem)); }
+.is-fold-band .env-top, .is-fold-band .lfo-top { max-width: 60rem; }
+.is-fold-band .mz-row { justify-content: flex-start; }
+
+/* ================================================================ the foot and the hint line */
+.inst-foot {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  gap: 0.6rem;
+  min-height: var(--synwin-foot-h);
+  padding: 0.3rem 0.5rem 0.35rem;
+  border-top: 1px solid var(--line-1);
+  background: var(--synwin-bg-foot);
+}
+
+.foot-glide { flex: none; display: flex; align-items: center; gap: 0.3rem; }
+.foot-glide[hidden] { display: none; }
+.foot-glide > .knob { width: 3rem; }
+.foot-cap { font-size: var(--fs-2xs); font-weight: 650; letter-spacing: var(--track); text-transform: uppercase; color: var(--synth-sub-cap); }
+.foot-piano { flex: 1 1 0; min-width: 0; display: flex; }
+.foot-piano:empty { display: none; }
+.foot-piano .piano-strip { flex: 1 1 0; height: auto; min-height: 2.7rem; }
+.foot-scope { flex: 0 0 11rem; display: flex; }
+.foot-scope[hidden] { display: none; }
+.foot-scope .scope { flex: 1 1 0; height: auto; min-height: 2.7rem; }
+.no-scope .foot-scope { display: none; }
+/* Too low: the foot keeps only the keyboard (if it has it); glide moves into Voicing. */
+.is-short .foot-glide, .is-short .foot-scope { display: none; }
+.is-short .inst-foot:has(.foot-piano:empty) { display: none; }
+.is-short .voice-glide { display: flex; }
+.inst-window[data-kind=""] .inst-foot:has(.foot-piano:empty) { display: none; }
+.inst-window[data-kind="drums"].no-scope .inst-foot:has(.foot-piano:empty) { display: none; }
+
+.inst-hint {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 0.7rem;
+  height: var(--synwin-hint-h);
+  padding: 0 0.6rem;
+  border-top: 1px solid var(--line-1);
+  background: var(--synwin-hint-bg);
+  font-size: var(--fs-xs);
+  line-height: var(--synwin-hint-h);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.hint-name { flex: none; font-weight: 650; color: var(--synwin-hint-name); }
+.hint-value { flex: none; color: var(--synwin-hint-value); font-variant-numeric: tabular-nums; }
+.hint-name:empty, .hint-value:empty { display: none; }
+.hint-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--synwin-hint-text); }
+.inst-hint.is-idle .hint-text { color: var(--text-3); }
+
+/* ================================================================ the Mix page */
+.page-mix { display: flex; }
+.mix-strips { flex: 1 1 0; min-width: 0; min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(5.8rem, 1fr); gap: var(--synwin-gap); overflow-x: auto; }
+
+.mix-strip {
+  display: grid;
+  grid-template-rows: auto auto minmax(5rem, 1fr) auto;
+  justify-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  min-height: 0;
+  padding-bottom: 0.45rem;
+  border: var(--synwin-blk-line-w) solid var(--synwin-blk-line);
+  border-radius: var(--synwin-blk-r);
+  background: var(--synwin-bg-mix);
+}
+
+.mix-strip.mix-filter { background: var(--synwin-bg-mix-filter); }
+.mix-strip.mix-out { background: var(--synwin-bg-mix-out); }
+.mix-head { justify-self: stretch; }
+.mix-top { min-height: calc(var(--control-h) + 1.1rem); display: grid; align-content: end; }
+.mix-mid { display: flex; align-items: stretch; justify-content: center; gap: 0.6rem; min-height: 0; height: 100%; }
+.mix-mid .fader-v.fader-small { grid-template-rows: auto minmax(0, 1fr); height: 100%; min-width: 3.6rem; }
+.mix-mid .fader-v .fader-head { flex-direction: column; align-items: center; gap: 0; }
+.mix-mid .fader-v.fader-small .fader-track { width: 0.55rem; height: auto; min-height: 3rem; }
+.mix-mid .meter { --meter-h: 100%; height: auto; align-self: stretch; }
+.mix-under { min-height: 3.3rem; display: flex; align-items: flex-end; justify-content: center; }
+.mix-note { font-size: var(--fs-2xs); color: var(--text-3); letter-spacing: var(--track); text-transform: uppercase; }
+.mix-strip.is-off .mix-top, .mix-strip.is-off .mix-mid, .mix-strip.is-off .mix-under { opacity: var(--synwin-off); }
+.mix-strip.is-off .blk-title { color: var(--text-3); }
+.is-short .page-mix { flex: none; min-height: 19rem; }
+
+/* ================================================================ the Effects page */
+.page-fx { display: grid; grid-template-columns: minmax(10rem, 13rem) minmax(0, 1fr); gap: var(--synwin-gap); }
+.page-fx[hidden] { display: none; }
+
+.fxl, .fx-slot {
+  min-width: 0;
+  min-height: 0;
+  border: var(--synwin-blk-line-w) solid var(--synwin-blk-line);
+  border-radius: var(--synwin-blk-r);
+  background: var(--synwin-bg-fx);
+}
+
+.fxl { display: flex; flex-direction: column; }
+.fxl-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; min-height: var(--synwin-blk-head-h); padding: 0 0.45rem; background: var(--synwin-blk-head-bg); border-bottom: 1px solid var(--synwin-blk-line); }
+.fxl-list { flex: 1 1 0; min-height: 0; overflow: auto; display: grid; align-content: start; gap: 1px; padding: 0.25rem; }
+.fxl > .empty-note { padding: 0.4rem 0.5rem; }
+.fxl-item { display: flex; align-items: center; gap: 0.35rem; min-width: 0; height: 1.9rem; padding: 0 0.15rem 0 0.3rem; border-radius: var(--r-1); }
+.fxl-item:hover { background: var(--bg-hover); }
+.fxl-item.is-shown { background: var(--accent-fill); }
+.fxl-num { flex: none; width: 0.9rem; font-size: var(--fs-2xs); color: var(--text-3); text-align: right; font-variant-numeric: tabular-nums; }
+.fxl-name { flex: 1 1 auto; min-width: 0; padding: 0; border: 0; background: none; color: var(--text-1); font-size: var(--fs-sm); font-weight: 600; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.fxl-item.is-off .fxl-name { color: var(--text-3); }
+.fxl-item.is-dragging { opacity: 0.45; }
+.fxl-item.is-drop-before { box-shadow: inset 0 2px 0 var(--mx-drop); }
+.fxl-item.is-drop-after { box-shadow: inset 0 -2px 0 var(--mx-drop); }
+
+.fx-slot { overflow: auto; padding: 0.4rem 0.5rem 0.5rem; }
+/* On this page the rack's list of types opens downward (in the drum panel it sits at the bottom and opens up). */
+.inst-window .page-fx .fx-pop { top: calc(100% + 3px); bottom: auto; }
+/* The modules one under the other, each in one row: its name on the left, its controls beside it. */
+.page-fx .fx-modules { grid-template-columns: minmax(0, 1fr); }
+.page-fx .fx { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr); }
+.page-fx .fx-top { border-bottom: 0; border-right: 1px solid var(--fx-module-line); }
+.page-fx .fx-body { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.9rem; }
+.page-fx .fx-picture { flex: 0 0 13rem; }
+.page-fx .fx-gr { flex: 0 0 13rem; }
+.page-fx .fx-rows { display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; }
+.page-fx .fx-note { flex: 1 1 100%; }
+.page-fx .fx-knobs > .knob, .page-fx .fx-row-knobs > .knob { width: auto; min-width: 3.3rem; }
+
+/* ================================================================ the Routes page */
+.page-routes {
+  display: flex;
+  flex-direction: column;
+  border: var(--synwin-blk-line-w) solid var(--synwin-blk-line);
+  border-radius: var(--synwin-blk-r);
+  background: var(--synwin-bg-routes);
+}
+
+.routes-bar { flex: none; display: flex; align-items: center; gap: 0.6rem; min-height: var(--synwin-blk-head-h); padding: 0.15rem 0.5rem; background: var(--synwin-blk-head-bg); border-bottom: 1px solid var(--synwin-blk-line); border-radius: calc(var(--synwin-blk-r) - 1px) calc(var(--synwin-blk-r) - 1px) 0 0; }
+.routes-bar .panel-hint { margin-left: auto; }
+.page-routes .mod-matrix { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 0; }
+.routes-scroll { flex: 1 1 0; min-height: 0; overflow: auto; padding: 0.15rem 0; }
+.routes-empty { padding: 0.8rem 0.6rem; }
+
+.page-routes .mod-row {
+  grid-template-columns: minmax(7.4rem, 9rem) minmax(4.6rem, 0.7fr) minmax(6rem, 1.1fr) 6.2rem minmax(8rem, 1.3fr) minmax(7.4rem, 9rem) 1.5rem 1.4rem;
+  padding: 0.2rem 0.5rem;
+}
+
+.page-routes .mod-row-head { flex: none; padding-top: 0.3rem; padding-bottom: 0.3rem; border-bottom: 1px solid var(--line-1); }
 .mod-sort { display: inline-flex; align-items: center; gap: 0.3rem; }
 .mod-row .choice.is-unset .choice-name-text { color: var(--text-3); }
 .mod-row button.mod-target {
@@ -151,17 +702,22 @@
 .mod-row .mod-way { padding: 0 0.35rem; white-space: nowrap; }
 .mod-row .mod-way.is-set { color: var(--mod-bright); border-color: var(--mod-dim); }
 .mod-row-head > span[title] { cursor: help; }
+/* A route that is switched off: still there, drawn faint. */
+.mod-row.is-route-off > :not(.mod-on):not(.mod-remove) { opacity: var(--synwin-off); }
 
-@container inst (max-width: 60rem) {
-  /* Two lines per route: who and where on the first, how on the second. */
-  .synth-panel .mod-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) 1.4rem; row-gap: 0.2rem; }
-  .synth-panel .mod-row > :nth-child(4) { grid-column: 1 / span 1; grid-row: 2; }
-  .synth-panel .mod-row > :nth-child(5) { grid-column: 2 / span 1; grid-row: 2; }
-  .synth-panel .mod-row > :nth-child(6) { grid-column: 3 / span 1; grid-row: 2; justify-self: start; }
-  .synth-panel .mod-row > :nth-child(7) { grid-column: 4; grid-row: 1; }
-  .synth-panel .mod-row-head > :nth-child(n + 4) { display: none; }
-  .synth-panel .mod-row .fader-name { display: inline; }
-}
+/* Narrow: two lines per route, who and where on the first, how on the second. */
+.is-fold-osc .page-routes .mod-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr) 1.5rem 1.4rem; row-gap: 0.2rem; }
+.is-fold-osc .page-routes .mod-row > :nth-child(1) { grid-column: 1; grid-row: 1; }
+.is-fold-osc .page-routes .mod-row > :nth-child(5) { grid-column: 2; grid-row: 1; }
+.is-fold-osc .page-routes .mod-row > :nth-child(6) { grid-column: 3; grid-row: 1; }
+.is-fold-osc .page-routes .mod-row > :nth-child(7) { grid-column: 4; grid-row: 1; }
+.is-fold-osc .page-routes .mod-row > :nth-child(8) { grid-column: 5; grid-row: 1; }
+.is-fold-osc .page-routes .mod-row > :nth-child(2) { grid-column: 1; grid-row: 2; }
+.is-fold-osc .page-routes .mod-row > :nth-child(3) { grid-column: 2; grid-row: 2; }
+.is-fold-osc .page-routes .mod-row > :nth-child(4) { grid-column: 3; grid-row: 2; justify-self: start; }
+.is-fold-osc .page-routes .mod-row-head > :nth-child(2), .is-fold-osc .page-routes .mod-row-head > :nth-child(3), .is-fold-osc .page-routes .mod-row-head > :nth-child(4) { display: none; }
+.is-fold-osc .page-routes .mod-row .fader-name { display: inline; }
+.is-fold-osc .routes-bar .panel-hint { display: none; }
 
 .mod-target-sheet { position: fixed; z-index: 60; width: min(52rem, calc(100vw - 1rem)); max-width: none; max-height: min(34rem, calc(100vh - 1rem)); overflow: auto; }
 .mod-target-groups { columns: 5 8.5rem; column-gap: 0.6rem; }
@@ -170,7 +726,68 @@
 .mod-target-group .menu-item { padding: 0.2rem 0.4rem; font-size: var(--fs-xs); border-radius: var(--r-1); cursor: pointer; }
 .mod-target-group .menu-item.is-current { background: var(--mod-wash); color: var(--mod-bright); }
 
-/* ---- sound lists: search, favourites ---- */
+/* ================================================================ the Setup page */
+.page-setup { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--synwin-gap); align-content: start; overflow: auto; }
+.page-setup[hidden] { display: none; }
+.is-fold-osc .page-setup { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.setup-part {
+  display: grid;
+  align-content: start;
+  gap: 0.45rem;
+  min-width: 0;
+  padding: 0.55rem 0.7rem 0.7rem;
+  border: var(--synwin-blk-line-w) solid var(--synwin-blk-line);
+  border-radius: var(--synwin-blk-r);
+  background: var(--synwin-bg-setup);
+}
+
+.setup-note { margin: 0; font-size: var(--fs-xs); color: var(--text-3); }
+.setup-body { display: grid; gap: 0.1rem; }
+.setup-line { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; min-height: 2.6rem; padding: 0.3rem 0; border-top: 1px solid var(--synth-sub-line); }
+.setup-label { display: grid; gap: 0.1rem; min-width: 0; }
+.setup-name { font-size: var(--fs-sm); color: var(--text-1); }
+.setup-about { font-size: var(--fs-xs); line-height: 1.35; color: var(--text-3); }
+.setup-line > :last-child { flex: none; }
+.setup-pick .tab { text-transform: none; letter-spacing: 0; font-size: var(--fs-xs); }
+.setup-habits { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.3rem 0.8rem; margin: 0; font-size: var(--fs-xs); line-height: 1.35; }
+.setup-habits dt { color: var(--accent); font-weight: 650; white-space: nowrap; }
+.setup-habits dd { margin: 0; color: var(--text-2); }
+
+/* ================================================================ the menus */
+.ctl-menu, .blk-menu-sheet { position: fixed; z-index: 60; min-width: 13.5rem; max-width: min(26rem, calc(100vw - 1rem)); }
+.ctl-menu-pop .choice-backdrop, .blk-menu-pop .choice-backdrop { z-index: 59; }
+.ctl-page { display: grid; gap: 2px; }
+.ctl-page[hidden] { display: none; }
+.ctl-title { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.ctl-title-value { color: var(--accent); font-variant-numeric: tabular-nums; text-transform: none; letter-spacing: 0; white-space: nowrap; }
+.ctl-menu .menu-item, .blk-menu-sheet .menu-item { padding: 0.35rem 0.55rem; }
+.ctl-menu .menu-item:disabled, .blk-menu-sheet .menu-item:disabled { opacity: 0.4; cursor: default; background: none; }
+.menu-item.ctl-line, .menu-item.ctl-more { display: flex; align-items: baseline; justify-content: space-between; gap: 1.2rem; }
+.ctl-side { color: var(--text-3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ctl-arrow { color: var(--text-3); }
+.ctl-more { color: var(--mod-bright); }
+.ctl-routes { display: grid; gap: 1px; padding: 0.15rem 0; }
+.ctl-route { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 0.45rem; padding: 0.12rem 0.3rem 0.12rem 0.5rem; font-size: var(--fs-sm); }
+.ctl-route-name { color: var(--mod-bright); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ctl-route-depth { color: var(--text-1); font-variant-numeric: tabular-nums; }
+.ctl-route.is-route-off .ctl-route-name, .ctl-route.is-route-off .ctl-route-depth { color: var(--text-3); }
+.ctl-sources { columns: 3 6.5rem; column-gap: 0.4rem; margin-top: 0.3rem; }
+.ctl-source-group { display: grid; gap: 0; break-inside: avoid; margin-bottom: 0.4rem; }
+.ctl-source-group .sub-cap { padding: 0.1rem 0.45rem; }
+.ctl-source-group .menu-item { padding: 0.2rem 0.45rem; font-size: var(--fs-xs); }
+.ctl-source-group .menu-item.is-current { background: var(--mod-wash); color: var(--mod-bright); }
+.ctl-field { width: 100%; height: 2rem; font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+.ctl-menu .pill-btn, .blk-menu-sheet .pill-btn { justify-self: start; }
+
+/* ================================================================ controls: what was added to the kit's looks */
+/* A knob that cannot take the modulation source held over it. */
+.knob.is-no-drop .knob-body { stroke: var(--knob-no-drop); }
+.knob.is-no-drop .knob-name { color: var(--knob-no-drop); }
+.knob.is-no-drop .knob-value { visibility: visible; color: var(--knob-no-drop); }
+.modchip-ghost.is-no { border-color: var(--knob-no-drop); color: var(--knob-no-drop); }
+
+/* ================================================================ sound lists and the preset bar */
 .sound-search { width: 100%; }
 .sound-cell { display: flex; align-items: stretch; min-width: 0; border-radius: var(--r-1); }
 .sound-cell[hidden] { display: none; }
@@ -192,12 +809,12 @@
 .sound-fav.is-on { color: var(--fav-on); opacity: 1; }
 .sound-list .empty-note { padding: 0.3rem 0.45rem; }
 
-/* ---- preset bar: A / B and Random ---- */
 .preset-ab { display: inline-flex; align-items: center; gap: 0.1rem; padding: 0 0.3rem; }
 .ab-side { width: 1.15rem; line-height: 1.2rem; text-align: center; border-radius: var(--r-1); font-weight: 650; }
 .ab-side.is-on { background: var(--accent-fill); color: var(--accent); }
 
-/* ---- drum panel: pads beside the picked pad, the kit beside the kit list ---- */
+/* ================================================================ the drum panel */
+/* Pads beside the picked pad, the kit beside the kit list. */
 .drum-panel .synth-grid.drum-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
 /* workspace.css gives every section it does not know a third of a row with a long :not() chain;
    only !important gets past that here. */

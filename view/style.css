@@ -349,6 +349,66 @@
   --pad-mark: var(--text-3);
   --pad-target: var(--mod);
 
+  /* Synth window */
+  --synwin-bg: var(--bg-app);
+  --synwin-head-bg: var(--bg-panel-head);
+  --synwin-head-h: 2.5rem;
+  --synwin-gap: 0.3rem;
+  --synwin-pad: 0.35rem;
+  --synwin-blk-line: var(--line-2);
+  --synwin-blk-line-w: 1px;
+  --synwin-blk-r: var(--r-2);
+  --synwin-blk-head-h: 1.9rem;
+  --synwin-blk-head-bg: var(--bg-panel-head);
+  --synwin-blk-title: var(--text-1);
+  --synwin-pic-min-h: 4.4rem;
+  --synwin-off: 0.45;
+  --synwin-fold-mark: var(--accent);
+  --synwin-bg-block: var(--bg-panel);
+  --synwin-bg-sub: var(--bg-panel);
+  --synwin-bg-osc1: var(--bg-panel);
+  --synwin-bg-osc2: var(--bg-panel);
+  --synwin-bg-osc3: var(--bg-panel);
+  --synwin-bg-noise: var(--bg-panel);
+  --synwin-bg-filter1: #15191c;
+  --synwin-bg-filter2: #15191c;
+  --synwin-band-h: 16.5rem;
+  --synwin-bg-macros: #18171c;
+  --synwin-bg-env: #18171c;
+  --synwin-bg-lfo: #18171c;
+  --synwin-bg-note: #18171c;
+  --synwin-bg-voice: #18171c;
+  --synwin-tab-on-bg: var(--bg-raised);
+  --synwin-tab-on: var(--accent);
+  --synwin-handle: var(--mod);
+  --synwin-handle-bg: var(--mod-wash);
+  --synwin-handle-line: var(--mod-dim);
+  --synwin-page-text: var(--text-2);
+  --synwin-page-on: var(--accent);
+  --synwin-page-on-text: var(--text-1);
+  --synwin-page-on-bg: var(--bg-raised);
+  --synwin-page-count-bg: var(--line-2);
+  --synwin-page-count-text: var(--text-1);
+  --synwin-foot-h: 3.5rem;
+  --synwin-bg-foot: var(--bg-panel);
+  --synwin-hint-h: 1.6rem;
+  --synwin-hint-bg: var(--bg-inset);
+  --synwin-hint-name: var(--text-1);
+  --synwin-hint-value: var(--accent);
+  --synwin-hint-text: var(--text-2);
+  --synwin-bg-mix: var(--bg-panel);
+  --synwin-bg-mix-filter: #15191c;
+  --synwin-bg-mix-out: var(--bg-panel-head);
+  --synwin-bg-fx: var(--bg-panel);
+  --synwin-bg-routes: var(--bg-panel);
+  --synwin-bg-setup: var(--bg-panel);
+  --fader-mod: var(--mod);
+
+  /* Knob shape */
+  --knob-cap-r: 12.4;
+  --knob-arc-r: 17.4;
+  --knob-ring-r: 21.6;
+
   /* Playlist sizes */
   --pl-names-w: 9.2rem;
   --pl-ruler-h: 2.35rem;

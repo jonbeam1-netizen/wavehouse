@@ -118,6 +118,7 @@ export function createWorkspace(ctx) {
   }
 
   let docked = false;
+  let full = false;
 
   /**
    * Places the instrument window: over the panes (a layer on top), or docked as the last pane.
@@ -126,11 +127,20 @@ export function createWorkspace(ctx) {
    */
   function placeInstrument(ui) {
     const wantDocked = ui.instMode === 'docked';
-    if (wantDocked !== docked) {
+    // Full size (the synth window's own button, or F): it covers the whole workspace under the top bar.
+    const su = /** @type {any} */ (ui).synthUi;
+    const wantFull = !wantDocked && !!su && !!su.max;
+    if (wantDocked !== docked || wantFull !== full) {
       docked = wantDocked;
+      full = wantFull;
       if (docked) panes.el.append(inst.el);
+      else if (full) body.append(inst.el);
       else stage.append(inst.el);
     }
+    // One keyboard: while the instrument window lies over the panes, the piano strip sits in its foot.
+    const pianoHome = ui.instOpen && !docked ? inst.pianoSlot : pianoWrap;
+    if (strip.el.parentElement !== pianoHome) pianoHome.append(strip.el);
+    pianoWrap.hidden = pianoHome !== pianoWrap;
     inst.el.hidden = !ui.instOpen;
     inst.el.style.flexGrow = String(ui.paneSize.instrument || PANE_DEFAULT_SIZE.instrument);
     W.setClass(stage, 'has-overlay', ui.instOpen && !docked);

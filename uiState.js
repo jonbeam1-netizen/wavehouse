@@ -439,7 +439,7 @@ export function closePopovers(ui) {
   ui.confirmRemove = '';
   // The synth and drum panels' own lists and tools (appSynth.js keeps them in ui.synthUi).
   const su = /** @type {any} */ (ui).synthUi;
-  const anySynth = !!su && (su.modTarget !== '' || su.lfoMenu >= 0 || su.padPick !== '' || su.padRename >= 0);
-  if (su) { su.modTarget = ''; su.lfoMenu = -1; su.padPick = ''; su.padRename = -1; }
+  const anySynth = !!su && (su.modTarget !== '' || su.lfoMenu >= 0 || su.padPick !== '' || su.padRename >= 0 || !!su.ctlMenu || !!su.blockMenu);
+  if (su) { su.modTarget = ''; su.lfoMenu = -1; su.padPick = ''; su.padRename = -1; su.ctlMenu = null; su.blockMenu = null; }
   return any || anyMix || anySynth;
 }

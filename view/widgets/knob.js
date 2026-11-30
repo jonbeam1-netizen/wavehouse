@@ -3,8 +3,17 @@
 // optional live dot for where the modulation has the value right now, the name, and the value in
 // its unit while it is hovered, focused or being moved. It only draws: the input layer reads its
 // data attributes and reports drags as paramChange actions.
+//
+// The knob is drawn in layers, back to front, so a theme can change one without the others:
+//   .knob-layer-ring   the modulation ring: its track, the depth arc, and (on top) the live dot
+//   .knob-layer-arc    the value: its track and the lit arc
+//   .knob-cap          the cap and its pointer mark: built by knobCap.js, and only looks
+//   .knob-ringhit      the invisible band a ring drag grabs (behaviour, not looks)
+// To give knobs another cap (other art, a picture), replace createKnobCap in knobCap.js; the
+// header of that file says what a cap must offer. Radii come from the theme ("Knob shape").
 
-import { el, svg, markControl, markValue, setText, setClass } from './dom.js';
+import { el, svg, markControl, markValue, setText, setClass, tokenNumber } from './dom.js';
+import { createKnobCap } from './knobCap.js';
 import { toNorm, isBipolar, clamp } from '../../input/paramMath.js';
 import { formatValue } from './format.js';
 
@@ -33,9 +42,19 @@ import { formatValue } from './format.js';
 const SWEEP = 270;
 const START = -135;
 const C = 24;
-const R_MOD = 21.6;
-const R_VAL = 17.4;
-const R_BODY = 12.4;
+
+/**
+ * Where the parts sit, from the theme (48ths of the knob's width), read when a knob is built.
+ * @returns {import('./knobCap.js').KnobGeometry}
+ */
+function geometry() {
+  return {
+    c: C,
+    capR: tokenNumber('--knob-cap-r', 12.4),
+    arcR: tokenNumber('--knob-arc-r', 17.4),
+    ringR: tokenNumber('--knob-ring-r', 21.6),
+  };
+}
 
 /**
  * A point on a circle around the centre. Angles in degrees, 0 at the top, clockwise.
@@ -97,21 +116,27 @@ export function createKnob(opts) {
   root.setAttribute('aria-label', opts.label || def.name);
   if (def.hint) root.title = def.hint;
 
+  const G = geometry();
+  const R_MOD = G.ringR;
+  const R_VAL = G.arcR;
   const dial = svg('svg', { class: 'knob-dial', viewBox: '0 0 48 48', 'aria-hidden': 'true' });
   const modTrack = svg('path', { class: 'knob-modtrack', d: arcPath(R_MOD, START, START + SWEEP) });
   const modArc = svg('path', { class: 'knob-modarc' });
+  const ringLayer = svg('g', { class: 'knob-layer-ring' });
+  ringLayer.append(modTrack, modArc);
   const track = svg('path', { class: 'knob-track', d: arcPath(R_VAL, START, START + SWEEP) });
   const arc = svg('path', { class: 'knob-arc' });
-  const body = svg('circle', { class: 'knob-body', cx: C, cy: C, r: R_BODY });
-  const shine = svg('circle', { class: 'knob-shine', cx: C, cy: C - 3.5, r: R_BODY - 4 });
-  const pointer = svg('line', { class: 'knob-pointer' });
+  const arcLayer = svg('g', { class: 'knob-layer-arc' });
+  arcLayer.append(track, arc);
+  // The cap is only looks (knobCap.js): it is told the angle and nothing else.
+  const cap = createKnobCap(G);
   const live = svg('circle', { class: 'knob-live', r: 2.1 });
   // A wide, invisible band along the modulation ring: when a route is on this knob, dragging the
   // band changes that route's depth. It is a control of its own (the input layer reads its data).
   const ringHit = svg('path', { class: 'knob-ringhit', d: arcPath(R_MOD, START - 8, START + SWEEP + 8) });
   const ringTitle = svg('title');
   ringHit.append(ringTitle);
-  dial.append(modTrack, modArc, track, arc, body, shine, pointer, live, ringHit);
+  dial.append(ringLayer, arcLayer, cap.el, live, ringHit);
   let ringKey = '';
 
   const label = el('div', 'knob-label');
@@ -138,10 +163,7 @@ export function createKnob(opts) {
         last = key;
         const a = angleOf(n);
         arc.setAttribute('d', arcPath(R_VAL, angleOf(zeroNorm), a));
-        const [px0, py0] = polar(4.5, a);
-        const [px1, py1] = polar(R_BODY - 1.6, a);
-        pointer.setAttribute('x1', px0.toFixed(2)); pointer.setAttribute('y1', py0.toFixed(2));
-        pointer.setAttribute('x2', px1.toFixed(2)); pointer.setAttribute('y2', py1.toFixed(2));
+        cap.turn(a);
         modArc.setAttribute('d', mod === null ? '' : arcPath(R_MOD, a, angleOf(n + mod)));
         if (liveValue === null) live.setAttribute('visibility', 'hidden');
         else {

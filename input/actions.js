@@ -388,3 +388,49 @@ export const ACTION_SOLO_CLEAR = 'soloClear';
 export const ACTION_MUTE_PICKED = 'mutePicked';
 export const ACTION_SOLO_PICKED = 'soloPicked';
 export const ACTION_SOLO_ADD_PICKED = 'soloAddPicked';
+
+// ---- Synth window round: pages, the modulation band, hand habits on every control.
+
+/**
+ * The pointer came over (or left) a control, a modulation source handle, or an element with
+ * data-hint, with no button down: for the hint line only.
+ * { target: {scope, param} | null, source (a source id or ''), hint (the element's data-hint or '') }
+ */
+export const ACTION_CONTROL_HOVER = 'controlHover';
+/**
+ * A right click on a control inside an element with data-control-menu: open that control's menu.
+ * { target: {scope, param}, control, def: {kind, min, max, default, curve, step}, value, x, y (screen px) }
+ */
+export const ACTION_CONTROL_MENU = 'controlMenu';
+/** A double-click on a knob or fader while the player's preference is "type a value". Same fields as controlMenu. */
+export const ACTION_CONTROL_TYPE = 'controlType';
+/**
+ * A line of the control menu was clicked. { do, source?, id? }
+ * do: 'reset', 'type', 'copy', 'paste', 'sources' (show the source list), 'back', 'mod' (add a route
+ * from `source`), 'modOff' (switch route `id` off or on), 'modRemove' (remove route `id`).
+ */
+export const ACTION_CONTROL_DO = 'controlDo';
+/** The value typed for a control (the control menu's text field). { value } */
+export const ACTION_CONTROL_TYPED = 'controlTyped';
+/** Open the menu of an oscillator or filter block (its button, or a right click on its head). { block } */
+export const ACTION_BLOCK_MENU = 'blockMenu';
+/**
+ * A line of the block menu. { do, with? }
+ * do: 'copy', 'paste', 'swapPage' (show the list to swap with), 'swap' (with block `with`), 'init',
+ * 'routes' (switch "take the modulation routes along" on or off), 'back'.
+ */
+export const ACTION_BLOCK_DO = 'blockDo';
+/** Show or hide the folded controls of a block of the synth's Sound page. { block } */
+export const ACTION_SYNTH_FOLD = 'synthFold';
+/** The synth window takes the whole workspace, or goes back to its place (a button and a key). */
+export const ACTION_SYNTH_MAX = 'synthMax';
+/**
+ * A tab of the modulation band. { zone: 'macros'|'env'|'lfo'|'note'|'voice', id?, fold? }
+ * id: which envelope or LFO (random sources follow the LFOs). fold: '1' when the band is folded to
+ * its tab strip, so the click also opens (or closes) that zone over the page.
+ */
+export const ACTION_BAND_TAB = 'bandTab';
+/** Switch a modulation route off (its depth goes to 0 and is remembered) or on again. { id } */
+export const ACTION_MOD_ONOFF = 'modOnOff';
+/** A preference of this player on the synth's Setup page. { key, value } */
+export const ACTION_SETUP_SET = 'setupSet';

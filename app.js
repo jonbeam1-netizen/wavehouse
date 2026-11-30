@@ -82,6 +82,8 @@ export function createApp(deps) {
 
   /** @returns {boolean} a menu, dialog, drop list or picker is open */
   function popoverOpen() {
+    const su = /** @type {any} */ (ui).synthUi;
+    if (su && (su.ctlMenu || su.blockMenu)) return true;
     return ui.menu !== '' || ui.fxAddOpen !== '' || ui.openChoice !== '' || ui.presetOpen || ui.colorFor !== '' || ui.seqMenu !== null || ui.rollMenu !== null || ui.plMenu !== null;
   }
 
@@ -491,7 +493,7 @@ export function createApp(deps) {
     sessionPosition: deps.sessionPosition,
   });
 
-  const synthActs = createSynthActions({ defs, store, ui, settings, saveSettings: deps.saveSettings, redraw, selected, ensureTables });
+  const synthActs = createSynthActions({ defs, store, ui, settings, saveSettings: deps.saveSettings, redraw, selected, ensureTables, act: (type, a) => handle(type, a) });
 
   // ---------------------------------------------------------------- actions
 

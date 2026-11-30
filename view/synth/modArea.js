@@ -1,9 +1,12 @@
-// The modulation area of the synth panel: a chip for every source (drag it onto a knob), and the
-// matrix: every route of the track on one line:
-//   source  x second source (optional: it scales the first)  ->  target  depth  curve  way  remove
+// The Routes page of the synth window: every modulation route of the track as one table, one
+// route a line:
+//   source | curve | depth | way | target | x second source | on | remove
 // Rows are kept by route id and updated in place, so a depth drag in a row is never cut short by
 // a redraw. The list can be shown in the order the routes were made, by source or by target; that
 // is only how this player looks at it, the song's own order never changes.
+//
+// On / off: a route has no switch of its own in the song. "Off" sets its depth to 0 and this PC
+// remembers the depth it had; "on" puts it back. A friend in the room sees the depth go to 0.
 //
 // Scopes and actions the input layer reports back (appSynth.js and app.js turn them into edits):
 //   'mod:<trackId>'       param = route id, value = depth (-1..1)          -> modSet amount
@@ -13,12 +16,13 @@
 //   'synthui'             param = 'modSort', value = 0, 1 or 2             -> this player's own
 //   modTargetOpen { id }  open the target list of a route; modTarget { id, param } pick from it
 //   modWay { id }         switch a route between one way and two ways
+//   modOnOff { id }       switch a route off or on
 
 import * as W from '../widgets/index.js';
 import { paramTitle, groupTitle } from './layout.js';
 import { bipolarSources, effectiveWay } from './modMath.js';
 import {
-  ACTION_MOD_SELECT, ACTION_MOD_REMOVE, ACTION_MOD_WAY, ACTION_MOD_TARGET_OPEN, ACTION_MOD_TARGET, ACTION_CANCEL,
+  ACTION_MOD_SELECT, ACTION_MOD_REMOVE, ACTION_MOD_WAY, ACTION_MOD_TARGET_OPEN, ACTION_MOD_TARGET, ACTION_CANCEL, ACTION_MOD_ONOFF,
 } from '../../input/actions.js';
 
 /** @typedef {import('../../song/song.js').Track} Track */
@@ -30,13 +34,16 @@ const SORTS = ['Added', 'Source', 'Target'];
 
 /**
  * @param {{defs: Defs}} ctx
- * @returns {{el: HTMLElement, chips: HTMLElement, update: (t: Track, ui: UiState) => void, live: (t: Track, ui: UiState, s: number[]) => void}}
+ * @returns {{el: HTMLElement, menus: HTMLElement, update: (t: Track, ui: UiState) => void}}
+ *          menus: the target list (it floats; the window keeps it outside anything that clips)
  */
 export function createModArea(ctx) {
   const defs = ctx.defs;
   const sources = defs.synth.sources;
   const targets = defs.synth.params.filter((d) => d.mod && d.kind === 'number');
-  const hint = W.el('span', 'panel-hint', 'Drag a knob’s outer ring to set the depth · Delete removes the picked route');
+  const root = W.el('div', 'synth-page page-routes');
+
+  const bar = W.el('div', 'routes-bar');
   const count = W.el('span', 'panel-tag');
   const sort = W.createChoice({
     def: { id: 'modSort', name: 'Sort the list', kind: 'choice', min: 0, max: SORTS.length - 1, default: 0, choices: SORTS, hint: 'The order the routes are listed in. Only how you see them: nothing in the song changes.' },
@@ -44,33 +51,28 @@ export function createModArea(ctx) {
   });
   const sortBox = W.el('span', 'mod-sort');
   sortBox.append(W.el('span', 'bar-caption', 'Sort'), sort.el);
-  const panel = W.createPanel({ title: 'Modulation', tools: [hint, sortBox, count], className: 'sec sec-mod' });
+  const hint = W.el('span', 'panel-hint', 'Drag a source’s handle onto a knob to add a route · Alt + drag a knob to set its depth · Delete removes the picked route');
+  bar.append(W.el('h3', 'blk-title', 'Routes'), count, sortBox, hint);
 
-  const chips = W.el('div', 'chips');
-  const chipWidgets = sources.map((src) => {
-    const c = W.createModChip({ source: src });
-    chips.append(c.el);
-    return c;
-  });
-
-  const matrix = W.el('div', 'mod-matrix');
+  const table = W.el('div', 'mod-matrix');
   const head = W.el('div', 'mod-row mod-row-head');
-  const headCell = (/** @type {string} */ text, /** @type {string} */ title) => { const s = W.el('span', '', text); if (title) s.title = title; return s; };
+  const headCell = (/** @type {string} */ text, /** @type {string} */ title) => { const s = W.el('span', '', text); if (title) { s.title = title; s.dataset.hint = title; } return s; };
   head.append(
     headCell('Source', 'What moves the knob'),
-    headCell('× Second', 'An optional second source. Its value scales the first: at 0 the route does nothing, at full it works fully. Example: Macro 1 as second source turns an LFO’s wobble up and down.'),
-    headCell('Target', 'The knob that is moved. Click it to pick another.'),
-    headCell('Depth', 'How far the knob is moved'),
     headCell('Curve', 'Bends the source before it is used: middle = as it is, left = it rises fast and flattens, right = it stays low and shoots up late.'),
+    headCell('Depth', 'How far the knob is moved'),
     headCell('Way', 'One way = the knob only moves one way from where it stands. Two ways = it swings to both sides.'),
+    headCell('Target', 'The knob that is moved. Click it to pick another.'),
+    headCell('× Second', 'An optional second source. Its value scales the first: at 0 the route does nothing, at full it works fully. Example: Macro 1 as second source turns an LFO’s wobble up and down.'),
+    headCell('On', 'Switches the route off without losing it: its depth goes to 0 and comes back when you switch it on.'),
     headCell('', ''),
   );
-  const empty = W.el('p', 'empty-note', 'No routes yet. Drag a source chip (at the top of the panel) onto a knob.');
+  const empty = W.el('p', 'empty-note routes-empty', 'No routes yet. Drag a source’s handle (in the band below) onto a knob, or right-click a knob and pick “Modulate with”.');
   const list = W.el('div', 'mod-rows');
-  matrix.append(head, list, empty);
-  // The chips live in the instrument's sticky header (instrumentPanel.js), so they are always in
-  // reach of every knob while the panel scrolls; the matrix stays here.
-  panel.body.append(matrix);
+  const scroll = W.el('div', 'routes-scroll');
+  scroll.append(list, empty);
+  table.append(head, scroll);
+  root.append(bar, table);
 
   // ---- the target list: every knob that takes modulation, by section ----
   const pop = W.el('div', 'seq-menu-pop mod-target-pop');
@@ -93,17 +95,16 @@ export function createModArea(ctx) {
       blocks.set(gid, block);
       cols.append(block);
     }
-    const b = /** @type {HTMLButtonElement} */ (W.el('button', 'menu-item', def.name));
-    b.type = 'button';
-    b.dataset.action = ACTION_MOD_TARGET;
-    b.dataset.param = def.id;
-    if (def.hint) b.title = def.hint;
-    targetButtons.push(b);
-    block.append(b);
+    const btn = /** @type {HTMLButtonElement} */ (W.el('button', 'menu-item', def.name));
+    btn.type = 'button';
+    btn.dataset.action = ACTION_MOD_TARGET;
+    btn.dataset.param = def.id;
+    if (def.hint) btn.title = def.hint;
+    targetButtons.push(btn);
+    block.append(btn);
   }
   sheet.append(sheetTitle, cols);
   pop.append(backdrop, sheet);
-  panel.el.append(pop);
 
   /** Choice def for a route's source: one entry per source, in Defs order. */
   const sourceChoices = sources.map((s) => s.name);
@@ -120,7 +121,7 @@ export function createModArea(ctx) {
   let rowsTrack = '';
 
   /**
-   * One row of the matrix, built once per route.
+   * One row of the table, built once per route.
    * @param {Mod} m
    * @param {string} trackId
    * @returns {Row}
@@ -157,13 +158,20 @@ export function createModArea(ctx) {
     way.type = 'button';
     way.dataset.action = ACTION_MOD_WAY;
     way.dataset.id = m.id;
+    const on = /** @type {HTMLButtonElement} */ (W.el('button', 'toggle toggle-power mod-on'));
+    on.type = 'button';
+    on.dataset.action = ACTION_MOD_ONOFF;
+    on.dataset.id = m.id;
+    const icon = W.svg('svg', { class: 'toggle-icon', viewBox: '0 0 16 16', 'aria-hidden': 'true' });
+    icon.append(W.svg('path', { d: 'M5.2 4.4a5 5 0 1 0 5.6 0' }), W.svg('line', { x1: 8, y1: 2.6, x2: 8, y2: 7.6 }));
+    on.append(icon);
     const remove = /** @type {HTMLButtonElement} */ (W.el('button', 'icon-btn mod-remove', '×'));
     remove.type = 'button';
     remove.dataset.action = ACTION_MOD_REMOVE;
     remove.dataset.id = m.id;
     remove.title = 'Remove this route';
     remove.setAttribute('aria-label', 'Remove this route');
-    el.append(src.el, via.el, target, depth.el, curve.el, way, remove);
+    el.append(src.el, curve.el, depth.el, way, target, via.el, on, remove);
     return {
       el,
       targetBtn: target,
@@ -181,6 +189,11 @@ export function createModArea(ctx) {
         W.setText(way, two ? '↕ Two ways' : '↑ One way');
         way.title = (two ? 'The knob swings to both sides of where it stands.' : 'The knob only moves one way from where it stands.') + ' Click to switch.';
         W.setClass(way, 'is-set', mod.way === 'one' || mod.way === 'two');
+        const isOn = mod.amount !== 0;
+        W.setClass(on, 'is-on', isOn);
+        on.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+        on.title = isOn ? 'Switch this route off (its depth is kept for when you switch it on again)' : 'Switch this route on again';
+        W.setClass(el, 'is-route-off', !isOn);
         W.setClass(el, 'is-selected', ui.selectedMod === mod.id);
       },
     };
@@ -200,8 +213,8 @@ export function createModArea(ctx) {
   }
 
   return {
-    el: panel.el,
-    chips,
+    el: root,
+    menus: pop,
     update(t, ui) {
       const su = ui.synthUi || { modSort: 0, modTarget: '' };
       // A different track: start the rows again (their scopes name the track).
@@ -221,21 +234,15 @@ export function createModArea(ctx) {
         r.update(m, t, ui, bi);
       });
       empty.hidden = t.mods.length > 0;
-      head.hidden = t.mods.length === 0;
       sortBox.hidden = t.mods.length < 2;
       sort.update({ value: su.modSort || 0 });
       W.setText(count, t.mods.length + ' / ' + defs.synth.maxMods);
-      chipWidgets.forEach((c, i) => c.update({
-        count: t.mods.filter((m) => m.source === sources[i].id).length,
-        dragging: !!ui.modDrag && ui.modDrag.source === sources[i].id,
-        level: 0,
-      }));
       // The target list, under the route it was opened from.
       const open = su.modTarget ? t.mods.find((m) => m.id === su.modTarget) : null;
       const row = open ? rows.get(open.id) : null;
       pop.hidden = !open || !row;
       if (open && row) {
-        for (const b of targetButtons) { b.dataset.id = open.id; W.setClass(b, 'is-current', b.dataset.param === open.target); }
+        for (const btn of targetButtons) { btn.dataset.id = open.id; W.setClass(btn, 'is-current', btn.dataset.param === open.target); }
         const src = sources.find((s) => s.id === open.source);
         W.setText(sheetTitle, (src ? src.name : open.source) + ' → pick a target');
         const a = row.targetBtn.getBoundingClientRect();
@@ -244,13 +251,6 @@ export function createModArea(ctx) {
         sheet.style.left = Math.max(4, Math.min(window.innerWidth - box.width - 4, a.left)) + 'px';
         sheet.style.top = (below ? a.bottom + 2 : Math.max(4, Math.min(a.top - 2 - box.height, window.innerHeight - box.height - 4))) + 'px';
       }
-    },
-    live(t, ui, s) {
-      chipWidgets.forEach((c, i) => c.update({
-        count: t.mods.filter((m) => m.source === sources[i].id).length,
-        dragging: !!ui.modDrag && ui.modDrag.source === sources[i].id,
-        level: s.length ? Math.min(1, Math.abs(s[i])) : 0,
-      }));
     },
   };
 }

@@ -4,13 +4,23 @@
 //   the LFO shape list: load one of our shapes or one of the player's own, save and remove own ones,
 //   the preset bar: search, favourites, A / B compare, Random,
 //   the envelope picture: which stage is under the pointer (the bend drag itself is a plain paramChange),
-//   the drum pads: rename, copy onto another pad, swap with another pad.
+//   the drum pads: rename, copy onto another pad, swap with another pad,
+//   the synth window: its pages, the tabs of the modulation band, the folded parts of a block,
+//     full size, the hint line (what is under the pointer),
+//   the hand habits on every control: the right-click menu (modulate with, the routes on this
+//     control, reset, type a value, copy and paste a value), a route switched off and on,
+//   the block menu of an oscillator or a filter: copy, paste, swap with another, init, each one
+//     undo step (a batch of ordinary param and route edits, so it works online),
+//   this player's preferences on the Setup page (what a double-click does).
 // Everything that changes what is heard is a song edit (undo, friends in the room). What is only
 // this player's (favourites, own LFO shapes, the list order, A / B) never goes into the song:
 // favourites and own shapes are kept in the one settings save entry (save.js).
 
 import { copyPlain } from './song/song.js';
+import { fitPanes } from './uiState.js';
 import { toNorm, fromNorm, snapValue } from './input/paramMath.js';
+import { parseTyped } from './input/paramText.js';
+import { paramInfo } from './view/synth/paramInfo.js';
 import * as A from './input/actions.js';
 
 /** @typedef {import('./song/song.js').Track} Track */
@@ -36,11 +46,55 @@ const MAX_OWN_SHAPES = 24;
  * @property {''|'copy'|'swap'} padPick  a pad tool waiting for the second pad
  * @property {number} padRename          the pad being renamed (-1 = none)
  * @property {{env: string, stage: string}|null} envHover   the envelope stage under the pointer
+ * @property {'sound'|'mix'|'fx'|'routes'|'setup'} page   the page of the synth window that shows
+ * @property {number} oscTab             which oscillator shows while they are folded into tabs (0 based)
+ * @property {number} filterTab          which filter shows while they are folded into tabs
+ * @property {string} bandZone           the zone of the folded modulation band open over the page ('' = none)
+ * @property {Object<string, boolean>} folds   blocks of the Sound page whose folded controls show, by group id
+ * @property {boolean} max               the synth window takes the whole workspace
+ * @property {string} maxFrom            where the window was before it went full size ('over' or 'docked')
+ * @property {CtlMenu|null} ctlMenu      the open control menu
+ * @property {{block: string, page: 'main'|'swap'}|null} blockMenu   the open menu of an oscillator or filter
+ * @property {BlockClip|null} blockClip  the copied oscillator or filter
+ * @property {boolean} blockRoutes       block copy, swap and init take the modulation routes along
+ * @property {{value: number, kind: string, unit: string, name: string}|null} valueClip   the copied value
+ * @property {{target: {scope: string, param: string}|null, source: string, hint: string}|null} hover   what the pointer is over
+ * @property {Object<string, number>} modOff   the depth a switched-off route had, by route id
+ * @property {'reset'|'type'} doubleClick   what a double-click on a knob does (a copy of the saved setting)
+ * @property {boolean} canUndo
+ * @property {boolean} canRedo
+ */
+
+/**
+ * The control menu: which control, where it was opened, and which page shows.
+ * @typedef {Object} CtlMenu
+ * @property {string} scope
+ * @property {string} param
+ * @property {number} x          screen px
+ * @property {number} y
+ * @property {'main'|'sources'|'type'} page
+ * @property {any} def           what the control's own attributes said (used when the Defs do not know it)
+ * @property {any} value         and the value it showed
+ * @property {boolean} only      opened by a double-click just to type: Enter or Escape closes it
+ * @property {boolean} error     the typed text could not be read
+ */
+
+/**
+ * A copied oscillator or filter: its params by the part of the id after the dot, and its routes.
+ * @typedef {Object} BlockClip
+ * @property {string} kind       'osc' or 'filter'
+ * @property {string} name       the block it came from ('osc1')
+ * @property {Object<string, number>} params
+ * @property {{source: string, leaf: string, amount: number, curve: number, via: string, way: string}[]} mods
  */
 
 /** @returns {SynthUi} */
 export function createSynthUi() {
-  return { modSort: 0, modTarget: '', lfoMenu: -1, query: '', favourites: [], myShapes: [], ab: {}, padPick: '', padRename: -1, envHover: null };
+  return {
+    modSort: 0, modTarget: '', lfoMenu: -1, query: '', favourites: [], myShapes: [], ab: {}, padPick: '', padRename: -1, envHover: null,
+    page: 'sound', oscTab: 0, filterTab: 0, bandZone: '', folds: {}, max: false, maxFrom: '', ctlMenu: null, blockMenu: null, blockClip: null,
+    blockRoutes: true, valueClip: null, hover: null, modOff: {}, doubleClick: 'reset', canUndo: false, canRedo: false,
+  };
 }
 
 /**
@@ -50,11 +104,13 @@ export function createSynthUi() {
  */
 export function closeSynthUi(su) {
   if (!su) return false;
-  const any = su.modTarget !== '' || su.lfoMenu >= 0 || su.padPick !== '' || su.padRename >= 0;
+  const any = su.modTarget !== '' || su.lfoMenu >= 0 || su.padPick !== '' || su.padRename >= 0 || !!su.ctlMenu || !!su.blockMenu;
   su.modTarget = '';
   su.lfoMenu = -1;
   su.padPick = '';
   su.padRename = -1;
+  su.ctlMenu = null;
+  su.blockMenu = null;
   return any;
 }
 
@@ -129,6 +185,8 @@ export function randomPatch(params, current, data, random) {
  * @param {(kind: string, arg?: string) => void} deps.redraw
  * @param {() => Track|null} deps.selected
  * @param {() => void} [deps.ensureTables]
+ * @param {(type: string, action: any) => void} [deps.act]   app.js's own handler, for asking for a
+ *        plain param change or a new route the way a drag would
  */
 export function createSynthActions(deps) {
   const { defs, store, ui, settings, redraw } = deps;
@@ -137,6 +195,19 @@ export function createSynthActions(deps) {
   const su = /** @type {any} */ (ui).synthUi;
   su.favourites = Array.isArray(settings.favourites) ? settings.favourites.slice() : [];
   su.myShapes = Array.isArray(settings.lfoShapes) ? copyPlain(settings.lfoShapes) : [];
+  su.doubleClick = settings.doubleClick === 'type' ? 'type' : 'reset';
+  su.blockRoutes = settings.blockRoutes !== false;
+  // The window's own undo and redo buttons show whether there is anything to undo.
+  su.canUndo = store.canUndo();
+  su.canRedo = store.canRedo();
+  store.subscribe(() => {
+    const u = store.canUndo();
+    const r = store.canRedo();
+    if (u === su.canUndo && r === su.canRedo) return;
+    su.canUndo = u;
+    su.canRedo = r;
+    redraw('header');
+  });
 
   /** @returns {Track|null} the selected track if it is a synth */
   function synth() {
@@ -313,6 +384,295 @@ export function createSynthActions(deps) {
     if (edits.length) store.request({ op: 'batch', edits });
   }
 
+  // ---------------------------------------------------------------- the control menu
+
+  /**
+   * Asks for a plain value change, the way a click on the control would (one undo step).
+   * @param {string} scope
+   * @param {string} param
+   * @param {number} value
+   * @param {string} via
+   * @returns {void}
+   */
+  function setParam(scope, param, value, via) {
+    if (deps.act) deps.act(A.ACTION_PARAM_CHANGE, { type: A.ACTION_PARAM_CHANGE, target: { scope, param }, value, phase: 'end', gesture: 'ctl-' + store.newId(), via });
+  }
+
+  /**
+   * The def and value of the control the menu is open on (the Defs' own where they know the
+   * control, else what the control's attributes said).
+   * @returns {{def: any, value: number, canMod: boolean, trackId: string}|null}
+   */
+  function menuControl() {
+    const m = su.ctlMenu;
+    if (!m) return null;
+    const info = paramInfo(store.song, defs, m.scope, m.param);
+    if (info) return { def: info.def, value: info.value, canMod: info.canMod, trackId: info.track ? info.track.id : '' };
+    return m.def ? { def: m.def, value: Number(m.value) || 0, canMod: false, trackId: '' } : null;
+  }
+
+  /**
+   * Opens the control menu from a right click (page 'main') or a double-click (page 'type').
+   * @param {any} action
+   * @param {boolean} typing
+   * @returns {void}
+   */
+  function openCtlMenu(action, typing) {
+    if (!action.target) return;
+    closeSynthUi(su);
+    ui.openChoice = '';
+    su.ctlMenu = {
+      scope: String(action.target.scope), param: String(action.target.param), x: Number(action.x) || 0, y: Number(action.y) || 0,
+      page: typing ? 'type' : 'main', def: action.def || null, value: action.value, only: typing, error: false,
+    };
+    redraw('header');
+  }
+
+  /**
+   * Switches a route off (depth 0, the old depth remembered on this PC) or on again.
+   * @param {Track} t
+   * @param {string} modId
+   * @returns {void}
+   */
+  function modOnOff(t, modId) {
+    const m = t.mods.find((x) => x.id === modId);
+    if (!m) return;
+    if (m.amount !== 0) {
+      su.modOff[modId] = m.amount;
+      modSet(t.id, modId, 'amount', 0);
+    } else {
+      const back = su.modOff[modId] || 0.25;
+      delete su.modOff[modId];
+      modSet(t.id, modId, 'amount', back);
+    }
+  }
+
+  /**
+   * A line of the control menu.
+   * @param {any} action
+   * @returns {void}
+   */
+  function ctlDo(action) {
+    const m = su.ctlMenu;
+    const c = menuControl();
+    if (!m || !c) { su.ctlMenu = null; redraw('header'); return; }
+    const t = c.trackId ? store.song.tracks[c.trackId] : null;
+    switch (action.do) {
+      case 'reset':
+        su.ctlMenu = null;
+        setParam(m.scope, m.param, c.def.default !== undefined ? c.def.default : c.def.min || 0, 'reset');
+        break;
+      case 'type': m.page = 'type'; m.error = false; break;
+      case 'sources': m.page = 'sources'; break;
+      case 'back': m.page = 'main'; break;
+      case 'copy':
+        su.valueClip = { value: c.value, kind: c.def.kind || 'number', unit: c.def.unit || '', name: String(action.name || '') };
+        su.ctlMenu = null;
+        break;
+      case 'paste': {
+        const clip = su.valueClip;
+        su.ctlMenu = null;
+        // A copied number goes onto a number, a choice onto a choice; it is kept inside the range.
+        if (clip && clip.kind === (c.def.kind || 'number')) {
+          const v = snapValue(Math.min(c.def.max, Math.max(c.def.min, clip.value)), c.def);
+          setParam(m.scope, m.param, v, 'type');
+        }
+        break;
+      }
+      case 'mod':
+        su.ctlMenu = null;
+        if (c.canMod && deps.act) deps.act(A.ACTION_MOD_ASSIGN, { type: A.ACTION_MOD_ASSIGN, source: String(action.source), target: { scope: m.scope, param: m.param } });
+        break;
+      case 'modOff': if (t) modOnOff(t, String(action.id)); break;
+      case 'modRemove':
+        if (t) store.request({ op: 'modRemove', trackId: t.id, modId: String(action.id) });
+        if (ui.selectedMod === action.id) ui.selectedMod = '';
+        break;
+      default: break;
+    }
+    redraw('header');
+    redraw('mods');
+  }
+
+  /**
+   * The text typed for the control the menu is open on.
+   * @param {any} action
+   * @returns {void}
+   */
+  function ctlTyped(action) {
+    const m = su.ctlMenu;
+    const c = menuControl();
+    if (!m || m.page !== 'type' || !c) return;
+    const text = String(action.value || '');
+    // Left as it was (Escape puts the old text back): nothing to do.
+    if (text.trim() === String(action.was || '').trim()) { su.ctlMenu = null; redraw('header'); return; }
+    const v = parseTyped(text, c.def);
+    if (v === null) { m.error = true; redraw('header'); return; }
+    su.ctlMenu = null;
+    setParam(m.scope, m.param, v, 'type');
+    redraw('header');
+  }
+
+  // ---------------------------------------------------------------- oscillator and filter blocks
+
+  /**
+   * The params of one block ('osc2', 'filter1') and the part of each id after the dot.
+   * @param {string} block
+   * @returns {{def: ParamDef, leaf: string}[]}
+   */
+  function blockParams(block) {
+    return defs.synth.params.filter((d) => d.group === block).map((def) => ({ def, leaf: def.id.slice(block.length + 1) }));
+  }
+
+  /**
+   * @param {string} block
+   * @returns {string} 'osc' or 'filter'
+   */
+  function blockKind(block) {
+    return block.replace(/[0-9]+$/, '');
+  }
+
+  /**
+   * One undo step for a block tool; the patch counts as changed.
+   * @param {Track} t
+   * @param {any[]} edits
+   * @returns {void}
+   */
+  function blockEdit(t, edits) {
+    if (!edits.length) return;
+    if (!store.request({ op: 'batch', edits })) return;
+    const p = ui.patch[t.id] || { id: '', name: 'Init', changed: false };
+    p.changed = true;
+    ui.patch[t.id] = p;
+    ui.selectedMod = '';
+    if (deps.ensureTables) deps.ensureTables();
+  }
+
+  /**
+   * Edits that take every route aimed at a block away.
+   * @param {Track} t
+   * @param {string} block
+   * @returns {any[]}
+   */
+  function dropRoutes(t, block) {
+    return t.mods.filter((m) => m.target.startsWith(block + '.')).map((m) => ({ op: 'modRemove', trackId: t.id, modId: m.id }));
+  }
+
+  /**
+   * @param {Track} t
+   * @param {string} block
+   * @returns {void}
+   */
+  function blockCopy(t, block) {
+    /** @type {Object<string, number>} */
+    const params = {};
+    for (const { def, leaf } of blockParams(block)) params[leaf] = t.params[def.id];
+    const mods = t.mods.filter((m) => m.target.startsWith(block + '.')).map((m) => ({
+      source: m.source, leaf: m.target.slice(block.length + 1), amount: m.amount,
+      curve: /** @type {any} */ (m).curve || 0, via: /** @type {any} */ (m).via || '', way: /** @type {any} */ (m).way || '',
+    }));
+    su.blockClip = { kind: blockKind(block), name: block, params, mods };
+  }
+
+  /**
+   * @param {Track} t
+   * @param {string} block
+   * @returns {void}
+   */
+  function blockPaste(t, block) {
+    const clip = su.blockClip;
+    if (!clip || clip.kind !== blockKind(block)) return;
+    /** @type {any[]} */
+    const edits = [];
+    for (const { def, leaf } of blockParams(block)) {
+      const v = clip.params[leaf];
+      if (typeof v === 'number' && v !== t.params[def.id]) edits.push({ op: 'paramSet', trackId: t.id, param: def.id, value: v });
+    }
+    if (su.blockRoutes) {
+      const gone = dropRoutes(t, block);
+      edits.push(...gone);
+      let room = defs.synth.maxMods - (t.mods.length - gone.length);
+      for (const m of clip.mods) {
+        if (room <= 0 || !defs.synth.byId[block + '.' + m.leaf]) continue;
+        room--;
+        edits.push({ op: 'modAdd', trackId: t.id, mod: { id: store.newId(), source: m.source, target: block + '.' + m.leaf, amount: m.amount, curve: m.curve, via: m.via, way: m.way } });
+      }
+    }
+    blockEdit(t, edits);
+  }
+
+  /**
+   * @param {Track} t
+   * @param {string} a
+   * @param {string} b
+   * @returns {void}
+   */
+  function blockSwap(t, a, b) {
+    if (a === b || blockKind(a) !== blockKind(b)) return;
+    /** @type {any[]} */
+    const edits = [];
+    for (const { def, leaf } of blockParams(a)) {
+      const other = b + '.' + leaf;
+      if (!defs.synth.byId[other]) continue;
+      const va = t.params[def.id];
+      const vb = t.params[other];
+      if (va === vb) continue;
+      edits.push({ op: 'paramSet', trackId: t.id, param: other, value: va }, { op: 'paramSet', trackId: t.id, param: def.id, value: vb });
+    }
+    if (su.blockRoutes) {
+      for (const m of t.mods) {
+        const from = m.target.startsWith(a + '.') ? a : m.target.startsWith(b + '.') ? b : '';
+        if (!from) continue;
+        const target = (from === a ? b : a) + m.target.slice(from.length);
+        if (defs.synth.byId[target]) edits.push({ op: 'modSet', trackId: t.id, modId: m.id, key: 'target', value: target });
+      }
+    }
+    blockEdit(t, edits);
+  }
+
+  /**
+   * Back to the starting values (its on / off switch stays as it is).
+   * @param {Track} t
+   * @param {string} block
+   * @returns {void}
+   */
+  function blockInit(t, block) {
+    /** @type {any[]} */
+    const edits = [];
+    for (const { def, leaf } of blockParams(block)) {
+      if (leaf === 'on' || def.default === undefined || t.params[def.id] === def.default) continue;
+      edits.push({ op: 'paramSet', trackId: t.id, param: def.id, value: def.default });
+    }
+    if (su.blockRoutes) edits.push(...dropRoutes(t, block));
+    blockEdit(t, edits);
+  }
+
+  /**
+   * A line of the block menu.
+   * @param {any} action
+   * @returns {void}
+   */
+  function blockDo(action) {
+    const m = su.blockMenu;
+    const t = synth();
+    if (!m || !t) { su.blockMenu = null; redraw('header'); return; }
+    switch (action.do) {
+      case 'copy': blockCopy(t, m.block); su.blockMenu = null; break;
+      case 'paste': su.blockMenu = null; blockPaste(t, m.block); break;
+      case 'swapPage': m.page = 'swap'; break;
+      case 'back': m.page = 'main'; break;
+      case 'swap': su.blockMenu = null; blockSwap(t, m.block, String(action.with)); break;
+      case 'init': su.blockMenu = null; blockInit(t, m.block); break;
+      case 'routes':
+        su.blockRoutes = !su.blockRoutes;
+        settings.blockRoutes = su.blockRoutes;
+        deps.saveSettings(settings);
+        break;
+      default: break;
+    }
+    redraw('header');
+  }
+
   /**
    * @param {string} type
    * @param {any} action
@@ -320,6 +680,89 @@ export function createSynthActions(deps) {
    */
   function handle(type, action) {
     switch (type) {
+      case A.ACTION_CONTROL_HOVER: {
+        const any = !!action.target || !!action.source || !!action.hint;
+        su.hover = any ? { target: action.target || null, source: String(action.source || ''), hint: String(action.hint || '') } : null;
+        if (ui.instOpen) redraw('header');
+        return true;
+      }
+      case A.ACTION_CONTROL_MENU: openCtlMenu(action, false); return true;
+      case A.ACTION_CONTROL_TYPE: openCtlMenu(action, true); return true;
+      case A.ACTION_CONTROL_DO: ctlDo(action); return true;
+      case A.ACTION_CONTROL_TYPED: ctlTyped(action); return true;
+      case A.ACTION_BLOCK_MENU: {
+        const block = String(action.block || '');
+        const same = !!su.blockMenu && su.blockMenu.block === block;
+        closeSynthUi(su);
+        su.blockMenu = same || !block ? null : { block, page: 'main' };
+        redraw('header');
+        return true;
+      }
+      case A.ACTION_BLOCK_DO: blockDo(action); return true;
+      case A.ACTION_MOD_ONOFF: {
+        const t = synth();
+        if (t) modOnOff(t, String(action.id));
+        redraw('mods');
+        return true;
+      }
+      case A.ACTION_SYNTH_FOLD: {
+        const block = String(action.block || '');
+        if (block) su.folds[block] = !su.folds[block];
+        redraw('inst');
+        return true;
+      }
+      case A.ACTION_SYNTH_MAX:
+        su.max = !su.max;
+        if (su.max) {
+          // Full size is a way of lying over the panes; a docked window goes back to its dock afterwards.
+          su.maxFrom = ui.instMode;
+          ui.instOpen = true;
+          ui.instMode = 'over';
+        } else if (su.maxFrom === 'docked') ui.instMode = 'docked';
+        fitPanes(ui);
+        redraw('all');
+        return true;
+      case A.ACTION_INSTRUMENT_DOCK:
+        // Docking is asked for from the full-size window: it goes back to its place first.
+        su.max = false;
+        su.maxFrom = '';
+        return false;
+      case A.ACTION_BAND_TAB: {
+        const zone = String(action.zone || '');
+        const id = Number(action.id) || 0;
+        const before = zone === 'env' ? ui.envTab : zone === 'lfo' ? ui.lfoTab : 0;
+        if (zone === 'env') ui.envTab = id;
+        if (zone === 'lfo') ui.lfoTab = id;
+        // Folded to its tab strip: the click opens that zone over the page; the same tab closes it.
+        if (action.fold === '1') su.bandZone = su.bandZone === zone && before === id ? '' : zone;
+        if (zone === 'close') su.bandZone = '';
+        redraw('inst');
+        return true;
+      }
+      case A.ACTION_TAB_SELECT:
+        if (action.group === 'synthPage') {
+          su.page = /** @type {any} */ (['sound', 'mix', 'fx', 'routes', 'setup'].includes(action.id) ? action.id : 'sound');
+          su.bandZone = '';
+        } else if (action.group === 'oscTab') su.oscTab = Number(action.id) || 0;
+        else if (action.group === 'filterTab') su.filterTab = Number(action.id) || 0;
+        else return false;
+        redraw('inst');
+        return true;
+      case A.ACTION_SETUP_SET:
+        if (action.key === 'doubleClick') {
+          su.doubleClick = action.value === 'type' ? 'type' : 'reset';
+          settings.doubleClick = su.doubleClick;
+        } else if (action.key === 'blockRoutes') {
+          su.blockRoutes = action.value === '1';
+          settings.blockRoutes = su.blockRoutes;
+        } else return true;
+        deps.saveSettings(settings);
+        redraw('inst');
+        return true;
+      case A.ACTION_CANCEL:
+        // Escape with nothing else open closes the zone of the folded band that lies over the page.
+        if (su.bandZone && !su.ctlMenu && !su.blockMenu && su.modTarget === '' && su.lfoMenu < 0 && ui.openChoice === '' && !ui.presetOpen && ui.fxAddOpen === '' && !ui.fxMenu) su.bandZone = '';
+        return false;
       case A.ACTION_PARAM_CHANGE:
         return !!action.target && paramChange(action);
       case A.ACTION_MOD_WAY: {

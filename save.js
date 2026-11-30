@@ -11,11 +11,13 @@ const KEY = 'wavehouse.v' + SAVE_VERSION;
  * @property {boolean} muted
  * @property {string} lastSongId   the library id of the song open last ('' = none)
  * @property {string} playerName   the name this player uses in a room ('' = not chosen yet)
+ * @property {'reset'|'type'} doubleClick   what a double-click on a knob does (the synth's Setup page)
+ * @property {boolean} blockRoutes  copying, swapping and resetting an oscillator or filter takes its modulation routes along
  */
 
 /** @returns {Settings} */
 export function defaultSettings() {
-  return { volume: 1, muted: false, lastSongId: '', playerName: '', favourites: [], lfoShapes: [] };
+  return { volume: 1, muted: false, lastSongId: '', playerName: '', favourites: [], lfoShapes: [], doubleClick: 'reset', blockRoutes: true };
 }
 
 /**
@@ -31,6 +33,8 @@ export function loadSettings() {
       if (typeof raw.muted === 'boolean') s.muted = raw.muted;
       if (typeof raw.lastSongId === 'string' && raw.lastSongId.length <= 200) s.lastSongId = raw.lastSongId;
       if (typeof raw.playerName === 'string' && raw.playerName.length <= 24) s.playerName = raw.playerName;
+      if (raw.doubleClick === 'type' || raw.doubleClick === 'reset') s.doubleClick = raw.doubleClick;
+      if (typeof raw.blockRoutes === 'boolean') s.blockRoutes = raw.blockRoutes;
       // This player's favourite sounds (ids) and own LFO shapes: small lists, checked lightly.
       if (Array.isArray(raw.favourites)) s.favourites = raw.favourites.filter((/** @type {any} */ x) => typeof x === 'string' && x.length <= 64).slice(0, 200);
       if (Array.isArray(raw.lfoShapes)) {
@@ -59,6 +63,8 @@ export function saveSettings(settings) {
     playerName: typeof settings.playerName === 'string' ? settings.playerName.slice(0, 24) : prev.playerName,
     favourites: Array.isArray(settings.favourites) ? settings.favourites : prev.favourites,
     lfoShapes: Array.isArray(settings.lfoShapes) ? settings.lfoShapes : prev.lfoShapes,
+    doubleClick: settings.doubleClick === 'type' || settings.doubleClick === 'reset' ? settings.doubleClick : prev.doubleClick,
+    blockRoutes: typeof settings.blockRoutes === 'boolean' ? settings.blockRoutes : prev.blockRoutes,
   };
   try {
     localStorage.setItem(KEY, JSON.stringify(next));

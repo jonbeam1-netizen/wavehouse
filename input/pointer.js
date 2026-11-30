@@ -3,6 +3,7 @@
 // so a finger or a pen works the same way later.
 
 import { ACTION_MOD_DRAG, ACTION_MOD_ASSIGN, ACTION_PANE_RESIZE, ACTION_SOUND_DRAG, ACTION_SOUND_DROP, ACTION_ITEM_DRAG, ACTION_ITEM_DROP } from './actions.js';
+import { ACTION_CONTROL_HOVER, ACTION_CONTROL_MENU, ACTION_CONTROL_TYPE } from './actions.js';
 
 /** The smallest a pane may be made with a splitter (CSS px). */
 const MIN_PANE = 64;
@@ -37,6 +38,8 @@ import { SURFACE_HANDLERS } from './surfaces.js';
  * @property {() => string} newGesture
  * @property {ParamActions} params
  * @property {() => DragConfig|null} drag
+ * @property {() => {doubleClick?: string}} [prefs]   this player's own habits: doubleClick 'reset'
+ *           (the default) or 'type' (a double-click on a knob or fader asks to type its value)
  */
 
 /**
@@ -233,16 +236,30 @@ export function startPointer(deps) {
       return;
     }
 
-    const el = findControl(ev.target, root);
+    let el = findControl(ev.target, root);
     if (!el) return;
     const kind = el.dataset.control;
     if (kind !== 'knob' && kind !== 'fader' && kind !== 'number') return;
     // A number box being typed in keeps the pointer for placing the text cursor.
     if (kind === 'number' && document.activeElement === el) return;
     ev.preventDefault();
+    // Alt + drag on a knob or fader that has a modulation route sets that route's depth: the
+    // control carries a part of its own for it (the knob's ring; scope 'mod:<trackId>').
+    if (ev.altKey && kind !== 'number' && el instanceof HTMLElement) {
+      const ring = el.querySelector('[data-control][data-scope^="mod:"]');
+      if (ring) el = /** @type {HTMLElement} */ (ring);
+    }
     const info = readControl(el);
-    if (kind !== 'number' && isDoublePress(el, ev, cfg)) {
+    // Ctrl + click: back to the default.
+    if (ev.ctrlKey || ev.metaKey) {
       params.reset(info);
+      return;
+    }
+    if (kind !== 'number' && isDoublePress(el, ev, cfg)) {
+      // What a double-click does is the player's choice: back to the default, or type a value.
+      const prefs = deps.prefs ? deps.prefs() : null;
+      if (prefs && prefs.doubleClick === 'type') emit(ACTION_CONTROL_TYPE, controlFields(el, ev));
+      else params.reset(info);
       return;
     }
     if (kind !== 'number') el.focus({ preventScroll: true });
@@ -365,7 +382,7 @@ export function startPointer(deps) {
    */
   function modTargetAt(x, y) {
     const node = document.elementFromPoint(x, y);
-    const el = node ? node.closest('[data-control="knob"][data-mod="1"]') : null;
+    const el = node ? node.closest('[data-control="knob"][data-mod="1"], [data-control="fader"][data-mod="1"]') : null;
     if (el instanceof HTMLElement && root.contains(el)) return { scope: el.dataset.scope || '', param: el.dataset.param || '' };
     // A control of the synth panel that takes no modulation (a choice, a switch, a knob without a ring).
     const other = node ? node.closest('.synth-panel [data-control][data-param]') : null;
@@ -422,6 +439,7 @@ export function startPointer(deps) {
    * @returns {void}
    */
   function hover(ev) {
+    hoverControl(ev);
     const s = surfaceAt(ev.target);
     if (hovered && hovered !== s) {
       const h = SURFACE_HANDLERS[hovered.surface.name];
@@ -432,6 +450,40 @@ export function startPointer(deps) {
       const h = SURFACE_HANDLERS[s.surface.name];
       if (h && h.hover) h.hover(s.ctx, hitAt(s, ev), s.surface.name);
     }
+  }
+
+  /** The control, modulation source handle or hinted element the pointer is over (for the hint line). */
+  /** @type {Element|null} */
+  let hoverEl = null;
+
+  /**
+   * Says when the pointer comes over another control, source handle or element with data-hint
+   * (no button down). Only a change is reported.
+   * @param {PointerEvent} ev
+   * @returns {void}
+   */
+  function hoverControl(ev) {
+    const node = ev.type !== 'pointerleave' && ev.target instanceof Element ? ev.target : null;
+    const el = node ? node.closest('[data-control][data-param], [data-mod-source], [data-hint]') : null;
+    if (el === hoverEl) return;
+    hoverEl = el;
+    const d = el instanceof HTMLElement || el instanceof SVGElement ? el.dataset : null;
+    emit(ACTION_CONTROL_HOVER, {
+      target: d && d.control && d.param ? { scope: d.scope || '', param: d.param } : null,
+      source: d ? d.modSource || '' : '',
+      hint: d ? d.hint || '' : '',
+    });
+  }
+
+  /**
+   * What a control menu or a "type a value" request says about its control.
+   * @param {HTMLElement} el
+   * @param {MouseEvent} ev
+   * @returns {Object}
+   */
+  function controlFields(el, ev) {
+    const info = readControl(el);
+    return { target: info.target, control: info.control, def: info.def, value: info.value, x: ev.clientX, y: ev.clientY };
   }
 
   root.addEventListener('pointerleave', (ev) => { if (!active) hover(ev); }, { signal });
@@ -515,6 +567,15 @@ export function startPointer(deps) {
     if (surfaceAt(ev.target)) { ev.preventDefault(); return; }
     const node = ev.target instanceof Element ? ev.target : null;
     const named = node ? node.closest('[data-context]') : null;
+    // A control inside an element with data-control-menu (the synth window) opens its own menu:
+    // modulate with, its routes, reset, type a value, copy and paste. A knob's ring counts as its knob.
+    let ctl = node ? node.closest('[data-control][data-param]') : null;
+    if (ctl instanceof SVGElement && ctl.parentElement) ctl = ctl.parentElement.closest('[data-control][data-param]');
+    if (ctl instanceof HTMLElement && root.contains(ctl) && ctl.closest('[data-control-menu]') && !(named && ctl.contains(named))) {
+      ev.preventDefault();
+      emit(ACTION_CONTROL_MENU, controlFields(ctl, ev));
+      return;
+    }
     if (named instanceof HTMLElement && root.contains(named)) {
       ev.preventDefault();
       /** @type {Object<string, any>} */

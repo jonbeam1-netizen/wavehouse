@@ -109,6 +109,18 @@
 //                  numbers (snap, zoom, the pattern of the picked blocks, when a clip starts);
 //                  appPlaylist.js and appMix.js keep them, they are not params of the song
 //
+//   The hand habits on controls (the synth window marks itself with data-control-menu):
+//   controlHover   { target: {scope, param} | null, source, hint }   the control, modulation source
+//                  handle ([data-mod-source]) or element with data-hint under the pointer, for the
+//                  hint line; sent only when it changes
+//   controlMenu    { target, control, def, value, x, y }   a right click on a control inside an
+//                  element with data-control-menu (a knob's ring counts as its knob)
+//   controlType    the same fields: a double-click on a knob or fader while the player's
+//                  preference (options.prefs().doubleClick) is 'type' instead of 'reset'
+//   Ctrl + click on a knob, fader, number box or choice sends its default (via 'reset').
+//   Alt + drag on a knob or fader that carries a route part (scope 'mod:<trackId>') drags that
+//   route's depth instead of the value.
+//
 // A knob's modulation ring is a control of its own (data-control="knob" on the SVG ring), so
 // dragging the ring sends paramChange with the ring's own scope and param (the view decides
 // what they mean; app.js turns scope 'mod:<trackId>' into a modSet amount).
@@ -154,7 +166,8 @@ import { startKeyboard } from './keyboard.js';
  * @param {HTMLElement} root   the element the whole game is drawn in (controls outside it are ignored;
  *                             the keyboard is heard on the whole window)
  * @param {(type: string, action: Object) => void} onAction
- * @param {{keymap?: Keymap}} [options]  pass the key map to skip loading data/keymap.json
+ * @param {{keymap?: Keymap, prefs?: () => {doubleClick?: string}}} [options]  pass the key map to skip
+ *        loading data/keymap.json; prefs: this player's own habits (what a double-click on a knob does)
  * @returns {InputHandle}
  */
 export function startInput(root, onAction, options) {
@@ -175,7 +188,10 @@ export function startInput(root, onAction, options) {
   const newGesture = () => 'in' + (++gestureCount);
 
   const params = createParamActions(emit, newGesture, () => (keymap ? keymap.drag.gestureJoinMs : 600));
-  const pointer = startPointer({ root, signal, emit, newGesture, params, drag: () => (keymap ? keymap.drag : null) });
+  const pointer = startPointer({
+    root, signal, emit, newGesture, params, drag: () => (keymap ? keymap.drag : null),
+    prefs: options && options.prefs ? options.prefs : undefined,
+  });
   const keys = startKeyboard({ root, signal, emit, params, pointer, keymap: () => keymap });
 
   // Clicks: toggles, choice arrows and list items become paramChange; anything else with a
@@ -192,6 +208,8 @@ export function startInput(root, onAction, options) {
       return;
     }
     if (control && control.dataset.control === 'choice') {
+      // Ctrl + click anywhere on a choice: back to its default (as on a knob).
+      if (event.ctrlKey || event.metaKey) { params.reset(readControl(control)); return; }
       const stepper = node.closest('[data-choice-step]');
       if (stepper instanceof HTMLElement) {
         params.nudge(readControl(control), Number(stepper.dataset.choiceStep) || 1, 'click', true);

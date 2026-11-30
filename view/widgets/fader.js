@@ -12,6 +12,12 @@ import { formatValue } from './format.js';
  * @property {number} value
  * @property {boolean} [active]
  * @property {boolean} [off]
+ * @property {number|null} [mod]          modulation depth in fader travel (-1..1), null = none assigned
+ * @property {{scope: string, id: string, amount: number}|null} [ring]
+ *           the route whose depth an Alt + drag on the fader changes (the fader carries a hidden
+ *           part with that scope and id for the input layer), null = none
+ * @property {boolean} [dropReady]        a modulation chip is being dragged and this fader would take it
+ * @property {boolean} [drop]             the chip is over it
  */
 
 /** Marks on the mixer fader's scale, in dB. */
@@ -46,7 +52,14 @@ export function createFader(opts) {
   const track = el('div', 'fader-track');
   const fill = el('div', 'fader-fill');
   const thumb = el('div', 'fader-thumb');
-  track.append(fill, thumb);
+  // How far modulation swings the value: a thin bar beside the lit part, in the modulation colour.
+  const modBar = el('div', 'fader-mod');
+  track.append(fill, modBar, thumb);
+  // The route an Alt + drag changes: a part with no size that only carries data for the input layer.
+  const ringPart = el('span', 'fader-ring');
+  ringPart.hidden = true;
+  root.append(ringPart);
+  let ringKey = '';
 
   if (variant === 'mixer') {
     const scale = el('div', 'fader-scale');
@@ -82,6 +95,23 @@ export function createFader(opts) {
       markValue(root, state.value);
       setClass(root, 'is-active', !!state.active);
       setClass(root, 'is-off', !!state.off);
+      const mod = state.mod === undefined ? null : state.mod;
+      setClass(root, 'has-mod', mod !== null);
+      if (mod !== null) {
+        const to = Math.min(1, Math.max(0, n + mod));
+        root.style.setProperty('--mod-lo', Math.min(n, to).toFixed(4));
+        root.style.setProperty('--mod-hi', Math.max(n, to).toFixed(4));
+      }
+      const ring = state.ring || null;
+      const rk = ring ? ring.scope + '|' + ring.id : '';
+      if (rk !== ringKey) {
+        ringKey = rk;
+        if (ring) markControl(ringPart, 'knob', { id: ring.id, name: 'Depth', kind: 'number', min: -1, max: 1, default: 0, curve: 'lin' }, ring.scope);
+        else delete ringPart.dataset.control;
+      }
+      if (ring) markValue(ringPart, ring.amount);
+      setClass(root, 'is-drop-ready', !!state.dropReady);
+      setClass(root, 'is-drop', !!state.drop);
     },
   };
 }

@@ -227,6 +227,17 @@
 .fader-v.fader-small { display: grid; justify-items: center; gap: 0.25rem; cursor: ns-resize; }
 .fader-v.fader-small .fader-track { width: 0.42rem; height: 5rem; }
 .fader-v .fader-fill { left: 0; right: 0; bottom: calc(var(--lo) * 100%); height: calc((var(--hi) - var(--lo)) * 100%); }
+.fader-v.fader-small .fader-thumb { left: 50%; bottom: calc(var(--pos) * 100%); width: 0.95rem; height: 0.35rem; transform: translate(-50%, 50%); }
+
+/* How far modulation swings a fader: a thin bar along the track, in the modulation colour. While
+   a modulation source is dragged, faders that take it show a dashed edge, like knobs do. */
+.fader-mod { display: none; position: absolute; background: var(--fader-mod); border-radius: 999px; pointer-events: none; }
+.fader.has-mod .fader-mod { display: block; }
+.fader-h .fader-mod { top: -0.28rem; height: 0.14rem; left: calc(var(--mod-lo, 0) * 100%); width: calc((var(--mod-hi, 0) - var(--mod-lo, 0)) * 100%); }
+.fader-v .fader-mod { left: -0.3rem; width: 0.14rem; bottom: calc(var(--mod-lo, 0) * 100%); height: calc((var(--mod-hi, 0) - var(--mod-lo, 0)) * 100%); }
+.fader.is-drop-ready .fader-track { border-style: dashed; border-color: var(--mod); }
+.fader.is-drop .fader-track { border-style: solid; border-color: var(--mod-bright); box-shadow: 0 0 0 1px var(--mod); }
+.fader.is-drop .fader-name { color: var(--mod-bright); }
 
 /* The mixer fader: a dB scale, a long track, a wide cap. */
 .fader-mixer {
