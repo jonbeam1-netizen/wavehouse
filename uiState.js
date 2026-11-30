@@ -42,7 +42,9 @@
  * @property {Object<number, number>} patternLen   the length (steps) new patterns get, by pattern number
  * @property {'pattern'|'song'|'clips'} playMode   what Space plays: the pattern number, the playlist, or clips
  * @property {number} patternStart           the song step the current pattern number started on (pattern mode)
- * @property {'roll'|'playlist'|'mod'|'seq'|''} focus   where Delete, copy and paste act (the last place clicked)
+ * @property {'roll'|'playlist'|'clips'|'mod'|'seq'|''} focus   where Delete, copy and paste act (the last place clicked)
+ * @property {any} rollMenu                 the open menu of the piano roll (view/rollMenu.js says what is in it), or null
+ * @property {any} plMenu                   the open menu of the playlist or the clips pane (view/playlistMenu.js), or null
  * @property {RollView} roll
  * @property {PlaylistView} playlist
  * @property {Set<string>} seqFolded         drum tracks folded to one row in the sequencer
@@ -166,6 +168,8 @@ export function createUiState() {
     playMode: 'pattern',
     patternStart: 0,
     focus: '',
+    rollMenu: null,
+    plMenu: null,
     roll: { zoomX: 22, rowH: 13, scrollX: 0, scrollY: 72, drumTop: 0, snap: 24, sel: new Set(), lastLength: 24, box: null },
     playlist: { zoomX: 7, scrollX: 0, scrollY: 0, sel: '', paintAll: false },
     seqFolded: new Set(),
@@ -287,6 +291,7 @@ export function fitPanes(ui) {
   if (ui.focus === 'roll' && !ui.panes.includes('pianoroll')) ui.focus = '';
   if (ui.focus === 'playlist' && !ui.panes.includes('playlist')) ui.focus = '';
   if (ui.focus === 'seq' && !ui.panes.includes('sequencer')) ui.focus = '';
+  if (ui.focus === 'clips' && !ui.panes.includes('clips')) ui.focus = '';
 }
 
 /**
@@ -295,7 +300,7 @@ export function fitPanes(ui) {
  * @returns {boolean} true when something was open
  */
 export function closePopovers(ui) {
-  const any = ui.openChoice !== '' || ui.presetOpen || ui.colorFor !== '' || ui.renaming !== '' || ui.menu !== '' || ui.fxAddOpen !== '' || ui.renamingSong || ui.seqMenu !== null;
+  const any = ui.openChoice !== '' || ui.presetOpen || ui.colorFor !== '' || ui.renaming !== '' || ui.menu !== '' || ui.fxAddOpen !== '' || ui.renamingSong || ui.seqMenu !== null || ui.rollMenu !== null || ui.plMenu !== null;
   ui.openChoice = '';
   ui.presetOpen = false;
   ui.colorFor = '';
@@ -303,6 +308,8 @@ export function closePopovers(ui) {
   ui.menu = '';
   ui.fxAddOpen = '';
   ui.seqMenu = null;
+  ui.rollMenu = null;
+  ui.plMenu = null;
   ui.renamingSong = false;
   ui.confirmRemove = '';
   return any;

@@ -265,7 +265,13 @@ export function createPlaylistPane(ctx) {
   return {
     tools,
     el: body,
-    surface: { name: 'playlist', element: sharp.canvas, hit },
+    surfaces: [{ name: 'playlist', element: sharp.canvas, hit }],
+    /**
+     * What is under the pointer changed (nothing else did).
+     * @param {UiState} ui
+     * @returns {void}
+     */
+    hover(ui) { void ui; },
     /**
      * @param {Song} song
      * @param {UiState} ui

@@ -156,6 +156,16 @@ export function startPointer(deps) {
       }
       return;
     }
+    // The middle button drags the view of a surface that can be panned (piano roll, playlist).
+    if (ev.button === 1) {
+      const h = s ? SURFACE_HANDLERS[s.surface.name] : null;
+      if (s && h && h.pan) {
+        ev.preventDefault();
+        capture(s.surface.element, ev.pointerId);
+        active = { kind: 'pan', s, pointerId: ev.pointerId, lastX: ev.clientX, lastY: ev.clientY };
+      }
+      return;
+    }
     if (ev.button !== 0) return;
 
     if (s) {
@@ -254,6 +264,16 @@ export function startPointer(deps) {
     // The button came up where we did not hear it (outside the window, the capture was lost): the
     // press is over, as if it was let go here.
     if (ev.pointerType === 'mouse' && ev.buttons === 0) { end('up'); return; }
+
+    if (active.kind === 'pan') {
+      const h = SURFACE_HANDLERS[active.s.surface.name];
+      const dx = ev.clientX - active.lastX;
+      const dy = ev.clientY - active.lastY;
+      active.lastX = ev.clientX;
+      active.lastY = ev.clientY;
+      if (h && h.pan && (dx || dy)) h.pan(active.s.ctx, hitAt(active.s, ev), { dx, dy });
+      return;
+    }
 
     if (active.kind === 'surface') {
       const h = SURFACE_HANDLERS[active.s.surface.name];
@@ -404,6 +424,7 @@ export function startPointer(deps) {
     const a = active;
     if (!a) return;
     active = null;
+    if (a.kind === 'pan') return;
     if (a.kind === 'surface') {
       const h = SURFACE_HANDLERS[a.s.surface.name];
       if (how === 'cancel') { if (h && h.cancel) h.cancel(a.s.ctx); }

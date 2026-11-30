@@ -240,7 +240,9 @@ async function boot() {
         if (k.has('panes') || k.has('seq')) safely(() => w.seq(song, ui));
         else if (k.has('seqHover')) safely(() => w.seqHover(ui));
         if (k.has('panes') || k.has('roll')) safely(() => w.roll(song, ui));
+        else if (k.has('rollHover')) safely(() => w.rollHover(ui));
         if (k.has('panes') || k.has('playlist')) safely(() => w.playlist(song, ui, sessionStore.session));
+        else if (k.has('playlistHover')) safely(() => w.playlistHover(ui));
         if (k.has('inst')) safely(() => w.inst.update(song, ui));
         else {
           if (k.has('header')) safely(() => w.inst.header(song, ui));

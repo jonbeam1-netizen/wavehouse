@@ -6,6 +6,9 @@
 @import url('./workspace.css');
 @import url('./session.css');
 @import url('./sequencer.css');
+@import url('./pianoroll.css');
+@import url('./playlist.css');
+@import url('./clips.css');
 
 /* ---- Theme values ----
    A copy of data/themes/default.json, which is where the look lives (view/THEMES.md). The game

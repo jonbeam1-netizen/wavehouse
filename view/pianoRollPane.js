@@ -341,6 +341,12 @@ export function createPianoRollPane(ctx) {
       vel.redraw();
     },
     /**
+     * What is under the pointer changed (nothing else did).
+     * @param {UiState} ui
+     * @returns {void}
+     */
+    hover(ui) { void ui; },
+    /**
      * Other players' pointers on this pattern.
      * @param {{id: string, name: string, color: number, step: number, row: number}[]} list
      * @returns {void}

@@ -43,6 +43,9 @@ import { seqLaneHandler } from './surfaces/seqLane.js';
  *           (a handler that has this keeps the pointer for the whole right-drag)
  * @property {(ctx: SurfaceContext) => void} [secondaryRelease]          right button up after such a drag
  * @property {(ctx: SurfaceContext, hit: any, name: string) => void} [hover] pointer moved with no button down (hit null when it left)
+ * @property {(ctx: SurfaceContext, hit: any, d: {dx: number, dy: number}) => void} [pan]
+ *           pointer moved with the middle button down (dx, dy: CSS px since the last call); a handler
+ *           that has this lets the middle button drag its view
  * @property {(ctx: SurfaceContext, hit: any, w: {dx: number, dy: number, ctrl: boolean, shift: boolean, alt: boolean}) => void} [wheel]
  *           wheel turned over the surface (dx, dy in CSS px)
  */

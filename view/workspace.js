@@ -188,7 +188,7 @@ export function createWorkspace(ctx) {
 
   return {
     el: root,
-    surfaces: [...inst.surfaces, { name: 'piano', element: strip.canvas, hit: strip.hit }, ...seq.surfaces, ...roll.surfaces, playlist.surface],
+    surfaces: [...inst.surfaces, { name: 'piano', element: strip.canvas, hit: strip.hit }, ...seq.surfaces, ...roll.surfaces, ...playlist.surfaces],
     /**
      * Everything.
      * @param {Song} song
@@ -229,8 +229,12 @@ export function createWorkspace(ctx) {
     seqHover(ui) { if (ui.panes.includes('sequencer')) seq.hover(ui); },
     /** @param {Song} song @param {UiState} ui */
     roll(song, ui) { if (ui.panes.includes('pianoroll')) roll.update(song, ui); },
+    /** What is under the pointer in the piano roll (nothing else changed). @param {UiState} ui */
+    rollHover(ui) { if (ui.panes.includes('pianoroll')) roll.hover(ui); },
     /** @param {Song} song @param {UiState} ui @param {import('../song/session.js').Session} session */
     playlist(song, ui, session) { if (ui.panes.includes('playlist')) playlist.update(song, ui, session); },
+    /** What is under the pointer in the playlist (nothing else changed). @param {UiState} ui */
+    playlistHover(ui) { if (ui.panes.includes('playlist')) playlist.hover(ui); },
     /** @param {Song} song @param {UiState} ui */
     mixer(song, ui) { if (ui.panes.includes('mixer')) mixer.update(song, ui); },
     /** @param {Song} song @param {UiState} ui */

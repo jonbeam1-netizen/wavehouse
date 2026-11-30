@@ -1,0 +1,9 @@
+/* The Piano roll pane (view/pianoRollPane.js and its helpers). Every colour and size is a theme
+   value: the --roll-* ones are listed with the rest in data/themes/default.json. */
+
+.roll { position: relative; height: 100%; display: flex; flex-direction: column; }
+.roll-main { position: relative; flex: 1; min-height: 0; }
+.roll-vel { position: relative; flex: none; height: 3.6rem; border-top: 1px solid var(--line-2); }
+.roll-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.roll-empty { position: absolute; inset: 0; display: grid; place-items: center; background: var(--bg-panel); }
+.roll-title { font-size: var(--fs-sm); font-weight: 650; color: var(--text-1); white-space: nowrap; padding-left: 0.45rem; box-shadow: inset 3px 0 0 var(--track-color); margin-right: auto; }

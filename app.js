@@ -78,7 +78,7 @@ export function createApp(deps) {
 
   /** @returns {boolean} a menu, dialog, drop list or picker is open */
   function popoverOpen() {
-    return ui.menu !== '' || ui.fxAddOpen !== '' || ui.openChoice !== '' || ui.presetOpen || ui.colorFor !== '' || ui.seqMenu !== null;
+    return ui.menu !== '' || ui.fxAddOpen !== '' || ui.openChoice !== '' || ui.presetOpen || ui.colorFor !== '' || ui.seqMenu !== null || ui.rollMenu !== null || ui.plMenu !== null;
   }
 
   /**
