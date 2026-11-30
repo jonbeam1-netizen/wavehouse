@@ -245,10 +245,179 @@ async function main() {
   await checkSampler(win, d);
   await checkSamplerScreens(win, d, { drums });
   await checkOwnSounds(win, d, { drums });
+  await checkSeqJobs(win, d);
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
   render();
+}
+
+/**
+ * Item 56: the Tracks column is gone, and the sequencer's instrument lines do every job it did,
+ * driven on the real screen: the column at the left holds only the browser (also from a saved
+ * layout); + Synth and + Drums; a click on a line picks it; the light mutes, S solos; the volume
+ * knob turns; a click on the name opens the instrument and lights the name; the line's menu
+ * renames, colours and removes (undo brings it back); a friend's dot; the level line moves.
+ * @param {any} win    the game's window
+ * @param {any} d      its GAME.debug
+ * @returns {Promise<void>}
+ */
+async function checkSeqJobs(win, d) {
+  const doc = win.document;
+  const song = () => d.song();
+  const ui = () => d.ui();
+  /** @param {string} id @returns {any} */
+  const lineOf = (id) => [...doc.querySelectorAll('.seq-name-track')].find((l) => /** @type {any} */ (l).dataset.id === id) || null;
+  /** @param {any} el @param {Object} [opts] @returns {void} */
+  const press = (el, opts) => { if (el) el.dispatchEvent(new win.MouseEvent('click', Object.assign({ bubbles: true, cancelable: true }, opts || {}))); };
+  /** Waits until the game has drawn, and a little more. @returns {Promise<void>} */
+  const settle = async () => { await sleep(150); await shown(d); };
+  d.act('stop');
+  d.act('layoutApply', { id: 'default' });
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+  d.windows.show('sequencer');
+  d.windows.max('sequencer');
+  if (!ui().browserOpen) d.act('paneToggle', { id: 'browser' });
+  await settle();
+
+  // The column at the left: the browser alone, as tall as the column.
+  const side = doc.querySelector('.ws-side');
+  const pane = doc.querySelector('.ws-side .browser-pane');
+  const sideH = side ? side.getBoundingClientRect().height : 0;
+  check('item 56: there is no Tracks column; the column at the left holds only the sound browser, as tall as the column',
+    !doc.querySelector('.track-list') && !!side && side.children.length === 1 && !!pane && Math.abs(pane.getBoundingClientRect().height - sideH) < 1 && sideH > 100,
+    JSON.stringify({ trackList: !!doc.querySelector('.track-list'), kids: side ? [...side.children].map((k) => k.className) : [], sideH }));
+
+  // A layout saved with the column shown opens with the browser alone in it.
+  d.act('layoutDraft', { value: 'pc-item56' });
+  d.act('layoutSave');
+  d.act('paneToggle', { id: 'browser' });
+  await settle();
+  const hid = !ui().browserOpen;
+  d.act('layoutApply', { id: 'own:pc-item56' });
+  await settle();
+  const back = doc.querySelector('.ws-side');
+  check('a saved layout with the column shown opens cleanly: the column comes back with the browser alone in it',
+    hid && ui().browserOpen && !!back && !back.hidden && back.children.length === 1 && !!back.querySelector('.browser-pane'), JSON.stringify({ hid, open: ui().browserOpen }));
+  d.act('layoutRemove', { id: 'pc-item56' });
+  d.windows.max('sequencer');
+  await settle();
+
+  // + Synth and + Drums on the last line (+ Sampler: checkSampler).
+  const n0 = song().trackOrder.length;
+  press(doc.querySelector('.seq-name-new .seq-new-btn[data-kind="synth"]'));
+  await settle();
+  const synth = song().trackOrder[n0];
+  press(doc.querySelector('.seq-name-new .seq-new-btn[data-kind="drums"]'));
+  await settle();
+  const kit = song().trackOrder[n0 + 1];
+  const count = doc.querySelector('.seq-name-new .seq-new-count');
+  check('"+ Synth" and "+ Drums" on the sequencer\'s last line add a synth and a drum kit, each with a line, and the count follows',
+    !!synth && !!kit && song().tracks[synth].kind === 'synth' && song().tracks[kit].kind === 'drums' && !!lineOf(synth) && !!lineOf(kit)
+      && !!count && (count.textContent || '').startsWith((n0 + 2) + ' / '), JSON.stringify({ n0, now: song().trackOrder.length, count: count && count.textContent }));
+  if (!synth || !kit) return;
+
+  // A click on a line picks its instrument.
+  press(lineOf(synth));
+  await settle();
+  check('a click on an instrument\'s line picks it (the line is marked)', ui().selectedTrack === synth && lineOf(synth).classList.contains('is-selected'), ui().selectedTrack);
+
+  // The light mutes, S solos.
+  /** @returns {any} the S of the kit's line */
+  const soloOf = () => [...lineOf(kit).querySelectorAll('.toggle-square')].find((b) => !b.classList.contains('seq-light'));
+  press(lineOf(kit).querySelector('.seq-light'));
+  await settle();
+  const muted = song().tracks[kit].mute === true && lineOf(kit).classList.contains('is-muted');
+  press(lineOf(kit).querySelector('.seq-light'));
+  await settle();
+  press(soloOf());
+  await settle();
+  const soloed = song().tracks[kit].solo === true && lineOf(synth).classList.contains('is-quiet');
+  press(soloOf());
+  await settle();
+  check('an instrument\'s light mutes it and lights again; S solos it (the others go quiet) and lets go again',
+    muted && soloed && !song().tracks[kit].mute && !song().tracks[kit].solo, JSON.stringify({ muted, soloed }));
+
+  // The volume knob turns with a drag; one undo takes it back.
+  const vol0 = song().tracks[kit].volume;
+  const knob = lineOf(kit).querySelector('.seq-knob');
+  const kr = knob.getBoundingClientRect();
+  await drag(win, knob, kr.left + kr.width / 2, kr.top + kr.height / 2 + 60);
+  await settle();
+  const vol1 = song().tracks[kit].volume;
+  d.act('undo');
+  await settle();
+  check('an instrument\'s volume knob turns down with a drag, and one undo takes it back', vol1 < vol0 && song().tracks[kit].volume === vol0, vol0 + ' -> ' + vol1 + ' -> ' + song().tracks[kit].volume);
+
+  // A click on the name opens its window and lights the name; shrunk, the name is plain again.
+  press(lineOf(kit).querySelector('.seq-track-name'));
+  await settle();
+  const slots = ui().win.inst.slots;
+  const winId = Object.keys(slots).find((w) => slots[w].trackId === kit && ui().win.wins[w] && ui().win.wins[w].shown) || '';
+  const lit = lineOf(kit).querySelector('.seq-track-name').classList.contains('is-open');
+  if (winId) d.act('winShrink', { id: winId });
+  await settle();
+  check('a click on an instrument\'s name opens its window and picks it, the name is lit while it is open and plain once shrunk',
+    !!winId && ui().selectedTrack === kit && lit && !lineOf(kit).querySelector('.seq-track-name').classList.contains('is-open'), JSON.stringify({ winId, lit }));
+  d.windows.max('sequencer');
+  await settle();
+
+  // The line's menu (a right click): rename, colour, remove; undo brings it back.
+  lineOf(synth).dispatchEvent(new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+  await settle();
+  const menuOpen = !!ui().seqMenu && ui().seqMenu.trackId === synth && ui().seqMenu.pitch < 0;
+  const field = doc.querySelector('.seq-menu .name-field');
+  if (field) {
+    field.focus();
+    field.value = 'Item 56 Lead';
+    // A hidden test window has no focus to lose: the field is told it lost it, as the input layer hears it.
+    field.dispatchEvent(new win.FocusEvent('focusout', { bubbles: true }));
+  }
+  await settle();
+  const renamed = song().tracks[synth].name === 'Item 56 Lead' && (lineOf(synth).querySelector('.seq-track-name-text').textContent || '') === 'Item 56 Lead';
+  if (!ui().seqMenu) { lineOf(synth).dispatchEvent(new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true })); await settle(); }
+  const color0 = song().tracks[synth].color;
+  const swatch = [...doc.querySelectorAll('.seq-menu .pl-swatch')].find((b) => Number(/** @type {any} */ (b).dataset.color) !== color0);
+  press(swatch);
+  await settle();
+  const recoloured = song().tracks[synth].color !== color0;
+  check('the line\'s menu (right click) renames the instrument (the line shows the new name) and gives it another colour',
+    menuOpen && renamed && recoloured, JSON.stringify({ menuOpen, name: song().tracks[synth].name, color: [color0, song().tracks[synth].color] }));
+  if (!ui().seqMenu) { press(lineOf(synth).querySelector('.seq-row-menu')); await settle(); }
+  const remove = [...doc.querySelectorAll('.seq-menu button')].find((b) => (b.textContent || '').trim() === 'Remove instrument');
+  const n1 = song().trackOrder.length;
+  press(remove);
+  await settle();
+  const gone = song().trackOrder.length === n1 - 1 && !song().tracks[synth] && !lineOf(synth);
+  d.act('undo');
+  await settle();
+  check('"Remove instrument" in the line\'s menu takes it out with its line, and one undo brings both back',
+    !!remove && gone && song().trackOrder.length === n1 && !!lineOf(synth), JSON.stringify({ remove: !!remove, gone }));
+
+  // A friend on an instrument: a dot in their colour on its name.
+  ui().presence.set('pc-friend', { name: 'Friend', color: 4, p: { sel: kit }, at: 0 });
+  win.dispatchEvent(new win.Event('resize'));
+  await settle();
+  const dots = lineOf(kit).querySelectorAll('.seq-friends .friend-dot').length;
+  ui().presence.delete('pc-friend');
+  win.dispatchEvent(new win.Event('resize'));
+  await settle();
+  check('a friend who has an instrument picked shows as a dot on its name, gone when they leave', dots === 1 && lineOf(kit).querySelectorAll('.friend-dot').length === 0, String(dots));
+
+  // The level line on the name moves while the kit plays; the speakers stay silent.
+  for (const st of [0, 4, 8, 12]) d.act('stepSet', { trackId: kit, pitch: 36, tick: st * 24, grid: 24, on: true, phase: 'start', gesture: 'pc-56-' + st });
+  d.act('tabSelect', { group: 'playMode', id: 'pattern' });
+  d.act('playToggle');
+  let seen = 0;
+  await until(() => {
+    const c = lineOf(kit) && lineOf(kit).querySelector('.seq-meter .meter-cover');
+    seen = Math.max(seen, c ? Number(/** @type {any} */ (c).style.getPropertyValue('--level')) || 0 : 0);
+    return seen > 0.05;
+  }, 6000);
+  const silent = d.outputPeakNow() === 0;
+  d.act('playToggle');
+  await until(() => { const m = d.meter(); return !!m && !m.playing; }, 3000);
+  check('the thin level line on a playing instrument\'s name moves, and the speakers stay silent', seen > 0.05 && silent, JSON.stringify({ seen, silent }));
 }
 
 /**

@@ -148,6 +148,37 @@ function kidsBut(el, but) {
 }
 
 /**
+ * Stand-ins for elements that report their box from the top left of another one (a line that
+ * itself moves down when a line is added above it), so a case can watch what moves within it.
+ * @param {Element[]} els
+ * @param {Element|null} frame
+ * @returns {Element[]}
+ */
+function within(els, frame) {
+  if (!frame) return [];
+  return els.map((e) => /** @type {any} */ ({
+    getAttribute: (/** @type {string} */ n) => e.getAttribute(n),
+    get textContent() { return e.textContent; },
+    get className() { return e.className; },
+    getBoundingClientRect() {
+      const r = e.getBoundingClientRect();
+      const f = frame.getBoundingClientRect();
+      return { x: r.x - f.x, y: r.y - f.y, width: r.width, height: r.height };
+    },
+  }));
+}
+
+/**
+ * An instrument's own line in the sequencer.
+ * @param {Ctx} c
+ * @param {string} id
+ * @returns {Element|null}
+ */
+function seqLine(c, id) {
+  return all(c.q('.seq-names'), '.seq-name-track').find((e) => /** @type {HTMLElement} */ (e).dataset.id === id) || null;
+}
+
+/**
  * A mixer strip and its parts (item 54): the strip, its number row, the name with its meter, the
  * light, the pan knob, the fader and its line, the slot marks (the master: its limiter sign).
  * @param {Ctx} c
@@ -739,6 +770,23 @@ export const CASES = [
     states: [1, 0, 1, 0].map((s) => (/** @type {Ctx} */ c) => { c.d.ui().seqLaneHover = { step: s }; redrawAll(c); }),
     after: (c) => { c.d.ui().seqLaneHover = null; if (c.d.ui().seqLaneOpen) c.d.act('seqLaneToggle'); },
   },
+  {
+    item: 'Q5', name: 'an instrument’s line: friends come onto it (none, one, three dots at the end of its name; item 56)',
+    prep: async (c) => { await front(c, 'sequencer'); },
+    subject: (c) => { const l = seqLine(c, c.keep.synth); return l ? l.querySelector('.seq-friends') : null; },
+    text: (c) => { const l = seqLine(c, c.keep.synth); return (l ? l.querySelectorAll('.friend-dot').length : 0) + ' dots'; },
+    around: (c) => {
+      const line = seqLine(c, c.keep.synth);
+      return [...kids(line), ...all(line, '.knob, button')];
+    },
+    states: [0, 1, 3, 0].map((n) => (/** @type {Ctx} */ c) => {
+      const p = c.d.ui().presence;
+      for (const k of [...p.keys()]) if (k.startsWith('steady-friend')) p.delete(k);
+      for (let i = 0; i < n; i++) p.set('steady-friend' + i, { name: 'Friend ' + (i + 1), color: i + 2, p: { sel: c.keep.synth }, at: 0 });
+      redrawAll(c);
+    }),
+    after: (c) => { const p = c.d.ui().presence; for (const k of [...p.keys()]) if (k.startsWith('steady-friend')) p.delete(k); redrawAll(c); },
+  },
 
   // ------------------------------------------------------------------ the piano roll
   {
@@ -829,7 +877,7 @@ export const CASES = [
 
   // ------------------------------------------------------------------ the whole desk at once
   {
-    item: 'W4', name: 'the desk: every knob, fader and number box outside the instrument window (track list, sequencer lines, mixer strips, top bar) at its lowest, highest and a middle value, all values on show',
+    item: 'W4', name: 'the desk: every knob, fader and number box outside the instrument window (sequencer lines, mixer strips, top bar) at its lowest, highest and a middle value, all values on show',
     prep: async (c) => {
       c.d.windows.layout('default');
       await c.settle();
@@ -845,14 +893,13 @@ export const CASES = [
   },
 
   {
-    item: 'B2', name: 'an instrument’s line in the sequencer and its row in the track list: renamed long, its swing share badge appears, its mixer number goes M to 12',
+    item: 'B2', name: 'an instrument’s line in the sequencer: renamed long, its swing share badge appears, its mixer number goes M to 12 (item 56: the track list is gone)',
     prep: async (c) => { c.d.windows.layout('default'); if (!c.d.ui().browserOpen) c.d.act('paneToggle', { id: 'browser' }); await c.settle(); },
-    subject: (c) => c.q('.seq-names .seq-name-track .seq-track-name'),
+    subject: (c) => { const l = seqLine(c, c.keep.synth); return l ? l.querySelector('.seq-track-name-text') : null; },
     text: (c) => { const t = c.d.song().tracks[c.keep.synth]; return t.name + ' ' + t.swing + ' ' + t.mixer; },
     around: (c) => {
-      const line = all(c.q('.seq-names'), '.seq-name-track').find((e) => (e.textContent || '').includes(c.d.song().tracks[c.keep.synth].name)) || null;
-      const row = all(c.q('.track-list'), '.track-row')[0] || null;
-      return [...kids(line).filter((e) => !e.classList.contains('seq-track-name') && !e.classList.contains('seq-swing-badge')), ...all(line, '.knob, button').filter((e) => !e.classList.contains('seq-track-name')), ...all(row, 'button, .fader, .track-kind')];
+      const line = seqLine(c, c.keep.synth);
+      return [...kids(line).filter((e) => !e.classList.contains('seq-track-name') && !e.classList.contains('seq-swing-badge')), ...all(line, '.knob, button').filter((e) => !e.classList.contains('seq-track-name'))];
     },
     states: [
       (c) => { c.d.store.request({ op: 'batch', edits: [{ op: 'trackSet', trackId: c.keep.synth, key: 'name', value: 'Bo' }, { op: 'trackSet', trackId: c.keep.synth, key: 'swing', value: 1 }, { op: 'trackSet', trackId: c.keep.synth, key: 'mixer', value: 0 }] }); },
@@ -861,9 +908,9 @@ export const CASES = [
     ],
   },
   {
-    item: 'B3', name: 'the track list head: the count goes 3 / 16 to 10 / 16 (the + buttons stay put)',
-    subject: (c) => c.q('.tracks-head .panel-tag'),
-    around: (c) => [...kids(c.q('.tracks-head')).filter((e) => !e.classList.contains('panel-tag'))],
+    item: 'B3', name: 'the sequencer’s last line: the count goes 3 / 16 to 10 / 16 (the + buttons stay put within the line, which itself moves down as lines are added; item 56)',
+    subject: (c) => c.q('.seq-name-new .seq-new-count'),
+    around: (c) => { const l = c.q('.seq-name-new'); return within([...kids(l).filter((e) => !e.classList.contains('seq-new-count')), ...all(l, '.seq-new-btn')], l); },
     states: [3, 9, 10, 3].map((n) => (/** @type {Ctx} */ c) => {
       const s = c.d.song();
       while (s.trackOrder.length < n) c.d.act('trackAdd', { kind: 'drums' });
