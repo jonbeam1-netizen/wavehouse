@@ -773,7 +773,7 @@
 .routes-bar { flex: none; display: flex; align-items: center; gap: 0.6rem; min-height: var(--synwin-blk-head-h); padding: 0.15rem 0.5rem; background: var(--synwin-blk-head-bg); border-bottom: 1px solid var(--synwin-blk-line); border-radius: calc(var(--synwin-blk-r) - 1px) calc(var(--synwin-blk-r) - 1px) 0 0; }
 .routes-bar .panel-hint { margin-left: auto; }
 .page-routes .mod-matrix { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 0; }
-.routes-scroll { flex: 1 1 0; min-height: 0; overflow: auto; padding: 0.15rem 0; }
+.routes-scroll { flex: 1 1 0; min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 0.15rem 0; }
 .routes-empty { padding: 0.8rem 0.6rem; }
 
 .page-routes .mod-row {

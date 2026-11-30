@@ -4,7 +4,8 @@
 //   1. gets the screen ready (a window open, a track picked, ...),
 //   2. for each of the case's states, changes the value through the real action or edit (the same
 //      ones a hand or a friend's edit sends) and waits until the game has drawn it,
-//   3. records the place and size of the value's neighbours after every state,
+//   3. records the place and size of the value's neighbours after every state (looked up again each
+//      time, as a screen may build them anew; there must be as many each time),
 // and passes when no neighbour moved or changed size by more than half a pixel between the states.
 //
 // A case must be able to fail: it also records the value's own text in every state and its width
@@ -179,6 +180,10 @@ async function runCase(c, k) {
     await c.settle();
     const around = k.around(c).filter((e) => !!e);
     if (!around.length) { check(title, false, 'nothing to watch beside it (the case is broken)'); return; }
+    // The neighbours are looked up again after every state (a screen may build them anew), and
+    // compared one by one in the same order: there must be as many each time.
+    /** @type {Element[][]} */
+    const seen = [];
     /** @type {number[][][]} */
     const boxes = [];
     /** @type {string[]} */
@@ -191,7 +196,9 @@ async function runCase(c, k) {
       const subject = k.subject(c);
       texts.push(k.text ? k.text(c) : subject ? (subject.textContent || '').trim() : '(none)');
       widths.push(subject ? textWidth(c.doc, subject) : 0);
-      boxes.push(around.map(box));
+      const now = k.around(c).filter((e) => !!e);
+      seen.push(now);
+      boxes.push(now.map(box));
     }
     if (k.after) { await k.after(c); await c.settle(); }
     // Proof that the value really changed, so a pass means something.
@@ -202,17 +209,22 @@ async function runCase(c, k) {
       check(title, false, 'proves nothing: the value did not change ' + (distinct < 2 ? 'its text' : 'its width') + ' (' + shown + ')');
       return;
     }
+    const counts = boxes.map((b) => b.length);
+    if (new Set(counts).size > 1) {
+      check(title, false, 'the things beside it came and went (' + counts.join(' → ') + ' of them); ' + shown);
+      return;
+    }
     let worst = 0;
     let who = '';
     for (let s = 1; s < boxes.length; s++) {
-      for (let i = 0; i < around.length; i++) {
+      for (let i = 0; i < boxes[s].length; i++) {
         for (let j = 0; j < 4; j++) {
           const delta = Math.abs(boxes[s][i][j] - boxes[0][i][j]);
-          if (delta > worst) { worst = delta; who = nameOf(around[i]) + ' ' + ['x', 'y', 'width', 'height'][j]; }
+          if (delta > worst) { worst = delta; who = nameOf(seen[s][i]) + ' ' + ['x', 'y', 'width', 'height'][j]; }
         }
       }
     }
-    const what = shown + ', text width ' + Math.min(...widths) + '–' + Math.max(...widths) + ' px, ' + around.length + ' neighbours';
+    const what = shown + ', text width ' + Math.min(...widths) + '–' + Math.max(...widths) + ' px, ' + counts[0] + ' neighbours';
     check(title, worst <= LIMIT, worst <= LIMIT ? what + ', moved at most ' + worst.toFixed(2) + ' px' : 'moved ' + worst.toFixed(1) + ' px (' + who + '); ' + what);
   } catch (err) {
     check(title, false, 'the case threw: ' + (err && /** @type {any} */ (err).message ? /** @type {any} */ (err).message : String(err)));

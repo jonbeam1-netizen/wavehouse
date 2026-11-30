@@ -126,6 +126,9 @@ label.pill-btn { display: inline-flex; align-items: center; }
 /* In the browser: its own block at the top. */
 .browser-own { display: grid; gap: 0.2rem; padding-bottom: 0.4rem; margin-bottom: 0.2rem; border-bottom: 1px solid var(--line-1); border-radius: var(--r-1); }
 .own-list-browser .own-list-head { padding: 0 0.2rem; }
+/* In the narrow column the count of sounds takes a line of its own with room for two, so when it
+   grows ("12 of 32 sounds · 14.5 of 32 MB") the button under it does not move (item 51). */
+.own-list-browser .own-use { flex: 1 1 100%; min-height: 2.5em; line-height: 1.25; }
 .own-list-browser .own-use-btn { padding: 0.25rem 0.3rem; }
 .own-list-browser .own-thumb { display: none; }
 .own-list-browser .own-line { flex-wrap: wrap; row-gap: 0; }
@@ -183,7 +186,9 @@ label.pill-btn { display: inline-flex; align-items: center; }
 .setting-group { margin: 0.2rem 0.2rem 0; font-size: var(--fs-2xs); font-weight: 650; letter-spacing: var(--track); text-transform: uppercase; color: var(--text-3); }
 .setting-row { display: grid; gap: 0.2rem; padding: 0.3rem 0.2rem; }
 .setting-switch { justify-self: start; min-height: 2.1rem; font-size: var(--fs-sm); }
-.setting-say { margin: 0; font-size: var(--fs-xs); line-height: 1.4; color: var(--text-2); }
+/* Room for three lines whatever the switch says, so switching it never moves what is around it
+   (on the title screen, which is centred, it would move every button; item 51). */
+.setting-say { margin: 0; min-height: 4.2em; font-size: var(--fs-xs); line-height: 1.4; color: var(--text-2); }
 .title-settings-btn { height: 1.9rem; font-size: var(--fs-sm); }
 .title-settings-btn.is-on { color: var(--accent); border-color: var(--accent-dim); }
 .title-settings {

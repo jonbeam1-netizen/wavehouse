@@ -462,11 +462,11 @@ export const CASES = [
     sameWidthOk: true,
   },
   {
-    item: 'S9', name: 'synth Routes page: the count goes 1 / 32, 2 / 32 (the Sort box shows), 9 / 32, 10 / 32',
+    item: 'S9', name: 'synth Routes page: the count goes 1 / 32, 2 / 32 (the Sort box shows), 9 / 32, 10 / 32, 24 / 32 (the list scrolls)',
     prep: async (c) => { routesTo(c, c.keep.synth, 1); await openInst(c, c.keep.synth, 'routes'); },
     subject: (c) => c.q('.routes-bar .panel-tag'),
-    around: (c) => [...kids(c.q('.routes-bar')), c.q('.routes-bar .panel-hint')],
-    states: [1, 2, 9, 10].map((n) => (/** @type {Ctx} */ c) => { routesTo(c, c.keep.synth, n); }),
+    around: (c) => [...kids(c.q('.routes-bar')), c.q('.routes-bar .panel-hint'), ...all(c.q('.page-routes'), '.mod-row').slice(0, 2).flatMap((r) => kids(r))],
+    states: [1, 2, 9, 10, 24].map((n) => (/** @type {Ctx} */ c) => { routesTo(c, c.keep.synth, n); }),
     after: async (c) => { routesTo(c, c.keep.synth, 0); await openInst(c, c.keep.synth, 'sound'); },
   },
   {
@@ -646,6 +646,58 @@ export const CASES = [
     after: (c) => { c.d.ui().playlist.picked = new Set(); redrawAll(c); },
   },
 
+  // ------------------------------------------------------------------ the whole desk at once
+  {
+    item: 'W4', name: 'the desk: every knob, fader and number box outside the instrument window (track list, sequencer lines, mixer strips, top bar) at its lowest, highest and a middle value, all values on show',
+    prep: async (c) => {
+      c.d.windows.layout('default');
+      await c.settle();
+      showAllValues(c, true);
+    },
+    subject: (c) => valuesBox(c, c.doc.getElementById('game')),
+    around: (c) => all(c.doc.getElementById('game'), 'button, .knob, .fader, .numbox, .choice, input, .mx-strip, .seq-name, .win-bar, .pane-tools').filter((e) => !e.closest('.inst-window')),
+    states: [0, 1, 0.37, 0.5].map((f) => (/** @type {Ctx} */ c) => {
+      const desk = knobsAndFaders(c.doc.getElementById('game')).filter((e) => !e.closest('.inst-window') && !/^(roll|pl|seq)$/.test(e.dataset.scope || ''));
+      for (const el of desk) c.d.act('paramChange', { target: { scope: el.dataset.scope, param: el.dataset.param }, value: at(el, f), phase: 'end', gesture: 'steady-desk-' + f + el.dataset.scope + el.dataset.param });
+    }),
+    after: (c) => { showAllValues(c, false); },
+  },
+
+  {
+    item: 'B2', name: 'an instrument’s line in the sequencer and its row in the track list: renamed long, its swing share badge appears, its mixer number goes M to 12',
+    prep: async (c) => { c.d.windows.layout('default'); if (!c.d.ui().browserOpen) c.d.act('paneToggle', { id: 'browser' }); await c.settle(); },
+    subject: (c) => c.q('.seq-names .seq-name-track .seq-track-name'),
+    text: (c) => { const t = c.d.song().tracks[c.keep.synth]; return t.name + ' ' + t.swing + ' ' + t.mixer; },
+    around: (c) => {
+      const line = all(c.q('.seq-names'), '.seq-name-track').find((e) => (e.textContent || '').includes(c.d.song().tracks[c.keep.synth].name)) || null;
+      const row = all(c.q('.track-list'), '.track-row')[0] || null;
+      return [...kids(line).filter((e) => !e.classList.contains('seq-track-name') && !e.classList.contains('seq-swing-badge')), ...all(line, '.knob, button').filter((e) => !e.classList.contains('seq-track-name')), ...all(row, 'button, .fader, .track-kind')];
+    },
+    states: [
+      (c) => { c.d.store.request({ op: 'batch', edits: [{ op: 'trackSet', trackId: c.keep.synth, key: 'name', value: 'Bo' }, { op: 'trackSet', trackId: c.keep.synth, key: 'swing', value: 1 }, { op: 'trackSet', trackId: c.keep.synth, key: 'mixer', value: 0 }] }); },
+      (c) => { c.d.store.request({ op: 'batch', edits: [{ op: 'trackSet', trackId: c.keep.synth, key: 'name', value: LONG_NAME }, { op: 'trackSet', trackId: c.keep.synth, key: 'swing', value: 0.35 }, { op: 'trackSet', trackId: c.keep.synth, key: 'mixer', value: 12 }] }); },
+      (c) => { c.d.store.request({ op: 'batch', edits: [{ op: 'trackSet', trackId: c.keep.synth, key: 'name', value: 'Bo' }, { op: 'trackSet', trackId: c.keep.synth, key: 'swing', value: 1 }, { op: 'trackSet', trackId: c.keep.synth, key: 'mixer', value: 0 }] }); },
+    ],
+  },
+  {
+    item: 'B3', name: 'the track list head: the count goes 3 / 16 to 10 / 16 (the + buttons stay put)',
+    subject: (c) => c.q('.tracks-head .panel-tag'),
+    around: (c) => [...kids(c.q('.tracks-head')).filter((e) => !e.classList.contains('panel-tag'))],
+    states: [3, 9, 10, 3].map((n) => (/** @type {Ctx} */ c) => {
+      const s = c.d.song();
+      while (s.trackOrder.length < n) c.d.act('trackAdd', { kind: 'drums' });
+      const extra = s.trackOrder.filter((/** @type {string} */ id) => ![c.keep.synth, c.keep.synth2, c.keep.drums, c.keep.sampler].includes(id));
+      while (s.trackOrder.length > n && extra.length) c.d.store.request({ op: 'trackRemove', trackId: extra.pop() });
+    }),
+  },
+  {
+    item: 'B1', name: 'the browser column: the count of loaded sounds grows to two lines (the "Load from my PC…" button stays put)',
+    prep: async (c) => { if (!c.d.ui().browserOpen) c.d.act('paneToggle', { id: 'browser' }); await c.settle(); },
+    subject: (c) => c.q('.own-list-browser .own-use'),
+    around: (c) => [c.q('.own-list-browser .own-load'), ...all(c.q('.side'), '.own-empty, .pill-btn').slice(0, 8)],
+    states: [[0, 0], [12, 14.5e6], [3, 2e6]].map(([count, bytes]) => (/** @type {Ctx} */ c) => { Object.assign(c.d.ui().ownSounds.use, { count, bytes }); redrawAll(c); }),
+  },
+
   // ------------------------------------------------------------------ the sampler
   {
     item: 'A1', name: 'sampler head: the wave zoomed in and out ("Whole sound" comes and goes)',
@@ -807,7 +859,8 @@ export const CASES = [
   {
     item: 'O2', name: 'Online panel in a room: the room note changes ("open" to "host cannot be reached…"; nothing else in the panel moves)',
     subject: (c) => c.q('.online-words'),
-    around: (c) => [...all(c.q('.menu-online'), '.online-sounds .switch, .online-sounds, .online-inside .pill-btn, .room-code, .room-players')],
+    // (The button "Leave and join again" comes with the note that asks for it: not a neighbour.)
+    around: (c) => [...all(c.q('.menu-online'), '.online-sounds .switch, .online-sounds, .online-inside .pill-btn, .room-code, .room-players')].filter((e) => e.textContent !== 'Leave and join again'),
     states: ['', 'hostLost', 'outOfStep', ''].map((reason) => (/** @type {Ctx} */ c) => { c.d.ui().online = Object.assign({}, c.d.ui().online, { reason, role: 'guest' }); redrawAll(c); }),
     after: (c) => { c.d.ui().ownSounds.sending = []; c.d.ui().online = null; c.d.act('menu', { id: 'online' }); },
   },
@@ -829,7 +882,16 @@ export const CASES = [
       (c) => { c.keep.title.update(titleState(c, { online: 'The room was found, but your PCs could not connect to each other. Try again, or try another network. The versions differ: you have play-test 0.004, the other side has 0.003.', onlineError: true, engine: 'failed' })); },
       (c) => { c.keep.title.update(titleState(c, {})); },
     ],
+  },
+  {
+    item: 'X3', name: 'title screen: Settings open, "Take sounds from friends" switched (its sentence changes length; the buttons stay put)',
+    subject: (c) => c.q('#steady-title .setting-say'),
+    around: (c) => [...all(c.q('#steady-title'), '.title-buttons .button, .title-name, .title-together, .text-field, .title-settings-btn, .setting-switch')],
+    states: ['', 'yes', 'no', ''].map((a) => (/** @type {Ctx} */ c) => { const ui = c.d.ui(); ui.titleSettings = true; ui.ownSounds.accept = a; c.keep.title.update(titleState(c, {})); }),
     after: (c) => {
+      const ui = c.d.ui();
+      ui.titleSettings = false;
+      ui.ownSounds.accept = '';
       const r = c.doc.getElementById('steady-title-root');
       if (r) r.remove();
       const g = c.doc.getElementById('game');

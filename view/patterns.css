@@ -76,7 +76,7 @@
 
 .pat-list-space { flex: 1; }
 .pat-add { width: 1.5rem; height: 1.4rem; font-size: var(--fs-md); font-weight: 600; color: var(--text-1); border-color: var(--line-2); }
-.pat-list > .pat-items { flex: 1; min-height: 0; overflow: auto; align-content: start; padding: 0.3rem; }
+.pat-list > .pat-items { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; align-content: start; padding: 0.3rem; }
 
 /* ---- The pattern picker (top bar) ---- */
 .pat-picker { position: relative; display: flex; align-items: center; gap: 0.25rem; flex: none; }
