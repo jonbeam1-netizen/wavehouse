@@ -8,6 +8,6 @@
   "_aboutRetry": "A save that did not work (storage full, a browser hiccup) is tried again after this long.",
   "openTimeoutMs": 3000,
   "_aboutOpen": "If the browser's song storage does not answer within this time, songs are not saved in this browser for this visit.",
-  "maxFileBytes": 20000000,
-  "_aboutMaxFile": "A song file bigger than this is not opened."
+  "maxFileBytes": 50000000,
+  "_aboutMaxFile": "A song file bigger than this is not opened. Loaded sounds travel inside the file as text (about a third bigger than their samples), so a song with the most sounds allowed (32 MB of samples) needs about 43 MB."
 }
