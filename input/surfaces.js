@@ -10,6 +10,7 @@ import { pianoRollHandler } from './surfaces/pianoRoll.js';
 import { rollLaneHandler } from './surfaces/rollLane.js';
 import { playlistHandler } from './surfaces/playlist.js';
 import { seqLaneHandler } from './surfaces/seqLane.js';
+import { envShapeHandler } from './surfaces/envShape.js';
 
 /**
  * What a view registers.
@@ -59,4 +60,5 @@ export const SURFACE_HANDLERS = {
   rollLane: rollLaneHandler,
   playlist: playlistHandler,
   seqLane: seqLaneHandler,
+  envShape: envShapeHandler,
 };

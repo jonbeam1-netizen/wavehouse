@@ -24,6 +24,9 @@ import { formatValue } from './format.js';
  *           the route whose depth a drag on the ring changes (scope and id go into the ring's
  *           data-scope and data-param), null = the ring is not draggable
  * @property {boolean} [ringActive]        the ring is being dragged: show the depth instead of the value
+ * @property {boolean} [noDrop]            a modulation chip is held over it and it cannot take one: says so
+ * @property {string} [name]               show this name instead of the param's own (a knob whose job changes)
+ * @property {string} [hint]               and this explanation
  */
 
 /** The knob sweeps 270 degrees, from bottom left to bottom right. */
@@ -92,6 +95,7 @@ export function createKnob(opts) {
   root.tabIndex = 0;
   root.setAttribute('role', 'slider');
   root.setAttribute('aria-label', opts.label || def.name);
+  if (def.hint) root.title = def.hint;
 
   const dial = svg('svg', { class: 'knob-dial', viewBox: '0 0 48 48', 'aria-hidden': 'true' });
   const modTrack = svg('path', { class: 'knob-modtrack', d: arcPath(R_MOD, START, START + SWEEP) });
@@ -119,6 +123,8 @@ export function createKnob(opts) {
   const bipolar = isBipolar(def);
   const zeroNorm = bipolar ? toNorm(0, def) : 0;
   let last = '';
+  let shownName = opts.label || def.name;
+  let shownHint = def.hint || '';
 
   return {
     el: root,
@@ -158,8 +164,14 @@ export function createKnob(opts) {
         }
       }
       if (ring) markValue(/** @type {any} */ (ringHit), ring.amount);
+      if (state.name !== undefined && state.name !== shownName) {
+        shownName = state.name;
+        setText(name, shownName);
+        root.setAttribute('aria-label', shownName);
+      }
+      if (state.hint !== undefined && state.hint !== shownHint) { shownHint = state.hint; root.title = shownHint; }
       const showDepth = !!(ring && state.ringActive);
-      const text = showDepth ? depthText(ring ? ring.amount : 0) : formatValue(state.value, def);
+      const text = state.noDrop ? 'no mod' : showDepth ? depthText(ring ? ring.amount : 0) : formatValue(state.value, def);
       if (valueText.textContent !== text) {
         setText(valueText, text);
         if (!showDepth) root.setAttribute('aria-valuetext', text);
@@ -171,6 +183,7 @@ export function createKnob(opts) {
       setClass(root, 'is-active', !!state.active);
       setClass(root, 'is-drop', !!state.drop);
       setClass(root, 'is-drop-ready', !!state.dropReady);
+      setClass(root, 'is-no-drop', !!state.noDrop);
       setClass(root, 'is-off', !!state.off);
       setClass(root, 'is-hover', !!state.hover);
     },

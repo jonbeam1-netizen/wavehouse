@@ -15,6 +15,9 @@ const FILES = {
   wavetables: 'wavetables.json',
   presets: 'presets.json',
   tuning: 'tuning.json',
+  // The synth's LFO shape library and the safe ranges of its Random button (both go into the Defs).
+  lfoShapes: 'lfoShapes.json',
+  randomize: 'randomize.json',
   // The piano roll's scales and chord shapes (kept in musicData.js, not part of the Defs).
   scales: 'scales.json',
   chords: 'chords.json',

@@ -39,17 +39,21 @@
 // paramSet       trackId, param (a synth or drum param id of the track's kind), value
 //                Clamped to the ParamDef. choice = index of the choice, toggle = 0 or 1.
 //                                                                  -> paramSet (old value)
-// patchLoad      trackId, params?, mods?, lfos?   A whole patch at once (loading a preset).
+// patchLoad      trackId, params?, mods?, lfos?, padNames?   A whole patch at once (loading a preset).
+//                Drums: padNames {padId: name} are the kit's own pad names (left out = none).
 //                Missing params get their defaults. Synth: mods left out = none, lfos left out
 //                = default shapes (a short list is filled up with defaults, extra shapes are
 //                dropped). Drums (loading a kit): params are checked against the drum param
 //                defs; mods and lfos must be left out or empty.
 //                                                                  -> patchLoad (old patch)
-// modAdd         trackId, mod {id, source, target, amount}, index?  (synth only, maxMods)
+// modAdd         trackId, mod {id, source, target, amount, curve?, via?, way?}, index?  (synth only, maxMods)
+//                curve -1..1 (0), via: a second source id or '' (''), way: '' | 'one' | 'two' ('')
 //                                                                  -> modRemove
 // modRemove      trackId, modId                                    -> modAdd (same index)
-// modSet         trackId, modId, key: 'source'|'target'|'amount', value
+// modSet         trackId, modId, key: 'source'|'target'|'amount'|'curve'|'via'|'way', value
 //                                                                  -> modSet (old value)
+// padName        trackId (a drum track), pad (a pad id), name ('' = the drum type's own name)
+//                                                                  -> padName (old name)
 // lfoSet         trackId, index (0..lfoCount-1), shape {points: [{x, y, curve}]}
 //                2..64 points, x must not go down, first x is set to 0 and last x to 1.
 //                                                                  -> lfoSet (old shape)
@@ -142,6 +146,7 @@ export const OP = Object.freeze({
   modAdd: 'modAdd',
   modRemove: 'modRemove',
   modSet: 'modSet',
+  padName: 'padName',
   lfoSet: 'lfoSet',
   fxAdd: 'fxAdd',
   fxRemove: 'fxRemove',
@@ -401,8 +406,42 @@ function normMod(m, defs) {
   if (!isObj(m) || !isId(m.id)) return null;
   if (!isSource(defs, m.source) || !isModTarget(defs, m.target)) return null;
   const amount = normNum(m.amount, RANGES.amount.min, RANGES.amount.max, 0);
-  if (amount === null) return null;
-  return { id: m.id, source: m.source, target: m.target, amount };
+  // Left out (a route saved before these existed) = the value that changes nothing.
+  const curve = normNum(m.curve, -1, 1, 0);
+  const via = m.via === undefined || m.via === '' ? '' : (isSource(defs, m.via) ? m.via : null);
+  const way = m.way === undefined ? '' : normWay(m.way);
+  if (amount === null || curve === null || via === null || way === null) return null;
+  return { id: m.id, source: m.source, target: m.target, amount, curve, via, way };
+}
+
+/**
+ * A route's way: '' (as the source gives it), 'one' or 'two'.
+ * @param {any} v
+ * @returns {string|null}
+ */
+function normWay(v) {
+  return v === '' || v === 'one' || v === 'two' ? v : null;
+}
+
+/**
+ * The names a player gave the pads of a drum track, { padId: name }. Left out = none; a pad the
+ * data does not have and an empty name are dropped.
+ * @param {any} v
+ * @param {Defs} defs
+ * @returns {Object<string, string>|null}
+ */
+function normPadNames(v, defs) {
+  /** @type {Object<string, string>} */
+  const out = {};
+  if (v === undefined) return out;
+  if (!isObj(v)) return null;
+  for (const pad of defs.drums.pads) {
+    if (!has(v, pad.id)) continue;
+    const name = normName(v[pad.id], undefined);
+    if (name === null) return null;
+    if (name !== '') out[pad.id] = name;
+  }
+  return out;
 }
 
 /**
@@ -691,7 +730,9 @@ function normTrack(t, defs) {
     }
     trimSlots(slots);
   }
-  return { id: t.id, name, kind, color, volume, pan, mute, solo, swing, params, mods, lfos, effects, slots };
+  const padNames = kind === 'drums' ? normPadNames(t.padNames, defs) : {};
+  if (padNames === null) return null;
+  return { id: t.id, name, kind, color, volume, pan, mute, solo, swing, params, mods, lfos, padNames, effects, slots };
 }
 
 // ---------------------------------------------------------------------------
@@ -894,13 +935,18 @@ function patchLoad(song, e, defs) {
     if (e.mods !== undefined && !(Array.isArray(e.mods) && e.mods.length === 0)) return null;
     if (e.lfos !== undefined && !(Array.isArray(e.lfos) && e.lfos.length === 0)) return null;
   }
+  // A kit brings its own pad names (none when it has none); a synth patch has no pads.
+  const padNames = track.kind === 'drums' ? normPadNames(e.padNames, defs) : {};
+  if (padNames === null) return null;
   const undo = {
     op: OP.patchLoad, trackId: track.id,
     params: copyPlain(track.params), mods: copyPlain(track.mods), lfos: copyPlain(track.lfos),
+    padNames: copyPlain(track.padNames || {}),
   };
   track.params = params;
   track.mods = mods;
   track.lfos = lfos;
+  track.padNames = padNames;
   return undo;
 }
 
@@ -939,11 +985,27 @@ function modSet(song, e, defs) {
   if (e.key === 'source') value = isSource(defs, e.value) ? e.value : null;
   else if (e.key === 'target') value = isModTarget(defs, e.value) ? e.value : null;
   else if (e.key === 'amount') value = normNum(e.value, RANGES.amount.min, RANGES.amount.max, undefined);
+  else if (e.key === 'curve') value = normNum(e.value, -1, 1, undefined);
+  else if (e.key === 'via') value = e.value === '' || isSource(defs, e.value) ? e.value : null;
+  else if (e.key === 'way') value = normWay(e.value);
   else return null;
   if (value === null) return null;
   const old = /** @type {any} */ (mod)[e.key];
   /** @type {any} */ (mod)[e.key] = value;
   return { op: OP.modSet, trackId: track.id, modId: mod.id, key: e.key, value: old };
+}
+
+/** @type {Handler} */
+function padName(song, e, defs) {
+  const track = getTrack(song, e.trackId);
+  if (track === null || track.kind !== 'drums') return null;
+  if (typeof e.pad !== 'string' || !defs.drums.pads.some((p) => p.id === e.pad)) return null;
+  const name = normName(e.name, undefined);
+  if (name === null) return null;
+  if (!isObj(track.padNames)) track.padNames = {};
+  const old = has(track.padNames, e.pad) ? track.padNames[e.pad] : '';
+  if (name === '') delete track.padNames[e.pad]; else track.padNames[e.pad] = name;
+  return { op: OP.padName, trackId: track.id, pad: e.pad, name: old };
 }
 
 /** @type {Handler} */
@@ -1384,7 +1446,7 @@ function batch(song, e, defs) {
 /** @type {Object<string, Handler>} */
 const HANDLERS = {
   songSet, trackAdd, trackRemove, trackRestore, trackSet, trackMove, paramSet, patchLoad,
-  modAdd, modRemove, modSet, lfoSet, fxAdd, fxRemove, fxMove, fxSet,
+  modAdd, modRemove, modSet, padName, lfoSet, fxAdd, fxRemove, fxMove, fxSet,
   patternAdd, patternRemove, patternRestore, patternSet, rowSet, noteAdd, noteRemove, noteSet,
   slotSet, placeAdd, placeRemove, placeSet, markerAdd, markerRemove, markerSet, batch,
 };

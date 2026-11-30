@@ -18,6 +18,7 @@ import { rangeOf } from '../../input/paramMath.js';
  * @property {string[]} [choices]
  * @property {boolean} [mod]
  * @property {number} [step]
+ * @property {string} [hint]   a plain explanation, shown as the control's tooltip
  */
 
 /**

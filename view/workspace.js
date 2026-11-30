@@ -53,7 +53,7 @@ export function createWorkspace(ctx) {
   const clips = createClipsPane();
   panes.mount('mixer', mixer);
   panes.mount('clips', clips);
-  const inst = createInstrumentPanel({ defs, lfoSyncBeats: ctx.lfoSyncBeats });
+  const inst = createInstrumentPanel({ defs, lfoSyncBeats: ctx.lfoSyncBeats, tuning: /** @type {any} */ (ctx).tuning });
   const strip = W.createPianoStrip({ low: PIANO_LOW, high: PIANO_HIGH });
 
   // The middle: the pane stack, the instrument window (over it, or moved into it when docked),
@@ -157,7 +157,10 @@ export function createWorkspace(ctx) {
     else {
       const src = defs.synth.sources.find((s) => s.id === md.source);
       const def = md.over ? defs.synth.byId[md.over.param] : null;
-      W.setText(ghost, (src ? src.name : md.source) + (def ? '  →  ' + paramTitle(def) : ''));
+      // Over a control that takes no modulation, the chip says so.
+      const no = !!md.over && !!md.over.no;
+      W.setText(ghost, (src ? src.name : md.source) + (def ? (no ? '  ✕  ' + paramTitle(def) + ' cannot be modulated' : '  →  ' + paramTitle(def)) : ''));
+      W.setClass(ghost, 'is-no', no);
       ghost.hidden = false;
       ghost.style.transform = 'translate(' + (md.x + 12) + 'px,' + (md.y + 14) + 'px)';
     }

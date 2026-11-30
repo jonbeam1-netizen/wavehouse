@@ -6,7 +6,9 @@
  *  2: swing became an amount (0..1) with a share per track; notes got chance and repeat;
  *     patterns got rowSteps (a loop length per pitch / pad).
  *  3: placements got offsetSteps (a block trimmed from the left), a name and a colour of their
- *     own; the song got markers (named places on the timeline). */
+ *     own; the song got markers (named places on the timeline). Also in 3, all optional with a
+ *     default that changes nothing: mod routes got curve, via and way; tracks got padNames (the
+ *     names a player gave drum pads); many synth and drum params were added. */
 export const FORMAT = 3;
 
 /** Ticks in one step (a 16th note). 96 ticks to a quarter note. */
@@ -114,11 +116,13 @@ export const DEFAULTS = Object.freeze({
  * @property {Object<string, number>} params
  * @property {Mod[]} [mods]
  * @property {LfoShape[]} [lfos]
+ * @property {Object<string, string>} [padNames]   drum kits: names for pads, by pad id
  */
 
 /**
  * @typedef {Object} EffectTypeDef
  * @property {string} name
+ * @property {string} short   a short name for small places (a mixer strip); the name when the data gives none
  * @property {ParamDef[]} params
  * @property {Object<string, ParamDef>} byId
  */
@@ -150,6 +154,10 @@ export const DEFAULTS = Object.freeze({
  * @property {string} source
  * @property {string} target   a synth param id with mod: true
  * @property {number} amount   -1..1
+ * @property {number} curve    -1..1, bends the source before it is used (0 = as it is)
+ * @property {string} via      a second source id whose value scales this route, or '' for none
+ * @property {''|'one'|'two'} way   '' = the way the source gives it; 'one' = only one way from the
+ *                             knob's place; 'two' = both ways around it
  */
 
 /**
@@ -231,6 +239,8 @@ export const DEFAULTS = Object.freeze({
  * @property {Object<string, number>} params   every param of its kind, always complete
  * @property {Mod[]} mods                      synth only
  * @property {LfoShape[]} lfos                 synth only, Defs.synth.lfoCount of them
+ * @property {Object<string, string>} padNames  drums only: names the player gave pads, by pad id;
+ *                                              a pad not in it shows the name of its drum type
  * @property {Effect[]} effects
  * @property {string[]} slots                  clip grid column: pattern ids, '' is empty. No trailing ''.
  */
@@ -492,6 +502,38 @@ export function padIndexOf(pitch) {
 }
 
 /**
+ * The drum type a pad of a drum track plays: an index into Defs.drums.pads (each pad can be set
+ * to play the drum of any pad). A track without that param plays the pad's own drum.
+ * @param {Track} track
+ * @param {Defs} defs
+ * @param {number} index   pad index
+ * @returns {number}
+ */
+export function padTypeOf(track, defs, index) {
+  const pad = defs.drums.pads[index];
+  if (!pad) return index;
+  const v = track && track.params ? track.params[pad.id + '.type'] : undefined;
+  const t = isNumber(v) ? Math.round(v) : index;
+  return t >= 0 && t < defs.drums.pads.length ? t : index;
+}
+
+/**
+ * The name a pad of a drum track shows: the one the player gave it, else the name of the drum
+ * type it plays.
+ * @param {Track} track
+ * @param {Defs} defs
+ * @param {number} index   pad index
+ * @returns {string}
+ */
+export function padLabel(track, defs, index) {
+  const pad = defs.drums.pads[index];
+  if (!pad) return '';
+  const own = track && track.padNames ? track.padNames[pad.id] : undefined;
+  if (typeof own === 'string' && own !== '') return own;
+  return defs.drums.pads[padTypeOf(track, defs, index)].name;
+}
+
+/**
  * Every param of a kind at its default.
  * @param {ParamDef[]} list
  * @returns {Object<string, number>}
@@ -589,6 +631,7 @@ export function createTrack(defs, kind, id, name, color) {
     params: defaultParams(paramDefsFor(defs, kind)),
     mods: [],
     lfos,
+    padNames: {},
     effects: [],
     slots: [],
   };

@@ -18,7 +18,7 @@ export function createToggle(opts) {
   markControl(root, 'toggle', opts.def, opts.scope);
   const label = opts.label || opts.def.name;
   root.setAttribute('aria-label', label);
-  root.title = label;
+  root.title = opts.def.hint ? label + ': ' + opts.def.hint : label;
 
   if (look === 'power') {
     const icon = svg('svg', { class: 'toggle-icon', viewBox: '0 0 16 16', 'aria-hidden': 'true' });

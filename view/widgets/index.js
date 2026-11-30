@@ -9,6 +9,8 @@ export { createNumberBox } from './numberBox.js';
 export { createEnvelope } from './envelope.js';
 export { createLfoEditor } from './lfoEditor.js';
 export { createWaveDisplay } from './wavetable.js';
+export { createFilterCurve } from './filterCurve.js';
+export { createScope } from './scope.js';
 export { createMeter, meterPos } from './meter.js';
 export { createModChip } from './modChip.js';
 export { createTabs } from './tabs.js';

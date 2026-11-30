@@ -1,6 +1,8 @@
 // The wavetable display. 'single' draws one wave (the frame at the table position, blended between
 // its two nearest frames). 'stack' draws the frames one behind the other, leaning back to the
 // right, with the current frame lit, so the whole table's movement reads at a glance.
+// With a `shape` (state.shape: a function from the plain wave to the wave as it sounds) both
+// pictures show the result of the oscillator's warps, not the bare table.
 
 import { el, token, tokenNumber } from './dom.js';
 import { createSharpCanvas } from './canvas.js';
@@ -12,6 +14,8 @@ import { createSharpCanvas } from './canvas.js';
  * @property {Float32Array} [wave]       draw this wave instead (single mode)
  * @property {'single'|'stack'} [mode]
  * @property {boolean} [off]
+ * @property {((wave: (p: number) => number, p: number) => number)|null} [shape]
+ *           what the oscillator makes of a wave at phase p (its warps); null = the wave as it is
  */
 
 /**
@@ -76,7 +80,10 @@ export function createWaveDisplay(opts) {
     const ft = fx - Math.floor(fx);
     const n = Math.max(2, Math.ceil(w - pad * 2));
     /** @param {number} p @returns {number} */
-    const value = (p) => (state.wave ? sampleAt(state.wave, p) : sampleAt(fa, p) * (1 - ft) + sampleAt(fb, p) * ft);
+    const plain = (p) => (state.wave ? sampleAt(state.wave, p) : sampleAt(fa, p) * (1 - ft) + sampleAt(fb, p) * ft);
+    const shape = state.shape || null;
+    /** @param {number} p @returns {number} */
+    const value = (p) => { const v = shape ? shape(plain, p) : plain(p); return v > 1.05 ? 1.05 : v < -1.05 ? -1.05 : v; };
 
     ctx.beginPath();
     for (let i = 0; i <= n; i++) {
@@ -131,14 +138,18 @@ export function createWaveDisplay(opts) {
      * @param {number} k  0 = front, 1 = back
      * @returns {void}
      */
+    const shape = state.shape || null;
     const traceAt = (f, k) => {
       const ox = pad + k * depthX;
       const oy = baseY - k * depthY;
+      const plain = (/** @type {number} */ p) => sampleAt(f, p);
       ctx.beginPath();
       for (let i = 0; i <= n; i++) {
         const p = i / n;
         const x = ox + p * waveW;
-        const y = oy - sampleAt(f, p) * amp;
+        let v = shape ? shape(plain, p) : plain(p);
+        if (v > 1.05) v = 1.05; else if (v < -1.05) v = -1.05;
+        const y = oy - v * amp;
         if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
     };

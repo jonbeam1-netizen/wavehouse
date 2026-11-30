@@ -15,7 +15,7 @@ const KEY = 'wavehouse.v' + SAVE_VERSION;
 
 /** @returns {Settings} */
 export function defaultSettings() {
-  return { volume: 1, muted: false, lastSongId: '', playerName: '' };
+  return { volume: 1, muted: false, lastSongId: '', playerName: '', favourites: [], lfoShapes: [] };
 }
 
 /**
@@ -31,6 +31,11 @@ export function loadSettings() {
       if (typeof raw.muted === 'boolean') s.muted = raw.muted;
       if (typeof raw.lastSongId === 'string' && raw.lastSongId.length <= 200) s.lastSongId = raw.lastSongId;
       if (typeof raw.playerName === 'string' && raw.playerName.length <= 24) s.playerName = raw.playerName;
+      // This player's favourite sounds (ids) and own LFO shapes: small lists, checked lightly.
+      if (Array.isArray(raw.favourites)) s.favourites = raw.favourites.filter((/** @type {any} */ x) => typeof x === 'string' && x.length <= 64).slice(0, 200);
+      if (Array.isArray(raw.lfoShapes)) {
+        s.lfoShapes = raw.lfoShapes.filter((/** @type {any} */ x) => x && typeof x.id === 'string' && typeof x.name === 'string' && Array.isArray(x.points) && x.points.length <= 64).slice(0, 24);
+      }
     }
   } catch (err) {
     // A broken or blocked save must never stop the game: carry on with the defaults.
@@ -52,6 +57,8 @@ export function saveSettings(settings) {
     muted: typeof settings.muted === 'boolean' ? settings.muted : prev.muted,
     lastSongId: typeof settings.lastSongId === 'string' ? settings.lastSongId : prev.lastSongId,
     playerName: typeof settings.playerName === 'string' ? settings.playerName.slice(0, 24) : prev.playerName,
+    favourites: Array.isArray(settings.favourites) ? settings.favourites : prev.favourites,
+    lfoShapes: Array.isArray(settings.lfoShapes) ? settings.lfoShapes : prev.lfoShapes,
   };
   try {
     localStorage.setItem(KEY, JSON.stringify(next));

@@ -134,6 +134,7 @@ async function boot() {
 
   const workspace = createWorkspace({
     defs, lfoSyncBeats: (data.tuning.engine && data.tuning.engine.lfoSyncBeats) || [],
+    tuning: data.tuning.engine,
     name: GAME_NAME, playtest: PLAYTEST, date: PLAYTEST_DATE,
   });
   workspace.el.hidden = true;

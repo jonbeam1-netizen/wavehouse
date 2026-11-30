@@ -30,6 +30,7 @@ export function createChoice(opts) {
 
   const root = el('div', 'choice' + (opts.inline ? ' choice-inline' : ''));
   markControl(root, 'choice', def, scope);
+  if (def.hint) root.title = def.hint;
   if (opts.label) root.append(el('span', 'choice-caption', opts.label));
 
   const box = el('div', 'choice-box');

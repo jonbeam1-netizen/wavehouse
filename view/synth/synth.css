@@ -1,0 +1,215 @@
+/* The synth panel and the drum panel: what was added on top of workspace.css (which still holds
+   the 12 column grid and the first version of these panels). Every colour and size is a theme
+   value (data/themes/default.json, groups "Synth panel" and "Drum panel"). */
+
+/* ---- named groups of controls inside a section ---- */
+.sub-groups {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--synth-group-gap-y) var(--synth-group-gap-x);
+}
+
+.sub-group {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--synth-sub-line);
+}
+
+.sub-cap {
+  font-size: var(--fs-2xs);
+  font-weight: 650;
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--synth-sub-cap);
+  white-space: nowrap;
+}
+
+.sub-cap:empty { display: none; }
+.sub-cap[title] { cursor: help; }
+
+.sub-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.3rem 0.2rem;
+}
+
+/* A knob is as wide as the theme says, and wider when its name needs it (names are never cut). */
+.sub-items > .knob { width: auto; min-width: var(--synth-knob-w); }
+.sub-items > .choice { margin: 0 0.15rem 0.15rem; }
+.sub-items > .choice .choice-name { min-width: 3.2rem; }
+.sub-items > .toggle { margin: 0 0.15rem 0.15rem; }
+.sub-items > .choice.is-off, .sub-items > .knob.is-off { opacity: var(--synth-dim); }
+
+/* ---- sections: where each sits in the 12 column grid ---- */
+.synth-panel .sec-rnd, .synth-panel .sec-macros, .synth-panel .sec-voice { grid-column: span 4; }
+
+@container inst (max-width: 80rem) {
+  .synth-panel .sec-rnd, .synth-panel .sec-macros { grid-column: span 6; }
+  .synth-panel .sec-voice { grid-column: span 12; }
+}
+
+@container inst (max-width: 46rem) {
+  .synth-panel .sec-rnd, .synth-panel .sec-macros, .synth-panel .sec-voice { grid-column: span 12; }
+}
+
+/* ---- oscillator ---- */
+.synth-panel .wave-wrap .wave-display { height: var(--synth-wave-h); }
+.wave-note {
+  position: absolute;
+  left: 0.45rem;
+  top: 0.3rem;
+  font-size: var(--fs-2xs);
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--synth-sub-cap);
+  pointer-events: none;
+}
+
+/* ---- filters ---- */
+.synth-panel .filter-curve { height: var(--synth-curve-h); width: 100%; }
+.filter-col-1 .sub-title { color: var(--filter-curve-a); }
+.filter-col-2 .sub-title { color: var(--filter-curve-b); }
+.filter-col.is-off .sub-title { opacity: var(--synth-dim); }
+
+/* ---- envelopes ---- */
+.synth-panel .sec-env .envelope { height: var(--synth-env-h); }
+.envelope.can-bend .display-canvas { cursor: ns-resize; }
+
+/* ---- LFOs ---- */
+.lfo-wrap { position: relative; display: block; }
+.lfo-tools { position: absolute; right: 0.3rem; top: 0.3rem; display: flex; gap: 0.25rem; }
+.lfo-tools .pill-btn { height: 1.35rem; padding: 0 0.45rem; background: var(--bg-panel-head); }
+
+.lfo-shape-sheet { position: fixed; z-index: 60; width: min(27rem, calc(100vw - 1rem)); max-height: min(30rem, calc(100vh - 1rem)); overflow: auto; }
+.shape-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.6rem, 1fr)); gap: 2px; }
+.shape-own { display: flex; align-items: center; min-width: 0; }
+.shape-own .shape-item { flex: 1; }
+
+.shape-item {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  height: 1.7rem;
+  padding: 0 0.4rem;
+  border: 0;
+  border-radius: var(--r-1);
+  background: none;
+  color: var(--text-1);
+  font-size: var(--fs-xs);
+  text-align: left;
+  cursor: pointer;
+}
+
+.shape-item:hover, .shape-item:focus-visible { background: var(--bg-hover); outline: none; }
+.shape-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shape-icon { flex: none; width: 2.1rem; height: 0.95rem; }
+.shape-icon path { fill: none; stroke: var(--mod); stroke-width: 1.3; stroke-linejoin: round; }
+
+/* ---- random sources ---- */
+.rnd-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+.rnd-col { display: grid; gap: 0.4rem; align-content: start; min-width: 0; }
+.rnd-col + .rnd-col { padding-left: 0.6rem; border-left: 1px solid var(--line-1); }
+.rnd-col .sub-group { border-top: 0; padding-top: 0; }
+
+@container inst (max-width: 30rem) {
+  .rnd-cols { grid-template-columns: minmax(0, 1fr); }
+  .rnd-col + .rnd-col { padding-left: 0; border-left: 0; border-top: 1px solid var(--line-1); padding-top: 0.5rem; }
+}
+
+/* ---- voice and scope ---- */
+.scope-wrap { display: grid; gap: 0.2rem; }
+.synth-panel .scope { height: var(--synth-scope-h); width: 100%; }
+
+/* ---- a knob that cannot take the modulation source held over it ---- */
+.knob.is-no-drop .knob-body { stroke: var(--knob-no-drop); }
+.knob.is-no-drop .knob-name { color: var(--knob-no-drop); }
+.knob.is-no-drop .knob-value { visibility: visible; color: var(--knob-no-drop); }
+.modchip-ghost.is-no { border-color: var(--knob-no-drop); color: var(--knob-no-drop); }
+
+/* ---- the modulation list ---- */
+.synth-panel .mod-row {
+  grid-template-columns: minmax(7.4rem, 9rem) minmax(7.4rem, 9rem) minmax(8rem, 1.2fr) minmax(6rem, 1fr) minmax(5rem, 0.7fr) 6.2rem 1.4rem;
+}
+
+.mod-sort { display: inline-flex; align-items: center; gap: 0.3rem; }
+.mod-row .choice.is-unset .choice-name-text { color: var(--text-3); }
+.mod-row button.mod-target {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+  min-width: 0;
+  height: var(--control-h);
+  padding: 0 0.45rem;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-2);
+  background: var(--bg-inset);
+  cursor: pointer;
+}
+
+.mod-row button.mod-target:hover { border-color: var(--line-3); }
+.mod-row .mod-curve .fader-fill { background: var(--mod-dim); }
+.mod-row .mod-way { padding: 0 0.35rem; white-space: nowrap; }
+.mod-row .mod-way.is-set { color: var(--mod-bright); border-color: var(--mod-dim); }
+.mod-row-head > span[title] { cursor: help; }
+
+@container inst (max-width: 60rem) {
+  /* Two lines per route: who and where on the first, how on the second. */
+  .synth-panel .mod-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) 1.4rem; row-gap: 0.2rem; }
+  .synth-panel .mod-row > :nth-child(4) { grid-column: 1 / span 1; grid-row: 2; }
+  .synth-panel .mod-row > :nth-child(5) { grid-column: 2 / span 1; grid-row: 2; }
+  .synth-panel .mod-row > :nth-child(6) { grid-column: 3 / span 1; grid-row: 2; justify-self: start; }
+  .synth-panel .mod-row > :nth-child(7) { grid-column: 4; grid-row: 1; }
+  .synth-panel .mod-row-head > :nth-child(n + 4) { display: none; }
+  .synth-panel .mod-row .fader-name { display: inline; }
+}
+
+.mod-target-sheet { position: fixed; z-index: 60; width: min(52rem, calc(100vw - 1rem)); max-width: none; max-height: min(34rem, calc(100vh - 1rem)); overflow: auto; }
+.mod-target-groups { columns: 5 8.5rem; column-gap: 0.6rem; }
+.mod-target-group { display: grid; gap: 0; break-inside: avoid; margin-bottom: 0.45rem; }
+.mod-target-group .sub-cap { padding: 0.1rem 0.4rem; }
+.mod-target-group .menu-item { padding: 0.2rem 0.4rem; font-size: var(--fs-xs); border-radius: var(--r-1); cursor: pointer; }
+.mod-target-group .menu-item.is-current { background: var(--mod-wash); color: var(--mod-bright); }
+
+/* ---- sound lists: search, favourites ---- */
+.sound-search { width: 100%; }
+.sound-cell { display: flex; align-items: stretch; min-width: 0; border-radius: var(--r-1); }
+.sound-cell[hidden] { display: none; }
+.sound-cell .sound-item { flex: 1; min-width: 0; }
+
+.sound-fav {
+  flex: none;
+  width: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  opacity: var(--fav-off);
+  cursor: pointer;
+}
+
+.sound-cell:hover .sound-fav, .sound-fav:focus-visible { opacity: 0.85; }
+.sound-fav.is-on { color: var(--fav-on); opacity: 1; }
+.sound-list .empty-note { padding: 0.3rem 0.45rem; }
+
+/* ---- preset bar: A / B and Random ---- */
+.preset-ab { display: inline-flex; align-items: center; gap: 0.1rem; padding: 0 0.3rem; }
+.ab-side { width: 1.15rem; line-height: 1.2rem; text-align: center; border-radius: var(--r-1); font-weight: 650; }
+.ab-side.is-on { background: var(--accent-fill); color: var(--accent); }
+
+/* ---- drum panel ---- */
+.pad { position: relative; }
+.pad-mark { position: absolute; right: 0.3rem; top: 0.2rem; font-size: var(--fs-2xs); color: var(--pad-mark); font-variant-numeric: tabular-nums; }
+.sec-pads.is-picking .pad.is-target { border-style: dashed; border-color: var(--pad-target); color: var(--text-1); cursor: copy; }
+.pad-pick-note { color: var(--pad-target); }
+.pad-rename { width: 9rem; height: 1.35rem; }
+.pad-type-slot { display: inline-flex; }
+.pad-groups { align-items: flex-start; }
+.sec-padsound .panel-tools { gap: 0.3rem; flex-wrap: wrap; justify-content: flex-end; }
+.sec-padsound .panel-tools .pill-btn { height: 1.35rem; padding: 0 0.45rem; }

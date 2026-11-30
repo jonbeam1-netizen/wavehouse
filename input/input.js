@@ -221,6 +221,14 @@ export function startInput(root, onAction, options) {
     return action;
   }
 
+  // A text field with data-live reports its text on every keystroke (a search box):
+  // { type: <the data-live value>, value (the text) }.
+  root.addEventListener('input', (event) => {
+    const el = event.target;
+    if (!(el instanceof HTMLInputElement) || !el.dataset.live) return;
+    onAction(el.dataset.live, { type: el.dataset.live, value: el.value });
+  }, { signal });
+
   // A typed value in a number box, or a text field with data-change, is kept when the field loses
   // focus or Enter is pressed (input/keyboard.js blurs it on Enter).
   root.addEventListener('change', (event) => {

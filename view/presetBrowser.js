@@ -1,9 +1,15 @@
 // The preset bar of the instrument window: the current patch name (with a mark once it was changed
-// since loading), previous / next, the sound list (the same one as the Browser pane) and Init.
+// since loading), previous / next, the sound list (the same one as the Browser pane, with search
+// and favourites), Init, A / B compare and Random.
+//   A / B   two versions of the sound side by side: the button flips between them. The first flip
+//           copies what you have to the other side, so you can change one and compare.
+//   Random  turns the knobs to random places inside safe ranges (data/randomize.json). One undo step.
 
 import * as W from './widgets/index.js';
 import { createSoundList } from './soundList.js';
-import { ACTION_PRESET_OPEN, ACTION_PRESET_STEP, ACTION_PATCH_INIT, ACTION_CANCEL } from '../input/actions.js';
+import {
+  ACTION_PRESET_OPEN, ACTION_PRESET_STEP, ACTION_PATCH_INIT, ACTION_CANCEL, ACTION_PATCH_AB, ACTION_PATCH_RANDOM,
+} from '../input/actions.js';
 
 /** @typedef {import('../song/song.js').Preset} Preset */
 /** @typedef {import('../uiState.js').UiState} UiState */
@@ -30,9 +36,9 @@ function button(cls, text, action, title) {
 export function createPresetBrowser(ctx) {
   const root = W.el('div', 'preset-bar');
 
-  const prev = button('choice-step', '‹', ACTION_PRESET_STEP, 'Previous preset');
+  const prev = button('choice-step', '‹', ACTION_PRESET_STEP, 'Previous preset (of the ones the list shows)');
   prev.dataset.dir = '-1';
-  const next = button('choice-step', '›', ACTION_PRESET_STEP, 'Next preset');
+  const next = button('choice-step', '›', ACTION_PRESET_STEP, 'Next preset (of the ones the list shows)');
   next.dataset.dir = '1';
   const name = button('choice-name preset-name', '', ACTION_PRESET_OPEN, 'Browse presets');
   const nameText = W.el('span', 'choice-name-text');
@@ -42,6 +48,11 @@ export function createPresetBrowser(ctx) {
   const box = W.el('div', 'choice-box preset-box');
   box.append(prev, name, next);
   const init = button('pill-btn', 'Init', ACTION_PATCH_INIT, 'Start from the plain starting patch');
+  const ab = button('pill-btn preset-ab', '', ACTION_PATCH_AB);
+  const abA = W.el('span', 'ab-side', 'A');
+  const abB = W.el('span', 'ab-side', 'B');
+  ab.append(abA, abB);
+  const random = button('pill-btn', 'Random', ACTION_PATCH_RANDOM, 'Turn the knobs to random places inside safe ranges (routes and LFO shapes stay). One undo step.');
 
   const pop = W.el('div', 'preset-pop');
   const backdrop = W.el('div', 'choice-backdrop');
@@ -50,7 +61,7 @@ export function createPresetBrowser(ctx) {
   const list = createSoundList({ presets: ctx.presets, layout: 'grid' });
   sheet.append(list.el);
   pop.append(backdrop, sheet);
-  root.append(W.el('span', 'bar-caption', 'Preset'), box, init, pop);
+  root.append(W.el('span', 'bar-caption', 'Preset'), box, init, ab, random, pop);
 
   return {
     el: root,
@@ -60,6 +71,13 @@ export function createPresetBrowser(ctx) {
       changed.hidden = !patch.changed;
       pop.hidden = !ui.presetOpen;
       W.setClass(root, 'is-open', ui.presetOpen);
+      const state = ui.synthUi && ui.synthUi.ab ? ui.synthUi.ab[trackId] : null;
+      const side = state ? state.side : 'a';
+      W.setClass(abA, 'is-on', side === 'a');
+      W.setClass(abB, 'is-on', side === 'b');
+      ab.title = 'Compare two versions of this sound. You hear ' + side.toUpperCase() + ' now; click for ' + (side === 'a' ? 'B' : 'A')
+        + (state && state.other ? '.' : ' (it starts as a copy of this one).');
+      ab.setAttribute('aria-label', ab.title);
       if (ui.presetOpen) list.update(ui, patch.id);
     },
   };

@@ -283,6 +283,35 @@ export const ACTION_NUDGE_DOWN_OCTAVE = 'nudgeDownOctave';
 /** A small move left or right (Shift + arrow): a quarter of the grid step. */
 export const ACTION_NUDGE_LEFT_FINE = 'nudgeLeftFine';
 export const ACTION_NUDGE_RIGHT_FINE = 'nudgeRightFine';
+// ---- The synth panel and the drum panel (appSynth.js).
+
+/** Switch a modulation route between one way and two ways. { id } */
+export const ACTION_MOD_WAY = 'modWay';
+/** Open the list of knobs a route can move (the same one again closes it). { id } */
+export const ACTION_MOD_TARGET_OPEN = 'modTargetOpen';
+/** Point a route at another knob. { id, param } */
+export const ACTION_MOD_TARGET = 'modTarget';
+/** Open or close the shape list of an LFO. { index } */
+export const ACTION_LFO_MENU = 'lfoMenu';
+/** Put a shape from the list into an LFO. { index, shape (its id), own ('1' for one of the player's own) } */
+export const ACTION_LFO_SHAPE_LOAD = 'lfoShapeLoad';
+/** Keep an LFO's shape among the player's own shapes. { index } */
+export const ACTION_LFO_SHAPE_SAVE = 'lfoShapeSave';
+/** Remove one of the player's own shapes. { shape } */
+export const ACTION_LFO_SHAPE_DROP = 'lfoShapeDrop';
+/** The text typed in a sound list's search box, as it is typed. { value } */
+export const ACTION_PRESET_SEARCH = 'presetSearch';
+/** Mark a sound as a favourite, or take the mark away. { id } */
+export const ACTION_PRESET_FAV = 'presetFav';
+/** Flip between the two versions (A and B) of the selected synth's sound. */
+export const ACTION_PATCH_AB = 'patchAB';
+/** Turn the selected synth's knobs to random places inside safe ranges. */
+export const ACTION_PATCH_RANDOM = 'patchRandom';
+/** A pad tool of the drum panel. { tool: 'rename'|'copy'|'swap', pad } (copy and swap then wait for a click on the other pad) */
+export const ACTION_PAD_TOOL = 'padTool';
+/** The typed pad name. { pad, value } */
+export const ACTION_PAD_RENAME = 'padRename';
+
 /** Shortcuts for the picked row of the sequencer: move its hits one step (wrapping). */
 export const ACTION_SEQ_SHIFT_LEFT = 'seqShiftLeft';
 export const ACTION_SEQ_SHIFT_RIGHT = 'seqShiftRight';

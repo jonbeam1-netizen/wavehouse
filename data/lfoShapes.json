@@ -1,0 +1,23 @@
+{
+  "about": "Our own LFO shapes, offered in every LFO's shape list (Shapes in the LFO section). A shape is a list of points: x 0..1 across (not going down; the first is 0 and the last is 1), y 0..1 up, and curve -1..1 for the stretch from that point to the next (0 straight, above 0 starts slow, below 0 starts fast). Add a shape here and it shows in the list.",
+  "shapes": [
+    {"id": "triangle", "name": "Triangle", "points": [{"x": 0, "y": 0, "curve": 0}, {"x": 0.5, "y": 1, "curve": 0}, {"x": 1, "y": 0, "curve": 0}]},
+    {"id": "round", "name": "Round wave", "points": [{"x": 0, "y": 0.5, "curve": -0.28}, {"x": 0.25, "y": 1, "curve": 0.28}, {"x": 0.5, "y": 0.5, "curve": -0.28}, {"x": 0.75, "y": 0, "curve": 0.28}, {"x": 1, "y": 0.5, "curve": 0}]},
+    {"id": "ramp-up", "name": "Ramp up", "points": [{"x": 0, "y": 0, "curve": 0}, {"x": 1, "y": 1, "curve": 0}]},
+    {"id": "ramp-down", "name": "Ramp down", "points": [{"x": 0, "y": 1, "curve": 0}, {"x": 1, "y": 0, "curve": 0}]},
+    {"id": "square", "name": "Square", "points": [{"x": 0, "y": 1, "curve": 0}, {"x": 0.5, "y": 1, "curve": 0}, {"x": 0.502, "y": 0, "curve": 0}, {"x": 1, "y": 0, "curve": 0}]},
+    {"id": "pulse-quarter", "name": "Short pulse", "points": [{"x": 0, "y": 1, "curve": 0}, {"x": 0.25, "y": 1, "curve": 0}, {"x": 0.252, "y": 0, "curve": 0}, {"x": 1, "y": 0, "curve": 0}]},
+    {"id": "pluck", "name": "Pluck", "points": [{"x": 0, "y": 1, "curve": -0.55}, {"x": 1, "y": 0, "curve": 0}]},
+    {"id": "swell", "name": "Swell", "points": [{"x": 0, "y": 0, "curve": 0.55}, {"x": 1, "y": 1, "curve": 0}]},
+    {"id": "pump", "name": "Pump", "points": [{"x": 0, "y": 0, "curve": -0.5}, {"x": 0.6, "y": 1, "curve": 0}, {"x": 1, "y": 1, "curve": 0}]},
+    {"id": "shark", "name": "Shark fin", "points": [{"x": 0, "y": 0, "curve": -0.45}, {"x": 0.7, "y": 1, "curve": 0.4}, {"x": 1, "y": 0, "curve": 0}]},
+    {"id": "bounce", "name": "Bounce", "points": [{"x": 0, "y": 1, "curve": 0.4}, {"x": 0.3, "y": 0, "curve": -0.4}, {"x": 0.5, "y": 0.6, "curve": 0.4}, {"x": 0.7, "y": 0, "curve": -0.4}, {"x": 0.83, "y": 0.3, "curve": 0.4}, {"x": 0.95, "y": 0, "curve": 0}, {"x": 1, "y": 0, "curve": 0}]},
+    {"id": "steps-4-up", "name": "4 steps up", "points": [{"x": 0, "y": 0, "curve": 0}, {"x": 0.25, "y": 0, "curve": 0}, {"x": 0.252, "y": 0.333, "curve": 0}, {"x": 0.5, "y": 0.333, "curve": 0}, {"x": 0.502, "y": 0.667, "curve": 0}, {"x": 0.75, "y": 0.667, "curve": 0}, {"x": 0.752, "y": 1, "curve": 0}, {"x": 1, "y": 1, "curve": 0}]},
+    {"id": "steps-4-down", "name": "4 steps down", "points": [{"x": 0, "y": 1, "curve": 0}, {"x": 0.25, "y": 1, "curve": 0}, {"x": 0.252, "y": 0.667, "curve": 0}, {"x": 0.5, "y": 0.667, "curve": 0}, {"x": 0.502, "y": 0.333, "curve": 0}, {"x": 0.75, "y": 0.333, "curve": 0}, {"x": 0.752, "y": 0, "curve": 0}, {"x": 1, "y": 0, "curve": 0}]},
+    {"id": "zigzag", "name": "Zigzag", "points": [{"x": 0, "y": 0, "curve": 0}, {"x": 0.125, "y": 1, "curve": 0}, {"x": 0.25, "y": 0.2, "curve": 0}, {"x": 0.375, "y": 0.9, "curve": 0}, {"x": 0.5, "y": 0.35, "curve": 0}, {"x": 0.625, "y": 0.8, "curve": 0}, {"x": 0.75, "y": 0.45, "curve": 0}, {"x": 0.875, "y": 0.7, "curve": 0}, {"x": 1, "y": 0, "curve": 0}]},
+    {"id": "gate-3", "name": "3 gates", "points": [{"x": 0, "y": 1, "curve": 0}, {"x": 0.2, "y": 1, "curve": 0}, {"x": 0.202, "y": 0, "curve": 0}, {"x": 0.333, "y": 0, "curve": 0}, {"x": 0.335, "y": 1, "curve": 0}, {"x": 0.533, "y": 1, "curve": 0}, {"x": 0.535, "y": 0, "curve": 0}, {"x": 0.666, "y": 0, "curve": 0}, {"x": 0.668, "y": 1, "curve": 0}, {"x": 0.866, "y": 1, "curve": 0}, {"x": 0.868, "y": 0, "curve": 0}, {"x": 1, "y": 0, "curve": 0}]},
+    {"id": "heartbeat", "name": "Heartbeat", "points": [{"x": 0, "y": 0, "curve": 0}, {"x": 0.05, "y": 1, "curve": -0.4}, {"x": 0.2, "y": 0, "curve": 0}, {"x": 0.28, "y": 0.7, "curve": -0.4}, {"x": 0.45, "y": 0, "curve": 0}, {"x": 1, "y": 0, "curve": 0}]},
+    {"id": "hill", "name": "Hill", "points": [{"x": 0, "y": 0, "curve": 0.45}, {"x": 0.25, "y": 0.5, "curve": -0.45}, {"x": 0.5, "y": 1, "curve": 0.45}, {"x": 0.75, "y": 0.5, "curve": -0.45}, {"x": 1, "y": 0, "curve": 0}]},
+    {"id": "late-snap", "name": "Late snap", "points": [{"x": 0, "y": 0, "curve": 0}, {"x": 0.8, "y": 0.1, "curve": 0.6}, {"x": 0.95, "y": 1, "curve": -0.5}, {"x": 1, "y": 0, "curve": 0}]}
+  ]
+}

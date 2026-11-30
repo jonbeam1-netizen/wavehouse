@@ -9,6 +9,7 @@ import { presetsForTag } from './view/soundList.js';
 import { createPatternActions } from './appPatterns.js';
 import { createMixActions } from './appMix.js';
 import { createSongActions } from './appSongs.js';
+import { createSynthActions } from './appSynth.js';
 import { DRUM_BASE_PITCH } from './song/song.js';
 import * as A from './input/actions.js';
 
@@ -262,7 +263,7 @@ export function createApp(deps) {
     if (!t) return;
     const edit = t.kind === 'synth'
       ? { op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), mods: copyPlain(preset.mods || []), lfos: copyPlain(preset.lfos || []) }
-      : { op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params) };
+      : { op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), padNames: copyPlain(/** @type {any} */ (preset).padNames || {}) };
     const ok = store.request(edit, { gesture });
     if (!ok) return;
     ui.patch[t.id] = { id: preset.id, name: preset.name, changed: false };
@@ -280,7 +281,7 @@ export function createApp(deps) {
   function stepPreset(dir) {
     const t = selected();
     if (!t) return;
-    const list = presetsForTag(defs.presets.synth, ui.presetTag);
+    const list = presetsForTag(defs.presets.synth, ui.presetTag, ui);
     if (!list.length) return;
     const cur = ui.patch[t.id] ? list.findIndex((p) => p.id === ui.patch[t.id].id) : -1;
     const next = cur < 0 ? (dir > 0 ? 0 : list.length - 1) : (cur + dir + list.length) % list.length;
@@ -489,6 +490,8 @@ export function createApp(deps) {
     sessionPosition: deps.sessionPosition,
   });
 
+  const synthActs = createSynthActions({ defs, store, ui, settings, saveSettings: deps.saveSettings, redraw, selected, ensureTables });
+
   // ---------------------------------------------------------------- actions
 
   /**
@@ -507,6 +510,8 @@ export function createApp(deps) {
     // The mixer, effects and clips (appMix.js); songs, files and online play (appSongs.js).
     if (mix.handle(type, action)) return;
     if (songs && songs.handle(type, action)) return;
+    // The synth panel's and the drum panel's own actions (appSynth.js).
+    if (synthActs.handle(type, action)) return;
     switch (type) {
       case A.ACTION_TOGGLE_MUTE:
         if (deps.mutedByAddress) return;

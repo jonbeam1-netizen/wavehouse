@@ -1,6 +1,8 @@
 // The envelope display: draws attack, hold, decay, sustain and release, with the curve amounts.
 // Stage widths follow the square root of their times, so a 2 ms attack is still visible next to a
 // 4 s release. The curves use the same shapeCurve as the LFO (input/paramMath.js).
+// The three bent stages (attack, decay, release) can be grabbed: hit(x, y) says which stage is
+// under a spot, and input/surfaces/envShape.js turns a drag up or down into that stage's bend.
 
 import { el, token, tokenNumber } from './dom.js';
 import { createSharpCanvas } from './canvas.js';
@@ -19,26 +21,27 @@ import { shapeCurve } from '../../input/paramMath.js';
  * @property {number} [releaseCurve]
  * @property {boolean} [off]
  * @property {number|null} [level]   0..1, the envelope's output now (null = nothing sounding)
+ * @property {boolean} [loop]        it starts again after the decay while a key is held
+ * @property {string} [hover]        the stage under the pointer: 'attack', 'decay', 'release' or ''
  */
 
 /**
  * Builds an envelope display.
- * @returns {{el: HTMLElement, update: (state: EnvelopeState) => void}}
+ * @returns {{el: HTMLElement, canvas: HTMLCanvasElement, hit: (x: number, y: number) => {stage: string, bend: number}|null,
+ *            update: (state: EnvelopeState) => void}}
  */
 export function createEnvelope() {
   const root = el('div', 'display envelope');
   /** @type {EnvelopeState} */
   let env = { attack: 10, hold: 0, decay: 300, sustain: 0.6, release: 400 };
+  const pad = 6;
 
-  const sharp = createSharpCanvas('display-canvas', (ctx, w, h) => {
-    const pad = 6;
-    const top = pad + 2;
-    const bottom = h - pad;
-    const usableH = bottom - top;
-    const grid = token('--display-grid');
-    const line = token('--mod');
-    const fillTop = token('--mod-fill');
-
+  /**
+   * Where the stages start and how wide they are, for a canvas this wide.
+   * @param {number} w
+   * @returns {{xs: number[], widths: number[]}}
+   */
+  function layout(w) {
     // Stage widths: square root of the time, plus a fixed width for the sustain plateau.
     const tw = (/** @type {number} */ ms) => Math.sqrt(Math.max(0, ms));
     const parts = [tw(env.attack), tw(env.hold), tw(env.decay), 0, tw(env.release)];
@@ -48,10 +51,27 @@ export function createEnvelope() {
     const scale = (usableW * (1 - plateauShare)) / sum;
     const widths = parts.map((p) => p * scale);
     widths[3] = usableW * plateauShare;
-
     const xs = [pad];
     for (const wd of widths) xs.push(xs[xs.length - 1] + wd);
+    return { xs, widths };
+  }
+
+  const sharp = createSharpCanvas('display-canvas', (ctx, w, h) => {
+    const top = pad + 2;
+    const bottom = h - pad;
+    const usableH = bottom - top;
+    const grid = token('--display-grid');
+    const line = token('--mod');
+    const fillTop = token('--mod-fill');
+    const { xs, widths } = layout(w);
     const yOf = (/** @type {number} */ level) => bottom - level * usableH;
+
+    // The stage under the pointer: a soft band, so it is clear what a drag will bend.
+    const hov = env.hover === 'attack' ? 0 : env.hover === 'decay' ? 2 : env.hover === 'release' ? 4 : -1;
+    if (hov >= 0) {
+      ctx.fillStyle = token('--env-hover');
+      ctx.fillRect(xs[hov], top, Math.max(widths[hov], 3), usableH);
+    }
 
     // Grid: quarter levels, and a faint line at each stage boundary.
     ctx.strokeStyle = grid;
@@ -101,6 +121,22 @@ export function createEnvelope() {
       ctx.stroke();
     }
 
+    // A looping envelope: an arrow from the end of the decay back to the start.
+    if (env.loop) {
+      const y = top + 1;
+      ctx.strokeStyle = token('--mod-bright');
+      ctx.lineWidth = tokenNumber('--draw-point-w', 1.4);
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(xs[3], yOf(s)); ctx.lineTo(xs[3], y); ctx.lineTo(xs[0] + 4, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(xs[0], y); ctx.lineTo(xs[0] + 5, y - 3); ctx.lineTo(xs[0] + 5, y + 3); ctx.closePath();
+      ctx.fillStyle = token('--mod-bright');
+      ctx.fill();
+    }
+
     // Where the envelope is now (from the sound thread): a level line with a dot at the edge.
     if (env.level !== undefined && env.level !== null) {
       const y = yOf(Math.min(1, Math.max(0, env.level)));
@@ -119,11 +155,32 @@ export function createEnvelope() {
   });
   root.append(sharp.canvas);
 
+  /**
+   * The bent stage under a spot of the canvas (CSS px), with its bend now, or null.
+   * @param {number} x
+   * @param {number} y
+   * @returns {{stage: string, bend: number}|null}
+   */
+  function hit(x, y) {
+    const { w, h } = sharp.size();
+    if (y < 0 || y > h) return null;
+    const { xs, widths } = layout(w);
+    // A very short stage is still easy to grab: every stage is at least a few px wide here.
+    const grab = (/** @type {number} */ i) => x >= xs[i] - 3 && x <= xs[i] + Math.max(widths[i], 6) + 3;
+    if (grab(4) && x >= xs[4]) return { stage: 'release', bend: env.releaseCurve || 0 };
+    if (grab(0) && x <= xs[1] + 3) return { stage: 'attack', bend: env.attackCurve || 0 };
+    if (grab(2)) return { stage: 'decay', bend: env.decayCurve || 0 };
+    return null;
+  }
+
   return {
     el: root,
+    canvas: sharp.canvas,
+    hit,
     update(state) {
       env = state;
       root.classList.toggle('is-off', !!state.off);
+      root.classList.toggle('can-bend', !!state.hover);
       sharp.redraw();
     },
   };

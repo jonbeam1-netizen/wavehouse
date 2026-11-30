@@ -360,13 +360,17 @@ export function startPointer(deps) {
    * pointer must have pointer-events: none, or it would hide the knob from this check.
    * @param {number} x
    * @param {number} y
-   * @returns {{scope: string, param: string}|null}
+   * @returns {{scope: string, param: string, no?: boolean}|null}  no: a control that cannot take
+   *          modulation is under the point (the screens say so; nothing is assigned on a drop)
    */
   function modTargetAt(x, y) {
     const node = document.elementFromPoint(x, y);
     const el = node ? node.closest('[data-control="knob"][data-mod="1"]') : null;
-    if (!(el instanceof HTMLElement) || !root.contains(el)) return null;
-    return { scope: el.dataset.scope || '', param: el.dataset.param || '' };
+    if (el instanceof HTMLElement && root.contains(el)) return { scope: el.dataset.scope || '', param: el.dataset.param || '' };
+    // A control of the synth panel that takes no modulation (a choice, a switch, a knob without a ring).
+    const other = node ? node.closest('.synth-panel [data-control][data-param]') : null;
+    if (other instanceof HTMLElement && root.contains(other)) return { scope: other.dataset.scope || '', param: other.dataset.param || '', no: true };
+    return null;
   }
 
   /**
@@ -478,7 +482,7 @@ export function startPointer(deps) {
     if (a.kind === 'mod') {
       if (!a.dragging) return;
       const over = how === 'cancel' ? null : a.over;
-      if (over) emit(ACTION_MOD_ASSIGN, { source: a.source, target: over });
+      if (over && !over.no) emit(ACTION_MOD_ASSIGN, { source: a.source, target: over });
       emit(ACTION_MOD_DRAG, { source: a.source, phase: 'end', x: a.lastX || 0, y: a.lastY || 0, over });
       return;
     }

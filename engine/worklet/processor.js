@@ -29,6 +29,9 @@ import { Sequencer, SeqTrack } from '../seq/sequencer.js';
 
 const HAS_PERFORMANCE = typeof performance !== 'undefined' && typeof performance.now === 'function';
 
+/** How many samples of the watched track go to the page with each meter, for the scope on its panel. */
+const SCOPE_SIZE = 2048;
+
 /** Edits that only change notes, patterns, clip slots or placements: the sequencer reads those live. */
 const NOTE_OPS = new Set(['noteAdd', 'noteRemove', 'noteSet', 'patternAdd', 'patternRemove', 'patternRestore',
   'patternSet', 'rowSet', 'slotSet', 'placeAdd', 'placeRemove', 'placeSet']);
@@ -134,6 +137,12 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     this.watched = typeof o.watch === 'string' ? o.watch : '';
     /** @type {number[]} reused for meter.sources */
     this.meterSources = [];
+    // The scope: the newest SCOPE_SIZE samples of the watched track (left and right mixed, after
+    // its effects), kept in a ring and copied out in order with each meter.
+    this.scopeRing = new Float32Array(SCOPE_SIZE);
+    this.scopeAt = 0;
+    this.scopeOut = new Float32Array(SCOPE_SIZE);
+    this.scopeNone = new Float32Array(0);
     this.meterTracksDirty = true;
     this.meterFxDirty = true;
 
@@ -535,7 +544,9 @@ class WavehouseProcessor extends AudioWorkletProcessor {
         const strip = entry.strip;
         entry.levelNow = 0;
         if (strip.gone()) continue;
-        if (!this.makeTrack(entry, at, n)) { strip.skip(); continue; }
+        const made = this.makeTrack(entry, at, n);
+        if (entry.id === this.watched) this.scopeWrite(made, n);
+        if (!made) { strip.skip(); continue; }
         let peak = 0;
         for (let i = 0; i < n; i++) {
           const a = tL[i] > 0 ? tL[i] : -tL[i];
@@ -576,6 +587,25 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       out[slot.id] = slot.target > 0 ? slot.proc.lowest : 1;
       slot.proc.lowest = 1;
     }
+  }
+
+  /**
+   * Adds the small block just made (in trackL / trackR) to the scope's ring; silence when the
+   * track was skipped.
+   * @param {boolean} made
+   * @param {number} n
+   * @returns {void}
+   */
+  scopeWrite(made, n) {
+    const ring = this.scopeRing;
+    let p = this.scopeAt;
+    if (made) {
+      const tL = this.trackL, tR = this.trackR;
+      for (let i = 0; i < n; i++) { ring[p] = (tL[i] + tR[i]) * 0.5; p = (p + 1) & (SCOPE_SIZE - 1); }
+    } else {
+      for (let i = 0; i < n; i++) { ring[p] = 0; p = (p + 1) & (SCOPE_SIZE - 1); }
+    }
+    this.scopeAt = p;
   }
 
   /** @returns {void} */
@@ -628,6 +658,14 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       if (v) for (let i = 0; i < v.src.length; i++) sources[i] = v.src[i];
     }
     m.sources = sources;
+    // The scope's samples, oldest first (posting copies them, so the array is reused).
+    if (watched) {
+      const ring = this.scopeRing;
+      const out = this.scopeOut;
+      const at = this.scopeAt;
+      for (let i = 0; i < SCOPE_SIZE; i++) out[i] = ring[(at + i) & (SCOPE_SIZE - 1)];
+      m.scope = out;
+    } else m.scope = this.scopeNone;
     this.port.postMessage(m);
     this.master.peakL = 0;
     this.master.peakR = 0;
