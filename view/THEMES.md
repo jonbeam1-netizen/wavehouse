@@ -161,10 +161,14 @@ instrument window's bar) and its menu are `view/mixRoute.js`.
 | The tall meter | `mx-big-w`, `mx-big-bar-w`, `mx-big-scale-w`, `mx-big-bg`, `mx-big-val-bg` | At the left of the strips: the picked strip's level (the dB numbers beside it; a short meter shows fewer of them), its number in its colour, its fader level and pan as numbers in boxes of fixed width. |
 | A mixer track's colour | `mx-default-color` | A mixer track has one of the 12 track colours (its strip menu) or none: then this one. The screens pass it on as `--strip-color` (strips) and `--route-color` (the number box, its menu, the effects page line). |
 | Who plays into the picked strip | `mx-who-h`, `mx-chip-h`, `mx-chip-font`, `mx-chip-bg`, `mx-chip-wash` | At the top of the slot column, in room of a fixed height: a chip per instrument in that instrument's colour (two rows of two; more than four show three and "+N more"). Every strip's hover hint names them too. |
-| A strip nothing plays into | `mx-unused-alpha` | Drawn faint, so the strips in use stand out at a glance. |
+| A strip nothing plays into | `mx-unused-alpha` | Drawn faint, so the strips in use stand out at a glance (a strip another mixer track is routed into is in use). Its foot and its "goes nowhere" sign stay clear. |
+| A short mixer | `mx-name-min-h`, `mx-row-gap-short` | The least height of a strip's name column (in a short mixer the fader gives room first), and the air between the parts of a strip when the strips are under 22 rem tall (that height is written in `view/mixer.css`, a container query). |
+| Routes at the foot of a strip (step 53b) | `mx-route-knob`, `mx-route-arrow-w`, `mx-route-arrow-h`, `mx-route-arrow`, `mx-route-arrow-bg`, `mx-route-arrow-line`, `mx-route-arrow-hover`, `mx-route-refused-alpha`, `mx-socket` | With a mixer track picked, the foot of every other strip shows an arrow (it does not go there: a click routes it there too) or a small knob (it does: how much). `mx-route-knob` is also the height of that row, so an arrow turning into a knob moves nothing. A dimmed arrow (`mx-route-refused-alpha`): that route would close a loop. The picked strip shows a dot (`mx-socket`, in its colour) where its lines start. |
+| The route lines | `mx-route-lane-h`, `mx-route-line-w`, `mx-route-edge-w`, `mx-route-line-edge`, `mx-route-line-min-alpha` | Curved lines from the picked strip's dot to each of its knobs, in the picked track's colour, running in the room kept under the strips (`mx-route-lane-h`). `mx-route-line-w` and `mx-route-edge-w` are plain numbers (px): the line and the dark edge under it. A line is as strong as its route's amount, never fainter than `mx-route-line-min-alpha`. |
+| A track that goes nowhere | `mx-nowhere`, `mx-nowhere-bg`, `mx-nowhere-w`, `mx-nowhere-h` | A small red sign (a ring with a line through it) over the slot marks of a mixer track with no route left: it is silent. `mx-nowhere` also colours the slot column's words then. |
 | A strip's slots, as marks | `mx-mark-h`, `mx-mark-empty`, `mx-mark-full`, `mx-mark-off` | Ten small marks along its foot. |
 | The slot column | `slot-col-w`, `slot-row-h`, `slot-num-w`, `slot-knob`, `slot-bg`, `slot-empty-bg`, `slot-empty-text`, `slot-line`, `slot-hover-bg`, `slot-picked-bg`, `slot-picked-line` | Empty slots have a dashed edge. |
-| Which way the sound runs | `slot-flow-line`, `slot-flow-text` | The line with an arrow down the left of the slots, and the words above and under them. |
+| Which way the sound runs | `slot-flow-line`, `slot-flow-text`, `slot-foot-h` | The line with an arrow down the left of the slots, and the words above and under them. The words under them say where the sound goes then (the master, other mixer tracks, or nowhere), in room of `slot-foot-h` (three lines; the rest is in their hover hint). |
 | Dragging a slot | `slot-drop` (and `mx-drop` on a strip) | A solid ring: it moves into a gap; dashed: it swaps. |
 | A compressor in a slot | `slot-gr`, `slot-gr-h` | A thin bar under its name; its controls show the rack's meter (`fx-gr`). |
 | The picked slot's controls | `slot-edit-w` | Beside the slot column in a wide mixer, under it in a narrow one. The controls themselves are the effects rack's (`fx-` values). |
@@ -178,7 +182,11 @@ light), `mx-readout-h` (the level in dB under each fader moved to the tall meter
 (strips are one column). `mx-limit-h` is in use again: the height of the limiter's sign.
 
 Still written in `view/mixer.css`: the heights at which the tall meter shows fewer dB numbers
-(a container query on its scale), and the room its numbers leave for the meter's clip light.
+(a container query on its scale), the room its numbers leave for the meter's clip light, the
+height under which the strips pack closer (22 rem), and the size of the glyphs in the route arrow
+and the "goes nowhere" sign (a little under their boxes). How deep each route line dips (the
+nearest one shallowest, so many lines fan out without crossing) is worked out in
+`view/mixerPane.js` from the room the lane has.
 
 ## The desk, the windows and the tray
 
