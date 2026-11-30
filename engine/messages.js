@@ -116,7 +116,9 @@ export const MSG_SOUND_MADE = 'soundMade';
  * @property {number} problems        voices that went bad (NaN) and were reset, since the start
  * @property {number[]} sources       mod source values of the newest voice on the watched track, in
  *                                    Defs.synth.sources order; empty when nothing sounds or nothing is watched
- * @property {Float32Array} scope     the newest stretch of the watched track's output (left and right
+ * @property {number[]} [reads]       a watched sampler: where each of its sounding notes reads its sound
+ *                                    now, as shares of the whole sound (0..1); empty otherwise (stage 3b)
+ * @property {Float32Array} scope    the newest stretch of the watched track's output (left and right
  *                                    mixed, after its effects, oldest sample first), for the scope on
  *                                    its panel; empty when nothing is watched
  */

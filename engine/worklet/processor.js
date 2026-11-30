@@ -163,7 +163,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     /** @type {any} the meter message, reused */
     this.meter = {
       type: MSG_METER, master: [0, 0], tracks: {}, tracksL: {}, tracksR: {}, gr: {}, step: 0, playing: false, mode: 'pattern', pattern: null,
-      voices: 0, load: 0, limit: 1, busyMs: 0, frames: 0, problems: 0, sources: [],
+      voices: 0, load: 0, limit: 1, busyMs: 0, frames: 0, problems: 0, sources: [], reads: [],
       // Per mixer track by number (0 = the master, the same as `master`): loudest left and right
       // sample after its fader and pan.
       mixL: new Array(mixCount + 1).fill(0), mixR: new Array(mixCount + 1).fill(0),
@@ -172,6 +172,8 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     this.watched = typeof o.watch === 'string' ? o.watch : '';
     /** @type {number[]} reused for meter.sources */
     this.meterSources = [];
+    /** @type {number[]} reused for meter.reads (a watched sampler's reading places) */
+    this.meterReads = [];
     // The scope: the newest SCOPE_SIZE samples of the watched track (left and right mixed, after
     // its effects), kept in a ring and copied out in order with each meter.
     this.scopeRing = new Float32Array(SCOPE_SIZE);
@@ -822,6 +824,11 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       if (v) for (let i = 0; i < v.src.length; i++) sources[i] = v.src[i];
     }
     m.sources = sources;
+    // A watched sampler: where each of its notes is reading its sound (only read, never changed).
+    const reads = this.meterReads;
+    reads.length = 0;
+    if (watched && watched.inst instanceof SamplerTrack) watched.inst.readPlaces(reads);
+    m.reads = reads;
     // The scope's samples, oldest first (posting copies them, so the array is reused).
     if (watched) {
       const ring = this.scopeRing;

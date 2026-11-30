@@ -311,6 +311,24 @@ export class SamplerTrack {
   }
 
   /**
+   * Where each sounding note is reading its sound right now, as a share of the whole sound (0..1),
+   * for the moving lines on the sampler's wave picture (the meter of the watched track, stage 3b).
+   * Only reads the voices: it changes nothing that is heard.
+   * @param {number[]} out   emptied, then filled; reused by the caller
+   * @returns {void}
+   */
+  readPlaces(out) {
+    out.length = 0;
+    for (const v of this.voices) {
+      if (!v.active || v.ended || !v.sound) continue;
+      const F = v.sound.frames;
+      if (!(F > 0)) continue;
+      const x = v.reverse ? v.S + v.E - 1 - v.q : v.q;
+      out.push(x < 0 ? 0 : x > F ? 1 : x / F);
+    }
+  }
+
+  /**
    * @param {number} pitch
    * @param {number} vel
    * @returns {void}
