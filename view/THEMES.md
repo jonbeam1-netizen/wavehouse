@@ -101,7 +101,78 @@ pane (the `clips-` values), the mixer and the effects racks
 (strips, effect names, the limiter's sign, the EQ picture, the gain-reduction meter: the `mx-` and
 `fx-` values), the shared controls (knobs,
 faders, toggles, choices, number boxes, meters, tabs, drawing areas, piano strip), every panel
-background, line, text colour, accent, modulation colour, track colour, shadow and corner.
+background, line, text colour, accent, modulation colour, track colour, shadow and corner, and the
+synth window (the next part).
+
+## The synth window and the drum panel
+
+Their values are in three groups of `data/themes/default.json`:
+
+| Group | What it holds |
+|---|---|
+| Synth window (`synwin-`) | The window itself: its bar, the page buttons, the blocks of the Sound page, the modulation band and its tabs, the drag handles of the sources, the foot strip, the hint line, and the Mix, Effects, Routes and Setup pages. Sizes too: the band's height, the foot's, the smallest a picture gets. |
+| Synth panel (`synth-`, `filter-`, `env-`, `scope-`, `fav-`) | What is drawn inside: the two filter curve colours, the envelope hover, the scope's trace, the small captions and lines of control groups, how faint a control is while it does nothing. |
+| Drum panel (`pad-`) | The marks on the drum pads. |
+
+**A background of its own for every block.** Each block and zone asks for its own value, even
+where they share a colour today, so a theme can paint them differently:
+
+- Sound page: `synwin-bg-sub`, `synwin-bg-osc1`, `synwin-bg-osc2`, `synwin-bg-osc3`, `synwin-bg-noise`,
+  `synwin-bg-filter1`, `synwin-bg-filter2` (and `synwin-bg-block` for a block added later).
+- Modulation band: `synwin-bg-macros`, `synwin-bg-env`, `synwin-bg-lfo`, `synwin-bg-note`, `synwin-bg-voice`.
+- The rest: `synwin-bg` (the ground between the blocks), `synwin-head-bg` (the bar), `synwin-bg-foot`,
+  `synwin-hint-bg`, `synwin-bg-mix`, `synwin-bg-mix-filter`, `synwin-bg-mix-out`, `synwin-bg-fx`,
+  `synwin-bg-routes`, `synwin-bg-setup`.
+
+These are used as a whole CSS `background`, so a value may be a colour, a gradient, or later a
+picture (`url(...) center / cover`). Nothing in the layout sits on a block's background that
+would hide a picture: the head of a block has its own value (`synwin-blk-head-bg`), and the
+pictures of the sound (wave, filter curve, envelope, LFO) have theirs (`display-bg`). Picture
+themes are not built yet: a theme is still one file of values, with no place for its own files.
+
+**One colour for "picked", one for modulation.** Everything that is picked or on uses the accent
+(`synwin-page-on`, `synwin-tab-on`, the lit arcs); everything that is a modulation source or
+route uses the modulation colour (`synwin-handle`, `fader-mod`, the knob ring).
+
+Four older values are no longer used, because the pictures now take the room the window gives
+them instead of a fixed height: `synth-wave-h`, `synth-curve-h`, `synth-env-h`, `synth-scope-h`.
+They are still in the file so a theme that names them does not show up as misspelt.
+
+## Knobs, faders, switches and tabs: where a theme's own art would go
+
+The controls are built so that what is only looks sits apart from what the hand and the sound
+depend on. Nothing here loads pictures yet; this says where the seam is.
+
+**Knobs** (`view/widgets/knob.js`). A knob is drawn in layers, back to front:
+
+| Layer (class) | What it is | Looks or behaviour |
+|---|---|---|
+| `knob-layer-ring` | the modulation ring: its track and the depth arc | looks; its colours and widths are theme values (`mod`, `knob-mod-w`, `knob-mod-track-w`) |
+| `knob-layer-arc` | the value: its track and the lit arc | looks; `accent`, `knob-track-w` |
+| `knob-cap` | the cap and its pointer mark | **looks only**: built by `view/widgets/knobCap.js` |
+| `knob-live` | the dot for where modulation has the value right now | looks |
+| `knob-ringhit` | the invisible band a ring drag grabs | behaviour: do not restyle |
+
+The cap is the one function `createKnobCap(geometry)` in `view/widgets/knobCap.js`. It returns
+one SVG group and a `turn(degrees)` function, and is told nothing but the angle. A theme with
+its own knob art (another drawn style, or a picture of a cap) would replace that function and
+nothing else: the value arc, the ring, the hit areas, the drag, the menu and everything the
+input layer reads stay as they are. The cap has two layers for that: `knob-cap-still` (does not
+turn: the body, its edge, the shine) and `knob-cap-turn` (turns with the value: the pointer
+mark, or a whole cap picture with its mark painted on).
+
+Sizes are theme values in the group "Knob shape", in 48ths of the knob's width: `knob-cap-r`,
+`knob-arc-r`, `knob-ring-r`. They are read when a knob is built, so a theme that changes them
+shows after the page is loaded again. The knob's overall sizes are `knob-sm`, `knob-md`, `knob-lg`.
+
+**Faders** (`view/widgets/fader.js`). The track (`fader-track`), the lit part (`fader-fill`),
+the cap (`fader-thumb`) and the modulation bar (`fader-mod`) are separate elements styled only
+in `view/widgets/widgets.css`; the input layer reads the fader's root, never these. A theme could
+give `fader-thumb` a picture as its background without touching how a fader drags.
+
+**Switches** (`view/widgets/toggle.js`) are one button with a class per look (`toggle-power`,
+`toggle-pill`, `toggle-square`) and `is-on`; **tabs** are buttons with `is-selected` (the page
+buttons `page-btn`, the band's `src-tab`). All of their looks are in the stylesheets.
 
 Still written in the code, to be moved when someone needs them:
 
@@ -119,3 +190,7 @@ Still written in the code, to be moved when someone needs them:
   theme's.
 - The brightness steps of the 3D wavetable picture, and the size of drawn points and handles in
   the envelope and LFO editors.
+- In the synth window: the gaps and paddings inside rows of controls, the column shares of the
+  Sound page and of the modulation band, the sizes of the menus, and the window sizes at which
+  it folds (those are in `view/instrumentPanel.js`, in rem). Everything with a colour, and the
+  sizes named above, come from the `synwin-` values.

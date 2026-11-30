@@ -307,7 +307,7 @@ export function createSoundPage(b) {
     // ---- the first face ----
     const octave = def('octave');
     const pitch = row('blk-row blk-pitch', [
-      octave ? b.choice(octave, { caption: true, list: false, width: '1.7rem' }) : null,
+      octave ? b.choice(octave, { caption: true, list: false, width: '2.1rem' }) : null,
       ...b.controls(g, ['semi', 'fine', 'phase', 'random'], used),
     ]);
     const warpDef = def('warp');

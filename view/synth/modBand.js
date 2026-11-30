@@ -271,7 +271,7 @@ export function createModBand(b) {
     // Rate means nothing while the LFO follows the tempo, and the length nothing while it does not.
     const speed = row('mz-row', [
       ...b.controls(g, ['rate'], used, { rate: { dim: syncOn } }),
-      beats ? b.choice(beats, { caption: true, compact: true, list: true, width: '3.4rem' }, { dim: (t) => !syncOn(t) }) : null,
+      beats ? b.choice(beats, { caption: true, compact: true, list: true, width: '5rem' }, { dim: (t) => !syncOn(t) }) : null,
       ...b.controls(g, ['phase', 'delay', 'rise', 'smooth'], used),
     ]);
     const top = W.el('div', 'lfo-top');
@@ -333,10 +333,10 @@ export function createModBand(b) {
     const polyOnly = { voices: { dim: (/** @type {Track} */ t) => Math.round(t.params['voice.mode'] || 0) !== 0 } };
     voiceZone.body.append(
       row('mz-row voice-row', [
-        mode ? b.choice(mode, { caption: true, list: false, width: '3.4rem' }) : null,
+        mode ? b.choice(mode, { caption: true, list: false, width: '4.2rem' }) : null,
         ...b.controls(voice, ['voices'], voiceUsed, polyOnly),
       ]),
-      row('mz-row voice-row', [ampEnv ? b.choice(ampEnv, { caption: true, list: false, width: '3.4rem' }) : null]),
+      row('mz-row voice-row', [ampEnv ? b.choice(ampEnv, { caption: true, list: false, width: '4.2rem' }) : null]),
       // The glide controls once more, for when the window is too low for its foot strip.
       row('mz-row voice-row voice-glide', [
         byId['voice.glide'] ? b.knob(byId['voice.glide'], 'sm') : null,

@@ -432,3 +432,26 @@ Edits: `modAdd` takes the three fields; `modSet` takes the keys `curve`, `via`, 
 **The meter** also carries `scope`: the newest 2048 samples of the watched track (left and right mixed, after its effects), for the scope on its panel.
 
 **Screens.** `view/synth/warpMath.js`, `filterMath.js` and `modMath.js` are the screens' copies of engine formulas (the screens may not import the engine); the engine check compares them with the real oscillator and filter. `view/synth/synth.css` holds the panels' styles, with theme values in the groups "Synth panel" and "Drum panel". `appSynth.js` turns the panels' own actions into edits; what is only this player's (favourites, own LFO shapes, the order of the modulation list, A / B) lives in `uiState.synthUi` and, for favourites and own shapes, in the settings save entry. Input: text fields with `data-live` report on every keystroke; the surface `envShape` bends envelope parts; a modulation chip held over a control that takes none reports `over.no`.
+
+## Added for the synth window round (layout and hand habits; no song, engine or data change)
+
+Nothing here is new in the song or the sound: the same params, edits and presets, shown and handled differently. Song format 3 and protocol 3 stay.
+
+**The window** (`view/instrumentPanel.js`). Bar, main part, foot strip, hint line. A synth shows `view/synth/synthPanel.js`: five pages (Sound, Mix, Effects, Routes, Setup) and, under every page, the modulation band. It lies over the panes, is docked under them, or takes the whole workspace (`uiState.synthUi.max`; `view/workspace.js` then puts it in `.ws-body`). While it lies over the panes the workspace lends it its piano strip (`inst.pianoSlot`), so there is one keyboard. It folds by its own size, in rem (the classes are listed in the header of `view/instrumentPanel.js`).
+
+**The parts** (`view/synth/`): `binder.js` (every control of the window is made here, so a param shown on two pages stays in step and all controls share the same hand habits), `soundPage.js`, `mixPage.js`, `fxPage.js` (a chain list beside `view/fxRack.js`, which is not changed), `modArea.js` (the Routes table), `setupPage.js`, `modBand.js`, `controlMenu.js` (the control menu and the block menu), `paramInfo.js` (what a control is, from its scope and param: used by the hint line, the menus and `appSynth.js`).
+
+**New actions** (`input/actions.js`; the header of `input/input.js` says what the devices do): `controlHover`, `controlMenu`, `controlType`, `controlDo`, `controlTyped`, `blockMenu`, `blockDo`, `synthFold`, `synthMax` (key F), `bandTab`, `modOnOff`, `setupSet`. `appSynth.js` handles all of them.
+
+- A right click on a control inside an element with `data-control-menu` sends `controlMenu`. The instrument window marks itself so; other panes can opt in the same way.
+- Ctrl + click on a knob, fader, number box or choice sends its default, everywhere in the game.
+- Alt + drag on a knob or fader drags the route part it carries (scope `mod:<trackId>`): one `modSet amount` gesture.
+- A modulation source may now be dropped on a fader that takes modulation, as on a knob.
+- `input/paramText.js` reads a typed value with its unit (the other way round from `view/widgets/format.js`).
+- `startInput(root, onAction, { prefs })`: `prefs()` gives this player's habits; `doubleClick: 'type'` makes a double-click on a knob ask for a typed value instead of resetting it.
+
+**What each tool is in edits.** Typing, reset and paste are one `paramSet` (or the edit of that control's scope). "Modulate with" is a `modAdd`. A block's Paste, Swap and Start again are one `batch` of `paramSet` (and, when routes are taken along, `modAdd`, `modRemove`, `modSet target`), so each is one undo step and travels like any other edit. A route switched off is a `modSet amount 0`; the depth it had is remembered only on this PC (`uiState.synthUi.modOff`), because a route has no on / off field in the song.
+
+**This player's own.** `uiState.synthUi` gained the page, the open zone of the folded band, the folded blocks, full size, the open menus, the copied block and value, what is under the pointer. The settings save entry gained `doubleClick` and `blockRoutes`.
+
+**Looks.** Theme groups "Synth window" and "Knob shape"; `view/THEMES.md` lists them and says where a theme's own knob art would go (`view/widgets/knobCap.js`).
