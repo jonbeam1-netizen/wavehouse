@@ -20,8 +20,14 @@
 //
 // Everything that changes the song goes through store.request, so it undoes, replays and travels
 // to friends like every other edit.
+//
+// Stage 2a (song format 5): the master's effects are now the slots of mixer track 0. Until the
+// mixer window gets its slot column (stage 2b), the master strip's rack still shows them as one
+// list, and the helpers below (addEdit, removeEdit, setEdit, moveEdit) turn its list actions into
+// the mixer edits (mixFxPut, mixFxRemove, mixFxSet, mixFxParam). A master effect cannot follow a
+// track any more (a slot follows a mixer track by number): its link choice does nothing yet.
 
-import { createEffect, copyPlain } from './song/song.js';
+import { createEffect, copyPlain, slotEffects, DEFAULTS } from './song/song.js';
 import * as A from './input/actions.js';
 
 /** @typedef {import('./song/song.js').Effect} Effect */
@@ -60,9 +66,97 @@ export function createMixerActions(deps) {
    * @returns {Effect[]|null}
    */
   function chainOf(chain) {
-    if (chain === 'master') return store.song.master.effects;
+    if (chain === 'master') return slotEffects(store.song.mixer[0]);
     const t = store.song.tracks[chain];
     return t ? t.effects : null;
+  }
+
+  /**
+   * Asks the store for an edit, when there is one.
+   * @param {Object|null} edit
+   * @returns {void}
+   */
+  function ask(edit) {
+    if (edit) store.request(edit);
+  }
+
+  /**
+   * The edit that puts an effect into a chain: fxAdd for a track; for the master, mixFxPut into
+   * the first empty slot after the effect at list place index-1 (or the first empty one).
+   * @param {string} chain
+   * @param {Effect} fx
+   * @param {number} [index]   its place in the list (left out = the end)
+   * @returns {Object|null}
+   */
+  function addEdit(chain, fx, index) {
+    if (chain !== 'master') return index === undefined ? { op: 'fxAdd', trackId: chain, fx } : { op: 'fxAdd', trackId: chain, fx, index };
+    const slots = store.song.mixer[0].slots;
+    let from = 0;
+    if (index !== undefined && index > 0) {
+      const before = chainOf('master')[index - 1];
+      if (before) from = slots.indexOf(before) + 1;
+    } else if (index === undefined) {
+      // At the end: after the last full slot.
+      for (let s = 0; s < slots.length; s++) if (slots[s]) from = s + 1;
+    }
+    let slot = -1;
+    for (let s = from; s < slots.length && slot < 0; s++) if (!slots[s]) slot = s;
+    for (let s = 0; s < slots.length && slot < 0; s++) if (!slots[s]) slot = s;
+    if (slot < 0) return null;
+    const effect = { id: fx.id, type: fx.type, on: fx.on !== false, mix: DEFAULTS.slotMix, params: copyPlain(fx.params), link: '' };
+    return { op: 'mixFxPut', mixer: 0, slot, effect };
+  }
+
+  /**
+   * The edit that takes an effect out of a chain.
+   * @param {string} chain
+   * @param {string} fxId
+   * @returns {Object|null}
+   */
+  function removeEdit(chain, fxId) {
+    if (chain !== 'master') return { op: 'fxRemove', trackId: chain, fxId };
+    const slot = store.song.mixer[0].slots.findIndex((f) => !!f && f.id === fxId);
+    return slot < 0 ? null : { op: 'mixFxRemove', mixer: 0, slot, fxId };
+  }
+
+  /**
+   * The edit that sets one thing of an effect ('on', 'link' or a param id).
+   * @param {string} chain
+   * @param {string} fxId
+   * @param {string} key
+   * @param {any} value
+   * @returns {Object|null}
+   */
+  function setEdit(chain, fxId, key, value) {
+    if (chain !== 'master') return { op: 'fxSet', trackId: chain, fxId, key, value };
+    if (key === 'on') return { op: 'mixFxSet', fxId, key: 'on', value };
+    if (key === 'link') return null;
+    return { op: 'mixFxParam', fxId, param: key, value };
+  }
+
+  /**
+   * The edit that moves an effect to another place in its chain. For the master: the effects
+   * keep the slots that are full, in the new order (one batch, one undo step).
+   * @param {string} chain
+   * @param {string} fxId
+   * @param {number} index
+   * @returns {Object|null}
+   */
+  function moveEdit(chain, fxId, index) {
+    if (chain !== 'master') return { op: 'fxMove', trackId: chain, fxId, index };
+    const slots = store.song.mixer[0].slots;
+    const list = chainOf('master');
+    const from = list.findIndex((f) => f.id === fxId);
+    if (from < 0 || index < 0 || index >= list.length || from === index) return null;
+    const order = list.slice();
+    const [fx] = order.splice(from, 1);
+    order.splice(index, 0, fx);
+    const places = [];
+    for (let s = 0; s < slots.length; s++) if (slots[s]) places.push(s);
+    /** @type {Object[]} */
+    const edits = places.map((s) => ({ op: 'mixFxRemove', mixer: 0, slot: s, fxId: /** @type {any} */ (slots[s]).id }));
+    order.forEach((f, i) => edits.push({ op: 'mixFxPut', mixer: 0, slot: places[i], effect: copyPlain(f) }));
+    return { op: 'batch', edits };
   }
 
   /**
@@ -93,7 +187,7 @@ export function createMixerActions(deps) {
     else v = value;
     const now = param === 'on' ? fx.on : param === 'link' ? (fx.link || '') : fx.params[param];
     if (now === v) return null;
-    return { op: 'fxSet', trackId: s.chain, fxId: s.fxId, key: param, value: v };
+    return setEdit(s.chain, s.fxId, param, v);
   }
 
   /**
@@ -104,7 +198,7 @@ export function createMixerActions(deps) {
    * @returns {Effect}
    */
   function copyFor(fx, chain) {
-    const link = typeof fx.link === 'string' && fx.link !== '' && fx.link !== chain && store.song.tracks[fx.link] ? fx.link : '';
+    const link = chain !== 'master' && typeof fx.link === 'string' && fx.link !== '' && fx.link !== chain && store.song.tracks[fx.link] ? fx.link : '';
     return { id: store.newId(), type: fx.type, on: fx.on !== false, params: copyPlain(fx.params), link };
   }
 
@@ -114,6 +208,7 @@ export function createMixerActions(deps) {
    * @returns {boolean}
    */
   function hasRoom(chain) {
+    if (chain === 'master') return store.song.mixer[0].slots.some((f) => !f);
     const list = chainOf(chain);
     return !!list && list.length < defs.limits.maxEffects;
   }
@@ -128,20 +223,19 @@ export function createMixerActions(deps) {
     const at = list.findIndex((f) => f.id === a.id);
     const fx = at >= 0 ? list[at] : null;
     if (a.tool === 'duplicate') {
-      if (fx && hasRoom(a.chain)) store.request({ op: 'fxAdd', trackId: a.chain, fx: copyFor(fx, a.chain), index: at + 1 });
+      if (fx && hasRoom(a.chain)) ask(addEdit(a.chain, copyFor(fx, a.chain), at + 1));
       ui.fxMenu = null;
     } else if (a.tool === 'copy') {
       if (fx) ui.fxClip = { type: fx.type, name: defs.effects.types[fx.type] ? defs.effects.types[fx.type].name : fx.type, on: fx.on, params: copyPlain(fx.params), link: fx.link || '' };
       ui.fxMenu = null;
     } else if (a.tool === 'paste') {
       if (ui.fxClip && defs.effects.types[ui.fxClip.type] && hasRoom(a.chain)) {
-        const edit = { op: 'fxAdd', trackId: a.chain, fx: copyFor(ui.fxClip, a.chain) };
         // After the effect whose menu asked, or at the end (the rack's own Paste).
-        store.request(at >= 0 ? Object.assign(edit, { index: at + 1 }) : edit);
+        ask(addEdit(a.chain, copyFor(ui.fxClip, a.chain), at >= 0 ? at + 1 : undefined));
       }
       ui.fxMenu = null;
     } else if (a.tool === 'copyTo') {
-      if (fx && a.to !== a.chain && hasRoom(a.to)) store.request({ op: 'fxAdd', trackId: a.to, fx: copyFor(fx, a.to) });
+      if (fx && a.to !== a.chain && hasRoom(a.to)) ask(addEdit(a.to, copyFor(fx, a.to)));
       ui.fxMenu = null;
     }
     redraw('fx');
@@ -159,9 +253,11 @@ export function createMixerActions(deps) {
   function fxToStrip(from, fxId, to, copy) {
     const fx = (chainOf(from) || []).find((f) => f.id === fxId);
     if (!fx || to === from || !hasRoom(to)) return;
-    const add = { op: 'fxAdd', trackId: to, fx: copyFor(fx, to) };
+    const add = addEdit(to, copyFor(fx, to));
+    const remove = removeEdit(from, fxId);
+    if (!add) return;
     if (copy) store.request(add);
-    else store.request({ op: 'batch', edits: [add, { op: 'fxRemove', trackId: from, fxId }] });
+    else if (remove) store.request({ op: 'batch', edits: [add, remove] });
   }
 
   // ---------------------------------------------------------------- mute and solo
@@ -265,18 +361,18 @@ export function createMixerActions(deps) {
         ui.fxAddOpen = '';
         if (!hasRoom(a.chain)) { redraw('fx'); return true; }
         const fx = createEffect(defs, a.kind, store.newId());
-        if (fx) store.request({ op: 'fxAdd', trackId: a.chain, fx });
+        if (fx) ask(addEdit(a.chain, fx));
         redraw('fx');
         return true;
       }
       case A.ACTION_FX_REMOVE:
         ui.fxMenu = null;
-        store.request({ op: 'fxRemove', trackId: a.chain, fxId: a.id });
+        ask(removeEdit(a.chain, a.id));
         redraw('fx');
         return true;
       case A.ACTION_FX_TOGGLE: {
         const fx = (chainOf(a.chain) || []).find((f) => f.id === a.id);
-        if (fx) store.request({ op: 'fxSet', trackId: a.chain, fxId: a.id, key: 'on', value: !fx.on });
+        if (fx) ask(setEdit(a.chain, a.id, 'on', !fx.on));
         return true;
       }
       case A.ACTION_FX_SHOW: {
@@ -313,7 +409,7 @@ export function createMixerActions(deps) {
         if (a.index < 0 && a.zone) { fxToStrip(chain, a.id, String(a.zone), !!a.copy); return true; }
         const list = chainOf(chain) || [];
         const from = list.findIndex((f) => f.id === a.id);
-        if (from >= 0 && a.index >= 0 && from !== a.index) store.request({ op: 'fxMove', trackId: chain, fxId: a.id, index: a.index });
+        if (from >= 0 && a.index >= 0 && from !== a.index) ask(moveEdit(chain, a.id, a.index));
         return true;
       }
       default: return false;

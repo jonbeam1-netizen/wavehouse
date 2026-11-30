@@ -358,6 +358,8 @@ export function createApp(deps) {
    */
   function current(scope, param) {
     const song = store.song;
+    // The master strip's fader still reports as the song's 'masterVolume' (stage 2a): it is mixer track 0.
+    if (scope === 'song' && param === 'masterVolume') return song.mixer[0].volume;
     if (scope === 'song') return /** @type {any} */ (song)[param];
     if (scope.startsWith('track:')) { const t = song.tracks[scope.slice(6)]; return t ? /** @type {any} */ (t)[param] : undefined; }
     if (scope.startsWith('mod:') || scope.startsWith('modsrc:')) {
@@ -417,7 +419,8 @@ export function createApp(deps) {
 
     /** @type {Edit|null} */
     let edit = null;
-    if (scope === 'song') edit = { op: 'songSet', key: param, value };
+    if (scope === 'song' && param === 'masterVolume') edit = { op: 'mixSet', mixer: 0, key: 'volume', value };
+    else if (scope === 'song') edit = { op: 'songSet', key: param, value };
     else if (scope.startsWith('track:')) {
       const v = param === 'mute' || param === 'solo' ? value >= 0.5 : value;
       edit = { op: 'trackSet', trackId: scope.slice(6), key: param, value: v };
@@ -751,6 +754,7 @@ export function createApp(deps) {
         redraw('seq');
         return;
       case 'fxAdd': case 'fxRemove': case 'fxMove': case 'fxSet':
+      case 'mixSet': case 'mixFxPut': case 'mixFxRemove': case 'mixFxMove': case 'mixFxSet': case 'mixFxParam':
         redraw('fx');
         redraw('mixer');
         return;

@@ -117,8 +117,9 @@ async function main() {
   d.act('newSong');
   await sleep(600);
   const song = () => d.song();
-  check('a new song is song format 4 with a first, empty pattern', song().format === 4 && song().patternOrder.length === 1 && Object.keys(song().patterns[song().patternOrder[0]].parts).length === 0,
-    JSON.stringify({ format: song().format, order: song().patternOrder }));
+  check('a new song is song format 5 with a first, empty pattern, and the master plus 16 mixer tracks', song().format === 5 && song().patternOrder.length === 1 && Object.keys(song().patterns[song().patternOrder[0]].parts).length === 0
+    && song().mixer.length === 17 && song().trackOrder.every((/** @type {string} */ t) => song().tracks[t].mixer === 0),
+  JSON.stringify({ format: song().format, order: song().patternOrder, mixer: song().mixer.length }));
   const drums = song().trackOrder.find((/** @type {string} */ t) => song().tracks[t].kind === 'drums');
   const synth = song().trackOrder.find((/** @type {string} */ t) => song().tracks[t].kind === 'synth');
   check('the new song has a drum and a synth instrument', !!drums && !!synth);
@@ -173,6 +174,27 @@ async function main() {
   check('the block on the playlist plays every instrument of its pattern', heard2.drums && heard2.synth, JSON.stringify(heard2));
   d.act('stop');
   check('Stop stops the song', await until(() => { const m = d.meter(); return !!m && !m.playing; }, 3000));
+
+  // Song format 5: both instruments routed into mixer track 1, a delay in its slot 3; the
+  // meters report mixer track 1 (and nothing on mixer track 2).
+  const routed = d.store.request({ op: 'batch', edits: [
+    { op: 'trackSet', trackId: drums, key: 'mixer', value: 1 },
+    { op: 'trackSet', trackId: synth, key: 'mixer', value: 1 },
+    { op: 'mixFxPut', mixer: 1, slot: 2, effect: { id: d.store.newId(), type: 'delay', on: true, mix: 0.7, params: {}, link: '' } },
+  ] });
+  d.act('tabSelect', { group: 'playMode', id: 'pattern' });
+  d.act('playToggle');
+  const bus = { one: 0, two: 0, master: 0 };
+  await until(() => {
+    const m = d.meter();
+    if (m && m.mixL) { bus.one = Math.max(bus.one, m.mixL[1], m.mixR[1]); bus.two = Math.max(bus.two, m.mixL[2], m.mixR[2]); bus.master = Math.max(bus.master, m.mixL[0]); }
+    return bus.one > 0.0005 && bus.master > 0.0005;
+  }, 6000);
+  check('two instruments routed into mixer track 1 with a delay in its slot 3: its meter moves, an unused mixer track stays at 0, the master hears it', routed && bus.one > 0.0005 && bus.two === 0 && bus.master > 0.0005, JSON.stringify(bus));
+  check('the speakers stay silent (muted), also through a mixer track', d.outputPeakNow() === 0, String(d.outputPeakNow()));
+  d.act('playToggle');
+  await until(() => { const m = d.meter(); return !!m && !m.playing; }, 3000);
+  d.store.undo();
 
   // Every built-in layout draws without throwing.
   for (const id of ['sequencer', 'playlist', 'pianoroll', 'mixer']) d.windows.show(id);

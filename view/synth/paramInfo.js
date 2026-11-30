@@ -10,6 +10,7 @@
 //   'modcurve:<trackId>'     a route's curve
 
 import { paramTitle } from './layout.js';
+import { slotEffects } from '../../song/song.js';
 
 /** @typedef {import('../../song/song.js').Song} Song */
 /** @typedef {import('../../song/song.js').Defs} Defs */
@@ -65,7 +66,8 @@ export function paramInfo(song, defs, scope, param) {
     const chain = scope.slice(3, cut);
     const fxId = scope.slice(cut + 1);
     const track = chain === 'master' ? null : song.tracks[chain] || null;
-    const list = chain === 'master' ? song.master.effects : track ? track.effects : null;
+    // 'master' = the master's mixer slots (stage 2a: the rack shows them as one list).
+    const list = chain === 'master' ? slotEffects(song.mixer[0]) : track ? track.effects : null;
     const fx = list ? list.find((f) => f.id === fxId) : null;
     const type = fx ? defs.effects.types[fx.type] : null;
     if (!fx || !type) return null;

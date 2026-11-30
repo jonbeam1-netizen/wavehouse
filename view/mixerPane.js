@@ -17,7 +17,7 @@
 // the input layer reads the data attributes, appMixer.js does the work.
 
 import * as W from './widgets/index.js';
-import { RANGES, DEFAULTS, TRACK_COLORS } from '../song/song.js';
+import { RANGES, DEFAULTS, TRACK_COLORS, slotEffects } from '../song/song.js';
 import { reductionDb } from '../input/fxMath.js';
 import { createFxRack } from './fxRack.js';
 import {
@@ -160,7 +160,7 @@ function makeStrip(id, defs) {
         el.dataset.dragIndex = String(index);
       }
       el.style.setProperty('--track-color', master ? 'var(--mx-master-color)' : 'var(--track-' + (t ? t.color : TRACK_COLORS - 1) + ')');
-      const vol = master ? song.master.volume : t ? t.volume : 0;
+      const vol = master ? song.mixer[0].volume : t ? t.volume : 0;
       fader.update({ value: vol, active: ui.activeKey === scope + '|' + (master ? 'masterVolume' : 'volume') });
       if (t && pan) {
         pan.update({ value: t.pan, active: ui.activeKey === scope + '|pan' });
@@ -201,7 +201,7 @@ function makeStrip(id, defs) {
 
       // The effects, by name: lit when on.
       /** @type {Effect[]} */
-      const fx = master ? song.master.effects : t ? t.effects : [];
+      const fx = master ? slotEffects(song.mixer[0]) : t ? t.effects : [];
       const key = fx.map((f) => f.id + f.type + (f.on ? 1 : 0)).join(',');
       if (key !== fxKey) {
         fxKey = key;

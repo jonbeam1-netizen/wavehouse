@@ -22,6 +22,7 @@
 // Every size and colour is a theme value (the --fx-* ones in data/themes/default.json).
 
 import * as W from './widgets/index.js';
+import { slotEffects } from '../song/song.js';
 import { eqShape, eqCurveDb, eqFreqPos, eqPosFreq, reductionDb } from '../input/fxMath.js';
 import {
   ACTION_FX_ADD_OPEN, ACTION_FX_ADD, ACTION_FX_REMOVE, ACTION_FX_MENU, ACTION_FX_MENU_PAGE, ACTION_FX_TOOL, ACTION_CANCEL,
@@ -96,13 +97,14 @@ function button(cls, text, action, title) {
 }
 
 /**
- * The chain of effects for a chain id.
+ * The chain of effects for a chain id. 'master' is the master's mixer slots shown as one list in
+ * slot order (stage 2a: the slot column comes in stage 2b).
  * @param {Song} song
  * @param {string} chain   a track id or 'master'
  * @returns {Effect[]|null}
  */
 export function chainOf(song, chain) {
-  if (chain === 'master') return song.master.effects;
+  if (chain === 'master') return slotEffects(song.mixer[0]);
   const t = song.tracks[chain];
   return t ? t.effects : null;
 }
@@ -500,7 +502,9 @@ export function createFxRack(ctx) {
         if (modules.children[i] !== m.el) modules.insertBefore(m.el, modules.children[i] || null);
         m.update(fx, ui, i, song);
       });
-      const max = defs.limits.maxEffects;
+      // The master's effects are its mixer slots (stage 2a): as many as it has slots.
+      const maxOf = (/** @type {string} */ c) => (c === 'master' ? defs.limits.mixerSlots : defs.limits.maxEffects);
+      const max = maxOf(chain);
       const full = fxList.length >= max;
       W.setText(count, (ctx.named ? 'FX ' : '') + fxList.length + ' / ' + max);
       addBtn.disabled = full;
@@ -530,7 +534,7 @@ export function createFxRack(ctx) {
 
       const open = ui.fxMenu && ui.fxMenu.chain === chain ? built.get(ui.fxMenu.id) : undefined;
       const openFx = open && ui.fxMenu ? fxList.find((x) => x.id === /** @type {any} */ (ui.fxMenu).id) : undefined;
-      const room = (/** @type {string} */ c) => { const l = chainOf(song, c); return !!l && l.length < max; };
+      const room = (/** @type {string} */ c) => { const l = chainOf(song, c); return !!l && l.length < maxOf(c); };
       menu.update(song, ui, chain, open ? open.top.getBoundingClientRect() : null, room, openFx && types[openFx.type] ? types[openFx.type].name : 'Effect');
     },
     /**

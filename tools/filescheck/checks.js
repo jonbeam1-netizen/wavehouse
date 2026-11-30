@@ -5,7 +5,7 @@ import {
   songToFileText, songFromFileText, songFileName, makeDownload, readFile, openLibrary, createAutosave,
   FILE_KIND, FILE_EXT, LIBRARY_DB,
 } from '../../songFiles.js';
-import { createSong, createTrack, createPattern, createEffect, FORMAT } from '../../song/song.js';
+import { createSong, createTrack, createPattern, createEffect, createSlotEffect, FORMAT } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
 import { hashSong } from '../../song/hash.js';
 import { REFUSAL_TEXT } from '../../song/validate.js';
@@ -149,12 +149,17 @@ export async function runFilesChecks(onResult) {
     const big = songFromFileText(songToFileText(s, { playtest: '1' }), defs, { maxFileBytes: 100 });
     return big.error === 'tooBig' || big.error;
   });
-  await check('a song made with an older play-test (format 3, 2, 1 or none) is not opened: error "old", with a plain sentence to show', () => {
+  await check('a song made with an older play-test (format 4, 3, 2, 1 or none) is not opened: error "old", with a plain sentence to show', () => {
     const s = sampleSong('Old');
     const old3 = { format: 3, name: 'Old', bpm: 120, swing: 0, trackOrder: ['A'], tracks: { A: Object.assign({}, s.tracks.A, { slots: ['P1'] }) },
       patterns: { P1: { id: 'P1', trackId: 'A', name: 'One', lengthSteps: 16, notes: {}, rowSteps: {} } },
       placements: { L1: { id: 'L1', patternId: 'P1', trackId: 'A', startStep: 0, lengthSteps: 16 } }, markers: {}, master: { volume: 1, effects: [] } };
+    // A format 4 song: the song of today with the master where it was before the mixer.
+    const old4 = Object.assign(JSON.parse(JSON.stringify(s)), { format: 4, master: { volume: 1, effects: [] } });
+    delete old4.mixer;
     const cases = [
+      JSON.stringify({ kind: FILE_KIND, format: 4, song: old4 }),
+      JSON.stringify(old4),
       JSON.stringify({ kind: FILE_KIND, format: 3, song: old3 }),
       JSON.stringify(old3),
       JSON.stringify({ kind: FILE_KIND, format: 2, song: Object.assign({}, old3, { format: 2 }) }),
@@ -167,14 +172,19 @@ export async function runFilesChecks(onResult) {
     }
     return REFUSAL_TEXT.old === 'This song was made with an older play-test and cannot be opened in this one.' || REFUSAL_TEXT.old;
   });
-  await check('a format 4 file keeps every part of the song: both instruments in one pattern, the empty pattern, colours, row lengths, lanes', () => {
+  await check('a format 5 file keeps every part of the song: both instruments in one pattern, the empty pattern, colours, row lengths, lanes, the mixer', () => {
     const s = sampleSong('Whole');
+    applyEdit(s, { op: 'trackSet', trackId: 'A', key: 'mixer', value: 2 }, defs);
+    applyEdit(s, { op: 'mixSet', mixer: 2, key: 'name', value: 'Bus' }, defs);
+    applyEdit(s, { op: 'mixFxPut', mixer: 2, slot: 3, effect: Object.assign(createSlotEffect(defs, 'delay', 'mx1'), { mix: 0.4 }) }, defs);
+    applyEdit(s, { op: 'mixFxPut', mixer: 0, slot: 1, effect: createSlotEffect(defs, 'delay', 'mx2') }, defs);
     const r = songFromFileText(songToFileText(s, { playtest: '1' }), defs);
     if (r.error !== '' || hashSong(r.song) !== hashSong(s)) return 'hash differs: ' + r.error;
     const p = r.song.patterns.P1;
     return r.song.patternOrder.join() === 'P1,P2' && p.color === 5 && !!p.parts.A.notes.n1 && p.parts.B.notes.n1.repeat === 2 && p.parts.B.rowSteps['36'] === 3
       && Object.keys(r.song.patterns.P2.parts).length === 0 && r.song.placements.L2.lane === 3 && r.song.placements.L2.offsetSteps === 4
-      && r.song.placements.L2.name === 'Gap' && r.song.placements.L2.color === 2 || JSON.stringify(r.song.patterns);
+      && r.song.placements.L2.name === 'Gap' && r.song.placements.L2.color === 2 && r.song.tracks.A.mixer === 2 && r.song.mixer[2].name === 'Bus'
+      && r.song.mixer[2].slots[3].mix === 0.4 && r.song.mixer[2].slots[2] === null && r.song.mixer[0].slots[1].id === 'mx2' || JSON.stringify(r.song.patterns);
   });
   await check('a damaged song in a file is repaired on opening', () => {
     const s = sampleSong('Damaged');
