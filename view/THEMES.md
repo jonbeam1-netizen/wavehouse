@@ -152,9 +152,15 @@ instrument window's bar) and its menu are `view/mixRoute.js`.
 
 | Part | Values | Notes |
 |---|---|---|
-| A strip | `mx-strip-w`, `mx-master-w`, `mx-head-h`, `mx-button-h`, `mx-readout-h`, `mx-meter-bar-w`, `mx-cap-w` | 16 strips scroll sideways under the master, which stays at the left. |
+| A strip | `mx-strip-w`, `mx-master-w`, `mx-strip-pad`, `mx-row-gap`, `mx-head-h` | Skinny (item 54). Top to bottom: its number, its name on its side with a meter beside it, its light, its pan knob, its fader, its slot marks. 16 strips scroll sideways under the master, which stays at the left after the tall meter. |
+| The name and its meter | `mx-name-w`, `mx-name-gap`, `mx-meter-bar-w`, `mx-name-quiet` | The name runs up its column (read from the bottom up); a track with no name shows "Mixer track N", faint. |
+| The fader | `mx-fader-share`, `mx-cap-w`, `mx-cap-h` | The strip fader (`view/widgets/fader.js`, variant `strip`): a cap on a thin line. `mx-fader-share` is a plain number: how tall the fader is next to the name. |
+| The pan knob | `mx-pan-knob` | Only the dial; its value shows in its hover hint and at the tall meter. |
+| The light (mute and solo) | `mx-light-hit`, `mx-light-size`, `mx-light-on`, `mx-light-glow`, `mx-light-off`, `mx-light-edge`, `mx-light-solo`, `mx-light-solo-glow`, `mx-light-quiet-alpha`, `mx-light-hover` | Lit while it plays, dark when muted, the solo colour when soloed, dimmed when another mixer track is soloed. |
+| The master's limiter sign | `mx-limit-w`, `mx-limit-h`, `mx-limit-idle`, `mx-limit-on`, `mx-limit-ink` | A column of its own beside the master's meter, at the top (the master is a little wider for it). |
+| The tall meter | `mx-big-w`, `mx-big-bar-w`, `mx-big-scale-w`, `mx-big-bg`, `mx-big-val-bg` | At the left of the strips: the picked strip's level (the dB numbers beside it; a short meter shows fewer of them), its number in its colour, its fader level and pan as numbers in boxes of fixed width. |
 | A mixer track's colour | `mx-default-color` | A mixer track has one of the 12 track colours (its strip menu) or none: then this one. The screens pass it on as `--strip-color` (strips) and `--route-color` (the number box, its menu, the effects page line). |
-| Who plays into a strip | `mx-who-h`, `mx-chip-h`, `mx-chip-font`, `mx-chip-bg`, `mx-chip-wash` | A chip per instrument in that instrument's colour (three lines; more than three show two and "+N more"). |
+| Who plays into the picked strip | `mx-who-h`, `mx-chip-h`, `mx-chip-font`, `mx-chip-bg`, `mx-chip-wash` | At the top of the slot column, in room of a fixed height: a chip per instrument in that instrument's colour (two rows of two; more than four show three and "+N more"). Every strip's hover hint names them too. |
 | A strip nothing plays into | `mx-unused-alpha` | Drawn faint, so the strips in use stand out at a glance. |
 | A strip's slots, as marks | `mx-mark-h`, `mx-mark-empty`, `mx-mark-full`, `mx-mark-off` | Ten small marks along its foot. |
 | The slot column | `slot-col-w`, `slot-row-h`, `slot-num-w`, `slot-knob`, `slot-bg`, `slot-empty-bg`, `slot-empty-text`, `slot-line`, `slot-hover-bg`, `slot-picked-bg`, `slot-picked-line` | Empty slots have a dashed edge. |
@@ -165,9 +171,14 @@ instrument window's bar) and its menu are `view/mixRoute.js`.
 | The mixer number box | `route-box-w`, `route-box-h`, `route-box-w-bar`, `route-box-h-bar`, `route-more-w`, `route-bg`, `route-wash`, `route-line`, `route-text`, `route-master-text` | Tinted with its mixer track's colour; "M" (the master) is plain. `-bar` sizes are the instrument window's. |
 | Its menu, the effects page line | `route-menu-w`, `route-list-h`, `route-note-text` | |
 
-No longer used, kept so a theme that names them is not called misspelt: `mx-limit-h` (the
-limiter's sign is one line now), `mx-rack-w` (the rack beside the strips became the slot column),
-and the ten `mx-fx-` values of the effect names that strips used to show.
+No longer used, kept so a theme that names them is not called misspelt: `mx-rack-w` (the rack
+beside the strips became the slot column), the ten `mx-fx-` values of the effect names that strips
+used to show, and since item 54 (the skinny strips) `mx-button-h` (the M and S buttons became the
+light), `mx-readout-h` (the level in dB under each fader moved to the tall meter) and `mx-col-gap`
+(strips are one column). `mx-limit-h` is in use again: the height of the limiter's sign.
+
+Still written in `view/mixer.css`: the heights at which the tall meter shows fewer dB numbers
+(a container query on its scale), and the room its numbers leave for the meter's clip light.
 
 ## The desk, the windows and the tray
 

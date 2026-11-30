@@ -4,11 +4,13 @@
 //   Strips    The mixer shows the master and the 16 numbered mixer tracks, always (song.mixer). A
 //             click picks a strip: its 10 slots show beside the strips (uiState.mixerSel, a mixer
 //             number). Picking an instrument anywhere picks its mixer track too (app.js select).
-//             A double-click on a strip's name renames it there; its menu renames and recolours it.
-//   Faders    A strip's fader, pan, mute and solo have the scope 'mix:<n>' (app.js turns them into
-//             mixSet). A click on a strip's S solos that mixer track alone among the mixer tracks
-//             (the others go off; one undo step), a click on a lit S takes it out, Ctrl + click adds
-//             or takes out one. The master has no solo.
+//             A right click on a strip opens its menu: its name (to type) and its colour. A
+//             double-click on a strip's name opens the same menu with the name ready to type.
+//   Faders    A strip's fader and pan have the scope 'mix:<n>' (app.js turns them into mixSet).
+//   Light     A strip's light is its mute and solo. A click mutes or unmutes the mixer track. A
+//             right click (or Ctrl + click) solos it alone among the mixer tracks (the others go
+//             off; one undo step), the same on a soloed one takes it out; Shift with it adds it to
+//             the solos or takes out one. The master's light only mutes (it has no solo).
 //   Slots     A click on an empty slot opens the list of effect types to put there; a click on a
 //             full slot shows its controls (uiState.mixerSlot). A slot's menu: replace (the list
 //             again; the new effect takes the old one's place), remove, move up, move down. A slot
@@ -232,8 +234,8 @@ export function createMixerActions(deps) {
   }
 
   /**
-   * A press on a mixer strip's solo button: that mixer track alone among the numbered mixer
-   * tracks, or (Ctrl) added to the others. The master has none.
+   * A solo on a mixer strip's light (right click, Ctrl + click): that mixer track alone among the
+   * numbered mixer tracks, or (Shift) added to the others. The master has none.
    * @param {number} n
    * @param {boolean} add
    * @returns {void}
@@ -432,9 +434,9 @@ export function createMixerActions(deps) {
         return true;
       }
       case A.ACTION_STRIP_RENAME_START: {
+        // The strip's menu, with its name field ready to type in. The master keeps its name.
         const n = mixerOf(a.mixer);
-        ui.stripMenu = -1;
-        // The master keeps its name.
+        ui.stripMenu = n > 0 ? n : -1;
         ui.stripRenaming = n > 0 ? n : -1;
         redraw('mixer');
         return true;
@@ -442,10 +444,28 @@ export function createMixerActions(deps) {
       case A.ACTION_STRIP_RENAME: {
         const n = mixerOf(a.mixer);
         const name = String(a.value || '').trim();
-        // The field reports when it loses focus, also after Escape closed it: only the one open counts.
-        const open = n > 0 && ui.stripRenaming === n;
-        if (open) ui.stripRenaming = -1;
+        // The field (in the strip's menu) reports when it loses focus, also after Escape closed
+        // it: only the one open counts. The menu stays open (a colour may be clicked next); Enter
+        // and Escape close it (the field sends cancel after them).
+        const open = n > 0 && (ui.stripRenaming === n || ui.stripMenu === n);
+        if (ui.stripRenaming === n) ui.stripRenaming = -1;
         if (open && name !== store.song.mixer[n].name) store.request({ op: 'mixSet', mixer: n, key: 'name', value: name });
+        redraw('mixer');
+        return true;
+      }
+      case A.ACTION_STRIP_LIGHT: {
+        // A click mutes or unmutes; Ctrl + click solos (Shift too: adds to the solos).
+        const n = mixerOf(a.mixer);
+        const mods = a.mods || {};
+        if (n > 0 && mods.ctrl) mixSoloPress(n, !!mods.shift);
+        else if (n >= 0) store.request({ op: 'mixSet', mixer: n, key: 'mute', value: !store.song.mixer[n].mute });
+        redraw('mixer');
+        return true;
+      }
+      case A.ACTION_STRIP_SOLO: {
+        // A right click on the light: solo (Shift: add to the solos). The master has no solo.
+        const n = mixerOf(a.mixer);
+        if (n > 0) mixSoloPress(n, !!(a.mods && a.mods.shift));
         redraw('mixer');
         return true;
       }

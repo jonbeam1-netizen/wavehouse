@@ -27,7 +27,9 @@
   scrollbar-width: thin;
 }
 
-/* A strip is as tall as the pane: the fader and the meters take what the other rows leave. */
+/* A strip is as tall as the pane, skinny, one column: its number; its name on its side with a
+   meter beside it; its light; its pan knob; its fader; its slot marks. The name and the fader
+   share what the other rows leave (the fader takes mx-fader-share times the name's height). */
 .mx-strip {
   position: relative;
   flex: none;
@@ -63,8 +65,8 @@
 .mx-master { position: sticky; left: 0; z-index: 2; width: var(--mx-master-w); margin-right: var(--mx-master-gap); box-shadow: var(--mx-master-gap) 0 0 var(--bg-panel); }
 .mx-master.is-picked { box-shadow: 0 0 0 1px var(--mx-strip-picked-line), var(--mx-master-gap) 0 0 var(--bg-panel); }
 
-/* ---- The head: number, name, menu ---- */
-.mx-head { flex: none; display: flex; align-items: center; gap: 0.25rem; height: var(--mx-head-h); min-width: 0; }
+/* ---- The number, and the menu button over its right end ---- */
+.mx-top { position: relative; flex: none; display: flex; align-items: center; justify-content: center; height: var(--mx-head-h); min-width: 0; }
 
 .mx-num {
   flex: none;
@@ -83,12 +85,34 @@
 
 .mx-strip.is-picked .mx-num { color: var(--ink-on-bright); background: var(--strip-color); }
 
+/* The menu button shows only while the strip is pointed at or its menu is open. */
+.mx-more { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 0.8rem; height: 1.1rem; padding: 0; font-size: var(--fs-2xs); opacity: 0; background: var(--mx-strip-hover-bg); }
+.mx-strip:hover .mx-more, .mx-more:focus-visible { opacity: 1; }
+.mx-strip.is-picked .mx-more { background: var(--mx-strip-picked-bg); }
+.mx-more.is-on { opacity: 1; color: var(--accent); border-color: var(--accent-dim); }
+
+/* ---- The name on its side (read from the bottom up), the meter standing beside it ---- */
+.mx-namebox { flex: 1 1 0; min-height: 0; display: flex; justify-content: center; gap: var(--mx-name-gap); }
+
+.mx-namecol {
+  position: relative;
+  flex: none;
+  width: var(--mx-name-w);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  overflow: hidden;
+}
+
 .mx-name {
-  flex: 1;
-  min-width: 0;
+  max-height: 100%;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
   font-size: var(--fs-xs);
   font-weight: 650;
-  line-height: var(--mx-head-h);
+  line-height: var(--mx-name-w);
   color: var(--text-1);
   white-space: nowrap;
   overflow: hidden;
@@ -100,67 +124,20 @@
 .mx-strip.is-picked .mx-name { font-weight: 700; }
 .mx-strip.is-muted .mx-name, .mx-strip.is-quiet .mx-name { color: var(--mx-name-quiet); }
 
-.mx-rename {
-  flex: 1;
-  min-width: 0;
-  height: 1.3rem;
-  padding: 0 0.25rem;
-  font: inherit;
-  font-size: var(--fs-xs);
-  color: var(--text-1);
-  background: var(--display-bg);
-  border: 1px solid var(--accent);
-  border-radius: var(--r-1);
-  outline: none;
-}
+.mx-meter.meter-v { height: auto; }
+.mx-meter .meter-bar { width: var(--mx-meter-bar-w); }
 
-/* The menu button: it lies over the end of the name, and shows only while the strip is pointed
-   at or its menu is open, so the name has the whole row the rest of the time. */
-.mx-head { position: relative; }
-.mx-more { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 1rem; height: 1.1rem; font-size: var(--fs-2xs); opacity: 0; background: var(--mx-strip-hover-bg); }
-.mx-strip:hover .mx-more, .mx-more:focus-visible { opacity: 1; }
-.mx-strip.is-picked .mx-more { background: var(--mx-strip-picked-bg); }
-.mx-more.is-on { opacity: 1; color: var(--accent); border-color: var(--accent-dim); }
-
-/* ---- Who plays into it: a chip per instrument, in its colour ---- */
-.mx-who { flex: none; height: var(--mx-who-h); display: flex; flex-direction: column; gap: 1px; min-width: 0; overflow: hidden; }
-
-.mx-chip {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  height: var(--mx-chip-h);
-  min-width: 0;
-  padding: 0 0.25rem;
-  font-size: var(--mx-chip-font);
-  font-weight: 600;
-  color: var(--text-1);
-  background: color-mix(in srgb, var(--track-color) var(--mx-chip-wash), var(--mx-chip-bg));
-  border-radius: var(--r-1);
-}
-
-.mx-chip-dot { flex: none; width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--track-color); }
-.mx-chip-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mx-chip-more { color: var(--text-2); background: none; font-weight: 500; }
-.mx-who-none { padding: 0.1rem 0.15rem; font-size: var(--fs-2xs); line-height: 1.25; color: var(--text-3); }
-
-/* ---- Pan, mute, solo ---- */
-.mx-buttons { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 0.2rem; }
-.mx-buttons .toggle-square { width: auto; height: var(--mx-button-h); }
-
-/* Pan: a short sideways fader that fills from the middle. */
-.mx-pan.fader-h { flex: none; min-width: 0; gap: 0.1rem; }
-.mx-pan .fader-head { font-size: var(--fs-2xs); gap: 0.2rem; }
-.mx-pan .fader-track { margin: 0.12rem 0.2rem 0.2rem; }
-
-/* The master: the limiter's sign where a mixer track has its solo. */
+/* The master: the limiter's sign on the other side of its meter, at the top, on its side like the
+   name. It is a column of its own, so it never moves anything when it lights or shows a value. */
 .mx-limit {
+  flex: none;
+  align-self: flex-start;
+  width: var(--mx-limit-w);
+  height: var(--mx-limit-h);
+  max-height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  height: var(--mx-button-h);
-  padding: 0 0.15rem;
   font-size: var(--fs-2xs);
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -172,26 +149,133 @@
   overflow: hidden;
 }
 
+.mx-limit-text, .mx-limit-value { writing-mode: vertical-rl; transform: rotate(180deg); line-height: 1; }
 .mx-limit-value { letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .mx-limit.is-on { color: var(--mx-limit-ink); background: var(--mx-limit-on); border-color: var(--mx-limit-on); box-shadow: 0 0 0.4rem var(--clip-glow); }
 
-/* ---- The level: meters beside the fader, the level in dB under it ---- */
-.mx-level { flex: 1; min-height: 0; display: flex; align-items: stretch; justify-content: center; gap: 0.2rem; }
-.mx-level .meter-v { height: auto; margin-bottom: calc(var(--mx-readout-h) + var(--mx-row-gap)); }
-.mx-level .meter-v .meter-bar { width: var(--mx-meter-bar-w); }
-.mx-strip .fader-mixer { grid-template-rows: minmax(0, 1fr) var(--mx-readout-h); gap: var(--mx-row-gap); min-height: 0; }
-.mx-strip .fader-body { height: auto; min-height: 0; gap: 0.1rem; }
-.mx-strip .fader-mixer .fader-track { margin: 0 0.45rem 0 0.25rem; }
-.mx-strip .fader-mixer .fader-thumb { width: var(--mx-cap-w); }
-.mx-strip .fader-scale { width: 1.05rem; }
-.mx-strip .fader-readout { line-height: var(--mx-readout-h); font-size: var(--fs-2xs); }
-.mx-strip.is-muted .mx-level, .mx-strip.is-quiet .mx-level { opacity: var(--mx-quiet-alpha); }
+/* ---- The light: mute and solo in one ---- */
+.mx-light {
+  flex: none;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: var(--mx-light-hit);
+  height: var(--mx-light-hit);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.mx-lamp {
+  width: var(--mx-light-size);
+  height: var(--mx-light-size);
+  border-radius: 50%;
+  border: 1px solid var(--mx-light-edge);
+  background: var(--mx-light-on);
+  box-shadow: 0 0 0.35rem var(--mx-light-glow);
+}
+
+.mx-light:hover { background: var(--mx-light-hover); }
+.mx-light:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+/* Muted: dark. Soloed: the solo colour (muted as well: dark, ringed in the solo colour). Silent
+   because another mixer track is soloed: dimmed. */
+.mx-light.is-muted .mx-lamp { background: var(--mx-light-off); border-color: var(--line-3); box-shadow: none; }
+.mx-light.is-solo .mx-lamp { background: var(--mx-light-solo); box-shadow: 0 0 0.4rem var(--mx-light-solo-glow); }
+.mx-light.is-solo.is-muted .mx-lamp { background: var(--mx-light-off); border-color: var(--mx-light-solo); box-shadow: none; }
+.mx-light.is-quiet .mx-lamp { opacity: var(--mx-light-quiet-alpha); box-shadow: none; }
+
+/* ---- Pan: a small knob, only the dial (its value is in its hover hint and at the tall meter) ---- */
+.mx-strip .mx-pan { --size: var(--mx-pan-knob); flex: none; align-self: center; width: var(--mx-pan-knob); gap: 0; }
+.mx-strip .mx-pan .knob-label { display: none; }
+
+/* ---- The fader: a cap on a thin line ---- */
+.mx-fader { flex: var(--mx-fader-share) 1 0; --cap-w: var(--mx-cap-w); --cap-h: var(--mx-cap-h); }
+.mx-strip.is-muted .mx-meter, .mx-strip.is-quiet .mx-meter,
+.mx-strip.is-muted .mx-fader, .mx-strip.is-quiet .mx-fader { opacity: var(--mx-quiet-alpha); }
 
 /* ---- Its slots, as ten small marks along the foot ---- */
-.mx-marks { flex: none; display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; height: var(--mx-mark-h); }
+.mx-marks { flex: none; display: grid; grid-template-columns: repeat(10, 1fr); gap: 1px; height: var(--mx-mark-h); }
 .mx-mark { border-radius: 1px; background: var(--mx-mark-empty); }
 .mx-mark.is-full { background: var(--mx-mark-full); }
 .mx-mark.is-full.is-off { background: var(--mx-mark-off); }
+
+/* ---- The tall meter at the left: the picked strip's level, with the dB numbers beside it ---- */
+.mx-big {
+  flex: none;
+  width: var(--mx-big-w);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mx-row-gap);
+  margin: var(--mx-pad) 0 var(--mx-pad) var(--mx-pad);
+  padding: var(--mx-strip-pad);
+  background: var(--mx-big-bg);
+  border: 1px solid var(--mx-strip-line);
+  border-top: var(--mx-color-bar-h) solid var(--strip-color, var(--line-2));
+  border-radius: var(--r-2);
+  cursor: help;
+}
+
+/* Of a fixed width: "M", "3" and "12" take the same room. */
+.mx-big-num {
+  width: 1.9rem;
+  padding: 0;
+  height: 1.15rem;
+  line-height: 1.15rem;
+  text-align: center;
+  font-size: var(--fs-xs);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-on-bright);
+  background: var(--strip-color);
+  border-radius: var(--r-1);
+}
+
+.mx-big-body { flex: 1 1 0; min-height: 0; display: flex; justify-content: center; gap: var(--mx-name-gap); }
+
+/* The numbers line up with the meter's bars: they start under the meter's clip light (0.3rem and
+   its 2px gap, view/widgets/widgets.css). */
+.mx-big-scale { position: relative; flex: none; width: var(--mx-big-scale-w); margin-top: calc(0.3rem + 2px); container-type: size; }
+
+/* A short meter shows fewer numbers, so they never run into each other. */
+@container (max-height: 17rem) { .mx-big-tick.is-fine { display: none; } }
+@container (max-height: 9rem) { .mx-big-tick.is-mid { display: none; } }
+
+.mx-big-tick {
+  position: absolute;
+  right: 0;
+  bottom: calc(var(--pos) * 100%);
+  transform: translateY(50%);
+  font-size: var(--fs-2xs);
+  line-height: 1;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mx-big-tick::after { content: ''; display: inline-block; width: 0.2rem; height: 1px; margin-left: 0.12rem; vertical-align: middle; background: var(--line-3); }
+
+.mx-big-meter.meter-v { height: auto; }
+.mx-big-meter .meter-bar { width: var(--mx-big-bar-w); }
+.mx-big.is-muted .mx-big-meter { opacity: var(--mx-quiet-alpha); }
+
+/* Its fader level and pan as numbers, in boxes of a fixed width (the tall meter's own). */
+.mx-big-vals { flex: none; display: grid; gap: var(--mx-row-gap); }
+
+.mx-big-val {
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+  padding: 0.1rem 0;
+  background: var(--mx-big-val-bg);
+  border-radius: var(--r-1);
+  overflow: hidden;
+}
+
+.mx-big-val-cap { font-size: var(--fs-2xs); font-weight: 650; letter-spacing: var(--track); text-transform: uppercase; line-height: 1.2; color: var(--text-3); }
+.mx-big-val-num { max-width: 100%; font-size: var(--fs-xs); line-height: 1.3; color: var(--text-1); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
 
 /* ---- A slot dragged onto a strip ---- */
 .mx-strip.is-fx-drop { border-color: var(--mx-drop); box-shadow: 0 0 0 1px var(--mx-drop); }
@@ -219,7 +303,24 @@
 .mx-menu { min-width: 11.6rem; }
 .mx-menu .menu-item:disabled, .fx-menu .menu-item:disabled, .slot-menu .menu-item:disabled, .route-menu .menu-item:disabled { opacity: 0.4; cursor: default; background: none; }
 .mx-menu-caption { flex: none; margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
-.mx-menu-colors-caption { padding: 0.15rem 0.3rem 0; }
+.mx-menu-colors-caption, .mx-menu-name-caption { padding: 0.15rem 0.3rem 0; }
+
+/* The name field of a strip's menu. */
+.mx-menu-name {
+  margin: 0 0.3rem 0.2rem;
+  height: 1.6rem;
+  padding: 0 0.35rem;
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--text-1);
+  background: var(--display-bg);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-1);
+  outline: none;
+}
+
+.mx-menu-name:focus { border-color: var(--accent); }
+.mx-menu-name::placeholder { color: var(--text-3); }
 .mx-menu-colors { display: grid; grid-template-columns: repeat(7, 1.4rem); gap: 0.3rem; padding: 0.2rem 0.3rem 0.3rem; }
 
 /* ---- The slot column (view/slotColumn.js) ---- */
@@ -238,11 +339,12 @@
 .slot-col { flex: none; display: flex; flex-direction: column; gap: 0.3rem; padding: 0.4rem 0.45rem 0.45rem; }
 .slot-head { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
 
+/* Of a fixed width ("M", "3" and "12" alike): picking another strip never slides its name. */
 .slot-head-num {
   flex: none;
-  min-width: 1.45rem;
+  width: 1.9rem;
   height: 1.3rem;
-  padding: 0 0.25rem;
+  padding: 0;
   line-height: 1.3rem;
   text-align: center;
   font-size: var(--fs-sm);
@@ -254,6 +356,30 @@
 
 .slot-head-name { min-width: 0; font-size: var(--fs-sm); font-weight: 700; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .slot-head-name.is-unnamed { color: var(--text-2); font-weight: 600; }
+
+/* Who plays into the picked strip: a chip per instrument, in its colour, two to a row, in room of
+   a fixed height (picking another strip never moves the slots under it). */
+.slot-who { flex: none; height: var(--mx-who-h); display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow: hidden; }
+.slot-who-caption { flex: none; margin: 0; font-size: var(--fs-2xs); font-weight: 650; letter-spacing: var(--track); text-transform: uppercase; line-height: 1.3; color: var(--text-3); }
+.slot-who-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: var(--mx-chip-h); gap: 2px; min-width: 0; }
+.slot-who-none { grid-column: 1 / -1; font-size: var(--fs-2xs); line-height: var(--mx-chip-h); color: var(--text-3); }
+
+.mx-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  padding: 0 0.3rem;
+  font-size: var(--mx-chip-font);
+  font-weight: 600;
+  color: var(--text-1);
+  background: color-mix(in srgb, var(--track-color) var(--mx-chip-wash), var(--mx-chip-bg));
+  border-radius: var(--r-1);
+}
+
+.mx-chip-dot { flex: none; width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--track-color); }
+.mx-chip-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mx-chip-more { color: var(--text-2); background: none; font-weight: 500; }
 
 /* The words that say which way the sound runs, and where it goes after the last slot. */
 .slot-flow, .slot-foot { display: flex; align-items: center; gap: 0.3rem; margin: 0; font-size: var(--fs-2xs); line-height: 1.3; color: var(--slot-flow-text); }

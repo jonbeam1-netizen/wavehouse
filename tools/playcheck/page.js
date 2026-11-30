@@ -524,11 +524,13 @@ async function checkMixer(win, d, ids) {
   await shown(d);
   const bar = $('.win:not([hidden]) .inst-mixbox input') || $('.inst-mixbox input');
   const s6 = strip(6);
-  const chips = s6 ? [...s6.querySelectorAll('.mx-chip-name')].map((c) => c.textContent) : [];
+  // Item 54: who plays into a strip shows above the slots of the picked strip (strip 6 is picked:
+  // the picked instrument takes the mixer along), and in every strip's hover hint.
+  const chips = [...doc.querySelectorAll('.slot-who .mx-chip-name')].map((c) => c.textContent);
   const name = song().tracks[ids.synth].name;
-  check('mixer track 6 picked from the number box\'s menu: the line, the instrument window\'s bar and the mixer\'s strip 6 all show it',
+  check('mixer track 6 picked from the number box\'s menu: the line, the instrument window\'s bar, the mixer\'s strip 6 and the instruments above its slots all show it',
     menuOpen && song().tracks[ids.synth].mixer === 6 && lineBox(ids.synth).querySelector('input').value === '6' && !!bar && bar.value === '6'
-      && chips.includes(name) && !s6.classList.contains('is-unused') && strip(7).classList.contains('is-unused'),
+      && chips.includes(name) && (s6.title || '').includes(name) && !s6.classList.contains('is-unused') && strip(7).classList.contains('is-unused'),
     JSON.stringify({ menuOpen, mixer: song().tracks[ids.synth].mixer, bar: bar && bar.value, chips }));
   check('the instrument that is picked takes the mixer along: strip 6 is the picked one, and the window says so',
     ui().mixerSel === 6 && strip(6).classList.contains('is-picked') && /Mixer track 6/.test(($('[data-win="mixer"] .win-sub') || doc.body).textContent || ''), String(ui().mixerSel));
@@ -579,6 +581,56 @@ async function checkMixer(win, d, ids) {
   check('while the pattern plays, strip 9\'s stereo meter moves (the drums and its Delay) and an unused strip\'s stays down',
     seen > 0.05 && quiet === 0, 'strip 9 ' + seen.toFixed(3) + ', strip 10 ' + quiet);
   check('the speakers stay silent (muted) through the mixer tracks too', d.outputPeakNow() === 0, String(d.outputPeakNow()));
+
+  // Item 54: a strip's light, by real clicks. A click mutes, a right click solos alone, Ctrl +
+  // Shift + click adds another to the solos; the tall meter follows the picked strip.
+  /** @param {number} n @returns {any} */
+  const lightOf = (n) => strip(n).querySelector('.mx-light');
+  /** @param {any} el @param {Object} [opts] @returns {void} */
+  const press = (el, opts) => { el.dispatchEvent(new win.MouseEvent('click', Object.assign({ bubbles: true, cancelable: true }, opts || {}))); };
+  press(lightOf(9));
+  await sleep(150);
+  const muted = song().mixer[9].mute;
+  press(lightOf(9));
+  lightOf(10).dispatchEvent(new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+  press(lightOf(11), { ctrlKey: true, shiftKey: true });
+  await sleep(150);
+  await shown(d);
+  const solos = song().mixer.map((/** @type {any} */ m, /** @type {number} */ i) => (m.solo ? i : -1)).filter((/** @type {number} */ i) => i > 0).join(',');
+  const looks = [9, 10, 12].map((n) => lightOf(n).className).join(' | ');
+  const lightsOk = /is-quiet/.test(lightOf(9).className) && /is-solo/.test(lightOf(10).className) && /is-quiet/.test(lightOf(12).className);
+  d.act('soloClear');
+  check('a strip\'s light by real clicks: a click mutes (again: unmutes), a right click solos it alone, Ctrl + Shift + click adds another; the lights show soloed and dimmed',
+    muted && !song().mixer[9].mute && solos === '10,11' && lightsOk, JSON.stringify({ muted, solos, looks }));
+  strip(4).click();
+  await sleep(150);
+  await shown(d);
+  const bigNum = ($('.mx-big-num') || {}).textContent;
+  check('a click on strip 4 picks it: the tall meter at the left names it and shows its level and pan', bigNum === '4' && ui().mixerSel === 4 && doc.querySelectorAll('.mx-big .mx-big-val-num').length === 2,
+    JSON.stringify({ bigNum, sel: ui().mixerSel }));
+
+  // A double-click on a strip's name opens its menu with the name field ready; Enter keeps it.
+  const nameEl = strip(4).querySelector('.mx-name');
+  nameEl.click();
+  nameEl.click();
+  await sleep(200);
+  await shown(d);
+  const field = $('.mx-menu-pop:not([hidden]) .mx-menu-name');
+  const focused = !!field && doc.activeElement === field;
+  if (field) {
+    field.value = 'Bass bus';
+    // The field reports its name when it loses focus. A page without focus (a hidden browser
+    // window) gets no focus events at all, so here the check sends the one the browser would.
+    if (!doc.hasFocus()) field.dispatchEvent(new win.FocusEvent('focusout', { bubbles: true }));
+    field.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+  }
+  await sleep(200);
+  await shown(d);
+  const renamed = song().mixer[4].name;
+  const closed = ui().stripMenu === -1 && (!$('.mx-menu-pop') || $('.mx-menu-pop').hidden);
+  d.act('undo');
+  check('a double-click on a strip\'s name opens its menu with the name field ready; a name typed and Enter renames it (written on its side) and closes the menu',
+    focused && renamed === 'Bass bus' && closed, JSON.stringify({ field: !!field, focused, renamed, closed }));
   d.windows.max('mixer');
 }
 
@@ -950,6 +1002,8 @@ async function checkOwnSounds(win, d, ids) {
   d.sounds.pad(ids.drums, pads[7].id, h.slice(0, 32));
   d.sounds.accept('no');
   d.windows.show('mixer');
+  // Item 54: the chips show above the slots of the picked strip: the kit's mixer track is picked.
+  d.act('stripSelect', { mixer: String(song().tracks[ids.drums].mixer) });
   await sleep(200);
   await shown(d);
   const r7 = row(7);

@@ -335,6 +335,48 @@
 .fader-mixer:hover .fader-thumb, .fader-mixer.is-active .fader-thumb { background: linear-gradient(var(--fader-cap-top-hover), var(--fader-cap-bottom-hover)); }
 .fader-mixer:hover .fader-thumb::after, .fader-mixer.is-active .fader-thumb::after { background: var(--accent-bright); }
 
+/* The strip fader: a cap on a thin line, nothing else (the Mixer window's skinny strips). The
+   line keeps half a cap of room at each end, so the cap never reaches past the fader's own box.
+   The cap's size can be set from outside with --cap-w and --cap-h. */
+.fader-strip {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  min-height: 0;
+  cursor: ns-resize;
+}
+
+.fader-strip .fader-track { width: 0.22rem; height: auto; margin: calc(var(--cap-h, 1.1rem) / 2) 0; border-color: var(--line-2); }
+.fader-strip .fader-fill { left: 0; right: 0; bottom: 0; height: calc(var(--pos) * 100%); background: var(--line-3); }
+
+.fader-strip .fader-thumb {
+  left: 50%;
+  bottom: calc(var(--pos) * 100%);
+  width: var(--cap-w, 1.7rem);
+  height: var(--cap-h, 1.1rem);
+  transform: translate(-50%, 50%);
+  background: linear-gradient(var(--fader-cap-top), var(--fader-cap-bottom));
+  border: 1px solid var(--fader-cap-edge);
+  border-radius: var(--r-1);
+  box-shadow: var(--shadow-cap);
+}
+
+.fader-strip .fader-thumb::after {
+  content: '';
+  position: absolute;
+  left: 0.2rem;
+  right: 0.2rem;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--text-1);
+  border-radius: 1px;
+}
+
+.fader-strip:hover .fader-thumb, .fader-strip.is-active .fader-thumb { background: linear-gradient(var(--fader-cap-top-hover), var(--fader-cap-bottom-hover)); }
+.fader-strip:hover .fader-thumb::after, .fader-strip.is-active .fader-thumb::after { background: var(--accent-bright); }
+.fader-strip:focus-visible .fader-thumb { border-color: var(--accent); }
+
 /* The mixer fader's level under it: a box of no width with the text centred over it, so a longer
    value ("−12.0 dB" after "0.0 dB") never widens the fader and the meters beside it hold still. */
 .fader-readout {

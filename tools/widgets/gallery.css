@@ -237,3 +237,7 @@
 .format-table td { padding: 0.12rem 0.3rem; border-bottom: 1px solid var(--line-1); }
 .ft-in { color: var(--text-3); font-variant-numeric: tabular-nums; }
 .ft-out { color: var(--text-1); text-align: right; font-variant-numeric: tabular-nums; }
+
+/* The strip fader takes the height its strip gives it: here a fixed one. */
+.strip-faders { display: flex; gap: 0.6rem; }
+.strip-faders .fader-strip { width: 2.6rem; height: 9rem; }

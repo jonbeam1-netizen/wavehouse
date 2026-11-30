@@ -400,6 +400,17 @@ async function boot() {
       engine: () => engine.info(),
       /** @returns {Meter|null} the newest meter from the sound thread */
       meter: () => lastMeter,
+      /**
+       * Draws a meter at once as if the sound thread had sent it: the newest real one with these
+       * fields over it (test pages and pictures: the master's limiter sign lit, levels on the
+       * strips). The next real meter replaces it; nothing is kept.
+       * @param {Object} fields   e.g. { limit: 0.7, mixL: [...], mixR: [...] }
+       * @returns {void}
+       */
+      meterShow: (fields) => {
+        const m = /** @type {Meter} */ (Object.assign({}, lastMeter || {}, fields));
+        if (ui.screen === 'work') safely(() => workspace.meter(m, store.song, ui, performance.now(), sessionStore.session.fromStep));
+      },
       /** @returns {string} the audio context's state ('running', 'suspended'...), or 'none' */
       audioState: () => (engine.context ? engine.context.state : 'none'),
       store,

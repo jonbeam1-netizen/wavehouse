@@ -211,31 +211,42 @@
   --seq-sampler-icon: var(--smp-loop);
 
   /* Mixer sizes */
-  --mx-strip-w: 4.6rem;
-  --mx-master-w: 6.6rem;
+  --mx-strip-w: 2.9rem;
+  --mx-master-w: 3.5rem;
   --mx-master-gap: 0.4rem;
   --mx-strip-gap: 3px;
   --mx-pad: 0.35rem;
-  --mx-strip-pad: 0.25rem 0.3rem 0.3rem;
+  --mx-strip-pad: 0.25rem 0.15rem 0.3rem;
   --mx-row-gap: 0.25rem;
   --mx-col-gap: 0.35rem;
   --mx-color-bar-h: 3px;
   --mx-head-h: 1.4rem;
   --mx-readout-h: 1.1rem;
-  --mx-meter-bar-w: 0.34rem;
-  --mx-cap-w: 1.6rem;
+  --mx-meter-bar-w: 0.22rem;
+  --mx-cap-w: 1.9rem;
   --mx-button-h: 1.35rem;
-  --mx-limit-h: 2.4rem;
+  --mx-limit-h: 2.7rem;
+  --mx-limit-w: 1rem;
   --mx-fx-row-h: 1.2rem;
   --mx-fx-font: 0.833rem;
   --mx-fx-lamp: 0.45rem;
   --mx-fx-fade: 0.5rem;
   --mx-drop-line-w: 3px;
   --mx-rack-w: clamp(15rem, 36%, 32rem);
-  --mx-who-h: 3.15rem;
-  --mx-chip-h: 1rem;
+  --mx-who-h: 3.45rem;
+  --mx-chip-h: 1.15rem;
   --mx-chip-font: 0.833rem;
   --mx-mark-h: 0.38rem;
+  --mx-name-w: 1.15rem;
+  --mx-name-gap: 0.2rem;
+  --mx-fader-share: 1.25;
+  --mx-light-hit: 1.35rem;
+  --mx-light-size: 0.8rem;
+  --mx-pan-knob: 2.15rem;
+  --mx-cap-h: 1.2rem;
+  --mx-big-w: 4.3rem;
+  --mx-big-bar-w: 0.42rem;
+  --mx-big-scale-w: 1.15rem;
 
   /* Mixer colours */
   --mx-strip-bg: var(--bg-panel-head);
@@ -265,6 +276,16 @@
   --mx-mark-empty: var(--line-1);
   --mx-mark-full: var(--accent);
   --mx-mark-off: var(--accent-dim);
+  --mx-light-on: var(--meter-low);
+  --mx-light-glow: rgba(115, 196, 135, 0.55);
+  --mx-light-off: #2b2d33;
+  --mx-light-edge: rgba(0, 0, 0, 0.55);
+  --mx-light-solo: var(--accent);
+  --mx-light-solo-glow: var(--accent-glow);
+  --mx-light-quiet-alpha: 0.38;
+  --mx-light-hover: var(--bg-hover);
+  --mx-big-bg: var(--bg-panel-head);
+  --mx-big-val-bg: var(--bg-inset);
   --slot-col-w: 15.2rem;
   --slot-edit-w: 17.5rem;
   --slot-row-h: 1.8rem;

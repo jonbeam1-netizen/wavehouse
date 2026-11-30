@@ -58,6 +58,9 @@
                                    colour; effects in slots 1, 2 and 5 of track 1 (a gap at 3 and 4), two on
                                    track 2, one on the master; strip 1 picked with its compressor's controls
     { slotTypes: 3 }               opens the list of effect types of that slot (from 1) of the picked strip
+    { mixStates: true }            item 54: mixer track 2 soloed, 4 muted, 12 given a long name, the master picked
+    { meterShow: true }            a staged meter drawn again and again (GAME.debug.meterShow): levels on the
+                                   strips in use and on the master, and the master's limiter at work
     { routeMenu: 'seq' | 'inst' }  opens the mixer number box's menu of the picked instrument: on its line in
                                    the sequencer, or in its instrument window
     Stage 3b, the sampler and the kit's sounds:
@@ -190,6 +193,12 @@ const VIEWS = {
   'mixer-tracks': [...START, { layout: 'default' }, { song: true }, { mix: true }, { only: 'mixer' }],
   'mixer-types': [...START, { layout: 'default' }, { song: true }, { mix: true }, { only: 'mixer' }, { slotTypes: 3 }],
   'mixer-desk': [...START, { layout: 'default' }, { song: true }, { mix: true }],
+  // Item 54: the strips' states. Mixer track 2 soloed (the others dimmed), 4 muted, 12 with a long
+  // name, the master picked, levels on the meters and the master's limiter sign lit (a staged meter).
+  'mixer-states': [...START, { layout: 'default' }, { song: true }, { mix: true }, { mixStates: true }, { only: 'mixer' }, { meterShow: true }],
+  'mixer-states-desk': [...START, { layout: 'default' }, { song: true }, { mix: true }, { mixStates: true }, { meterShow: true }],
+  // A strip's menu, opened by a double-click on its name (its name field ready to type in).
+  'mixer-rename': [...START, { layout: 'default' }, { song: true }, { mix: true }, { only: 'mixer' }, { act: ['stripRenameStart', { mixer: '2' }] }],
   // The sequencer's lines with their mixer number boxes, and a box's menu open.
   'seq-mixer': [...START, { layout: 'default' }, { song: true }, { mix: true }, { only: 'sequencer' }],
   'seq-route-menu': [...START, { layout: 'default' }, { song: true }, { mix: true }, { only: 'sequencer' }, { routeMenu: 'seq' }],
@@ -545,6 +554,22 @@ async function run() {
       if (btn) /** @type {any} */ (btn).click();
     } else if (step.routes) routeEverySource(debug);
     else if (step.mix) paintMixer(debug);
+    else if (step.mixStates) {
+      const plain = { ctrl: false, shift: false, alt: false };
+      debug.act('stripSolo', { mixer: '2', mods: plain });
+      debug.act('stripLight', { mixer: '4', mods: plain });
+      debug.store.request({ op: 'mixSet', mixer: 12, key: 'name', value: 'Midnight bass line with a very long name' });
+      debug.act('stripSelect', { mixer: '0' });
+    } else if (step.meterShow) {
+      // A staged meter (GAME.debug.meterShow), drawn again and again until the picture is taken:
+      // levels on the strips in use and the master, and the limiter at work.
+      const mixL = [0.82, 0.71, 0.5, 0, 0.35, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      const mixR = [0.78, 0.66, 0.56, 0, 0.3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      const show = () => debug.meterShow(Object.assign({ voices: 0, load: 0, step: 0, playing: false, tracks: {}, tracksL: {}, tracksR: {}, gr: {} }, debug.meter() || {},
+        { master: [mixL[0], mixR[0]], mixL, mixR, limit: 0.7 }));
+      show();
+      setInterval(show, 40);
+    }
     else if (step.slotTypes) debug.act('slotPick', { mixer: String(debug.ui().mixerSel), slot: String(step.slotTypes - 1) });
     else if (step.routeMenu) debug.act('routeMenu', { track: debug.ui().selectedTrack, from: step.routeMenu === 'seq' ? 'seq' : instWindow(debug) });
     else if (step.sampler !== undefined) {

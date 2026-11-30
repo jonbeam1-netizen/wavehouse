@@ -621,6 +621,8 @@ export function startPointer(deps) {
       for (const [key, value] of Object.entries(named.dataset)) {
         if (key !== 'context' && key !== 'action' && key !== 'dblaction' && key !== 'change') fields[key] = value;
       }
+      // The keys held go with it (a mixer strip's light: Shift + right click adds to the solos).
+      fields.mods = { ctrl: ev.ctrlKey || ev.metaKey, shift: ev.shiftKey, alt: ev.altKey };
       emit(/** @type {string} */ (named.dataset.context), fields);
       return;
     }

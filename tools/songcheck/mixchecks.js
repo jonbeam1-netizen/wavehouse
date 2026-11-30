@@ -294,6 +294,28 @@ export function runMixChecks(defs) {
     const none = !store.song.mixer.some((m) => m.solo) && solos(store.song) === '';
     return (passedOn && both && none) || 'passed on ' + passedOn + ', both ' + both + ', none ' + none;
   });
+  check('a strip\'s light: a click mutes and unmutes; a right click (or Ctrl + click) solos alone and takes it out again; Shift adds to the solos; the master\'s light only mutes', () => {
+    const { store, act } = rig(defs);
+    const plain = { ctrl: false, shift: false, alt: false };
+    const mixSolos = () => store.song.mixer.map((m, i) => (m.solo ? String(i) : '')).join('');
+    act(A.ACTION_STRIP_LIGHT, { mixer: '3', mods: plain });
+    if (!store.song.mixer[3].mute) return 'a click did not mute';
+    act(A.ACTION_STRIP_LIGHT, { mixer: '3', mods: plain });
+    if (store.song.mixer[3].mute) return 'a second click did not unmute';
+    act(A.ACTION_STRIP_SOLO, { mixer: '2', mods: plain });
+    act(A.ACTION_STRIP_LIGHT, { mixer: '5', mods: { ctrl: true, shift: false, alt: false } });
+    if (mixSolos() !== '5') return 'Ctrl + click did not solo 5 alone: ' + mixSolos();
+    act(A.ACTION_STRIP_SOLO, { mixer: '2', mods: { ctrl: false, shift: true, alt: false } });
+    act(A.ACTION_STRIP_LIGHT, { mixer: '7', mods: { ctrl: true, shift: true, alt: false } });
+    if (mixSolos() !== '257') return 'Shift did not add to the solos: ' + mixSolos();
+    act(A.ACTION_STRIP_SOLO, { mixer: '5', mods: plain });
+    if (mixSolos() !== '27') return 'a right click on a soloed one did not take it out: ' + mixSolos();
+    store.undo();
+    if (mixSolos() !== '257') return 'one undo did not bring it back: ' + mixSolos();
+    act(A.ACTION_STRIP_SOLO, { mixer: '0', mods: plain });
+    act(A.ACTION_STRIP_LIGHT, { mixer: '0', mods: { ctrl: true, shift: false, alt: false } });
+    return (store.song.mixer[0].mute && !store.song.mixer[0].solo && mixSolos() === '257') || 'master: mute ' + store.song.mixer[0].mute + ', solos ' + mixSolos();
+  });
   check('Escape (closePopovers) closes a strip\'s menu, its name field, an effect\'s menu, a slot\'s list and the mixer number\'s menu', () => {
     const { ui, act } = rig(defs);
     act(A.ACTION_STRIP_MENU, { mixer: '2' });

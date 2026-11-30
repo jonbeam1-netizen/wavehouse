@@ -18,7 +18,8 @@
 // ---- The actions ----
 //
 //   any data-action click   { type: <the data-action value>, ...every other data-* attribute as a
-//                             string (data-id -> id), target?: {scope, param} when data-param is set }
+//                             string (data-id -> id), target?: {scope, param} when data-param is set,
+//                             mods: {ctrl, shift, alt} (the keys held; Cmd counts as Ctrl) }
 //   paramChange    { target: {scope, param}, value (real units), phase: 'start'|'move'|'end',
 //                    gesture, via: 'drag'|'wheel'|'key'|'click'|'list'|'type'|'reset',
 //                    mods?: {ctrl, shift, alt} (the keys held; only with a click on a toggle) }
@@ -80,9 +81,9 @@
 //   pointerAt      { surface, step, row }   the pointer over the piano roll, playlist or sequencer,
 //                  in musical places (for showing friends where this player points); row is a
 //                  pitch (piano roll), a lane (playlist) or -1
-//   any data-context right click   { type: <the data-context value>, ...data-* } a right click on
-//                  an element with data-context (the sequencer's row and track names open their
-//                  menus this way). Inside an element with data-no-menu a right click does nothing
+//   any data-context right click   { type: <the data-context value>, ...data-*, mods: {ctrl, shift,
+//                  alt} } a right click on an element with data-context (the sequencer's row and
+//                  track names open their menus this way). Inside an element with data-no-menu a right click does nothing
 //                  else, and the browser's own menu never shows there or on a surface.
 //   stepSet        { trackId, pitch, tick, grid, on, phase, gesture }   the sequencer's grid: left
 //                  paints or toggles, right rubs out, a drag carries on along the row
@@ -135,8 +136,11 @@
 //                  params of the song
 //
 //   The mixer (stage 2b; all data-action clicks, data-context right clicks and controls):
-//   stripSelect { mixer }, stripMenu { mixer }, stripRenameStart { mixer } (double-click on the
-//   name), stripRename { mixer, value }, stripColor { mixer, color }, slotPick { mixer, slot },
+//   stripSelect { mixer }, stripMenu { mixer } (also a right click on a strip), stripRenameStart
+//   { mixer } (double-click on the name), stripRename { mixer, value }, stripColor { mixer, color },
+//   stripLight { mixer, mods } (a click on a strip's light: mute; Ctrl: solo, Ctrl + Shift: add to
+//   the solos), stripSolo { mixer, mods } (a right click on the light: solo; Shift: add to the
+//   solos), slotPick { mixer, slot },
 //   slotTypes { mixer, slot, mode }, slotPut { kind }, slotMenu { mixer, slot } (also a right
 //   click on a full slot), slotTool { tool, mixer, slot }, slotClose, routeMenu { track, from }
 //   (the number box's arrow, or a right click on it), routeSet { track, mixer }, mixShow { mixer }
@@ -295,7 +299,10 @@ export function startInput(root, onAction, options) {
     if (target instanceof HTMLButtonElement && target.disabled) return;
     const name = target.getAttribute('data-action');
     if (!name) return;
-    onAction(name, actionFrom(name, target, 'action'));
+    const action = actionFrom(name, target, 'action');
+    // The keys held go with it (a mixer strip's light: Ctrl + click solos instead of muting).
+    action.mods = { ctrl: event.ctrlKey || event.metaKey, shift: event.shiftKey, alt: event.altKey };
+    onAction(name, action);
     // A second click on the same element soon after the first is also a double-click.
     const now = performance.now();
     const dbl = target.dataset.dblaction;

@@ -1,5 +1,7 @@
-// Faders. A small one (sideways or upright, for levels inside a panel) and a mixer fader (upright,
-// with a dB scale). The input layer drags them so the cap follows the hand. They only draw.
+// Faders. A small one (sideways or upright, for levels inside a panel), a mixer fader (upright,
+// with a dB scale and its level under it) and a strip fader (upright, only a thin line and a cap:
+// the Mixer window's skinny strips, whose level shows elsewhere). The input layer drags them so
+// the cap follows the hand. They only draw.
 
 import { el, markControl, markValue, setText, setClass } from './dom.js';
 import { toNorm, isBipolar } from '../../input/paramMath.js';
@@ -25,14 +27,16 @@ const SCALE_DB = [0, -6, -12, -24, -48];
 
 /**
  * Builds a fader.
- * @param {{def: ParamDef, scope: string, label?: string, orient?: 'h'|'v', variant?: 'small'|'mixer',
- *          gainDb?: boolean}} opts   gainDb: the value is a gain shown in dB, with a fader law
- * @returns {{el: HTMLElement, update: (state: FaderState) => void}}
+ * @param {{def: ParamDef, scope: string, label?: string, orient?: 'h'|'v', variant?: 'small'|'mixer'|'strip',
+ *          gainDb?: boolean}} opts   gainDb: the value is a gain shown in dB, with a fader law.
+ *          'strip': upright, the track and the cap only (no name, no scale, no value on show; the
+ *          value is still its aria-valuetext, and `text` hands it to the caller)
+ * @returns {{el: HTMLElement, update: (state: FaderState) => void, text: () => string}}
  */
 export function createFader(opts) {
   const { def, scope } = opts;
   const variant = opts.variant || 'small';
-  const orient = variant === 'mixer' ? 'v' : (opts.orient || 'h');
+  const orient = variant === 'mixer' || variant === 'strip' ? 'v' : (opts.orient || 'h');
   const curve = opts.gainDb ? 'gain' : undefined;
   const lawDef = Object.assign({}, def, curve ? { curve } : {});
 
@@ -72,6 +76,8 @@ export function createFader(opts) {
     body.append(scale, track);
     root.append(body, valueText);
     valueText.classList.add('fader-readout');
+  } else if (variant === 'strip') {
+    root.append(track);
   } else {
     root.append(head, track);
   }
@@ -81,6 +87,7 @@ export function createFader(opts) {
 
   return {
     el: root,
+    text: () => valueText.textContent || '',
     update(state) {
       const n = toNorm(state.value, lawDef);
       root.style.setProperty('--pos', n.toFixed(4));

@@ -391,6 +391,18 @@ export const ACTION_STRIP_RENAME_START = 'stripRenameStart';
 export const ACTION_STRIP_RENAME = 'stripRename';
 /** A colour for a mixer track. { mixer, color } (0..11 as a string, '-1' = the default colour) */
 export const ACTION_STRIP_COLOR = 'stripColor';
+/**
+ * A click on a mixer strip's light. { mixer, mods: {ctrl, shift, alt} }
+ * A plain click mutes or unmutes that mixer track. Ctrl + click solos it as a right click does
+ * (Ctrl + Shift + click: adds it to the solos). The master's light only mutes.
+ */
+export const ACTION_STRIP_LIGHT = 'stripLight';
+/**
+ * A right click on a mixer strip's light: solo that mixer track alone among the mixer tracks, or
+ * take it out of solo when it is soloed. Shift held: add it to the solos (or take it out) and leave
+ * the others as they are. { mixer, mods: {ctrl, shift, alt} } The master has no solo.
+ */
+export const ACTION_STRIP_SOLO = 'stripSolo';
 
 // ---- Stage 2b: the mixer tracks' slots, and the number that links an instrument to its mixer track.
 

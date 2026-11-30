@@ -792,6 +792,7 @@ function buildBoard() {
     ])], 'wide'),
     card('Upright small fader, off', [boardFader('f5', lvl, 0.6, { orient: 'v' }), boardFader('f6', lvl, 0.6, { orient: 'v' }, { off: true })]),
     card('Mixer fader: 0 dB, −∞', [boardFader('f7', SONG.volume, 1, { variant: 'mixer', gainDb: true }), boardFader('f8', SONG.volume, 0, { variant: 'mixer', gainDb: true })]),
+    card('Strip fader (the Mixer window\'s skinny strips): 0 dB, −∞', [group('strip-faders', [boardFader('f9', SONG.volume, 1, { variant: 'strip', gainDb: true }), boardFader('f10', SONG.volume, 0, { variant: 'strip', gainDb: true })])]),
   );
 
   // Toggles.

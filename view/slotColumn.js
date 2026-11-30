@@ -1,6 +1,11 @@
 // The slots of the picked mixer strip, beside the strips in the Mixer window (view/mixerPane.js).
 //
-//   head      the strip's number and name, and the words "sound runs top to bottom"
+//   head      the strip's number and name
+//   who       the instruments that play into it, as small chips in their colours with their names
+//             (up to four; more show three and "+N more"), in room of a fixed height, so picking
+//             another strip never moves the slots under it. An instrument whose loaded sound is
+//             not on this PC carries the "no sound here" mark on its chip (stage 4;
+//             view/ownSounds.js). Then the words "sound runs top to bottom".
 //   slots     10 numbered places, top to bottom, the empty ones on show. The sound of everything
 //             that plays into the mixer track runs through them in that order (a thin arrow line
 //             at their left says so), then through the fader (the foot line says so).
@@ -23,7 +28,8 @@ import * as W from './widgets/index.js';
 import { DEFAULTS } from '../song/song.js';
 import { reductionDb } from '../input/fxMath.js';
 import { createFxBody, LISTENERS } from './fxRack.js';
-import { mixerWords, mixerColor, slotFollowable } from './mixRoute.js';
+import { mixerWords, mixerColor, slotFollowable, playersOf } from './mixRoute.js';
+import { trackMark, createMark } from './ownSounds.js';
 import {
   ACTION_SLOT_PICK, ACTION_SLOT_PUT, ACTION_SLOT_MENU, ACTION_SLOT_TOOL, ACTION_SLOT_CLOSE, ACTION_CANCEL,
 } from '../input/actions.js';
@@ -34,6 +40,9 @@ import {
 
 /** The slot's own "how much" (its mix), as a ParamDef for the knobs. */
 const SLOT_MIX = { id: 'slotMix', name: 'How much', kind: /** @type {'number'} */ ('number'), min: 0, max: 1, default: DEFAULTS.slotMix, curve: 'lin', unit: '%' };
+
+/** How many instrument chips fit in the room above the slots (two rows of two); more show one fewer and "+N more". */
+const CHIPS = 4;
 
 /** The slot meter: dB at its full width, and how fast it falls back (dB a second). */
 const GR_RANGE_DB = 20;
@@ -97,12 +106,16 @@ export function createSlotColumn(ctx) {
   const num = W.el('span', 'slot-head-num');
   const name = W.el('span', 'slot-head-name');
   head.append(num, name);
+  const who = W.el('div', 'slot-who');
+  const whoChips = W.el('div', 'slot-who-chips');
+  who.append(W.el('p', 'slot-who-caption', 'Playing into it'), whoChips);
   const flow = W.el('p', 'slot-flow');
   flow.append(W.el('span', 'slot-flow-arrow', '↓'), W.el('span', '', 'The sound runs through the slots from top to bottom'));
   const list = W.el('div', 'slot-list');
   list.setAttribute('role', 'list');
   const foot = W.el('p', 'slot-foot');
-  col.append(head, flow, list, foot);
+  col.append(head, who, flow, list, foot);
+  let whoKey = '';
 
   // ---- the picked slot's controls
   const edit = W.el('section', 'slot-edit');
@@ -281,6 +294,39 @@ export function createSlotColumn(ctx) {
       W.setText(name, n === 0 ? 'Master' : mt.name || 'Mixer track ' + n);
       W.setClass(name, 'is-unnamed', n > 0 && !mt.name);
       W.setText(foot, n === 0 ? '↓ then the master fader and pan, the safety limiter, out' : '↓ then this track’s fader, pan, mute and solo, into the master');
+
+      // Who plays into it: chips in the instruments' colours (made again only when that changed).
+      const players = playersOf(song, n);
+      const marks = players.map((t) => trackMark(ui, t, defs));
+      const wk = n + '#' + players.map((t, i) => t.id + '/' + t.name + '/' + t.color + '/' + (marks[i] ? marks[i].kind : '')).join('|');
+      if (wk !== whoKey) {
+        whoKey = wk;
+        const shown = players.length > CHIPS ? players.slice(0, CHIPS - 1) : players;
+        const into = n === 0 ? 'the master' : 'mixer track ' + n;
+        whoChips.replaceChildren(...shown.map((t, i) => {
+          const chip = W.el('span', 'mx-chip');
+          chip.style.setProperty('--track-color', 'var(--track-' + t.color + ')');
+          chip.append(W.el('span', 'mx-chip-dot'), W.el('span', 'mx-chip-name', t.name));
+          chip.title = t.name + ' plays into ' + into;
+          const m = marks[i];
+          if (m) {
+            const mark = createMark('mx-own-mark');
+            mark.set(m);
+            chip.append(mark.el);
+            chip.title += '. ' + m.text;
+            W.setClass(chip, 'is-own-missing', m.kind === 'missing');
+          }
+          return chip;
+        }));
+        if (players.length > shown.length) {
+          const rest = W.el('span', 'mx-chip mx-chip-more', '+' + (players.length - shown.length) + ' more');
+          rest.title = players.slice(shown.length).map((t) => t.name).join(', ');
+          whoChips.append(rest);
+        }
+        if (!players.length) whoChips.append(W.el('span', 'slot-who-none', n === 0 ? 'No instrument plays straight in' : 'No instrument plays in yet'));
+        who.title = players.length ? 'Playing into ' + into + ': ' + players.map((t) => t.name).join(', ')
+          : 'No instrument plays into ' + into + ' yet. Give an instrument this number on its line in the sequencer.';
+      }
 
       // The rows: made again only when what sits in the slots changed.
       const key = n + '#' + mt.slots.map((f) => (f ? f.id + ':' + f.type : '-')).join('|');

@@ -148,6 +148,39 @@ function kidsBut(el, but) {
 }
 
 /**
+ * A mixer strip and its parts (item 54): the strip, its number row, the name with its meter, the
+ * light, the pan knob, the fader and its line, the slot marks (the master: its limiter sign).
+ * @param {Ctx} c
+ * @param {number} n   the mixer number (0 = the master)
+ * @returns {Element[]}
+ */
+function mixerParts(c, n) {
+  const s = c.q('.mx-strip[data-mixer="' + n + '"]');
+  return s ? [s, ...all(s, '.mx-top, .mx-num, .mx-namebox, .mx-namecol, .mx-meter, .mx-limit, .mx-light, .mx-pan, .mx-fader, .fader-track, .mx-marks')] : [];
+}
+
+/**
+ * The tall meter at the left of the mixer and its parts (but the texts that change).
+ * @param {Ctx} c
+ * @returns {Element[]}
+ */
+function bigParts(c) {
+  const b = c.q('.mx-big');
+  return b ? [b, ...all(b, '.mx-big-top, .mx-big-num, .mx-big-body, .mx-big-scale, .mx-big-meter, .mx-big-vals, .mx-big-val')] : [];
+}
+
+/**
+ * Lights the master's limiter sign: a meter drawn at once as if the limiter had turned the mix
+ * down by 6 dB (GAME.debug.meterShow; the newest real meter with that over it).
+ * @param {Ctx} c
+ * @returns {void}
+ */
+function showLimit(c) {
+  const base = { voices: 0, load: 0, step: 0, playing: false, tracks: {}, tracksL: {}, tracksR: {}, gr: {}, master: [0, 0], mixL: [], mixR: [] };
+  c.d.meterShow(Object.assign(base, c.d.meter() || {}, { limit: 0.5 }));
+}
+
+/**
  * The control (knob, fader, choice) of a param, by scope and param id.
  * @param {Ctx} c
  * @param {string} kind   'knob' | 'fader' | 'choice' | 'number'
@@ -503,20 +536,69 @@ export const CASES = [
   },
 
   // ------------------------------------------------------------------ the mixer
+  // Item 54: skinny strips (number, name on its side with a meter, light, pan knob, fader, slot
+  // marks), the tall meter at the left with the picked strip's level and pan as numbers, and the
+  // instruments that play into the picked strip above its slots.
   {
-    item: 'M1', name: 'mixer: a strip\'s fader dragged across 0 dB (0.0 dB, −12.0 dB, −inf, +6.0 dB)',
-    prep: async (c) => { await front(c, 'mixer'); c.d.windows.place('mixer', { x: 0, y: 0, w: 1500, h: 640 }); await c.settle(); },
-    subject: (c) => { const s = c.q('.mx-strip[data-mixer="1"]'); return s ? s.querySelector('.fader-readout') : null; },
-    around: (c) => { const s = c.q('.mx-strip[data-mixer="1"]'); return [...all(s, '.meter, .fader-body, .fader-track, .fader-scale, .mx-pan, .mx-buttons, .mx-head, .mx-marks'), c.q('.mx-strip[data-mixer="2"]')]; },
+    item: 'M1', name: 'mixer: a strip\'s fader dragged across 0 dB (0.0 dB, −12.0 dB, −∞ dB, its top): the number at the tall meter changes, nothing beside it moves',
+    prep: async (c) => { await front(c, 'mixer'); c.d.windows.place('mixer', { x: 0, y: 0, w: 1500, h: 640 }); c.d.act('stripSelect', { mixer: '2' }); await c.settle(); },
+    subject: (c) => c.q('.mx-big .mx-big-val-num'),
+    around: (c) => [...mixerParts(c, 1), ...mixerParts(c, 0), c.q('.mx-strip[data-mixer="2"]'), ...bigParts(c)],
     states: [1, 0.25, 0, 2].map((v) => (/** @type {Ctx} */ c) => { drag(c, 'mix:1', 'volume', Math.min(v, Number((control(c, 'fader', 'mix:1', 'volume') || { dataset: { max: 2 } }).dataset.max))); }),
     after: (c) => { drag(c, 'mix:1', 'volume', 1); letGo(c, 'mix:1', 'volume'); },
   },
   {
-    item: 'M1', name: 'mixer: a strip\'s pan dragged from the middle to hard left',
-    subject: (c) => { const s = c.q('.mx-strip[data-mixer="1"]'); return s ? s.querySelector('.mx-pan .fader-value') : null; },
-    around: (c) => { const s = c.q('.mx-strip[data-mixer="1"]'); return [...all(s, '.mx-pan .fader-track, .mx-pan .fader-name, .meter, .fader-body, .mx-buttons')]; },
+    item: 'M1', name: 'mixer: a strip\'s pan knob turned from the middle to hard left and right (C, L100, R50, R100 at the tall meter)',
+    subject: (c) => { const v = all(c.q('.mx-big'), '.mx-big-val-num'); return v[1] || null; },
+    around: (c) => [...mixerParts(c, 1), c.q('.mx-strip[data-mixer="2"]'), ...bigParts(c)],
     states: [0, -1, 0.5, 1].map((v) => (/** @type {Ctx} */ c) => { drag(c, 'mix:1', 'pan', v); }),
     after: (c) => { drag(c, 'mix:1', 'pan', 0); letGo(c, 'mix:1', 'pan'); },
+  },
+  {
+    item: 'M4', name: 'mixer: picking strips with a short name and no instrument, a long name and three instruments, and the master: the slots, the tall meter and the strips stay put',
+    prep: async (c) => {
+      c.d.store.request({ op: 'batch', edits: [
+        { op: 'mixSet', mixer: 3, key: 'name', value: 'Bo' },
+        { op: 'mixSet', mixer: 12, key: 'name', value: LONG_NAME },
+        ...[c.keep.synth, c.keep.synth2, c.keep.drums].map((id) => ({ op: 'trackSet', trackId: id, key: 'mixer', value: 12 })),
+      ] });
+      await c.settle();
+    },
+    subject: (c) => c.q('.slot-head-name'),
+    around: (c) => [c.q('.slot-head-num'), c.q('.slot-who'), c.q('.slot-flow'), ...all(c.q('.slot-list'), '.slot'), c.q('.slot-foot'), ...bigParts(c), ...all(c.q('.mx-strips'), '.mx-strip')],
+    states: ['3', '12', '0', '3'].map((n) => (/** @type {Ctx} */ c) => { c.d.act('stripSelect', { mixer: n }); }),
+    after: (c) => {
+      c.d.store.request({ op: 'batch', edits: [c.keep.synth, c.keep.synth2, c.keep.drums].map((id) => ({ op: 'trackSet', trackId: id, key: 'mixer', value: 0 })) });
+    },
+  },
+  {
+    item: 'M5', name: 'mixer: a strip muted, another soloed (the rest dimmed), a third added to the solos, the master\'s limiter sign lit: no strip, light, knob or fader moves',
+    prep: (c) => { c.keep.limitOn = false; c.d.act('soloClear'); },
+    subject: (c) => {
+      // The limiter's sign stays lit a moment after the limiter last worked: shown again right
+      // before the look, so a slow (hidden) window cannot let it go out in between.
+      if (c.keep.limitOn) showLimit(c);
+      return c.q('.mx-master .mx-limit');
+    },
+    text: (c) => {
+      const lim = c.q('.mx-master .mx-limit');
+      const lights = all(c.q('.mx-strips'), '.mx-light').slice(0, 5).map((l) => (l.classList.contains('is-muted') ? 'm' : l.classList.contains('is-solo') ? 's' : l.classList.contains('is-quiet') ? 'q' : 'o')).join('');
+      return (lim ? (lim.textContent || '') : '') + ' ' + lights;
+    },
+    around: (c) => [...mixerParts(c, 0), ...mixerParts(c, 1), ...mixerParts(c, 2), ...mixerParts(c, 3), ...bigParts(c), c.q('.win[data-win="mixer"] .win-btns')],
+    states: [
+      (c) => { c.d.act('stripSelect', { mixer: '1' }); },
+      (c) => { c.d.act('stripLight', { mixer: '1', mods: { ctrl: false, shift: false, alt: false } }); },
+      (c) => { c.d.act('stripSolo', { mixer: '2', mods: { ctrl: false, shift: false, alt: false } }); },
+      (c) => { c.d.act('stripLight', { mixer: '3', mods: { ctrl: true, shift: true, alt: false } }); },
+      (c) => { c.keep.limitOn = true; showLimit(c); },
+    ],
+    after: (c) => {
+      c.keep.limitOn = false;
+      c.d.act('soloClear');
+      if (c.d.song().mixer[1].mute) c.d.act('stripLight', { mixer: '1', mods: { ctrl: false, shift: false, alt: false } });
+    },
+    sameWidthOk: true,
   },
   {
     item: 'M2', name: 'mixer title bar: the master picked, then a track with a long name (Solo off stays put)',
