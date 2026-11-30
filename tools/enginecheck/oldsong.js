@@ -1,17 +1,24 @@
-// The "old song" check: a song written the way play-test 0.001 saved it (song format 1, effects
-// with only the settings that existed then) must sound exactly as it did before the mixer and
-// effects round added settings (mix on every effect, knee, low and high cut, band widths, mono,
-// invert, swap, the compressor's "listen to").
+// The "old song" check. oldSongRaw() is a song written the way play-test 0.001 saved it (song
+// format 1, effects with only the settings that existed then). Two things are checked with it:
 //
-// How it proves that: oldsong.recorded.json holds a fingerprint of this song as the sound engine
-// rendered it BEFORE those settings were added (recorded with the engine of commit f07887a). The
-// check renders the same song with the engine of today and compares: the same fingerprint means
-// every sample is the same, bit for bit. A different PC or browser may round the last bit of a
-// number differently; then the stored sample values are compared instead, with a tiny tolerance,
-// and the check says which of the two it was.
+//   1. The old file itself is refused. Song format 4 changed what a pattern is and there is no
+//      converter, so a song of format 3 or older is not opened: cleanSong gives null and
+//      songRefusal says 'old' (song/validate.js REFUSAL_TEXT has the sentence the screens show).
+//
+//   2. The same music still sounds exactly as it did. sameSongNow() is the very same song written
+//      the format 4 way: the same tracks, params, effects (still with only the old settings: the
+//      new ones are filled in with values that change nothing) and master. oldsong.recorded.json
+//      holds a fingerprint of the old song as the sound engine rendered it BEFORE the mixer and
+//      effects round added settings (recorded with the engine of commit f07887a, when the old
+//      file was still opened). The check renders the format 4 song with the engine of today and
+//      compares: the same fingerprint means every sample is the same, bit for bit. A different PC
+//      or browser may round the last bit of a number differently; then the stored sample values
+//      are compared instead, with a tiny tolerance, and the check says which of the two it was.
+//      The recording is never made again for a change of song format: only the sound decides.
 //
 // The notes come as timed events, not from patterns, so a change to the sequencer cannot be
-// mistaken for a change to the effects.
+// mistaken for a change to the effects. The song plays (in pattern mode, with no pattern picked,
+// as the old jam mode did with no clip started) so that the beat is counted for the pumps.
 
 /** @typedef {import('../../engine/messages.js').TimedEvent} TimedEvent */
 
@@ -83,12 +90,28 @@ export function oldSongRaw() {
 }
 
 /**
+ * The old song written the format 4 way: everything the sound is made from is the same (tracks in
+ * the same order, params, effects with only the old settings, links, master). What format 4 took
+ * away is left out (`slots`), what it added is there and empty (patternOrder, markers). Not
+ * cleaned yet: put it through cleanSong, as a file would be.
+ * @returns {any}
+ */
+export function sameSongNow() {
+  const raw = oldSongRaw();
+  raw.format = 4;
+  for (const id of Object.keys(raw.tracks)) delete raw.tracks[id].slots;
+  raw.patternOrder = [];
+  raw.markers = {};
+  return raw;
+}
+
+/**
  * Four seconds of bass, keys and drums, then two of tails. Play starts at 0 so the beat is counted.
  * @returns {TimedEvent[]}
  */
 export function oldSongEvents() {
   /** @type {TimedEvent[]} */
-  const ev = [{ time: 0, type: 'session', op: { op: 'play', mode: 'jam', fromStep: 0 } }];
+  const ev = [{ time: 0, type: 'session', op: { op: 'play', mode: 'pattern', fromStep: 0 } }];
   const beat = 60 / 124;
   for (let b = 0; b < 8; b++) {
     const t = b * beat;
