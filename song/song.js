@@ -3,6 +3,8 @@
 // This file runs on the page and inside the sound thread, so it touches no DOM, audio, clock,
 // fetch, Math.random or Date, and imports nothing from outside song/.
 
+import { soloPaths } from './routes.js';
+
 /** The song format number. Bump it when the shape of the song changes.
  *  2: swing became an amount (0..1) with a share per track; notes got chance and repeat;
  *     patterns got rowSteps (a loop length per pitch / pad).
@@ -31,12 +33,17 @@
  *     A SoundRef may be { kind: 'file', id } naming an entry of it. The samples are never in the
  *     song: they live beside it (soundShelf.js) and travel as their own messages (net/README.md).
  *     Songs of format 6 or older were not opened at first; since item 49 they are converted when
- *     they are opened (song/convert.js, one step per format). */
-export const FORMAT = 7;
+ *     they are opened (song/convert.js, one step per format).
+ *  8: mixer routes. Every mixer track got `routes`: a list of { to, amount } naming the mixer
+ *     tracks its sound goes into (0 = the master) and how much (0..1). A numbered track starts with
+ *     one route, into the master at 1; the master's list is always empty. No loops (song/routes.js).
+ *     Songs of format 7 are converted (each numbered track: one route into the master at 1, which
+ *     is where every mixer track went before, so they sound the same). */
+export const FORMAT = 8;
 
-/** The oldest song format cleanSong opens. Older songs (formats 1 to 6) are converted first by
+/** The oldest song format cleanSong opens. Older songs (formats 1 to 7) are converted first by
  *  song/convert.js when the game opens them (openAnySong in validate.js). */
-export const OLDEST_FORMAT = 7;
+export const OLDEST_FORMAT = 8;
 
 /** The instrument kinds. 'synth' and 'sampler' play keys (pitch 0..127); 'drums' plays pads. */
 export const TRACK_KINDS = Object.freeze(['synth', 'drums', 'sampler']);
@@ -132,6 +139,9 @@ export const DEFAULTS = Object.freeze({
   trackMixer: 0,
   /** how much of an effect in a mixer slot is heard (1 = all of it) */
   slotMix: 1,
+  /** how much a new route sends into its mixer track (1 = all of it); a numbered mixer track starts
+   *  with one route, into the master (song format 8) */
+  routeAmount: 1,
 });
 
 // ---------------------------------------------------------------------------
@@ -301,6 +311,14 @@ export const DEFAULTS = Object.freeze({
  * @property {boolean} mute
  * @property {boolean} solo     always false on the master
  * @property {(SlotEffect|null)[]} slots   always limits.mixerSlots long; null = an empty slot
+ * @property {Route[]} routes   where its sound goes, in the order of `to` (song format 8; song/routes.js):
+ *                              a numbered track starts with [{ to: 0, amount: 1 }] (into the master);
+ *                              [] = it reaches nothing (silent); the master's list is always []
+ */
+
+/**
+ * A route of a numbered mixer track (song format 8).
+ * @typedef {import('./routes.js').Route} Route
  */
 
 /**
@@ -969,6 +987,7 @@ export function createMixerTrack(defs, number) {
     mute: false,
     solo: false,
     slots,
+    routes: number === 0 ? [] : [{ to: 0, amount: DEFAULTS.routeAmount }],
   };
 }
 
@@ -1016,8 +1035,10 @@ export function mixerLabel(song, number) {
 /**
  * Whether a mixer track is heard by its own mute and solo (an instrument on it also needs its own
  * mute and solo to allow it). The master is heard unless it is muted. When any numbered mixer track
- * is soloed, the ones that are not soloed are silent, and so are the instruments that play straight
- * into the master (song/README.md, "Mute and solo").
+ * is soloed, a track is heard when sound passes through it on the way to or from a soloed track:
+ * it is soloed, fed by a soloed track, or feeds one (song/routes.js, soloPaths); the instruments
+ * that play straight into the master are silent (song/README.md, "Mute and solo"). With every track
+ * routed only into the master that is exactly: the soloed tracks are heard, the others are not.
  * @param {Song} song
  * @param {number} number
  * @returns {boolean}
@@ -1028,7 +1049,8 @@ export function mixerAudible(song, number) {
   if (!mt) return false;
   if (mt.mute) return false;
   if (number === 0) return true;
-  return !anyMixerSolo(song) || mt.solo;
+  const paths = soloPaths(song);
+  return !paths.any || paths.down[number] === true || paths.up[number] === true;
 }
 
 /**

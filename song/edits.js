@@ -121,6 +121,25 @@
 //                                                                     batch of mixFxRemove + mixFxPut
 // mixFxParam     fxId, param (a param id of the effect's type), value   clamped to the ParamDef
 //                (the same as fxSet with a param id).              -> mixFxParam (old value)
+//
+// MIXER ROUTES (song format 8; song/routes.js has the rules and the read helpers). song.mixer[n].routes
+// is a list of { to, amount }, in the order of `to`: the mixer tracks numbered track n sends its sound
+// into (0 = the master) and how much (0..1). `mixer` is the SENDING track, a numbered one (1..16; the
+// master has no routes, so 0 makes the edit invalid); `to` is a mixer track number, not `mixer`
+// itself. Neither is ever clamped. A route that would close a loop (`to` already sends its sound,
+// directly or through other tracks, into `mixer`) makes the edit invalid when it is applied, so every
+// PC refuses the same edit in the host's order (routeRefusal in song/routes.js says why in words).
+// A track may be left with no route at all: it is then silent.
+// mixRouteSet    mixer, to, amount?   adds the route, or changes the amount of the one that is there.
+//                amount 0..1 (clamped); left out = the route's amount when it is there, else 1.
+//                                                                  -> mixRouteRemove (a new route) or
+//                                                                     mixRouteSet (old amount)
+// mixRouteRemove mixer, to            the route must be there; removing the last one is fine.
+//                                                                  -> mixRouteSet (with its amount)
+// mixRouteOnly   mixer, to, amount?   "into this track only": the track's routes become this one
+//                route alone. amount as in mixRouteSet.             -> batch: mixRouteRemove (when the
+//                                                                     route was new) + mixRouteSet for
+//                                                                     every route there was
 // patternAdd     pattern {id, name?, color?, lengthSteps?, parts?}, index?   (maxPatterns)
 //                name left out = '' (shown as "Pattern N" by its place in the list), color whole
 //                -1..11 (left out = -1, the default colour), lengthSteps 1..1024 (left out = 16).
@@ -217,6 +236,7 @@ import {
   MAX_LFO_POINTS, MAX_BATCH, MAX_NAME_LENGTH, MAX_ID_LENGTH, RANGES, DEFAULTS,
   clamp, isNumber, clampParam, copyPlain, paramDefsFor, paramDefFor, pitchRange, defaultLfoShape, isTrackKind,
 } from './song.js';
+import { routeOf, routeRefusal } from './routes.js';
 
 /** Every op name. Use these instead of typing the strings. */
 export const OP = Object.freeze({
@@ -244,6 +264,9 @@ export const OP = Object.freeze({
   mixFxMove: 'mixFxMove',
   mixFxSet: 'mixFxSet',
   mixFxParam: 'mixFxParam',
+  mixRouteSet: 'mixRouteSet',
+  mixRouteRemove: 'mixRouteRemove',
+  mixRouteOnly: 'mixRouteOnly',
   patternAdd: 'patternAdd',
   patternRemove: 'patternRemove',
   patternRestore: 'patternRestore',
@@ -1580,6 +1603,94 @@ function mixFxParam(song, e, defs) {
   return { op: OP.mixFxParam, fxId: fx.id, param: def.id, value: old };
 }
 
+// ---------------------------------------------------------------------------
+// Mixer routes (song format 8).
+
+/**
+ * The sending track and the route an edit names, checked: `mixer` a numbered mixer track, `to` a
+ * mixer track it may be routed into (no loop, not itself). Null when the edit is not valid.
+ * @param {Song} song
+ * @param {Edit} e
+ * @returns {{m: number, to: number, routes: import('./routes.js').Route[]}|null}
+ */
+function routeTarget(song, e) {
+  const m = mixerIndex(song, e.mixer);
+  const to = mixerIndex(song, e.to);
+  if (m === null || to === null || m === 0) return null;
+  if (routeRefusal(song, m, to) !== '') return null;
+  const routes = song.mixer[m].routes;
+  if (!Array.isArray(routes)) return null;
+  return { m, to, routes };
+}
+
+/**
+ * The amount an edit asks for: 0..1 (clamped); left out = `fallback`. Null when it is not a number.
+ * @param {any} v
+ * @param {number} fallback
+ * @returns {number|null}
+ */
+function routeAmount(v, fallback) {
+  return normNum(v, 0, 1, fallback);
+}
+
+/**
+ * Puts a route into a track's list at its place (the list stays in the order of `to`).
+ * @param {import('./routes.js').Route[]} routes
+ * @param {number} to
+ * @param {number} amount
+ * @returns {void}
+ */
+function insertRoute(routes, to, amount) {
+  let at = 0;
+  while (at < routes.length && routes[at].to < to) at++;
+  routes.splice(at, 0, { to, amount });
+}
+
+/** @type {Handler} */
+function mixRouteSet(song, e) {
+  const t = routeTarget(song, e);
+  if (t === null) return null;
+  const there = routeOf(song, t.m, t.to);
+  const amount = routeAmount(e.amount, there ? there.amount : DEFAULTS.routeAmount);
+  if (amount === null) return null;
+  if (there) {
+    const old = there.amount;
+    there.amount = amount;
+    return { op: OP.mixRouteSet, mixer: t.m, to: t.to, amount: old };
+  }
+  insertRoute(t.routes, t.to, amount);
+  return { op: OP.mixRouteRemove, mixer: t.m, to: t.to };
+}
+
+/** @type {Handler} */
+function mixRouteRemove(song, e) {
+  const m = mixerIndex(song, e.mixer);
+  const to = mixerIndex(song, e.to);
+  if (m === null || to === null || m === 0) return null;
+  const routes = song.mixer[m].routes;
+  if (!Array.isArray(routes)) return null;
+  const at = routes.findIndex((r) => r.to === to);
+  if (at < 0) return null;
+  const old = routes[at].amount;
+  routes.splice(at, 1);
+  return { op: OP.mixRouteSet, mixer: m, to, amount: old };
+}
+
+/** @type {Handler} */
+function mixRouteOnly(song, e) {
+  const t = routeTarget(song, e);
+  if (t === null) return null;
+  const there = routeOf(song, t.m, t.to);
+  const amount = routeAmount(e.amount, there ? there.amount : DEFAULTS.routeAmount);
+  if (amount === null) return null;
+  /** @type {Edit[]} */
+  const undo = [];
+  if (!there) undo.push({ op: OP.mixRouteRemove, mixer: t.m, to: t.to });
+  for (const r of t.routes) undo.push({ op: OP.mixRouteSet, mixer: t.m, to: r.to, amount: r.amount });
+  t.routes.splice(0, t.routes.length, { to: t.to, amount });
+  return { op: OP.batch, edits: undo };
+}
+
 /**
  * Shared by patternAdd and patternRestore: check and add a pattern (and placements of it).
  * @param {Song} song
@@ -1951,6 +2062,7 @@ const HANDLERS = {
   songSet, trackAdd, trackRemove, trackRestore, trackSet, trackMove, paramSet, patchLoad,
   modAdd, modRemove, modSet, padName, padSound, lfoSet, fxAdd, fxRemove, fxMove, fxSet,
   mixSet, mixFxPut, mixFxRemove, mixFxMove, mixFxSet, mixFxParam,
+  mixRouteSet, mixRouteRemove, mixRouteOnly,
   patternAdd, patternRemove, patternRestore, patternSet, patternMove, patternDup,
   rowSet, noteAdd, noteRemove, noteSet,
   placeAdd, placeRemove, placeSet, markerAdd, markerRemove, markerSet,

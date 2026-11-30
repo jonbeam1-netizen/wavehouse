@@ -846,6 +846,7 @@ export function createApp(deps) {
         if (edit.key === 'name' || edit.key === 'color') { redraw('seq'); redraw('header'); }
         return;
       case 'mixFxPut': case 'mixFxRemove': case 'mixFxMove': case 'mixFxSet': case 'mixFxParam':
+      case 'mixRouteSet': case 'mixRouteRemove': case 'mixRouteOnly':
         redraw('mixer');
         return;
       case 'noteAdd': case 'noteRemove': case 'noteSet': case 'rowSet': case 'patternAdd': case 'patternRemove':
