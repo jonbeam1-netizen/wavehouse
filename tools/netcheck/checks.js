@@ -5,6 +5,7 @@ import { createLoopback } from '../../net/loopback.js';
 import { hashSong, hashValue } from '../../song/hash.js';
 import { PROTOCOL, make } from '../../net/protocol.js';
 import { FORMAT, createTrack } from '../../song/song.js';
+import { routeReaches } from '../../song/routes.js';
 import { makePlayer, startSong, waitFor, settle, sleep, allEqual, replayHostLog, clone, netDefs } from './rig.js';
 import { runMoreChecks } from './more.js';
 import { runSoundChecks } from './soundchecks.js';
@@ -154,9 +155,29 @@ export async function runNetChecks(timing, onResult) {
     return s.reason === 'full' && host.room.status().players.length === 4 || JSON.stringify(s);
   });
 
-  await check('this play-test speaks net protocol 7 and song format 7 (hello and accept carry the protocol; another one is refused like another version)', () => {
-    return PROTOCOL === 7 && FORMAT === 7 && make.hello('v', 'g', {}).protocol === 7 && make.accept('v').protocol === 7
-      && host.store.song.format === 7 && g1.store.song.format === 7 && Array.isArray(g1.store.song.mixer) && !('master' in g1.store.song) || 'protocol ' + PROTOCOL + ', format ' + FORMAT;
+  await check('this play-test speaks net protocol 8 and song format 8 (hello and accept carry the protocol; the song carries routes)', () => {
+    return PROTOCOL === 8 && FORMAT === 8 && make.hello('v', 'g', {}).protocol === 8 && make.accept('v').protocol === 8
+      && host.store.song.format === 8 && g1.store.song.format === 8 && Array.isArray(g1.store.song.mixer) && !('master' in g1.store.song)
+      && g1.store.song.mixer.every((/** @type {any} */ mt, /** @type {number} */ n) => JSON.stringify(mt.routes) === (n === 0 ? '[]' : '[{"to":0,"amount":1}]')) || 'protocol ' + PROTOCOL + ', format ' + FORMAT;
+  });
+
+  await check('a player on net protocol 7 (play-test 0.005, before mixer routes) is refused like another version, even with the same play-test number', async () => {
+    const old = makePlayer(loop, 'old7', timing);
+    // Its hello says protocol 7: every hello sent while it joins is changed on its way out.
+    const realStringify = JSON.stringify;
+    /** @type {any} */ (JSON).stringify = function (/** @type {any} */ v, /** @type {any[]} */ ...rest) {
+      if (v && typeof v === 'object' && v.type === 'hello') v = Object.assign({}, v, { protocol: 7 });
+      return realStringify.call(JSON, v, ...rest);
+    };
+    try {
+      await old.room.join(code);
+      await waitFor(() => old.transport.status().phase === 'failed', 3000, 'refuse');
+    } finally {
+      /** @type {any} */ (JSON).stringify = realStringify;
+    }
+    const s = old.room.status();
+    old.transport.dispose();
+    return s.reason === 'version' && host.room.status().players.length === 4 || JSON.stringify(s);
   });
 
   await check('sampler edits travel: a friend adds a sampler and gives it a sound, another turns its knob, a third gives a kit pad a sound; only names travel, every PC ends the same', async () => {
@@ -197,6 +218,57 @@ export async function runNetChecks(timing, onResult) {
     const m = host.store.song.mixer[mt];
     return all && host.store.song.tracks[t0].mixer === mt && m.name === 'Net bus' && m.slots[4] !== null && m.slots[4].id === id && m.slots[0] === null &&
       host.store.song.mixer[0].volume === 0.9 && m.slots[4].params.time === 1050 || 'all the same: ' + all + ', slot 4: ' + JSON.stringify(m.slots[4]).slice(0, 80);
+  });
+
+  await check('mixer routes travel: a friend routes mixer track 1 into 2 as well, another turns that route\'s amount (a drag), a third sends 3 into 2 only, the host takes 4 out of the master; every PC ends the same', async () => {
+    ok(g1.store.request({ op: 'mixRouteSet', mixer: 1, to: 2 }), 'route');
+    await settle(loop, everyone);
+    for (let v = 0; v < 15; v++) ok(g2.store.request({ op: 'mixRouteSet', mixer: 1, to: 2, amount: (20 - v) / 40 }, { gesture: 'g2-route' }), 'amount ' + v);
+    ok(g3.store.request({ op: 'mixRouteOnly', mixer: 3, to: 2 }), 'only');
+    ok(host.store.request({ op: 'mixRouteRemove', mixer: 4, to: 0 }), 'remove');
+    await settle(loop, everyone);
+    const h = hashSong(host.store.song);
+    const all = [g1, g2, g3].every((p) => hashSong(p.store.song) === h && p.mirrorErrors.length === 0);
+    const m = host.store.song.mixer;
+    return all && JSON.stringify(m[1].routes) === '[{"to":0,"amount":1},{"to":2,"amount":0.15}]' && JSON.stringify(m[3].routes) === '[{"to":2,"amount":1}]' &&
+      JSON.stringify(m[4].routes) === '[]' || 'all the same: ' + all + ', routes ' + JSON.stringify(m.slice(1, 5).map((x) => x.routes));
+  });
+
+  await check('two friends at once close a loop (5 into 6 and 6 into 5, each fine alone): the host takes the first it gets, refuses the other; every PC ends the same, with one of the two', async () => {
+    const before = [g1, g2].map((p) => p.store.pendingCount());
+    // Both ask in the same moment, before either has heard of the other's.
+    ok(g1.store.request({ op: 'mixRouteSet', mixer: 5, to: 6 }), 'g1 ask');
+    ok(g2.store.request({ op: 'mixRouteSet', mixer: 6, to: 5 }), 'g2 ask');
+    ok(g1.store.song.mixer[5].routes.length === 2 && g2.store.song.mixer[6].routes.length === 2, 'each sees its own at once');
+    await settle(loop, everyone);
+    const h = hashSong(host.store.song);
+    const all = [g1, g2, g3].every((p) => hashSong(p.store.song) === h && p.mirrorErrors.length === 0);
+    const m = host.store.song.mixer;
+    const five = m[5].routes.some((r) => r.to === 6);
+    const six = m[6].routes.some((r) => r.to === 5);
+    const pending = [g1, g2].map((p) => p.store.pendingCount());
+    // Take the one that won away again, so the later checks see the room they expect.
+    if (five) ok(g1.store.request({ op: 'mixRouteRemove', mixer: 5, to: 6 }), 'tidy');
+    if (six) ok(g2.store.request({ op: 'mixRouteRemove', mixer: 6, to: 5 }), 'tidy');
+    await settle(loop, everyone);
+    return all && five !== six && pending.join() === before.join() && allEqual(host, everyone) === true ||
+      'all the same: ' + all + ', 5 into 6: ' + five + ', 6 into 5: ' + six + ', waiting ' + pending.join();
+  });
+
+  await check('the same with a longer loop and four players at once (7 into 8, 8 into 9, 9 into 7, and the host 9 into 8): every PC ends the same and without a loop', async () => {
+    ok(g1.store.request({ op: 'mixRouteSet', mixer: 7, to: 8 }), 'a');
+    ok(g2.store.request({ op: 'mixRouteSet', mixer: 8, to: 9 }), 'b');
+    ok(g3.store.request({ op: 'mixRouteSet', mixer: 9, to: 7 }), 'c');
+    ok(host.store.request({ op: 'mixRouteSet', mixer: 9, to: 8, amount: 0.5 }), 'd');
+    await settle(loop, everyone);
+    const eq = allEqual(host, everyone);
+    const s = host.store.song;
+    const loopLeft = [7, 8, 9].some((k) => routeReaches(s, k, k));
+    const made = [[7, 8], [8, 9], [9, 7], [9, 8]].filter(([a, b]) => s.mixer[a].routes.some((r) => r.to === b)).map((x) => x.join('>'));
+    // Back to every track into the master only.
+    for (const k of [7, 8, 9]) ok(host.store.request({ op: 'mixRouteOnly', mixer: k, to: 0, amount: 1 }), 'tidy ' + k);
+    await settle(loop, everyone);
+    return eq === true && !loopLeft && made.length >= 2 && allEqual(host, everyone) === true || 'equal: ' + eq + ', routes made: ' + made.join(' ');
   });
 
   // ---- bursts with all four
@@ -465,6 +537,12 @@ export async function runNetChecks(timing, onResult) {
     const st = g4.room.status();
     const colors = new Set(st.players.map((p) => p.color));
     return st.me === 'g4' && colors.size === st.players.length && st.players.length === 4 || JSON.stringify(st.players);
+  });
+
+  await check('the late joiner got the mixer routes with the song (1 into the master and 2, 3 into 2 only, 4 into nothing)', () => {
+    const m = g4.store.song.mixer;
+    return JSON.stringify(m[1].routes) === '[{"to":0,"amount":1},{"to":2,"amount":0.15}]' && JSON.stringify(m[3].routes) === '[{"to":2,"amount":1}]' &&
+      JSON.stringify(m[4].routes) === '[]' && JSON.stringify(m[0].routes) === '[]' || JSON.stringify(m.slice(0, 5).map((x) => x.routes));
   });
 
   await check('a cut link: the friend keeps editing alone, comes back, gets the song again (its edits dropped, said in the status)', async () => {

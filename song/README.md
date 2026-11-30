@@ -10,13 +10,14 @@ The song itself as plain data, and the only code that changes it.
 | `song.js` | The types, the limits that are constants, the makers (`createSong`, `createTrack`, `createPattern`, `createEffect`) and small pure helpers |
 | `edits.js` | `applyEdit(song, edit, defs)`: every op, each returning the edit that undoes it. The header lists every op with its fields |
 | `validate.js` | `cleanSong` (anything of today's format in, a valid song or nothing out), `openAnySong` (the open paths' door: converts an older song first), `songRefusal` and `REFUSAL_TEXT` (why a song is not opened), `openEditList` (replays a recorded list of edits), `cleanSession` |
-| `convert.js` | `convertSong`: songs of older formats (play-tests 0.001 to 0.003, formats 1 to 6) brought up to today's, one step per format; `convertedName`, `convertedNote`, `CONVERT_TEXT` |
+| `convert.js` | `convertSong`: songs of older formats (play-tests 0.001 to 0.005, formats 1 to 7) brought up to today's, one step per format; `convertedName`, `convertedNote`, `CONVERT_TEXT` |
+| `routes.js` | Mixer routes (format 8), read helpers only: `canRoute`, `routeRefusal` + `ROUTE_TEXT`, `routeOf`, `mixerRoutes`, `routeFeeders`, `routeReaches`, `reachesMaster`, `mixerOrder`, `soloPaths`, `routeOpen`, `soloLetsIn` |
 | `store.js` | One player's song: `request(edit)`, undo and redo per player, what waits for the host online |
 | `session.js`, `sessionStore.js` | What the room hears right now (play, stop, which pattern loops). Never saved, never undone |
 | `defs.js` | Turns the data files into one `Defs` object |
 | `hash.js` | The song's fingerprint |
 
-## How a song is put together (format 7, the FL way)
+## How a song is put together (format 8, the FL way)
 
 - **Instruments** are `song.tracks` (kind `synth`, `drums` or `sampler`), in the order of `song.trackOrder`. An instrument has its sound, its own effects, volume, pan, mute, solo, its share of the swing, and `mixer`: the number of the mixer track it plays into (0 = the master). It owns no patterns.
 - **A pattern is one thing for the whole song and holds every instrument.** `song.patterns`, in the order of `song.patternOrder`. A pattern has an id, a name (`''` shows as "Pattern N" by its place in the list), a colour (`-1` = the default), a length in steps, and `parts`: per instrument (by track id) its `notes` and its `rowSteps` (a loop length per row).
@@ -71,7 +72,7 @@ Where the samples live (`soundShelf.js`, IndexedDB), how song files carry them (
 - An effect id is used once in the whole mixer, so `mixFxSet` and `mixFxParam` find the effect by its id wherever it sits (a friend may have moved it).
 - **The signal path:** the instrument's voices, its own effects, its volume and pan (and its mute and solo), then into its mixer track: the sum of every instrument routed there runs through slots 1 to 10 in order, then the mixer track's fader, pan, mute and solo, into the master sum. Then the master's slots, the master fader and pan, the safety limiter, out. An instrument on mixer 0 goes straight into the master sum.
 - **`mix`** (0..1) is how much of a slot's effect is heard. 1 = all of it. 0 = exactly the same as the effect switched off (and it costs nothing). It is on top of the effect's own Mix knob, which stays one of its params.
-- **Mute and solo.** An instrument is heard when its own mute and solo allow it AND its mixer track's mute and solo allow it. Instrument solo works among the instruments as before. Mixer solo works among the numbered mixer tracks: while one of them is soloed, the other mixer tracks are silent, and so are the instruments that play straight into the master (they are on no soloed mixer track). Muting the master silences everything. (`mixerAudible`, `anyMixerSolo` in `song.js`.)
+- **Mute and solo.** An instrument is heard when its own mute and solo allow it AND its mixer track's mute and solo allow it. Instrument solo works among the instruments as before. Mixer solo works among the numbered mixer tracks: while one of them is soloed, the other mixer tracks are silent, and so are the instruments that play straight into the master (they are on no soloed mixer track). Muting the master silences everything. (`mixerAudible`, `anyMixerSolo` in `song.js`.) Since format 8 a mixer solo follows the routes: see "Mixer routes" below; with every track routed only into the master it is exactly this.
 - **Following another sound (`link`).** On an instrument's own effect, a pump or compressor follows a track id, as before. In a mixer slot it follows another numbered mixer track by its number written as text (`'3'`); `''` = a pump pumps with the beat, a compressor listens to its own sound. It cannot follow its own mixer track or the master. It hears that mixer track after its slots and before its fader, mute and solo, one small block (32 samples) late, the same rule as for tracks. A move that would make an effect follow its own new mixer track is refused.
 
 | What | Edit |
@@ -83,6 +84,26 @@ Where the samples live (`soundShelf.js`, IndexedDB), how song files carry them (
 | Move an effect (to an empty slot), swap two (to a full one), or move it to another mixer track | `mixFxMove { mixer, from, to, toMixer?, fxId }` |
 | Switch on / off, its mix, what it follows, another effect type | `mixFxSet { fxId, key: 'on' / 'mix' / 'link' / 'type', value }` |
 | One of its knobs | `mixFxParam { fxId, param, value }` (with a gesture, one undo step per drag, like `fxSet`) |
+
+## Mixer routes (format 8)
+
+FL's "Route to this track". Every numbered mixer track has `routes`: a list of `{ to, amount }`, kept in the order of `to`. `to` is the mixer track the sound goes INTO (0 = the master, or another numbered track, never itself); `amount` (0..1) is how much of it goes there.
+
+- **At the start** a numbered track has one route, into the master at 1: `[{ to: 0, amount: 1 }]`. The master's list is always `[]` (it goes to the speakers).
+- **As many as you like:** a track may go into the master and into any number of other tracks at once, at most one route per pair (16 routes on the real mixer: the master and the 15 other numbered tracks).
+- **No route at all is allowed:** the track is then silent (its sound reaches nothing). `reachesMaster(song, n)` says whether a track's sound gets to the master by any way.
+- **No loops.** A route from A into B is refused when B already sends its sound (directly or through other tracks) into A. The edit is refused when it is APPLIED, so two friends who each make a route that is fine alone but closes a loop together end with the same song on every PC: the host takes the first one in its order and refuses the second. The screens ask first: `canRoute(song, a, b)`, or `routeRefusal(song, a, b)` for the reason (`'loop'`, `'self'`, `'master'`, `'missing'`; `ROUTE_TEXT[reason]` is the sentence to show).
+- **The signal path with routes:** a mixer track's sum runs through its slots, its fader, pan and mute, then goes into each place it is routed to, times that route's amount. "Into the master" is one of those routes. The sound engine mixes the tracks in an order where every track comes after the tracks routed into it (`mixerOrder`).
+- **Mute:** a muted mixer track sends nothing anywhere.
+- **Solo with routes** (`soloPaths`, `routeOpen`, `soloLetsIn`): when any numbered mixer track is soloed, what is heard is exactly the sound that passes through a soloed track. A route from X into Y is open when X is soloed or is fed (directly or through others) by a soloed track, or when Y is soloed or feeds (directly or through others) a soloed track; the master is never soloed and feeds nothing. An instrument playing into mixer track T is heard when T is soloed or feeds a soloed track; one playing straight into the master is silent while any mixer track is soloed. So soloing a track others are routed into lets you hear what goes into it; soloing a track that is routed through another keeps that path open; the fed track's other ways in and out stay shut. With only routes into the master this is exactly the solo of format 5 to 7.
+
+| What | Edit |
+|---|---|
+| "Route to this track": send mixer track 2 into 3 as well (or change the amount of that route) | `mixRouteSet { mixer: 2, to: 3, amount? }` (amount left out: the route's own when it is there, else 1) |
+| Turn a route's "how much" knob | `mixRouteSet { mixer, to, amount }` with a gesture (one undo step per drag; thinned on the network like a knob) |
+| Take a route out (also the last one: the track goes silent) | `mixRouteRemove { mixer, to }` |
+| "Route to this track only" | `mixRouteOnly { mixer, to, amount? }`: every route of the track is replaced by this one |
+| Back to the start: into the master only | `mixRouteOnly { mixer, to: 0, amount: 1 }` |
 
 ## The edits the windows use
 
@@ -112,6 +133,7 @@ Several edits that belong together go in one `batch` (all or nothing, one undo s
   - Not kept bit for bit: a master effect that followed an instrument. That instrument now plays into a mixer track of its own and the effect follows it; it hears the instrument after its volume and pan, so it may duck a little differently. The player is told.
   - Proof: `tools/oldsongs/fixtures.js` (old songs), `tools/oldsongs/recorded.json` (how the engines of 0.001 and 0.003 played them), engine-check group `convert` (the converted songs, bit for bit), song-check group 13.
   - From format 7 on every change to the song format adds its step to `CONVERT_STEPS` (Jon: "Yes, songs matter").
+  - Format 7 to 8 (play-tests 0.004 and 0.005): every numbered mixer track gets one route, into the master at 1, the master none. That is where every mixer track went before, so the song sounds the same bit for bit. Proof: `tools/oldsongs/song7.json` (a format 7 song with mixer tracks, slots, pans, faders and a muted mixer track), rendered by the engine before routes (`recorded.json`, `f7-mixer`), engine-check group `convert`.
 
 ## Playing (the session)
 
@@ -121,7 +143,7 @@ Several edits that belong together go in one `batch` (all or nothing, one undo s
 
 ## Checks
 
-`tools/song-check.html?mute=1` (no view, no sound): group 13 converts the old songs of `tools/oldsongs/`; every op with undo and redo, refused edits, the edit replay from an empty song (`tools/songcheck/recorded.json`), the store alone and online, `cleanSong`, and one full song that must come through clean + validate with every field unchanged. Group 9c checks players' own sounds (the table, its limits, refs, cleanSong, two friends loading the same sound); `recorded.json` was recorded again for format 7 (it loads, renames, plays and removes sounds).
+`tools/song-check.html?mute=1` (no view, no sound): group 13 converts the old songs of `tools/oldsongs/`; every op with undo and redo, refused edits, the edit replay from an empty song (`tools/songcheck/recorded.json`), the store alone and online, `cleanSong`, and one full song that must come through clean + validate with every field unchanged. Group 9c checks players' own sounds (the table, its limits, refs, cleanSong, two friends loading the same sound); group 9d mixer routes (the helpers, loops in every shape, solo in each case, cleanSong, two friends closing a loop at once); `recorded.json` was recorded again for format 8 (the same 185 edits as for format 7, plus 7 route edits).
 
 ## The windows (stage 1b)
 
