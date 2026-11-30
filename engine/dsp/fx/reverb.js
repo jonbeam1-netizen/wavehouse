@@ -4,7 +4,9 @@
 // has a damping filter (highs die first, like a real room). Four of the lines are moved very
 // slowly in length, which keeps the tail from ringing at fixed metallic pitches. The matrix
 // keeps the loudness exactly and every line loses some each trip, so it is stable at any setting.
-import { glideShare, mixGains } from './common.js';
+// A low cut and a high cut can thin out the reverb itself (never the dry sound). Left at the ends
+// of their range they are not run at all, so a reverb from before they existed sounds the same.
+import { glideShare, mixGains, biquadShape, biquadRun } from './common.js';
 
 /** @typedef {import('./common.js').FxEnv} FxEnv */
 
@@ -46,10 +48,20 @@ export class Reverb {
     this.modPhase = new Float64Array(4);
     this.modPrev = new Float64Array(4);
     this.modNext = new Float64Array(4);
-    /** size (scale), decay s, damping log Hz, pre-delay samples, width, mix */
-    this.goal = new Float64Array(6);
-    this.now = new Float64Array(6);
+    /** size (scale), decay s, damping log Hz, pre-delay samples, width, mix, low cut log Hz, high cut log Hz */
+    this.goal = new Float64Array(8);
+    this.now = new Float64Array(8);
     this.gains = new Float64Array(2);
+    /** the reverb alone for one block (kept exact, so mixing it in afterwards changes nothing) */
+    this.wetL = new Float64Array(env.block);
+    this.wetR = new Float64Array(env.block);
+    /** where the cuts do nothing: the ends of their range (log Hz) */
+    this.cutLowOff = Math.log(rv.lowCutOffHz || 20);
+    this.cutHighOff = Math.log(rv.highCutOffHz || 20000);
+    this.cutCoef = new Float64Array(10);
+    this.cutMem = new Float64Array(8);
+    this.cutLowOn = false;
+    this.cutHighOn = false;
     this.first = true;
   }
 
@@ -65,6 +77,9 @@ export class Reverb {
     this.goal[3] = Math.min(this.preLen - 4, (p.predelay * this.env.sampleRate) / 1000);
     this.goal[4] = p.width;
     this.goal[5] = p.mix;
+    // An old song has no cuts: both at the end of their range, where they are not run.
+    this.goal[6] = p.lowCut > 0 ? Math.max(this.cutLowOff, Math.log(p.lowCut)) : this.cutLowOff;
+    this.goal[7] = p.highCut > 0 ? Math.min(this.cutHighOff, Math.log(p.highCut)) : this.cutHighOff;
     if (this.first) {
       this.now.set(this.goal);
       mixGains(this.goal[5], this.gains);
@@ -78,6 +93,7 @@ export class Reverb {
     for (const d of this.diff) d.fill(0);
     this.pre.fill(0);
     this.damp.fill(0);
+    this.cutMem.fill(0);
   }
 
   /**
@@ -94,6 +110,11 @@ export class Reverb {
     const sizeShare = glideShare(n, sr, rv.sizeGlideMs);
     this.now[0] += (this.goal[0] - this.now[0]) * sizeShare;
     for (let i = 1; i < 6; i++) this.now[i] += (this.goal[i] - this.now[i]) * share;
+    // The cuts land exactly on their goal, so "no cut" really is none.
+    for (let i = 6; i < 8; i++) {
+      const d = this.goal[i] - this.now[i];
+      if (Math.abs(d) > 1e-4) this.now[i] += d * share; else this.now[i] = this.goal[i];
+    }
     const g0 = this.gains[0], w0 = this.gains[1];
     mixGains(this.now[5], this.gains);
     const dryStep = (this.gains[0] - g0) / n;
@@ -135,7 +156,8 @@ export class Reverb {
     let preW = this.preW;
     const preD = this.preNow;
     let w = this.w;
-    let dryG = g0, wetG = w0;
+    const wetL = this.wetL;
+    const wetR = this.wetR;
     for (let s = 0; s < n; s++) {
       const i = at + s;
       const t = (s + 1) / n;
@@ -190,13 +212,37 @@ export class Reverb {
       // Width: keep the middle, scale the sides.
       const mid = (outL + outR) * 0.5;
       const side = (outL - outR) * 0.5 * width;
-      dryG += dryStep;
-      wetG += wetStep;
-      L[i] = L[i] * dryG + (mid + side) * wet * wetG;
-      R[i] = R[i] * dryG + (mid - side) * wet * wetG;
+      wetL[s] = (mid + side) * wet;
+      wetR[s] = (mid - side) * wet;
     }
     this.w = w;
     this.preW = preW;
+    // The cuts, on the reverb alone. Each starts from clean memory when it comes into use.
+    const lowOn = this.now[6] > this.cutLowOff;
+    const highOn = this.now[7] < this.cutHighOff;
+    if (lowOn) {
+      if (!this.cutLowOn) { this.cutMem[0] = 0; this.cutMem[1] = 0; this.cutMem[2] = 0; this.cutMem[3] = 0; }
+      biquadShape('cutLow', Math.exp(this.now[6]), 0, 1, sr, this.cutCoef, 0);
+      biquadRun(wetL, 0, n, this.cutCoef, 0, this.cutMem, 0);
+      biquadRun(wetR, 0, n, this.cutCoef, 0, this.cutMem, 2);
+    }
+    if (highOn) {
+      if (!this.cutHighOn) { this.cutMem[4] = 0; this.cutMem[5] = 0; this.cutMem[6] = 0; this.cutMem[7] = 0; }
+      biquadShape('cutHigh', Math.exp(this.now[7]), 0, 1, sr, this.cutCoef, 5);
+      biquadRun(wetL, 0, n, this.cutCoef, 5, this.cutMem, 4);
+      biquadRun(wetR, 0, n, this.cutCoef, 5, this.cutMem, 6);
+    }
+    this.cutLowOn = lowOn;
+    this.cutHighOn = highOn;
+    // Dry and reverb together (the same sums, in the same order, as when this was one loop).
+    let dryG = g0, wetG = w0;
+    for (let s = 0; s < n; s++) {
+      const i = at + s;
+      dryG += dryStep;
+      wetG += wetStep;
+      L[i] = L[i] * dryG + wetL[s] * wetG;
+      R[i] = R[i] * dryG + wetR[s] * wetG;
+    }
     for (let k = 0; k < 4; k++) modStart[k] = modEnd[k];
     // Tiny numbers are cleared (they slow the PC down); a bad number resets the room.
     for (let k = 0; k < LINES; k++) {

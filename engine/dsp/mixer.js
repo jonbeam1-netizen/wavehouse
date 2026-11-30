@@ -21,8 +21,11 @@ export class TrackStrip {
     this.panR = 1;
     this.goalL = 1;
     this.goalR = 1;
-    /** loudest sample since the meter last read it */
+    /** loudest sample since the meter last read it, of either side */
     this.peak = 0;
+    /** the same for the left and the right side on their own (after the fader and the pan) */
+    this.peakL = 0;
+    this.peakR = 0;
     /** the track was removed: fade out, then drop */
     this.dying = false;
     this.chain = new EffectChain(env);
@@ -76,7 +79,7 @@ export class TrackStrip {
     const gl0 = this.gain * this.panL, gr0 = this.gain * this.panR;
     const dl = (g1 * l1 - gl0) / n, dr = (g1 * r1 - gr0) / n;
     let gl = gl0, gr = gr0;
-    let peak = this.peak;
+    let pl = this.peakL, pr = this.peakR;
     for (let i = 0; i < n; i++) {
       gl += dl;
       gr += dr;
@@ -86,10 +89,13 @@ export class TrackStrip {
       outR[at + i] += r;
       const a = l > 0 ? l : -l;
       const b = r > 0 ? r : -r;
-      if (a > peak) peak = a;
-      if (b > peak) peak = b;
+      if (a > pl) pl = a;
+      if (b > pr) pr = b;
     }
-    this.peak = peak;
+    this.peakL = pl;
+    this.peakR = pr;
+    const peak = pl > pr ? pl : pr;
+    if (peak > this.peak) this.peak = peak;
     this.gain = Math.abs(g1 - this.goal) < 1e-6 ? this.goal : g1;
     this.panL = l1;
     this.panR = r1;

@@ -61,7 +61,11 @@ export const MSG_TABLE_BUILT = 'tableBuilt';
  * @property {string} type
  * @property {number[]} master        loudest left and right sample since the last meter (after the
  *                                    safety limiter, before the page's volume and mute)
- * @property {Object<string, number>} tracks  loudest sample per track id
+ * @property {Object<string, number>} tracks  loudest sample per track id (the louder of left and right)
+ * @property {Object<string, number>} tracksL  the same for the left side alone, after the fader and the pan
+ * @property {Object<string, number>} tracksR  and for the right side
+ * @property {Object<string, number>} gr      per compressor (by effect id, every chain): the smallest gain
+ *                                    it used since the last meter (1 = it did not turn down)
  * @property {number} step            song position of the sequencer, in steps with fractions
  * @property {boolean} playing
  * @property {'jam'|'song'} mode

@@ -241,7 +241,8 @@ export function buildDefs(raw) {
       const def = buildParamDef(p, null, null, false);
       if (def !== null && def.id !== 'on') addParam(params, byId, def);
     }
-    types[id] = { name: typeof t.name === 'string' ? t.name : id, params, byId };
+    const name = typeof t.name === 'string' ? t.name : id;
+    types[id] = { name, short: typeof t.short === 'string' && t.short ? t.short : name, params, byId };
   }
 
   // Limits.

@@ -155,10 +155,14 @@ export class Halfband {
 /**
  * Biquad numbers b0, b1, b2, a1, a2 (a0 already divided out), written into out[at..at+4].
  * The formulas are the long-known shelf and bell shapes from the audio "cookbook".
- * @param {'low'|'high'|'bell'} kind
+ * 'cutLow' and 'cutHigh' are plain 12 dB per octave cuts (they ignore gainDb and widthOct): the
+ * first takes away what is below hz, the second what is above.
+ * @param {'low'|'high'|'bell'|'cutLow'|'cutHigh'} kind
  * @param {number} hz
  * @param {number} gainDb
- * @param {number} widthOct  bell width in octaves (shelves ignore it)
+ * @param {number} widthOct  bell: its width in octaves. Shelves: how wide the slope is, as a
+ *                           multiple of the plain shelf (1 = the plain one, under 1 = steeper
+ *                           with a small bump, over 1 = gentler)
  * @param {number} sr
  * @param {Float64Array} out
  * @param {number} at
@@ -175,8 +179,14 @@ export function biquadShape(kind, hz, gainDb, widthOct, sr, out, at) {
     const alpha = sn * Math.sinh(((Math.LN2 / 2) * widthOct * w0) / sn);
     b0 = 1 + alpha * A; b1 = -2 * cs; b2 = 1 - alpha * A;
     a0 = 1 + alpha / A; a1 = -2 * cs; a2 = 1 - alpha / A;
-  } else {
+  } else if (kind === 'cutLow' || kind === 'cutHigh') {
     const alpha = (sn / 2) * Math.SQRT2;
+    if (kind === 'cutLow') { b0 = (1 + cs) / 2; b1 = -(1 + cs); b2 = (1 + cs) / 2; }
+    else { b0 = (1 - cs) / 2; b1 = 1 - cs; b2 = (1 - cs) / 2; }
+    a0 = 1 + alpha; a1 = -2 * cs; a2 = 1 - alpha;
+  } else {
+    // Times 1 is exact, so a width of 1 gives the very same numbers as before widths existed.
+    const alpha = (sn / 2) * Math.SQRT2 * widthOct;
     const sq = 2 * Math.sqrt(A) * alpha;
     if (kind === 'low') {
       b0 = A * ((A + 1) - (A - 1) * cs + sq); b1 = 2 * A * ((A - 1) - (A + 1) * cs); b2 = A * ((A + 1) - (A - 1) * cs - sq);
@@ -191,7 +201,7 @@ export function biquadShape(kind, hz, gainDb, widthOct, sr, out, at) {
 
 /**
  * Runs one biquad over a block of one channel, in place.
- * @param {Float32Array} buf
+ * @param {Float32Array|Float64Array} buf
  * @param {number} at
  * @param {number} n
  * @param {Float64Array} c      coefficients at c[ci..ci+4]

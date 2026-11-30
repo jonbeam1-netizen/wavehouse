@@ -67,7 +67,9 @@
         "modHz": [0.31, 0.47, 0.67, 0.83],
         "wetGain": 0.5,
         "predelayMaxMs": 260,
-        "sizeGlideMs": 300
+        "sizeGlideMs": 300,
+        "lowCutOffHz": 20,
+        "highCutOffHz": 20000
       },
       "pumpBeats": [0.25, 0.5, 1, 2, 4],
       "pumpRangeDb": 18,

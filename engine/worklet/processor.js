@@ -127,7 +127,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     this.sinceMeter = 0;
     /** @type {any} the meter message, reused */
     this.meter = {
-      type: MSG_METER, master: [0, 0], tracks: {}, step: 0, playing: false, mode: 'jam', launched: {},
+      type: MSG_METER, master: [0, 0], tracks: {}, tracksL: {}, tracksR: {}, gr: {}, step: 0, playing: false, mode: 'jam', launched: {},
       voices: 0, load: 0, limit: 1, busyMs: 0, frames: 0, problems: 0, sources: [],
     };
     /** the track whose mod sources go into the meter ('' for none) */
@@ -135,6 +135,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     /** @type {number[]} reused for meter.sources */
     this.meterSources = [];
     this.meterTracksDirty = true;
+    this.meterFxDirty = true;
 
     this.syncTracks(true);
     // A room that is already playing: start at the position the page worked out (it includes the
@@ -336,6 +337,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     } else if (op === 'fxAdd' || op === 'fxRemove' || op === 'fxMove' || op === 'fxSet') {
       if (edit.trackId === 'master') this.master.set(song.master.volume, song.master.effects);
       else if (entry && track) entry.strip.chain.load(track.effects);
+      if (op === 'fxAdd' || op === 'fxRemove') this.meterFxDirty = true;
     }
     return false;
   }
@@ -426,6 +428,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     // The meter's per-track objects are made again only now, when the track list changes.
     this.seqer.launchedDirty = true;
     this.meterTracksDirty = true;
+    this.meterFxDirty = true;
   }
 
   /**
@@ -558,6 +561,23 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     return true;
   }
 
+  /**
+   * Writes how far each compressor of a chain turned down since the last meter (its smallest
+   * gain, 1 = not at all) into `out` by effect id, and starts each one's count again.
+   * @param {import('../dsp/fx/chain.js').EffectChain} chain
+   * @param {Object<string, number>} out
+   * @returns {void}
+   */
+  meterGr(chain, out) {
+    const slots = chain.slots;
+    for (let k = 0; k < slots.length; k++) {
+      const slot = slots[k];
+      if (slot.type !== 'compressor' || slot.removing) continue;
+      out[slot.id] = slot.target > 0 ? slot.proc.lowest : 1;
+      slot.proc.lowest = 1;
+    }
+  }
+
   /** @returns {void} */
   sendMeter() {
     const m = this.meter;
@@ -566,16 +586,29 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     m.master[1] = this.master.peakR;
     // The meter object and its parts are reused: posting copies them, so they can be filled again.
     // Only when the track list changed is the per-track object made new (old ids must not linger).
-    if (this.meterTracksDirty) { m.tracks = {}; this.meterTracksDirty = false; }
+    if (this.meterTracksDirty) { m.tracks = {}; m.tracksL = {}; m.tracksR = {}; this.meterTracksDirty = false; }
+    // The same for the compressors' turn-down, made new when an effect came or went.
+    if (this.meterFxDirty) { m.gr = {}; this.meterFxDirty = false; }
     const tracks = m.tracks;
+    const tracksL = m.tracksL;
+    const tracksR = m.tracksR;
     let problems = 0;
     let voices = 0;
     for (const entry of this.list) {
-      if (!entry.strip.dying) tracks[entry.id] = entry.strip.peak;
-      entry.strip.peak = 0;
+      const strip = entry.strip;
+      if (!strip.dying) {
+        tracks[entry.id] = strip.peak;
+        tracksL[entry.id] = strip.peakL;
+        tracksR[entry.id] = strip.peakR;
+        this.meterGr(strip.chain, m.gr);
+      }
+      strip.peak = 0;
+      strip.peakL = 0;
+      strip.peakR = 0;
       problems += entry.inst.problems;
       voices += entry.inst.activeCount();
     }
+    this.meterGr(this.master.chain, m.gr);
     m.voices = voices;
     m.load = audioMs > 0 ? this.windowBusy / audioMs : 0;
     m.limit = this.master.lowestGain;

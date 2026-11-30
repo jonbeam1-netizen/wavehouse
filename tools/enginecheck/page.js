@@ -14,6 +14,7 @@ import { checkSeqFeatures } from './seqcheck.js';
 import { chanceRoll } from '../../engine/seq/sequencer.js';
 import { cleanSong } from '../../song/validate.js';
 import { checkSoundprints } from './soundprint.js';
+import { checkMixRound } from './mixcheck.js';
 
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -1443,6 +1444,7 @@ async function run() {
     await checkMoreMods(engine, defs);
     await checkEffects(engine, defs);
     await checkPump(engine, defs);
+    await checkMixRound(engine, defs, record, (text) => { status = text; draw(); });
     await checkDrums(engine, defs);
     await checkSequencer(engine, defs);
     status = 'Sequencer features…';
