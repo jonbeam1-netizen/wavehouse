@@ -70,8 +70,10 @@
   background: var(--synwin-head-bg);
 }
 
-.inst-id { display: flex; align-items: center; gap: 0.45rem; min-width: 0; flex: 0 1 auto; }
-.inst-name { max-width: 11rem; overflow: hidden; text-overflow: ellipsis; }
+.inst-id { display: flex; align-items: center; gap: 0.45rem; min-width: 0; flex: none; width: var(--synwin-id-w); }
+/* The name gives way first (cut short with …): the bar's width never follows it (item 51). */
+.inst-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.inst-kind { flex: none; }
 
 .inst-pages { display: flex; gap: 2px; flex: none; }
 
@@ -101,10 +103,18 @@
   box-shadow: inset 0 -2px 0 var(--synwin-page-on);
 }
 
-/* How many routes or effects there are, on the button of their page. */
+/* How many routes or effects there are, on the button of their page. The button keeps the room for
+   it, so a count that appears or grows from 9 to 10 moves nothing (item 51). */
+.page-btn[data-count] { padding-right: calc(0.45rem + var(--synwin-page-count-w)); }
 .page-btn[data-count]:not([data-count=""])::after {
   content: attr(data-count);
+  position: absolute;
+  right: 0.35rem;
+  top: 50%;
+  transform: translateY(-50%);
+  box-sizing: border-box;
   min-width: 1rem;
+  max-width: var(--synwin-page-count-w);
   padding: 0 0.2rem;
   border-radius: 0.5rem;
   background: var(--synwin-page-count-bg);
@@ -198,6 +208,10 @@
 
 .blk-fold:hover { color: var(--text-1); border-color: var(--line-3); }
 .blk-fold.is-on { color: var(--accent); border-color: var(--accent-dim); background: var(--accent-fill); }
+/* "More" and "Back" lie in one place: the button is as wide as the longer one (item 51). */
+.blk-fold-text { display: inline-grid; }
+.blk-fold-text > * { grid-area: 1 / 1; text-align: center; }
+.blk-fold-ghost { visibility: hidden; }
 .blk-fold-mark { width: 0.4rem; height: 0.4rem; border-radius: 50%; background: var(--line-3); }
 .blk-fold.has-mark .blk-fold-mark { background: var(--synwin-fold-mark); box-shadow: 0 0 0.3rem var(--accent-glow); }
 
@@ -401,8 +415,9 @@
 /* ---- a source's tab and its handle ---- */
 .src-tabs { flex: 1 1 auto; display: flex; min-width: 0; }
 
+/* Tabs share the strip equally, so a count that appears on one, or the "Volume" tag, moves none of them. */
 .src-tab {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -481,6 +496,12 @@
 }
 
 .src-handle.has-targets .src-count { display: inline-block; }
+/* On a tab the count's room is always kept beside the handle (the handle grows into it when the
+   source gets its first route) and holds two digits: the name and the handle do not move when the
+   first route, or the tenth, appears (item 51). */
+.src-tab .src-count { width: var(--synwin-src-count-w); min-width: 0; padding: 0 0.05rem; }
+.src-tab .src-handle:not(.has-targets) { margin-right: calc(var(--synwin-src-count-w) + 0.2rem); }
+.mz-tag.is-unseen { visibility: hidden; }
 /* Where the source is right now, while sound plays. */
 .src-level { position: absolute; left: 1px; right: 1px; bottom: 0; height: 2px; border-radius: 1px; background: linear-gradient(to right, var(--mod-bright) calc(var(--level, 0) * 100%), transparent 0); }
 
@@ -660,7 +681,7 @@
 }
 
 .hint-name { flex: none; font-weight: 650; color: var(--synwin-hint-name); }
-.hint-value { flex: none; color: var(--synwin-hint-value); font-variant-numeric: tabular-nums; }
+.hint-value { flex: none; min-width: var(--synwin-hint-value-w); text-align: right; color: var(--synwin-hint-value); font-variant-numeric: tabular-nums; }
 .hint-name:empty, .hint-value:empty { display: none; }
 .hint-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--synwin-hint-text); }
 .inst-hint.is-idle .hint-text { color: var(--text-3); }
@@ -763,6 +784,10 @@
 
 .page-routes .mod-row-head { flex: none; padding-top: 0.3rem; padding-bottom: 0.3rem; border-bottom: 1px solid var(--line-1); }
 .mod-sort { display: inline-flex; align-items: center; gap: 0.3rem; }
+/* The count reads "32 / 32" at most: its room is kept, and the Sort box keeps its place while it is
+   not needed (one route), so neither moves the hint along (item 51). */
+.routes-bar > .panel-tag { min-width: 4.4em; text-align: center; font-variant-numeric: tabular-nums; }
+.mod-sort.is-unseen { visibility: hidden; }
 .mod-row .choice.is-unset .choice-name-text { color: var(--text-3); }
 .mod-row button.mod-target {
   display: flex;

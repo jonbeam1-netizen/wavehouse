@@ -425,7 +425,7 @@ export const CASES = [
     item: 'S5', name: 'synth envelopes: picking another envelope tab (the "Volume" tag hides)',
     prep: (c) => { routesTo(c, c.keep.synth, 0); },
     subject: (c) => c.q('.mz-env .mz-tag') || c.q('.mz-env .mz-head'),
-    text: (c) => 'Env ' + (c.d.ui().envTab + 1) + (c.q('.mz-env .mz-tag') ? ' Volume' : ''),
+    text: (c) => { const tag = c.q('.mz-env .mz-tag'); return 'Env ' + (c.d.ui().envTab + 1) + (tag && !tag.classList.contains('is-unseen') ? ' Volume' : ''); },
     around: (c) => [...all(inst(c), '.mz-env .src-tab, .mz-env .src-tab-name, .mz-env .src-handle, .mz-lfo .src-tab')],
     states: [0, 1, 3, 0].map((i) => (/** @type {Ctx} */ c) => { c.d.act('bandTab', { zone: 'env', id: String(i) }); }),
     sameWidthOk: true,
@@ -461,7 +461,7 @@ export const CASES = [
   },
   {
     item: 'S10', name: 'synth oscillator: "More" becomes "Back" (the button keeps its size)',
-    subject: (c) => c.q('.blk-osc1 .blk-fold-text'),
+    subject: (c) => c.q('.blk-osc1 .blk-fold-word') || c.q('.blk-osc1 .blk-fold-text'),
     around: (c) => [c.q('.blk-osc1 .blk-fold'), ...kids(c.q('.blk-osc1 .blk-head')), ...all(c.q('.blk-osc1 .blk-head'), '.blk-tail > *')],
     states: [(c) => { if (c.d.ui().synthUi.folds.osc1) c.d.act('synthFold', { block: 'osc1' }); }, (c) => { c.d.act('synthFold', { block: 'osc1' }); }],
     after: (c) => { if (c.d.ui().synthUi.folds.osc1) c.d.act('synthFold', { block: 'osc1' }); },

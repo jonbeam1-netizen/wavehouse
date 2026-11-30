@@ -109,7 +109,11 @@ export function createSoundPage(b) {
       fold.type = 'button';
       fold.dataset.action = ACTION_SYNTH_FOLD;
       fold.dataset.block = g.id;
-      const text = W.el('span', 'blk-fold-text', 'More');
+      // "More" and "Back" lie in one place, so the button keeps its size when it flips (item 51).
+      const text = W.el('span', 'blk-fold-text');
+      const word = W.el('span', 'blk-fold-word', 'More');
+      text.append(word);
+      for (const g of ['More', 'Back']) { const ghost = W.el('span', 'blk-fold-ghost', g); ghost.setAttribute('aria-hidden', 'true'); text.append(ghost); }
       const mark = W.el('span', 'blk-fold-mark');
       fold.append(text, mark);
       const behind = o.more.map((l) => byId[g.id + '.' + l]).filter(Boolean);
@@ -119,7 +123,7 @@ export function createSoundPage(b) {
         W.setClass(el, 'is-more', open);
         W.setClass(fold, 'is-on', open);
         W.setClass(fold, 'has-mark', changed.length > 0);
-        W.setText(text, open ? 'Back' : 'More');
+        W.setText(word, open ? 'Back' : 'More');
         fold.setAttribute('aria-expanded', open ? 'true' : 'false');
         const what = changed.length ? ' Changed from their start: ' + changed.map((d) => d.name).join(', ') + '.' : '';
         const say = open ? 'Back to the main controls of ' + name + '.' : 'More of ' + name + ': ' + behind.map((d) => d.name).join(', ') + '.' + what;

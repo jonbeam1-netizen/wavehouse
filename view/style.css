@@ -674,6 +674,10 @@
   --song-name-w: 7rem;
   --online-btn-w: 4.4rem;
   --room-chips-w: 6.4rem;
+  --synwin-hint-value-w: 6em;
+  --synwin-id-w: 15rem;
+  --synwin-page-count-w: 1.3rem;
+  --synwin-src-count-w: 1.05rem;
 }
 
 /* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560

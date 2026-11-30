@@ -237,7 +237,8 @@ export function createModArea(ctx) {
         r.update(m, t, ui, bi);
       });
       empty.hidden = t.mods.length > 0;
-      sortBox.hidden = t.mods.length < 2;
+      // Kept in its place while not needed, so the hint beside it never moves (item 51).
+      W.setClass(sortBox, 'is-unseen', t.mods.length < 2);
       sort.update({ value: su.modSort || 0 });
       W.setText(count, t.mods.length + ' / ' + defs.synth.maxMods);
       // The target list, under the route it was opened from.

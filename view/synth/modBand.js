@@ -463,7 +463,8 @@ export function createModBand(b) {
       lfoPages.forEach((p, i) => { p.hidden = i !== lfoTab; });
       envTabs.forEach((x, i) => W.setClass(x.el, 'is-selected', i === envTab));
       lfoTabs.forEach((x, i) => W.setClass(x.el, 'is-selected', i === lfoTab));
-      volumeTag.hidden = envTab !== Math.round(t.params['voice.ampEnv'] || 0);
+      // Kept in its place on the other envelopes, so the tabs never move under the pointer (item 51).
+      W.setClass(volumeTag, 'is-unseen', envTab !== Math.round(t.params['voice.ampEnv'] || 0));
       for (const z of zones) W.setClass(z.el, 'is-open', su.bandZone === z.el.dataset.zone);
       W.setClass(root, 'has-open', !!su.bandZone);
       // A handle is being dragged: the zone that lies over the page lets the page through.

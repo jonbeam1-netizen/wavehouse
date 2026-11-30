@@ -578,6 +578,10 @@
     {"name": "knob-value-pad", "value": "0.2rem", "about": "Room either side of a knob's value on that ground.", "group": "Steady widths"},
     {"name": "song-name-w", "value": "7rem", "about": "The song's name in the top bar, and the field that renames it: always this wide (a longer name is cut short with …, the whole name shows when pointed at), so renaming never moves the bar.", "group": "Steady widths"},
     {"name": "online-btn-w", "value": "4.4rem", "about": "The Online button, also when it shows the room's code.", "group": "Steady widths"},
-    {"name": "room-chips-w", "value": "6.4rem", "about": "The room kept beside the Online button for the players' marks (four: the room's limit), so a friend coming or going moves nothing.", "group": "Steady widths"}
+    {"name": "room-chips-w", "value": "6.4rem", "about": "The room kept beside the Online button for the players' marks (four: the room's limit), so a friend coming or going moves nothing.", "group": "Steady widths"},
+    {"name": "synwin-hint-value-w", "value": "6em", "about": "The hint line: the room kept for the value of the control being moved, right-aligned, so the words after it stay put while the value changes length.", "group": "Steady widths"},
+    {"name": "synwin-id-w", "value": "15rem", "about": "The instrument window's bar: the room for the track's colour, name and kind (a longer name is cut short with …), so the page buttons stay put when another track is picked.", "group": "Steady widths"},
+    {"name": "synwin-page-count-w", "value": "1.3rem", "about": "The room kept on the Effects and Routes page buttons for their count, so a count that appears or grows does not move the buttons.", "group": "Steady widths"},
+    {"name": "synwin-src-count-w", "value": "1.05rem", "about": "A source tab's route count: its room is kept on every tab (unseen while the source moves nothing) and holds two digits, so the first route, or the tenth, moves no tab.", "group": "Steady widths"}
   ]
 }
