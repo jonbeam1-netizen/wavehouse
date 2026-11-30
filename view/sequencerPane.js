@@ -32,7 +32,7 @@ import {
   patternAt, lengthAt, drawNotesPicture, notesByPitch, rowExtent, pickedRow, synthRows, noteName,
   addRowPitch, BEAT_TICKS, BAR_TICKS,
 } from './patterns.js';
-import { TICKS_PER_STEP, DRUM_BASE_PITCH, hasRowLength } from '../song/song.js';
+import { TICKS_PER_STEP, DRUM_BASE_PITCH, hasRowLength, padLabel } from '../song/song.js';
 import { PATTERN_LENGTHS, SEQ_GRIDS, euclidSpan } from '../uiState.js';
 import { evenSpread } from '../input/paramMath.js';
 import { createPresenceLayer } from './presence.js';
@@ -223,7 +223,8 @@ export function createSequencerPane(ctx) {
   function rowName(t, pitch) {
     if (t.kind !== 'drums') return noteName(pitch);
     const pad = pitch - DRUM_BASE_PITCH;
-    return pads[pad] ? pads[pad].name : 'Pad ' + (pad + 1);
+    // The name the player gave the pad, else the drum it plays (a pad can play any of the drums).
+    return pads[pad] ? padLabel(t, ctx.defs, pad) : 'Pad ' + (pad + 1);
   }
 
   /**
@@ -529,7 +530,8 @@ export function createSequencerPane(ctx) {
     }), rows.map((r) => {
       if (r.kind !== 'row') return r.kind === 'add' ? 'a' : r.h;
       const ri = rowInfo(/** @type {TrackInfo} */ (info.get(r.trackId)), r.pitch);
-      return [r.pitch, r.h, ri.hidden, ri.looped ? ri.limit : 0];
+      // The row's name is in the key too: a drum pad can be renamed or set to another drum.
+      return [r.pitch, r.h, ri.hidden, ri.looped ? ri.limit : 0, rowName(song.tracks[r.trackId], r.pitch)];
     })]);
     if (key !== namesKey) {
       namesKey = key;

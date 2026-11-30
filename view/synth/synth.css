@@ -110,16 +110,10 @@
 .shape-icon { flex: none; width: 2.1rem; height: 0.95rem; }
 .shape-icon path { fill: none; stroke: var(--mod); stroke-width: 1.3; stroke-linejoin: round; }
 
-/* ---- random sources ---- */
-.rnd-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+/* ---- random sources: side by side when there is room, one under the other when not ---- */
+.rnd-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr)); gap: 0.5rem 0.9rem; }
 .rnd-col { display: grid; gap: 0.4rem; align-content: start; min-width: 0; }
-.rnd-col + .rnd-col { padding-left: 0.6rem; border-left: 1px solid var(--line-1); }
 .rnd-col .sub-group { border-top: 0; padding-top: 0; }
-
-@container inst (max-width: 30rem) {
-  .rnd-cols { grid-template-columns: minmax(0, 1fr); }
-  .rnd-col + .rnd-col { padding-left: 0; border-left: 0; border-top: 1px solid var(--line-1); padding-top: 0.5rem; }
-}
 
 /* ---- voice and scope ---- */
 .scope-wrap { display: grid; gap: 0.2rem; }
@@ -205,7 +199,9 @@
 
 /* ---- drum panel: pads beside the picked pad, the kit beside the kit list ---- */
 .drum-panel .synth-grid.drum-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
-.drum-panel .synth-grid.drum-grid > .sec { grid-column: auto; }
+/* workspace.css gives every section it does not know a third of a row with a long :not() chain;
+   only !important gets past that here. */
+.drum-panel .synth-grid.drum-grid > .sec { grid-column: auto !important; }
 
 @container inst (max-width: 52rem) {
   .drum-panel .synth-grid.drum-grid { grid-template-columns: minmax(0, 1fr); }

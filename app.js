@@ -689,6 +689,8 @@ export function createApp(deps) {
         if (edit.trackId === sel) { redraw('param', edit.param); redraw('header'); }
         if (store.song.tracks[edit.trackId] && store.song.tracks[edit.trackId].kind === 'drums' && edit.trackId === sel) redraw('inst');
         if (/^osc\d+\.table$/.test(edit.param)) ensureTables();
+        // A pad set to another drum shows that drum's name on its sequencer row.
+        if (/\.type$/.test(edit.param)) redraw('seq');
         return;
       case 'modAdd': case 'modRemove': case 'modSet':
         touchPatch(edit.trackId);
@@ -700,6 +702,8 @@ export function createApp(deps) {
         return;
       case 'patchLoad':
         if (edit.trackId === sel) { redraw('inst'); ensureTables(); }
+        // A kit may bring pad names and drum types: the sequencer's rows show them.
+        redraw('seq');
         return;
       case 'fxAdd': case 'fxRemove': case 'fxMove': case 'fxSet':
         redraw('fx');
