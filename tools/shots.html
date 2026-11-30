@@ -8,6 +8,11 @@
         (CSS px), whatever the size of the browser window around it. A headless browser's window is
         not the size it was asked for until the picture is taken, so pictures are taken with w and h
         in a larger window and cut to size.
+        tools/shots.html?view=synth-win&iw=1356&ih=696&w=1920&h=1000   a synth window that is not
+        maximised, made exactly iw x ih (CSS px), in a game of 1920 x 1000. A synth scales with its
+        window (view/instrumentPanel.js), so this is how a size of window is looked at. The views
+        synth-win-small, -medium and -design are sizes kept here; add &page=mix (or fx, routes,
+        setup) to any synth-win view for another page.
   Each step is one of:
     { act: [type, fields] }        an action through window.GAME.debug.act
     { click: 'Text' }              a click on the visible button or tab with exactly that text
@@ -17,6 +22,14 @@
     { inst: 'synth' | 'drums' }    opens the instrument window of the first track of that kind
     { pin: true }                  pins the instrument window in front
     { pick: 'synth' | 'drums' }    picks the first track of that kind
+    { winPx: [w, h] }              makes the instrument window that size in CSS px (not maximised),
+                                   at the top left of the desk. 0, 0 = iw and ih from the address
+    { winRem: [w, h] }             the same, in rem (1rem follows the size of the game)
+    { page: 'mix' }                the synth page with that id (sound, mix, fx, routes, setup);
+                                   '' = the one named in the address (&page=), if any
+    { routes: true }               a modulation route from every source of the first synth (a
+                                   count on every tab of the modulation band: its widest state)
+    { more: true }                 turns every oscillator to its second face ("More")
     { wait: ms }
 
   The layout of the windows is kept on the PC, so every view starts by naming the layout it wants.
@@ -36,6 +49,7 @@
 <script>
 const START = [{ act: ['newSong'] }, { wait: 500 }];
 const SYNTH = [...START, { layout: 'default' }, { inst: 'synth' }, { wait: 300 }, { act: ['synthMax'] }, { wait: 300 }];
+const FLOAT = [...START, { layout: 'default' }, { beat: true }, { inst: 'synth' }, { wait: 300 }];
 /** @type {Object<string, Object[]>} */
 const VIEWS = {
   title: [],
@@ -65,6 +79,19 @@ const VIEWS = {
   'synth-routes': [...SYNTH, { click: 'Routes' }],
   'synth-setup': [...SYNTH, { click: 'Setup' }],
   drums: [...START, { layout: 'default' }, { inst: 'drums' }, { wait: 300 }, { act: ['synthMax'] }],
+  // A synth window that is not maximised, at a given size: the size from the address (iw, ih),
+  // the smallest it can be made (data/layouts.json, "min"), the size of the window in item 35
+  // of the hand-off, and the design size (the smallest at which nothing is scaled).
+  'synth-win': [...FLOAT, { winPx: [0, 0] }, { page: '' }],
+  'synth-win-small': [...FLOAT, { winRem: [77, 37.25] }, { page: '' }],
+  'synth-win-medium': [...FLOAT, { winPx: [1356, 696] }, { page: '' }],
+  'synth-win-design': [...FLOAT, { winRem: [102.25, 49.25] }, { page: '' }],
+  // The same sizes with the band at its widest (a route from every source) and the oscillators'
+  // second faces, which need the most room.
+  'synth-win-small-full': [...FLOAT, { routes: true }, { more: true }, { winRem: [77, 37.25] }, { page: '' }],
+  'synth-win-design-full': [...FLOAT, { routes: true }, { more: true }, { winRem: [102.25, 49.25] }, { page: '' }],
+  // A drum track in the smallest instrument window (it is not scaled: it reflows and scrolls).
+  'drums-win-small': [...START, { layout: 'default' }, { inst: 'drums' }, { wait: 300 }, { winRem: [77, 37.25] }],
 };
 
 /** @param {number} ms @returns {Promise<void>} */
@@ -106,6 +133,43 @@ function paintBeat(debug) {
 }
 
 /**
+ * The instrument window that shows (the one opened last).
+ * @param {any} debug
+ * @returns {string} its id, or ''
+ */
+function instWindow(debug) {
+  const open = debug.windows.list().filter((w) => w.shown && /^inst/.test(w.id));
+  return open.length ? open[open.length - 1].id : '';
+}
+
+/**
+ * Makes the instrument window a size in CSS px, at the top left of the desk, not maximised.
+ * @param {any} debug
+ * @param {number} w
+ * @param {number} h
+ * @returns {void}
+ */
+function sizeInstWindow(debug, w, h) {
+  const id = instWindow(debug);
+  if (!id || !(w > 0) || !(h > 0)) return;
+  debug.windows.place(id, { x: 6, y: 6, w: Math.round(w), h: Math.round(h) });
+}
+
+/**
+ * A modulation route from every source of the first synth track, spread over a few knobs.
+ * @param {any} debug
+ * @returns {void}
+ */
+function routeEverySource(debug) {
+  const synth = debug.defs().synth;
+  const trackId = firstTrack(debug, 'synth');
+  const knobs = ['osc1.level', 'osc1.pos', 'filter1.cutoff', 'filter1.res', 'osc1.detune', 'osc1.blend', 'osc1.pan', 'filter1.drive']
+    .filter((id) => synth.byId[id] && synth.byId[id].mod);
+  if (!trackId || !knobs.length) return;
+  synth.sources.forEach((s, i) => debug.act('modAssign', { source: s.id, target: { scope: trackId, param: knobs[i % knobs.length] } }));
+}
+
+/**
  * The first track of a kind.
  * @param {any} debug
  * @param {string} kind
@@ -141,6 +205,16 @@ async function run() {
     else if (step.inst) debug.windows.instrument(firstTrack(debug, step.inst));
     else if (step.pick) debug.act('trackSelect', { id: firstTrack(debug, step.pick) });
     else if (step.pin) debug.act('winPin', { id: debug.windows.list().filter((w) => w.shown).pop().id });
+    else if (step.winPx) sizeInstWindow(debug, step.winPx[0] || Number(query.get('iw')), step.winPx[1] || Number(query.get('ih')));
+    else if (step.winRem) {
+      const rem = parseFloat(win.getComputedStyle(frame.contentDocument.documentElement).fontSize) || 16;
+      sizeInstWindow(debug, step.winRem[0] * rem, step.winRem[1] * rem);
+    } else if (step.page !== undefined) {
+      const page = step.page || query.get('page') || '';
+      const btn = page ? frame.contentDocument.querySelector('.win:not([hidden]) .page-btn[data-id="' + page + '"]') : null;
+      if (btn) /** @type {any} */ (btn).click();
+    } else if (step.routes) routeEverySource(debug);
+    else if (step.more) for (const b of frame.contentDocument.querySelectorAll('.win:not([hidden]) .blk-fold')) /** @type {any} */ (b).click();
     else if (step.only) {
       for (const w of debug.windows.list()) if (w.shown && w.id !== step.only) debug.windows.hide(w.id);
       debug.windows.show(step.only);
