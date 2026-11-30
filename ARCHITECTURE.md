@@ -48,35 +48,36 @@ Defs {
 
 Files: `data/synthParams.json`, `data/drumParams.json`, `data/effectParams.json`, `data/limits.json`, `data/wavetables.json`, `data/presets.json` (the engine owner writes these). Values in the song are always in real units (Hz, ms, 0 to 1), never knob positions.
 
-## The song (format 3)
+## The song (format 4, the FL way)
 
-Songs of an older format (saved files, the browser's own copy, a song from a host) are brought up to format 3 when they are opened (`song/validate.js` `UPGRADES`, one step per format number), and sound the same. See "Sequencer features" below for the fields that came with format 2 and "Playlist features" for the ones that came with format 3.
+A pattern is one thing for the whole song and holds every instrument. The playlist has free lanes: any pattern can sit on any lane. `song/README.md` says the same in more words; the header of `song/edits.js` is the full reference for the edits.
+
+Songs of format 3 or older are **not opened** (there is no converter; Jon chose to start fresh): `cleanSong` gives `null`, `songRefusal(raw)` says `'old'` and `REFUSAL_TEXT.old` is the sentence to show. Sections further down that were written for format 2 and 3 ("Sequencer features", "Playlist features", "Mixer") still hold for everything they say about notes, blocks, markers and effects, with these changes: a pattern no longer belongs to a track, note and row edits name pattern + track, a block has a `lane` instead of a `trackId`, and the clip grid (`slots`, `slotSet`, jam mode, `launch`) is gone (kept in `archive/clip-grid/`).
 
 ```
-Song      { format: 3, name, bpm, swing (0..1), trackOrder: id[], tracks: {[id]: Track},
-            patterns: {[id]: Pattern}, placements: {[id]: Placement}, markers: {[id]: Marker},
+Song      { format: 4, name, bpm, swing (0..1), trackOrder: id[], tracks: {[id]: Track},
+            patternOrder: id[], patterns: {[id]: Pattern},      // patternOrder lists every pattern once, like trackOrder
+            placements: {[id]: Placement}, markers: {[id]: Marker},
             master: { volume, effects: Effect[] } }
 Track     { id, name, kind: 'synth'|'drums', color (0..11), volume (0..1.5), pan (-1..1), mute, solo,
-            swing (0..1),                  // this track's share of the song's swing
+            swing (0..1),                  // this instrument's share of the song's swing
             params: {[paramId]: number},   // every param of its kind, always complete
-            mods: Mod[],                   // synth only
-            lfos: LfoShape[],              // synth only, Defs.synth.lfoCount of them
-            effects: Effect[],
-            slots: id[] }                  // the clip grid column of this track: pattern ids, '' is empty
-Mod       { id, source, target (a synth param id with mod: true), amount (-1..1) }
-LfoShape  { points: {x (0..1), y (0..1), curve (-1..1)}[] }   // sorted by x, first x = 0, last x = 1
-Effect    { id, type, on, params: {[paramId]: number} }
-Pattern   { id, trackId, name, lengthSteps, notes: {[id]: Note},
-            rowSteps: {[pitch]: steps} }   // a loop length per row (pad or key); a pitch not in it loops with the pattern
-Note      { id, start, length, pitch (0..127), vel (0..1),     // drums: pitch = 36 + pad index
-            chance (0..1), repeat (1..4) }
-Placement { id, patternId, trackId, startStep, lengthSteps,    // on the timeline; longer than the pattern = it repeats,
-            offsetSteps,                                       //   shorter = it plays only that part; offsetSteps: the step of the
-            name, color }                                      //   pattern it starts from. name '' and color -1 = the pattern's and the track's
-Marker    { id, step, name }                                   // a named place on the timeline
+            mods: Mod[], lfos: LfoShape[], // synth only
+            padNames: {[padId]: name},     // drums only
+            effects: Effect[] }            // an instrument owns no patterns
+Pattern   { id, name ('' = shown as "Pattern N" by its place in patternOrder), color (-1 = default, else 0..11),
+            lengthSteps,
+            parts: {[trackId]: Part} }     // only instruments that have something in it; may be empty
+Part      { notes: {[id]: Note},           // note ids only need to differ inside one part
+            rowSteps: {[pitch]: steps} }   // a loop length per row (pad or key)
+Note      { id, start, length, pitch (0..127), vel (0..1), chance (0..1), repeat (1..4) }   // drums: pitch = 36 + pad index
+Placement { id, patternId, lane (0..limits.maxLanes-1),          // a block on the playlist; lanes carry no data
+            startStep, lengthSteps,                              // longer than the pattern = it repeats, shorter = only that part
+            offsetSteps, name, color }                           // color -1 = the pattern's colour
+Marker    { id, step, name }
 ```
 
-A pattern belongs to one track. The same pattern can sit in the clip grid (the track's `slots`) and be placed on the timeline. That is how both ways of working share one song.
+A part is only kept while it holds something: the first note (or row length) of an instrument in a pattern makes its part, taking away the last one removes it. So every edit and its undo give back the exact same song. `limits.maxNotesPerPattern` counts per part. Stage 2 will add numbered mixer tracks beside `tracks`; nothing here stands in its way.
 
 ## Edits
 
@@ -86,58 +87,49 @@ A pattern belongs to one track. The same pattern can sit in the clip grid (the t
 |---|---|---|
 | `songSet` | key: `name`, `bpm`, `swing`, `masterVolume`; value | |
 | `trackAdd` | track (complete), index | undo is `trackRemove` |
-| `trackRemove` | trackId | undo is `trackRestore` |
-| `trackRestore` | track, index, patterns[], placements[] | puts back everything the remove took |
+| `trackRemove` | trackId | takes the instrument's part out of every pattern (patterns and blocks stay); undo is `trackRestore` (one step) |
+| `trackRestore` | track, index, parts: {[patternId]: Part} | a part of a pattern that is gone by now is left out |
 | `trackSet` | trackId, key: `name`, `color`, `volume`, `pan`, `mute`, `solo`, `swing`; value | |
 | `trackMove` | trackId, index | |
-| `paramSet` | trackId, param, value | clamped to the ParamDef; synth and drum params |
-| `patchLoad` | trackId, params, mods, lfos | a whole patch at once (loading a preset) |
-| `modAdd` | trackId, mod | |
-| `modRemove` | trackId, modId | undo is `modAdd` at the same place (`index` field) |
-| `modSet` | trackId, modId, key: `source`, `target`, `amount`; value | |
+| `paramSet` | trackId, param, value | clamped to the ParamDef |
+| `patchLoad` | trackId, params, mods, lfos, padNames | a whole patch at once |
+| `modAdd` / `modRemove` / `modSet` | trackId, mod / modId / modId, key, value | |
+| `padName` | trackId, pad, name | |
 | `lfoSet` | trackId, index, shape | |
-| `fxAdd` | trackId or `'master'`, fx (complete), index | |
-| `fxRemove` | trackId, fxId | |
-| `fxMove` | trackId, fxId, index | |
-| `fxSet` | trackId, fxId, key: a param id or `on`; value | |
-| `patternAdd` | pattern (complete), slot (number or -1) | |
-| `patternRemove` | patternId | undo is `patternRestore` |
-| `patternRestore` | pattern, slot, placements[] | |
-| `patternSet` | patternId, key: `name`, `lengthSteps`; value | |
-| `rowSet` | patternId, pitch, steps | the loop length of one row; steps 0 clears it |
-| `noteAdd` | patternId, note | `chance` and `repeat` may be left out (1 and 1) |
-| `noteRemove` | patternId, noteId | |
-| `noteSet` | patternId, noteId, changes: {start?, length?, pitch?, vel?, chance?, repeat?} | |
-| `slotSet` | trackId, slot, patternId | |
-| `placeAdd` | placement | `offsetSteps`, `name`, `color` may be left out (0, '', -1) |
+| `fxAdd` / `fxRemove` / `fxMove` / `fxSet` | trackId or `'master'`, ... | |
+| `patternAdd` | pattern {id, name?, color?, lengthSteps?, parts?}, index? | may be empty; parts must be of tracks in the song |
+| `patternRemove` | patternId | also removes its blocks; undo is `patternRestore` |
+| `patternRestore` | pattern, index, placements[] | a part of an instrument that is gone by now is left out |
+| `patternSet` | patternId, key: `name`, `color`, `lengthSteps`; value | rename, recolour, resize |
+| `patternMove` | patternId, index | reorder |
+| `patternDup` | patternId, newId, name?, index? | a copy with every part; lands right after its source; blocks are not copied |
+| `rowSet` | patternId, trackId, pitch, steps | steps 0 clears it |
+| `noteAdd` | patternId, trackId, note | |
+| `noteRemove` | patternId, trackId, noteId | |
+| `noteSet` | patternId, trackId, noteId, changes: {start?, length?, pitch?, vel?, chance?, repeat?} | |
+| `placeAdd` | placement {id, patternId, lane, startStep, lengthSteps?, offsetSteps?, name?, color?} | `lane` is required (clamped to the lanes there are) |
 | `placeRemove` | placementId | |
-| `placeSet` | placementId, changes: {startStep?, lengthSteps?, offsetSteps?, patternId?, name?, color?} | `patternId`: a pattern of the same track |
-| `markerAdd` | marker | undo is `markerRemove` |
-| `markerRemove` | markerId | undo is `markerAdd` |
-| `markerSet` | markerId, changes: {step?, name?} | |
+| `placeSet` | placementId, changes: {startStep?, lengthSteps?, offsetSteps?, patternId?, lane?, name?, color?} | `lane`: move the block to another lane; `patternId`: any pattern |
+| `markerAdd` / `markerRemove` / `markerSet` | marker / markerId / markerId, changes | |
 | `batch` | edits[] | all or nothing; undo is the undos in reverse |
 
-Filled in while building (the header of `song/edits.js` is the full reference):
-
-- `trackAdd`, `modAdd` and `fxAdd` take an optional `index`; left out, the item goes at the end.
-- A left-out field gets its default. A field of the wrong type makes the whole edit invalid. A "complete" track or patch may leave params out (they get defaults); unknown params are dropped.
-- Track `slots` never end in `''` (they are cut after the last pattern).
-- `patternAdd` into a full slot replaces the pattern there. Undos that need more than one step come back as a `batch`.
-- `placeAdd`: `trackId` and `lengthSteps` are optional (taken from the pattern).
-- Drum note pitches are clamped to the pads. More limits live as constants in `song/song.js` (`RANGES`).
+- A left-out field gets its default. A field of the wrong type makes the whole edit invalid. Numbers out of range are clamped.
+- Undos that need more than one step come back as a `batch`.
+- An edit never checks that blocks on one lane do not overlap; that is the screens' job. The sound plays every block either way.
 - The store also has `canUndo()` and `canRedo()`; meta may carry `redo` and `replace`.
-- Session: `stop` also clears every launched clip. Every session op uses the field name `op`.
 
 ## The session (shared, never saved, never undone)
 
-What is playing right now. `song/session.js`, same idea as edits: `applySession(session, op)`.
+What the room hears right now. `song/session.js`, same idea as edits: `applySession(session, op)`.
 
 ```
-Session { playing, mode: 'jam'|'song', fromStep, launched: {[trackId]: { patternId, atStep }}, loop: { on, startStep, endStep } }
-ops: play { mode, fromStep } | stop {} | launch { trackId, patternId ('' stops the track), atStep } | seek { step } | loopSet { on, startStep, endStep }
+Session { playing, mode: 'pattern'|'song', fromStep, patternId, patternAt, loop: { on, startStep, endStep } }
+ops: play { mode, fromStep } | stop {} | pick { patternId ('' = none), atStep } | seek { step } | loopSet { on, startStep, endStep }
 ```
 
-`atStep` is the song step the clip starts on (the asker rounds up to the next bar), so every PC lines it up the same way. Play and stop are for the whole room.
+Two ways of playing: `'pattern'` loops ONE pattern alone (`patternId`, its first pass lined up to the song step `patternAt`) with every instrument that has notes in it; `'song'` plays the playlist. `stop` also forgets the pattern. Play and stop are for the whole room.
+
+Which pattern a player has picked on screen (`uiState.patternId`, with its number `uiState.pattern`) and which way their Play button starts (`uiState.playMode`) is that player's own: never song data, never in the session. Pressing Play in Pattern mode sends `pick` (the player's picked pattern) and then `play`.
 
 ## The store (`song/store.js`)
 
@@ -164,7 +156,7 @@ await engine.start(defs, song, session)        // from a click. Builds wavetable
 engine.applyEdit(edit) / engine.replaceSong(song) / engine.applySession(op)
 engine.noteOn(trackId, pitch, vel) / engine.noteOff(trackId, pitch) / engine.allNotesOff()
 engine.setMuted(bool) / engine.setVolume(0..1) / engine.info()
-engine.onMeter = fn({ master: [l, r], tracks: {[id]: peak}, step, playing, voices, load, launched })   // about 30 a second
+engine.onMeter = fn({ master: [l, r], tracks: {[id]: peak}, step, playing, mode, pattern, voices, load })   // about 30 a second
 engine.renderWav(defs, song, { fromStep, toStep }) -> Promise<Blob>   // stage 8, silent
 ```
 
@@ -198,12 +190,13 @@ The sound thread keeps its own copy of the song and applies the same `applyEdit`
 **Drums.** A drum track's params are `"<padId>.<paramId>"` plus the kit params, from `data/drumParams.json`. A note with pitch `36 + pad index` hits that pad. `data/presets.json` `drums` holds whole kits (`kind: 'drums'`, `params`), loaded with `patchLoad` (mods and lfos empty).
 
 **The sequencer** (inside the sound thread, driven by the session):
-- `play { mode: 'jam' }`: each track plays the clip in `session.launched[trackId]`, looping at the clip's own length, lined up to its `atStep`. A `launch` with an `atStep` in the future waits for it; in the past, it joins in as if it had started then. `patternId: ''` stops that track at `atStep`.
-- `play { mode: 'song', fromStep }`: plays the placements on the timeline. With `loop.on`, it goes round between `loop.startStep` and `loop.endStep`.
-- `stop`: stops, lets notes ring out, clears the launched clips. `seek { step }` moves the song position.
+- `play { mode: 'pattern' }`: the session's picked pattern alone, looping at its own length, lined up to `patternAt`; every instrument that has a part in it plays. A `pick` with an `atStep` in the future waits for it (the old pattern plays until then); in the past, every instrument joins in as if it had started then. `patternId: ''`, an empty pattern or a pattern that is no longer in the song: silence.
+- `play { mode: 'song', fromStep }`: plays the blocks on the playlist, whatever lane they are on. A block plays every instrument that has a part in its pattern. With `loop.on`, it goes round between `loop.startStep` and `loop.endStep`.
+- Overlaps: every block plays, always. Two blocks of the same pattern that overlap in time (on two lanes, or on one) both play, so the sequencer starts their notes twice, as FL does. (In the sound a doubled drum hit is twice as loud; a synth key that is started again while it sounds is retriggered by the synth, so it is not louder.)
+- `stop`: stops, lets notes ring out, forgets the picked pattern. `seek { step }` moves the song position.
 - Swing, chance, repeats and row lengths: see "Sequencer features". Edits to notes that are playing are picked up on the fly.
 - A note that ends on the very sample where the same key starts again ends first, so the new note is held (two notes of one pitch back to back, the hits of a roll).
-- The meter says where it is: `step` (song step, with fractions), `playing`, `mode`, and `launched: {[trackId]: { patternId, atStep, on }}` (`on` is false while a clip still waits for its bar).
+- The meter says where it is: `step` (song step, with fractions), `playing`, `mode` (`'pattern'` or `'song'`), and `pattern: { patternId, atStep, on } | null` (`on` is false while a picked pattern still waits for its step).
 
 **Engine extras.**
 ```
@@ -358,9 +351,9 @@ placementPatternStep(placement, patternLengthSteps, songStep) -> step // where i
 - Only hits from the placement's own start up to its own end play. A note whose place before swing is earlier than `startStep` does not sound, nor do its later repeats: a note cut by the left edge is silent, it is not started late. A note still sounding at the block's end is ended there (as before). So a cut through a held synth note ends the note at the cut, and the right part does not start it again.
 - A placement without `offsetSteps` plays exactly as before.
 
-**Versions.** Song format 3 (`FORMAT` in `song/song.js`). Net `PROTOCOL` 3. `UPGRADES[2]` only sets the format number: every new field gets its default when `cleanSong` rebuilds the song. `cleanSong` leaves out a bad offset, name or colour (the block keeps its place and gets the default) and drops markers without a usable step.
+**Versions.** (As written for format 3; now song format 4 and net `PROTOCOL` 4, see "The song" at the top.) Song format 3 (`FORMAT` in `song/song.js`). Net `PROTOCOL` 3. `UPGRADES[2]` only sets the format number: every new field gets its default when `cleanSong` rebuilds the song. `cleanSong` leaves out a bad offset, name or colour (the block keeps its place and gets the default) and drops markers without a usable step.
 
-**Checks.** `tools/song-check.html` group 11 (and new cases in groups 1 and 2; the replay fixture `recorded.json` was recorded again for format 3) and `tools/engine-check.html` group "Playlist features" (`checkPlaylistFeatures` in `tools/enginecheck/seqcheck.js`, the sequencer run without sound).
+**Checks.** (Format 4: the replay fixture was recorded again from an empty song, 142 edits; song-check has the new groups 8c "Several players in shared patterns" and 9b "The full song survives clean + validate"; engine-check has `sharedseq.js` and `sharedsound.js` for shared patterns and lanes, and its old-song check now proves an old song is refused and the same music as a format 4 song still gives the recorded sound; `tools/play-check.html` drives the real game.) `tools/song-check.html` group 11 (and new cases in groups 1 and 2; the replay fixture `recorded.json` was recorded again for format 3) and `tools/engine-check.html` group "Playlist features" (`checkPlaylistFeatures` in `tools/enginecheck/seqcheck.js`, the sequencer run without sound).
 
 **The screens** (`appPlaylist.js`, `view/playlistPane.js`, `view/playlistMenu.js`, `input/surfaces/playlist.js`; the clips in `appMix.js` and `view/clipsPane.js`)
 
