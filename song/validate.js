@@ -10,15 +10,19 @@
 //   - strange keys are ignored, and it never throws.
 // A song that is already valid comes out with the same hash, with every field it had.
 //
-// Formats: this play-test opens song format 7 only.
+// Formats: cleanSong opens song format 7 only.
 //   - A song with a `format` newer than ours gives null.
-//   - A song of format 6 or older gives null too. Format 7 brought players' own sound files (song.sounds); format 6 the sampler (a third instrument
-//     kind with its sound, and kit pads that play a bank sound); format 5 the mixer the FL way;
-//     format 4 had changed what a pattern is. Each time Jon chose to start fresh: there is no
-//     converter. (The old upgrade steps 1 -> 2 -> 3 lived here until format 4.)
+//   - A song of format 6 or older gives null too: songRefusal says 'old'. Such a song is not
+//     refused any more on the way in: openAnySong (below) first brings it up to today's format
+//     with convertSong (song/convert.js, one step per format: 1 -> 2 -> ... -> 7, each written
+//     down there with why the song sounds the same), renames it "<name> (from 0.003)" and then
+//     puts it through cleanSong like any other song. The open paths (songFiles.js) use
+//     openAnySong; the screens open a converted song as a new copy and say so.
 //   songRefusal(raw) tells the screens which of these it is, and REFUSAL_TEXT has the plain words
-//   to show. openEditList does the same for a recorded list of edits.
-// A later format can add steps to UPGRADES again, one per format number, from OLDEST_FORMAT up.
+//   to show. openEditList refuses a recorded list of edits of an older format (the same edits
+//   would mean something else): there is no converter for edit lists.
+// UPGRADES stays empty: cleanSong itself never converts (a friend's welcome, a check, the net all
+// get today's format only); converting is a step of its own with a report of what it did.
 
 /** @typedef {import('./song.js').Song} Song */
 /** @typedef {import('./song.js').Defs} Defs */
@@ -26,11 +30,12 @@
 import { FORMAT, OLDEST_FORMAT, MAX_PLACEMENTS, MAX_MARKERS, createSong, pitchRange, isTrackKind } from './song.js';
 import { applyEdit, cleanNote, OP } from './edits.js';
 import { createSession, applySession } from './session.js';
+import { convertSong, convertedName, playtestLabel } from './convert.js';
 
 /**
  * Upgrade steps: UPGRADES[n] takes a raw song of format n (and the defs) and returns it as format
  * n + 1 (a plain-data change only, never changing `raw` itself; cleanSong checks everything afterwards).
- * Empty now: format 7 is the oldest format that is opened.
+ * Empty: cleanSong opens format 7 only. Older songs go through openAnySong / convertSong.
  * @type {Object<number, (raw: any, defs: Defs) => any>}
  */
 export const UPGRADES = {};
@@ -436,6 +441,46 @@ export function cleanSong(raw, defs) {
     return rebuild(data, defs);
   } catch (err) {
     return null;
+  }
+}
+
+/**
+ * What openAnySong gives.
+ * @typedef {Object} OpenedSong
+ * @property {Song|null} song
+ * @property {''|'newer'|'broken'|'failed'} reason   'failed': an older song that could not be converted
+ * @property {null|{from: number, oldName: string, playtest: string, report: import('./convert.js').ConvertReport}} converted
+ *           set when the song was of an older format and was converted (it is then renamed
+ *           "<old name> (from 0.003)"; the screens open it as a new copy)
+ */
+
+/**
+ * Opens a raw song of any format this play-test knows: today's format through cleanSong; an older
+ * one is first converted (song/convert.js), renamed, then put through cleanSong too.
+ * Never throws, never changes `raw`.
+ * @param {any} raw
+ * @param {Defs} defs
+ * @param {any} [playtest]   the play-test a song file's or library entry's header names (it labels the copy)
+ * @returns {OpenedSong}
+ */
+export function openAnySong(raw, defs, playtest) {
+  try {
+    const why = songRefusal(raw);
+    if (why === 'newer' || why === 'broken') return { song: null, reason: why, converted: null };
+    if (why === '') {
+      const song = cleanSong(raw, defs);
+      return { song, reason: song ? '' : 'broken', converted: null };
+    }
+    const conv = convertSong(raw, defs);
+    if (conv === null) return { song: null, reason: 'failed', converted: null };
+    const oldName = typeof conv.raw.name === 'string' ? conv.raw.name : '';
+    const label = playtestLabel(conv.from, playtest);
+    conv.raw.name = convertedName(oldName, conv.from, label);
+    const song = cleanSong(conv.raw, defs);
+    if (song === null) return { song: null, reason: 'failed', converted: null };
+    return { song, reason: '', converted: { from: conv.from, oldName, playtest: label, report: conv.report } };
+  } catch (err) {
+    return { song: null, reason: 'broken', converted: null };
   }
 }
 

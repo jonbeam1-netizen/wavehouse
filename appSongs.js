@@ -18,6 +18,7 @@ import { createSong, createTrack, createPattern, copyPlain, patternIsEmpty } fro
 import { createSession } from './song/session.js';
 import { applyEdit } from './song/edits.js';
 import { REFUSAL_TEXT } from './song/validate.js';
+import { CONVERT_TEXT, convertedNote } from './song/convert.js';
 import { makeDownload, readFile, collectSounds, soundsFromFile } from './songFiles.js';
 import { saveLastSongId, savePlayerName } from './save.js';
 import { createTransport } from './net/transport.js';
@@ -44,6 +45,7 @@ const OPEN_WORDS = {
   notAFile: 'That file is not a Wavehouse song.',
   newer: 'That song was made with a newer Wavehouse. Open it with the newest page.',
   old: REFUSAL_TEXT.old,
+  failed: CONVERT_TEXT.failed,
   broken: 'That song file is damaged and could not be opened.',
   tooBig: 'That file is too big to be a song.',
   missing: 'That song is no longer saved in this browser.',
@@ -214,6 +216,12 @@ export function createSongActions(deps) {
     if (inRoom()) { refuseInRoom('open another song'); return; }
     const r = await library.load(id, defs);
     if (!r.song) { say(/** @type {any} */ (OPEN_WORDS)[r.error] || 'That song could not be opened.', true); return; }
+    if (r.converted) {
+      // Made with an older play-test: it opens as a new copy, so the old one is never saved over.
+      openSong(r.song, library.newId());
+      say(convertedNote(r.converted.oldName, r.song.name, r.converted.from, r.converted.report, r.converted.playtest));
+      return;
+    }
     openSong(r.song, id);
   }
 
@@ -294,6 +302,7 @@ export function createSongActions(deps) {
     // ---- end stage 4a
     // A file opened becomes a new song in this browser's library (its own id).
     openSong(r.song, library.newId());
+    if (r.converted) { say(convertedNote(r.converted.oldName, r.song.name, r.converted.from, r.converted.report, r.converted.playtest)); return; }
     say('Opened “' + (r.song.name || file.name) + '”.' + (lacking > 0 ? ' ' + lacking + ' of its loaded sounds ' + (lacking === 1 ? 'was' : 'were') + ' missing or damaged in the file.' : ''), lacking > 0);
   }
 

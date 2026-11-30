@@ -20,7 +20,7 @@
 
 import { FORMAT } from './song/song.js';
 import { toBase64, fromBase64, bytesMatch, canHash } from './engine/sounds/pcm.js';
-import { cleanSong, songFormatOf, songRefusal } from './song/validate.js';
+import { songFormatOf, openAnySong } from './song/validate.js';
 import { GAME_NAME } from './version.js';
 
 /** @typedef {import('./song/song.js').Song} Song */
@@ -39,8 +39,12 @@ export const FILES_DEFAULTS = Object.freeze({ autosaveDelayMs: 1500, autosaveMax
 /**
  * @typedef {Object} OpenResult
  * @property {Song|null} song
- * @property {string} error  '' when fine, else 'notAFile' | 'newer' | 'old' | 'broken' | 'tooBig' | 'missing' | 'unavailable'
- *                          ('old': made with an older play-test, song format 6 or older; those are not opened)
+ * @property {string} error  '' when fine, else 'notAFile' | 'newer' | 'failed' | 'broken' | 'tooBig' | 'missing' | 'unavailable'
+ *                          ('failed': made with an older play-test and could not be brought up to date)
+ * @property {null|{from: number, oldName: string, playtest: string, report: import('./song/convert.js').ConvertReport}} [converted]
+ *                          set when the song was made with an older play-test (song format 6 or older) and was
+ *                          converted (song/convert.js); it is renamed "<old name> (from 0.003)" and the screens
+ *                          open it as a new copy, so the old one is never overwritten
  * @property {Object<string, string>} [fileSounds]  a song file's sounds section as it was read (id -> base64),
  *                          not checked yet: soundsFromFile checks them
  */
@@ -145,22 +149,26 @@ export function songFromFileText(text, defs, config) {
   let raw;
   /** @type {any} */
   let fileSounds;
+  /** @type {any} */
+  let playtest;
   if (data.kind === FILE_KIND) {
     if (typeof data.format === 'number' && data.format > FORMAT) return { song: null, error: 'newer' };
     raw = data.song;
     fileSounds = data.sounds;
+    playtest = data.playtest;
   } else if (Array.isArray(data.trackOrder) && data.tracks && typeof data.tracks === 'object') {
     raw = data;
   } else {
     return { song: null, error: 'notAFile' };
   }
   if (songFormatOf(raw) > FORMAT) return { song: null, error: 'newer' };
-  // A song of an older format is not opened (there is no converter): say so, instead of "damaged".
-  if (raw && typeof raw === 'object' && !Array.isArray(raw) && songRefusal(raw) === 'old') return { song: null, error: 'old' };
-  const song = cleanSong(raw, defs);
-  if (song === null) return { song: null, error: 'broken' };
+  // A song of an older format is converted (song/convert.js) and then checked like any other.
+  const opened = openAnySong(raw, defs, playtest);
+  if (opened.song === null) return { song: null, error: opened.reason === 'failed' ? 'failed' : opened.reason === 'newer' ? 'newer' : 'broken' };
+  const song = opened.song;
   /** @type {OpenResult} */
   const out = { song, error: '' };
+  if (opened.converted) out.converted = opened.converted;
   if (fileSounds && typeof fileSounds === 'object' && !Array.isArray(fileSounds)) out.fileSounds = fileSounds;
   return out;
 }

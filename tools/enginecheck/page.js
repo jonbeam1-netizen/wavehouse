@@ -20,6 +20,7 @@ import { checkSharedSound } from './sharedsound.js';
 import { checkMixerTracks } from './mixtracks.js';
 import { checkSampler } from './samplercheck.js';
 import { checkFileSounds } from './filesoundcheck.js';
+import { checkConvertedSound } from './convertcheck.js';
 
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -42,7 +43,8 @@ const TRACK = 't1';
  *   old (only the old-song checks of the mix group), drums, seq (everything about the sequencer),
  *   seqfast (only the sequencer checks that make no sound), shared (the shared-pattern sound
  *   checks), mixer (the numbered mixer tracks of song format 5), sampler (the sampler and the sound
- *   bank of song format 6), wav, session, quality.
+ *   bank of song format 6), convert (old songs of play-tests 0.001 to 0.003, converted, against the
+ *   old engines' recorded sound), wav, session, quality.
  * @type {string[]}
  */
 const ONLY = (new URLSearchParams(location.search).get('only') || '').split(',').map((s) => s.trim()).filter((s) => s !== '');
@@ -1135,7 +1137,7 @@ async function checkSeqSound(engine, defs) {
   const o1 = await engine.renderOffline(defs, today, [play], 8 * step / rate);
   const o2 = await engine.renderOffline(defs, opened, [play], 8 * step / rate);
   const mo = matchOnsets(onsets(o2, 2000), [0, 3, 4, 6].map((s) => Math.round(s * step) + 1), tol);
-  record(g, 'An old-format song (format 1) is refused with the plain reason; the same music as a format 4 song opens and sounds the same: same hits, no difference in the sound',
+  record(g, 'An old-format song (format 1) is refused by cleanSong alone (the open paths convert it: group "convert"); the same music as a format 4 song opens and sounds the same: same hits, no difference in the sound',
     refused && mo.ok && maxDifference(o1, o2) === 0, 'the old file: ' + (refused ? 'refused ("' + REFUSAL_TEXT.old + '")' : 'NOT refused as old') + '; ' + mo.text + ', difference ' + maxDifference(o1, o2));
 }
 
@@ -1536,6 +1538,7 @@ async function run() {
       say('Shared patterns and lanes…');
       await checkSharedSound(engine, defs, record);
     }
+    if (want('convert')) await checkConvertedSound(engine, defs, record, say);
     if (want('wav')) await checkWav(engine, defs);
     if (want('session')) await checkSessionFixes(engine, defs);
     if (want('quality')) await checkQuality(engine, defs);

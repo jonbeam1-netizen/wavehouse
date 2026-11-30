@@ -1,0 +1,250 @@
+// Songs as old play-tests saved them, for the converter checks (song/convert.js). Plain data only:
+// this file imports nothing, so the scratch page that recorded the old engine's sound (with the
+// code of play-test 0.001 and 0.003 taken out of git) used exactly these songs too.
+//
+//   oldSong3()  format 3, as play-tests 0.002 and 0.003 saved it: four instruments with different
+//               pattern counts and lengths, clip grid slots (one pattern in two slots, gaps, a
+//               pattern in no slot), row lengths, swing shares, chance and repeat notes, blocks
+//               shorter and longer than their pattern, blocks with offsets, a name and a colour,
+//               markers, track effects, a pump that follows the kit, master volume and effects.
+//   oldSong2()  format 2 (between 0.001 and 0.002, never published): the same kind of song without
+//               offsets, block names, markers or the newer mod fields.
+//   oldSong1()  format 1, as play-test 0.001 saved it: swing in steps (0..0.75), no chance, repeat,
+//               row lengths or swing shares.
+//   masterFollower3()  format 3 with a master pump that follows the kit: the one thing the
+//               converter cannot keep exactly (it is measured, not called the same).
+//
+// RENDERS lists what was rendered with the OLD engine (tools/oldsongs/recorded.json) and what the
+// check renders with today's: `old` is the session as the old engine took it (jam mode launched
+// clips per track; song mode the playlist), `now` the same music in today's song (pattern mode
+// picks one song pattern by its name; song mode the playlist).
+
+/** Ticks in a step (the same in every format). */
+const T = 24;
+
+/**
+ * A note of an old pattern.
+ * @param {string} id
+ * @param {number} step
+ * @param {number} steps   length in steps (may be a fraction)
+ * @param {number} pitch
+ * @param {number} vel
+ * @param {Object} [more]  chance, repeat (format 2 and up)
+ * @returns {Object}
+ */
+function n(id, step, steps, pitch, vel, more) {
+  return Object.assign({ id, start: Math.round(step * T), length: Math.max(1, Math.round(steps * T)), pitch, vel }, more || {});
+}
+
+/**
+ * Notes keyed by id.
+ * @param {Object[]} list
+ * @returns {Object<string, Object>}
+ */
+function byId(list) {
+  /** @type {Object<string, Object>} */
+  const out = {};
+  for (const x of list) out[/** @type {any} */ (x).id] = x;
+  return out;
+}
+
+/**
+ * A plain synth patch (params of every old play-test).
+ * @param {Object<string, number>} more
+ * @returns {Object<string, number>}
+ */
+function synthParams(more) {
+  return Object.assign({ 'osc1.random': 0, 'env1.attack': 2, 'env1.decay': 250, 'env1.sustain': 0.5, 'env1.release': 140 }, more);
+}
+
+/**
+ * The format 3 song (play-tests 0.002 and 0.003).
+ * @returns {any}
+ */
+export function oldSong3() {
+  return {
+    format: 3,
+    name: 'Night drive',
+    bpm: 140,
+    swing: 0.4,
+    trackOrder: ['kit', 'bass', 'lead', 'pad'],
+    tracks: {
+      kit: {
+        id: 'kit', name: 'Punch Box', kind: 'drums', color: 3, volume: 0.85, pan: 0, mute: false, solo: false, swing: 1,
+        params: {}, padNames: { snare: 'Crack' },
+        effects: [{ id: 'kc', type: 'compressor', on: true, link: '', params: { threshold: -18, ratio: 4, attack: 10, release: 150, makeup: 1, mix: 1 } }],
+        slots: ['k1', 'k2', 'k1'],
+      },
+      bass: {
+        id: 'bass', name: 'Low Rope', kind: 'synth', color: 0, volume: 0.9, pan: -0.2, mute: false, solo: false, swing: 0.5,
+        params: synthParams({ 'env1.release': 90 }), mods: [], lfos: [],
+        effects: [
+          { id: 'bp', type: 'pump', on: true, link: 'kit', params: { rate: 2, depth: 0.6, shape: 0.3, release: 160, attack: 3, threshold: -30 } },
+          { id: 'bf', type: 'filter', on: true, link: '', params: { mode: 0, cutoff: 1200, res: 0.3, mix: 1 } },
+        ],
+        slots: ['b1', 'b2'],
+      },
+      lead: {
+        id: 'lead', name: 'Kite Pluck', kind: 'synth', color: 5, volume: 0.7, pan: 0.3, mute: false, solo: false, swing: 0,
+        params: synthParams({ 'env1.decay': 180, 'env1.sustain': 0.2 }), mods: [], lfos: [],
+        effects: [
+          { id: 'ld', type: 'delay', on: true, link: '', params: { time: 300, sync: 1, beats: 3, feedback: 0.35, pingpong: 1, damp: 5000, mix: 0.25 } },
+          { id: 'lr', type: 'reverb', on: true, link: '', params: { size: 0.5, decay: 1.6, damp: 6000, predelay: 15, width: 0.9, mix: 0.2 } },
+        ],
+        slots: ['l1', '', 'l3'],
+      },
+      pad: {
+        id: 'pad', name: 'Glass Pad', kind: 'synth', color: 8, volume: 0.5, pan: 0, mute: false, solo: false, swing: 1,
+        params: synthParams({ 'env1.attack': 300, 'env1.sustain': 0.8, 'env1.release': 600 }), mods: [], lfos: [],
+        effects: [],
+        slots: [],
+      },
+    },
+    patterns: {
+      // Pattern 1 of the kit: 16 steps, a hat row that loops every 3 steps, a snare roll, a ghost note by chance.
+      k1: { id: 'k1', trackId: 'kit', name: 'Pattern 1', lengthSteps: 16, rowSteps: { 42: 3 }, notes: byId([
+        n('k1a', 0, 1, 36, 1), n('k1b', 4, 1, 36, 1), n('k1c', 8, 1, 36, 1), n('k1d', 12, 1, 36, 1),
+        n('k1e', 4, 1, 38, 0.9), n('k1f', 12, 1, 38, 0.9, { repeat: 3 }),
+        n('k1g', 0, 1, 42, 0.5), n('k1h', 1, 1, 42, 0.35, { chance: 0.6 }),
+        n('k1i', 14, 1, 38, 0.4, { chance: 0.5 }),
+      ]) },
+      // Pattern 2 of the kit: 32 steps.
+      k2: { id: 'k2', trackId: 'kit', name: 'Pattern 2', lengthSteps: 32, rowSteps: {}, notes: byId([
+        n('k2a', 0, 1, 36, 1), n('k2b', 10, 1, 36, 0.9), n('k2c', 16, 1, 36, 1), n('k2d', 26, 1, 36, 0.9),
+        n('k2e', 8, 1, 38, 1), n('k2f', 24, 1, 38, 1, { repeat: 2 }),
+        n('k2g', 2, 1, 42, 0.5), n('k2h', 6, 1, 42, 0.5), n('k2i', 18, 1, 42, 0.5), n('k2j', 22, 1, 42, 0.5, { chance: 0.7 }),
+      ]) },
+      // Pattern 1 of the bass: 16 steps, like the kit's (they become one song pattern).
+      b1: { id: 'b1', trackId: 'bass', name: 'Pattern 1', lengthSteps: 16, rowSteps: {}, notes: byId([
+        n('b1a', 0, 1.5, 36, 0.9), n('b1b', 3, 1, 36, 0.7), n('b1c', 6, 2, 39, 0.9), n('b1d', 10, 1, 41, 0.8, { chance: 0.5 }), n('b1e', 13, 2.5, 34, 0.9),
+      ]) },
+      // Pattern 2 of the bass: 32 steps, like the kit's Pattern 2; a row that loops every 8 steps.
+      b2: { id: 'b2', trackId: 'bass', name: 'Pattern 2', lengthSteps: 32, rowSteps: { 31: 8 }, notes: byId([
+        n('b2a', 0, 3, 31, 0.9), n('b2b', 4, 1, 31, 0.6), n('b2c', 16, 4, 34, 0.9), n('b2d', 24, 6, 29, 0.9),
+      ]) },
+      // Pattern 1 of the lead is 32 steps where the kit's and the bass's are 16: it gets its own pattern.
+      l1: { id: 'l1', trackId: 'lead', name: 'Pattern 1', lengthSteps: 32, rowSteps: {}, notes: byId([
+        n('l1a', 0, 2, 72, 0.8), n('l1b', 3, 1, 75, 0.7), n('l1c', 6, 2, 79, 0.8), n('l1d', 10, 1, 77, 0.6, { repeat: 4 }),
+        n('l1e', 16, 3, 72, 0.8), n('l1f', 20, 1, 70, 0.7, { chance: 0.75 }), n('l1g', 24, 6, 67, 0.8),
+      ]) },
+      // Pattern 3 of the lead: 12 steps (blocks of it repeat every 12), the only Pattern 3.
+      l3: { id: 'l3', trackId: 'lead', name: 'Pattern 3', lengthSteps: 12, rowSteps: {}, notes: byId([
+        n('l3a', 0, 1, 84, 0.7), n('l3b', 2, 1, 82, 0.6), n('l3c', 5, 2, 79, 0.7), n('l3d', 9, 1, 77, 0.6),
+      ]) },
+      // A pattern in no clip grid slot, with a name of its own.
+      pv: { id: 'pv', trackId: 'pad', name: 'Verse', lengthSteps: 64, rowSteps: {}, notes: byId([
+        n('pva', 0, 30, 60, 0.6), n('pvb', 0, 30, 64, 0.6), n('pvc', 0, 30, 67, 0.6),
+        n('pvd', 32, 30, 58, 0.6), n('pve', 32, 30, 62, 0.6), n('pvf', 32, 30, 65, 0.6),
+      ]) },
+    },
+    placements: {
+      a1: { id: 'a1', patternId: 'k1', trackId: 'kit', startStep: 0, lengthSteps: 32, offsetSteps: 0, name: '', color: -1 },
+      a2: { id: 'a2', patternId: 'k2', trackId: 'kit', startStep: 32, lengthSteps: 32, offsetSteps: 0, name: '', color: -1 },
+      a3: { id: 'a3', patternId: 'k1', trackId: 'kit', startStep: 64, lengthSteps: 8, offsetSteps: 0, name: '', color: -1 },
+      a4: { id: 'a4', patternId: 'k1', trackId: 'kit', startStep: 80, lengthSteps: 12, offsetSteps: 4, name: 'Fill', color: 9 },
+      c1: { id: 'c1', patternId: 'b1', trackId: 'bass', startStep: 0, lengthSteps: 16, offsetSteps: 0, name: '', color: -1 },
+      c2: { id: 'c2', patternId: 'b1', trackId: 'bass', startStep: 16, lengthSteps: 16, offsetSteps: 0, name: '', color: -1 },
+      c3: { id: 'c3', patternId: 'b2', trackId: 'bass', startStep: 32, lengthSteps: 24, offsetSteps: 8, name: 'Drop', color: 7 },
+      e1: { id: 'e1', patternId: 'l1', trackId: 'lead', startStep: 16, lengthSteps: 32, offsetSteps: 0, name: '', color: -1 },
+      e2: { id: 'e2', patternId: 'l3', trackId: 'lead', startStep: 64, lengthSteps: 30, offsetSteps: 0, name: '', color: -1 },
+      g1: { id: 'g1', patternId: 'pv', trackId: 'pad', startStep: 0, lengthSteps: 96, offsetSteps: 0, name: '', color: -1 },
+    },
+    markers: {
+      m1: { id: 'm1', step: 32, name: 'Drop' },
+      m2: { id: 'm2', step: 64, name: 'Break' },
+    },
+    master: {
+      volume: 0.85,
+      effects: [
+        { id: 'me', type: 'eq', on: true, link: '', params: { lowFreq: 100, lowGain: 1.5, midFreq: 1200, midGain: -1, midWidth: 1, highFreq: 7000, highGain: 2 } },
+        { id: 'mc', type: 'compressor', on: true, link: '', params: { threshold: -12, ratio: 2.5, attack: 15, release: 200, makeup: 1.5, mix: 1 } },
+        { id: 'mr', type: 'reverb', on: true, link: '', params: { size: 0.5, decay: 2.5, damp: 7000, predelay: 10, width: 1, mix: 0.12 } },
+      ],
+    },
+  };
+}
+
+/**
+ * The format 2 song: a format 3 song before offsets, block names and colours, and markers.
+ * @returns {any}
+ */
+export function oldSong2() {
+  const s = oldSong3();
+  s.format = 2;
+  s.name = 'Two step';
+  s.bpm = 128;
+  for (const id of Object.keys(s.placements)) {
+    const pl = s.placements[id];
+    delete pl.offsetSteps; delete pl.name; delete pl.color;
+  }
+  delete s.placements.a4;
+  delete s.markers;
+  // No pad, and a lead whose Pattern 3 is in slot 2 too (two instruments share Pattern 2 of different lengths).
+  delete s.tracks.pad;
+  delete s.patterns.pv;
+  delete s.placements.g1;
+  s.trackOrder = ['kit', 'bass', 'lead'];
+  s.tracks.lead.slots = ['l1', 'l3'];
+  return s;
+}
+
+/**
+ * The format 1 song (play-test 0.001): swing in steps, no chance, repeat, row lengths or shares.
+ * @returns {any}
+ */
+export function oldSong1() {
+  const s = oldSong2();
+  s.format = 1;
+  s.name = 'First light';
+  s.bpm = 124;
+  s.swing = 0.2;
+  for (const id of Object.keys(s.tracks)) delete s.tracks[id].swing;
+  for (const id of Object.keys(s.patterns)) {
+    const p = s.patterns[id];
+    delete p.rowSteps;
+    for (const nid of Object.keys(p.notes)) { delete p.notes[nid].chance; delete p.notes[nid].repeat; }
+  }
+  for (const id of Object.keys(s.tracks)) {
+    for (const fx of s.tracks[id].effects) delete fx.link;
+  }
+  // 0.001 had pumps that follow a track too.
+  s.tracks.bass.effects[0].link = 'kit';
+  for (const fx of s.master.effects) delete fx.link;
+  return s;
+}
+
+/**
+ * Format 3 with a master pump that ducks under the kit (see the top of this file).
+ * @returns {any}
+ */
+export function masterFollower3() {
+  const s = oldSong3();
+  s.name = 'Ducked';
+  s.master.effects.push({ id: 'mp', type: 'pump', on: true, link: 'kit', params: { rate: 2, depth: 0.7, shape: 0.3, release: 180, attack: 3, threshold: -30 } });
+  return s;
+}
+
+/** The fixtures by name. */
+export const FIXTURES = Object.freeze({ oldSong1, oldSong2, oldSong3, masterFollower3 });
+
+/**
+ * One render: the fixture, the old engine's session, today's session, how long.
+ * old.launch: clips started per track at step 0 (jam mode); old.mode 'song' plays the playlist.
+ * now.pattern: the NAME of the song pattern to loop (pattern mode); now.mode 'song' the playlist.
+ * engine: which old play-test's engine recorded it ('ab9a640' = 0.003, '939a03f' = 0.001).
+ * exact: true when the converted song must sound the same bit for bit.
+ * @typedef {{id: string, fixture: string, engine: string, seconds: number, stopAt: number, exact: boolean,
+ *   old: {mode: 'jam'|'song', launch?: Object<string, string>}, now: {mode: 'pattern'|'song', pattern?: string}}} RenderPlan
+ */
+
+/** @type {RenderPlan[]} */
+export const RENDERS = [
+  { id: 'f3-song', fixture: 'oldSong3', engine: 'ab9a640', seconds: 12, stopAt: 10.3, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
+  { id: 'f3-pattern1', fixture: 'oldSong3', engine: 'ab9a640', seconds: 4, stopAt: 3.3, exact: true, old: { mode: 'jam', launch: { kit: 'k1', bass: 'b1' } }, now: { mode: 'pattern', pattern: 'Pattern 1' } },
+  { id: 'f3-pattern2', fixture: 'oldSong3', engine: 'ab9a640', seconds: 4.5, stopAt: 3.6, exact: true, old: { mode: 'jam', launch: { kit: 'k2', bass: 'b2' } }, now: { mode: 'pattern', pattern: 'Pattern 2' } },
+  { id: 'f3-lead1', fixture: 'oldSong3', engine: 'ab9a640', seconds: 4, stopAt: 3.4, exact: true, old: { mode: 'jam', launch: { lead: 'l1' } }, now: { mode: 'pattern', pattern: 'Kite Pluck 1' } },
+  { id: 'f2-song', fixture: 'oldSong2', engine: 'ab9a640', seconds: 10, stopAt: 9.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
+  { id: 'f1-song', fixture: 'oldSong1', engine: 'ab9a640', seconds: 10, stopAt: 9.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
+  { id: 'f1-song-0.001', fixture: 'oldSong1', engine: '939a03f', seconds: 10, stopAt: 9.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
+  { id: 'f3-follower', fixture: 'masterFollower3', engine: 'ab9a640', seconds: 6, stopAt: 5.5, exact: false, old: { mode: 'song' }, now: { mode: 'song' } },
+];

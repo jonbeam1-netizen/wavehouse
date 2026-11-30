@@ -12,6 +12,7 @@ import { createSong, createTrack, createPattern, createEffect, createSlotEffect,
 import { applyEdit } from '../../song/edits.js';
 import { hashSong } from '../../song/hash.js';
 import { REFUSAL_TEXT } from '../../song/validate.js';
+import { CONVERT_TEXT, convertedNote } from '../../song/convert.js';
 import { createStore } from '../../song/store.js';
 import { fixtureDefs as defs } from '../songcheck/fixtureDefs.js';
 
@@ -154,7 +155,7 @@ export async function runFilesChecks(onResult) {
     const big = songFromFileText(songToFileText(s, { playtest: '1' }), defs, { maxFileBytes: 100 });
     return big.error === 'tooBig' || big.error;
   });
-  await check('a song made with an older play-test (format 4, 3, 2, 1 or none) is not opened: error "old", with a plain sentence to show', () => {
+  await check('a song made with an older play-test (format 4, 3, 2, 1 or none) opens converted (before the converter it was refused)', () => {
     const s = sampleSong('Old');
     const old3 = { format: 3, name: 'Old', bpm: 120, swing: 0, trackOrder: ['A'], tracks: { A: Object.assign({}, s.tracks.A, { slots: ['P1'] }) },
       patterns: { P1: { id: 'P1', trackId: 'A', name: 'One', lengthSteps: 16, notes: {}, rowSteps: {} } },
@@ -171,10 +172,12 @@ export async function runFilesChecks(onResult) {
       JSON.stringify({ kind: FILE_KIND, format: 1, song: Object.assign({}, old3, { format: 1 }) }),
       JSON.stringify({ kind: FILE_KIND, format: FORMAT, song: Object.assign({}, old3, { format: undefined }) }),
     ];
-    for (const text of cases) {
-      const r = songFromFileText(text, defs);
-      if (r.error !== 'old' || r.song !== null) return 'for ' + text.slice(0, 50) + ' got "' + r.error + '"';
+    const from = [4, 4, 3, 3, 2, 1, 1];
+    for (let i = 0; i < cases.length; i++) {
+      const r = songFromFileText(cases[i], defs);
+      if (r.error !== '' || r.song === null || !r.converted || r.converted.from !== from[i] || r.song.format !== FORMAT) return 'for ' + cases[i].slice(0, 50) + ' got "' + r.error + '"';
     }
+    // The old refusal sentence stays for recorded edit lists of an older format.
     return REFUSAL_TEXT.old === 'This song was made with an older play-test and cannot be opened in this one.' || REFUSAL_TEXT.old;
   });
   await check('a song file keeps every part of the song: both instruments in one pattern, the empty pattern, colours, row lengths, lanes, the mixer', () => {
@@ -281,6 +284,35 @@ export async function runFilesChecks(onResult) {
     ok(await lib.remove('b'), 'remove');
     const list = await lib.list();
     return !list.some((e) => e.id === 'b') && (await lib.load('b', defs)).error === 'missing';
+  });
+  await check('a song kept in the library by play-test 0.003 (format 3) loads converted; its entry stays in the library exactly as it was', async () => {
+    const s = sampleSong('Old');
+    const old3 = { format: 3, name: 'Kept', bpm: 120, swing: 0, trackOrder: ['A'], tracks: { A: Object.assign({}, s.tracks.A, { slots: ['P1'] }) },
+      patterns: { P1: { id: 'P1', trackId: 'A', name: 'Pattern 1', lengthSteps: 16, notes: { n1: { id: 'n1', start: 0, length: 6, pitch: 60, vel: 1, chance: 1, repeat: 1 } }, rowSteps: {} } },
+      placements: { L1: { id: 'L1', patternId: 'P1', trackId: 'A', startStep: 0, lengthSteps: 16, offsetSteps: 0, name: '', color: -1 } }, markers: {}, master: { volume: 1, effects: [] } };
+    // Stored the way 0.003's library.save stored it: the song file's text under 'songs', a summary under 'meta'.
+    const text = JSON.stringify({ kind: FILE_KIND, format: 3, playtest: '0.003', name: 'Kept', savedAt: new Date(1000).toISOString(), song: old3 });
+    const db = await new Promise((resolve, reject) => { const req = indexedDB.open(CHECK_DB); req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
+    await new Promise((resolve, reject) => {
+      const tx = /** @type {IDBDatabase} */ (db).transaction(['songs', 'meta'], 'readwrite');
+      tx.objectStore('songs').put({ id: 'old3', text });
+      tx.objectStore('meta').put({ id: 'old3', name: 'Kept', savedAt: 1000, bytes: text.length });
+      tx.oncomplete = () => resolve(null); tx.onerror = () => reject(tx.error);
+    });
+    /** @type {IDBDatabase} */ (db).close();
+    const r = await lib.load('old3', defs);
+    ok(r.error === '' && !!r.song && !!r.converted && r.converted.from === 3 && r.song.name === 'Kept (from 0.003)', 'load: ' + r.error);
+    const again = await lib.load('old3', defs);
+    ok(hashSong(again.song) === hashSong(r.song), 'a second load converts to another song');
+    const entry = (await lib.list()).find((e) => e.id === 'old3');
+    // The entry is untouched: loading never writes (the screens open the copy under a new id).
+    const db2 = await new Promise((resolve, reject) => { const req = indexedDB.open(CHECK_DB); req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
+    const rec = await new Promise((resolve, reject) => { const g = /** @type {IDBDatabase} */ (db2).transaction('songs', 'readonly').objectStore('songs').get('old3'); g.onsuccess = () => resolve(g.result); g.onerror = () => reject(g.error); });
+    /** @type {IDBDatabase} */ (db2).close();
+    ok(!!entry && entry.name === 'Kept' && entry.savedAt === 1000, 'entry ' + JSON.stringify(entry));
+    const kept = /** @type {any} */ (rec).text === text;
+    ok(await lib.remove('old3'), 'clean up');
+    return kept || 'the stored text changed';
   });
   await check('newId gives different ids', () => {
     const ids = new Set();
@@ -450,13 +482,38 @@ export async function runFilesChecks(onResult) {
     const got3 = await soundsFromFile(r3.fileSounds, /** @type {any} */ (r3.song));
     return got2.bad.length === 2 && got3.missing.length === 2 && r3.song !== null;
   });
-  await check('a song file of format 6 (made before players\' own sounds) is not opened: "old"', () => {
+  await check('a song file of format 6 (made before players\' own sounds) opens converted, with an empty table of sounds and the same music', () => {
     const s = sampleSong('Six');
     const six = Object.assign(JSON.parse(JSON.stringify(s)), { format: 6 });
     delete six.sounds;
     const a = songFromFileText(JSON.stringify({ kind: FILE_KIND, format: 6, song: six }), defs);
     const b = songFromFileText(JSON.stringify(six), defs);
-    return a.error === 'old' && b.error === 'old' && a.song === null || a.error + ' ' + b.error;
+    const same = !!a.song && JSON.stringify(Object.assign({}, a.song, { name: '' })) === JSON.stringify(Object.assign({}, s, { name: '' }));
+    return a.error === '' && b.error === '' && !!a.converted && a.converted.from === 6 && same && a.song.name === 'Six (from 0.003)' || a.error + ' ' + b.error;
+  });
+  await check('an old song file opens as "<name> (from <play-test>)", taking the play-test its header names (0.002 saved format 3 too); the sentence names it and the clip grid', () => {
+    const s = sampleSong('Old');
+    const old3 = { format: 3, name: 'Night drive', bpm: 120, swing: 0, trackOrder: ['A'], tracks: { A: Object.assign({}, s.tracks.A, { slots: ['P1', '', 'P1'] }) },
+      patterns: { P1: { id: 'P1', trackId: 'A', name: 'Pattern 1', lengthSteps: 16, notes: { n1: { id: 'n1', start: 0, length: 6, pitch: 60, vel: 1 } }, rowSteps: {} } },
+      placements: { L1: { id: 'L1', patternId: 'P1', trackId: 'A', startStep: 4, lengthSteps: 16 } }, markers: {}, master: { volume: 0.5, effects: [] } };
+    const a = songFromFileText(JSON.stringify({ kind: FILE_KIND, format: 3, playtest: '0.002', name: 'Night drive', song: old3 }), defs);
+    const b = songFromFileText(JSON.stringify(old3), defs);
+    if (!a.song || !b.song || !a.converted || !b.converted) return a.error + ' ' + b.error;
+    const note = convertedNote(a.converted.oldName, a.song.name, a.converted.from, a.converted.report, a.converted.playtest);
+    return a.song.name === 'Night drive (from 0.002)' && b.song.name === 'Night drive (from 0.003)' && a.converted.report.clips === 2 &&
+      note.includes('play-test 0.002') && note.includes('2 clips are kept as patterns') && a.song.placements.L1.lane === 0 && a.song.mixer[0].volume === 0.5 || a.song.name + ' / ' + note;
+  });
+  await check('a damaged old song file is refused with a sentence that says why ("failed"), never half opened', () => {
+    const cases = [
+      JSON.stringify({ kind: FILE_KIND, format: 3, song: { format: 3, tracks: 7, trackOrder: [] } }),
+      JSON.stringify({ kind: FILE_KIND, format: 2, song: { format: 2, tracks: {}, trackOrder: 'A' } }),
+      JSON.stringify({ kind: FILE_KIND, format: 1, song: { format: 1, name: 'x' } }),
+    ];
+    for (const text of cases) {
+      const r = songFromFileText(text, defs);
+      if (r.error !== 'failed' || r.song !== null) return 'for ' + text.slice(0, 60) + ' got "' + r.error + '"';
+    }
+    return CONVERT_TEXT.failed.startsWith('This song from an older play-test') || CONVERT_TEXT.failed;
   });
   const shelf = await openShelf({ dbName: CHECK_SOUNDS_DB });
   await check('the sound shelf opens (its own check database) and keeps a sound across a reopen', async () => {

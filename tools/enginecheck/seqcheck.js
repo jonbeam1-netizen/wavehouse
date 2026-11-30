@@ -312,7 +312,7 @@ export function checkSeqFeatures(record, defs) {
   // pattern is, and there is no converter). So the two old-song checks became: the old file is
   // refused with the plain reason, and the same music written as a song of today's format still starts
   // and ends its notes on the samples the old song did.
-  check('A format 1 song is refused with the plain reason, and the same music as a song of the current format plays exactly as it did: starts and ends on the same samples', () => {
+  check('A format 1 song is refused by cleanSong alone (the open paths convert it), and the same music as a song of the current format plays exactly as it did: starts and ends on the same samples', () => {
     const raw = {
       format: 1, name: 'Old', bpm: 120, swing: 0, trackOrder: ['kit', 'syn'],
       tracks: {

@@ -2696,7 +2696,7 @@ export function runChecks(recorded) {
     return out.tracks.C.sound === null && JSON.stringify(out.tracks.B.padSounds) === '{"kick":{"kind":"builtin","id":"tone"}}' && out.tracks.A.sound === null &&
       JSON.stringify(out.tracks.A.padSounds) === '{}' && good !== null && good.tracks.C.sound.id === 'tone' || JSON.stringify([out.tracks.C.sound, out.tracks.B.padSounds]);
   });
-  r.check('formats: a song of format 1, 2, 3, 4, 5 or 6 (or with no format) is refused, and songRefusal says "old"', () => {
+  r.check('formats: cleanSong alone refuses a song of format 1, 2, 3, 4, 5 or 6 (or with no format), and songRefusal says "old" (the open paths convert it: group 13)', () => {
     const raw = clone(rich());
     for (const format of [1, 2, 3, 4, 5, 6]) {
       const old = Object.assign(clone(raw), { format });
@@ -2724,7 +2724,7 @@ export function runChecks(recorded) {
     }
     return typeof REFUSAL_TEXT[songRefusal(newer)] === 'string' && REFUSAL_TEXT[songRefusal(null)] === REFUSAL_TEXT.broken;
   });
-  r.check('there is no converter: UPGRADES is empty, and a real format 3 song (slots, a pattern per track) is refused whole, never half opened', () => {
+  r.check('cleanSong itself never converts: UPGRADES is empty, and a real format 3 song (slots, a pattern per track) is refused by it whole, never half opened (song/convert.js does the converting, group 13)', () => {
     const format3 = { format: 3, name: 'Old', bpm: 120, swing: 0, trackOrder: ['a'],
       tracks: { a: { id: 'a', name: 'A', kind: 'synth', color: 0, volume: 0.8, pan: 0, mute: false, solo: false, swing: 1, params: {}, mods: [], lfos: [], padNames: {}, effects: [], slots: ['p'] } },
       patterns: { p: { id: 'p', trackId: 'a', name: 'P', lengthSteps: 16, notes: { n: { id: 'n', start: 0, length: 6, pitch: 60, vel: 1, chance: 1, repeat: 1 } }, rowSteps: {} } },

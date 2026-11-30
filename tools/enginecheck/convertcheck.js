@@ -1,0 +1,92 @@
+// Old songs converted (song/convert.js) sound as the old play-tests played them.
+//
+// tools/oldsongs/recorded.json holds fingerprints of the songs of tools/oldsongs/fixtures.js as the
+// OLD engines rendered them (the code of play-tests 0.001 and 0.003 taken out of git, each song
+// opened by that play-test's own cleanSong). Here each song is opened the way the game opens it
+// today (openAnySong: converted, renamed, cleaned) and rendered with today's engine the way today's
+// game plays it: song mode plays the playlist; pattern mode loops the song pattern that stands in
+// for the clips the old jam mode launched ("Pattern 1" for the kit's and the bass's clip 1 started
+// together; "Kite Pluck 1" for the lead's 32-step clip 1 alone).
+//   exact renders: the same fingerprint means every sample is the same, bit for bit. A different
+//     PC or browser may round the last bit of a number differently; then the kept sample values
+//     are compared with a tiny tolerance, and the check says which of the two it was.
+//   the one render that is not exact on purpose (a master pump that followed an instrument now
+//     follows that instrument's own mixer track, see song/convert.js 4 -> 5): its difference is
+//     measured and shown, and the check only asks that it is the pump's doing (same length, the
+//     same loudness within 1.5 dB) and nothing else.
+// Part of tools/engine-check.html (group "convert"; ?only=convert runs it alone).
+
+import { openAnySong } from '../../song/validate.js';
+import { FIXTURES, RENDERS } from '../oldsongs/fixtures.js';
+import { fingerprint, compareFingerprints } from './oldsong.js';
+
+/** @typedef {import('../../song/song.js').Defs} Defs */
+/** @typedef {import('../../engine/engine.js').Engine} Engine */
+/** @typedef {(group: string, name: string, ok: boolean, detail: string) => void} Record */
+
+const G = 'Old songs converted';
+
+/**
+ * Loudness (RMS, dB) of a whole buffer, both channels.
+ * @param {AudioBuffer} b
+ * @returns {number}
+ */
+function rmsDb(b) {
+  let sum = 0;
+  let count = 0;
+  for (let ch = 0; ch < b.numberOfChannels; ch++) {
+    const d = b.getChannelData(ch);
+    for (let i = 0; i < d.length; i++) sum += d[i] * d[i];
+    count += d.length;
+  }
+  return 10 * Math.log10(sum / Math.max(1, count) + 1e-20);
+}
+
+/**
+ * @param {Engine} engine
+ * @param {Defs} defs
+ * @param {Record} record
+ * @param {(text: string) => void} say
+ * @returns {Promise<void>}
+ */
+export async function checkConvertedSound(engine, defs, record, say) {
+  const res = await fetch(new URL('../oldsongs/recorded.json', import.meta.url), { cache: 'no-store' });
+  if (!res.ok) { record(G, 'tools/oldsongs/recorded.json can be read', false, 'HTTP ' + res.status); return; }
+  const then = (await res.json()).prints;
+  for (const plan of RENDERS) {
+    say('Old songs converted: ' + plan.id + '…');
+    const opened = openAnySong(/** @type {any} */ (FIXTURES)[plan.fixture](), defs);
+    const song = opened.song;
+    const label = (plan.fixture === 'masterFollower3' ? 'format 3 with a master pump on the kit' : plan.fixture.replace('oldSong', 'format ')) + ' (' + plan.id + ', recorded with ' + (plan.engine === '939a03f' ? 'play-test 0.001' : 'play-test 0.003') + '), ' +
+      (plan.now.mode === 'song' ? 'song mode' : 'pattern mode on "' + plan.now.pattern + '"');
+    if (!song || !opened.converted) { record(G, 'Converted ' + label + ' sounds as before', false, 'the song did not open: ' + opened.reason); continue; }
+    /** @type {any[]} */
+    const ev = [];
+    if (plan.now.mode === 'pattern') {
+      const pid = song.patternOrder.find((id) => song.patterns[id].name === plan.now.pattern);
+      if (!pid) { record(G, 'Converted ' + label + ' sounds as before', false, 'no pattern named ' + plan.now.pattern + ' (' + song.patternOrder.map((id) => song.patterns[id].name).join(', ') + ')'); continue; }
+      ev.push({ time: 0, type: 'session', op: { op: 'pick', patternId: pid, atStep: 0 } });
+    }
+    ev.push({ time: 0, type: 'session', op: { op: 'play', mode: plan.now.mode, fromStep: 0 } });
+    ev.push({ time: plan.stopAt, type: 'session', op: { op: 'stop' } });
+    const r = await engine.renderOfflineDetailed(defs, song, ev, plan.seconds);
+    const now = fingerprint(r.buffer);
+    const old = then[plan.id];
+    if (!old) { record(G, 'Converted ' + label + ' sounds as before', false, 'no recording for ' + plan.id); continue; }
+    const cmp = compareFingerprints(now, old);
+    const problems = r.problems.length ? '; problems: ' + r.problems.join('; ') : '';
+    if (plan.exact) {
+      record(G, 'Converted ' + label + ' sounds exactly as the old engine played it', cmp.same && r.problems.length === 0 && now.peak[0] > 0.01,
+        (cmp.exact ? 'bit for bit (' + now.hash + ')' : cmp.same ? 'the same within rounding (largest kept difference ' + cmp.worst.toExponential(2) + ')' : 'DIFFERENT: now ' + now.hash + ', then ' + old.hash + ', largest kept difference ' + cmp.worst.toFixed(5)) +
+        ', peak ' + now.peak.map((x) => x.toFixed(3)).join('/') + problems);
+    } else {
+      const dbNow = rmsDb(r.buffer);
+      // The old render's loudness is not kept; its peak is. Compare peaks in dB as well as the kept values.
+      const peakDb = 20 * Math.log10(Math.max(now.peak[0], now.peak[1]) / Math.max(old.peak[0], old.peak[1]));
+      record(G, 'Converted ' + label + ': a master pump that followed an instrument now follows its mixer track (measured, not the same on purpose)',
+        now.frames === old.frames && Math.abs(peakDb) < 1.5 && r.problems.length === 0 && opened.converted.report.followers === 1,
+        (cmp.exact ? 'bit for bit after all' : 'differs: largest kept sample difference ' + cmp.worst.toFixed(4) + ', peak ' + (peakDb >= 0 ? '+' : '') + peakDb.toFixed(2) + ' dB against the old render') +
+        ', loudness now ' + dbNow.toFixed(1) + ' dB RMS, followers ' + opened.converted.report.followers + problems);
+    }
+  }
+}

@@ -194,7 +194,7 @@ export async function checkMixRound(engine, defs, record, say, oldOnly) {
     // The old file itself (song format 1) is not opened any more, and says why in plain words.
     const old = oldSongRaw();
     const reason = songRefusal(old);
-    record(G, 'An old-format song file (format 1) is refused with the plain reason', cleanSong(old, defs) === null && reason === 'old' && typeof REFUSAL_TEXT.old === 'string' && REFUSAL_TEXT.old.length > 10,
+    record(G, 'An old-format song file (format 1) is refused by cleanSong alone with the plain reason (the open paths convert it: group "convert")', cleanSong(old, defs) === null && reason === 'old' && typeof REFUSAL_TEXT.old === 'string' && REFUSAL_TEXT.old.length > 10,
       'cleanSong: ' + (cleanSong(old, defs) === null ? 'refused' : 'OPENED') + ', reason "' + reason + '": ' + (reason ? REFUSAL_TEXT[reason] : '(none)'));
     // The same music written the way of today's format (5): this is what the recordings are compared with.
     const song = cleanSong(sameSongNow(), defs);
