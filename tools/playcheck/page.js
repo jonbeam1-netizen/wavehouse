@@ -12,6 +12,10 @@
 //   - the sequencer has a line for every instrument; a click on a note picture opens the piano roll
 //   - a sound dragged from the browser onto an instrument's row changes its sound (one undo
 //     step); dropped on the last line it makes a new instrument
+//   - stage 2b, the mixer: the number box on a sequencer line (a drag, its menu) sets the
+//     instrument's mixer track, and the instrument window's bar and the mixer strip show the same
+//     number; an effect put into slot 8 of an empty strip and dragged to slot 3; that strip's
+//     meters move while the pattern plays
 // It does not prove how anything looks or sounds.
 // Results show on the page and on window.GAME.debug.playCheck.
 
@@ -204,6 +208,7 @@ async function main() {
   await sleep(300);
 
   await checkLinks(win, d, { drums, synth, pid });
+  await checkMixer(win, d, { drums, synth, pid });
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
@@ -414,6 +419,120 @@ async function checkLinks(win, d, ids) {
     const name = text('.pat-picker-name .pat-name');
     return text('.pat-list .pat-row.is-picked .pat-name') === name && text('.seq-pattern-chip') === name;
   }
+}
+
+/**
+ * Stage 2b: the mixer tracks, their slots and the number that links an instrument to its mixer
+ * track, on the real screens: the number box on a sequencer line (a drag and its menu), the same
+ * number in the instrument window's bar and on the mixer strip, an effect put into slot 8 of an
+ * empty strip and dragged to slot 3, and that strip's meters while the pattern plays.
+ * @param {any} win    the game's window
+ * @param {any} d      its GAME.debug
+ * @param {{drums: string, synth: string, pid: string}} ids
+ * @returns {Promise<void>}
+ */
+async function checkMixer(win, d, ids) {
+  const doc = win.document;
+  const song = () => d.song();
+  const ui = () => d.ui();
+  /** @param {string} sel @returns {any} */
+  const $ = (sel) => doc.querySelector(sel);
+  /** @param {string} trackId @returns {any} the number box of an instrument's line in the sequencer */
+  const lineBox = (trackId) => {
+    const line = [...doc.querySelectorAll('.seq-name-track')].find((l) => /** @type {any} */ (l).dataset.id === trackId);
+    return line ? line.querySelector('.mixbox') : null;
+  };
+  /** @param {number} n @returns {any} the mixer strip of mixer track n */
+  const strip = (n) => doc.querySelectorAll('.mx-strip')[n];
+
+  d.act('stop');
+  d.act('layoutApply', { id: 'default' });
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+  d.windows.show('sequencer');
+  d.windows.show('mixer');
+  if (!ui().seqFolded.has(ids.drums)) d.act('seqFold', { id: ids.drums });
+  await sleep(400);
+  const box = lineBox(ids.synth);
+  check('every instrument\'s line in the sequencer has a mixer number box; a new instrument shows "M" (the master)',
+    !!box && doc.querySelectorAll('.seq-name-track .mixbox').length === song().trackOrder.length && box.querySelector('input').value === 'M', box ? box.querySelector('input').value : 'no box');
+  if (!box) return;
+
+  // A drag up on the number: whole steps, one undo step for the whole drag.
+  const input = box.querySelector('input');
+  const r = input.getBoundingClientRect();
+  await drag(win, input, r.left + r.width / 2, r.top + r.height / 2 - 14 * 2 - 6);
+  const dragged = song().tracks[ids.synth].mixer;
+  d.act('undo');
+  await sleep(150);
+  check('a drag up on the number box plays the instrument into mixer track 2 (or more); one undo puts it back on the master',
+    dragged >= 2 && song().tracks[ids.synth].mixer === 0, 'after the drag ' + dragged + ', after undo ' + song().tracks[ids.synth].mixer);
+
+  // Its menu: mixer track 6 from the list.
+  box.querySelector('.mixbox-more').click();
+  await sleep(200);
+  const menuOpen = !!ui().routeMenu && !$('.seq .route-pop').hidden;
+  const item = /** @type {any} */ ([...doc.querySelectorAll('.seq .route-item')].find((b) => /** @type {any} */ (b).dataset.mixer === '6'));
+  if (item) item.click();
+  await sleep(250);
+  d.windows.instrument(ids.synth);
+  await sleep(400);
+  const bar = $('.win:not([hidden]) .inst-mixbox input') || $('.inst-mixbox input');
+  const s6 = strip(6);
+  const chips = s6 ? [...s6.querySelectorAll('.mx-chip-name')].map((c) => c.textContent) : [];
+  const name = song().tracks[ids.synth].name;
+  check('mixer track 6 picked from the number box\'s menu: the line, the instrument window\'s bar and the mixer\'s strip 6 all show it',
+    menuOpen && song().tracks[ids.synth].mixer === 6 && lineBox(ids.synth).querySelector('input').value === '6' && !!bar && bar.value === '6'
+      && chips.includes(name) && !s6.classList.contains('is-unused') && strip(7).classList.contains('is-unused'),
+    JSON.stringify({ menuOpen, mixer: song().tracks[ids.synth].mixer, bar: bar && bar.value, chips }));
+  check('the instrument that is picked takes the mixer along: strip 6 is the picked one, and the window says so',
+    ui().mixerSel === 6 && strip(6).classList.contains('is-picked') && /Mixer track 6/.test(($('[data-win="mixer"] .win-sub') || doc.body).textContent || ''), String(ui().mixerSel));
+
+  // An effect into slot 8 of an empty strip, then dragged to slot 3.
+  for (const w of d.windows.list()) if (w.shown && /^inst/.test(w.id)) d.windows.hide(w.id);
+  d.windows.show('mixer');
+  d.windows.max('mixer');
+  await sleep(300);
+  strip(9).click();
+  await sleep(200);
+  const rows = () => [...doc.querySelectorAll('.slot-list .slot')];
+  const add = rows()[7] ? rows()[7].querySelector('.slot-add') : null;
+  if (add) add.click();
+  await sleep(200);
+  const typeBtn = /** @type {any} */ ([...doc.querySelectorAll('.slot-types .slot-type')].find((b) => /** @type {any} */ (b).dataset.kind === 'delay'));
+  if (typeBtn) typeBtn.click();
+  await sleep(250);
+  const s9 = () => song().mixer[9].slots;
+  check('a click on empty slot 8 of an empty strip opens the list of effects; Delay goes into slot 8 and its controls show',
+    ui().mixerSel === 9 && !!s9()[7] && s9()[7].type === 'delay' && ui().mixerSlot === 7 && !!$('.slot-edit:not([hidden]) .fx-body'),
+    s9().map((/** @type {any} */ f) => (f ? f.type : '-')).join(' '));
+  const from = rows()[7] ? rows()[7].querySelector('.slot-name') : null;
+  const to = rows()[2] ? rows()[2].getBoundingClientRect() : null;
+  if (from && to) await drag(win, from, to.left + to.width / 2, to.top + to.height / 2);
+  await sleep(200);
+  const marks = [...strip(9).querySelectorAll('.mx-mark')].map((m) => (m.classList.contains('is-full') ? 'x' : '-')).join('');
+  const movedTo3 = !!s9()[2] && s9()[2].type === 'delay' && s9()[7] === null;
+  d.act('undo');
+  const undone = !!s9()[7] && s9()[2] === null;
+  d.act('redo');
+  await sleep(150);
+  check('the Delay dragged by its name from slot 8 to slot 3 moves there (one undo step), and strip 9\'s slot marks follow',
+    movedTo3 && undone && !!s9()[2] && marks === '--x-------', s9().map((/** @type {any} */ f) => (f ? f.type : '-')).join(' ') + ' | ' + marks + ' | undone ' + undone);
+
+  // That strip's meters while the pattern plays: the drums go into mixer track 9.
+  d.act('routeSet', { track: ids.drums, mixer: '9' });
+  d.act('tabSelect', { group: 'playMode', id: 'pattern' });
+  d.act('playToggle');
+  /** @param {any} el @returns {number} */
+  const level = (el) => Math.max(0, ...[...el.querySelectorAll('.meter-cover')].map((c) => Number(/** @type {any} */ (c).style.getPropertyValue('--level')) || 0));
+  let seen = 0;
+  await until(() => { seen = Math.max(seen, level(strip(9))); return seen > 0.05; }, 6000);
+  const quiet = level(strip(10));
+  d.act('playToggle');
+  await until(() => { const m = d.meter(); return !!m && !m.playing; }, 3000);
+  check('while the pattern plays, strip 9\'s stereo meter moves (the drums and its Delay) and an unused strip\'s stays down',
+    seen > 0.05 && quiet === 0, 'strip 9 ' + seen.toFixed(3) + ', strip 10 ' + quiet);
+  check('the speakers stay silent (muted) through the mixer tracks too', d.outputPeakNow() === 0, String(d.outputPeakNow()));
+  d.windows.max('mixer');
 }
 
 main().catch((err) => {

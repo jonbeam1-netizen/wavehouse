@@ -5,11 +5,13 @@
 //   - an old effect (without those settings) opens as a complete one,
 //   - the compressor's link is an edit like the pump's,
 //   - what the mixer's actions do to the song (appMixer.js, driven without a screen): solo alone,
-//     Ctrl solo, solo off, the mute and solo keys, renaming and moving a strip, effect on/off,
-//     duplicate, copy and paste, copy to a track, moving an effect to another track, and that each
-//     is one undo step.
+//     Ctrl solo, solo off, the mute and solo keys, effect on/off, duplicate, copy and paste, copy to
+//     a track, and that each is one undo step;
+//   - stage 2b: the mixer tracks' strips (rename, colour, pick, mixer solo), their slots (put,
+//     move, swap, menu, replace, remove, controls, a slot dropped on another strip) and an
+//     instrument's mixer number (set, next free, show in mixer), each edit naming the effect by id.
 
-import { createSong, createTrack, createEffect, createPattern, FORMAT, slotEffects } from '../../song/song.js';
+import { createSong, createTrack, createEffect, createSlotEffect, createPattern, FORMAT } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
 import { hashSong } from '../../song/hash.js';
 import { createStore } from '../../song/store.js';
@@ -261,38 +263,48 @@ export function runMixChecks(defs) {
   });
 
   // ---- strips
-  check('a strip can be renamed (only while its field is open) and moved; the track list follows', () => {
+  check('a mixer strip can be renamed (only while its field is open) and recoloured; the master keeps its name', () => {
     const { store, ui, act } = rig(defs);
-    act(A.ACTION_STRIP_RENAME, { id: 'a', value: 'Sneaky' });
-    if (store.song.tracks.a.name === 'Sneaky') return 'renamed without the field being open';
-    act(A.ACTION_STRIP_RENAME_START, { id: 'a' });
-    if (ui.stripRenaming !== 'a') return 'the field did not open';
-    act(A.ACTION_STRIP_RENAME, { id: 'a', value: '  Bass  ' });
-    if (store.song.tracks.a.name !== 'Bass' || ui.stripRenaming !== '') return 'name ' + store.song.tracks.a.name;
-    act(A.ACTION_STRIP_MOVE, { id: 'a', dir: '1' });
-    if (store.song.trackOrder.join('') !== 'bac') return 'after move right: ' + store.song.trackOrder.join('');
-    act(A.ACTION_ITEM_DROP, { group: 'strips', id: 'c', index: 0 });
-    if (store.song.trackOrder.join('') !== 'cba') return 'after the drag: ' + store.song.trackOrder.join('');
-    act(A.ACTION_STRIP_MOVE, { id: 'c', dir: '-1' });
+    act(A.ACTION_STRIP_RENAME, { mixer: '3', value: 'Sneaky' });
+    if (store.song.mixer[3].name === 'Sneaky') return 'renamed without the field being open';
+    act(A.ACTION_STRIP_RENAME_START, { mixer: '3' });
+    if (ui.stripRenaming !== 3) return 'the field did not open';
+    act(A.ACTION_STRIP_RENAME, { mixer: '3', value: '  Drum bus  ' });
+    if (store.song.mixer[3].name !== 'Drum bus' || ui.stripRenaming !== -1) return 'name ' + store.song.mixer[3].name;
+    act(A.ACTION_STRIP_RENAME_START, { mixer: '0' });
+    if (ui.stripRenaming !== -1) return 'the master opened a name field';
+    act(A.ACTION_STRIP_COLOR, { mixer: '3', color: '5' });
+    if (store.song.mixer[3].color !== 5) return 'colour ' + store.song.mixer[3].color;
     store.undo();
-    return store.song.trackOrder.join('') === 'bac' || 'after undo: ' + store.song.trackOrder.join('');
+    return (store.song.mixer[3].color === -1 && store.song.mixer[3].name === 'Drum bus') || 'after undo: ' + store.song.mixer[3].color;
   });
-  check('picking a strip picks its track; the master strip lets go when a track is picked elsewhere', () => {
-    const { ui, act, selected } = rig(defs);
-    act(A.ACTION_STRIP_SELECT, { id: 'c' });
-    if (ui.mixerSel !== 'c' || selected.join() !== 'c') return 'strip c: ' + ui.mixerSel + ' ' + selected.join();
-    act(A.ACTION_STRIP_SELECT, { id: 'master' });
-    if (ui.mixerSel !== 'master') return 'master not picked';
+  check('picking a strip picks that mixer track and forgets the picked slot; a track picked elsewhere is passed on; a mixer solo clears with "Solo off"', () => {
+    const { store, ui, act } = rig(defs);
+    act(A.ACTION_STRIP_SELECT, { mixer: '4' });
+    if (ui.mixerSel !== 4) return 'strip 4: ' + ui.mixerSel;
+    ui.mixerSlot = 2;
+    act(A.ACTION_STRIP_SELECT, { mixer: '0' });
+    if (ui.mixerSel !== 0 || ui.mixerSlot !== -1) return 'master: ' + ui.mixerSel + ' slot ' + ui.mixerSlot;
     const passedOn = act(A.ACTION_TRACK_SELECT, { id: 'a' }) === false;
-    return passedOn && ui.mixerSel === '';
+    act(A.ACTION_PARAM_CHANGE, { target: { scope: 'mix:2', param: 'solo' }, value: 1, phase: 'end', gesture: 'g', via: 'click', mods: { ctrl: false, shift: false, alt: false } });
+    act(A.ACTION_PARAM_CHANGE, { target: { scope: 'mix:5', param: 'solo' }, value: 1, phase: 'end', gesture: 'g', via: 'click', mods: { ctrl: true, shift: false, alt: false } });
+    act(A.ACTION_PARAM_CHANGE, soloClick('a', false, false));
+    const both = store.song.mixer[2].solo && store.song.mixer[5].solo && store.song.tracks.a.solo;
+    act(A.ACTION_SOLO_CLEAR);
+    const none = !store.song.mixer.some((m) => m.solo) && solos(store.song) === '';
+    return (passedOn && both && none) || 'passed on ' + passedOn + ', both ' + both + ', none ' + none;
   });
-  check('Escape (closePopovers) closes a strip\'s menu, its name field and an effect\'s menu', () => {
+  check('Escape (closePopovers) closes a strip\'s menu, its name field, an effect\'s menu, a slot\'s list and the mixer number\'s menu', () => {
     const { ui, act } = rig(defs);
-    act(A.ACTION_STRIP_MENU, { id: 'a' });
-    const opened = ui.stripMenu === 'a';
+    act(A.ACTION_STRIP_MENU, { mixer: '2' });
+    const opened = ui.stripMenu === 2;
     act(A.ACTION_FX_MENU, { chain: 'a', id: 'x' });
+    act(A.ACTION_SLOT_PICK, { mixer: '2', slot: '4' });
+    const list = !!ui.slotPop && ui.slotPop.kind === 'types';
+    act(A.ACTION_ROUTE_MENU, { track: 'a', from: 'seq' });
+    const route = !!ui.routeMenu;
     const any = closePopovers(ui);
-    return opened && any && ui.stripMenu === '' && ui.fxMenu === null && ui.stripRenaming === '';
+    return (opened && list && route && any && ui.stripMenu === -1 && ui.fxMenu === null && ui.stripRenaming === -1 && ui.slotPop === null && ui.routeMenu === null) || JSON.stringify({ opened, list, route, any });
   });
 
   // ---- effects
@@ -323,11 +335,10 @@ export function runMixChecks(defs) {
     act(A.ACTION_FX_TOOL, { tool: 'copy', chain: 'a', id: 'd1' });
     if (!ui.fxClip || ui.fxClip.name !== 'Delay') return 'nothing was remembered';
     act(A.ACTION_FX_TOOL, { tool: 'paste', chain: 'a', id: 'd1' });
-    act(A.ACTION_FX_TOOL, { tool: 'paste', chain: 'master' });
+    act(A.ACTION_FX_TOOL, { tool: 'paste', chain: 'c' });
     const a = store.song.tracks.a.effects;
-    // The master's effects are its mixer slots (song format 5): the paste lands in the first empty one.
-    const m = slotEffects(store.song.mixer[0]);
-    return (a.map((f) => f.type).join() === 'delay,delay,utility' && a[1].params.feedback === 0.7 && m.length === 1 && m[0].params.feedback === 0.7 && m[0].id !== a[1].id && store.song.mixer[0].slots[0] === m[0] && m[0].mix === 1) || a.map((f) => f.type).join() + ' | ' + m.length;
+    const c = store.song.tracks.c.effects;
+    return (a.map((f) => f.type).join() === 'delay,delay,utility' && a[1].params.feedback === 0.7 && c.length === 1 && c[0].params.feedback === 0.7 && c[0].id !== a[1].id) || a.map((f) => f.type).join() + ' | ' + c.length;
   });
   check('copy to a track: a link the new home cannot have (to itself) is left out', () => {
     const { store, act } = rig(defs);
@@ -339,38 +350,77 @@ export function runMixChecks(defs) {
     act(A.ACTION_FX_TOOL, { tool: 'copyTo', chain: 'a', id: 'p1', to: 'c' });
     return (store.song.tracks.b.effects[0].link === '' && store.song.tracks.c.effects[0].link === 'b' && store.song.tracks.a.effects.length === 1) || JSON.stringify([store.song.tracks.b.effects, store.song.tracks.c.effects].map((l) => l.map((f) => f.link)));
   });
-  check('an effect dropped on another strip moves there in one undo step; with Ctrl it is copied', () => {
+  check('a slot dropped on another strip moves into its first empty slot in one undo step; with Ctrl a copy goes there (a link to its new home is left out)', () => {
     const { store, act } = rig(defs);
-    store.request({ op: 'fxAdd', trackId: 'a', fx: createEffect(defs, 'distortion', 'x1') });
-    store.request({ op: 'fxSet', trackId: 'a', fxId: 'x1', key: 'drive', value: 0.9 });
-    act(A.ACTION_ITEM_DROP, { group: 'fx:a', id: 'x1', index: -1, zone: 'c', copy: false });
-    const moved = store.song.tracks.a.effects.length === 0 && store.song.tracks.c.effects.length === 1 && store.song.tracks.c.effects[0].params.drive === 0.9;
+    const comp = createSlotEffect(defs, 'compressor', 'k1');
+    if (!comp) return 'no compressor';
+    comp.link = '6';
+    store.request({ op: 'mixFxPut', mixer: 2, slot: 4, effect: comp });
+    store.request({ op: 'mixFxPut', mixer: 6, slot: 0, effect: createSlotEffect(defs, 'eq', 'e6') });
+    act(A.ACTION_ITEM_DROP, { group: 'slots:2', id: 'k1', index: -1, zone: '6', copy: true });
+    const copy = store.song.mixer[6].slots[1];
+    const copied = !!copy && copy.type === 'compressor' && copy.id !== 'k1' && copy.link === '' && store.song.mixer[2].slots[4] !== null;
+    act(A.ACTION_ITEM_DROP, { group: 'slots:2', id: 'k1', index: -1, zone: '7', copy: false });
+    const moved = store.song.mixer[2].slots[4] === null && !!store.song.mixer[7].slots[0] && store.song.mixer[7].slots[0].id === 'k1' && store.song.mixer[7].slots[0].link === '6';
     store.undo();
-    const back = store.song.tracks.a.effects.length === 1 && store.song.tracks.a.effects[0].id === 'x1' && store.song.tracks.c.effects.length === 0;
-    act(A.ACTION_ITEM_DROP, { group: 'fx:a', id: 'x1', index: -1, zone: 'master', copy: true });
-    const copied = store.song.tracks.a.effects.length === 1 && slotEffects(store.song.mixer[0]).length === 1;
-    return (moved && back && copied) || 'moved ' + moved + ', back ' + back + ', copied ' + copied;
+    const back = !!store.song.mixer[2].slots[4] && store.song.mixer[2].slots[4].id === 'k1' && store.song.mixer[7].slots[0] === null;
+    return (copied && moved && back) || 'copied ' + copied + ', moved ' + moved + ', back ' + back;
   });
-  check('stage 2a: the master strip\'s rack works on the master\'s mixer slots (add, switch, knob, reorder, remove; each one undo step)', () => {
-    const { store, act, mix } = rig(defs);
-    act(A.ACTION_FX_ADD, { chain: 'master', kind: 'eq' });
-    act(A.ACTION_FX_ADD, { chain: 'master', kind: 'reverb' });
-    const slots = store.song.mixer[0].slots;
-    if (!slots[0] || slots[0].type !== 'eq' || !slots[1] || slots[1].type !== 'reverb') return 'add: ' + slots.map((f) => (f ? f.type : '-')).join();
-    const eq = slots[0].id;
-    const rev = slots[1].id;
-    act(A.ACTION_FX_TOGGLE, { chain: 'master', id: eq });
-    if (store.song.mixer[0].slots[0].on !== false) return 'toggle';
-    const knob = mix.fxEdit('fx:master:' + rev, 'mix', 0.5);
-    if (!knob || knob.op !== 'mixFxParam' || !store.request(knob) || store.song.mixer[0].slots[1].params.mix !== 0.5) return 'knob ' + JSON.stringify(knob);
-    act(A.ACTION_ITEM_DROP, { group: 'fx:master', id: rev, index: 0 });
-    if (store.song.mixer[0].slots[0].id !== rev || store.song.mixer[0].slots[1].id !== eq) return 'reorder';
+  check('stage 2b: slots: put into slot 8 of an empty strip, drag to slot 3, swap, move up and down, replace, remove, and its controls; each one undo step, always by fxId', () => {
+    const { store, ui, act, mix } = rig(defs);
+    act(A.ACTION_SLOT_PICK, { mixer: '4', slot: '7' });
+    if (!ui.slotPop || ui.slotPop.kind !== 'types' || ui.slotPop.slot !== 7) return 'the list of types did not open';
+    act(A.ACTION_SLOT_PUT, { kind: 'delay' });
+    const slots = () => store.song.mixer[4].slots;
+    const d = slots()[7];
+    if (!d || d.type !== 'delay' || ui.mixerSel !== 4 || ui.mixerSlot !== 7) return 'put: ' + slots().map((f) => (f ? f.type : '-')).join();
+    act(A.ACTION_ITEM_DROP, { group: 'slots:4', id: d.id, index: 2 });
+    if (!slots()[2] || slots()[2].id !== d.id || slots()[7] !== null || ui.mixerSlot !== 2) return 'drag to 3';
+    store.request({ op: 'mixFxPut', mixer: 4, slot: 0, effect: createSlotEffect(defs, 'eq', 'q1') });
+    act(A.ACTION_ITEM_DROP, { group: 'slots:4', id: d.id, index: 0 });
+    if (slots()[0].id !== d.id || slots()[2].id !== 'q1' || ui.mixerSlot !== 0) return 'swap';
+    act(A.ACTION_SLOT_MENU, { mixer: '4', slot: '0' });
+    act(A.ACTION_SLOT_TOOL, { tool: 'down', mixer: '4', slot: '0' });
+    if (!slots()[1] || slots()[1].id !== d.id || slots()[0] !== null) return 'down';
+    act(A.ACTION_SLOT_TOOL, { tool: 'up', mixer: '4', slot: '1' });
+    if (!slots()[0] || slots()[0].id !== d.id) return 'up';
+    // The controls: on, how much, a param, a link to another mixer track (never its own).
+    const on = mix.slotEdit('slot:' + d.id, 'on', 0);
+    const much = mix.slotEdit('slot:' + d.id, 'slotMix', 0.4);
+    const own = mix.slotEdit('slot:' + d.id, 'mix', d.params.mix === 0.55 ? 0.45 : 0.55);
+    if (!on || on.op !== 'mixFxSet' || on.fxId !== d.id || !much || much.key !== 'mix' || !own || own.op !== 'mixFxParam' || own.param !== 'mix') return 'controls ' + JSON.stringify([on, much, own]);
+    store.request(much, { gesture: 'k' });
+    store.request(Object.assign({}, much, { value: 0.2 }), { gesture: 'k' });
     store.undo();
-    if (store.song.mixer[0].slots[0].id !== eq) return 'reorder undo';
-    act(A.ACTION_FX_REMOVE, { chain: 'master', id: eq });
-    if (store.song.mixer[0].slots[0] !== null || store.song.mixer[0].slots[1].id !== rev) return 'remove';
+    if (slots()[0].mix !== 1) return 'how much: not one undo step';
+    act(A.ACTION_SLOT_TOOL, { tool: 'replace', mixer: '4', slot: '2' });
+    act(A.ACTION_SLOT_PUT, { kind: 'compressor' });
+    if (!slots()[2] || slots()[2].type !== 'compressor') return 'replace';
+    const link = mix.slotEdit('slot:' + slots()[2].id, 'link', 3);
+    if (!link || link.value !== '3' || !store.request(link)) return 'link ' + JSON.stringify(link);
+    const linkOwn = mix.slotEdit('slot:' + slots()[2].id, 'link', 4);
+    if (!linkOwn || linkOwn.value !== '5') return 'the list skips its own mixer track: ' + JSON.stringify(linkOwn);
+    act(A.ACTION_SLOT_TOOL, { tool: 'remove', mixer: '4', slot: '0' });
+    if (slots()[0] !== null) return 'remove';
     store.undo();
-    return store.song.mixer[0].slots[0].id === eq;
+    return (!!slots()[0] && slots()[0].id === d.id) || 'remove undo';
+  });
+  check('an instrument\'s mixer number: set from its menu (the picked one takes the mixer along), "next free", show in mixer', () => {
+    const { store, ui, act } = rig(defs);
+    const shown = [];
+    const mixer = createMixerActions({ defs, store, ui, redraw: () => {}, select: () => {}, showWindow: (id) => shown.push(id) });
+    const go = (type, fields) => mixer.handle(type, Object.assign({ type }, fields || {}));
+    ui.selectedTrack = 'a';
+    go(A.ACTION_ROUTE_SET, { track: 'a', mixer: '3' });
+    if (store.song.tracks.a.mixer !== 3 || ui.mixerSel !== 3) return 'set: ' + store.song.tracks.a.mixer + ' / ' + ui.mixerSel;
+    store.request({ op: 'mixFxPut', mixer: 1, slot: 0, effect: createSlotEffect(defs, 'eq', 'f1') });
+    go(A.ACTION_ROUTE_SET, { track: 'b', mixer: 'free' });
+    if (store.song.tracks.b.mixer !== 2) return 'next free should skip 1 (it has an effect) and 3 (a plays there): ' + store.song.tracks.b.mixer;
+    if (ui.mixerSel !== 3) return 'another instrument moved the picked strip';
+    go(A.ACTION_MIX_SHOW, { track: 'b' });
+    if (ui.mixerSel !== 2 || shown.join() !== 'mixer') return 'show: ' + ui.mixerSel + ' ' + shown.join();
+    store.undo();
+    return store.song.tracks.b.mixer === 0 || 'undo: ' + store.song.tracks.b.mixer;
   });
   check('a full chain takes no more: duplicate, paste and a drop leave everything as it was', () => {
     const { store, act } = rig(defs);
