@@ -265,6 +265,31 @@ theme can recolour and thicken them; drawing different symbols means editing tha
 a lower floor (66%): `SCALES` in `view/instrumentPanel.js`; look at the views `smp-win-design`,
 `smp-win-min` and `smp-win-small` of `tools/shots.html` after changing sizes.
 
+## Players' own sounds, the settings and the question on the way into a room (stage 4)
+
+Their values are the group "Loaded sounds" of `data/themes/default.json` (stylesheet:
+`view/ownsounds.css`; the drum piano roll's tabs and the sampler's wave read some of them on their
+canvases).
+
+| Value | What it colours or sizes |
+|---|---|
+| `own-missing` | The "no sound here" mark: a sound a friend loaded that this PC does not have. Its symbol (a struck-through sound frame), its words, the edge of a pad, a chip or a drum tab that has it, the dashed line on an empty wave picture |
+| `own-missing-fill` | The tint under such a pad, sequencer line or row, list row or drum tab |
+| `own-coming` | A sound on its way: its mark (an arrow into a tray), its progress bars, "Reading…", and the Online panel's lines of what is moving |
+| `own-coming-fill` | The tint under something on its way, and the empty part of a progress bar |
+| `own-file` | The symbol of a loaded sound (a sheet with a wave) in the lists and the picker, and the mark beside a player who takes sounds |
+| `own-mark-h`, `own-mark-size` | The height of a mark badge and the size of its symbol |
+| `own-bar-h` | The height of a progress bar |
+| `own-drop`, `own-drop-fill` | The dashed edge and the tint of a place a sound file from the PC is dragged over (where it would land) |
+| `own-note-bg` | The ground of a quiet note about a load ("This song already had this very sound…") |
+| `own-refused`, `own-refused-fill` | The words, edge and ground of a refusal sentence (a file that was not loaded), of "cannot be removed", and of a room that does not share sounds |
+| `setting-w` | The widest the settings panel gets (title screen, Song ▸ Settings) |
+| `agree-w`, `agree-backdrop`, `agree-yes-edge` | The question "Take the sounds your friends load into the song?": its widest, the shade behind it, the edge of its "Yes" answer |
+
+The marks are on purpose a colour of their own (not the accent, not the meters' red), so a missing
+sound never reads as "picked" or as "too loud". A theme that changes `own-missing` should keep it
+clear of `accent` and of the track colours.
+
 ## Knobs, faders, switches and tabs: where a theme's own art would go
 
 The controls are built so that what is only looks sits apart from what the hand and the sound

@@ -1,5 +1,7 @@
 # Stage 4a notes: players' own sounds (song format 7, net protocol 7)
 
+> Archived after stage 4b (2026-11-30). What is still worth keeping is in `ARCHITECTURE.md`, "Added for stage 4"; the list of what 4b had to build is done.
+
 For the manager: move what belongs into `ARCHITECTURE.md` ("Added for stage 4a") and `HANDOFF.md`, then this file can go to the archive. Stage 4a is the data, storage, engine hook-up, net messages and checks. Stage 4b builds the screens listed at the end.
 
 ## What was built
