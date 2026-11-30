@@ -23,6 +23,15 @@
 //     pointer lands where the hand is, one undo step); a built-in sound dragged from the browser
 //     onto a kit's pad row (that pad plays it, one undo step); the kit's drum piano roll: a click on
 //     a drum's tab plays it, a click on its grid puts a hit on that drum's row
+//   - stage 4, players' own sound files (checkOwnSounds): samples loaded through GAME.debug.sounds and
+//     their wave drawn; the sampler's real "From my PC…" file picker (the file chooser itself is the
+//     one thing a check cannot open: the picked file is handed to the real picker element, and the
+//     input layer takes it from there), its refusal sentence for a long file; "This song's sounds"
+//     in the picker; the browser's loaded sound dragged onto a kit's pad row; a sound file dropped
+//     from the PC on a pad row; removing a sound that is used is refused with the reason shown;
+//     a friend's sound this PC does not have marked on the pad, its sequencer row, the mixer chip and
+//     the sampler's wave; the setting's switch in Settings; the question on the way
+//     into a room (and Escape calls it off, no room made); a sampler window smaller than a synth's
 // Before a click on a canvas (or a look at the screen) that must show what just changed, it waits
 // until the game has drawn every change (GAME.debug.drawn), not a fixed time: a hidden browser
 // window draws only about once a second.
@@ -233,6 +242,7 @@ async function main() {
   await checkMixer(win, d, { drums, synth, pid });
   await checkSampler(win, d);
   await checkSamplerScreens(win, d, { drums });
+  await checkOwnSounds(win, d, { drums });
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
@@ -776,6 +786,237 @@ async function checkSamplerScreens(win, d, ids) {
       heard && !!hit && Object.keys(part().notes).length === n0 + 1, JSON.stringify({ heard, hit: !!hit, n0, rowH }));
   } else check('the drum piano roll shows', false);
   d.windows.hide('pianoroll');
+}
+
+/**
+ * A small WAV file (16-bit, one channel) of a decaying tone, as a player's own sound file.
+ * @param {any} win
+ * @param {string} name
+ * @param {number} secs
+ * @param {number} rate
+ * @param {number} freq
+ * @returns {any} a File of the game's window
+ */
+function wavFile(win, name, secs, rate, freq) {
+  const n = Math.floor(secs * rate);
+  const size = 44 + n * 2;
+  const buf = new ArrayBuffer(size);
+  const v = new DataView(buf);
+  const tag = (/** @type {number} */ o, /** @type {string} */ t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  tag(0, 'RIFF'); v.setUint32(4, size - 8, true); tag(8, 'WAVE'); tag(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  tag(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(0.5 * Math.sin(2 * Math.PI * freq * (i / rate)) * Math.exp(-i / rate * 3) * 32000), true);
+  return new win.File([buf], name, { type: 'audio/wav' });
+}
+
+/**
+ * Hands a file to a real file picker element, as the PC's file chooser would.
+ * @param {any} win
+ * @param {any} input
+ * @param {any} file
+ * @returns {void}
+ */
+function pickFile(win, input, file) {
+  const dt = new win.DataTransfer();
+  dt.items.add(file);
+  input.files = dt.files;
+  input.dispatchEvent(new win.Event('change', { bubbles: true }));
+}
+
+/**
+ * Stage 4: players' own sound files, on the real screens. Runs after checkSamplerScreens.
+ * @param {any} win
+ * @param {any} d
+ * @param {{drums: string}} ids
+ * @returns {Promise<void>}
+ */
+async function checkOwnSounds(win, d, ids) {
+  const doc = win.document;
+  const song = () => d.song();
+  const ui = () => d.ui();
+  /** @param {string} sel @returns {any} the first one that shows */
+  const shownEl = (sel) => [...doc.querySelectorAll(sel)].find((e) => /** @type {any} */ (e).getClientRects().length > 0) || null;
+  d.sounds.accept('yes');
+
+  // Samples loaded through the debug door, given to a new sampler: its wave is drawn from the shelf.
+  const rate = 24000;
+  const tone = Array.from({ length: rate }, (_, i) => Math.sin(i / 7) * Math.exp(-i / 9000) * 0.6);
+  const r1 = await d.sounds.load([tone], rate, 'Check Tone');
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+  d.act('trackAdd', { kind: 'sampler' });
+  const smp = ui().selectedTrack;
+  d.sounds.use(smp, r1.id);
+  d.windows.instrument(smp);
+  await until(() => !!ui().sounds['file:' + r1.id], 5000);
+  await shown(d);
+  check('samples loaded through GAME.debug.sounds go into the song, play on a sampler and its wave is drawn',
+    !!r1.id && !r1.refusal && !!song().sounds[r1.id] && !!ui().sounds['file:' + r1.id] && !!shownEl('.sampler-panel .smp-wave canvas') && shownEl('.smp-wave-say') === null,
+    JSON.stringify(r1));
+
+  // The sampler's real "From my PC…" picker: a WAV file, read, put in the song and given to the sampler.
+  const picker = shownEl('.sampler-panel .smp-own-file');
+  const input = picker ? picker.querySelector('input[type=file]') : null;
+  const before = Object.keys(song().sounds).length;
+  if (input) pickFile(win, input, wavFile(win, 'Check Kick.wav', 0.5, 44100, 70));
+  const busySeen = ui().ownSounds.busy === 'smp:' + smp;
+  await until(() => !ui().ownSounds.busy && Object.keys(song().sounds).length === before + 1, 8000);
+  const kickId = Object.keys(song().sounds).find((id) => song().sounds[id].name === 'Check Kick') || '';
+  await until(() => !!ui().sounds['file:' + kickId], 5000);
+  await shown(d);
+  check('"From my PC…" in the sampler: the picked file is read ("reading…"), goes into the song under its file name and plays on this sampler; its wave shows',
+    !!input && busySeen && !!kickId && !!song().tracks[smp].sound && song().tracks[smp].sound.id === kickId && !!ui().sounds['file:' + kickId],
+    JSON.stringify({ input: !!input, busySeen, kickId, sound: song().tracks[smp].sound }));
+  const undoOne = song().tracks[smp].sound && song().tracks[smp].sound.id;
+  d.act('undo');
+  await sleep(100);
+  check('the loaded file and its use are one undo step', undoOne === kickId && !song().sounds[kickId] && !!song().tracks[smp].sound && song().tracks[smp].sound.id === r1.id,
+    JSON.stringify({ sounds: Object.keys(song().sounds).length, sound: song().tracks[smp].sound }));
+  d.act('redo');
+  await sleep(100);
+
+  // A file that is too long: the exact sentence, where the player is looking.
+  if (input) pickFile(win, input, wavFile(win, 'Too Long.wav', 12, 8000, 110));
+  await until(() => !ui().ownSounds.busy && !!ui().ownSounds.note, 8000);
+  await shown(d);
+  const noteEl = shownEl('.sampler-panel .smp-load-note');
+  check('a file over 10 seconds is refused with the sentence the code gives, shown in the sampler',
+    !!noteEl && /This file is 12 seconds long\. A sound can be at most 10 seconds/.test(noteEl.textContent || '') && noteEl.classList.contains('is-error'),
+    noteEl ? noteEl.textContent : '(no note)');
+
+  // The picker lists This song's sounds; picking one is one step and closes the list.
+  const box = shownEl('.sampler-panel .smp-sound-name');
+  if (box) box.click();
+  await sleep(100);
+  await shown(d);
+  const rows = [...doc.querySelectorAll('.smp-pick-sheet .own-row')];
+  const toneBtn = /** @type {any} */ (rows.map((r) => r.querySelector('.own-use-btn')).find((b) => b && b.dataset.id === 'file:' + r1.id));
+  const own = shownEl('.smp-pick-sheet .smp-pick-own input[type=file]');
+  check('the sound picker shows "This song’s sounds" with every loaded sound, how much of the song is used, and a working "A sound from my PC…"',
+    rows.length === Object.keys(song().sounds).length && !!toneBtn && /of 32 sounds/.test((shownEl('.smp-pick-sheet .own-use') || {}).textContent || '') && !!doc.querySelector('.smp-pick-sheet .smp-pick-own input[type=file]'),
+    rows.length + ' rows, own ' + !!own);
+  // Remove refused while used: the reason under the list.
+  const rmUsed = /** @type {any} */ ([...doc.querySelectorAll('.smp-pick-sheet .own-rm')].find((b) => /** @type {any} */ (b).dataset.id === kickId));
+  if (rmUsed) rmUsed.click();
+  await sleep(100);
+  await shown(d);
+  const why = shownEl('.smp-pick-sheet .own-why');
+  check('removing a sound that is played is refused, and the picker says who plays it',
+    !!song().sounds[kickId] && !!why && /still played by/.test(why.textContent || ''), why ? why.textContent : '(none)');
+  if (toneBtn) toneBtn.click();
+  await sleep(100);
+  check('a loaded sound picked from "This song’s sounds" plays on the sampler and the list closes',
+    !!song().tracks[smp].sound && song().tracks[smp].sound.id === r1.id && !ui().soundMenu, JSON.stringify(song().tracks[smp].sound));
+
+  // The browser's loaded sound dragged onto a kit's pad row; a file from the PC dropped on another.
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+  if (!ui().browserOpen) d.act('paneToggle', { id: 'browser' });
+  d.windows.show('sequencer');
+  d.windows.max('sequencer');
+  if (ui().seqFolded.has(ids.drums)) d.act('seqFold', { id: ids.drums });
+  await sleep(200);
+  await shown(d);
+  const pads = d.defs().drums.pads;
+  const row = (/** @type {number} */ n) => /** @type {any} */ ([...doc.querySelectorAll('.seq-name-row')].find((e) => /** @type {any} */ (e).dataset.dropZone === 'pad:' + ids.drums + ':' + n));
+  const item = doc.querySelector('.browser-pane .own-use-btn[data-sound="file:' + kickId + '"]');
+  if (item) item.scrollIntoView({ block: 'center' });
+  await sleep(100);
+  await shown(d);
+  const r5 = row(5);
+  if (item && r5) { const rr = r5.getBoundingClientRect(); await drag(win, item, rr.left + rr.width * 0.6, rr.top + rr.height / 2); }
+  const onPad = song().tracks[ids.drums].padSounds[pads[5].id];
+  check('a loaded sound dragged from the browser onto a kit’s pad row: that pad plays it',
+    !!item && !!r5 && !!onPad && onPad.kind === 'file' && onPad.id === kickId, JSON.stringify({ item: !!item, row: !!r5, onPad }));
+  await shown(d);
+  const r6 = row(6);
+  if (r6) {
+    const dt = new win.DataTransfer();
+    dt.items.add(wavFile(win, 'Dropped Hit.wav', 0.3, 22050, 300));
+    const rr = r6.getBoundingClientRect();
+    const at = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: rr.left + 10, clientY: rr.top + rr.height / 2 };
+    r6.dispatchEvent(new win.DragEvent('dragover', at));
+    const hover = ui().fileHover;
+    r6.dispatchEvent(new win.DragEvent('drop', at));
+    await until(() => !ui().ownSounds.busy && !!song().tracks[ids.drums].padSounds[pads[6].id], 8000);
+    const got = song().tracks[ids.drums].padSounds[pads[6].id];
+    check('a sound file dragged from the PC onto a pad row: the row lights while it is over it, and that pad plays the file',
+      hover === 'padrow:' + ids.drums + ':6' && ui().fileHover === '' && !!got && got.kind === 'file' && !!song().sounds[got.id] && song().sounds[got.id].name === 'Dropped Hit',
+      JSON.stringify({ hover, got }));
+  } else check('the kit’s pad rows show', false);
+
+  // A friend's sound this PC does not have: marked on the pad's row, the kit's line, the mixer's chip.
+  const h = 'ab'.repeat(32);
+  d.store.request({ op: 'soundAdd', id: h.slice(0, 32), sound: { name: 'Friend Snare', rate: 48000, channels: 1, frames: 12000, bytes: 24000, hash: h } });
+  d.sounds.pad(ids.drums, pads[7].id, h.slice(0, 32));
+  d.sounds.accept('no');
+  d.windows.show('mixer');
+  await sleep(200);
+  await shown(d);
+  const r7 = row(7);
+  const kitLine = /** @type {any} */ ([...doc.querySelectorAll('.seq-name-track')].find((l) => /** @type {any} */ (l).dataset.id === ids.drums));
+  const chip = [...doc.querySelectorAll('.mx-chip.is-own-missing')].length > 0;
+  check('a friend’s sound this PC does not have: its pad row and the kit’s line carry the “no sound here” mark with the sentence why, and so does the mixer chip',
+    !!r7 && r7.classList.contains('is-own-missing') && !!r7.querySelector('.own-mark.is-missing') && /Missing sound/.test(r7.querySelector('.own-mark').title)
+      && !!kitLine && !!kitLine.querySelector('.own-mark.is-missing') && chip, JSON.stringify({ row: !!r7 && r7.className, line: !!kitLine, chip }));
+  // The same on the kit's pad, and in the sampler's wave (with the button that fixes it).
+  d.sounds.use(smp, h.slice(0, 32));
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+  d.act('trackSelect', { id: smp });
+  d.windows.instrument(smp);
+  await sleep(200);
+  await shown(d);
+  const say = shownEl('.sampler-panel .smp-wave-say');
+  const fix = say ? say.querySelector('.smp-wave-fix') : null;
+  // Not in a room, nothing here can fetch it: the words say so, with no button (in a room the button
+  // that switches taking sounds on was checked by hand over the real connection).
+  check('the sampler on a missing sound (not in a room): its wave says “No sound here” and why, and that loading the file again fills it in',
+    !!say && /No sound here/.test(say.textContent || '') && /load it with “From my PC…”/.test(say.textContent || '') && !!fix && fix.hidden, say ? say.textContent : '(none)');
+
+  // Settings: the switch in the Song menu works both ways (from on).
+  d.sounds.accept('yes');
+  d.act('menu', { id: 'settings' });
+  await until(() => !!shownEl('.menu-settings .setting-switch'), 5000);
+  const sw = shownEl('.menu-settings .setting-switch');
+  if (sw) sw.click();
+  await until(() => d.sounds.status().accept === 'no', 3000);
+  const off = d.sounds.status().accept;
+  // The switch is drawn again before the second click (a hidden window draws only now and then).
+  await until(() => !!sw && sw.dataset.on === '1', 5000);
+  if (sw) sw.click();
+  await until(() => d.sounds.status().accept === 'yes', 3000);
+  check('Song ▸ Settings: the switch “Take sounds from friends” turns it off and on',
+    !!sw && off === 'no' && d.sounds.status().accept === 'yes', String(off));
+  d.act('cancel');
+
+  // The question on the way into a room, while not answered: Escape calls it off, no room is made.
+  d.sounds.accept('');
+  d.act('menu', { id: 'online' });
+  await until(() => !!shownEl('.menu-online .button-main'), 5000);
+  const hostBtn = shownEl('.menu-online .button-main');
+  if (hostBtn) hostBtn.click();
+  await sleep(100);
+  await shown(d);
+  const ask = shownEl('.topbar .agree-card');
+  const asked = !!ask && !!ui().agree && ui().agree.then === 'host' && !!ask.querySelector('.agree-host') && !ask.querySelector('.agree-host').hidden;
+  d.act('cancel');
+  await sleep(100);
+  check('Host while “take sounds” is not answered asks the question first (with the host’s line); Escape calls it off and no room is made',
+    asked && !ui().agree && (!ui().online || ui().online.role === 'none'), JSON.stringify({ asked, agree: ui().agree, online: ui().online && ui().online.role }));
+  d.sounds.accept('yes');
+
+  // Each kind its own smallest window: a sampler window may be smaller than a synth window.
+  const winId = d.windows.list().filter((/** @type {any} */ w) => w.shown && /^inst/.test(w.id)).map((/** @type {any} */ w) => w.id).pop();
+  if (winId) {
+    const ws = d.windows.place(winId, { x: 4, y: 4, w: 200, h: 120 });
+    const sampW = ws.w;
+    const synth = song().trackOrder.find((/** @type {string} */ t) => song().tracks[t].kind === 'synth');
+    d.act('trackSelect', { id: synth });
+    await sleep(200);
+    const now = d.windows.manager.get(d.windows.list().filter((/** @type {any} */ w) => w.shown && /^inst/.test(w.id)).map((/** @type {any} */ w) => w.id).pop());
+    const synthW = d.windows.place(now.id, { x: 4, y: 4, w: 200, h: 120 }).w;
+    check('a sampler’s window can be made smaller than a synth’s (each kind has its own smallest size)', sampW > 0 && synthW > sampW, sampW + ' < ' + synthW);
+  } else check('the sampler’s window shows', false);
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
 }
 
 main().catch((err) => {
