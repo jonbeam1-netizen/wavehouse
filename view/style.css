@@ -211,7 +211,7 @@
   --seq-sampler-icon: var(--smp-loop);
 
   /* Mixer sizes */
-  --mx-strip-w: 6.6rem;
+  --mx-strip-w: 4.6rem;
   --mx-master-w: 6.6rem;
   --mx-master-gap: 0.4rem;
   --mx-strip-gap: 3px;

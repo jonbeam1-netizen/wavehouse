@@ -156,7 +156,7 @@
     {"name": "seq-lane-guide", "value": "var(--display-grid-strong)", "about": "The lane's half and full lines.", "group": "Sequencer colours"},
     {"name": "seq-lane-bar-alpha", "value": "0.55", "about": "How strong a lane bar is under its bright cap (0 to 1).", "group": "Sequencer colours"},
     {"name": "seq-sampler-icon", "value": "var(--smp-loop)", "about": "The sampler symbol on a sampler's line in the sequencer.", "group": "Sequencer colours"},
-    {"name": "mx-strip-w", "value": "6.6rem", "about": "Width of a numbered mixer strip (there are 16; they scroll sideways when the window is narrow).", "group": "Mixer sizes"},
+    {"name": "mx-strip-w", "value": "4.6rem", "about": "Width of a numbered mixer strip (there are 16; they scroll sideways when the window is narrow).", "group": "Mixer sizes"},
     {"name": "mx-master-w", "value": "6.6rem", "about": "Width of the master strip (it stays in view at the left).", "group": "Mixer sizes"},
     {"name": "mx-master-gap", "value": "0.4rem", "about": "Extra air between the last track and the master strip.", "group": "Mixer sizes"},
     {"name": "mx-strip-gap", "value": "3px", "about": "Air between two strips.", "group": "Mixer sizes"},
