@@ -54,6 +54,14 @@
 // Every instrument's line has its mixer number box between the pan knob and the name
 // (.seq-mix-slot, --seq-mix-slot-w wide; view/mixRoute.js): the mixer track it plays into, "M" for
 // the master. Its menu opens under it (uiState.routeMenu with from 'seq').
+//
+// The sequencer is where instruments are added, picked, muted, soloed, turned up or down, opened,
+// renamed, coloured and removed (item 56: the Tracks column at the left of the desk is gone; its
+// code is in archive/tracks-column/). What the column also showed is on the instrument's name:
+// the name is lit (--seq-name-open) while the instrument's window is open; a thin level line runs
+// along its foot (--seq-meter-h; fed at screen rate by meter()); a dot in a friend's colour sits at
+// its right end while that friend has this instrument picked. All three are set in place, so
+// nothing beside the name moves.
 
 import * as W from './widgets/index.js';
 import {
@@ -70,6 +78,7 @@ import { createPresenceLayer } from './presence.js';
 import { createSeqLane, LANES } from './seqLane.js';
 import { createSeqMenu } from './seqMenu.js';
 import { createMixBox, createRouteMenu } from './mixRoute.js';
+import { instWindowOf } from '../windows.js';
 import {
   ACTION_TRACK_SELECT, ACTION_TRACK_ADD, ACTION_SEQ_FOLD, ACTION_PAD_PLAY, ACTION_SEQ_MENU,
   ACTION_SEQ_LANE_TOGGLE, ACTION_SEQ_ROW_PLAY, ACTION_SEQ_ROW_ADD, ACTION_INSTRUMENT_OPEN, ACTION_ROLL_OPEN,
@@ -147,6 +156,10 @@ const SOLO = { id: 'solo', name: 'Solo', kind: /** @type {'toggle'} */ ('toggle'
  * @property {{el: HTMLElement, update: (state: {value: number, active?: boolean}) => void}} volume
  * @property {{el: HTMLElement, update: (state: {value: number, active?: boolean}) => void}} pan
  * @property {ReturnType<typeof createMixBox>} mix   its mixer number box
+ * @property {HTMLButtonElement} name      its name (a click opens the instrument)
+ * @property {ReturnType<typeof W.createMeter>} meter   the thin level line along the name's foot
+ * @property {HTMLElement} friends         the dots of friends who have this instrument picked
+ * @property {string} friendsKey           who those dots are, as last drawn
  */
 
 /**
@@ -746,6 +759,24 @@ export function createSequencerPane(ctx) {
       c.mute.el.title = t.mute ? t.name + ' is muted. Click to hear it again.' : 'Lit: ' + t.name + ' plays. Click to mute it.';
       W.setClass(c.line, 'is-selected', ui.selectedTrack === id);
       W.setClass(c.line, 'is-muted', t.mute);
+      // The name is lit while the instrument's window is open.
+      const open = instWindowOf(ui.win, id) !== '';
+      W.setClass(c.name, 'is-open', open);
+      const say = t.name + (t.kind === 'sampler' ? ' (a sampler)' : '') + (open ? ': its window is open; click to bring it to the front.' : ': click to open this instrument.') + ' Right click for its menu.';
+      if (c.name.title !== say) { c.name.title = say; c.name.setAttribute('aria-label', say); }
+      // Friends who have this instrument picked: a dot in each one's colour.
+      const here = [...ui.presence.values()].filter((pr) => pr.p && pr.p.sel === id);
+      const fk = here.map((pr) => pr.color + pr.name).join('|');
+      if (fk !== c.friendsKey) {
+        c.friendsKey = fk;
+        c.friends.replaceChildren(...here.map((pr) => {
+          const d = W.el('span', 'friend-dot');
+          d.style.setProperty('--player-color', 'var(--track-' + pr.color + ')');
+          d.title = pr.name + ' is on this instrument';
+          return d;
+        }));
+        W.setClass(c.name, 'has-friends', here.length > 0);
+      }
     }
     const full = song.trackOrder.length >= maxTracks;
     for (const b of addButtons) b.disabled = full;
@@ -825,15 +856,23 @@ export function createSequencerPane(ctx) {
       const mixSlot = W.el('span', 'seq-mix-slot');
       const mix = createMixBox({ mixers, from: 'seq', compact: true });
       mixSlot.append(mix.el);
-      const name = button('seq-track-name', t.name, ACTION_INSTRUMENT_OPEN, t.name + (t.kind === 'sampler' ? ' (a sampler)' : '') + ': click to open this instrument. Right click for its menu.');
+      const name = button('seq-track-name', '', ACTION_INSTRUMENT_OPEN, t.name + (t.kind === 'sampler' ? ' (a sampler)' : '') + ': click to open this instrument. Right click for its menu.');
       name.dataset.id = t.id;
+      // The text in a span of its own, so it is cut short with "..." beside the meter and the dots.
+      name.append(W.el('span', 'seq-track-name-text', t.name));
+      // How loud it plays now: a thin line along the foot of the name.
+      const meter = W.createMeter({ channels: 1, orient: 'h' });
+      meter.el.classList.add('seq-meter');
+      // Friends on this instrument: dots at the right end of the name.
+      const friends = W.el('span', 'seq-friends');
+      name.append(meter.el, friends);
       // A sampler's line carries its symbol before the name, so it is told from a synth at a glance.
       // An opened sampler shows its arrow there: then the symbol goes before its name.
       if (t.kind === 'sampler' && ti.open) name.prepend(iconSvg('sampler', 'seq-kind-icon'));
       W.setClass(row, 'is-sampler', t.kind === 'sampler');
       ctl.append(mute.el, solo.el, volume.el, pan.el, mixSlot);
       row.append(ctl, name);
-      controls.set(t.id, { line: row, mute, solo, volume, pan, mix });
+      controls.set(t.id, { line: row, mute, solo, volume, pan, mix, name, meter, friends, friendsKey: '' });
       // Players' own sounds: the "no sound here" mark (or how far it has come), a file being read,
       // and a sound file from the PC dropped here (a sampler's sound, or a kit's picked pad).
       lineMarks(row, ui, t, t.kind === 'sampler' ? 'smp:' + t.id : 'pad:' + t.id + ':');
@@ -1206,6 +1245,15 @@ export function createSequencerPane(ctx) {
       if (shownSong !== song) return;
       drawControls(song, ui);
       drawDrop(song, ui);
+    },
+    /**
+     * The thin level line on every instrument's name, at screen rate (from the sound thread's meter).
+     * @param {Object<string, number>} peaks   by track id
+     * @param {number} now
+     * @returns {void}
+     */
+    meter(peaks, now) {
+      for (const [id, c] of controls) c.meter.update({ peaks: [peaks[id] || 0], now });
     },
     /**
      * Other players' pointers on the steps.

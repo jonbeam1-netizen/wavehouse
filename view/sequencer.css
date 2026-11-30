@@ -117,6 +117,20 @@
   cursor: pointer;
 }
 
+/* The text is cut short with "..." on its own, so the level line and the friends' dots never push it. */
+.seq-track-name { position: relative; }
+.seq-track-name-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Lit while the instrument's window is open. */
+.seq-track-name.is-open { color: var(--seq-name-open); }
+.seq-name-track.is-muted .seq-track-name.is-open { color: color-mix(in srgb, var(--seq-name-open) 55%, var(--text-3)); }
+/* How loud it plays now: a thin line along the foot of the name (laid over it: nothing moves). */
+.seq-track-name .seq-meter { position: absolute; left: 1px; right: 1px; bottom: 1px; width: auto; height: var(--seq-meter-h); pointer-events: none; }
+.seq-track-name .seq-meter .meter-clip { display: none; }
+/* Friends who have this instrument picked: dots at the right end, the text making room for them. */
+.seq-friends { position: absolute; right: 0.25rem; top: 50%; transform: translateY(-50%); display: inline-flex; gap: 2px; pointer-events: auto; }
+.seq-friends:empty { display: none; }
+.seq-track-name.has-friends { padding-right: 1.1rem; }
+
 .seq-track-name:hover { border-color: var(--track-color); background: var(--bg-hover); }
 .seq-track-name:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 .seq-name-track.is-selected .seq-track-name { border-color: color-mix(in srgb, var(--track-color) 70%, transparent); }

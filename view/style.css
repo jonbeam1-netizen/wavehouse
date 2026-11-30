@@ -155,6 +155,7 @@
   --seq-names-w: 21.8rem;
   --seq-fold-w: 1.6rem;
   --seq-knob: 1.5rem;
+  --seq-meter-h: 2px;
   --seq-mix-slot-w: 2.55rem;
   --seq-cell-w: 1.5rem;
   --seq-cell-min-w: 1.05rem;
@@ -189,6 +190,7 @@
   --seq-picture-bg: var(--display-bg);
   --seq-picture-line: var(--line-2);
   --seq-new-row: var(--bg-panel);
+  --seq-name-open: var(--accent);
   --seq-light-on: var(--meter-low);
   --seq-light-glow: rgba(115, 196, 135, 0.55);
   --seq-light-off: #2b2d33;

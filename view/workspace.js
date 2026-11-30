@@ -438,7 +438,12 @@ export function createWorkspace(ctx) {
     /** @param {Song} song @param {UiState} ui @param {BarStatus} status */
     top(song, ui, status) { top.update(song, ui, status); drawTitles(song, ui); },
     /** @param {Song} song @param {UiState} ui */
-    tracks(song, ui) { if (ui.browserOpen) tracks.update(song, ui); tray.update(song, ui); },
+    tracks(song, ui) {
+      if (ui.browserOpen) tracks.update(song, ui);
+      tray.update(song, ui);
+      // The instruments' lines: which window is open, which friend is on which instrument.
+      if (shown(ui, 'sequencer')) seq.touch(song, ui);
+    },
     /** @param {Song} song @param {UiState} ui @param {string} id */
     row(song, ui, id) {
       if (ui.browserOpen) tracks.row(song, ui, id);
@@ -493,6 +498,7 @@ export function createWorkspace(ctx) {
       top.meter(m, now, fromStep);
       if (ui.browserOpen) tracks.meter(m.tracks || {}, now);
       tray.meter(m.tracks || {}, now);
+      if (shown(ui, 'sequencer')) seq.meter(m.tracks || {}, now);
       const sources = Array.isArray(m.sources) ? m.sources : [];
       eachInst(ui, (p, v, id, picked) => p.live(song, v, sources, now, m, picked));
       // Play markers: thin layers moved over the canvases, which are not repainted for them. The
