@@ -10,6 +10,7 @@ import { createStore } from '../../song/store.js';
 import { createSessionStore } from '../../song/sessionStore.js';
 import { hashSong, hashValue } from '../../song/hash.js';
 import { createRoom } from '../../net/room.js';
+import { MSG } from '../../net/protocol.js';
 import { fixtureRaw } from '../songcheck/fixtureDefs.js';
 
 /** The song-check fixture with room for bigger bursts. */
@@ -64,6 +65,7 @@ export function startSong() {
  * @property {any} lastStatus
  * @property {Object} defs
  * @property {any[]} replaceMetas   the meta of every session replace this player heard
+ * @property {number} beatPhase     where in the keepalive cycle this player's keepalives fall, in ms
  */
 
 /**
@@ -80,13 +82,15 @@ export function makePlayer(loop, label, timing, o) {
   const store = createStore({ song: opts.song || createSong(defs), defs, playerTag: 'p' });
   const ss = createSessionStore();
   const transport = loop.createTransport({ version: opts.version || VERSION, timing }, label);
+  // Where in the keepalive cycle this player's "still here" messages fall (its transport's timer starts now).
+  const beatPhase = Math.round(performance.now() % /** @type {any} */ (timing).keepaliveMs);
   const room = createRoom({ store, sessionStore: ss, defs, version: opts.version || VERSION, timing, transport,
     me: { name: opts.name || label }, keepLog: true, getPosition: opts.getPosition || (() => 0) });
   let mirror = clone(store.song);
   let mirrorSession = clone(ss.session);
   /** @type {Player} */
   const p = {
-    label, store, ss, transport, room, defs,
+    label, store, ss, transport, room, defs, beatPhase,
     replaceMetas: [],
     mirror: () => mirror,
     mirrorSession: () => mirrorSession,
@@ -135,8 +139,23 @@ export function sleep(ms) {
 }
 
 /**
+ * How many messages are on their way, the keepalives ('ping') left out.
+ * @param {any} loop
+ * @returns {number}
+ */
+export function workInFlight(loop) {
+  const by = loop.inFlightByType();
+  let n = 0;
+  for (const type of Object.keys(by)) if (type !== MSG.ping) n += by[type];
+  return n;
+}
+
+/**
  * Wait until nothing is on its way and nothing waits: no messages in flight, no knob values held,
  * no unconfirmed edits, for a few polls in a row.
+ * Keepalives do not count: they carry nothing, a transport only notes that it heard one, and they never
+ * stop. (Counting them made this wait fail now and then: players made at different moments send their
+ * keepalives at different moments, and then there is always one on its way.)
  * @param {any} loop
  * @param {Player[]} players
  * @returns {Promise<void>}
@@ -144,10 +163,35 @@ export function sleep(ms) {
 export async function settle(loop, players) {
   let calm = 0;
   const start = Date.now();
+  // What stood in the way, poll by poll, for the message when it does not settle.
+  let polls = 0;
+  let bestCalm = 0;
+  /** @type {Object<string, number>} */
+  const blockedBy = {};
+  /** @param {string} k */
+  const blame = (k) => { blockedBy[k] = (blockedBy[k] || 0) + 1; };
   while (calm < 4) {
-    const quiet = loop.inFlight() === 0 && players.every((p) => p.room.debug.held() === 0 && p.store.pendingCount() === 0);
+    const quiet = workInFlight(loop) === 0 && players.every((p) => p.room.debug.held() === 0 && p.store.pendingCount() === 0);
+    polls += 1;
+    if (!quiet) {
+      const by = loop.inFlightByType();
+      const types = Object.keys(by).filter((t) => t !== MSG.ping).sort();
+      if (types.length > 0) blame('in flight: ' + types.join('+'));
+      for (const p of players) {
+        if (p.room.debug.held() > 0) blame(p.label + ' holds knob values');
+        if (p.store.pendingCount() > 0) blame(p.label + ' has unconfirmed edits');
+      }
+    }
     calm = quiet ? calm + 1 : 0;
-    if (Date.now() - start > 8000) throw new Error('did not settle (in flight ' + loop.inFlight() + ')');
+    bestCalm = Math.max(bestCalm, calm);
+    if (Date.now() - start > 8000) {
+      throw new Error('did not settle (in flight, keepalives left out: ' + workInFlight(loop) + '). ' + JSON.stringify({
+        polls, bestCalmRun: bestCalm, blockedBy,
+        players: players.map((p) => ({ label: p.label, seq: p.room.debug.seq(), held: p.room.debug.held(),
+          pending: p.store.pendingCount(), song: hashSong(p.store.song), session: hashValue(p.ss.session),
+          link: p.room.status().link, reason: p.room.status().reason, beatPhase: p.beatPhase })),
+      }));
+    }
     await sleep(30);
   }
 }

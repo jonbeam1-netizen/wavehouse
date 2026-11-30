@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wavehouse: online play checks, many runs</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../view/style.css">
+  <link rel="stylesheet" href="./songcheck/page.css">
+</head>
+<body>
+  <!-- The checks of net-check.html, run many times one after another, to catch a check that fails only now and then.
+       No sound, no network. ?runs=30 sets how many runs; ?load=2 adds that many busy workers (CPU load) while it runs. -->
+  <div id="game" class="sc-page">Loading...</div>
+  <script type="module" src="./netsoak/page.js"></script>
+</body>
+</html>

@@ -302,6 +302,13 @@ export async function runNetChecks(timing, onResult) {
     return host.room.status().reason === 'playerLeft' || host.room.status().reason;
   });
 
+  // The late joiner's keepalives fall half way between the others' (the others were all made at the same
+  // moment, so theirs go out together). That is the hardest case for settle(): with two sets of keepalives
+  // a "nothing at all on its way" moment of a few polls in a row never comes.
+  {
+    const k = /** @type {any} */ (timing).keepaliveMs;
+    await sleep((((host.beatPhase + k / 2 - performance.now()) % k) + k) % k);
+  }
   const g4 = makePlayer(loop, 'g4', timing, { name: 'Dee' });
   await check('a late joiner in the middle of a burst ends up equal (new id g4, a free colour)', async () => {
     const burst = Promise.all([host, g1, g2].map((p) => spread(rnd, 12, 600, () => {

@@ -1,6 +1,8 @@
 // The net check page: runs the online play checks on the loopback transport (no network, no sound),
 // shows a pass/fail list and the traffic numbers, and puts the same on window.GAME.debug.netCheck.
 
+import { netCheckTiming } from './timing.js';
+
 /**
  * A new element with a class and text.
  * @param {string} tag
@@ -30,10 +32,7 @@ async function main() {
 
   const raw = await (await fetch(new URL('../../data/net.json', import.meta.url), { cache: 'no-store' })).json();
   // Shorter waits than in the game, so cuts and reconnects happen within a short run.
-  const timing = Object.assign({}, raw, {
-    keepaliveMs: 200, timeoutMs: 1500, friendAliveMs: 800, helloTimeoutMs: 2000, connectTimeoutMs: 1500,
-    reconnectDelayMs: 300, serverRetryMs: 300, checkEveryMs: 400, maxMessageBytes: 3000,
-  });
+  const timing = netCheckTiming(raw);
 
   const w = /** @type {any} */ (window);
   w.GAME = w.GAME || {};

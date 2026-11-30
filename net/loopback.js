@@ -72,6 +72,7 @@ class Events {
  * @property {(label: string) => void} restore
  * @property {(delayMs: number, jitterMs: number) => void} setDelay
  * @property {() => number} inFlight              messages on their way right now
+ * @property {() => Object<string, number>} inFlightByType  the same, counted per message type
  * @property {() => number} tooBig                messages refused as too big (as PeerJS would), so far
  * @property {(label: string) => any} peerClass   the fake PeerJS class itself (for checks of the loopback)
  */
@@ -93,8 +94,23 @@ export function createLoopback(options) {
   /** @type {Set<any>} every open or opening connection end */
   const ends = new Set();
   let inFlight = 0;
+  /** @type {Map<string, number>} messages on their way right now, by message type */
+  const flying = new Map();
   let autoId = 0;
   let tooBig = 0;
+
+  /**
+   * Count one message of this type as on its way (n = 1) or as no longer on its way (n = -1).
+   * @param {string} type
+   * @param {number} n
+   * @returns {void}
+   */
+  function fly(type, n) {
+    inFlight += n;
+    const left = (flying.get(type) || 0) + n;
+    if (left > 0) flying.set(type, left);
+    else flying.delete(type);
+  }
 
   /** @returns {number} one trip's delay */
   function tripMs() { return delayMs + rand() * jitterMs; }
@@ -122,7 +138,7 @@ export function createLoopback(options) {
       this.open = false;
       this.closed = false;
       this.lastDeliver = 0;
-      /** @type {{t: number, text: string}[]} messages on their way to the other end, in order */
+      /** @type {{t: number, text: string, type: string}[]} messages on their way to the other end, in order */
       this.queue = [];
       /** @type {any} */
       this.pumpTimer = 0;
@@ -149,8 +165,9 @@ export function createLoopback(options) {
       }
       const t = Math.max(Date.now() + tripMs(), this.lastDeliver);
       this.lastDeliver = t;
-      this.queue.push({ t, text });
-      inFlight += 1;
+      const type = data && typeof data.type === 'string' ? data.type : '?';
+      this.queue.push({ t, text, type });
+      fly(type, 1);
       this.schedulePump();
     }
 
@@ -165,8 +182,8 @@ export function createLoopback(options) {
       this.pumpTimer = 0;
       const nowMs = Date.now();
       while (this.queue.length > 0 && this.queue[0].t <= nowMs) {
-        const item = /** @type {{t: number, text: string}} */ (this.queue.shift());
-        inFlight -= 1;
+        const item = /** @type {{t: number, text: string, type: string}} */ (this.queue.shift());
+        fly(item.type, -1);
         const other = this.other;
         if (other && !other.closed && !this.closed) other.emit('data', JSON.parse(item.text));
       }
@@ -175,7 +192,7 @@ export function createLoopback(options) {
 
     /** Throw away what is on its way (the link closed). @returns {void} */
     dropQueue() {
-      inFlight -= this.queue.length;
+      for (const item of this.queue) fly(item.type, -1);
       this.queue = [];
       if (this.pumpTimer) { clearTimeout(this.pumpTimer); this.pumpTimer = 0; }
     }
@@ -280,6 +297,7 @@ export function createLoopback(options) {
     restore(label) { cutLabels.delete(label); },
     setDelay(d, j) { delayMs = d; jitterMs = j; },
     inFlight: () => inFlight,
+    inFlightByType: () => Object.fromEntries(flying),
     tooBig: () => tooBig,
     peerClass: (label) => peerClassFor(label),
   };
