@@ -119,6 +119,35 @@
       }
     },
     "seq": { "maxEvents": 256, "maxHeld": 256 },
+    "sampler": {
+      "_about": "The sampler (engine/dsp/sampler.js) and kit pads that play a bank sound (engine/dsp/drums.js).",
+      "maxVoicesPerTrack": 32,
+      "spareVoices": 8,
+      "outputDb": -6,
+      "_aboutOutput": "Every sampler note is this much quieter than its sound, so a sampler sits at about the level of a synth note (built-in sounds peak near full scale).",
+      "edgeMs": 0.5,
+      "_aboutEdge": "Every note fades in over this long from its start point and out over this long before its end point, so cutting into a sound never clicks.",
+      "loopMinXfadeMs": 4,
+      "_aboutLoop": "A forward loop always blends at least this long across its jump (never more than half the loop).",
+      "maxStep": 64,
+      "_aboutStep": "The fastest a sound may be read (64 = six octaves up from its own pitch at its own rate).",
+      "normaliseMaxDb": 40,
+      "_aboutNormalise": "Normalise never turns a sound up by more than this.",
+      "padDecayKnee": 0.7,
+      "_aboutPad": "A kit pad playing a bank sound with Decay under 1 plays the sound until this share of its shortened length, then fades to nothing at the end of it."
+    },
+    "sounds": {
+      "_about": "Making the built-in sounds (engine/sounds/builtin.js) and their quieter copies for high notes (engine/sounds/levels.js).",
+      "rate": 48000,
+      "peak": 0.89,
+      "silentBelow": 0.0001,
+      "_aboutSilent": "A made sound is cut where it stays below this level for good.",
+      "tailFadeMs": 5,
+      "maxSeconds": 4,
+      "levels": 5,
+      "_aboutLevels": "How many copies at half the rate each (each filtered so nothing above its new top sounds) a sound gets for pitching up without harshness: 5 = up to 5 octaves up is clean.",
+      "levelTaps": 47
+    },
     "vowels": [
       [300, 870, 2240],
       [570, 840, 2410],

@@ -133,6 +133,13 @@ async function main() {
   };
 
   render(/** @type {HTMLElement} */ (document.getElementById('game')), results);
+  // ?record=1: the text of a new recording shows at once (for re-recording on purpose from a
+  // headless browser that saves the page).
+  if (new URLSearchParams(location.search).get('record') === '1') {
+    const pre = el('pre', 'sc-out', newRecordingText());
+    pre.id = 'recording';
+    /** @type {HTMLElement} */ (document.getElementById('game')).appendChild(pre);
+  }
 }
 
 main();

@@ -40,22 +40,27 @@
 //                Puts back everything trackRemove took. A part for a pattern that is no longer
 //                in the song is left out (somebody removed that pattern in the meantime).
 //                                                                  -> trackRemove
-// trackSet       trackId, key: 'name'|'color'|'volume'|'pan'|'mute'|'solo'|'swing'|'mixer', value
+// trackSet       trackId, key: 'name'|'color'|'volume'|'pan'|'mute'|'solo'|'swing'|'mixer'|'sound', value
 //                color 0..11, volume 0..1.5, pan -1..1, mute and solo are booleans, swing 0..1
 //                (how much of the song's swing this track takes; a track left out of it = 1).
 //                mixer: the mixer track the instrument plays into, a whole number 0 (the master)
 //                to limits.mixerTracks; any other number makes the edit invalid (not clamped).
+//                sound (samplers only): a SoundRef { kind: 'builtin', id } naming a sound of
+//                data/sounds.json, or null (no sound: silence). Anything else is invalid.
 //                                                                  -> trackSet (old value)
 // trackMove      trackId, index                                    -> trackMove (old index)
-// paramSet       trackId, param (a synth or drum param id of the track's kind), value
+// paramSet       trackId, param (a synth, drum or sampler param id of the track's kind), value
 //                Clamped to the ParamDef. choice = index of the choice, toggle = 0 or 1.
 //                                                                  -> paramSet (old value)
-// patchLoad      trackId, params?, mods?, lfos?, padNames?   A whole patch at once (loading a preset).
-//                Drums: padNames {padId: name} are the kit's own pad names (left out = none).
-//                Missing params get their defaults. Synth: mods left out = none, lfos left out
-//                = default shapes (a short list is filled up with defaults, extra shapes are
-//                dropped). Drums (loading a kit): params are checked against the drum param
-//                defs; mods and lfos must be left out or empty.
+// patchLoad      trackId, params?, mods?, lfos?, padNames?, padSounds?, sound?
+//                A whole patch at once (loading a preset). Missing params get their defaults.
+//                Synth: mods left out = none, lfos left out = default shapes (a short list is
+//                filled up with defaults, extra shapes are dropped). Drums (loading a kit):
+//                params are checked against the drum param defs; padNames {padId: name} and
+//                padSounds {padId: SoundRef} are the kit's own (left out = none). Sampler:
+//                sound (a SoundRef or null) left out = the sampler keeps the sound it has.
+//                Drums and samplers: mods and lfos must be left out or empty; a field that
+//                belongs to another kind (sound on a kit, padSounds on a sampler) is invalid.
 //                                                                  -> patchLoad (old patch)
 // modAdd         trackId, mod {id, source, target, amount, curve?, via?, way?}, index?  (synth only, maxMods)
 //                curve -1..1 (0), via: a second source id or '' (''), way: '' | 'one' | 'two' ('')
@@ -65,6 +70,9 @@
 //                                                                  -> modSet (old value)
 // padName        trackId (a drum track), pad (a pad id), name ('' = the drum type's own name)
 //                                                                  -> padName (old name)
+// padSound       trackId (a drum track), pad (a pad id), sound: a SoundRef (the pad plays that
+//                sound of the bank instead of its drum voice) or null (back to its drum voice)
+//                                                                  -> padSound (old sound or null)
 // lfoSet         trackId, index (0..lfoCount-1), shape {points: [{x, y, curve}]}
 //                2..64 points, x must not go down, first x is set to 0 and last x to 1.
 //                                                                  -> lfoSet (old shape)
@@ -188,7 +196,7 @@
 import {
   TICKS_PER_STEP, TRACK_COLORS, MAX_PATTERN_STEPS, MAX_SONG_STEPS, MAX_PLACEMENTS, MAX_MARKERS,
   MAX_LFO_POINTS, MAX_BATCH, MAX_NAME_LENGTH, MAX_ID_LENGTH, RANGES, DEFAULTS,
-  clamp, isNumber, clampParam, copyPlain, paramDefsFor, paramDefFor, pitchRange, defaultLfoShape,
+  clamp, isNumber, clampParam, copyPlain, paramDefsFor, paramDefFor, pitchRange, defaultLfoShape, isTrackKind,
 } from './song.js';
 
 /** Every op name. Use these instead of typing the strings. */
@@ -205,6 +213,7 @@ export const OP = Object.freeze({
   modRemove: 'modRemove',
   modSet: 'modSet',
   padName: 'padName',
+  padSound: 'padSound',
   lfoSet: 'lfoSet',
   fxAdd: 'fxAdd',
   fxRemove: 'fxRemove',
@@ -597,6 +606,53 @@ function normPadNames(v, defs) {
 }
 
 /**
+ * A SoundRef: { kind: 'builtin', id } naming a built-in sound of the data (data/sounds.json), or
+ * null (no sound). Returns undefined when the value is neither (the edit is then invalid). Only
+ * kind and id are kept. (The next stage adds kind 'file', checked against the song's table of
+ * loaded sounds.)
+ * @param {any} v
+ * @param {Defs} defs
+ * @returns {import('./song.js').SoundRef|null|undefined}
+ */
+function normSound(v, defs) {
+  if (v === null) return null;
+  if (!isObj(v) || v.kind !== 'builtin' || !isId(v.id)) return undefined;
+  const sounds = defs.sounds ? defs.sounds.byId : {};
+  if (!has(sounds, v.id)) return undefined;
+  return { kind: 'builtin', id: v.id };
+}
+
+/**
+ * The pads of a drum track that play a bank sound, { padId: SoundRef }. Left out = none; a pad the
+ * data does not have, a null and a bad SoundRef make it invalid.
+ * @param {any} v
+ * @param {Defs} defs
+ * @returns {Object<string, import('./song.js').SoundRef>|null}
+ */
+function normPadSounds(v, defs) {
+  /** @type {Object<string, import('./song.js').SoundRef>} */
+  const out = {};
+  if (v === undefined) return out;
+  if (!isObj(v)) return null;
+  for (const key of Object.keys(v)) {
+    if (!defs.drums.pads.some((p) => p.id === key)) return null;
+    const ref = normSound(v[key], defs);
+    if (!ref) return null;
+    out[key] = ref;
+  }
+  return out;
+}
+
+/**
+ * True for an empty object or left out: what a field of another instrument kind must be.
+ * @param {any} v
+ * @returns {boolean}
+ */
+function emptyOrMissing(v) {
+  return v === undefined || (isObj(v) && Object.keys(v).length === 0);
+}
+
+/**
  * @param {any} v
  * @param {Defs} defs
  * @returns {Mod[]|null}
@@ -902,9 +958,9 @@ function normMarker(m) {
  */
 function normTrack(t, defs, song) {
   if (!isObj(t) || !isId(t.id) || t.id === MASTER) return null;
-  if (t.kind !== 'synth' && t.kind !== 'drums') return null;
+  if (!isTrackKind(t.kind)) return null;
   const kind = t.kind;
-  const name = normName(t.name, kind === 'drums' ? 'Drums' : 'Synth');
+  const name = normName(t.name, kind === 'drums' ? 'Drums' : kind === 'sampler' ? 'Sampler' : 'Synth');
   const color = normInt(t.color, 0, TRACK_COLORS - 1, 0);
   const volume = normNum(t.volume, RANGES.volume.min, RANGES.volume.max, DEFAULTS.trackVolume);
   const pan = normNum(t.pan, RANGES.pan.min, RANGES.pan.max, 0);
@@ -926,13 +982,22 @@ function normTrack(t, defs, song) {
     lfos = normLfoList(t.lfos, defs);
     if (mods === null || lfos === null) return null;
   } else {
-    // A drum track has no mods and no LFOs.
+    // A drum track and a sampler have no mods and no LFOs.
     if (t.mods !== undefined && !(Array.isArray(t.mods) && t.mods.length === 0)) return null;
     if (t.lfos !== undefined && !(Array.isArray(t.lfos) && t.lfos.length === 0)) return null;
   }
   const padNames = kind === 'drums' ? normPadNames(t.padNames, defs) : {};
   if (padNames === null) return null;
-  return { id: t.id, name, kind, color, volume, pan, mute, solo, swing, mixer, params, mods, lfos, padNames, effects };
+  // Pad sounds belong to a kit; anything but an empty set on another kind is invalid.
+  const padSounds = kind === 'drums' ? normPadSounds(t.padSounds, defs) : (emptyOrMissing(t.padSounds) ? {} : null);
+  if (padSounds === null) return null;
+  // The sampler's sound (left out = none). Another kind has none: only null or left out.
+  /** @type {import('./song.js').SoundRef|null|undefined} */
+  let sound = null;
+  if (kind === 'sampler') sound = t.sound === undefined ? null : normSound(t.sound, defs);
+  else if (t.sound !== undefined && t.sound !== null) sound = undefined;
+  if (sound === undefined) return null;
+  return { id: t.id, name, kind, color, volume, pan, mute, solo, swing, mixer, params, mods, lfos, padNames, sound, padSounds, effects };
 }
 
 // ---------------------------------------------------------------------------
@@ -1043,9 +1108,18 @@ function trackRestore(song, e, defs) {
 }
 
 /** @type {Handler} */
-function trackSet(song, e) {
+function trackSet(song, e, defs) {
   const track = getTrack(song, e.trackId);
   if (track === null) return null;
+  if (e.key === 'sound') {
+    // A sampler's sound: a SoundRef or null (copied in, the old one copied out for the undo).
+    if (track.kind !== 'sampler') return null;
+    const ref = normSound(e.value, defs);
+    if (ref === undefined) return null;
+    const was = track.sound === undefined ? null : copyPlain(track.sound);
+    track.sound = ref;
+    return { op: OP.trackSet, trackId: track.id, key: 'sound', value: was };
+  }
   let value = null;
   if (e.key === 'name') value = normName(e.value, undefined);
   else if (e.key === 'color') value = normInt(e.value, 0, TRACK_COLORS - 1, undefined);
@@ -1105,18 +1179,34 @@ function patchLoad(song, e, defs) {
     if (e.mods !== undefined && !(Array.isArray(e.mods) && e.mods.length === 0)) return null;
     if (e.lfos !== undefined && !(Array.isArray(e.lfos) && e.lfos.length === 0)) return null;
   }
-  // A kit brings its own pad names (none when it has none); a synth patch has no pads.
+  // A kit brings its own pad names and pad sounds (none when it has none); a synth or sampler
+  // patch has no pads.
   const padNames = track.kind === 'drums' ? normPadNames(e.padNames, defs) : {};
   if (padNames === null) return null;
+  const padSounds = track.kind === 'drums' ? normPadSounds(e.padSounds, defs) : (emptyOrMissing(e.padSounds) ? {} : null);
+  if (padSounds === null) return null;
+  // A sampler patch may bring its sound (left out = keep the one it has); other kinds have none.
+  /** @type {import('./song.js').SoundRef|null|undefined} */
+  let sound = track.kind === 'sampler' ? (track.sound === undefined ? null : track.sound) : null;
+  if (e.sound !== undefined) {
+    if (track.kind !== 'sampler') return null;
+    sound = normSound(e.sound, defs);
+    if (sound === undefined) return null;
+  }
+  /** @type {Edit} */
   const undo = {
     op: OP.patchLoad, trackId: track.id,
     params: copyPlain(track.params), mods: copyPlain(track.mods), lfos: copyPlain(track.lfos),
     padNames: copyPlain(track.padNames || {}),
   };
+  if (track.kind === 'drums') undo.padSounds = copyPlain(track.padSounds || {});
+  if (track.kind === 'sampler') undo.sound = track.sound === undefined ? null : copyPlain(track.sound);
   track.params = params;
   track.mods = mods;
   track.lfos = lfos;
   track.padNames = padNames;
+  track.padSounds = padSounds;
+  track.sound = sound === null ? null : copyPlain(sound);
   return undo;
 }
 
@@ -1176,6 +1266,19 @@ function padName(song, e, defs) {
   const old = has(track.padNames, e.pad) ? track.padNames[e.pad] : '';
   if (name === '') delete track.padNames[e.pad]; else track.padNames[e.pad] = name;
   return { op: OP.padName, trackId: track.id, pad: e.pad, name: old };
+}
+
+/** @type {Handler} */
+function padSound(song, e, defs) {
+  const track = getTrack(song, e.trackId);
+  if (track === null || track.kind !== 'drums') return null;
+  if (typeof e.pad !== 'string' || !defs.drums.pads.some((p) => p.id === e.pad)) return null;
+  const ref = normSound(e.sound, defs);
+  if (ref === undefined) return null;
+  if (!isObj(track.padSounds)) track.padSounds = {};
+  const old = has(track.padSounds, e.pad) ? copyPlain(track.padSounds[e.pad]) : null;
+  if (ref === null) delete track.padSounds[e.pad]; else track.padSounds[e.pad] = ref;
+  return { op: OP.padSound, trackId: track.id, pad: e.pad, sound: old };
 }
 
 /** @type {Handler} */
@@ -1711,7 +1814,7 @@ function batch(song, e, defs) {
 /** @type {Object<string, Handler>} */
 const HANDLERS = {
   songSet, trackAdd, trackRemove, trackRestore, trackSet, trackMove, paramSet, patchLoad,
-  modAdd, modRemove, modSet, padName, lfoSet, fxAdd, fxRemove, fxMove, fxSet,
+  modAdd, modRemove, modSet, padName, padSound, lfoSet, fxAdd, fxRemove, fxMove, fxSet,
   mixSet, mixFxPut, mixFxRemove, mixFxMove, mixFxSet, mixFxParam,
   patternAdd, patternRemove, patternRestore, patternSet, patternMove, patternDup,
   rowSet, noteAdd, noteRemove, noteSet,

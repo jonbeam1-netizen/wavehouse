@@ -19,6 +19,7 @@ export async function loadRealDefs() {
   return buildDefs({
     synthParams: await get('synthParams'), drumParams: await get('drumParams'), effectParams: await get('effectParams'),
     limits: await get('limits'), wavetables: await get('wavetables'), presets: await get('presets'),
+    samplerParams: await get('samplerParams'), sounds: await get('sounds'), lfoShapes: await get('lfoShapes'),
   });
 }
 

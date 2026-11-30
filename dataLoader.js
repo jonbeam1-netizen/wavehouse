@@ -10,6 +10,9 @@ import { setMusic } from './musicData.js';
 const FILES = {
   synthParams: 'synthParams.json',
   drumParams: 'drumParams.json',
+  // The sampler's params and the built-in sounds of the sound bank (song format 6).
+  samplerParams: 'samplerParams.json',
+  sounds: 'sounds.json',
   effectParams: 'effectParams.json',
   limits: 'limits.json',
   wavetables: 'wavetables.json',

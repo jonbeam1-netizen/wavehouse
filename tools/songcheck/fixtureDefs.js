@@ -51,9 +51,33 @@ export const fixtureRaw = {
       { id: 'gate', name: 'Gate', params: [{ id: 'amount', name: 'Amount', kind: 'number', min: 0, max: 1, default: 0.5 }] },
     ],
   },
+  // The sampler (song format 6): a few params of each kind, and two built-in sounds.
+  samplerParams: {
+    defaultSound: 'tone',
+    filterTypes: [0, 1],
+    params: [
+      { id: 'play.start', name: 'Start', group: 'play', kind: 'number', min: 0, max: 1, default: 0, unit: '%' },
+      { id: 'loop.mode', name: 'Loop', group: 'loop', kind: 'choice', choices: ['Off', 'Forward', 'Back and forth'], default: 0 },
+      { id: 'pitch.keys', name: 'Follows keys', group: 'pitch', kind: 'toggle', default: 1 },
+      { id: 'lfo.shape', name: 'Shape', group: 'lfo', kind: 'choice', choices: 'lfoShapes', default: 0 },
+    ],
+  },
+  sounds: { sounds: [
+    { id: 'tone', name: 'Tone', group: 'One-shots', root: 60, make: { from: 'synth', preset: 'init', pitch: 60 } },
+    { id: 'thud', name: 'Thud', group: 'Drums', make: { from: 'drum', pad: 'kick' } },
+    { id: 'thud', name: 'repeat, dropped' },
+    { name: 'no id, skipped' },
+  ] },
+  lfoShapes: { shapes: [
+    { id: 'up', name: 'Up', points: [{ x: 0, y: 0, curve: 0 }, { x: 1, y: 1, curve: 0 }] },
+    { id: 'down', name: 'Down', points: [{ x: 0, y: 1, curve: 0 }, { x: 1, y: 0, curve: 0 }] },
+  ] },
   limits: { maxTracks: 4, maxPatterns: 8, maxNotesPerPattern: 6, maxLanes: 4, maxEffects: 2, mixerTracks: 4, mixerSlots: 4, bpmMin: 60, bpmMax: 200 },
   wavetables: { tables: [{ id: 'basic', name: 'Basic', frames: 4 }] },
-  presets: { synth: [{ id: 'init', name: 'Init', kind: 'synth', tag: 'lead', params: { 'osc1.level': 0.5 } }], drums: [] },
+  presets: {
+    synth: [{ id: 'init', name: 'Init', kind: 'synth', tag: 'lead', params: { 'osc1.level': 0.5 } }], drums: [],
+    sampler: [{ id: 'loop-thud', name: 'Loop Thud', kind: 'sampler', tag: 'bass', sound: { kind: 'builtin', id: 'thud' }, params: { 'loop.mode': 1 } }],
+  },
 };
 
 /** The built defs used by every check. */

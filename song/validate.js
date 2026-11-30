@@ -10,12 +10,12 @@
 //   - strange keys are ignored, and it never throws.
 // A song that is already valid comes out with the same hash, with every field it had.
 //
-// Formats: this play-test opens song format 5 only.
+// Formats: this play-test opens song format 6 only.
 //   - A song with a `format` newer than ours gives null.
-//   - A song of format 4 or older gives null too. Format 5 brought the mixer the FL way (numbered
-//     mixer tracks with effect slots, the master folded into it, every instrument naming its mixer
-//     track); format 4 had changed what a pattern is. Both times Jon chose to start fresh: there is
-//     no converter. (The old upgrade steps 1 -> 2 -> 3 lived here until format 4.)
+//   - A song of format 5 or older gives null too. Format 6 brought the sampler (a third instrument
+//     kind with its sound, and kit pads that play a bank sound); format 5 the mixer the FL way;
+//     format 4 had changed what a pattern is. Each time Jon chose to start fresh: there is no
+//     converter. (The old upgrade steps 1 -> 2 -> 3 lived here until format 4.)
 //   songRefusal(raw) tells the screens which of these it is, and REFUSAL_TEXT has the plain words
 //   to show. openEditList does the same for a recorded list of edits.
 // A later format can add steps to UPGRADES again, one per format number, from OLDEST_FORMAT up.
@@ -23,14 +23,14 @@
 /** @typedef {import('./song.js').Song} Song */
 /** @typedef {import('./song.js').Defs} Defs */
 
-import { FORMAT, OLDEST_FORMAT, MAX_PLACEMENTS, MAX_MARKERS, createSong, pitchRange } from './song.js';
+import { FORMAT, OLDEST_FORMAT, MAX_PLACEMENTS, MAX_MARKERS, createSong, pitchRange, isTrackKind } from './song.js';
 import { applyEdit, cleanNote, OP } from './edits.js';
 import { createSession, applySession } from './session.js';
 
 /**
  * Upgrade steps: UPGRADES[n] takes a raw song of format n (and the defs) and returns it as format
  * n + 1 (a plain-data change only, never changing `raw` itself; cleanSong checks everything afterwards).
- * Empty now: format 5 is the oldest format that is opened.
+ * Empty now: format 6 is the oldest format that is opened.
  * @type {Object<number, (raw: any, defs: Defs) => any>}
  */
 export const UPGRADES = {};
@@ -44,7 +44,7 @@ export const REFUSAL_TEXT = Object.freeze({
 
 /**
  * Whether a raw song can be opened by format, before anything else is looked at:
- * '' (yes), 'old' (format 4 or older: made before the mixer had numbered tracks), 'newer'
+ * '' (yes), 'old' (format 5 or older: made before the sampler), 'newer'
  * (a format this play-test does not know yet) or 'broken' (not a song at all).
  * REFUSAL_TEXT[reason] is the sentence to show.
  * @param {any} raw
@@ -176,7 +176,7 @@ function addEffects(song, chainId, rawEffects, defs, links) {
  * @returns {boolean} true when the track went in
  */
 function addTrack(song, id, t, defs, links) {
-  if (!isObj(t) || (t.kind !== 'synth' && t.kind !== 'drums')) return false;
+  if (!isObj(t) || !isTrackKind(t.kind)) return false;
   const base = Object.assign(
     pick(t, { name: 'string', color: 'number', volume: 'number', pan: 'number', mute: 'boolean', solo: 'boolean', swing: 'number' }),
     { id, kind: t.kind, params: usableParams(t.params) },
@@ -191,6 +191,18 @@ function addTrack(song, id, t, defs, links) {
       const name = own(t.padNames, pad.id);
       if (typeof name === 'string' && name !== '') applyEdit(song, { op: OP.padName, trackId: id, pad: pad.id, name }, defs);
     }
+  }
+  // The pads that play a bank sound, one by one (a sound this play-test does not know is left out:
+  // the pad plays its drum voice).
+  if (t.kind === 'drums' && isObj(t.padSounds)) {
+    for (const pad of defs.drums.pads) {
+      const ref = own(t.padSounds, pad.id);
+      if (isObj(ref)) applyEdit(song, { op: OP.padSound, trackId: id, pad: pad.id, sound: pick(ref, { kind: 'string', id: 'string' }) }, defs);
+    }
+  }
+  // A sampler's sound (one this play-test does not know leaves the sampler without a sound).
+  if (t.kind === 'sampler' && isObj(t.sound)) {
+    applyEdit(song, { op: OP.trackSet, trackId: id, key: 'sound', value: pick(t.sound, { kind: 'string', id: 'string' }) }, defs);
   }
   if (t.kind === 'synth') {
     let mods = 0;

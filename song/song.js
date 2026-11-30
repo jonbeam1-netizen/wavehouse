@@ -20,11 +20,22 @@
  *     of effect slots (limits.mixerSlots; a slot is null or one effect with a `mix` amount).
  *     song.master is gone: its volume and effects are mixer track 0. Every instrument got
  *     `mixer`, the number of the mixer track it plays into (0 = straight to the master).
- *     Songs of format 4 or older are not opened (no converter). */
-export const FORMAT = 5;
+ *     Songs of format 4 or older are not opened (no converter).
+ *  6: the sampler. A third instrument kind, 'sampler' (one sound from the sound bank, shaped by
+ *     its own params of data/samplerParams.json), naming its sound in `track.sound`; drum kits
+ *     got `padSounds` (a pad may play a sound from the bank instead of its drum voice). Every
+ *     track carries both fields (null and {} where its kind has no use for them). Songs of
+ *     format 5 or older are not opened (no converter: Jon chose to start fresh again). */
+export const FORMAT = 6;
 
 /** The oldest song format this play-test can open. */
-export const OLDEST_FORMAT = 5;
+export const OLDEST_FORMAT = 6;
+
+/** The instrument kinds. 'synth' and 'sampler' play keys (pitch 0..127); 'drums' plays pads. */
+export const TRACK_KINDS = Object.freeze(['synth', 'drums', 'sampler']);
+
+/** The kinds of sound a SoundRef may name. Only built-in sounds for now; the next stage adds 'file'. */
+export const SOUND_KINDS = Object.freeze(['builtin']);
 
 /** Used when the defs give no mixer counts (createSong without defs). */
 export const MIXER_FALLBACK = Object.freeze({ tracks: 16, slots: 10 });
@@ -140,6 +151,8 @@ export const DEFAULTS = Object.freeze({
  * @property {Mod[]} [mods]
  * @property {LfoShape[]} [lfos]
  * @property {Object<string, string>} [padNames]   drum kits: names for pads, by pad id
+ * @property {Object<string, SoundRef>} [padSounds] drum kits: pads that play a bank sound, by pad id
+ * @property {SoundRef} [sound]                     samplers: the sound the preset is built on
  */
 
 /**
@@ -169,9 +182,31 @@ export const DEFAULTS = Object.freeze({
  * @property {{ params: ParamDef[], byId: Object<string, ParamDef>, sources: IdName[], wavetables: IdName[],
  *              lfoCount: number, macroCount: number, maxMods: number }} synth
  * @property {{ pads: IdName[], params: ParamDef[], byId: Object<string, ParamDef> }} drums
+ * @property {{ params: ParamDef[], byId: Object<string, ParamDef>, filterTypes: number[], defaultSound: string }} sampler
+ * @property {{ list: SoundDef[], byId: Object<string, SoundDef> }} sounds   the built-in sounds (data/sounds.json)
  * @property {{ types: Object<string, EffectTypeDef> }} effects
  * @property {Limits} limits
- * @property {{ synth: Preset[], drums: Preset[] }} presets
+ * @property {{ synth: Preset[], drums: Preset[], sampler: Preset[] }} presets
+ */
+
+/**
+ * A built-in sound of the sound bank, as data/sounds.json lists it. `make` says how every PC makes
+ * it from our own drum machine or synth (engine/sounds/builtin.js).
+ * @typedef {Object} SoundDef
+ * @property {string} id
+ * @property {string} name
+ * @property {string} group
+ * @property {number} root   the key it was made at
+ * @property {Object} make
+ */
+
+/**
+ * Which sound a sampler (or a kit pad) plays: a sound of the sound bank. kind 'builtin' = a sound
+ * of data/sounds.json by its id. (The next stage adds kind 'file': a player's own sound file, by
+ * the id the song's table of loaded sounds gives it.)
+ * @typedef {Object} SoundRef
+ * @property {'builtin'} kind
+ * @property {string} id
  */
 
 /**
@@ -307,7 +342,7 @@ export const DEFAULTS = Object.freeze({
  * @typedef {Object} Track
  * @property {string} id
  * @property {string} name
- * @property {'synth'|'drums'} kind
+ * @property {'synth'|'drums'|'sampler'} kind
  * @property {number} color    0..11
  * @property {number} volume   0..1.5
  * @property {number} pan      -1..1
@@ -320,6 +355,10 @@ export const DEFAULTS = Object.freeze({
  * @property {LfoShape[]} lfos                 synth only, Defs.synth.lfoCount of them
  * @property {Object<string, string>} padNames  drums only: names the player gave pads, by pad id;
  *                                              a pad not in it shows the name of its drum type
+ * @property {SoundRef|null} sound               sampler only: the sound it plays (null = none, silence);
+ *                                              null on every other kind
+ * @property {Object<string, SoundRef>} padSounds  drums only: pads that play a sound from the bank
+ *                                              instead of their drum voice, by pad id; {} on other kinds
  * @property {Effect[]} effects
  */
 
@@ -602,33 +641,90 @@ export function nextBarStep(step) {
 }
 
 /**
+ * True for a known instrument kind.
+ * @param {any} kind
+ * @returns {boolean}
+ */
+export function isTrackKind(kind) {
+  return kind === 'synth' || kind === 'drums' || kind === 'sampler';
+}
+
+/**
+ * True for an instrument that plays keys (a synth or a sampler: notes 0..127, a piano roll with
+ * a keyboard); false for a drum kit (notes are pads).
+ * @param {string} kind
+ * @returns {boolean}
+ */
+export function playsKeys(kind) {
+  return kind === 'synth' || kind === 'sampler';
+}
+
+/**
  * The param list a track of this kind uses.
  * @param {Defs} defs
- * @param {'synth'|'drums'} kind
+ * @param {'synth'|'drums'|'sampler'} kind
  * @returns {ParamDef[]}
  */
 export function paramDefsFor(defs, kind) {
+  if (kind === 'sampler') return defs.sampler ? defs.sampler.params : [];
   return kind === 'drums' ? defs.drums.params : defs.synth.params;
 }
 
 /**
  * The ParamDef for a param id of a track kind, or null.
  * @param {Defs} defs
- * @param {'synth'|'drums'} kind
+ * @param {'synth'|'drums'|'sampler'} kind
  * @param {string} paramId
  * @returns {ParamDef|null}
  */
 export function paramDefFor(defs, kind, paramId) {
-  const byId = kind === 'drums' ? defs.drums.byId : defs.synth.byId;
+  const byId = kind === 'sampler' ? (defs.sampler ? defs.sampler.byId : {}) : kind === 'drums' ? defs.drums.byId : defs.synth.byId;
   if (typeof paramId !== 'string' || !Object.prototype.hasOwnProperty.call(byId, paramId)) return null;
   return byId[paramId];
+}
+
+/**
+ * The key the sound bank and the engine know a sound by: "<kind>:<id>" ('' for no sound).
+ * @param {SoundRef|null|undefined} ref
+ * @returns {string}
+ */
+export function soundKey(ref) {
+  if (!ref || typeof ref !== 'object' || typeof ref.kind !== 'string' || typeof ref.id !== 'string') return '';
+  return ref.kind + ':' + ref.id;
+}
+
+/**
+ * The SoundRef a new sampler starts with: the data's default built-in sound, else the first
+ * built-in sound, else none.
+ * @param {Defs} defs
+ * @returns {SoundRef|null}
+ */
+export function defaultSoundRef(defs) {
+  const sounds = defs && defs.sounds ? defs.sounds : null;
+  if (!sounds || sounds.list.length === 0) return null;
+  const wanted = defs.sampler ? defs.sampler.defaultSound : '';
+  const id = Object.prototype.hasOwnProperty.call(sounds.byId, wanted) ? wanted : sounds.list[0].id;
+  return { kind: 'builtin', id };
+}
+
+/**
+ * The name a sound shows: a built-in sound's name, or its id when the data does not know it.
+ * @param {Defs} defs
+ * @param {SoundRef|null|undefined} ref
+ * @returns {string}   '' for no sound
+ */
+export function soundLabel(defs, ref) {
+  if (!ref || typeof ref !== 'object') return '';
+  const sounds = defs && defs.sounds ? defs.sounds.byId : {};
+  if (ref.kind === 'builtin' && Object.prototype.hasOwnProperty.call(sounds, ref.id)) return sounds[ref.id].name;
+  return String(ref.id || '');
 }
 
 /**
  * Lowest and highest note pitch allowed on a track of this kind.
  * Drum notes are DRUM_BASE_PITCH + pad index. If there are no pads, max < min.
  * @param {Defs} defs
- * @param {'synth'|'drums'} kind
+ * @param {'synth'|'drums'|'sampler'} kind
  * @returns {{ min: number, max: number }}
  */
 export function pitchRange(defs, kind) {
@@ -870,8 +966,9 @@ export function anyMixerSolo(song) {
 
 /**
  * A new track with every param at its default. Not added to any song: send it in a trackAdd edit.
+ * A new sampler plays the data's default built-in sound.
  * @param {Defs} defs
- * @param {'synth'|'drums'} kind
+ * @param {'synth'|'drums'|'sampler'} kind
  * @param {string} id
  * @param {string} name
  * @param {number} color  0..11
@@ -897,6 +994,8 @@ export function createTrack(defs, kind, id, name, color) {
     mods: [],
     lfos,
     padNames: {},
+    sound: kind === 'sampler' ? defaultSoundRef(defs) : null,
+    padSounds: {},
     effects: [],
   };
 }

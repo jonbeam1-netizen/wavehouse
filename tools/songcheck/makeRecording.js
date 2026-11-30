@@ -3,9 +3,10 @@
 // The replay check itself reads recorded.json and never calls this, so a change in the
 // edits code that changes the song shows up as a failed check.
 //
-// Recorded for song format 5: a pattern is one thing for the whole song and holds a part per
-// instrument, the song keeps the patterns in an order of its own, blocks sit on free lanes, and the
-// mixer has numbered mixer tracks with effect slots (the master is mixer track 0).
+// Recorded for song format 6: a pattern is one thing for the whole song and holds a part per
+// instrument, the song keeps the patterns in an order of its own, blocks sit on free lanes, the
+// mixer has numbered mixer tracks with effect slots (the master is mixer track 0), and there is a
+// sampler with its sound and kit pads that play bank sounds.
 
 import { createSong, createTrack, createPattern, createEffect, createSlotEffect } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
@@ -242,6 +243,21 @@ export function makeRecording() {
   const putBack = add({ op: 'mixFxRemove', mixer: 1, slot: 0, fxId: 'fx-5' });
   add(putBack);
   add({ op: 'mixSet', mixer: 3, key: 'solo', value: false });
+
+  // The sampler (song format 6): a sampler with its sound, knobs, a patch with another sound, its
+  // notes; kit pads that play bank sounds; the sampler removed and put back.
+  add({ op: 'trackAdd', track: createTrack(defs, 'sampler', 't-5', 'Chop', 2) });
+  add({ op: 'paramSet', trackId: 't-5', param: 'loop.mode', value: 2 });
+  add({ op: 'paramSet', trackId: 't-5', param: 'play.start', value: 0.125 });
+  add({ op: 'trackSet', trackId: 't-5', key: 'sound', value: { kind: 'builtin', id: 'thud' } });
+  add({ op: 'noteAdd', patternId: 'p-1', trackId: 't-5', note: { id: 'n-14', start: 24, length: 48, pitch: 62, vel: 0.7 } });
+  add({ op: 'patchLoad', trackId: 't-5', params: { 'pitch.keys': 0 }, sound: { kind: 'builtin', id: 'tone' } });
+  add({ op: 'padSound', trackId: 't-2', pad: 'snare', sound: { kind: 'builtin', id: 'thud' } });
+  add({ op: 'padSound', trackId: 't-2', pad: 'kick', sound: { kind: 'builtin', id: 'tone' } });
+  add({ op: 'padSound', trackId: 't-2', pad: 'kick', sound: null });
+  add({ op: 'trackSet', trackId: 't-5', key: 'mixer', value: 3 });
+  const restoreT5 = add({ op: 'trackRemove', trackId: 't-5' });
+  add(restoreT5);
 
   add({ op: 'patternAdd', pattern: createPattern('p-7', 'Fill', 8), index: 2 });
   add({ op: 'placeAdd', placement: { id: 'l-10', patternId: 'p-7', lane: 2, startStep: 200 } });

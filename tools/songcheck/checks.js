@@ -7,6 +7,7 @@ import {
   DRUM_BASE_PITCH, FORMAT, OLDEST_FORMAT, TICKS_PER_STEP, RANGES, DEFAULTS, MAX_MARKERS, MAX_PATTERN_STEPS, MAX_SONG_STEPS, MAX_PLACEMENTS,
   effectiveSwing, swingPosition, swingDelaySteps, rowLengthSteps, hasRowLength, repeatHitLength,
   placementOffset, placementPatternStep, partOf, partView, patternLabel, patternIsEmpty,
+  soundKey, defaultSoundRef, soundLabel, playsKeys, isTrackKind, paramDefsFor, pitchRange,
 } from '../../song/song.js';
 import { buildDefs, DEFAULT_LIMITS } from '../../song/defs.js';
 import { applyEdit, OP } from '../../song/edits.js';
@@ -221,6 +222,29 @@ const OP_CASES = [
   { name: 'modAdd without them gets the plain values', make: () => ({ op: 'modAdd', trackId: 'A', mod: { id: 'm2', source: 'env2', target: 'osc1.level', amount: 0.2 } }),
     expect: (s) => { const m = s.tracks.A.mods[s.tracks.A.mods.length - 1]; return m.curve === 0 && m.via === '' && m.way === ''; } },
   { name: 'padName', make: () => ({ op: 'padName', trackId: 'B', pad: 'snare', name: 'Crack' }), expect: (s) => s.tracks.B.padNames.snare === 'Crack' },
+  { name: 'padSound: a pad plays a sound of the bank', make: () => ({ op: 'padSound', trackId: 'B', pad: 'snare', sound: { kind: 'builtin', id: 'thud', extra: 1 } }),
+    expect: (s) => JSON.stringify(s.tracks.B.padSounds) === '{"snare":{"kind":"builtin","id":"thud"}}' },
+  { name: 'padSound null: the pad plays its drum again', make: (s) => { must(s, { op: 'padSound', trackId: 'B', pad: 'kick', sound: { kind: 'builtin', id: 'tone' } });
+    return { op: 'padSound', trackId: 'B', pad: 'kick', sound: null }; }, expect: (s) => JSON.stringify(s.tracks.B.padSounds) === '{}' },
+  { name: 'trackAdd sampler (its default sound)', make: () => ({ op: 'trackAdd', track: createTrack(defs, 'sampler', 'C', 'Smp', 4) }),
+    expect: (s) => s.tracks.C.kind === 'sampler' && s.tracks.C.sound.id === 'tone' && s.tracks.C.params['pitch.keys'] === 1 },
+  { name: 'trackAdd sampler without a sound (none: silence)', make: () => { const t = /** @type {any} */ (createTrack(defs, 'sampler', 'C', 'Smp', 4)); delete t.sound; return { op: 'trackAdd', track: t }; },
+    expect: (s) => s.tracks.C.sound === null },
+  { name: 'trackSet sound of a sampler', make: (s) => { must(s, { op: 'trackAdd', track: createTrack(defs, 'sampler', 'C', 'Smp', 4) });
+    return { op: 'trackSet', trackId: 'C', key: 'sound', value: { kind: 'builtin', id: 'thud' } }; }, expect: (s) => s.tracks.C.sound.id === 'thud' },
+  { name: 'trackSet sound null', make: (s) => { must(s, { op: 'trackAdd', track: createTrack(defs, 'sampler', 'C', 'Smp', 4) });
+    return { op: 'trackSet', trackId: 'C', key: 'sound', value: null }; }, expect: (s) => s.tracks.C.sound === null },
+  { name: 'paramSet sampler', make: (s) => { must(s, { op: 'trackAdd', track: createTrack(defs, 'sampler', 'C', 'Smp', 4) });
+    return { op: 'paramSet', trackId: 'C', param: 'loop.mode', value: 2.4 }; }, expect: (s) => s.tracks.C.params['loop.mode'] === 2 },
+  { name: 'patchLoad sampler with its sound', make: (s) => { must(s, { op: 'trackAdd', track: createTrack(defs, 'sampler', 'C', 'Smp', 4) });
+    return { op: 'patchLoad', trackId: 'C', params: { 'play.start': 0.5 }, sound: { kind: 'builtin', id: 'thud' } }; },
+    expect: (s) => s.tracks.C.sound.id === 'thud' && s.tracks.C.params['play.start'] === 0.5 && s.tracks.C.params['loop.mode'] === 0 },
+  { name: 'patchLoad sampler without a sound keeps its sound', make: (s) => { must(s, { op: 'trackAdd', track: createTrack(defs, 'sampler', 'C', 'Smp', 4) });
+    must(s, { op: 'trackSet', trackId: 'C', key: 'sound', value: { kind: 'builtin', id: 'thud' } });
+    return { op: 'patchLoad', trackId: 'C', params: { 'play.start': 0.3 } }; }, expect: (s) => s.tracks.C.sound.id === 'thud' && s.tracks.C.params['play.start'] === 0.3 },
+  { name: 'patchLoad drums with pad sounds (and a kit without them clears them)', make: (s) => { must(s, { op: 'padSound', trackId: 'B', pad: 'kick', sound: { kind: 'builtin', id: 'tone' } });
+    return { op: 'patchLoad', trackId: 'B', params: {}, padSounds: { snare: { kind: 'builtin', id: 'thud' } } }; },
+    expect: (s) => JSON.stringify(s.tracks.B.padSounds) === '{"snare":{"kind":"builtin","id":"thud"}}' },
   { name: 'patchLoad drums with pad names', make: () => ({ op: 'patchLoad', trackId: 'B', params: { 'kick.tune': 3 }, padNames: { kick: 'Boom', nopad: 'x', snare: '' } }),
     expect: (s) => s.tracks.B.padNames.kick === 'Boom' && Object.keys(s.tracks.B.padNames).length === 1 },
   { name: 'lfoSet', make: () => ({ op: 'lfoSet', trackId: 'A', index: 1, shape: { points: [{ x: 0.1, y: 0 }, { x: 0.5, y: 0.5, curve: 0.5 }, { x: 0.9, y: 1 }] } }),
@@ -522,6 +546,24 @@ const BAD_CASES = [
   { name: 'trackAdd track not an object', edit: { op: 'trackAdd', track: 'C' } },
   { name: 'trackAdd drums with mods', edit: { op: 'trackAdd', track: Object.assign(createTrack(defs, 'drums', 'C', 'x', 0),
     { mods: [{ id: 'q', source: 'lfo1', target: 'osc1.level', amount: 1 }] }) } },
+  { name: 'trackAdd sampler with mods', edit: { op: 'trackAdd', track: Object.assign(createTrack(defs, 'sampler', 'C', 'x', 0),
+    { mods: [{ id: 'q', source: 'lfo1', target: 'osc1.level', amount: 1 }] }) } },
+  { name: 'trackAdd sampler with an unknown sound', edit: { op: 'trackAdd', track: Object.assign(createTrack(defs, 'sampler', 'C', 'x', 0), { sound: { kind: 'builtin', id: 'nope' } }) } },
+  { name: 'trackAdd sampler with a sound of another kind (files come in the next stage)', edit: { op: 'trackAdd', track: Object.assign(createTrack(defs, 'sampler', 'C', 'x', 0), { sound: { kind: 'file', id: 'tone' } }) } },
+  { name: 'trackAdd sampler with pad sounds', edit: { op: 'trackAdd', track: Object.assign(createTrack(defs, 'sampler', 'C', 'x', 0), { padSounds: { kick: { kind: 'builtin', id: 'tone' } } }) } },
+  { name: 'trackAdd synth with a sound', edit: { op: 'trackAdd', track: Object.assign(createTrack(defs, 'synth', 'C', 'x', 0), { sound: { kind: 'builtin', id: 'tone' } }) } },
+  { name: 'trackAdd drums with a pad sound of a pad it does not have', edit: { op: 'trackAdd', track: Object.assign(createTrack(defs, 'drums', 'C', 'x', 0), { padSounds: { cowbell: { kind: 'builtin', id: 'tone' } } }) } },
+  { name: 'trackAdd drums with a pad sound null (a pad without a sound is left out, not null)', edit: { op: 'trackAdd', track: Object.assign(createTrack(defs, 'drums', 'C', 'x', 0), { padSounds: { kick: null } }) } },
+  { name: 'trackSet sound on a synth', edit: { op: 'trackSet', trackId: 'A', key: 'sound', value: { kind: 'builtin', id: 'tone' } } },
+  { name: 'trackSet sound on a kit', edit: { op: 'trackSet', trackId: 'B', key: 'sound', value: null } },
+  { name: 'padSound on a synth', edit: { op: 'padSound', trackId: 'A', pad: 'kick', sound: { kind: 'builtin', id: 'tone' } } },
+  { name: 'padSound unknown pad', edit: { op: 'padSound', trackId: 'B', pad: 'cowbell', sound: { kind: 'builtin', id: 'tone' } } },
+  { name: 'padSound unknown sound', edit: { op: 'padSound', trackId: 'B', pad: 'kick', sound: { kind: 'builtin', id: 'nope' } } },
+  { name: 'padSound sound left out', edit: { op: 'padSound', trackId: 'B', pad: 'kick' } },
+  { name: 'padSound sound as text', edit: { op: 'padSound', trackId: 'B', pad: 'kick', sound: 'builtin:tone' } },
+  { name: 'patchLoad a sound onto a kit', edit: { op: 'patchLoad', trackId: 'B', params: {}, sound: { kind: 'builtin', id: 'tone' } } },
+  { name: 'patchLoad pad sounds onto a synth', edit: { op: 'patchLoad', trackId: 'A', params: {}, padSounds: { kick: { kind: 'builtin', id: 'tone' } } } },
+  { name: 'patchLoad drums with a bad pad sound', edit: { op: 'patchLoad', trackId: 'B', params: {}, padSounds: { kick: { kind: 'builtin', id: 'nope' } } } },
   { name: 'trackAdd over maxTracks (batch rolls back)', edit: { op: 'batch', edits: [
     { op: 'trackAdd', track: createTrack(defs, 'synth', 'C', 'x', 0) },
     { op: 'trackAdd', track: createTrack(defs, 'synth', 'D', 'x', 0) },
@@ -847,9 +889,9 @@ export function runChecks(recorded) {
     buildDefs(raw);
     return JSON.stringify(raw) === before;
   });
-  r.check('createSong is the current format (5) and empty', () => {
+  r.check('createSong is the current format (6) and empty', () => {
     const s = createSong(defs);
-    return FORMAT === 5 && OLDEST_FORMAT === 5 && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
+    return FORMAT === 6 && OLDEST_FORMAT === 6 && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
       JSON.stringify(s.markers) === '{}' && JSON.stringify(s.placements) === '{}' && JSON.stringify(s.patterns) === '{}' &&
       JSON.stringify(Object.keys(s)) === '["format","name","bpm","swing","trackOrder","tracks","patternOrder","patterns","placements","markers","mixer"]';
   });
@@ -928,6 +970,33 @@ export function runChecks(recorded) {
       clampParam(c['osc1.level'], NaN) === null && clampParam(c['osc1.level'], '1') === null;
   });
   r.check('the base song builds', () => { makeBase(); return true; });
+  r.check('sampler defs: its params (a choice of "lfoShapes" offers the LFO shapes), its filter types and default sound; never mod targets', () => {
+    const p = defs.sampler.params;
+    return p.map((d) => d.id).join() === 'play.start,loop.mode,pitch.keys,lfo.shape' && JSON.stringify(defs.sampler.byId['lfo.shape'].choices) === '["Up","Down"]' &&
+      p.every((d) => !d.mod) && defs.sampler.filterTypes.join() === '0,1' && defs.sampler.defaultSound === 'tone' && paramDefsFor(defs, 'sampler') === p || p.map((d) => d.id).join();
+  });
+  r.check('built-in sounds: id, name, group, root (60 when left out) and the recipe; repeats and entries without an id are skipped', () => {
+    const s = defs.sounds;
+    return s.list.map((x) => x.id).join() === 'tone,thud' && s.byId.thud.root === 60 && s.byId.tone.group === 'One-shots' && s.byId.thud.make.pad === 'kick' &&
+      buildDefs({}).sounds.list.length === 0 && buildDefs({}).sampler.params.length === 0 && buildDefs({}).presets.sampler.length === 0 || JSON.stringify(s.list);
+  });
+  r.check('sampler presets keep their sound', () => defs.presets.sampler.length === 1 && defs.presets.sampler[0].sound.id === 'thud' && defs.presets.sampler[0].kind === 'sampler');
+  r.check('createTrack sampler: every sampler param, the default sound, no mods or LFOs; other kinds have sound null and no pad sounds', () => {
+    const t = createTrack(defs, 'sampler', 'x', 'X', 2);
+    const syn = createTrack(defs, 'synth', 'y', 'Y', 0);
+    const kit = createTrack(defs, 'drums', 'z', 'Z', 0);
+    return Object.keys(t.params).length === 4 && JSON.stringify(t.sound) === '{"kind":"builtin","id":"tone"}' && t.mods.length === 0 && t.lfos.length === 0 &&
+      JSON.stringify(t.padSounds) === '{}' && syn.sound === null && kit.sound === null && JSON.stringify(kit.padSounds) === '{}' &&
+      JSON.stringify(Object.keys(t)) === '["id","name","kind","color","volume","pan","mute","solo","swing","mixer","params","mods","lfos","padNames","sound","padSounds","effects"]';
+  });
+  r.check('the sound helpers: soundKey, defaultSoundRef, soundLabel; playsKeys and isTrackKind; a sampler plays every key', () => {
+    ok(soundKey({ kind: 'builtin', id: 'tone' }) === 'builtin:tone' && soundKey(null) === '' && soundKey(/** @type {any} */ ({ kind: 'builtin' })) === '', 'soundKey');
+    ok(JSON.stringify(defaultSoundRef(defs)) === '{"kind":"builtin","id":"tone"}' && defaultSoundRef(buildDefs({})) === null, 'defaultSoundRef');
+    ok(JSON.stringify(defaultSoundRef(buildDefs({ sounds: { sounds: [{ id: 'a' }] }, samplerParams: { defaultSound: 'nope' } }))) === '{"kind":"builtin","id":"a"}', 'default falls back to the first');
+    ok(soundLabel(defs, { kind: 'builtin', id: 'thud' }) === 'Thud' && soundLabel(defs, null) === '' && soundLabel(defs, /** @type {any} */ ({ kind: 'file', id: 'f1' })) === 'f1', 'soundLabel');
+    const r1 = pitchRange(defs, 'sampler');
+    return playsKeys('synth') && playsKeys('sampler') && !playsKeys('drums') && isTrackKind('sampler') && !isTrackKind('bass') && r1.min === 0 && r1.max === 127;
+  });
   r.check('createEffect has link ""', () => createEffect(defs, 'delay', 'x').link === '' && createEffect(defs, 'nope', 'x') === null);
   r.check('step on a number param is passed through by buildDefs', () => {
     const d = buildDefs({ synthParams: { params: [{ id: 'u', kind: 'number', min: 1, max: 16, default: 1, step: 1 }, { id: 'v', kind: 'number' }] } });
@@ -1239,7 +1308,7 @@ export function runChecks(recorded) {
 
   // ---- 3. Replay
   r.group = '3. Edit replay';
-  r.check('recorded.json loaded: song format 5, at least 100 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 100 && /** @type {any} */ (recorded).format === FORMAT ||
+  r.check('recorded.json loaded: song format 6, at least 100 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 100 && /** @type {any} */ (recorded).format === FORMAT ||
     'recorded.json missing, too short, or not of format ' + FORMAT);
   r.check('replay from an empty song gives the recorded hash (through openEditList)', () => {
     ok(recorded !== null, 'no recording');
@@ -1287,9 +1356,17 @@ export function runChecks(recorded) {
     return onOne === 2 && m1.name === 'Low end' && m1.slots[0] !== null && m1.slots[2] === null && s.mixer[4].slots[1] !== null && s.mixer[4].slots[1].type === 'delay' &&
       s.mixer[0].slots[1].link === '2' && s.mixer[0].volume === 0.9 && !anyMixerSolo(s) || JSON.stringify(s.mixer).slice(0, 300);
   });
-  r.check('an edit list marked format 4 (or 3, 2, 1, or with no format) is refused as "old", before any edit is looked at', () => {
+  r.check('the recorded song uses what format 6 brought: a sampler with its sound, its notes in a shared pattern, a kit pad playing a bank sound', () => {
     ok(recorded !== null, 'no recording');
-    for (const format of [4, 3, 2, 1, undefined]) {
+    const s = openEditList(clone(recorded), defs).song;
+    ok(s !== null, 'not opened');
+    const smp = s.tracks['t-5'];
+    return !!smp && smp.kind === 'sampler' && JSON.stringify(smp.sound) === '{"kind":"builtin","id":"tone"}' && smp.params['pitch.keys'] === 0 && smp.mixer === 3 &&
+      !!s.patterns['p-1'].parts['t-5'] && JSON.stringify(s.tracks['t-2'].padSounds) === '{"snare":{"kind":"builtin","id":"thud"}}' || JSON.stringify(smp);
+  });
+  r.check('an edit list marked format 5 (or 4, 3, 2, 1, or with no format) is refused as "old", before any edit is looked at', () => {
+    ok(recorded !== null, 'no recording');
+    for (const format of [5, 4, 3, 2, 1, undefined]) {
       const rec = Object.assign(clone(recorded), { format });
       if (format === undefined) delete rec.format;
       const got = openEditList(rec, defs);
@@ -2507,9 +2584,24 @@ export function runChecks(recorded) {
     const s = cleanAfter((raw) => { raw.bpm = '140'; raw.name = 5; raw.extra = { evil: true }; raw.tracks.A.secret = 1; });
     return s.bpm === 120 && s.name === 'New song' && !('extra' in s) && !('secret' in s.tracks.A) && s.swing === 0.3;
   });
-  r.check('formats: a song of format 1, 2, 3 or 4 (or with no format) is refused, and songRefusal says "old"', () => {
+  r.check('cleanSong and the sampler: a sound this play-test does not know leaves the sampler without one; a bad pad sound is left out, the good ones stay; a sound on a synth is dropped', () => {
+    const s = makeBase();
+    must(s, { op: 'trackAdd', track: createTrack(defs, 'sampler', 'C', 'Smp', 4) });
+    must(s, { op: 'padSound', trackId: 'B', pad: 'kick', sound: { kind: 'builtin', id: 'tone' } });
+    const raw = clone(s);
+    raw.tracks.C.sound = { kind: 'builtin', id: 'from-a-newer-play-test' };
+    raw.tracks.B.padSounds.snare = { kind: 'file', id: 'f' };
+    raw.tracks.A.sound = { kind: 'builtin', id: 'tone' };
+    raw.tracks.A.padSounds = { kick: { kind: 'builtin', id: 'tone' } };
+    const out = cleanSong(raw, defs);
+    ok(out !== null, 'refused');
+    const good = cleanSong(clone(s), defs);
+    return out.tracks.C.sound === null && JSON.stringify(out.tracks.B.padSounds) === '{"kick":{"kind":"builtin","id":"tone"}}' && out.tracks.A.sound === null &&
+      JSON.stringify(out.tracks.A.padSounds) === '{}' && good !== null && good.tracks.C.sound.id === 'tone' || JSON.stringify([out.tracks.C.sound, out.tracks.B.padSounds]);
+  });
+  r.check('formats: a song of format 1, 2, 3, 4 or 5 (or with no format) is refused, and songRefusal says "old"', () => {
     const raw = clone(rich());
-    for (const format of [1, 2, 3, 4]) {
+    for (const format of [1, 2, 3, 4, 5]) {
       const old = Object.assign(clone(raw), { format });
       ok(cleanSong(old, defs) === null, 'format ' + format + ' was opened');
       ok(songRefusal(old) === 'old' && songFormatOf(old) === format, 'format ' + format + ': songRefusal says "' + songRefusal(old) + '"');
@@ -2518,7 +2610,7 @@ export function runChecks(recorded) {
     const noFormat = clone(raw);
     delete noFormat.format;
     ok(songFormatOf(noFormat) === 1 && songRefusal(noFormat) === 'old' && cleanSong(noFormat, defs) === null, 'a song without a format');
-    ok(songRefusal({ format: 3 }) === 'old' && songRefusal({ format: 4 }) === 'old' && songRefusal({}) === 'old', 'only the format is looked at');
+    ok(songRefusal({ format: 3 }) === 'old' && songRefusal({ format: 5 }) === 'old' && songRefusal({}) === 'old', 'only the format is looked at');
     return songRefusal(raw) === '' && cleanSong(raw, defs) !== null;
   });
   r.check('formats: a newer song says "newer", junk says "broken"; both are refused', () => {
@@ -2674,8 +2766,12 @@ export function runChecks(recorded) {
       ],
       effects: [{ id: 'sf1', type: 'delay', on: false, params: { time: 250, mix: 0.6, sync: 1 }, link: '' }] } });
     must(s, { op: 'trackAdd', index: 0, track: { id: 'D', name: 'Kit', kind: 'drums', color: 9, volume: 0.4, pan: 0.8, mute: true, solo: true, swing: 0.25, mixer: 4,
-      params: paramsNotDefault(defs.drums.params), padNames: { kick: 'Boom', snare: 'Crack' },
+      params: paramsNotDefault(defs.drums.params), padNames: { kick: 'Boom', snare: 'Crack' }, padSounds: { snare: { kind: 'builtin', id: 'thud' } },
       effects: [{ id: 'df1', type: 'delay', on: false, params: { time: 99, mix: 0.1, sync: 1 }, link: 'S' }, { id: 'df2', type: 'delay', on: false, params: { time: 3, mix: 1, sync: 1 }, link: 'S' }] } });
+    // The sampler (song format 6): its sound is not the default one.
+    must(s, { op: 'trackAdd', track: { id: 'P', name: 'Smp', kind: 'sampler', color: 3, volume: 0.3, pan: 0.1, mute: true, solo: true, swing: 0.5, mixer: 1,
+      params: paramsNotDefault(defs.sampler.params), sound: { kind: 'builtin', id: 'thud' },
+      effects: [{ id: 'pf1', type: 'delay', on: false, params: { time: 7, mix: 0.7, sync: 1 }, link: 'D' }] } });
     must(s, { op: 'fxSet', trackId: 'S', fxId: 'sf1', key: 'link', value: 'D' });
     must(s, { op: 'mixFxPut', mixer: 0, slot: 3, effect: { id: 'mf1', type: 'delay', on: false, mix: 0.35, params: { time: 1000, mix: 0.9, sync: 1 }, link: '4' } });
     // Every mixer track with every setting off its default, and an effect in a slot of each.
@@ -2715,7 +2811,8 @@ export function runChecks(recorded) {
     ok(keys(s) === 'format,name,bpm,swing,trackOrder,tracks,patternOrder,patterns,placements,markers,mixer', 'song: ' + keys(s));
     ok(s.mixer.every((mt) => keys(mt) === 'name,color,volume,pan,mute,solo,slots' && mt.slots.length === defs.limits.mixerSlots), 'mixer: ' + keys(s.mixer[0]));
     ok(keys(s.mixer[0].slots[3]) === 'id,type,on,mix,params,link' && keys(s.mixer[2].slots[3]) === 'id,type,on,mix,params,link', 'slot effect: ' + keys(s.mixer[0].slots[3]));
-    ok(keys(s.tracks.S) === 'id,name,kind,color,volume,pan,mute,solo,swing,mixer,params,mods,lfos,padNames,effects' && keys(s.tracks.D) === keys(s.tracks.S), 'track: ' + keys(s.tracks.S));
+    ok(keys(s.tracks.S) === 'id,name,kind,color,volume,pan,mute,solo,swing,mixer,params,mods,lfos,padNames,sound,padSounds,effects' && keys(s.tracks.D) === keys(s.tracks.S) && keys(s.tracks.P) === keys(s.tracks.S), 'track: ' + keys(s.tracks.S));
+    ok(keys(s.tracks.P.sound) === 'kind,id' && keys(s.tracks.D.padSounds.snare) === 'kind,id', 'sound ref: ' + keys(s.tracks.P.sound));
     ok(keys(s.tracks.S.mods[0]) === 'id,source,target,amount,curve,via,way', 'mod: ' + keys(s.tracks.S.mods[0]));
     ok(keys(s.tracks.S.lfos[0]) === 'points' && keys(s.tracks.S.lfos[0].points[0]) === 'x,y,curve', 'lfo');
     ok(keys(s.tracks.S.effects[0]) === 'id,type,on,params,link' && keys(s.tracks.D.effects[1]) === 'id,type,on,params,link', 'effect: ' + keys(s.tracks.S.effects[0]));
@@ -2724,7 +2821,8 @@ export function runChecks(recorded) {
     ok(keys(s.patterns.PA.parts.S.notes.n1) === 'id,start,length,pitch,vel,chance,repeat', 'note: ' + keys(s.patterns.PA.parts.S.notes.n1));
     ok(keys(s.placements.L1) === 'id,patternId,lane,startStep,lengthSteps,offsetSteps,name,color' && keys(s.placements.L2) === keys(s.placements.L1), 'placement: ' + keys(s.placements.L1));
     ok(keys(s.markers.M1) === 'id,step,name', 'marker: ' + keys(s.markers.M1));
-    return s.trackOrder.join() === 'D,S' && s.patternOrder.join() === 'PC,PA,PB' && Object.keys(s.tracks.S.params).length === defs.synth.params.length;
+    return s.trackOrder.join() === 'D,S,P' && s.patternOrder.join() === 'PC,PA,PB' && Object.keys(s.tracks.S.params).length === defs.synth.params.length &&
+      Object.keys(s.tracks.P.params).length === defs.sampler.params.length;
   });
   r.check('the full song really has a value that is not the default in every field', () => {
     const s = fullSong();
@@ -2739,13 +2837,15 @@ export function runChecks(recorded) {
       }
       for (const fx of slotEffects(mt)) ok(fx.on === false && fx.mix !== 1 && fx.link !== '' && JSON.stringify(fx.params) !== JSON.stringify(createSlotEffect(defs, fx.type, 'x').params), 'slot effect ' + fx.id);
     }
-    for (const id of ['S', 'D']) {
+    for (const id of ['S', 'D', 'P']) {
       const t = s.tracks[id];
       const plain = /** @type {any} */ (createTrack(defs, t.kind, id, t.kind === 'drums' ? 'Drums' : 'Synth', 0));
       for (const key of Object.keys(t)) {
         if (key === 'id' || key === 'kind') continue;
-        if (t.kind === 'drums' && (key === 'mods' || key === 'lfos')) continue;
-        if (t.kind === 'synth' && key === 'padNames') continue;
+        // Fields another kind of instrument has no use for (always empty there).
+        if (t.kind !== 'synth' && (key === 'mods' || key === 'lfos')) continue;
+        if (t.kind !== 'drums' && (key === 'padNames' || key === 'padSounds')) continue;
+        if (t.kind !== 'sampler' && key === 'sound') continue;
         ok(JSON.stringify(t[key]) !== JSON.stringify(plain[key]), 'track ' + id + '.' + key + ' is the default');
       }
       for (const pid of Object.keys(t.params)) ok(t.params[pid] !== plain.params[pid] || plain.params[pid] === undefined, 'track ' + id + ' param ' + pid + ' is the default');
@@ -2778,7 +2878,7 @@ export function runChecks(recorded) {
     ok(d === '', 'not the same: ' + d);
     // (Not compared as text: cleanSong stores the tracks and patterns in the order of their lists,
     // which may be another key order than the song had. The lists themselves are compared above.)
-    return diff(s, out, 'song') === '' && out.trackOrder.join() === 'D,S' && out.patternOrder.join() === 'PC,PA,PB' && out !== s;
+    return diff(s, out, 'song') === '' && out.trackOrder.join() === 'D,S,P' && out.patternOrder.join() === 'PC,PA,PB' && out !== s;
   });
   r.check('the full song also survives being written out as JSON text and read back, before and after cleanSong', () => {
     const s = fullSong();
@@ -2798,6 +2898,9 @@ export function runChecks(recorded) {
     out.tracks.S.mods[0].amount = 0;
     out.tracks.S.lfos[0].points[0].y = 0.5;
     out.tracks.D.padNames.kick = 'x';
+    out.tracks.D.padSounds.snare.id = 'x';
+    out.tracks.P.sound.id = 'x';
+    out.tracks.P.params['play.start'] = 0.9;
     out.tracks.D.effects[0].params.time = 5;
     out.mixer[0].slots[3].link = '';
     out.mixer[2].slots[1] = null;
@@ -2822,6 +2925,7 @@ export function runChecks(recorded) {
       { kind: 'slot', at: (x) => x.mixer[2].slots[3] },
       { kind: 'track', at: (x) => x.tracks.S },
       { kind: 'track', at: (x) => x.tracks.D },
+      { kind: 'track', at: (x) => x.tracks.P },
       { kind: 'mod', at: (x) => x.tracks.S.mods[1] },
       { kind: 'point', at: (x) => x.tracks.S.lfos[1].points[1] },
       { kind: 'effect', at: (x) => x.tracks.D.effects[1] },
@@ -2873,6 +2977,11 @@ export function runChecks(recorded) {
       { op: 'modRemove', trackId: 'S', modId: 'm1' },
       { op: 'modAdd', trackId: 'S', mod: { id: 'm9', source: 'lfo2', target: 'osc1.level', amount: 0.1 } },
       { op: 'padName', trackId: 'D', pad: 'kick', name: '' },
+      { op: 'padSound', trackId: 'D', pad: 'kick', sound: { kind: 'builtin', id: 'tone' } },
+      { op: 'padSound', trackId: 'D', pad: 'snare', sound: null },
+      { op: 'trackSet', trackId: 'P', key: 'sound', value: { kind: 'builtin', id: 'tone' } },
+      { op: 'paramSet', trackId: 'P', param: 'loop.mode', value: 0 },
+      { op: 'patchLoad', trackId: 'P', params: { 'play.start': 0.25 }, sound: null },
       { op: 'lfoSet', trackId: 'S', index: 1, shape: { points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] } },
       { op: 'patchLoad', trackId: 'D', params: { 'kick.tune': -5 }, padNames: { snare: 'Snap' } },
       { op: 'fxSet', trackId: 'D', fxId: 'df1', key: 'link', value: '' },

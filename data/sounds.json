@@ -1,0 +1,26 @@
+{
+  "about": "The built-in sounds of the sound bank. No sample files: every PC makes them itself from our own drum machine and synth (engine/sounds/builtin.js), the same samples everywhere, and they are never sent between players. make.from 'drum': one hit of a drum type (pad = a pad id of data/drumParams.json, params = that pad's params, by their short id). make.from 'synth': one note of a preset of data/presets.json (pitch, vel, held for holdMs). maxSeconds: the longest it may ring (the tail is cut where it falls silent). root: the key the sound was made at (a sampler plays it at its own pitch there). Every sound is made at 48000 samples a second and scaled so its loudest sample is 'peak' of data/tuning.json engine.sounds.",
+  "sounds": [
+    {"id": "kick", "name": "Kick", "group": "Drums", "root": 60, "make": {"from": "drum", "pad": "kick"}},
+    {"id": "kick-long", "name": "Long kick", "group": "Drums", "root": 60, "make": {"from": "drum", "pad": "kick", "params": {"decay": 2.4, "tone": 0.35, "color": 0.7}, "maxSeconds": 3}},
+    {"id": "kick-short", "name": "Short kick", "group": "Drums", "root": 60, "make": {"from": "drum", "pad": "kick", "params": {"decay": 0.45, "tone": 0.7, "snap": 0.8}}},
+    {"id": "snare", "name": "Snare", "group": "Drums", "root": 60, "make": {"from": "drum", "pad": "snare"}},
+    {"id": "snare-tight", "name": "Tight snare", "group": "Drums", "root": 60, "make": {"from": "drum", "pad": "snare", "params": {"decay": 0.6, "tone": 0.75, "tune": 3}}},
+    {"id": "clap", "name": "Clap", "group": "Drums", "root": 60, "make": {"from": "drum", "pad": "clap"}},
+    {"id": "rim", "name": "Rim", "group": "Drums", "root": 60, "make": {"from": "drum", "pad": "rim"}},
+    {"id": "hat-closed", "name": "Closed hat", "group": "Drums", "root": 60, "make": {"from": "drum", "pad": "hatClosed"}},
+    {"id": "hat-open", "name": "Open hat", "group": "Drums", "root": 60, "make": {"from": "drum", "pad": "hatOpen"}},
+    {"id": "tom-low", "name": "Low tom", "group": "Drums", "root": 60, "make": {"from": "drum", "pad": "tomLow"}},
+    {"id": "tom-mid", "name": "Mid tom", "group": "Drums", "root": 60, "make": {"from": "drum", "pad": "tomMid"}},
+    {"id": "tom-high", "name": "High tom", "group": "Drums", "root": 60, "make": {"from": "drum", "pad": "tomHigh"}},
+    {"id": "cymbal", "name": "Cymbal", "group": "Drums", "root": 60, "make": {"from": "drum", "pad": "cymbal", "maxSeconds": 5}},
+    {"id": "bell", "name": "Bell", "group": "Drums", "root": 60, "make": {"from": "drum", "pad": "bell"}},
+    {"id": "shaker", "name": "Shaker", "group": "Drums", "root": 60, "make": {"from": "drum", "pad": "shaker"}},
+    {"id": "bass-stab", "name": "Bass stab", "group": "One-shots", "root": 36, "make": {"from": "synth", "preset": "rubber-sub", "pitch": 36, "vel": 0.9, "holdMs": 350, "maxSeconds": 2}},
+    {"id": "reese-stab", "name": "Reese stab", "group": "One-shots", "root": 36, "make": {"from": "synth", "preset": "reese-tunnel", "pitch": 36, "vel": 0.9, "holdMs": 600, "maxSeconds": 2.5}},
+    {"id": "keys-pluck", "name": "Pluck", "group": "One-shots", "root": 60, "make": {"from": "synth", "preset": "kite-pluck", "pitch": 60, "vel": 0.9, "holdMs": 300, "maxSeconds": 2}},
+    {"id": "mallet", "name": "Mallet", "group": "One-shots", "root": 72, "make": {"from": "synth", "preset": "glass-mallet", "pitch": 72, "vel": 0.9, "holdMs": 300, "maxSeconds": 2.5}},
+    {"id": "pad-swell", "name": "Pad swell", "group": "One-shots", "root": 60, "make": {"from": "synth", "preset": "slow-horizon", "pitch": 60, "vel": 0.8, "holdMs": 2500, "maxSeconds": 4.5}},
+    {"id": "noise-sweep", "name": "Noise sweep", "group": "One-shots", "root": 60, "make": {"from": "synth", "preset": "riser-storm", "pitch": 60, "vel": 0.9, "holdMs": 2500, "maxSeconds": 4}}
+  ]
+}

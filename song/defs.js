@@ -190,6 +190,8 @@ function presetList(value, kind) {
     if (Array.isArray(item.mods)) preset.mods = copyPlain(item.mods);
     if (Array.isArray(item.lfos)) preset.lfos = copyPlain(item.lfos);
     if (item.padNames && typeof item.padNames === 'object') preset.padNames = copyPlain(item.padNames);
+    if (item.padSounds && typeof item.padSounds === 'object') preset.padSounds = copyPlain(item.padSounds);
+    if (item.sound && typeof item.sound === 'object') preset.sound = copyPlain(item.sound);
     out.push(preset);
   }
   return out;
@@ -232,8 +234,37 @@ function shapeList(value) {
 }
 
 /**
+ * The built-in sounds of data/sounds.json: { id, name, group, root, make }, skipping entries
+ * without an id and repeated ids. `make` is copied as it is (the engine reads it).
+ * @param {any} value
+ * @returns {{list: import('./song.js').SoundDef[], byId: Object<string, import('./song.js').SoundDef>}}
+ */
+function soundList(value) {
+  /** @type {import('./song.js').SoundDef[]} */
+  const list = [];
+  /** @type {Object<string, import('./song.js').SoundDef>} */
+  const byId = {};
+  for (const item of listOf(value)) {
+    if (!item || typeof item !== 'object') continue;
+    const id = idOf(item.id);
+    if (id === null || has(byId, id)) continue;
+    const root = isNumber(item.root) ? clamp(Math.round(item.root), 0, 127) : 60;
+    const def = {
+      id,
+      name: typeof item.name === 'string' ? item.name : id,
+      group: typeof item.group === 'string' ? item.group : '',
+      root,
+      make: item.make && typeof item.make === 'object' ? copyPlain(item.make) : {},
+    };
+    list.push(def);
+    byId[id] = def;
+  }
+  return { list, byId };
+}
+
+/**
  * Build the Defs object from the parsed data files.
- * @param {any} raw  { synthParams, drumParams, effectParams, limits, wavetables, presets }
+ * @param {any} raw  { synthParams, drumParams, samplerParams, sounds, effectParams, limits, wavetables, presets, lfoShapes, randomize }
  * @returns {Defs}
  */
 export function buildDefs(raw) {
@@ -246,6 +277,20 @@ export function buildDefs(raw) {
   const pr = r.presets && typeof r.presets === 'object' ? r.presets : {};
   const ls = r.lfoShapes && typeof r.lfoShapes === 'object' ? r.lfoShapes : {};
   const rz = r.randomize && typeof r.randomize === 'object' ? r.randomize : {};
+  const smp = r.samplerParams && typeof r.samplerParams === 'object' ? r.samplerParams : {};
+  const snd = r.sounds && typeof r.sounds === 'object' ? r.sounds : {};
+  const lfoShapes = shapeList(ls.shapes);
+
+  // Sampler. A choice param with "choices": "lfoShapes" offers the built-in LFO shapes by name.
+  /** @type {ParamDef[]} */
+  const samplerParams = [];
+  /** @type {Object<string, ParamDef>} */
+  const samplerById = {};
+  for (const p of listOf(smp.params)) {
+    const raw1 = p && p.choices === 'lfoShapes' ? Object.assign({}, p, { choices: lfoShapes.map((s) => s.name) }) : p;
+    addParam(samplerParams, samplerById, buildParamDef(raw1, null, null, false));
+  }
+  const sounds = soundList(snd.sounds);
 
   // Synth.
   /** @type {ParamDef[]} */
@@ -321,13 +366,22 @@ export function buildDefs(raw) {
       // Captions of the filter's extra knob, by filter type index (types not in it ignore the knob).
       filterExtraNames: sp.filterExtraNames && typeof sp.filterExtraNames === 'object' ? copyPlain(sp.filterExtraNames) : {},
       // The built-in LFO shapes (data/lfoShapes.json) and the randomize ranges (data/randomize.json).
-      lfoShapes: shapeList(ls.shapes),
+      lfoShapes,
       randomize: copyPlain(rz),
     },
+    // The sampler's params (data/samplerParams.json), the synth filter type each of its filter
+    // choices plays, and the built-in sound a new sampler starts with.
+    sampler: {
+      params: samplerParams,
+      byId: samplerById,
+      filterTypes: listOf(smp.filterTypes).filter((n) => isNumber(n)).map((n) => Math.round(n)),
+      defaultSound: typeof smp.defaultSound === 'string' ? smp.defaultSound : '',
+    },
+    sounds,
     // labels: what tone, snap, color and sweep do on each drum type, by pad id (data/drumParams.json).
     drums: { pads, params: drumParams, byId: drumById, labels: dp.padLabels && typeof dp.padLabels === 'object' ? copyPlain(dp.padLabels) : {} },
     effects: { types },
     limits,
-    presets: { synth: presetList(pr.synth, 'synth'), drums: presetList(pr.drums, 'drums') },
+    presets: { synth: presetList(pr.synth, 'synth'), drums: presetList(pr.drums, 'drums'), sampler: presetList(pr.sampler, 'sampler') },
   };
 }

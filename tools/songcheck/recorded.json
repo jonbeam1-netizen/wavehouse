@@ -1,173 +1,2442 @@
 {
  "about": "Edit replay fixture for tools/song-check.html. Re-record only on purpose, when the song format changes.",
- "format": 5,
- "hash": "553456786eb28cdc",
+ "format": 6,
+ "hash": "e15a74a066b2574c",
  "edits": [
-  {"op":"songSet","key":"name","value":"Replay song"},
-  {"op":"songSet","key":"bpm","value":128},
-  {"op":"songSet","key":"swing","value":0.2},
-  {"op":"mixSet","mixer":0,"key":"volume","value":0.9},
-  {"op":"trackAdd","track":{"id":"t-1","name":"Bass","kind":"synth","color":3,"volume":0.8,"pan":0,"mute":false,"solo":false,"swing":1,"mixer":0,"params":{"osc1.level":0.8,"osc1.wave":1,"osc1.on":1,"filter1.cutoff":8000,"amp.attack":5,"no.id.below":0},"mods":[],"lfos":[{"points":[{"x":0,"y":0,"curve":0},{"x":0.5,"y":1,"curve":0},{"x":1,"y":0,"curve":0}]},{"points":[{"x":0,"y":0,"curve":0},{"x":0.5,"y":1,"curve":0},{"x":1,"y":0,"curve":0}]}],"padNames":{},"effects":[]},"index":0},
-  {"op":"trackAdd","track":{"id":"t-2","name":"Drums","kind":"drums","color":5,"volume":0.8,"pan":0,"mute":false,"solo":false,"swing":1,"mixer":0,"params":{"kick.tune":0,"kick.level":0.9,"snare.tune":0,"snare.level":0.9,"kit.drive":0},"mods":[],"lfos":[],"padNames":{},"effects":[]},"index":1},
-  {"op":"trackAdd","track":{"id":"t-3","name":"Pad","kind":"synth","color":7,"volume":0.8,"pan":0,"mute":false,"solo":false,"swing":1,"mixer":0,"params":{"osc1.level":0.8,"osc1.wave":1,"osc1.on":1,"filter1.cutoff":8000,"amp.attack":5,"no.id.below":0},"mods":[],"lfos":[{"points":[{"x":0,"y":0,"curve":0},{"x":0.5,"y":1,"curve":0},{"x":1,"y":0,"curve":0}]},{"points":[{"x":0,"y":0,"curve":0},{"x":0.5,"y":1,"curve":0},{"x":1,"y":0,"curve":0}]}],"padNames":{},"effects":[]},"index":0},
-  {"op":"trackSet","trackId":"t-1","key":"name","value":"Sub bass"},
-  {"op":"trackSet","trackId":"t-1","key":"color","value":9},
-  {"op":"trackSet","trackId":"t-1","key":"volume","value":1.1},
-  {"op":"trackSet","trackId":"t-1","key":"pan","value":-0.25},
-  {"op":"trackSet","trackId":"t-2","key":"mute","value":true},
-  {"op":"trackSet","trackId":"t-2","key":"solo","value":true},
-  {"op":"trackSet","trackId":"t-2","key":"swing","value":0.5},
-  {"op":"trackSet","trackId":"t-3","key":"swing","value":0},
-  {"op":"trackMove","trackId":"t-3","index":2},
-  {"op":"paramSet","trackId":"t-1","param":"filter1.cutoff","value":440},
-  {"op":"paramSet","trackId":"t-1","param":"osc1.wave","value":2},
-  {"op":"paramSet","trackId":"t-1","param":"osc1.on","value":0},
-  {"op":"paramSet","trackId":"t-1","param":"amp.attack","value":99999},
-  {"op":"paramSet","trackId":"t-2","param":"snare.tune","value":-3.5},
-  {"op":"modAdd","trackId":"t-1","mod":{"id":"m-1","source":"lfo1","target":"filter1.cutoff","amount":0.5}},
-  {"op":"modAdd","trackId":"t-1","mod":{"id":"m-2","source":"env2","target":"osc1.level","amount":-0.3},"index":0},
-  {"op":"modSet","trackId":"t-1","modId":"m-1","key":"amount","value":0.75},
-  {"op":"modSet","trackId":"t-1","modId":"m-2","key":"source","value":"macro1"},
-  {"op":"modSet","trackId":"t-1","modId":"m-2","key":"target","value":"filter1.cutoff"},
-  {"op":"modSet","trackId":"t-1","modId":"m-1","key":"curve","value":0.4},
-  {"op":"modSet","trackId":"t-1","modId":"m-1","key":"via","value":"macro1"},
-  {"op":"modSet","trackId":"t-1","modId":"m-2","key":"way","value":"two"},
-  {"op":"modAdd","trackId":"t-1","mod":{"id":"m-4","source":"lfo2","target":"osc1.level","amount":0.1,"curve":-0.2,"via":"env2","way":"one"}},
-  {"op":"modRemove","trackId":"t-1","modId":"m-1"},
-  {"op":"padName","trackId":"t-2","pad":"snare","name":"Crack"},
-  {"op":"lfoSet","trackId":"t-1","index":0,"shape":{"points":[{"x":0,"y":1,"curve":0},{"x":1,"y":0,"curve":-0.5}]}},
-  {"op":"lfoSet","trackId":"t-3","index":1,"shape":{"points":[{"x":0,"y":0,"curve":0},{"x":0.25,"y":1,"curve":0.3},{"x":0.5,"y":0.2,"curve":0},{"x":1,"y":0,"curve":0}]}},
-  {"op":"fxAdd","trackId":"t-1","fx":{"id":"fx-1","type":"delay","on":true,"params":{"time":375,"mix":0.25,"sync":0},"link":""}},
-  {"op":"mixFxPut","mixer":0,"slot":1,"effect":{"id":"fx-2","type":"delay","on":true,"mix":1,"params":{"time":375,"mix":0.25,"sync":0},"link":""}},
-  {"op":"fxAdd","trackId":"t-1","fx":{"id":"fx-3","type":"delay","on":true,"params":{"time":375,"mix":0.25,"sync":0},"link":""},"index":0},
-  {"op":"fxSet","trackId":"t-1","fxId":"fx-1","key":"time","value":250},
-  {"op":"fxSet","trackId":"t-1","fxId":"fx-3","key":"on","value":false},
-  {"op":"mixFxParam","fxId":"fx-2","param":"mix","value":0.4},
-  {"op":"mixFxSet","fxId":"fx-2","key":"link","value":"2"},
-  {"op":"fxMove","trackId":"t-1","fxId":"fx-3","index":1},
-  {"op":"fxRemove","trackId":"t-1","fxId":"fx-1"},
-  {"op":"patternAdd","pattern":{"id":"p-1","name":"Main","color":-1,"lengthSteps":16,"parts":{}}},
-  {"op":"patternAdd","pattern":{"id":"p-2"}},
-  {"op":"patternAdd","pattern":{"id":"p-3","name":"Break","color":4,"lengthSteps":32,"parts":{}},"index":0},
-  {"op":"patternAdd","index":1,"pattern":{"id":"p-4","name":"Pad A","color":11,"lengthSteps":64,"parts":{"t-3":{"notes":{"n-8":{"id":"n-8","start":0,"length":1536,"pitch":60,"vel":0.6}},"rowSteps":{"60":48}},"t-2":{"notes":{},"rowSteps":{}}}}},
-  {"op":"noteAdd","patternId":"p-1","trackId":"t-1","note":{"id":"n-1","start":0,"length":24,"pitch":36,"vel":0.9}},
-  {"op":"noteAdd","patternId":"p-1","trackId":"t-1","note":{"id":"n-2","start":48,"length":24,"pitch":43,"vel":0.7}},
-  {"op":"noteAdd","patternId":"p-1","trackId":"t-1","note":{"id":"n-3","start":96,"length":48,"pitch":41}},
-  {"op":"noteAdd","patternId":"p-1","trackId":"t-2","note":{"id":"n-4","start":0,"length":6,"pitch":36,"vel":1}},
-  {"op":"noteAdd","patternId":"p-1","trackId":"t-2","note":{"id":"n-5","start":96,"length":6,"pitch":37,"vel":0.8}},
-  {"op":"noteAdd","patternId":"p-1","trackId":"t-2","note":{"id":"n-6","start":192,"length":6,"pitch":36,"vel":1}},
-  {"op":"noteAdd","patternId":"p-1","trackId":"t-2","note":{"id":"n-1","start":288,"length":6,"pitch":37,"vel":0.4}},
-  {"op":"noteAdd","patternId":"p-1","trackId":"t-3","note":{"id":"n-7","start":12,"length":372,"pitch":72,"vel":0.5}},
-  {"op":"noteAdd","patternId":"p-3","trackId":"t-1","note":{"id":"n-9","start":12,"length":12,"pitch":50,"vel":0.5}},
-  {"op":"noteAdd","patternId":"p-3","trackId":"t-2","note":{"id":"n-10","start":36,"length":6,"pitch":37,"vel":0.7,"chance":0.5,"repeat":3}},
-  {"op":"noteSet","patternId":"p-1","trackId":"t-1","noteId":"n-2","changes":{"pitch":44}},
-  {"op":"noteSet","patternId":"p-1","trackId":"t-1","noteId":"n-3","changes":{"start":120,"length":24,"vel":0.33}},
-  {"op":"noteSet","patternId":"p-1","trackId":"t-2","noteId":"n-5","changes":{"vel":0.95}},
-  {"op":"noteSet","patternId":"p-1","trackId":"t-2","noteId":"n-1","changes":{"chance":0.25}},
-  {"op":"noteSet","patternId":"p-1","trackId":"t-1","noteId":"n-1","changes":{"chance":0.8,"repeat":2}},
-  {"op":"noteSet","patternId":"p-1","trackId":"t-2","noteId":"n-5","changes":{"repeat":4,"start":101}},
-  {"op":"noteRemove","patternId":"p-1","trackId":"t-2","noteId":"n-6"},
-  {"op":"noteRemove","patternId":"p-1","trackId":"t-3","noteId":"n-7"},
-  {"op":"noteAdd","patternId":"p-1","trackId":"t-3","note":{"id":"n-11","start":0,"length":384,"pitch":67,"vel":0.45,"chance":0.9}},
-  {"op":"rowSet","patternId":"p-1","trackId":"t-2","pitch":36,"steps":3},
-  {"op":"rowSet","patternId":"p-1","trackId":"t-2","pitch":37,"steps":5},
-  {"op":"rowSet","patternId":"p-1","trackId":"t-2","pitch":36,"steps":7},
-  {"op":"rowSet","patternId":"p-1","trackId":"t-1","pitch":44,"steps":12},
-  {"op":"rowSet","patternId":"p-1","trackId":"t-1","pitch":36,"steps":6},
-  {"op":"rowSet","patternId":"p-1","trackId":"t-2","pitch":37,"steps":0},
-  {"op":"rowSet","patternId":"p-2","trackId":"t-3","pitch":64,"steps":9},
-  {"op":"rowSet","patternId":"p-2","trackId":"t-3","pitch":64,"steps":0},
-  {"op":"rowSet","patternId":"p-3","trackId":"t-2","pitch":36,"steps":2},
-  {"op":"patternSet","patternId":"p-1","key":"name","value":"Main groove"},
-  {"op":"patternSet","patternId":"p-1","key":"color","value":6},
-  {"op":"patternSet","patternId":"p-3","key":"lengthSteps","value":48},
-  {"op":"patternSet","patternId":"p-4","key":"color","value":-1},
-  {"op":"patternSet","patternId":"p-3","key":"name","value":""},
-  {"op":"patternMove","patternId":"p-1","index":0},
-  {"op":"patternMove","patternId":"p-2","index":1},
-  {"op":"patternDup","patternId":"p-1","newId":"p-5"},
-  {"op":"patternDup","patternId":"p-3","newId":"p-6","name":"Break 2","index":0},
-  {"op":"noteSet","patternId":"p-5","trackId":"t-1","noteId":"n-1","changes":{"pitch":38}},
-  {"op":"noteRemove","patternId":"p-5","trackId":"t-2","noteId":"n-4"},
-  {"op":"patternSet","patternId":"p-5","key":"name","value":"Main groove B"},
-  {"op":"placeAdd","placement":{"id":"l-1","patternId":"p-1","lane":0,"startStep":0,"lengthSteps":64}},
-  {"op":"placeAdd","placement":{"id":"l-2","patternId":"p-4","lane":1,"startStep":0}},
-  {"op":"placeAdd","placement":{"id":"l-3","patternId":"p-3","lane":0,"startStep":64,"lengthSteps":32}},
-  {"op":"placeAdd","placement":{"id":"l-4","patternId":"p-2","lane":3,"startStep":0,"lengthSteps":128}},
-  {"op":"placeAdd","placement":{"id":"l-5","patternId":"p-5","lane":0,"startStep":16,"lengthSteps":16}},
-  {"op":"placeAdd","placement":{"id":"l-6","patternId":"p-3","lane":99,"startStep":160,"lengthSteps":20,"offsetSteps":4,"name":"Break run","color":2}},
-  {"op":"placeAdd","placement":{"id":"l-7","patternId":"p-1","lane":2.4,"startStep":0}},
-  {"op":"placeSet","placementId":"l-2","changes":{"lengthSteps":128}},
-  {"op":"placeSet","placementId":"l-3","changes":{"startStep":80,"lengthSteps":16}},
-  {"op":"placeSet","placementId":"l-3","changes":{"lane":2}},
-  {"op":"placeSet","placementId":"l-5","changes":{"lane":1,"startStep":128}},
-  {"op":"placeSet","placementId":"l-3","changes":{"startStep":84,"lengthSteps":12,"offsetSteps":4}},
-  {"op":"placeSet","placementId":"l-5","changes":{"name":"Outro"}},
-  {"op":"placeSet","placementId":"l-5","changes":{"color":6}},
-  {"op":"placeSet","placementId":"l-5","changes":{"patternId":"p-6","lengthSteps":5}},
-  {"op":"placeSet","placementId":"l-7","changes":{"lane":-3,"patternId":"p-2"}},
-  {"op":"batch","edits":[{"op":"placeSet","placementId":"l-2","changes":{"lengthSteps":40}},{"op":"placeAdd","placement":{"id":"l-8","patternId":"p-4","lane":1,"startStep":40,"lengthSteps":88,"offsetSteps":40}}]},
-  {"op":"placeSet","placementId":"l-6","changes":{"offsetSteps":0,"color":-1,"name":""}},
-  {"op":"placeRemove","placementId":"l-1"},
-  {"op":"markerAdd","marker":{"id":"k-1","step":0,"name":"Intro"}},
-  {"op":"markerAdd","marker":{"id":"k-2","step":64}},
-  {"op":"markerAdd","marker":{"id":"k-3","step":128,"name":"Drop"}},
-  {"op":"markerSet","markerId":"k-2","changes":{"name":"Verse"}},
-  {"op":"markerSet","markerId":"k-3","changes":{"step":144,"name":"Late drop"}},
-  {"op":"markerRemove","markerId":"k-1"},
-  {"op":"patchLoad","trackId":"t-3","params":{"osc1.level":0.5,"filter1.cutoff":1200},"mods":[{"id":"m-3","source":"lfo2","target":"osc1.level","amount":0.2}]},
-  {"op":"patchLoad","trackId":"t-2","params":{"kick.tune":-5,"snare.level":0.6,"kit.drive":0.3},"padNames":{"kick":"Boom"}},
-  {"op":"padName","trackId":"t-2","pad":"kick","name":""},
-  {"op":"padName","trackId":"t-2","pad":"snare","name":"Snap"},
-  {"op":"batch","edits":[{"op":"noteAdd","patternId":"p-3","trackId":"t-1","note":{"id":"n-12","start":168,"length":24,"pitch":48,"vel":0.8}},{"op":"paramSet","trackId":"t-3","param":"amp.attack","value":800},{"op":"batch","edits":[{"op":"trackSet","trackId":"t-3","key":"name","value":"Pad wide"}]}]},
-  {"op":"batch","edits":[{"op":"rowSet","patternId":"p-4","trackId":"t-3","pitch":60,"steps":40},{"op":"noteSet","patternId":"p-4","trackId":"t-3","noteId":"n-8","changes":{"repeat":2,"chance":0.9}},{"op":"patternSet","patternId":"p-4","key":"name","value":"Pad long"}]},
-  {"op":"patternRemove","patternId":"p-3"},
-  {"op":"placeAdd","placement":{"id":"l-9","patternId":"p-1","lane":3,"startStep":128,"lengthSteps":16}},
-  {"op":"patternRestore","pattern":{"id":"p-3","name":"","color":4,"lengthSteps":48,"parts":{"t-1":{"notes":{"n-9":{"id":"n-9","start":12,"length":12,"pitch":50,"vel":0.5,"chance":1,"repeat":1},"n-12":{"id":"n-12","start":168,"length":24,"pitch":48,"vel":0.8,"chance":1,"repeat":1}},"rowSteps":{}},"t-2":{"notes":{"n-10":{"id":"n-10","start":36,"length":6,"pitch":37,"vel":0.7,"chance":0.5,"repeat":3}},"rowSteps":{"36":2}}}},"index":4,"placements":[{"id":"l-3","patternId":"p-3","lane":2,"startStep":84,"lengthSteps":12,"offsetSteps":4,"name":"","color":-1},{"id":"l-6","patternId":"p-3","lane":3,"startStep":160,"lengthSteps":20,"offsetSteps":0,"name":"","color":-1}]},
-  {"op":"fxSet","trackId":"t-1","fxId":"fx-3","key":"link","value":"t-3"},
-  {"op":"trackRemove","trackId":"t-3"},
-  {"op":"trackAdd","track":{"id":"t-4","name":"Perc","kind":"drums","color":11,"volume":0.8,"pan":0,"mute":false,"solo":false,"swing":1,"mixer":0,"params":{"kick.tune":0,"kick.level":0.9,"snare.tune":0,"snare.level":0.9,"kit.drive":0},"mods":[],"lfos":[],"padNames":{},"effects":[]}},
-  {"op":"noteAdd","patternId":"p-4","trackId":"t-4","note":{"id":"n-13","start":0,"length":6,"pitch":36}},
-  {"op":"batch","edits":[{"op":"trackRestore","track":{"id":"t-3","name":"Pad wide","kind":"synth","color":7,"volume":0.8,"pan":0,"mute":false,"solo":false,"swing":0,"mixer":0,"params":{"osc1.level":0.5,"osc1.wave":1,"osc1.on":1,"filter1.cutoff":1200,"amp.attack":800,"no.id.below":0},"mods":[{"id":"m-3","source":"lfo2","target":"osc1.level","amount":0.2,"curve":0,"via":"","way":""}],"lfos":[{"points":[{"x":0,"y":0,"curve":0},{"x":0.5,"y":1,"curve":0},{"x":1,"y":0,"curve":0}]},{"points":[{"x":0,"y":0,"curve":0},{"x":0.5,"y":1,"curve":0},{"x":1,"y":0,"curve":0}]}],"padNames":{},"effects":[]},"index":2,"parts":{"p-1":{"notes":{"n-11":{"id":"n-11","start":0,"length":384,"pitch":67,"vel":0.45,"chance":0.9,"repeat":1}},"rowSteps":{}},"p-4":{"notes":{"n-8":{"id":"n-8","start":0,"length":1536,"pitch":60,"vel":0.6,"chance":0.9,"repeat":2}},"rowSteps":{"60":40}},"p-5":{"notes":{"n-11":{"id":"n-11","start":0,"length":384,"pitch":67,"vel":0.45,"chance":0.9,"repeat":1}},"rowSteps":{}}}},{"op":"fxSet","trackId":"t-1","fxId":"fx-3","key":"link","value":"t-3"}]},
-  {"op":"trackRemove","trackId":"t-4"},
-  {"op":"trackRemove","trackId":"t-2"},
-  {"op":"trackRestore","track":{"id":"t-2","name":"Drums","kind":"drums","color":5,"volume":0.8,"pan":0,"mute":true,"solo":true,"swing":0.5,"mixer":0,"params":{"kick.tune":-5,"kick.level":0.9,"snare.tune":0,"snare.level":0.6,"kit.drive":0.3},"mods":[],"lfos":[],"padNames":{"snare":"Snap"},"effects":[]},"index":1,"parts":{"p-1":{"notes":{"n-4":{"id":"n-4","start":0,"length":6,"pitch":36,"vel":1,"chance":1,"repeat":1},"n-5":{"id":"n-5","start":101,"length":6,"pitch":37,"vel":0.95,"chance":1,"repeat":4},"n-1":{"id":"n-1","start":288,"length":6,"pitch":37,"vel":0.4,"chance":0.25,"repeat":1}},"rowSteps":{"36":7}},"p-5":{"notes":{"n-5":{"id":"n-5","start":101,"length":6,"pitch":37,"vel":0.95,"chance":1,"repeat":4},"n-1":{"id":"n-1","start":288,"length":6,"pitch":37,"vel":0.4,"chance":0.25,"repeat":1}},"rowSteps":{"36":7}},"p-6":{"notes":{"n-10":{"id":"n-10","start":36,"length":6,"pitch":37,"vel":0.7,"chance":0.5,"repeat":3}},"rowSteps":{"36":2}},"p-3":{"notes":{"n-10":{"id":"n-10","start":36,"length":6,"pitch":37,"vel":0.7,"chance":0.5,"repeat":3}},"rowSteps":{"36":2}}}},
-  {"op":"trackRemove","trackId":"t-1"},
-  {"op":"patternRemove","patternId":"p-5"},
-  {"op":"trackRestore","track":{"id":"t-1","name":"Sub bass","kind":"synth","color":9,"volume":1.1,"pan":-0.25,"mute":false,"solo":false,"swing":1,"mixer":0,"params":{"osc1.level":0.8,"osc1.wave":2,"osc1.on":0,"filter1.cutoff":440,"amp.attack":5000,"no.id.below":0},"mods":[{"id":"m-2","source":"macro1","target":"filter1.cutoff","amount":-0.3,"curve":0,"via":"","way":"two"},{"id":"m-4","source":"lfo2","target":"osc1.level","amount":0.1,"curve":-0.2,"via":"env2","way":"one"}],"lfos":[{"points":[{"x":0,"y":1,"curve":0},{"x":1,"y":0,"curve":-0.5}]},{"points":[{"x":0,"y":0,"curve":0},{"x":0.5,"y":1,"curve":0},{"x":1,"y":0,"curve":0}]}],"padNames":{},"effects":[{"id":"fx-3","type":"delay","on":false,"params":{"time":375,"mix":0.25,"sync":0},"link":"t-3"}]},"index":0,"parts":{"p-1":{"notes":{"n-1":{"id":"n-1","start":0,"length":24,"pitch":36,"vel":0.9,"chance":0.8,"repeat":2},"n-2":{"id":"n-2","start":48,"length":24,"pitch":44,"vel":0.7,"chance":1,"repeat":1},"n-3":{"id":"n-3","start":120,"length":24,"pitch":41,"vel":0.33,"chance":1,"repeat":1}},"rowSteps":{"36":6,"44":12}},"p-5":{"notes":{"n-1":{"id":"n-1","start":0,"length":24,"pitch":38,"vel":0.9,"chance":0.8,"repeat":2},"n-2":{"id":"n-2","start":48,"length":24,"pitch":44,"vel":0.7,"chance":1,"repeat":1},"n-3":{"id":"n-3","start":120,"length":24,"pitch":41,"vel":0.33,"chance":1,"repeat":1}},"rowSteps":{"36":6,"44":12}},"p-6":{"notes":{"n-9":{"id":"n-9","start":12,"length":12,"pitch":50,"vel":0.5,"chance":1,"repeat":1}},"rowSteps":{}},"p-3":{"notes":{"n-9":{"id":"n-9","start":12,"length":12,"pitch":50,"vel":0.5,"chance":1,"repeat":1},"n-12":{"id":"n-12","start":168,"length":24,"pitch":48,"vel":0.8,"chance":1,"repeat":1}},"rowSteps":{}}}},
-  {"op":"patternRestore","pattern":{"id":"p-5","name":"Main groove B","color":6,"lengthSteps":16,"parts":{"t-3":{"notes":{"n-11":{"id":"n-11","start":0,"length":384,"pitch":67,"vel":0.45,"chance":0.9,"repeat":1}},"rowSteps":{}},"t-2":{"notes":{"n-5":{"id":"n-5","start":101,"length":6,"pitch":37,"vel":0.95,"chance":1,"repeat":4},"n-1":{"id":"n-1","start":288,"length":6,"pitch":37,"vel":0.4,"chance":0.25,"repeat":1}},"rowSteps":{"36":7}}}},"index":2,"placements":[]},
-  {"op":"patternRemove","patternId":"p-6"},
-  {"op":"trackRemove","trackId":"t-2"},
-  {"op":"patternRestore","pattern":{"id":"p-6","name":"Break 2","color":4,"lengthSteps":48,"parts":{"t-2":{"notes":{"n-10":{"id":"n-10","start":36,"length":6,"pitch":37,"vel":0.7,"chance":0.5,"repeat":3}},"rowSteps":{"36":2}},"t-1":{"notes":{"n-9":{"id":"n-9","start":12,"length":12,"pitch":50,"vel":0.5,"chance":1,"repeat":1}},"rowSteps":{}}}},"index":0,"placements":[{"id":"l-5","patternId":"p-6","lane":1,"startStep":128,"lengthSteps":5,"offsetSteps":0,"name":"Outro","color":6}]},
-  {"op":"trackRestore","track":{"id":"t-2","name":"Drums","kind":"drums","color":5,"volume":0.8,"pan":0,"mute":true,"solo":true,"swing":0.5,"mixer":0,"params":{"kick.tune":-5,"kick.level":0.9,"snare.tune":0,"snare.level":0.6,"kit.drive":0.3},"mods":[],"lfos":[],"padNames":{"snare":"Snap"},"effects":[]},"index":1,"parts":{"p-1":{"notes":{"n-4":{"id":"n-4","start":0,"length":6,"pitch":36,"vel":1,"chance":1,"repeat":1},"n-5":{"id":"n-5","start":101,"length":6,"pitch":37,"vel":0.95,"chance":1,"repeat":4},"n-1":{"id":"n-1","start":288,"length":6,"pitch":37,"vel":0.4,"chance":0.25,"repeat":1}},"rowSteps":{"36":7}},"p-3":{"notes":{"n-10":{"id":"n-10","start":36,"length":6,"pitch":37,"vel":0.7,"chance":0.5,"repeat":3}},"rowSteps":{"36":2}},"p-5":{"notes":{"n-5":{"id":"n-5","start":101,"length":6,"pitch":37,"vel":0.95,"chance":1,"repeat":4},"n-1":{"id":"n-1","start":288,"length":6,"pitch":37,"vel":0.4,"chance":0.25,"repeat":1}},"rowSteps":{"36":7}}}},
-  {"op":"trackSet","trackId":"t-1","key":"mixer","value":1},
-  {"op":"trackSet","trackId":"t-2","key":"mixer","value":2},
-  {"op":"trackSet","trackId":"t-3","key":"mixer","value":1},
-  {"op":"mixSet","mixer":1,"key":"name","value":"Low end"},
-  {"op":"mixSet","mixer":1,"key":"color","value":3},
-  {"op":"mixSet","mixer":1,"key":"volume","value":0.85},
-  {"op":"mixSet","mixer":2,"key":"pan","value":0.3},
-  {"op":"mixSet","mixer":2,"key":"mute","value":true},
-  {"op":"mixSet","mixer":3,"key":"solo","value":true},
-  {"op":"mixSet","mixer":0,"key":"pan","value":-0.05},
-  {"op":"mixFxPut","mixer":1,"slot":2,"effect":{"id":"fx-4","type":"delay","on":true,"mix":1,"params":{"time":375,"mix":0.25,"sync":0},"link":""}},
-  {"op":"mixFxPut","mixer":1,"slot":3,"effect":{"id":"fx-5","type":"gate","on":true,"mix":0.5,"params":{"amount":0.5},"link":"2"}},
-  {"op":"mixFxMove","mixer":1,"from":2,"to":0,"fxId":"fx-4"},
-  {"op":"mixFxMove","mixer":1,"from":0,"to":3},
-  {"op":"mixFxMove","mixer":1,"from":3,"toMixer":4,"to":1},
-  {"op":"mixFxSet","fxId":"fx-4","key":"on","value":false},
-  {"op":"mixFxSet","fxId":"fx-5","key":"mix","value":0.25},
-  {"op":"mixFxParam","fxId":"fx-4","param":"time","value":120},
-  {"op":"mixFxSet","fxId":"fx-4","key":"type","value":"gate"},
-  {"op":"mixFxParam","fxId":"fx-4","param":"amount","value":0.9},
-  {"op":"batch","edits":[{"op":"mixFxRemove","mixer":4,"slot":1,"fxId":"fx-4"},{"op":"mixFxPut","mixer":4,"slot":1,"effect":{"id":"fx-4","type":"delay","on":false,"mix":1,"params":{"time":120,"mix":0.25,"sync":0},"link":""}}]},
-  {"op":"mixFxRemove","mixer":1,"slot":0,"fxId":"fx-5"},
-  {"op":"mixFxPut","mixer":1,"slot":0,"effect":{"id":"fx-5","type":"gate","on":true,"mix":0.25,"params":{"amount":0.5},"link":"2"}},
-  {"op":"mixSet","mixer":3,"key":"solo","value":false},
-  {"op":"patternAdd","pattern":{"id":"p-7","name":"Fill","color":-1,"lengthSteps":8,"parts":{}},"index":2},
-  {"op":"placeAdd","placement":{"id":"l-10","patternId":"p-7","lane":2,"startStep":200}},
-  {"op":"patternMove","patternId":"p-7","index":99},
-  {"op":"songSet","key":"bpm","value":140.5},
-  {"op":"songSet","key":"swing","value":0.65}
+  {
+   "op": "songSet",
+   "key": "name",
+   "value": "Replay song"
+  },
+  {
+   "op": "songSet",
+   "key": "bpm",
+   "value": 128
+  },
+  {
+   "op": "songSet",
+   "key": "swing",
+   "value": 0.2
+  },
+  {
+   "op": "mixSet",
+   "mixer": 0,
+   "key": "volume",
+   "value": 0.9
+  },
+  {
+   "op": "trackAdd",
+   "track": {
+    "id": "t-1",
+    "name": "Bass",
+    "kind": "synth",
+    "color": 3,
+    "volume": 0.8,
+    "pan": 0,
+    "mute": false,
+    "solo": false,
+    "swing": 1,
+    "mixer": 0,
+    "params": {
+     "osc1.level": 0.8,
+     "osc1.wave": 1,
+     "osc1.on": 1,
+     "filter1.cutoff": 8000,
+     "amp.attack": 5,
+     "no.id.below": 0
+    },
+    "mods": [],
+    "lfos": [
+     {
+      "points": [
+       {
+        "x": 0,
+        "y": 0,
+        "curve": 0
+       },
+       {
+        "x": 0.5,
+        "y": 1,
+        "curve": 0
+       },
+       {
+        "x": 1,
+        "y": 0,
+        "curve": 0
+       }
+      ]
+     },
+     {
+      "points": [
+       {
+        "x": 0,
+        "y": 0,
+        "curve": 0
+       },
+       {
+        "x": 0.5,
+        "y": 1,
+        "curve": 0
+       },
+       {
+        "x": 1,
+        "y": 0,
+        "curve": 0
+       }
+      ]
+     }
+    ],
+    "padNames": {},
+    "sound": null,
+    "padSounds": {},
+    "effects": []
+   },
+   "index": 0
+  },
+  {
+   "op": "trackAdd",
+   "track": {
+    "id": "t-2",
+    "name": "Drums",
+    "kind": "drums",
+    "color": 5,
+    "volume": 0.8,
+    "pan": 0,
+    "mute": false,
+    "solo": false,
+    "swing": 1,
+    "mixer": 0,
+    "params": {
+     "kick.tune": 0,
+     "kick.level": 0.9,
+     "snare.tune": 0,
+     "snare.level": 0.9,
+     "kit.drive": 0
+    },
+    "mods": [],
+    "lfos": [],
+    "padNames": {},
+    "sound": null,
+    "padSounds": {},
+    "effects": []
+   },
+   "index": 1
+  },
+  {
+   "op": "trackAdd",
+   "track": {
+    "id": "t-3",
+    "name": "Pad",
+    "kind": "synth",
+    "color": 7,
+    "volume": 0.8,
+    "pan": 0,
+    "mute": false,
+    "solo": false,
+    "swing": 1,
+    "mixer": 0,
+    "params": {
+     "osc1.level": 0.8,
+     "osc1.wave": 1,
+     "osc1.on": 1,
+     "filter1.cutoff": 8000,
+     "amp.attack": 5,
+     "no.id.below": 0
+    },
+    "mods": [],
+    "lfos": [
+     {
+      "points": [
+       {
+        "x": 0,
+        "y": 0,
+        "curve": 0
+       },
+       {
+        "x": 0.5,
+        "y": 1,
+        "curve": 0
+       },
+       {
+        "x": 1,
+        "y": 0,
+        "curve": 0
+       }
+      ]
+     },
+     {
+      "points": [
+       {
+        "x": 0,
+        "y": 0,
+        "curve": 0
+       },
+       {
+        "x": 0.5,
+        "y": 1,
+        "curve": 0
+       },
+       {
+        "x": 1,
+        "y": 0,
+        "curve": 0
+       }
+      ]
+     }
+    ],
+    "padNames": {},
+    "sound": null,
+    "padSounds": {},
+    "effects": []
+   },
+   "index": 0
+  },
+  {
+   "op": "trackSet",
+   "trackId": "t-1",
+   "key": "name",
+   "value": "Sub bass"
+  },
+  {
+   "op": "trackSet",
+   "trackId": "t-1",
+   "key": "color",
+   "value": 9
+  },
+  {
+   "op": "trackSet",
+   "trackId": "t-1",
+   "key": "volume",
+   "value": 1.1
+  },
+  {
+   "op": "trackSet",
+   "trackId": "t-1",
+   "key": "pan",
+   "value": -0.25
+  },
+  {
+   "op": "trackSet",
+   "trackId": "t-2",
+   "key": "mute",
+   "value": true
+  },
+  {
+   "op": "trackSet",
+   "trackId": "t-2",
+   "key": "solo",
+   "value": true
+  },
+  {
+   "op": "trackSet",
+   "trackId": "t-2",
+   "key": "swing",
+   "value": 0.5
+  },
+  {
+   "op": "trackSet",
+   "trackId": "t-3",
+   "key": "swing",
+   "value": 0
+  },
+  {
+   "op": "trackMove",
+   "trackId": "t-3",
+   "index": 2
+  },
+  {
+   "op": "paramSet",
+   "trackId": "t-1",
+   "param": "filter1.cutoff",
+   "value": 440
+  },
+  {
+   "op": "paramSet",
+   "trackId": "t-1",
+   "param": "osc1.wave",
+   "value": 2
+  },
+  {
+   "op": "paramSet",
+   "trackId": "t-1",
+   "param": "osc1.on",
+   "value": 0
+  },
+  {
+   "op": "paramSet",
+   "trackId": "t-1",
+   "param": "amp.attack",
+   "value": 99999
+  },
+  {
+   "op": "paramSet",
+   "trackId": "t-2",
+   "param": "snare.tune",
+   "value": -3.5
+  },
+  {
+   "op": "modAdd",
+   "trackId": "t-1",
+   "mod": {
+    "id": "m-1",
+    "source": "lfo1",
+    "target": "filter1.cutoff",
+    "amount": 0.5
+   }
+  },
+  {
+   "op": "modAdd",
+   "trackId": "t-1",
+   "mod": {
+    "id": "m-2",
+    "source": "env2",
+    "target": "osc1.level",
+    "amount": -0.3
+   },
+   "index": 0
+  },
+  {
+   "op": "modSet",
+   "trackId": "t-1",
+   "modId": "m-1",
+   "key": "amount",
+   "value": 0.75
+  },
+  {
+   "op": "modSet",
+   "trackId": "t-1",
+   "modId": "m-2",
+   "key": "source",
+   "value": "macro1"
+  },
+  {
+   "op": "modSet",
+   "trackId": "t-1",
+   "modId": "m-2",
+   "key": "target",
+   "value": "filter1.cutoff"
+  },
+  {
+   "op": "modSet",
+   "trackId": "t-1",
+   "modId": "m-1",
+   "key": "curve",
+   "value": 0.4
+  },
+  {
+   "op": "modSet",
+   "trackId": "t-1",
+   "modId": "m-1",
+   "key": "via",
+   "value": "macro1"
+  },
+  {
+   "op": "modSet",
+   "trackId": "t-1",
+   "modId": "m-2",
+   "key": "way",
+   "value": "two"
+  },
+  {
+   "op": "modAdd",
+   "trackId": "t-1",
+   "mod": {
+    "id": "m-4",
+    "source": "lfo2",
+    "target": "osc1.level",
+    "amount": 0.1,
+    "curve": -0.2,
+    "via": "env2",
+    "way": "one"
+   }
+  },
+  {
+   "op": "modRemove",
+   "trackId": "t-1",
+   "modId": "m-1"
+  },
+  {
+   "op": "padName",
+   "trackId": "t-2",
+   "pad": "snare",
+   "name": "Crack"
+  },
+  {
+   "op": "lfoSet",
+   "trackId": "t-1",
+   "index": 0,
+   "shape": {
+    "points": [
+     {
+      "x": 0,
+      "y": 1,
+      "curve": 0
+     },
+     {
+      "x": 1,
+      "y": 0,
+      "curve": -0.5
+     }
+    ]
+   }
+  },
+  {
+   "op": "lfoSet",
+   "trackId": "t-3",
+   "index": 1,
+   "shape": {
+    "points": [
+     {
+      "x": 0,
+      "y": 0,
+      "curve": 0
+     },
+     {
+      "x": 0.25,
+      "y": 1,
+      "curve": 0.3
+     },
+     {
+      "x": 0.5,
+      "y": 0.2,
+      "curve": 0
+     },
+     {
+      "x": 1,
+      "y": 0,
+      "curve": 0
+     }
+    ]
+   }
+  },
+  {
+   "op": "fxAdd",
+   "trackId": "t-1",
+   "fx": {
+    "id": "fx-1",
+    "type": "delay",
+    "on": true,
+    "params": {
+     "time": 375,
+     "mix": 0.25,
+     "sync": 0
+    },
+    "link": ""
+   }
+  },
+  {
+   "op": "mixFxPut",
+   "mixer": 0,
+   "slot": 1,
+   "effect": {
+    "id": "fx-2",
+    "type": "delay",
+    "on": true,
+    "mix": 1,
+    "params": {
+     "time": 375,
+     "mix": 0.25,
+     "sync": 0
+    },
+    "link": ""
+   }
+  },
+  {
+   "op": "fxAdd",
+   "trackId": "t-1",
+   "fx": {
+    "id": "fx-3",
+    "type": "delay",
+    "on": true,
+    "params": {
+     "time": 375,
+     "mix": 0.25,
+     "sync": 0
+    },
+    "link": ""
+   },
+   "index": 0
+  },
+  {
+   "op": "fxSet",
+   "trackId": "t-1",
+   "fxId": "fx-1",
+   "key": "time",
+   "value": 250
+  },
+  {
+   "op": "fxSet",
+   "trackId": "t-1",
+   "fxId": "fx-3",
+   "key": "on",
+   "value": false
+  },
+  {
+   "op": "mixFxParam",
+   "fxId": "fx-2",
+   "param": "mix",
+   "value": 0.4
+  },
+  {
+   "op": "mixFxSet",
+   "fxId": "fx-2",
+   "key": "link",
+   "value": "2"
+  },
+  {
+   "op": "fxMove",
+   "trackId": "t-1",
+   "fxId": "fx-3",
+   "index": 1
+  },
+  {
+   "op": "fxRemove",
+   "trackId": "t-1",
+   "fxId": "fx-1"
+  },
+  {
+   "op": "patternAdd",
+   "pattern": {
+    "id": "p-1",
+    "name": "Main",
+    "color": -1,
+    "lengthSteps": 16,
+    "parts": {}
+   }
+  },
+  {
+   "op": "patternAdd",
+   "pattern": {
+    "id": "p-2"
+   }
+  },
+  {
+   "op": "patternAdd",
+   "pattern": {
+    "id": "p-3",
+    "name": "Break",
+    "color": 4,
+    "lengthSteps": 32,
+    "parts": {}
+   },
+   "index": 0
+  },
+  {
+   "op": "patternAdd",
+   "index": 1,
+   "pattern": {
+    "id": "p-4",
+    "name": "Pad A",
+    "color": 11,
+    "lengthSteps": 64,
+    "parts": {
+     "t-3": {
+      "notes": {
+       "n-8": {
+        "id": "n-8",
+        "start": 0,
+        "length": 1536,
+        "pitch": 60,
+        "vel": 0.6
+       }
+      },
+      "rowSteps": {
+       "60": 48
+      }
+     },
+     "t-2": {
+      "notes": {},
+      "rowSteps": {}
+     }
+    }
+   }
+  },
+  {
+   "op": "noteAdd",
+   "patternId": "p-1",
+   "trackId": "t-1",
+   "note": {
+    "id": "n-1",
+    "start": 0,
+    "length": 24,
+    "pitch": 36,
+    "vel": 0.9
+   }
+  },
+  {
+   "op": "noteAdd",
+   "patternId": "p-1",
+   "trackId": "t-1",
+   "note": {
+    "id": "n-2",
+    "start": 48,
+    "length": 24,
+    "pitch": 43,
+    "vel": 0.7
+   }
+  },
+  {
+   "op": "noteAdd",
+   "patternId": "p-1",
+   "trackId": "t-1",
+   "note": {
+    "id": "n-3",
+    "start": 96,
+    "length": 48,
+    "pitch": 41
+   }
+  },
+  {
+   "op": "noteAdd",
+   "patternId": "p-1",
+   "trackId": "t-2",
+   "note": {
+    "id": "n-4",
+    "start": 0,
+    "length": 6,
+    "pitch": 36,
+    "vel": 1
+   }
+  },
+  {
+   "op": "noteAdd",
+   "patternId": "p-1",
+   "trackId": "t-2",
+   "note": {
+    "id": "n-5",
+    "start": 96,
+    "length": 6,
+    "pitch": 37,
+    "vel": 0.8
+   }
+  },
+  {
+   "op": "noteAdd",
+   "patternId": "p-1",
+   "trackId": "t-2",
+   "note": {
+    "id": "n-6",
+    "start": 192,
+    "length": 6,
+    "pitch": 36,
+    "vel": 1
+   }
+  },
+  {
+   "op": "noteAdd",
+   "patternId": "p-1",
+   "trackId": "t-2",
+   "note": {
+    "id": "n-1",
+    "start": 288,
+    "length": 6,
+    "pitch": 37,
+    "vel": 0.4
+   }
+  },
+  {
+   "op": "noteAdd",
+   "patternId": "p-1",
+   "trackId": "t-3",
+   "note": {
+    "id": "n-7",
+    "start": 12,
+    "length": 372,
+    "pitch": 72,
+    "vel": 0.5
+   }
+  },
+  {
+   "op": "noteAdd",
+   "patternId": "p-3",
+   "trackId": "t-1",
+   "note": {
+    "id": "n-9",
+    "start": 12,
+    "length": 12,
+    "pitch": 50,
+    "vel": 0.5
+   }
+  },
+  {
+   "op": "noteAdd",
+   "patternId": "p-3",
+   "trackId": "t-2",
+   "note": {
+    "id": "n-10",
+    "start": 36,
+    "length": 6,
+    "pitch": 37,
+    "vel": 0.7,
+    "chance": 0.5,
+    "repeat": 3
+   }
+  },
+  {
+   "op": "noteSet",
+   "patternId": "p-1",
+   "trackId": "t-1",
+   "noteId": "n-2",
+   "changes": {
+    "pitch": 44
+   }
+  },
+  {
+   "op": "noteSet",
+   "patternId": "p-1",
+   "trackId": "t-1",
+   "noteId": "n-3",
+   "changes": {
+    "start": 120,
+    "length": 24,
+    "vel": 0.33
+   }
+  },
+  {
+   "op": "noteSet",
+   "patternId": "p-1",
+   "trackId": "t-2",
+   "noteId": "n-5",
+   "changes": {
+    "vel": 0.95
+   }
+  },
+  {
+   "op": "noteSet",
+   "patternId": "p-1",
+   "trackId": "t-2",
+   "noteId": "n-1",
+   "changes": {
+    "chance": 0.25
+   }
+  },
+  {
+   "op": "noteSet",
+   "patternId": "p-1",
+   "trackId": "t-1",
+   "noteId": "n-1",
+   "changes": {
+    "chance": 0.8,
+    "repeat": 2
+   }
+  },
+  {
+   "op": "noteSet",
+   "patternId": "p-1",
+   "trackId": "t-2",
+   "noteId": "n-5",
+   "changes": {
+    "repeat": 4,
+    "start": 101
+   }
+  },
+  {
+   "op": "noteRemove",
+   "patternId": "p-1",
+   "trackId": "t-2",
+   "noteId": "n-6"
+  },
+  {
+   "op": "noteRemove",
+   "patternId": "p-1",
+   "trackId": "t-3",
+   "noteId": "n-7"
+  },
+  {
+   "op": "noteAdd",
+   "patternId": "p-1",
+   "trackId": "t-3",
+   "note": {
+    "id": "n-11",
+    "start": 0,
+    "length": 384,
+    "pitch": 67,
+    "vel": 0.45,
+    "chance": 0.9
+   }
+  },
+  {
+   "op": "rowSet",
+   "patternId": "p-1",
+   "trackId": "t-2",
+   "pitch": 36,
+   "steps": 3
+  },
+  {
+   "op": "rowSet",
+   "patternId": "p-1",
+   "trackId": "t-2",
+   "pitch": 37,
+   "steps": 5
+  },
+  {
+   "op": "rowSet",
+   "patternId": "p-1",
+   "trackId": "t-2",
+   "pitch": 36,
+   "steps": 7
+  },
+  {
+   "op": "rowSet",
+   "patternId": "p-1",
+   "trackId": "t-1",
+   "pitch": 44,
+   "steps": 12
+  },
+  {
+   "op": "rowSet",
+   "patternId": "p-1",
+   "trackId": "t-1",
+   "pitch": 36,
+   "steps": 6
+  },
+  {
+   "op": "rowSet",
+   "patternId": "p-1",
+   "trackId": "t-2",
+   "pitch": 37,
+   "steps": 0
+  },
+  {
+   "op": "rowSet",
+   "patternId": "p-2",
+   "trackId": "t-3",
+   "pitch": 64,
+   "steps": 9
+  },
+  {
+   "op": "rowSet",
+   "patternId": "p-2",
+   "trackId": "t-3",
+   "pitch": 64,
+   "steps": 0
+  },
+  {
+   "op": "rowSet",
+   "patternId": "p-3",
+   "trackId": "t-2",
+   "pitch": 36,
+   "steps": 2
+  },
+  {
+   "op": "patternSet",
+   "patternId": "p-1",
+   "key": "name",
+   "value": "Main groove"
+  },
+  {
+   "op": "patternSet",
+   "patternId": "p-1",
+   "key": "color",
+   "value": 6
+  },
+  {
+   "op": "patternSet",
+   "patternId": "p-3",
+   "key": "lengthSteps",
+   "value": 48
+  },
+  {
+   "op": "patternSet",
+   "patternId": "p-4",
+   "key": "color",
+   "value": -1
+  },
+  {
+   "op": "patternSet",
+   "patternId": "p-3",
+   "key": "name",
+   "value": ""
+  },
+  {
+   "op": "patternMove",
+   "patternId": "p-1",
+   "index": 0
+  },
+  {
+   "op": "patternMove",
+   "patternId": "p-2",
+   "index": 1
+  },
+  {
+   "op": "patternDup",
+   "patternId": "p-1",
+   "newId": "p-5"
+  },
+  {
+   "op": "patternDup",
+   "patternId": "p-3",
+   "newId": "p-6",
+   "name": "Break 2",
+   "index": 0
+  },
+  {
+   "op": "noteSet",
+   "patternId": "p-5",
+   "trackId": "t-1",
+   "noteId": "n-1",
+   "changes": {
+    "pitch": 38
+   }
+  },
+  {
+   "op": "noteRemove",
+   "patternId": "p-5",
+   "trackId": "t-2",
+   "noteId": "n-4"
+  },
+  {
+   "op": "patternSet",
+   "patternId": "p-5",
+   "key": "name",
+   "value": "Main groove B"
+  },
+  {
+   "op": "placeAdd",
+   "placement": {
+    "id": "l-1",
+    "patternId": "p-1",
+    "lane": 0,
+    "startStep": 0,
+    "lengthSteps": 64
+   }
+  },
+  {
+   "op": "placeAdd",
+   "placement": {
+    "id": "l-2",
+    "patternId": "p-4",
+    "lane": 1,
+    "startStep": 0
+   }
+  },
+  {
+   "op": "placeAdd",
+   "placement": {
+    "id": "l-3",
+    "patternId": "p-3",
+    "lane": 0,
+    "startStep": 64,
+    "lengthSteps": 32
+   }
+  },
+  {
+   "op": "placeAdd",
+   "placement": {
+    "id": "l-4",
+    "patternId": "p-2",
+    "lane": 3,
+    "startStep": 0,
+    "lengthSteps": 128
+   }
+  },
+  {
+   "op": "placeAdd",
+   "placement": {
+    "id": "l-5",
+    "patternId": "p-5",
+    "lane": 0,
+    "startStep": 16,
+    "lengthSteps": 16
+   }
+  },
+  {
+   "op": "placeAdd",
+   "placement": {
+    "id": "l-6",
+    "patternId": "p-3",
+    "lane": 99,
+    "startStep": 160,
+    "lengthSteps": 20,
+    "offsetSteps": 4,
+    "name": "Break run",
+    "color": 2
+   }
+  },
+  {
+   "op": "placeAdd",
+   "placement": {
+    "id": "l-7",
+    "patternId": "p-1",
+    "lane": 2.4,
+    "startStep": 0
+   }
+  },
+  {
+   "op": "placeSet",
+   "placementId": "l-2",
+   "changes": {
+    "lengthSteps": 128
+   }
+  },
+  {
+   "op": "placeSet",
+   "placementId": "l-3",
+   "changes": {
+    "startStep": 80,
+    "lengthSteps": 16
+   }
+  },
+  {
+   "op": "placeSet",
+   "placementId": "l-3",
+   "changes": {
+    "lane": 2
+   }
+  },
+  {
+   "op": "placeSet",
+   "placementId": "l-5",
+   "changes": {
+    "lane": 1,
+    "startStep": 128
+   }
+  },
+  {
+   "op": "placeSet",
+   "placementId": "l-3",
+   "changes": {
+    "startStep": 84,
+    "lengthSteps": 12,
+    "offsetSteps": 4
+   }
+  },
+  {
+   "op": "placeSet",
+   "placementId": "l-5",
+   "changes": {
+    "name": "Outro"
+   }
+  },
+  {
+   "op": "placeSet",
+   "placementId": "l-5",
+   "changes": {
+    "color": 6
+   }
+  },
+  {
+   "op": "placeSet",
+   "placementId": "l-5",
+   "changes": {
+    "patternId": "p-6",
+    "lengthSteps": 5
+   }
+  },
+  {
+   "op": "placeSet",
+   "placementId": "l-7",
+   "changes": {
+    "lane": -3,
+    "patternId": "p-2"
+   }
+  },
+  {
+   "op": "batch",
+   "edits": [
+    {
+     "op": "placeSet",
+     "placementId": "l-2",
+     "changes": {
+      "lengthSteps": 40
+     }
+    },
+    {
+     "op": "placeAdd",
+     "placement": {
+      "id": "l-8",
+      "patternId": "p-4",
+      "lane": 1,
+      "startStep": 40,
+      "lengthSteps": 88,
+      "offsetSteps": 40
+     }
+    }
+   ]
+  },
+  {
+   "op": "placeSet",
+   "placementId": "l-6",
+   "changes": {
+    "offsetSteps": 0,
+    "color": -1,
+    "name": ""
+   }
+  },
+  {
+   "op": "placeRemove",
+   "placementId": "l-1"
+  },
+  {
+   "op": "markerAdd",
+   "marker": {
+    "id": "k-1",
+    "step": 0,
+    "name": "Intro"
+   }
+  },
+  {
+   "op": "markerAdd",
+   "marker": {
+    "id": "k-2",
+    "step": 64
+   }
+  },
+  {
+   "op": "markerAdd",
+   "marker": {
+    "id": "k-3",
+    "step": 128,
+    "name": "Drop"
+   }
+  },
+  {
+   "op": "markerSet",
+   "markerId": "k-2",
+   "changes": {
+    "name": "Verse"
+   }
+  },
+  {
+   "op": "markerSet",
+   "markerId": "k-3",
+   "changes": {
+    "step": 144,
+    "name": "Late drop"
+   }
+  },
+  {
+   "op": "markerRemove",
+   "markerId": "k-1"
+  },
+  {
+   "op": "patchLoad",
+   "trackId": "t-3",
+   "params": {
+    "osc1.level": 0.5,
+    "filter1.cutoff": 1200
+   },
+   "mods": [
+    {
+     "id": "m-3",
+     "source": "lfo2",
+     "target": "osc1.level",
+     "amount": 0.2
+    }
+   ]
+  },
+  {
+   "op": "patchLoad",
+   "trackId": "t-2",
+   "params": {
+    "kick.tune": -5,
+    "snare.level": 0.6,
+    "kit.drive": 0.3
+   },
+   "padNames": {
+    "kick": "Boom"
+   }
+  },
+  {
+   "op": "padName",
+   "trackId": "t-2",
+   "pad": "kick",
+   "name": ""
+  },
+  {
+   "op": "padName",
+   "trackId": "t-2",
+   "pad": "snare",
+   "name": "Snap"
+  },
+  {
+   "op": "batch",
+   "edits": [
+    {
+     "op": "noteAdd",
+     "patternId": "p-3",
+     "trackId": "t-1",
+     "note": {
+      "id": "n-12",
+      "start": 168,
+      "length": 24,
+      "pitch": 48,
+      "vel": 0.8
+     }
+    },
+    {
+     "op": "paramSet",
+     "trackId": "t-3",
+     "param": "amp.attack",
+     "value": 800
+    },
+    {
+     "op": "batch",
+     "edits": [
+      {
+       "op": "trackSet",
+       "trackId": "t-3",
+       "key": "name",
+       "value": "Pad wide"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "op": "batch",
+   "edits": [
+    {
+     "op": "rowSet",
+     "patternId": "p-4",
+     "trackId": "t-3",
+     "pitch": 60,
+     "steps": 40
+    },
+    {
+     "op": "noteSet",
+     "patternId": "p-4",
+     "trackId": "t-3",
+     "noteId": "n-8",
+     "changes": {
+      "repeat": 2,
+      "chance": 0.9
+     }
+    },
+    {
+     "op": "patternSet",
+     "patternId": "p-4",
+     "key": "name",
+     "value": "Pad long"
+    }
+   ]
+  },
+  {
+   "op": "patternRemove",
+   "patternId": "p-3"
+  },
+  {
+   "op": "placeAdd",
+   "placement": {
+    "id": "l-9",
+    "patternId": "p-1",
+    "lane": 3,
+    "startStep": 128,
+    "lengthSteps": 16
+   }
+  },
+  {
+   "op": "patternRestore",
+   "pattern": {
+    "id": "p-3",
+    "name": "",
+    "color": 4,
+    "lengthSteps": 48,
+    "parts": {
+     "t-1": {
+      "notes": {
+       "n-9": {
+        "id": "n-9",
+        "start": 12,
+        "length": 12,
+        "pitch": 50,
+        "vel": 0.5,
+        "chance": 1,
+        "repeat": 1
+       },
+       "n-12": {
+        "id": "n-12",
+        "start": 168,
+        "length": 24,
+        "pitch": 48,
+        "vel": 0.8,
+        "chance": 1,
+        "repeat": 1
+       }
+      },
+      "rowSteps": {}
+     },
+     "t-2": {
+      "notes": {
+       "n-10": {
+        "id": "n-10",
+        "start": 36,
+        "length": 6,
+        "pitch": 37,
+        "vel": 0.7,
+        "chance": 0.5,
+        "repeat": 3
+       }
+      },
+      "rowSteps": {
+       "36": 2
+      }
+     }
+    }
+   },
+   "index": 4,
+   "placements": [
+    {
+     "id": "l-3",
+     "patternId": "p-3",
+     "lane": 2,
+     "startStep": 84,
+     "lengthSteps": 12,
+     "offsetSteps": 4,
+     "name": "",
+     "color": -1
+    },
+    {
+     "id": "l-6",
+     "patternId": "p-3",
+     "lane": 3,
+     "startStep": 160,
+     "lengthSteps": 20,
+     "offsetSteps": 0,
+     "name": "",
+     "color": -1
+    }
+   ]
+  },
+  {
+   "op": "fxSet",
+   "trackId": "t-1",
+   "fxId": "fx-3",
+   "key": "link",
+   "value": "t-3"
+  },
+  {
+   "op": "trackRemove",
+   "trackId": "t-3"
+  },
+  {
+   "op": "trackAdd",
+   "track": {
+    "id": "t-4",
+    "name": "Perc",
+    "kind": "drums",
+    "color": 11,
+    "volume": 0.8,
+    "pan": 0,
+    "mute": false,
+    "solo": false,
+    "swing": 1,
+    "mixer": 0,
+    "params": {
+     "kick.tune": 0,
+     "kick.level": 0.9,
+     "snare.tune": 0,
+     "snare.level": 0.9,
+     "kit.drive": 0
+    },
+    "mods": [],
+    "lfos": [],
+    "padNames": {},
+    "sound": null,
+    "padSounds": {},
+    "effects": []
+   }
+  },
+  {
+   "op": "noteAdd",
+   "patternId": "p-4",
+   "trackId": "t-4",
+   "note": {
+    "id": "n-13",
+    "start": 0,
+    "length": 6,
+    "pitch": 36
+   }
+  },
+  {
+   "op": "batch",
+   "edits": [
+    {
+     "op": "trackRestore",
+     "track": {
+      "id": "t-3",
+      "name": "Pad wide",
+      "kind": "synth",
+      "color": 7,
+      "volume": 0.8,
+      "pan": 0,
+      "mute": false,
+      "solo": false,
+      "swing": 0,
+      "mixer": 0,
+      "params": {
+       "osc1.level": 0.5,
+       "osc1.wave": 1,
+       "osc1.on": 1,
+       "filter1.cutoff": 1200,
+       "amp.attack": 800,
+       "no.id.below": 0
+      },
+      "mods": [
+       {
+        "id": "m-3",
+        "source": "lfo2",
+        "target": "osc1.level",
+        "amount": 0.2,
+        "curve": 0,
+        "via": "",
+        "way": ""
+       }
+      ],
+      "lfos": [
+       {
+        "points": [
+         {
+          "x": 0,
+          "y": 0,
+          "curve": 0
+         },
+         {
+          "x": 0.5,
+          "y": 1,
+          "curve": 0
+         },
+         {
+          "x": 1,
+          "y": 0,
+          "curve": 0
+         }
+        ]
+       },
+       {
+        "points": [
+         {
+          "x": 0,
+          "y": 0,
+          "curve": 0
+         },
+         {
+          "x": 0.5,
+          "y": 1,
+          "curve": 0
+         },
+         {
+          "x": 1,
+          "y": 0,
+          "curve": 0
+         }
+        ]
+       }
+      ],
+      "padNames": {},
+      "sound": null,
+      "padSounds": {},
+      "effects": []
+     },
+     "index": 2,
+     "parts": {
+      "p-1": {
+       "notes": {
+        "n-11": {
+         "id": "n-11",
+         "start": 0,
+         "length": 384,
+         "pitch": 67,
+         "vel": 0.45,
+         "chance": 0.9,
+         "repeat": 1
+        }
+       },
+       "rowSteps": {}
+      },
+      "p-4": {
+       "notes": {
+        "n-8": {
+         "id": "n-8",
+         "start": 0,
+         "length": 1536,
+         "pitch": 60,
+         "vel": 0.6,
+         "chance": 0.9,
+         "repeat": 2
+        }
+       },
+       "rowSteps": {
+        "60": 40
+       }
+      },
+      "p-5": {
+       "notes": {
+        "n-11": {
+         "id": "n-11",
+         "start": 0,
+         "length": 384,
+         "pitch": 67,
+         "vel": 0.45,
+         "chance": 0.9,
+         "repeat": 1
+        }
+       },
+       "rowSteps": {}
+      }
+     }
+    },
+    {
+     "op": "fxSet",
+     "trackId": "t-1",
+     "fxId": "fx-3",
+     "key": "link",
+     "value": "t-3"
+    }
+   ]
+  },
+  {
+   "op": "trackRemove",
+   "trackId": "t-4"
+  },
+  {
+   "op": "trackRemove",
+   "trackId": "t-2"
+  },
+  {
+   "op": "trackRestore",
+   "track": {
+    "id": "t-2",
+    "name": "Drums",
+    "kind": "drums",
+    "color": 5,
+    "volume": 0.8,
+    "pan": 0,
+    "mute": true,
+    "solo": true,
+    "swing": 0.5,
+    "mixer": 0,
+    "params": {
+     "kick.tune": -5,
+     "kick.level": 0.9,
+     "snare.tune": 0,
+     "snare.level": 0.6,
+     "kit.drive": 0.3
+    },
+    "mods": [],
+    "lfos": [],
+    "padNames": {
+     "snare": "Snap"
+    },
+    "sound": null,
+    "padSounds": {},
+    "effects": []
+   },
+   "index": 1,
+   "parts": {
+    "p-1": {
+     "notes": {
+      "n-4": {
+       "id": "n-4",
+       "start": 0,
+       "length": 6,
+       "pitch": 36,
+       "vel": 1,
+       "chance": 1,
+       "repeat": 1
+      },
+      "n-5": {
+       "id": "n-5",
+       "start": 101,
+       "length": 6,
+       "pitch": 37,
+       "vel": 0.95,
+       "chance": 1,
+       "repeat": 4
+      },
+      "n-1": {
+       "id": "n-1",
+       "start": 288,
+       "length": 6,
+       "pitch": 37,
+       "vel": 0.4,
+       "chance": 0.25,
+       "repeat": 1
+      }
+     },
+     "rowSteps": {
+      "36": 7
+     }
+    },
+    "p-5": {
+     "notes": {
+      "n-5": {
+       "id": "n-5",
+       "start": 101,
+       "length": 6,
+       "pitch": 37,
+       "vel": 0.95,
+       "chance": 1,
+       "repeat": 4
+      },
+      "n-1": {
+       "id": "n-1",
+       "start": 288,
+       "length": 6,
+       "pitch": 37,
+       "vel": 0.4,
+       "chance": 0.25,
+       "repeat": 1
+      }
+     },
+     "rowSteps": {
+      "36": 7
+     }
+    },
+    "p-6": {
+     "notes": {
+      "n-10": {
+       "id": "n-10",
+       "start": 36,
+       "length": 6,
+       "pitch": 37,
+       "vel": 0.7,
+       "chance": 0.5,
+       "repeat": 3
+      }
+     },
+     "rowSteps": {
+      "36": 2
+     }
+    },
+    "p-3": {
+     "notes": {
+      "n-10": {
+       "id": "n-10",
+       "start": 36,
+       "length": 6,
+       "pitch": 37,
+       "vel": 0.7,
+       "chance": 0.5,
+       "repeat": 3
+      }
+     },
+     "rowSteps": {
+      "36": 2
+     }
+    }
+   }
+  },
+  {
+   "op": "trackRemove",
+   "trackId": "t-1"
+  },
+  {
+   "op": "patternRemove",
+   "patternId": "p-5"
+  },
+  {
+   "op": "trackRestore",
+   "track": {
+    "id": "t-1",
+    "name": "Sub bass",
+    "kind": "synth",
+    "color": 9,
+    "volume": 1.1,
+    "pan": -0.25,
+    "mute": false,
+    "solo": false,
+    "swing": 1,
+    "mixer": 0,
+    "params": {
+     "osc1.level": 0.8,
+     "osc1.wave": 2,
+     "osc1.on": 0,
+     "filter1.cutoff": 440,
+     "amp.attack": 5000,
+     "no.id.below": 0
+    },
+    "mods": [
+     {
+      "id": "m-2",
+      "source": "macro1",
+      "target": "filter1.cutoff",
+      "amount": -0.3,
+      "curve": 0,
+      "via": "",
+      "way": "two"
+     },
+     {
+      "id": "m-4",
+      "source": "lfo2",
+      "target": "osc1.level",
+      "amount": 0.1,
+      "curve": -0.2,
+      "via": "env2",
+      "way": "one"
+     }
+    ],
+    "lfos": [
+     {
+      "points": [
+       {
+        "x": 0,
+        "y": 1,
+        "curve": 0
+       },
+       {
+        "x": 1,
+        "y": 0,
+        "curve": -0.5
+       }
+      ]
+     },
+     {
+      "points": [
+       {
+        "x": 0,
+        "y": 0,
+        "curve": 0
+       },
+       {
+        "x": 0.5,
+        "y": 1,
+        "curve": 0
+       },
+       {
+        "x": 1,
+        "y": 0,
+        "curve": 0
+       }
+      ]
+     }
+    ],
+    "padNames": {},
+    "sound": null,
+    "padSounds": {},
+    "effects": [
+     {
+      "id": "fx-3",
+      "type": "delay",
+      "on": false,
+      "params": {
+       "time": 375,
+       "mix": 0.25,
+       "sync": 0
+      },
+      "link": "t-3"
+     }
+    ]
+   },
+   "index": 0,
+   "parts": {
+    "p-1": {
+     "notes": {
+      "n-1": {
+       "id": "n-1",
+       "start": 0,
+       "length": 24,
+       "pitch": 36,
+       "vel": 0.9,
+       "chance": 0.8,
+       "repeat": 2
+      },
+      "n-2": {
+       "id": "n-2",
+       "start": 48,
+       "length": 24,
+       "pitch": 44,
+       "vel": 0.7,
+       "chance": 1,
+       "repeat": 1
+      },
+      "n-3": {
+       "id": "n-3",
+       "start": 120,
+       "length": 24,
+       "pitch": 41,
+       "vel": 0.33,
+       "chance": 1,
+       "repeat": 1
+      }
+     },
+     "rowSteps": {
+      "36": 6,
+      "44": 12
+     }
+    },
+    "p-5": {
+     "notes": {
+      "n-1": {
+       "id": "n-1",
+       "start": 0,
+       "length": 24,
+       "pitch": 38,
+       "vel": 0.9,
+       "chance": 0.8,
+       "repeat": 2
+      },
+      "n-2": {
+       "id": "n-2",
+       "start": 48,
+       "length": 24,
+       "pitch": 44,
+       "vel": 0.7,
+       "chance": 1,
+       "repeat": 1
+      },
+      "n-3": {
+       "id": "n-3",
+       "start": 120,
+       "length": 24,
+       "pitch": 41,
+       "vel": 0.33,
+       "chance": 1,
+       "repeat": 1
+      }
+     },
+     "rowSteps": {
+      "36": 6,
+      "44": 12
+     }
+    },
+    "p-6": {
+     "notes": {
+      "n-9": {
+       "id": "n-9",
+       "start": 12,
+       "length": 12,
+       "pitch": 50,
+       "vel": 0.5,
+       "chance": 1,
+       "repeat": 1
+      }
+     },
+     "rowSteps": {}
+    },
+    "p-3": {
+     "notes": {
+      "n-9": {
+       "id": "n-9",
+       "start": 12,
+       "length": 12,
+       "pitch": 50,
+       "vel": 0.5,
+       "chance": 1,
+       "repeat": 1
+      },
+      "n-12": {
+       "id": "n-12",
+       "start": 168,
+       "length": 24,
+       "pitch": 48,
+       "vel": 0.8,
+       "chance": 1,
+       "repeat": 1
+      }
+     },
+     "rowSteps": {}
+    }
+   }
+  },
+  {
+   "op": "patternRestore",
+   "pattern": {
+    "id": "p-5",
+    "name": "Main groove B",
+    "color": 6,
+    "lengthSteps": 16,
+    "parts": {
+     "t-3": {
+      "notes": {
+       "n-11": {
+        "id": "n-11",
+        "start": 0,
+        "length": 384,
+        "pitch": 67,
+        "vel": 0.45,
+        "chance": 0.9,
+        "repeat": 1
+       }
+      },
+      "rowSteps": {}
+     },
+     "t-2": {
+      "notes": {
+       "n-5": {
+        "id": "n-5",
+        "start": 101,
+        "length": 6,
+        "pitch": 37,
+        "vel": 0.95,
+        "chance": 1,
+        "repeat": 4
+       },
+       "n-1": {
+        "id": "n-1",
+        "start": 288,
+        "length": 6,
+        "pitch": 37,
+        "vel": 0.4,
+        "chance": 0.25,
+        "repeat": 1
+       }
+      },
+      "rowSteps": {
+       "36": 7
+      }
+     }
+    }
+   },
+   "index": 2,
+   "placements": []
+  },
+  {
+   "op": "patternRemove",
+   "patternId": "p-6"
+  },
+  {
+   "op": "trackRemove",
+   "trackId": "t-2"
+  },
+  {
+   "op": "patternRestore",
+   "pattern": {
+    "id": "p-6",
+    "name": "Break 2",
+    "color": 4,
+    "lengthSteps": 48,
+    "parts": {
+     "t-2": {
+      "notes": {
+       "n-10": {
+        "id": "n-10",
+        "start": 36,
+        "length": 6,
+        "pitch": 37,
+        "vel": 0.7,
+        "chance": 0.5,
+        "repeat": 3
+       }
+      },
+      "rowSteps": {
+       "36": 2
+      }
+     },
+     "t-1": {
+      "notes": {
+       "n-9": {
+        "id": "n-9",
+        "start": 12,
+        "length": 12,
+        "pitch": 50,
+        "vel": 0.5,
+        "chance": 1,
+        "repeat": 1
+       }
+      },
+      "rowSteps": {}
+     }
+    }
+   },
+   "index": 0,
+   "placements": [
+    {
+     "id": "l-5",
+     "patternId": "p-6",
+     "lane": 1,
+     "startStep": 128,
+     "lengthSteps": 5,
+     "offsetSteps": 0,
+     "name": "Outro",
+     "color": 6
+    }
+   ]
+  },
+  {
+   "op": "trackRestore",
+   "track": {
+    "id": "t-2",
+    "name": "Drums",
+    "kind": "drums",
+    "color": 5,
+    "volume": 0.8,
+    "pan": 0,
+    "mute": true,
+    "solo": true,
+    "swing": 0.5,
+    "mixer": 0,
+    "params": {
+     "kick.tune": -5,
+     "kick.level": 0.9,
+     "snare.tune": 0,
+     "snare.level": 0.6,
+     "kit.drive": 0.3
+    },
+    "mods": [],
+    "lfos": [],
+    "padNames": {
+     "snare": "Snap"
+    },
+    "sound": null,
+    "padSounds": {},
+    "effects": []
+   },
+   "index": 1,
+   "parts": {
+    "p-1": {
+     "notes": {
+      "n-4": {
+       "id": "n-4",
+       "start": 0,
+       "length": 6,
+       "pitch": 36,
+       "vel": 1,
+       "chance": 1,
+       "repeat": 1
+      },
+      "n-5": {
+       "id": "n-5",
+       "start": 101,
+       "length": 6,
+       "pitch": 37,
+       "vel": 0.95,
+       "chance": 1,
+       "repeat": 4
+      },
+      "n-1": {
+       "id": "n-1",
+       "start": 288,
+       "length": 6,
+       "pitch": 37,
+       "vel": 0.4,
+       "chance": 0.25,
+       "repeat": 1
+      }
+     },
+     "rowSteps": {
+      "36": 7
+     }
+    },
+    "p-3": {
+     "notes": {
+      "n-10": {
+       "id": "n-10",
+       "start": 36,
+       "length": 6,
+       "pitch": 37,
+       "vel": 0.7,
+       "chance": 0.5,
+       "repeat": 3
+      }
+     },
+     "rowSteps": {
+      "36": 2
+     }
+    },
+    "p-5": {
+     "notes": {
+      "n-5": {
+       "id": "n-5",
+       "start": 101,
+       "length": 6,
+       "pitch": 37,
+       "vel": 0.95,
+       "chance": 1,
+       "repeat": 4
+      },
+      "n-1": {
+       "id": "n-1",
+       "start": 288,
+       "length": 6,
+       "pitch": 37,
+       "vel": 0.4,
+       "chance": 0.25,
+       "repeat": 1
+      }
+     },
+     "rowSteps": {
+      "36": 7
+     }
+    }
+   }
+  },
+  {
+   "op": "trackSet",
+   "trackId": "t-1",
+   "key": "mixer",
+   "value": 1
+  },
+  {
+   "op": "trackSet",
+   "trackId": "t-2",
+   "key": "mixer",
+   "value": 2
+  },
+  {
+   "op": "trackSet",
+   "trackId": "t-3",
+   "key": "mixer",
+   "value": 1
+  },
+  {
+   "op": "mixSet",
+   "mixer": 1,
+   "key": "name",
+   "value": "Low end"
+  },
+  {
+   "op": "mixSet",
+   "mixer": 1,
+   "key": "color",
+   "value": 3
+  },
+  {
+   "op": "mixSet",
+   "mixer": 1,
+   "key": "volume",
+   "value": 0.85
+  },
+  {
+   "op": "mixSet",
+   "mixer": 2,
+   "key": "pan",
+   "value": 0.3
+  },
+  {
+   "op": "mixSet",
+   "mixer": 2,
+   "key": "mute",
+   "value": true
+  },
+  {
+   "op": "mixSet",
+   "mixer": 3,
+   "key": "solo",
+   "value": true
+  },
+  {
+   "op": "mixSet",
+   "mixer": 0,
+   "key": "pan",
+   "value": -0.05
+  },
+  {
+   "op": "mixFxPut",
+   "mixer": 1,
+   "slot": 2,
+   "effect": {
+    "id": "fx-4",
+    "type": "delay",
+    "on": true,
+    "mix": 1,
+    "params": {
+     "time": 375,
+     "mix": 0.25,
+     "sync": 0
+    },
+    "link": ""
+   }
+  },
+  {
+   "op": "mixFxPut",
+   "mixer": 1,
+   "slot": 3,
+   "effect": {
+    "id": "fx-5",
+    "type": "gate",
+    "on": true,
+    "mix": 0.5,
+    "params": {
+     "amount": 0.5
+    },
+    "link": "2"
+   }
+  },
+  {
+   "op": "mixFxMove",
+   "mixer": 1,
+   "from": 2,
+   "to": 0,
+   "fxId": "fx-4"
+  },
+  {
+   "op": "mixFxMove",
+   "mixer": 1,
+   "from": 0,
+   "to": 3
+  },
+  {
+   "op": "mixFxMove",
+   "mixer": 1,
+   "from": 3,
+   "toMixer": 4,
+   "to": 1
+  },
+  {
+   "op": "mixFxSet",
+   "fxId": "fx-4",
+   "key": "on",
+   "value": false
+  },
+  {
+   "op": "mixFxSet",
+   "fxId": "fx-5",
+   "key": "mix",
+   "value": 0.25
+  },
+  {
+   "op": "mixFxParam",
+   "fxId": "fx-4",
+   "param": "time",
+   "value": 120
+  },
+  {
+   "op": "mixFxSet",
+   "fxId": "fx-4",
+   "key": "type",
+   "value": "gate"
+  },
+  {
+   "op": "mixFxParam",
+   "fxId": "fx-4",
+   "param": "amount",
+   "value": 0.9
+  },
+  {
+   "op": "batch",
+   "edits": [
+    {
+     "op": "mixFxRemove",
+     "mixer": 4,
+     "slot": 1,
+     "fxId": "fx-4"
+    },
+    {
+     "op": "mixFxPut",
+     "mixer": 4,
+     "slot": 1,
+     "effect": {
+      "id": "fx-4",
+      "type": "delay",
+      "on": false,
+      "mix": 1,
+      "params": {
+       "time": 120,
+       "mix": 0.25,
+       "sync": 0
+      },
+      "link": ""
+     }
+    }
+   ]
+  },
+  {
+   "op": "mixFxRemove",
+   "mixer": 1,
+   "slot": 0,
+   "fxId": "fx-5"
+  },
+  {
+   "op": "mixFxPut",
+   "mixer": 1,
+   "slot": 0,
+   "effect": {
+    "id": "fx-5",
+    "type": "gate",
+    "on": true,
+    "mix": 0.25,
+    "params": {
+     "amount": 0.5
+    },
+    "link": "2"
+   }
+  },
+  {
+   "op": "mixSet",
+   "mixer": 3,
+   "key": "solo",
+   "value": false
+  },
+  {
+   "op": "trackAdd",
+   "track": {
+    "id": "t-5",
+    "name": "Chop",
+    "kind": "sampler",
+    "color": 2,
+    "volume": 0.8,
+    "pan": 0,
+    "mute": false,
+    "solo": false,
+    "swing": 1,
+    "mixer": 0,
+    "params": {
+     "play.start": 0,
+     "loop.mode": 0,
+     "pitch.keys": 1,
+     "lfo.shape": 0
+    },
+    "mods": [],
+    "lfos": [],
+    "padNames": {},
+    "sound": {
+     "kind": "builtin",
+     "id": "tone"
+    },
+    "padSounds": {},
+    "effects": []
+   }
+  },
+  {
+   "op": "paramSet",
+   "trackId": "t-5",
+   "param": "loop.mode",
+   "value": 2
+  },
+  {
+   "op": "paramSet",
+   "trackId": "t-5",
+   "param": "play.start",
+   "value": 0.125
+  },
+  {
+   "op": "trackSet",
+   "trackId": "t-5",
+   "key": "sound",
+   "value": {
+    "kind": "builtin",
+    "id": "thud"
+   }
+  },
+  {
+   "op": "noteAdd",
+   "patternId": "p-1",
+   "trackId": "t-5",
+   "note": {
+    "id": "n-14",
+    "start": 24,
+    "length": 48,
+    "pitch": 62,
+    "vel": 0.7
+   }
+  },
+  {
+   "op": "patchLoad",
+   "trackId": "t-5",
+   "params": {
+    "pitch.keys": 0
+   },
+   "sound": {
+    "kind": "builtin",
+    "id": "tone"
+   }
+  },
+  {
+   "op": "padSound",
+   "trackId": "t-2",
+   "pad": "snare",
+   "sound": {
+    "kind": "builtin",
+    "id": "thud"
+   }
+  },
+  {
+   "op": "padSound",
+   "trackId": "t-2",
+   "pad": "kick",
+   "sound": {
+    "kind": "builtin",
+    "id": "tone"
+   }
+  },
+  {
+   "op": "padSound",
+   "trackId": "t-2",
+   "pad": "kick",
+   "sound": null
+  },
+  {
+   "op": "trackSet",
+   "trackId": "t-5",
+   "key": "mixer",
+   "value": 3
+  },
+  {
+   "op": "trackRemove",
+   "trackId": "t-5"
+  },
+  {
+   "op": "trackRestore",
+   "track": {
+    "id": "t-5",
+    "name": "Chop",
+    "kind": "sampler",
+    "color": 2,
+    "volume": 0.8,
+    "pan": 0,
+    "mute": false,
+    "solo": false,
+    "swing": 1,
+    "mixer": 3,
+    "params": {
+     "play.start": 0,
+     "loop.mode": 0,
+     "pitch.keys": 0,
+     "lfo.shape": 0
+    },
+    "mods": [],
+    "lfos": [],
+    "padNames": {},
+    "sound": {
+     "kind": "builtin",
+     "id": "tone"
+    },
+    "padSounds": {},
+    "effects": []
+   },
+   "index": 3,
+   "parts": {
+    "p-1": {
+     "notes": {
+      "n-14": {
+       "id": "n-14",
+       "start": 24,
+       "length": 48,
+       "pitch": 62,
+       "vel": 0.7,
+       "chance": 1,
+       "repeat": 1
+      }
+     },
+     "rowSteps": {}
+    }
+   }
+  },
+  {
+   "op": "patternAdd",
+   "pattern": {
+    "id": "p-7",
+    "name": "Fill",
+    "color": -1,
+    "lengthSteps": 8,
+    "parts": {}
+   },
+   "index": 2
+  },
+  {
+   "op": "placeAdd",
+   "placement": {
+    "id": "l-10",
+    "patternId": "p-7",
+    "lane": 2,
+    "startStep": 200
+   }
+  },
+  {
+   "op": "patternMove",
+   "patternId": "p-7",
+   "index": 99
+  },
+  {
+   "op": "songSet",
+   "key": "bpm",
+   "value": 140.5
+  },
+  {
+   "op": "songSet",
+   "key": "swing",
+   "value": 0.65
+  }
  ]
 }
