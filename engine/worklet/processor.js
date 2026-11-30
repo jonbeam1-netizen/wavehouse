@@ -5,8 +5,10 @@
 //   2. per small block (32 samples), per instrument: the instrument (synth voices or drum hits), made
 //      in pieces split at those samples, then its own effects, volume, pan, mute and solo, added into
 //      its mixer track's bus (or straight into the master sum for mixer 0),
-//   3. per numbered mixer track that has sound (or a tail): its slots 1..10, then its fader, pan,
-//      mute and solo, added into the master sum,
+//   3. per numbered mixer track that has sound (or a tail), in an order where every track comes
+//      after the tracks routed into it: its slots 1..10, then its fader, pan and mute, added into
+//      every mixer track it is routed to and / or the master sum, times each route's level (song
+//      format 8; a mixer solo opens and closes routes, song/routes.js),
 //   4. the master stage (the master's slots, its fader and pan, the safety limiter),
 //   5. now and then tells the page the levels, where the song is and how busy it is.
 import {
@@ -16,7 +18,8 @@ import {
 import { SoundBank } from '../dsp/soundBank.js';
 import { SamplerTrack } from '../dsp/sampler.js';
 import { applyEdit } from '../../song/edits.js';
-import { slotEffects, anyMixerSolo } from '../../song/song.js';
+import { slotEffects } from '../../song/song.js';
+import { mixerRoutes, mixerOrder, soloPaths, routeOpen, soloLetsIn } from '../../song/routes.js';
 import { applySession, createSession } from '../../song/session.js';
 import { makeParamMap } from '../dsp/paramMap.js';
 import { makeSlots } from '../dsp/slots.js';
@@ -32,6 +35,7 @@ import { Sequencer, SeqTrack } from '../seq/sequencer.js';
 /** @typedef {import('../messages.js').TimedEvent} TimedEvent */
 /** @typedef {import('../dsp/fx/common.js').FxEnv} FxEnv */
 /** @typedef {import('../dsp/fx/common.js').FxBlock} FxBlock */
+/** @typedef {import('../../song/routes.js').SoloPaths} SoloPaths */
 
 const HAS_PERFORMANCE = typeof performance !== 'undefined' && typeof performance.now === 'function';
 
@@ -114,7 +118,14 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     const mixCount = Math.max(0, Math.round(o.defs.limits.mixerTracks || 0));
     /** @type {(MixBus|null)[]} */
     this.buses = [null];
-    for (let k = 1; k <= mixCount; k++) this.buses.push(new MixBus(this.fxEnv, o.numbers.trackFadeMs, k));
+    for (let k = 1; k <= mixCount; k++) this.buses.push(new MixBus(this.fxEnv, o.numbers.trackFadeMs, k, o.numbers.routeFadeMs));
+    /** @type {number[]} the numbered mixer tracks in the order they are mixed: each after every track routed into it */
+    this.order = [];
+    for (let k = 1; k <= mixCount; k++) this.order.push(k);
+    /** @type {SoloPaths} where a mixer solo lets sound through (song/routes.js) */
+    this.paths = soloPaths(this.song);
+    /** a route turned round waits for the old way to fade out; then the order is worked out again */
+    this.reorder = false;
 
     /** @type {Map<string, TrackEntry>} */
     this.entries = new Map();
@@ -378,13 +389,121 @@ class WavehouseProcessor extends AudioWorkletProcessor {
    */
   mixersSet(snap, reload) {
     const mixer = Array.isArray(this.song.mixer) ? this.song.mixer : [];
-    const solo = anyMixerSolo(this.song);
     for (let k = 1; k < this.buses.length; k++) {
       const bus = /** @type {MixBus} */ (this.buses[k]);
       const mt = mixer[k];
-      if (mt) bus.set(mt, reload ? slotEffects(mt) : [], solo, snap, reload);
-      else bus.set({ name: '', color: -1, volume: 0, pan: 0, mute: true, solo: false, slots: [] }, [], solo, snap, true);
+      if (mt) bus.set(mt, reload ? slotEffects(mt) : [], snap, reload);
+      else bus.set({ name: '', color: -1, volume: 0, pan: 0, mute: true, solo: false, slots: [], routes: [] }, [], snap, true);
     }
+    this.routesSet(snap);
+  }
+
+  /**
+   * Every numbered mixer track's routes from the song, with the mixer solo applied to them, and the
+   * order the mixer tracks are mixed in. Worked out when routes or solos change, never per block.
+   * @param {boolean} snap   no gliding (the start, a new song)
+   * @returns {void}
+   */
+  routesSet(snap) {
+    const song = this.song;
+    this.paths = soloPaths(song);
+    const paths = this.paths;
+    const count = this.buses.length;
+    for (let k = 1; k < count; k++) {
+      const routes = mixerRoutes(song, k).filter((r) => r.to >= 0 && r.to < count && r.to !== k);
+      const open = routes.map((r) => routeOpen(paths, k, r.to));
+      /** @type {MixBus} */ (this.buses[k]).setRoutes(routes, open, snap);
+    }
+    this.reorder = false;
+    // The order of mixing follows every route the sound thread still plays, fading-out ones too.
+    let order = this.orderOf((r) => true);
+    if (order === null) {
+      // A route was turned round (1 into 2 taken out, 2 into 1 made) while the old way still fades
+      // out: the new routes that would close the circle wait, silent, until it has faded; then the
+      // order is worked out again (see process) and they fade in.
+      order = this.orderOf((r) => r.dying || r.gain !== 0);
+      if (order !== null) {
+        const place = this.placesOf(order);
+        for (let k = 1; k < count; k++) {
+          for (const r of /** @type {MixBus} */ (this.buses[k]).routes) {
+            if (!r.dying && r.gain === 0 && r.to >= 1 && place[r.to] <= place[k]) { r.held = true; r.goal = 0; }
+          }
+        }
+        this.reorder = true;
+      } else {
+        // Never expected: the song's own routes have no loop. Follow them and drop what fades the other way.
+        order = mixerOrder(song).filter((k) => k >= 1 && k < count);
+        const place = this.placesOf(order);
+        for (let k = 1; k < count; k++) /** @type {MixBus} */ (this.buses[k]).dropBackward(place);
+      }
+    }
+    this.order = order;
+  }
+
+  /**
+   * The numbered mixer tracks in an order where each comes after every track routed into it, over
+   * the sound thread's routes that `use` picks (lowest number first where it does not matter), or
+   * null when those routes go round in a circle.
+   * @param {(r: import('../dsp/mixer.js').BusRoute) => boolean} use
+   * @returns {number[]|null}
+   */
+  orderOf(use) {
+    const count = this.buses.length;
+    /** @type {number[]} */
+    const waiting = [];
+    for (let k = 0; k < count; k++) waiting.push(0);
+    for (let k = 1; k < count; k++) {
+      for (const r of /** @type {MixBus} */ (this.buses[k]).routes) if (r.to >= 1 && r.to < count && use(r)) waiting[r.to] += 1;
+    }
+    /** @type {number[]} */
+    const order = [];
+    /** @type {boolean[]} */
+    const done = [];
+    for (let k = 0; k < count; k++) done.push(false);
+    while (order.length < count - 1) {
+      let next = -1;
+      for (let k = 1; k < count; k++) if (!done[k] && waiting[k] === 0) { next = k; break; }
+      if (next < 0) return null;
+      done[next] = true;
+      order.push(next);
+      for (const r of /** @type {MixBus} */ (this.buses[next]).routes) if (r.to >= 1 && r.to < count && use(r)) waiting[r.to] -= 1;
+    }
+    return order;
+  }
+
+  /**
+   * By mixer number, its place in an order of mixing (1 = first; 0 for the master).
+   * @param {number[]} order
+   * @returns {number[]}
+   */
+  placesOf(order) {
+    /** @type {number[]} */
+    const place = [];
+    for (let k = 0; k < this.buses.length; k++) place.push(0);
+    order.forEach((k, i) => { place[k] = i + 1; });
+    return place;
+  }
+
+  /**
+   * True while some mixer track still has a route fading out.
+   * @returns {boolean}
+   */
+  anyRouteDying() {
+    for (let k = 1; k < this.buses.length; k++) {
+      for (const r of /** @type {MixBus} */ (this.buses[k]).routes) if (r.dying) return true;
+    }
+    return false;
+  }
+
+  /**
+   * True when a mixer solo holds back an instrument that plays into mixer track `k` (it is heard
+   * only when k is soloed or feeds a soloed track; straight into the master it is held while any
+   * mixer track is soloed).
+   * @param {number} k
+   * @returns {boolean}
+   */
+  heldBySolo(k) {
+    return !soloLetsIn(this.paths, k);
   }
 
   /**
@@ -445,11 +564,16 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     } else if (op === 'songSet') {
       this.shared.bpm = song.bpm;
     } else if (op === 'mixSet') {
-      // A fader, pan, mute or solo of a mixer track (a solo there also silences the instruments
-      // that play straight into the master).
+      // A fader, pan, mute or solo of a mixer track (a solo opens and closes routes and holds back
+      // the instruments whose sound does not pass through a soloed track).
       if (edit.mixer === 0) this.masterSet();
       else this.mixersSet(false, false);
       if (edit.key === 'solo') this.updateStrips(false);
+    } else if (op === 'mixRouteSet' || op === 'mixRouteRemove' || op === 'mixRouteOnly') {
+      // Where a mixer track goes (song format 8): new routes fade in, gone ones fade out, and the
+      // solo state follows the new routes.
+      this.routesSet(false);
+      if (this.paths.any) this.updateStrips(false);
     } else if (op === 'mixFxPut' || op === 'mixFxRemove' || op === 'mixFxMove') {
       this.mixerSlotsSet(Math.round(edit.mixer));
       if (op === 'mixFxMove' && edit.toMixer !== undefined && edit.toMixer !== edit.mixer) this.mixerSlotsSet(Math.round(edit.toMixer));
@@ -511,10 +635,9 @@ class WavehouseProcessor extends AudioWorkletProcessor {
    */
   updateStrips(effects) {
     const solo = this.anySolo();
-    const mixSolo = anyMixerSolo(this.song);
     for (const id of this.song.trackOrder) {
       const entry = this.entries.get(id);
-      if (entry) entry.strip.set(this.song.tracks[id], solo, false, effects, mixSolo && entry.mixer === 0);
+      if (entry) entry.strip.set(this.song.tracks[id], solo, false, effects, this.heldBySolo(entry.mixer));
     }
   }
 
@@ -527,7 +650,6 @@ class WavehouseProcessor extends AudioWorkletProcessor {
   syncTracks(snap) {
     const song = this.song;
     const solo = this.anySolo();
-    const mixSolo = anyMixerSolo(song);
     const sq = this.numbers.seq;
     /** @type {TrackEntry[]} */
     const list = [];
@@ -553,12 +675,12 @@ class WavehouseProcessor extends AudioWorkletProcessor {
         };
         this.entries.set(id, entry);
         entry.inst.load(track, true);
-        entry.strip.set(track, solo, true, true, mixSolo && entry.mixer === 0);
+        entry.strip.set(track, solo, true, true, this.heldBySolo(entry.mixer));
         this.seqer.addTrack(entry, this.session);
       } else {
         entry.mixer = this.mixerOf(track);
         entry.inst.load(track, snap);
-        entry.strip.set(track, solo, snap, true, mixSolo && entry.mixer === 0);
+        entry.strip.set(track, solo, snap, true, this.heldBySolo(entry.mixer));
       }
       list.push(entry);
     }
@@ -708,13 +830,17 @@ class WavehouseProcessor extends AudioWorkletProcessor {
           strip.mix(tL, tR, n, bus.busL, bus.busR, 0);
         }
       }
-      // The numbered mixer tracks, after every instrument: slots, fader, pan into the master sum.
-      for (let k = 1; k < buses.length; k++) /** @type {MixBus} */ (buses[k]).process(n, L, R, at, mctx);
+      // The numbered mixer tracks, after every instrument, each after the tracks routed into it:
+      // slots, fader, pan, then into the places it is routed to.
+      const order = this.order;
+      for (let j = 0; j < order.length; j++) /** @type {MixBus} */ (buses[order[j]]).process(n, L, R, at, mctx, buses);
       // Levels for sidechain pumps: what each track (and mixer track) made in this small block, read in the next.
       for (let t = 0; t < this.list.length; t++) this.list[t].level = this.list[t].levelNow;
       for (let k = 1; k < buses.length; k++) { const b = /** @type {MixBus} */ (buses[k]); b.level = b.levelNow; }
       this.master.process(L, R, at, n, mctx);
     }
+    // A route that waited for a turned-round one to fade out may now be mixed in its place.
+    if (this.reorder && !this.anyRouteDying()) this.routesSet(false);
     if (out.length > 2) for (let ch = 2; ch < out.length; ch++) out[ch].fill(0);
 
     this.frames += frames;

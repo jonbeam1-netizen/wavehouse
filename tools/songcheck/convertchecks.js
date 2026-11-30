@@ -15,7 +15,7 @@ import { oldSong1, oldSong2, oldSong3, masterFollower3 } from '../oldsongs/fixtu
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('./checks.js').CheckResult} CheckResult */
 
-const GROUP = '13. Old songs converted (play-tests 0.001 to 0.003, song formats 1 to 6)';
+const GROUP = '13. Old songs converted (play-tests 0.001 to 0.005, song formats 1 to 7)';
 
 /**
  * A deep copy of plain data.
@@ -36,11 +36,25 @@ function names(song) {
 }
 
 /**
+ * A song of format 7 (play-tests 0.004 and 0.005) made from today's: no routes on any mixer track.
+ * @param {any} song   a song of today's format
+ * @returns {any}
+ */
+function asFormat7(song) {
+  const raw = clone(song);
+  raw.format = 7;
+  for (const mt of raw.mixer) delete mt.routes;
+  return raw;
+}
+
+/**
  * Run the converter checks.
  * @param {Defs} defs   the game's real defs
+ * @param {any} [song7]  tools/oldsongs/song7.json (a format 7 song with mixer tracks, slots, pans and a
+ *                       mute, whose sound before routes is recorded), when the page could read it
  * @returns {CheckResult[]}
  */
-export function runConvertChecks(defs) {
+export function runConvertChecks(defs, song7) {
   /** @type {CheckResult[]} */
   const list = [];
   /**
@@ -252,6 +266,47 @@ export function runConvertChecks(defs) {
     const long = 'x'.repeat(80);
     const n = convertedName(long, 3);
     return n.length <= MAX_NAME_LENGTH && n.endsWith(' (from 0.003)') && convertedName('', 1) === 'Song (from 0.001)' && convertedName('  Hi  ', 2) === 'Hi (from 0.002)' || n;
+  });
+  check('format 7 to 8: every numbered mixer track gets one route, into the master at 1; the master none; nothing else changes', () => {
+    const s = createSong(defs);
+    applyEdit(s, { op: 'mixSet', mixer: 3, key: 'pan', value: 0.5 }, defs);
+    const raw = asFormat7(s);
+    const before = JSON.stringify(raw);
+    const conv = convertSong(raw, defs);
+    if (!conv) return 'not converted';
+    const out = conv.raw;
+    const ok = out.format === 8 && conv.from === 7 && JSON.stringify(raw) === before && JSON.stringify(out.mixer[0].routes) === '[]' &&
+      out.mixer.slice(1).every((/** @type {any} */ mt) => JSON.stringify(mt.routes) === '[{"to":0,"amount":1}]');
+    // Everything but the routes and the format is exactly what it was.
+    const back = clone(out);
+    back.format = 7;
+    for (const mt of back.mixer) delete mt.routes;
+    return ok && JSON.stringify(back) === before && typeof CONVERT_STEPS[7] === 'function' || JSON.stringify(out.mixer.slice(0, 2));
+  });
+  check('format 7 opens converted as a new copy and comes out the same song as today\'s with default routes (hash for hash)', () => {
+    const s = createSong(defs);
+    applyEdit(s, { op: 'songSet', key: 'name', value: 'Late night' }, defs);
+    applyEdit(s, { op: 'trackAdd', track: Object.assign(createTrack(defs, 'synth', 'a', 'A', 2), { mixer: 2 }) }, defs);
+    applyEdit(s, { op: 'mixSet', mixer: 2, key: 'mute', value: true }, defs);
+    const o = openAnySong(asFormat7(s), defs, '0.005');
+    if (!o.song || !o.converted) return 'did not open converted: ' + o.reason;
+    applyEdit(s, { op: 'songSet', key: 'name', value: 'Late night (from 0.005)' }, defs);
+    return o.converted.from === 7 && o.song.name === 'Late night (from 0.005)' && hashSong(o.song) === hashSong(s) && songRefusal(asFormat7(s)) === 'old' || o.song.name;
+  });
+  check('the recorded format 7 song (tools/oldsongs/song7.json: mixer tracks, slots, pans, a muted mixer track) converts and keeps every mixer setting and slot', () => {
+    if (!song7) return 'tools/oldsongs/song7.json could not be read';
+    const raw = clone(song7);
+    const o = openAnySong(raw, defs);
+    const s = /** @type {any} */ (o.song);
+    if (!s || !o.converted) return 'did not open converted: ' + o.reason;
+    for (let m = 0; m < s.mixer.length; m++) {
+      const a = Object.assign({}, s.mixer[m]);
+      delete a.routes;
+      if (JSON.stringify(a) !== JSON.stringify(raw.mixer[m])) return 'mixer ' + m + ' changed';
+      if (JSON.stringify(s.mixer[m].routes) !== (m === 0 ? '[]' : '[{"to":0,"amount":1}]')) return 'mixer ' + m + ' routes ' + JSON.stringify(s.mixer[m].routes);
+    }
+    return s.format === 8 && s.trackOrder.join() === raw.trackOrder.join() && s.mixer[4].mute === true && s.tracks.lead.mixer === 4 && JSON.stringify(s.tracks) === JSON.stringify(raw.tracks) &&
+      JSON.stringify(s.patterns) === JSON.stringify(raw.patterns) || 'something else changed';
   });
   check('a song of today\'s format is not converted (openAnySong opens it as it is)', () => {
     const s = createSong(defs);

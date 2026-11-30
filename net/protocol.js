@@ -39,8 +39,15 @@ import { hashValue } from '../song/hash.js';
  *     in welcome / song carries `sounds`. A player in the players list carries `sounds` (takes
  *     sounds from friends). New messages soundsOk, sndHave, sndWant, sndNone, sndPart carry a
  *     sound's samples once, in pieces, to the friends who agree (net/README.md, "Sounds"). A player
- *     on protocol 6 or older is refused on hello. */
-export const PROTOCOL = 7;
+ *     on protocol 6 or older is refused on hello.
+ *  8: song format 8, mixer routes. New ops mixRouteSet, mixRouteRemove, mixRouteOnly (song/edits.js
+ *     defines their fields; they travel in `edit` / `ord` like every other edit). Every mixer track
+ *     in the song of welcome / song carries `routes` (a late joiner gets them with the song). A
+ *     route that would close a loop is refused when the host applies it, in the host's true order,
+ *     so two friends who each add a route that is fine alone but closes a loop together end with
+ *     the same song: the second one in the host's order comes back `refused` to its sender. A
+ *     player on protocol 7 or older is refused on hello. */
+export const PROTOCOL = 8;
 
 /** PeerJS 1.5.4 refuses (silently, with only an 'error' event) one JSON message of this many UTF-8 bytes
  *  or more. net/transport.js sends long messages in pieces under it; net/loopback.js refuses like PeerJS. */

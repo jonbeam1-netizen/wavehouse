@@ -10,6 +10,7 @@
     "smoothMs": 20,
     "tableSwapMs": 8,
     "trackFadeMs": 20,
+    "routeFadeMs": 20,
     "voiceGain": 0.5,
     "unisonMaxCents": 60,
     "unisonRangeCents": [60, 200, 1200],

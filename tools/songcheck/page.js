@@ -116,8 +116,15 @@ async function main() {
   try {
     const realDefs = (await loadData()).defs;
     results.push(...runMixChecks(realDefs));
-    // Old songs of play-tests 0.001 to 0.003, converted (song/convert.js).
-    results.push(...runConvertChecks(realDefs));
+    // Old songs of play-tests 0.001 to 0.005, converted (song/convert.js); the recorded format 7 song too.
+    let song7 = null;
+    try {
+      const res = await fetch(new URL('../oldsongs/song7.json', import.meta.url), { cache: 'no-store' });
+      if (res.ok) song7 = await res.json();
+    } catch (err) {
+      song7 = null;
+    }
+    results.push(...runConvertChecks(realDefs, song7));
   } catch (err) {
     results.push({ group: 'Mixer and effects', name: 'the data files of the game could be read', pass: false, detail: String(err) });
   }

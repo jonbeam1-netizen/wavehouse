@@ -1,10 +1,11 @@
 // convertSong(raw, defs): brings a song saved by an older play-test up to today's song format, as
-// plain data, one small step per format number (1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7). Plain data in,
+// plain data, one small step per format number (1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7 -> 8). Plain data in,
 // plain data out: no DOM, no audio, no clock. It never changes `raw`. The result is NOT trusted yet:
 // the open path puts it through cleanSong (song/validate.js) like any other song.
 //
 // Which play-test saved which format: 0.001 = format 1, 0.002 = format 2, 0.003 = format 3,
-// 0.004 = format 7. Formats 4, 5 and 6 were only ever on the test server between 0.003 and 0.004.
+// 0.004 and 0.005 = format 7. Formats 4, 5 and 6 were only ever on the test server between 0.003
+// and 0.004.
 //
 // The steps (each also says why the song sounds the same afterwards):
 //   1 -> 2  swing used to be how late the off 16ths are, in steps (0..0.75). It is now an amount
@@ -43,6 +44,11 @@
 //           may duck a little differently. The report counts these.
 //   5 -> 6  every instrument gets `sound: null` and `padSounds: {}` (the sampler came in 6).
 //   6 -> 7  the song gets an empty table of players' own sounds (`sounds: {}`).
+//   7 -> 8  mixer routes. Every numbered mixer track gets one route, into the master with all of
+//           its sound (`routes: [{ to: 0, amount: 1 }]`); the master gets none (`routes: []`).
+//           That is exactly where every mixer track went before routes, so the song sounds the
+//           same bit for bit (proven on a recorded format 7 song: tools/oldsongs/song7.json,
+//           engine-check group "convert").
 //
 // convertSong gives { raw, from, report } or null when the song is not shaped like a song of its
 // format at all. songFiles.js decides what the player is told (CONVERT_TEXT, convertedNote).
@@ -432,10 +438,24 @@ function sixToSeven(raw) {
 }
 
 /**
+ * 7 -> 8: every numbered mixer track gets one route, into the master with all of its sound; the
+ * master gets none. (A mixer list that is not a list is left as it is: cleanSong then makes the
+ * default mixer, which has the same routes.)
+ * @param {any} raw
+ * @returns {any}
+ */
+function sevenToEight(raw) {
+  if (!Array.isArray(raw.mixer)) return Object.assign({}, raw, { format: 8 });
+  const mixer = raw.mixer.map((/** @type {any} */ mt, /** @type {number} */ n) =>
+    isObj(mt) ? Object.assign({}, mt, { routes: n === 0 ? [] : [{ to: 0, amount: 1 }] }) : mt);
+  return Object.assign({}, raw, { format: 8, mixer });
+}
+
+/**
  * The steps by the format they start from.
  * @type {Object<number, (raw: any, defs: Defs, report: ConvertReport) => any>}
  */
-export const CONVERT_STEPS = Object.freeze({ 1: oneToTwo, 2: twoToThree, 3: threeToFour, 4: fourToFive, 5: fiveToSix, 6: sixToSeven });
+export const CONVERT_STEPS = Object.freeze({ 1: oneToTwo, 2: twoToThree, 3: threeToFour, 4: fourToFive, 5: fiveToSix, 6: sixToSeven, 7: sevenToEight });
 
 /**
  * The format number a raw song says it has (1 when it is left out), or -1 when it is not usable.

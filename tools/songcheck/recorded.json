@@ -1,7 +1,7 @@
 {
  "about": "Edit replay fixture for tools/song-check.html. Re-record only on purpose, when the song format changes.",
- "format": 7,
- "hash": "8036413ec3317dd2",
+ "format": 8,
+ "hash": "0c9d3a2cd4f74ba0",
  "edits": [
   {
    "op": "songSet",
@@ -2463,6 +2463,45 @@
   {
    "op": "soundRemove",
    "id": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+  },
+  {
+   "op": "mixRouteSet",
+   "mixer": 1,
+   "to": 3,
+   "amount": 0.5
+  },
+  {
+   "op": "mixRouteSet",
+   "mixer": 1,
+   "to": 3,
+   "amount": 0.75
+  },
+  {
+   "op": "mixRouteOnly",
+   "mixer": 2,
+   "to": 3
+  },
+  {
+   "op": "mixRouteSet",
+   "mixer": 4,
+   "to": 1,
+   "amount": 0.3
+  },
+  {
+   "op": "mixRouteRemove",
+   "mixer": 4,
+   "to": 1
+  },
+  {
+   "op": "mixRouteSet",
+   "mixer": 3,
+   "to": 0,
+   "amount": 0.9
+  },
+  {
+   "op": "mixRouteRemove",
+   "mixer": 4,
+   "to": 0
   },
   {
    "op": "patternAdd",

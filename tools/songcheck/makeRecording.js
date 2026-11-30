@@ -8,6 +8,7 @@
 // mixer has numbered mixer tracks with effect slots (the master is mixer track 0), and there is a
 // sampler with its sound and kit pads that play bank sounds. Recorded again for song format 7: the
 // song's table of loaded sounds (soundAdd, soundSet, soundRemove; a sampler and a pad play one).
+// Recorded again for song format 8: mixer routes (mixRouteSet, mixRouteRemove, mixRouteOnly).
 
 import { createSong, createTrack, createPattern, createEffect, createSlotEffect } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
@@ -271,6 +272,16 @@ export function makeRecording() {
   add({ op: 'padSound', trackId: 't-2', pad: 'kick', sound: { kind: 'file', id: hashA.slice(0, 32) } });
   add({ op: 'trackSet', trackId: 't-5', key: 'sound', value: { kind: 'builtin', id: 'tone' } });
   add({ op: 'soundRemove', id: hashB.slice(0, 32) });
+
+  // Mixer routes (song format 8): 1 into 3 as well as the master, then its amount turned; 2 into 3
+  // only; 4 into 1 and taken out again; 3 into the master at a lower amount; 4 left with no route.
+  add({ op: 'mixRouteSet', mixer: 1, to: 3, amount: 0.5 });
+  add({ op: 'mixRouteSet', mixer: 1, to: 3, amount: 0.75 });
+  add({ op: 'mixRouteOnly', mixer: 2, to: 3 });
+  add({ op: 'mixRouteSet', mixer: 4, to: 1, amount: 0.3 });
+  add({ op: 'mixRouteRemove', mixer: 4, to: 1 });
+  add({ op: 'mixRouteSet', mixer: 3, to: 0, amount: 0.9 });
+  add({ op: 'mixRouteRemove', mixer: 4, to: 0 });
 
   add({ op: 'patternAdd', pattern: createPattern('p-7', 'Fill', 8), index: 2 });
   add({ op: 'placeAdd', placement: { id: 'l-10', patternId: 'p-7', lane: 2, startStep: 200 } });

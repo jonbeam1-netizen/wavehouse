@@ -12,6 +12,9 @@ import {
 } from '../../song/song.js';
 import { buildDefs, DEFAULT_LIMITS } from '../../song/defs.js';
 import { applyEdit, OP, cleanSoundEntry } from '../../song/edits.js';
+import {
+  routeOf, routeRefusal, canRoute, routeReaches, routeFeeders, reachesMaster, mixerOrder, soloPaths, routeOpen, soloLetsIn, mixerRoutes, ROUTE_TEXT,
+} from '../../song/routes.js';
 import { fixtureRaw } from './fixtureDefs.js';
 import { hashSong, hashValue } from '../../song/hash.js';
 import { createSession, applySession, resolveSessionOp, SESSION_OP } from '../../song/session.js';
@@ -372,6 +375,35 @@ const OP_CASES = [
   { name: 'mixFxParam (clamped)', make: () => ({ op: 'mixFxParam', fxId: 'mf1', param: 'time', value: 99999 }), expect: (s) => s.mixer[0].slots[0].params.time === 2000 },
   { name: 'mixFxParam on a numbered mixer track', make: (s) => { must(s, { op: 'mixFxPut', mixer: 4, slot: 3, effect: createSlotEffect(defs, 'delay', 'x3') }); return { op: 'mixFxParam', fxId: 'x3', param: 'mix', value: 0.9 }; },
     expect: (s) => s.mixer[4].slots[3].params.mix === 0.9 && s.mixer[4].slots[3].mix === 1 },
+  // Mixer routes (song format 8).
+  { name: 'mixRouteSet: a new route into another mixer track, as well as into the master (kept in the order of to)', make: () => ({ op: 'mixRouteSet', mixer: 3, to: 1, amount: 0.6 }),
+    expect: (s) => JSON.stringify(s.mixer[3].routes) === '[{"to":0,"amount":1},{"to":1,"amount":0.6}]' },
+  { name: 'mixRouteSet without an amount: a new route gets 1 (all of it)', make: () => ({ op: 'mixRouteSet', mixer: 1, to: 4 }),
+    expect: (s) => JSON.stringify(s.mixer[1].routes) === '[{"to":0,"amount":1},{"to":4,"amount":1}]' },
+  { name: 'mixRouteSet changes the amount of a route that is there', make: () => ({ op: 'mixRouteSet', mixer: 2, to: 0, amount: 0.25 }),
+    expect: (s) => JSON.stringify(s.mixer[2].routes) === '[{"to":0,"amount":0.25}]' },
+  { name: 'mixRouteSet without an amount keeps the amount of the route that is there', make: (s) => { must(s, { op: 'mixRouteSet', mixer: 2, to: 3, amount: 0.3 }); must(s, { op: 'mixRouteSet', mixer: 2, to: 0, amount: 0.5 }); return { op: 'mixRouteSet', mixer: 2, to: 1 }; },
+    expect: (s) => JSON.stringify(s.mixer[2].routes) === '[{"to":0,"amount":0.5},{"to":1,"amount":1},{"to":3,"amount":0.3}]' },
+  { name: 'mixRouteSet amount clamped to 0..1', make: () => ({ op: 'mixRouteSet', mixer: 4, to: 2, amount: 7 }),
+    expect: (s) => JSON.stringify(s.mixer[4].routes) === '[{"to":0,"amount":1},{"to":2,"amount":1}]' },
+  { name: 'mixRouteSet amount 0 is a route that sends nothing (it stays)', make: () => ({ op: 'mixRouteSet', mixer: 4, to: 0, amount: -2 }),
+    expect: (s) => JSON.stringify(s.mixer[4].routes) === '[{"to":0,"amount":0}]' },
+  { name: 'mixRouteSet a chain of three (1 into 2 into 3) is fine', make: (s) => { must(s, { op: 'mixRouteSet', mixer: 1, to: 2 }); return { op: 'mixRouteSet', mixer: 2, to: 3, amount: 0.5 }; },
+    expect: (s) => routeOf(s, 1, 2) !== null && routeOf(s, 2, 3) !== null && /** @type {any} */ (routeOf(s, 2, 3)).amount === 0.5 },
+  { name: 'mixRouteSet a route back into the master again after it was taken out', make: (s) => { must(s, { op: 'mixRouteRemove', mixer: 3, to: 0 }); return { op: 'mixRouteSet', mixer: 3, to: 0, amount: 0.8 }; },
+    expect: (s) => JSON.stringify(s.mixer[3].routes) === '[{"to":0,"amount":0.8}]' },
+  { name: 'mixRouteRemove one of two routes', make: (s) => { must(s, { op: 'mixRouteSet', mixer: 1, to: 3, amount: 0.4 }); return { op: 'mixRouteRemove', mixer: 1, to: 0 }; },
+    expect: (s) => JSON.stringify(s.mixer[1].routes) === '[{"to":3,"amount":0.4}]' },
+  { name: 'mixRouteRemove the last route: the track is left with none (silent), which is allowed', make: () => ({ op: 'mixRouteRemove', mixer: 2, to: 0 }),
+    expect: (s) => JSON.stringify(s.mixer[2].routes) === '[]' && !reachesMaster(s, 2) },
+  { name: 'mixRouteOnly: "into this track only" replaces every route by one (a new one)', make: (s) => { must(s, { op: 'mixRouteSet', mixer: 1, to: 2, amount: 0.3 }); return { op: 'mixRouteOnly', mixer: 1, to: 3, amount: 0.9 }; },
+    expect: (s) => JSON.stringify(s.mixer[1].routes) === '[{"to":3,"amount":0.9}]' },
+  { name: 'mixRouteOnly onto a route that is there keeps its amount when none is given', make: (s) => { must(s, { op: 'mixRouteSet', mixer: 1, to: 2, amount: 0.3 }); return { op: 'mixRouteOnly', mixer: 1, to: 2 }; },
+    expect: (s) => JSON.stringify(s.mixer[1].routes) === '[{"to":2,"amount":0.3}]' },
+  { name: 'mixRouteOnly on a track with no route at all', make: (s) => { must(s, { op: 'mixRouteRemove', mixer: 4, to: 0 }); return { op: 'mixRouteOnly', mixer: 4, to: 1 }; },
+    expect: (s) => JSON.stringify(s.mixer[4].routes) === '[{"to":1,"amount":1}]' },
+  { name: 'mixRouteOnly back into the master only (several routes before)', make: (s) => { must(s, { op: 'mixRouteSet', mixer: 2, to: 1, amount: 0.5 }); must(s, { op: 'mixRouteSet', mixer: 2, to: 4, amount: 0.2 }); must(s, { op: 'mixRouteSet', mixer: 2, to: 0, amount: 0.6 }); return { op: 'mixRouteOnly', mixer: 2, to: 0, amount: 1 }; },
+    expect: (s) => JSON.stringify(s.mixer[2].routes) === '[{"to":0,"amount":1}]' },
   { name: 'trackRemove keeps the removed track\'s own links', make: (s) => {
     must(s, { op: 'fxSet', trackId: 'A', fxId: 'f1', key: 'link', value: 'B' });
     return { op: 'trackRemove', trackId: 'A' };
@@ -743,6 +775,37 @@ const BAD_CASES = [
   { name: 'mixFxPut linked to "02" (not written the plain way)', edit: { op: 'mixFxPut', mixer: 1, slot: 0, effect: Object.assign(createSlotEffect(defs, 'delay', 'x9'), { link: '02' }) } },
   { name: 'mixFxPut linked to a track id', edit: { op: 'mixFxPut', mixer: 1, slot: 0, effect: Object.assign(createSlotEffect(defs, 'delay', 'x9'), { link: 'A' }) } },
   { name: 'mixFxRemove an empty slot', edit: { op: 'mixFxRemove', mixer: 0, slot: 1 } },
+  // Mixer routes (song format 8).
+  { name: 'mixRouteSet from the master', edit: { op: 'mixRouteSet', mixer: 0, to: 1, amount: 1 } },
+  { name: 'mixRouteSet into itself', edit: { op: 'mixRouteSet', mixer: 2, to: 2, amount: 1 } },
+  { name: 'mixRouteSet into a mixer track that is not there', edit: { op: 'mixRouteSet', mixer: 2, to: 5, amount: 1 } },
+  { name: 'mixRouteSet from a mixer track that is not there', edit: { op: 'mixRouteSet', mixer: 5, to: 0, amount: 1 } },
+  { name: 'mixRouteSet into -1', edit: { op: 'mixRouteSet', mixer: 2, to: -1, amount: 1 } },
+  { name: 'mixRouteSet to not whole', edit: { op: 'mixRouteSet', mixer: 2, to: 1.5, amount: 1 } },
+  { name: 'mixRouteSet mixer as text', edit: { op: 'mixRouteSet', mixer: '2', to: 1, amount: 1 } },
+  { name: 'mixRouteSet to as text', edit: { op: 'mixRouteSet', mixer: 2, to: '1', amount: 1 } },
+  { name: 'mixRouteSet to left out', edit: { op: 'mixRouteSet', mixer: 2, amount: 1 } },
+  { name: 'mixRouteSet amount NaN', edit: { op: 'mixRouteSet', mixer: 2, to: 1, amount: NaN } },
+  { name: 'mixRouteSet amount as text', edit: { op: 'mixRouteSet', mixer: 2, to: 1, amount: '1' } },
+  { name: 'mixRouteSet a loop of two (1 into 2, then 2 into 1)', edit: { op: 'mixRouteSet', mixer: 2, to: 1, amount: 1 },
+    prep: (s) => must(s, { op: 'mixRouteSet', mixer: 1, to: 2 }) },
+  { name: 'mixRouteSet a loop of three (1 into 2 into 3, then 3 into 1)', edit: { op: 'mixRouteSet', mixer: 3, to: 1, amount: 0.5 },
+    prep: (s) => { must(s, { op: 'mixRouteOnly', mixer: 1, to: 2 }); must(s, { op: 'mixRouteOnly', mixer: 2, to: 3 }); } },
+  { name: 'mixRouteSet a loop of four (1 into 2 into 3 into 4, then 4 into 1)', edit: { op: 'mixRouteSet', mixer: 4, to: 1 },
+    prep: (s) => { must(s, { op: 'mixRouteSet', mixer: 1, to: 2 }); must(s, { op: 'mixRouteSet', mixer: 2, to: 3 }); must(s, { op: 'mixRouteSet', mixer: 3, to: 4 }); } },
+  { name: 'mixRouteSet a loop through a route at amount 0 (it still counts)', edit: { op: 'mixRouteSet', mixer: 2, to: 1 },
+    prep: (s) => must(s, { op: 'mixRouteSet', mixer: 1, to: 2, amount: 0 }) },
+  { name: 'mixRouteOnly that would close a loop', edit: { op: 'mixRouteOnly', mixer: 3, to: 1 },
+    prep: (s) => { must(s, { op: 'mixRouteSet', mixer: 1, to: 2 }); must(s, { op: 'mixRouteSet', mixer: 2, to: 3 }); } },
+  { name: 'mixRouteOnly from the master', edit: { op: 'mixRouteOnly', mixer: 0, to: 1 } },
+  { name: 'mixRouteOnly into itself', edit: { op: 'mixRouteOnly', mixer: 3, to: 3 } },
+  { name: 'mixRouteOnly amount NaN', edit: { op: 'mixRouteOnly', mixer: 3, to: 1, amount: NaN } },
+  { name: 'mixRouteRemove a route that is not there', edit: { op: 'mixRouteRemove', mixer: 2, to: 1 } },
+  { name: 'mixRouteRemove from the master', edit: { op: 'mixRouteRemove', mixer: 0, to: 1 } },
+  { name: 'mixRouteRemove on a track with no route left', edit: { op: 'mixRouteRemove', mixer: 2, to: 0 },
+    prep: (s) => must(s, { op: 'mixRouteRemove', mixer: 2, to: 0 }) },
+  { name: 'mixRouteRemove to not whole', edit: { op: 'mixRouteRemove', mixer: 2, to: 0.2 } },
+  { name: 'a batch whose second route closes a loop rolls back the first', edit: { op: 'batch', edits: [{ op: 'mixRouteSet', mixer: 1, to: 2 }, { op: 'mixRouteSet', mixer: 2, to: 1 }] } },
   { name: 'mixFxRemove with the wrong fxId', edit: { op: 'mixFxRemove', mixer: 0, slot: 0, fxId: 'x9' } },
   { name: 'mixFxMove from an empty slot', edit: { op: 'mixFxMove', mixer: 0, from: 1, to: 2 } },
   { name: 'mixFxMove onto the same slot', edit: { op: 'mixFxMove', mixer: 0, from: 0, to: 0 } },
@@ -970,9 +1033,9 @@ export function runChecks(recorded) {
     buildDefs(raw);
     return JSON.stringify(raw) === before;
   });
-  r.check('createSong is the current format (7) and empty', () => {
+  r.check('createSong is the current format (8) and empty', () => {
     const s = createSong(defs);
-    return FORMAT === 7 && OLDEST_FORMAT === 7 && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
+    return FORMAT === 8 && OLDEST_FORMAT === 8 && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
       JSON.stringify(s.markers) === '{}' && JSON.stringify(s.placements) === '{}' && JSON.stringify(s.patterns) === '{}' && JSON.stringify(s.sounds) === '{}' &&
       JSON.stringify(Object.keys(s)) === '["format","name","bpm","swing","trackOrder","tracks","patternOrder","patterns","placements","markers","mixer","sounds"]';
   });
@@ -988,8 +1051,10 @@ export function runChecks(recorded) {
     ok(s.mixer.length === defs.limits.mixerTracks + 1 && defs.limits.mixerTracks === 4 && defs.limits.mixerSlots === 4, 'count ' + s.mixer.length);
     for (let m = 0; m < s.mixer.length; m++) {
       const mt = s.mixer[m];
-      ok(JSON.stringify(Object.keys(mt)) === '["name","color","volume","pan","mute","solo","slots"]', 'keys ' + Object.keys(mt).join());
+      ok(JSON.stringify(Object.keys(mt)) === '["name","color","volume","pan","mute","solo","slots","routes"]', 'keys ' + Object.keys(mt).join());
       ok(mt.name === '' && mt.color === -1 && mt.pan === 0 && mt.mute === false && mt.solo === false && mt.slots.length === 4 && mt.slots.every((f) => f === null), 'mixer ' + m);
+      // Song format 8: a numbered mixer track starts with one route, into the master with all of it; the master has none.
+      ok(JSON.stringify(mt.routes) === (m === 0 ? '[]' : '[{"to":0,"amount":1}]'), 'routes ' + m + ' ' + JSON.stringify(mt.routes));
       ok(mt.volume === (m === 0 ? DEFAULTS.masterVolume : DEFAULTS.mixerVolume), 'volume ' + m);
     }
     // Without defs (or with defs from an old data file): 16 and 10.
@@ -1396,7 +1461,7 @@ export function runChecks(recorded) {
 
   // ---- 3. Replay
   r.group = '3. Edit replay';
-  r.check('recorded.json loaded: song format 7, at least 100 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 100 && /** @type {any} */ (recorded).format === FORMAT ||
+  r.check('recorded.json loaded: song format 8, at least 100 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 100 && /** @type {any} */ (recorded).format === FORMAT ||
     'recorded.json missing, too short, or not of format ' + FORMAT);
   r.check('replay from an empty song gives the recorded hash (through openEditList)', () => {
     ok(recorded !== null, 'no recording');
@@ -1461,9 +1526,16 @@ export function runChecks(recorded) {
     const e = s.sounds[ids[0]];
     return e.name === 'Kick of mine' && e.channels === 2 && JSON.stringify(soundUsers(s, ids[0])) === '[{"trackId":"t-2","pad":"kick"}]' && s.tracks['t-5'].sound.id === 'tone' || JSON.stringify(s.sounds);
   });
-  r.check('an edit list marked format 6 (or 5, 4, 3, 2, 1, or with no format) is refused as "old", before any edit is looked at', () => {
+  r.check('the recorded song uses what format 8 brought: a track into another as well as the master, a track into another only, a route amount, a track with no route', () => {
     ok(recorded !== null, 'no recording');
-    for (const format of [6, 5, 4, 3, 2, 1, undefined]) {
+    const s = openEditList(clone(recorded), defs).song;
+    ok(s !== null, 'not opened');
+    const r = s.mixer.map((/** @type {any} */ m) => JSON.stringify(m.routes)).join(' ');
+    return r === '[] [{"to":0,"amount":1},{"to":3,"amount":0.75}] [{"to":3,"amount":1}] [{"to":0,"amount":0.9}] []' || r;
+  });
+  r.check('an edit list marked format 7 (or 6, 5, 4, 3, 2, 1, or with no format) is refused as "old", before any edit is looked at', () => {
+    ok(recorded !== null, 'no recording');
+    for (const format of [7, 6, 5, 4, 3, 2, 1, undefined]) {
       const rec = Object.assign(clone(recorded), { format });
       if (format === undefined) delete rec.format;
       const got = openEditList(rec, defs);
@@ -2889,6 +2961,13 @@ export function runChecks(recorded) {
       must(s, { op: 'mixFxPut', mixer: m, slot: m - 1, effect: { id: 'x' + m, type: 'delay', on: false, mix: 0.15 * m, params: { time: 10 * m, mix: 0.05 * m, sync: 1 }, link: String((m % 4) + 1) } });
     }
     must(s, { op: 'mixFxPut', mixer: 2, slot: 3, effect: { id: 'g2', type: 'gate', on: false, mix: 0.5, params: { amount: 0.1 }, link: '1' } });
+    // Mixer routes (song format 8), none of them the default: 1 into 2 and the master, 2 into 3 only,
+    // 3 into the master at a lower amount, 4 into nothing (silent).
+    must(s, { op: 'mixRouteSet', mixer: 1, to: 2, amount: 0.7 });
+    must(s, { op: 'mixRouteSet', mixer: 1, to: 0, amount: 0.4 });
+    must(s, { op: 'mixRouteOnly', mixer: 2, to: 3, amount: 0.9 });
+    must(s, { op: 'mixRouteSet', mixer: 3, to: 0, amount: 0.5 });
+    must(s, { op: 'mixRouteRemove', mixer: 4, to: 0 });
     must(s, { op: 'patternAdd', pattern: { id: 'PA', name: 'Verse', color: 7, lengthSteps: 48, parts: {
       S: { notes: {
         n1: { id: 'n1', start: 30, length: 50, pitch: 61, vel: 0.55, chance: 0.5, repeat: 3 },
@@ -2911,7 +2990,8 @@ export function runChecks(recorded) {
     ok(keys(s) === 'format,name,bpm,swing,trackOrder,tracks,patternOrder,patterns,placements,markers,mixer,sounds', 'song: ' + keys(s));
     ok(keys(s.sounds[F1.id]) === 'name,rate,channels,frames,bytes,hash' && Object.keys(s.sounds).length === 2, 'sound entry: ' + keys(s.sounds[F1.id]));
     ok(keys(s.tracks.D.padSounds.kick) === 'kind,id', 'file sound ref');
-    ok(s.mixer.every((mt) => keys(mt) === 'name,color,volume,pan,mute,solo,slots' && mt.slots.length === defs.limits.mixerSlots), 'mixer: ' + keys(s.mixer[0]));
+    ok(s.mixer.every((mt) => keys(mt) === 'name,color,volume,pan,mute,solo,slots,routes' && mt.slots.length === defs.limits.mixerSlots), 'mixer: ' + keys(s.mixer[0]));
+    ok(keys(s.mixer[1].routes[0]) === 'to,amount' && JSON.stringify(s.mixer[1].routes) === '[{"to":0,"amount":0.4},{"to":2,"amount":0.7}]', 'route: ' + JSON.stringify(s.mixer[1].routes));
     ok(keys(s.mixer[0].slots[3]) === 'id,type,on,mix,params,link' && keys(s.mixer[2].slots[3]) === 'id,type,on,mix,params,link', 'slot effect: ' + keys(s.mixer[0].slots[3]));
     ok(keys(s.tracks.S) === 'id,name,kind,color,volume,pan,mute,solo,swing,mixer,params,mods,lfos,padNames,sound,padSounds,effects' && keys(s.tracks.D) === keys(s.tracks.S) && keys(s.tracks.P) === keys(s.tracks.S), 'track: ' + keys(s.tracks.S));
     ok(keys(s.tracks.P.sound) === 'kind,id' && keys(s.tracks.D.padSounds.snare) === 'kind,id', 'sound ref: ' + keys(s.tracks.P.sound));
@@ -2934,7 +3014,7 @@ export function runChecks(recorded) {
       const mt = s.mixer[m];
       const plain = empty.mixer[m];
       for (const key of Object.keys(mt)) {
-        if (m === 0 && key === 'solo') continue; // the master is never soloed
+        if (m === 0 && (key === 'solo' || key === 'routes')) continue; // the master is never soloed and has no routes
         ok(JSON.stringify(mt[key]) !== JSON.stringify(plain[key]), 'mixer ' + m + '.' + key + ' is the default');
       }
       for (const fx of slotEffects(mt)) ok(fx.on === false && fx.mix !== 1 && fx.link !== '' && JSON.stringify(fx.params) !== JSON.stringify(createSlotEffect(defs, fx.type, 'x').params), 'slot effect ' + fx.id);
@@ -3104,6 +3184,9 @@ export function runChecks(recorded) {
       { op: 'mixFxSet', fxId: 'x4', key: 'mix', value: 1 },
       { op: 'mixFxSet', fxId: 'x4', key: 'type', value: 'gate' },
       { op: 'mixFxParam', fxId: 'x3', param: 'time', value: 1 },
+      { op: 'mixRouteSet', mixer: 4, to: 1, amount: 0.25 },
+      { op: 'mixRouteRemove', mixer: 1, to: 0 },
+      { op: 'mixRouteOnly', mixer: 4, to: 0 },
       { op: 'patternSet', patternId: 'PA', key: 'color', value: -1 },
       { op: 'patternMove', patternId: 'PB', index: 0 },
       { op: 'patternDup', patternId: 'PA', newId: 'PD' },
@@ -3244,6 +3327,205 @@ export function runChecks(recorded) {
     ok(!(F1.id in s.sounds), 'still there');
     must(s, back);
     return JSON.stringify(s.sounds[F1.id]) === JSON.stringify(F1.entry);
+  });
+
+  // ---- 9d. Mixer routes (song format 8)
+  r.group = '9d. Mixer routes (song format 8)';
+  /**
+   * The base song with routes set up by a list of [from, to, amount?]; each numbered track keeps its
+   * route into the master unless `only` is given for it.
+   * @param {Array<[number, number, number?]>} list
+   * @param {number[]} [only]   tracks whose route into the master is taken out
+   * @returns {any}
+   */
+  const routed = (list, only) => {
+    const s = makeBase();
+    for (const [from, to, amount] of list) must(s, amount === undefined ? { op: 'mixRouteSet', mixer: from, to } : { op: 'mixRouteSet', mixer: from, to, amount });
+    for (const m of only || []) must(s, { op: 'mixRouteRemove', mixer: m, to: 0 });
+    return s;
+  };
+  r.check('canRoute / routeRefusal: "may track A be routed into track B?" with a plain reason when not', () => {
+    const s = routed([[1, 2], [2, 3]]);
+    ok(canRoute(s, 1, 2) && canRoute(s, 1, 3) && canRoute(s, 3, 4) && canRoute(s, 4, 1) && canRoute(s, 2, 0), 'allowed ones');
+    ok(routeRefusal(s, 3, 1) === 'loop' && routeRefusal(s, 2, 1) === 'loop' && routeRefusal(s, 3, 2) === 'loop', 'loops: ' + routeRefusal(s, 3, 1));
+    ok(routeRefusal(s, 2, 2) === 'self' && routeRefusal(s, 0, 1) === 'master' && routeRefusal(s, 1, 9) === 'missing' && routeRefusal(s, 1, '2') === 'missing' && routeRefusal(s, 1.5, 0) === 'missing', 'other reasons');
+    ok(typeof ROUTE_TEXT.loop === 'string' && ROUTE_TEXT.loop.length > 20 && ROUTE_TEXT.self && ROUTE_TEXT.master && ROUTE_TEXT.missing, 'the sentences');
+    // The helper and the edit always agree, in every pair.
+    for (let a = 0; a <= 4; a++) for (let b = 0; b <= 4; b++) {
+      const c = clone(s);
+      const took = applyEdit(c, { op: 'mixRouteSet', mixer: a, to: b }, defs) !== null;
+      ok(took === canRoute(s, a, b), 'edit and helper disagree on ' + a + ' into ' + b);
+    }
+    return true;
+  });
+  r.check('routeReaches, routeFeeders, reachesMaster, mixerRoutes', () => {
+    const s = routed([[1, 2], [2, 3, 0.5], [4, 3]], [1, 2]);
+    ok(routeReaches(s, 1, 3) && routeReaches(s, 1, 0) && !routeReaches(s, 3, 1) && !routeReaches(s, 1, 1), 'reaches');
+    ok(JSON.stringify(routeFeeders(s, 3)) === '[2,4]' && JSON.stringify(routeFeeders(s, 0)) === '[3,4]' && JSON.stringify(routeFeeders(s, 1)) === '[]', 'feeders ' + JSON.stringify(routeFeeders(s, 3)));
+    ok(reachesMaster(s, 1) && reachesMaster(s, 0), 'reaches the master');
+    must(s, { op: 'mixRouteRemove', mixer: 3, to: 0 });
+    ok(!reachesMaster(s, 1) && !reachesMaster(s, 3) && reachesMaster(s, 4), 'a chain that ends in a track with no route reaches nothing');
+    return mixerRoutes(s, 0).length === 0 && mixerRoutes(s, 9).length === 0 && mixerRoutes(s, 2) === s.mixer[2].routes;
+  });
+  r.check('mixerOrder: 1, 2, 3... with only routes into the master; with routes every track comes after the tracks routed into it', () => {
+    ok(JSON.stringify(mixerOrder(makeBase())) === '[1,2,3,4]', 'default ' + JSON.stringify(mixerOrder(makeBase())));
+    const chain = routed([[1, 2], [2, 3], [3, 4]]);
+    ok(JSON.stringify(mixerOrder(chain)) === '[1,2,3,4]', 'chain');
+    const back = routed([[4, 3], [3, 2], [2, 1]]);
+    ok(JSON.stringify(mixerOrder(back)) === '[4,3,2,1]', 'backwards chain ' + JSON.stringify(mixerOrder(back)));
+    const fan = routed([[3, 1], [4, 1], [2, 4]]);
+    const o = mixerOrder(fan);
+    const at = (/** @type {number} */ k) => o.indexOf(k);
+    ok(o.length === 4 && at(3) < at(1) && at(4) < at(1) && at(2) < at(4), 'fan ' + JSON.stringify(o));
+    // The real 16 in one long chain, 16 into 15 into ... into 1.
+    const big = createSong(buildDefs({}));
+    for (let k = 16; k >= 2; k--) applyEdit(big, { op: 'mixRouteOnly', mixer: k, to: k - 1 }, buildDefs({}));
+    const bo = mixerOrder(big);
+    ok(bo.length === 16 && bo[0] === 16 && bo[15] === 1, 'sixteen: ' + JSON.stringify(bo));
+    // Every track once, even in a damaged song with a loop.
+    const bad = makeBase();
+    bad.mixer[1].routes = [{ to: 2, amount: 1 }];
+    bad.mixer[2].routes = [{ to: 1, amount: 1 }];
+    return JSON.stringify(mixerOrder(bad).slice().sort()) === '[1,2,3,4]';
+  });
+  r.check('the most routes: a track into the master and every other numbered track at once (all 16 others on the real mixer)', () => {
+    const d = buildDefs({});
+    const s = createSong(d);
+    for (let k = 2; k <= 16; k++) ok(applyEdit(s, { op: 'mixRouteSet', mixer: 1, to: k, amount: k / 16 }, d) !== null, 'route 1 into ' + k);
+    ok(s.mixer[1].routes.length === 16 && s.mixer[1].routes.map((r) => r.to).join() === '0,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16', 'list ' + s.mixer[1].routes.map((r) => r.to).join());
+    // Now nothing may come back into 1.
+    let refused = 0;
+    for (let k = 2; k <= 16; k++) if (applyEdit(s, { op: 'mixRouteSet', mixer: k, to: 1 }, d) === null) refused += 1;
+    return refused === 15;
+  });
+  r.check('solo with only routes into the master is exactly as before routes (soloed heard, others not, master instruments held)', () => {
+    const s = makeBase();
+    must(s, { op: 'mixSet', mixer: 2, key: 'solo', value: true });
+    const p = soloPaths(s);
+    ok(p.any && JSON.stringify(p.down) === '[false,false,true,false,false]' && JSON.stringify(p.up) === '[false,false,true,false,false]', JSON.stringify(p));
+    ok(routeOpen(p, 2, 0) && !routeOpen(p, 1, 0) && !routeOpen(p, 3, 0), 'routes');
+    ok(soloLetsIn(p, 2) && !soloLetsIn(p, 1) && !soloLetsIn(p, 0), 'instruments');
+    ok(mixerAudible(s, 2) && !mixerAudible(s, 1) && mixerAudible(s, 0), 'mixerAudible');
+    const none = soloPaths(makeBase());
+    return !none.any && routeOpen(none, 1, 0) && soloLetsIn(none, 0) && soloLetsIn(none, 3);
+  });
+  r.check('solo a track others are routed into: you hear what goes into it (1 and 3 into 2, 2 soloed)', () => {
+    const s = routed([[1, 2], [3, 2]], [1, 3]);
+    must(s, { op: 'mixSet', mixer: 2, key: 'solo', value: true });
+    const p = soloPaths(s);
+    ok(routeOpen(p, 1, 2) && routeOpen(p, 3, 2) && routeOpen(p, 2, 0), 'the routes into 2 and 2 into the master are open');
+    ok(soloLetsIn(p, 1) && soloLetsIn(p, 3) && soloLetsIn(p, 2) && !soloLetsIn(p, 4) && !soloLetsIn(p, 0), 'instruments on 1, 2, 3 heard; on 4 and the master not');
+    return mixerAudible(s, 1) && mixerAudible(s, 3) && !mixerAudible(s, 4);
+  });
+  r.check('solo a track routed through another: that path stays open, the fed track\'s other ways in and out stay shut', () => {
+    // 1 into 2 (only), 2 into the master and 3; 4 into 2 too. Solo 1.
+    const s = routed([[1, 2], [2, 3], [4, 2]], [1, 4]);
+    must(s, { op: 'mixSet', mixer: 1, key: 'solo', value: true });
+    const p = soloPaths(s);
+    ok(routeOpen(p, 1, 2) && routeOpen(p, 2, 0) && routeOpen(p, 2, 3) && routeOpen(p, 3, 0), 'the path from 1 down to the master (through 2, and 2 into 3)');
+    ok(!routeOpen(p, 4, 2), '4 into 2 is shut (4 is not soloed and 2 does not feed a soloed track)');
+    ok(soloLetsIn(p, 1) && !soloLetsIn(p, 2) && !soloLetsIn(p, 3) && !soloLetsIn(p, 4), 'only instruments on 1 are heard (not those playing into 2 or 3 directly)');
+    return mixerAudible(s, 2) && mixerAudible(s, 3) && !mixerAudible(s, 4);
+  });
+  r.check('solo one of two tracks that send into a shared one: the other sender is shut, the shared one carries the soloed sound', () => {
+    // 1 and 3 into 2 (only); 2 into the master. Solo 3.
+    const s = routed([[1, 2], [3, 2]], [1, 3]);
+    must(s, { op: 'mixSet', mixer: 3, key: 'solo', value: true });
+    const p = soloPaths(s);
+    ok(routeOpen(p, 3, 2) && routeOpen(p, 2, 0) && !routeOpen(p, 1, 2), 'routes');
+    return soloLetsIn(p, 3) && !soloLetsIn(p, 1) && !soloLetsIn(p, 2);
+  });
+  r.check('solo a track that sends into the master and another track: both of its ways out stay open', () => {
+    const s = routed([[1, 3, 0.5]]);
+    must(s, { op: 'mixSet', mixer: 1, key: 'solo', value: true });
+    const p = soloPaths(s);
+    return routeOpen(p, 1, 0) && routeOpen(p, 1, 3) && routeOpen(p, 3, 0) && !routeOpen(p, 2, 0) && !soloLetsIn(p, 3);
+  });
+  r.check('two soloed tracks in one chain (1 into 2 into 3; 1 and 3 soloed): everything on the path is open', () => {
+    const s = routed([[1, 2], [2, 3]], [1, 2]);
+    must(s, { op: 'mixSet', mixer: 1, key: 'solo', value: true });
+    must(s, { op: 'mixSet', mixer: 3, key: 'solo', value: true });
+    const p = soloPaths(s);
+    return routeOpen(p, 1, 2) && routeOpen(p, 2, 3) && routeOpen(p, 3, 0) && soloLetsIn(p, 1) && soloLetsIn(p, 2) && soloLetsIn(p, 3) && !soloLetsIn(p, 4);
+  });
+  r.check('every edit\'s undo is exact for routes, also with several at once in a batch', () => {
+    const s = makeBase();
+    const h0 = hashSong(s);
+    const undo = applyEdit(s, { op: 'batch', edits: [
+      { op: 'mixRouteSet', mixer: 1, to: 2, amount: 0.5 },
+      { op: 'mixRouteOnly', mixer: 2, to: 3 },
+      { op: 'mixRouteRemove', mixer: 4, to: 0 },
+      { op: 'mixRouteSet', mixer: 3, to: 0, amount: 0.1 },
+    ] }, defs);
+    ok(undo !== null, 'refused');
+    ok(applyEdit(s, clone(/** @type {any} */ (undo)), defs) !== null, 'undo refused');
+    return hashSong(s) === h0 && diff(s, makeBase(), 'song') === '';
+  });
+  r.check('the undo of a route removal is skipped when a friend has meanwhile made the way back (it would close a loop)', () => {
+    const s = routed([[1, 2]]);
+    const undo = must(s, { op: 'mixRouteRemove', mixer: 1, to: 2 });
+    must(s, { op: 'mixRouteSet', mixer: 2, to: 1 });
+    return applyEdit(s, clone(undo), defs) === null && routeOf(s, 1, 2) === null && routeOf(s, 2, 1) !== null;
+  });
+  r.check('cleanSong: routes come through, an empty list stays empty (silent), a missing list gets the route into the master', () => {
+    const s = routed([[1, 2, 0.3], [2, 4, 0.6]], [2]);
+    must(s, { op: 'mixRouteRemove', mixer: 3, to: 0 });
+    const out = cleanSong(clone(s), defs);
+    ok(out !== null && diff(out, s, 'song') === '', 'kept: ' + (out ? diff(out, s, 'song') : 'refused'));
+    const raw = clone(s);
+    delete raw.mixer[4].routes;
+    raw.mixer[1].routes = 'nonsense';
+    const out2 = /** @type {any} */ (cleanSong(raw, defs));
+    return JSON.stringify(out2.mixer[4].routes) === '[{"to":0,"amount":1}]' && JSON.stringify(out2.mixer[1].routes) === '[{"to":0,"amount":1}]' &&
+      JSON.stringify(out2.mixer[3].routes) === '[]' && JSON.stringify(out2.mixer[2].routes) === '[{"to":4,"amount":0.6}]';
+  });
+  r.check('cleanSong: a damaged file with a loop, a route into itself, a route to nowhere, the master with routes and a double route loses only those', () => {
+    const raw = clone(makeBase());
+    raw.mixer[0].routes = [{ to: 1, amount: 1 }];
+    raw.mixer[1].routes = [{ to: 2, amount: 0.5 }, { to: 1, amount: 1 }, { to: 9, amount: 1 }, { to: 2, amount: 0.7 }, { to: 0, amount: 'x' }, 7];
+    raw.mixer[2].routes = [{ to: 1, amount: 1 }, { to: 0, amount: 2 }];
+    raw.mixer[3].routes = [{ amount: 1 }];
+    const out = /** @type {any} */ (cleanSong(raw, defs));
+    ok(out !== null, 'refused');
+    ok(JSON.stringify(out.mixer[0].routes) === '[]', 'master ' + JSON.stringify(out.mixer[0].routes));
+    // 1: into 2 (the second one of the pair wins: 0.7); 'x' is not an amount, so the route into the master keeps its default amount (1).
+    ok(JSON.stringify(out.mixer[1].routes) === '[{"to":0,"amount":1},{"to":2,"amount":0.7}]', 'track 1 ' + JSON.stringify(out.mixer[1].routes));
+    // 2 into 1 would close a loop with 1 into 2 (track 1 came first): left out; the master at 1 (clamped).
+    ok(JSON.stringify(out.mixer[2].routes) === '[{"to":0,"amount":1}]', 'track 2 ' + JSON.stringify(out.mixer[2].routes));
+    ok(JSON.stringify(out.mixer[3].routes) === '[]', 'track 3 ' + JSON.stringify(out.mixer[3].routes));
+    const again = cleanSong(clone(out), defs);
+    return again !== null && diff(again, out, 'song') === '';
+  });
+  r.check('two friends at once: 1 into 2 and 2 into 1 are each fine alone; in the host\'s order the second is refused on every PC', () => {
+    // The host and two guests start from the same song. Guest A asks 1 into 2, guest B asks 2 into 1.
+    const host = makeBase();
+    /** @type {{edit: Object, lid: number}[]} */
+    const sentA = [];
+    /** @type {{edit: Object, lid: number}[]} */
+    const sentB = [];
+    const a = createStore({ song: makeBase(), defs, playerTag: 'ga', onLocalEdit: (e, info) => sentA.push({ edit: e, lid: info.lid }) });
+    const b = createStore({ song: makeBase(), defs, playerTag: 'gb', onLocalEdit: (e, info) => sentB.push({ edit: e, lid: info.lid }) });
+    a.setOnline(true);
+    b.setOnline(true);
+    ok(a.request({ op: 'mixRouteSet', mixer: 1, to: 2 }) && b.request({ op: 'mixRouteSet', mixer: 2, to: 1 }), 'each is fine on its own PC');
+    // The host's order: A's first, then B's.
+    const first = sentA[0];
+    const second = sentB[0];
+    ok(applyEdit(host, clone(first.edit), defs) !== null, 'the host takes the first');
+    a.applyRemote(clone(first.edit), { from: 'ga', mine: true, lid: first.lid });
+    b.applyRemote(clone(first.edit), { from: 'ga' });
+    ok(applyEdit(host, clone(second.edit), defs) === null, 'the host refuses the second (it would close a loop now)');
+    b.refuse(second.lid);
+    const same = hashSong(host) === hashSong(a.song) && hashSong(host) === hashSong(b.song);
+    return same && routeOf(host, 1, 2) !== null && routeOf(host, 2, 1) === null && b.pendingCount() === 0 || 'host ' + JSON.stringify(host.mixer.map((m) => m.routes)) + ' B ' + JSON.stringify(b.song.mixer.map((m) => m.routes));
+  });
+  r.check('store: a route knob dragged in one gesture is one undo step, and the network may thin it (knobKey)', () => {
+    const st = createStore({ song: makeBase(), defs, playerTag: 'p' });
+    for (const v of [0.2, 0.4, 0.6]) st.request({ op: 'mixRouteSet', mixer: 1, to: 3, amount: v }, { gesture: 'route' });
+    ok(routeOf(st.song, 1, 3) !== null && /** @type {any} */ (routeOf(st.song, 1, 3)).amount === 0.6, 'set');
+    st.undo();
+    return routeOf(st.song, 1, 3) === null && knobKey({ op: 'mixRouteSet', mixer: 1, to: 3, amount: 1 }) === 'mixRouteSet|1|3' &&
+      targetKey({ op: 'mixRouteSet', mixer: 1, to: 3, amount: 1 }) === 'mixRouteSet|1|3' && knobKey({ op: 'mixRouteOnly', mixer: 1, to: 3 }) === null;
   });
 
   // ---- 10. Sequencer features: swing shares, chance, repeat, row lengths

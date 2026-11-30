@@ -231,7 +231,9 @@ export const FIXTURES = Object.freeze({ oldSong1, oldSong2, oldSong3, masterFoll
  * One render: the fixture, the old engine's session, today's session, how long.
  * old.launch: clips started per track at step 0 (jam mode); old.mode 'song' plays the playlist.
  * now.pattern: the NAME of the song pattern to loop (pattern mode); now.mode 'song' the playlist.
- * engine: which old play-test's engine recorded it ('ab9a640' = 0.003, '939a03f' = 0.001).
+ * engine: which old play-test's engine recorded it ('ab9a640' = 0.003, '939a03f' = 0.001, 'c17f6b3' = the
+ * code of 0.005, song format 7). fixture: a name in FIXTURES, or 'file:<name>' for a song kept as a
+ * JSON file in this folder.
  * exact: true when the converted song must sound the same bit for bit.
  * @typedef {{id: string, fixture: string, engine: string, seconds: number, stopAt: number, exact: boolean,
  *   old: {mode: 'jam'|'song', launch?: Object<string, string>}, now: {mode: 'pattern'|'song', pattern?: string}}} RenderPlan
@@ -247,4 +249,9 @@ export const RENDERS = [
   { id: 'f1-song', fixture: 'oldSong1', engine: 'ab9a640', seconds: 10, stopAt: 9.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
   { id: 'f1-song-0.001', fixture: 'oldSong1', engine: '939a03f', seconds: 10, stopAt: 9.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
   { id: 'f3-follower', fixture: 'masterFollower3', engine: 'ab9a640', seconds: 6, stopAt: 5.5, exact: false, old: { mode: 'song' }, now: { mode: 'song' } },
+  // Format 7 (play-tests 0.004 and 0.005), kept as a file: tools/oldsongs/song7.json (the format 3
+  // song above as 0.005 opened it, then put on mixer tracks 1 to 4 with slot effects, pans, faders,
+  // a pump following mixer track 1, a switched-off EQ and a muted mixer track). Rendered by the
+  // engine of commit c17f6b3, the last before mixer routes (song format 8).
+  { id: 'f7-mixer', fixture: 'file:song7.json', engine: 'c17f6b3', seconds: 9, stopAt: 8.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
 ];

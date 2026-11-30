@@ -21,6 +21,7 @@ import { checkMixerTracks } from './mixtracks.js';
 import { checkSampler } from './samplercheck.js';
 import { checkFileSounds } from './filesoundcheck.js';
 import { checkConvertedSound } from './convertcheck.js';
+import { checkRoutes } from './routecheck.js';
 
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -43,8 +44,8 @@ const TRACK = 't1';
  *   old (only the old-song checks of the mix group), drums, seq (everything about the sequencer),
  *   seqfast (only the sequencer checks that make no sound), shared (the shared-pattern sound
  *   checks), mixer (the numbered mixer tracks of song format 5), sampler (the sampler and the sound
- *   bank of song format 6), convert (old songs of play-tests 0.001 to 0.003, converted, against the
- *   old engines' recorded sound), wav, session, quality.
+ *   bank of song format 6), convert (old songs of play-tests 0.001 to 0.005, converted, against the
+ *   old engines' recorded sound), routes (mixer routes of song format 8), wav, session, quality.
  * @type {string[]}
  */
 const ONLY = (new URLSearchParams(location.search).get('only') || '').split(',').map((s) => s.trim()).filter((s) => s !== '');
@@ -1513,6 +1514,7 @@ async function run() {
         prints,
       });
     }
+    if (want('routes')) await checkRoutes(engine, defs, record, say);
     if (want('drums')) await checkDrums(engine, defs);
     if (want('sampler')) {
       say('Sampler and sound bank…');
