@@ -17,7 +17,12 @@
 //     number; an effect put into slot 8 of an empty strip and dragged to slot 3; that strip's
 //     meters move while the pattern plays
 //   - stage 3a, the sampler: "+ Sampler" adds one with a line of its own; it plays from the
-//     picked pattern; its instrument window lists its params
+//     picked pattern; its instrument window has a control for every param
+//   - stage 3b, the screens: the sampler's sound picked through the real sound picker (one undo
+//     step); its Start mark dragged on the wave in a window drawn smaller than its design size (the
+//     pointer lands where the hand is, one undo step); a built-in sound dragged from the browser
+//     onto a kit's pad row (that pad plays it, one undo step); the kit's drum piano roll: a click on
+//     a drum's tab plays it, a click on its grid puts a hit on that drum's row
 // Before a click on a canvas (or a look at the screen) that must show what just changed, it waits
 // until the game has drawn every change (GAME.debug.drawn), not a fixed time: a hidden browser
 // window draws only about once a second.
@@ -226,6 +231,7 @@ async function main() {
   await checkLinks(win, d, { drums, synth, pid });
   await checkMixer(win, d, { drums, synth, pid });
   await checkSampler(win, d);
+  await checkSamplerScreens(win, d, { drums });
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
@@ -614,9 +620,161 @@ async function checkSampler(win, d) {
   await shown(d);
   const panel = doc.querySelector('.win:not([hidden]) .sampler-panel') || doc.querySelector('.sampler-panel:not([hidden])');
   const controls = panel ? panel.querySelectorAll('[data-scope="' + id + '"]').length : 0;
-  check('its instrument window shows the sampler\'s params (a plain list for now) and says "Sampler"',
+  check('its instrument window has a control for every sampler param and says "Sampler"',
     !!panel && controls >= d.defs().sampler.params.length && [...doc.querySelectorAll('.inst-kind')].some((k) => (k.textContent || '') === 'Sampler'),
     'controls ' + controls + ' of ' + d.defs().sampler.params.length);
+}
+
+/**
+ * A drag with the main button from a point to a point (frame px), starting on an element.
+ * @param {any} win
+ * @param {Element} el
+ * @param {number} x0
+ * @param {number} y0
+ * @param {number} x1
+ * @param {number} y1
+ * @returns {Promise<void>}
+ */
+async function dragAt(win, el, x0, y0, x1, y1) {
+  const root = win.document.getElementById('game');
+  const ev = (/** @type {string} */ type, /** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ buttons) =>
+    new win.PointerEvent(type, { clientX: x, clientY: y, button: 0, buttons, pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: true, cancelable: true });
+  el.dispatchEvent(ev('pointerdown', x0, y0, 1));
+  for (const f of [0.1, 0.5, 0.9, 1]) {
+    root.dispatchEvent(ev('pointermove', x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, 1));
+    await sleep(40);
+  }
+  root.dispatchEvent(ev('pointerup', x1, y1, 0));
+  await sleep(150);
+}
+
+/**
+ * Stage 3b: the screens of the sampler and of the kit's sounds, on the real screens with pointer
+ * events. Runs after checkSampler (a sampler is picked and its window shows).
+ * @param {any} win    the game's window
+ * @param {any} d      its GAME.debug
+ * @param {{drums: string}} ids
+ * @returns {Promise<void>}
+ */
+async function checkSamplerScreens(win, d, ids) {
+  const doc = win.document;
+  const song = () => d.song();
+  const ui = () => d.ui();
+  /** @param {string} sel @returns {any} the first one that shows */
+  const shownEl = (sel) => [...doc.querySelectorAll(sel)].find((e) => /** @type {any} */ (e).getClientRects().length > 0) || null;
+  const id = ui().selectedTrack;
+  const t = () => song().tracks[id];
+  if (!t() || t().kind !== 'sampler') { check('stage 3b: a sampler is picked', false); return; }
+  const winId = d.windows.list().filter((/** @type {any} */ w) => w.shown && /^inst/.test(w.id)).map((/** @type {any} */ w) => w.id).pop();
+  // A window smaller than the sampler's design size: the panel is drawn smaller (zoom), and the
+  // pointer must still land where the hand is.
+  d.windows.max(winId);
+  d.windows.place(winId, { x: 4, y: 4, w: 980, h: 560 });
+  await sleep(200);
+  await shown(d);
+  const frame = shownEl('.inst-window[data-kind="sampler"]');
+  const zoom = frame ? Number(win.getComputedStyle(frame).getPropertyValue('--inst-zoom')) || 1 : 1;
+  check('the sampler window scales: a window smaller than its design size draws it smaller, with the wave, the marks and every block',
+    !!frame && zoom < 1 && zoom >= 0.6 && !!frame.querySelector('.smp-wave canvas') && !!frame.querySelector('.smp-blk-pitch') && !!frame.querySelector('.smp-blk-filter') && !!frame.querySelector('.smp-band'),
+    'zoom ' + zoom);
+
+  // The sound picker: open it from the sound box, pick Clap.
+  const box = shownEl('.sampler-panel .smp-sound-name');
+  if (box) box.click();
+  await sleep(100);
+  await shown(d);
+  const pop = shownEl('.smp-pick-sheet');
+  const clap = pop ? pop.querySelector('.smp-pick-item[data-id="clap"]') : null;
+  const before = t().sound ? t().sound.id : '';
+  if (clap) clap.click();
+  await sleep(100);
+  const picked = t().sound && t().sound.id === 'clap' && !ui().soundMenu;
+  d.act('undo');
+  await sleep(50);
+  const back = (t().sound ? t().sound.id : '') === before;
+  d.act('redo');
+  check('the sound box opens the sound picker; a click on Clap makes it the sampler\'s sound and closes the list; one undo takes it back',
+    !!box && !!pop && !!clap && picked && back, JSON.stringify({ box: !!box, pop: !!pop, clap: !!clap, picked, back, sound: t().sound }));
+
+  // The Start mark, dragged on the wave to 40% of the sound.
+  await until(() => !!ui().sounds.clap, 5000);
+  await shown(d);
+  const canvas = shownEl('.sampler-panel .smp-wave canvas');
+  if (canvas) {
+    const r = canvas.getBoundingClientRect();
+    const y = r.top + r.height * 0.5;
+    const startBefore = t().params['play.start'];
+    await dragAt(win, canvas, r.left + 1, y, r.left + r.width * 0.4, y);
+    await sleep(100);
+    const moved = t().params['play.start'];
+    d.act('undo');
+    await sleep(50);
+    check('dragging the Start mark on the wave (window drawn at ' + zoom.toFixed(2) + ') moves Start to where the pointer is; one undo puts it back',
+      Math.abs(moved - 0.4) < 0.02 && t().params['play.start'] === startBefore, JSON.stringify({ moved, after: t().params['play.start'], startBefore }));
+  } else check('the wave picture shows', false);
+
+  // A built-in sound dragged from the browser onto a kit's pad row in the sequencer.
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+  if (!ui().browserOpen) d.act('paneToggle', { id: 'browser' });
+  d.windows.show('sequencer');
+  d.windows.max('sequencer');
+  if (ui().seqFolded.has(ids.drums)) d.act('seqFold', { id: ids.drums });
+  await sleep(200);
+  await shown(d);
+  const pad = d.defs().drums.pads[3];
+  const row = [...doc.querySelectorAll('.seq-name-row')].find((e) => /** @type {any} */ (e).dataset.dropZone === 'pad:' + ids.drums + ':3');
+  const item = doc.querySelector('.browser-pane .sound-item[data-sound="bank:shaker"]');
+  if (item) item.scrollIntoView({ block: 'center' });
+  await sleep(100);
+  await shown(d);
+  const tracksBefore = song().trackOrder.length;
+  if (row && item) {
+    const rr = row.getBoundingClientRect();
+    await drag(win, item, rr.left + rr.width * 0.6, rr.top + rr.height / 2);
+  }
+  const got = song().tracks[ids.drums].padSounds[pad.id];
+  const onPad = !!got && got.id === 'shaker' && song().trackOrder.length === tracksBefore;
+  d.act('undo');
+  await sleep(50);
+  check('a built-in sound dropped from the browser on a kit\'s pad row: that pad plays it (no new instrument); one undo takes it back',
+    !!row && !!item && onPad && !song().tracks[ids.drums].padSounds[pad.id], JSON.stringify({ row: !!row, item: !!item, got, n: song().trackOrder.length }));
+  d.act('redo');
+  await sleep(50);
+  await shown(d);
+  const marked = [...doc.querySelectorAll('.seq-name-row.has-sound')].some((e) => /** @type {any} */ (e).dataset.dropZone === 'pad:' + ids.drums + ':3');
+  check('the pad row playing a built-in sound is marked (the sound symbol), the others show their drum\'s symbol',
+    marked && doc.querySelectorAll('.seq-name-row .seq-drum-icon').length >= d.defs().drums.pads.length, String(marked));
+
+  // The kit's drum piano roll: a click on a tab plays that drum, a click on the grid puts a hit there.
+  d.act('trackSelect', { id: ids.drums });
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+  d.windows.show('pianoroll');
+  d.windows.max('pianoroll');
+  await sleep(200);
+  await shown(d);
+  const rc = shownEl('.roll-canvas');
+  if (rc) {
+    const r = rc.getBoundingClientRect();
+    const css = win.getComputedStyle(doc.documentElement);
+    const rem = parseFloat(css.fontSize) || 16;
+    const px = (/** @type {string} */ name) => { const v = css.getPropertyValue(name).trim(); const n = parseFloat(v); return v.endsWith('rem') ? n * rem : n; };
+    const roll = ui().roll;
+    const rulerH = Math.round(px('--roll-ruler-h'));
+    const padsW = Math.round(px('--roll-pads-w'));
+    const rowH = Math.max(Math.round(px('--roll-drum-row-min')), Math.round(roll.rowH));
+    const yOf = (/** @type {number} */ i) => r.top + rulerH + (i - Math.round(roll.drumTop) + 0.5) * rowH;
+    tap(win, rc, r.left + 8, yOf(1));
+    await sleep(100);
+    const heard = d.lastActions(6).some((/** @type {any} */ a) => a.type === 'noteOn' && a.pitch === 37);
+    const part = () => song().patterns[ui().patternId].parts[ids.drums];
+    const n0 = part() ? Object.keys(part().notes).length : 0;
+    tap(win, rc, r.left + padsW + (5 - roll.scrollX) * roll.zoomX + 3, yOf(6));
+    await sleep(150);
+    const hit = part() ? Object.values(part().notes).find((/** @type {any} */ n) => n.pitch === 42 && n.start === 5 * 24) : null;
+    check('the drum piano roll: a click on the Snare tab plays the snare; a click on the grid puts a hit on that drum\'s row',
+      heard && !!hit && Object.keys(part().notes).length === n0 + 1, JSON.stringify({ heard, hit: !!hit, n0, rowH }));
+  } else check('the drum piano roll shows', false);
+  d.windows.hide('pianoroll');
 }
 
 main().catch((err) => {
