@@ -42,6 +42,7 @@
  * @property {Object<number, number>} patternLen   the length (steps) new patterns get, by pattern number
  * @property {'pattern'|'song'|'clips'} playMode   what Space plays: the pattern number, the playlist, or clips
  * @property {number} patternStart           the song step the current pattern number started on (pattern mode)
+ * @property {number} patternFrom            where in the pattern Play starts in Pattern mode, in 16th steps (the piano roll's ruler sets it)
  * @property {'roll'|'playlist'|'clips'|'mod'|'seq'|''} focus   where Delete, copy and paste act (the last place clicked)
  * @property {any} rollMenu                 the open menu of the piano roll (view/rollMenu.js says what is in it), or null
  * @property {any} plMenu                   the open menu of the playlist or the clips pane (view/playlistMenu.js), or null
@@ -167,6 +168,7 @@ export function createUiState() {
     patternLen: {},
     playMode: 'pattern',
     patternStart: 0,
+    patternFrom: 0,
     focus: '',
     rollMenu: null,
     plMenu: null,

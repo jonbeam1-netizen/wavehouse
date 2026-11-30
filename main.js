@@ -317,7 +317,13 @@ async function boot() {
       engine.replaceSession(sessionStore.session, sessionPosition);
     }
     // A jam started anywhere in the room starts its patterns at its play start (the sequencer's marker).
-    if (op && op.op === 'play' && op.mode === 'jam') ui.patternStart = sessionStore.session.fromStep;
+    // (The clips of a pattern number are all launched on one step: the pattern's start. It can be
+    // before the play start, when Play starts part way into the pattern.)
+    if (op && op.op === 'play' && op.mode === 'jam') {
+      let at = sessionStore.session.fromStep;
+      for (const l of Object.values(sessionStore.session.launched)) if (l.patternId !== '' && l.atStep < at) at = l.atStep;
+      ui.patternStart = at;
+    }
     if (op && op.op === 'play') ui.playingMode = op.mode === 'song' ? 'song' : (ui.playingMode === 'clips' ? 'clips' : 'pattern');
     if (!sessionStore.session.playing) ui.playingMode = '';
     else if (!ui.playingMode) ui.playingMode = sessionStore.session.mode === 'song' ? 'song' : 'pattern';

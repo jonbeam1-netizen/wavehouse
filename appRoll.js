@@ -39,6 +39,8 @@ const ROLL_ZOOM = { min: 4, max: 90 };
  * @property {(trackId: string, pitch: number, vel: number) => void} audition
  * @property {(t: Track) => {lo: number, hi: number}} pitchRange
  * @property {() => number} position          the song step the sound thread is at now
+ * @property {(step: number) => void} playFrom   sets where in the pattern Play starts in Pattern mode (ui.patternFrom),
+ *                                             and jumps there at once while the pattern plays
  */
 
 /**

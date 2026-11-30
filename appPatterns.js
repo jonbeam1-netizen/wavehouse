@@ -133,7 +133,7 @@ export function createPatternActions(deps) {
   // The piano roll (appRoll.js) and the playlist (appPlaylist.js) too.
   const roll = createRollActions({
     defs, store, sessionStore, ui, redraw, say: deps.say, selected, send, patternFor, growTo, launchIfPlaying, audition,
-    pitchRange, position: deps.position,
+    pitchRange, position: deps.position, playFrom,
   });
   const playlist = createPlaylistActions({ defs, store, sessionStore, ui, redraw, say: deps.say, select: deps.select, send, position: deps.position });
 
@@ -162,13 +162,43 @@ export function createPatternActions(deps) {
     // starting or stopping a jam never moves where Song will start.
     if (ui.playMode === 'pattern' || ui.playMode === 'clips') {
       const start = s.fromStep;
-      ui.patternStart = start;
-      launchAll(start);
-      sessionStore.request({ op: 'play', mode: 'jam', fromStep: start });
+      // Pattern mode can start part way into the pattern (the play start on the piano roll's
+      // ruler): the clips are lined up that many steps earlier. Where that would be before the
+      // song's first step, the jam itself starts a pattern length later instead.
+      const len = lengthAt(store.song, ui.pattern, ui.patternLen);
+      const from = ui.playMode === 'pattern' ? Math.max(0, Math.min(len - 1, Math.round(ui.patternFrom) || 0)) : 0;
+      let at = start - from;
+      let jamStart = start;
+      while (at < 0) { at += len; jamStart += len; }
+      ui.patternStart = at;
+      launchAll(at);
+      sessionStore.request({ op: 'play', mode: 'jam', fromStep: jamStart });
+      // A running jam keeps its own time, so this only puts the song's play start back.
+      if (jamStart !== start) sessionStore.request({ op: 'seek', step: start });
     } else {
       sessionStore.request({ op: 'play', mode: 'song', fromStep: s.fromStep });
     }
     redraw('top');
+  }
+
+  /**
+   * Sets where in the pattern Play starts in Pattern mode (a click on the piano roll's ruler),
+   * and jumps there at once while the pattern number is playing.
+   * @param {number} step   16th steps from the start of the pattern
+   * @returns {void}
+   */
+  function playFrom(step) {
+    const len = lengthAt(store.song, ui.pattern, ui.patternLen);
+    const from = Math.max(0, Math.min(len - 1, Math.round(step) || 0));
+    ui.patternFrom = from;
+    const s = sessionStore.session;
+    if (s.playing && s.mode === 'jam' && ui.playMode === 'pattern') {
+      let at = Math.ceil(deps.position()) - from;
+      while (at < 0) at += len;
+      ui.patternStart = at;
+      launchAll(at);
+    }
+    redraw('panes');
   }
 
   /**
