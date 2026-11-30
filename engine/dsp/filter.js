@@ -13,6 +13,11 @@ export const FILTER_COMB = 6;
 export const FILTER_COMB_HOLLOW = 7;
 export const FILTER_DIRTY = 8;
 export const FILTER_VOWEL = 9;
+export const FILTER_PEAK = 10;
+export const FILTER_LOW_SHELF = 11;
+export const FILTER_HIGH_SHELF = 12;
+export const FILTER_PHASER = 13;
+export const FILTER_FORMANT = 14;
 
 const MODE_LOW = 0;
 const MODE_HIGH = 1;
@@ -31,6 +36,12 @@ const TINY = 1e-20;
  * @property {number} driveMax
  * @property {number} combMinHz
  * @property {number[][]} vowels   [F1, F2, F3] in Hz, dark to bright
+ * @property {number} shelfMaxDb    the most the peak and shelf types boost or cut
+ * @property {number} peakMaxQ      how sharp the peak gets at full resonance
+ * @property {number} shelfMaxQ     how sharp a shelf's corner gets at full resonance
+ * @property {number} phaserMinOct  the phaser's stages at their closest, in octaves
+ * @property {number} phaserMaxOct  and at their widest
+ * @property {number} formantCenter the cutoff at which the formant type's vowels sit at their natural pitch
  */
 
 /** What one filter of one voice remembers between blocks. */
@@ -136,6 +147,121 @@ function stage(buf, n, s, at, g, k, mode) {
   if (!(ic2 > TINY || ic2 < -TINY)) ic2 = 0;
   s[at] = ic1;
   s[at + 1] = ic2;
+}
+
+/**
+ * One state variable stage whose output is a mix of the input, its band and its low part
+ * (peak and shelf types): out = m0 * input + m1 * band + m2 * low.
+ * @param {Float32Array} buf
+ * @param {number} n
+ * @param {Float64Array} s
+ * @param {number} at
+ * @param {number} g
+ * @param {number} k
+ * @param {number} m0
+ * @param {number} m1
+ * @param {number} m2
+ * @returns {void}
+ */
+function stageMix(buf, n, s, at, g, k, m0, m1, m2) {
+  const a1 = 1 / (1 + g * (g + k));
+  const a2 = g * a1;
+  const a3 = g * a2;
+  let ic1 = s[at];
+  let ic2 = s[at + 1];
+  for (let i = 0; i < n; i++) {
+    const v0 = buf[i];
+    const v3 = v0 - ic2;
+    const v1 = a1 * ic1 + a2 * v3;
+    const v2 = ic2 + a2 * ic1 + a3 * v3;
+    ic1 = 2 * v1 - ic1;
+    ic2 = 2 * v2 - ic2;
+    buf[i] = m0 * v0 + m1 * v1 + m2 * v2;
+  }
+  if (!(ic1 > TINY || ic1 < -TINY)) ic1 = 0;
+  if (!(ic2 > TINY || ic2 < -TINY)) ic2 = 0;
+  s[at] = ic1;
+  s[at + 1] = ic2;
+}
+
+/**
+ * The phaser type: three stages that pass every tone but turn its phase, one after the other,
+ * mixed half and half with the sound itself. Where the turned copy is upside down the two cancel:
+ * three notches that move with the cutoff.
+ * @param {Float32Array} buf
+ * @param {number} n
+ * @param {Float64Array} s
+ * @param {number} at
+ * @param {Float64Array} g3   g of each of the 3 stages
+ * @param {number} k
+ * @returns {void}
+ */
+function phaserStages(buf, n, s, at, g3, k) {
+  const g0 = g3[0], g1 = g3[1], g2 = g3[2];
+  const p1 = 1 / (1 + g0 * (g0 + k)), q1 = 1 / (1 + g1 * (g1 + k)), r1 = 1 / (1 + g2 * (g2 + k));
+  const p2 = g0 * p1, q2 = g1 * q1, r2 = g2 * r1;
+  const p3 = g0 * p2, q3 = g1 * q2, r3 = g2 * r2;
+  let a1 = s[at], a2 = s[at + 1], b1 = s[at + 2], b2 = s[at + 3], c1 = s[at + 4], c2 = s[at + 5];
+  const k2 = 2 * k;
+  for (let i = 0; i < n; i++) {
+    const x = buf[i];
+    let v3 = x - a2;
+    let v1 = p1 * a1 + p2 * v3;
+    let v2 = a2 + p2 * a1 + p3 * v3;
+    a1 = 2 * v1 - a1; a2 = 2 * v2 - a2;
+    let y = x - k2 * v1;
+    v3 = y - b2;
+    v1 = q1 * b1 + q2 * v3;
+    v2 = b2 + q2 * b1 + q3 * v3;
+    b1 = 2 * v1 - b1; b2 = 2 * v2 - b2;
+    y -= k2 * v1;
+    v3 = y - c2;
+    v1 = r1 * c1 + r2 * v3;
+    v2 = c2 + r2 * c1 + r3 * v3;
+    c1 = 2 * v1 - c1; c2 = 2 * v2 - c2;
+    y -= k2 * v1;
+    buf[i] = 0.5 * (x + y);
+  }
+  s[at] = Math.abs(a1) > TINY ? a1 : 0; s[at + 1] = Math.abs(a2) > TINY ? a2 : 0;
+  s[at + 2] = Math.abs(b1) > TINY ? b1 : 0; s[at + 3] = Math.abs(b2) > TINY ? b2 : 0;
+  s[at + 4] = Math.abs(c1) > TINY ? c1 : 0; s[at + 5] = Math.abs(c2) > TINY ? c2 : 0;
+}
+
+// The numbers the peak, shelf, phaser and formant types work with, from the knobs. Each in one
+// place, so the filter and the response picture on screen (view/synth/filterMath.js keeps a copy)
+// agree. `extra` is the type's extra knob, -1..1.
+
+/**
+ * The boost or cut of the peak and shelf types, as the fourth root of the power gain.
+ * @param {number} extra  -1..1
+ * @param {FilterContext} ctx
+ * @returns {number}
+ */
+export function shapeGain(extra, ctx) {
+  const e = extra < -1 ? -1 : extra > 1 ? 1 : extra;
+  return Math.pow(10, (e * ctx.shelfMaxDb) / 40);
+}
+
+/**
+ * How sharp the peak or the shelf's corner is, from the resonance knob.
+ * @param {number} type
+ * @param {number} res  0..1
+ * @param {FilterContext} ctx
+ * @returns {number}
+ */
+export function shapeQ(type, res, ctx) {
+  return 0.5 * Math.pow((type === FILTER_PEAK ? ctx.peakMaxQ : ctx.shelfMaxQ) / 0.5, res);
+}
+
+/**
+ * How far apart the phaser's three stages sit (each this many times the one before).
+ * @param {number} extra  -1..1
+ * @param {FilterContext} ctx
+ * @returns {number}
+ */
+export function phaserRatio(extra, ctx) {
+  const e = extra < -1 ? -1 : extra > 1 ? 1 : extra;
+  return Math.pow(2, ctx.phaserMinOct + (ctx.phaserMaxOct - ctx.phaserMinOct) * (e + 1) * 0.5);
 }
 
 /**
@@ -273,9 +399,10 @@ function combLine(buf, n, st, channel, delay, fb) {
  * @param {Float32Array} dryL  scratch
  * @param {Float32Array} dryR  scratch
  * @param {Float64Array} g3    scratch, 3 numbers
+ * @param {number} [extra]     -1..1, the extra knob (peak and shelf gain, phaser spread, formant vowel)
  * @returns {void}
  */
-export function runFilter(st, type, L, R, n, cutoff, res, drive, mix, ctx, dryL, dryR, g3) {
+export function runFilter(st, type, L, R, n, cutoff, res, drive, mix, ctx, dryL, dryR, g3, extra) {
   const sr = ctx.sampleRate;
   let hz = cutoff;
   if (!(hz >= ctx.minHz)) hz = ctx.minHz;
@@ -334,6 +461,51 @@ export function runFilter(st, type, L, R, n, cutoff, res, drive, mix, ctx, dryL,
       combLine(L, n, st, 0, delay, fb);
       st.combPos = combLine(R, n, st, 1, delay, fb);
     }
+  } else if (type === FILTER_PEAK || type === FILTER_LOW_SHELF || type === FILTER_HIGH_SHELF) {
+    // A boost or cut around (peak), below (low shelf) or above (high shelf) the cutoff.
+    const A = shapeGain(extra || 0, ctx);
+    const q = shapeQ(type, r, ctx);
+    if (type === FILTER_PEAK) {
+      const k = 1 / (q * A);
+      const m1 = k * (A * A - 1);
+      stageMix(L, n, s, 0, g, k, 1, m1, 0);
+      stageMix(R, n, s, 2, g, k, 1, m1, 0);
+    } else if (type === FILTER_LOW_SHELF) {
+      const gs = g / Math.sqrt(A);
+      const k = 1 / q;
+      stageMix(L, n, s, 0, gs, k, 1, k * (A - 1), A * A - 1);
+      stageMix(R, n, s, 2, gs, k, 1, k * (A - 1), A * A - 1);
+    } else {
+      const gs = g * Math.sqrt(A);
+      const k = 1 / q;
+      stageMix(L, n, s, 0, gs, k, A * A, k * (1 - A) * A, 1 - A * A);
+      stageMix(R, n, s, 2, gs, k, A * A, k * (1 - A) * A, 1 - A * A);
+    }
+  } else if (type === FILTER_PHASER) {
+    const ratio = phaserRatio(extra || 0, ctx);
+    for (let f = 0; f < 3; f++) {
+      const fhz = hz * Math.pow(ratio, f - 1);
+      g3[f] = Math.tan((Math.PI * Math.min(Math.max(fhz, ctx.minHz), ctx.maxHz)) / sr);
+    }
+    const k = 2 - 1.8 * r;
+    phaserStages(L, n, s, 0, g3, k);
+    phaserStages(R, n, s, 6, g3, k);
+  } else if (type === FILTER_FORMANT) {
+    // The extra knob walks through the vowels; the cutoff moves all three peaks up or down
+    // together (a bigger or a smaller mouth).
+    const vowels = ctx.vowels;
+    const e = extra === undefined ? 0 : extra < -1 ? -1 : extra > 1 ? 1 : extra;
+    const x = (e + 1) * 0.5 * (vowels.length - 1);
+    const i0 = Math.min(vowels.length - 2, x | 0);
+    const t = x - i0;
+    const shift = hz / ctx.formantCenter;
+    for (let f = 0; f < 3; f++) {
+      const fhz = (vowels[i0][f] + (vowels[i0 + 1][f] - vowels[i0][f]) * t) * shift;
+      g3[f] = Math.tan((Math.PI * Math.min(Math.max(fhz, ctx.minHz), ctx.maxHz)) / sr);
+    }
+    const k = 0.3 - 0.24 * r;
+    vowelStages(L, n, s, 0, g3, k);
+    vowelStages(R, n, s, 6, g3, k);
   }
   if (wet < 1) {
     for (let i = 0; i < n; i++) {

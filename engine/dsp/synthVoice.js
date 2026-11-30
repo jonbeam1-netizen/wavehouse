@@ -1,13 +1,18 @@
 // One note of the synth. Each block (32 samples by default) it:
-//   1. moves its 3 envelopes and 4 LFOs on,
+//   1. moves its envelopes, LFOs and random sources on,
 //   2. works out every modulated param from the knob values plus the mod routes,
 //   3. makes the 3 oscillators (with unison and warp), the sub and the noise into the filter buses,
 //   4. runs the 2 filters (series or parallel),
 //   5. adds itself into the track with the volume envelope, smoothly from sample to sample.
 // Everything it needs is made when the voice is made: nothing is created while sound is made.
-import { readCopies, readMono, WARP_OFF, WARP_SYNC, WARP_BEND, WARP_SQUEEZE, WARP_MIRROR, WARP_FOLD, WARP_FM } from './oscillator.js';
+import {
+  readCopies, readCopiesShaped, readMono, warpNumber, warp2Number,
+  WARP_OFF, WARP_SYNC, WARP_BEND, WARP_SQUEEZE, WARP_MIRROR, WARP_FOLD, WARP_FM,
+  WARP_PINCH, WARP_STEPS, WARP_SINEFOLD, WARP_DRIVE, WARP2_OFF,
+} from './oscillator.js';
 import { FilterState, runFilter } from './filter.js';
-import { fromKnob } from './paramMap.js';
+import { fromKnob, shapeCurve } from './paramMap.js';
+import { RandomBank } from './randomSource.js';
 import { OSC_COUNT, MAX_UNISON } from './slots.js';
 import { Halfband } from './fx/common.js';
 
@@ -26,6 +31,11 @@ const ROUTE_BOTH = 2;
 
 const LFO_FREE = 0;
 const LFO_ONCE = 2;
+
+/** Unison stacks: the choice "Even" spreads the copies around the note, the others stack them. */
+const UNI_EVEN = 0;
+const RING_OFF = 0;
+const RING_AM = 2;
 
 const LN2 = Math.LN2;
 const NOISE_SCALE = 1 / 2147483648;
@@ -83,11 +93,20 @@ export class SynthVoice {
     this.vel = 1;
     this.velFactor = 1;
     this.rand = 0;
+    /** the second per-note random value, and the random sources of this note (their own numbers,
+     *  so the old per-note random and the oscillators' start phases stay what they always were) */
+    this.rand2 = 0;
+    this.rnd = new RandomBank(S.rnd.length, seed * 7919 + 13);
     /** when the note started, in notes (the oldest note is stolen first) */
     this.order = 0;
     this.pitchNow = 60;
     this.pitchGoal = 60;
     this.glideStep = 0;
+    /** a bent glide: where it started, how far along it is (0..1), its step per sample and its bend (0 = straight) */
+    this.glideFrom = 60;
+    this.glideT = 1;
+    this.glideDt = 0;
+    this.glideBend = 0;
     this.age = 0;
     this.rng = (seed * 2654435761) | 1;
 
@@ -114,11 +133,20 @@ export class SynthVoice {
     this.cacheBlend = new Float64Array(OSC_COUNT);
     this.cacheWidth = new Float64Array(OSC_COUNT);
     this.cachePan = new Float64Array(OSC_COUNT);
+    this.cacheBias = new Float64Array(OSC_COUNT);
+    /** the stack choice and the detune range the ratios were worked out for */
+    this.cacheStack = new Int32Array(OSC_COUNT);
+    /** how many semitones above the note each copy of a stack sits (scratch for one oscillator) */
+    this.stackSemi = new Float64Array(MAX_UNISON);
     this.levelPrev = new Float64Array(OSC_COUNT);
     this.oscHz = new Float64Array(OSC_COUNT);
     this.fmPhase = new Float64Array(OSC_COUNT);
     this.fmStep = new Float64Array(OSC_COUNT).fill(-1);
     this.fmOver = new Int32Array(OSC_COUNT);
+    /** the ring / AM source of each oscillator: one plain copy at the normal rate */
+    this.ringPhase = new Float64Array(OSC_COUNT);
+    this.ringStep = new Float64Array(OSC_COUNT).fill(-1);
+    this.ringOver = new Int32Array(OSC_COUNT);
     /** each copy's phase step at the end of this block (the step glides there from `step`) */
     this.stepTo = new Float64Array(copies);
     this.stepReady = new Uint8Array(OSC_COUNT);
@@ -132,6 +160,9 @@ export class SynthVoice {
     /** the half-band filters that bring a warped oscillator back to the normal rate, left and right */
     this.hb = [];
     for (let i = 0; i < OSC_COUNT * 2; i++) this.hb.push(new Halfband(taps));
+    /** and the ones before them when the quality is High (four times the rate, down to twice) */
+    this.hb4 = [];
+    for (let i = 0; i < OSC_COUNT * 2; i++) this.hb4.push(new Halfband(taps));
 
     this.subPhase = 0;
     this.subStep = -1;
@@ -172,6 +203,8 @@ export class SynthVoice {
    * @returns {void}
    */
   start(track, pitch, vel, fromPitch) {
+    this.rand2 = this.rnd.random() * 2 - 1;
+    for (let r = 0; r < this.rnd.count; r++) this.rnd.restart(r, track.base[track.S.rnd[r].kind]);
     const B = track.base;
     const S = track.S;
     this.active = true;
@@ -184,7 +217,7 @@ export class SynthVoice {
     this.rand = this.random() * 2 - 1;
     this.order = track.nextOrder++;
     this.pitchNow = fromPitch;
-    this.setGlide(track, pitch);
+    this.setGlide(track, pitch, true);
     this.age = 0;
     for (let e = 0; e < this.envCount; e++) {
       this.stage[e] = STAGE_ATTACK;
@@ -205,12 +238,17 @@ export class SynthVoice {
       this.levelPrev[o] = 0;
       this.fmPhase[o] = 0;
       this.fmStep[o] = -1;
+      this.ringPhase[o] = 0;
+      this.ringStep[o] = -1;
+      this.cacheStack[o] = -1;
       this.stepReady[o] = 0;
       this.exactPrev[o] = -1e9;
       this.blendW[o] = 0;
       this.lvlPrev[o] = -1;
       this.hb[o * 2].reset();
       this.hb[o * 2 + 1].reset();
+      this.hb4[o * 2].reset();
+      this.hb4[o * 2 + 1].reset();
     }
     this.subPhase = 0;
     this.subStep = -1;
@@ -235,15 +273,16 @@ export class SynthVoice {
    * @param {SynthTrack} track
    * @param {number} pitch
    * @param {number} vel
+   * @param {boolean} slide  false: jump to the pitch (glide set to "only when notes overlap")
    * @returns {void}
    */
-  retrigger(track, pitch, vel) {
+  retrigger(track, pitch, vel, slide) {
     const sens = track.base[track.S.voice.velocity];
     this.pitch = pitch;
     this.vel = vel;
     this.velFactor = 1 - sens + sens * vel;
     this.gate = true;
-    this.setGlide(track, pitch);
+    this.setGlide(track, pitch, slide);
     this.age = 0;
     for (let e = 0; e < this.envCount; e++) {
       this.stage[e] = STAGE_ATTACK;
@@ -257,28 +296,36 @@ export class SynthVoice {
    * Moves to a new pitch without starting the envelopes again (legato).
    * @param {SynthTrack} track
    * @param {number} pitch
+   * @param {boolean} slide
    * @returns {void}
    */
-  retarget(track, pitch) {
+  retarget(track, pitch, slide) {
     this.pitch = pitch;
     this.gate = true;
-    this.setGlide(track, pitch);
+    this.setGlide(track, pitch, slide);
   }
 
   /**
    * @param {SynthTrack} track
    * @param {number} pitch
+   * @param {boolean} slide  false: no glide this time
    * @returns {void}
    */
-  setGlide(track, pitch) {
+  setGlide(track, pitch, slide) {
     this.pitchGoal = pitch;
     const ms = track.base[track.S.voice.glide];
     const samples = (ms * track.shared.sampleRate) / 1000;
-    if (samples < 16 || this.pitchNow === pitch) {
+    if (samples < 16 || this.pitchNow === pitch || !slide) {
       this.pitchNow = pitch;
       this.glideStep = 0;
     } else {
       this.glideStep = (pitch - this.pitchNow) / samples;
+      // A bent glide follows a curve from where it is now; a straight one just counts steps.
+      const bend = track.S.voice.glideCurve >= 0 ? track.base[track.S.voice.glideCurve] : 0;
+      this.glideBend = bend;
+      this.glideFrom = this.pitchNow;
+      this.glideT = 0;
+      this.glideDt = 1 / samples;
     }
   }
 
@@ -344,6 +391,12 @@ export class SynthVoice {
     for (let e = 0; e < this.envCount; e++) if (S.srcEnv[e] >= 0) src[S.srcEnv[e]] = this.lvl[e];
     for (let l = 0; l < this.lfoCount; l++) {
       const L = S.lfo[l];
+      if (track.lfoShared[l] !== 0) {
+        // One LFO for every note: the track worked its value out for this block.
+        this.lfoSmooth[l] = track.lfoSharedVal[l];
+        if (S.srcLfo[l] >= 0) src[S.srcLfo[l]] = track.lfoSharedVal[l];
+        continue;
+      }
       const table = track.lfoTables[l];
       const size = table.length - 1;
       let x = this.lfoPhase[l] * size;
@@ -375,6 +428,10 @@ export class SynthVoice {
     const note = (this.pitch - 60) / 60;
     if (S.srcNote >= 0) src[S.srcNote] = note < -1 ? -1 : note > 1 ? 1 : note;
     if (S.srcRand >= 0) src[S.srcRand] = this.rand;
+    if (S.srcRand2 >= 0) src[S.srcRand2] = this.rand2;
+    for (let r = 0; r < S.rnd.length; r++) {
+      if (S.srcRnd[r] >= 0) src[S.srcRnd[r]] = B[S.rnd[r].each] >= 0.5 ? track.rnd.value[r] : this.rnd.value[r];
+    }
   }
 
   /**
@@ -395,10 +452,50 @@ export class SynthVoice {
     const knob = track.knob;
     const src = this.src;
     const map = track.map;
+    if (!track.routesPlain) { this.applyModsShaped(track); return; }
     for (let t = 0; t < count; t++) {
       const p = targets[t];
       let k = knob[p];
       for (let r = start[t]; r < start[t + 1]; r++) k += routeAmt[r] * src[routeSrc[r]];
+      pv[p] = fromKnob(map, p, k);
+    }
+  }
+
+  /**
+   * The same as applyMods for a track where at least one route has a curve, a second source or a
+   * set way. A plain route is still added exactly as before.
+   * @param {SynthTrack} track
+   * @returns {void}
+   */
+  applyModsShaped(track) {
+    const pv = this.pv;
+    const targets = track.targets;
+    const start = track.targetStart;
+    const routeSrc = track.routeSrc;
+    const routeAmt = track.routeAmt;
+    const routeExp = track.routeExp;
+    const routeVia = track.routeVia;
+    const routeWay = track.routeWay;
+    const bi = track.srcBi;
+    const knob = track.knob;
+    const src = this.src;
+    const map = track.map;
+    for (let t = 0; t < track.targetCount; t++) {
+      const p = targets[t];
+      let k = knob[p];
+      for (let r = start[t]; r < start[t + 1]; r++) {
+        const si = routeSrc[r];
+        let s = src[si];
+        const way = routeWay[r];
+        // One way: a source that swings both ways is squeezed into 0..1. Two ways: a source that
+        // only goes up is stretched to swing both ways.
+        if (way === 1) { if (bi[si] !== 0) s = (s + 1) * 0.5; } else if (way === 2) { if (bi[si] === 0) s = s * 2 - 1; }
+        const ex = routeExp[r];
+        if (ex !== 1) s = s < 0 ? -Math.pow(-s, ex) : Math.pow(s, ex);
+        const vi = routeVia[r];
+        if (vi >= 0) s *= bi[vi] !== 0 ? (src[vi] + 1) * 0.5 : src[vi];
+        k += routeAmt[r] * s;
+      }
       pv[p] = fromKnob(map, p, k);
     }
   }
@@ -435,7 +532,11 @@ export class SynthVoice {
         const sus = pv[S.sustain];
         const dur = pv[S.decay] * perMs;
         t = dur > 1 ? t + n / dur : 1;
-        if (t >= 1) { lvl = sus; st = STAGE_SUSTAIN; t = 0; } else {
+        if (t >= 1) {
+          lvl = sus; st = STAGE_SUSTAIN; t = 0;
+          // A looping envelope starts again from here for as long as the key is held.
+          if (S.loop >= 0 && pv[S.loop] >= 0.5 && this.gate) { st = STAGE_ATTACK; this.envFrom[e] = lvl; }
+        } else {
           const x = exps[e * 3 + 1] === 1 ? t : Math.pow(t, exps[e * 3 + 1]);
           lvl = 1 + (sus - 1) * x;
         }
@@ -467,12 +568,19 @@ export class SynthVoice {
     const sr = track.shared.sampleRate;
     for (let l = 0; l < this.lfoCount; l++) {
       const S = track.S.lfo[l];
+      if (track.lfoShared[l] !== 0) continue;
       // During its delay a restarting LFO waits at its start; a free one keeps running.
       if (S.delay >= 0 && B[S.mode] !== LFO_FREE && this.age < (B[S.delay] * sr) / 1000) continue;
       const hz = B[S.sync] >= 0.5 ? track.syncHz(B[S.beats]) : pv[S.rate];
       let p = this.lfoPhase[l] + (hz * n) / sr;
       if (B[S.mode] === LFO_ONCE) { if (p > 1) p = 1; } else if (p >= 1) p -= Math.floor(p);
       this.lfoPhase[l] = p;
+    }
+    for (let r = 0; r < this.rnd.count; r++) {
+      const R = track.S.rnd[r];
+      if (B[R.each] >= 0.5 || track.S.srcRnd[r] < 0) continue;
+      const hz = B[R.sync] >= 0.5 ? track.syncHz(B[R.beats]) : pv[R.rate];
+      this.rnd.advance(r, B[R.kind], (hz * n) / sr);
     }
     this.age += n;
   }
@@ -530,16 +638,18 @@ export class SynthVoice {
    * @param {number} blend
    * @param {number} width
    * @param {number} pan
+   * @param {number} bias   -1..1: leans the loudness to the lower copies (below 0) or the higher ones
    * @returns {void}
    */
-  unisonGains(o, count, blend, width, pan) {
+  unisonGains(o, count, blend, width, pan, bias) {
     const base = o * MAX_UNISON;
     let power = 0;
     for (let c = 0; c < count; c++) {
       const middle = count % 2 === 1 ? c === (count - 1) / 2 : c === count / 2 - 1 || c === count / 2;
-      const g = count === 1 || middle ? 1 : blend;
-      power += g * g;
+      let g = count === 1 || middle ? 1 : blend;
       const spread = count > 1 ? (2 * c) / (count - 1) - 1 : 0;
+      if (bias !== 0) { g *= 1 + bias * spread; if (g < 0) g = 0; }
+      power += g * g;
       let p = pan + spread * width;
       if (p < -1) p = -1; else if (p > 1) p = 1;
       const right = (p + 1) * 0.5;
@@ -577,10 +687,16 @@ export class SynthVoice {
     this.applyMods(track);
 
     if (this.glideStep !== 0) {
-      this.pitchNow += this.glideStep * n;
-      if ((this.glideStep > 0 && this.pitchNow >= this.pitchGoal) || (this.glideStep < 0 && this.pitchNow <= this.pitchGoal)) {
-        this.pitchNow = this.pitchGoal;
-        this.glideStep = 0;
+      if (this.glideBend !== 0) {
+        this.glideT += this.glideDt * n;
+        if (this.glideT >= 1) { this.pitchNow = this.pitchGoal; this.glideStep = 0; }
+        else this.pitchNow = this.glideFrom + (this.pitchGoal - this.glideFrom) * shapeCurve(this.glideT, this.glideBend);
+      } else {
+        this.pitchNow += this.glideStep * n;
+        if ((this.glideStep > 0 && this.pitchNow >= this.pitchGoal) || (this.glideStep < 0 && this.pitchNow <= this.pitchGoal)) {
+          this.pitchNow = this.pitchGoal;
+          this.glideStep = 0;
+        }
       }
     }
 
@@ -610,27 +726,40 @@ export class SynthVoice {
       const base = o * MAX_UNISON;
       let count = Math.round(B[O.unison]);
       if (count < 1) count = 1; else if (count > MAX_UNISON) count = MAX_UNISON;
-      const cents = count > 1 ? pv[O.detune] * E.unisonMaxCents : 0;
-      if (count !== this.cacheUnison[o] || cents !== this.cacheCents[o]) {
-        for (let c = 0; c < count; c++) {
-          const spread = count > 1 ? (2 * c) / (count - 1) - 1 : 0;
-          this.ratio[base + c] = exp2Small((spread * cents) / 1200);
-        }
+      // The stack choice (Even, Octaves, Fifths...) and how far a full turn of Detune goes.
+      const uniMode = O.uniMode >= 0 ? Math.round(B[O.uniMode]) : UNI_EVEN;
+      const uniRange = O.uniRange >= 0 ? Math.round(B[O.uniRange]) : 0;
+      const stack = uniMode + uniRange * 16;
+      const maxCents = uniRange === 0 ? E.unisonMaxCents : E.unisonRangeCents[uniRange];
+      const cents = count > 1 ? pv[O.detune] * maxCents : 0;
+      if (count !== this.cacheUnison[o] || cents !== this.cacheCents[o] || stack !== this.cacheStack[o]) {
+        if (stack === 0) {
+          for (let c = 0; c < count; c++) {
+            const spread = count > 1 ? (2 * c) / (count - 1) - 1 : 0;
+            this.ratio[base + c] = exp2Small((spread * cents) / 1200);
+          }
+        } else this.stackRatios(o, count, cents, uniMode, E);
         this.cacheCents[o] = cents;
+        this.cacheStack[o] = stack;
       }
       const blend = pv[O.blend], width = pv[O.width], pan = pv[O.pan];
-      if (count !== this.cacheUnison[o] || blend !== this.cacheBlend[o] || width !== this.cacheWidth[o] || pan !== this.cachePan[o]) {
-        this.unisonGains(o, count, blend, width, pan);
+      const bias = O.uniBias >= 0 ? pv[O.uniBias] : 0;
+      if (count !== this.cacheUnison[o] || blend !== this.cacheBlend[o] || width !== this.cacheWidth[o] || pan !== this.cachePan[o] || bias !== this.cacheBias[o]) {
+        this.unisonGains(o, count, blend, width, pan, bias);
         this.cacheUnison[o] = count;
         this.cacheBlend[o] = blend;
         this.cacheWidth[o] = width;
         this.cachePan[o] = pan;
+        this.cacheBias[o] = bias;
       }
       const hz = this.oscHz[o];
       // A warped oscillator runs at twice the sample rate and is filtered back down, which keeps
       // most of the extra overtones a warp makes from folding back as harsh unrelated tones.
+      // The quality choice sets how many times: Draft never, Normal twice (as always), High four times.
       let mode = Math.round(B[O.warp]);
-      const over = mode !== WARP_OFF ? 2 : 1;
+      let mode2 = O.warp2 >= 0 ? Math.round(B[O.warp2]) : WARP2_OFF;
+      const quality = track.quality;
+      const over = mode !== WARP_OFF || mode2 !== WARP2_OFF ? (quality === 1 ? 2 : quality === 0 ? 1 : 4) : 1;
       const rate = sr * over;
       const nn = n * over;
       const baseStep = hz / rate;
@@ -641,7 +770,10 @@ export class SynthVoice {
         this.stepTo[base + c] = st;
         if (restart) this.step[base + c] = st;
       }
-      if (this.overPrev[o] !== over) { this.hb[o * 2].reset(); this.hb[o * 2 + 1].reset(); }
+      if (this.overPrev[o] !== over) {
+        this.hb[o * 2].reset(); this.hb[o * 2 + 1].reset();
+        this.hb4[o * 2].reset(); this.hb4[o * 2 + 1].reset();
+      }
       this.stepReady[o] = 1;
       this.overPrev[o] = over;
       this.countPrev[o] = count;
@@ -661,8 +793,18 @@ export class SynthVoice {
         warp = amt * E.fmMaxDepth;
         stretch = 1 + amt * E.fmStretch;
         if (!this.fmSource(track, o, Math.round(B[O.fmFrom]), nn, over)) mode = WARP_OFF;
+      } else if (mode === WARP_PINCH) { warp = warpNumber(mode, amt, E); stretch = warp; }
+      else if (mode === WARP_STEPS) { warp = warpNumber(mode, amt, E); stretch = E.stepsStretch; }
+      else if (mode === WARP_SINEFOLD) { warp = warpNumber(mode, amt, E); stretch = 1 + (warp - 1) * E.foldStretch; }
+      else if (mode === WARP_DRIVE) { warp = warpNumber(mode, amt, E); stretch = 1 + amt * E.warpDriveStretch; }
+      // The second warp, stacked on the first: it adds overtones of its own.
+      let warp2 = 0;
+      if (mode2 !== WARP2_OFF) {
+        const amt2 = pv[O.warp2Amt];
+        if (amt2 < 1e-4) mode2 = WARP2_OFF;
+        else { warp2 = warp2Number(mode2, amt2, E); stretch *= 1 + amt2 * E.warp2Stretch; }
       }
-      if (mode !== WARP_OFF) stretch *= E.warpHeadroom;
+      if (mode !== WARP_OFF || mode2 !== WARP2_OFF) stretch *= E.warpHeadroom;
       const topHz = hz * (count > 1 ? this.ratio[base + count - 1] : 1) * stretch;
       // The mip level, and how far towards the next (fewer overtones) level to blend: the blend
       // starts a little before the switch, so a glide never jumps from one level to the next.
@@ -701,11 +843,26 @@ export class SynthVoice {
       const w0 = (lvl * frames + frame) * stride;
       const w1 = frames > 1 ? w0 + stride : w0;
 
-      const outL = over === 2 ? sh.os2L : tmpL;
-      const outR = over === 2 ? sh.os2R : tmpR;
+      const outL = over !== 1 ? sh.os2L : tmpL;
+      const outR = over !== 1 ? sh.os2R : tmpR;
       outL.fill(0, 0, nn);
       outR.fill(0, 0, nn);
-      if (toNext > 0) {
+      if (mode2 !== WARP2_OFF) {
+        // Two warps stacked: the slower loop that does any pair.
+        if (toNext > 0) {
+          for (let c = 0; c < count; c++) this.phaseSave[c] = this.phase[base + c];
+          readCopiesShaped(mode, warp, mode2, warp2, table.data, w0, w1, morph, table.size, count, base,
+            this.phase, this.step, this.stepTo, this.gainL, this.gainR, 1 - toNext, outL, outR, nn, sh.modBuf);
+          for (let c = 0; c < count; c++) this.phase[base + c] = this.phaseSave[c];
+          const v0 = w0 + frames * stride;
+          const v1 = frames > 1 ? v0 + stride : v0;
+          readCopiesShaped(mode, warp, mode2, warp2, table.data, v0, v1, morph, table.size, count, base,
+            this.phase, this.step, this.stepTo, this.gainL, this.gainR, toNext, outL, outR, nn, sh.modBuf);
+        } else {
+          readCopiesShaped(mode, warp, mode2, warp2, table.data, w0, w1, morph, table.size, count, base,
+            this.phase, this.step, this.stepTo, this.gainL, this.gainR, 1, outL, outR, nn, sh.modBuf);
+        }
+      } else if (toNext > 0) {
         // Two levels at once: read the first, put the phases back, read the second.
         for (let c = 0; c < count; c++) this.phaseSave[c] = this.phase[base + c];
         readCopies(mode, warp, table.data, w0, w1, morph, table.size, count, base,
@@ -720,11 +877,35 @@ export class SynthVoice {
           this.phase, this.step, this.stepTo, this.gainL, this.gainR, 1, outL, outR, nn, sh.modBuf);
       }
       for (let c = 0; c < count; c++) this.step[base + c] = this.stepTo[base + c];
-      if (over === 2) {
+      if (over === 4) {
+        // Four times the rate: first down to twice (in place: it writes behind where it reads).
+        const hl = this.hb4[o * 2], hr = this.hb4[o * 2 + 1];
+        const half = n * 2;
+        for (let i = 0; i < half; i++) {
+          outL[i] = hl.down(outL[2 * i], outL[2 * i + 1]);
+          outR[i] = hr.down(outR[2 * i], outR[2 * i + 1]);
+        }
+      }
+      if (over !== 1) {
         const hl = this.hb[o * 2], hr = this.hb[o * 2 + 1];
         for (let i = 0; i < n; i++) {
           tmpL[i] = hl.down(outL[2 * i], outL[2 * i + 1]);
           tmpR[i] = hr.down(outR[2 * i], outR[2 * i + 1]);
+        }
+      }
+      // Ring and AM: the whole oscillator multiplied by one plain copy of another.
+      const ringMode = O.ringMode >= 0 ? Math.round(B[O.ringMode]) : RING_OFF;
+      if (ringMode !== RING_OFF) {
+        const ra = pv[O.ringAmt];
+        if (ra > 1e-4 && this.plainSource(track, Math.round(B[O.ringFrom]), n, 1, this.ringPhase, this.ringStep, this.ringOver, o)) {
+          const m = sh.modBuf;
+          if (ringMode === RING_AM) {
+            const keep = 1 - ra * 0.5, depth = ra * 0.5;
+            for (let i = 0; i < n; i++) { const w = keep + depth * m[i]; tmpL[i] *= w; tmpR[i] *= w; }
+          } else {
+            const keep = 1 - ra;
+            for (let i = 0; i < n; i++) { const w = keep + ra * m[i]; tmpL[i] *= w; tmpR[i] *= w; }
+          }
         }
       }
       this.addToBus(track, Math.round(B[O.out]), tmpL, tmpR, this.levelPrev[o], level, n);
@@ -800,7 +981,7 @@ export class SynthVoice {
         const key = B[F.key];
         const cutoff = key > 0 ? pv[F.cutoff] * Math.pow(2, ((this.pitchNow - keyCenter) / 12) * key) : pv[F.cutoff];
         runFilter(this.filters[f], Math.round(B[F.type]), busL, busR, n, cutoff, pv[F.res], pv[F.drive], pv[F.mix],
-          ctx, sh.dryL, sh.dryR, sh.g3);
+          ctx, sh.dryL, sh.dryR, sh.g3, F.extra >= 0 ? pv[F.extra] : 0);
       }
       if (f === 0 && this.hasB1) {
         // Series: filter 1 feeds filter 2. Parallel: filter 1 goes straight out.
@@ -831,7 +1012,8 @@ export class SynthVoice {
     }
     let fadeNow = this.fade - this.fadeStep * n;
     if (fadeNow < 0) fadeNow = 0;
-    const amp = this.lvl[0] * this.velFactor * pv[S.voice.level] * E.voiceGain * fadeNow;
+    const ampEnv = track.ampEnv;
+    const amp = this.lvl[ampEnv] * this.velFactor * pv[S.voice.level] * E.voiceGain * fadeNow;
     const g0 = this.ampPrev;
     const dg = (amp - g0) / n;
     let g = g0;
@@ -862,7 +1044,45 @@ export class SynthVoice {
     }
     this.ampPrev = amp;
     this.fade = fadeNow;
-    if ((this.leaving && fadeNow <= 0) || this.stage[0] === STAGE_IDLE) this.active = false;
+    if ((this.leaving && fadeNow <= 0) || this.stage[ampEnv] === STAGE_IDLE) this.active = false;
+  }
+
+  /**
+   * Works out the pitch ratio of every copy of a unison stack (Octaves, Fifths, Major, Minor) or
+   * of an even spread with a wide detune range. Runs only when the stack or the detune changes.
+   * @param {number} o
+   * @param {number} count
+   * @param {number} cents   the detune spread, as for the even stack
+   * @param {number} uniMode
+   * @param {any} E
+   * @returns {void}
+   */
+  stackRatios(o, count, cents, uniMode, E) {
+    const base = o * MAX_UNISON;
+    const list = uniMode !== UNI_EVEN && E.unisonStacks ? E.unisonStacks[uniMode] : null;
+    const semi = this.stackSemi;
+    // With fewer copies than the stack has notes, the notes nearest the played one are used.
+    let layers = list ? Math.min(count, list.length) : 1;
+    if (list) {
+      let lo = 0;
+      let best = Infinity;
+      for (let i = 0; i + layers <= list.length; i++) {
+        let far = 0;
+        for (let j = 0; j < layers; j++) far = Math.max(far, Math.abs(list[i + j]));
+        if (far < best || (far === best && list[i] >= 0)) { best = far; lo = i; }
+      }
+      for (let c = 0; c < count; c++) {
+        const layer = layers > 1 && count > 1 ? Math.round((c * (layers - 1)) / (count - 1)) : 0;
+        semi[c] = list[lo + layer];
+      }
+    } else {
+      layers = 1;
+      for (let c = 0; c < count; c++) semi[c] = 0;
+    }
+    for (let c = 0; c < count; c++) {
+      const spread = count > 1 ? (2 * c) / (count - 1) - 1 : 0;
+      this.ratio[base + c] = Math.pow(2, (semi[c] * 100 + spread * cents) / 1200);
+    }
   }
 
   /**
@@ -876,6 +1096,23 @@ export class SynthVoice {
    * @returns {boolean} false when there is nothing to take FM from
    */
   fmSource(track, o, from, n, over) {
+    return this.plainSource(track, from, n, over, this.fmPhase, this.fmStep, this.fmOver, o);
+  }
+
+  /**
+   * One plain copy of another oscillator (or the sub) into the shared modulation buffer: the
+   * source of FM, ring and AM.
+   * @param {SynthTrack} track
+   * @param {number} from   0..2 an oscillator, 3 the sub
+   * @param {number} n
+   * @param {number} over
+   * @param {Float64Array} phases  where this user keeps its phase, per oscillator
+   * @param {Float64Array} steps
+   * @param {Int32Array} overs
+   * @param {number} o      the oscillator that asks
+   * @returns {boolean} false when there is nothing to take it from
+   */
+  plainSource(track, from, n, over, phases, steps, overs, o) {
     const sh = track.shared;
     const rate = sh.sampleRate * over;
     // The modulating wave is kept to fewer overtones than it could have: each of its overtones
@@ -907,10 +1144,10 @@ export class SynthVoice {
       w1 = w0;
     }
     const st = Math.min(0.45, hz / rate);
-    if (this.fmOver[o] !== over || this.fmStep[o] < 0) this.fmStep[o] = st;
-    this.fmOver[o] = over;
-    this.fmPhase[o] = readMono(table.data, w0, w1, morph, table.size, this.fmPhase[o], this.fmStep[o], st, sh.modBuf, n);
-    this.fmStep[o] = st;
+    if (overs[o] !== over || steps[o] < 0) steps[o] = st;
+    overs[o] = over;
+    phases[o] = readMono(table.data, w0, w1, morph, table.size, phases[o], steps[o], st, sh.modBuf, n);
+    steps[o] = st;
     return true;
   }
 }

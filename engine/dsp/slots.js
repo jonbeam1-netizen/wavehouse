@@ -29,6 +29,14 @@ export const MAX_UNISON = 16;
  * @property {number} warpAmt
  * @property {number} fmFrom
  * @property {number} out
+ * @property {number} uniMode    these and the ones below are -1 when the data file does not have them
+ * @property {number} uniRange
+ * @property {number} uniBias
+ * @property {number} warp2
+ * @property {number} warp2Amt
+ * @property {number} ringMode
+ * @property {number} ringFrom
+ * @property {number} ringAmt
  */
 
 /**
@@ -36,12 +44,13 @@ export const MAX_UNISON = 16;
  * @property {OscSlots[]} osc
  * @property {{on: number, shape: number, octave: number, level: number, pan: number, out: number}} sub
  * @property {{on: number, level: number, color: number, width: number, out: number}} noise
- * @property {{on: number, type: number, cutoff: number, res: number, drive: number, key: number, mix: number}[]} filter
+ * @property {{on: number, type: number, cutoff: number, res: number, drive: number, key: number, mix: number, extra: number}[]} filter
  * @property {number} routing
- * @property {{attack: number, hold: number, decay: number, sustain: number, release: number, attackCurve: number, decayCurve: number, releaseCurve: number}[]} env
- * @property {{rate: number, sync: number, beats: number, mode: number, phase: number, rise: number, delay: number, smooth: number, polarity: number}[]} lfo
+ * @property {{attack: number, hold: number, decay: number, sustain: number, release: number, attackCurve: number, decayCurve: number, releaseCurve: number, loop: number}[]} env
+ * @property {{rate: number, sync: number, beats: number, mode: number, phase: number, rise: number, delay: number, smooth: number, polarity: number, shared: number}[]} lfo
+ * @property {{kind: number, sync: number, beats: number, each: number, rate: number}[]} rnd   the random sources (rnd1, rnd2...), as many as the data has
  * @property {number[]} macro
- * @property {{mode: number, voices: number, glide: number, velocity: number, level: number}} voice
+ * @property {{mode: number, voices: number, glide: number, velocity: number, level: number, glideMode: number, glideCurve: number, ampEnv: number, quality: number}} voice
  * @property {string[]} sourceIds   mod source ids in Defs order (the order the voice keeps their values)
  * @property {number[]} srcEnv      where each envelope's value sits among the sources (-1: not a source)
  * @property {number[]} srcLfo
@@ -49,6 +58,8 @@ export const MAX_UNISON = 16;
  * @property {number} srcVel
  * @property {number} srcNote
  * @property {number} srcRand
+ * @property {number} srcRand2     the second per-note random value
+ * @property {number[]} srcRnd     the random sources
  */
 
 /**
@@ -70,12 +81,15 @@ export function makeSlots(map, synth) {
       octave: s(p + 'octave'), semi: s(p + 'semi'), fine: s(p + 'fine'), unison: s(p + 'unison'),
       detune: s(p + 'detune'), blend: s(p + 'blend'), width: s(p + 'width'), phase: s(p + 'phase'),
       random: s(p + 'random'), warp: s(p + 'warp'), warpAmt: s(p + 'warpAmt'), fmFrom: s(p + 'fmFrom'), out: s(p + 'out'),
+      uniMode: opt(p + 'uniMode'), uniRange: opt(p + 'uniRange'), uniBias: opt(p + 'uniBias'),
+      warp2: opt(p + 'warp2'), warp2Amt: opt(p + 'warp2Amt'),
+      ringMode: opt(p + 'ringMode'), ringFrom: opt(p + 'ringFrom'), ringAmt: opt(p + 'ringAmt'),
     });
   }
   const filter = [];
   for (let f = 1; f <= 2; f++) {
     const p = 'filter' + f + '.';
-    filter.push({ on: s(p + 'on'), type: s(p + 'type'), cutoff: s(p + 'cutoff'), res: s(p + 'res'), drive: s(p + 'drive'), key: s(p + 'key'), mix: s(p + 'mix') });
+    filter.push({ on: s(p + 'on'), type: s(p + 'type'), cutoff: s(p + 'cutoff'), res: s(p + 'res'), drive: s(p + 'drive'), key: s(p + 'key'), mix: s(p + 'mix'), extra: opt(p + 'extra') });
   }
   // As many envelopes as the data file has (env1 is always the volume).
   const env = [];
@@ -84,6 +98,7 @@ export function makeSlots(map, synth) {
     env.push({
       attack: s(p + 'attack'), hold: s(p + 'hold'), decay: s(p + 'decay'), sustain: s(p + 'sustain'), release: s(p + 'release'),
       attackCurve: s(p + 'attackCurve'), decayCurve: s(p + 'decayCurve'), releaseCurve: s(p + 'releaseCurve'),
+      loop: opt(p + 'loop'),
     });
   }
   const lfo = [];
@@ -92,7 +107,14 @@ export function makeSlots(map, synth) {
     lfo.push({
       rate: s(p + 'rate'), sync: s(p + 'sync'), beats: s(p + 'beats'), mode: s(p + 'mode'), phase: s(p + 'phase'),
       rise: s(p + 'rise'), delay: opt(p + 'delay'), smooth: opt(p + 'smooth'), polarity: s(p + 'polarity'),
+      shared: opt(p + 'shared'),
     });
+  }
+  // As many random sources as the data file has.
+  const rnd = [];
+  for (let r = 1; map.index['rnd' + r + '.kind'] !== undefined; r++) {
+    const p = 'rnd' + r + '.';
+    rnd.push({ kind: s(p + 'kind'), sync: s(p + 'sync'), beats: s(p + 'beats'), each: s(p + 'each'), rate: s(p + 'rate') });
   }
   const macro = [];
   for (let m = 1; m <= synth.macroCount; m++) macro.push(s('macro' + m));
@@ -107,8 +129,12 @@ export function makeSlots(map, synth) {
     routing: s('filters.routing'),
     env,
     lfo,
+    rnd,
     macro,
-    voice: { mode: s('voice.mode'), voices: s('voice.voices'), glide: s('voice.glide'), velocity: s('voice.velocity'), level: s('voice.level') },
+    voice: {
+      mode: s('voice.mode'), voices: s('voice.voices'), glide: s('voice.glide'), velocity: s('voice.velocity'), level: s('voice.level'),
+      glideMode: opt('voice.glideMode'), glideCurve: opt('voice.glideCurve'), ampEnv: opt('voice.ampEnv'), quality: opt('voice.quality'),
+    },
     sourceIds,
     srcEnv: env.map((_, i) => src('env' + (i + 1))),
     srcLfo: lfo.map((_, i) => src('lfo' + (i + 1))),
@@ -116,5 +142,7 @@ export function makeSlots(map, synth) {
     srcVel: src('vel'),
     srcNote: src('note'),
     srcRand: src('rand'),
+    srcRand2: src('rand2'),
+    srcRnd: rnd.map((_, i) => src('rnd' + (i + 1))),
   };
 }

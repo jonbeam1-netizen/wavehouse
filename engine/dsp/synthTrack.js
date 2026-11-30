@@ -8,6 +8,7 @@ import { toKnob, fromKnob, shapeCurve, KIND_NUMBER } from './paramMap.js';
 import { OSC_COUNT } from './slots.js';
 import { FILTER_COMB, FILTER_COMB_HOLLOW } from './filter.js';
 import { halfbandTaps } from './fx/common.js';
+import { RandomBank } from './randomSource.js';
 
 /** @typedef {import('./paramMap.js').ParamMap} ParamMap */
 /** @typedef {import('./slots.js').Slots} Slots */
@@ -18,6 +19,10 @@ import { halfbandTaps } from './fx/common.js';
 
 const MODE_POLY = 0;
 const MODE_LEGATO = 2;
+const LFO_FREE = 0;
+const LFO_ONCE = 2;
+/** Glide "only when notes overlap". */
+const GLIDE_OVERLAP = 1;
 
 /**
  * Things every synth track in the sound thread shares: scratch buffers (one voice is made at a
@@ -39,9 +44,10 @@ export class SynthShared {
     this.dL = new Float32Array(n); this.dR = new Float32Array(n);
     this.tmpL = new Float32Array(n); this.tmpR = new Float32Array(n);
     this.dryL = new Float32Array(n); this.dryR = new Float32Array(n);
-    // Warped oscillators and their FM source run at twice the rate: room for 2 x a block.
-    this.modBuf = new Float32Array(n * 2);
-    this.os2L = new Float32Array(n * 2); this.os2R = new Float32Array(n * 2);
+    // Warped oscillators and their FM source run at twice the rate, or four times at the High
+    // quality: room for 4 x a block.
+    this.modBuf = new Float32Array(n * 4);
+    this.os2L = new Float32Array(n * 4); this.os2R = new Float32Array(n * 4);
     this.warpTaps = halfbandTaps(numbers.warpHalfbandTaps, numbers.warpHalfbandBeta);
     this.g3 = new Float64Array(3);
     /** @type {import('./filter.js').FilterContext} */
@@ -52,6 +58,12 @@ export class SynthShared {
       driveMax: numbers.filterDriveMax,
       combMinHz: numbers.combMinHz,
       vowels: numbers.vowels,
+      shelfMaxDb: numbers.shelfMaxDb || 18,
+      peakMaxQ: numbers.peakMaxQ || 8,
+      shelfMaxQ: numbers.shelfMaxQ || 4,
+      phaserMinOct: numbers.phaserMinOct === undefined ? 0.3 : numbers.phaserMinOct,
+      phaserMaxOct: numbers.phaserMaxOct || 2,
+      formantCenter: numbers.formantCenter || 1000,
     };
     this.combLength = Math.ceil(sampleRate / numbers.combMinHz) + 4;
     /** @type {(BuiltTable|null)[]} by wavetable index */
@@ -96,10 +108,30 @@ export class SynthTrack {
     this.routeSrc = new Int32Array(0);
     this.routeAmt = new Float64Array(0);
     this.targetCount = 0;
+    // What a route may have on top (song Mod.curve, via, way). routesPlain says none has any, and
+    // then the voices use the plain sum they always did.
+    this.routeExp = new Float64Array(0);
+    this.routeVia = new Int32Array(0);
+    this.routeWay = new Uint8Array(0);
+    this.routesPlain = true;
+    /** 1 for a source whose values swing both ways (-1..1), 0 for one that only goes up (0..1) */
+    this.srcBi = new Uint8Array(S.sourceIds.length);
 
     this.lfoTables = [];
     for (let l = 0; l < this.S.lfo.length; l++) this.lfoTables.push(new Float32Array(n.lfoTableSize + 1));
     this.lfoFree = new Float64Array(this.S.lfo.length);
+    // LFOs set to "Shared": one phase and one value for every note of the track.
+    this.lfoShared = new Uint8Array(this.S.lfo.length);
+    this.lfoSharedPhase = new Float64Array(this.S.lfo.length);
+    this.lfoSharedVal = new Float64Array(this.S.lfo.length);
+    this.lfoSharedAge = new Float64Array(this.S.lfo.length);
+    this.lfoSharedFresh = new Uint8Array(this.S.lfo.length).fill(1);
+    /** the random sources set to "All notes" */
+    this.rnd = new RandomBank(this.S.rnd.length, 1009 + id.length * 17);
+    for (let r = 0; r < this.rnd.count; r++) this.rnd.restart(r, 0);
+    /** which envelope shapes the volume, and the quality choice (0 draft, 1 normal, 2 high) */
+    this.ampEnv = 0;
+    this.quality = 1;
     this.envExp = new Float64Array(this.S.env.length * 3).fill(1);
 
     /** @type {(BuiltTable|null)[]} */
@@ -178,9 +210,27 @@ export class SynthTrack {
     if (this.map.kind[i] !== KIND_NUMBER) this.afterParams();
   }
 
-  /** After a choice or switch changes: wavetables and comb lines. @returns {void} */
+  /** After a choice or switch changes: wavetables, comb lines and the other things choices decide. @returns {void} */
   afterParams() {
     this.checkTables();
+    const B = this.base;
+    const S = this.S;
+    const V = S.voice;
+    const amp = V.ampEnv >= 0 ? Math.round(B[V.ampEnv]) : 0;
+    this.ampEnv = amp >= 0 && amp < S.env.length ? amp : 0;
+    this.quality = V.quality >= 0 ? Math.round(B[V.quality]) : 1;
+    for (let l = 0; l < S.lfo.length; l++) {
+      const on = S.lfo[l].shared >= 0 && B[S.lfo[l].shared] >= 0.5 ? 1 : 0;
+      if (on && !this.lfoShared[l]) { this.lfoSharedPhase[l] = B[S.lfo[l].phase] >= 1 ? 0 : B[S.lfo[l].phase]; this.lfoSharedAge[l] = 0; this.lfoSharedFresh[l] = 1; }
+      this.lfoShared[l] = on;
+    }
+    // Which sources swing both ways: LFOs set to bipolar, the note, and every random.
+    this.srcBi.fill(0);
+    for (let l = 0; l < S.lfo.length; l++) if (S.srcLfo[l] >= 0 && B[S.lfo[l].polarity] === 0) this.srcBi[S.srcLfo[l]] = 1;
+    if (S.srcNote >= 0) this.srcBi[S.srcNote] = 1;
+    if (S.srcRand >= 0) this.srcBi[S.srcRand] = 1;
+    if (S.srcRand2 >= 0) this.srcBi[S.srcRand2] = 1;
+    for (let r = 0; r < S.srcRnd.length; r++) if (S.srcRnd[r] >= 0) this.srcBi[S.srcRnd[r]] = 1;
     let comb = false;
     for (let f = 0; f < 2; f++) {
       const t = this.base[this.S.filter[f].type];
@@ -206,6 +256,7 @@ export class SynthTrack {
       for (let other = 0; other < OSC_COUNT && !wanted; other++) {
         const X = this.S.osc[other];
         if (other !== o && this.base[X.on] >= 0.5 && this.base[X.warp] === 6 && this.base[X.fmFrom] === o) wanted = true;
+        if (other !== o && this.base[X.on] >= 0.5 && X.ringMode >= 0 && this.base[X.ringMode] !== 0 && this.base[X.ringFrom] === o) wanted = true;
       }
       if (!wanted) continue;
       const index = this.base[O.table];
@@ -225,15 +276,21 @@ export class SynthTrack {
    * @returns {void}
    */
   setMods(mods) {
-    /** @type {{src: number, target: number, amount: number}[]} */
+    /** @type {{src: number, target: number, amount: number, exp: number, via: number, way: number}[]} */
     const routes = [];
+    let plain = true;
     for (const m of mods) {
       if (!m) continue;
       const src = this.S.sourceIds.indexOf(m.source);
       const target = this.map.index[m.target];
       if (src < 0 || target === undefined || !this.map.canMod[target]) continue;
       if (!Number.isFinite(m.amount) || m.amount === 0) continue;
-      routes.push({ src, target, amount: Math.max(-1, Math.min(1, m.amount)) });
+      // The extras a route may have. Left out or at their plain value, the route is summed as always.
+      const curve = Number.isFinite(m.curve) ? Math.max(-1, Math.min(1, m.curve)) : 0;
+      const via = typeof m.via === 'string' && m.via !== '' ? this.S.sourceIds.indexOf(m.via) : -1;
+      const way = m.way === 'one' ? 1 : m.way === 'two' ? 2 : 0;
+      if (curve !== 0 || via >= 0 || way !== 0) plain = false;
+      routes.push({ src, target, amount: Math.max(-1, Math.min(1, m.amount)), exp: curve === 0 ? 1 : Math.pow(2, curve * 3), via, way });
     }
     routes.sort((a, b) => a.target - b.target);
     const targets = [];
@@ -246,6 +303,10 @@ export class SynthTrack {
     this.targetStart = Int32Array.from(starts);
     this.routeSrc = Int32Array.from(routes.map((r) => r.src));
     this.routeAmt = Float64Array.from(routes.map((r) => r.amount));
+    this.routeExp = Float64Array.from(routes.map((r) => r.exp));
+    this.routeVia = Int32Array.from(routes.map((r) => r.via));
+    this.routeWay = Uint8Array.from(routes.map((r) => r.way));
+    this.routesPlain = plain;
     this.targetCount = targets.length;
   }
 
@@ -329,6 +390,14 @@ export class SynthTrack {
     const B = this.base;
     const mode = B[this.S.voice.mode];
     const glide = B[this.S.voice.glide] > 0.5;
+    // Glide "only when notes overlap": slide only if a key is still held when this one comes.
+    let slide = true;
+    if (this.S.voice.glideMode >= 0 && B[this.S.voice.glideMode] === GLIDE_OVERLAP) {
+      slide = false;
+      if (mode === MODE_POLY) { for (const v of this.voices) if (v.active && v.gate && !v.leaving) { slide = true; break; } }
+      else slide = this.heldCount > 0;
+    }
+    this.restartShared();
     if (mode === MODE_POLY) {
       // The same key again: the old note fades out quickly, a new one starts.
       for (const v of this.voices) if (v.active && !v.leaving && v.pitch === pitch) v.fadeOut(this.stealSamples);
@@ -342,7 +411,7 @@ export class SynthTrack {
         sounding--;
       }
       const v = this.freeVoice();
-      v.start(this, pitch, vel, glide && this.lastPitch >= 0 ? this.lastPitch : pitch);
+      v.start(this, pitch, vel, glide && slide && this.lastPitch >= 0 ? this.lastPitch : pitch);
     } else {
       const wasHeld = this.heldCount > 0;
       this.forget(pitch);
@@ -351,14 +420,87 @@ export class SynthTrack {
       // Coming from poly mode, extra voices may still sound: fade all but one.
       for (const other of this.voices) if (other !== v && other.active && !other.leaving) other.fadeOut(this.stealSamples);
       if (v) {
-        if (mode === MODE_LEGATO && wasHeld && v.gate) v.retarget(this, pitch);
-        else v.retrigger(this, pitch, vel);
+        if (mode === MODE_LEGATO && wasHeld && v.gate) v.retarget(this, pitch, slide);
+        else v.retrigger(this, pitch, vel, slide);
       } else {
         v = this.freeVoice();
-        v.start(this, pitch, vel, glide && this.lastPitch >= 0 ? this.lastPitch : pitch);
+        v.start(this, pitch, vel, glide && slide && this.lastPitch >= 0 ? this.lastPitch : pitch);
       }
     }
     this.lastPitch = pitch;
+  }
+
+  /**
+   * A note is about to start: shared LFOs set to Restart or Once, and shared random sources, start
+   * again if no other note sounds (the first note of a phrase). Free ones keep running.
+   * @returns {void}
+   */
+  restartShared() {
+    let any = false;
+    for (let l = 0; l < this.lfoShared.length && !any; l++) if (this.lfoShared[l]) any = true;
+    for (let r = 0; r < this.rnd.count && !any; r++) if (this.base[this.S.rnd[r].each] >= 0.5) any = true;
+    if (!any) return;
+    for (const v of this.voices) if (v.active && v.gate && !v.leaving) return;
+    const B = this.base;
+    for (let l = 0; l < this.lfoShared.length; l++) {
+      const L = this.S.lfo[l];
+      if (!this.lfoShared[l] || B[L.mode] === LFO_FREE) continue;
+      this.lfoSharedPhase[l] = B[L.phase] >= 1 ? 0 : B[L.phase];
+      this.lfoSharedAge[l] = 0;
+      this.lfoSharedFresh[l] = 1;
+    }
+  }
+
+  /**
+   * Works out the value of every shared LFO for this block and moves it on (the same steps a
+   * voice takes for an LFO of its own: shape, polarity, delay, rise, smoothing).
+   * @param {number} n
+   * @returns {void}
+   */
+  sharedLfos(n) {
+    const B = this.base;
+    const sr = this.shared.sampleRate;
+    for (let l = 0; l < this.lfoShared.length; l++) {
+      if (!this.lfoShared[l]) continue;
+      const L = this.S.lfo[l];
+      const mode = B[L.mode];
+      const table = this.lfoTables[l];
+      const size = table.length - 1;
+      let ph = this.lfoSharedPhase[l];
+      if (mode === LFO_FREE) { ph = this.lfoFree[l] + B[L.phase]; ph -= Math.floor(ph); }
+      let x = ph * size;
+      if (x >= size) x = size - 0.0001;
+      const i0 = x | 0;
+      const y = table[i0] + (table[i0 + 1] - table[i0]) * (x - i0);
+      let v = B[L.polarity] === 0 ? y * 2 - 1 : y;
+      const age = this.lfoSharedAge[l];
+      const delay = L.delay >= 0 ? (B[L.delay] * sr) / 1000 : 0;
+      if (age < delay) v = 0;
+      else {
+        const rise = B[L.rise];
+        if (rise > 0.5) { const r = (age - delay) / ((rise * sr) / 1000); if (r < 1) v *= r; }
+      }
+      const smooth = L.smooth >= 0 ? B[L.smooth] : 0;
+      if (smooth > 0.001 && !this.lfoSharedFresh[l]) {
+        const a = 1 - Math.exp(-n / Math.max(1, (smooth * this.shared.numbers.lfoSmoothMaxMs * sr) / 1000));
+        v = this.lfoSharedVal[l] + (v - this.lfoSharedVal[l]) * a;
+      }
+      this.lfoSharedFresh[l] = 0;
+      this.lfoSharedVal[l] = v;
+      this.lfoSharedAge[l] = age + n;
+      if (mode !== LFO_FREE && age >= delay) {
+        const hz = B[L.sync] >= 0.5 ? this.syncHz(B[L.beats]) : B[L.rate];
+        let p = ph + (hz * n) / sr;
+        if (mode === LFO_ONCE) { if (p > 1) p = 1; } else if (p >= 1) p -= Math.floor(p);
+        this.lfoSharedPhase[l] = p;
+      }
+    }
+    for (let r = 0; r < this.rnd.count; r++) {
+      const R = this.S.rnd[r];
+      if (B[R.each] < 0.5) continue;
+      const hz = B[R.sync] >= 0.5 ? this.syncHz(B[R.beats]) : B[R.rate];
+      this.rnd.advance(r, B[R.kind], (hz * n) / sr);
+    }
   }
 
   /**
@@ -378,7 +520,7 @@ export class SynthTrack {
     if (this.heldCount > 0) {
       // Back to the key still held down.
       const back = this.held[this.heldCount - 1];
-      if (mode === MODE_LEGATO) v.retarget(this, back); else v.retrigger(this, back, v.vel);
+      if (mode === MODE_LEGATO) v.retarget(this, back, true); else v.retrigger(this, back, v.vel, true);
       this.lastPitch = back;
     } else v.release();
   }
@@ -404,7 +546,7 @@ export class SynthTrack {
       if (!best) { best = v; bestReleased = released; continue; }
       if (released && !bestReleased) { best = v; bestReleased = true; continue; }
       if (released === bestReleased) {
-        if (released ? v.lvl[0] < best.lvl[0] : v.order < best.order) best = v;
+        if (released ? v.lvl[this.ampEnv] < best.lvl[this.ampEnv] : v.order < best.order) best = v;
       }
     }
     return best;
@@ -462,6 +604,7 @@ export class SynthTrack {
         this.oscDuck[o] = Math.min(1, this.oscDuck[o] + swap);
       }
     }
+    this.sharedLfos(n);
     let sounding = 0;
     for (let i = 0; i < this.voices.length; i++) {
       const v = this.voices[i];
