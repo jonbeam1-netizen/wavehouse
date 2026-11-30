@@ -41,6 +41,9 @@
 //     hardware is not tested) picked in Song > Settings: its notes play with their velocity, the
 //     pitch bend and mod wheel reach the picked synth, a note played on it while recording is
 //     written with its velocity; "Off" lets go; a browser without Web MIDI says so and nothing breaks
+//   - item 58 (checkItem58): a new song uses the even-loudness pan law; Song > Settings, "Pan law":
+//     "Old" clicked (one undo step back); the piano roll's lane has Pan, Release and Slide tabs, and
+//     a drag drawn across the lane with the real pointer sets every note it passes
 // Before a click on a canvas (or a look at the screen) that must show what just changed, it waits
 // until the game has drawn every change (GAME.debug.drawn), not a fixed time: a hidden browser
 // window draws only about once a second.
@@ -162,7 +165,7 @@ async function main() {
   d.act('newSong');
   await sleep(600);
   const song = () => d.song();
-  check('a new song is song format 8 with a first, empty pattern, no loaded sounds, and the master plus 16 mixer tracks', song().format === 8 && song().patternOrder.length === 1
+  check('a new song is song format 9 with a first, empty pattern, no loaded sounds, and the master plus 16 mixer tracks', song().format === 9 && song().patternOrder.length === 1
     && !!song().sounds && Object.keys(song().sounds).length === 0 && Object.keys(song().patterns[song().patternOrder[0]].parts).length === 0
     && song().mixer.length === 17 && song().trackOrder.every((/** @type {string} */ t) => song().tracks[t].mixer === 0),
   JSON.stringify({ format: song().format, order: song().patternOrder, mixer: song().mixer.length }));
@@ -256,6 +259,7 @@ async function main() {
   await checkOwnSounds(win, d, { drums });
   await checkSeqJobs(win, d);
   await checkItem57(win, d);
+  await checkItem58(win, d);
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
@@ -1534,3 +1538,92 @@ main().catch((err) => {
   check('the check ran to the end', false, err instanceof Error ? err.message + ' ' + (err.stack || '').slice(0, 300) : String(err));
   render();
 });
+
+/**
+ * Item 58: the song's pan law in Song > Settings and the piano roll's lane for a note's pan,
+ * release and slide, on the real screens: the "Old" / "Even loudness" choice clicked (a named edit,
+ * one undo step); the lane's Pan, Release and Slide tabs clicked and a drag drawn across the lane
+ * with the real pointer (every note passed takes the height: one undo step each).
+ * @param {any} win    the game's window
+ * @param {any} d      its GAME.debug
+ * @returns {Promise<void>}
+ */
+async function checkItem58(win, d) {
+  const doc = win.document;
+  const ui = () => d.ui();
+  const song = () => d.song();
+  const shownEl = (/** @type {string} */ sel) => [...doc.querySelectorAll(sel)].find((e) => /** @type {any} */ (e).getClientRects().length > 0) || null;
+  const click = (/** @type {string} */ sel) => { const e = /** @type {any} */ (shownEl(sel)); if (e) e.click(); return !!e; };
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+  d.act('cancel');
+  if (d.sessionStore.session.playing) d.act('playToggle');
+
+  // The pan law: a new song keeps the loudness even; Song > Settings switches it, undo takes it back.
+  d.act('newSong');
+  await sleep(600);
+  check('item 58: a new song uses the even-loudness pan law', song().panLaw === 'even', String(song().panLaw));
+  d.act('menu', { id: 'settings' });
+  await shown(d);
+  const said = () => { const e = shownEl('.menu-settings .pan-law-say'); return e ? e.textContent || '' : ''; };
+  const before = said();
+  const clicked = click('.menu-settings .pan-law-tabs [data-id="old"]');
+  await shown(d);
+  const oldNow = song().panLaw === 'old' && said() !== before && said().startsWith('Old');
+  // Undo waits while a menu is open (as for every menu): close it, undo, open it again.
+  d.act('menu', { id: 'settings' });
+  d.act('undo');
+  d.act('menu', { id: 'settings' });
+  await shown(d);
+  check('item 58: Song > Settings, Pan law: "Old" clicked switches the song to the old law and says what it means; one undo puts it back', clicked && oldNow && song().panLaw === 'even' && said().startsWith('Even'),
+    JSON.stringify({ clicked, oldNow, law: song().panLaw, said: said().slice(0, 30) }));
+  d.act('menu', { id: 'settings' });
+
+  // The lane under the piano roll: three notes on the synth, the lane open on each new tab.
+  const synth = song().trackOrder.find((/** @type {string} */ t) => song().tracks[t].kind === 'synth');
+  d.act('trackSelect', { id: synth });
+  let g = 0;
+  for (const s of [0, 4, 8]) d.act('rollAdd', { pitch: 60 + s, start: s * 24, gesture: 'pc58-' + (++g) });
+  d.windows.show('pianoroll');
+  if (!ui().roll.laneOpen) d.act('rollLaneToggle');
+  await shown(d);
+  const pid = ui().patternId;
+  const notes = () => Object.values(song().patterns[pid].parts[synth].notes);
+  const tabs = [...doc.querySelectorAll('.roll-lane-tabs [data-id]')].map((e) => /** @type {any} */ (e).dataset.id).join(',');
+  check('item 58: the piano roll\'s lane has the tabs Velocity, Chance, Repeat, Pan, Release, Slide', tabs === 'vel,chance,repeat,pan,release,slide', tabs);
+  /**
+   * The lane's tab clicked, then a drag across the whole lane at a height (0 = the bottom, 1 = the top).
+   * @param {string} lane
+   * @param {number} height
+   * @returns {Promise<boolean>} the tab was there
+   */
+  const drawAt = async (lane, height) => {
+    const ok = click('.roll-lane-tabs [data-id="' + lane + '"]');
+    await shown(d);
+    const canvas = shownEl('.roll-lane-canvas');
+    if (!canvas) return false;
+    const r = canvas.getBoundingClientRect();
+    const y = r.top + r.height * (1 - height) + (height > 0.5 ? 2 : -2);
+    await dragAt(win, canvas, r.left + 2, y, r.right - 4, y);
+    await shown(d);
+    return ok && ui().roll.lane === lane;
+  };
+  const panOk = await drawAt('pan', 0.85);
+  const pans = notes().map((/** @type {any} */ n) => n.pan);
+  d.act('undo');
+  await shown(d);
+  const back = notes().every((/** @type {any} */ n) => n.pan === 0);
+  check('item 58: the Pan lane: a drag across it high up turns every note it passes to the right; one undo puts them all back in the middle', panOk && pans.length === 3 && pans.every((p) => p > 0.4) && back,
+    JSON.stringify({ panOk, pans, back }));
+  const relOk = await drawAt('release', 0.95);
+  const rels = notes().map((/** @type {any} */ n) => n.release);
+  check('item 58: the Release lane: a drag across it near the top makes every note ring about 3 to 4 times as long', relOk && rels.every((x) => x > 2.5 && x <= 4), JSON.stringify(rels));
+  const slideOk = await drawAt('slide', 0.5);
+  const slides = notes().map((/** @type {any} */ n) => n.slide);
+  check('item 58: the Slide lane: a drag across it half way up gives every note a slide of about a quarter second', slideOk && slides.every((x) => x > 150 && x < 400), JSON.stringify(slides));
+  // Hovering a bar shows its value in the read-out (the lane is on Slide).
+  const num = shownEl('.roll-lane-value-num');
+  check('item 58: the lane\'s read-out is there for the value under the pointer', !!num, '');
+  d.act('tabSelect', { group: 'rollLane', id: 'vel' });
+  if (ui().roll.laneOpen) d.act('rollLaneToggle');
+  d.windows.hide('pianoroll');
+}

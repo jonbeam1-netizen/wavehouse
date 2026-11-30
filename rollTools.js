@@ -4,6 +4,7 @@
 // appRoll.js sends what comes back as one batch, so each use of a tool is one undo step.
 
 import { ROLL_MIN_NOTE } from './uiState.js';
+import { noteValues } from './song/song.js';
 
 /** @typedef {import('./song/song.js').Note} Note */
 /** @typedef {import('./song/song.js').Edit} Edit */
@@ -167,7 +168,7 @@ export function chop(patternId, notes, grid, newId) {
     for (let i = 0; i < cuts.length; i++) {
       const id = newId();
       const end = i + 1 < cuts.length ? cuts[i + 1] : n.length;
-      edits.push({ op: 'noteAdd', patternId, note: { id, start: n.start + cuts[i], length: end - cuts[i], pitch: n.pitch, vel: n.vel, chance: n.chance, repeat: n.repeat } });
+      edits.push({ op: 'noteAdd', patternId, note: Object.assign({ id, start: n.start + cuts[i], length: end - cuts[i], pitch: n.pitch, vel: n.vel }, noteValues(n)) });
       select.push(id);
     }
   }

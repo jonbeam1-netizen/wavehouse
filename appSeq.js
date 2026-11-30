@@ -11,7 +11,7 @@
 // noteRemove, noteSet, rowSet (and patternAdd in a song that has no pattern at all). One use of a
 // tool is one change (a batch), so it is one undo step; one drag is one gesture, so it is one too.
 
-import { TICKS_PER_STEP, DRUM_BASE_PITCH, hasRowLength, playsKeys } from './song/song.js';
+import { TICKS_PER_STEP, DRUM_BASE_PITCH, hasRowLength, playsKeys, noteValues } from './song/song.js';
 import { patternAt, lengthAt, pickedRow, rowExtent, synthRows, noteName, addRowPitch } from './view/patterns.js';
 import { LANES } from './view/seqLane.js';
 import { evenSpread } from './input/paramMath.js';
@@ -287,7 +287,7 @@ export function createSeqActions(deps) {
     const p = patternAt(store.song, t.id, ui.pattern);
     const notes = rowNotes(p, pitch);
     ui.seqClip = {
-      hits: notes.map((n) => ({ start: n.start, length: n.length, vel: n.vel, chance: typeof n.chance === 'number' ? n.chance : 1, repeat: n.repeat || 1 })),
+      hits: notes.map((n) => Object.assign({ start: n.start, length: n.length, vel: n.vel }, noteValues(n))),
       ticks: limitOf(p, pitch),
     };
     deps.say('Copied ' + rowName(t, pitch) + ': ' + notes.length + (notes.length === 1 ? ' hit' : ' hits') + '. Paste it on any row, in any pattern.');
@@ -318,7 +318,7 @@ export function createSeqActions(deps) {
         // A drum hit pasted on a synth row (or the other way) takes the length a new step has there.
         const length = t.kind === 'drums' ? TICKS_PER_STEP : h.length;
         end = Math.max(end, h.start + Math.min(length, TICKS_PER_STEP));
-        edits.push({ op: 'noteAdd', patternId: pat.id, trackId: pat.trackId, note: { id: store.newId(), start: h.start, length, pitch, vel: h.vel, chance: h.chance, repeat: h.repeat } });
+        edits.push({ op: 'noteAdd', patternId: pat.id, trackId: pat.trackId, note: Object.assign({ id: store.newId(), start: h.start, length, pitch, vel: h.vel }, noteValues(h)) });
       }
       deps.growTo(pat.id, pat.lengthSteps, Math.min(end, limit), edits);
     }

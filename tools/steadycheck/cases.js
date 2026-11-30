@@ -553,6 +553,16 @@ export const CASES = [
     sameWidthOk: true,
   },
 
+  {
+    item: 'T8', name: 'Song \u25b8 Settings, Pan law (item 58): Old, then Even loudness, then Old again (the line under it says what each means; nothing under it or above it moves)',
+    prep: (c) => { if (c.d.ui().menu !== 'settings') c.d.act('menu', { id: 'settings' }); c.keep.law = c.d.song().panLaw; },
+    subject: (c) => c.q('.menu-settings .pan-law-say'),
+    around: (c) => [...all(c.q('.menu-settings'), '.setting-group, .setting-switch, .midi-say, .menu-title, .pan-law-tabs, .pan-law-head')],
+    states: ['old', 'even', 'old'].map((law) => (/** @type {Ctx} */ c) => { c.d.act('tabSelect', { group: 'panLaw', id: law }); }),
+    after: (c) => { c.d.act('tabSelect', { group: 'panLaw', id: c.keep.law === 'old' ? 'old' : 'even' }); c.d.act('menu', { id: 'settings' }); },
+    sameWidthOk: true,
+  },
+
   // ------------------------------------------------------------------ the synth window
   {
     item: 'W1', name: 'synth: the Cutoff knob dragged from 20 Hz to 20 kHz shows its value; nothing in the window moves',
@@ -943,6 +953,60 @@ export const CASES = [
       }
     }),
     after: (c) => { c.d.ui().roll.laneHover = ''; c.d.ui().roll.sel = new Set(); c.d.ui().roll.laneOpen = false; c.d.act('trackSelect', { id: c.keep.synth }); },
+  },
+
+  {
+    item: 'R4', name: 'piano roll lane (item 58): the six lanes in turn, a note\u2019s value at its edges ("Mid", "L 100", "R 100", "\u00d74.00", "1000 ms", "Off") under the pointer',
+    prep: async (c) => {
+      c.d.act('trackSelect', { id: c.keep.synth });
+      const part = c.d.song().patterns[c.keep.pid].parts[c.keep.synth];
+      const there = part && Object.values(part.notes).find((/** @type {any} */ n) => n.start === 0);
+      if (!there) c.d.store.request({ op: 'noteAdd', patternId: c.keep.pid, trackId: c.keep.synth, note: { id: 'steady-r4', start: 0, length: 24, pitch: 60, vel: 0.8 } });
+      const p2 = c.d.song().patterns[c.keep.pid].parts[c.keep.synth];
+      c.keep.r4 = (/** @type {any} */ (Object.values(p2.notes).find((/** @type {any} */ n) => n.start === 0))).id;
+      c.d.ui().roll.laneOpen = true;
+      c.d.ui().roll.laneHover = c.keep.r4;
+      redrawAll(c);
+      await c.settle();
+    },
+    // The number keeps a room of its own (--roll-lane-value-num-w), so its box may well keep one width.
+    subject: (c) => c.q('.roll-lane-value-num'),
+    around: (c) => [c.q('.roll-lane-tabs'), c.q('.roll-lane-strip'), c.q('.roll-lane-wrap'), c.q('.roll-lane-value'), c.q('.roll-lane-value-name')],
+    states: /** @type {[string, Object<string, number>][]} */ ([
+      ['vel', { vel: 1 }], ['chance', { chance: 0.05 }], ['repeat', { repeat: 4 }], ['pan', { pan: 0 }], ['pan', { pan: -1 }], ['pan', { pan: 1 }],
+      ['release', { release: 4 }], ['release', { release: 0.25 }], ['slide', { slide: 1000 }], ['slide', { slide: 0 }],
+    ]).map(([lane, changes]) => async (/** @type {Ctx} */ c) => {
+      c.d.store.request({ op: 'noteSet', patternId: c.keep.pid, trackId: c.keep.synth, noteId: c.keep.r4, changes });
+      c.d.act('tabSelect', { group: 'rollLane', id: lane });
+      c.d.ui().roll.laneHover = c.keep.r4;
+      redrawAll(c);
+      // The lane finds its bars when its picture is drawn (rarely, in a hidden window): wait for a value.
+      for (let i = 0; i < 160; i++) {
+        const r = c.q('.roll-lane-value-num');
+        if (r && (r.textContent || '') !== '') break;
+        await c.sleep(25);
+      }
+    }),
+    after: (c) => {
+      c.d.store.request({ op: 'noteSet', patternId: c.keep.pid, trackId: c.keep.synth, noteId: c.keep.r4, changes: { vel: 0.8, chance: 1, repeat: 1, pan: 0, release: 1, slide: 0 } });
+      c.d.act('tabSelect', { group: 'rollLane', id: 'vel' });
+      c.d.ui().roll.laneHover = ''; c.d.ui().roll.laneOpen = false;
+      redrawAll(c);
+    },
+    sameWidthOk: true,
+  },
+  {
+    item: 'R5', name: 'piano roll lane on a kit (item 58): "Does nothing on a kit" comes with Release and Slide and goes with Pan (the tabs and the read-out stay put)',
+    prep: async (c) => {
+      c.d.act('trackSelect', { id: c.keep.drums });
+      c.d.ui().roll.laneOpen = true;
+      redrawAll(c);
+      await c.settle();
+    },
+    subject: (c) => c.q('.roll-lane-hint'),
+    around: (c) => [c.q('.roll-lane-tabs'), c.q('.roll-lane-value'), c.q('.roll-lane-wrap')],
+    states: ['pan', 'release', 'slide', 'vel'].map((lane) => (/** @type {Ctx} */ c) => { c.d.act('tabSelect', { group: 'rollLane', id: lane }); }),
+    after: (c) => { c.d.ui().roll.laneOpen = false; c.d.act('trackSelect', { id: c.keep.synth }); },
   },
 
   // ------------------------------------------------------------------ the playlist

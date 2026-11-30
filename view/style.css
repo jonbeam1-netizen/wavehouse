@@ -421,6 +421,7 @@
   --roll-marker-line: var(--accent);
   --roll-lane-bg: var(--display-bg);
   --roll-lane-guide: var(--display-grid-strong);
+  --roll-lane-mid: var(--text-3);
   --roll-lane-bar-alpha: 0.62;
   --roll-lane-dim-alpha: 0.26;
   --roll-tab-bg: var(--bg-raised);
@@ -728,6 +729,7 @@
   --roll-chord-w: 7.5rem;
   --pl-block-btn-w: 6rem;
   --roll-lane-value-w: 8.5rem;
+  --roll-lane-value-num-w: 4.6em;
   --own-mark-w: 4.9rem;
   --smp-sound-box-w: 14rem;
   --smp-root-name-w: 2.7em;
@@ -740,6 +742,7 @@
   --rec-ink: #1a0b0a;
   --count-value-w: 3.6em;
   --midi-list-h: 7.4rem;
+  --pan-law-say-h: 7em;
 }
 
 /* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560

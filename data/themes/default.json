@@ -358,6 +358,7 @@
     {"name": "roll-marker-line", "value": "var(--accent)", "about": "The play marker.", "group": "Piano roll colours"},
     {"name": "roll-lane-bg", "value": "var(--display-bg)", "about": "The lane under the notes.", "group": "Piano roll colours"},
     {"name": "roll-lane-guide", "value": "var(--display-grid-strong)", "about": "The lane's half and full lines.", "group": "Piano roll colours"},
+    {"name": "roll-lane-mid", "value": "var(--text-3)", "about": "The middle line of a lane whose value swings both ways (pan, release): the default, which bars grow up or down from.", "group": "Piano roll colours"},
     {"name": "roll-lane-bar-alpha", "value": "0.62", "about": "How strong a lane bar is under its bright cap (0 to 1).", "group": "Piano roll colours"},
     {"name": "roll-lane-dim-alpha", "value": "0.26", "about": "How strong the bars of notes that are not picked are, while some notes are picked (0 to 1).", "group": "Piano roll colours"},
     {"name": "roll-tab-bg", "value": "var(--bg-raised)", "about": "A drum's tab at the left of the drum piano roll (its symbol and name).", "group": "Piano roll colours"},
@@ -632,6 +633,7 @@
     {"name": "roll-scale-w", "value": "10rem", "about": "The piano roll's Scale button, also when it names a scale (\"C# Harmonic minor\"; a longer one is cut short with …) and shows its snap dot.", "group": "Steady widths"},
     {"name": "roll-chord-w", "value": "7.5rem", "about": "The piano roll's Chord button, also when it names a chord (\"Chord: m add9\").", "group": "Steady widths"},
     {"name": "pl-block-btn-w", "value": "6rem", "about": "The playlist's Block button, also when it says \"12 blocks\".", "group": "Steady widths"},
+    {"name": "roll-lane-value-num-w", "value": "4.6em", "about": "The piano roll lane's read-out: the room for the value itself (\"100%\", \"L 100\", \"×4.00\", \"1000 ms\"), so the note's name beside it keeps its place whichever lane is shown.", "group": "Steady widths"},
     {"name": "roll-lane-value-w", "value": "8.5rem", "about": "The piano roll lane's read-out of the note under the pointer (its name, then its value): one width, the name cut short with … when long, so the words beside it stay put.", "group": "Steady widths"},
     {"name": "own-mark-w", "value": "4.9rem", "about": "A mark with words (\"No sound\", \"Soon\", \"40%\") beside a sampler's sound or a pad's: one width whatever it says, and its place is kept while there is no mark, so nothing beside it moves.", "group": "Steady widths"},
     {"name": "smp-sound-box-w", "value": "14rem", "about": "The sampler's sound box: one width, so the sound's name and the line about it (which changes with the sound) move nothing.", "group": "Steady widths"},
@@ -643,6 +645,7 @@
     {"name": "rec-dim", "value": "rgba(229, 84, 75, 0.45)", "about": "The record button's edge while it is on (armed, the music stopped).", "group": "Record and metronome"},
     {"name": "rec-ink", "value": "#1a0b0a", "about": "The dot on the record button's lit face while recording.", "group": "Record and metronome"},
     {"name": "count-value-w", "value": "3.6em", "about": "The count-in button's word (\"Off\", \"1 bar\", \"2 bars\"): one width, so the button never changes size.", "group": "Steady widths"},
-    {"name": "midi-list-h", "value": "7.4rem", "about": "Settings, MIDI keyboard: the room kept for the list of keyboards (it scrolls when longer), so plugging one in or out moves nothing under it.", "group": "Steady widths"}
+    {"name": "midi-list-h", "value": "7.4rem", "about": "Settings, MIDI keyboard: the room kept for the list of keyboards (it scrolls when longer), so plugging one in or out moves nothing under it.", "group": "Steady widths"},
+    {"name": "pan-law-say-h", "value": "7em", "about": "Song ▸ Settings, Pan law: the room kept for the line saying what the picked law means (five lines), so changing the choice moves nothing under it.", "group": "Steady widths"}
   ]
 }

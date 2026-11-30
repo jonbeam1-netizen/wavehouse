@@ -358,6 +358,7 @@ short (with …). `tools/steady-check.html` proves that nothing moves: run it af
 | `seq-swing-value-w` | The sequencer head's Swing value ("100 %"). |
 | `roll-scale-w`, `roll-chord-w` | The piano roll's Scale and Chord buttons, also when they name a scale or a chord (the snap dot lies in room kept at the Scale button's end). |
 | `roll-lane-value-w` | The piano roll lane's read-out: the note's name (cut short when long), then its value. |
+| `roll-lane-value-num-w` | Inside it, the room for the value itself ("100%", "L 100", "×4.00", "1000 ms"; item 58), so the name keeps its place whichever lane is shown. |
 | `pl-block-btn-w` | The playlist's Block button ("12 blocks"). |
 | `own-mark-w` | A mark with words ("No sound", "Soon", "40%") beside a sampler's sound or a pad's; its place is kept while there is no mark. |
 | `smp-sound-box-w` | The sampler's sound box (the line about the sound takes what is left, cut short). |
@@ -366,6 +367,7 @@ short (with …). `tools/steady-check.html` proves that nothing moves: run it af
 | `title-note-h` | The title screen: the room for three lines of what online play has to say under the buttons. |
 | `count-value-w` | The count-in button's word by the transport ("Off", "1 bar", "2 bars"; item 57). |
 | `midi-list-h` | Settings, MIDI keyboard: the room for the list of keyboards (it scrolls when longer), so plugging one in moves nothing under it. |
+| `pan-law-say-h` | Song ▸ Settings, Pan law: the room for the line saying what the picked law means (item 58), so changing the choice moves nothing under it. |
 
 Done without a value of its own: a choice with no width given is as wide as its longest entry (every
 entry lies unseen in the same place, `view/widgets/choice.js`); a knob whose name follows another

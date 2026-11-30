@@ -1,7 +1,8 @@
 // The lane under the piano roll: one bar per note, at the note's start, for one per-note value at
-// a time, chosen with the tabs in its strip: velocity, chance or repeat (view/seqLane.js LANES
-// says how each value is read from a note, written back and shown as text; the piano roll offers
-// the three that belong to a note). The notes of a chord start together, so their bars are fanned
+// a time, chosen with the tabs in its strip: velocity, chance, repeat, and since song format 9
+// pan, release and slide (view/seqLane.js LANES says how each value is read from a note, written
+// back and shown as text; the piano roll offers the six that belong to a note). Pan and release
+// swing both ways: their bars grow up or down from a middle line (the default). The notes of a chord start together, so their bars are fanned
 // out side by side, lowest note first, and each can be told apart and grabbed on its own.
 // While notes are picked in the roll, only their bars are bright and can be changed.
 // A strip (the tabs, a hint, the value under the pointer) and one canvas, registered as the
@@ -12,7 +13,7 @@ import { LANES } from './seqLane.js';
 import { BEAT_TICKS, BAR_TICKS } from './patterns.js';
 
 /** The lanes in the order of their tabs. */
-export const ROLL_LANE_ORDER = ['vel', 'chance', 'repeat'];
+export const ROLL_LANE_ORDER = ['vel', 'chance', 'repeat', 'pan', 'release', 'slide'];
 
 /**
  * One note's bar.
@@ -36,6 +37,7 @@ export const ROLL_LANE_ORDER = ['vel', 'chance', 'repeat'];
  * @property {number} scrollX       the first step shown
  * @property {number} zoomX         CSS px per step
  * @property {number} lenTicks      where the pattern ends
+ * @property {boolean} [drums]      the instrument is a drum kit (release and slide do nothing on it)
  */
 
 /**
@@ -137,6 +139,9 @@ export function createRollLane() {
     c.fillStyle = W.token('--roll-lane-guide');
     const lines = kind.blocks || 2;
     for (let i = 0; i < lines; i++) c.fillRect(x0, sp.top + Math.round((sp.height * i) / lines), w - x0, 1);
+    // A value that swings both ways: its middle line (the default) is drawn brighter, bars grow from it.
+    const midY = kind.mid !== undefined ? sp.top + sp.height - Math.round(sp.height * kind.mid) : -1;
+    if (midY >= 0) { c.fillStyle = W.token('--roll-lane-mid'); c.fillRect(x0, midY, w - x0, 1); }
     const barW = W.tokenPx('--roll-bar-line-w', 2);
     c.fillStyle = W.token('--roll-bar-line');
     for (let t = Math.ceil((s.scrollX * 24) / BAR_TICKS) * BAR_TICKS; t <= last; t += BAR_TICKS) c.fillRect(Math.round(xOf(t)) - Math.floor(barW / 2), 0, barW, h);
@@ -148,14 +153,19 @@ export function createRollLane() {
     const body = W.tokenNumber('--roll-lane-bar-alpha', 0.6);
     const dim = W.tokenNumber('--roll-lane-dim-alpha', 0.28);
     place(s, stemW);
+    // On a kit, release and slide do nothing (a hit plays out whole): their bars are drawn faint.
+    const idle = !!s.drums && !!kind.keysOnly;
     // Bars that cannot be changed now first, so the free ones lie on top.
     for (const pass of [false, true]) {
       for (const b of stems) {
         if (b.free !== pass) continue;
-        const bh = Math.max(2, Math.round(sp.height * b.value));
-        const y = sp.top + sp.height - bh;
+        const vy = sp.top + sp.height - Math.max(2, Math.round(sp.height * b.value));
+        // A bar from the base (or from the middle line, for a value that swings both ways) to its value.
+        const from = midY >= 0 ? midY : sp.top + sp.height;
+        const y = Math.min(vy, from);
+        const bh = Math.max(midY >= 0 ? 1 : 2, Math.abs(from - vy));
         const hot = b.id === hoverId;
-        c.globalAlpha = b.free ? (hot ? 1 : body) : dim;
+        c.globalAlpha = b.free && !idle ? (hot ? 1 : body) : dim;
         c.fillStyle = s.color;
         c.fillRect(b.x, y, stemW, bh);
         // A counted value reads as stacked blocks: cut the bar where one block ends.
@@ -168,9 +178,9 @@ export function createRollLane() {
           }
         }
         // A bright cap, a little wider than the stem, marks the exact height and is the handle.
-        c.globalAlpha = b.free ? 1 : dim;
+        c.globalAlpha = b.free && !idle ? 1 : dim;
         c.fillStyle = hot && b.free ? W.token('--text-1') : s.color;
-        c.fillRect(b.x - 1.5, y, stemW + 3, capH);
+        c.fillRect(b.x - 1.5, vy, stemW + 3, capH);
       }
     }
     c.globalAlpha = 1;
@@ -214,10 +224,13 @@ export function createRollLane() {
       shown = state;
       const kind = state ? LANES[state.kind] || LANES.vel : LANES.vel;
       tabs.update({ selected: state && LANES[state.kind] ? state.kind : 'vel' });
-      W.setText(hint, state && state.anyPicked ? 'Picked notes only' : '');
-      hint.title = state && state.anyPicked
-        ? 'While notes are picked, only their ' + kind.label.toLowerCase() + ' bars can be changed. Click empty space in the roll to let go of them.'
-        : '';
+      const idle = !!state && !!state.drums && !!kind.keysOnly;
+      W.setText(hint, idle ? 'Does nothing on a kit' : state && state.anyPicked ? 'Picked notes only' : '');
+      hint.title = idle
+        ? 'A drum hit plays out whole: it has no ' + kind.label.toLowerCase() + '. The values are kept with the notes.'
+        : state && state.anyPicked
+          ? 'While notes are picked, only their ' + kind.label.toLowerCase() + ' bars can be changed. Click empty space in the roll to let go of them.'
+          : '';
       sharp.redraw();
       drawReadout();
     },

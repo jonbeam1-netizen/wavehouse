@@ -13,7 +13,7 @@
 // The key, the scale, the chord, the tool, the snap and the zoom are this player's own
 // (uiState.roll): they are not in the song and not sent to friends.
 
-import { TICKS_PER_STEP, STEPS_PER_BAR, MAX_PATTERN_STEPS, playsKeys } from './song/song.js';
+import { TICKS_PER_STEP, STEPS_PER_BAR, MAX_PATTERN_STEPS, playsKeys, noteValues } from './song/song.js';
 import { patternAt, rollTopRow } from './view/patterns.js';
 import { LANES } from './view/seqLane.js';
 import { SNAPS, ROLL_TOOLS, ROLL_ZOOM, ROLL_MIN_NOTE, STRUM_AMOUNTS, ARP_DIRS } from './uiState.js';
@@ -31,7 +31,7 @@ import * as A from './input/actions.js';
 /** Velocity of a new note. */
 const NEW_VEL = 0.8;
 /** The lanes the piano roll offers (view/seqLane.js LANES says how each value is read and written). */
-const ROLL_LANES = ['vel', 'chance', 'repeat'];
+const ROLL_LANES = ['vel', 'chance', 'repeat', 'pan', 'release', 'slide'];
 
 /**
  * @typedef {Object} RollDeps
@@ -345,7 +345,7 @@ export function createRollActions(deps) {
   }
 
   /**
-   * The lane under the notes: per-note values drawn (velocity, chance or repeat).
+   * The lane under the notes: per-note values drawn (velocity, chance, repeat, pan, release or slide).
    * @param {any} a  rollLaneSet { lane, values: [{id, value}], gesture }
    * @returns {void}
    */
@@ -388,7 +388,7 @@ export function createRollActions(deps) {
     const beat = 4 * TICKS_PER_STEP;
     const span = Math.max(beat, Math.ceil((end - first) / beat) * beat);
     ui.clipboard = /** @type {any} */ ({
-      notes: notes.map((n) => ({ start: n.start - first, length: n.length, pitch: n.pitch, vel: n.vel, chance: n.chance, repeat: n.repeat })),
+      notes: notes.map((n) => Object.assign({ start: n.start - first, length: n.length, pitch: n.pitch, vel: n.vel }, noteValues(n))),
       span, from: p.id, kind: t.kind,
     });
     ui.pasteAt = first + span;
@@ -426,9 +426,7 @@ export function createRollActions(deps) {
       const start = at + n.start;
       end = Math.max(end, start + n.length);
       /** @type {any} */
-      const note = { id, start, length: n.length, pitch: clamp(n.pitch, r.lo, r.hi), vel: n.vel };
-      if (typeof n.chance === 'number') note.chance = n.chance;
-      if (typeof n.repeat === 'number') note.repeat = n.repeat;
+      const note = Object.assign({ id, start, length: n.length, pitch: clamp(n.pitch, r.lo, r.hi), vel: n.vel }, noteValues(n));
       edits.push({ op: 'noteAdd', patternId: pat.id, trackId: pat.trackId, note });
     }
     growTo(pat.id, pat.lengthSteps, end, edits);

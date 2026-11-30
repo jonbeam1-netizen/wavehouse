@@ -12,6 +12,9 @@
 //                        each answer means; both go on into the room
 //   the Online panel     each player's choice as a small mark beside their name, whether this room
 //                        shares loaded sounds, and what is on its way ("Sending Kick 2 to Bo… 40%")
+//
+// Item 58 (song format 9): createPanLawSetting, the song's "Pan law" in the Song menu's Settings,
+// under "This song" (it is part of the song: everyone in the room hears it, undo takes it back).
 
 import * as W from './widgets/index.js';
 import {
@@ -84,7 +87,7 @@ function when(t) {
   return sameDay ? 'today ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-/** @returns {{el: HTMLElement, update: (ui: UiState) => void}} */
+/** @returns {{el: HTMLElement, update: (ui: UiState, song?: {panLaw?: string}|null) => void}} */
 export function createSongMenu() {
   const root = W.el('div', 'song-menu');
 
@@ -127,22 +130,24 @@ export function createSongMenu() {
   const expState = W.el('p', 'menu-note');
   exp.sheet.append(W.el('p', 'menu-title', 'Export WAV'), range.el, repeat.el, bits.el, rate.el, go, expState);
 
-  // Settings (this player's own, kept on this PC; not part of the song).
+  // Settings (this player's own, kept on this PC; not part of the song), then the song's own
+  // settings (item 58: the pan law), which everyone in the room shares.
   const set = popover('menu-settings');
   const settings = createSettingsPanel();
-  set.sheet.append(settings.el);
+  const panLaw = createPanLawSetting();
+  set.sheet.append(settings.el, W.el('p', 'setting-group song-setting-group', 'This song (everyone in the room)'), panLaw.el);
 
   root.append(menu.el, open.el, exp.el, set.el);
   let listKey = '';
 
   return {
     el: root,
-    update(ui) {
+    update(ui, song) {
       menu.el.hidden = ui.menu !== 'song';
       open.el.hidden = ui.menu !== 'open';
       exp.el.hidden = ui.menu !== 'export';
       set.el.hidden = ui.menu !== 'settings';
-      if (ui.menu === 'settings') settings.update(ui);
+      if (ui.menu === 'settings') { settings.update(ui); panLaw.update(song || null); }
       if (ui.menu === 'open') {
         const lib = ui.library;
         const key = JSON.stringify([lib.list.map((e) => [e.id, e.name, e.savedAt]), ui.confirmRemove, lib.loading, ui.songId]);
@@ -295,6 +300,39 @@ export function createMidiSetting() {
       const words = m.state === 'on' ? (m.devices.length === 0 ? MIDI_SAY.none : MIDI_SAY.on) : /** @type {any} */ (MIDI_SAY)[m.state] || MIDI_SAY.off;
       W.setText(say, words);
       W.setClass(say, 'is-warn', m.state === 'unavailable' || m.state === 'denied');
+    },
+  };
+}
+
+/** What each pan law means, in plain words (song format 9; song/song.js panGainLeft). */
+const PAN_LAW_SAY = {
+  old: 'Old: turning a sound to one side turns the other side down, so a sound in the middle is louder than the same sound turned fully to a side. Songs from before this play-test keep it, so they sound exactly as they did.',
+  even: 'Even loudness: a sound is as loud wherever you turn it. The middle stays exactly as it was; a sound turned fully to one side comes out of that side a little louder (+3 dB). New songs use it.',
+};
+
+/**
+ * The song's pan law (item 58): two choices side by side and a line saying what the picked one
+ * means. Part of the song: a click is a named edit (songSet panLaw) that friends get and undo
+ * takes back. The line keeps its room (`--pan-law-say-h`), so changing the choice moves nothing.
+ * @returns {{el: HTMLElement, update: (song: {panLaw?: string}|null) => void}}
+ */
+export function createPanLawSetting() {
+  const el = W.el('div', 'setting-row pan-law-setting');
+  const head = W.el('p', 'pan-law-head', 'Pan law');
+  const tabs = W.createTabs({ group: 'panLaw', tabs: [{ id: 'old', label: 'Old' }, { id: 'even', label: 'Even loudness' }], look: 'segment' });
+  tabs.el.classList.add('pan-law-tabs');
+  for (const b of tabs.el.querySelectorAll('[data-id]')) {
+    const btn = /** @type {HTMLElement} */ (b);
+    btn.title = /** @type {any} */ (PAN_LAW_SAY)[btn.dataset.id || 'even'];
+  }
+  const say = W.el('p', 'setting-say pan-law-say');
+  el.append(head, tabs.el, say);
+  return {
+    el,
+    update(song) {
+      const law = song && song.panLaw === 'old' ? 'old' : 'even';
+      tabs.update({ selected: law });
+      W.setText(say, PAN_LAW_SAY[law]);
     },
   };
 }

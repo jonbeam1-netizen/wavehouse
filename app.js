@@ -738,6 +738,11 @@ export function createApp(deps) {
         if (action.group === 'lfo') { ui.lfoTab = Number(action.id) || 0; redraw('inst'); }
         else if (action.group === 'env') { ui.envTab = Number(action.id) || 0; redraw('inst'); }
         else if (action.group === 'presetTag') { ui.presetTag = action.id || ''; redraw('header'); redraw('browser'); }
+        // Item 58: the song's pan law (Song ▸ Settings). A named edit, so friends get it and undo takes it back.
+        else if (action.group === 'panLaw') {
+          if ((action.id === 'old' || action.id === 'even') && store.song.panLaw !== action.id) store.request({ op: 'songSet', key: 'panLaw', value: action.id });
+          redraw('top');
+        }
         else {
           ui.tabs[action.group] = action.id;
           redraw('tables');

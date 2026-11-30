@@ -1,12 +1,15 @@
 // The lane under the sequencer's grid: one bar per step that has a hit, for the picked row. It
 // shows one per-step value at a time, chosen with the tabs in its head: velocity, chance, repeat
 // or shift. LANES below is where each value gets its name, how it is read from a note, how a
-// drawn height is written back, and how it reads as text; one more entry is one more lane.
+// drawn height is written back, and how it reads as text; one more entry is one more lane. The
+// piano roll's lane (view/rollLane.js) uses the same table and also offers pan, release and slide
+// (song format 9).
 // A head cell (the tabs, the row, the value under the pointer) and one canvas, registered as the
 // 'seqLane' surface (input/surfaces/seqLane.js gives drags their meaning). It only draws.
 
 import * as W from './widgets/index.js';
 import { BEAT_TICKS, BAR_TICKS } from './patterns.js';
+import { RANGES, DEFAULTS } from '../song/song.js';
 
 /** @typedef {import('../song/song.js').Track} Track */
 /** @typedef {import('../song/song.js').Note} Note */
@@ -20,6 +23,9 @@ const MIN_VEL = 0.02;
  * @property {string} label
  * @property {string} hint                              what it is, for the tooltip
  * @property {number} blocks                            0 for a smooth bar, else how many whole blocks tall a full bar is
+ * @property {number} [mid]                             a value that swings both ways: the height of its middle
+ *                                                      (the default), which bars are drawn up or down from
+ * @property {boolean} [keysOnly]                       does nothing on a drum kit (a hit has no release or slide)
  * @property {(note: Note, grid: number) => number} read    the note's value as a height
  * @property {(note: Note, height: number, grid: number) => Object<string, number>} write
  *           the noteSet changes that give the note this height
@@ -33,6 +39,23 @@ const MIN_VEL = 0.02;
 function percent(v) {
   return Math.round(v * 100) + '%';
 }
+
+/**
+ * @param {number} v
+ * @returns {number} v held between 0 and 1
+ */
+function unit(v) {
+  return Math.min(1, Math.max(0, v));
+}
+
+/** How near (as a height) the middle a drawn pan or release snaps onto it, so the default is easy to hit. */
+const MID_SNAP = 0.03;
+
+/** The release lane: the middle is 1x, the top the longest (RANGES.release.max), the bottom the shortest. */
+const REL_OCTAVES = Math.log2(RANGES.release.max) - Math.log2(RANGES.release.min);
+
+/** Slides shorter than this (ms) are drawn as no slide. */
+const SLIDE_MIN_MS = 5;
 
 /** @type {Object<string, LaneKind>} */
 export const LANES = {
@@ -67,6 +90,46 @@ export const LANES = {
     read: (note, grid) => (note.start % grid) / grid,
     write: (note, height, grid) => ({ start: Math.floor(note.start / grid) * grid + Math.min(grid - 1, Math.max(0, Math.round(height * grid))) }),
     text: (height) => '+' + percent(height),
+  },
+  // Song format 9: values the piano roll's lane offers too.
+  pan: {
+    label: 'Pan',
+    hint: 'Where each note sits, on top of its instrument’s own pan: the middle line is the middle, up is right, down is left.',
+    blocks: 0,
+    mid: 0.5,
+    read: (note) => unit(((typeof note.pan === 'number' ? note.pan : DEFAULTS.notePan) + 1) / 2),
+    write: (note, height) => ({ pan: Math.abs(height - 0.5) < MID_SNAP ? 0 : Math.round((unit(height) * 2 - 1) * 100) / 100 }),
+    text: (height) => {
+      const p = Math.round((unit(height) * 2 - 1) * 100);
+      return Math.abs(height - 0.5) < MID_SNAP || p === 0 ? 'Mid' : (p < 0 ? 'L ' : 'R ') + Math.abs(p);
+    },
+  },
+  release: {
+    label: 'Release',
+    hint: 'How long each note rings on after it ends, times its instrument’s own release: the middle line is as set, the top 4 times longer, the bottom a quarter. Kits: a hit has no release.',
+    blocks: 0,
+    mid: 0.5,
+    keysOnly: true,
+    read: (note) => unit(0.5 + Math.log2(typeof note.release === 'number' && note.release > 0 ? note.release : DEFAULTS.noteRelease) / REL_OCTAVES),
+    write: (note, height) => ({
+      release: Math.abs(height - 0.5) < MID_SNAP ? 1 : Math.round(Math.pow(2, (unit(height) - 0.5) * REL_OCTAVES) * 100) / 100,
+    }),
+    text: (height) => '×' + (Math.abs(height - 0.5) < MID_SNAP ? 1 : Math.pow(2, (unit(height) - 0.5) * REL_OCTAVES)).toFixed(2),
+  },
+  slide: {
+    label: 'Slide',
+    hint: 'Each note glides in from the pitch of the note before it on its instrument: no bar, no slide; a taller bar, a longer glide (up to a second). Kits: a hit does not slide.',
+    blocks: 0,
+    keysOnly: true,
+    read: (note) => unit(Math.sqrt((typeof note.slide === 'number' ? note.slide : DEFAULTS.noteSlide) / RANGES.slide.max)),
+    write: (note, height) => {
+      const ms = Math.round(RANGES.slide.max * unit(height) * unit(height));
+      return { slide: ms < SLIDE_MIN_MS ? 0 : ms };
+    },
+    text: (height) => {
+      const ms = Math.round(RANGES.slide.max * unit(height) * unit(height));
+      return ms < SLIDE_MIN_MS ? 'Off' : ms + ' ms';
+    },
   },
 };
 

@@ -287,7 +287,7 @@ export function createTopBar(ctx) {
       saved.title = !sv.available ? 'Songs cannot be kept in this browser (private window or storage blocked). Use Song \u25b8 Save to a file.' : 'Saved in this browser as you work';
       W.setClass(saved, 'is-warn', !sv.available);
       W.setClass(songMenuBtn, 'is-on', ui.menu === 'song' || ui.menu === 'open' || ui.menu === 'export' || ui.menu === 'settings');
-      songMenu.update(ui);
+      songMenu.update(ui, song);
       // Online: the players of the room as coloured chips.
       const r = ui.online;
       const inRoom = !!r && r.role !== 'none';

@@ -156,7 +156,7 @@ export function createPianoRollPane(ctx) {
   // The two zoom faders stay together when the head wraps.
   const zooms = W.el('div', 'roll-zooms');
   zooms.append(W.el('span', 'roll-zoom-mark', '↔'), zoomX.el, W.el('span', 'roll-zoom-mark', '↕'), zoomY.el);
-  const laneBtn = button('pill-btn roll-head-btn', 'Lane', ACTION_ROLL_LANE_TOGGLE, 'Show or hide the lane under the notes (velocity, chance, repeat)');
+  const laneBtn = button('pill-btn roll-head-btn', 'Lane', ACTION_ROLL_LANE_TOGGLE, 'Show or hide the lane under the notes (velocity, chance, repeat, pan, release, slide)');
   const tools = [title, toolTabs.el, snapBox.el, scaleBtn, chordBtn, ghostBtn, toolsBtn, zooms, laneBtn];
 
   // ---- body ----
@@ -1017,7 +1017,7 @@ export function createPianoRollPane(ctx) {
         }
         lane.update({
           kind: kindId, bars, anyPicked: r.sel.size > 0, color: W.token('--track-' + t.color),
-          keysW: geo.keysW, scrollX: geo.scrollX, zoomX: geo.zoomX, lenTicks: view.len * TICKS_PER_STEP,
+          keysW: geo.keysW, scrollX: geo.scrollX, zoomX: geo.zoomX, lenTicks: view.len * TICKS_PER_STEP, drums,
         });
       }
 

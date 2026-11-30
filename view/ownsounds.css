@@ -189,6 +189,13 @@ label.pill-btn { display: inline-flex; align-items: center; }
 /* Room for three lines whatever the switch says, so switching it never moves what is around it
    (on the title screen, which is centred, it would move every button; item 51). */
 .setting-say { margin: 0; min-height: 4.2em; font-size: var(--fs-xs); line-height: 1.4; color: var(--text-2); }
+/* Item 58: the song's pan law, under "This song" in Song ▸ Settings. As wide as the player's own
+   settings above it; the line under the choice keeps room for its longest sentence. */
+.song-setting-group { margin-top: 0.6rem; max-width: var(--setting-w); }
+.pan-law-setting { max-width: var(--setting-w); }
+.pan-law-head { margin: 0; font-size: var(--fs-sm); color: var(--text-1); }
+.pan-law-tabs { justify-self: start; }
+.pan-law-say { min-height: var(--pan-law-say-h); }
 /* Item 57 B: the MIDI keyboard. The list keeps its room and scrolls; the line under it keeps room for
    four lines, so plugging a keyboard in or out, or what the browser answers, moves nothing. */
 .midi-list { display: grid; align-content: start; gap: 0.15rem; height: var(--midi-list-h); overflow-y: auto; }

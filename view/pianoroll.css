@@ -164,7 +164,7 @@
 .roll-lane-hint { margin-left: auto; font-size: var(--fs-2xs); color: var(--text-3); white-space: nowrap; cursor: help; }
 .roll-lane-value { flex: none; display: flex; justify-content: flex-end; gap: 0.5em; width: var(--roll-lane-value-w); font-size: var(--fs-xs); color: var(--accent); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .roll-lane-value-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.roll-lane-value-num { flex: none; min-width: 3em; text-align: right; }
+.roll-lane-value-num { flex: none; min-width: var(--roll-lane-value-num-w); text-align: right; }
 .roll-lane-hint:empty + .roll-lane-value { margin-left: auto; }
 .roll-lane-wrap { position: relative; flex: 1; min-height: 0; }
 .roll-lane-canvas { cursor: ns-resize; }
