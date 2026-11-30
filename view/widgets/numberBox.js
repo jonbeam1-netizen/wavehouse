@@ -26,6 +26,10 @@ export function createNumberBox(opts) {
   markControl(input, 'number', def, scope);
   const unit = el('span', 'numbox-unit', opts.unit !== undefined ? opts.unit : (def.unit || ''));
   root.append(input, unit);
+  // The box is as wide as its longest value from the start, and stays so: a tempo going from 99
+  // to 100 must not push everything beside it along.
+  const widest = Math.max(3, def.min.toFixed(digits).length, def.max.toFixed(digits).length);
+  input.size = widest;
 
   return {
     el: root,
@@ -37,7 +41,8 @@ export function createNumberBox(opts) {
         // Escape while typing puts this text back (input/keyboard.js).
         input.defaultValue = text;
       }
-      input.size = Math.max(3, text.length);
+      // A value typed past the limits may be longer for a moment; never narrower than the widest.
+      input.size = Math.max(widest, text.length);
       setClass(root, 'is-active', !!state.active);
     },
   };

@@ -49,7 +49,8 @@
 
 .song-name:hover { border-color: var(--line-2); background: var(--bg-inset); }
 .song-name-input { width: 11rem; height: 1.8rem; font-size: var(--fs-md); font-weight: 650; }
-.save-mark { font-size: var(--fs-2xs); color: var(--text-3); white-space: nowrap; min-width: 2.8rem; }
+/* As wide as "Saving…", its longest everyday text, so "Saved" / "Saving…" does not push the bar along. */
+.save-mark { font-size: var(--fs-2xs); color: var(--text-3); white-space: nowrap; min-width: 4.2em; }
 .save-mark.is-warn { color: var(--meter-high); cursor: help; }
 .song-box .pill-btn.is-on, .online-btn.is-on { color: var(--accent); border-color: var(--accent-dim); }
 .online-btn.is-on { font-variant-numeric: tabular-nums; letter-spacing: 0.1em; }

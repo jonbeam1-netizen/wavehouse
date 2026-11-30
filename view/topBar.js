@@ -137,8 +137,9 @@ export function createTopBar(ctx) {
   const redo = iconButton(ACTION_REDO, 'Redo (Ctrl+Y)', 'M10 3l4 4-4 4V8.5H6a2.5 2.5 0 0 0 0 5h2v2H6a4.5 4.5 0 0 1 0-9h4z');
 
   const load = W.el('div', 'readout');
-  const voicesText = W.el('span', 'readout-value', '0');
-  const loadText = W.el('span', 'readout-value', '0%');
+  // Both keep the width of their longest value ("128", "100%"), so the bar does not shift as they count.
+  const voicesText = W.el('span', 'readout-value readout-fixed-3', '0');
+  const loadText = W.el('span', 'readout-value readout-fixed-4', '0%');
   load.append(W.el('span', 'readout-caption', 'Voices'), voicesText, W.el('span', 'readout-caption', 'Load'), loadText);
   load.title = 'Notes sounding now, and how busy the sound thread is (100% = one core full)';
 

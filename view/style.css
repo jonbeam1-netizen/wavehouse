@@ -892,6 +892,12 @@ button { font: inherit; color: inherit; }
   white-space: nowrap;
 }
 
+/* A value that changes its number of digits while the song plays keeps the width of its longest
+   form, right-aligned, so nothing beside it moves. */
+.readout-fixed-3, .readout-fixed-4 { display: inline-block; text-align: right; }
+.readout-fixed-3 { min-width: 3ch; }
+.readout-fixed-4 { min-width: 4ch; }
+
 .readout-caption {
   font-size: var(--fs-xs);
   color: var(--text-3);
