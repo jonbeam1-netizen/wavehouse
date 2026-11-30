@@ -127,7 +127,7 @@ An instrument's line in the sequencer (group "Sequencer sizes" and "Sequencer co
 
 | Part | Values | Notes |
 |---|---|---|
-| The names column | `seq-names-w`, `seq-knob`, `seq-mix-slot-w` | `seq-mix-slot-w` is room kept between the pan knob and the name for the mixer track number of a later stage; it is 0 until that is built. The width of the block of controls is worked out from these in `view/sequencer.css` (`--seq-ctl-w`). |
+| The names column | `seq-names-w`, `seq-knob`, `seq-mix-slot-w` | `seq-mix-slot-w` is the room for the mixer number box between the pan knob and the name (the box's own values are the `route-` ones, below). The width of the block of controls is worked out from these in `view/sequencer.css` (`--seq-ctl-w`). |
 | The light (mute) | `seq-light-on`, `seq-light-glow`, `seq-light-off`, `seq-light-edge` | Lit while the instrument plays. |
 | A step | `seq-cell-w`, `seq-cell-min-w` | A step is `seq-cell-w` wide, but gets narrower in a narrow window (never under `seq-cell-min-w`) so a whole bar stays in view. |
 | A note picture | `seq-picture-bg`, `seq-picture-line` | |
@@ -142,6 +142,32 @@ up as misspelt: `pl-row-picked` and `pl-quiet-alpha` (the playlist's rows were t
 
 Taken out: the 14 `clips-` values of the Clips window, which is no longer part of the game. They
 are written down, with their values, in `archive/clip-grid/README.md`.
+
+## The mixer tracks, their slots and the mixer number (stage 2b)
+
+The Mixer window shows the master and the 16 numbered mixer tracks as strips, and beside them the
+slots of the picked strip (`view/mixerPane.js`, `view/slotColumn.js`, styles in `view/mixer.css`).
+The number that links an instrument to its mixer track (on its line in the sequencer and in the
+instrument window's bar) and its menu are `view/mixRoute.js`.
+
+| Part | Values | Notes |
+|---|---|---|
+| A strip | `mx-strip-w`, `mx-master-w`, `mx-head-h`, `mx-button-h`, `mx-readout-h`, `mx-meter-bar-w`, `mx-cap-w` | 16 strips scroll sideways under the master, which stays at the left. |
+| A mixer track's colour | `mx-default-color` | A mixer track has one of the 12 track colours (its strip menu) or none: then this one. The screens pass it on as `--strip-color` (strips) and `--route-color` (the number box, its menu, the effects page line). |
+| Who plays into a strip | `mx-who-h`, `mx-chip-h`, `mx-chip-font`, `mx-chip-bg`, `mx-chip-wash` | A chip per instrument in that instrument's colour (three lines; more than three show two and "+N more"). |
+| A strip nothing plays into | `mx-unused-alpha` | Drawn faint, so the strips in use stand out at a glance. |
+| A strip's slots, as marks | `mx-mark-h`, `mx-mark-empty`, `mx-mark-full`, `mx-mark-off` | Ten small marks along its foot. |
+| The slot column | `slot-col-w`, `slot-row-h`, `slot-num-w`, `slot-knob`, `slot-bg`, `slot-empty-bg`, `slot-empty-text`, `slot-line`, `slot-hover-bg`, `slot-picked-bg`, `slot-picked-line` | Empty slots have a dashed edge. |
+| Which way the sound runs | `slot-flow-line`, `slot-flow-text` | The line with an arrow down the left of the slots, and the words above and under them. |
+| Dragging a slot | `slot-drop` (and `mx-drop` on a strip) | A solid ring: it moves into a gap; dashed: it swaps. |
+| A compressor in a slot | `slot-gr`, `slot-gr-h` | A thin bar under its name; its controls show the rack's meter (`fx-gr`). |
+| The picked slot's controls | `slot-edit-w` | Beside the slot column in a wide mixer, under it in a narrow one. The controls themselves are the effects rack's (`fx-` values). |
+| The mixer number box | `route-box-w`, `route-box-h`, `route-box-w-bar`, `route-box-h-bar`, `route-more-w`, `route-bg`, `route-wash`, `route-line`, `route-text`, `route-master-text` | Tinted with its mixer track's colour; "M" (the master) is plain. `-bar` sizes are the instrument window's. |
+| Its menu, the effects page line | `route-menu-w`, `route-list-h`, `route-note-text` | |
+
+No longer used, kept so a theme that names them is not called misspelt: `mx-limit-h` (the
+limiter's sign is one line now), `mx-rack-w` (the rack beside the strips became the slot column),
+and the ten `mx-fx-` values of the effect names that strips used to show.
 
 ## The desk, the windows and the tray
 

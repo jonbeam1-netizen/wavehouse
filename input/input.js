@@ -128,6 +128,18 @@
 //                  the pattern of the picked blocks); appPlaylist.js keeps them, they are not
 //                  params of the song
 //
+//   The mixer (stage 2b; all data-action clicks, data-context right clicks and controls):
+//   stripSelect { mixer }, stripMenu { mixer }, stripRenameStart { mixer } (double-click on the
+//   name), stripRename { mixer, value }, stripColor { mixer, color }, slotPick { mixer, slot },
+//   slotTypes { mixer, slot, mode }, slotPut { kind }, slotMenu { mixer, slot } (also a right
+//   click on a full slot), slotTool { tool, mixer, slot }, slotClose, routeMenu { track, from }
+//   (the number box's arrow, or a right click on it), routeSet { track, mixer }, mixShow { mixer }
+//   or { track } (also Alt + click on a number box). A slot dragged by its name is an itemDrag /
+//   itemDrop of the group 'slots:<n>' (index = a slot), or dropped on a strip { index: -1, zone:
+//   its mixer number, copy }. Controls: scope 'mix:<n>' (a strip's volume, pan, mute, solo),
+//   'slot:<fxId>' (a slot's on, slotMix, link and its effect's params), 'track:<id>' param
+//   'mixer' (the number box)
+//
 //   The hand habits on controls (the synth window marks itself with data-control-menu):
 //   controlHover   { target: {scope, param} | null, source, hint }   the control, modulation source
 //                  handle ([data-mod-source]) or element with data-hint under the pointer, for the

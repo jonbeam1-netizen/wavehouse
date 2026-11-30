@@ -42,6 +42,13 @@
     { routes: true }               a modulation route from every source of the first synth (a
                                    count on every tab of the modulation band: its widest state)
     { more: true }                 turns every oscillator to its second face ("More")
+    { mix: true }                  the mixer of the small song (after { song: true }): the kit into mixer track 1
+                                   "Drum bus", the melody into 2 "Lead", the bass into 4 "Low end", each with a
+                                   colour; effects in slots 1, 2 and 5 of track 1 (a gap at 3 and 4), two on
+                                   track 2, one on the master; strip 1 picked with its compressor's controls
+    { slotTypes: 3 }               opens the list of effect types of that slot (from 1) of the picked strip
+    { routeMenu: 'seq' | 'inst' }  opens the mixer number box's menu of the picked instrument: on its line in
+                                   the sequencer, or in its instrument window
     { wait: ms }
 
   The layout of the windows is kept on the PC, so every view starts by naming the layout it wants.
@@ -127,6 +134,20 @@ const VIEWS = {
   'synth-win-design-full': [...FLOAT, { routes: true }, { more: true }, { winRem: [102.25, 49.25] }, { page: '' }],
   // A drum track in the smallest instrument window (it is not scaled: it reflows and scrolls).
   'drums-win-small': [...START, { layout: 'default' }, { inst: 'drums' }, { wait: 300 }, { winRem: [77, 37.25] }],
+  // Stage 2b: the mixer tracks. Several strips in use (and the rest faint), strip 1 picked with
+  // its slots filled with a gap and its compressor's controls; the list of effect types open on an
+  // empty slot; the mixer in the default desk.
+  'mixer-tracks': [...START, { layout: 'default' }, { song: true }, { mix: true }, { only: 'mixer' }],
+  'mixer-types': [...START, { layout: 'default' }, { song: true }, { mix: true }, { only: 'mixer' }, { slotTypes: 3 }],
+  'mixer-desk': [...START, { layout: 'default' }, { song: true }, { mix: true }],
+  // The sequencer's lines with their mixer number boxes, and a box's menu open.
+  'seq-mixer': [...START, { layout: 'default' }, { song: true }, { mix: true }, { only: 'sequencer' }],
+  'seq-route-menu': [...START, { layout: 'default' }, { song: true }, { mix: true }, { only: 'sequencer' }, { routeMenu: 'seq' }],
+  // The instrument window's bar with the same number (a floating synth window, scaled down), and its menu.
+  'inst-bar': [...START, { layout: 'default' }, { song: true }, { mix: true }, { inst: 'synth' }, { wait: 300 }, { winPx: [1100, 560] }],
+  'inst-route-menu': [...START, { layout: 'default' }, { song: true }, { mix: true }, { inst: 'synth' }, { wait: 300 }, { winPx: [1100, 560] }, { routeMenu: 'inst' }],
+  'inst-effects': [...START, { layout: 'default' }, { song: true }, { mix: true }, { inst: 'synth' }, { wait: 300 }, { winPx: [1100, 560] }, { page: 'fx' }],
+  'inst-drums': [...START, { layout: 'default' }, { song: true }, { mix: true }, { inst: 'drums' }, { wait: 300 }, { winPx: [1100, 560] }],
 };
 
 /** @param {number} ms @returns {Promise<void>} */
@@ -226,6 +247,48 @@ function paintSong(debug) {
 }
 
 /**
+ * The mixer of the small song (paintSong): three mixer tracks in use, named and coloured, effects
+ * in their slots (with a gap), strip 1 picked with its compressor's controls showing.
+ * @param {any} debug
+ * @returns {void}
+ */
+function paintMixer(debug) {
+  const song = () => debug.song();
+  const order = song().trackOrder;
+  const drums = firstTrack(debug, 'drums');
+  const lead = firstTrack(debug, 'synth');
+  const bass = order.find((t) => t !== lead && song().tracks[t].kind === 'synth') || '';
+  const put = (mixer, slot, type, changes) => {
+    const id = debug.store.newId();
+    const fx = { id, type, on: true, mix: 1, params: {}, link: '' };
+    debug.store.request({ op: 'mixFxPut', mixer, slot, effect: fx });
+    for (const [key, value] of Object.entries(changes || {})) {
+      if (key === 'on' || key === 'mix' || key === 'link') debug.store.request({ op: 'mixFxSet', fxId: id, key, value });
+      else debug.store.request({ op: 'mixFxParam', fxId: id, param: key, value });
+    }
+    return id;
+  };
+  [[1, 'Drum bus', 3], [2, 'Lead', 8], [4, 'Low end', 0]].forEach(([n, name, color]) => {
+    debug.store.request({ op: 'mixSet', mixer: n, key: 'name', value: name });
+    debug.store.request({ op: 'mixSet', mixer: n, key: 'color', value: color });
+  });
+  debug.act('routeSet', { track: drums, mixer: '1' });
+  debug.act('routeSet', { track: lead, mixer: '2' });
+  if (bass) debug.act('routeSet', { track: bass, mixer: '4' });
+  put(1, 0, 'eq', { lowGain: 3 });
+  put(1, 1, 'compressor', { threshold: -18 });
+  put(1, 4, 'reverb', { on: false });
+  put(2, 0, 'delay', { mix: 0.6 });
+  put(2, 1, 'reverb');
+  put(4, 0, 'compressor', { link: '1' });
+  put(0, 0, 'eq');
+  debug.store.request({ op: 'mixSet', mixer: 2, key: 'volume', value: 0.7 });
+  debug.store.request({ op: 'mixSet', mixer: 4, key: 'pan', value: -0.2 });
+  debug.act('stripSelect', { mixer: '1' });
+  debug.act('slotPick', { mixer: '1', slot: '1' });
+}
+
+/**
  * The instrument window that shows (the one opened last).
  * @param {any} debug
  * @returns {string} its id, or ''
@@ -319,6 +382,9 @@ async function run() {
       const btn = page ? frame.contentDocument.querySelector('.win:not([hidden]) .page-btn[data-id="' + page + '"]') : null;
       if (btn) /** @type {any} */ (btn).click();
     } else if (step.routes) routeEverySource(debug);
+    else if (step.mix) paintMixer(debug);
+    else if (step.slotTypes) debug.act('slotPick', { mixer: String(debug.ui().mixerSel), slot: String(step.slotTypes - 1) });
+    else if (step.routeMenu) debug.act('routeMenu', { track: debug.ui().selectedTrack, from: step.routeMenu === 'seq' ? 'seq' : instWindow(debug) });
     else if (step.more) for (const b of frame.contentDocument.querySelectorAll('.win:not([hidden]) .blk-fold')) /** @type {any} */ (b).click();
     else if (step.only) {
       for (const w of debug.windows.list()) if (w.shown && w.id !== step.only) debug.windows.hide(w.id);

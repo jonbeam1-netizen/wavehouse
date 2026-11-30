@@ -406,6 +406,8 @@ An effect type may also carry `short` (a name of at most 7 letters for a mixer s
 
 **Shared maths.** `input/fxMath.js` is pure maths a screen may import, like `input/paramMath.js`: the EQ picture (`eqShape`, `eqCurveDb`, `eqFreqPos`) and `reductionDb`. The engine keeps its own copy of the shelf and bell formulas (`engine/dsp/fx/common.js`); engine-check measures the engine's EQ against `eqCurveDb`, so the picture cannot drift from the sound unnoticed.
 
+*Changed by stage 2b (last section): the strips are mixer tracks now, not instruments; strips are no longer moved or dragged, an instrument's effect is no longer dropped on a strip, and the master's rack became its slots.*
+
 **Screens and actions.** `appMixer.js` (root) holds what the mixer's and the racks' actions mean; `appMix.js` hands every action to it first and keeps the clips. Its header is the reference. In short:
 
 - Solo: a click on S solos that track alone (a `batch` of `trackSet`, one undo step), a click on a lit S takes it out, Ctrl + click adds or removes one. The input layer sends the held keys with a toggle click (`paramChange.mods`).
@@ -557,6 +559,29 @@ The sequencer, playlist, piano roll and top bar were rebuilt on song format 4. N
 
 **Looks.** Theme group "Patterns" and new `seq-`, `pl-` and `roll-ghost-` values; `view/THEMES.md` has a section on them. The 14 `clips-` values were taken out of the theme (written down in `archive/clip-grid/README.md`).
 
-**Kept free for the next stage.** Every instrument's line in the sequencer has an empty place for a mixer track number between the pan knob and the name (`.seq-mix-slot`, as wide as the theme value `seq-mix-slot-w`, 0 for now).
+**Kept free for the next stage.** Every instrument's line in the sequencer has an empty place for a mixer track number between the pan knob and the name (`.seq-mix-slot`, as wide as the theme value `seq-mix-slot-w`). *Filled in stage 2b: the mixer number box (next section).*
 
 **Checks and pictures.** `tools/play-check.html` drives the links on the real screens with pointer events (33 checks). `tools/shots.html` has views for the pattern windows on a small song: `song-default`, `song-arrange`, `song-beat`, `seq-song`, `seq-pattern2`, `seq-folded`, `seq-menu`, `seq-drop-onto`, `seq-drop-new`, `playlist-song`, `pattern-list`, `pianoroll-ghosts`, `pianoroll-drums`, `picker-open`, `picker-menu`.
+
+## Added for stage 2b (the mixer's screens; no song, engine, net or data-format change)
+
+The screens for song format 5's mixer (stage 2a put it into the song and the sound). Jon works the FL Studio way: instruments are given a mixer track by number, the mixer track's slots run top to bottom. Our names, looks and layout are our own.
+
+**The Mixer window** (`view/mixerPane.js`). The master (first, at the left; it stays in view when the strips scroll sideways) and the 16 numbered mixer tracks, always all there. A strip: its number and name (double-click renames; its menu renames and recolours), chips naming the instruments that play into it, pan, mute, solo (the master: mute and the limiter's sign), a stereo meter (`mixL` / `mixR` of the meter by mixer number) and its fader with dB, and ten small marks for its slots. A strip nothing plays into is drawn faint. A click picks a strip; "Solo off" clears instrument and mixer solos in one undo step.
+
+**The slots** (`view/slotColumn.js`), beside the strips, for the picked strip: 10 numbered places, empty ones on show, a line with an arrow and words saying the sound runs top to bottom, then to the fader. An empty slot: a click opens the list of effect types. A full slot: name (a click shows its controls; drag it onto another slot to move or swap, onto another strip to move it there, Ctrl: copy), a small "how much" knob (the slot's `mix`), an on light, a menu (replace, remove, move up, move down; also a right click). The picked slot's controls are `createFxBody` from `view/fxRack.js` (the same controls as an instrument's effect), under the column in a narrow mixer and beside it in a wide one (a container query on `.mixer`). A pump or compressor in a slot follows another mixer track: its choice lists the numbered mixer tracks except its own.
+
+**The mixer number box** (`view/mixRoute.js` `createMixBox`) on every instrument's line in the sequencer (`.seq-mix-slot`) and in the instrument window's bar, next to the synth's volume. It is a control with scope `'track:<id>'`, param `'mixer'`, kind `choice` (whole steps, 0..`limits.mixerTracks`; "M" = 0): drag up / down, wheel, click and type (`data-zero`: "m" means 0), Ctrl + click back to the master, Alt + click shows its strip in the mixer (`data-alt-action`). Its menu (`createRouteMenu`, fixed to the screen, so the one in the scaled instrument bar opens at the usual size): next free mixer track, show in mixer, every mixer track with the instruments already on it. Picking an instrument picks its mixer track in the mixer (`app.js` `select`), as FL Studio does. The synth's Effects page and a drum kit's rack end with one line (`createMixNote`): these are the instrument's own effects, its mixer track's slots come after, with a "Show in mixer" button.
+
+**Scopes** (`app.js` paramChange, current, redrawControl; `view/synth/paramInfo.js`): `'mix:<n>'` a strip's volume, pan, mute, solo (mixSet; a click on S is appMixer's mixer solo); `'slot:<fxId>'` a slot's `on`, `slotMix` (its mix field; the effect's own Mix knob stays the param `mix`), `link` and its effect's params (mixFxSet, mixFxParam, found by id wherever the effect sits).
+
+**Actions** (`input/actions.js`; `input/input.js` lists the fields): `stripSelect { mixer }`, `stripMenu`, `stripRenameStart`, `stripRename`, `stripColor`, `slotPick`, `slotTypes`, `slotPut`, `slotMenu`, `slotTool`, `slotClose`, `routeMenu { track, from }`, `routeSet { track, mixer | 'free' }`, `mixShow { mixer } | { track }`; slot drags are `itemDrag` / `itemDrop` of the group `'slots:<n>'` (a strip is a zone of kind `slots`). Gone: `stripMove` and dragging strips (mixer tracks keep their numbers). Every slot edit names the effect by `fxId`.
+
+**uiState.** `mixerSel` is a mixer number now (0 = master), `mixerSlot` the slot whose controls show (-1 none), `slotPop` the open type list or slot menu, `routeMenu` the open number box menu, `stripMenu` / `stripRenaming` mixer numbers (-1 none).
+
+**Pure helpers** (`view/mixRoute.js`, used by `appMixer.js` too): `findSlot(song, fxId)`, `slotFollowable(song, n)`, `nextFreeMixer(song)` (the first numbered mixer track nothing plays into and with empty slots; else the first nothing plays into), `playersOf(song, n)`, `mixerColor`, `mixerWords`.
+
+**Looks.** Theme values `mx-` (some new), `slot-`, `route-`; `view/THEMES.md` has a section on them.
+
+**Checks and pictures.** `tools/song-check.html` group 12 drives the new actions without a screen. `tools/play-check.html` adds the mixer links on the real screens (43 checks). `tools/shots.html` views: `mixer-tracks`, `mixer-types`, `mixer-desk`, `seq-mixer`, `seq-route-menu`, `inst-bar`, `inst-route-menu`, `inst-effects`, `inst-drums`.
+
