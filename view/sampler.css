@@ -128,7 +128,7 @@
 
 /* A sampler window too low for its page (only below the floor of its scale): the page scrolls. */
 .inst-window[data-kind="sampler"].is-short .sampler-panel { overflow: hidden auto; }
-.inst-window[data-kind="sampler"].is-short .smp-page-sound { flex: none; min-height: 34rem; }
+.inst-window[data-kind="sampler"].is-short .smp-page-sound { flex: none; min-height: 37rem; }
 
 /* ================================================================ the sound picker */
 .smp-pick-pop .choice-backdrop { z-index: 59; }
