@@ -49,6 +49,19 @@
     { slotTypes: 3 }               opens the list of effect types of that slot (from 1) of the picked strip
     { routeMenu: 'seq' | 'inst' }  opens the mixer number box's menu of the picked instrument: on its line in
                                    the sequencer, or in its instrument window
+    Stage 3b, the sampler and the kit's sounds:
+    { sampler: 'smp-held-air' }    adds a sampler with that preset (its sound comes with it); '' = a plain one
+    { padSound: [4, 'clap'] }      pad 5 (from 0) of the first kit plays that built-in sound
+    { pickPad: 4 }                 picks pad 5 (from 0) of the first kit
+    { soundMenu: 'sampler' | 'pad' }  opens the sound picker of the first sampler, or of the picked pad of
+                                   the first kit (its instrument window must show)
+    { browserTo: 'Sampler presets' }  scrolls the browser to the caption with that text
+    { padDrag: [1, 'bank:clap'] }  a built-in sound held over pad row 2 (from 0) of the first kit in the sequencer
+    { waveZoom: [4, 0.3] }         zooms the first sampler's wave picture in that far, round that place
+    { sounds: true }               waits until the built-in sounds the windows draw have been made (the
+                                   sampler's wave, the picker's small pictures). A headless browser runs on
+                                   virtual time, which does not wait for the sound worker: small fetches from
+                                   the test server let real time pass meanwhile
     { wait: ms }
 
   The layout of the windows is kept on the PC, so every view starts by naming the layout it wants.
@@ -148,6 +161,24 @@ const VIEWS = {
   'inst-route-menu': [...START, { layout: 'default' }, { song: true }, { mix: true }, { inst: 'synth' }, { wait: 300 }, { winPx: [1100, 560] }, { routeMenu: 'inst' }],
   'inst-effects': [...START, { layout: 'default' }, { song: true }, { mix: true }, { inst: 'synth' }, { wait: 300 }, { winPx: [1100, 560] }, { page: 'fx' }],
   'inst-drums': [...START, { layout: 'default' }, { song: true }, { mix: true }, { inst: 'drums' }, { wait: 300 }, { winPx: [1100, 560] }],
+  // Stage 3b: the sampler's window (with a loop set) at its design size and at a small size, maximised,
+  // with its sound picker open, zoomed in; the browser's sampler lists; the kit's drum piano roll; the
+  // drum panel with pads on bank sounds; the desk with a synth, a kit and a sampler.
+  'smp-win-design': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { winRem: [86.25, 46.25] }, { wait: 300 }],
+  'smp-win-small': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { winRem: [62, 32] }, { wait: 300 }],
+  'smp-win-min': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { winRem: [77, 37.25] }, { wait: 300 }],
+  'smp-win': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { act: ['synthMax'] }, { wait: 400 }],
+  'smp-win-reverse': [...START, { layout: 'default' }, { sampler: 'smp-backwards-swell' }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { act: ['synthMax'] }, { wait: 400 }],
+  'smp-win-zoom': [...START, { layout: 'default' }, { sampler: 'smp-wobble-reese' }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { act: ['synthMax'] }, { waveZoom: [3, 0.4] }, { wait: 400 }],
+  'smp-picker': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { act: ['synthMax'] }, { soundMenu: 'sampler' }, { sounds: true }, { wait: 300 }],
+  'smp-effects': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { act: ['synthMax'] }, { page: 'fx' }],
+  'browser-sampler': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { browserTo: 'Sampler presets' }],
+  'pianoroll-kit': [...START, { layout: 'default' }, { song: true }, { padSound: [6, 'clap'] }, { pick: 'drums' }, { only: 'pianoroll' }],
+  'drums-sound-pad': [...START, { layout: 'default' }, { padSound: [4, 'clap'] }, { padSound: [11, 'bass-stab'] }, { pickPad: 4 }, { inst: 'drums' }, { wait: 300 }, { act: ['synthMax'] }],
+  'drums-pad-picker': [...START, { layout: 'default' }, { padSound: [4, 'clap'] }, { pickPad: 4 }, { inst: 'drums' }, { wait: 300 }, { act: ['synthMax'] }, { soundMenu: 'pad' }, { sounds: true }, { wait: 300 }],
+  'seq-sampler': [...START, { layout: 'default' }, { song: true }, { sampler: 'smp-glass-pluck' }, { padSound: [6, 'clap'] }, { only: 'sequencer' }],
+  'seq-drop-pad': [...START, { layout: 'default' }, { song: true }, { sampler: 'smp-glass-pluck' }, { only: 'sequencer' }, { padDrag: [1, 'bank:clap'] }],
+  'desk-three': [...START, { layout: 'default' }, { song: true }, { sampler: 'smp-held-air' }, { padSound: [6, 'clap'] }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { winPx: [1180, 600] }],
 };
 
 /** @param {number} ms @returns {Promise<void>} */
@@ -385,6 +416,38 @@ async function run() {
     else if (step.mix) paintMixer(debug);
     else if (step.slotTypes) debug.act('slotPick', { mixer: String(debug.ui().mixerSel), slot: String(step.slotTypes - 1) });
     else if (step.routeMenu) debug.act('routeMenu', { track: debug.ui().selectedTrack, from: step.routeMenu === 'seq' ? 'seq' : instWindow(debug) });
+    else if (step.sampler !== undefined) {
+      debug.act('trackAdd', { kind: 'sampler' });
+      if (step.sampler) debug.act('presetLoad', { id: step.sampler });
+    } else if (step.padSound) {
+      const kit = firstTrack(debug, 'drums');
+      const pad = debug.defs().drums.pads[step.padSound[0]];
+      if (kit && pad) debug.store.request({ op: 'padSound', trackId: kit, pad: pad.id, sound: { kind: 'builtin', id: step.padSound[1] } });
+    } else if (step.pickPad !== undefined) {
+      debug.act('padPlay', { pad: String(step.pickPad), track: firstTrack(debug, 'drums') });
+    } else if (step.soundMenu) {
+      const id = firstTrack(debug, step.soundMenu === 'pad' ? 'drums' : 'sampler');
+      debug.act('soundMenu', { track: id, pad: step.soundMenu === 'pad' ? String(debug.ui().pad[id] || 0) : '-1' });
+    } else if (step.browserTo) {
+      const cap = [...frame.contentDocument.querySelectorAll('.browser-caption')].find((el) => (el.textContent || '') === step.browserTo);
+      if (cap) /** @type {any} */ (cap).scrollIntoView({ block: 'start' });
+    } else if (step.padDrag) {
+      const kit = firstTrack(debug, 'drums');
+      const row = [...frame.contentDocument.querySelectorAll('.seq-name-row')].find((el) => /** @type {any} */ (el).dataset.dropZone === 'pad:' + kit + ':' + step.padDrag[0]);
+      const r = row ? row.getBoundingClientRect() : { left: 300, top: 300, width: 100, height: 20 };
+      debug.act('soundDrag', { sound: step.padDrag[1], phase: 'move', x: r.left + r.width + 160, y: r.top + r.height / 2, over: 'pad:' + kit + ':' + step.padDrag[0] });
+    } else if (step.sounds) {
+      for (let i = 0; i < 800; i++) {
+        const ui = debug.ui();
+        const song = debug.song();
+        const want = song.trackOrder.map((t) => song.tracks[t]).filter((t) => t.kind === 'sampler' && t.sound).map((t) => t.sound.id);
+        if (ui.soundMenu) for (const s of debug.defs().sounds.list) want.push(s.id);
+        if (want.every((id) => !!ui.sounds[id])) break;
+        await fetch('../data/limits.json?wait=' + i, { cache: 'no-store' });
+      }
+    } else if (step.waveZoom) {
+      debug.act('waveView', { scope: firstTrack(debug, 'sampler'), zoom: step.waveZoom[0], at: step.waveZoom[1] });
+    }
     else if (step.more) for (const b of frame.contentDocument.querySelectorAll('.win:not([hidden]) .blk-fold')) /** @type {any} */ (b).click();
     else if (step.only) {
       for (const w of debug.windows.list()) if (w.shown && w.id !== step.only) debug.windows.hide(w.id);
