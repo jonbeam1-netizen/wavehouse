@@ -19,8 +19,12 @@
 // - A friend who loses the host keeps the song and plays solo (the stores go back to solo
 //   behaviour); the transport keeps trying. When it gets back in, the friend gets the whole song
 //   again; its edits the host never got are dropped (status.reason 'resynced', status.dropped).
+// - Players' own sounds (song format 7; net/README.md "Sounds"): the song's table travels in edits
+//   like everything else, the samples as their own messages, in pieces, through the host, only to
+//   players who take sounds from friends (Player.sounds). See "players' own sounds" below.
 
 import { HOST_ID, MSG, make, cleanName, isCode, cleanCode } from './protocol.js';
+import { toBase64, fromBase64 } from '../engine/sounds/pcm.js';
 import { knobKey, reportLater } from '../song/store.js';
 import { resolveSessionOp } from '../song/session.js';
 import { hashSong, hashValue } from '../song/hash.js';
@@ -39,6 +43,18 @@ import { cleanSong, cleanSession } from '../song/validate.js';
  * @property {string} name
  * @property {number} color   0..11, no two the same
  * @property {boolean} host
+ * @property {boolean} sounds  takes players' own sounds from friends (the host: the room shares sounds at all)
+ */
+
+/**
+ * What the room needs from this PC's store of sound samples (soundShelf.js in the game, a memory
+ * one in the checks). The room never keeps a sound itself: it hands complete pieces to receive(),
+ * which checks them (size, SHA-256 against the song's table) before anything is kept or played.
+ * @typedef {Object} SoundSide
+ * @property {(id: string) => boolean} has      the samples of this sound are on this PC
+ * @property {(id: string) => Promise<Uint8Array|null>} read   its canonical sample bytes
+ * @property {(id: string, entry: import('../song/song.js').SoundEntry, bytes: Uint8Array) => Promise<boolean>} receive
+ *           check and keep; false = not the sound the table describes (dropped)
  */
 
 /**
@@ -60,6 +76,9 @@ import { cleanSong, cleanSession } from '../song/validate.js';
  * @property {number} seq          the last stream number applied
  * @property {number} waiting      guest: own edits not yet confirmed by the host
  * @property {number} netErrors    connection errors so far (a message the connection refused); should stay 0
+ * @property {boolean} acceptSounds this player takes sounds from friends (the setting)
+ * @property {boolean} soundsShared the host takes and passes on sounds: loaded sounds reach the friends who
+ *                                 take them. False: in this room every loaded sound stays on its own PC
  */
 
 /**
@@ -73,6 +92,21 @@ import { cleanSong, cleanSession } from '../song/validate.js';
  * @property {{ name: string }} me
  * @property {() => number} [getPosition] host: the song position now, in steps (sent to a friend who joins)
  * @property {boolean} [keepLog]          host: keep every ordered edit and op (for the checks)
+ * @property {SoundSide} [sounds]         players' own sounds; left out = this PC never sends or takes any
+ * @property {boolean} [acceptSounds]     this player takes sounds from friends (the setting; "not answered" = false)
+ */
+
+/**
+ * What a sound transfer looks like, for the screens (room.soundStatus()).
+ * @typedef {Object} SoundTransfers
+ * @property {boolean} accept      this player takes sounds from friends
+ * @property {boolean} shared      the room shares sounds (the host takes them)
+ * @property {{id: string, got: number, total: number}[]} arriving   samples coming in now
+ * @property {{id: string, to: string, sent: number, total: number}[]} sending   to: a player id
+ * @property {string[]} waiting    asked for, nothing come yet
+ * @property {string[]} failed     tried soundTries times in a row without getting it whole; or the host cannot send it
+ * @property {{id: string, why: string, from: string}[]} problems   the newest dropped transfers (why: 'unknown'
+ *           (not in the song), 'size' (another size than the table says), 'order', 'length', 'hash', 'unasked')
  */
 
 /**
@@ -85,6 +119,10 @@ import { cleanSong, cleanSession } from '../song/validate.js';
  * @property {(p: Object) => void} setPresence
  * @property {((playerId: string, p: Object) => void)|null} onPresence
  * @property {((playerId: string, n: {trackId: string, patternId: string, noteId: string}) => void)|null} onNoteFlash
+ * @property {(() => void)|null} onSounds          a sound piece came or went, a sound arrived, or a transfer was dropped
+ * @property {(on: boolean) => void} setAcceptSounds
+ * @property {() => void} soundsChanged
+ * @property {() => SoundTransfers} soundStatus
  * @property {Object} debug
  */
 
@@ -151,8 +189,37 @@ export function createRoom(o) {
   let presenceLast = 0;
   /** @type {any} */ let presenceTimer = 0;
 
+  // Players' own sounds (see "players' own sounds" below).
+  /** @type {SoundSide|null} */
+  const SS = o.sounds || null;
+  let myAccept = o.acceptSounds === true;
+  /** Bytes of samples in one sndPart: whole groups of 3 (clean base64), and the message under maxMessageBytes. */
+  const chunkRaw = Math.max(48, Math.floor(Math.min(numOr(T.soundChunkBytes, 11000), (numOr(T.maxMessageBytes, 16000) - 300) * 0.75) / 3) * 3);
+  /** Host: per friend (player id) whether they take sounds, which sounds they hold, what they asked for that the host lacks. */
+  /** @type {Map<string, boolean>} */ const friendAccepts = new Map();
+  /** @type {Map<string, Set<string>>} */ const friendHas = new Map();
+  /** @type {Map<string, Set<string>>} */ const wantsOf = new Map();
+  /** Host: sound id -> the friend (player id) asked for its samples. */
+  /** @type {Map<string, string>} */ const fetching = new Map();
+  /** Samples coming in, by sound id: from = a guestId (host) or 'host' (friend). */
+  /** @type {Map<string, {from: string, total: number, got: number, buf: Uint8Array}>} */ const incoming = new Map();
+  /** Samples going out (to = a guestId on the host, 'host' on a friend), handed out by the pump. */
+  /** @type {{to: string, id: string, bytes: Uint8Array, at: number}[]} */ let outgoing = [];
+  /** Sends being prepared (the bytes are being read): "to|id". */
+  /** @type {Set<string>} */ const preparing = new Set();
+  /** @type {any} */ let pumpTimer = 0;
+  let pumpLast = 0;
+  let pumpCredit = 0;
+  /** Friend: sounds asked of the host, not here yet; sounds announced to the host. */
+  /** @type {Set<string>} */ const asked = new Set();
+  /** @type {Set<string>} */ const haveSent = new Set();
+  /** Failed tries in a row per sound (at soundTries it is not asked again until something changes). */
+  /** @type {Map<string, number>} */ const tries = new Map();
+  /** @type {{id: string, why: string, from: string}[]} */ let soundProblems = [];
+  /** @type {any} */ let soundRetryTimer = 0;
+
   /** @type {Room} */
-  const api = /** @type {any} */ ({ onStatus: null, onPresence: null, onNoteFlash: null });
+  const api = /** @type {any} */ ({ onStatus: null, onPresence: null, onNoteFlash: null, onSounds: null });
 
   // ---------------------------------------------------------------- status
 
@@ -173,6 +240,8 @@ export function createRoom(o) {
       seq,
       waiting: store.pendingCount(),
       netErrors: t.sendErrors || 0,
+      acceptSounds: myAccept,
+      soundsShared: role !== 'none' && hostAccepts(),
     };
   }
 
@@ -234,7 +303,7 @@ export function createRoom(o) {
     for (const p of list) {
       if (!p || typeof p !== 'object' || typeof p.id !== 'string' || p.id === '') continue;
       const color = typeof p.color === 'number' && Number.isFinite(p.color) ? Math.max(0, Math.min(COLORS - 1, Math.round(p.color))) : 0;
-      out.push({ id: p.id, name: cleanName(p.name, T.nameMaxLength, 'Player'), color, host: p.host === true });
+      out.push({ id: p.id, name: cleanName(p.name, T.nameMaxLength, 'Player'), color, host: p.host === true, sounds: p.sounds === true });
     }
     return out;
   }
@@ -409,7 +478,9 @@ export function createRoom(o) {
     entry.name = cleanName(/** @type {any} */ (info).name, T.nameMaxLength, 'Friend ' + entry.id.slice(1));
     players = players.filter((p) => p.id !== entry.id);
     if (entry.color < 0 || players.some((p) => p.color === entry.color)) entry.color = freeColor();
-    players.push({ id: entry.id, name: entry.name, color: entry.color, host: false });
+    // Whether they take sounds: as they last said (they say it again right after the welcome).
+    players.push({ id: entry.id, name: entry.name, color: entry.color, host: false, sounds: friendAccepts.get(entry.id) === true });
+    forgetFriendSounds(entry.id, guestId);
     peerOf.set(entry.id, guestId);
     roomReason = '';
     sendWelcome(guestId, entry.id);
@@ -430,6 +501,10 @@ export function createRoom(o) {
     peerOf.delete(entry.id);
     players = players.filter((p) => p.id !== entry.id);
     roomReason = why === 'left' ? 'playerLeft' : 'playerLost';
+    // Anything half sent to or from them is dropped (no half sound is ever kept); a sound the host was
+    // getting from them is asked of another friend who has it.
+    forgetFriendSounds(entry.id, guestId);
+    hostRefresh();
     sendPlayers();
     emitStatus();
   }
@@ -470,6 +545,8 @@ export function createRoom(o) {
     } else if (msg.type === MSG.needSong) {
       flushHeld();
       transport.send(guestId, make.song(players, store.song, sessionStore.session, seq, position()));
+    } else {
+      hostSoundMessage(guestId, pid, msg);
     }
   }
 
@@ -532,6 +609,8 @@ export function createRoom(o) {
       offlineEdits = 0;
       resyncs = 0;
       outOfStep = false;
+      // Sounds after the song: say whether I take them, what I hold, then ask for what I lack.
+      guestSoundsStart();
       emitStatus();
       return;
     }
@@ -545,6 +624,7 @@ export function createRoom(o) {
         store.applyRemote(msg.edit, { from: msg.from });
         flashNotes(msg.from, msg.edit);
       }
+      if (touchesSounds(msg.edit)) { dropGoneIncoming(); refreshWants(); }
     } else if (msg.type === MSG.sord) {
       if (msg.seq !== seq + 1) { askForSong(); return; }
       seq = msg.seq;
@@ -552,7 +632,11 @@ export function createRoom(o) {
     } else if (msg.type === MSG.refused) {
       store.refuse(msg.lid);
     } else if (msg.type === MSG.players) {
+      const sharedBefore = hostAccepts();
       players = cleanPlayers(msg.players);
+      // The host started sharing sounds: what it could not send before may come now.
+      if (!sharedBefore && hostAccepts()) { tries.clear(); refreshWants(); }
+      if (sharedBefore && !hostAccepts()) { incoming.clear(); asked.clear(); outgoing = []; }
       emitStatus();
     } else if (msg.type === MSG.presence) {
       if (msg.from !== me) safeCall(api.onPresence, [msg.from, msg.p]);
@@ -571,7 +655,11 @@ export function createRoom(o) {
       flushHeld();
       if (!takeSong(msg, 0)) { waitingSong = false; return; }
       roomReason = 'resynced';
+      dropGoneIncoming();
+      refreshWants();
       emitStatus();
+    } else {
+      guestSoundMessage(msg);
     }
   }
 
@@ -606,8 +694,406 @@ export function createRoom(o) {
       if (heldTimer) { clearTimeout(heldTimer); heldTimer = 0; }
       sessionStore.setForward(false);
       waitingSong = false;
+      // A sound half here when the host was lost is dropped: it is asked for again after the next welcome.
+      incoming.clear();
+      outgoing = [];
+      preparing.clear();
+      asked.clear();
+      haveSent.clear();
+      safeCall(api.onSounds, []);
     }
     emitStatus();
+  }
+
+  // ---------------------------------------------------------------- players' own sounds
+  //
+  // The host passes every sound on: a friend who loads a file sends its samples to the host only
+  // (when the host asks), and the host sends them to every friend who asks. A friend asks the host for
+  // each sound of the song's table it lacks, if it takes sounds from friends and the host shares them.
+  // Pieces go out from one pump at a capped rate, and never while the connection still holds
+  // soundMaxBacklogBytes: edits are sent at once, in between, so jamming stays live. Every complete
+  // sound is checked (SoundSide.receive: size and SHA-256) before it is kept; a piece out of order, too
+  // long, of another size than the table says, or for a sound nobody asked for drops the transfer.
+  // A link that breaks drops what was half here; it is asked for again after the next welcome.
+
+  /**
+   * A number from the timing, or a default.
+   * @param {any} v
+   * @param {number} fallback
+   * @returns {number}
+   */
+  function numOr(v, fallback) {
+    return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : fallback;
+  }
+
+  /** @returns {Object<string, import('../song/song.js').SoundEntry>} the song's table of loaded sounds */
+  function table() {
+    const t = /** @type {any} */ (store.song).sounds;
+    return t && typeof t === 'object' ? t : {};
+  }
+
+  /** @param {string} id @returns {boolean} */
+  function inTable(id) {
+    return typeof id === 'string' && Object.prototype.hasOwnProperty.call(table(), id);
+  }
+
+  /** True when the room passes sounds on (the host takes them). @returns {boolean} */
+  function hostAccepts() {
+    if (!SS) return false;
+    if (role === 'host') return myAccept;
+    const h = players.find((p) => p.host);
+    return !!h && h.sounds === true;
+  }
+
+  /**
+   * True when an edit (or a batch) changes the song's table of sounds.
+   * @param {any} edit
+   * @returns {boolean}
+   */
+  function touchesSounds(edit) {
+    if (!edit || typeof edit !== 'object') return false;
+    if (edit.op === 'soundAdd' || edit.op === 'soundRemove') return true;
+    return edit.op === 'batch' && Array.isArray(edit.edits) && edit.edits.some(touchesSounds);
+  }
+
+  /**
+   * Ids from a message: strings only, each once, at most twice the song limit.
+   * @param {any[]} list
+   * @returns {string[]}
+   */
+  function cleanIds(list) {
+    const cap = 2 * numOr(/** @type {any} */ (o.defs).limits && /** @type {any} */ (o.defs).limits.maxSounds, 32);
+    /** @type {string[]} */
+    const out = [];
+    for (const id of list) {
+      if (out.length >= cap) break;
+      if (typeof id === 'string' && id.length > 0 && id.length <= 64 && !out.includes(id)) out.push(id);
+    }
+    return out;
+  }
+
+  /**
+   * Note a dropped transfer (the newest 20 are kept) and tell the screens.
+   * @param {string} id
+   * @param {string} why
+   * @param {string} from
+   * @returns {void}
+   */
+  function soundProblem(id, why, from) {
+    soundProblems.push({ id, why, from });
+    if (soundProblems.length > 20) soundProblems = soundProblems.slice(-20);
+  }
+
+  /**
+   * Send one message to a guestId (host) or to the host (friend).
+   * @param {string} to
+   * @param {Object} msg
+   * @returns {void}
+   */
+  function sendTo(to, msg) {
+    if (role === 'host') transport.send(to, msg);
+    else if (role === 'guest' && linked) transport.send('host', msg);
+  }
+
+  /**
+   * Put a sound's samples in line to go out to `to` (read from the SoundSide first).
+   * @param {string} to   a guestId (host) or 'host' (friend)
+   * @param {string} id
+   * @returns {void}
+   */
+  function enqueue(to, id) {
+    if (!SS) return;
+    const key = to + '|' + id;
+    // Asked again while it is being sent: the other side dropped what it had, so start again from the top.
+    const sending = outgoing.find((it) => it.to === to && it.id === id);
+    if (sending) { sending.at = 0; return; }
+    if (preparing.has(key)) return;
+    preparing.add(key);
+    const roleThen = role;
+    SS.read(id).then((bytes) => {
+      if (!preparing.delete(key) || role !== roleThen) return;
+      const entry = table()[id];
+      if (!bytes || !entry || bytes.length !== entry.bytes) { sendTo(to, make.sndNone([id])); return; }
+      outgoing.push({ to, id, bytes, at: 0 });
+      startPump();
+    }, () => { preparing.delete(key); sendTo(to, make.sndNone([id])); });
+  }
+
+  /** @returns {void} */
+  function startPump() {
+    if (pumpTimer || outgoing.length === 0) return;
+    pumpTimer = setTimeout(pump, 0);
+  }
+
+  /** Hand out sound pieces within the rate and the connections' backlog. @returns {void} */
+  function pump() {
+    pumpTimer = 0;
+    const rate = numOr(T.soundBytesPerSec, 1500000);
+    const tick = numOr(T.soundTickMs, 20);
+    const t = now();
+    const dt = pumpLast ? Math.min(250, t - pumpLast) : tick;
+    pumpLast = t;
+    // Credit for what may be sent now; a pause does not save up more than a quarter second.
+    pumpCredit = Math.min(pumpCredit + (rate * dt) / 1000, rate / 4);
+    const maxBacklog = numOr(T.soundMaxBacklogBytes, 65536);
+    let moved = true;
+    while (pumpCredit > 0 && moved && outgoing.length > 0) {
+      moved = false;
+      for (let i = 0; i < outgoing.length && pumpCredit > 0; i++) {
+        const it = outgoing[i];
+        // Gone from the song, or the other side is gone: stop sending it.
+        const gone = !inTable(it.id) || (role === 'host' ? !known.has(it.to) || playerOf(it.to) === '' : !(role === 'guest' && linked));
+        if (gone) { outgoing.splice(i, 1); i -= 1; continue; }
+        if (transport.backlog(it.to) > maxBacklog) continue;
+        const end = Math.min(it.bytes.length, it.at + chunkRaw);
+        const data = toBase64(it.bytes.subarray(it.at, end));
+        sendTo(it.to, make.sndPart(it.id, it.at, it.bytes.length, data));
+        pumpCredit -= data.length + 80;
+        it.at = end;
+        moved = true;
+        if (it.at >= it.bytes.length) { outgoing.splice(i, 1); i -= 1; }
+      }
+    }
+    safeCall(api.onSounds, []);
+    if (outgoing.length > 0) pumpTimer = setTimeout(pump, tick);
+    else { pumpLast = 0; pumpCredit = 0; }
+  }
+
+  /**
+   * One piece of a sound came in.
+   * @param {string} from   a guestId (host) or 'host' (friend)
+   * @param {any} msg       sndPart
+   * @returns {void}
+   */
+  function receivePart(from, msg) {
+    if (!SS) return;
+    const id = msg.id;
+    const tr = incoming.get(id);
+    if (tr && tr.from !== from) return; // another sender of the same sound: the first one goes on
+    // Only what this PC asked for, from whom it asked.
+    // Pieces nobody asked for (or the rest of a transfer that was dropped) are ignored, quietly.
+    const askedHere = role === 'guest' ? asked.has(id) && myAccept : fetching.get(id) === playerOf(from) && myAccept;
+    if (!tr && (!askedHere || msg.at !== 0)) return;
+    const entry = inTable(id) ? table()[id] : null;
+    if (!entry) { failTransfer(id, 'unknown', from); return; }
+    if (SS.has(id)) { incoming.delete(id); return; }
+    if (!Number.isInteger(msg.total) || msg.total !== entry.bytes || msg.total > o.defs.limits.maxSoundBytes) { failTransfer(id, 'size', from); return; }
+    let cur = tr;
+    if (!cur) {
+      // Room for exactly the size the song's table gives (within the song's limits), nothing more.
+      cur = { from, total: msg.total, got: 0, buf: new Uint8Array(msg.total) };
+      incoming.set(id, cur);
+    }
+    if (msg.at !== cur.got) { failTransfer(id, 'order', from); return; }
+    const bytes = fromBase64(msg.data);
+    if (!bytes || bytes.length === 0 || cur.got + bytes.length > cur.total) { failTransfer(id, 'length', from); return; }
+    cur.buf.set(bytes, cur.got);
+    cur.got += bytes.length;
+    if (cur.got === cur.total) {
+      incoming.delete(id);
+      finishSound(id, entry, cur.buf, from);
+    }
+    safeCall(api.onSounds, []);
+  }
+
+  /**
+   * A sound came in whole: checked and kept by the SoundSide, then passed on (host).
+   * @param {string} id
+   * @param {import('../song/song.js').SoundEntry} entry
+   * @param {Uint8Array} bytes
+   * @param {string} from
+   * @returns {void}
+   */
+  function finishSound(id, entry, bytes, from) {
+    if (!SS) return;
+    const roleThen = role;
+    SS.receive(id, entry, bytes).then((good) => {
+      if (role !== roleThen) return;
+      if (!good) { failTransfer(id, 'hash', from); return; }
+      tries.delete(id);
+      if (role === 'guest') asked.delete(id);
+      else { fetching.delete(id); hostRefresh(); }
+      safeCall(api.onSounds, []);
+    }, () => failTransfer(id, 'hash', from));
+  }
+
+  /**
+   * A transfer did not work: drop what came, note why, and try again a while later (at most
+   * soundTries times in a row). A wrong sound from a friend is not asked of that friend again.
+   * @param {string} id
+   * @param {string} why
+   * @param {string} from
+   * @returns {void}
+   */
+  function failTransfer(id, why, from) {
+    const tr = incoming.get(id);
+    if (tr && tr.from === from) incoming.delete(id);
+    soundProblem(id, why, from);
+    tries.set(id, (tries.get(id) || 0) + 1);
+    if (role === 'guest') asked.delete(id);
+    else if (role === 'host') {
+      const pid = playerOf(from);
+      if (fetching.get(id) === pid) fetching.delete(id);
+      const set = friendHas.get(pid);
+      if (set && why !== 'order') set.delete(id);
+    }
+    if (!soundRetryTimer) {
+      soundRetryTimer = setTimeout(() => {
+        soundRetryTimer = 0;
+        if (role === 'guest') refreshWants(); else hostRefresh();
+      }, numOr(T.soundRetryMs, 1000));
+    }
+    safeCall(api.onSounds, []);
+  }
+
+  /** Drop what is coming in for sounds no longer in the song. @returns {void} */
+  function dropGoneIncoming() {
+    for (const id of Array.from(incoming.keys())) if (!inTable(id)) incoming.delete(id);
+    for (const id of Array.from(asked)) if (!inTable(id)) asked.delete(id);
+  }
+
+  /** Friend: ask the host for every sound of the song this PC lacks (when it takes them and the host shares). @returns {void} */
+  function refreshWants() {
+    if (role !== 'guest' || !linked || !SS || !myAccept || !hostAccepts()) return;
+    const max = numOr(T.soundTries, 3);
+    const ids = Object.keys(table()).filter((id) => !SS.has(id) && !asked.has(id) && !incoming.has(id) && (tries.get(id) || 0) < max);
+    if (ids.length === 0) return;
+    for (const id of ids) asked.add(id);
+    transport.send('host', make.sndWant(ids));
+  }
+
+  /** Friend: tell the host which sounds of the song this PC holds (once each). @returns {void} */
+  function announceHave() {
+    if (role !== 'guest' || !linked || !SS) return;
+    const ids = Object.keys(table()).filter((id) => SS.has(id) && !haveSent.has(id));
+    if (ids.length === 0) return;
+    for (const id of ids) haveSent.add(id);
+    transport.send('host', make.sndHave(ids));
+  }
+
+  /** Friend, after every welcome: the setting, what I hold, what I lack. @returns {void} */
+  function guestSoundsStart() {
+    incoming.clear();
+    outgoing = [];
+    preparing.clear();
+    asked.clear();
+    haveSent.clear();
+    if (!SS) return;
+    transport.send('host', make.soundsOk(myAccept));
+    announceHave();
+    refreshWants();
+  }
+
+  /**
+   * Host: forget what was going on with one friend's sounds (they left, or came back).
+   * @param {string} pid
+   * @param {string} guestId
+   * @returns {void}
+   */
+  function forgetFriendSounds(pid, guestId) {
+    friendHas.delete(pid);
+    wantsOf.delete(pid);
+    outgoing = outgoing.filter((it) => it.to !== guestId);
+    for (const key of Array.from(preparing)) if (key.startsWith(guestId + '|')) preparing.delete(key);
+    for (const [id, tr] of Array.from(incoming.entries())) if (tr.from === guestId) incoming.delete(id);
+    for (const [id, p] of Array.from(fetching.entries())) if (p === pid) fetching.delete(id);
+  }
+
+  /**
+   * Host: get every sound of the song it lacks from a friend who has it, and send what friends wait for.
+   * @returns {void}
+   */
+  function hostRefresh() {
+    if (role !== 'host' || !SS || !myAccept) return;
+    const max = numOr(T.soundTries, 3);
+    for (const id of Object.keys(table())) {
+      if (SS.has(id) || fetching.has(id) || incoming.has(id) || (tries.get(id) || 0) >= max) continue;
+      for (const [pid, set] of friendHas) {
+        const guestId = peerOf.get(pid);
+        if (!guestId || !set.has(id)) continue;
+        fetching.set(id, pid);
+        transport.send(guestId, make.sndWant([id]));
+        break;
+      }
+    }
+    for (const [pid, set] of wantsOf) {
+      const guestId = peerOf.get(pid);
+      for (const id of Array.from(set)) {
+        if (!inTable(id)) { set.delete(id); continue; }
+        if (guestId && SS.has(id)) { set.delete(id); enqueue(guestId, id); }
+      }
+    }
+  }
+
+  /**
+   * Host: a sound message from a friend.
+   * @param {string} guestId
+   * @param {string} pid
+   * @param {any} msg
+   * @returns {void}
+   */
+  function hostSoundMessage(guestId, pid, msg) {
+    if (msg.type === MSG.soundsOk) {
+      friendAccepts.set(pid, msg.on === true);
+      const p = players.find((x) => x.id === pid);
+      if (p) p.sounds = msg.on === true;
+      if (msg.on !== true) { outgoing = outgoing.filter((it) => it.to !== guestId); wantsOf.delete(pid); }
+      sendPlayers();
+      emitStatus();
+    } else if (msg.type === MSG.sndHave) {
+      if (!SS) return;
+      let set = friendHas.get(pid);
+      if (!set) { set = new Set(); friendHas.set(pid, set); }
+      for (const id of cleanIds(msg.ids)) if (inTable(id)) set.add(id);
+      hostRefresh();
+    } else if (msg.type === MSG.sndWant) {
+      const ids = cleanIds(msg.ids);
+      // This room shares no sounds, or the friend said it takes none: nothing is sent.
+      if (!SS || !myAccept || friendAccepts.get(pid) !== true) { if (ids.length) transport.send(guestId, make.sndNone(ids)); return; }
+      /** @type {string[]} */
+      const none = [];
+      for (const id of ids) {
+        if (!inTable(id)) { none.push(id); continue; }
+        if (SS.has(id)) { enqueue(guestId, id); continue; }
+        let set = wantsOf.get(pid);
+        if (!set) { set = new Set(); wantsOf.set(pid, set); }
+        set.add(id);
+      }
+      if (none.length) transport.send(guestId, make.sndNone(none));
+      hostRefresh();
+    } else if (msg.type === MSG.sndNone) {
+      for (const id of cleanIds(msg.ids)) {
+        if (fetching.get(id) === pid) fetching.delete(id);
+        const set = friendHas.get(pid);
+        if (set) set.delete(id);
+      }
+      hostRefresh();
+    } else if (msg.type === MSG.sndPart) {
+      receivePart(guestId, msg);
+    }
+  }
+
+  /**
+   * Friend: a sound message from the host.
+   * @param {any} msg
+   * @returns {void}
+   */
+  function guestSoundMessage(msg) {
+    if (msg.type === MSG.sndWant) {
+      // The host fetches a sound this PC holds (one loaded here): sent whatever this player's own setting.
+      /** @type {string[]} */
+      const none = [];
+      for (const id of cleanIds(msg.ids)) {
+        if (SS && SS.has(id) && inTable(id)) enqueue('host', id); else none.push(id);
+      }
+      if (none.length) transport.send('host', make.sndNone(none));
+    } else if (msg.type === MSG.sndNone) {
+      // The host cannot send these (the room shares no sounds, or the sound is not in its song).
+      for (const id of cleanIds(msg.ids)) { asked.delete(id); tries.set(id, numOr(T.soundTries, 3)); }
+      safeCall(api.onSounds, []);
+    } else if (msg.type === MSG.sndPart) {
+      receivePart('host', msg);
+    }
   }
 
   // ---------------------------------------------------------------- both
@@ -665,6 +1151,21 @@ export function createRoom(o) {
     log = null;
     store.setOnline(false);
     sessionStore.setForward(false);
+    friendAccepts.clear();
+    friendHas.clear();
+    wantsOf.clear();
+    fetching.clear();
+    incoming.clear();
+    outgoing = [];
+    preparing.clear();
+    asked.clear();
+    haveSent.clear();
+    tries.clear();
+    soundProblems = [];
+    if (pumpTimer) { clearTimeout(pumpTimer); pumpTimer = 0; }
+    if (soundRetryTimer) { clearTimeout(soundRetryTimer); soundRetryTimer = 0; }
+    pumpLast = 0;
+    pumpCredit = 0;
   }
 
   transport.onStatus = onTransportStatus;
@@ -689,7 +1190,7 @@ export function createRoom(o) {
       role = 'host';
       me = HOST_ID;
       store.setPlayerTag(HOST_ID);
-      players = [{ id: HOST_ID, name: myName, color: 0, host: true }];
+      players = [{ id: HOST_ID, name: myName, color: 0, host: true, sounds: !!SS && myAccept }];
       if (o.keepLog) log = { start: copyPlain(store.song), startSession: copyPlain(sessionStore.session), entries: [] };
       checkTimer = setInterval(sendCheck, T.checkEveryMs);
       emitStatus();
@@ -734,6 +1235,57 @@ export function createRoom(o) {
       const wait = presenceLast + presenceGapMs - now();
       if (wait <= 0) sendPresence();
       else presenceTimer = setTimeout(sendPresence, wait);
+    },
+
+    /**
+     * This player's setting "take sounds from friends" changed: told to the room at once. Switched on
+     * in a room, it asks for every sound it lacks. A host that switches it off stops sharing sounds in
+     * this room (see net/README.md "Sounds").
+     * @param {boolean} on
+     * @returns {void}
+     */
+    setAcceptSounds(on) {
+      const was = myAccept;
+      myAccept = on === true;
+      if (was === myAccept) return;
+      tries.clear();
+      if (role === 'host') {
+        const self = players.find((p) => p.id === me);
+        if (self) self.sounds = !!SS && myAccept;
+        if (!myAccept) { outgoing = []; incoming.clear(); fetching.clear(); wantsOf.clear(); preparing.clear(); }
+        sendPlayers();
+        hostRefresh();
+      } else if (role === 'guest' && linked) {
+        transport.send('host', make.soundsOk(myAccept));
+        if (!myAccept) { incoming.clear(); asked.clear(); } else refreshWants();
+      }
+      safeCall(api.onSounds, []);
+      emitStatus();
+    },
+
+    /**
+     * This PC has new samples of its own (a sound file loaded here, or a song opened with sounds):
+     * a friend tells the host it holds them, so the host can fetch them for the others.
+     * @returns {void}
+     */
+    soundsChanged() {
+      if (role === 'guest') { announceHave(); refreshWants(); } else if (role === 'host') hostRefresh();
+    },
+
+    /** @returns {SoundTransfers} */
+    soundStatus() {
+      /** @type {string[]} */
+      const failed = [];
+      for (const [id, n] of tries) if (n >= numOr(T.soundTries, 3)) failed.push(id);
+      return {
+        accept: myAccept,
+        shared: role !== 'none' && hostAccepts(),
+        arriving: Array.from(incoming.entries()).map(([id, tr]) => ({ id, got: tr.got, total: tr.total })),
+        sending: outgoing.map((it) => ({ id: it.id, to: role === 'host' ? playerOf(it.to) : HOST_ID, sent: it.at, total: it.bytes.length })),
+        waiting: role === 'guest' ? Array.from(asked).filter((id) => !incoming.has(id)) : Array.from(fetching.keys()).filter((id) => !incoming.has(id)),
+        failed,
+        problems: soundProblems.slice(),
+      };
     },
 
     debug: {

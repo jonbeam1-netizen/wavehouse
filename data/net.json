@@ -34,5 +34,17 @@
   "checkEveryMs": 3000,
   "_aboutCheck": "The host sends a fingerprint of the song this often; a friend whose song differs asks for the whole song again.",
   "nameMaxLength": 20,
-  "_aboutName": "Player names are cut to this many characters."
+  "_aboutName": "Player names are cut to this many characters.",
+  "soundChunkBytes": 11000,
+  "_aboutSoundChunk": "A loaded sound travels in pieces of at most this many bytes of samples (sent as text, about a third bigger, so one piece stays under maxMessageBytes).",
+  "soundBytesPerSec": 1500000,
+  "_aboutSoundRate": "All sound pieces this PC sends, to everyone together, stay under this many bytes a second (as sent, text). Edits never wait for it: they go out at once, between the pieces.",
+  "soundMaxBacklogBytes": 65536,
+  "_aboutSoundBacklog": "No new sound piece is handed to a connection while this many bytes still wait to leave on it, so an edit sent during a transfer waits at most this much behind the pieces.",
+  "soundTickMs": 20,
+  "_aboutSoundTick": "How often the sound pieces are handed out.",
+  "soundRetryMs": 1000,
+  "_aboutSoundRetry": "A sound that did not arrive whole (cut off, or wrong) is asked for again after this long, at most soundTries times in a row.",
+  "soundTries": 3,
+  "_aboutSoundTries": "After this many failed tries in a row a sound is marked as not arriving (the player can switch the setting off and on to try again)."
 }

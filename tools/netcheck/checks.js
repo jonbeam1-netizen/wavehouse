@@ -7,6 +7,7 @@ import { PROTOCOL, make } from '../../net/protocol.js';
 import { FORMAT, createTrack } from '../../song/song.js';
 import { makePlayer, startSong, waitFor, settle, sleep, allEqual, replayHostLog, clone, netDefs } from './rig.js';
 import { runMoreChecks } from './more.js';
+import { runSoundChecks } from './soundchecks.js';
 
 /**
  * @typedef {Object} NetResult
@@ -153,9 +154,9 @@ export async function runNetChecks(timing, onResult) {
     return s.reason === 'full' && host.room.status().players.length === 4 || JSON.stringify(s);
   });
 
-  await check('this play-test speaks net protocol 6 and song format 6 (hello and accept carry the protocol; another one is refused like another version)', () => {
-    return PROTOCOL === 6 && FORMAT === 6 && make.hello('v', 'g', {}).protocol === 6 && make.accept('v').protocol === 6
-      && host.store.song.format === 6 && g1.store.song.format === 6 && Array.isArray(g1.store.song.mixer) && !('master' in g1.store.song) || 'protocol ' + PROTOCOL + ', format ' + FORMAT;
+  await check('this play-test speaks net protocol 7 and song format 7 (hello and accept carry the protocol; another one is refused like another version)', () => {
+    return PROTOCOL === 7 && FORMAT === 7 && make.hello('v', 'g', {}).protocol === 7 && make.accept('v').protocol === 7
+      && host.store.song.format === 7 && g1.store.song.format === 7 && Array.isArray(g1.store.song.mixer) && !('master' in g1.store.song) || 'protocol ' + PROTOCOL + ', format ' + FORMAT;
   });
 
   await check('sampler edits travel: a friend adds a sampler and gives it a sound, another turns its knob, a third gives a kit pad a sound; only names travel, every PC ends the same', async () => {
@@ -536,6 +537,9 @@ export async function runNetChecks(timing, onResult) {
 
   // The checks added after the review (real data files, a big song, joining while playing, ...).
   await runMoreChecks(timing, check, extra);
+
+  // Players' own sounds (song format 7, net protocol 7).
+  await runSoundChecks(timing, check, extra);
 
   return { results, traffic, extra };
 }

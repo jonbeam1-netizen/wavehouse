@@ -5,7 +5,8 @@
 // Who sends what:
 //   connection (net/transport.js): hello, accept, refuse, ping, bye, part
 //   the room (net/room.js):        welcome, song, players, edit, sop, ord, sord, refused,
-//                                  presence, check, needSong
+//                                  presence, check, needSong,
+//                                  players' own sounds: soundsOk, sndHave, sndWant, sndNone, sndPart
 //
 // The host holds the true order. A friend sends its edits (edit) and session ops (sop) to the host;
 // the host numbers them and sends them to everyone, the sender too (ord, sord). An edit the host
@@ -32,9 +33,14 @@ import { hashValue } from '../song/hash.js';
  *     `sound` and `padSounds`. New op padSound; trackSet may set `sound`; patchLoad may carry
  *     `sound` and `padSounds`. Built-in sounds are never sent: every PC makes them itself, and
  *     an edit only names a sound ({ kind: 'builtin', id }). A player on protocol 5 or older is
- *     refused on hello. (The next stage, players' own sound files, adds the messages that carry
- *     a file's samples to the friends who agree; see net/README.md.) */
-export const PROTOCOL = 6;
+ *     refused on hello.
+ *  7: song format 7, players' own sound files. New ops soundAdd, soundRemove, soundSet (the
+ *     song's table of loaded sounds, song.sounds); a SoundRef may be { kind: 'file', id }. The song
+ *     in welcome / song carries `sounds`. A player in the players list carries `sounds` (takes
+ *     sounds from friends). New messages soundsOk, sndHave, sndWant, sndNone, sndPart carry a
+ *     sound's samples once, in pieces, to the friends who agree (net/README.md, "Sounds"). A player
+ *     on protocol 6 or older is refused on hello. */
+export const PROTOCOL = 7;
 
 /** PeerJS 1.5.4 refuses (silently, with only an 'error' event) one JSON message of this many UTF-8 bytes
  *  or more. net/transport.js sends long messages in pieces under it; net/loopback.js refuses like PeerJS. */
@@ -164,6 +170,21 @@ const FIELDS = {
   check: { seq: 'number', hash: 'string', shash: 'string' },
   /** friend -> host: my fingerprint was different, send me the whole song */
   needSong: {},
+
+  // -- players' own sounds (net/room.js; song format 7). Only canonical samples travel (16-bit,
+  //    engine/sounds/pcm.js), never a file to decode, and only for sounds in the song's table.
+  /** friend -> host, after every welcome and when it changes: whether I take sounds from friends */
+  soundsOk: { on: 'boolean' },
+  /** friend -> host: I hold the samples of these sounds (ids of the song's table), so the host can ask me */
+  sndHave: { ids: 'array' },
+  /** both ways: please send me the samples of these sounds */
+  sndWant: { ids: 'array' },
+  /** both ways: I cannot send these (I do not have them, or this room does not share sounds) */
+  sndNone: { ids: 'array' },
+  /** both ways: one piece of a sound's samples. at = where the piece starts (bytes), total = the
+   *  sound's whole size in bytes (it must equal the table's `bytes`), data = the piece as base64.
+   *  Pieces of one sound come in order, from one sender; anything else drops the transfer. */
+  sndPart: { id: 'string', at: 'number', total: 'number', data: 'string' },
 };
 
 /** The message type names, to spell them once. */
@@ -171,6 +192,7 @@ export const MSG = Object.freeze({
   hello: 'hello', accept: 'accept', refuse: 'refuse', ping: 'ping', bye: 'bye', part: 'part',
   welcome: 'welcome', song: 'song', players: 'players', edit: 'edit', sop: 'sop', ord: 'ord', sord: 'sord',
   refused: 'refused', presence: 'presence', check: 'check', needSong: 'needSong',
+  soundsOk: 'soundsOk', sndHave: 'sndHave', sndWant: 'sndWant', sndNone: 'sndNone', sndPart: 'sndPart',
 });
 
 /**
@@ -226,4 +248,14 @@ export const make = {
   /** @param {number} seq @param {string} hash @param {string} shash */
   check: (seq, hash, shash) => ({ type: MSG.check, seq, hash, shash }),
   needSong: () => ({ type: MSG.needSong }),
+  /** @param {boolean} on */
+  soundsOk: (on) => ({ type: MSG.soundsOk, on }),
+  /** @param {string[]} ids */
+  sndHave: (ids) => ({ type: MSG.sndHave, ids }),
+  /** @param {string[]} ids */
+  sndWant: (ids) => ({ type: MSG.sndWant, ids }),
+  /** @param {string[]} ids */
+  sndNone: (ids) => ({ type: MSG.sndNone, ids }),
+  /** @param {string} id @param {number} at @param {number} total @param {string} data */
+  sndPart: (id, at, total, data) => ({ type: MSG.sndPart, id, at, total, data }),
 };
