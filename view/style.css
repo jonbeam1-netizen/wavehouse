@@ -684,6 +684,12 @@
   --roll-chord-w: 7.5rem;
   --pl-block-btn-w: 6rem;
   --roll-lane-value-w: 8.5rem;
+  --own-mark-w: 4.9rem;
+  --smp-sound-box-w: 14rem;
+  --smp-root-name-w: 2.7em;
+  --smp-root-say-w: 4.9em;
+  --pad-plays-box-w: 14rem;
+  --title-note-h: 4.2em;
 }
 
 /* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560
@@ -696,6 +702,8 @@ html {
 
 /* "hidden" always hides, even on elements whose class sets a display. */
 [hidden] { display: none !important; }
+/* Unseen but keeping its place: for things that come and go beside others, so nothing moves (item 51). */
+.is-unseen { visibility: hidden; }
 
 html, body {
   height: 100%;
@@ -804,6 +812,9 @@ button { font: inherit; color: inherit; }
 }
 
 .switch.is-on .switch-dot { background: var(--meter-low); }
+.switch-stack { display: inline-grid; text-align: left; }
+.switch-stack > * { grid-area: 1 / 1; }
+.switch-ghost { visibility: hidden; }
 
 .title-status {
   margin: 0.4rem 0 0;

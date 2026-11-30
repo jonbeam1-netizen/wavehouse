@@ -645,4 +645,249 @@ export const CASES = [
     states: [1, 3, 12, 1].map((n) => (/** @type {Ctx} */ c) => { c.d.ui().playlist.picked = new Set(Array.from({ length: n }, (_, i) => 'steady' + i)); redrawAll(c); }),
     after: (c) => { c.d.ui().playlist.picked = new Set(); redrawAll(c); },
   },
+
+  // ------------------------------------------------------------------ the sampler
+  {
+    item: 'A1', name: 'sampler head: the wave zoomed in and out ("Whole sound" comes and goes)',
+    prep: async (c) => {
+      c.keep.sampler = c.d.sampler.addSampler('pad-swell');
+      await openInst(c, c.keep.sampler, 'sound');
+    },
+    subject: (c) => c.q('.smp-fit') || c.q('.smp-blk-sample .blk-head'),
+    text: (c) => { const v = c.d.ui().waveView[c.keep.sampler]; return v ? 'zoomed ' + v.from + '–' + v.to : 'whole'; },
+    around: (c) => [...kids(c.q('.smp-blk-sample .blk-head')), c.q('.smp-own-file'), c.q('.smp-sound-box'), c.q('.smp-wave-pic')],
+    states: [
+      (c) => { delete c.d.ui().waveView[c.keep.sampler]; redrawAll(c); },
+      (c) => { c.d.ui().waveView[c.keep.sampler] = { from: 0.2, to: 0.45 }; redrawAll(c); },
+      (c) => { delete c.d.ui().waveView[c.keep.sampler]; redrawAll(c); },
+    ],
+    sameWidthOk: true,
+  },
+  {
+    item: 'A1', name: 'sampler head: another sound (its name and the line about it change length)',
+    subject: (c) => c.q('.smp-sound-info'),
+    around: (c) => [...kids(c.q('.smp-blk-sample .blk-head')).filter((e) => !e.classList.contains('smp-sound-info')), c.q('.smp-sound-box'), c.q('.smp-own-file'), c.q('.smp-wave-pic')],
+    states: ['kick', 'pad-swell', 'noise-sweep', 'kick'].map((id) => (/** @type {Ctx} */ c) => { c.d.sampler.setSound(c.keep.sampler, id); }),
+  },
+  {
+    item: 'A3', name: 'sampler Pitch: the root key dragged ("C4 middle C" to "F#-1 key 6" to "G9 key 127")',
+    subject: (c) => c.q('.smp-root-name'),
+    text: (c) => { const l = c.q('.smp-root-line'); return l ? all(l, '.smp-root-name, .smp-root-say').map((e) => e.textContent).join(' ') : ''; },
+    around: (c) => {
+      const line = c.q('.smp-root-line');
+      return [...kids(line).filter((e) => !e.classList.contains('smp-root-name') && !e.classList.contains('smp-root-say')), ...kids(line ? line.parentElement : null).filter((e) => e !== line), c.q('.smp-keys')];
+    },
+    states: [60, 6, 127, 61].map((v) => (/** @type {Ctx} */ c) => { drag(c, c.keep.sampler, 'pitch.root', v); }),
+    after: (c) => { drag(c, c.keep.sampler, 'pitch.root', 60); letGo(c, c.keep.sampler, 'pitch.root'); },
+  },
+  {
+    item: 'A4', name: 'sampler: "Reading the file…" and a refusal over the wave (the wave stays put)',
+    subject: (c) => c.q('.smp-load-note') || c.q('.smp-wave-pic'),
+    text: (c) => { const n = c.q('.smp-load-note'); return n ? n.textContent || '' : 'none'; },
+    around: (c) => [c.q('.smp-wave-pic'), c.q('.smp-sample-face'), c.q('.smp-blk-sample .blk-head')],
+    states: [
+      (c) => { c.d.ui().ownSounds.busy = ''; c.d.ui().ownSounds.note = null; redrawAll(c); },
+      (c) => { c.d.ui().ownSounds.busy = 'smp:' + c.keep.sampler; redrawAll(c); },
+      (c) => { c.d.ui().ownSounds.busy = ''; c.d.ui().ownSounds.note = { text: 'This file is 14.0 seconds long. A loaded sound may be at most 10 seconds: cut it shorter and load it again.', error: true, place: 'smp:' + c.keep.sampler, at: 1 }; redrawAll(c); },
+    ],
+    after: (c) => { c.d.ui().ownSounds.busy = ''; c.d.ui().ownSounds.note = null; redrawAll(c); },
+    sameWidthOk: true,
+  },
+  {
+    item: 'W5', name: 'sampler head: a friend\'s sound on its way, 3 % then 99 %, then asked for, then missing, then here',
+    prep: async (c) => {
+      const r = await c.d.sounds.load([Array.from({ length: 4800 }, (_, i) => Math.sin(i / 9) * 0.3)], 48000, 'Steady tone');
+      c.keep.ownId = r.id;
+      c.d.sounds.use(c.keep.sampler, r.id);
+    },
+    subject: (c) => c.q('.smp-sound-mark'),
+    text: (c) => { const m = c.doc.querySelector('.smp-sound-mark'); return m && !m.classList.contains('is-unseen') ? m.textContent || '' : 'no mark'; },
+    around: (c) => [...kids(c.q('.smp-blk-sample .blk-head')).filter((e) => !e.classList.contains('smp-sound-mark')), c.q('.smp-sound-box'), c.q('.smp-sound-info'), c.q('.smp-own-file')],
+    states: /** @type {[string, number][]} */ ([['here', 0], ['arriving', 3], ['arriving', 99], ['waiting', 0], ['missing', 0], ['here', 0]]).map(([state, pct]) => (/** @type {Ctx} */ c) => {
+      const st = c.d.ui().ownSounds.states[c.keep.ownId];
+      if (st) Object.assign(st, { state, got: pct, total: 100, why: 'declined', text: 'Missing sound: a friend loaded it and you do not take sounds from friends.' });
+      redrawAll(c);
+    }),
+    sameWidthOk: true,
+  },
+  {
+    item: 'W1', name: 'sampler: every knob at its lowest, highest and a middle value, all values on show',
+    prep: (c) => { c.d.sampler.setSound(c.keep.sampler, 'pad-swell'); showAllValues(c, true); },
+    subject: (c) => valuesBox(c, inst(c)),
+    around: (c) => [...all(inst(c), '.knob, .blk, .choice, .fader, .mz, .blk-head > *, .inst-head > *')],
+    states: [0, 1, 0.37, 0.5].map((f) => (/** @type {Ctx} */ c) => { setAll(c, inst(c), f); }),
+    after: (c) => { showAllValues(c, false); c.d.act('patchInit'); },
+  },
+  {
+    item: 'W2', name: 'sampler: every choice through its first entries and its last',
+    subject: (c) => choiceTexts(c),
+    around: (c) => [...all(inst(c), '.choice, .choice-box, .blk, .blk-head > *, .knob')],
+    states: [0, 1, 2, 99].map((i) => (/** @type {Ctx} */ c) => { setChoices(c, inst(c), i); }),
+    after: (c) => { c.d.act('patchInit'); },
+  },
+
+  // ------------------------------------------------------------------ the drum panel
+  {
+    item: 'D1', name: 'drum panel "Plays": its drum, a built-in sound, a sound on its way (3 %), a missing one with its fix button',
+    prep: async (c) => { c.d.ui().pad[c.keep.drums] = 4; await openInst(c, c.keep.drums); },
+    subject: (c) => c.q('.pad-plays'),
+    text: (c) => all(c.q('.pad-plays'), '.choice-name-text, .pad-plays-note, .own-mark-text, .pad-own-fix').map((e) => e.textContent).join('|'),
+    around: (c) => [c.q('.pad-plays'), c.q('.pad-plays-box'), c.q('.pad-own-file'), ...all(c.q('.sec-padsound'), '.knob').slice(0, 12)],
+    states: [
+      (c) => { c.d.sampler.padSound(c.keep.drums, c.d.defs().drums.pads[4].id, ''); },
+      (c) => { c.d.sampler.padSound(c.keep.drums, c.d.defs().drums.pads[4].id, 'bass-stab'); },
+      (c) => { c.d.sounds.pad(c.keep.drums, c.d.defs().drums.pads[4].id, c.keep.ownId); const st = c.d.ui().ownSounds.states[c.keep.ownId]; if (st) Object.assign(st, { state: 'arriving', got: 3, total: 100 }); redrawAll(c); },
+      (c) => { const st = c.d.ui().ownSounds.states[c.keep.ownId]; if (st) Object.assign(st, { state: 'missing', why: 'declined', text: 'Missing sound: a friend loaded it and you do not take sounds from friends. Say yes in Settings to hear it.' }); redrawAll(c); },
+    ],
+    after: (c) => { c.d.sampler.padSound(c.keep.drums, c.d.defs().drums.pads[4].id, ''); const st = c.d.ui().ownSounds.states[c.keep.ownId]; if (st) st.state = 'here'; redrawAll(c); },
+  },
+  {
+    item: 'D3', name: 'drum panel: the picked pad renamed from short to long (the panel\'s tools stay put)',
+    subject: (c) => c.q('.sec-padsound .panel-title'),
+    around: (c) => [c.q('.sec-padsound .panel-tools'), ...kids(c.q('.sec-padsound .panel-tools'))],
+    states: ['Ki', LONG_NAME.slice(0, 24), 'Clap'].map((n) => (/** @type {Ctx} */ c) => { c.d.store.request({ op: 'padName', trackId: c.keep.drums, pad: c.d.defs().drums.pads[4].id, name: n }); }),
+  },
+  {
+    item: 'W1', name: 'drum panel: every knob at its lowest, highest and a middle value, all values on show',
+    prep: (c) => { showAllValues(c, true); },
+    subject: (c) => valuesBox(c, inst(c)),
+    around: (c) => [...all(inst(c), '.knob, .panel, .choice, .panel-head > *, .inst-head > *, .pad')],
+    states: [0, 1, 0.37, 0.5].map((f) => (/** @type {Ctx} */ c) => { setAll(c, inst(c), f); }),
+    after: (c) => { showAllValues(c, false); },
+  },
+  {
+    item: 'D2', name: 'drum panel: every choice through its first entries and its last',
+    subject: (c) => choiceTexts(c),
+    around: (c) => [...all(inst(c), '.choice, .choice-box, .knob, .panel-head > *')],
+    states: [0, 1, 2, 99].map((i) => (/** @type {Ctx} */ c) => { setChoices(c, inst(c), i); }),
+  },
+
+  // ------------------------------------------------------------------ the effects rack
+  {
+    item: 'F1', name: 'effects rack head: Paste appears after a copy, and the count goes 1 / 8 to 2 / 8',
+    prep: async (c) => { effectsTo(c, c.keep.synth, ['reverb']); await openInst(c, c.keep.synth, 'fx'); },
+    subject: (c) => c.q('.fx-head'),
+    text: (c) => all(c.q('.fx-head'), '.panel-tag, .fx-paste:not(.is-unseen)').map((e) => e.textContent).join(' '),
+    around: (c) => [...kids(c.q('.fx-head')).filter((e) => !e.classList.contains('fx-paste') && !e.classList.contains('topbar-spacer'))],
+    states: [
+      (c) => { c.d.ui().fxClip = null; redrawAll(c); },
+      (c) => { c.d.ui().fxClip = { type: 'delay', name: 'Delay', on: true, params: {}, link: '' }; redrawAll(c); },
+      (c) => { c.d.act('fxAdd', { chain: c.keep.synth, kind: 'delay' }); },
+    ],
+    after: async (c) => { c.d.ui().fxClip = null; effectsTo(c, c.keep.synth, []); await openInst(c, c.keep.synth, 'sound'); },
+    sameWidthOk: true,
+  },
+
+  // ------------------------------------------------------------------ Export, the Online panel
+  {
+    item: 'E1', name: 'Export: "This pattern" shows the repeat tabs (Bits, Rate and Export stay put)',
+    prep: (c) => { if (c.d.ui().menu !== 'export') c.d.act('menu', { id: 'export' }); },
+    subject: (c) => c.q('.export-go'),
+    text: (c) => c.d.ui().tabs.wavRange || 'song',
+    around: (c) => [c.q('.export-go'), ...all(c.q('.export-go') ? c.q('.export-go').parentElement : null, '.tabs').filter((e) => !e.querySelector('[data-group="wavRepeat"]'))],
+    states: ['song', 'pattern', 'song'].map((r) => (/** @type {Ctx} */ c) => { c.d.act('tabSelect', { group: 'wavRange', id: r }); }),
+    after: (c) => { c.d.act('menu', { id: 'export' }); },
+    sameWidthOk: true,
+  },
+  {
+    item: 'O1', name: 'Online panel in a room: "Sending … 40%" lines come and go (Leave stays put)',
+    prep: (c) => {
+      c.d.ui().online = { role: 'host', phase: 'open', code: 'KX7Q', players: [{ id: 'a', name: 'Jon', color: 0, host: true, sounds: true }, { id: 'b', name: 'Bo', color: 3, sounds: true }], me: 'a', link: true, reason: '' };
+      if (c.d.ui().menu !== 'online') c.d.act('menu', { id: 'online' });
+    },
+    subject: (c) => c.q('.menu-online'),
+    text: (c) => all(c.q('.menu-online'), '.room-move-text').map((e) => e.textContent).join('|') || 'none',
+    around: (c) => [...all(c.q('.menu-online'), '.online-inside .pill-btn, .room-code, .room-players')],
+    states: [0, 1, 2, 0].map((n) => (/** @type {Ctx} */ c) => {
+      c.d.ui().ownSounds.sending = [{ id: 's1', name: 'Big Kick', to: 'Bo', pct: 40 }, { id: 's2', name: 'Glass Chord with a long name', to: 'Bo', pct: 7 }].slice(0, n);
+      redrawAll(c);
+    }),
+    sameWidthOk: true,
+  },
+  {
+    item: 'O2', name: 'Online panel in a room: the room note changes ("open" to "host cannot be reached…"; nothing else in the panel moves)',
+    subject: (c) => c.q('.online-words'),
+    around: (c) => [...all(c.q('.menu-online'), '.online-sounds .switch, .online-sounds, .online-inside .pill-btn, .room-code, .room-players')],
+    states: ['', 'hostLost', 'outOfStep', ''].map((reason) => (/** @type {Ctx} */ c) => { c.d.ui().online = Object.assign({}, c.d.ui().online, { reason, role: 'guest' }); redrawAll(c); }),
+    after: (c) => { c.d.ui().ownSounds.sending = []; c.d.ui().online = null; c.d.act('menu', { id: 'online' }); },
+  },
+
+  // ------------------------------------------------------------------ the title screen
+  {
+    item: 'X1', name: 'title screen: the sound switch "Sound on" / "Muted" (a title screen as a player not muted by the address sees it)',
+    prep: async (c) => { await titleCopy(c); },
+    subject: (c) => c.q('#steady-title .switch-word') || c.q('#steady-title .switch-text'),
+    around: (c) => [...all(c.q('#steady-title'), '.button, .title-name, .title-together, .text-field, .title-settings-btn')],
+    states: [false, true, false].map((muted) => (/** @type {Ctx} */ c) => { c.keep.title.update(titleState(c, { muted })); }),
+  },
+  {
+    item: 'X2', name: 'title screen: a long online note and an engine error under the buttons (the buttons stay put)',
+    subject: (c) => c.q('#steady-title .title-online'),
+    around: (c) => [...all(c.q('#steady-title'), '.button, .title-name, .title-together, .text-field')],
+    states: [
+      (c) => { c.keep.title.update(titleState(c, {})); },
+      (c) => { c.keep.title.update(titleState(c, { online: 'The room was found, but your PCs could not connect to each other. Try again, or try another network. The versions differ: you have play-test 0.004, the other side has 0.003.', onlineError: true, engine: 'failed' })); },
+      (c) => { c.keep.title.update(titleState(c, {})); },
+    ],
+    after: (c) => {
+      const r = c.doc.getElementById('steady-title-root');
+      if (r) r.remove();
+      const g = c.doc.getElementById('game');
+      if (g) for (const k of /** @type {HTMLElement[]} */ ([...g.children])) k.style.visibility = '';
+    },
+  },
 ];
+
+/**
+ * Every choice's shown entry in the instrument window, as the text of a stand-in element (the
+ * case's proof).
+ * @param {Ctx} c
+ * @returns {Element}
+ */
+function choiceTexts(c) {
+  const b = c.doc.getElementById('steady-values') || c.doc.createElement('span');
+  b.id = 'steady-values';
+  b.style.cssText = 'position:fixed;top:-100px;white-space:nowrap;visibility:hidden';
+  b.textContent = all(inst(c), '.choice-name-text').map((e) => e.textContent).join('|');
+  if (!b.isConnected) c.doc.body.append(b);
+  return b;
+}
+
+/**
+ * A second title screen, made by the real title screen code in the game's page, over the game,
+ * so it can be shown the states a player not muted by the address sees (this check always runs
+ * muted, rule 12). Kept on c.keep.title.
+ * @param {Ctx} c
+ * @returns {Promise<void>}
+ */
+async function titleCopy(c) {
+  // Loaded in the game's own page (a module script there), so it builds in that page like the real one.
+  if (!c.win.steadyTitleModule) {
+    const s = c.doc.createElement('script');
+    s.type = 'module';
+    s.textContent = 'import * as m from "./view/titleScreen.js"; window.steadyTitleModule = m;';
+    c.doc.head.append(s);
+    for (let i = 0; i < 200 && !c.win.steadyTitleModule; i++) await c.sleep(25);
+  }
+  const mod = c.win.steadyTitleModule;
+  const game = c.doc.getElementById('game');
+  if (game) for (const k of /** @type {HTMLElement[]} */ ([...game.children])) k.style.visibility = 'hidden';
+  const root = c.doc.createElement('div');
+  root.id = 'steady-title-root';
+  root.style.cssText = 'position:fixed;inset:0;z-index:500;display:flex;flex-direction:column;overflow:auto;background:var(--bg-app)';
+  c.doc.body.append(root);
+  c.keep.title = mod.createTitleScreen(root, { name: 'Wavehouse', playtest: '0.000', date: '2026-11-30', maxSoundSeconds: 10 });
+  c.keep.title.el.id = 'steady-title';
+  c.keep.title.update(titleState(c, {}));
+}
+
+/**
+ * A title screen state like the one the game hands its title screen, not muted by the address.
+ * @param {Ctx} c
+ * @param {{muted?: boolean, online?: string, onlineError?: boolean, engine?: string}} o
+ * @returns {Object}
+ */
+function titleState(c, o) {
+  const engine = o.engine === 'failed' ? { status: 'failed', error: 'the browser would not start sound here (AudioContext refused).', muted: !!o.muted } : { status: 'running', muted: !!o.muted };
+  return { mutedByAddress: false, engine, ready: true, lastSong: 'Night drive', playerName: 'Jon', joinCode: '', online: o.online || '', onlineError: !!o.onlineError, ui: c.d.ui(), maxSoundSeconds: 10 };
+}

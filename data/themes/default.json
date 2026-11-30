@@ -588,6 +588,12 @@
     {"name": "roll-scale-w", "value": "10rem", "about": "The piano roll's Scale button, also when it names a scale (\"C# Harmonic minor\"; a longer one is cut short with …) and shows its snap dot.", "group": "Steady widths"},
     {"name": "roll-chord-w", "value": "7.5rem", "about": "The piano roll's Chord button, also when it names a chord (\"Chord: m add9\").", "group": "Steady widths"},
     {"name": "pl-block-btn-w", "value": "6rem", "about": "The playlist's Block button, also when it says \"12 blocks\".", "group": "Steady widths"},
-    {"name": "roll-lane-value-w", "value": "8.5rem", "about": "The piano roll lane's read-out of the note under the pointer (its name, then its value): one width, the name cut short with … when long, so the words beside it stay put.", "group": "Steady widths"}
+    {"name": "roll-lane-value-w", "value": "8.5rem", "about": "The piano roll lane's read-out of the note under the pointer (its name, then its value): one width, the name cut short with … when long, so the words beside it stay put.", "group": "Steady widths"},
+    {"name": "own-mark-w", "value": "4.9rem", "about": "A mark with words (\"No sound\", \"Soon\", \"40%\") beside a sampler's sound or a pad's: one width whatever it says, and its place is kept while there is no mark, so nothing beside it moves.", "group": "Steady widths"},
+    {"name": "smp-sound-box-w", "value": "14rem", "about": "The sampler's sound box: one width, so the sound's name and the line about it (which changes with the sound) move nothing.", "group": "Steady widths"},
+    {"name": "smp-root-name-w", "value": "2.7em", "about": "The sampler's root key name (\"C4\", \"F#-1\"): its room, right-aligned, so dragging the root key slides nothing.", "group": "Steady widths"},
+    {"name": "smp-root-say-w", "value": "4.9em", "about": "The words after it (\"middle C\", \"key 127\"): their room.", "group": "Steady widths"},
+    {"name": "pad-plays-box-w", "value": "14rem", "about": "The drum panel's \"Plays\" box: one width, so a mark, a note or a button that appears beside it moves nothing.", "group": "Steady widths"},
+    {"name": "title-note-h", "value": "4.2em", "about": "The title screen: the room kept for what online play has to say under the buttons (three lines), so a long note or an error never moves the buttons.", "group": "Steady widths"}
   ]
 }

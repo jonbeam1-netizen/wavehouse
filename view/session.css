@@ -239,7 +239,9 @@
 .title .text-field { height: 2.9rem; font-size: var(--fs-md); }
 .title .code-field { width: 6.4rem; }
 .title-or { color: var(--text-3); font-size: var(--fs-sm); }
-.title-online { margin: 0; min-height: 1.4em; color: var(--text-2); max-width: 36rem; }
+/* Room for three lines of what online play has to say, so a long note never moves the buttons above
+   (the screen is centred: anything that grows here would move everything, item 51). */
+.title-online { margin: 0; min-height: var(--title-note-h); line-height: 1.4; color: var(--text-2); max-width: 36rem; }
 .title-online.is-error { color: var(--meter-clip); }
 
 /* ---- Play mode tabs: the selected tab is what Play starts next; a dot marks what plays now ---- */

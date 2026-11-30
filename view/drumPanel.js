@@ -126,7 +126,7 @@ export function createDrumPanel(ctx) {
   const playsBox = W.el('div', 'choice-box pad-plays-box');
   playsBox.append(playsPrev, playsName, playsNext);
   const playsNote = W.el('span', 'panel-hint pad-plays-note');
-  const playsMark = createMark('pad-plays-mark', true);
+  const playsMark = createMark('pad-plays-mark', true, true);
   const playsFile = fileButton('pill-btn pad-own-file', 'From my PC…', 'Load a sound file of your own for this pad (WAV, MP3, OGG, FLAC; at most ' + defs.limits.maxSoundSeconds + ' seconds). You can also drop a file from your PC on a pad.');
   // The button that fixes a missing sound where one exists (take sounds from friends; fetch again).
   const playsFix = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn own-fix pad-own-fix'));
@@ -153,9 +153,12 @@ export function createDrumPanel(ctx) {
     const used = new Set();
     /** @param {any} def @returns {HTMLElement} */
     const make = (def) => {
+      // A knob named after what it does on the drum type is as wide as its longest name (item 51).
+      const leaf = leafOf(def);
+      const names = LABELLED.includes(leaf) ? [def.name, ...Object.values(labels).map((x) => (Array.isArray(x[leaf]) ? String(x[leaf][0] || '') : '')).filter(Boolean)] : undefined;
       const w = def.kind === 'toggle' ? W.createToggle({ def, scope: '', look: 'pill' })
         : def.kind === 'choice' ? W.createChoice({ def, scope: '', list: true, label: def.name })
-          : W.createKnob({ def, scope: '', size: 'sm' });
+          : W.createKnob({ def, scope: '', size: 'sm', names });
       controls.push({ def, leaf: leafOf(def), w, kind: def.kind });
       used.add(def);
       return w.el;
@@ -281,6 +284,8 @@ export function createDrumPanel(ctx) {
       // A loaded sound that is not here: the sentence why (and the button that fixes it, where one exists).
       const own = soundMark(ui, ref);
       W.setText(playsNote, own ? own.text : ref ? (ref.kind === 'file' ? 'A loaded sound' : 'A built-in sound') + ': the dimmed knobs shape a drum and do nothing here.' : '');
+      // Two lines at most (item 51): the whole sentence when pointed at.
+      playsNote.title = playsNote.textContent || '';
       W.setClass(playsNote, 'is-own-missing', !!own && own.kind === 'missing');
       playsMark.set(own);
       const fix = fixOf(own);

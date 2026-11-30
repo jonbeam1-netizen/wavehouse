@@ -501,7 +501,6 @@
    first route, or the tenth, appears (item 51). */
 .src-tab .src-count { width: var(--synwin-src-count-w); min-width: 0; padding: 0 0.05rem; }
 .src-tab .src-handle:not(.has-targets) { margin-right: calc(var(--synwin-src-count-w) + 0.2rem); }
-.mz-tag.is-unseen { visibility: hidden; }
 /* Where the source is right now, while sound plays. */
 .src-level { position: absolute; left: 1px; right: 1px; bottom: 0; height: 2px; border-radius: 1px; background: linear-gradient(to right, var(--mod-bright) calc(var(--level, 0) * 100%), transparent 0); }
 
@@ -787,7 +786,6 @@
 /* The count reads "32 / 32" at most: its room is kept, and the Sort box keeps its place while it is
    not needed (one route), so neither moves the hint along (item 51). */
 .routes-bar > .panel-tag { min-width: 4.4em; text-align: center; font-variant-numeric: tabular-nums; }
-.mod-sort.is-unseen { visibility: hidden; }
 .mod-row .choice.is-unset .choice-name-text { color: var(--text-3); }
 .mod-row button.mod-target {
   display: flex;

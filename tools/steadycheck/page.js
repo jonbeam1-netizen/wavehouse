@@ -274,7 +274,9 @@ async function main() {
   setup(c);
   await c.settle();
   for (const k of CASES) {
-    if (only && !k.item.startsWith(only)) continue;
+    // ?only=A,W5,D runs only the cases whose code starts with one of these (a case may count on an
+    // earlier one: the sampler cases on A1, the drum panel's on W5).
+    if (only && !only.split(',').some((o) => k.item.startsWith(o))) continue;
     await runCase(c, k);
   }
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));

@@ -182,7 +182,7 @@ export function createSamplerPanel(ctx) {
   const soundBox = W.el('div', 'choice-box smp-sound-box');
   soundBox.append(prev, soundName, next);
   // A loaded sound that is not on this PC (or on its way) is marked beside its box.
-  const soundMarkEl = createMark('smp-sound-mark', true);
+  const soundMarkEl = createMark('smp-sound-mark', true, true);
   const soundInfo = W.el('span', 'smp-sound-info');
   const ownFile = fileButton('pill-btn smp-own-file', 'From my PC…', 'Load a sound file of your own into this sampler (WAV, MP3, OGG, FLAC; at most ' + defs.limits.maxSoundSeconds + ' seconds). You can also drop a file from your PC on the wave.');
   const fit = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn smp-fit', 'Whole sound'));
@@ -205,7 +205,8 @@ export function createSamplerPanel(ctx) {
   wave.canvas.classList.add('is-surface');
   b.surfaces.push({ name: 'wave', element: wave.canvas, hit: (x, y) => wave.hit(x, y) });
   const wavePic = W.el('div', 'blk-pic smp-wave-pic');
-  wavePic.append(wave.el);
+  // The note of a load lies over the top of the wave (item 51): the wave never moves down for it.
+  wavePic.append(wave.el, loadNote.el);
 
   const play = b.group('play');
   const loop = b.group('loop');
@@ -229,7 +230,7 @@ export function createSamplerPanel(ctx) {
     named('Loop', [modeDef ? b.choice(modeDef, { caption: 'Kind', list: false, width: '7.6rem' }, { dim: (t) => (t.params['play.oneShot'] || 0) >= 0.5 }) : null, ...loopKnobs],
       'While a note is held, the sound goes round between Loop start and Loop end. Back and forth turns round at both. A one-shot never loops.', 'smp-loop'),
   );
-  sample.el.append(loadNote.el, wavePic, sampleFace);
+  sample.el.append(wavePic, sampleFace);
 
   // ================================================================ Pitch
   const pitchGroup = b.group('pitch');

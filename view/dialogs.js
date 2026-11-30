@@ -166,7 +166,8 @@ export function createSongMenu() {
       if (ui.menu === 'export') {
         const r = ui.tabs.wavRange || 'song';
         range.update({ selected: r });
-        repeat.el.hidden = r !== 'pattern';
+        // Its row is kept while the range is not "This pattern", so Bits, Rate and Export stay put (item 51).
+        W.setClass(repeat.el, 'is-unseen', r !== 'pattern');
         repeat.update({ selected: ui.tabs.wavRepeat || '4' });
         bits.update({ selected: ui.tabs.wavBits || '16' });
         rate.update({ selected: ui.tabs.wavRate || '48000' });
@@ -349,12 +350,14 @@ export function createOnlinePanel(ctx) {
   // Players' own sounds: whether this room shares them, and what is on its way now.
   const shareLine = W.el('p', 'menu-note room-share');
   const moving = W.el('div', 'room-moving');
-  inside.append(W.el('p', 'menu-title', 'Room'), W.group('online-row', [bigCode, copy]), players, shareLine, moving, W.group('online-row', [leave, rejoin]));
+  // What is on its way goes under the Leave buttons, so they never move under the pointer (item 51).
+  inside.append(W.el('p', 'menu-title', 'Room'), W.group('online-row', [bigCode, copy]), players, shareLine, W.group('online-row', [leave, rejoin]), moving);
   const words = W.el('p', 'menu-note online-words');
   // The setting, here too: it works in a room at once.
   const sw = createSoundsSwitch();
   sw.el.classList.add('online-sounds');
-  pop.sheet.append(outside, inside, words, W.el('div', 'menu-rule'), sw.el);
+  // The note of what the room is doing comes last: it changes length, and nothing under it can move (item 51).
+  pop.sheet.append(outside, inside, W.el('div', 'menu-rule'), sw.el, words);
   let playersKey = '';
   let movingKey = '';
 

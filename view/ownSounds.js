@@ -106,19 +106,23 @@ export function trackMark(ui, t, defs) {
  * no mark.
  * @param {string} [cls]
  * @param {boolean} [words]   show the short words beside the symbol
+ * @param {boolean} [keep]    keep its place (unseen) while there is no mark, instead of hiding it
  * @returns {{el: HTMLElement, set: (m: Mark|null) => void}}
  */
-export function createMark(cls, words) {
+export function createMark(cls, words, keep) {
   const el = W.el('span', 'own-mark' + (cls ? ' ' + cls : ''));
   const icon = iconSvg('missing', 'own-mark-icon');
   const text = W.el('span', 'own-mark-text');
   el.append(icon);
   if (words) el.append(text);
-  el.hidden = true;
+  // keep: its place stays while there is no mark (unseen), so nothing beside it moves (item 51).
+  if (keep) W.setClass(el, 'is-unseen', true);
+  else el.hidden = true;
   return {
     el,
     set(m) {
-      el.hidden = !m;
+      if (keep) W.setClass(el, 'is-unseen', !m);
+      else el.hidden = !m;
       if (!m) return;
       setIcon(icon, m.kind === 'missing' ? 'missing' : 'coming');
       W.setClass(el, 'is-missing', m.kind === 'missing');

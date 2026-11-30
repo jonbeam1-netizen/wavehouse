@@ -108,8 +108,12 @@ export function createTitleScreen(root, game) {
   mute.setAttribute('role', 'switch');
   mute.setAttribute('data-action', ACTION_TOGGLE_MUTE);
   const muteDot = el('span', 'switch-dot');
-  const muteText = el('span', 'switch-text');
-  mute.append(muteDot, muteText);
+  // "Sound on" and "Muted" lie in one place, so the row of buttons never shifts when it flips (item 51).
+  const muteBox = el('span', 'switch-text switch-stack');
+  const muteText = el('span', 'switch-word');
+  muteBox.append(muteText);
+  for (const word of ['Sound on', 'Muted']) { const g = el('span', 'switch-ghost', word); g.setAttribute('aria-hidden', 'true'); muteBox.append(g); }
+  mute.append(muteDot, muteBox);
   buttons.append(start, cont, mute);
 
   // Playing together: a name, then host a room or join one by its code.

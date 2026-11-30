@@ -43,13 +43,15 @@
 
 /* ---- Sample: the sound box, the wave, Play and Loop ---- */
 .smp-blk-sample .blk-head { gap: 0.5rem; }
-.smp-sound-box { flex: 0 1 15rem; min-width: 9rem; height: 1.45rem; }
+/* The head holds still (item 51): the box keeps one width, the line about the sound takes what room
+   is left (cut short with …), and "Whole sound" keeps its place while the wave is not zoomed. */
+.smp-sound-box { flex: none; width: var(--smp-sound-box-w); height: 1.45rem; }
 .smp-sound-name { min-width: 0; font-weight: 650; }
 .smp-sound-name.is-open, .pad-plays-name.is-open { background: var(--accent-fill); }
-.smp-sound-info { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--text-3); }
+.smp-sound-info { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--text-3); }
 .smp-blk-sample .blk-tail { gap: 0.3rem; }
 .smp-blk-sample .blk-tail .pill-btn { height: 1.35rem; padding: 0 0.5rem; }
-.smp-fit.is-hidden { display: none; }
+.smp-fit.is-hidden { visibility: hidden; }
 .smp-own-file:disabled { opacity: 0.5; cursor: default; }
 
 .smp-wave-pic { flex: 1 1 0; min-height: 6rem; }
@@ -79,8 +81,8 @@
 /* ---- Pitch: the root key's name, the keyboard strip ---- */
 .smp-pitch-top { display: grid; gap: 0.3rem; padding: var(--synwin-pad) var(--synwin-pad) 0; }
 .smp-root-line { display: flex; align-items: baseline; gap: 0.45rem; min-width: 0; margin-left: auto; }
-.smp-root-name { font-size: calc(var(--fs-lg) * 1.15); font-weight: 700; color: var(--smpwin-root); font-variant-numeric: tabular-nums; line-height: 1; }
-.smp-root-say { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
+.smp-root-name { min-width: var(--smp-root-name-w); text-align: right; font-size: calc(var(--fs-lg) * 1.15); font-weight: 700; color: var(--smpwin-root); font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; }
+.smp-root-say { min-width: var(--smp-root-say-w); font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
 .smp-keys { height: 2.2rem; }
 .smp-keys .display-canvas { cursor: pointer; }
 .smp-blk-pitch .blk-row > .toggle { align-self: center; }
@@ -167,12 +169,16 @@
 .pad > .pad-name { max-width: calc(100% - 1.6rem); }
 .pad.has-sound { box-shadow: inset 3px 0 0 var(--pad-sound); }
 .pad.has-sound .pad-name { color: var(--drum-icon-sound); }
-.pad-plays { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; padding: 0 0 0.35rem; margin-bottom: 0.3rem; border-bottom: 1px solid var(--synth-sub-line); }
+/* "Plays" holds still (item 51): one line, the box keeps one width, the mark keeps its place, and
+   the note beside them has room for two lines whatever it says (cut short with … past that; the
+   whole sentence shows when pointed at), so the knobs under it never move. */
+.pad-plays { display: flex; align-items: center; gap: 0.45rem; padding: 0 0 0.35rem; margin-bottom: 0.3rem; border-bottom: 1px solid var(--synth-sub-line); }
 .pad-plays-icon { width: 1.3rem; height: 1.3rem; }
-.pad-plays-box { flex: 0 1 15rem; min-width: 10rem; height: 1.45rem; }
+.pad-plays-box { flex: none; width: var(--pad-plays-box-w); height: 1.45rem; }
 .pad-plays-name { min-width: 0; }
 .pad-plays.has-sound .pad-plays-name { color: var(--drum-icon-sound); font-weight: 650; }
-.pad-plays-note { flex: 1 1 12rem; }
+.pad-plays-note { flex: 1 1 0; min-width: 0; min-height: 2.5em; line-height: 1.25; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.pad-plays-note:empty { display: block; }
 .pad-groups.is-on-sound .pad-character { opacity: var(--synth-dim); }
 
 /* The sequencer: a sampler's symbol before its name, a drum's before each pad row's name. */

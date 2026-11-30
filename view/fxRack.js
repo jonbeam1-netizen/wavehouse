@@ -541,7 +541,8 @@ export function createFxRack(ctx) {
       addBtn.disabled = full;
       addBtn.dataset.chain = chain;
       const clip = ui.fxClip;
-      pasteBtn.hidden = !clip;
+      // Kept in its place until something is copied, so the head never moves or wraps (item 51).
+      W.setClass(pasteBtn, 'is-unseen', !clip);
       pasteBtn.disabled = full;
       pasteBtn.dataset.chain = chain;
       if (clip) pasteBtn.title = 'Put the copied ' + clip.name + ' at the end of this chain';
