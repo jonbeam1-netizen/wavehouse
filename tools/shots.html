@@ -638,9 +638,15 @@ async function run() {
   }
   await sleep(300);
   // A headless browser has no song storage, so the game shows a notice about it: not part of the look.
-  for (const el of frame.contentDocument.querySelectorAll('[class*="toast"], [class*="notice"], [class*="own-note"]')) {
-    if (/cannot be kept in this browser/.test(el.textContent || '')) /** @type {any} */ (el).style.display = 'none';
-  }
+  // It may come again a moment later (the song is kept a little after each change), so it is hidden
+  // again until the picture is taken.
+  const hideNotice = () => {
+    for (const el of frame.contentDocument.querySelectorAll('[class*="toast"], [class*="notice"], [class*="own-note"]')) {
+      if (/cannot be kept in this browser/.test(el.textContent || '')) /** @type {any} */ (el).style.display = 'none';
+    }
+  };
+  hideNotice();
+  setInterval(hideNotice, 100);
   document.title = 'ready: ' + name;
 }
 run();

@@ -225,21 +225,29 @@ themes are not built yet: a theme is still one file of values, with no place for
 (`synwin-page-on`, `synwin-tab-on`, the lit arcs); everything that is a modulation source or
 route uses the modulation colour (`synwin-handle`, `fader-mod`, the knob ring).
 
-**The synth window scales.** A synth window that is smaller than the panel needs (102 x 49 rem
-inside) draws the whole panel smaller instead of cutting it: every size in it shrinks alike, text
-and lines included, down to 75% (and never so far that 1rem is drawn under 10.5px). A theme does
-not have to do anything for this: give sizes as you would for the full-size window. What a theme
-maker should know:
+**The synth window is one picture at every size.** The panel is always laid out at its design
+size (102 x 49 rem) and drawn bigger or smaller as a whole with its window, like a plugin with a
+size setting: every size in it grows and shrinks alike, text and lines included, from 75% (never so
+far that 1rem is drawn under 10.5px) up to 200%. So the proportions you see at the design size (the
+wave pictures, the blocks, the band, the foot) are the look at every size: nothing stretches. The
+window keeps the panel's shape while it is resized; where it cannot (maximised, a layout that gives
+it the whole desk), the panel is centred and the window's own background shows round it
+(`synwin-surround`, any CSS background). A theme does not have to do anything for the scale: give
+sizes as you would for the design size. What a theme maker should know:
 
 - A size value that makes the panel need more room (a taller `synwin-band-h`, a wider
-  `synth-knob-w`, bigger text) can push it past 102 x 49 rem. Then names are squeezed again at
-  full size. The numbers are `SCALE` in `view/instrumentPanel.js`; look at the views
-  `synth-win-design-full` and `synth-win-small-full` of `tools/shots.html` after changing sizes.
-- Lines of 1px stay 1px on the screen at any scale (the browser does not draw thinner), so thin
-  lines look a little heavier in a small window.
+  `synth-knob-w`, bigger text) can push it past 102 x 49 rem, and then names are squeezed at every
+  size, because the room is always the design size. Size values that take room away leave empty
+  room instead. The numbers (design size, floor, largest scale) are the instrument window's
+  "kinds" in `data/layouts.json`; look at the views `synth-win-at` and `synth-win-at-full` of
+  `tools/shots.html` (`&s=1`) after changing sizes.
+- Lines of 1px stay 1px on the screen in a small window (the browser does not draw thinner), so
+  thin lines look a little heavier there; in a large window they grow with the rest.
 - A picture used as a background is scaled with its block.
 - The menus (a control's menu, a block's menu, the preset list, the LFO shape list, the target
-  list) are not scaled: they keep their usual size.
+  list, the mixer number's menu, an effect's menu) are not scaled: they keep their usual size.
+- Only when the browser window itself is too small for the floor does the panel fold (its
+  oscillators and filters become tabs, the band shrinks to its tabs): the last resort.
 
 Four older values are no longer used, because the pictures now take the room the window gives
 them instead of a fixed height: `synth-wave-h`, `synth-curve-h`, `synth-env-h`, `synth-scope-h`.
@@ -261,9 +269,10 @@ the wave picture and the drum piano roll's tabs read them on their canvases):
 `view/drumIcons.js`, drawn as lines in the theme's colours on the page and on canvases alike. A
 theme can recolour and thicken them; drawing different symbols means editing that file.
 
-**The sampler window scales like the synth's**, with its own design size (86 x 46 rem inside) and
-a lower floor (66%): `SCALES` in `view/instrumentPanel.js`; look at the views `smp-win-design`,
-`smp-win-min` and `smp-win-small` of `tools/shots.html` after changing sizes.
+**The sampler window is one picture like the synth's**, with its own design size (86 x 46 rem
+inside), a lower floor (66%) and the same largest scale (200%): the instrument window's "kinds" in
+`data/layouts.json`; look at the views `smp-win-at` (`&s=1`), `smp-win-min` and `smp-win-small` of
+`tools/shots.html` after changing sizes.
 
 ## Players' own sounds, the settings and the question on the way into a room (stage 4)
 
@@ -345,6 +354,6 @@ Still written in the code, to be moved when someone needs them:
   the envelope and LFO editors.
 - In the synth window: the gaps and paddings inside rows of controls, the column shares of the
   Sound page and of the modulation band, the sizes of the menus, the size the panel is designed
-  for and how far it scales down (see "The synth window scales" above), and the sizes at which
-  it folds below that (all in `view/instrumentPanel.js`, in rem). Everything with a colour, and the
-  sizes named above, come from the `synwin-` values.
+  for and how far it scales down and up (see "The synth window is one picture" above;
+  `data/layouts.json`), and the sizes at which it folds in the last resort (`view/instrumentPanel.js`,
+  in rem). Everything with a colour, and the sizes named above, come from the `synwin-` values.
