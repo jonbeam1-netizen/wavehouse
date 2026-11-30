@@ -405,7 +405,7 @@
     {"name": "win-radius", "value": "6px", "about": "A window's corners.", "group": "Windows"},
     {"name": "win-shadow", "value": "0 0.2rem 0.7rem rgba(0, 0, 0, 0.42)", "about": "The shadow of a window that lies behind.", "group": "Windows"},
     {"name": "win-shadow-front", "value": "0 0.7rem 2rem rgba(0, 0, 0, 0.62), 0 0.15rem 0.4rem rgba(0, 0, 0, 0.5)", "about": "The shadow of the window in front.", "group": "Windows"},
-    {"name": "win-behind-wash", "value": "rgba(10, 11, 13, 0.2)", "about": "A thin veil over windows that lie behind, so the one in front stands out. Alpha 0 for none.", "group": "Windows"},
+    {"name": "win-behind-wash", "value": "rgba(10, 11, 13, 0.14)", "about": "A thin veil over windows that lie behind, so the one in front stands out. Alpha 0 for none.", "group": "Windows"},
     {"name": "win-bar-h", "value": "1.8rem", "about": "Height of a window's title bar.", "group": "Windows"},
     {"name": "win-bar-bg", "value": "#191a1e", "about": "The title bar of a window that lies behind. Any CSS background.", "group": "Windows"},
     {"name": "win-bar-bg-front", "value": "#2b2a27", "about": "The title bar of the window in front. Any CSS background.", "group": "Windows"},

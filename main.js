@@ -212,6 +212,9 @@ async function boot() {
       ui.room = { w: window.innerWidth, h: window.innerHeight };
       // Another size class of the browser window has its own remembered layout.
       app.windows.roomChanged();
+      // The desk follows the browser window: read its size now, so the windows are right in this
+      // same redraw (the desk also says so itself, a frame later, when it is on screen).
+      if (ui.screen === 'work' && shownScreen === 'work') app.windows.deskResized(workspace.deskSize(ui));
       k.add('all');
     }
     if (ui.screen !== shownScreen) {
@@ -219,6 +222,9 @@ async function boot() {
       title.el.hidden = ui.screen !== 'title';
       workspace.el.hidden = ui.screen !== 'work';
       document.body.classList.toggle('is-working', ui.screen === 'work');
+      // The workspace has just come on screen: now the desk has a size, and the layout that
+      // waited for it is applied before the first picture.
+      if (ui.screen === 'work') app.windows.deskResized(workspace.deskSize(ui));
       k.add('all');
       if (ui.screen === 'work' && !library.available && !storageNoted) {
         storageNoted = true;

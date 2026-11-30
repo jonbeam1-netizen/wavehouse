@@ -65,7 +65,7 @@ export function createInstTray(ctx) {
       });
       const none = want.length === 0;
       empty.hidden = !none;
-      if (none) W.setText(empty, song.trackOrder.length ? 'Every instrument is open or closed. Shrink a window, or use a track’s open button, to see it here.' : 'No tracks yet.');
+      if (none) W.setText(empty, song.trackOrder.length ? 'None waiting. An instrument window you shrink gets a bar here; press the bar to open it again.' : 'No tracks yet.');
     },
     meter(peaks, now) {
       if (now - lastMeter < ctx.meterMs) return;

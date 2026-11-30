@@ -209,8 +209,11 @@ export function createWorkspace(ctx) {
     const su = /** @type {any} */ (ui).synthUi;
     const picked = trackId === ui.selectedTrack;
     const hoverHere = !su || !su.hover || !su.hover.win || su.hover.win === winId;
+    // The control being moved belongs to the window of its track (its scope names the track).
+    const activeHere = !ui.activeKey || picked || (!!trackId && ui.activeKey.includes(trackId));
     if (picked && hoverHere) return ui;
     const q = Object.create(ui);
+    if (!activeHere) q.activeKey = '';
     if (su) {
       const qs = Object.create(su);
       if (!hoverHere) qs.hover = null;

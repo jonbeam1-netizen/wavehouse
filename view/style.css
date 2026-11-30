@@ -488,7 +488,7 @@
   --win-radius: 6px;
   --win-shadow: 0 0.2rem 0.7rem rgba(0, 0, 0, 0.42);
   --win-shadow-front: 0 0.7rem 2rem rgba(0, 0, 0, 0.62), 0 0.15rem 0.4rem rgba(0, 0, 0, 0.5);
-  --win-behind-wash: rgba(10, 11, 13, 0.2);
+  --win-behind-wash: rgba(10, 11, 13, 0.14);
   --win-bar-h: 1.8rem;
   --win-bar-bg: #191a1e;
   --win-bar-bg-front: #2b2a27;

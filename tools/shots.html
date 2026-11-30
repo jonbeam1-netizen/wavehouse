@@ -3,12 +3,23 @@
   Picture harness: opens the real game (always muted) in a frame, walks it to a named view and
   leaves it there, so a headless browser can take a full-size picture of it. Not part of the game.
 
-  Use:  tools/shots.html?view=workspace   (see VIEWS below for the names)
+  Use:  tools/shots.html?view=layout-default   (see VIEWS below for the names)
+        tools/shots.html?view=layout-default&w=1280&h=760   the game in a frame of exactly that size
+        (CSS px), whatever the size of the browser window around it. A headless browser's window is
+        not the size it was asked for until the picture is taken, so pictures are taken with w and h
+        in a larger window and cut to size.
   Each step is one of:
     { act: [type, fields] }        an action through window.GAME.debug.act
     { click: 'Text' }              a click on the visible button or tab with exactly that text
-    { beat: true }                 paints a small drum beat into pattern 1
+    { beat: true }                 paints a small drum beat into pattern 1, and blocks on the playlist
+    { layout: 'beat' }             switches to a built-in layout of the floating windows
+    { only: 'pianoroll' }          one window alone, maximised (every other window hidden)
+    { inst: 'synth' | 'drums' }    opens the instrument window of the first track of that kind
+    { pin: true }                  pins the instrument window in front
     { wait: ms }
+
+  The layout of the windows is kept on the PC, so every view starts by naming the layout it wants.
+  The window buttons of the top bar (Playlist, Sequencer, ...) can still be clicked by their text.
 -->
 <html lang="en">
 <head>
@@ -22,20 +33,37 @@
 <body>
 <iframe id="game" src="../index.html?mute=1"></iframe>
 <script>
+const START = [{ act: ['newSong'] }, { wait: 500 }];
+const SYNTH = [...START, { layout: 'default' }, { inst: 'synth' }, { wait: 300 }, { act: ['synthMax'] }, { wait: 300 }];
 /** @type {Object<string, Object[]>} */
 const VIEWS = {
   title: [],
-  workspace: [{ act: ['newSong'] }, { wait: 400 }, { beat: true }],
-  sequencer: [{ act: ['newSong'] }, { wait: 400 }, { beat: true }, { click: 'Playlist' }, { click: 'Browser' }],
-  pianoroll: [{ act: ['newSong'] }, { wait: 400 }, { click: 'Playlist' }, { click: 'Sequencer' }, { click: 'Piano roll' }],
-  playlist: [{ act: ['newSong'] }, { wait: 400 }, { beat: true }, { click: 'Sequencer' }],
-  mixer: [{ act: ['newSong'] }, { wait: 400 }, { beat: true }, { click: 'Playlist' }, { click: 'Mixer' }],
-  clips: [{ act: ['newSong'] }, { wait: 400 }, { beat: true }, { click: 'Playlist' }, { click: 'Sequencer' }, { click: 'Clips' }],
-  synth: [{ act: ['newSong'] }, { wait: 400 }, { act: ['paneToggle', { id: 'instrument' }] }, { wait: 300 }, { act: ['synthMax'] }],
-  'synth-mix': [{ act: ['newSong'] }, { wait: 400 }, { act: ['paneToggle', { id: 'instrument' }] }, { wait: 300 }, { act: ['synthMax'] }, { wait: 200 }, { click: 'Mix' }],
-  'synth-effects': [{ act: ['newSong'] }, { wait: 400 }, { act: ['paneToggle', { id: 'instrument' }] }, { wait: 300 }, { act: ['synthMax'] }, { wait: 200 }, { click: 'Effects' }],
-  'synth-routes': [{ act: ['newSong'] }, { wait: 400 }, { act: ['paneToggle', { id: 'instrument' }] }, { wait: 300 }, { act: ['synthMax'] }, { wait: 200 }, { click: 'Routes' }],
-  'synth-setup': [{ act: ['newSong'] }, { wait: 400 }, { act: ['paneToggle', { id: 'instrument' }] }, { wait: 300 }, { act: ['synthMax'] }, { wait: 200 }, { click: 'Setup' }],
+  // The floating windows: the tidy default, and each built-in layout.
+  workspace: [...START, { layout: 'default' }, { beat: true }],
+  'layout-default': [...START, { layout: 'default' }, { beat: true }],
+  'layout-beat': [...START, { layout: 'beat' }, { beat: true }],
+  'layout-arrange': [...START, { layout: 'arrange' }, { beat: true }],
+  'layout-mix': [...START, { layout: 'mix' }, { beat: true }],
+  'layout-sound': [...START, { layout: 'sound' }, { beat: true }],
+  // The default desk with an instrument floating over it, and the other instrument as a bar in the tray.
+  floating: [...START, { layout: 'default' }, { beat: true }, { inst: 'synth' }, { wait: 300 }],
+  // Two instruments side by side: the first one pinned, then the second opened.
+  compare: [...START, { layout: 'default' }, { beat: true }, { inst: 'synth' }, { wait: 200 }, { pin: true }, { inst: 'drums' }, { wait: 300 }],
+  // The Layout menu, open.
+  'layout-menu': [...START, { layout: 'default' }, { beat: true }, { click: 'Layout ▾' }],
+  // One window alone, as large as it gets.
+  sequencer: [...START, { layout: 'default' }, { beat: true }, { only: 'sequencer' }],
+  pianoroll: [...START, { layout: 'default' }, { only: 'pianoroll' }],
+  playlist: [...START, { layout: 'default' }, { beat: true }, { only: 'playlist' }],
+  mixer: [...START, { layout: 'default' }, { beat: true }, { only: 'mixer' }],
+  clips: [...START, { layout: 'default' }, { beat: true }, { only: 'clips' }],
+  // The synth window at full size, page by page.
+  synth: SYNTH,
+  'synth-mix': [...SYNTH, { click: 'Mix' }],
+  'synth-effects': [...SYNTH, { click: 'Effects' }],
+  'synth-routes': [...SYNTH, { click: 'Routes' }],
+  'synth-setup': [...SYNTH, { click: 'Setup' }],
+  drums: [...START, { layout: 'default' }, { inst: 'drums' }, { wait: 300 }, { act: ['synthMax'] }],
 };
 
 /** @param {number} ms @returns {Promise<void>} */
@@ -59,7 +87,8 @@ function clickText(doc, text) {
 }
 
 /**
- * Paints kick, snare and closed hat steps on the first drum track.
+ * Paints kick, snare and closed hat steps on the first drum track, and puts the pattern on the
+ * playlist a few times, so the windows have something to show.
  * @param {any} debug   window.GAME.debug of the game
  * @returns {void}
  */
@@ -68,15 +97,32 @@ function paintBeat(debug) {
   const id = song.trackOrder.find((t) => song.tracks[t].kind === 'drums');
   if (!id) return;
   let g = 0;
-  const hit = (pad, step) => debug.act('stepSet', { trackId: id, pad, step, on: true, phase: 'start', gesture: 'shot' + (++g) });
+  const hit = (pad, step) => debug.act('stepSet', { trackId: id, pitch: 36 + pad, tick: step * 24, grid: 24, on: true, phase: 'start', gesture: 'shot' + (++g) });
   [0, 4, 8, 12].forEach((s) => hit(0, s));
   [4, 12].forEach((s) => hit(1, s));
   for (let s = 0; s < 16; s += 2) hit(4, s);
+  for (let bar = 0; bar < 4; bar++) debug.act('placePaint', { trackId: id, step: bar * 16, gesture: 'shotp' + bar });
+}
+
+/**
+ * The first track of a kind.
+ * @param {any} debug
+ * @param {string} kind
+ * @returns {string}
+ */
+function firstTrack(debug, kind) {
+  const song = debug.song();
+  return song.trackOrder.find((t) => song.tracks[t].kind === kind) || '';
 }
 
 async function run() {
   const frame = /** @type {HTMLIFrameElement} */ (document.getElementById('game'));
-  const name = new URLSearchParams(location.search).get('view') || 'workspace';
+  const query = new URLSearchParams(location.search);
+  const name = query.get('view') || 'workspace';
+  // A fixed size for the game, when asked for.
+  const fw = Number(query.get('w'));
+  const fh = Number(query.get('h'));
+  if (fw > 0 && fh > 0) { frame.style.width = fw + 'px'; frame.style.height = fh + 'px'; }
   const steps = VIEWS[name] || [];
   for (let i = 0; i < 200; i++) {
     const w = /** @type {any} */ (frame.contentWindow);
@@ -90,8 +136,17 @@ async function run() {
     if (step.act) debug.act(step.act[0], step.act[1] || {});
     else if (step.click) clickText(frame.contentDocument, step.click);
     else if (step.beat) paintBeat(debug);
+    else if (step.layout) debug.windows.layout(step.layout);
+    else if (step.inst) debug.windows.instrument(firstTrack(debug, step.inst));
+    else if (step.pin) debug.act('winPin', { id: debug.windows.list().filter((w) => w.shown).pop().id });
+    else if (step.only) {
+      for (const w of debug.windows.list()) if (w.shown && w.id !== step.only) debug.windows.hide(w.id);
+      debug.windows.show(step.only);
+      if (!debug.windows.manager.get(step.only).max) debug.windows.max(step.only);
+    }
     await sleep(step.wait || 150);
   }
+  await sleep(300);
   // A headless browser has no song storage, so the game shows a notice about it: not part of the look.
   for (const el of frame.contentDocument.querySelectorAll('[class*="toast"], [class*="notice"]')) {
     if (/cannot be kept in this browser/.test(el.textContent || '')) /** @type {any} */ (el).style.display = 'none';

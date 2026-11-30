@@ -16,7 +16,8 @@
 //   wm.list()                        every window, back to front: {id, title, x, y, w, h, shown, max, front}
 //   wm.snapshot()                    the layout as it is now, as plain data (save)
 //   wm.apply(snapshot)               a saved layout (load). wm.builtin(id) gives a built-in one for this size class
-//   wm.setArea({w, h, rem})          the desk changed size: every window is pulled back onto it
+//   wm.setArea({w, h, rem})          the desk changed size: every window keeps its share of the desk, and
+//                                    is pulled back onto it
 //   wm.dragStart(id, kind, edge) / wm.dragBy(dx, dy, free) / wm.dragEnd(cancel)    a move or a resize in progress
 //   wm.cascade() / wm.gather()       tile helpers
 //   wm.inst.*                        the instrument windows (see below)
@@ -54,6 +55,10 @@
  * @property {boolean} shown
  * @property {boolean} max   takes the whole workspace (x, y, w, h keep the place it goes back to)
  * @property {boolean} placed   false until it has been given a place (its home is worked out when first shown)
+ * @property {{x: number, y: number, w: number, h: number, W: number, H: number}|null} base
+ *           the place it was last given (by the player or a layout), with the desk's size at that
+ *           moment. When the desk changes size the window keeps its share of it, worked out from
+ *           this, so a tidy layout stays tidy and nothing drifts when the desk goes back and forth
  */
 
 /**
@@ -191,6 +196,16 @@ export function createWindowManager(deps) {
   }
 
   /**
+   * Notes the place a window was just given, with the desk's size, as what it keeps its share from.
+   * @param {Win} w
+   * @returns {void}
+   */
+  function rebase(w) {
+    const A = state.area;
+    w.base = A.w > 0 && A.h > 0 ? { x: w.x, y: w.y, w: w.w, h: w.h, W: A.w, H: A.h } : null;
+  }
+
+  /**
    * A place given as shares of the desk, in px.
    * @param {number[]} r        [x, y, w, h], 0 to 1
    * @param {boolean} tiled     the place is a cell of a tiling: the gap is cut out of it
@@ -241,6 +256,7 @@ export function createWindowManager(deps) {
     Object.assign(w, homeOf(w.id));
     w.placed = true;
     fit(w);
+    rebase(w);
   }
 
   /** @returns {string} the window in front (the last shown one), or '' */
@@ -483,6 +499,20 @@ export function createWindowManager(deps) {
       }
       w.shown = true;
       fit(w);
+      // Never exactly on top of another open instrument: a step in, so both title bars show.
+      const step = Math.round(2.2 * state.area.rem);
+      const g = gapPx();
+      for (let n = 0; n < instIds.length; n++) {
+        const clash = instIds.some((id) => { const o = win(id); return id !== target && !!o && o.shown && !o.max && Math.abs(o.x - w.x) < step / 2 && Math.abs(o.y - w.y) < step / 2; });
+        if (!clash || w.max) break;
+        const m = minPx(target);
+        w.x += step;
+        w.y += step;
+        w.w = Math.max(m.w, Math.min(w.w, state.area.w - w.x - g));
+        w.h = Math.max(m.h, Math.min(w.h, state.area.h - w.y - g));
+        fit(w);
+      }
+      rebase(w);
       toFront(target);
       return true;
     },
@@ -623,7 +653,7 @@ export function createWindowManager(deps) {
       defs.set(def.id, def);
       if (def.kind === 'instrument' && !instIds.includes(def.id)) instIds.push(def.id);
       if (!state.wins[def.id]) {
-        state.wins[def.id] = { id: def.id, x: 0, y: 0, w: 0, h: 0, shown: false, max: false, placed: false };
+        state.wins[def.id] = { id: def.id, x: 0, y: 0, w: 0, h: 0, shown: false, max: false, placed: false, base: null };
         state.order.push(def.id);
       }
       if (def.kind === 'instrument' && !state.inst.slots[def.id]) state.inst.slots[def.id] = { trackId: '', pinned: false };
@@ -692,6 +722,7 @@ export function createWindowManager(deps) {
       w.placed = true;
       w.max = false;
       fit(w);
+      rebase(w);
     },
     /**
      * @param {string} id
@@ -730,7 +761,26 @@ export function createWindowManager(deps) {
         const x = win(id);
         if (!x) continue;
         if (x.shown) ensurePlaced(x);
-        if (x.placed) fit(x);
+        if (!x.placed) continue;
+        // Its share of the desk, from the place it was last given.
+        const b = x.base;
+        if (b && b.W > 0 && b.H > 0 && (b.W !== w || b.H !== h)) {
+          x.x = b.x * w / b.W;
+          x.y = b.y * h / b.H;
+          x.w = b.w * w / b.W;
+          x.h = b.h * h / b.H;
+        } else if (b) Object.assign(x, { x: b.x, y: b.y, w: b.w, h: b.h });
+        fit(x);
+        if (!b) rebase(x);
+      }
+      // Where each track's instrument window last was moves along (it has no base of its own).
+      if (A.w > 0 && A.h > 0) {
+        for (const r of Object.values(state.inst.rects)) {
+          r.x = Math.round(r.x * w / A.w);
+          r.y = Math.round(r.y * h / A.h);
+          r.w = Math.round(r.w * w / A.w);
+          r.h = Math.round(r.h * h / A.h);
+        }
       }
       return true;
     },
@@ -763,6 +813,7 @@ export function createWindowManager(deps) {
       const d = state.drag;
       const w = d ? win(d.id) : null;
       if (d && w && cancel) Object.assign(w, d.start);
+      if (d && w && !cancel) rebase(w);
       state.drag = null;
       state.guides = { x: [], y: [] };
     },
@@ -820,6 +871,7 @@ export function createWindowManager(deps) {
         w.shown = !!s.shown;
         w.max = !!s.max;
         fit(w);
+        rebase(w);
       }
       state.inst.rects = {};
       if (Array.isArray(snap.order)) {
@@ -865,6 +917,7 @@ export function createWindowManager(deps) {
         w.y = g + n * step;
         w.placed = true;
         fit(w);
+        rebase(w);
         // Past the bottom right corner the stair starts again.
         if (w.x + w.w >= A.w - g || w.y + w.h >= A.h - g) n = 0; else n++;
       }
@@ -877,6 +930,7 @@ export function createWindowManager(deps) {
         w.max = false;
         ensurePlaced(w);
         fit(w);
+        rebase(w);
       }
     },
   };

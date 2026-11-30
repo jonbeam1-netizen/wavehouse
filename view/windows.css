@@ -217,7 +217,15 @@ body.is-working { overflow: hidden; }
 
 /* ---- the instrument window: its own bar is the title bar ---- */
 .win-own-bar > .inst-window { flex: 1 1 0; min-height: 0; min-width: 0; border-radius: calc(var(--win-radius) - 1px); }
-.win-own-bar .inst-head { border-radius: calc(var(--win-radius) - 1px) calc(var(--win-radius) - 1px) 0 0; touch-action: none; }
+.win-own-bar .inst-head {
+  border-radius: calc(var(--win-radius) - 1px) calc(var(--win-radius) - 1px) 0 0;
+  touch-action: none;
+  /* The window buttons keep the top right corner, like on any title bar, also when the bar's own
+     parts wrap onto a second row in a narrow window. */
+  padding-right: calc(4 * var(--win-btn-w) + 0.9rem);
+}
+.win-own-bar .inst-win-tools { position: absolute; top: 0.45rem; right: 0.35rem; }
+.win-own-bar .inst-level .meter { --meter-w: 4rem; }
 .win-own-bar .inst-hint { border-radius: 0 0 calc(var(--win-radius) - 1px) calc(var(--win-radius) - 1px); }
 .win-own-bar.is-front .inst-head { box-shadow: inset 0 var(--win-front-line-w) 0 var(--win-front-line); }
 .win-own-bar:not(.is-front) .inst-name { color: var(--win-bar-text); }
@@ -287,11 +295,11 @@ body.is-working { overflow: hidden; }
 .view-toggle.is-on.is-front { box-shadow: inset 0 -2px 0 var(--win-toggle-front); color: var(--win-toggle-front-text); }
 
 .layout-box { position: relative; display: flex; align-items: center; }
-.layout-sheet { min-width: 19rem; }
+.menu-sheet.layout-sheet { min-width: 23rem; max-width: min(30rem, calc(100vw - 2rem)); }
 .layout-list { display: grid; gap: 1px; }
 .layout-row { display: flex; align-items: center; gap: 0.2rem; }
 .layout-row .layout-item { flex: 1 1 0; min-width: 0; }
-.layout-item { display: grid; grid-template-columns: 0.8rem auto minmax(0, 1fr); align-items: baseline; gap: 0.4rem; width: 100%; }
+.menu-item.layout-item { display: grid; grid-template-columns: 0.6rem auto minmax(0, 1fr); align-items: baseline; gap: 0.5rem; width: 100%; }
 .layout-tick { width: 0.45rem; height: 0.45rem; border-radius: 50%; align-self: center; }
 .layout-item.is-current .layout-tick { background: var(--accent); }
 .layout-item.is-current .layout-name { color: var(--accent); }
