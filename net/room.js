@@ -122,6 +122,7 @@ import { cleanSong, cleanSession } from '../song/validate.js';
  * @property {(() => void)|null} onSounds          a sound piece came or went, a sound arrived, or a transfer was dropped
  * @property {(on: boolean) => void} setAcceptSounds
  * @property {() => void} soundsChanged
+ * @property {() => void} retrySounds             try again for sounds that did not arrive whole (a screen's button)
  * @property {() => SoundTransfers} soundStatus
  * @property {Object} debug
  */
@@ -1270,6 +1271,19 @@ export function createRoom(o) {
      */
     soundsChanged() {
       if (role === 'guest') { announceHave(); refreshWants(); } else if (role === 'host') hostRefresh();
+    },
+
+    /**
+     * Try again for every sound that did not arrive whole (the screens' "Fetch again" button): the
+     * count of tries starts over and what is missing is asked for at once. Senders that sent a
+     * wrong sound stay skipped.
+     * @returns {void}
+     */
+    retrySounds() {
+      tries.clear();
+      if (role === 'guest' && linked) refreshWants();
+      else if (role === 'host') hostRefresh();
+      safeCall(api.onSounds, []);
     },
 
     /** @returns {SoundTransfers} */

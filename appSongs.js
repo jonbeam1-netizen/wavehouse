@@ -70,6 +70,8 @@ const OPEN_WORDS = {
  * @property {import('./soundShelf.js').Shelf} [sounds]   players' own sounds on this PC (stage 4a)
  * @property {() => number|undefined} sessionPosition   the host's play position that came with the
  *                                   last whole session (a join), for starting the sound late
+ * @property {() => void} [soundsMoved]   the room's players or its loaded sounds moved (appSounds.js
+ *                                   refreshes what the screens show)
  */
 
 /** Room reasons that mean the room could not be opened or joined (said, then the room is left). */
@@ -386,6 +388,8 @@ export function createSongActions(deps) {
     room.onStatus = onRoomStatus;
     room.onPresence = onPresence;
     room.onNoteFlash = onNoteFlash;
+    // stage 4b: a piece came or went, a sound arrived, a transfer was dropped.
+    room.onSounds = () => { if (deps.soundsMoved) deps.soundsMoved(); };
     return room;
   }
 
@@ -433,6 +437,8 @@ export function createSongActions(deps) {
     redraw('title');
     redraw('tracks');
     redraw('presence');
+    // Who takes sounds, whether the room shares them: the marks follow.
+    if (deps.soundsMoved) deps.soundsMoved();
   }
 
   /**
@@ -466,8 +472,23 @@ export function createSongActions(deps) {
     }, 1250);
   }
 
+  /**
+   * On the way into a room: while "take sounds friends load?" is not answered, it is asked first
+   * (ui.agree; appSounds.js goes on with the same way in after the answer). Asked once, ever.
+   * @param {'host'|'join'} then
+   * @returns {boolean} true when the question is asked now (the way in waits for the answer)
+   */
+  function askSoundsFirst(then) {
+    if (settings.acceptSounds === 'yes' || settings.acceptSounds === 'no' || !deps.sounds) return false;
+    ui.agree = { then };
+    redraw('title');
+    redraw('top');
+    return true;
+  }
+
   /** Host the song that is open (from the title screen: a new song). @returns {void} */
   function host() {
+    if (!inRoom() && askSoundsFirst('host')) return;
     ui.onlineNote = null;
     // From the title screen: a new song to host (refused, and said, while still in a room).
     if (ui.screen !== 'work') newSong();
@@ -490,6 +511,7 @@ export function createSongActions(deps) {
       return;
     }
     if (inRoom()) { refuseInRoom('join another room'); return; }
+    if (askSoundsFirst('join')) return;
     ui.onlineNote = null;
     // The song open now is saved (main.js saves it again right before the host's song replaces it).
     autosave.flush();

@@ -4,7 +4,11 @@
 //     back to its drum), step through the sounds with the arrows; each pick is one undo step
 //   the wave picture: zoom and scroll (this player's own view), the mark under the pointer
 //   the samples of the built-in sounds, fetched once per visit for drawing (engine.getSound): the
-//     sound of every sampler that shows, and all of them while the picker is open (its pictures)
+//     sound of every sampler that shows, and all of them while the picker is open (its pictures);
+//     the same for sounds players loaded into the song (stage 4), from this PC's shelf when it has
+//     them, under the key "file:<id>" of uiState.sounds
+//   a loaded sound ("file:<id>" in the picker) is picked like a built-in one; the arrows step through
+//     the song's loaded sounds first, then the built-in ones
 // The marks on the wave and the root key strip need nothing here: they are ordinary param changes.
 // Dropping a sound from the browser is app.js soundDrop, which uses soundOnto and padOnto from here.
 
@@ -30,11 +34,35 @@ const MIN_SPAN = 0.002;
  * @param {(kind: string, arg?: string) => void} deps.redraw
  * @param {(name: string, kind: 'synth'|'drums'|'sampler', except?: string) => string} deps.freeName
  * @param {(trackId: string) => void} deps.select
+ * @param {(id: string) => Promise<{rate: number, channels: Float32Array[]}|null>} [deps.fileSamples]
+ *        the samples of a loaded sound this PC holds, for drawing (appSounds.js), or null
  */
 export function createSamplerActions(deps) {
   const { defs, store, engine, ui, redraw } = deps;
   /** @type {Set<string>} built-in sounds being fetched for drawing */
   const pending = new Set();
+
+  /**
+   * Fetches the samples of loaded sounds this PC holds, for drawing, once each (until they are let
+   * go of: forgetFile). Kept in uiState.sounds under "file:<id>".
+   * @param {string[]} ids   loaded sounds' ids
+   * @returns {void}
+   */
+  function fetchFiles(ids) {
+    if (typeof deps.fileSamples !== 'function') return;
+    for (const id of ids) {
+      const key = 'file:' + id;
+      if (!id || ui.sounds[key] || pending.has(key)) continue;
+      pending.add(key);
+      deps.fileSamples(id).then((s) => {
+        pending.delete(key);
+        if (!s || !Array.isArray(s.channels) || !s.channels.length) return;
+        ui.sounds[key] = { rate: s.rate, frames: s.channels[0].length, channels: s.channels };
+        redraw('tables');
+        redraw('inst');
+      }).catch(() => { pending.delete(key); });
+    }
+  }
 
   /**
    * Fetches the samples of built-in sounds for drawing, once each.
@@ -65,11 +93,19 @@ export function createSamplerActions(deps) {
     const ids = new Set([ui.selectedTrack, ...Object.values(ui.win.inst.slots).map((s) => s.trackId)]);
     /** @type {string[]} */
     const want = [];
+    /** @type {string[]} */
+    const files = [];
     for (const id of ids) {
       const t = song.tracks[id];
       if (t && t.kind === 'sampler' && t.sound && t.sound.kind === 'builtin') want.push(t.sound.id);
+      if (t && t.kind === 'sampler' && t.sound && t.sound.kind === 'file') files.push(t.sound.id);
     }
     fetchSounds(want);
+    // The picker draws a small picture of every loaded sound.
+    if (ui.soundMenu) for (const id of Object.keys(song.sounds || {})) files.push(id);
+    fetchFiles(files);
+    // Pictures of loaded sounds that left the song are let go of.
+    for (const key of Object.keys(ui.sounds)) if (key.startsWith('file:') && !Object.prototype.hasOwnProperty.call(song.sounds || {}, key.slice(5))) delete ui.sounds[key];
   }
 
   /**
@@ -80,7 +116,7 @@ export function createSamplerActions(deps) {
    */
   function namedAfterSound(t) {
     if (/^Sampler( \d+)?$/.test(t.name)) return true;
-    const was = t.sound ? soundLabel(defs, t.sound) : '';
+    const was = t.sound ? soundLabel(defs, t.sound, store.song) : '';
     return !!was && (t.name === was || (t.name.startsWith(was + ' ') && /^\d+$/.test(t.name.slice(was.length + 1))));
   }
 
@@ -96,7 +132,7 @@ export function createSamplerActions(deps) {
     if (!t || t.kind !== 'sampler') return false;
     const edits = [{ op: 'trackSet', trackId: t.id, key: 'sound', value: { kind: ref.kind, id: ref.id } }];
     if (namedAfterSound(t)) {
-      const name = deps.freeName(soundLabel(defs, ref), 'sampler', t.id);
+      const name = deps.freeName(soundLabel(defs, ref, store.song), 'sampler', t.id);
       if (name && name !== t.name) edits.push({ op: 'trackSet', trackId: t.id, key: 'name', value: name });
     }
     const ok = store.request(edits.length === 1 ? edits[0] : { op: 'batch', edits }, { gesture });
@@ -105,16 +141,17 @@ export function createSamplerActions(deps) {
   }
 
   /**
-   * A pad of a kit plays a bank sound, or (null) its drum again. One undo step.
+   * A pad of a kit plays a sound (built-in or loaded), or (null) its drum again. One undo step.
    * @param {Track} t
    * @param {number} pad
    * @param {SoundRef|null} ref
+   * @param {string} [gesture]   join it to the edit before (a sound file loaded for this pad)
    * @returns {boolean}
    */
-  function padOnto(t, pad, ref) {
+  function padOnto(t, pad, ref, gesture) {
     const p = defs.drums.pads[pad];
     if (!t || t.kind !== 'drums' || !p) return false;
-    return store.request({ op: 'padSound', trackId: t.id, pad: p.id, sound: ref ? { kind: ref.kind, id: ref.id } : null });
+    return store.request({ op: 'padSound', trackId: t.id, pad: p.id, sound: ref ? { kind: ref.kind, id: ref.id } : null }, { gesture });
   }
 
   /**
@@ -141,19 +178,22 @@ export function createSamplerActions(deps) {
     const pad = padOf(a, t.id);
     const forPad = t.kind === 'drums' && pad >= 0;
     if (!forPad && t.kind !== 'sampler') return;
-    const list = defs.sounds ? defs.sounds.list : [];
+    // Every sound to step through: the song's loaded sounds ("file:<id>"), then the built-in ones.
+    const list = [...Object.keys(store.song.sounds || {}).map((k) => 'file:' + k), ...(defs.sounds ? defs.sounds.list : []).map((s) => s.id)];
     let id = typeof a.id === 'string' ? a.id : '';
     if (a.dir !== undefined) {
-      // The arrows: the next or previous built-in sound, round and round.
+      // The arrows: the next or previous sound, round and round.
       const now = forPad ? (t.padSounds[defs.drums.pads[pad].id] || null) : t.sound;
-      const at = now ? list.findIndex((s) => s.id === now.id) : -1;
+      const at = now ? list.indexOf(now.kind === 'file' ? 'file:' + now.id : now.id) : -1;
       const dir = Number(a.dir) < 0 ? -1 : 1;
       const next = at < 0 ? (dir > 0 ? 0 : list.length - 1) : (at + dir + list.length) % list.length;
-      id = list[next] ? list[next].id : '';
+      id = list[next] || '';
       if (!id) return;
     } else ui.soundMenu = null;
-    if (forPad) padOnto(t, pad, id ? { kind: 'builtin', id } : null);
-    else if (id) soundOnto(t, { kind: 'builtin', id });
+    /** @type {SoundRef|null} */
+    const ref = !id ? null : id.startsWith('file:') ? { kind: 'file', id: id.slice(5) } : { kind: 'builtin', id };
+    if (forPad) padOnto(t, pad, ref);
+    else if (ref) soundOnto(t, ref);
     redraw('header');
     redraw('inst');
   }
@@ -204,8 +244,8 @@ export function createSamplerActions(deps) {
         ui.openChoice = '';
         ui.presetOpen = false;
         if (t && ui.selectedTrack !== trackId && instWindowOf(ui.win, trackId) === '') deps.select(trackId);
-        // Its small pictures: every built-in sound, made once.
-        if (ui.soundMenu) fetchSounds((defs.sounds ? defs.sounds.list : []).map((s) => s.id));
+        // Its small pictures: every built-in sound, made once, and every loaded sound this PC holds.
+        if (ui.soundMenu) { fetchSounds((defs.sounds ? defs.sounds.list : []).map((s) => s.id)); ensureShown(); }
         redraw('header');
         redraw('inst');
         return true;
@@ -225,5 +265,15 @@ export function createSamplerActions(deps) {
     }
   }
 
-  return { handle, ensureShown, soundOnto, padOnto, fetchSounds };
+  /**
+   * A loaded sound's samples came onto this PC (or left it): its picture is fetched afresh.
+   * @param {string} id
+   * @returns {void}
+   */
+  function forgetFile(id) {
+    delete ui.sounds['file:' + id];
+    pending.delete('file:' + id);
+  }
+
+  return { handle, ensureShown, soundOnto, padOnto, fetchSounds, forgetFile };
 }

@@ -13,6 +13,7 @@ import { createMixActions } from './appMix.js';
 import { createSongActions } from './appSongs.js';
 import { createSynthActions } from './appSynth.js';
 import { createSamplerActions } from './appSampler.js';
+import { createSoundActions } from './appSounds.js';
 import { soundEntry, dropOutcome } from './view/soundBank.js';
 import { DRUM_BASE_PITCH } from './song/song.js';
 import * as A from './input/actions.js';
@@ -53,7 +54,8 @@ import * as A from './input/actions.js';
  * @property {string} version       the play-test number
  * @property {() => number|undefined} sessionPosition   the host's play position from the last whole session
  * @property {ReturnType<typeof import('./windows.js').createWindowManager>} windows   the window manager
- * @property {import('./soundShelf.js').Shelf} [sounds]   players' own sounds on this PC (stage 4a)
+ * @property {import('./soundShelf.js').Shelf} [sounds]   players' own sounds on this PC (stage 4a); the
+ *           sound actions of appSounds.js are made here when it is given (app.sounds)
  */
 
 /** Actions the keyboard's shortcuts send (ignored while a menu or dialog is open). */
@@ -82,6 +84,8 @@ export function createApp(deps) {
   let songs = null;
   /** @type {ReturnType<typeof createSamplerActions>|null} the sampler and the sound picker (made below) */
   let samplerActs = null;
+  /** @type {any} players' own sounds: loading, the setting, the marks (appSounds.js; made below) */
+  let ownSounds = null;
 
   /** @returns {Track|null} */
   function selected() {
@@ -93,7 +97,7 @@ export function createApp(deps) {
     const su = /** @type {any} */ (ui).synthUi;
     if (su && (su.ctlMenu || su.blockMenu)) return true;
     return ui.menu !== '' || ui.fxAddOpen !== '' || ui.openChoice !== '' || ui.presetOpen || ui.colorFor !== '' || ui.seqMenu !== null || ui.rollMenu !== null || ui.plMenu !== null || ui.patMenu !== null
-      || ui.slotPop !== null || ui.routeMenu !== null || ui.stripMenu >= 0 || ui.soundMenu !== null;
+      || ui.slotPop !== null || ui.routeMenu !== null || ui.stripMenu >= 0 || ui.soundMenu !== null || ui.agree !== null || ui.titleSettings;
   }
 
   /**
@@ -258,7 +262,7 @@ export function createApp(deps) {
    * @returns {void}
    */
   function soundDrop(soundId, zone) {
-    const e = soundEntry(defs, soundId);
+    const e = soundEntry(defs, soundId, store.song);
     const out = dropOutcome(store.song, defs, soundId, zone);
     if (!e || !out) return;
     const onto = out.trackId ? store.song.tracks[out.trackId] : null;
@@ -281,7 +285,7 @@ export function createApp(deps) {
       if (songs) songs.say('The song cannot hold more instruments.', true);
       return;
     }
-    if (e.kind === 'bank' && e.sound) {
+    if ((e.kind === 'bank' || e.kind === 'file') && e.sound) {
       const t = selected();
       if (t) store.request({ op: 'trackSet', trackId: t.id, key: 'sound', value: e.sound }, { gesture });
       if (t) ui.patch[t.id] = { id: '', name: 'Init Sampler', changed: true };
@@ -335,14 +339,14 @@ export function createApp(deps) {
    * A click on a sound: load it on the selected track when the kinds match, else a new track. A
    * built-in sound of the bank: the selected sampler plays it, or the picked pad of the selected
    * kit; else a new sampler with it.
-   * @param {string} id   a preset id or "bank:<id>" (view/soundBank.js)
+   * @param {string} id   a preset id, "bank:<id>" or "file:<id>" (view/soundBank.js)
    * @returns {void}
    */
   function loadSound(id) {
-    const e = soundEntry(defs, id);
+    const e = soundEntry(defs, id, store.song);
     if (!e) return;
     const t = selected();
-    if (e.kind === 'bank' && e.sound && t && samplerActs) {
+    if ((e.kind === 'bank' || e.kind === 'file') && e.sound && t && samplerActs) {
       if (t.kind === 'sampler') { samplerActs.soundOnto(t, e.sound); redraw('inst'); return; }
       if (t.kind === 'drums') { samplerActs.padOnto(t, ui.pad[t.id] || 0, e.sound); redraw('inst'); return; }
     }
@@ -602,10 +606,28 @@ export function createApp(deps) {
     sessionPosition: deps.sessionPosition,
     freshLayout: () => wins.fresh(),
     sounds: deps.sounds, // stage 4a: players' own sounds (room, song files)
+    // stage 4b: the room tells when sounds move, and the question asked on the way into a room
+    soundsMoved: () => { if (ownSounds) ownSounds.roomChanged(); },
   });
 
   const synthActs = createSynthActions({ defs, store, ui, settings, saveSettings: deps.saveSettings, redraw, selected, ensureTables, act: (type, a) => handle(type, a) });
-  samplerActs = createSamplerActions({ defs, store, engine, ui, redraw, freeName, select });
+  samplerActs = createSamplerActions({
+    defs, store, engine, ui, redraw, freeName, select,
+    fileSamples: (id) => (ownSounds ? ownSounds.fileSamples(id) : Promise.resolve(null)),
+  });
+  // Players' own sound files (stage 4): loading, the setting, the marks; its actions come first.
+  if (deps.sounds) {
+    const sa = samplerActs;
+    ownSounds = createSoundActions({
+      defs, store, engine, settings, shelf: deps.sounds, room: () => (songs ? songs.room() : null), redraw,
+      ui, say: (text, error) => { if (songs) songs.say(text, error); },
+      sampler: sa,
+      addTrack: (kind, name, gesture) => addTrack(kind, name, gesture),
+      goOn: (then) => handle(then === 'host' ? A.ACTION_HOST : A.ACTION_JOIN, { type: then === 'host' ? A.ACTION_HOST : A.ACTION_JOIN }),
+      shows: (trackId) => instShows(trackId) && instWindowOf(ui.win, trackId) !== '',
+    });
+    ownSounds.refresh();
+  }
 
   // ---------------------------------------------------------------- actions
 
@@ -620,6 +642,8 @@ export function createApp(deps) {
     // While a menu, dialog or drop list is open, the keyboard's shortcuts do nothing (Escape closes
     // it). Their backdrop already catches the mouse, so these can only come from keys here.
     if (KEY_SHORTCUTS.has(type) && popoverOpen()) return;
+    // Players' own sound files: loads, the setting, the question on the way into a room (appSounds.js).
+    if (ownSounds && ownSounds.handle(type, action)) return;
     // Patterns, notes, the timeline and the play modes first (appPatterns.js).
     if (patterns.handle(type, action)) return;
     // The mixer and effects (appMix.js); songs, files and online play (appSongs.js).
@@ -742,6 +766,8 @@ export function createApp(deps) {
       }
 
       case A.ACTION_PRESET_OPEN: ui.presetOpen = !ui.presetOpen; redraw('header'); return;
+      // The title screen's small settings panel (players' own sounds, stage 4).
+      case A.ACTION_SETTINGS: ui.titleSettings = !ui.titleSettings; redraw('title'); return;
       case A.ACTION_PRESET_LOAD: loadSound(action.id); return;
 
       case A.ACTION_PRESET_STEP: stepPreset(Number(action.dir) < 0 ? -1 : 1); return;
@@ -898,5 +924,5 @@ export function createApp(deps) {
   }
 
   const songActions = songs;
-  return { handle, afterEdit, ensureTables, select, say: songActions.say, room: songActions.room, windows: wins };
+  return { handle, afterEdit, ensureTables, select, say: songActions.say, room: songActions.room, windows: wins, sounds: ownSounds };
 }

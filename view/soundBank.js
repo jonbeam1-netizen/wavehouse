@@ -4,8 +4,8 @@
 // drop does and what the screen says it will do can never differ.
 //
 // Ids. A dragged or clicked item carries one id (data-sound, data-id). Presets keep their own ids;
-// a built-in sound of the bank is "bank:<id>" (data/sounds.json ids), so it never clashes with a
-// preset's id.
+// a built-in sound of the bank is "bank:<id>" (data/sounds.json ids), and a sound a player loaded
+// into this song (song.sounds, stage 4) is "file:<id>", so neither ever clashes with a preset's id.
 //
 // Drop zones (data-drop-zone, see input/input.js): 'tracks', 'sequencer', 'seq:<trackId>' (an
 // instrument's rows in the sequencer) and 'pad:<trackId>:<pad index>' (one pad row of a kit).
@@ -21,10 +21,14 @@ import { padTypeOf } from '../song/song.js';
 /** The id prefix of a built-in sound of the bank. */
 export const BANK = 'bank:';
 
+/** The id prefix of a sound a player loaded into this song (an entry of song.sounds). */
+export const FILE = 'file:';
+
 /**
  * Something that can be picked or dragged.
  * @typedef {Object} SoundEntry
- * @property {'synth'|'drums'|'sampler'|'bank'} kind   a synth preset, a drum kit, a sampler preset, a bank sound
+ * @property {'synth'|'drums'|'sampler'|'bank'|'file'} kind   a synth preset, a drum kit, a sampler preset, a bank
+ *           sound, a sound loaded into this song (a 'file' acts as a bank sound everywhere)
  * @property {string} name
  * @property {any} [preset]         the preset (not for a bank sound)
  * @property {SoundRef|null} sound  the bank sound it brings (a bank sound, a sampler preset), else null
@@ -32,11 +36,18 @@ export const BANK = 'bank:';
 
 /**
  * @param {Defs} defs
- * @param {string} id   a preset id or "bank:<id>"
+ * @param {string} id   a preset id, "bank:<id>" or "file:<id>"
+ * @param {Song} [song]  the song, for a loaded sound ("file:<id>" must be in its table)
  * @returns {SoundEntry|null}
  */
-export function soundEntry(defs, id) {
+export function soundEntry(defs, id, song) {
   if (typeof id !== 'string' || !id) return null;
+  if (id.startsWith(FILE)) {
+    const fid = id.slice(FILE.length);
+    const table = song && song.sounds ? song.sounds : {};
+    if (!Object.prototype.hasOwnProperty.call(table, fid)) return null;
+    return { kind: 'file', name: table[fid].name || 'Sound', sound: { kind: 'file', id: fid } };
+  }
   if (id.startsWith(BANK)) {
     const sid = id.slice(BANK.length);
     const s = defs.sounds && Object.prototype.hasOwnProperty.call(defs.sounds.byId, sid) ? defs.sounds.byId[sid] : null;
@@ -73,8 +84,10 @@ export function soundEntry(defs, id) {
  * @returns {DropOutcome|null}   null for an id that is not a sound
  */
 export function dropOutcome(song, defs, id, zone) {
-  const e = soundEntry(defs, id);
+  const e = soundEntry(defs, id, song);
   if (!e) return null;
+  // A loaded sound goes wherever a built-in sound goes.
+  const bankLike = e.kind === 'bank' || e.kind === 'file';
   const z = typeof zone === 'string' ? zone : '';
   let trackId = '';
   let pad = -1;
@@ -85,16 +98,16 @@ export function dropOutcome(song, defs, id, zone) {
     pad = Number(z.slice(cut + 1));
   }
   const t = trackId ? song.tracks[trackId] || null : null;
-  const newKind = e.kind === 'bank' ? 'sampler' : e.kind;
+  const newKind = bankLike ? 'sampler' : /** @type {'synth'|'drums'|'sampler'} */ (e.kind);
   const what = e.kind === 'drums' ? 'kit' : 'sound';
   const fresh = { act: /** @type {'new'} */ ('new'), kind: newKind, trackId: '', pad: -1, text: 'Drop: a new ' + (newKind === 'sampler' ? 'sampler' : 'instrument') + ' with this ' + what };
   if (!t) return fresh;
   // A bank sound (or a sampler preset's sound) on one pad row of a kit: that pad plays it.
-  if (t.kind === 'drums' && pad >= 0 && pad < defs.drums.pads.length && e.sound && (e.kind === 'bank' || e.kind === 'sampler')) {
+  if (t.kind === 'drums' && pad >= 0 && pad < defs.drums.pads.length && e.sound && (bankLike || e.kind === 'sampler')) {
     return { act: 'pad', kind: 'drums', trackId: t.id, pad, text: 'Drop: pad ' + (pad + 1) + ' of ' + t.name + ' plays ' + e.name };
   }
   if (t.kind === e.kind) return { act: 'patch', kind: t.kind, trackId: t.id, pad: -1, text: 'Drop: ' + t.name + ' gets this ' + what };
-  if (e.kind === 'bank' && t.kind === 'sampler') return { act: 'sound', kind: 'sampler', trackId: t.id, pad: -1, text: 'Drop: ' + t.name + ' plays ' + e.name };
+  if (bankLike && t.kind === 'sampler') return { act: 'sound', kind: 'sampler', trackId: t.id, pad: -1, text: 'Drop: ' + t.name + ' plays ' + e.name };
   return fresh;
 }
 
@@ -111,19 +124,20 @@ export function padSoundOf(track, defs, index) {
 }
 
 /**
- * The name a pad shows: the one the player gave it, else the bank sound it plays, else its drum.
+ * The name a pad shows: the one the player gave it, else the sound it plays, else its drum.
  * @param {Track} track
  * @param {Defs} defs
  * @param {number} index
+ * @param {Song} [song]   the song, for the name of a loaded sound
  * @returns {string}
  */
-export function padName(track, defs, index) {
+export function padName(track, defs, index, song) {
   const pad = defs.drums.pads[index];
   if (!pad) return 'Pad ' + (index + 1);
   const own = track && track.padNames ? track.padNames[pad.id] : '';
   if (typeof own === 'string' && own) return own;
   const ref = padSoundOf(track, defs, index);
-  if (ref) return soundLabel(defs, ref);
+  if (ref) return soundLabel(defs, ref, song);
   return defs.drums.pads[padTypeOf(track, defs, index)].name;
 }
 

@@ -22,7 +22,6 @@ import { openLibrary, createAutosave, FILES_DEFAULTS } from './songFiles.js';
 import { roomWords } from './view/dialogs.js';
 import { createThemes } from './view/theme.js';
 import { openShelf } from './soundShelf.js'; // stage 4a
-import { createSoundActions } from './appSounds.js'; // stage 4a
 
 /** @typedef {import('./engine/messages.js').Meter} Meter */
 
@@ -144,7 +143,8 @@ async function boot() {
   // The floating windows: the manager keeps where each one is in ui.win (windows.js); the
   // workspace draws them. The size class of the browser window picks which remembered layout is used.
   ui.room = { w: window.innerWidth, h: window.innerHeight };
-  const windows = createWindowManager({ config: layoutsConfig, state: ui.win });
+  // An instrument window takes the smallest and preferred size of the kind of instrument it shows.
+  const windows = createWindowManager({ config: layoutsConfig, state: ui.win, kindOf: (id) => (store.song.tracks[id] ? store.song.tracks[id].kind : '') });
   ui.win.cls = sizeClass(layoutsConfig, ui.room);
 
   const workspace = createWorkspace({
@@ -248,6 +248,7 @@ async function boot() {
         playerName: ui.playerName, joinCode: ui.joinCode,
         online: trying ? roomWords(o, PLAYTEST) : note ? note.text : '',
         onlineError: !trying && !!note && note.error,
+        ui, maxSoundSeconds: defs.limits.maxSoundSeconds,
       }));
     }
     if (ui.screen === 'work') {
@@ -320,8 +321,9 @@ async function boot() {
     windows,
     sounds: shelf, // stage 4a
   });
-  // ---- stage 4a: loading sounds, the setting "take sounds from friends", and the engine's hook-up.
-  const sounds = createSoundActions({ defs, store, engine, settings, shelf, room: () => app.room(), redraw });
+  // ---- stage 4a/4b: loading sounds, the setting "take sounds from friends", the engine's hook-up and
+  // the screens' marks (appSounds.js, made by app.js with the shelf).
+  const sounds = app.sounds;
   // ---- end stage 4a
   // The desk tells its size (the browser window, the column beside it): windows stay on it.
   app.windows.setMeasure((u) => workspace.deskSize(u));
