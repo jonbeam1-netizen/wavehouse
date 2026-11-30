@@ -671,6 +671,9 @@
   /* Steady widths: values that change while the player works keep these (item 51) */
   --knob-value-bg: var(--display-bg);
   --knob-value-pad: 0.2rem;
+  --song-name-w: 7rem;
+  --online-btn-w: 4.4rem;
+  --room-chips-w: 6.4rem;
 }
 
 /* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560

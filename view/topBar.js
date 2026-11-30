@@ -97,7 +97,6 @@ export function createTopBar(ctx) {
   const songName = /** @type {HTMLButtonElement} */ (W.el('button', 'song-name'));
   songName.type = 'button';
   songName.dataset.action = ACTION_SONG_RENAME_START;
-  songName.title = 'Click to rename the song';
   const songInput = /** @type {HTMLInputElement} */ (W.el('input', 'text-field song-name-input'));
   songInput.type = 'text';
   songInput.maxLength = 64;
@@ -227,6 +226,8 @@ export function createTopBar(ctx) {
       play.title = s.playing ? 'Playing ' + now + '. Stop (Space)' : 'Play ' + ({ pattern: 'the pattern', song: 'the song' })[/** @type {'pattern'} */ (ui.playMode)] + ' (Space)';
       // The song's name, renamed in place.
       W.setText(songName, song.name || 'Untitled');
+      // The name has a fixed width (item 51): a long one is cut short, so the whole name is in the hint.
+      songName.title = (song.name || 'Untitled') + ' (click to rename)';
       songName.hidden = ui.renamingSong;
       songInput.hidden = !ui.renamingSong;
       if (ui.renamingSong && !wasRenaming) { songInput.value = song.name; songInput.defaultValue = song.name; songInput.focus(); songInput.select(); }

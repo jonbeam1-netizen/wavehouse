@@ -575,6 +575,9 @@
     {"name": "agree-backdrop", "value": "rgba(0, 0, 0, 0.62)", "about": "The shade over the screen behind that question.", "group": "Loaded sounds"},
     {"name": "agree-yes-edge", "value": "var(--accent-dim)", "about": "The edge of its \"Yes, take them\" answer.", "group": "Loaded sounds"},
     {"name": "knob-value-bg", "value": "var(--display-bg)", "about": "The small ground under a knob's value while it is moved or pointed at: the value lies over the name and may reach past the knob, so it reads over a neighbour's name.", "group": "Steady widths"},
-    {"name": "knob-value-pad", "value": "0.2rem", "about": "Room either side of a knob's value on that ground.", "group": "Steady widths"}
+    {"name": "knob-value-pad", "value": "0.2rem", "about": "Room either side of a knob's value on that ground.", "group": "Steady widths"},
+    {"name": "song-name-w", "value": "7rem", "about": "The song's name in the top bar, and the field that renames it: always this wide (a longer name is cut short with …, the whole name shows when pointed at), so renaming never moves the bar.", "group": "Steady widths"},
+    {"name": "online-btn-w", "value": "4.4rem", "about": "The Online button, also when it shows the room's code.", "group": "Steady widths"},
+    {"name": "room-chips-w", "value": "6.4rem", "about": "The room kept beside the Online button for the players' marks (four: the room's limit), so a friend coming or going moves nothing.", "group": "Steady widths"}
   ]
 }

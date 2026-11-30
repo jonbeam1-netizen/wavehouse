@@ -31,8 +31,11 @@
 /* ---- The song box in the top bar ---- */
 .song-box { position: relative; display: flex; align-items: center; gap: 0.35rem; min-width: 0; }
 
+/* The name, the field that renames it and the save mark keep one width whatever they say, so the
+   bar never shifts (or drops a row) when the song is renamed or saved (item 51). */
 .song-name {
-  max-width: 11rem;
+  width: var(--song-name-w);
+  text-align: left;
   height: 1.8rem;
   padding: 0 0.35rem;
   font-size: var(--fs-md);
@@ -48,9 +51,10 @@
 }
 
 .song-name:hover { border-color: var(--line-2); background: var(--bg-inset); }
-.song-name-input { width: 11rem; height: 1.8rem; font-size: var(--fs-md); font-weight: 650; }
-/* As wide as "Saving…", its longest everyday text, so "Saved" / "Saving…" does not push the bar along. */
-.save-mark { font-size: var(--fs-2xs); color: var(--text-3); white-space: nowrap; min-width: 4.2em; }
+.song-name-input { width: var(--song-name-w); height: 1.8rem; font-size: var(--fs-md); font-weight: 650; }
+/* As wide as "Saving…", its longest everyday text (and a little more), so "Saved" / "Saving…" does
+   not push the bar along; "Not saved here" (storage blocked) takes two short lines in the same room. */
+.save-mark { flex: none; display: flex; align-items: center; width: 4.8em; height: 2.3em; font-size: var(--fs-2xs); line-height: 1.15; color: var(--text-3); }
 .save-mark.is-warn { color: var(--meter-high); cursor: help; }
 .song-box .pill-btn.is-on, .online-btn.is-on { color: var(--accent); border-color: var(--accent-dim); }
 .online-btn.is-on { font-variant-numeric: tabular-nums; letter-spacing: 0.1em; }
@@ -136,8 +140,10 @@
 
 /* ---- Online play ---- */
 .online-box { position: relative; display: flex; align-items: center; gap: 0.35rem; }
-.room-chips { display: flex; gap: 0.2rem; }
-.room-chips:empty { display: none; }
+/* The button is as wide with the room's code as with "Online", and the players' marks have their
+   room kept beside it, so joining, leaving and friends coming and going move nothing (item 51). */
+.online-btn { width: var(--online-btn-w); overflow: hidden; text-overflow: ellipsis; }
+.room-chips { display: flex; gap: 0.2rem; width: var(--room-chips-w); }
 .room-chips .player { width: 1.45rem; height: 1.45rem; }
 .online-row { display: flex; align-items: center; gap: 0.4rem; margin: 0 0.2rem; }
 .menu-online .name-field { margin: 0 0.2rem; }
