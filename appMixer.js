@@ -1,34 +1,46 @@
-// The part of app.js for the Mixer's strips and the effects racks (appMix.js hands every action
-// here first; the Clips pane stays in appMix.js). What the actions mean:
+// The part of app.js for the Mixer window, the instruments' effects racks and the link between an
+// instrument and its mixer track (appMix.js hands every action here first). What the actions mean:
 //
-//   Strips    a click picks a strip (its effects show in the rack) and its track; the picked
-//             strip is always the picked track's, or the master's after a click on it. A double-click
-//             on the name renames the track there; the strip's menu recolours and moves it;
-//             dragging a strip by its name puts the track in a new place (the track list follows:
-//             both show song.trackOrder).
-//   Solo      a click on S solos that track alone (the other solos go off; one undo step). A click
-//             on a lit S takes it out of solo. Ctrl + click adds a track to the solos or takes it
-//             out, without touching the others. "Solo off" clears them all.
-//   Keys      Shift+M mutes the picked track, Shift+S solos it alone, Alt+Shift+S adds it to the
-//             solos, Shift+U clears every solo (data/keymap.json).
-//   Effects   a click on an effect's name on a strip switches it on or off, a double-click shows
-//             it in the rack. In the rack: duplicate, copy, paste, copy to another track (the
-//             effect's menu), drag by the handle to reorder, or drop it on a mixer strip to move
-//             it to that track (Ctrl held: copy it there).
-//   Listening the pump's "Follow" and the compressor's "Listen to" are a link to another track
-//             (fxSet key 'link'; '' = the beat for a pump, its own sound for a compressor).
+//   Strips    The mixer shows the master and the 16 numbered mixer tracks, always (song.mixer). A
+//             click picks a strip: its 10 slots show beside the strips (uiState.mixerSel, a mixer
+//             number). Picking an instrument anywhere picks its mixer track too (app.js select).
+//             A double-click on a strip's name renames it there; its menu renames and recolours it.
+//   Faders    A strip's fader, pan, mute and solo have the scope 'mix:<n>' (app.js turns them into
+//             mixSet). A click on a strip's S solos that mixer track alone among the mixer tracks
+//             (the others go off; one undo step), a click on a lit S takes it out, Ctrl + click adds
+//             or takes out one. The master has no solo.
+//   Slots     A click on an empty slot opens the list of effect types to put there; a click on a
+//             full slot shows its controls (uiState.mixerSlot). A slot's menu: replace (the list
+//             again; the new effect takes the old one's place), remove, move up, move down. A slot
+//             dragged onto another slot of its strip moves there (into a gap) or swaps (with a full
+//             one); dropped on another strip it moves into that mixer track's first empty slot
+//             (Ctrl held: a copy goes there). Every slot edit names the effect by its id (fxId), so
+//             it lands on the right effect even when a friend moved it in the meantime.
+//             A slot's controls have the scope 'slot:<fxId>': 'on', 'slotMix' (the slot's "how
+//             much", its mix field; the effect's own Mix knob stays the param 'mix'), 'link' (a pump
+//             or a compressor following another mixer track: the choice lists the numbered mixer
+//             tracks except its own) and the effect's own params (mixFxSet, mixFxParam).
+//   Routes    The number box on an instrument's line in the sequencer and in the instrument
+//             window's bar is a control with the scope 'track:<id>' and the param 'mixer' (a
+//             trackSet, in app.js). Its menu: "next free mixer track", "show in mixer", and every
+//             mixer track by number and name. Alt + click on the box shows its strip in the mixer.
+//   Solo off  takes every instrument and every mixer track out of solo, as one undo step.
+//   Keys      Shift+M mutes the picked instrument, Shift+S solos it alone, Alt+Shift+S adds it to
+//             the solos, Shift+U is "Solo off" (data/keymap.json).
+//   Effects   (an instrument's own, 'fx:<trackId>:<fxId>'; the synth's Effects page and the drum
+//             rack) duplicate, copy, paste, copy to another instrument (the effect's menu), drag by
+//             the handle to reorder. A pump's "Follow" and a compressor's "Listen to" are a link to
+//             another instrument (fxSet key 'link'; '' = the beat for a pump, its own sound for a
+//             compressor).
 //
 // Everything that changes the song goes through store.request, so it undoes, replays and travels
 // to friends like every other edit.
-//
-// Stage 2a (song format 5): the master's effects are now the slots of mixer track 0. Until the
-// mixer window gets its slot column (stage 2b), the master strip's rack still shows them as one
-// list, and the helpers below (addEdit, removeEdit, setEdit, moveEdit) turn its list actions into
-// the mixer edits (mixFxPut, mixFxRemove, mixFxSet, mixFxParam). A master effect cannot follow a
-// track any more (a slot follows a mixer track by number): its link choice does nothing yet.
 
-import { createEffect, copyPlain, slotEffects, DEFAULTS } from './song/song.js';
+import { createEffect, createSlotEffect, copyPlain } from './song/song.js';
 import * as A from './input/actions.js';
+import { findSlot, slotFollowable, nextFreeMixer } from './view/mixRoute.js';
+
+export { findSlot, slotFollowable, nextFreeMixer };
 
 /** @typedef {import('./song/song.js').Effect} Effect */
 /** @typedef {import('./uiState.js').UiState} UiState */
@@ -40,6 +52,7 @@ import * as A from './input/actions.js';
  * @property {UiState} ui
  * @property {(kind: string, arg?: string) => void} redraw
  * @property {(trackId: string) => void} select
+ * @property {(id: string) => void} [showWindow]   shows a window and brings it to the front
  */
 
 /**
@@ -61,12 +74,11 @@ export function createMixerActions(deps) {
   const { defs, store, ui, redraw } = deps;
 
   /**
-   * The effects of a chain.
-   * @param {string} chain   a track id or 'master'
+   * The effects of an instrument.
+   * @param {string} chain   a track id
    * @returns {Effect[]|null}
    */
   function chainOf(chain) {
-    if (chain === 'master') return slotEffects(store.song.mixer[0]);
     const t = store.song.tracks[chain];
     return t ? t.effects : null;
   }
@@ -74,94 +86,15 @@ export function createMixerActions(deps) {
   /**
    * Asks the store for an edit, when there is one.
    * @param {Object|null} edit
-   * @returns {void}
+   * @returns {boolean} the edit was made
    */
   function ask(edit) {
-    if (edit) store.request(edit);
+    return edit ? store.request(edit) : false;
   }
 
   /**
-   * The edit that puts an effect into a chain: fxAdd for a track; for the master, mixFxPut into
-   * the first empty slot after the effect at list place index-1 (or the first empty one).
-   * @param {string} chain
-   * @param {Effect} fx
-   * @param {number} [index]   its place in the list (left out = the end)
-   * @returns {Object|null}
-   */
-  function addEdit(chain, fx, index) {
-    if (chain !== 'master') return index === undefined ? { op: 'fxAdd', trackId: chain, fx } : { op: 'fxAdd', trackId: chain, fx, index };
-    const slots = store.song.mixer[0].slots;
-    let from = 0;
-    if (index !== undefined && index > 0) {
-      const before = chainOf('master')[index - 1];
-      if (before) from = slots.indexOf(before) + 1;
-    } else if (index === undefined) {
-      // At the end: after the last full slot.
-      for (let s = 0; s < slots.length; s++) if (slots[s]) from = s + 1;
-    }
-    let slot = -1;
-    for (let s = from; s < slots.length && slot < 0; s++) if (!slots[s]) slot = s;
-    for (let s = 0; s < slots.length && slot < 0; s++) if (!slots[s]) slot = s;
-    if (slot < 0) return null;
-    const effect = { id: fx.id, type: fx.type, on: fx.on !== false, mix: DEFAULTS.slotMix, params: copyPlain(fx.params), link: '' };
-    return { op: 'mixFxPut', mixer: 0, slot, effect };
-  }
-
-  /**
-   * The edit that takes an effect out of a chain.
-   * @param {string} chain
-   * @param {string} fxId
-   * @returns {Object|null}
-   */
-  function removeEdit(chain, fxId) {
-    if (chain !== 'master') return { op: 'fxRemove', trackId: chain, fxId };
-    const slot = store.song.mixer[0].slots.findIndex((f) => !!f && f.id === fxId);
-    return slot < 0 ? null : { op: 'mixFxRemove', mixer: 0, slot, fxId };
-  }
-
-  /**
-   * The edit that sets one thing of an effect ('on', 'link' or a param id).
-   * @param {string} chain
-   * @param {string} fxId
-   * @param {string} key
-   * @param {any} value
-   * @returns {Object|null}
-   */
-  function setEdit(chain, fxId, key, value) {
-    if (chain !== 'master') return { op: 'fxSet', trackId: chain, fxId, key, value };
-    if (key === 'on') return { op: 'mixFxSet', fxId, key: 'on', value };
-    if (key === 'link') return null;
-    return { op: 'mixFxParam', fxId, param: key, value };
-  }
-
-  /**
-   * The edit that moves an effect to another place in its chain. For the master: the effects
-   * keep the slots that are full, in the new order (one batch, one undo step).
-   * @param {string} chain
-   * @param {string} fxId
-   * @param {number} index
-   * @returns {Object|null}
-   */
-  function moveEdit(chain, fxId, index) {
-    if (chain !== 'master') return { op: 'fxMove', trackId: chain, fxId, index };
-    const slots = store.song.mixer[0].slots;
-    const list = chainOf('master');
-    const from = list.findIndex((f) => f.id === fxId);
-    if (from < 0 || index < 0 || index >= list.length || from === index) return null;
-    const order = list.slice();
-    const [fx] = order.splice(from, 1);
-    order.splice(index, 0, fx);
-    const places = [];
-    for (let s = 0; s < slots.length; s++) if (slots[s]) places.push(s);
-    /** @type {Object[]} */
-    const edits = places.map((s) => ({ op: 'mixFxRemove', mixer: 0, slot: s, fxId: /** @type {any} */ (slots[s]).id }));
-    order.forEach((f, i) => edits.push({ op: 'mixFxPut', mixer: 0, slot: places[i], effect: copyPlain(f) }));
-    return { op: 'batch', edits };
-  }
-
-  /**
-   * The tracks an effect on this chain may listen to, in the order its choice lists them after
-   * its first entry ("the beat" for a pump, "this track" for a compressor).
+   * The instruments an effect on this chain may listen to, in the order its choice lists them
+   * after its first entry ("the beat" for a pump, "this track" for a compressor).
    * @param {string} chain
    * @returns {string[]}
    */
@@ -170,8 +103,9 @@ export function createMixerActions(deps) {
   }
 
   /**
-   * A knob, choice or switch of an effect: the fxSet edit for it (or null when nothing changes).
-   * @param {string} scope
+   * A knob, choice or switch of an instrument's effect: the fxSet edit for it (or null when nothing
+   * changes).
+   * @param {string} scope   'fx:<trackId>:<fxId>'
    * @param {string} param
    * @param {number} value
    * @returns {Object|null}
@@ -187,34 +121,72 @@ export function createMixerActions(deps) {
     else v = value;
     const now = param === 'on' ? fx.on : param === 'link' ? (fx.link || '') : fx.params[param];
     if (now === v) return null;
-    return setEdit(s.chain, s.fxId, param, v);
+    return { op: 'fxSet', trackId: s.chain, fxId: s.fxId, key: param, value: v };
   }
 
   /**
-   * A copy of an effect for a chain, under a new id. A link the new home cannot have (to itself,
-   * or to a track that is gone) is left out.
+   * A knob, choice or switch of an effect in a mixer slot: the mixFxSet or mixFxParam edit for it
+   * (or null when nothing changes).
+   * @param {string} scope   'slot:<fxId>'
+   * @param {string} param   'on', 'slotMix' (the slot's own "how much"), 'link' or a param id of its type
+   * @param {number} value
+   * @returns {Object|null}
+   */
+  function slotEdit(scope, param, value) {
+    if (!scope.startsWith('slot:')) return null;
+    const fxId = scope.slice(5);
+    const at = findSlot(store.song, fxId);
+    if (!at) return null;
+    const fx = at.fx;
+    if (param === 'on') {
+      const v = value >= 0.5;
+      return v === fx.on ? null : { op: 'mixFxSet', fxId, key: 'on', value: v };
+    }
+    if (param === 'slotMix') return value === fx.mix ? null : { op: 'mixFxSet', fxId, key: 'mix', value };
+    if (param === 'link') {
+      const i = Math.round(value);
+      const n = i <= 0 ? 0 : slotFollowable(store.song, at.mixer)[i - 1] || 0;
+      const v = n ? String(n) : '';
+      return v === (fx.link || '') ? null : { op: 'mixFxSet', fxId, key: 'link', value: v };
+    }
+    return value === fx.params[param] ? null : { op: 'mixFxParam', fxId, param, value };
+  }
+
+  /**
+   * A copy of an effect for an instrument, under a new id. A link the new home cannot have (to
+   * itself, or to an instrument that is gone) is left out.
    * @param {{type: string, on: boolean, params: Object<string, number>, link?: string}} fx
    * @param {string} chain   where it is going
    * @returns {Effect}
    */
   function copyFor(fx, chain) {
-    const link = chain !== 'master' && typeof fx.link === 'string' && fx.link !== '' && fx.link !== chain && store.song.tracks[fx.link] ? fx.link : '';
+    const link = typeof fx.link === 'string' && fx.link !== '' && fx.link !== chain && store.song.tracks[fx.link] ? fx.link : '';
     return { id: store.newId(), type: fx.type, on: fx.on !== false, params: copyPlain(fx.params), link };
   }
 
   /**
-   * True when a chain can take one more effect.
+   * True when an instrument can take one more effect.
    * @param {string} chain
    * @returns {boolean}
    */
   function hasRoom(chain) {
-    if (chain === 'master') return store.song.mixer[0].slots.some((f) => !f);
     const list = chainOf(chain);
     return !!list && list.length < defs.limits.maxEffects;
   }
 
   /**
-   * One of the effect shortcuts (see the top of this file).
+   * The edit that puts an effect into an instrument's chain.
+   * @param {string} chain
+   * @param {Effect} fx
+   * @param {number} [index]   its place in the list (left out = the end)
+   * @returns {Object}
+   */
+  function addEdit(chain, fx, index) {
+    return index === undefined ? { op: 'fxAdd', trackId: chain, fx } : { op: 'fxAdd', trackId: chain, fx, index };
+  }
+
+  /**
+   * One of the effect shortcuts of an instrument's rack (see the top of this file).
    * @param {any} a   the fxTool action
    * @returns {void}
    */
@@ -224,46 +196,22 @@ export function createMixerActions(deps) {
     const fx = at >= 0 ? list[at] : null;
     if (a.tool === 'duplicate') {
       if (fx && hasRoom(a.chain)) ask(addEdit(a.chain, copyFor(fx, a.chain), at + 1));
-      ui.fxMenu = null;
     } else if (a.tool === 'copy') {
       if (fx) ui.fxClip = { type: fx.type, name: defs.effects.types[fx.type] ? defs.effects.types[fx.type].name : fx.type, on: fx.on, params: copyPlain(fx.params), link: fx.link || '' };
-      ui.fxMenu = null;
     } else if (a.tool === 'paste') {
-      if (ui.fxClip && defs.effects.types[ui.fxClip.type] && hasRoom(a.chain)) {
-        // After the effect whose menu asked, or at the end (the rack's own Paste).
-        ask(addEdit(a.chain, copyFor(ui.fxClip, a.chain), at >= 0 ? at + 1 : undefined));
-      }
-      ui.fxMenu = null;
+      // After the effect whose menu asked, or at the end (the rack's own Paste).
+      if (ui.fxClip && defs.effects.types[ui.fxClip.type] && hasRoom(a.chain)) ask(addEdit(a.chain, copyFor(ui.fxClip, a.chain), at >= 0 ? at + 1 : undefined));
     } else if (a.tool === 'copyTo') {
       if (fx && a.to !== a.chain && hasRoom(a.to)) ask(addEdit(a.to, copyFor(fx, a.to)));
-      ui.fxMenu = null;
     }
+    ui.fxMenu = null;
     redraw('fx');
-  }
-
-  /**
-   * An effect dropped on a mixer strip: it moves to the end of that track's chain (one undo
-   * step), or with Ctrl held a copy goes there and the effect stays.
-   * @param {string} from   the chain it came from
-   * @param {string} fxId
-   * @param {string} to     the strip's chain
-   * @param {boolean} copy
-   * @returns {void}
-   */
-  function fxToStrip(from, fxId, to, copy) {
-    const fx = (chainOf(from) || []).find((f) => f.id === fxId);
-    if (!fx || to === from || !hasRoom(to)) return;
-    const add = addEdit(to, copyFor(fx, to));
-    const remove = removeEdit(from, fxId);
-    if (!add) return;
-    if (copy) store.request(add);
-    else if (remove) store.request({ op: 'batch', edits: [add, remove] });
   }
 
   // ---------------------------------------------------------------- mute and solo
 
   /**
-   * A press on a solo button (or its key): alone, or added to the others.
+   * A press on an instrument's solo button (or its key): alone, or added to the others.
    * @param {string} trackId
    * @param {boolean} add   Ctrl was held: leave the other solos as they are
    * @returns {void}
@@ -283,11 +231,166 @@ export function createMixerActions(deps) {
     store.request(edits.length === 1 ? edits[0] : { op: 'batch', edits });
   }
 
-  /** Takes every track out of solo, as one undo step. @returns {void} */
+  /**
+   * A press on a mixer strip's solo button: that mixer track alone among the numbered mixer
+   * tracks, or (Ctrl) added to the others. The master has none.
+   * @param {number} n
+   * @param {boolean} add
+   * @returns {void}
+   */
+  function mixSoloPress(n, add) {
+    const mixer = store.song.mixer;
+    const mt = mixer[n];
+    if (!mt || n === 0) return;
+    if (add || mt.solo) {
+      store.request({ op: 'mixSet', mixer: n, key: 'solo', value: !mt.solo });
+      return;
+    }
+    /** @type {Object[]} */
+    const edits = [];
+    for (let i = 1; i < mixer.length; i++) if (i !== n && mixer[i].solo) edits.push({ op: 'mixSet', mixer: i, key: 'solo', value: false });
+    edits.push({ op: 'mixSet', mixer: n, key: 'solo', value: true });
+    store.request(edits.length === 1 ? edits[0] : { op: 'batch', edits });
+  }
+
+  /** Takes every instrument and every mixer track out of solo, as one undo step. @returns {void} */
   function soloClear() {
     const song = store.song;
+    /** @type {Object[]} */
     const edits = song.trackOrder.filter((id) => song.tracks[id].solo).map((id) => ({ op: 'trackSet', trackId: id, key: 'solo', value: false }));
+    for (let i = 1; i < song.mixer.length; i++) if (song.mixer[i].solo) edits.push({ op: 'mixSet', mixer: i, key: 'solo', value: false });
     if (edits.length) store.request(edits.length === 1 ? edits[0] : { op: 'batch', edits });
+  }
+
+  // ---------------------------------------------------------------- strips and slots
+
+  /**
+   * A mixer number from an action field.
+   * @param {any} v
+   * @returns {number}   -1 when it is not a mixer track of the song
+   */
+  function mixerOf(v) {
+    const n = Number(v);
+    return Number.isInteger(n) && n >= 0 && n < store.song.mixer.length ? n : -1;
+  }
+
+  /**
+   * A slot number from an action field.
+   * @param {any} v
+   * @returns {number}   -1 when it is not a slot
+   */
+  function slotOf(v) {
+    const s = Number(v);
+    return Number.isInteger(s) && s >= 0 && s < defs.limits.mixerSlots ? s : -1;
+  }
+
+  /**
+   * Picks a strip (its slots show); another strip forgets the picked slot.
+   * @param {number} n
+   * @returns {void}
+   */
+  function pickStrip(n) {
+    if (n < 0) return;
+    if (ui.mixerSel !== n) ui.mixerSlot = -1;
+    ui.mixerSel = n;
+  }
+
+  /**
+   * Moves an effect inside its strip: into a gap, or swapped with the effect there. The picked
+   * slot follows the effect it showed.
+   * @param {number} n
+   * @param {number} from
+   * @param {number} to
+   * @returns {void}
+   */
+  function moveSlot(n, from, to) {
+    const mt = store.song.mixer[n];
+    const fx = mt ? mt.slots[from] : null;
+    if (!fx || to < 0 || to >= mt.slots.length || to === from) return;
+    const other = mt.slots[to];
+    if (!store.request({ op: 'mixFxMove', mixer: n, from, to, fxId: fx.id })) return;
+    if (ui.mixerSel === n && ui.mixerSlot === from) ui.mixerSlot = to;
+    else if (ui.mixerSel === n && ui.mixerSlot === to && other) ui.mixerSlot = from;
+  }
+
+  /**
+   * A slot dropped on another strip: the effect moves into that mixer track's first empty slot
+   * (one undo step), or with Ctrl a copy goes there and the effect stays.
+   * @param {number} n      the strip it came from
+   * @param {string} fxId
+   * @param {number} to     the strip it was dropped on
+   * @param {boolean} copy
+   * @returns {void}
+   */
+  function slotToStrip(n, fxId, to, copy) {
+    const at = findSlot(store.song, fxId);
+    const target = store.song.mixer[to];
+    if (!at || at.mixer !== n || !target || to === n) return;
+    const free = target.slots.findIndex((f) => !f);
+    if (free < 0) return;
+    if (copy) {
+      const fx = at.fx;
+      // A link to the mixer track it now sits on (or to the master) is left out.
+      const link = fx.link && fx.link !== String(to) ? fx.link : '';
+      store.request({ op: 'mixFxPut', mixer: to, slot: free, effect: { id: store.newId(), type: fx.type, on: fx.on, mix: fx.mix, params: copyPlain(fx.params), link } });
+    } else if (store.request({ op: 'mixFxMove', mixer: n, from: at.slot, to: free, toMixer: to, fxId })) {
+      if (ui.mixerSel === n && ui.mixerSlot === at.slot) ui.mixerSlot = -1;
+    }
+  }
+
+  /**
+   * Puts the type picked in the open list into its slot, or in place of the effect there.
+   * @param {string} kind
+   * @returns {void}
+   */
+  function slotPut(kind) {
+    const p = ui.slotPop;
+    ui.slotPop = null;
+    if (!p || p.kind !== 'types' || !defs.effects.types[kind]) return;
+    const mt = store.song.mixer[p.mixer];
+    const there = mt ? mt.slots[p.slot] : null;
+    if (!mt) return;
+    if (p.mode === 'replace') {
+      if (there && there.type !== kind) store.request({ op: 'mixFxSet', fxId: there.id, key: 'type', value: kind });
+    } else if (!there) {
+      const effect = createSlotEffect(defs, kind, store.newId());
+      if (effect && store.request({ op: 'mixFxPut', mixer: p.mixer, slot: p.slot, effect })) pickStrip(p.mixer);
+    }
+    ui.mixerSel = p.mixer;
+    ui.mixerSlot = p.slot;
+  }
+
+  /**
+   * A tool of a slot's menu.
+   * @param {any} a   { tool, mixer, slot }
+   * @returns {void}
+   */
+  function slotTool(a) {
+    const n = mixerOf(a.mixer);
+    const s = slotOf(a.slot);
+    ui.slotPop = null;
+    const mt = n >= 0 ? store.song.mixer[n] : null;
+    const fx = mt && s >= 0 ? mt.slots[s] : null;
+    if (!fx) return;
+    if (a.tool === 'replace') ui.slotPop = { kind: 'types', mixer: n, slot: s, mode: 'replace' };
+    else if (a.tool === 'remove') {
+      if (store.request({ op: 'mixFxRemove', mixer: n, slot: s, fxId: fx.id }) && ui.mixerSel === n && ui.mixerSlot === s) ui.mixerSlot = -1;
+    } else if (a.tool === 'up') moveSlot(n, s, s - 1);
+    else if (a.tool === 'down') moveSlot(n, s, s + 1);
+  }
+
+  /**
+   * Plays an instrument into a mixer track. While that instrument is the picked one, the mixer's
+   * picked strip follows it.
+   * @param {string} trackId
+   * @param {number} n
+   * @returns {void}
+   */
+  function route(trackId, n) {
+    const t = store.song.tracks[trackId];
+    if (!t || n < 0) return;
+    if (t.mixer !== n) store.request({ op: 'trackSet', trackId, key: 'mixer', value: n });
+    if (ui.selectedTrack === trackId) pickStrip(n);
   }
 
   /**
@@ -301,10 +404,11 @@ export function createMixerActions(deps) {
       case A.ACTION_PARAM_CHANGE: {
         // Only a click on a solo button is ours: every other control goes on to app.js.
         const target = a.target || {};
-        if (a.via !== 'click' || target.param !== 'solo' || !String(target.scope).startsWith('track:')) return false;
-        ui.activeKey = '';
-        soloPress(String(target.scope).slice(6), !!(a.mods && a.mods.ctrl));
-        return true;
+        const scope = String(target.scope);
+        if (a.via !== 'click' || target.param !== 'solo') return false;
+        if (scope.startsWith('track:')) { ui.activeKey = ''; soloPress(scope.slice(6), !!(a.mods && a.mods.ctrl)); return true; }
+        if (scope.startsWith('mix:')) { ui.activeKey = ''; mixSoloPress(Number(scope.slice(4)), !!(a.mods && a.mods.ctrl)); return true; }
+        return false;
       }
       case A.ACTION_SOLO_CLEAR: soloClear(); return true;
       case A.ACTION_MUTE_PICKED: {
@@ -315,47 +419,115 @@ export function createMixerActions(deps) {
       case A.ACTION_SOLO_PICKED: soloPress(ui.selectedTrack, false); return true;
       case A.ACTION_SOLO_ADD_PICKED: soloPress(ui.selectedTrack, true); return true;
 
-      case A.ACTION_TRACK_SELECT:
-        // A track picked anywhere else takes the mixer off the master strip (not ours to finish:
-        // app.js goes on to pick the track).
-        if (ui.mixerSel === 'master') { ui.mixerSel = ''; redraw('mixer'); }
-        return false;
+      // ---- strips
       case A.ACTION_STRIP_SELECT:
-        ui.mixerSel = a.id;
-        if (a.id !== 'master' && store.song.tracks[a.id] && ui.selectedTrack !== a.id) deps.select(a.id);
+        pickStrip(mixerOf(a.mixer));
         redraw('mixer');
         return true;
-      case A.ACTION_STRIP_MENU:
-        if (!store.song.tracks[a.id]) return true;
-        ui.stripMenu = ui.stripMenu === a.id ? '' : a.id;
-        ui.stripRenaming = '';
-        redraw('mixer');
-        return true;
-      case A.ACTION_STRIP_RENAME_START:
-        if (!store.song.tracks[a.id]) return true;
-        ui.stripMenu = '';
-        ui.stripRenaming = a.id;
-        redraw('mixer');
-        return true;
-      case A.ACTION_STRIP_RENAME: {
-        const name = String(a.value || '').trim();
-        const t = store.song.tracks[a.id];
-        // The field reports when it loses focus, also after Escape closed it: only the one open counts.
-        const open = ui.stripRenaming === a.id;
-        if (open) ui.stripRenaming = '';
-        if (open && t && name && name !== t.name) store.request({ op: 'trackSet', trackId: t.id, key: 'name', value: name });
+      case A.ACTION_STRIP_MENU: {
+        const n = mixerOf(a.mixer);
+        ui.stripMenu = n < 0 || ui.stripMenu === n ? -1 : n;
+        ui.stripRenaming = -1;
         redraw('mixer');
         return true;
       }
-      case A.ACTION_STRIP_MOVE: {
-        const order = store.song.trackOrder;
-        const from = order.indexOf(a.id);
-        const to = from + (Number(a.dir) < 0 ? -1 : 1);
-        if (from >= 0 && to >= 0 && to < order.length) store.request({ op: 'trackMove', trackId: a.id, index: to });
+      case A.ACTION_STRIP_RENAME_START: {
+        const n = mixerOf(a.mixer);
+        ui.stripMenu = -1;
+        // The master keeps its name.
+        ui.stripRenaming = n > 0 ? n : -1;
+        redraw('mixer');
+        return true;
+      }
+      case A.ACTION_STRIP_RENAME: {
+        const n = mixerOf(a.mixer);
+        const name = String(a.value || '').trim();
+        // The field reports when it loses focus, also after Escape closed it: only the one open counts.
+        const open = n > 0 && ui.stripRenaming === n;
+        if (open) ui.stripRenaming = -1;
+        if (open && name !== store.song.mixer[n].name) store.request({ op: 'mixSet', mixer: n, key: 'name', value: name });
+        redraw('mixer');
+        return true;
+      }
+      case A.ACTION_STRIP_COLOR: {
+        const n = mixerOf(a.mixer);
+        ui.stripMenu = -1;
+        const c = Number(a.color);
+        if (n >= 0 && Number.isInteger(c) && c !== store.song.mixer[n].color) store.request({ op: 'mixSet', mixer: n, key: 'color', value: c });
+        redraw('mixer');
+        return true;
+      }
+      case A.ACTION_MIX_SHOW: {
+        const t = a.track !== undefined ? store.song.tracks[a.track] : null;
+        const n = t ? t.mixer : mixerOf(a.mixer);
+        ui.routeMenu = null;
+        if (n < 0) return true;
+        pickStrip(n);
+        if (deps.showWindow) deps.showWindow('mixer');
+        redraw('mixer');
+        redraw('seq');
+        redraw('header');
+        return true;
+      }
+
+      // ---- slots
+      case A.ACTION_SLOT_PICK: {
+        const n = mixerOf(a.mixer);
+        const s = slotOf(a.slot);
+        if (n < 0 || s < 0) return true;
+        pickStrip(n);
+        if (store.song.mixer[n].slots[s]) { ui.mixerSlot = s; ui.slotPop = null; }
+        else {
+          const p = ui.slotPop;
+          ui.slotPop = p && p.kind === 'types' && p.mixer === n && p.slot === s ? null : { kind: 'types', mixer: n, slot: s, mode: 'put' };
+        }
+        redraw('mixer');
+        return true;
+      }
+      case A.ACTION_SLOT_TYPES: {
+        const n = mixerOf(a.mixer);
+        const s = slotOf(a.slot);
+        const p = ui.slotPop;
+        const mode = a.mode === 'replace' ? 'replace' : 'put';
+        ui.slotPop = n < 0 || s < 0 || (p && p.kind === 'types' && p.mixer === n && p.slot === s) ? null : { kind: 'types', mixer: n, slot: s, mode };
+        redraw('mixer');
+        return true;
+      }
+      case A.ACTION_SLOT_PUT: slotPut(String(a.kind)); redraw('mixer'); return true;
+      case A.ACTION_SLOT_MENU: {
+        const n = mixerOf(a.mixer);
+        const s = slotOf(a.slot);
+        const p = ui.slotPop;
+        const full = n >= 0 && s >= 0 && !!store.song.mixer[n].slots[s];
+        ui.slotPop = !full || (p && p.kind === 'menu' && p.mixer === n && p.slot === s) ? null : { kind: 'menu', mixer: n, slot: s, mode: 'put' };
+        if (full) pickStrip(n);
+        redraw('mixer');
+        return true;
+      }
+      case A.ACTION_SLOT_TOOL: slotTool(a); redraw('mixer'); return true;
+      case A.ACTION_SLOT_CLOSE: ui.mixerSlot = -1; redraw('mixer'); return true;
+
+      // ---- the number box that links an instrument to its mixer track
+      case A.ACTION_ROUTE_MENU: {
+        const m = ui.routeMenu;
+        const from = String(a.from || '');
+        ui.routeMenu = !store.song.tracks[a.track] || (m && m.trackId === a.track && m.from === from) ? null : { trackId: a.track, from };
+        redraw('seq');
+        redraw('header');
+        return true;
+      }
+      case A.ACTION_ROUTE_SET: {
+        ui.routeMenu = null;
+        const n = a.mixer === 'free' ? nextFreeMixer(store.song) : mixerOf(a.mixer);
+        if (a.mixer === 'free' && n === 0) { redraw('seq'); redraw('header'); return true; }
+        route(String(a.track), n);
+        redraw('seq');
+        redraw('header');
         redraw('mixer');
         return true;
       }
 
+      // ---- an instrument's own effects
       case A.ACTION_FX_ADD_OPEN: ui.fxAddOpen = ui.fxAddOpen === a.chain ? '' : a.chain; redraw('fx'); return true;
       case A.ACTION_FX_ADD: {
         ui.fxAddOpen = '';
@@ -367,18 +539,17 @@ export function createMixerActions(deps) {
       }
       case A.ACTION_FX_REMOVE:
         ui.fxMenu = null;
-        ask(removeEdit(a.chain, a.id));
+        if (chainOf(a.chain)) ask({ op: 'fxRemove', trackId: a.chain, fxId: a.id });
         redraw('fx');
         return true;
       case A.ACTION_FX_TOGGLE: {
         const fx = (chainOf(a.chain) || []).find((f) => f.id === a.id);
-        if (fx) ask(setEdit(a.chain, a.id, 'on', !fx.on));
+        if (fx) ask({ op: 'fxSet', trackId: a.chain, fxId: a.id, key: 'on', value: !fx.on });
         return true;
       }
       case A.ACTION_FX_SHOW: {
         if (!(chainOf(a.chain) || []).some((f) => f.id === a.id)) return true;
-        ui.mixerSel = a.chain;
-        if (a.chain !== 'master' && ui.selectedTrack !== a.chain) deps.select(a.chain);
+        if (ui.selectedTrack !== a.chain) deps.select(a.chain);
         ui.fxFocus = { chain: a.chain, id: a.id, at: performance.now() };
         redraw('fx');
         return true;
@@ -395,26 +566,28 @@ export function createMixerActions(deps) {
         return true;
       case A.ACTION_FX_TOOL: fxTool(a); return true;
 
+      // ---- dragging: an instrument's effect in its rack, a slot in the mixer
       case A.ACTION_ITEM_DRAG: ui.itemDrag = a.phase === 'end' ? null : a; redraw('fx'); return true;
       case A.ACTION_ITEM_DROP: {
         const group = String(a.group);
-        if (group === 'strips') {
-          // A strip dropped on another strip's place: the track moves there.
-          const from = store.song.trackOrder.indexOf(a.id);
-          if (from >= 0 && a.index >= 0 && from !== a.index) store.request({ op: 'trackMove', trackId: a.id, index: a.index });
+        if (group.startsWith('slots:')) {
+          const n = mixerOf(group.slice(6));
+          if (n < 0) return true;
+          if (a.index < 0 && a.zone !== undefined && a.zone !== null) { slotToStrip(n, String(a.id), mixerOf(a.zone), !!a.copy); return true; }
+          const at = findSlot(store.song, String(a.id));
+          if (at && at.mixer === n) moveSlot(n, at.slot, slotOf(a.index));
           return true;
         }
         if (!group.startsWith('fx:')) return true;
         const chain = group.slice(3);
-        if (a.index < 0 && a.zone) { fxToStrip(chain, a.id, String(a.zone), !!a.copy); return true; }
         const list = chainOf(chain) || [];
         const from = list.findIndex((f) => f.id === a.id);
-        if (from >= 0 && a.index >= 0 && from !== a.index) ask(moveEdit(chain, a.id, a.index));
+        if (from >= 0 && a.index >= 0 && from !== a.index) ask({ op: 'fxMove', trackId: chain, fxId: a.id, index: a.index });
         return true;
       }
       default: return false;
     }
   }
 
-  return { handle, fxEdit };
+  return { handle, fxEdit, slotEdit };
 }

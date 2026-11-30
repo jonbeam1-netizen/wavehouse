@@ -87,7 +87,8 @@ export function createApp(deps) {
   function popoverOpen() {
     const su = /** @type {any} */ (ui).synthUi;
     if (su && (su.ctlMenu || su.blockMenu)) return true;
-    return ui.menu !== '' || ui.fxAddOpen !== '' || ui.openChoice !== '' || ui.presetOpen || ui.colorFor !== '' || ui.seqMenu !== null || ui.rollMenu !== null || ui.plMenu !== null || ui.patMenu !== null;
+    return ui.menu !== '' || ui.fxAddOpen !== '' || ui.openChoice !== '' || ui.presetOpen || ui.colorFor !== '' || ui.seqMenu !== null || ui.rollMenu !== null || ui.plMenu !== null || ui.patMenu !== null
+      || ui.slotPop !== null || ui.routeMenu !== null || ui.stripMenu >= 0;
   }
 
   /**
@@ -125,6 +126,9 @@ export function createApp(deps) {
     ui.selectedTrack = id;
     // The piano roll shows this instrument now: its notes come into view.
     if (changed) { ui.roll.sel.clear(); ui.roll.fresh = []; patterns.centreRoll(); }
+    // The mixer picks the mixer track this instrument plays into (as FL Studio does).
+    const t = store.song.tracks[id];
+    if (changed && t && ui.mixerSel !== t.mixer) { ui.mixerSel = t.mixer; ui.mixerSlot = -1; }
     ui.selectedMod = '';
     ui.presetOpen = false;
     ui.openChoice = '';
@@ -358,9 +362,9 @@ export function createApp(deps) {
    */
   function current(scope, param) {
     const song = store.song;
-    // The master strip's fader still reports as the song's 'masterVolume' (stage 2a): it is mixer track 0.
-    if (scope === 'song' && param === 'masterVolume') return song.mixer[0].volume;
     if (scope === 'song') return /** @type {any} */ (song)[param];
+    // A mixer strip's fader, pan, mute or solo ('mix:<n>', 0 = the master).
+    if (scope.startsWith('mix:')) { const mt = song.mixer[Number(scope.slice(4))]; return mt ? /** @type {any} */ (mt)[param] : undefined; }
     if (scope.startsWith('track:')) { const t = song.tracks[scope.slice(6)]; return t ? /** @type {any} */ (t)[param] : undefined; }
     if (scope.startsWith('mod:') || scope.startsWith('modsrc:')) {
       const t = song.tracks[scope.slice(scope.indexOf(':') + 1)];
@@ -380,7 +384,8 @@ export function createApp(deps) {
    */
   function redrawControl(scope, param) {
     if (scope === 'song' || scope === 'local') { redraw('top'); redraw('mixer'); redraw('seq'); }
-    else if (scope.startsWith('track:')) { redraw('row', scope.slice(6)); redraw('mixer'); redraw('seq'); }
+    else if (scope.startsWith('track:')) { redraw('row', scope.slice(6)); redraw('mixer'); redraw('seq'); if (param === 'mixer') redraw('header'); }
+    else if (scope.startsWith('mix:') || scope.startsWith('slot:')) redraw('mixer');
     else if (scope.startsWith('mod:') || scope.startsWith('modsrc:')) redraw('mods');
     else redraw('param', param);
   }
@@ -408,22 +413,32 @@ export function createApp(deps) {
       return;
     }
 
-    // An effect's knob, choice or switch (appMix.js turns it into an fxSet).
-    if (scope.startsWith('fx:')) {
-      const fe = mix.fxEdit(scope, param, value);
+    // An instrument's effect, or an effect in a mixer slot: a knob, choice or switch (appMixer.js
+    // turns it into an fxSet, or a mixFxSet / mixFxParam).
+    if (scope.startsWith('fx:') || scope.startsWith('slot:')) {
+      const fe = scope.startsWith('fx:') ? mix.fxEdit(scope, param, value) : mix.slotEdit(scope, param, value);
       if (fe) store.request(fe, { gesture: a.gesture });
-      else redraw('fx');
+      else redraw(scope.startsWith('fx:') ? 'fx' : 'mixer');
       if (a.via === 'list') redraw('fx');
       return;
     }
 
     /** @type {Edit|null} */
     let edit = null;
-    if (scope === 'song' && param === 'masterVolume') edit = { op: 'mixSet', mixer: 0, key: 'volume', value };
-    else if (scope === 'song') edit = { op: 'songSet', key: param, value };
-    else if (scope.startsWith('track:')) {
+    if (scope === 'song') edit = { op: 'songSet', key: param, value };
+    else if (scope.startsWith('mix:')) {
+      // A mixer strip's fader, pan, mute or solo (0 = the master).
       const v = param === 'mute' || param === 'solo' ? value >= 0.5 : value;
+      edit = { op: 'mixSet', mixer: Number(scope.slice(4)), key: param, value: v };
+    } else if (scope.startsWith('track:')) {
+      const v = param === 'mute' || param === 'solo' ? value >= 0.5 : param === 'mixer' ? Math.round(value) : value;
       edit = { op: 'trackSet', trackId: scope.slice(6), key: param, value: v };
+      // The number box of the picked instrument: the mixer's picked strip follows it.
+      const trackId = scope.slice(6);
+      if (param === 'mixer' && trackId === ui.selectedTrack && store.song.mixer[v]) {
+        if (ui.mixerSel !== v) ui.mixerSlot = -1;
+        ui.mixerSel = v;
+      }
     } else if (scope.startsWith('mod:')) {
       edit = { op: 'modSet', trackId: scope.slice(4), modId: param, key: 'amount', value: Math.min(RANGES.amount.max, Math.max(RANGES.amount.min, value)) };
       ui.selectedMod = param;
@@ -546,7 +561,7 @@ export function createApp(deps) {
     showWindow: (id) => wins.show(id),
     say: (text, error) => { if (songs) songs.say(text, error); },
   });
-  const mix = createMixActions({ defs, store, sessionStore, ui, redraw, position: deps.position, select });
+  const mix = createMixActions({ defs, store, sessionStore, ui, redraw, position: deps.position, select, showWindow: (id) => wins.show(id) });
   songs = createSongActions({
     defs, store, sessionStore, engine, ui, settings, redraw, select, position: deps.position,
     library: deps.library, autosave: deps.autosave, filesConfig: deps.filesConfig, netTiming: deps.netTiming, version: deps.version,
@@ -727,7 +742,8 @@ export function createApp(deps) {
       case 'trackSet':
         redraw('row', edit.trackId);
         redraw('mixer');
-        if (edit.key === 'name' || edit.key === 'color') redraw('fx');
+        // The mixer strips name their instruments; the effects pages say which mixer track follows.
+        if (edit.key === 'name' || edit.key === 'color' || edit.key === 'mixer') redraw('fx');
         if (instShows(edit.trackId)) redraw('header');
         // Names, colours, mute and solo show in the sequencer and the playlist too.
         if (edit.key !== 'volume' && edit.key !== 'pan') { redraw('seq'); redraw('playlist'); }
@@ -754,8 +770,16 @@ export function createApp(deps) {
         redraw('seq');
         return;
       case 'fxAdd': case 'fxRemove': case 'fxMove': case 'fxSet':
-      case 'mixSet': case 'mixFxPut': case 'mixFxRemove': case 'mixFxMove': case 'mixFxSet': case 'mixFxParam':
         redraw('fx');
+        redraw('mixer');
+        return;
+      case 'mixSet':
+        // A mixer track's name or colour also shows in the number boxes' menus and the effects pages.
+        redraw('fx');
+        redraw('mixer');
+        if (edit.key === 'name' || edit.key === 'color') { redraw('seq'); redraw('header'); }
+        return;
+      case 'mixFxPut': case 'mixFxRemove': case 'mixFxMove': case 'mixFxSet': case 'mixFxParam':
         redraw('mixer');
         return;
       case 'noteAdd': case 'noteRemove': case 'noteSet': case 'rowSet': case 'patternAdd': case 'patternRemove':
@@ -820,8 +844,12 @@ export function createApp(deps) {
     else if (!ui.selectedTrack && store.song.trackOrder.length) select(store.song.trackOrder[0]);
     const t = selected();
     if (ui.selectedMod && (!t || !t.mods.some((m) => m.id === ui.selectedMod))) { ui.selectedMod = ''; redraw('mods'); }
-    if (ui.mixerSel && ui.mixerSel !== 'master' && !tracks[ui.mixerSel]) { ui.mixerSel = ''; redraw('mixer'); }
-    if (ui.fxAddOpen && ui.fxAddOpen !== 'master' && !tracks[ui.fxAddOpen]) { ui.fxAddOpen = ''; redraw('fx'); }
+    // The picked slot whose effect is gone (removed, moved away by a friend, undone).
+    const strip = store.song.mixer[ui.mixerSel];
+    if (!strip) { ui.mixerSel = 0; ui.mixerSlot = -1; redraw('mixer'); }
+    else if (ui.mixerSlot >= 0 && !strip.slots[ui.mixerSlot]) { ui.mixerSlot = -1; redraw('mixer'); }
+    if (ui.routeMenu && !tracks[ui.routeMenu.trackId]) { ui.routeMenu = null; redraw('seq'); redraw('header'); }
+    if (ui.fxAddOpen && !tracks[ui.fxAddOpen]) { ui.fxAddOpen = ''; redraw('fx'); }
     if (ui.renaming && !tracks[ui.renaming]) ui.renaming = '';
     if (ui.colorFor && !tracks[ui.colorFor]) ui.colorFor = '';
     // A new track gets its bar in the instrument tray; a removed one loses bar and window.

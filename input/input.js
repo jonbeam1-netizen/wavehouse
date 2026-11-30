@@ -153,7 +153,11 @@
 //                 solos (appMixer.js decides that from the mods the click carries)
 //   choice        the arrows step (and wrap), the name opens the list (choiceOpen), a list item
 //                 picks, wheel and arrow keys step
-//   number box    drag like a knob; a click without dragging starts typing; Enter keeps, Escape undoes
+//   number box    drag like a knob; a click without dragging starts typing; Enter keeps, Escape undoes.
+//                 A box with data-kind "choice" moves in whole steps (the mixer number on an
+//                 instrument). data-zero names a word that means 0 when typed ("m": the master).
+//                 data-alt-action: Alt + click sends that action instead (with the box's data-*
+//                 fields): Alt + click on a mixer number shows its strip in the mixer (mixShow)
 //   mod chip      drag it onto a knob that takes modulation
 //   surfaces      see input/surfaces.js and input/surfaces/*.js. A surface handler may give the
 //                 right button a drag of its own (secondaryMove, secondaryRelease).
@@ -305,7 +309,10 @@ export function startInput(root, onAction, options) {
     // Named text fields report on focusout (below), also when nothing was typed.
     if (el.dataset.change) return;
     if (el.dataset.control !== 'number') return;
-    const typed = parseFloat(el.value.replace(',', '.'));
+    const text = el.value.trim();
+    let typed = parseFloat(text.replace(',', '.'));
+    // A number box may name a word that means 0 (data-zero: "m" for the master in a mixer number).
+    if (!Number.isFinite(typed) && el.dataset.zero && text && text.toLowerCase().startsWith(el.dataset.zero)) typed = 0;
     if (!Number.isFinite(typed)) { el.value = el.defaultValue; return; }
     params.once(readControl(el), typed, 'type');
   }, { signal });

@@ -260,6 +260,15 @@ export function startPointer(deps) {
     // A number box being typed in keeps the pointer for placing the text cursor.
     if (kind === 'number' && document.activeElement === el) return;
     ev.preventDefault();
+    // Alt + click on a control that names an action of its own for it (data-alt-action): that
+    // action, with the control's data-* fields (a mixer number box: show its strip in the mixer).
+    if (ev.altKey && el instanceof HTMLElement && el.dataset.altAction) {
+      /** @type {Object<string, string>} */
+      const fields = {};
+      for (const [k, v] of Object.entries(el.dataset)) if (k !== 'altAction' && k !== 'context' && v !== undefined) fields[k] = v;
+      emit(el.dataset.altAction, fields);
+      return;
+    }
     // Alt + drag on a knob or fader that has a modulation route sets that route's depth: the
     // control carries a part of its own for it (the knob's ring; scope 'mod:<trackId>').
     if (ev.altKey && kind !== 'number' && el instanceof HTMLElement) {

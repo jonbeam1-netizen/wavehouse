@@ -146,7 +146,8 @@ export function createSongActions(deps) {
     ui.patternStart = 0;
     ui.patternLen = {};
     ui.seqFolded.clear();
-    ui.mixerSel = '';
+    ui.mixerSel = 0;
+    ui.mixerSlot = -1;
     ui.focus = '';
     ui.pasteAt = 0;
     ui.playingMode = '';

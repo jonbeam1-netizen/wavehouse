@@ -255,7 +255,7 @@ export const ACTION_ITEM_DRAG = 'itemDrag';
 export const ACTION_ITEM_DROP = 'itemDrop';
 /** The pointer over a song pane, in musical places (presence). { surface, step, row } */
 export const ACTION_POINTER_AT = 'pointerAt';
-/** Pick a mixer strip (a track id, or 'master'). { id } */
+/** Pick a mixer strip: its slots show beside the strips. { mixer } (its number as a string, '0' = the master) */
 export const ACTION_STRIP_SELECT = 'stripSelect';
 /** Open or close the list of effect types of a rack. { chain } */
 export const ACTION_FX_ADD_OPEN = 'fxAddOpen';
@@ -383,14 +383,46 @@ export const ACTION_SEQ_SHIFT_RIGHT = 'seqShiftRight';
 
 // ---- Mixer and effects round: strips, effect shortcuts, mute and solo.
 
-/** Open the menu of a mixer strip (rename, colour, move), or close it when it is open. { id } */
+/** Open the menu of a mixer strip (rename, colour), or close it when it is open. { mixer } */
 export const ACTION_STRIP_MENU = 'stripMenu';
-/** Start renaming a track on its mixer strip (double-click on the name). { id } */
+/** Start renaming a mixer track on its strip (double-click on the name). { mixer } */
 export const ACTION_STRIP_RENAME_START = 'stripRenameStart';
-/** The name typed on a mixer strip. { id, value } */
+/** The name typed on a mixer strip ('' = it shows its number again). { mixer, value } */
 export const ACTION_STRIP_RENAME = 'stripRename';
-/** Move a track one place left or right in the mixer (and so in the track list). { id, dir: '1'|'-1' } */
-export const ACTION_STRIP_MOVE = 'stripMove';
+/** A colour for a mixer track. { mixer, color } (0..11 as a string, '-1' = the default colour) */
+export const ACTION_STRIP_COLOR = 'stripColor';
+
+// ---- Stage 2b: the mixer tracks' slots, and the number that links an instrument to its mixer track.
+
+/**
+ * A click on a slot of the picked strip. { mixer, slot } (slot counted from 0, as strings)
+ * A full slot: its controls show under (or beside) the slot column. An empty slot: the list of
+ * effect types to put there opens (or closes).
+ */
+export const ACTION_SLOT_PICK = 'slotPick';
+/** Open (or close) the list of effect types for a slot. { mixer, slot, mode: 'put'|'replace' } */
+export const ACTION_SLOT_TYPES = 'slotTypes';
+/** A type from that list: into the empty slot, or in place of the effect there. { kind } */
+export const ACTION_SLOT_PUT = 'slotPut';
+/** Open (or close) the menu of a full slot (replace, remove, move up, move down). { mixer, slot } */
+export const ACTION_SLOT_MENU = 'slotMenu';
+/** A tool of the slot menu. { tool: 'replace'|'remove'|'up'|'down', mixer, slot } */
+export const ACTION_SLOT_TOOL = 'slotTool';
+/** Hide the controls of the picked slot. */
+export const ACTION_SLOT_CLOSE = 'slotClose';
+/**
+ * Open (or close) the menu of an instrument's mixer number box. { track, from }
+ * from: where the box is ('seq' = its line in the sequencer, or the instrument window's id), so the
+ * menu opens under the box that asked.
+ */
+export const ACTION_ROUTE_MENU = 'routeMenu';
+/** Play an instrument into a mixer track. { track, mixer } (mixer: a number as a string, or 'free' = the next free one) */
+export const ACTION_ROUTE_SET = 'routeSet';
+/**
+ * Show a mixer track in the mixer: the window opens (or comes to the front) with that strip picked.
+ * { mixer } or { track } (that instrument's mixer track)
+ */
+export const ACTION_MIX_SHOW = 'mixShow';
 /** Switch one effect on or off (a click on its name on a mixer strip). { chain, id } */
 export const ACTION_FX_TOGGLE = 'fxToggle';
 /** Show one effect in the rack: its strip is picked and the rack scrolls to it. { chain, id } */

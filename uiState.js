@@ -85,11 +85,18 @@ import { createWinState } from './windows.js';
  * @property {Object<string, Object<number, number>>} padFlash   track id -> pad -> time it was hit (ms)
  * @property {{notes: {start: number, length: number, pitch: number, vel: number}[], span: number}|null} clipboard
  * @property {number} pasteAt              where the next paste lands (ticks)
- * @property {string} mixerSel             the mixer strip whose effects show: a track id or 'master'
+ * @property {number} mixerSel             the picked mixer strip: a mixer track's number (0 = the master). Its
+ *                                         slots show beside the strips. Picking an instrument picks its mixer track
+ * @property {number} mixerSlot            the slot of the picked strip whose controls show (from 0), or -1
+ * @property {{kind: 'types'|'menu', mixer: number, slot: number, mode: 'put'|'replace'}|null} slotPop
+ *                                         the open list of effect types for a slot ('types': put into an empty
+ *                                         slot, or replace the effect there) or a full slot's menu ('menu')
+ * @property {{trackId: string, from: string}|null} routeMenu   the open menu of an instrument's mixer number
+ *                                         box, and where that box is ('seq', or an instrument window's id)
  * @property {string} fxAddOpen            the chain whose list of effect types is open, or ''
- * @property {any} itemDrag                the effect or mixer strip being dragged to a new place, or null
- * @property {string} stripMenu            the track whose mixer strip menu is open, or ''
- * @property {string} stripRenaming        the track whose name is being typed on its mixer strip, or ''
+ * @property {any} itemDrag                the effect or slot being dragged to a new place, or null
+ * @property {number} stripMenu            the mixer track whose strip menu is open, or -1
+ * @property {number} stripRenaming        the mixer track whose name is being typed on its strip, or -1
  * @property {{chain: string, id: string, page: 'main'|'copyTo'}|null} fxMenu   the open menu of an effect in a rack
  * @property {{type: string, name: string, on: boolean, params: Object<string, number>, link: string}|null} fxClip   the copied effect
  * @property {{chain: string, id: string, at: number}|null} fxFocus   the effect last asked to be shown in the rack (at: when, ms)
@@ -244,11 +251,14 @@ export function createUiState() {
     padFlash: {},
     clipboard: null,
     pasteAt: 0,
-    mixerSel: '',
+    mixerSel: 0,
+    mixerSlot: -1,
+    slotPop: null,
+    routeMenu: null,
     fxAddOpen: '',
     itemDrag: null,
-    stripMenu: '',
-    stripRenaming: '',
+    stripMenu: -1,
+    stripRenaming: -1,
     fxMenu: null,
     fxClip: null,
     fxFocus: null,
@@ -403,11 +413,14 @@ export function closePopovers(ui) {
   ui.renaming = '';
   ui.menu = '';
   ui.fxAddOpen = '';
-  // The mixer's own: a strip's menu, a name being typed on a strip, an effect's menu.
-  const anyMix = ui.stripMenu !== '' || ui.stripRenaming !== '' || ui.fxMenu !== null;
-  ui.stripMenu = '';
-  ui.stripRenaming = '';
+  // The mixer's own: a strip's menu, a name being typed on a strip, an effect's menu, a slot's
+  // list of types or menu, the menu of an instrument's mixer number box.
+  const anyMix = ui.stripMenu >= 0 || ui.stripRenaming >= 0 || ui.fxMenu !== null || ui.slotPop !== null || ui.routeMenu !== null;
+  ui.stripMenu = -1;
+  ui.stripRenaming = -1;
   ui.fxMenu = null;
+  ui.slotPop = null;
+  ui.routeMenu = null;
   ui.seqMenu = null;
   ui.rollMenu = null;
   ui.plMenu = null;
