@@ -1,19 +1,31 @@
 // The Browser: a narrow column at the left with our built-in sounds. Synth sounds by kind (the same
-// list as the instrument's preset list), and the drum kits once the drum machine exists (stage 5).
+// list as the instrument's preset list), the drum kits, the sampler presets, and the sounds of the
+// sound bank themselves (data/sounds.json: drum hits and one-shots, made by our own engine).
+//
+// A click loads onto the selected instrument; a drag onto the sequencer places it (app.js
+// soundDrop, view/soundBank.js says what each drop does). A built-in sound: a click gives it to
+// the selected sampler (or the picked pad of the selected kit), else a new sampler; dragged onto a
+// sampler's line it is that sampler's sound, onto a kit's pad row that pad plays it, onto empty
+// space it is a new sampler. Its id here is "bank:<id>", so it never clashes with a preset's.
 
 import * as W from './widgets/index.js';
 import { createSoundList } from './soundList.js';
+import { BANK } from './soundBank.js';
 import { ACTION_PANE_TOGGLE } from '../input/actions.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Defs} Defs */
 /** @typedef {import('../uiState.js').UiState} UiState */
 
+/** What each group of data/sounds.json is called in the browser. */
+const GROUP_NAMES = Object.freeze({ Drums: 'Drum hits', 'One-shots': 'One-shots' });
+
 /**
  * @param {{defs: Defs}} ctx
  * @returns {{el: HTMLElement, update: (song: Song, ui: UiState) => void}}
  */
 export function createBrowserPane(ctx) {
+  const defs = ctx.defs;
   const root = W.el('aside', 'browser-pane');
   root.setAttribute('aria-label', 'Browser');
   const head = W.el('div', 'pane-head');
@@ -27,11 +39,28 @@ export function createBrowserPane(ctx) {
 
   const body = W.el('div', 'browser-body');
   const synthHead = W.el('p', 'browser-caption', 'Synth sounds');
-  const list = createSoundList({ presets: ctx.defs.presets.synth, layout: 'column' });
+  const list = createSoundList({ presets: defs.presets.synth, layout: 'column' });
   const drumsHead = W.el('p', 'browser-caption', 'Drum kits');
-  const kits = createSoundList({ presets: ctx.defs.presets.drums || [], layout: 'column', kinds: false });
-  const hint = W.el('p', 'empty-note browser-hint', 'Click a sound to load it on the selected instrument (a kit on a drum kit, a synth sound on a synth; otherwise you get a new instrument). Drag it onto an instrument in the sequencer to change its sound, or onto the sequencer’s last line for a new instrument.');
-  body.append(synthHead, list.el, drumsHead, kits.el, hint);
+  const kits = createSoundList({ presets: defs.presets.drums || [], layout: 'column', kinds: false });
+  const smpHead = W.el('p', 'browser-caption', 'Sampler presets');
+  const samplers = createSoundList({ presets: defs.presets.sampler || [], layout: 'column', kinds: false });
+  // The sound bank's own sounds, by group, as presets of the list (their tag is their group).
+  const bankHead = W.el('p', 'browser-caption', 'Built-in sounds');
+  bankHead.title = 'Sounds made by our own drum machine and synth. Drop one on a sampler, on a pad row of a kit, or on empty space for a new sampler.';
+  /** @type {string[]} */
+  const groups = [];
+  const all = defs.sounds ? defs.sounds.list : [];
+  for (const s of all) if (!groups.includes(s.group)) groups.push(s.group);
+  const banks = groups.map((g) => {
+    const cap = W.el('p', 'browser-sub', Object.prototype.hasOwnProperty.call(GROUP_NAMES, g) ? /** @type {any} */ (GROUP_NAMES)[g] : g);
+    const presets = all.filter((s) => s.group === g).map((s) => ({ id: BANK + s.id, name: s.name, kind: 'bank', tag: g, params: {} }));
+    const l = createSoundList({ presets: /** @type {any} */ (presets), layout: 'column', kinds: false, bank: true });
+    return { cap, l };
+  });
+  const hint = W.el('p', 'empty-note browser-hint', 'Click a sound to load it on the selected instrument (a kit on a drum kit, a synth sound on a synth, a built-in sound on a sampler or the picked pad of a kit; otherwise you get a new instrument). Drag it onto an instrument in the sequencer to change its sound, onto a pad row of a kit for that pad, or onto the sequencer’s last line for a new instrument.');
+  body.append(synthHead, list.el, drumsHead, kits.el, smpHead, samplers.el, bankHead);
+  for (const b of banks) body.append(b.cap, b.l.el);
+  body.append(hint);
   root.append(head, body);
 
   return {
@@ -41,6 +70,10 @@ export function createBrowserPane(ctx) {
       const patch = t ? ui.patch[t.id] : null;
       list.update(ui, patch && t && t.kind === 'synth' ? patch.id : '');
       kits.update(ui, patch && t && t.kind === 'drums' ? patch.id : '');
+      samplers.update(ui, patch && t && t.kind === 'sampler' ? patch.id : '');
+      // A sampler's own sound is lit among the built-in sounds.
+      const now = t && t.kind === 'sampler' && t.sound ? BANK + t.sound.id : '';
+      for (const b of banks) b.l.update(ui, now);
     },
   };
 }

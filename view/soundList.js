@@ -6,8 +6,11 @@
 // star beside a sound marks it as one of this player's favourites (kept in the browser, not in
 // the song); the "Favourites" kind shows only those. Typing in the search box narrows the list by
 // name. Players cannot load their own files: this lists only what the game comes with.
+// The Browser also lists the built-in sounds of the sound bank with it (opts bank: their ids are
+// "bank:<id>", they carry a small sound symbol, and have no favourite star).
 
 import * as W from './widgets/index.js';
+import { iconSvg } from './drumIcons.js';
 import { ACTION_PRESET_LOAD, ACTION_PRESET_FAV, ACTION_PRESET_SEARCH } from '../input/actions.js';
 
 /** @typedef {import('../song/song.js').Preset} Preset */
@@ -35,10 +38,11 @@ export function presetsForTag(presets, tag, ui) {
 }
 
 /**
- * @param {{presets: Preset[], layout: 'grid'|'column', kinds?: boolean, search?: boolean}} opts
+ * @param {{presets: Preset[], layout: 'grid'|'column', kinds?: boolean, search?: boolean, bank?: boolean}} opts
  *        grid: sounds in columns (the instrument's preset list); column: one per line (the Browser).
  *        kinds: show the filter by kind (default true; off for the drum kits, which are one kind)
  *        search: show the search box (default: the same as kinds)
+ *        bank: the items are built-in sounds of the sound bank (a symbol, no star)
  * @returns {{el: HTMLElement, update: (ui: UiState, currentId: string) => void}}
  */
 export function createSoundList(opts) {
@@ -68,13 +72,17 @@ export function createSoundList(opts) {
     b.dataset.action = ACTION_PRESET_LOAD;
     b.dataset.id = p.id;
     b.dataset.sound = p.id;
-    b.title = p.name + ': click to load it on the selected instrument. Drag it onto an instrument in the sequencer to change that instrument’s sound, or onto the sequencer’s last line for a new instrument.';
+    b.title = opts.bank
+      ? p.name + ': click to give it to the selected sampler (or the picked pad of the selected kit). Drag it onto a sampler, onto a pad row of a kit, or onto empty space for a new sampler.'
+      : p.name + ': click to load it on the selected instrument. Drag it onto an instrument in the sequencer to change that instrument’s sound, or onto the sequencer’s last line for a new instrument.';
+    if (opts.bank) { b.classList.add('is-bank'); b.append(iconSvg('sound', 'sound-icon')); }
     b.append(W.el('span', 'sound-name', p.name), W.el('span', 'sound-tag', p.tag));
     const fav = /** @type {HTMLButtonElement} */ (W.el('button', 'sound-fav', '★'));
     fav.type = 'button';
     fav.dataset.action = ACTION_PRESET_FAV;
     fav.dataset.id = p.id;
     cell.append(b, fav);
+    fav.hidden = !!opts.bank;
     byId.set(p.id, { cell, load: b, fav });
     items.append(cell);
   }

@@ -35,6 +35,7 @@ import { createPianoRollPane } from './pianoRollPane.js';
 import { createPlaylistPane } from './playlistPane.js';
 import { playingStep, patternName } from './patterns.js';
 import { createMixerPane } from './mixerPane.js';
+import { soundEntry, dropOutcome } from './soundBank.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Defs} Defs */
@@ -357,13 +358,14 @@ export function createWorkspace(ctx) {
     const sd = ui.soundDrag;
     if (!sd) soundGhost.hidden = true;
     else {
-      const kit = (defs.presets.drums || []).find((x) => x.id === sd.sound);
-      const p = kit || defs.presets.synth.find((x) => x.id === sd.sound);
-      // Where it would land: on an instrument of its own kind (a row of the sequencer), else a new instrument.
+      const e = soundEntry(defs, sd.sound);
+      // Where it would land (view/soundBank.js, the same answer the drop acts on): an instrument of
+      // its kind, a sampler, one pad of a kit, or a new instrument.
       const over = typeof sd.over === 'string' ? sd.over : '';
-      const onto = over.startsWith('seq:') && shownSong ? shownSong.tracks[over.slice(4)] : null;
-      const same = !!onto && (onto.kind === 'drums') === !!kit;
-      W.setText(soundGhost, (p ? p.name : sd.sound) + (!over ? '' : same && onto ? '  →  ' + onto.name : '  →  new instrument'));
+      const out = over && shownSong ? dropOutcome(shownSong, defs, sd.sound, over) : null;
+      const onto = out && out.trackId && shownSong ? shownSong.tracks[out.trackId] : null;
+      const where = !out ? '' : out.act === 'pad' && onto ? 'pad ' + (out.pad + 1) + ' of ' + onto.name : onto ? onto.name : out.kind === 'sampler' ? 'new sampler' : 'new instrument';
+      W.setText(soundGhost, (e ? e.name : sd.sound) + (where ? '  →  ' + where : ''));
       W.setClass(soundGhost, 'is-over', !!over);
       soundGhost.hidden = false;
       soundGhost.style.transform = 'translate(' + (sd.x + 12) + 'px,' + (sd.y + 14) + 'px)';

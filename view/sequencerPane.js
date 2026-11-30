@@ -11,9 +11,15 @@
 //   a drum kit                 opens into a row per drum under its line (the arrow folds it to the
 //                              one line, which then shows a picture of all its hits)
 //   a synth                    can be opened into a step row per key (its menu), with a line to add one
-//   the last line              + Synth, + Drums; a sound dragged from the browser onto it (or onto
-//                              empty space) becomes a new instrument, onto an instrument it
-//                              replaces that instrument's sound. The line the drop would land on is lit.
+//   a sampler                  works like a synth (steps play its root key... the row's key); its
+//                              line carries the sampler symbol, so it is told apart at a glance
+//   the last line              + Synth, + Drums, + Sampler; a sound dragged from the browser onto it
+//                              (or onto empty space) becomes a new instrument, onto an instrument it
+//                              replaces that instrument's sound, a built-in sound onto a sampler is
+//                              its sound, onto a kit's pad row that pad plays it (view/soundBank.js
+//                              says which). The line or row the drop would land on is lit.
+// Every drum row shows the symbol of its drum (view/drumIcons.js), the same as in the drum panel and
+// the drum piano roll; a pad that plays a sound of the bank shows the sound symbol and its name.
 //
 // How it is laid out (one scrolling area, so everything lines up without any scroll listener):
 //
@@ -49,7 +55,9 @@ import {
   patternAt, lengthAt, drawNotesPicture, notesByPitch, rowExtent, pickedRow, synthRows, synthLine, noteName,
   addRowPitch, patternName, patternTint, BEAT_TICKS, BAR_TICKS,
 } from './patterns.js';
-import { TICKS_PER_STEP, DRUM_BASE_PITCH, RANGES, DEFAULTS, hasRowLength, padLabel, playsKeys } from '../song/song.js';
+import { TICKS_PER_STEP, DRUM_BASE_PITCH, RANGES, DEFAULTS, hasRowLength, playsKeys } from '../song/song.js';
+import { iconSvg, padIcon } from './drumIcons.js';
+import { padName, dropOutcome } from './soundBank.js';
 import { PATTERN_LENGTHS, SEQ_GRIDS, euclidSpan } from '../uiState.js';
 import { evenSpread } from '../input/paramMath.js';
 import { createPresenceLayer } from './presence.js';
@@ -292,8 +300,8 @@ export function createSequencerPane(ctx) {
   function rowName(t, pitch) {
     if (t.kind !== 'drums') return noteName(pitch);
     const pad = pitch - DRUM_BASE_PITCH;
-    // The name the player gave the pad, else the drum it plays (a pad can play any of the drums).
-    return pads[pad] ? padLabel(t, ctx.defs, pad) : 'Pad ' + (pad + 1);
+    // The name the player gave the pad, else the bank sound or the drum it plays.
+    return pads[pad] ? padName(t, ctx.defs, pad) : 'Pad ' + (pad + 1);
   }
 
   /**
@@ -672,8 +680,9 @@ export function createSequencerPane(ctx) {
     }), rows.map((r) => {
       if (!r.trackId || r.kind !== 'row') return r.kind + r.h;
       const ri = rowInfo(/** @type {TrackInfo} */ (info.get(r.trackId)), r.pitch);
-      // The row's name is in the key too: a drum pad can be renamed or set to another drum.
-      return [r.pitch, r.h, ri.hidden, ri.looped ? ri.limit : 0, rowName(song.tracks[r.trackId], r.pitch)];
+      // The name is in the key too: a drum pad can be renamed or set to another drum, or a sound.
+      const rt = song.tracks[r.trackId];
+      return [r.pitch, r.h, ri.hidden, ri.looped ? ri.limit : 0, rowName(rt, r.pitch), rt.kind === 'drums' ? padIcon(rt, ctx.defs, r.pitch - DRUM_BASE_PITCH) : ''];
     })]);
     if (key !== namesKey) {
       namesKey = key;
@@ -682,15 +691,26 @@ export function createSequencerPane(ctx) {
       controls = new Map();
       addButtons = [];
       for (const r of rows) names.append(nameLine(song, ui, r, picked));
-      // The places a dragged sound can be dropped on an instrument: its line and the rows under it.
-      dropZones.replaceChildren(...song.trackOrder.map((id) => {
+      // The places a dragged sound can be dropped on an instrument: its line and the rows under it,
+      // and each pad row of an open kit on its own (a pad can play a sound of the bank).
+      const zones = song.trackOrder.map((id) => {
         const ti = /** @type {TrackInfo} */ (info.get(id));
         const z = W.el('div', 'seq-drop-zone');
         z.dataset.dropZone = 'seq:' + id;
         z.style.top = ti.top + 'px';
         z.style.height = ti.bottom - ti.top + 'px';
         return z;
-      }));
+      });
+      for (const r of rows) {
+        const rt = r.trackId ? song.tracks[r.trackId] : null;
+        if (!rt || rt.kind !== 'drums' || r.kind !== 'row') continue;
+        const z = W.el('div', 'seq-drop-zone');
+        z.dataset.dropZone = 'pad:' + rt.id + ':' + (r.pitch - DRUM_BASE_PITCH);
+        z.style.top = r.y + 'px';
+        z.style.height = r.h + 'px';
+        zones.push(z);
+      }
+      dropZones.replaceChildren(...zones);
     }
     for (const [id, boxEl] of addBoxes) boxEl.update({ value: addRowPitch(song, ui, id) });
     drawControls(song, ui);
@@ -773,6 +793,12 @@ export function createSequencerPane(ctx) {
         const fold = button('icon-btn seq-fold', ti.open ? '▾' : '▸', ACTION_SEQ_FOLD, ti.open ? (t.kind === 'drums' ? 'Fold the kit to one line' : 'Fold the step rows') : 'Open the kit: a row for every drum');
         fold.dataset.id = t.id;
         ctl.append(fold);
+      } else if (t.kind === 'sampler') {
+        // A sampler carries its symbol where a kit has its arrow: told apart from a synth at a glance.
+        const mark = W.el('span', 'seq-fold-space seq-kind-mark');
+        mark.title = t.name + ' is a sampler: one sound, played across the keys';
+        mark.append(iconSvg('sampler', 'seq-kind-icon'));
+        ctl.append(mark);
       } else ctl.append(W.el('span', 'seq-fold-space'));
       const scope = 'track:' + t.id;
       const mute = W.createToggle({ def: MUTE, scope, look: 'square', tone: 'mute', label: 'Mute' });
@@ -787,8 +813,12 @@ export function createSequencerPane(ctx) {
       const mixSlot = W.el('span', 'seq-mix-slot');
       const mix = createMixBox({ mixers, from: 'seq', compact: true });
       mixSlot.append(mix.el);
-      const name = button('seq-track-name', t.name, ACTION_INSTRUMENT_OPEN, t.name + ': click to open this instrument. Right click for its menu.');
+      const name = button('seq-track-name', t.name, ACTION_INSTRUMENT_OPEN, t.name + (t.kind === 'sampler' ? ' (a sampler)' : '') + ': click to open this instrument. Right click for its menu.');
       name.dataset.id = t.id;
+      // A sampler's line carries its symbol before the name, so it is told from a synth at a glance.
+      // An opened sampler shows its arrow there: then the symbol goes before its name.
+      if (t.kind === 'sampler' && ti.open) name.prepend(iconSvg('sampler', 'seq-kind-icon'));
+      W.setClass(row, 'is-sampler', t.kind === 'sampler');
       ctl.append(mute.el, solo.el, volume.el, pan.el, mixSlot);
       row.append(ctl, name);
       controls.set(t.id, { line: row, mute, solo, volume, pan, mix });
@@ -837,7 +867,16 @@ export function createSequencerPane(ctx) {
     row.dataset.pitch = String(r.pitch);
     // The full name in the tooltip, for a name cut short in a narrow column.
     const play = button('seq-pad-name', name, t.kind === 'drums' ? ACTION_PAD_PLAY : ACTION_SEQ_ROW_PLAY, name + ': click to hear it and pick the row. Right click for the row tools.');
-    if (t.kind === 'drums') play.dataset.pad = String(r.pitch - DRUM_BASE_PITCH);
+    if (t.kind === 'drums') {
+      const pad = r.pitch - DRUM_BASE_PITCH;
+      play.dataset.pad = String(pad);
+      // The drum's symbol (the sound symbol for a pad that plays a sound of the bank).
+      const icon = padIcon(t, ctx.defs, pad);
+      play.prepend(iconSvg(icon, 'seq-drum-icon'));
+      W.setClass(row, 'has-sound', icon === 'sound');
+      // A sound dropped on this row goes to this pad.
+      row.dataset.dropZone = 'pad:' + t.id + ':' + pad;
+    }
     play.dataset.pitch = String(r.pitch);
     play.dataset.track = t.id;
     row.append(play);
@@ -938,21 +977,23 @@ export function createSequencerPane(ctx) {
     const sd = ui.soundDrag;
     W.setClass(body, 'is-sound-drag', !!sd);
     const over = sd && typeof sd.over === 'string' ? sd.over : '';
-    const here = over === 'sequencer' || over.startsWith('seq:');
+    const here = over === 'sequencer' || over.startsWith('seq:') || over.startsWith('pad:');
     dropMark.hidden = !here;
     if (!sd || !here) return;
-    const drums = (ctx.defs.presets.drums || []).some((p) => p.id === sd.sound);
-    const t = over.startsWith('seq:') ? song.tracks[over.slice(4)] : null;
-    const ti = t ? info.get(t.id) : null;
-    // A sound only goes on an instrument of its own kind; anywhere else it makes a new one.
-    const onto = !!t && !!ti && (t.kind === 'drums') === drums;
+    // What the drop would do (the same answer app.js acts on): onto an instrument, onto one pad of
+    // a kit, or a new instrument on the last line.
+    const out = dropOutcome(song, ctx.defs, sd.sound, over);
+    const ti = out && out.trackId ? info.get(out.trackId) : null;
+    const padRow = out && out.act === 'pad' ? rows.find((q) => q.trackId === out.trackId && q.kind === 'row' && q.pitch === DRUM_BASE_PITCH + out.pad) : null;
+    const onto = !!out && out.act !== 'new' && !!ti;
     const last = rows[rows.length - 1];
-    const y = onto && ti ? ti.top : last ? last.y : 0;
-    const h = onto && ti ? ti.bottom - ti.top : last ? last.h : 0;
+    const y = padRow ? padRow.y : onto && ti ? ti.top : last ? last.y : 0;
+    const h = padRow ? padRow.h : onto && ti ? ti.bottom - ti.top : last ? last.h : 0;
     dropMark.style.top = y + 'px';
     dropMark.style.height = h + 'px';
     W.setClass(dropMark, 'is-new', !onto);
-    W.setText(dropText, onto && t ? 'Drop: ' + t.name + ' gets this ' + (drums ? 'kit' : 'sound') : 'Drop: a new instrument with this ' + (drums ? 'kit' : 'sound'));
+    W.setClass(dropMark, 'is-pad', !!padRow);
+    W.setText(dropText, out ? out.text : '');
   }
 
   // ---------------------------------------------------------------- the play marker

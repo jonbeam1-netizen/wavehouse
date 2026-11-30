@@ -1,9 +1,15 @@
 // The drum panel: the instrument window of a drum track, built from Defs.drums. A grid of pads
 // (click one to hear it and pick it; it lights up when it is hit, by the keys, a click or the
-// pattern playing), the picked pad's own controls in named groups, the kit params, and the kit
-// list (the same list as under "Drum kits" in the Browser: click loads, drag makes a new drum track).
+// pattern playing; each shows the symbol of its drum, view/drumIcons.js, the same as on its rows in
+// the sequencer and the piano roll), the picked pad's own controls in named groups, the kit params,
+// and the kit list (the same list as under "Drum kits" in the Browser: click loads, drag makes a new
+// drum track).
 //
 // The picked pad:
+//   Plays      its drum, or a built-in sound of the sound bank instead (stage 3b): the sound box
+//              opens the sound picker (view/soundPicker.js, with "back to its drum"), the arrows step
+//              through the sounds. A pad on a sound is marked on the grid (the sound symbol and its
+//              name), and its Character knobs are dimmed: they shape a drum, not a sound
 //   Drum       which drum the pad plays (any pad can play any of the drums),
 //   Sound      level, pan, tune, decay,
 //   Character  the three knobs every drum reads its own way; their names and tooltips follow the
@@ -16,8 +22,10 @@
 
 import * as W from './widgets/index.js';
 import { createSoundList } from './soundList.js';
-import { padLabel, padTypeOf } from '../song/song.js';
-import { ACTION_PAD_PLAY, ACTION_PAD_TOOL, ACTION_PAD_RENAME } from '../input/actions.js';
+import { padTypeOf, soundLabel } from '../song/song.js';
+import { iconSvg, setIcon, padIcon } from './drumIcons.js';
+import { padName, padSoundOf } from './soundBank.js';
+import { ACTION_PAD_PLAY, ACTION_PAD_TOOL, ACTION_PAD_RENAME, ACTION_SOUND_MENU, ACTION_SOUND_PICK } from '../input/actions.js';
 
 /** @typedef {import('../song/song.js').Track} Track */
 /** @typedef {import('../song/song.js').Defs} Defs */
@@ -34,6 +42,8 @@ const GROUPS = [
   { caption: 'Velocity', leaves: ['velPitch', 'velDecay', 'velTone'], hint: 'What a softer hit changes, besides being quieter. A full hit always sounds as the knobs say.' },
   { caption: 'Choke', leaves: ['group', 'cuts', 'selfCut'], hint: 'Which pads silence each other. A pad is silenced by any other pad that cuts the group it is in.' },
 ];
+/** Knobs a pad that plays a sound of the bank does not use (they shape a drum): drawn dim then. */
+const SOUND_IGNORES = ['tone', 'snap', 'color', 'sweep', 'sweepTime', 'velTone'];
 /** Knobs whose name follows the pad's drum type. */
 const LABELLED = ['tone', 'snap', 'color', 'sweep'];
 
@@ -58,9 +68,10 @@ export function createDrumPanel(ctx) {
     b.dataset.pad = String(i);
     const name = W.el('span', 'pad-name', p.name);
     const mark = W.el('span', 'pad-mark');
-    b.append(W.el('span', 'pad-num', String(i + 1)), name, mark);
+    const icon = iconSvg(p.id, 'pad-icon');
+    b.append(W.el('span', 'pad-num', String(i + 1)), icon, name, mark);
     grid.append(b);
-    return { b, name, mark };
+    return { b, name, mark, icon };
   });
   padPanel.body.append(grid);
 
@@ -86,6 +97,32 @@ export function createDrumPanel(ctx) {
   nameBox.hidden = true;
   const typeSlot = W.el('span', 'pad-type-slot');
   const padSound = W.createPanel({ title: 'Pad', tools: [nameBox, typeSlot, rename, copy, swap], className: 'sec sec-padsound' });
+
+  // What the picked pad plays: its drum, or a built-in sound (the sound picker opens under the box).
+  const playsIcon = iconSvg('kick', 'pad-plays-icon');
+  const playsPrev = /** @type {HTMLButtonElement} */ (W.el('button', 'choice-step', '‹'));
+  const playsNext = /** @type {HTMLButtonElement} */ (W.el('button', 'choice-step', '›'));
+  const playsName = /** @type {HTMLButtonElement} */ (W.el('button', 'choice-name pad-plays-name'));
+  const playsText = W.el('span', 'choice-name-text');
+  playsName.append(playsText, W.el('span', 'choice-caret'));
+  playsName.type = 'button';
+  playsName.dataset.action = ACTION_SOUND_MENU;
+  playsName.dataset.soundAnchor = '1';
+  playsName.title = 'What this pad plays: its drum, or a built-in sound. Click for the list.';
+  playsName.dataset.hint = playsName.title;
+  for (const [btn, dir, say] of /** @type {[HTMLButtonElement, string, string][]} */ ([[playsPrev, '-1', 'The previous built-in sound'], [playsNext, '1', 'The next built-in sound']])) {
+    btn.type = 'button';
+    btn.dataset.action = ACTION_SOUND_PICK;
+    btn.dataset.dir = dir;
+    btn.title = say + ' for this pad (one undo step)';
+    btn.setAttribute('aria-label', say);
+  }
+  const playsBox = W.el('div', 'choice-box pad-plays-box');
+  playsBox.append(playsPrev, playsName, playsNext);
+  const playsNote = W.el('span', 'panel-hint pad-plays-note');
+  const plays = W.el('div', 'pad-plays');
+  plays.append(playsIcon, W.el('span', 'sub-cap', 'Plays'), playsBox, playsNote);
+  padSound.body.append(plays);
 
   /**
    * @typedef {Object} PadSet
@@ -113,7 +150,7 @@ export function createDrumPanel(ctx) {
     for (const g of GROUPS) {
       const defsIn = g.leaves.map((l) => mine.find((d) => leafOf(d) === l)).filter(Boolean);
       if (!defsIn.length) continue;
-      const sub = W.el('div', 'sub-group');
+      const sub = W.el('div', 'sub-group' + (g.caption === 'Character' ? ' pad-character' : ''));
       const cap = W.el('span', 'sub-cap', g.caption);
       if (g.hint) cap.title = g.hint;
       const row = W.el('div', 'sub-items');
@@ -193,8 +230,11 @@ export function createDrumPanel(ctx) {
       const picked = ui.pad[t.id] || 0;
       const picking = su.padPick === 'copy' || su.padPick === 'swap';
       padButtons.forEach((p, i) => {
-        const label = padLabel(t, defs, i);
+        const label = padName(t, defs, i);
         W.setText(p.name, label);
+        setIcon(p.icon, padIcon(t, defs, i));
+        // A pad that plays a sound of the bank is marked.
+        W.setClass(p.b, 'has-sound', !!padSoundOf(t, defs, i));
         W.setClass(p.b, 'is-picked', i === picked);
         W.setClass(p.b, 'is-target', picking && i !== picked);
         const group = Math.round(t.params[pads[i].id + '.group'] || 0);
@@ -203,13 +243,24 @@ export function createDrumPanel(ctx) {
         W.setText(p.mark, (group ? 'G' + group : '') + (group && cuts ? ' ' : '') + (cuts ? '✂' + cuts : ''));
         p.b.title = picking && i !== picked
           ? (su.padPick === 'copy' ? 'Copy onto ' : 'Swap with ') + label
-          : label + ': click to hear it and to show its sound' + (group ? ' · in choke group ' + group : '') + (cuts ? ' · cuts group ' + cuts : '');
+          : label + ': click to hear it and to show its sound' + (padSoundOf(t, defs, i) ? ' · plays a built-in sound' : '') + (group ? ' · in choke group ' + group : '') + (cuts ? ' · cuts group ' + cuts : '');
       });
       W.setText(pickNote, picking ? (su.padPick === 'copy' ? 'Click the pad to copy onto' : 'Click the pad to swap with') + ' · Esc calls it off' : '');
       W.setClass(padPanel.el, 'is-picking', picking);
       W.setClass(copy, 'is-on', su.padPick === 'copy');
       W.setClass(swap, 'is-on', su.padPick === 'swap');
-      padSound.update({ title: 'Pad ' + (picked + 1) + ' · ' + padLabel(t, defs, picked) });
+      padSound.update({ title: 'Pad ' + (picked + 1) + ' · ' + padName(t, defs, picked) });
+      // What it plays: its drum, or a sound of the bank (then its Character knobs do nothing).
+      const ref = padSoundOf(t, defs, picked);
+      const drumName = pads[padTypeOf(t, defs, picked)].name;
+      W.setText(playsText, ref ? soundLabel(defs, ref) : 'Its drum: ' + drumName);
+      setIcon(playsIcon, padIcon(t, defs, picked));
+      W.setClass(plays, 'has-sound', !!ref);
+      W.setText(playsNote, ref ? 'A built-in sound: the dimmed knobs shape a drum and do nothing here.' : '');
+      // 'picked': the pad picked when the click lands (a click right after picking a pad must not
+      // reach the pad shown before).
+      for (const btn of [playsPrev, playsNext, playsName]) { btn.dataset.track = t.id; btn.dataset.pad = 'picked'; }
+      W.setClass(playsName, 'is-open', !!ui.soundMenu && ui.soundMenu.trackId === t.id && ui.soundMenu.pad === picked);
       // The name box, in place of the type choice while the pad is being renamed.
       const renaming = su.padRename === picked;
       nameBox.hidden = !renaming;
@@ -217,7 +268,8 @@ export function createDrumPanel(ctx) {
       if (renaming && renamingShown !== picked) {
         const own = t.padNames && pads[picked] ? t.padNames[pads[picked].id] : '';
         nameBox.value = own || '';
-        nameBox.placeholder = pads[padTypeOf(t, defs, picked)].name;
+        const sref = padSoundOf(t, defs, picked);
+        nameBox.placeholder = sref ? soundLabel(defs, sref) : pads[padTypeOf(t, defs, picked)].name;
         nameBox.focus();
         nameBox.select();
       }
@@ -229,7 +281,9 @@ export function createDrumPanel(ctx) {
         if (i !== picked) return;
         const type = padTypeOf(t, defs, i);
         const names = labels[pads[type].id] || {};
-        if (s.type) s.type.update({ value: type, open: ui.openChoice === t.id + '|' + pads[i].id + '.type' });
+        const onSound = !!padSoundOf(t, defs, i);
+        if (s.type) s.type.update({ value: type, open: ui.openChoice === t.id + '|' + pads[i].id + '.type', off: onSound });
+        W.setClass(s.el, 'is-on-sound', onSound);
         for (const c of s.controls) {
           const value = t.params[c.def.id];
           if (c.kind === 'toggle') c.w.update({ value });
@@ -241,7 +295,8 @@ export function createDrumPanel(ctx) {
               value, active: ui.activeKey === t.id + '|' + c.def.id,
               name: lab ? (lab[0] || c.def.name) : undefined,
               hint: lab ? (lab[1] || c.def.hint || '') : undefined,
-              off: !!lab && lab[0] === '',
+              // A knob this drum ignores, or one that shapes a drum while the pad plays a sound.
+              off: (!!lab && lab[0] === '') || (onSound && SOUND_IGNORES.includes(c.leaf)),
             });
           }
         }

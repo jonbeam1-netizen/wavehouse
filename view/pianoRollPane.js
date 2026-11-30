@@ -8,8 +8,8 @@
 // How it is laid out:
 //
 //   corner: bar.beat.step | ruler: bar numbers, beat ticks, the play start, the pattern's end
-//   keys (drum tracks:    | the notes, on rows; one canvas, the 'pianoRoll' surface
-//   pad names)            |   (input/surfaces/pianoRoll.js gives presses their meaning)
+//   keys (a kit: a tab    | the notes, on rows; one canvas, the 'pianoRoll' surface
+//   per drum)             |   (input/surfaces/pianoRoll.js gives presses their meaning)
 //   --------------------- lane strip: Velocity | Chance | Repeat tabs, the value pointed at
 //   the lane: one bar per note (view/rollLane.js, the 'rollLane' surface)
 //
@@ -22,6 +22,10 @@
 // edge. Both ends of a note are darker grips: drag either one to resize it.
 // What the rows show: black-key rows darker, an octave line under every C; with a scale chosen,
 // rows outside it are shaded and the key note's rows are marked.
+// A drum kit's roll (the drum piano roll): one row per pad of the kit, no keys. Each row's tab at the
+// left shows the symbol of its drum and its name (view/drumIcons.js: the same symbols as in the
+// sequencer and the drum panel; the sound symbol for a pad that plays a sound of the bank); a click
+// on a tab plays it. Hits are one-shot marks: a wedge at the hit, its length a faint bar behind it.
 //
 // The play marker, the lit row and key, the outline round the note pointed at and the picture of
 // the note a press would draw are thin layers over the canvas, moved without repainting the
@@ -30,6 +34,8 @@
 import * as W from './widgets/index.js';
 import { patternAt, lengthAt, noteName, rollTopRow, patternName, patternTint, BEAT_TICKS, BAR_TICKS } from './patterns.js';
 import { TICKS_PER_STEP, DRUM_BASE_PITCH, playsKeys } from '../song/song.js';
+import { drawIcon, padIcon } from './drumIcons.js';
+import { padName } from './soundBank.js';
 import { SNAPS, ROLL_TOOLS, ROLL_ZOOM } from '../uiState.js';
 import { music, scaleById, chordById, inScale, nearestInScale } from '../musicData.js';
 import { LANES } from './seqLane.js';
@@ -201,10 +207,11 @@ export function createPianoRollPane(ctx) {
     const r = view.ui.roll;
     geo.keysW = Math.round(W.tokenPx(view.drums ? '--roll-pads-w' : '--roll-keys-w', view.drums ? 64 : 40));
     geo.rulerH = Math.round(W.tokenPx('--roll-ruler-h', 17));
-    geo.rowH = Math.max(1, Math.round(r.rowH));
+    // A kit's rows are never lower than the theme says, so each drum's tab (symbol and name) reads.
+    geo.rowH = Math.max(view.drums ? Math.round(W.tokenPx('--roll-drum-row-min', 22)) : 1, Math.round(r.rowH));
     geo.zoomX = r.zoomX;
     geo.scrollX = r.scrollX;
-    geo.top = rollTopRow(r, view.drums, pads.length, areaH());
+    geo.top = rollTopRow(view.drums ? Object.assign({}, r, { rowH: geo.rowH }) : r, view.drums, pads.length, areaH());
   }
 
   /** @returns {number} CSS px of the note rows on screen */
@@ -249,8 +256,10 @@ export function createPianoRollPane(ctx) {
    */
   function rowName(pitch) {
     if (!view || !view.drums) return noteName(pitch);
-    const pad = pads[pitch - DRUM_BASE_PITCH];
-    return pad ? pad.name : 'Pad ' + (pitch - DRUM_BASE_PITCH + 1);
+    const t = view.song.tracks[view.trackId];
+    const pad = pitch - DRUM_BASE_PITCH;
+    // The name the player gave the pad, else the bank sound or the drum it plays.
+    return pads[pad] ? padName(t, ctx.defs, pad) : 'Pad ' + (pad + 1);
   }
 
   /**
@@ -371,7 +380,7 @@ export function createPianoRollPane(ctx) {
       c.globalAlpha = W.tokenNumber('--roll-ghost-alpha', 0.22);
       for (const id of song.trackOrder) {
         const other = song.tracks[id];
-        if (id === trackId || other.kind !== 'synth') continue;
+        if (id === trackId || !playsKeys(other.kind)) continue;
         const gp = patternAt(song, id, ui.pattern);
         if (!gp) continue;
         c.fillStyle = W.token('--track-' + other.color);
@@ -511,6 +520,7 @@ export function createPianoRollPane(ctx) {
    * @returns {void}
    */
   function drawNote(c, note, x, y, nw, nh, color, picked, look, radius, ppt, font, drums) {
+    if (drums) { drawHit(c, note, x, y, nw, nh, color, picked, look); return; }
     // A dark base first, so a soft note is a dimmer note, not a see-through one.
     c.fillStyle = look.base;
     box(c, x, y, nw, nh, radius);
@@ -574,6 +584,74 @@ export function createPianoRollPane(ctx) {
   }
 
   /**
+   * A drum hit in the drum piano roll: a one-shot mark. A drum plays its sound to the end whatever
+   * the note's length, so the hit itself is what shows: a wedge at its start, as strong as its
+   * velocity; the note's length is only a faint bar behind it (its ends can still be dragged).
+   * Chance and repeats show as on any note: stripes cut out of the wedge, and ticks for the hits.
+   * @param {CanvasRenderingContext2D} c
+   * @param {import('../song/song.js').Note} note
+   * @param {number} x
+   * @param {number} y
+   * @param {number} nw
+   * @param {number} nh
+   * @param {string} color
+   * @param {boolean} picked
+   * @param {any} look
+   * @returns {void}
+   */
+  function drawHit(c, note, x, y, nw, nh, color, picked, look) {
+    // The length: a faint bar.
+    c.globalAlpha = 0.22;
+    c.fillStyle = color;
+    c.fillRect(x, y + nh * 0.3, nw, nh * 0.4);
+    c.globalAlpha = 1;
+    // The hit: a wedge from a full-height edge to a point.
+    const ww = Math.max(5, Math.min(nw, nh * 1.1, 22));
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(x + ww, y + nh / 2);
+    c.lineTo(x, y + nh);
+    c.closePath();
+    c.fillStyle = look.base;
+    c.fill();
+    c.globalAlpha = look.velMin + (1 - look.velMin) * note.vel;
+    c.fillStyle = color;
+    c.fill();
+    c.globalAlpha = 1;
+    const chance = typeof note.chance === 'number' ? note.chance : 1;
+    if (chance < 1) {
+      c.save();
+      c.clip();
+      c.fillStyle = look.cut;
+      const gapW = 1 + (1 - chance) * (look.stripe - 1);
+      for (let d = -nh; d < ww + nh; d += look.stripe + 1) {
+        c.beginPath();
+        c.moveTo(x + d, y + nh);
+        c.lineTo(x + d + gapW, y + nh);
+        c.lineTo(x + d + gapW + nh, y);
+        c.lineTo(x + d + nh, y);
+        c.closePath();
+        c.fill();
+      }
+      c.restore();
+    }
+    const repeat = note.repeat || 1;
+    if (repeat > 1) {
+      c.fillStyle = color;
+      for (let i = 1; i < repeat; i++) c.fillRect(Math.round(x + ww + (i * Math.max(3, nw - ww)) / repeat) - 1, y + nh * 0.2, 2, nh * 0.6);
+    }
+    c.lineWidth = picked ? look.pickedW : look.edgeW;
+    c.strokeStyle = picked ? look.pickedLine : look.edge;
+    c.beginPath();
+    c.moveTo(x + 0.5, y + 0.5);
+    c.lineTo(x + ww - 0.5, y + nh / 2);
+    c.lineTo(x + 0.5, y + nh - 0.5);
+    c.closePath();
+    c.stroke();
+    if (picked) { c.fillStyle = look.pickedWash; c.fillRect(x, y + nh * 0.3, nw, nh * 0.4); }
+  }
+
+  /**
    * The keys (or pad names) down the side.
    * @param {CanvasRenderingContext2D} c
    * @param {number} h
@@ -597,13 +675,24 @@ export function createPianoRollPane(ctx) {
       if (pitch < 0) break;
       const y = rulerH + i * rowH;
       if (drums) {
-        c.fillStyle = W.token('--bg-raised');
+        // A tab per drum: its symbol (view/drumIcons.js, the same as in the sequencer and the drum
+        // panel) and its name. A pad that plays a sound of the bank has the sound symbol.
+        const t = view.song.tracks[view.trackId];
+        const pad = pitch - DRUM_BASE_PITCH;
+        const icon = padIcon(t, ctx.defs, pad);
+        const held = ui.held.get(pitch) === view.trackId;
+        c.fillStyle = held ? W.token('--roll-tab-hit') : W.token('--roll-tab-bg');
         c.fillRect(0, y + 0.5, keysW - 1, rowH - 1);
+        const is = Math.min(rowH - 4, W.tokenPx('--roll-tab-icon', 16));
+        let tx = 5;
+        if (is >= 8) {
+          drawIcon(c, icon, 4, y + (rowH - is) / 2, is, icon === 'sound' ? W.token('--drum-icon-sound') : W.token('--drum-icon'));
+          tx = 4 + is + 5;
+        }
         if (rowH >= 9) {
           c.fillStyle = W.token('--text-2');
           c.textAlign = 'left';
-          const pad = pads[pitch - DRUM_BASE_PITCH];
-          c.fillText(pad ? pad.name : '', 5, y + rowH / 2 + 0.5, keysW - 8);
+          c.fillText(rowName(pitch), tx, y + rowH / 2 + 0.5, keysW - tx - 4);
         }
         continue;
       }
