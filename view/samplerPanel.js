@@ -8,7 +8,8 @@
 //   Sample   (large, top left) the sound box (‹ name ›, a click opens the sound picker; a mark when
 //            a loaded sound is not on this PC or on its way), what the sound is, "From my PC…" (the
 //            PC's file chooser; a file can also be dropped on the wave picture), the note of a load
-//            (reading…, a refusal sentence, a quiet note); the wave picture with its marks
+//            (reading…, a refusal sentence, a quiet note; it lies over the top of the wave, so the
+//            wave never moves for it); the wave picture with its marks
 //            (view/samplerWave.js; without a sound to draw it says why, with a button that fixes it
 //            where one exists); under it Play (start, end, fades, gain, normalise, one shot,
 //            reverse) and Loop (kind, start, end, crossfade)
@@ -195,7 +196,7 @@ export function createSamplerPanel(ctx) {
   const sampleTail = W.el('span', 'blk-tail');
   sampleTail.append(fit, ownFile.el);
   sample.head.append(sampleTail);
-  // Reading a file, a refusal sentence or a quiet note about the last load, under the head.
+  // Reading a file, a refusal sentence or a quiet note about the last load, over the top of the wave.
   const loadNote = createNoteLine('smp-load-note');
 
   const wave = createWavePicture();

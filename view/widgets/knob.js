@@ -1,8 +1,9 @@
 // A round knob. It shows the value as an arc (from the bottom, or from the top for a param that
 // goes both ways), a modulation ring for the depth when a modulation source is assigned, an
 // optional live dot for where the modulation has the value right now, the name, and the value in
-// its unit while it is hovered, focused or being moved. It only draws: the input layer reads its
-// data attributes and reports drags as paramChange actions.
+// its unit while it is hovered, focused or being moved. The value lies over the name and only the
+// name sets the knob's width, so a long value never slides a row (item 51). It only draws: the
+// input layer reads its data attributes and reports drags as paramChange actions.
 //
 // The knob is drawn in layers, back to front, so a theme can change one without the others:
 //   .knob-layer-ring   the modulation ring: its track, the depth arc, and (on top) the live dot

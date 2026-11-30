@@ -299,6 +299,41 @@ The marks are on purpose a colour of their own (not the accent, not the meters' 
 sound never reads as "picked" or as "too loud". A theme that changes `own-missing` should keep it
 clear of `accent` and of the track colours.
 
+## Values that hold still (item 51)
+
+A value that changes while the player works (the tempo, a knob being dragged, a name, a count, a
+mark that comes and goes) must never move or resize what is beside it. Where that takes a fixed
+width, the width is a theme value of the group "Steady widths" of `data/themes/default.json`. A
+theme that uses bigger text may need to raise these; one that makes them smaller cuts more names
+short (with …). `tools/steady-check.html` proves that nothing moves: run it after changing them.
+
+| Value | What it keeps still |
+|---|---|
+| `knob-value-bg`, `knob-value-pad` | A knob's value while it is moved or pointed at lies over the name, centred, on this small ground, and may reach past the knob's sides: only the name sets a knob's width. |
+| `song-name-w` | The song's name in the top bar and the field that renames it (a long name is cut short; the whole name shows when pointed at). |
+| `online-btn-w`, `room-chips-w` | The Online button (also when it shows the room's code) and the room kept beside it for the players' marks (four, the room's limit). |
+| `synwin-hint-value-w` | The instrument window's hint line: the room for the value of the control being moved, right-aligned. |
+| `synwin-id-w` | The instrument window's bar: the track's colour, name and kind (a long name is cut short). |
+| `synwin-page-count-w` | The room kept on the Effects and Routes page buttons for their count. |
+| `synwin-src-count-w` | A source tab's route count (two digits); its room is kept beside the handle while it has no route. |
+| `pat-chip-w` | The picked pattern's name in the sequencer's and the piano roll's head. |
+| `seq-swing-value-w` | The sequencer head's Swing value ("100 %"). |
+| `roll-scale-w`, `roll-chord-w` | The piano roll's Scale and Chord buttons, also when they name a scale or a chord (the snap dot lies in room kept at the Scale button's end). |
+| `roll-lane-value-w` | The piano roll lane's read-out: the note's name (cut short when long), then its value. |
+| `pl-block-btn-w` | The playlist's Block button ("12 blocks"). |
+| `own-mark-w` | A mark with words ("No sound", "Soon", "40%") beside a sampler's sound or a pad's; its place is kept while there is no mark. |
+| `smp-sound-box-w` | The sampler's sound box (the line about the sound takes what is left, cut short). |
+| `smp-root-name-w`, `smp-root-say-w` | The sampler's root key ("F#-1") and the words after it ("middle C", "key 127"). |
+| `pad-plays-box-w` | The drum panel's "Plays" box. |
+| `title-note-h` | The title screen: the room for three lines of what online play has to say under the buttons. |
+
+Done without a value of its own: a choice with no width given is as wide as its longest entry (every
+entry lies unseen in the same place, `view/widgets/choice.js`); a knob whose name follows another
+setting (a filter's or a drum's "extra" knob) is as wide as its longest name; "More" / "Back", the
+title screen's "Sound on" / "Muted" likewise; things that come and go beside others keep their place
+unseen (the class `is-unseen` in `view/style.css`) instead of being hidden; lists that can grow past
+their box keep the room for a scroll bar (`scrollbar-gutter: stable`).
+
 ## Knobs, faders, switches and tabs: where a theme's own art would go
 
 The controls are built so that what is only looks sits apart from what the hand and the sound
