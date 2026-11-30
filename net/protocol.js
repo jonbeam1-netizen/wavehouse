@@ -27,8 +27,14 @@ import { hashValue } from '../song/hash.js';
  *     mixFxSet, mixFxParam; trackSet may set `mixer`; songSet has no 'masterVolume' any more and
  *     fxAdd / fxRemove / fxMove / fxSet no 'master' chain (the master is mixer track 0). The song in
  *     welcome / song carries `mixer` instead of `master`. A player on protocol 4 or older is
- *     refused on hello. */
-export const PROTOCOL = 5;
+ *     refused on hello.
+ *  6: song format 6, the sampler. Tracks of kind 'sampler' carry `sound`; every track carries
+ *     `sound` and `padSounds`. New op padSound; trackSet may set `sound`; patchLoad may carry
+ *     `sound` and `padSounds`. Built-in sounds are never sent: every PC makes them itself, and
+ *     an edit only names a sound ({ kind: 'builtin', id }). A player on protocol 5 or older is
+ *     refused on hello. (The next stage, players' own sound files, adds the messages that carry
+ *     a file's samples to the friends who agree; see net/README.md.) */
+export const PROTOCOL = 6;
 
 /** PeerJS 1.5.4 refuses (silently, with only an 'error' event) one JSON message of this many UTF-8 bytes
  *  or more. net/transport.js sends long messages in pieces under it; net/loopback.js refuses like PeerJS. */

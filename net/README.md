@@ -13,7 +13,19 @@ Numbers live in `data/net.json`. Checks: `tools/net-check.html?mute=1` (loopback
 
 ## Versions
 
-Net `PROTOCOL` 5 goes with song format 5 (the mixer the FL way: numbered mixer tracks with effect slots, the master folded in, every instrument naming its mixer track; on top of format 4's patterns that hold every instrument, playlist lanes and the session op `pick`). Players compare the protocol and the play-test version on hello; a player on another one is refused with reason `version` and never joins, so mixed versions cannot jam together.
+Net `PROTOCOL` 6 goes with song format 6 (the sampler: a third instrument kind with its `sound`, kit pads that play a bank sound, the `padSound` op; on top of format 5's mixer the FL way and format 4's patterns that hold every instrument, playlist lanes and the session op `pick`). Players compare the protocol and the play-test version on hello; a player on another one is refused with reason `version` and never joins, so mixed versions cannot jam together.
+
+## Sounds
+
+Sound is never sent, and that holds for the sampler too. An edit only names a sound (`{ kind: 'builtin', id }`); every PC makes the built-in sounds of `data/sounds.json` itself, the same samples everywhere (`tools/engine-check.html` checks two renders hash the same). Because the play-test version carries a fingerprint of the data files, two PCs in a room always have the same list of built-in sounds.
+
+**For the next stage (players' own sound files; not built yet).** A sound file a player loads becomes `{ kind: 'file', id }` in the song, with a table of loaded sounds at song level (`id` -> name, length, a hash of the samples). Its samples travel once, as their own messages (new message types in `protocol.js`, in pieces like a long song under `PEER_JSON_LIMIT`, or a separate data channel), only to friends who agree. A friend who does not have them (yet, or at all) hears silence for that sampler: the sound thread asks for the key (`needSounds`) and the engine hands it to `engine.onNeedSound(key)`; when the samples arrive, `engine.addSound(key, sound)` puts them in the bank and the next note plays them. The song's edits stay small: a file sound never travels inside an edit.
+
+| Two friends at once | What happens |
+|---|---|
+| Both give the same sampler a sound (`trackSet` key `sound`) | The one the host got last wins, on every PC. |
+| Both give the same kit pad a sound (`padSound`), or one clears it | The one the host got last wins. |
+| One loads a sampler preset (`patchLoad` with `sound`) while the other turns a sampler knob | As for every patch: the knob edit lands on top of the patch if it reaches the host later, and is replaced by the patch's value if earlier. |
 
 ## Who decides, and what happens when friends collide
 

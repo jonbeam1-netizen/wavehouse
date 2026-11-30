@@ -172,7 +172,7 @@ export async function runFilesChecks(onResult) {
     }
     return REFUSAL_TEXT.old === 'This song was made with an older play-test and cannot be opened in this one.' || REFUSAL_TEXT.old;
   });
-  await check('a format 5 file keeps every part of the song: both instruments in one pattern, the empty pattern, colours, row lengths, lanes, the mixer', () => {
+  await check('a song file keeps every part of the song: both instruments in one pattern, the empty pattern, colours, row lengths, lanes, the mixer', () => {
     const s = sampleSong('Whole');
     applyEdit(s, { op: 'trackSet', trackId: 'A', key: 'mixer', value: 2 }, defs);
     applyEdit(s, { op: 'mixSet', mixer: 2, key: 'name', value: 'Bus' }, defs);
@@ -185,6 +185,20 @@ export async function runFilesChecks(onResult) {
       && Object.keys(r.song.patterns.P2.parts).length === 0 && r.song.placements.L2.lane === 3 && r.song.placements.L2.offsetSteps === 4
       && r.song.placements.L2.name === 'Gap' && r.song.placements.L2.color === 2 && r.song.tracks.A.mixer === 2 && r.song.mixer[2].name === 'Bus'
       && r.song.mixer[2].slots[3].mix === 0.4 && r.song.mixer[2].slots[2] === null && r.song.mixer[0].slots[1].id === 'mx2' || JSON.stringify(r.song.patterns);
+  });
+  await check('a format 6 file keeps a sampler with its sound and params, and a kit pad that plays a bank sound; a sound the play-test does not know is dropped on opening', () => {
+    const s = sampleSong('Sampler');
+    applyEdit(s, { op: 'trackAdd', track: createTrack(defs, 'sampler', 'S1', 'Chop', 4) }, defs);
+    applyEdit(s, { op: 'trackSet', trackId: 'S1', key: 'sound', value: { kind: 'builtin', id: 'thud' } }, defs);
+    applyEdit(s, { op: 'paramSet', trackId: 'S1', param: 'loop.mode', value: 2 }, defs);
+    applyEdit(s, { op: 'padSound', trackId: 'B', pad: 'snare', sound: { kind: 'builtin', id: 'tone' } }, defs);
+    const r = songFromFileText(songToFileText(s, { playtest: '1' }), defs);
+    if (r.error !== '' || hashSong(r.song) !== hashSong(s)) return 'hash differs: ' + r.error;
+    const raw = JSON.parse(songToFileText(s, { playtest: '1' }));
+    raw.song.tracks.S1.sound = { kind: 'builtin', id: 'not-in-this-play-test' };
+    const r2 = songFromFileText(JSON.stringify(raw), defs);
+    return r.song.tracks.S1.kind === 'sampler' && r.song.tracks.S1.sound.id === 'thud' && r.song.tracks.S1.params['loop.mode'] === 2
+      && r.song.tracks.B.padSounds.snare.id === 'tone' && r2.error === '' && r2.song.tracks.S1.sound === null || JSON.stringify(r2.song && r2.song.tracks.S1);
   });
   await check('a damaged song in a file is repaired on opening', () => {
     const s = sampleSong('Damaged');

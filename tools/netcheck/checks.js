@@ -4,8 +4,8 @@
 import { createLoopback } from '../../net/loopback.js';
 import { hashSong, hashValue } from '../../song/hash.js';
 import { PROTOCOL, make } from '../../net/protocol.js';
-import { FORMAT } from '../../song/song.js';
-import { makePlayer, startSong, waitFor, settle, sleep, allEqual, replayHostLog, clone } from './rig.js';
+import { FORMAT, createTrack } from '../../song/song.js';
+import { makePlayer, startSong, waitFor, settle, sleep, allEqual, replayHostLog, clone, netDefs } from './rig.js';
 import { runMoreChecks } from './more.js';
 
 /**
@@ -153,9 +153,29 @@ export async function runNetChecks(timing, onResult) {
     return s.reason === 'full' && host.room.status().players.length === 4 || JSON.stringify(s);
   });
 
-  await check('this play-test speaks net protocol 5 and song format 5 (hello and accept carry the protocol; another one is refused like another version)', () => {
-    return PROTOCOL === 5 && FORMAT === 5 && make.hello('v', 'g', {}).protocol === 5 && make.accept('v').protocol === 5
-      && host.store.song.format === 5 && g1.store.song.format === 5 && Array.isArray(g1.store.song.mixer) && !('master' in g1.store.song) || 'protocol ' + PROTOCOL + ', format ' + FORMAT;
+  await check('this play-test speaks net protocol 6 and song format 6 (hello and accept carry the protocol; another one is refused like another version)', () => {
+    return PROTOCOL === 6 && FORMAT === 6 && make.hello('v', 'g', {}).protocol === 6 && make.accept('v').protocol === 6
+      && host.store.song.format === 6 && g1.store.song.format === 6 && Array.isArray(g1.store.song.mixer) && !('master' in g1.store.song) || 'protocol ' + PROTOCOL + ', format ' + FORMAT;
+  });
+
+  await check('sampler edits travel: a friend adds a sampler and gives it a sound, another turns its knob, a third gives a kit pad a sound; only names travel, every PC ends the same', async () => {
+    const id = g1.store.newId();
+    const kit = host.store.song.trackOrder.find((t) => host.store.song.tracks[t].kind === 'drums');
+    ok(g1.store.request({ op: 'trackAdd', track: createTrack(netDefs, 'sampler', id, 'Net sampler', 5) }), 'add');
+    ok(g1.store.request({ op: 'trackSet', trackId: id, key: 'sound', value: { kind: 'builtin', id: 'thud' } }), 'sound');
+    await settle(loop, everyone);
+    for (let v = 0; v < 10; v++) ok(g2.store.request({ op: 'paramSet', trackId: id, param: 'play.start', value: v / 20 }, { gesture: 'g2-start' }), 'knob ' + v);
+    ok(g3.store.request({ op: 'padSound', trackId: /** @type {string} */ (kit), pad: 'snare', sound: { kind: 'builtin', id: 'tone' } }), 'pad');
+    await settle(loop, everyone);
+    const h = hashSong(host.store.song);
+    const all = [g1, g2, g3].every((p) => hashSong(p.store.song) === h);
+    const t = host.store.song.tracks[id];
+    const tidy = !!t && !!t.sound && t.sound.id === 'thud' && t.params['play.start'] === 0.45 && host.store.song.tracks[/** @type {string} */ (kit)].padSounds.snare.id === 'tone';
+    // Take the sampler away again, so the checks after this one see the room they expect.
+    ok(g1.store.request({ op: 'trackRemove', trackId: id }), 'remove');
+    ok(g3.store.request({ op: 'padSound', trackId: /** @type {string} */ (kit), pad: 'snare', sound: null }), 'pad back');
+    await settle(loop, everyone);
+    return all && tidy || 'all the same: ' + all + ', sampler: ' + JSON.stringify(t && t.sound);
   });
 
   await check('mixer edits travel: a friend routes an instrument, sets a mixer track, fills, moves and turns slots; every PC ends with the same mixer', async () => {
