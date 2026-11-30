@@ -10,6 +10,7 @@
 // song's table of loaded sounds (soundAdd, soundSet, soundRemove; a sampler and a pad play one).
 // Recorded again for song format 8: mixer routes (mixRouteSet, mixRouteRemove, mixRouteOnly).
 // Recorded again for song format 9: the pan law (songSet panLaw) and a note's pan, release and slide.
+// Recorded again for song format 10: automation clips, their points and their blocks.
 
 import { createSong, createTrack, createPattern, createEffect, createSlotEffect } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
@@ -293,6 +294,25 @@ export function makeRecording() {
   add({ op: 'noteSet', patternId: 'p-1', trackId: 't-5', noteId: 'n-14', changes: { release: 0.5 } });
   add({ op: 'noteSet', patternId: 'p-1', trackId: 't-2', noteId: 'n-4', changes: { pan: -1 } });
   add({ op: 'noteSet', patternId: 'p-1', trackId: 't-3', noteId: 'n-15', changes: { slide: 0, release: 1 } });
+
+  // Song format 10: automation. A clip on an instrument's volume with three points (a value past the
+  // top is clamped), one moved and bent, two blocks of it (one trimmed); a clip on a mixer pan with
+  // its point removed and its length changed; a clip with a block, removed with it.
+  add({ op: 'autoAdd', auto: { id: 'a-1', name: 'Lead volume', lengthSteps: 32, target: { kind: 'track', id: 't-3', sub: '', param: 'volume' },
+    points: { 'q-1': { id: 'q-1', tick: 0, value: 0.2 }, 'q-2': { id: 'q-2', tick: 384, value: 0.9, tension: 0.5 } } } });
+  add({ op: 'placeAdd', placement: { id: 'l-11', patternId: 'a-1', lane: 3, startStep: 0, lengthSteps: 64 } });
+  add({ op: 'placeAdd', placement: { id: 'l-12', patternId: 'a-1', lane: 3, startStep: 96, offsetSteps: 8 } });
+  add({ op: 'autoPointAdd', autoId: 'a-1', point: { id: 'q-3', tick: 192, value: 1.5 } });
+  add({ op: 'autoPointSet', autoId: 'a-1', pointId: 'q-2', changes: { tick: 400, tension: -0.25 } });
+  add({ op: 'autoSet', autoId: 'a-1', key: 'name', value: 'Lead swell' });
+  add({ op: 'autoAdd', auto: { id: 'a-2', target: { kind: 'mix', id: '2', sub: '', param: 'pan' },
+    points: { 'q-4': { id: 'q-4', tick: 0, value: 0 }, 'q-5': { id: 'q-5', tick: 24, value: 1 } } } });
+  add({ op: 'autoPointRemove', autoId: 'a-2', pointId: 'q-4' });
+  add({ op: 'autoSet', autoId: 'a-2', key: 'lengthSteps', value: 48 });
+  add({ op: 'autoAdd', auto: { id: 'a-3', target: { kind: 'slot', id: 'nothing', sub: '', param: 'mix' } } });
+  add({ op: 'placeAdd', placement: { id: 'l-13', patternId: 'a-3', lane: 2, startStep: 16 } });
+  add(add({ op: 'autoRemove', autoId: 'a-3' }));
+  add({ op: 'autoRemove', autoId: 'a-3' });
 
   add({ op: 'patternAdd', pattern: createPattern('p-7', 'Fill', 8), index: 2 });
   add({ op: 'placeAdd', placement: { id: 'l-10', patternId: 'p-7', lane: 2, startStep: 200 } });

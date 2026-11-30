@@ -24,6 +24,7 @@ import { checkConvertedSound } from './convertcheck.js';
 import { checkRoutes } from './routecheck.js';
 import { checkLive } from './livecheck.js';
 import { checkNoteValues } from './notecheck.js';
+import { checkAutomation } from './autocheck.js';
 
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -48,7 +49,7 @@ const TRACK = 't1';
  *   checks), mixer (the numbered mixer tracks of song format 5), sampler (the sampler and the sound
  *   bank of song format 6), convert (old songs of play-tests 0.001 to 0.005, converted, against the
  *   old engines' recorded sound), routes (mixer routes of song format 8), notes (song format 9: the
- *   pan law and a note's pan, release and slide), wav, session, quality.
+ *   pan law and a note's pan, release and slide), auto (song format 10: automation), wav, session, quality.
  * @type {string[]}
  */
 const ONLY = (new URLSearchParams(location.search).get('only') || '').split(',').map((s) => s.trim()).filter((s) => s !== '');
@@ -1519,6 +1520,7 @@ async function run() {
     }
     if (want('routes')) await checkRoutes(engine, defs, record, say);
     if (want('notes')) await checkNoteValues(engine, defs, record, say);
+    if (want('auto')) await checkAutomation(engine, defs, record, say);
     if (want('live')) {
       say('Record, MIDI keyboard, metronome…');
       await checkLive(engine, data, record);

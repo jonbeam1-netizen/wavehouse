@@ -155,9 +155,10 @@ export async function runNetChecks(timing, onResult) {
     return s.reason === 'full' && host.room.status().players.length === 4 || JSON.stringify(s);
   });
 
-  await check('this play-test speaks net protocol 9 and song format 9 (hello and accept carry the protocol; the song carries routes and its pan law)', () => {
-    return PROTOCOL === 9 && FORMAT === 9 && make.hello('v', 'g', {}).protocol === 9 && make.accept('v').protocol === 9
-      && host.store.song.format === 9 && g1.store.song.format === 9 && Array.isArray(g1.store.song.mixer) && !('master' in g1.store.song)
+  await check('this play-test speaks net protocol 10 and song format 10 (hello and accept carry the protocol; the song carries routes, its pan law and its automation clips)', () => {
+    return PROTOCOL === 10 && FORMAT === 10 && make.hello('v', 'g', {}).protocol === 10 && make.accept('v').protocol === 10
+      && host.store.song.format === 10 && g1.store.song.format === 10 && Array.isArray(g1.store.song.mixer) && !('master' in g1.store.song)
+      && !!g1.store.song.autos && typeof g1.store.song.autos === 'object'
       && g1.store.song.panLaw === host.store.song.panLaw && (g1.store.song.panLaw === 'even' || g1.store.song.panLaw === 'old')
       && g1.store.song.mixer.every((/** @type {any} */ mt, /** @type {number} */ n) => JSON.stringify(mt.routes) === (n === 0 ? '[]' : '[{"to":0,"amount":1}]')) || 'protocol ' + PROTOCOL + ', format ' + FORMAT;
   });
@@ -181,12 +182,12 @@ export async function runNetChecks(timing, onResult) {
     return s.reason === 'version' && host.room.status().players.length === 4 || JSON.stringify(s);
   });
 
-  await check('a player on net protocol 8 (the builds before the pan law and per-note pan, release and slide) is refused like another version, even with the same play-test number', async () => {
-    const old = makePlayer(loop, 'old8', timing);
-    // Its hello says protocol 8: every hello sent while it joins is changed on its way out.
+  await check('a player on net protocol 9 (the builds before automation) is refused like another version, even with the same play-test number', async () => {
+    const old = makePlayer(loop, 'old9', timing);
+    // Its hello says protocol 9: every hello sent while it joins is changed on its way out.
     const realStringify = JSON.stringify;
     /** @type {any} */ (JSON).stringify = function (/** @type {any} */ v, /** @type {any[]} */ ...rest) {
-      if (v && typeof v === 'object' && v.type === 'hello') v = Object.assign({}, v, { protocol: 8 });
+      if (v && typeof v === 'object' && v.type === 'hello') v = Object.assign({}, v, { protocol: 9 });
       return realStringify.call(JSON, v, ...rest);
     };
     try {
@@ -269,7 +270,27 @@ export async function runNetChecks(timing, onResult) {
       'all the same: ' + all + ', law ' + host.store.song.panLaw + ', ' + JSON.stringify(n) + ' ' + JSON.stringify(n0);
   });
 
-  await check('two friends at once close a loop (5 into 6 and 6 into 5, each fine alone): the host takes the first it gets, refuses the other; every PC ends the same, with one of the two', async () => {
+  await check('automation travels: a friend makes a clip on an instrument\'s cutoff with its block, another adds a point and drags it (every step sent), a third bends a stretch, the host places the clip again and makes a clip on the master fader; every PC ends the same', async () => {
+    const target = { kind: 'param', id: 'T1', sub: '', param: 'filter1.cutoff' };
+    ok(g1.store.request({ op: 'batch', edits: [
+      { op: 'autoAdd', auto: { id: 'AU1', name: 'Cutoff', lengthSteps: 16, target, points: { ap1: { id: 'ap1', tick: 0, value: 0.2 }, ap2: { id: 'ap2', tick: 384, value: 0.8 } } } },
+      { op: 'placeAdd', placement: { id: 'AB1', patternId: 'AU1', lane: 5, startStep: 0, lengthSteps: 32 } },
+    ] }), 'clip');
+    await settle(loop, everyone);
+    ok(g2.store.request({ op: 'autoPointAdd', autoId: 'AU1', point: { id: 'ap3', tick: 96, value: 0.5 } }, { gesture: 'g2-pt' }), 'point');
+    for (let v = 0; v < 10; v++) ok(g2.store.request({ op: 'autoPointSet', autoId: 'AU1', pointId: 'ap3', changes: { tick: 96 + v * 12, value: 0.5 + v / 40 } }, { gesture: 'g2-pt' }), 'drag ' + v);
+    ok(g3.store.request({ op: 'autoPointSet', autoId: 'AU1', pointId: 'ap1', changes: { tension: 0.6 } }), 'bend');
+    ok(host.store.request({ op: 'placeAdd', placement: { id: 'AB2', patternId: 'AU1', lane: 5, startStep: 48, lengthSteps: 16 } }), 'again');
+    ok(host.store.request({ op: 'autoAdd', auto: { id: 'AU2', lengthSteps: 8, target: { kind: 'mix', id: '0', sub: '', param: 'volume' }, points: { m1: { id: 'm1', tick: 0, value: 0.9 } } } }), 'master');
+    await settle(loop, everyone);
+    const h = hashSong(host.store.song);
+    const all = [g1, g2, g3].every((p) => hashSong(p.store.song) === h && p.mirrorErrors.length === 0);
+    const a = host.store.song.autos.AU1;
+    return all && !!a && a.points.ap3.tick === 204 && a.points.ap3.value === 0.725 && a.points.ap1.tension === 0.6 && host.store.song.placements.AB2.patternId === 'AU1' &&
+      !!host.store.song.autos.AU2 || 'all the same: ' + all + ', ' + JSON.stringify(a);
+  });
+
+  await check('two friends at once close a loop (5 into 6 and 6 into 5, each fine alone): the host takes the first it gets, refuses the other; every PC ends the same', async () => {
     const before = [g1, g2].map((p) => p.store.pendingCount());
     // Both ask in the same moment, before either has heard of the other's.
     ok(g1.store.request({ op: 'mixRouteSet', mixer: 5, to: 6 }), 'g1 ask');
@@ -579,6 +600,13 @@ export async function runNetChecks(timing, onResult) {
     const s = g4.store.song;
     const n = s.patterns.P1 && s.patterns.P1.parts.T1 ? s.patterns.P1.parts.T1.notes.N58 : null;
     return s.panLaw === 'old' && !!n && n.pan === -11 / 12 && n.release === 2 && n.slide === 90 || JSON.stringify({ law: s.panLaw, n });
+  });
+
+  await check('the late joiner got the automation clips, their points and their blocks with the song', () => {
+    const s = g4.store.song;
+    const a = s.autos ? s.autos.AU1 : null;
+    return !!a && Object.keys(a.points).length === 3 && a.points.ap3.tick === 204 && !!s.autos.AU2 && !!s.placements.AB1 && s.placements.AB2.startStep === 48 &&
+      hashSong(s) === hashSong(host.store.song) || JSON.stringify(s.autos);
   });
 
   await check('the late joiner got the mixer routes with the song (1 into the master and 2, 3 into 2 only, 4 into nothing)', () => {

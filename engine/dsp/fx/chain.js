@@ -137,6 +137,28 @@ export class EffectChain {
   }
 
   /**
+   * New settings for one effect of the chain, found by its id (automation moving one of its knobs):
+   * the same as load() does for an effect that stays, without making anything new.
+   * @param {string} id
+   * @param {Object<string, number>} params
+   * @param {string} link
+   * @returns {void}
+   */
+  setParams(id, params, link) {
+    for (let k = 0; k < this.slots.length; k++) {
+      const s = this.slots[k];
+      if (s.id === id && !s.removing) s.proc.set(params, link);
+    }
+    const pending = this.pending;
+    if (pending) {
+      for (let k = 0; k < pending.length; k++) {
+        const s = pending[k];
+        if (s.id === id && !s.removing) s.proc.set(params, link);
+      }
+    }
+  }
+
+  /**
    * Runs the chain over one block, in place.
    * @param {Float32Array} L
    * @param {Float32Array} R

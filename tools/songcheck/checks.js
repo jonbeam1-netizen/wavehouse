@@ -80,6 +80,17 @@ const F2 = fakeSound(0xb2, 96000, 2, 44100);
  *   placements L1 (P1, lane 0), L2 (P2, lane 1), L3 (P3, lane 0, right after L1).
  * @returns {Object}
  */
+/**
+ * Adds an automation clip K1 (on the lead's volume, points q1 and q2) and a block LK of it to a base song.
+ * @param {any} song
+ * @returns {void}
+ */
+function autoBase(song) {
+  must(song, { op: OP.autoAdd, auto: { id: 'K1', name: 'Vol', lengthSteps: 16, target: { kind: 'track', id: 'A', sub: '', param: 'volume' },
+    points: { q1: { id: 'q1', tick: 0, value: 0.2 }, q2: { id: 'q2', tick: 300, value: 0.9 } } } });
+  must(song, { op: OP.placeAdd, placement: { id: 'LK', patternId: 'K1', lane: 3, startStep: 0, lengthSteps: 64 } });
+}
+
 function makeBase() {
   const song = createSong(defs);
   must(song, { op: OP.trackAdd, track: createTrack(defs, 'synth', 'A', 'Lead', 1) });
@@ -262,6 +273,22 @@ const OP_CASES = [
     expect: (s) => JSON.stringify(s.sounds) === '{}' },
   { name: 'soundSet name', make: (s) => { must(s, { op: 'soundAdd', id: F1.id, sound: F1.entry }); return { op: 'soundSet', id: F1.id, key: 'name', value: 'My kick' }; },
     expect: (s) => s.sounds[F1.id].name === 'My kick' },
+  // Automation (song format 10).
+  { name: 'autoAdd: a clip on the lead\'s pan with two points', make: () => ({ op: 'autoAdd', auto: { id: 'K1', name: 'Pan', lengthSteps: 32, target: { kind: 'track', id: 'A', sub: '', param: 'pan' },
+    points: { q1: { id: 'q1', tick: 0, value: 0.5 }, q2: { id: 'q2', tick: 700, value: 1, tension: 0.3 } } } }),
+    expect: (s) => s.autos.K1.lengthSteps === 32 && s.autos.K1.points.q2.tension === 0.3 && s.autos.K1.points.q1.tension === 0 && s.autos.K1.color === -1 },
+  { name: 'autoRemove: the clip and its block go', make: (s) => { autoBase(s); return { op: 'autoRemove', autoId: 'K1' }; },
+    expect: (s) => !s.autos.K1 && !s.placements.LK && !!s.placements.L1 },
+  { name: 'autoRestore: a clip back with its block', make: () => ({ op: 'autoRestore', auto: { id: 'K1', target: { kind: 'mix', id: '0', sub: '', param: 'volume' }, points: {} },
+    placements: [{ id: 'LK', patternId: 'K1', lane: 2, startStep: 8 }] }), expect: (s) => s.placements.LK.lengthSteps === 16 && s.autos.K1.lengthSteps === 16 },
+  { name: 'autoSet lengthSteps', make: (s) => { autoBase(s); return { op: 'autoSet', autoId: 'K1', key: 'lengthSteps', value: 48 }; }, expect: (s) => s.autos.K1.lengthSteps === 48 },
+  { name: 'autoPointAdd', make: (s) => { autoBase(s); return { op: 'autoPointAdd', autoId: 'K1', point: { id: 'q9', tick: 96, value: 0.75, tension: -1 } }; },
+    expect: (s) => s.autos.K1.points.q9.value === 0.75 },
+  { name: 'autoPointRemove', make: (s) => { autoBase(s); return { op: 'autoPointRemove', autoId: 'K1', pointId: 'q1' }; }, expect: (s) => !s.autos.K1.points.q1 },
+  { name: 'autoPointSet tick and tension', make: (s) => { autoBase(s); return { op: 'autoPointSet', autoId: 'K1', pointId: 'q1', changes: { tick: 12, tension: 0.5 } }; },
+    expect: (s) => s.autos.K1.points.q1.tick === 12 && s.autos.K1.points.q1.tension === 0.5 },
+  { name: 'placeSet: a clip\'s block onto another clip', make: (s) => { autoBase(s); must(s, { op: 'autoAdd', auto: { id: 'K2', target: { kind: 'track', id: 'A', sub: '', param: 'pan' } } });
+    return { op: 'placeSet', placementId: 'LK', changes: { patternId: 'K2' } }; }, expect: (s) => s.placements.LK.patternId === 'K2' },
   { name: 'trackSet sound: a sampler plays a loaded sound', make: (s) => { must(s, { op: 'soundAdd', id: F1.id, sound: F1.entry });
     must(s, { op: 'trackAdd', track: createTrack(defs, 'sampler', 'C', 'Smp', 4) });
     return { op: 'trackSet', trackId: 'C', key: 'sound', value: { kind: 'file', id: F1.id } }; }, expect: (s) => JSON.stringify(s.tracks.C.sound) === '{"kind":"file","id":"' + F1.id + '"}' },
@@ -670,6 +697,16 @@ const BAD_CASES = [
   { name: 'soundRemove of a sound a sampler plays', prep: (/** @type {any} */ s) => { must(s, { op: 'soundAdd', id: F1.id, sound: F1.entry }); must(s, { op: 'trackAdd', track: Object.assign(createTrack(defs, 'sampler', 'C', 'S', 0), { sound: { kind: 'file', id: F1.id } }) }); },
     edit: { op: 'soundRemove', id: F1.id } },
   { name: 'soundSet unknown sound', edit: { op: 'soundSet', id: F1.id, key: 'name', value: 'x' } },
+  { name: 'autoAdd with a pattern\'s id', edit: { op: 'autoAdd', auto: { id: 'P1', target: { kind: 'track', id: 'A', sub: '', param: 'pan' } } } },
+  { name: 'autoAdd without a target', edit: { op: 'autoAdd', auto: { id: 'K9' } } },
+  { name: 'autoAdd of a switch (mute)', edit: { op: 'autoAdd', auto: { id: 'K9', target: { kind: 'track', id: 'A', sub: '', param: 'mute' } } } },
+  { name: 'autoAdd with a point whose key is not its id', edit: { op: 'autoAdd', auto: { id: 'K9', target: { kind: 'track', id: 'A', sub: '', param: 'pan' }, points: { a: { id: 'b', tick: 0, value: 0 } } } } },
+  { name: 'autoPointAdd to a clip that is not there', edit: { op: 'autoPointAdd', autoId: 'K9', point: { id: 'q', tick: 0, value: 0 } } },
+  { name: 'autoPointAdd with an id that is taken', prep: (/** @type {any} */ s) => autoBase(s), edit: { op: 'autoPointAdd', autoId: 'K1', point: { id: 'q1', tick: 0, value: 0 } } },
+  { name: 'autoPointSet with nothing to change', prep: (/** @type {any} */ s) => autoBase(s), edit: { op: 'autoPointSet', autoId: 'K1', pointId: 'q1', changes: {} } },
+  { name: 'autoSet the target', prep: (/** @type {any} */ s) => autoBase(s), edit: { op: 'autoSet', autoId: 'K1', key: 'target', value: { kind: 'mix', id: '0', sub: '', param: 'pan' } } },
+  { name: 'placeAdd of a clip that is not there', edit: { op: 'placeAdd', placement: { id: 'LX', patternId: 'K9', lane: 0, startStep: 0 } } },
+  { name: 'placeSet a pattern\'s block onto a clip', prep: (/** @type {any} */ s) => autoBase(s), edit: { op: 'placeSet', placementId: 'L1', changes: { patternId: 'K1' } } },
   { name: 'soundSet another key', prep: (/** @type {any} */ s) => must(s, { op: 'soundAdd', id: F1.id, sound: F1.entry }), edit: { op: 'soundSet', id: F1.id, key: 'rate', value: 44100 } },
   { name: 'soundSet name not text', prep: (/** @type {any} */ s) => must(s, { op: 'soundAdd', id: F1.id, sound: F1.entry }), edit: { op: 'soundSet', id: F1.id, key: 'name', value: 3 } },
   { name: 'padSound a loaded sound the song does not have', edit: { op: 'padSound', trackId: 'B', pad: 'kick', sound: { kind: 'file', id: F1.id } } },
@@ -1033,12 +1070,12 @@ export function runChecks(recorded) {
     buildDefs(raw);
     return JSON.stringify(raw) === before;
   });
-  r.check('createSong is the current format (9) and empty, with the even-loudness pan law', () => {
+  r.check('createSong is the current format (10) and empty, with the even-loudness pan law and no automation', () => {
     const s = createSong(defs);
-    return FORMAT === 9 && OLDEST_FORMAT === 9 && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
-      s.panLaw === 'even' &&
+    return FORMAT === 10 && OLDEST_FORMAT === 10 && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
+      s.panLaw === 'even' && JSON.stringify(s.autos) === '{}' &&
       JSON.stringify(s.markers) === '{}' && JSON.stringify(s.placements) === '{}' && JSON.stringify(s.patterns) === '{}' && JSON.stringify(s.sounds) === '{}' &&
-      JSON.stringify(Object.keys(s)) === '["format","name","bpm","swing","panLaw","trackOrder","tracks","patternOrder","patterns","placements","markers","mixer","sounds"]';
+      JSON.stringify(Object.keys(s)) === '["format","name","bpm","swing","panLaw","trackOrder","tracks","patternOrder","patterns","placements","markers","mixer","sounds","autos"]';
   });
   r.check('the limits for players\' own sounds: from the file when given, else 10 s, 2 MB, 32 sounds and 32 MB a song', () => {
     const l = defs.limits;
@@ -1462,7 +1499,7 @@ export function runChecks(recorded) {
 
   // ---- 3. Replay
   r.group = '3. Edit replay';
-  r.check('recorded.json loaded: song format 9, at least 100 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 100 && /** @type {any} */ (recorded).format === FORMAT ||
+  r.check('recorded.json loaded: song format 10, at least 100 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 100 && /** @type {any} */ (recorded).format === FORMAT ||
     'recorded.json missing, too short, or not of format ' + FORMAT);
   r.check('replay from an empty song gives the recorded hash (through openEditList)', () => {
     ok(recorded !== null, 'no recording');
@@ -1494,7 +1531,7 @@ export function runChecks(recorded) {
     const ids = Object.keys(s.patterns);
     const shared = ids.filter((id) => Object.keys(s.patterns[id].parts).length >= 2);
     const lanes = new Set(Object.keys(s.placements).map((id) => s.placements[id].lane));
-    const emptyPlaced = Object.keys(s.placements).filter((id) => patternIsEmpty(s.patterns[s.placements[id].patternId]));
+    const emptyPlaced = Object.keys(s.placements).filter((id) => !!s.patterns[s.placements[id].patternId] && patternIsEmpty(s.patterns[s.placements[id].patternId]));
     const coloured = ids.filter((id) => s.patterns[id].color !== -1);
     const unnamed = ids.filter((id) => s.patterns[id].name === '');
     ok(s.patternOrder.length === ids.length && s.patternOrder.every((id) => ids.includes(id)), 'patternOrder does not list every pattern once');
@@ -1542,6 +1579,18 @@ export function runChecks(recorded) {
     const a = p1['t-3'].notes['n-15'], b = p1['t-3'].notes['n-11'], c = p1['t-5'].notes['n-14'], d = p1['t-2'].notes['n-4'];
     return s.panLaw === 'even' && a.pan === -0.4 && a.release === 1 && a.slide === 0 && b.pan === 1 && b.slide === 40 && b.release === 1 &&
       c.release === 0.5 && c.pan === 0 && d.pan === -1 && d.slide === 0 || JSON.stringify({ law: s.panLaw, a, b, c, d });
+  });
+  r.check('the recorded song uses what format 10 brought: automation clips (one removed with its block), points added, moved, bent and removed, blocks of a clip (one trimmed), a value past the top clamped', () => {
+    ok(recorded !== null, 'no recording');
+    const s = openEditList(clone(recorded), defs).song;
+    ok(s !== null, 'not opened');
+    const a = s.autos['a-1'];
+    const b = s.autos['a-2'];
+    ok(!!a && !!b && !s.autos['a-3'] && !s.placements['l-13'], 'clips: ' + Object.keys(s.autos).join());
+    const p = a.points;
+    return a.name === 'Lead swell' && a.lengthSteps === 32 && a.target.kind === 'track' && a.target.param === 'volume' && p['q-3'].value === 1 && p['q-2'].tick === 400 &&
+      p['q-2'].tension === -0.25 && p['q-1'].tension === 0 && b.lengthSteps === 48 && Object.keys(b.points).length === 1 && b.target.kind === 'mix' &&
+      s.placements['l-11'].patternId === 'a-1' && s.placements['l-12'].offsetSteps === 8 && s.placements['l-12'].lengthSteps === 32 || JSON.stringify({ a, b });
   });
   r.check('an edit list marked format 7 (or 6, 5, 4, 3, 2, 1, or with no format) is refused as "old", before any edit is looked at', () => {
     ok(recorded !== null, 'no recording');
@@ -2994,12 +3043,21 @@ export function runChecks(recorded) {
     must(s, { op: 'placeAdd', placement: { id: 'L3', patternId: 'PA', lane: 2, startStep: 5, lengthSteps: 100, offsetSteps: 47, name: 'Over', color: 11 } });
     must(s, { op: 'markerAdd', marker: { id: 'M1', step: 48, name: 'Drop' } });
     must(s, { op: 'markerAdd', marker: { id: 'M2', step: 1, name: 'One' } });
+    // Automation (song format 10): a clip with every field off its default and two blocks (one
+    // trimmed); a clip whose target is gone is kept.
+    must(s, { op: 'autoAdd', auto: { id: 'A1', name: 'Cutoff sweep', color: 6, lengthSteps: 24, target: { kind: 'fx', id: 'S', sub: 'sf1', param: 'time' },
+      points: { u1: { id: 'u1', tick: 5, value: 0.25, tension: 0.5 }, u2: { id: 'u2', tick: 400, value: 0.9, tension: -0.75 } } } });
+    must(s, { op: 'autoAdd', auto: { id: 'A2', name: 'Gone', color: 1, lengthSteps: 3, target: { kind: 'param', id: 'nobody', sub: '', param: 'osc1.level' },
+      points: { u3: { id: 'u3', tick: 1, value: 1, tension: 1 } } } });
+    must(s, { op: 'placeAdd', placement: { id: 'L4', patternId: 'A1', lane: 1, startStep: 9, lengthSteps: 40, offsetSteps: 5, name: 'Swell', color: 2 } });
+    must(s, { op: 'placeAdd', placement: { id: 'L5', patternId: 'A2', lane: 0, startStep: 3, lengthSteps: 2, offsetSteps: 1, name: 'G', color: 8 } });
     return s;
   };
   r.check('the full song builds, and every object in it has exactly the fields the song format lists', () => {
     const s = fullSong();
     const keys = (/** @type {any} */ o) => Object.keys(o).join();
-    ok(keys(s) === 'format,name,bpm,swing,panLaw,trackOrder,tracks,patternOrder,patterns,placements,markers,mixer,sounds', 'song: ' + keys(s));
+    ok(keys(s) === 'format,name,bpm,swing,panLaw,trackOrder,tracks,patternOrder,patterns,placements,markers,mixer,sounds,autos', 'song: ' + keys(s));
+    ok(keys(s.autos.A1) === 'id,name,color,lengthSteps,target,points' && keys(s.autos.A1.target) === 'kind,id,sub,param' && keys(s.autos.A1.points.u1) === 'id,tick,value,tension', 'clip: ' + keys(s.autos.A1));
     ok(keys(s.sounds[F1.id]) === 'name,rate,channels,frames,bytes,hash' && Object.keys(s.sounds).length === 2, 'sound entry: ' + keys(s.sounds[F1.id]));
     ok(keys(s.tracks.D.padSounds.kick) === 'kind,id', 'file sound ref');
     ok(s.mixer.every((mt) => keys(mt) === 'name,color,volume,pan,mute,solo,slots,routes' && mt.slots.length === defs.limits.mixerSlots), 'mixer: ' + keys(s.mixer[0]));
@@ -3022,6 +3080,10 @@ export function runChecks(recorded) {
     const s = fullSong();
     const empty = createSong(defs);
     for (const key of ['name', 'bpm', 'swing', 'panLaw']) ok(s[key] !== empty[key], 'song.' + key + ' is the default');
+    for (const id of ['A1', 'A2']) {
+      const a = s.autos[id];
+      ok(a.name !== '' && a.color !== -1 && a.lengthSteps !== 16 && Object.values(a.points).every((p) => p.tick !== 0 && p.value !== 0 && p.tension !== 0), 'clip ' + id);
+    }
     for (let m = 0; m < s.mixer.length; m++) {
       const mt = s.mixer[m];
       const plain = empty.mixer[m];
@@ -3214,6 +3276,13 @@ export function runChecks(recorded) {
       { op: 'markerSet', markerId: 'M1', changes: { step: 0 } },
       { op: 'markerRemove', markerId: 'M2' },
       { op: 'markerAdd', marker: { id: 'M9', step: 9 } },
+      { op: 'autoPointSet', autoId: 'A1', pointId: 'u1', changes: { value: 0.5 } },
+      { op: 'autoPointRemove', autoId: 'A1', pointId: 'u2' },
+      { op: 'autoPointAdd', autoId: 'A1', point: { id: 'u9', tick: 30, value: 0.1 } },
+      { op: 'autoSet', autoId: 'A1', key: 'color', value: -1 },
+      { op: 'autoAdd', auto: { id: 'A9', target: { kind: 'mix', id: '1', sub: '', param: 'pan' } } },
+      { op: 'placeAdd', placement: { id: 'L8', patternId: 'A9', lane: 0, startStep: 64 } },
+      { op: 'autoRemove', autoId: 'A2' },
       { op: 'batch', edits: [{ op: 'songSet', key: 'swing', value: 0 }, { op: 'trackSet', trackId: 'D', key: 'pan', value: 0 }] },
       { op: 'patternRemove', patternId: 'PA' },
       { op: 'trackRemove', trackId: 'D' },

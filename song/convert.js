@@ -1,11 +1,11 @@
 // convertSong(raw, defs): brings a song saved by an older play-test up to today's song format, as
-// plain data, one small step per format number (1 -> 2 -> ... -> 8 -> 9). Plain data in,
+// plain data, one small step per format number (1 -> 2 -> ... -> 9 -> 10). Plain data in,
 // plain data out: no DOM, no audio, no clock. It never changes `raw`. The result is NOT trusted yet:
 // the open path puts it through cleanSong (song/validate.js) like any other song.
 //
 // Which play-test saved which format: 0.001 = format 1, 0.002 = format 2, 0.003 = format 3,
 // 0.004 and 0.005 = format 7. Formats 4, 5 and 6 were only ever on the test server between 0.003
-// and 0.004; format 8 only on test builds after 0.005 (they still said 0.005).
+// and 0.004; formats 8 and 9 only on test builds after 0.005 (they still said 0.005).
 //
 // The steps (each also says why the song sounds the same afterwards):
 //   1 -> 2  swing used to be how late the off 16ths are, in steps (0..0.75). It is now an amount
@@ -56,6 +56,10 @@
 //           no slide. So the song sounds the same bit for bit (proven on a recorded format 8 song:
 //           tools/oldsongs/song8.json, with instrument, mixer, master, drum pad, oscillator and
 //           sampler pans and routes, engine-check group "convert").
+//   9 -> 10 automation. The song gets an empty table of automation clips (`autos: {}`). Nothing
+//           moves by itself, so the song sounds the same bit for bit (proven on a recorded format 9
+//           song: tools/oldsongs/song9.json, with the even pan law and notes with their own pan,
+//           release and slide, engine-check group "convert").
 //
 // convertSong gives { raw, from, report } or null when the song is not shaped like a song of its
 // format at all. songFiles.js decides what the player is told (CONVERT_TEXT, convertedNote).
@@ -86,7 +90,7 @@ import { FORMAT, RANGES, DEFAULTS, MAX_ID_LENGTH, MAX_NAME_LENGTH, MAX_PATTERN_S
  *  6 were never published: 2 was a build before 0.002, and 4 to 6 builds that still said 0.003).
  *  A song file and a song in the library say which play-test wrote them (their header's
  *  `playtest`); playtestLabel prefers that: 0.002 saved format 3 too. */
-export const FORMAT_PLAYTEST = Object.freeze({ 1: '0.001', 2: '0.002', 3: '0.003', 4: '0.003', 5: '0.003', 6: '0.003', 7: '0.004', 8: '0.005' });
+export const FORMAT_PLAYTEST = Object.freeze({ 1: '0.001', 2: '0.002', 3: '0.003', 4: '0.003', 5: '0.003', 6: '0.003', 7: '0.004', 8: '0.005', 9: '0.005' });
 
 /** Plain words for the screens. */
 export const CONVERT_TEXT = Object.freeze({
@@ -490,10 +494,19 @@ function eightToNine(raw) {
 }
 
 /**
+ * 9 -> 10: an empty table of automation clips (nothing moves by itself).
+ * @param {any} raw
+ * @returns {any}
+ */
+function nineToTen(raw) {
+  return Object.assign({}, raw, { format: 10, autos: {} });
+}
+
+/**
  * The steps by the format they start from.
  * @type {Object<number, (raw: any, defs: Defs, report: ConvertReport) => any>}
  */
-export const CONVERT_STEPS = Object.freeze({ 1: oneToTwo, 2: twoToThree, 3: threeToFour, 4: fourToFive, 5: fiveToSix, 6: sixToSeven, 7: sevenToEight, 8: eightToNine });
+export const CONVERT_STEPS = Object.freeze({ 1: oneToTwo, 2: twoToThree, 3: threeToFour, 4: fourToFive, 5: fiveToSix, 6: sixToSeven, 7: sevenToEight, 8: eightToNine, 9: nineToTen });
 
 /**
  * The format number a raw song says it has (1 when it is left out), or -1 when it is not usable.

@@ -16,5 +16,9 @@
   "maxSounds": 32,
   "_aboutMaxSounds": "How many loaded sounds one song may hold.",
   "maxSoundsTotalBytes": 32000000,
-  "_aboutMaxSoundsTotal": "The most bytes all loaded sounds of one song may have together (as 16-bit samples). A song file carries them as text, about a third bigger."
+  "_aboutMaxSoundsTotal": "The most bytes all loaded sounds of one song may have together (as 16-bit samples). A song file carries them as text, about a third bigger.",
+  "maxAutoClips": 256,
+  "_aboutMaxAutoClips": "How many automation clips one song may hold (song format 10).",
+  "maxAutoPoints": 512,
+  "_aboutMaxAutoPoints": "How many points the line of one automation clip may have."
 }

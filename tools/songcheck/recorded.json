@@ -1,7 +1,7 @@
 {
  "about": "Edit replay fixture for tools/song-check.html. Re-record only on purpose, when the song format changes.",
- "format": 9,
- "hash": "b380bd5f5348c26b",
+ "format": 10,
+ "hash": "5e543f6e82e0f3d2",
  "edits": [
   {
    "op": "songSet",
@@ -2667,6 +2667,169 @@
     "slide": 0,
     "release": 1
    }
+  },
+  {
+   "op": "autoAdd",
+   "auto": {
+    "id": "a-1",
+    "name": "Lead volume",
+    "lengthSteps": 32,
+    "target": {
+     "kind": "track",
+     "id": "t-3",
+     "sub": "",
+     "param": "volume"
+    },
+    "points": {
+     "q-1": {
+      "id": "q-1",
+      "tick": 0,
+      "value": 0.2
+     },
+     "q-2": {
+      "id": "q-2",
+      "tick": 384,
+      "value": 0.9,
+      "tension": 0.5
+     }
+    }
+   }
+  },
+  {
+   "op": "placeAdd",
+   "placement": {
+    "id": "l-11",
+    "patternId": "a-1",
+    "lane": 3,
+    "startStep": 0,
+    "lengthSteps": 64
+   }
+  },
+  {
+   "op": "placeAdd",
+   "placement": {
+    "id": "l-12",
+    "patternId": "a-1",
+    "lane": 3,
+    "startStep": 96,
+    "offsetSteps": 8
+   }
+  },
+  {
+   "op": "autoPointAdd",
+   "autoId": "a-1",
+   "point": {
+    "id": "q-3",
+    "tick": 192,
+    "value": 1.5
+   }
+  },
+  {
+   "op": "autoPointSet",
+   "autoId": "a-1",
+   "pointId": "q-2",
+   "changes": {
+    "tick": 400,
+    "tension": -0.25
+   }
+  },
+  {
+   "op": "autoSet",
+   "autoId": "a-1",
+   "key": "name",
+   "value": "Lead swell"
+  },
+  {
+   "op": "autoAdd",
+   "auto": {
+    "id": "a-2",
+    "target": {
+     "kind": "mix",
+     "id": "2",
+     "sub": "",
+     "param": "pan"
+    },
+    "points": {
+     "q-4": {
+      "id": "q-4",
+      "tick": 0,
+      "value": 0
+     },
+     "q-5": {
+      "id": "q-5",
+      "tick": 24,
+      "value": 1
+     }
+    }
+   }
+  },
+  {
+   "op": "autoPointRemove",
+   "autoId": "a-2",
+   "pointId": "q-4"
+  },
+  {
+   "op": "autoSet",
+   "autoId": "a-2",
+   "key": "lengthSteps",
+   "value": 48
+  },
+  {
+   "op": "autoAdd",
+   "auto": {
+    "id": "a-3",
+    "target": {
+     "kind": "slot",
+     "id": "nothing",
+     "sub": "",
+     "param": "mix"
+    }
+   }
+  },
+  {
+   "op": "placeAdd",
+   "placement": {
+    "id": "l-13",
+    "patternId": "a-3",
+    "lane": 2,
+    "startStep": 16
+   }
+  },
+  {
+   "op": "autoRemove",
+   "autoId": "a-3"
+  },
+  {
+   "op": "autoRestore",
+   "auto": {
+    "id": "a-3",
+    "name": "",
+    "color": -1,
+    "lengthSteps": 16,
+    "target": {
+     "kind": "slot",
+     "id": "nothing",
+     "sub": "",
+     "param": "mix"
+    },
+    "points": {}
+   },
+   "placements": [
+    {
+     "id": "l-13",
+     "patternId": "a-3",
+     "lane": 2,
+     "startStep": 16,
+     "lengthSteps": 16,
+     "offsetSteps": 0,
+     "name": "",
+     "color": -1
+    }
+   ]
+  },
+  {
+   "op": "autoRemove",
+   "autoId": "a-3"
   },
   {
    "op": "patternAdd",

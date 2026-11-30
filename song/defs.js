@@ -27,6 +27,8 @@ export const DEFAULT_LIMITS = Object.freeze({
   maxSoundBytes: 2000000,
   maxSounds: 32,
   maxSoundsTotalBytes: 32000000,
+  maxAutoClips: 256,
+  maxAutoPoints: 512,
 });
 
 /** The most swingMaxSteps may be: under one step, so a swung note never passes the next step. */
@@ -361,6 +363,9 @@ export function buildDefs(raw) {
     maxSoundBytes: countOf(lim.maxSoundBytes, DEFAULT_LIMITS.maxSoundBytes, 2),
     maxSounds: countOf(lim.maxSounds, DEFAULT_LIMITS.maxSounds, 0),
     maxSoundsTotalBytes: countOf(lim.maxSoundsTotalBytes, DEFAULT_LIMITS.maxSoundsTotalBytes, 0),
+    // Automation (song format 10): clips in one song, points in one clip.
+    maxAutoClips: countOf(lim.maxAutoClips, DEFAULT_LIMITS.maxAutoClips, 0),
+    maxAutoPoints: countOf(lim.maxAutoPoints, DEFAULT_LIMITS.maxAutoPoints, 2),
   };
 
   return {

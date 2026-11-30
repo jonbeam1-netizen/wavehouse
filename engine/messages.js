@@ -164,6 +164,9 @@ export const MSG_SOUND_MADE = 'soundMade';
  * @property {number} countIn         item 57: steps still to come before a counted-in play starts (0 = no
  *                                    count-in under way)
  * @property {number} clicks          metronome clicks made since the start (for checks)
+ * @property {{kind: string, id: string, sub: string, param: string, value: number}[]} [auto]   item 58 (song
+ *                                    format 10): the controls automation holds now and their values in real
+ *                                    units (song/auto.js targets); a control not listed shows its own value
  */
 
 /**

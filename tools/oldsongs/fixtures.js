@@ -260,4 +260,8 @@ export const RENDERS = [
   // another mixer track). Rendered by the engine of commit 4054bc8, the last before song format 9
   // (the pan law and per-note pan, release and slide).
   { id: 'f8-pan', fixture: 'file:song8.json', engine: '4054bc8', seconds: 9, stopAt: 8.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
+  // Format 9 (the builds after 0.005), kept as a file: tools/oldsongs/song9.json (song8.json opened by
+  // the format 9 code, then given the even pan law and notes with their own pan, release and slide).
+  // Rendered by the engine of commit e9a8439, the last before song format 10 (automation).
+  { id: 'f9-notes', fixture: 'file:song9.json', engine: 'e9a8439', seconds: 9, stopAt: 8.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
 ];

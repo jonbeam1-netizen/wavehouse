@@ -141,6 +141,8 @@ export function targetKey(edit) {
     case OP.noteSet: return 'noteSet|' + edit.patternId + '|' + edit.trackId + '|' + edit.noteId + '|' + Object.keys(edit.changes).sort().join(',');
     case OP.placeSet: return 'placeSet|' + edit.placementId + '|' + Object.keys(edit.changes).sort().join(',');
     case OP.markerSet: return 'markerSet|' + edit.markerId + '|' + Object.keys(edit.changes).sort().join(',');
+    case OP.autoSet: return 'autoSet|' + edit.autoId + '|' + edit.key;
+    case OP.autoPointSet: return 'autoPointSet|' + edit.autoId + '|' + edit.pointId + '|' + Object.keys(edit.changes).sort().join(',');
     default: return null;
   }
 }
@@ -203,6 +205,10 @@ function highestCounter(song, tag) {
     }
   }
   for (const id of Object.keys(song.placements || {})) look(id);
+  for (const id of Object.keys(song.autos || {})) {
+    look(id);
+    for (const pid of Object.keys(song.autos[id].points || {})) look(pid);
+  }
   for (const id of Object.keys(song.markers || {})) look(id);
   return best;
 }

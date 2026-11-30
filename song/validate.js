@@ -10,11 +10,11 @@
 //   - strange keys are ignored, and it never throws.
 // A song that is already valid comes out with the same hash, with every field it had.
 //
-// Formats: cleanSong opens song format 9 only.
+// Formats: cleanSong opens song format 10 only.
 //   - A song with a `format` newer than ours gives null.
-//   - A song of format 8 or older gives null too: songRefusal says 'old'. Such a song is not
+//   - A song of format 9 or older gives null too: songRefusal says 'old'. Such a song is not
 //     refused any more on the way in: openAnySong (below) first brings it up to today's format
-//     with convertSong (song/convert.js, one step per format: 1 -> 2 -> ... -> 9, each written
+//     with convertSong (song/convert.js, one step per format: 1 -> 2 -> ... -> 10, each written
 //     down there with why the song sounds the same), renames it "<name> (from 0.003)" and then
 //     puts it through cleanSong like any other song. The open paths (songFiles.js) use
 //     openAnySong; the screens open a converted song as a new copy and say so.
@@ -35,7 +35,7 @@ import { convertSong, convertedName, playtestLabel } from './convert.js';
 /**
  * Upgrade steps: UPGRADES[n] takes a raw song of format n (and the defs) and returns it as format
  * n + 1 (a plain-data change only, never changing `raw` itself; cleanSong checks everything afterwards).
- * Empty: cleanSong opens format 9 only. Older songs go through openAnySong / convertSong.
+ * Empty: cleanSong opens format 10 only. Older songs go through openAnySong / convertSong.
  * @type {Object<number, (raw: any, defs: Defs) => any>}
  */
 export const UPGRADES = {};
@@ -49,7 +49,7 @@ export const REFUSAL_TEXT = Object.freeze({
 
 /**
  * Whether a raw song can be opened by format, before anything else is looked at:
- * '' (yes), 'old' (format 8 or older: made before the pan law and per-note pan, release and slide), 'newer'
+ * '' (yes), 'old' (format 9 or older: made before automation), 'newer'
  * (a format this play-test does not know yet) or 'broken' (not a song at all).
  * REFUSAL_TEXT[reason] is the sentence to show.
  * @param {any} raw
@@ -326,6 +326,32 @@ function rebuild(raw, defs) {
   for (const id of orderOf(raw.patternOrder, raw.patterns)) {
     if (patterns >= limits.maxPatterns) break;
     if (addPattern(song, id, raw.patterns[id], defs)) patterns += 1;
+  }
+
+  // Automation clips (song format 10), before the blocks that play them. Each clip on its own: a bad
+  // one is left out (and its blocks with it); inside a clip, a bad point is left out.
+  let autos = 0;
+  const maxAutos = typeof limits.maxAutoClips === 'number' ? limits.maxAutoClips : 256;
+  const maxPoints = typeof limits.maxAutoPoints === 'number' ? limits.maxAutoPoints : 512;
+  for (const id of keysOf(raw.autos)) {
+    if (autos >= maxAutos) break;
+    const a = raw.autos[id];
+    if (!isObj(a)) continue;
+    /** @type {Object<string, any>} */
+    const points = {};
+    let count = 0;
+    for (const pid of keysOf(own(a, 'points'))) {
+      if (count >= maxPoints) break;
+      const p = a.points[pid];
+      if (!isObj(p)) continue;
+      const clean = Object.assign(pick(p, { tick: 'number', value: 'number', tension: 'number' }), { id: pid });
+      if (typeof clean.tick !== 'number' || typeof clean.value !== 'number') continue;
+      points[pid] = clean;
+      count += 1;
+    }
+    const target = isObj(a.target) ? pick(a.target, { kind: 'string', id: 'string', sub: 'string', param: 'string' }) : null;
+    const clean = Object.assign(pick(a, { name: 'string', color: 'number', lengthSteps: 'number' }), { id, target, points });
+    if (applyEdit(song, { op: OP.autoAdd, auto: clean }, defs) !== null) autos += 1;
   }
 
   let placements = 0;

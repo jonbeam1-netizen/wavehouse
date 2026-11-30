@@ -51,8 +51,15 @@ import { hashValue } from '../song/hash.js';
  *     'even'); noteAdd / noteSet (and every pattern or part in patternAdd, patternRestore,
  *     trackRestore) carry a note's pan, release and slide. The song in welcome / song carries
  *     `panLaw`. No new message. A player on protocol 8 or older is refused on hello (it would play
- *     the notes without their pan, release and slide, and every pan with the old law). */
-export const PROTOCOL = 9;
+ *     the notes without their pan, release and slide, and every pan with the old law).
+ * 10: song format 10, automation. New ops autoAdd, autoRemove, autoRestore, autoSet, autoPointAdd,
+ *     autoPointRemove, autoPointSet (song/edits.js defines their fields); a block (placeAdd,
+ *     placeSet) may name an automation clip. They travel in `edit` / `ord` like every edit (a point
+ *     dragged sends every step, as a block does; never thinned). The song in welcome / song carries
+ *     `autos`, so a late joiner gets every clip and point. The automated values themselves are
+ *     never sent: every PC's sound thread works them out from the song and the play position. A
+ *     player on protocol 9 or older is refused on hello (its songs could not hold the clips). */
+export const PROTOCOL = 10;
 
 /** PeerJS 1.5.4 refuses (silently, with only an 'error' event) one JSON message of this many UTF-8 bytes
  *  or more. net/transport.js sends long messages in pieces under it; net/loopback.js refuses like PeerJS. */

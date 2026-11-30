@@ -15,7 +15,7 @@ import { oldSong1, oldSong2, oldSong3, masterFollower3 } from '../oldsongs/fixtu
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('./checks.js').CheckResult} CheckResult */
 
-const GROUP = '13. Old songs converted (play-tests 0.001 to 0.005 and the builds after it, song formats 1 to 8)';
+const GROUP = '13. Old songs converted (play-tests 0.001 to 0.005 and the builds after it, song formats 1 to 9)';
 
 /**
  * A deep copy of plain data.
@@ -42,7 +42,7 @@ function names(song) {
  * @returns {any}
  */
 function asFormat8(song) {
-  const raw = clone(song);
+  const raw = asFormat9(song);
   raw.format = 8;
   delete raw.panLaw;
   for (const p of Object.values(raw.patterns)) {
@@ -50,6 +50,18 @@ function asFormat8(song) {
       for (const n of Object.values(/** @type {any} */ (part).notes)) { delete n.pan; delete n.release; delete n.slide; }
     }
   }
+  return raw;
+}
+
+/**
+ * A song of format 9 (the builds after 0.005, before automation) made from today's: no automation clips.
+ * @param {any} song   a song of today's format
+ * @returns {any}
+ */
+function asFormat9(song) {
+  const raw = clone(song);
+  raw.format = 9;
+  delete raw.autos;
   return raw;
 }
 
@@ -90,9 +102,11 @@ function withoutNoteDefaults(patterns) {
  *                       mute, whose sound before routes is recorded), when the page could read it
  * @param {any} [song8]  tools/oldsongs/song8.json (a format 8 song with pans everywhere and a sampler,
  *                       whose sound before format 9 is recorded), when the page could read it
+ * @param {any} [song9]  tools/oldsongs/song9.json (a format 9 song with the even pan law and notes with
+ *                       their own pan, release and slide, whose sound before format 10 is recorded)
  * @returns {CheckResult[]}
  */
-export function runConvertChecks(defs, song7, song8) {
+export function runConvertChecks(defs, song7, song8, song9) {
   /** @type {CheckResult[]} */
   const list = [];
   /**
@@ -357,7 +371,7 @@ export function runConvertChecks(defs, song7, song8) {
         delete tracks[id].params[p];
       }
     }
-    return s.format === 9 && s.panLaw === 'old' && s.trackOrder.join() === raw.trackOrder.join() && s.mixer[4].mute === true && s.tracks.lead.mixer === 4 && JSON.stringify(tracks) === JSON.stringify(raw.tracks) &&
+    return s.format === FORMAT && s.panLaw === 'old' && s.trackOrder.join() === raw.trackOrder.join() && s.mixer[4].mute === true && s.tracks.lead.mixer === 4 && JSON.stringify(tracks) === JSON.stringify(raw.tracks) &&
       JSON.stringify(withoutNoteDefaults(s.patterns)) === JSON.stringify(raw.patterns) || 'something else changed';
   });
 
@@ -372,9 +386,9 @@ export function runConvertChecks(defs, song7, song8) {
     const before = JSON.stringify(raw);
     const conv = convertSong(raw, defs);
     if (!conv) return 'not converted';
-    const out = conv.raw;
+    const out = /** @type {any} */ (CONVERT_STEPS)[8](clone(raw), defs, { clips: 0, sharedPatterns: 0, ownPatterns: 0, followers: 0 });
     const n = out.patterns.p.parts.a.notes.n;
-    const ok = out.format === 9 && conv.from === 8 && out.panLaw === 'old' && JSON.stringify(raw) === before && n.pan === 0 && n.release === 1 && n.slide === 0 &&
+    const ok = out.format === 9 && conv.from === 8 && conv.raw.format === FORMAT && out.panLaw === 'old' && JSON.stringify(raw) === before && n.pan === 0 && n.release === 1 && n.slide === 0 &&
       n.chance === 0.5 && n.repeat === 2 && typeof CONVERT_STEPS[8] === 'function';
     const back = asFormat8(out);
     return ok && JSON.stringify(back) === before || JSON.stringify({ law: out.panLaw, n });
@@ -405,7 +419,7 @@ export function runConvertChecks(defs, song7, song8) {
       for (const p of Object.keys(raw.tracks[id].params)) if (s.tracks[id].params[p] !== raw.tracks[id].params[p]) return 'track ' + id + ' knob ' + p;
       for (const key of ['pan', 'volume', 'mixer', 'mute', 'solo']) if (s.tracks[id][key] !== raw.tracks[id][key]) return 'track ' + id + ' ' + key;
     }
-    return s.format === 9 && s.panLaw === 'old' && o.converted.from === 8 && JSON.stringify(s.mixer) === JSON.stringify(raw.mixer) &&
+    return s.format === FORMAT && s.panLaw === 'old' && o.converted.from === 8 && JSON.stringify(s.autos) === '{}' && JSON.stringify(s.mixer) === JSON.stringify(raw.mixer) &&
       JSON.stringify(withoutNoteDefaults(s.patterns)) === JSON.stringify(raw.patterns) && JSON.stringify(s.placements) === JSON.stringify(raw.placements) && notes.length > 40 || 'something else changed';
   });
   check('the pan laws: in the middle both give exactly 1 and 1; the old one is the balance of format 8; the even one keeps left² + right² the same everywhere', () => {
@@ -445,6 +459,48 @@ export function runConvertChecks(defs, song7, song8) {
     applyEdit(s, /** @type {any} */ (undo), defs);
     applyEdit(s, { op: 'noteSet', patternId: 'p', trackId: 'a', noteId: 'n', changes: { release: 0.1 } }, defs);
     return n.pan === 0 && n.slide === 0 && n.release === 0.25 || JSON.stringify(n);
+  });
+  // Song format 9 to 10 (item 58): automation.
+  check('format 9 to 10: the song gets an empty table of automation clips; nothing else changes', () => {
+    const s = createSong(defs);
+    applyEdit(s, { op: 'trackAdd', track: createTrack(defs, 'synth', 'a', 'A', 2) }, defs);
+    applyEdit(s, { op: 'patternAdd', pattern: createPattern('p', 'P', 16) }, defs);
+    applyEdit(s, { op: 'noteAdd', patternId: 'p', trackId: 'a', note: { id: 'n', start: 24, length: 48, pitch: 60, pan: 0.5, slide: 30 } }, defs);
+    applyEdit(s, { op: 'placeAdd', placement: { id: 'l', patternId: 'p', lane: 1, startStep: 16 } }, defs);
+    const raw = asFormat9(s);
+    const before = JSON.stringify(raw);
+    const out = /** @type {any} */ (CONVERT_STEPS)[9](clone(raw), defs, { clips: 0, sharedPatterns: 0, ownPatterns: 0, followers: 0 });
+    const conv = convertSong(raw, defs);
+    if (!conv || !out) return 'not converted';
+    const back = clone(out);
+    back.format = 9;
+    delete back.autos;
+    return out.format === 10 && conv.from === 9 && JSON.stringify(out.autos) === '{}' && JSON.stringify(raw) === before && JSON.stringify(back) === before || JSON.stringify(Object.keys(out));
+  });
+  check('format 9 opens converted as a new copy and comes out the same song as today\'s (hash for hash)', () => {
+    const s = createSong(defs);
+    applyEdit(s, { op: 'songSet', key: 'name', value: 'Slides' }, defs);
+    applyEdit(s, { op: 'trackAdd', track: Object.assign(createTrack(defs, 'synth', 'a', 'A', 2), { mixer: 3 }) }, defs);
+    applyEdit(s, { op: 'patternAdd', pattern: createPattern('p', '', 16) }, defs);
+    applyEdit(s, { op: 'noteAdd', patternId: 'p', trackId: 'a', note: { id: 'n', start: 0, length: 6, pitch: 50, release: 2 } }, defs);
+    const o = openAnySong(asFormat9(s), defs, '0.005');
+    if (!o.song || !o.converted) return 'did not open converted: ' + o.reason;
+    applyEdit(s, { op: 'songSet', key: 'name', value: 'Slides (from 0.005)' }, defs);
+    return o.converted.from === 9 && o.song.name === 'Slides (from 0.005)' && hashSong(o.song) === hashSong(s) && songRefusal(asFormat9(s)) === 'old' || o.song.name;
+  });
+  check('the recorded format 9 song (tools/oldsongs/song9.json: the even pan law, notes with their own pan, release and slide) converts and keeps everything', () => {
+    if (!song9) return 'tools/oldsongs/song9.json could not be read';
+    const raw = clone(song9);
+    const o = openAnySong(raw, defs);
+    const s = /** @type {any} */ (o.song);
+    if (!s || !o.converted) return 'did not open converted: ' + o.reason;
+    const same = clone(s);
+    delete same.autos;
+    same.format = 9;
+    same.name = raw.name;
+    const notes = Object.values(s.patterns).flatMap((/** @type {any} */ p) => Object.values(p.parts).flatMap((/** @type {any} */ part) => Object.values(part.notes)));
+    return s.format === FORMAT && o.converted.from === 9 && JSON.stringify(s.autos) === '{}' && s.panLaw === 'even' && hashSong(same) === hashSong(raw) &&
+      notes.some((/** @type {any} */ n) => n.slide > 0) && notes.some((/** @type {any} */ n) => n.pan !== 0) || 'something changed';
   });
   check('a song of today\'s format is not converted (openAnySong opens it as it is)', () => {
     const s = createSong(defs);

@@ -6,6 +6,7 @@ import { makeRecording } from './makeRecording.js';
 import { runMixChecks } from './mixchecks.js';
 import { runConvertChecks } from './convertchecks.js';
 import { runRecordChecks } from './recordchecks.js';
+import { runAutoChecks } from './autochecks.js';
 import { loadData } from '../../dataLoader.js';
 import { FORMAT } from '../../song/song.js';
 
@@ -133,9 +134,19 @@ async function main() {
     } catch (err) {
       song8 = null;
     }
-    results.push(...runConvertChecks(realDefs, song7, song8));
+    // Item 58, automation: the recorded format 9 song (the even pan law, notes with pan, release, slide).
+    let song9 = null;
+    try {
+      const res = await fetch(new URL('../oldsongs/song9.json', import.meta.url), { cache: 'no-store' });
+      if (res.ok) song9 = await res.json();
+    } catch (err) {
+      song9 = null;
+    }
+    results.push(...runConvertChecks(realDefs, song7, song8, song9));
     // Item 57: recording what you play.
     results.push(...runRecordChecks(realDefs));
+    // Item 58: automation (song format 10).
+    results.push(...runAutoChecks(realDefs));
   } catch (err) {
     results.push({ group: 'Mixer and effects', name: 'the data files of the game could be read', pass: false, detail: String(err) });
   }

@@ -64,9 +64,11 @@ export async function checkConvertedSound(engine, defs, record, say) {
     const song = opened.song;
     const what = plan.fixture === 'masterFollower3' ? 'format 3 with a master pump on the kit'
       : plan.fixture === 'file:song8.json' ? 'format 8 with pans everywhere, a sampler and a route (song8.json)'
+        : plan.fixture === 'file:song9.json' ? 'format 9 with the even pan law and notes with their own pan, release and slide (song9.json)'
         : plan.fixture.startsWith('file:') ? 'format 7 with mixer tracks, slots, pans and a mute (' + plan.fixture.slice(5) + ')' : plan.fixture.replace('oldSong', 'format ');
     const by = plan.engine === '939a03f' ? 'play-test 0.001' : plan.engine === 'c17f6b3' ? 'the engine before mixer routes (c17f6b3, play-test 0.005)'
-      : plan.engine === '4054bc8' ? 'the engine before the pan law (4054bc8, song format 8)' : 'play-test 0.003';
+      : plan.engine === '4054bc8' ? 'the engine before the pan law (4054bc8, song format 8)'
+        : plan.engine === 'e9a8439' ? 'the engine before automation (e9a8439, song format 9)' : 'play-test 0.003';
     const label = what + ' (' + plan.id + ', recorded with ' + by + '), ' +
       (plan.now.mode === 'song' ? 'song mode' : 'pattern mode on "' + plan.now.pattern + '"');
     if (!song || !opened.converted) { record(G, 'Converted ' + label + ' sounds as before', false, 'the song did not open: ' + opened.reason); continue; }

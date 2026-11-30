@@ -14,6 +14,16 @@
 //      law, song format 9: this.panEven, from song.panLaw, see lawSet),
 //   5. this player's own metronome click and count-in (item 57 C), after the master stage,
 //   6. now and then tells the page the levels, where the song is and how busy it is.
+// Automation (song format 10, item 58; song/auto.js): before the instruments of each 128-sample
+// block, while the song plays in Song mode, every control that has an automation clip on the
+// playlist is put where the clip's line is at the block's first sample (autoBlock). The value is
+// written into this thread's copy of the song and handed to the instrument, strip or effect the same
+// way an edit would be (it glides there as a knob turn does), but only when it changes; the song's
+// own value of that control (what the knob was set to by hand) is kept aside and put back when the
+// play position goes back before the first block of that control. A real edit that changes such a
+// control (a player turning the knob) wins: from then on the hand's value stands until the line moves
+// again (autoManual). The values on show travel to the page in the meter (`auto`), so knobs move with
+// them. Every PC works out the same from the same song and position, so nothing about it is sent.
 import {
   PROCESSOR_NAME, MSG_EDIT, MSG_SONG, MSG_SESSION, MSG_NOTE_ON, MSG_NOTE_OFF, MSG_ALL_OFF, MSG_TABLE,
   MSG_METER, MSG_NEED_TABLES, MSG_PROBLEM, MSG_WATCH, MSG_SESSION_ALL, MSG_SOUND_ADD, MSG_SOUND_FORGET, MSG_NEED_SOUNDS,
@@ -32,6 +42,7 @@ import { SynthShared, SynthTrack } from '../dsp/synthTrack.js';
 import { DrumTrack } from '../dsp/drums.js';
 import { TrackStrip, MasterStage, MixBus } from '../dsp/mixer.js';
 import { Sequencer, SeqTrack } from '../seq/sequencer.js';
+import { autoLines, autoValueAt, autoTravel, autoReal, autoSongValue, autoEffect } from '../../song/auto.js';
 
 /** @typedef {import('../../song/song.js').Song} Song */
 /** @typedef {import('../../song/song.js').Defs} Defs */
@@ -53,7 +64,38 @@ const BAR_STEPS = 16;
 
 /** Edits that only change notes, patterns or placements: the sequencer reads those live. */
 const NOTE_OPS = new Set(['noteAdd', 'noteRemove', 'noteSet', 'patternAdd', 'patternRemove', 'patternRestore',
-  'patternSet', 'patternMove', 'patternDup', 'rowSet', 'placeAdd', 'placeRemove', 'placeSet']);
+  'patternSet', 'patternMove', 'patternDup', 'rowSet', 'placeAdd', 'placeRemove', 'placeSet',
+  'autoAdd', 'autoRemove', 'autoRestore', 'autoSet', 'autoPointAdd', 'autoPointRemove', 'autoPointSet']);
+
+/** Edits after which the automation lines are worked out again (clips, their points and blocks). */
+const AUTO_OPS = new Set(['autoAdd', 'autoRemove', 'autoRestore', 'autoSet', 'autoPointAdd', 'autoPointRemove', 'autoPointSet',
+  'placeAdd', 'placeRemove', 'placeSet', 'patternRemove', 'patternRestore']);
+
+/** No effects (a mixer track's fader moved by automation keeps its slots as they are). */
+const NO_FX = Object.freeze([]);
+
+/**
+ * One automated control as the sound thread keeps it.
+ * @typedef {Object} AutoState
+ * @property {import('../../song/auto.js').AutoLine} line
+ * @property {boolean} on       a value from automation stands on the control now
+ * @property {number} base      the control's own value (the song's), put back when automation lets go
+ * @property {number} wrote     the value automation wrote last
+ * @property {number} want      the line's height (0..1) written last, NaN for none
+ * @property {boolean} fresh    work it out again at the next block, whatever it was (play, seek)
+ * @property {{kind: string, id: string, sub: string, param: string, value: number}} out   what the meter carries
+ */
+
+/**
+ * True when an edit (or one inside a batch) changes clips, points or blocks.
+ * @param {any} edit
+ * @returns {boolean}
+ */
+function touchesAuto(edit) {
+  if (!edit || typeof edit.op !== 'string') return false;
+  if (edit.op === 'batch') return Array.isArray(edit.edits) && edit.edits.some(touchesAuto);
+  return AUTO_OPS.has(edit.op);
+}
 
 /** @returns {number} real time in milliseconds */
 function clockMs() {
@@ -229,6 +271,13 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     this.meterTracksDirty = true;
     this.meterFxDirty = true;
 
+    /** @type {AutoState[]} the controls automation may move (song/auto.js autoLines) */
+    this.autoList = [];
+    /** @type {any[]} reused for meter.auto: the values automation holds the controls at now */
+    this.autoOut = [];
+    this.meter.auto = this.autoOut;
+    this.autoBuild();
+
     this.syncTracks(true);
     // A room that is already playing: start at the position the page worked out (it includes the
     // time starting up took), else at the session's own fromStep.
@@ -306,6 +355,8 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     const beats = op.op === 'play' && this.countArm > 0 && this.frames - this.countArmFrame <= this.countWait ? this.countArm : 0;
     if (op.op === 'play') this.countArm = 0;
     if (!applySession(this.session, op)) return;
+    // A play from somewhere, or a jump: every automated control takes the line's value there.
+    if (op.op === 'play' || op.op === 'seek') this.autoFresh();
     if (beats > 0 && !this.seqer.playing) { this.startCountIn(op, beats); return; }
     this.seqer.onSession(op, this.session, this.entries, this.song);
   }
@@ -473,6 +524,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     this.session = fresh;
     this.countHeld = null;
     this.countArm = 0;
+    this.autoFresh();
     this.seqer.replaceSession(fresh, position, this.entries, this.song);
   }
 
@@ -567,6 +619,139 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     if (this.afterEdit(edit)) {
       // Tracks came or went somewhere in it: bring the whole list in line once.
       this.syncTracks(false);
+    }
+    // A control automation holds that the edit changed (a player turned it by hand): the hand wins.
+    this.autoManual();
+    if (touchesAuto(edit)) this.autoBuild();
+  }
+
+  // ---------------------------------------------------------------- automation (song format 10)
+
+  /**
+   * Works out the automation lines again (clips, points or blocks changed, a new song). A control
+   * that keeps a line keeps its state; one that lost every block gets its own value back.
+   * @returns {void}
+   */
+  autoBuild() {
+    const lines = autoLines(this.song);
+    /** @type {Map<string, AutoState>} */
+    const old = new Map();
+    for (const st of this.autoList) old.set(st.line.key, st);
+    /** @type {AutoState[]} */
+    const list = [];
+    for (const line of lines) {
+      let st = old.get(line.key);
+      if (st) { old.delete(line.key); st.line = line; st.fresh = true; }
+      else {
+        const t = line.target;
+        st = { line, on: false, base: NaN, wrote: NaN, want: NaN, fresh: true, out: { kind: t.kind, id: t.id, sub: t.sub, param: t.param, value: 0 } };
+      }
+      list.push(st);
+    }
+    for (const st of old.values()) if (st.on) { this.autoWrite(st, st.base); st.on = false; }
+    this.autoList = list;
+  }
+
+  /** Every automated control takes the line's value at the next block (a play, a jump). @returns {void} */
+  autoFresh() {
+    for (let i = 0; i < this.autoList.length; i++) this.autoList[i].fresh = true;
+  }
+
+  /**
+   * After a real edit: a control whose value is no longer the one automation wrote was changed by
+   * hand (or its instrument or effect went away). The hand's value stands until the line moves.
+   * @returns {void}
+   */
+  autoManual() {
+    for (let i = 0; i < this.autoList.length; i++) {
+      const st = this.autoList[i];
+      if (!st.on) continue;
+      const cur = autoSongValue(this.song, st.line.target);
+      if (cur !== st.wrote) { st.on = false; st.base = cur; }
+    }
+  }
+
+  /**
+   * Puts every automated control where its line is at a song step (once per 128-sample block, before
+   * the instruments). Writes only what changed.
+   * @param {number} step
+   * @returns {void}
+   */
+  autoBlock(step) {
+    const list = this.autoList;
+    for (let i = 0; i < list.length; i++) {
+      const st = list[i];
+      const w = autoValueAt(st.line, step);
+      if (Number.isNaN(w)) {
+        // Before the first block: the control's own value.
+        if (st.fresh || !Number.isNaN(st.want)) {
+          st.fresh = false;
+          st.want = NaN;
+          if (st.on) { this.autoWrite(st, st.base); st.on = false; }
+        }
+        continue;
+      }
+      if (!st.fresh && w === st.want) continue;
+      st.fresh = false;
+      st.want = w;
+      const travel = autoTravel(this.song, this.defs, st.line.target);
+      if (!travel) continue;
+      if (!st.on) {
+        const cur = autoSongValue(this.song, st.line.target);
+        if (Number.isNaN(cur)) continue;
+        st.base = cur;
+        st.on = true;
+      }
+      const v = autoReal(w, travel);
+      this.autoWrite(st, v);
+      st.wrote = autoSongValue(this.song, st.line.target);
+    }
+  }
+
+  /**
+   * Writes a value into this thread's copy of the song and hands it to what makes the sound, the
+   * way the matching edit would (afterEdit). Nothing is made new here.
+   * @param {AutoState} st
+   * @param {number} v   real units
+   * @returns {void}
+   */
+  autoWrite(st, v) {
+    if (Number.isNaN(v)) return;
+    const t = st.line.target;
+    const song = this.song;
+    if (t.kind === 'param' || t.kind === 'track') {
+      const track = Object.prototype.hasOwnProperty.call(song.tracks, t.id) ? song.tracks[t.id] : null;
+      if (!track) return;
+      const entry = this.entries.get(t.id);
+      if (t.kind === 'param') {
+        track.params[t.param] = v;
+        if (entry) entry.inst.setParam(t.param, v);
+      } else {
+        /** @type {any} */ (track)[t.param] = v;
+        if (entry) entry.strip.set(track, this.anySolo(), false, false, this.heldBySolo(entry.mixer));
+      }
+      return;
+    }
+    if (t.kind === 'mix') {
+      const k = Number(t.id);
+      const mt = Array.isArray(song.mixer) ? song.mixer[k] : null;
+      if (!mt) return;
+      /** @type {any} */ (mt)[t.param] = v;
+      if (k === 0) this.master.setLevels(mt.volume, mt.pan, mt.mute);
+      else if (k < this.buses.length) /** @type {MixBus} */ (this.buses[k]).set(mt, /** @type {any} */ (NO_FX), false, false);
+      return;
+    }
+    const fx = autoEffect(song, t);
+    if (!fx || !fx.params) return;
+    fx.params[t.param] = v;
+    const link = typeof fx.link === 'string' ? fx.link : '';
+    if (t.kind === 'fx') {
+      const entry = this.entries.get(t.id);
+      if (entry) entry.strip.chain.setParams(fx.id, fx.params, link);
+    } else {
+      const k = this.slotOf(fx.id);
+      if (k === 0) this.master.chain.setParams(fx.id, fx.params, link);
+      else if (k > 0 && k < this.buses.length) /** @type {MixBus} */ (this.buses[k]).strip.chain.setParams(fx.id, fx.params, link);
     }
   }
 
@@ -821,6 +1006,9 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     this.seqer.flush = true;
     this.syncTracks(false);
     this.meterFxDirty = true;
+    // A whole new song: its own values stand until its automation moves them.
+    this.autoList = [];
+    this.autoBuild();
   }
 
   /**
@@ -1009,6 +1197,8 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     this.countInBlock(this.frames, frames);
     this.seqer.run(this.song, this.session, this.list, this.entries, frames);
     this.seqEndFrame = this.frames + frames;
+    // Automation follows the song position (Song mode only: clips live on the playlist).
+    if (this.autoList.length > 0 && this.seqer.playing && this.seqer.mode === 'song') this.autoBlock(this.seqer.blockStep);
     this.metronomeBlock();
     const ctx = this.fxBlock;
     ctx.bpm = this.song.bpm;
@@ -1167,6 +1357,15 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     m.mode = this.seqer.playing ? this.seqer.mode : this.session.mode;
     m.pattern = this.seqer.picked();
     m.countIn = this.countHeld ? Math.max(0, (this.countEnd - this.frames) * this.countSps) : 0;
+    // The controls automation holds now, with their values (the knobs on screen follow them).
+    const autoOut = this.autoOut;
+    autoOut.length = 0;
+    for (let i = 0; i < this.autoList.length; i++) {
+      const st = this.autoList[i];
+      if (!st.on) continue;
+      st.out.value = st.wrote;
+      autoOut.push(st.out);
+    }
     m.clicks = this.click.started;
     const sources = this.meterSources;
     sources.length = 0;

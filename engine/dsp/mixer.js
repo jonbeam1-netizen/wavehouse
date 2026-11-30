@@ -390,12 +390,23 @@ export class MasterStage {
    * @returns {void}
    */
   set(volume, effects, pan, mute) {
+    this.setLevels(volume, pan, mute);
+    this.chain.load(effects);
+  }
+
+  /**
+   * The master's fader, pan and mute only (automation moves them; the slots stay as they are).
+   * @param {number} volume
+   * @param {number} [pan]
+   * @param {boolean} [mute]
+   * @returns {void}
+   */
+  setLevels(volume, pan, mute) {
     this.goal = mute === true ? 0 : Number.isFinite(volume) ? volume : 1;
     const p = Number.isFinite(pan) ? /** @type {number} */ (pan) : 0;
     const even = this.fxEnv.panEven === true;
     this.goalL = panGainLeft(p, even);
     this.goalR = panGainRight(p, even);
-    this.chain.load(effects);
   }
 
   /**

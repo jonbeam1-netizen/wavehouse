@@ -212,6 +212,30 @@
 //                                                                  -> soundAdd (the entry as it was)
 // soundSet       id, key: 'name', value (cut to 64; '' allowed)    -> soundSet (old name)
 //
+// AUTOMATION (song format 10, item 58; song/auto.js has the rules and the maths). song.autos[id] is an
+// automation clip { id, name, color, lengthSteps, target, points }: a line over `lengthSteps` that
+// moves one control while the song plays. Its blocks are placements whose patternId names the clip
+// (placeAdd, placeSet, placeRemove as for patterns; placeSet may point a block at another clip, never
+// at a pattern, and a pattern's block never at a clip). A clip id is never a pattern id too.
+// target {kind, id, sub, param}: only its shape is checked (cleanTarget in auto.js); what it names may
+// be missing (a removed instrument): the clip is kept and moves nothing. A point is {id, tick, value,
+// tension}: tick whole 0..MAX_PATTERN_STEPS*24 (the screens keep it inside the clip's length; a point
+// past the end of a shortened clip is kept but not heard), value 0..1 along the control's travel,
+// tension -1..1 (left out = 0, a straight line) bends the line from it to the next point.
+// autoAdd        auto {id, name?, color?, lengthSteps?, target, points?}   (limits.maxAutoClips; points
+//                {pointId: point}, at most limits.maxAutoPoints). name cut to 64 (left out = ''),
+//                color whole -1..11 (left out = -1), lengthSteps 1..1024 (left out = 16).
+//                                                                  -> autoRemove
+// autoRemove     autoId. Also removes its blocks.                  -> autoRestore
+// autoRestore    auto, placements[]   like autoAdd, with the clip's blocks
+//                                                                  -> autoRemove
+// autoSet        autoId, key: 'name'|'color'|'lengthSteps', value   -> autoSet (old value)
+// autoPointAdd   autoId, point {id, tick, value, tension?}   (the id must be new in that clip)
+//                                                                  -> autoPointRemove
+// autoPointRemove autoId, pointId                                  -> autoPointAdd
+// autoPointSet   autoId, pointId, changes {tick?, value?, tension?}  (at least one)
+//                                                                  -> autoPointSet (old values)
+//
 // batch          edits[] (1..4096). All or nothing: if one fails, the ones before it are undone.
 //                Batches inside batches: at most MAX_BATCH_DEPTH levels and MAX_BATCH_TOTAL edits
 //                in all, checked before anything is applied.
@@ -240,6 +264,7 @@ import {
   clamp, isNumber, clampParam, copyPlain, paramDefsFor, paramDefFor, pitchRange, defaultLfoShape, isTrackKind,
 } from './song.js';
 import { routeOf, routeRefusal } from './routes.js';
+import { cleanTarget, AUTO_FALLBACK } from './auto.js';
 
 /** Every op name. Use these instead of typing the strings. */
 export const OP = Object.freeze({
@@ -289,6 +314,13 @@ export const OP = Object.freeze({
   soundAdd: 'soundAdd',
   soundRemove: 'soundRemove',
   soundSet: 'soundSet',
+  autoAdd: 'autoAdd',
+  autoRemove: 'autoRemove',
+  autoRestore: 'autoRestore',
+  autoSet: 'autoSet',
+  autoPointAdd: 'autoPointAdd',
+  autoPointRemove: 'autoPointRemove',
+  autoPointSet: 'autoPointSet',
   batch: 'batch',
 });
 
@@ -1715,7 +1747,7 @@ function mixRouteOnly(song, e) {
  */
 function addPattern(song, e, defs, restore) {
   const pattern = normPattern(e.pattern, song, defs, restore);
-  if (pattern === null || has(song.patterns, pattern.id)) return null;
+  if (pattern === null || has(song.patterns, pattern.id) || has(autoTable(song), pattern.id)) return null;
   if (song.patternOrder.length >= defs.limits.maxPatterns) return null;
   const index = normIndex(e.index, song.patternOrder.length, false);
   if (index === null) return null;
@@ -1800,7 +1832,7 @@ function patternMove(song, e) {
 /** @type {Handler} */
 function patternDup(song, e, defs) {
   const source = getPattern(song, e.patternId);
-  if (source === null || !isId(e.newId) || has(song.patterns, e.newId)) return null;
+  if (source === null || !isId(e.newId) || has(song.patterns, e.newId) || has(autoTable(song), e.newId)) return null;
   if (song.patternOrder.length >= defs.limits.maxPatterns) return null;
   const name = normName(e.name, source.name);
   if (name === null) return null;
@@ -1894,7 +1926,9 @@ function noteSet(song, e, defs) {
 
 /** @type {Handler} */
 function placeAdd(song, e, defs) {
-  const pl = normPlacement(e.placement, song.patterns, defs);
+  // A block of a pattern, or (song format 10) of an automation clip.
+  const pid = isObj(e.placement) ? e.placement.patternId : undefined;
+  const pl = normPlacement(e.placement, isId(pid) && has(autoTable(song), pid) ? autoTable(song) : song.patterns, defs);
   if (pl === null || has(song.placements, pl.id)) return null;
   if (Object.keys(song.placements).length >= MAX_PLACEMENTS) return null;
   song.placements[pl.id] = pl;
@@ -1929,9 +1963,14 @@ function placeSet(song, e, defs) {
     else if (key === 'name') value = normName(raw, undefined);
     else if (key === 'color') value = normInt(raw, -1, TRACK_COLORS - 1, undefined);
     else if (key === 'patternId') {
-      // Another pattern for the block: any pattern of the song.
-      const pattern = getPattern(song, raw);
-      if (pattern !== null) value = pattern.id;
+      // Another pattern for the block: any pattern of the song. A block of an automation clip
+      // (song format 10) may only be pointed at another clip.
+      const clips = autoTable(song);
+      if (has(clips, pl.patternId)) { if (isId(raw) && has(clips, raw)) value = raw; }
+      else {
+        const pattern = getPattern(song, raw);
+        if (pattern !== null) value = pattern.id;
+      }
     }
     if (value === null) return null;
     clean[key] = value;
@@ -2054,6 +2093,204 @@ function soundSet(song, e) {
   return { op: OP.soundSet, id: e.id, key: 'name', value: old };
 }
 
+// ---------------------------------------------------------------------------
+// Automation (song format 10).
+
+/** Highest tick an automation point may sit on. */
+const MAX_AUTO_TICK = MAX_PATTERN_STEPS * TICKS_PER_STEP;
+
+/**
+ * The song's automation clips (an empty table for a song that has none yet).
+ * @param {Song} song
+ * @returns {Object<string, any>}
+ */
+function autoTable(song) {
+  return isObj(song.autos) ? song.autos : {};
+}
+
+/**
+ * The clip an edit names, or null.
+ * @param {Song} song
+ * @param {any} id
+ * @returns {any}
+ */
+function getAuto(song, id) {
+  const t = autoTable(song);
+  return isId(id) && has(t, id) ? t[id] : null;
+}
+
+/**
+ * @param {Defs} defs
+ * @returns {{clips: number, points: number}}
+ */
+function autoLimits(defs) {
+  const l = /** @type {any} */ (defs.limits);
+  return {
+    clips: isNumber(l.maxAutoClips) ? l.maxAutoClips : AUTO_FALLBACK.clips,
+    points: isNumber(l.maxAutoPoints) ? l.maxAutoPoints : AUTO_FALLBACK.points,
+  };
+}
+
+/**
+ * A clean automation point, or null.
+ * @param {any} p
+ * @returns {{id: string, tick: number, value: number, tension: number}|null}
+ */
+function normAutoPoint(p) {
+  if (!isObj(p) || !isId(p.id)) return null;
+  const tick = normInt(p.tick, 0, MAX_AUTO_TICK, undefined);
+  const value = normNum(p.value, 0, 1, undefined);
+  const tension = normNum(p.tension, -1, 1, 0);
+  if (tick === null || value === null || tension === null) return null;
+  return { id: p.id, tick, value, tension };
+}
+
+/**
+ * A clean automation clip, or null.
+ * @param {any} a
+ * @param {Defs} defs
+ * @returns {any}
+ */
+function normAuto(a, defs) {
+  if (!isObj(a) || !isId(a.id)) return null;
+  const name = normName(a.name, '');
+  const color = normInt(a.color, -1, TRACK_COLORS - 1, -1);
+  const lengthSteps = normInt(a.lengthSteps, 1, MAX_PATTERN_STEPS, DEFAULTS.patternSteps);
+  const target = cleanTarget(a.target);
+  if (name === null || color === null || lengthSteps === null || target === null) return null;
+  if (a.points !== undefined && !isObj(a.points)) return null;
+  /** @type {Object<string, any>} */
+  const points = {};
+  const keys = a.points === undefined ? [] : Object.keys(a.points);
+  if (keys.length > autoLimits(defs).points) return null;
+  for (const key of keys) {
+    const p = normAutoPoint(a.points[key]);
+    if (p === null || p.id !== key) return null;
+    points[key] = p;
+  }
+  return { id: a.id, name, color, lengthSteps, target, points };
+}
+
+/**
+ * Shared by autoAdd and autoRestore.
+ * @param {Song} song
+ * @param {Edit} e
+ * @param {Defs} defs
+ * @param {boolean} restore   the clip's blocks come along
+ * @returns {Edit|null}
+ */
+function addAuto(song, e, defs, restore) {
+  const clip = normAuto(e.auto, defs);
+  if (clip === null || has(autoTable(song), clip.id) || has(song.patterns, clip.id)) return null;
+  if (Object.keys(autoTable(song)).length >= autoLimits(defs).clips) return null;
+  /** @type {Placement[]} */
+  const placements = [];
+  if (restore) {
+    if (e.placements !== undefined && !Array.isArray(e.placements)) return null;
+    const raw = e.placements === undefined ? [] : e.placements;
+    if (Object.keys(song.placements).length + raw.length > MAX_PLACEMENTS) return null;
+    /** @type {Object<string, any>} */
+    const only = {};
+    only[clip.id] = clip;
+    for (const item of raw) {
+      const pl = normPlacement(item, only, defs);
+      if (pl === null || has(song.placements, pl.id) || indexById(placements, pl.id) >= 0) return null;
+      placements.push(pl);
+    }
+  }
+  if (!isObj(song.autos)) song.autos = {};
+  song.autos[clip.id] = clip;
+  for (const pl of placements) song.placements[pl.id] = pl;
+  return { op: OP.autoRemove, autoId: clip.id };
+}
+
+/** @type {Handler} */
+function autoAdd(song, e, defs) {
+  return addAuto(song, e, defs, false);
+}
+
+/** @type {Handler} */
+function autoRestore(song, e, defs) {
+  return addAuto(song, e, defs, true);
+}
+
+/** @type {Handler} */
+function autoRemove(song, e) {
+  const clip = getAuto(song, e.autoId);
+  if (clip === null) return null;
+  /** @type {Placement[]} */
+  const placements = [];
+  for (const plid of Object.keys(song.placements)) {
+    if (song.placements[plid].patternId === clip.id) placements.push(copyPlain(song.placements[plid]));
+  }
+  const restore = { op: OP.autoRestore, auto: copyPlain(clip), placements };
+  for (const pl of placements) delete song.placements[pl.id];
+  delete song.autos[clip.id];
+  return restore;
+}
+
+/** @type {Handler} */
+function autoSet(song, e) {
+  const clip = getAuto(song, e.autoId);
+  if (clip === null) return null;
+  let value = null;
+  if (e.key === 'name') value = normName(e.value, undefined);
+  else if (e.key === 'color') value = normInt(e.value, -1, TRACK_COLORS - 1, undefined);
+  else if (e.key === 'lengthSteps') value = normInt(e.value, 1, MAX_PATTERN_STEPS, undefined);
+  else return null;
+  if (value === null) return null;
+  const old = clip[e.key];
+  clip[e.key] = value;
+  return { op: OP.autoSet, autoId: clip.id, key: e.key, value: old };
+}
+
+/** @type {Handler} */
+function autoPointAdd(song, e, defs) {
+  const clip = getAuto(song, e.autoId);
+  if (clip === null) return null;
+  const p = normAutoPoint(e.point);
+  if (p === null || has(clip.points, p.id)) return null;
+  if (Object.keys(clip.points).length >= autoLimits(defs).points) return null;
+  clip.points[p.id] = p;
+  return { op: OP.autoPointRemove, autoId: clip.id, pointId: p.id };
+}
+
+/** @type {Handler} */
+function autoPointRemove(song, e) {
+  const clip = getAuto(song, e.autoId);
+  if (clip === null || !isId(e.pointId) || !has(clip.points, e.pointId)) return null;
+  const p = clip.points[e.pointId];
+  delete clip.points[e.pointId];
+  return { op: OP.autoPointAdd, autoId: clip.id, point: copyPlain(p) };
+}
+
+/** @type {Handler} */
+function autoPointSet(song, e) {
+  const clip = getAuto(song, e.autoId);
+  if (clip === null || !isId(e.pointId) || !has(clip.points, e.pointId) || !isObj(e.changes)) return null;
+  const keys = Object.keys(e.changes);
+  if (keys.length === 0) return null;
+  /** @type {Object<string, number>} */
+  const clean = {};
+  for (const key of keys) {
+    const v = e.changes[key];
+    let value = null;
+    if (key === 'tick') value = normInt(v, 0, MAX_AUTO_TICK, undefined);
+    else if (key === 'value') value = normNum(v, 0, 1, undefined);
+    else if (key === 'tension') value = normNum(v, -1, 1, undefined);
+    if (value === null) return null;
+    clean[key] = value;
+  }
+  const p = clip.points[e.pointId];
+  /** @type {Object<string, number>} */
+  const old = {};
+  for (const key of keys) {
+    old[key] = p[key];
+    p[key] = clean[key];
+  }
+  return { op: OP.autoPointSet, autoId: clip.id, pointId: p.id, changes: old };
+}
+
 /** @type {Handler} */
 function batch(song, e, defs) {
   if (!Array.isArray(e.edits) || e.edits.length === 0 || e.edits.length > MAX_BATCH) return null;
@@ -2083,7 +2320,9 @@ const HANDLERS = {
   patternAdd, patternRemove, patternRestore, patternSet, patternMove, patternDup,
   rowSet, noteAdd, noteRemove, noteSet,
   placeAdd, placeRemove, placeSet, markerAdd, markerRemove, markerSet,
-  soundAdd, soundRemove, soundSet, batch,
+  soundAdd, soundRemove, soundSet,
+  autoAdd, autoRemove, autoRestore, autoSet, autoPointAdd, autoPointRemove, autoPointSet,
+  batch,
 };
 
 /**

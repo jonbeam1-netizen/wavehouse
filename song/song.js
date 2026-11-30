@@ -46,12 +46,17 @@ import { soloPaths } from './routes.js';
  *     sounds the same. Every note got `pan` (-1..1, 0 = the middle), `release` (0.25..4, how
  *     long its release lasts compared to the instrument's own, 1 = the same) and `slide` (0..1000
  *     ms: the note starts at the pitch of the note before it on that instrument and glides to its
- *     own in that time; 0 = no slide). Songs of format 8 are converted (song/convert.js). */
-export const FORMAT = 9;
+ *     own in that time; 0 = no slide). Songs of format 8 are converted (song/convert.js).
+ * 10: automation (item 58). The song got `autos`: automation clips by id, each a line drawn over a
+ *     length of time that moves one knob or fader while the song plays (song/auto.js). A clip is put
+ *     on the playlist as ordinary blocks: a placement's `patternId` names a pattern OR a clip (an id
+ *     is never both). Songs of format 9 are converted (an empty `autos`: nothing moves, so they
+ *     sound the same). */
+export const FORMAT = 10;
 
-/** The oldest song format cleanSong opens. Older songs (formats 1 to 7) are converted first by
+/** The oldest song format cleanSong opens. Older songs (formats 1 to 9) are converted first by
  *  song/convert.js when the game opens them (openAnySong in validate.js). */
-export const OLDEST_FORMAT = 9;
+export const OLDEST_FORMAT = 10;
 
 /** The instrument kinds. 'synth' and 'sampler' play keys (pitch 0..127); 'drums' plays pads. */
 export const TRACK_KINDS = Object.freeze(['synth', 'drums', 'sampler']);
@@ -234,6 +239,8 @@ export const DEFAULTS = Object.freeze({
  * @property {number} maxSoundBytes        the most PCM bytes one sound file may have
  * @property {number} maxSounds            how many sound files one song may hold
  * @property {number} maxSoundsTotalBytes  the most PCM bytes all sound files of one song may have together
+ * @property {number} maxAutoClips         how many automation clips one song may hold (song format 10)
+ * @property {number} maxAutoPoints        how many points one automation clip may have
  */
 
 /**
@@ -399,10 +406,11 @@ export const DEFAULTS = Object.freeze({
 
 /**
  * A block on the playlist. Any pattern can sit on any lane; a block plays every instrument that
- * has notes in its pattern.
+ * has notes in its pattern. Since song format 10 a block may instead play an automation clip:
+ * then `patternId` names a clip of song.autos (song/auto.js), and the rest means the same.
  * @typedef {Object} Placement
  * @property {string} id
- * @property {string} patternId
+ * @property {string} patternId     a pattern's id, or an automation clip's id (format 10)
  * @property {number} lane          whole, 0..limits.maxLanes-1: the playlist row the block sits on.
  *                                  A lane carries no data of its own.
  * @property {number} startStep
@@ -462,6 +470,7 @@ export const DEFAULTS = Object.freeze({
  * @property {Object<string, Marker>} markers
  * @property {MixerTrack[]} mixer   [0] the master, [1..limits.mixerTracks] the numbered mixer tracks
  * @property {Object<string, SoundEntry>} sounds   players' own sound files, by id (song format 7)
+ * @property {Object<string, import('./auto.js').AutoClip>} autos   automation clips, by id (song format 10)
  */
 
 /**
@@ -775,6 +784,42 @@ export function partView(song, patternId, trackId) {
 }
 
 /**
+ * What a block plays: its pattern, or (song format 10) its automation clip. Both have a length in
+ * steps the block loops at. Null when neither is in the song.
+ * @param {Song} song
+ * @param {string} id   a placement's patternId
+ * @returns {{kind: 'pattern', clip: Pattern}|{kind: 'auto', clip: import('./auto.js').AutoClip}|null}
+ */
+export function blockClip(song, id) {
+  const own = Object.prototype.hasOwnProperty;
+  if (typeof id !== 'string') return null;
+  if (own.call(song.patterns, id)) return { kind: 'pattern', clip: song.patterns[id] };
+  if (song.autos && own.call(song.autos, id)) return { kind: 'auto', clip: song.autos[id] };
+  return null;
+}
+
+/**
+ * The length in steps of what a block plays (a pattern or an automation clip), or 0 when it is gone.
+ * @param {Song} song
+ * @param {string} id
+ * @returns {number}
+ */
+export function clipLengthSteps(song, id) {
+  const c = blockClip(song, id);
+  return c ? c.clip.lengthSteps : 0;
+}
+
+/**
+ * True when the id names an automation clip of the song (song format 10).
+ * @param {Song} song
+ * @param {string} id
+ * @returns {boolean}
+ */
+export function isAutoClip(song, id) {
+  return !!song.autos && typeof id === 'string' && Object.prototype.hasOwnProperty.call(song.autos, id);
+}
+
+/**
  * The name a pattern shows: its own, or "Pattern N" by its place in the song's list.
  * @param {Song} song
  * @param {string} patternId
@@ -1060,6 +1105,7 @@ export function createSong(defs) {
     markers: {},
     mixer,
     sounds: {},
+    autos: {},
   };
 }
 

@@ -541,6 +541,33 @@ export async function runFilesChecks(onResult) {
       s.trackOrder.every((/** @type {string} */ id) => s.tracks[id].pan === raw.tracks[id].pan);
     return kept && s.panLaw === 'old' && s.name === 'Panned about (from 0.005)' && s.format === FORMAT || 'kept ' + kept + ', ' + s.name + ', ' + s.panLaw;
   });
+  await check('a song file of format 9 (the builds after 0.005, made before automation) opens converted: no automation clips, the same music', () => {
+    const s = sampleSong('Nine');
+    const nine = Object.assign(JSON.parse(JSON.stringify(s)), { format: 9 });
+    delete nine.autos;
+    const a = songFromFileText(JSON.stringify({ kind: FILE_KIND, format: 9, playtest: '0.005', name: 'Nine', song: nine }), defs);
+    const same = !!a.song && JSON.stringify(Object.assign({}, a.song, { name: '' })) === JSON.stringify(Object.assign({}, s, { name: '' }));
+    return a.error === '' && !!a.converted && a.converted.from === 9 && same && a.song.name === 'Nine (from 0.005)' && JSON.stringify(a.song.autos) === '{}' || a.error + ' ' + (a.song && a.song.name);
+  });
+  await check('the recorded format 9 song (tools/oldsongs/song9.json, the even pan law, notes with their own pan, release and slide) opens from a song file, converted, with every note value kept', async () => {
+    const res = await fetch(new URL('../oldsongs/song9.json', import.meta.url), { cache: 'no-store' });
+    if (!res.ok) return 'song9.json could not be read';
+    const raw = await res.json();
+    const r = songFromFileText(JSON.stringify({ kind: FILE_KIND, format: 9, playtest: '0.005', name: raw.name, song: raw }), defs);
+    const s = /** @type {any} */ (r.song);
+    if (!s || !r.converted) return 'not opened converted: ' + r.error;
+    const n = s.patterns.b2 && s.patterns.b2.parts.bass ? s.patterns.b2.parts.bass.notes.b2c : null;
+    return s.panLaw === 'even' && !!n && n.slide === 250 && n.release === 0.5 && n.pan === 0.4 && s.name === 'Even and sliding (from 0.005)' && s.format === FORMAT || JSON.stringify(n) + ' ' + s.name;
+  });
+  await check('a song file with automation keeps every clip, point and block through saving and opening', () => {
+    const s = sampleSong('Moving');
+    s.autos.AX = { id: 'AX', name: 'Sweep', color: 3, lengthSteps: 32, target: { kind: 'mix', id: '1', sub: '', param: 'pan' },
+      points: { p1: { id: 'p1', tick: 0, value: 0, tension: 0.5 }, p2: { id: 'p2', tick: 700, value: 1, tension: 0 } } };
+    s.placements.BX = { id: 'BX', patternId: 'AX', lane: 1, startStep: 16, lengthSteps: 64, offsetSteps: 4, name: '', color: -1 };
+    const text = songToFileText(s, { playtest: '0.042' });
+    const a = songFromFileText(text, defs);
+    return a.error === '' && !!a.song && JSON.stringify(a.song.autos) === JSON.stringify(s.autos) && JSON.stringify(a.song.placements.BX) === JSON.stringify(s.placements.BX) || a.error;
+  });
   await check('an old song file opens as "<name> (from <play-test>)", taking the play-test its header names (0.002 saved format 3 too); the sentence names it and the clip grid', () => {
     const s = sampleSong('Old');
     const old3 = { format: 3, name: 'Night drive', bpm: 120, swing: 0, trackOrder: ['A'], tracks: { A: Object.assign({}, s.tracks.A, { slots: ['P1', '', 'P1'] }) },
