@@ -96,7 +96,7 @@ export function createApp(deps) {
   function popoverOpen() {
     const su = /** @type {any} */ (ui).synthUi;
     if (su && (su.ctlMenu || su.blockMenu)) return true;
-    return ui.menu !== '' || ui.fxAddOpen !== '' || ui.openChoice !== '' || ui.presetOpen || ui.colorFor !== '' || ui.seqMenu !== null || ui.rollMenu !== null || ui.plMenu !== null || ui.patMenu !== null
+    return ui.menu !== '' || ui.fxAddOpen !== '' || ui.openChoice !== '' || ui.presetOpen || ui.seqMenu !== null || ui.rollMenu !== null || ui.plMenu !== null || ui.patMenu !== null
       || ui.slotPop !== null || ui.routeMenu !== null || ui.routePop !== null || ui.stripMenu >= 0 || ui.soundMenu !== null || ui.agree !== null || ui.titleSettings;
   }
 
@@ -254,7 +254,7 @@ export function createApp(deps) {
    *   a built-in sound on a sampler's rows: the sampler plays it;
    *   a built-in sound or a sampler preset on one pad row of a kit ('pad:<trackId>:<pad>'): that
    *     pad plays its sound;
-   *   anywhere else (the track list, empty space, the last line, another kind): a new instrument
+   *   anywhere else (empty space in the sequencer, its last line, another kind): a new instrument
    *     with it (a built-in sound makes a sampler).
    * Each is one undo step.
    * @param {string} soundId
@@ -694,25 +694,14 @@ export function createApp(deps) {
         if (action.id !== ui.selectedTrack && store.song.tracks[action.id]) select(action.id);
         return;
       case A.ACTION_TRACK_REMOVE: removeTrack(action.id); return;
-      case A.ACTION_TRACK_RENAME_START:
-        if (!store.song.tracks[action.id]) return;
-        ui.renaming = action.id;
-        redraw('row', action.id);
-        return;
       case A.ACTION_TRACK_RENAME: {
         const name = String(action.value || '').trim();
-        ui.renaming = '';
         const t = store.song.tracks[action.id];
         if (t && name && name !== t.name) store.request({ op: 'trackSet', trackId: t.id, key: 'name', value: name });
         redraw('row', action.id);
         return;
       }
-      case A.ACTION_TRACK_COLOR_OPEN:
-        ui.colorFor = ui.colorFor === action.id ? '' : action.id;
-        redraw('row', action.id);
-        return;
       case A.ACTION_TRACK_COLOR:
-        ui.colorFor = '';
         store.request({ op: 'trackSet', trackId: action.id, key: 'color', value: Number(action.color) });
         redraw('row', action.id);
         return;
@@ -926,8 +915,6 @@ export function createApp(deps) {
     else if (ui.mixerSlot >= 0 && !strip.slots[ui.mixerSlot]) { ui.mixerSlot = -1; redraw('mixer'); }
     if (ui.routeMenu && !tracks[ui.routeMenu.trackId]) { ui.routeMenu = null; redraw('seq'); redraw('header'); }
     if (ui.fxAddOpen && !tracks[ui.fxAddOpen]) { ui.fxAddOpen = ''; redraw('fx'); }
-    if (ui.renaming && !tracks[ui.renaming]) ui.renaming = '';
-    if (ui.colorFor && !tracks[ui.colorFor]) ui.colorFor = '';
     // A new track gets its bar in the instrument tray; a removed one loses bar and window.
     wins.tracksChanged();
     patterns.afterEdit();

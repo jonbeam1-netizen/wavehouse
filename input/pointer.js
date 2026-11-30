@@ -631,7 +631,7 @@ export function startPointer(deps) {
   }, { signal });
 
   // ---- wheel ----
-  // A scroll latch: a wheel movement that began by scrolling (the instrument window, the track list,
+  // A scroll latch: a wheel movement that began by scrolling (the instrument window, the browser,
   // the mixer) keeps scrolling while it goes on, even when a knob passes under the pointer; a control
   // only turns when the wheel movement began over it while nothing was scrolling.
   const WHEEL_LATCH_MS = 400;

@@ -1,3 +1,4 @@
+// ARCHIVED (item 56, 2026-11-30): moved here from view/trackList.js. Not loaded by the game; see README.md beside it.
 // The track list down the side of the workspace: add a synth or a drum track; per track its
 // colour (click for the picker), name (double-click to rename), kind, mute, solo, volume, a small
 // meter and remove. Rows are kept by track id and updated in place, so dragging a volume fader is

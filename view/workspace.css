@@ -129,9 +129,6 @@
 
 .sound-ghost.is-over { border-color: var(--accent); color: var(--accent); }
 
-.track-list.is-drop-ready { box-shadow: inset 0 0 0 1px var(--accent-dim); }
-.track-list.is-drop { box-shadow: inset 0 0 0 2px var(--accent); background: var(--bg-raised); }
-
 /* ---- Show / hide toggles in the top bar ---- */
 .view-toggles {
   display: flex;
@@ -159,16 +156,6 @@
 .view-toggle:hover { color: var(--text-1); }
 .view-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 .view-toggle.is-on { background: var(--bg-raised); color: var(--text-1); }
-
-.track-open { width: 1.2rem; height: 1.2rem; }
-.track-open-icon {
-  width: 0.7rem;
-  height: 0.55rem;
-  border: 1.5px solid currentColor;
-  border-top-width: 3px;
-  border-radius: 2px;
-}
-.track-open.is-on { color: var(--accent); }
 
 /* ---- Small shared bits ---- */
 .icon-btn {
@@ -251,149 +238,7 @@
   cursor: help;
 }
 
-/* ---- Track list ---- */
-/* Only the rows scroll: the head with its count and add buttons stays outside them, so a list that
-   grows past the column (a ninth track) never narrows the head (item 51). */
-.track-list {
-  min-height: 0;
-  overflow: hidden;
-  background: var(--bg-panel);
-  border-right: 1px solid var(--line-1);
-  display: flex;
-  flex-direction: column;
-}
-
-.tracks-head {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem 0.3rem;
-  padding: 0.45rem 0.5rem;
-  background: var(--bg-panel-head);
-  border-bottom: 1px solid var(--line-1);
-}
-
-.tracks-title {
-  font-size: var(--fs-xs);
-  font-weight: 650;
-  letter-spacing: var(--track);
-  text-transform: uppercase;
-  color: var(--text-2);
-}
-
-/* As wide as "16 / 16", so a count going from 9 to 10 never changes how the add buttons wrap (item 51). */
-.tracks-head .panel-tag { margin-right: auto; min-width: 4.4em; text-align: center; font-variant-numeric: tabular-nums; }
-/* The add buttons get a row of their own, side by side. */
-.tracks-head .pill-btn { flex: 1 1 40%; padding: 0 0.4rem; }
-.track-list > .empty-note { padding: 0.8rem 0.6rem; }
-
-.track-rows { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow: auto; }
-
-.track-row {
-  position: relative;
-  display: grid;
-  gap: 0.3rem;
-  padding: 0.4rem 0.45rem 0.45rem 0.6rem;
-  border-bottom: 1px solid var(--line-1);
-  cursor: pointer;
-}
-
-/* The track's colour as a stripe down the left edge; brighter when selected. */
-.track-row::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background: var(--track-color);
-  opacity: 0.55;
-}
-
-.track-row:hover { background: var(--hover-wash); }
-.track-row.is-selected { background: var(--bg-raised); }
-.track-row.is-selected::before { opacity: 1; width: 4px; }
-.track-row.is-muted .track-name { color: var(--text-3); }
-
-.track-top { display: flex; align-items: center; gap: 0.35rem; min-width: 0; }
-
-.track-color {
-  width: 0.85rem;
-  height: 0.85rem;
-  flex: none;
-  padding: 0;
-  border: 0;
-  border-radius: 3px;
-  background: var(--track-color);
-  cursor: pointer;
-}
-
-.track-color:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-
-.track-name {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--text-1);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.track-rename {
-  flex: 1;
-  min-width: 0;
-  height: 1.4rem;
-  padding: 0 0.3rem;
-  font: inherit;
-  font-size: var(--fs-sm);
-  color: var(--text-1);
-  background: var(--display-bg);
-  border: 1px solid var(--accent);
-  border-radius: var(--r-1);
-  outline: none;
-}
-
-.track-kind {
-  font-size: var(--fs-2xs);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--text-3);
-}
-
-.track-remove { opacity: 0; }
-.track-row:hover .track-remove, .track-row.is-selected .track-remove, .track-remove:focus-visible { opacity: 1; }
-
-.track-bottom { display: flex; align-items: center; gap: 0.25rem; min-width: 0; }
-.track-bottom .toggle-square { width: 1.3rem; height: 1.3rem; }
-
-.track-level { flex: 1; min-width: 0; display: grid; gap: 0.15rem; }
-.track-level .fader-h { min-width: 0; gap: 0.1rem; }
-.track-level .fader-head { font-size: var(--fs-2xs); }
-.track-level .fader-h .fader-track { margin: 0.12rem 0.25rem; }
-.track-level .meter-h { width: auto; height: 0.3rem; margin: 0 0.25rem; }
-
-.color-pop .choice-backdrop { z-index: 40; }
-
-.color-sheet {
-  position: absolute;
-  left: 0.5rem;
-  top: 1.9rem;
-  z-index: 41;
-  display: grid;
-  grid-template-columns: repeat(6, 1.4rem);
-  gap: 0.3rem;
-  padding: 0.45rem;
-  background: var(--bg-panel-head);
-  border: 1px solid var(--line-3);
-  border-radius: var(--r-3);
-  box-shadow: var(--shadow-pop);
-}
-
+/* A colour to pick (the mixer strip's menu). */
 .color-swatch {
   width: 1.4rem;
   height: 1.4rem;

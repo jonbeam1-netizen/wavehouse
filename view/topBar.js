@@ -167,7 +167,7 @@ export function createTopBar(ctx) {
     b.dataset.id = v.id;
     const key = v.key ? ' (' + v.key + ')' : '';
     b.title = v.id === 'browser'
-      ? 'Show or hide the column with the tracks and the sounds' + key
+      ? 'Show or hide the sound browser, the column at the left' + key
       : v.id === 'instrument'
         ? 'The instrument of the picked track' + key + ': open it, bring it to the front, or shrink it to its bar in the tray'
         : v.title + key + ': show it, bring it to the front, or hide it';

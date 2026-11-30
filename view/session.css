@@ -180,8 +180,6 @@
 .player-chip.is-me { font-weight: 650; }
 
 /* A friend's mark on the track they have picked. */
-.track-friends { display: inline-flex; gap: 2px; }
-.track-friends:empty { display: none; }
 .friend-dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--player-color); box-shadow: 0 0 0 1px var(--friend-ring); }
 
 /* Other players' pointers over a pane. */

@@ -20,7 +20,7 @@ import { createWinState } from './windows.js';
  *                                           front, the instrument windows and their tray (windows.js changes it)
  * @property {string[]} panes                the windows that are shown, by id. A copy of what `win` says, kept by
  *                                           appWindows.js after every change, for code that only asks "does it show?"
- * @property {boolean} browserOpen           the column at the left (tracks and sounds) is shown
+ * @property {boolean} browserOpen           the column at the left (the sound browser) is shown
  * @property {boolean} instOpen              the picked track's instrument window is shown (a copy, like `panes`)
  * @property {{w: number, h: number}} room   the browser window's size, for the size class of the layouts (main.js keeps it)
  * @property {string} layoutDraft            the name typed for "save current as" in the Layout menu
@@ -32,8 +32,6 @@ import { createWinState } from './windows.js';
  * @property {boolean} presetOpen            the preset list of the instrument window is open
  * @property {string} presetTag              preset kind filter, '' for all (shared by both lists)
  * @property {Object<string, PatchName>} patch   by track id
- * @property {string} renaming               track id whose name is being typed, or ''
- * @property {string} colorFor               track id whose colour picker is open, or ''
  * @property {string} selectedMod            mod route id (of the selected track), or ''
  * @property {string} activeKey              'scope|param' of the control being dragged, or ''
  * @property {any} modDrag                   the modDrag action in progress, or null
@@ -241,8 +239,6 @@ export function createUiState() {
     presetOpen: false,
     presetTag: '',
     patch: {},
-    renaming: '',
-    colorFor: '',
     selectedMod: '',
     activeKey: '',
     modDrag: null,
@@ -450,17 +446,15 @@ export function dropHiddenFocus(ui) {
 }
 
 /**
- * Closes every popover (drop lists, the preset list, the colour picker, renaming).
+ * Closes every popover (drop lists, the preset list, the menus, a name being typed).
  * @param {UiState} ui
  * @returns {boolean} true when something was open
  */
 export function closePopovers(ui) {
-  const any = ui.openChoice !== '' || ui.presetOpen || ui.colorFor !== '' || ui.renaming !== '' || ui.menu !== '' || ui.fxAddOpen !== '' || ui.renamingSong || ui.seqMenu !== null || ui.rollMenu !== null || ui.plMenu !== null || ui.patMenu !== null;
+  const any = ui.openChoice !== '' || ui.presetOpen || ui.menu !== '' || ui.fxAddOpen !== '' || ui.renamingSong || ui.seqMenu !== null || ui.rollMenu !== null || ui.plMenu !== null || ui.patMenu !== null;
   ui.patMenu = null;
   ui.openChoice = '';
   ui.presetOpen = false;
-  ui.colorFor = '';
-  ui.renaming = '';
   ui.menu = '';
   ui.fxAddOpen = '';
   // The mixer's own: a strip's menu, a name being typed on a strip, an effect's menu, a slot's

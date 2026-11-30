@@ -2,7 +2,8 @@
 //
 //   top bar (fixed): transport, the pattern picker, tempo, the window buttons, the Layout menu,
 //                    undo, meters, your output
-//   column at the left (fixed, can be hidden): the tracks above, our built-in sounds below
+//   column at the left (fixed, can be hidden): the sound browser (our built-in sounds, the song's
+//                    loaded sounds)
 //   the desk: Playlist, Sequencer, Piano roll, Mixer, Keyboard and the instrument windows,
 //             each a window that is moved, resized, laid over the others, maximised and closed
 //   the tray (fixed, along the bottom): a small bar for every instrument that is not open
@@ -13,9 +14,10 @@
 // show. A hidden window is never drawn, and neither are other players' pointers in it.
 //
 // What stays fixed, and why:
-//   - The column at the left. The track list holds the only buttons that add and remove a track,
-//     and each track's volume: it must never be lost behind a window. It shares one column with
-//     the sounds (tracks above, sounds below), so the desk gets the width of a second column.
+//   - The column at the left: the sound browser, so a sound can always be dragged onto a window.
+//     (Item 56: the Tracks column that sat above the sounds is gone, its code is in
+//     archive/tracks-column/. The sequencer adds, picks, mutes, solos, turns up, opens, renames,
+//     colours and removes instruments.)
 //   - The tray. Its height never changes, so the desk under the windows never changes size when
 //     an instrument is shrunk or opened.
 //
@@ -24,7 +26,6 @@
 
 import * as W from './widgets/index.js';
 import { createTopBar } from './topBar.js';
-import { createTrackList } from './trackList.js';
 import { createBrowserPane } from './browserPane.js';
 import { createInstrumentPanel } from './instrumentPanel.js';
 import { createWindowArea } from './windowArea.js';
@@ -59,7 +60,6 @@ export function createWorkspace(ctx) {
   const root = W.el('div', 'ws');
   const top = createTopBar(ctx);
   const browser = createBrowserPane({ defs });
-  const tracks = createTrackList({ maxTracks: defs.limits.maxTracks });
   const area = createWindowArea();
   const seq = createSequencerPane({ defs });
   const roll = createPianoRollPane({ defs });
@@ -125,7 +125,7 @@ export function createWorkspace(ctx) {
   }
 
   const side = W.el('div', 'ws-side');
-  side.append(tracks.el, browser.el);
+  side.append(browser.el);
   const main = W.el('div', 'ws-main');
   main.append(side, area.el);
   const body = W.el('div', 'ws-body');
@@ -370,8 +370,6 @@ export function createWorkspace(ctx) {
       soundGhost.hidden = false;
       soundGhost.style.transform = 'translate(' + (sd.x + 12) + 'px,' + (sd.y + 14) + 'px)';
     }
-    W.setClass(tracks.el, 'is-drop-ready', !!sd);
-    W.setClass(tracks.el, 'is-drop', !!sd && sd.over === 'tracks');
     // The sequencer lights the line the sound would land on.
     if (shownSong && shown(ui, 'sequencer')) seq.touch(shownSong, ui);
   }
@@ -430,7 +428,7 @@ export function createWorkspace(ctx) {
       drawToast(ui);
       drawPresence(ui);
       top.update(song, ui, status);
-      if (ui.browserOpen) { browser.update(song, ui); tracks.update(song, ui); }
+      if (ui.browserOpen) browser.update(song, ui);
       inst.update(song, ui);
       drawPiano(ui);
       drawGhosts(ui);
@@ -439,14 +437,12 @@ export function createWorkspace(ctx) {
     top(song, ui, status) { top.update(song, ui, status); drawTitles(song, ui); },
     /** @param {Song} song @param {UiState} ui */
     tracks(song, ui) {
-      if (ui.browserOpen) tracks.update(song, ui);
       tray.update(song, ui);
       // The instruments' lines: which window is open, which friend is on which instrument.
       if (shown(ui, 'sequencer')) seq.touch(song, ui);
     },
     /** @param {Song} song @param {UiState} ui @param {string} id */
     row(song, ui, id) {
-      if (ui.browserOpen) tracks.row(song, ui, id);
       tray.update(song, ui);
       // The same instrument's light and knobs on its line in the sequencer, set in place.
       if (shown(ui, 'sequencer')) seq.touch(song, ui);
@@ -496,7 +492,6 @@ export function createWorkspace(ctx) {
      */
     meter(m, song, ui, now, fromStep) {
       top.meter(m, now, fromStep);
-      if (ui.browserOpen) tracks.meter(m.tracks || {}, now);
       tray.meter(m.tracks || {}, now);
       if (shown(ui, 'sequencer')) seq.meter(m.tracks || {}, now);
       const sources = Array.isArray(m.sources) ? m.sources : [];

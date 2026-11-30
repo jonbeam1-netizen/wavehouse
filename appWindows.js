@@ -10,7 +10,7 @@
 //                          everything the press goes on to do is done to that window's track
 //   winMove, winResize     a drag of the title bar, an edge or a corner (snapping unless Alt)
 //   winMax, winClose, winShrink, winPin
-//   instBar { id }, instrumentOpen { id }    open a track's instrument (the tray, the track list)
+//   instBar { id }, instrumentOpen { id }    open a track's instrument (the tray, a name in the sequencer)
 //   synthMax               F: the picked track's instrument takes the whole workspace, or goes back
 //   layoutApply, layoutDraft, layoutSave, layoutRenameStart, layoutRename, layoutRemove,
 //   layoutReset, winTile { how: 'gather'|'cascade' }

@@ -2,7 +2,7 @@
 // three places: the Browser pane, the preset list of the instrument window and the kit list of
 // the drum panel. A click on a sound loads it onto the selected track (data-action presetLoad);
 // dragging it (data-sound) onto an instrument's row in the sequencer gives that instrument the
-// sound, and onto the sequencer's last line (or the track list) makes a new instrument with it. The
+// sound, and onto the sequencer's last line (or empty space there) makes a new instrument with it. The
 // star beside a sound marks it as one of this player's favourites (kept in the browser, not in
 // the song); the "Favourites" kind shows only those. Typing in the search box narrows the list by
 // name. Players cannot load their own files: this lists only what the game comes with.

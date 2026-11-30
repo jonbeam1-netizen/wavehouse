@@ -508,7 +508,7 @@ The docked workspace is gone (its code is kept in `archive/docked-layout/`). The
 
 **What is where on screen** (`view/workspace.js`, its header says why):
 
-- Fixed: the top bar; one column at the left (the track list above, the sounds below; the Browser button or Alt+B hides it); the instrument tray along the bottom.
+- Fixed: the top bar; one column at the left (the sound browser; the Browser button or Alt+B hides it; until item 56 the track list sat above the sounds); the instrument tray along the bottom.
 - Floating, on the desk: Playlist, Sequencer, Piano roll, Mixer, Keyboard, and up to `maxInstruments` instrument windows.
 - One piano strip only: in the foot of the picked track's instrument window, or in the Keyboard window while that is open.
 
@@ -765,3 +765,13 @@ centred in the window, whose own background (`synwin-surround`) shows round it w
 **What holds at any scale, below 1 and above** (checked with real mouse events in headless Edge at 0.8 and 1.3, sampler 0.75 and 1.3): a knob drag moves the same amount per screen pixel; the envelope's parts, the LFO's points, the piano strip, the sampler's wave marks and root key strip take the pointer where it is (`local()` in `view/widgets/canvas.js`); every canvas's bitmap is as large as it is on the screen; the control menu, preset list, LFO shape list, target list, mixer number's menu, an effect's menu and the sound picker open at their usual size at their place.
 
 **Pictures.** `tools/shots.html` views `synth-win-at`, `synth-win-at-full`, `smp-win-at` (`&s=` the scale), `synth-win-drag` (a real shaped resize, `&edge=&dx=&dy=`), `drums-win`; steps `{ winScale }`, `{ winDrag }`. Pictures: `reference/shots/item50/`.
+
+## Added for item 56 (the Tracks column is gone; no song, engine, net or data-format change)
+
+Jon: "get rid of it completely please, the sequencer is that job". The Tracks column at the left of the desk is gone for good. Its code is in `archive/tracks-column/` (`trackList.js`, its CSS in `trackList.css`, and a README with where each of its jobs went). The column at the left now holds only the sound browser; `uiState.browserOpen`, the Browser button, Alt+B and every layout's `browser` flag (built-in and saved) still show and hide that column, so an old saved layout opens as before.
+
+**Where the column's jobs are now** (all on an instrument's line in the sequencer, `view/sequencerPane.js`): add (+ Synth, + Drums, + Sampler and the count on the last line), pick (a click on the line), mute (the light), solo (S), volume (the knob), open the instrument (a click on the name), rename, colour and remove (the line's menu: right click or the "⋯" button; `view/seqMenu.js`), a sound dropped for a new instrument (the last line or empty space). What it only showed is laid over the name, so nothing beside it moves: the name in `--seq-name-open` while the instrument's window is open (`instWindowOf`), a thin level meter (`--seq-meter-h`) along its foot fed by `workspace.meter` -> `seq.meter(peaks, now)` at screen rate, and a friend's dot at its right end while that friend has the instrument picked (`presence.p.sel`). The redraw `'tracks'` (a window opened or closed, a friend picked another instrument) now sets those in place through `seq.touch`.
+
+**Gone with it:** the actions `trackRenameStart` and `trackColorOpen` and `uiState.renaming` / `uiState.colorFor` (nothing else used them; the sequencer's menu sends `trackRename` and `trackColor`, which stay); the drop zone `'tracks'`; the theme value `side-tracks-max`.
+
+**Checks.** The play check's "the sequencer does the Tracks column's jobs" steps; the steady check's B2 (now the sequencer line only) and B3 (the count on the sequencer's last line, measured within that line) and Q5 (a friend's dot on a name).

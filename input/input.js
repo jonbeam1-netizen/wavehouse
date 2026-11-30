@@ -59,7 +59,7 @@
 //   soundDrag      { sound, phase: 'start'|'move'|'end', x, y, over: zone | null }   for drawing
 //   soundDrop      { sound, zone }   a [data-sound] item dropped on a [data-drop-zone]; a plain
 //                  click on the item stays its data-action (no click is sent after a drag).
-//                  zone is the data-drop-zone of the nearest zone under the pointer: 'tracks',
+//                  zone is the data-drop-zone of the nearest zone under the pointer:
 //                  'sequencer', 'seq:<trackId>' (an instrument's rows in the sequencer, which
 //                  are zones only while a sound is being dragged; view/sequencerPane.js), or
 //                  'pad:<trackId>:<pad>' (one pad row of a kit there)

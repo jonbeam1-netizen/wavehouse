@@ -7,7 +7,7 @@
 // a built-in sound of the bank is "bank:<id>" (data/sounds.json ids), and a sound a player loaded
 // into this song (song.sounds, stage 4) is "file:<id>", so neither ever clashes with a preset's id.
 //
-// Drop zones (data-drop-zone, see input/input.js): 'tracks', 'sequencer', 'seq:<trackId>' (an
+// Drop zones (data-drop-zone, see input/input.js): 'sequencer', 'seq:<trackId>' (an
 // instrument's rows in the sequencer) and 'pad:<trackId>:<pad index>' (one pad row of a kit).
 
 import { soundLabel } from '../song/song.js';

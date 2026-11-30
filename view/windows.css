@@ -38,7 +38,7 @@ body.is-working { overflow: hidden; }
 
 .ws-main.has-side { grid-template-columns: var(--side-w) minmax(0, 1fr); }
 
-/* The column at the left: the tracks above, the sounds below. */
+/* The column at the left: the sound browser (item 56: the Tracks column above it is gone). */
 .ws-side {
   display: flex;
   flex-direction: column;
@@ -48,7 +48,6 @@ body.is-working { overflow: hidden; }
   border-right: 1px solid var(--line-1);
 }
 
-.ws-side .track-list { flex: 0 1 auto; max-height: var(--side-tracks-max); border-right: 0; border-bottom: 1px solid var(--line-2); }
 .ws-side .browser-pane { flex: 1 1 0; border-right: 0; }
 
 /* ---- the desk ---- */

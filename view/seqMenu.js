@@ -7,7 +7,7 @@
 // song's swing, and remove.
 // A new row tool is one more line in the row page below.
 // It only draws from the uiState; appSeq.js does the work (the name, the colour and removing an
-// instrument are the same actions the track list sends: app.js).
+// instrument are track actions that app.js does).
 
 import * as W from './widgets/index.js';
 import { evenSpread } from '../input/paramMath.js';

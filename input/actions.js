@@ -56,13 +56,9 @@ export const ACTION_TRACK_ADD = 'trackAdd';
 export const ACTION_TRACK_SELECT = 'trackSelect';
 /** Remove a track (undoable). { id } */
 export const ACTION_TRACK_REMOVE = 'trackRemove';
-/** Start renaming a track (double-click on its name). { id } */
-export const ACTION_TRACK_RENAME_START = 'trackRenameStart';
-/** The typed new name. { id, value } */
+/** The typed new name (the Name field of an instrument's menu in the sequencer). { id, value } */
 export const ACTION_TRACK_RENAME = 'trackRename';
-/** Open the colour picker of a track. { id } */
-export const ACTION_TRACK_COLOR_OPEN = 'trackColorOpen';
-/** Pick a track colour. { id, color } */
+/** Pick a track colour (a swatch of an instrument's menu in the sequencer). { id, color } */
 export const ACTION_TRACK_COLOR = 'trackColor';
 /** Open or close the preset browser. */
 export const ACTION_PRESET_OPEN = 'presetOpen';
@@ -90,7 +86,7 @@ export const ACTION_INSTRUMENT_OPEN = 'instrumentOpen';
 export const ACTION_SOUND_DRAG = 'soundDrag';
 /**
  * A sound was dropped on a zone (data-drop-zone). { sound, zone }
- * zone: 'tracks' or 'sequencer' (a new instrument with that sound), or 'seq:<trackId>' (a row of
+ * zone: 'sequencer' (a new instrument with that sound), or 'seq:<trackId>' (a row of
  * the sequencer: that instrument gets the sound when it is of the same kind, else a new instrument).
  */
 export const ACTION_SOUND_DROP = 'soundDrop';

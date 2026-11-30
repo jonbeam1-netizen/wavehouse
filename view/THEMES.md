@@ -129,6 +129,7 @@ An instrument's line in the sequencer (group "Sequencer sizes" and "Sequencer co
 |---|---|---|
 | The names column | `seq-names-w`, `seq-fold-w`, `seq-knob`, `seq-mix-slot-w` | `seq-mix-slot-w` is the room for the mixer number box between the pan knob and the name (the box's own values are the `route-` ones, below). The width of the block of controls is worked out from these in `view/sequencer.css` (`--seq-ctl-w`). |
 | The light (mute) | `seq-light-on`, `seq-light-glow`, `seq-light-off`, `seq-light-edge` | Lit while the instrument plays. |
+| An instrument's name | `seq-name-open`, `seq-meter-h` | The name is in `seq-name-open` while the instrument's window is open; a level line `seq-meter-h` high runs along its foot (the meter's own colours). A friend who has the instrument picked shows as a dot (`friend-dot`, as everywhere) at its right end. All three are laid over the name, so nothing moves (item 56, in place of the Tracks column). |
 | A step | `seq-cell-w`, `seq-cell-min-w` | A step is `seq-cell-w` wide, but gets narrower in a narrow window (never under `seq-cell-min-w`) so a whole bar stays in view. |
 | A note picture | `seq-picture-bg`, `seq-picture-line` | |
 | The last line | `seq-new-row`, `seq-row-new-h` | |
@@ -204,7 +205,7 @@ them differently:
 | The top bar's window buttons | `win-toggle-on`, `win-toggle-front`, `win-toggle-front-text` | |
 | The tray along the bottom | `tray-h`, `tray-gap`, `tray-bg`, `tray-line`, `tray-caption` | `tray-bg` may be any CSS background. |
 | A shrunk instrument's bar | `traybar-h`, `traybar-w`, `traybar-min-w`, `traybar-radius`, `traybar-bg`, `traybar-bg-hover`, `traybar-line`, `traybar-line-hover`, `traybar-line-picked`, `traybar-name`, `traybar-sub`, `traybar-stripe-w`, `traybar-meter-w` | The stripe is the track's colour. |
-| The column at the left | `side-w`, `side-tracks-max` | |
+| The column at the left | `side-w` | The sound browser (item 56: the Tracks column that sat above it is gone; its value `side-tracks-max` went with it). |
 
 The instrument window keeps its own bar (the `synwin-` values below) as its title bar; from the
 "Windows" group it takes the edge, the shadow, the corners, the buttons and the front line.
@@ -351,8 +352,7 @@ entry lies unseen in the same place, `view/widgets/choice.js`); a knob whose nam
 setting (a filter's or a drum's "extra" knob) is as wide as its longest name; "More" / "Back", the
 title screen's "Sound on" / "Muted" likewise; things that come and go beside others keep their place
 unseen (the class `is-unseen` in `view/style.css`) instead of being hidden; the playlist's pattern
-list and the synth's route list keep the room for a scroll bar (`scrollbar-gutter: stable`), and in
-the track list only the rows scroll, so the head with its add buttons never narrows.
+list and the synth's route list keep the room for a scroll bar (`scrollbar-gutter: stable`).
 
 ## Knobs, faders, switches and tabs: where a theme's own art would go
 
