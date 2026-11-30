@@ -527,3 +527,24 @@ export const ACTION_LAYOUT_REMOVE = 'layoutRemove';
 export const ACTION_LAYOUT_RESET = 'layoutReset';
 /** A tile helper. { how: 'gather' (every window back onto the desk) | 'cascade' } */
 export const ACTION_WIN_TILE = 'winTile';
+
+// ---- The sampler and the sound picker (stage 3b; appSampler.js turns these into edits).
+
+/**
+ * Open the sound picker of an instrument window, or close it when it is open for the same thing.
+ * { track, pad } pad '-1' (or left out): the sampler's own sound; a pad index: that pad of a kit;
+ * 'picked': the kit's picked pad (the drum panel's sound box). soundPick takes the same pad values.
+ */
+export const ACTION_SOUND_MENU = 'soundMenu';
+/**
+ * Pick a sound for a sampler or a pad of a kit. { track, pad, id } id: a built-in sound's id, or ''
+ * (a pad goes back to its drum). Or { track, pad, dir: '1'|'-1' }: the next or previous built-in
+ * sound (the picker's arrows). One undo step each.
+ */
+export const ACTION_SOUND_PICK = 'soundPick';
+/**
+ * The sampler's wave picture is zoomed or scrolled (this player's own view, never in the song).
+ * { scope (the track id), zoom (factor), at (0..1, the place that stays put) } or { scope, shift
+ * (a share of the sound) } or { scope, fit: true } (the whole sound again)
+ */
+export const ACTION_WAVE_VIEW = 'waveView';

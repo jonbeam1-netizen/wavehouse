@@ -11,6 +11,8 @@ import { rollLaneHandler } from './surfaces/rollLane.js';
 import { playlistHandler } from './surfaces/playlist.js';
 import { seqLaneHandler } from './surfaces/seqLane.js';
 import { envShapeHandler } from './surfaces/envShape.js';
+import { waveMarksHandler } from './surfaces/waveMarks.js';
+import { keyPickHandler } from './surfaces/keyPick.js';
 
 /**
  * What a view registers.
@@ -61,4 +63,6 @@ export const SURFACE_HANDLERS = {
   playlist: playlistHandler,
   seqLane: seqLaneHandler,
   envShape: envShapeHandler,
+  wave: waveMarksHandler,
+  keyPick: keyPickHandler,
 };

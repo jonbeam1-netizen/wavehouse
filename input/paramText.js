@@ -1,5 +1,6 @@
 // Reads a value a player typed for a control: "440", "1.2k", "1.2 khz", "12 ms", "0.5 s", "50%",
-// "-6 db", "+7 st", "-12 ct", "L30", "R 15", "C", a choice by its name or its number, "on" / "off".
+// "-6 db", "+7 st", "-12 ct", "L30", "R 15", "C", a choice by its name or its number, "on" / "off",
+// a key by its note name ("C4", "f#2", "Bb3": the sampler's root key) or its number.
 // The other way round is view/widgets/format.js; the two agree on what a unit means: a '%' value
 // is a fraction (typed 50 is 0.5), 'ms' and 's' are read in either unit, 'Hz' takes k for thousand.
 // Pure: no DOM, no song.
@@ -68,6 +69,15 @@ export function parseTyped(text, def) {
     if (/^c(entre|enter)?$/.test(low)) return fit(0);
     const m = /^([lr])\s*(\d+(?:[.,]\d+)?)$/.exec(low);
     if (m) return fit((m[1] === 'l' ? -1 : 1) * parseFloat(m[2].replace(',', '.')) / 100);
+  }
+  // A key (the sampler's root key) reads a note name: C4 = 60, sharps with #, flats with b.
+  if (!unit && def.id && /(^|\.)root$/.test(def.id)) {
+    const m = /^([a-g])\s*([#b♯♭]?)\s*(-?\d+)$/.exec(low);
+    if (m) {
+      const base = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 }[/** @type {'c'} */ (m[1])];
+      const acc = m[2] === '#' || m[2] === '♯' ? 1 : m[2] === 'b' || m[2] === '♭' ? -1 : 0;
+      return fit((Number(m[3]) + 1) * 12 + base + acc);
+    }
   }
   const got = leadingNumber(s);
   if (!got) {
