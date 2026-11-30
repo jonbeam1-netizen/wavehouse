@@ -33,6 +33,8 @@ import * as A from './input/actions.js';
 const SOUND_TICK_MS = 120;
 /** How long a quiet note about a load stays (ms); a refusal stays until it is closed or the next load. */
 const NOTE_MS = 9000;
+/** The note for a host that loads a sound while its own setting keeps sounds from being shared. */
+const HOST_NOT_SHARED = 'You do not take sounds from friends, so sounds are not shared in your room: the others will not hear this one. Switch "Take sounds from friends" on to share it.';
 
 /**
  * What loading a sound gave.
@@ -300,7 +302,9 @@ export function createSoundActions(deps) {
     }
     const room = liveRoom();
     if (room) room.soundsChanged();
-    const note = room && !room.status().soundsShared ? SOUND_TEXT.notShared : '';
+    // Said to the host in its own words: it is the host's own setting that keeps the sound here.
+    const notShared = room && room.status().role === 'host' ? HOST_NOT_SHARED : SOUND_TEXT.notShared;
+    const note = room && !room.status().soundsShared ? notShared : '';
     if (!shelf.available && !note) return { id: r.id, refusal: '', note: SOUND_TEXT.notKept, already: !r.edit, resampledFrom };
     return { id: r.id, refusal: '', note, already: !r.edit, resampledFrom };
   }
