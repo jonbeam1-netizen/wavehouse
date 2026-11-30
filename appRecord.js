@@ -75,6 +75,8 @@ export function createRecorder(deps) {
 
   engine.setClick(!!settings.metronome);
   engine.onNoteAt = (/** @type {any} */ at) => noteAt(at);
+  // Play and stop (this player's, a friend's): the next note starts a new take.
+  sessionStore.subscribe(() => transport(sessionStore.session.playing));
 
   /** @returns {boolean} notes played now are recorded */
   function recording() {

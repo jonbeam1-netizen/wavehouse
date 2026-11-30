@@ -5,6 +5,7 @@ import { runChecks } from './checks.js';
 import { makeRecording } from './makeRecording.js';
 import { runMixChecks } from './mixchecks.js';
 import { runConvertChecks } from './convertchecks.js';
+import { runRecordChecks } from './recordchecks.js';
 import { loadData } from '../../dataLoader.js';
 import { FORMAT } from '../../song/song.js';
 
@@ -125,6 +126,8 @@ async function main() {
       song7 = null;
     }
     results.push(...runConvertChecks(realDefs, song7));
+    // Item 57: recording what you play.
+    results.push(...runRecordChecks(realDefs));
   } catch (err) {
     results.push({ group: 'Mixer and effects', name: 'the data files of the game could be read', pass: false, detail: String(err) });
   }

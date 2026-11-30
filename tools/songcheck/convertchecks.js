@@ -305,7 +305,19 @@ export function runConvertChecks(defs, song7) {
       if (JSON.stringify(a) !== JSON.stringify(raw.mixer[m])) return 'mixer ' + m + ' changed';
       if (JSON.stringify(s.mixer[m].routes) !== (m === 0 ? '[]' : '[{"to":0,"amount":1}]')) return 'mixer ' + m + ' routes ' + JSON.stringify(s.mixer[m].routes);
     }
-    return s.format === 8 && s.trackOrder.join() === raw.trackOrder.join() && s.mixer[4].mute === true && s.tracks.lead.mixer === 4 && JSON.stringify(s.tracks) === JSON.stringify(raw.tracks) &&
+    // A knob added to an instrument after this song was recorded (item 57: the synth's Bend range)
+    // comes in at its default, which changes nothing; every knob the song had keeps its value.
+    const tracks = clone(s.tracks);
+    for (const id of Object.keys(tracks)) {
+      const was = raw.tracks[id] ? raw.tracks[id].params : {};
+      for (const p of Object.keys(tracks[id].params)) {
+        if (p in was) continue;
+        const def = tracks[id].kind === 'synth' ? defs.synth.byId[p] : null;
+        if (!def || tracks[id].params[p] !== def.default) return 'added knob ' + p + ' is not at its default';
+        delete tracks[id].params[p];
+      }
+    }
+    return s.format === 8 && s.trackOrder.join() === raw.trackOrder.join() && s.mixer[4].mute === true && s.tracks.lead.mixer === 4 && JSON.stringify(tracks) === JSON.stringify(raw.tracks) &&
       JSON.stringify(s.patterns) === JSON.stringify(raw.patterns) || 'something else changed';
   });
   check('a song of today\'s format is not converted (openAnySong opens it as it is)', () => {

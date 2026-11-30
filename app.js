@@ -95,7 +95,6 @@ export function createApp(deps) {
     defs, store, sessionStore, engine, ui, settings, saveSettings: deps.saveSettings, redraw,
     say: (text, error) => { if (songs) songs.say(text, error); },
   });
-  sessionStore.subscribe(() => { rec.transport(sessionStore.session.playing); });
 
   /** @returns {Track|null} */
   function selected() {
