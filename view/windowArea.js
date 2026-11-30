@@ -93,8 +93,8 @@ export function winButton(kind, action, hint) {
  *   frame: (id: string) => Frame|null,
  *   apply: (win: WinState) => string[],
  *   title: (id: string, text: string) => void,
- *   measure: () => {w: number, h: number, rem: number},
- *   onResize: ((area: {w: number, h: number, rem: number}) => void)|null,
+ *   measure: () => {w: number, h: number, rem: number, edge: number},
+ *   onResize: ((area: {w: number, h: number, rem: number, edge: number}) => void)|null,
  * }}
  */
 export function createWindowArea() {
@@ -108,10 +108,20 @@ export function createWindowArea() {
   /** How far the desk is from the left edge of the workspace (the column beside it), in px. */
   let deskLeft = 0;
 
-  /** @returns {{w: number, h: number, rem: number}} */
+  /**
+   * The desk's size, 1rem in px, and how many px a frame's edges take (left and right together),
+   * read from a frame's own style, so a window that keeps a shape (windows.js) knows its inside.
+   * @returns {{w: number, h: number, rem: number, edge: number}}
+   */
   function measure() {
     deskLeft = desk.offsetLeft;
-    return { w: desk.clientWidth, h: desk.clientHeight, rem: parseFloat(getComputedStyle(document.documentElement).fontSize) || 14 };
+    const any = frames.values().next().value;
+    const line = any ? parseFloat(getComputedStyle(any.el).borderLeftWidth) : NaN;
+    return {
+      w: desk.clientWidth, h: desk.clientHeight,
+      rem: parseFloat(getComputedStyle(document.documentElement).fontSize) || 14,
+      edge: Number.isFinite(line) ? 2 * line : 2,
+    };
   }
 
   const api = {

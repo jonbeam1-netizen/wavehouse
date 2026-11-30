@@ -3,8 +3,9 @@
    of the bank. Every colour and size is a theme value (data/themes/default.json, groups "Sampler
    window", "Sampler wave" and "Drum symbols"); every block and zone of the sampler window has a
    background value of its own (--smpwin-bg-sample...), so a theme can paint each one differently.
-   The sampler window sits in the same stage as the synth's (view/synth/synth.css): it is drawn
-   smaller in a small window (--inst-zoom), so every size here is the size at scale 1. */
+   The sampler window sits in the same stage as the synth's (view/synth/synth.css): it is one
+   picture, laid out at its design size and drawn bigger or smaller with its window (--inst-zoom),
+   so every size here is the size at scale 1, and its proportions at scale 1 are its look. */
 
 /* ================================================================ the drum symbols */
 .drum-icon {
@@ -127,7 +128,7 @@
 
 /* A sampler window too low for its page (only below the floor of its scale): the page scrolls. */
 .inst-window[data-kind="sampler"].is-short .sampler-panel { overflow: hidden auto; }
-.inst-window[data-kind="sampler"].is-short .smp-page-sound { flex: none; min-height: 34rem; }
+.inst-window[data-kind="sampler"].is-short .smp-page-sound { flex: none; min-height: 37rem; }
 
 /* ================================================================ the sound picker */
 .smp-pick-pop .choice-backdrop { z-index: 59; }

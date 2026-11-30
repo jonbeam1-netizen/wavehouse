@@ -417,6 +417,7 @@
 
   /* Synth window */
   --synwin-bg: var(--bg-app);
+  --synwin-surround: var(--desk-bg);
   --synwin-head-bg: var(--bg-panel-head);
   --synwin-head-h: 2.5rem;
   --synwin-gap: 0.3rem;

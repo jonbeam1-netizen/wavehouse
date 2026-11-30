@@ -19,44 +19,48 @@
 //   hint    one line that says what is under the pointer or being moved: its full name, its
 //           value, what it does, and the routes on it. Long names are never cut here.
 //
-// A synth and a sampler scale with their window, like a plugin with a size setting; each has its
-// own design size and floor (SCALES below: the sampler needs much less room than the synth). The synth's pages need a
-// certain room to show everything uncut (SCALE.designW x designH, in rem: the smallest inside of
-// the window at which every page shows all of it with no name squeezed). A window with less room
-// than that draws the same panel smaller: bar, page, foot and hint line sit in one box (the
-// stage) whose CSS "zoom" is
+// A synth and a sampler are drawn as one picture, bigger or smaller with their window, like a
+// plugin with a size setting (item 50: "everything should scale as one when resizing the window").
+// Each has a design size (in rem, the inside of the window at which it is drawn at scale 1), a floor
+// and a largest scale: the instrument window's "kinds" in data/layouts.json, the one place these
+// numbers live (the window manager reads the same lines). Bar, page, foot and hint line sit in one
+// box, the stage, which is ALWAYS laid out at the design size, so every proportion (the wave
+// pictures, the blocks, the band, the foot) is the designed one at every size. The stage's CSS
+// "zoom" is
 //     scale = the smaller of (window width / design width) and (window height / design height),
-//             never above 1, never under the floor
-// so the stage is laid out at (window size / scale) and always fills the window exactly, at any
-// shape of window, with nothing cut and no empty strip. At the design size and above the scale is
-// 1 and nothing is different from a panel that does not scale. The floor (SCALE.floor, and no
-// further than SCALE.minRootPx for 1rem as drawn) is where the smallest names would get too small
-// to read; data/layouts.json keeps the window from being dragged smaller than design x floor.
-// Why zoom and not a transform: zoom is real layout, so text and lines stay sharp, and it does not
-// move the menus that are fixed to the screen. The menus (the control menu, the block menu, the
-// LFO shape list, the target list, the mixer number's menu) stay outside the stage, so they open at
-// their usual size at the pointer (or under the box); the preset list and the menu of an effect are made inside the stage and are zoomed
-// back to their usual size (view/synth/synth.css). Lists that drop out of a control (a choice, the
-// effect types) are part of the panel and scale with it.
-// What must hold at any scale, and is checked by hand: a knob drag is counted in screen pixels (as
-// fast as ever); a spot on a picture (envelope, LFO, piano strip) is turned into the picture's own
-// pixels by its canvas (view/widgets/canvas.js, local); pictures are drawn at the size they have
-// on the screen (the same file).
-// A drum track's panel reflows and scrolls: it is never scaled. The sound picker (view/soundPicker.js,
-// a sampler's sound or a kit pad's) is a menu too: outside the stage, at its usual size.
+//             never under the floor, never above the largest scale
+// and the stage is centred in the window. The window keeps the panel's shape while it is resized
+// (windows.js), so normally the stage fills it exactly; where it cannot have the shape (maximised,
+// a layout that gives it the whole desk, the desk changing size) the window's own background
+// (theme value synwin-surround) shows round the panel.
+// Why zoom and not a transform: zoom is real layout, so text and lines stay sharp at any scale, and
+// it does not move the menus that are fixed to the screen. The menus (the control menu, the block
+// menu, the LFO shape list, the target list, the mixer number's menu, the sound picker) stay outside
+// the stage, so they open at their usual size at the pointer (or under the box); the preset list and
+// the menu of an effect are made inside the stage and are zoomed back to their usual size
+// (view/synth/synth.css). Lists that drop out of a control (a choice, the effect types) are part of
+// the panel and scale with it.
+// What must hold at any scale, below 1 and above: a knob drag is counted in screen pixels (as fast as
+// ever); a spot on a picture (envelope, LFO, a wave mark, piano strip) is turned into the picture's
+// own pixels by its canvas (view/widgets/canvas.js, local); pictures are drawn at the size they have
+// on the screen (the same file), so they stay sharp.
+// A drum track's panel is not drawn as one picture: it reflows and scrolls, and fills its window
+// (its rack of effects makes it as long as it needs, so it has no one size to design for).
 //
-// Should the window still be smaller than the floor allows (a small browser window: the desk
-// itself has less room), the panel stays at the floor and folds by the room it is laid out in
-// (the window's size / scale, in rem). The classes it sets:
+// The last resort: should the window be smaller than the design times the floor (only when the desk
+// itself has less room: a small browser window; the window manager never lets a window be dragged
+// that small), the panel is drawn at the floor and is laid out at (the window's size / the floor)
+// instead of the design size, and folds by that room, so nothing is cut. The classes it sets (they
+// never fire in normal use, because the room is then the design size):
 //   is-fold-osc    too narrow for three oscillators: they (and the two filters) become tabs
 //   is-fold-band   too narrow or too low for the whole modulation band: it shrinks to its tabs
+//                  (also on the synth's Effects page, at any size: that page has no band)
 //   band-docks     folded only because it is narrow: a zone opened from the tabs takes a row of its
 //                  own above them (the page makes room) instead of lying over the page
 //   no-scope       the foot strip gives up the scope
 //   is-short       too low for a page that does not scroll: the page scrolls, the foot goes away
 //   is-roomy       tall: the modulation band takes a share of the extra height
-// The oscillators and the band fold as soon as the room is narrower than the design width: between
-// that and the old fold (82rem) three oscillators were shown with their knob names squeezed.
+// A drum track's panel uses no-scope and is-short in the same way, by the window's own size.
 //
 // The whole window is marked data-control-menu: a right click on any control in it (synth, drum
 // panel, effects) opens the control menu (view/synth/controlMenu.js).
@@ -83,36 +87,73 @@ import { ACTION_WIN_CLOSE, ACTION_WIN_MAX, ACTION_WIN_SHRINK, ACTION_WIN_PIN, AC
 /** @typedef {import('../uiState.js').UiState} UiState */
 
 /**
- * How a synth scales with its window.
- *   designW, designH   the inside of the window (in rem) at which every page (Sound with both
- *                      faces of the oscillators, Mix, Effects, Routes, Setup) and the modulation
- *                      band show everything uncut at scale 1, also when every source has a route
- *                      (a count on every tab). Measured, not guessed: tools/shots.html has views
- *                      of the window at this size.
- *   floor              the smallest scale
- *   minRootPx          1rem is never drawn smaller than this many px (the smallest names are
- *                      0.83rem): in a small browser window, where 1rem is already small, the
- *                      floor is higher
+ * How a kind that is drawn as one picture scales.
+ * @typedef {Object} Scale
+ * @property {number} designW     the inside of the window (in rem) at which it is drawn at scale 1:
+ * @property {number} designH     for the synth, the room at which every page (Sound with both faces
+ *                                of the oscillators, Mix, Effects, Routes, Setup) and the modulation
+ *                                band show everything uncut, also when every source has a route (a
+ *                                count on every tab); for the sampler the same for its page. Measured,
+ *                                not guessed: tools/shots.html has views of the window at this size
+ * @property {number} floor       the smallest scale
+ * @property {number} minRootPx   1rem is never drawn smaller than this many px (the smallest names
+ *                                are 0.83rem): in a small browser window, where 1rem is already
+ *                                small, the floor is higher
+ * @property {number} maxScale    the largest scale (a very large window draws it no larger: the
+ *                                window's background shows round it)
  */
-const SCALE = { designW: 102, designH: 49, floor: 0.75, minRootPx: 10.5 };
 
 /**
- * The same for each kind that scales. The sampler's design size is the smallest inside of the
- * window at which its page shows everything uncut at scale 1 (measured with the views smp-win-design
- * and smp-win-small of tools/shots.html); its floor is lower than the synth's because it has less
- * on the page, so at the same scale its names are no smaller than the synth's.
- * @type {Object<string, {designW: number, designH: number, floor: number, minRootPx: number}>}
+ * Used when data/layouts.json does not say (it always should): the numbers it has had.
+ * @type {Object<string, Scale>}
  */
-const SCALES = { synth: SCALE, sampler: { designW: 86, designH: 46, floor: 0.66, minRootPx: 10.5 } };
+const SCALE_DEFAULTS = {
+  synth: { designW: 102, designH: 49, floor: 0.75, minRootPx: 10.5, maxScale: 2 },
+  sampler: { designW: 86, designH: 46, floor: 0.66, minRootPx: 10.5, maxScale: 2 },
+};
 
 /**
- * Below these sizes of the room the panel is laid out in (in rem) it folds. The width folds are
- * the design width: any narrower and names would be squeezed.
+ * The scale of each kind drawn as one picture, from the instrument window's "kinds" in
+ * data/layouts.json (design [w, h], floor, minRootPx, maxScale).
+ * @param {any} layouts   data/layouts.json, or nothing
+ * @returns {Object<string, Scale>}
  */
-const FOLD = { oscW: SCALE.designW, bandW: SCALE.designW, bandH: 46, scopeW: 70, shortH: 37, roomyH: 58 };
+function scalesFrom(layouts) {
+  /** @type {Object<string, Scale>} */
+  const out = {};
+  const inst = layouts && Array.isArray(layouts.windows) ? layouts.windows.find((/** @type {any} */ d) => d.kind === 'instrument') : null;
+  const kinds = inst && inst.kinds ? inst.kinds : {};
+  for (const kind of new Set([...Object.keys(SCALE_DEFAULTS), ...Object.keys(kinds)])) {
+    const k = kinds[kind];
+    const base = SCALE_DEFAULTS[kind];
+    if (k && Array.isArray(k.design) && k.design[0] > 0 && k.design[1] > 0) {
+      out[kind] = {
+        designW: k.design[0], designH: k.design[1],
+        floor: typeof k.floor === 'number' ? k.floor : 1,
+        minRootPx: typeof k.minRootPx === 'number' ? k.minRootPx : 0,
+        maxScale: typeof k.maxScale === 'number' ? k.maxScale : 1,
+      };
+    } else if (base && !(k && Array.isArray(k.min))) out[kind] = base;
+  }
+  return out;
+}
+
+/**
+ * Below these sizes of the room the synth is laid out in (in rem) it folds: only in the last resort
+ * (see the top of this file). The width folds are the design width: any narrower and names would
+ * be squeezed.
+ * @param {Scale} synth
+ * @returns {{oscW: number, bandW: number, bandH: number, scopeW: number, shortH: number, roomyH: number}}
+ */
+function foldsFor(synth) {
+  return { oscW: synth.designW, bandW: synth.designW, bandH: 46, scopeW: 70, shortH: 37, roomyH: 58 };
+}
 
 /** Slack for the folds (in rem), so a size that is the design size but for rounding does not fold. */
 const FOLD_SLACK = 0.05;
+
+/** Slack for the floor: a window at its smallest size, but for a pixel's rounding, is not below it. */
+const FLOOR_SLACK = 0.004;
 
 /** What the hint line says when nothing is under the pointer. */
 const IDLE_HINT = 'Right click a control for its menu · Ctrl + click: start value · Shift + drag: fine · Alt + drag: route depth';
@@ -130,10 +171,13 @@ function depthText(amount) {
 }
 
 /**
- * @param {{defs: Defs, lfoSyncBeats: number[], tuning?: any}} ctx
+ * @param {{defs: Defs, lfoSyncBeats: number[], tuning?: any, layouts?: any}} ctx
+ *        layouts: data/layouts.json (the design sizes, floors and largest scales of the kinds)
  */
 export function createInstrumentPanel(ctx) {
   const defs = ctx.defs;
+  const SCALES = scalesFrom(ctx.layouts);
+  const FOLD = foldsFor(SCALES.synth || SCALE_DEFAULTS.synth);
   const root = W.el('div', 'inst-window');
   root.dataset.controlMenu = '1';
   root.dataset.noMenu = '1';
@@ -294,6 +338,8 @@ export function createInstrumentPanel(ctx) {
 
   /** The scale the stage is drawn at now (1 = not scaled). */
   let scale = 1;
+  /** The size the stage is laid out at now (in rem; '' = it fills the window: drums, the last resort). */
+  let fixedKey = '';
 
   /**
    * Works out the scale and the folds from the window's own size, and applies what changed.
@@ -305,14 +351,31 @@ export function createInstrumentPanel(ctx) {
     const pw = root.clientWidth;
     const ph = root.clientHeight;
     if (!pw || !ph) return;
-    // A synth and a sampler scale. The share of the design size the window has room for, held
-    // between the floor and 1.
+    // A synth and a sampler are one picture: laid out at the design size and drawn at the share of
+    // it the window has room for, held between the floor and the largest scale. Rounded down, so
+    // the stage is never a fraction of a pixel larger than the window.
     let next = 1;
+    let fixed = false;
     const sc = SCALES[shown];
     if (sc) {
       const floor = Math.min(1, Math.max(sc.floor, sc.minRootPx / rem));
-      const room = Math.min(pw / (sc.designW * rem), ph / (sc.designH * rem));
-      next = Math.round(Math.min(1, Math.max(floor, room)) * 10000) / 10000;
+      const room = Math.floor(Math.min(pw / (sc.designW * rem), ph / (sc.designH * rem)) * 10000) / 10000;
+      // Below the floor (the desk itself is too small): the last resort, at the floor. A window at
+      // its smallest size is at the floor but for rounding (FLOOR_SLACK): that is still the picture.
+      fixed = room >= floor - FLOOR_SLACK;
+      next = fixed ? Math.min(room, Math.max(1, sc.maxScale)) : floor;
+    }
+    const key = fixed && sc ? sc.designW + 'x' + sc.designH : '';
+    if (key !== fixedKey) {
+      fixedKey = key;
+      if (sc && fixed) {
+        root.style.setProperty('--inst-design-w', sc.designW + 'rem');
+        root.style.setProperty('--inst-design-h', sc.designH + 'rem');
+      } else {
+        root.style.removeProperty('--inst-design-w');
+        root.style.removeProperty('--inst-design-h');
+      }
+      W.setClass(root, 'is-fixed', fixed);
     }
     if (next !== scale) {
       scale = next;
@@ -320,14 +383,15 @@ export function createInstrumentPanel(ctx) {
       else root.style.setProperty('--inst-zoom', String(scale));
       W.setClass(root, 'is-scaled', scale !== 1);
     }
-    // The folds go by the room the panel is laid out in.
-    const w = pw / scale / rem + FOLD_SLACK;
-    const h = ph / scale / rem + FOLD_SLACK;
+    // The folds go by the room the panel is laid out in: the design size (so none fires), or in the
+    // last resort and for a drum kit the window's size at this scale.
+    const w = (fixed && sc ? sc.designW : pw / scale / rem) + FOLD_SLACK;
+    const h = (fixed && sc ? sc.designH : ph / scale / rem) + FOLD_SLACK;
     // The synth's folds belong to the synth's page; a sampler only gives up the scope in a narrow
     // window and scrolls its page in a low one (below the floor of its scale).
     const f = shown !== 'sampler'
       ? { osc: w < FOLD.oscW, band: w < FOLD.bandW || h < FOLD.bandH, scope: w < FOLD.scopeW || h < FOLD.bandH, short: h < FOLD.shortH, tall: h >= FOLD.bandH, roomy: h >= FOLD.roomyH }
-      : { osc: false, band: false, scope: w < FOLD.scopeW, short: h < SCALES.sampler.designH - 2, tall: false, roomy: false };
+      : { osc: false, band: false, scope: w < FOLD.scopeW, short: h < (SCALES.sampler || SCALE_DEFAULTS.sampler).designH - 2, tall: false, roomy: false };
     if (f.osc === fold.osc && f.band === fold.band && f.scope === fold.scope && f.short === fold.short && f.tall === fold.tall && f.roomy === fold.roomy) return;
     Object.assign(fold, f);
     applyFold();
@@ -519,7 +583,7 @@ export function createInstrumentPanel(ctx) {
         if (k === 'sampler') sampler.fxSlot.append(fx.el);
         else if (fx.el.parentElement !== inner) inner.insertBefore(fx.el, none);
         root.dataset.kind = k;
-        // A synth and a sampler scale with the window, a drum panel does not.
+        // A synth and a sampler are drawn as one picture at their design size, a drum panel fills the window.
         fit();
         applyFold();
       }
