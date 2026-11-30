@@ -11,7 +11,7 @@ Read this first in a new session. The rules for this project are in CLAUDE.md.
 - `ARCHITECTURE.md` is the build map: the contracts between song, engine, view, input and net. Read it before changing anything.
 - Local test server: port 8797 (`.claude/launch.json`, name `wavehouse`). Every test run with `?mute=1`.
 
-### 2026-11-29: the sequencer round (built, NOT published, Jon has not seen it)
+### 2026-11-29: the sequencer round (published in 0.002 on 2026-11-30)
 
 Jon agreed to go one pane at a time, started with the Sequencer and said "do everything" on item 14, plus a clearer look and a UI that themes can change later (item 15).
 
@@ -25,7 +25,7 @@ Jon agreed to go one pane at a time, started with the Sequencer and said "do eve
 - **Agent's questions for Jon:** even spread applies on a button or live; fill every 2/4/8 adds or replaces; paste into a longer pattern once or repeated; velocity shown as fill level, brightness or both; track swing share in the track menu or as a knob on the row.
 - **Agents used:** song and engine (Fable, medium), screens both halves (Fable, high), three read-only researchers (Sonnet): items 16, 17, 18.
 
-### 2026-11-29, later: the whole-project round (built, NOT published, Jon has seen one small screenshot only)
+### 2026-11-29, later: the whole-project round (published in 0.002 on 2026-11-30; Jon has seen six pictures, not the game)
 
 After the sequencer round Jon said "work on the entire project" and "deploy a whole agent workforce" (items 19 to 30). Four builders handed back; a fifth (the synth panel layout, item 30) was still running when this was written.
 
@@ -48,6 +48,7 @@ After the sequencer round Jon said "work on the entire project" and "deploy a wh
 | Play-test | Date | What changed | What Jon should test |
 |---|---|---|---|
 | 0.001 | 2026-11-27 | First publish: the whole game. Synth, drum machine, effects, sequencer, piano roll, playlist, clips, mixer, save and open, WAV export, online play by join code. | 1. Does it sound good? Try a few presets and kits, the default new song, a full beat with effects. 2. The look and the layout of the panes. 3. A real room with friends on different PCs: join, edit at the same time, join while it plays. 4. Save, reload, Continue. Export a WAV and listen to it. |
+| 0.002 | 2026-11-30 | Every pane rebuilt (items 13 to 30): sequencer (row tools, lanes, swing, row lengths, finer grids), piano roll (tools, scale, chords, resize from both ends), playlist (resize from both ends, snap, split, markers, block menu), clips (start choice), mixer and effects (solo rule, effect names on strips, sidechain, meters), synth (pages, modulation band, right-click menus, type a value, 22 new presets, new warps, filters and sources), drum machine (drive, choke groups, 4 new kits). Song format 3: songs saved by 0.001 open and are checked to sound the same. Friends on 0.001 cannot join a 0.002 room. | 1. Resize a block in the playlist and a note in the piano roll from both ends. 2. The synth window: press F for full size, try the pages, right click a knob, drag a source grip onto a knob. 3. Listen: old presets should sound as before; try the new presets and kits, ring mod, the new warps and filters. 4. The sequencer: row menu, the lane tabs, swing. 5. The mixer: solo, effect names on strips, the compressor's "Listen to". 6. Does anything look cramped or hard to read at your window size? 7. Open a song saved in 0.001. |
 
 ### What is in the game
 
