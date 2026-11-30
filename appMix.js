@@ -42,5 +42,5 @@ export function createMixActions(deps) {
     return mixer.handle(type, a);
   }
 
-  return { handle, fxEdit: mixer.fxEdit, slotEdit: mixer.slotEdit };
+  return { handle, fxEdit: mixer.fxEdit, slotEdit: mixer.slotEdit, routeEdit: mixer.routeEdit };
 }

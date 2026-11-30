@@ -97,7 +97,7 @@ export function createApp(deps) {
     const su = /** @type {any} */ (ui).synthUi;
     if (su && (su.ctlMenu || su.blockMenu)) return true;
     return ui.menu !== '' || ui.fxAddOpen !== '' || ui.openChoice !== '' || ui.presetOpen || ui.colorFor !== '' || ui.seqMenu !== null || ui.rollMenu !== null || ui.plMenu !== null || ui.patMenu !== null
-      || ui.slotPop !== null || ui.routeMenu !== null || ui.stripMenu >= 0 || ui.soundMenu !== null || ui.agree !== null || ui.titleSettings;
+      || ui.slotPop !== null || ui.routeMenu !== null || ui.routePop !== null || ui.stripMenu >= 0 || ui.soundMenu !== null || ui.agree !== null || ui.titleSettings;
   }
 
   /**
@@ -423,7 +423,7 @@ export function createApp(deps) {
   function redrawControl(scope, param) {
     if (scope === 'song' || scope === 'local') { redraw('top'); redraw('mixer'); redraw('seq'); }
     else if (scope.startsWith('track:')) { redraw('row', scope.slice(6)); redraw('mixer'); redraw('seq'); if (param === 'mixer') redraw('header'); }
-    else if (scope.startsWith('mix:') || scope.startsWith('slot:')) redraw('mixer');
+    else if (scope.startsWith('mix:') || scope.startsWith('slot:') || scope.startsWith('route:')) redraw('mixer');
     else if (scope.startsWith('mod:') || scope.startsWith('modsrc:')) redraw('mods');
     else redraw('param', param);
   }
@@ -458,6 +458,15 @@ export function createApp(deps) {
       if (fe) store.request(fe, { gesture: a.gesture });
       else redraw(scope.startsWith('fx:') ? 'fx' : 'mixer');
       if (a.via === 'list') redraw('fx');
+      return;
+    }
+
+    // A route knob at the foot of a mixer strip ('route:<from>:<to>', param 'amount'): how much
+    // of one mixer track goes into another (appMixer.js turns it into a mixRouteSet).
+    if (scope.startsWith('route:')) {
+      const re = mix.routeEdit(scope, param, value);
+      if (re) store.request(re, { gesture: a.gesture });
+      else redraw('mixer');
       return;
     }
 

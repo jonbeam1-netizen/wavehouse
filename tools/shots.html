@@ -64,6 +64,17 @@
                                    strips in use and on the master, and the master's limiter at work
     { routeMenu: 'seq' | 'inst' }  opens the mixer number box's menu of the picked instrument: on its line in
                                    the sequencer, or in its instrument window
+    Step 53b, routes between mixer tracks (after { mix: true }):
+    { mixRoutes: 'basic' }            mixer track 2 "Lead" into the master, 3 "Reverb" (40 %) and 5 "Delay" (70 %);
+                                   6 "Vox" into 2 as well (so 2 into 6 would be a loop: its arrow is dimmed)
+    { mixRoutes: 'fan' }              2 into 1 "Pre-Master" only, then into 3 to 8 as well: seven routes at once
+    { mixRoutes: 'only' }             2 into 1 "Pre-Master" only
+    { mixRoutes: 'nowhere' }          4 "Low end" and 7 lose their only route (they go nowhere)
+    { mixRoutes: 'scroll' }           8 "Bus" into the master, 3 (60 %), 6 (30 %) and 12 (80 %)
+    { strip: 2 }                   picks that mixer strip
+    { mixerAt: [x, y, w, h] }      the mixer window at that place and size (CSS px, not maximised)
+    { scrollStrips: 300 }          the row of strips scrolled sideways that far (px)
+    { routePop: [2, 3] }           the menu of the route from 2 into 3 opened (a right click on its knob or arrow)
     Stage 3b, the sampler and the kit's sounds:
     { sampler: 'smp-held-air' }    adds a sampler with that preset (its sound comes with it); '' = a plain one
     { padSound: [4, 'clap'] }      pad 5 (from 0) of the first kit plays that built-in sound
@@ -200,6 +211,22 @@ const VIEWS = {
   // name, the master picked, levels on the meters and the master's limiter sign lit (a staged meter).
   'mixer-states': [...START, { layout: 'default' }, { song: true }, { mix: true }, { mixStates: true }, { only: 'mixer' }, { meterShow: true }],
   'mixer-states-desk': [...START, { layout: 'default' }, { song: true }, { mix: true }, { mixStates: true }, { meterShow: true }],
+  // Step 53b: routes between mixer tracks, at the foot of the strips. Mixer track 2 picked and
+  // sent into the master and two other tracks at different amounts (one arrow dimmed: a loop); sent
+  // into seven tracks at once; into one track only; tracks that go nowhere; the master picked; the
+  // default desk (1366 x 768 with &w=1366&h=768); the strips scrolled under the pinned master; the
+  // right click menu of a knob and of an arrow.
+  'mixer-routes': [...START, { layout: 'default' }, { song: true }, { mix: true }, { mixRoutes: 'basic' }, { only: 'mixer' }, { strip: 2 }],
+  'mixer-routes-fan': [...START, { layout: 'default' }, { song: true }, { mix: true }, { mixRoutes: 'fan' }, { only: 'mixer' }, { strip: 2 }],
+  'mixer-routes-only': [...START, { layout: 'default' }, { song: true }, { mix: true }, { mixRoutes: 'only' }, { only: 'mixer' }, { strip: 2 }],
+  'mixer-routes-nowhere': [...START, { layout: 'default' }, { song: true }, { mix: true }, { mixRoutes: 'nowhere' }, { only: 'mixer' }, { strip: 4 }],
+  'mixer-routes-nowhere-other': [...START, { layout: 'default' }, { song: true }, { mix: true }, { mixRoutes: 'nowhere' }, { only: 'mixer' }, { strip: 2 }],
+  'mixer-routes-master': [...START, { layout: 'default' }, { song: true }, { mix: true }, { mixRoutes: 'basic' }, { only: 'mixer' }, { strip: 0 }],
+  'mixer-routes-desk': [...START, { layout: 'default' }, { song: true }, { mix: true }, { mixRoutes: 'basic' }, { strip: 2 }],
+  'mixer-routes-fan-desk': [...START, { layout: 'default' }, { song: true }, { mix: true }, { mixRoutes: 'fan' }, { strip: 2 }],
+  'mixer-routes-scroll': [...START, { layout: 'default' }, { song: true }, { mix: true }, { mixRoutes: 'scroll' }, { only: 'mixer' }, { act: ['winMax', { id: 'mixer' }] }, { mixerAt: [0, 0, 760, 420] }, { strip: 8 }, { scrollStrips: 200 }],
+  'mixer-routes-menu': [...START, { layout: 'default' }, { song: true }, { mix: true }, { mixRoutes: 'basic' }, { only: 'mixer' }, { strip: 2 }, { routePop: [2, 3] }],
+  'mixer-routes-menu-arrow': [...START, { layout: 'default' }, { song: true }, { mix: true }, { mixRoutes: 'basic' }, { only: 'mixer' }, { strip: 2 }, { routePop: [2, 7] }],
   // A strip's menu, opened by a double-click on its name (its name field ready to type in).
   'mixer-rename': [...START, { layout: 'default' }, { song: true }, { mix: true }, { only: 'mixer' }, { act: ['stripRenameStart', { mixer: '2' }] }],
   // The sequencer's lines with their mixer number boxes, and a box's menu open.
@@ -440,6 +467,41 @@ function paintMixer(debug) {
 }
 
 /**
+ * Step 53b: routes between the mixer tracks of the small song's mixer (paintMixer), through the
+ * song's own edits (see the comment at the top for each kind).
+ * @param {any} debug
+ * @param {string} kind
+ * @returns {void}
+ */
+function paintRoutes(debug, kind) {
+  const ask = (e) => debug.store.request(e);
+  const name = (n, value, color) => {
+    ask({ op: 'mixSet', mixer: n, key: 'name', value });
+    if (color !== undefined) ask({ op: 'mixSet', mixer: n, key: 'color', value: color });
+  };
+  if (kind === 'basic') {
+    name(3, 'Reverb', 5);
+    name(5, 'Delay', 10);
+    name(6, 'Vox', 1);
+    ask({ op: 'mixRouteSet', mixer: 2, to: 3, amount: 0.4 });
+    ask({ op: 'mixRouteSet', mixer: 2, to: 5, amount: 0.7 });
+    ask({ op: 'mixRouteSet', mixer: 6, to: 2, amount: 1 });
+  } else if (kind === 'fan' || kind === 'only') {
+    name(1, 'Pre-Master');
+    ask({ op: 'mixRouteOnly', mixer: 2, to: 1 });
+    if (kind === 'fan') [[3, 0.9], [4, 0.75], [5, 0.6], [6, 1], [7, 0.5], [8, 0.35]].forEach(([to, amount]) => ask({ op: 'mixRouteSet', mixer: 2, to, amount }));
+  } else if (kind === 'scroll') {
+    name(8, 'Bus', 6);
+    ask({ op: 'mixRouteSet', mixer: 8, to: 3, amount: 0.6 });
+    ask({ op: 'mixRouteSet', mixer: 8, to: 6, amount: 0.3 });
+    ask({ op: 'mixRouteSet', mixer: 8, to: 12, amount: 0.8 });
+  } else if (kind === 'nowhere') {
+    ask({ op: 'mixRouteRemove', mixer: 4, to: 0 });
+    ask({ op: 'mixRouteRemove', mixer: 7, to: 0 });
+  }
+}
+
+/**
  * The instrument window that shows (the one opened last).
  * @param {any} debug
  * @returns {string} its id, or ''
@@ -573,6 +635,11 @@ async function run() {
       show();
       setInterval(show, 40);
     }
+    else if (step.mixRoutes) paintRoutes(debug, step.mixRoutes);
+    else if (step.strip !== undefined) debug.act('stripSelect', { mixer: String(step.strip) });
+    else if (step.mixerAt) debug.windows.place('mixer', { x: step.mixerAt[0], y: step.mixerAt[1], w: step.mixerAt[2], h: step.mixerAt[3] });
+    else if (step.scrollStrips !== undefined) { const s = frame.contentDocument.querySelector('.mx-strips'); if (s) s.scrollLeft = step.scrollStrips; }
+    else if (step.routePop) debug.act('stripRouteMenu', { from: String(step.routePop[0]), to: String(step.routePop[1]) });
     else if (step.slotTypes) debug.act('slotPick', { mixer: String(debug.ui().mixerSel), slot: String(step.slotTypes - 1) });
     else if (step.routeMenu) debug.act('routeMenu', { track: debug.ui().selectedTrack, from: step.routeMenu === 'seq' ? 'seq' : instWindow(debug) });
     else if (step.sampler !== undefined) {

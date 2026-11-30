@@ -149,6 +149,14 @@
 //   its mixer number, copy }. Controls: scope 'mix:<n>' (a strip's volume, pan, mute, solo),
 //   'slot:<fxId>' (a slot's on, slotMix, link and its effect's params), 'track:<id>' param
 //   'mixer' (the number box)
+//   Routes between mixer tracks (step 53b), at the foot of the strips: stripRouteAdd { from, to }
+//   (a click on a strip's arrow), stripRouteMenu { from, to } (a right click on the arrow or the
+//   route knob), stripRouteOnly / stripRouteRemove { from, to } (that menu's lines),
+//   stripRouteKnob { from, to } (a click on a route knob that was no drag: keeps the pick). A
+//   route knob is a control with the scope 'route:<from>:<to>' and the param 'amount' (0..1).
+//   stripsScroll: the row of strips scrolled (data-scroll, below)
+//
+//   any data-scroll box   { type: <the data-scroll value>, ...data-* } when it scrolls (either way)
 //
 //   The sampler and the kit's sounds (stage 3b; appSampler.js):
 //   soundMenu { track, pad }   the sound box of a sampler (pad '-1') or of a kit's picked pad
@@ -331,6 +339,14 @@ export function startInput(root, onAction, options) {
     if (target.dataset.param) action.target = { scope: target.dataset.scope || '', param: target.dataset.param };
     return action;
   }
+
+  // A box with data-scroll reports when it scrolls (the mixer's strips: the lines that show where
+  // the picked mixer track goes are drawn again). Scrolling does not bubble: heard on the way down.
+  root.addEventListener('scroll', (event) => {
+    const el = event.target;
+    if (!(el instanceof HTMLElement) || !el.dataset.scroll || !root.contains(el)) return;
+    onAction(el.dataset.scroll, actionFrom(el.dataset.scroll, el, 'scroll'));
+  }, { signal, capture: true, passive: true });
 
   // A text field with data-live reports its text on every keystroke (a search box):
   // { type: <the data-live value>, value (the text) }.

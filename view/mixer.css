@@ -5,6 +5,8 @@
 
 /* ---- The mixer: the strips, then the picked strip's slots ---- */
 .mixer {
+  /* The lines of the picked track's routes are placed over the strips inside it. */
+  position: relative;
   height: 100%;
   display: flex;
   min-height: 0;
@@ -21,10 +23,17 @@
   min-width: 0;
   display: flex;
   gap: var(--mx-strip-gap);
-  padding: var(--mx-pad);
+  /* At the bottom, the room the route lines run in (under every strip). */
+  padding: var(--mx-pad) var(--mx-pad) var(--mx-route-lane-h);
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: thin;
+  /* A short mixer (the default desk in a small window) packs the parts of a strip closer. */
+  container: mxstrips / size;
+}
+
+@container mxstrips (max-height: 22rem) {
+  .mx-strips > .mx-strip { gap: var(--mx-row-gap-short); }
 }
 
 /* A strip is as tall as the pane, skinny, one column: its number; its name on its side with a
@@ -57,9 +66,10 @@
 }
 
 /* A strip nothing plays into: drawn faint, so the strips in use stand out. Picked, or under the
-   pointer, it comes back up. */
-.mx-strip.is-unused > * { opacity: var(--mx-unused-alpha); }
-.mx-strip.is-unused:hover > *, .mx-strip.is-unused.is-picked > * { opacity: 1; }
+   pointer, it comes back up. Its foot (the picked track's arrow or knob) and its "goes nowhere"
+   sign stay clear. */
+.mx-strip.is-unused > :not(.mx-foot):not(.mx-marksrow), .mx-strip.is-unused .mx-marks { opacity: var(--mx-unused-alpha); }
+.mx-strip.is-unused:hover > *, .mx-strip.is-unused.is-picked > *, .mx-strip.is-unused:hover .mx-marks, .mx-strip.is-unused.is-picked .mx-marks { opacity: 1; }
 
 /* The master stays in view at the left however far the strips are scrolled: the others pass under it. */
 .mx-master { position: sticky; left: 0; z-index: 2; width: var(--mx-master-w); margin-right: var(--mx-master-gap); box-shadow: var(--mx-master-gap) 0 0 var(--bg-panel); }
@@ -92,7 +102,7 @@
 .mx-more.is-on { opacity: 1; color: var(--accent); border-color: var(--accent-dim); }
 
 /* ---- The name on its side (read from the bottom up), the meter standing beside it ---- */
-.mx-namebox { flex: 1 1 0; min-height: 0; display: flex; justify-content: center; gap: var(--mx-name-gap); }
+.mx-namebox { flex: 1 1 0; min-height: var(--mx-name-min-h); display: flex; justify-content: center; gap: var(--mx-name-gap); }
 
 .mx-namecol {
   position: relative;
@@ -201,6 +211,84 @@
 .mx-mark.is-full { background: var(--mx-mark-full); }
 .mx-mark.is-full.is-off { background: var(--mx-mark-off); }
 
+/* ---- The foot (step 53b): the route from the picked track into this strip, in a row of a fixed
+   size; what shows in it is centred, so an arrow turning into a knob, or another pick, never moves
+   anything. A track with no route left shows the "goes nowhere" sign over its slot marks. ---- */
+.mx-foot { position: relative; flex: none; height: var(--mx-route-knob); min-width: 0; }
+.mx-marksrow { position: relative; flex: none; }
+
+/* This track goes nowhere (no route left: it is silent): a ring with a line through it, on a small
+   red pill over the slot marks (their row keeps its size). */
+.mx-nowhere {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: var(--mx-nowhere-w);
+  height: var(--mx-nowhere-h);
+  color: var(--mx-nowhere);
+  background: var(--mx-nowhere-bg);
+  border: 1px solid var(--mx-nowhere);
+  border-radius: 999px;
+  cursor: help;
+}
+
+.mx-nowhere-glyph { width: calc(var(--mx-nowhere-h) - 0.2rem); height: calc(var(--mx-nowhere-h) - 0.2rem); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+
+/* The arrow: "send the picked track into this one as well". */
+.mx-route-arrow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: var(--mx-route-arrow-w);
+  height: var(--mx-route-arrow-h);
+  padding: 0;
+  color: var(--mx-route-arrow);
+  background: var(--mx-route-arrow-bg);
+  border: 1px solid var(--mx-route-arrow-line);
+  border-radius: var(--r-1);
+  cursor: pointer;
+}
+
+.mx-route-glyph { width: calc(var(--mx-route-arrow-h) - 0.25rem); height: calc(var(--mx-route-arrow-h) - 0.25rem); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.mx-route-arrow:hover, .mx-route-arrow.is-menu { color: var(--mx-route-arrow-hover); border-color: var(--mx-route-arrow-hover); }
+.mx-route-arrow:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* Where the route would close a loop: dimmed, and it does nothing (its hint says why). */
+.mx-route-arrow.is-refused, .mx-route-arrow.is-refused:hover { color: var(--mx-route-arrow); border-color: var(--mx-route-arrow-line); opacity: var(--mx-route-refused-alpha); cursor: not-allowed; }
+
+/* The knob: how much of the picked track goes into this one. Only its dial: its value shows over
+   it while it is pointed at or turned, and in its hover hint. */
+.mx-route-knob-box { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: block; width: var(--mx-route-knob); height: var(--mx-route-knob); }
+.mx-strip .mx-route-knob { --size: var(--mx-route-knob); position: relative; display: block; width: var(--mx-route-knob); gap: 0; }
+.mx-route-knob .knob-label { position: absolute; left: 0; right: 0; bottom: 100%; height: 0; font-size: var(--fs-2xs); }
+.mx-route-knob .knob-name { display: none; }
+.mx-route-knob .knob-value { top: auto; bottom: 0; }
+.mx-route-knob-box.is-menu .knob-body { stroke: var(--accent); }
+
+/* On the picked strip: the dot its lines start from, in its colour. */
+.mx-socket {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: var(--mx-socket);
+  height: var(--mx-socket);
+  border-radius: 50%;
+  background: var(--strip-color);
+  box-shadow: 0 0 0 2px var(--mx-route-line-edge);
+}
+
+/* ---- The lines from the picked strip to the knobs it goes into (over the strips' box, under the
+   strips they run in the room kept there). They never take a click. ---- */
+.mx-lines { position: absolute; left: 0; top: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+.mx-line-edge { fill: none; stroke: var(--mx-route-line-edge); stroke-width: calc(var(--mx-route-edge-w) * 1px); stroke-linecap: round; }
+.mx-line-stroke { fill: none; stroke-width: calc(var(--mx-route-line-w) * 1px); stroke-linecap: round; }
+
 /* ---- The tall meter at the left: the picked strip's level, with the dB numbers beside it ---- */
 .mx-big {
   flex: none;
@@ -298,10 +386,11 @@
 }
 
 /* ---- Menus fixed to the screen: a strip's, an effect's, a slot's, the mixer number's ---- */
-.mx-menu-pop .choice-backdrop, .fx-menu-pop .choice-backdrop, .slot-pop .choice-backdrop, .route-pop .choice-backdrop { z-index: 59; }
-.mx-menu, .fx-menu, .slot-types, .slot-menu, .route-menu { position: fixed; z-index: 60; gap: 3px; }
+.mx-menu-pop .choice-backdrop, .fx-menu-pop .choice-backdrop, .slot-pop .choice-backdrop, .route-pop .choice-backdrop, .mx-route-pop .choice-backdrop { z-index: 59; }
+.mx-menu, .fx-menu, .slot-types, .slot-menu, .route-menu, .mx-route-menu { position: fixed; z-index: 60; gap: 3px; }
 .mx-menu { min-width: 11.6rem; }
-.mx-menu .menu-item:disabled, .fx-menu .menu-item:disabled, .slot-menu .menu-item:disabled, .route-menu .menu-item:disabled { opacity: 0.4; cursor: default; background: none; }
+.mx-route-menu { min-width: 13rem; }
+.mx-menu .menu-item:disabled, .fx-menu .menu-item:disabled, .slot-menu .menu-item:disabled, .route-menu .menu-item:disabled, .mx-route-menu .menu-item:disabled { opacity: 0.4; cursor: default; background: none; }
 .mx-menu-caption { flex: none; margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
 .mx-menu-colors-caption, .mx-menu-name-caption { padding: 0.15rem 0.3rem 0; }
 
@@ -384,7 +473,10 @@
 /* The words that say which way the sound runs, and where it goes after the last slot. */
 .slot-flow, .slot-foot { display: flex; align-items: center; gap: 0.3rem; margin: 0; font-size: var(--fs-2xs); line-height: 1.3; color: var(--slot-flow-text); }
 .slot-flow-arrow { font-weight: 700; color: var(--slot-flow-line); }
-.slot-foot { padding-left: 0.1rem; }
+/* Where the sound goes after the slots: in room of a fixed height (three lines, cut short with …;
+   the whole of it in its hover hint), so a long list of routes never moves what is under it. */
+.slot-foot { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; height: var(--slot-foot-h); padding-left: 0.1rem; overflow: hidden; }
+.slot-foot.is-nowhere { color: var(--mx-nowhere); }
 
 /* The slots, with a line down their left side that ends in an arrow: the way the sound runs. */
 .slot-list { position: relative; display: grid; gap: 2px; padding-left: 0.7rem; }

@@ -101,6 +101,8 @@ import { createWinState } from './windows.js';
  *                                         slot, or replace the effect there) or a full slot's menu ('menu')
  * @property {{trackId: string, from: string}|null} routeMenu   the open menu of an instrument's mixer number
  *                                         box, and where that box is ('seq', or an instrument window's id)
+ * @property {{from: number, to: number}|null} routePop   the open menu of a route at the foot of a mixer
+ *                                         strip: from the picked mixer track (from) into strip `to`
  * @property {string} fxAddOpen            the chain whose list of effect types is open, or ''
  * @property {any} itemDrag                the effect or slot being dragged to a new place, or null
  * @property {number} stripMenu            the mixer track whose strip menu is open, or -1
@@ -295,6 +297,7 @@ export function createUiState() {
     mixerSlot: -1,
     slotPop: null,
     routeMenu: null,
+    routePop: null,
     fxAddOpen: '',
     itemDrag: null,
     stripMenu: -1,
@@ -461,13 +464,15 @@ export function closePopovers(ui) {
   ui.menu = '';
   ui.fxAddOpen = '';
   // The mixer's own: a strip's menu, a name being typed on a strip, an effect's menu, a slot's
-  // list of types or menu, the menu of an instrument's mixer number box.
-  const anyMix = ui.stripMenu >= 0 || ui.stripRenaming >= 0 || ui.fxMenu !== null || ui.slotPop !== null || ui.routeMenu !== null;
+  // list of types or menu, the menu of an instrument's mixer number box, a route's menu at the
+  // foot of a strip.
+  const anyMix = ui.stripMenu >= 0 || ui.stripRenaming >= 0 || ui.fxMenu !== null || ui.slotPop !== null || ui.routeMenu !== null || ui.routePop !== null;
   ui.stripMenu = -1;
   ui.stripRenaming = -1;
   ui.fxMenu = null;
   ui.slotPop = null;
   ui.routeMenu = null;
+  ui.routePop = null;
   ui.seqMenu = null;
   ui.rollMenu = null;
   ui.plMenu = null;

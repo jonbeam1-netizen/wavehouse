@@ -8,7 +8,8 @@
 //             view/ownSounds.js). Then the words "sound runs top to bottom".
 //   slots     10 numbered places, top to bottom, the empty ones on show. The sound of everything
 //             that plays into the mixer track runs through them in that order (a thin arrow line
-//             at their left says so), then through the fader (the foot line says so).
+//             at their left says so), then through the fader (the foot line says so, and where
+//             the sound goes then: the master, other mixer tracks, or nowhere; step 53b).
 //               empty  "+ Empty slot": a click opens the list of effect types to put there
 //               full   its name (a click shows its controls below; drag it by the name onto another
 //                      slot to move it there or swap, or onto another strip to move it to that
@@ -28,7 +29,7 @@ import * as W from './widgets/index.js';
 import { DEFAULTS } from '../song/song.js';
 import { reductionDb } from '../input/fxMath.js';
 import { createFxBody, LISTENERS } from './fxRack.js';
-import { mixerWords, mixerColor, slotFollowable, playersOf } from './mixRoute.js';
+import { mixerWords, mixerColor, slotFollowable, playersOf, routeWords } from './mixRoute.js';
 import { trackMark, createMark } from './ownSounds.js';
 import {
   ACTION_SLOT_PICK, ACTION_SLOT_PUT, ACTION_SLOT_MENU, ACTION_SLOT_TOOL, ACTION_SLOT_CLOSE, ACTION_CANCEL,
@@ -293,7 +294,15 @@ export function createSlotColumn(ctx) {
       W.setText(num, n === 0 ? 'M' : String(n));
       W.setText(name, n === 0 ? 'Master' : mt.name || 'Mixer track ' + n);
       W.setClass(name, 'is-unnamed', n > 0 && !mt.name);
-      W.setText(foot, n === 0 ? '↓ then the master fader and pan, the safety limiter, out' : '↓ then this track’s fader, pan, mute and solo, into the master');
+      // Where the sound goes after the slots: the master, another mixer track, several, or
+      // nowhere (song/routes.js). Three lines at most, in room of a fixed height (view/mixer.css).
+      const goes = n === 0 ? '' : routeWords(song, n);
+      const footText = n === 0 ? '↓ then the master fader and pan, the safety limiter, out'
+        : goes ? '↓ then this track’s fader, pan, mute and solo, into ' + goes
+          : '↓ then this track’s fader, pan, mute and solo, then nowhere: it has no route, so it is silent';
+      W.setText(foot, footText);
+      if (foot.title !== footText) foot.title = footText;
+      W.setClass(foot, 'is-nowhere', n > 0 && !goes);
 
       // Who plays into it: chips in the instruments' colours (made again only when that changed).
       const players = playersOf(song, n);

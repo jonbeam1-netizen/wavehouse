@@ -404,6 +404,33 @@ export const ACTION_STRIP_LIGHT = 'stripLight';
  */
 export const ACTION_STRIP_SOLO = 'stripSolo';
 
+// ---- Step 53b: routes between mixer tracks, at the foot of the strips (song/routes.js).
+// `from` is the picked mixer track (the one whose sound is sent), `to` the strip whose foot was
+// clicked (the one the sound goes INTO); both are mixer numbers as strings ('0' = the master).
+
+/**
+ * A click on the arrow at the foot of a strip: "Route to this track". The picked mixer track is
+ * sent into that one as well as where it already goes (a new route, at 100 %). { from, to }
+ * Nothing happens when that route would close a loop (the arrow is drawn dimmed then).
+ */
+export const ACTION_STRIP_ROUTE_ADD = 'stripRouteAdd';
+/** "Route to this track only": the picked mixer track then goes into that one alone. { from, to } */
+export const ACTION_STRIP_ROUTE_ONLY = 'stripRouteOnly';
+/** "Remove this route" (removing the last one is allowed: the track then goes nowhere). { from, to } */
+export const ACTION_STRIP_ROUTE_REMOVE = 'stripRouteRemove';
+/**
+ * A right click on the arrow or the route knob at the foot of a strip: open its small menu, or
+ * close it when it is open. { from, to }
+ */
+export const ACTION_STRIP_ROUTE_MENU = 'stripRouteMenu';
+/**
+ * A click on a route knob that was not a drag: nothing changes, and the strip under it is not
+ * picked (the knob belongs to the picked track's route). { from, to }
+ */
+export const ACTION_STRIP_ROUTE_KNOB = 'stripRouteKnob';
+/** The row of mixer strips scrolled sideways (the lines of the picked track's routes follow). */
+export const ACTION_STRIPS_SCROLL = 'stripsScroll';
+
 // ---- Stage 2b: the mixer tracks' slots, and the number that links an instrument to its mixer track.
 
 /**

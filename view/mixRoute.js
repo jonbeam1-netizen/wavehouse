@@ -16,12 +16,15 @@
 //   the note         one line on the synth's Effects page and under a drum kit's rack: these
 //                    effects are the instrument's own; its mixer track's slots come after them. A
 //                    button shows that strip in the mixer.
+//   route words      where a mixer track sends its sound and which mixer tracks send theirs into
+//                    it, in plain words (the strips' hover hints, the foot of the slot column).
 //
 // It only draws: the input layer reads the data attributes, appMixer.js and app.js do the work.
 // Every colour and size is a theme value (the --route-* ones in data/themes/default.json).
 
 import * as W from './widgets/index.js';
 import { TRACK_COLORS } from '../song/song.js';
+import { mixerRoutes, routeFeeders, routeOf } from '../song/routes.js';
 import { ACTION_ROUTE_MENU, ACTION_ROUTE_SET, ACTION_MIX_SHOW, ACTION_CANCEL } from '../input/actions.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
@@ -63,6 +66,69 @@ export function mixerWords(song, n) {
  */
 export function playersOf(song, n) {
   return song.trackOrder.map((id) => song.tracks[id]).filter((t) => t.mixer === n);
+}
+
+/* ---- Routes between mixer tracks, in words (the strips' hints, the slot column's foot) ---- */
+
+/**
+ * A route's amount as the knob writes it: "100 %", "40 %".
+ * @param {number} amount   0..1
+ * @returns {string}
+ */
+export function amountWords(amount) {
+  return Math.round(amount * 100) + ' %';
+}
+
+/**
+ * A mixer track as a place the sound goes: "the master", "mixer track 3 · Reverb" (long) or
+ * "3 Reverb" / "3" (short, for lists).
+ * @param {Song} song
+ * @param {number} n
+ * @param {boolean} long
+ * @returns {string}
+ */
+export function placeWords(song, n, long) {
+  if (n === 0) return 'the master';
+  const mt = song.mixer[n];
+  const name = mt && mt.name ? mt.name : '';
+  return long ? 'mixer track ' + n + (name ? ' · ' + name : '') : n + (name ? ' ' + name : '');
+}
+
+/**
+ * A list of places in words: "a", "a and b", "a, b and c".
+ * @param {string[]} parts
+ * @returns {string}
+ */
+function listWords(parts) {
+  if (parts.length <= 1) return parts.join('');
+  return parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1];
+}
+
+/**
+ * Where a numbered mixer track sends its sound, in words, with the amount where it is not all of
+ * it: "the master", "mixer track 3 · Reverb (40 %)", "the master, 3 Reverb (40 %) and 5".
+ * '' when it goes nowhere (no route left).
+ * @param {Song} song
+ * @param {number} n
+ * @returns {string}
+ */
+export function routeWords(song, n) {
+  const routes = mixerRoutes(song, n);
+  const long = routes.length === 1;
+  return listWords(routes.map((r) => placeWords(song, r.to, long) + (r.amount < 1 ? ' (' + amountWords(r.amount) + ')' : '')));
+}
+
+/**
+ * The mixer tracks routed into one, in words: "2 Lead and 5 (40 %)". '' when none is.
+ * @param {Song} song
+ * @param {number} n
+ * @returns {string}
+ */
+export function feederWords(song, n) {
+  return listWords(routeFeeders(song, n).map((k) => {
+    const r = routeOf(song, k, n);
+    return placeWords(song, k, false) + (r && r.amount < 1 ? ' (' + amountWords(r.amount) + ')' : '');
+  }));
 }
 
 /* ---- Pure helpers (appMixer.js uses them too) ---- */

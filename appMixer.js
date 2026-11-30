@@ -26,6 +26,15 @@
 //             window's bar is a control with the scope 'track:<id>' and the param 'mixer' (a
 //             trackSet, in app.js). Its menu: "next free mixer track", "show in mixer", and every
 //             mixer track by number and name. Alt + click on the box shows its strip in the mixer.
+//   Mixer routes (step 53b; song/routes.js). With a mixer track picked, the foot of every other
+//             strip says whether the picked track goes into it: an arrow (it does not yet), or a
+//             knob (it does: how much). A click on the arrow adds that route (mixRouteSet: it goes
+//             there as well as where it goes now, at 100 %). Its right click menu: "Route to this
+//             track" and "Route to this track only" (mixRouteOnly); on a knob: "Route to this
+//             track only" and "Remove this route" (mixRouteRemove; the last one may go: the track
+//             then goes nowhere). A route that would close a loop is never offered (routeRefusal):
+//             its arrow is dimmed and does nothing. The knob is a control with the scope
+//             'route:<from>:<to>' (routeEdit turns it into a mixRouteSet; one undo step per drag).
 //   Solo off  takes every instrument and every mixer track out of solo, as one undo step.
 //   Keys      Shift+M mutes the picked instrument, Shift+S solos it alone, Alt+Shift+S adds it to
 //             the solos, Shift+U is "Solo off" (data/keymap.json).
@@ -39,6 +48,7 @@
 // to friends like every other edit.
 
 import { createEffect, createSlotEffect, copyPlain } from './song/song.js';
+import { routeOf, canRoute, mixerRoutes } from './song/routes.js';
 import * as A from './input/actions.js';
 import { findSlot, slotFollowable, nextFreeMixer } from './view/mixRoute.js';
 
@@ -152,6 +162,38 @@ export function createMixerActions(deps) {
       return v === (fx.link || '') ? null : { op: 'mixFxSet', fxId, key: 'link', value: v };
     }
     return value === fx.params[param] ? null : { op: 'mixFxParam', fxId, param, value };
+  }
+
+  /**
+   * A route knob at the foot of a strip: the mixRouteSet edit for its new amount (or null when
+   * nothing changes, or the route is not there any more).
+   * @param {string} scope   'route:<from>:<to>'
+   * @param {string} param   'amount'
+   * @param {number} value   0..1
+   * @returns {Object|null}
+   */
+  function routeEdit(scope, param, value) {
+    if (!scope.startsWith('route:') || param !== 'amount') return null;
+    const parts = scope.slice(6).split(':');
+    const from = mixerOf(parts[0]);
+    const to = mixerOf(parts[1]);
+    const r = from > 0 && to >= 0 ? routeOf(store.song, from, to) : null;
+    if (!r || !Number.isFinite(value)) return null;
+    const amount = Math.min(1, Math.max(0, value));
+    return amount === r.amount ? null : { op: 'mixRouteSet', mixer: from, to, amount };
+  }
+
+  /**
+   * The route an action names: from the picked mixer track (a numbered one) into another strip.
+   * Null when the action does not name the picked track (the pick changed since), or no strip.
+   * @param {any} a   { from, to }
+   * @returns {{from: number, to: number}|null}
+   */
+  function routeOfAction(a) {
+    const from = mixerOf(a.from);
+    const to = mixerOf(a.to);
+    if (from <= 0 || to < 0 || from === to || from !== ui.mixerSel) return null;
+    return { from, to };
   }
 
   /**
@@ -293,7 +335,7 @@ export function createMixerActions(deps) {
    */
   function pickStrip(n) {
     if (n < 0) return;
-    if (ui.mixerSel !== n) ui.mixerSlot = -1;
+    if (ui.mixerSel !== n) { ui.mixerSlot = -1; ui.routePop = null; }
     ui.mixerSel = n;
   }
 
@@ -430,6 +472,7 @@ export function createMixerActions(deps) {
         const n = mixerOf(a.mixer);
         ui.stripMenu = n < 0 || ui.stripMenu === n ? -1 : n;
         ui.stripRenaming = -1;
+        ui.routePop = null;
         redraw('mixer');
         return true;
       }
@@ -489,6 +532,47 @@ export function createMixerActions(deps) {
         redraw('header');
         return true;
       }
+
+      // ---- routes between mixer tracks, at the foot of the strips
+      case A.ACTION_STRIP_ROUTE_ADD: {
+        const r = routeOfAction(a);
+        ui.routePop = null;
+        // Never a refused edit: a route that would close a loop is not asked for (its arrow is dimmed).
+        if (r && !routeOf(store.song, r.from, r.to) && canRoute(store.song, r.from, r.to)) store.request({ op: 'mixRouteSet', mixer: r.from, to: r.to });
+        redraw('mixer');
+        return true;
+      }
+      case A.ACTION_STRIP_ROUTE_ONLY: {
+        const r = routeOfAction(a);
+        ui.routePop = null;
+        const routes = r ? mixerRoutes(store.song, r.from) : [];
+        const already = routes.length === 1 && !!r && routes[0].to === r.to;
+        if (r && !already && canRoute(store.song, r.from, r.to)) store.request({ op: 'mixRouteOnly', mixer: r.from, to: r.to });
+        redraw('mixer');
+        return true;
+      }
+      case A.ACTION_STRIP_ROUTE_REMOVE: {
+        const r = routeOfAction(a);
+        ui.routePop = null;
+        if (r && routeOf(store.song, r.from, r.to)) store.request({ op: 'mixRouteRemove', mixer: r.from, to: r.to });
+        redraw('mixer');
+        return true;
+      }
+      case A.ACTION_STRIP_ROUTE_MENU: {
+        // Opens only where there is something to offer: a route that is there, or one that may be made.
+        const r = routeOfAction(a);
+        const p = ui.routePop;
+        const usable = !!r && (!!routeOf(store.song, r.from, r.to) || canRoute(store.song, r.from, r.to));
+        ui.routePop = !r || !usable || (p && p.from === r.from && p.to === r.to) ? null : r;
+        ui.stripMenu = -1;
+        ui.stripRenaming = -1;
+        redraw('mixer');
+        return true;
+      }
+      // A click on a route knob that was no drag: the pick stays (nothing else happens).
+      case A.ACTION_STRIP_ROUTE_KNOB: return true;
+      // The strips scrolled: the lines of the picked track's routes are drawn again.
+      case A.ACTION_STRIPS_SCROLL: redraw('mixer'); return true;
 
       // ---- slots
       case A.ACTION_SLOT_PICK: {
@@ -609,5 +693,5 @@ export function createMixerActions(deps) {
     }
   }
 
-  return { handle, fxEdit, slotEdit };
+  return { handle, fxEdit, slotEdit, routeEdit };
 }

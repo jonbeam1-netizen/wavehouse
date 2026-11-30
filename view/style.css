@@ -219,6 +219,7 @@
   --mx-pad: 0.35rem;
   --mx-strip-pad: 0.25rem 0.15rem 0.3rem;
   --mx-row-gap: 0.25rem;
+  --mx-row-gap-short: 0.1rem;
   --mx-col-gap: 0.35rem;
   --mx-color-bar-h: 3px;
   --mx-head-h: 1.4rem;
@@ -248,6 +249,16 @@
   --mx-big-w: 4.3rem;
   --mx-big-bar-w: 0.42rem;
   --mx-big-scale-w: 1.15rem;
+  --mx-route-knob: 1.5rem;
+  --mx-route-arrow-w: 1.3rem;
+  --mx-route-arrow-h: 1rem;
+  --mx-nowhere-h: 0.85rem;
+  --mx-nowhere-w: 1.8rem;
+  --mx-name-min-h: 4.4rem;
+  --mx-socket: 0.6rem;
+  --mx-route-lane-h: 1.15rem;
+  --mx-route-line-w: 2;
+  --mx-route-edge-w: 4.5;
 
   /* Mixer colours */
   --mx-strip-bg: var(--bg-panel-head);
@@ -287,8 +298,18 @@
   --mx-light-hover: var(--bg-hover);
   --mx-big-bg: var(--bg-panel-head);
   --mx-big-val-bg: var(--bg-inset);
+  --mx-route-arrow: var(--text-2);
+  --mx-route-arrow-bg: var(--bg-inset);
+  --mx-route-arrow-line: var(--line-2);
+  --mx-route-arrow-hover: var(--accent-bright);
+  --mx-route-refused-alpha: 0.28;
+  --mx-route-line-edge: rgba(0, 0, 0, 0.6);
+  --mx-route-line-min-alpha: 0.4;
+  --mx-nowhere: var(--meter-clip);
+  --mx-nowhere-bg: #35201e;
   --slot-col-w: 15.2rem;
   --slot-edit-w: 17.5rem;
+  --slot-foot-h: 3.3rem;
   --slot-row-h: 1.8rem;
   --slot-num-w: 1rem;
   --slot-knob: 1.35rem;
