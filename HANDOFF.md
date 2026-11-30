@@ -43,6 +43,22 @@ After the sequencer round Jon said "work on the entire project" and "deploy a wh
 - **Questions waiting for Jon** (each has a built default): mixer (solo click rule, keys, effect drop moves or copies, strip width, one or two invert switches); synth (same-key fade, glide in poly, own LFO shapes, envelope bends, pad drive); playlist and piano roll (snap starts on Beat, click on empty while things are picked, where paste lands, double-click a block, scale and key per player or in the song, clip start choice per player or per room).
 - **Agents used:** piano roll, playlist and clips (Fable, high, with two forks of itself); mixer and effects (Fable, high); synth and drums (Fable, high); online play check (Fable, medium); Serum 2 research (Fable, medium); three Sonnet researchers (items 22 to 24); synth layout (Fable, high, running).
 
+### 2026-11-30: free floating windows (built, NOT published; Jon has seen four pictures)
+
+Items 32 and 34. The docked workspace is replaced by floating windows, for the FL-style way of working. The old docked code is in `archive/docked-layout/`.
+
+- **Fixed:** the top bar; a left column with the track list above the sound browser (hide with the Browser button or Alt+B); a tray along the bottom with a bar for every instrument that is not open.
+- **Floating:** Playlist, Sequencer, Piano roll, Clips, Mixer, Keyboard, and up to 4 instrument windows. Move by the title bar, resize from any edge or corner, click to bring to the front, double-click the title bar to maximise, snap to edges and to other windows (Alt moves freely, Escape puts it back). Top bar buttons and Alt+1 to Alt+7 show, front or hide.
+- **Instruments:** one open at a time; picking another track swaps the window to it and the old one goes back to its bar; a pin keeps a window open beside the next. The piano strip sits in the foot of the instrument window, or in the Keyboard window.
+- **Layouts:** remembered on the PC per screen size class (the settings save entry); a Layout menu with Default, Beat, Arrange, Mix, Sound, the player's own named layouts, Reset, Bring all into view, Cascade. Data in `data/layouts.json`.
+- **Code:** `windows.js` (window manager, no page access), `appWindows.js`, `view/windowArea.js`, `view/instTray.js`, `view/layoutMenu.js`, `view/windows.css`; 64 theme values in a "Windows" group, `desk-bg` is the backdrop. ARCHITECTURE.md describes the pane interface (a pane is given a box and told when it changes size), which is what the second way of working (item 33) will reuse. No song or net change.
+- **Checked by the manager on 2026-11-30:** song-check 411 of 411, engine-check 425 of 425, files-check 22 of 22, net-check 34 of 34; the full-size pictures of the default layout and a floating synth at 1600 x 900.
+- **Checked by the builder only:** every gesture by hand at 1280 x 760, parts at the other sizes; all pictures in `reference/shots/` (`layout-*`, `floating-*`, `compare-*`).
+- **Not proven:** how moving and resizing feel in motion (the test browser draws about one frame a second); Alt-to-move-freely with a real hand; friends' pointers in a live room; anything by ear.
+- **Seen by the manager in the pictures:** in a floating synth window at 1600 wide the knob names under each oscillator run together ("Position Unison Detune Blend") and "Random" is cut short; the top bar is on two rows.
+- **Slow spots noted for the speed round:** each open instrument window builds a whole synth panel (two open: about 23,500 page elements); resizing redraws that window every frame.
+- **Builder's questions for Jon** (each has a built default): track list in the left column or its own window; keyboard in the instrument's foot or a fixed strip; tray shows every closed instrument or only shrunk ones; maximise covers the left column or not; picking a track swaps the open instrument quietly or brings it to the front; a thin gap between snapped windows or flush; Alt+1 to 7 or other keys.
+
 ### Publish log
 
 | Play-test | Date | What changed | What Jon should test |
