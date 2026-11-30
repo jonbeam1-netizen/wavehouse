@@ -5,12 +5,15 @@
 //
 // Scopes it knows:
 //   '<trackId>'              a synth or drum param of that track
-//   'fx:<chain>:<fxId>'      a param of an effect ('on' and 'link' included)
+//   'fx:<trackId>:<fxId>'    a param of an instrument's own effect ('on' and 'link' included)
+//   'slot:<fxId>'            a param of an effect in a mixer slot, on any mixer track ('on', 'mix'
+//                            'slotMix' (the slot's own "how much") and 'link' included); its name says where it sits ("Mixer 3 · slot 2 Delay Time")
+//   'mix:<n>'                a mixer strip's fader, pan, mute or solo (0 = the master)
 //   'mod:<trackId>'          a route's depth (param = the route id)
 //   'modcurve:<trackId>'     a route's curve
 
 import { paramTitle } from './layout.js';
-import { slotEffects } from '../../song/song.js';
+import { mixerLabel, RANGES, DEFAULTS } from '../../song/song.js';
 
 /** @typedef {import('../../song/song.js').Song} Song */
 /** @typedef {import('../../song/song.js').Defs} Defs */
@@ -22,8 +25,8 @@ import { slotEffects } from '../../song/song.js';
  * @property {ParamDef} def
  * @property {number} value
  * @property {string} name            the full name
- * @property {'synth'|'drums'|'fx'|'mod'|'modcurve'} kind
- * @property {Track|null} track       the track it belongs to (null on the master's effects)
+ * @property {'synth'|'drums'|'fx'|'slot'|'mix'|'mod'|'modcurve'} kind
+ * @property {Track|null} track       the track it belongs to (null in the mixer)
  * @property {boolean} canMod         a modulation source may be routed to it
  */
 
@@ -61,13 +64,49 @@ function drumTitle(defs, def) {
  * @returns {ParamInfo|null} null when the scope is not one of the ones above, or the thing is gone
  */
 export function paramInfo(song, defs, scope, param) {
+  if (scope.startsWith('mix:')) {
+    const n = Number(scope.slice(4));
+    const mt = song.mixer[n];
+    if (!mt) return null;
+    const where = n === 0 ? 'Master' : 'Mixer ' + n + (mt.name ? ' · ' + mt.name : '');
+    if (param === 'mute' || param === 'solo') {
+      const def = { id: param, name: param === 'mute' ? 'Mute' : 'Solo', kind: /** @type {'toggle'} */ ('toggle'), min: 0, max: 1, default: 0 };
+      return { def, value: mt[param] ? 1 : 0, name: where + ' ' + def.name.toLowerCase(), kind: 'mix', track: null, canMod: false };
+    }
+    if (param !== 'volume' && param !== 'pan') return null;
+    const r = param === 'volume' ? RANGES.volume : RANGES.pan;
+    const def = { id: param, name: param === 'volume' ? 'Fader' : 'Pan', kind: /** @type {'number'} */ ('number'), min: r.min, max: r.max, default: param === 'volume' ? DEFAULTS.mixerVolume : 0, curve: 'lin', unit: '' };
+    return { def, value: mt[param], name: where + ' ' + def.name.toLowerCase(), kind: 'mix', track: null, canMod: false };
+  }
+  if (scope.startsWith('slot:')) {
+    const fxId = scope.slice(5);
+    for (let n = 0; n < song.mixer.length; n++) {
+      const slot = song.mixer[n].slots.findIndex((f) => !!f && f.id === fxId);
+      if (slot < 0) continue;
+      const fx = /** @type {any} */ (song.mixer[n].slots[slot]);
+      const type = defs.effects.types[fx.type];
+      if (!type) return null;
+      const name = song.mixer[n].name;
+      const where = (n === 0 ? mixerLabel(song, 0) : 'Mixer ' + n + (name ? ' · ' + name : '')) + ' · slot ' + (slot + 1) + ' ' + type.name;
+      if (param === 'on') {
+        const def = { id: 'on', name: 'On', kind: /** @type {'toggle'} */ ('toggle'), min: 0, max: 1, default: 1 };
+        return { def, value: fx.on ? 1 : 0, name: where + ' on', kind: 'slot', track: null, canMod: false };
+      }
+      if (param === 'slotMix') {
+        const def = { id: 'slotMix', name: 'How much', kind: /** @type {'number'} */ ('number'), min: 0, max: 1, default: DEFAULTS.slotMix, curve: 'lin', unit: '%' };
+        return { def, value: fx.mix, name: where + ' · how much', kind: 'slot', track: null, canMod: false };
+      }
+      const def = type.byId[param];
+      return def ? { def, value: fx.params[param], name: where + ' ' + def.name, kind: 'slot', track: null, canMod: false } : null;
+    }
+    return null;
+  }
   if (scope.startsWith('fx:')) {
     const cut = scope.indexOf(':', 3);
     const chain = scope.slice(3, cut);
     const fxId = scope.slice(cut + 1);
-    const track = chain === 'master' ? null : song.tracks[chain] || null;
-    // 'master' = the master's mixer slots (stage 2a: the rack shows them as one list).
-    const list = chain === 'master' ? slotEffects(song.mixer[0]) : track ? track.effects : null;
+    const track = song.tracks[chain] || null;
+    const list = track ? track.effects : null;
     const fx = list ? list.find((f) => f.id === fxId) : null;
     const type = fx ? defs.effects.types[fx.type] : null;
     if (!fx || !type) return null;

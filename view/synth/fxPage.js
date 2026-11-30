@@ -4,9 +4,13 @@
 // right the effects rack itself (view/fxRack.js, the very same component as in the Mixer; this
 // page only gives it a place and lays its modules out one under the other, each in one row).
 // Nothing here is new in the song: it is the track's `effects`, edited by the same actions.
+// Under the rack one line says that these are the instrument's own effects and that its mixer
+// track's slots come after them, with a button that shows that strip in the mixer
+// (view/mixRoute.js createMixNote).
 
 import * as W from '../widgets/index.js';
 import { ACTION_FX_SHOW, ACTION_FX_REMOVE } from '../../input/actions.js';
+import { createMixNote } from '../mixRoute.js';
 
 /** @typedef {import('../../song/song.js').Song} Song */
 /** @typedef {import('../../song/song.js').Defs} Defs */
@@ -26,8 +30,12 @@ export function createFxPage(ctx) {
   const list = W.el('div', 'fxl-list');
   const empty = W.el('p', 'empty-note', 'No effects yet. Add one on the right.');
   side.append(head, list, empty);
-  const slot = W.el('div', 'fx-slot');
-  root.append(side, slot);
+  // The rack goes into its own box, so the line about the mixer track stays under it.
+  const box = W.el('div', 'fx-slot');
+  const slot = W.el('div', 'fx-slot-rack');
+  const note = createMixNote();
+  box.append(slot, note.el);
+  root.append(side, box);
 
   /** @type {{id: string, el: HTMLElement, power: any, num: HTMLElement}[]} */
   let items = [];
@@ -90,6 +98,7 @@ export function createFxPage(ctx) {
         W.setClass(it.el, 'is-shown', !!ui.fxFocus && ui.fxFocus.chain === trackId && ui.fxFocus.id === fx.id);
       });
       empty.hidden = fxList.length > 0;
+      note.update(song, trackId);
     },
   };
 }

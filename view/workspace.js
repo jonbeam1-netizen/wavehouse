@@ -287,8 +287,9 @@ export function createWorkspace(ctx) {
     area.title('playlist', song.name || 'Untitled');
     area.title('sequencer', pat);
     area.title('pianoroll', t ? t.name + ' · ' + pat : pat);
-    const picked = ui.mixerSel === 'master' ? null : (song.tracks[ui.mixerSel] || t || null);
-    area.title('mixer', picked ? picked.name : 'Master');
+    // The mixer says which strip is picked (its slots show beside the strips).
+    const mt = song.mixer[ui.mixerSel];
+    area.title('mixer', !mt || ui.mixerSel === 0 ? 'Master' : 'Mixer track ' + ui.mixerSel + (mt.name ? ' · ' + mt.name : ''));
     area.title('keys', t ? t.name : '');
   }
 

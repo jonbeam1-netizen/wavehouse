@@ -6,10 +6,13 @@
 // is (setWin) and which track it shows (setTrack).
 //
 // From top to bottom:
-//   bar     the track, the synth's page buttons, the preset bar, undo and redo, the synth's volume
-//           with the track's meter, pin / shrink / maximise / close
+//   bar     the track, the synth's page buttons, the preset bar, undo and redo, the mixer number
+//           box (the mixer track it plays into: view/mixRoute.js; its menu sits outside the stage,
+//           so it opens at the usual size), the synth's volume with the track's meter, pin /
+//           shrink / maximise / close
 //   main    a synth: the page that is picked and, under every page, the modulation band
-//           (view/synth/synthPanel.js). Drums: the drum panel and the track's effects, scrolling.
+//           (view/synth/synthPanel.js). Drums: the drum panel and the track's effects, scrolling,
+//           with a line under them: its mixer track's slots come after these.
 //   foot    glide, the piano strip (the workspace lends it its one keyboard while this window shows
 //           the picked track and the Keyboard window is closed: never two keyboards), the scope
 //   hint    one line that says what is under the pointer or being moved: its full name, its
@@ -29,8 +32,8 @@
 // to read; data/layouts.json keeps the window from being dragged smaller than design x floor.
 // Why zoom and not a transform: zoom is real layout, so text and lines stay sharp, and it does not
 // move the menus that are fixed to the screen. The menus (the control menu, the block menu, the
-// LFO shape list, the target list) stay outside the stage, so they open at their usual size at
-// the pointer; the preset list and the menu of an effect are made inside the stage and are zoomed
+// LFO shape list, the target list, the mixer number's menu) stay outside the stage, so they open at
+// their usual size at the pointer (or under the box); the preset list and the menu of an effect are made inside the stage and are zoomed
 // back to their usual size (view/synth/synth.css). Lists that drop out of a control (a choice, the
 // effect types) are part of the panel and scale with it.
 // What must hold at any scale, and is checked by hand: a knob drag is counted in screen pixels (as
@@ -64,6 +67,7 @@ import { createPresetBrowser } from './presetBrowser.js';
 import { emptyState } from './placeholders.js';
 import { createFxRack } from './fxRack.js';
 import { createDrumPanel } from './drumPanel.js';
+import { createMixBox, createRouteMenu, createMixNote } from './mixRoute.js';
 import { playingPattern } from './patterns.js';
 import { winButton } from './windowArea.js';
 import { ACTION_WIN_CLOSE, ACTION_WIN_MAX, ACTION_WIN_SHRINK, ACTION_WIN_PIN, ACTION_UNDO, ACTION_REDO, ACTION_TAB_SELECT } from '../input/actions.js';
@@ -163,10 +167,17 @@ export function createInstrumentPanel(ctx) {
   const synth = createSynthPanel(ctx);
   const levelBox = W.el('div', 'inst-level');
   const meter = W.createMeter({ channels: 2, orient: 'h' });
-  const meterSay = 'The level of this track, after its effects and its fader.';
+  const meterSay = 'The level of this instrument, after its own effects, volume and pan (before its mixer track).';
   meter.el.title = meterSay;
   meter.el.dataset.hint = meterSay;
-  levelBox.append(synth.level, meter.el);
+  // The mixer track it plays into (the same number as on its line in the sequencer).
+  const mixBox = createMixBox({ mixers: defs.limits.mixerTracks, from: '' });
+  mixBox.el.classList.add('inst-mixbox');
+  const mixCaption = W.el('span', 'inst-mix-caption', 'Mixer');
+  mixCaption.setAttribute('aria-hidden', 'true');
+  const mixWrap = W.el('span', 'inst-mix');
+  mixWrap.append(mixCaption, mixBox.el);
+  levelBox.append(mixWrap, synth.level, meter.el);
 
   // The window's own buttons. Each names its window (setWin).
   const pin = winButton('pin', ACTION_WIN_PIN, '');
@@ -185,6 +196,11 @@ export function createInstrumentPanel(ctx) {
   const rack = createFxRack({ defs });
   const fx = W.createPanel({ title: '', className: 'sec sec-fx' });
   fx.head.hidden = true;
+  // A drum kit's rack sits here (a synth's on its Effects page), and under it the line that says
+  // its mixer track's slots come after these.
+  const rackHome = W.el('div', 'fx-home');
+  const mixNote = createMixNote();
+  fx.body.append(rackHome, mixNote.el);
   const none = emptyState('No track selected', 'Add a synth or a drum track on the left, or pick one.');
   const scroll = W.el('div', 'inst-scroll');
   const inner = W.el('div', 'instrument');
@@ -216,7 +232,9 @@ export function createInstrumentPanel(ctx) {
   stage.append(head, main, foot, hint);
 
   const menus = createControlMenus({ defs });
-  root.append(stage, synth.floats, menus.el);
+  // The mixer number's menu: outside the stage, at the usual size.
+  const routeMenu = createRouteMenu();
+  root.append(stage, synth.floats, menus.el, routeMenu.el);
 
   /** @type {string} the kind shown now, so a switch can hide the other panels */
   let shown = '-';
@@ -381,8 +399,12 @@ export function createInstrumentPanel(ctx) {
     undo.disabled = !(su && su.canUndo);
     redo.disabled = !(su && su.canRedo);
     if (now !== page) { page = now; applyFold(); }
+    if (t) mixBox.update(song, ui, t.id);
+    if (t) synth.level.title = 'The synth’s own volume. Its mixer track’s fader comes after it.';
     drawHint(song, ui);
     menus.update(song, ui, root);
+    const rm = ui.routeMenu;
+    routeMenu.update(song, ui, winId, rm && t && rm.trackId === t.id && rm.from === winId ? mixBox.el.getBoundingClientRect() : null);
   }
 
   return {
@@ -398,6 +420,7 @@ export function createInstrumentPanel(ctx) {
     setWin(id) {
       winId = id;
       for (const b of [pin, shrink, max, close]) b.el.dataset.id = id;
+      mixBox.setFrom(id);
     },
     /**
      * Which track it shows.
@@ -426,13 +449,14 @@ export function createInstrumentPanel(ctx) {
         synth.glide.hidden = k !== 'synth';
         scopeBox.hidden = !t;
         // The one rack moves to where this kind of track shows its effects.
-        (k === 'synth' ? synth.fxSlot : fx.body).append(rack.el);
+        (k === 'synth' ? synth.fxSlot : rackHome).append(rack.el);
         root.dataset.kind = k;
         // A synth scales with the window, a drum panel does not.
         fit();
         applyFold();
       }
       if (t) rack.update(song, ui, t.id);
+      if (t && t.kind === 'drums') mixNote.update(song, t.id);
       if (t && t.kind === 'synth') synth.show(song, t, ui);
       if (t && t.kind === 'drums') drums.update(t, ui);
       header(song, t, ui);
@@ -444,6 +468,7 @@ export function createInstrumentPanel(ctx) {
       const t = selected(song, ui);
       if (!t) return;
       rack.update(song, ui, t.id);
+      if (t.kind === 'drums') mixNote.update(song, t.id);
       if (t.kind === 'synth') synth.fx(song, ui, t.id);
       header(song, t, ui);
     },

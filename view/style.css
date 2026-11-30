@@ -150,9 +150,9 @@
   --bar-h: 2.9rem;
 
   /* Sequencer sizes */
-  --seq-names-w: 18.5rem;
+  --seq-names-w: 21.3rem;
   --seq-knob: 1.5rem;
-  --seq-mix-slot-w: 0rem;
+  --seq-mix-slot-w: 2.55rem;
   --seq-cell-w: 1.5rem;
   --seq-cell-min-w: 1.05rem;
   --seq-row-track-h: 1.9rem;
@@ -208,8 +208,8 @@
   --seq-lane-bar-alpha: 0.55;
 
   /* Mixer sizes */
-  --mx-strip-w: 9rem;
-  --mx-master-w: 9rem;
+  --mx-strip-w: 6.1rem;
+  --mx-master-w: 6.4rem;
   --mx-master-gap: 0.4rem;
   --mx-strip-gap: 3px;
   --mx-pad: 0.35rem;
@@ -229,6 +229,10 @@
   --mx-fx-fade: 0.5rem;
   --mx-drop-line-w: 3px;
   --mx-rack-w: clamp(15rem, 36%, 32rem);
+  --mx-who-h: 3.15rem;
+  --mx-chip-h: 1rem;
+  --mx-chip-font: 0.833rem;
+  --mx-mark-h: 0.38rem;
 
   /* Mixer colours */
   --mx-strip-bg: var(--bg-panel-head);
@@ -251,6 +255,43 @@
   --mx-fx-lamp-on: var(--accent);
   --mx-fx-lamp-off: var(--line-3);
   --mx-drop: var(--accent-bright);
+  --mx-default-color: #6b6f79;
+  --mx-unused-alpha: 0.42;
+  --mx-chip-bg: var(--bg-inset);
+  --mx-chip-wash: 26%;
+  --mx-mark-empty: var(--line-1);
+  --mx-mark-full: var(--accent);
+  --mx-mark-off: var(--accent-dim);
+  --slot-col-w: 15.2rem;
+  --slot-edit-w: 17.5rem;
+  --slot-row-h: 1.8rem;
+  --slot-num-w: 1rem;
+  --slot-knob: 1.35rem;
+  --slot-gr-h: 2px;
+  --slot-bg: var(--bg-raised);
+  --slot-empty-bg: transparent;
+  --slot-empty-text: var(--text-3);
+  --slot-line: var(--line-2);
+  --slot-hover-bg: var(--bg-hover);
+  --slot-picked-bg: #2a2c32;
+  --slot-picked-line: var(--accent);
+  --slot-flow-line: var(--accent-dim);
+  --slot-flow-text: var(--text-2);
+  --slot-drop: var(--accent-bright);
+  --slot-gr: var(--meter-high);
+  --route-box-w: 1.7rem;
+  --route-box-h: 1.3rem;
+  --route-box-w-bar: 2.1rem;
+  --route-box-h-bar: 1.5rem;
+  --route-more-w: 0.8rem;
+  --route-bg: var(--bg-inset);
+  --route-wash: 34%;
+  --route-line: var(--line-2);
+  --route-text: var(--text-1);
+  --route-master-text: var(--text-2);
+  --route-menu-w: 16rem;
+  --route-list-h: 19rem;
+  --route-note-text: var(--text-2);
 
   /* Effects rack */
   --fx-module-min-w: 12rem;

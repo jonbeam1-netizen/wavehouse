@@ -1,28 +1,28 @@
-// The effects rack of one chain (a track's effects, or the master's): add an effect from the types
-// in Defs.effects, and each effect as a compact module. One component, used in the Mixer pane and
-// in the instrument window.
+// The effects rack of one instrument (its own effects, track.effects): add an effect from the types
+// in Defs.effects, and each effect as a compact module. Used in the instrument window (the synth's
+// Effects page, under the drum panel). The mixer's slots are not a rack: view/slotColumn.js shows
+// them, and borrows the controls of one effect from here (createFxBody).
 //
-// A module: a handle to drag it (to a new place in the rack, or onto a mixer strip to move it to
-// that track; Ctrl held copies), its on/off, its name, a menu button and remove; then its picture
-// if it has one (the EQ's curve, the compressor's gain-reduction meter), its choices and switches,
-// and its params as knobs built from Defs. A double-click on any knob sets it back to its default.
-// The menu (the button, or a right click on the module's top): duplicate, copy, paste after, copy
-// to another track, remove.
+// A module: a handle to drag it to a new place in the rack, its on/off, its name, a menu button and
+// remove; then its controls (createFxBody): its picture if it has one (the EQ's curve, the
+// compressor's gain-reduction meter), its choices and switches, and its params as knobs built from
+// Defs. A double-click on any knob sets it back to its default. The menu (the button, or a right
+// click on the module's top): duplicate, copy, paste after, copy to another instrument, remove.
 //
-// Listening to another track: the pump's "Follow" (the beat, or a track) and the compressor's
-// "Listen to" (itself, or a track) are a choice of tracks by name (fxSet key 'link'). Only the
-// params that matter for the chosen way show: a pump following the beat uses the rate and the
-// shape; following a track it uses the threshold, attack and release. The delay's length shows
-// when it follows the tempo, its time when it does not. A note under the choice says what the
-// effect hears: the other track after its effects, before its fader and mute.
+// Listening to another instrument: the pump's "Follow" (the beat, or an instrument) and the
+// compressor's "Listen to" (itself, or an instrument) are a choice of instruments by name (fxSet
+// key 'link'). In a mixer slot the same choice lists mixer tracks. Only the params that matter for
+// the chosen way show: a pump following the beat uses the rate and the shape; following another
+// sound it uses the threshold, attack and release. The delay's length shows when it follows the
+// tempo, its time when it does not. A note under the choice says what the effect hears.
 //
-// Scopes the input layer reports back (app.js turns them into fxSet):
-//   'fx:<chain>:<fxId>'   param = a param id of the effect type, 'on', or 'link'
+// Scopes the input layer reports back (appMixer.js turns them into edits):
+//   'fx:<trackId>:<fxId>'   param = a param id of the effect type, 'on', or 'link' (fxSet)
+//   'slot:<fxId>'           the same for an effect in a mixer slot (mixFxSet, mixFxParam)
 //
 // Every size and colour is a theme value (the --fx-* ones in data/themes/default.json).
 
 import * as W from './widgets/index.js';
-import { slotEffects } from '../song/song.js';
 import { eqShape, eqCurveDb, eqFreqPos, eqPosFreq, reductionDb } from '../input/fxMath.js';
 import {
   ACTION_FX_ADD_OPEN, ACTION_FX_ADD, ACTION_FX_REMOVE, ACTION_FX_MENU, ACTION_FX_MENU_PAGE, ACTION_FX_TOOL, ACTION_CANCEL,
@@ -49,13 +49,23 @@ const ONLY_WHEN = {
 };
 
 /**
- * The effects that can listen to another track: what their choice is called, and what its first
- * entry (no link) says on a track and on the master.
+ * The effects that can listen to another sound: what their choice is called, and what its first
+ * entry (no link) says on an instrument and in a mixer slot.
  */
-const LISTENERS = {
-  pump: { label: 'Follow', own: 'The beat', ownMaster: 'The beat' },
-  compressor: { label: 'Listen to', own: 'This track', ownMaster: 'The mix' },
+export const LISTENERS = {
+  pump: { label: 'Follow', own: 'The beat', ownSlot: 'The beat' },
+  compressor: { label: 'Listen to', own: 'This track', ownSlot: 'Its own sound' },
 };
+
+/**
+ * What a pump's or compressor's link choice offers: its name, its entries, which one is chosen
+ * now, and the note under it that says what it hears.
+ * @typedef {Object} LinkChoice
+ * @property {string} label
+ * @property {string[]} choices          the first one is "no link"
+ * @property {(fx: Effect) => number} index   which entry the effect's link is now
+ * @property {(fx: Effect) => string} note    what it hears ('' = no note)
+ */
 
 /**
  * Knobs laid out in named rows instead of one run (param ids per row, and the short name each
@@ -97,14 +107,12 @@ function button(cls, text, action, title) {
 }
 
 /**
- * The chain of effects for a chain id. 'master' is the master's mixer slots shown as one list in
- * slot order (stage 2a: the slot column comes in stage 2b).
+ * The effects of an instrument.
  * @param {Song} song
- * @param {string} chain   a track id or 'master'
+ * @param {string} chain   a track id
  * @returns {Effect[]|null}
  */
 export function chainOf(song, chain) {
-  if (chain === 'master') return slotEffects(song.mixer[0]);
   const t = song.tracks[chain];
   return t ? t.effects : null;
 }
@@ -232,11 +240,11 @@ function createFxMenu() {
   const main = W.el('div', 'fx-menu-page');
   const dup = button('menu-item', 'Duplicate', ACTION_FX_TOOL, 'A copy right after this one, with the same settings');
   dup.dataset.tool = 'duplicate';
-  const copy = button('menu-item', 'Copy', ACTION_FX_TOOL, 'Remember this effect and its settings, to paste it here or on another track');
+  const copy = button('menu-item', 'Copy', ACTION_FX_TOOL, 'Remember this effect and its settings, to paste it here or on another instrument');
   copy.dataset.tool = 'copy';
   const paste = button('menu-item', 'Paste after', ACTION_FX_TOOL, 'Put the copied effect right after this one');
   paste.dataset.tool = 'paste';
-  const copyTo = button('menu-item', 'Copy to track…', ACTION_FX_MENU_PAGE, 'Put a copy of this effect on another track or on the master');
+  const copyTo = button('menu-item', 'Copy to instrument…', ACTION_FX_MENU_PAGE, 'Put a copy of this effect on another instrument');
   copyTo.dataset.page = 'copyTo';
   const remove = button('menu-item', 'Remove', ACTION_FX_REMOVE, 'Take this effect away (undo brings it back)');
   main.append(dup, copy, paste, copyTo, W.el('div', 'menu-rule'), remove);
@@ -244,7 +252,7 @@ function createFxMenu() {
   const toList = W.el('div', 'fx-menu-tracks');
   const back = button('pill-btn', 'Back', ACTION_FX_MENU_PAGE);
   back.dataset.page = 'main';
-  to.append(toList, W.el('p', 'menu-note', 'Or drag the effect by its handle onto a mixer strip: that moves it there, and with Ctrl held it copies.'), back);
+  to.append(toList, back);
   sheet.append(title, main, to);
   root.append(backdrop, sheet);
   let listKey = '';
@@ -265,24 +273,24 @@ function createFxMenu() {
       const clip = ui.fxClip;
       paste.disabled = !clip || !room(chain);
       W.setText(paste, clip ? 'Paste ' + clip.name + ' after' : 'Paste after');
-      // The other chains, by name.
-      const others = [...song.trackOrder.filter((id) => id !== chain), ...(chain === 'master' ? [] : ['master'])];
-      const key = m.id + '|' + others.map((id) => id + (id === 'master' ? '' : song.tracks[id].name + song.tracks[id].color) + (room(id) ? 1 : 0)).join('|');
+      // The other instruments, by name.
+      const others = song.trackOrder.filter((id) => id !== chain);
+      const key = m.id + '|' + others.map((id) => id + song.tracks[id].name + song.tracks[id].color + (room(id) ? 1 : 0)).join('|');
       if (key !== listKey) {
         listKey = key;
         toList.replaceChildren(...others.map((id) => {
-          const b = button('menu-item fx-menu-track', '', ACTION_FX_TOOL, room(id) ? '' : 'That chain is full');
+          const b = button('menu-item fx-menu-track', '', ACTION_FX_TOOL, room(id) ? '' : 'That instrument has no room for more effects');
           b.dataset.tool = 'copyTo';
           b.dataset.chain = chain;
           b.dataset.id = m.id;
           b.dataset.to = id;
           b.disabled = !room(id);
           const dot = W.el('span', 'fx-menu-dot');
-          dot.style.setProperty('--track-color', id === 'master' ? 'var(--mx-master-color)' : 'var(--track-' + song.tracks[id].color + ')');
-          b.append(dot, W.el('span', 'fx-menu-track-name', id === 'master' ? 'Master' : song.tracks[id].name));
+          dot.style.setProperty('--track-color', 'var(--track-' + song.tracks[id].color + ')');
+          b.append(dot, W.el('span', 'fx-menu-track-name', song.tracks[id].name));
           return b;
         }));
-        if (!others.length) toList.append(W.el('p', 'menu-note', 'There is no other track yet.'));
+        if (!others.length) toList.append(W.el('p', 'menu-note', 'There is no other instrument yet.'));
       }
       // Under the module's top; above it when there is no room below.
       const box = sheet.getBoundingClientRect();
@@ -295,8 +303,101 @@ function createFxMenu() {
 }
 
 /**
- * @param {{defs: Defs, named?: boolean}} ctx   named: the head says whose effects these are (the
- *        mixer's rack, which shows the picked strip's); else it just says "Effects"
+ * The controls of one effect: its picture if it has one, its choices and switches (and the link
+ * choice of a pump or compressor), its knobs. The rack's modules and the mixer's slot controls are
+ * both made of this.
+ * @param {Defs} defs
+ * @param {Effect} fx
+ * @param {string} scope          'fx:<trackId>:<fxId>' or 'slot:<fxId>'
+ * @param {LinkChoice|null} link  the "Follow" / "Listen to" choice (a pump or a compressor), or null
+ * @returns {{el: HTMLElement, update: (fx: Effect, ui: UiState) => void, meter: ((gain: number, now: number) => void)|null}}
+ */
+export function createFxBody(defs, fx, scope, link) {
+  const type = defs.effects.types[fx.type];
+  const body = W.el('div', 'fx-body');
+
+  // Its picture, if it has one.
+  const eq = fx.type === 'eq' ? createEqPicture() : null;
+  const gr = fx.type === 'compressor' ? createGrMeter() : null;
+  if (eq) body.append(eq.el);
+  if (gr) body.append(gr.el);
+
+  /** @type {{id: string, el: HTMLElement, update: (fx: Effect, ui: UiState) => void}[]} */
+  const controls = [];
+  const note = W.el('p', 'fx-note');
+  if (link) {
+    const def = { id: 'link', name: link.label, kind: /** @type {'choice'} */ ('choice'), min: 0, max: link.choices.length - 1, choices: link.choices };
+    const c = W.createChoice({ def, scope, label: link.label, list: true, width: '6rem' });
+    controls.push({ id: 'link', el: c.el, update: (f, ui) => c.update({ value: link.index(f), open: ui.openChoice === scope + '|link' }) });
+  }
+  /** @type {Map<string, HTMLElement>} */
+  const knobs = new Map();
+  for (const def of type ? type.params : []) {
+    if (def.kind === 'number') {
+      // In a named row a knob shows a short name; its full name stays in the tooltip.
+      let label = def.name;
+      if (/** @type {any} */ (ROWS)[fx.type]) for (const [short, re] of Object.entries(ROW_LABELS)) if (re.test(def.id)) label = short;
+      const k = W.createKnob({ def, scope, size: 'sm', label });
+      k.el.title = def.name + ' (double-click: back to its default)';
+      knobs.set(def.id, k.el);
+      controls.push({ id: def.id, el: k.el, update: (f, ui) => k.update({ value: f.params[def.id], active: ui.activeKey === scope + '|' + def.id, off: !f.on }) });
+    } else if (def.kind === 'choice') {
+      const c = W.createChoice({ def, scope, label: def.name, list: (def.choices || []).length > 4, width: '4.6rem' });
+      controls.push({ id: def.id, el: c.el, update: (f, ui) => c.update({ value: f.params[def.id], open: ui.openChoice === scope + '|' + def.id }) });
+    } else {
+      const t = W.createToggle({ def, scope, look: 'pill' });
+      controls.push({ id: def.id, el: t.el, update: (f) => t.update({ value: f.params[def.id] }) });
+    }
+  }
+  const choiceRow = W.el('div', 'choice-row');
+  for (const c of controls) if (!knobs.has(c.id)) choiceRow.append(c.el);
+  body.append(choiceRow);
+  if (link) body.append(note);
+  const rows = /** @type {{caption: string, ids: string[]}[]|undefined} */ (/** @type {any} */ (ROWS)[fx.type]);
+  if (rows) {
+    const grid = W.el('div', 'fx-rows');
+    const placed = new Set();
+    for (const r of rows) {
+      // The row's name on a thin line, its knobs under it.
+      const line = W.el('div', 'fx-row');
+      if (r.caption) line.append(W.el('span', 'fx-row-caption', r.caption));
+      const set = W.el('div', 'fx-row-knobs');
+      for (const id of r.ids) { const k = knobs.get(id); if (k) { set.append(k); placed.add(id); } }
+      line.append(set);
+      grid.append(line);
+    }
+    body.append(grid);
+    // A param the layout does not know (added to the data later) still gets its knob.
+    const rest = [...knobs].filter(([id]) => !placed.has(id)).map(([, k]) => k);
+    if (rest.length) { const more2 = W.el('div', 'fx-knobs'); more2.append(...rest); body.append(more2); }
+  } else {
+    const knobRow = W.el('div', 'fx-knobs');
+    knobRow.append(...knobs.values());
+    body.append(knobRow);
+  }
+  const show = /** @type {any} */ (ONLY_WHEN)[fx.type] || {};
+  let noteKey = '';
+  return {
+    el: body,
+    meter: gr ? gr.meter : null,
+    update(f, ui) {
+      for (const c of controls) {
+        const when = show[c.id];
+        c.el.hidden = when ? !when(f) : false;
+        if (!c.el.hidden) c.update(f, ui);
+      }
+      if (eq) eq.update(f);
+      if (link) {
+        const said = link.note(f);
+        if (said !== noteKey) { noteKey = said; W.setText(note, said); }
+        note.hidden = !said;
+      }
+    },
+  };
+}
+
+/**
+ * @param {{defs: Defs}} ctx
  */
 export function createFxRack(ctx) {
   const defs = ctx.defs;
@@ -341,7 +442,7 @@ export function createFxRack(ctx) {
   /**
    * One effect's module.
    * @param {Effect} fx
-   * @param {string} chain
+   * @param {string} chain   the instrument's track id
    * @param {Song} song
    * @returns {Module}
    */
@@ -358,89 +459,36 @@ export function createFxRack(ctx) {
     top.dataset.id = fx.id;
     const grip = W.el('span', 'fx-grip');
     grip.dataset.dragHandle = '1';
-    grip.title = 'Drag to move this effect. Drop it on a mixer strip to move it to that track (hold Ctrl to copy it there).';
+    grip.title = 'Drag to move this effect to another place in the chain';
     const power = W.createToggle({ def: { id: 'on', name: typeName + ' on', kind: 'toggle', min: 0, max: 1 }, scope, look: 'power' });
     const name = W.el('span', 'fx-name', typeName);
-    const more = button('icon-btn fx-more', '⋯', ACTION_FX_MENU, 'Duplicate, copy, paste, copy to another track');
+    const more = button('icon-btn fx-more', '⋯', ACTION_FX_MENU, 'Duplicate, copy, paste, copy to another instrument');
     more.dataset.chain = chain;
     more.dataset.id = fx.id;
     const remove = button('icon-btn', '×', ACTION_FX_REMOVE, 'Remove this effect (undo brings it back)');
     remove.dataset.chain = chain;
     remove.dataset.id = fx.id;
     top.append(grip, power.el, name, more, remove);
-    const body = W.el('div', 'fx-body');
-
-    // Its picture, if it has one.
-    const eq = fx.type === 'eq' ? createEqPicture() : null;
-    const gr = fx.type === 'compressor' ? createGrMeter() : null;
-    if (eq) body.append(eq.el);
-    if (gr) body.append(gr.el);
-
-    /** @type {{id: string, el: HTMLElement, update: (fx: Effect, ui: UiState) => void}[]} */
-    const controls = [];
-    // Listening to another track.
+    // Listening to another instrument: a choice of the others by name.
     const listener = /** @type {any} */ (LISTENERS)[fx.type];
     const others = song.trackOrder.filter((id) => id !== chain);
-    const note = W.el('p', 'fx-note');
-    if (listener) {
-      const first = chain === 'master' ? listener.ownMaster : listener.own;
-      const def = { id: 'link', name: listener.label, kind: /** @type {'choice'} */ ('choice'), min: 0, max: others.length, choices: [first, ...others.map((id) => song.tracks[id].name)] };
-      const c = W.createChoice({ def, scope, label: listener.label, list: true, width: '6rem' });
-      controls.push({ id: 'link', el: c.el, update: (f, ui) => c.update({ value: Math.max(0, others.indexOf(f.link || '') + 1), open: ui.openChoice === scope + '|link' }) });
-    }
-    /** @type {Map<string, HTMLElement>} */
-    const knobs = new Map();
-    for (const def of type ? type.params : []) {
-      if (def.kind === 'number') {
-        // In a named row a knob shows a short name; its full name stays in the tooltip.
-        let label = def.name;
-        if (/** @type {any} */ (ROWS)[fx.type]) for (const [short, re] of Object.entries(ROW_LABELS)) if (re.test(def.id)) label = short;
-        const k = W.createKnob({ def, scope, size: 'sm', label });
-        k.el.title = def.name + ' (double-click: back to its default)';
-        knobs.set(def.id, k.el);
-        controls.push({ id: def.id, el: k.el, update: (f, ui) => k.update({ value: f.params[def.id], active: ui.activeKey === scope + '|' + def.id, off: !f.on }) });
-      } else if (def.kind === 'choice') {
-        const c = W.createChoice({ def, scope, label: def.name, list: (def.choices || []).length > 4, width: '4.6rem' });
-        controls.push({ id: def.id, el: c.el, update: (f, ui) => c.update({ value: f.params[def.id], open: ui.openChoice === scope + '|' + def.id }) });
-      } else {
-        const t = W.createToggle({ def, scope, look: 'pill' });
-        controls.push({ id: def.id, el: t.el, update: (f) => t.update({ value: f.params[def.id] }) });
-      }
-    }
-    const choiceRow = W.el('div', 'choice-row');
-    for (const c of controls) if (!knobs.has(c.id)) choiceRow.append(c.el);
-    body.append(choiceRow);
-    if (listener) body.append(note);
-    const rows = /** @type {{caption: string, ids: string[]}[]|undefined} */ (/** @type {any} */ (ROWS)[fx.type]);
-    if (rows) {
-      const grid = W.el('div', 'fx-rows');
-      const placed = new Set();
-      for (const r of rows) {
-        // The row's name on a thin line, its knobs under it.
-        const line = W.el('div', 'fx-row');
-        if (r.caption) line.append(W.el('span', 'fx-row-caption', r.caption));
-        const set = W.el('div', 'fx-row-knobs');
-        for (const id of r.ids) { const k = knobs.get(id); if (k) { set.append(k); placed.add(id); } }
-        line.append(set);
-        grid.append(line);
-      }
-      body.append(grid);
-      // A param the layout does not know (added to the data later) still gets its knob.
-      const rest = [...knobs].filter(([id]) => !placed.has(id)).map(([, k]) => k);
-      if (rest.length) { const more2 = W.el('div', 'fx-knobs'); more2.append(...rest); body.append(more2); }
-    } else {
-      const knobRow = W.el('div', 'fx-knobs');
-      knobRow.append(...knobs.values());
-      body.append(knobRow);
-    }
-    el.append(top, body);
-    const show = /** @type {any} */ (ONLY_WHEN)[fx.type] || {};
-    let noteKey = '';
+    /** @type {LinkChoice|null} */
+    const link = listener ? {
+      label: listener.label,
+      choices: [listener.own, ...others.map((id) => song.tracks[id].name)],
+      index: (f) => Math.max(0, others.indexOf(f.link || '') + 1),
+      note: (f) => {
+        const t = f.link ? song.tracks[f.link] : null;
+        return t ? 'It hears ' + t.name + ' after that instrument’s effects, before its fader and mute. A muted ' + t.name + ' still triggers it.' : '';
+      },
+    } : null;
+    const body = createFxBody(defs, fx, scope, link);
+    el.append(top, body.el);
     return {
       el,
       top,
       key: listener ? song.trackOrder.map((id) => id + song.tracks[id].name).join('|') : '',
-      meter: gr ? gr.meter : null,
+      meter: body.meter,
       update(f, ui, index, s) {
         el.dataset.dragIndex = String(index);
         power.update({ value: f.on ? 1 : 0 });
@@ -453,20 +501,7 @@ export function createFxRack(ctx) {
         W.setClass(el, 'is-drop-before', target && from > index);
         W.setClass(el, 'is-drop-after', target && from < index);
         W.setClass(el, 'is-menu', !!ui.fxMenu && ui.fxMenu.chain === chain && ui.fxMenu.id === f.id);
-        for (const c of controls) {
-          const when = show[c.id];
-          c.el.hidden = when ? !when(f) : false;
-          if (!c.el.hidden) c.update(f, ui);
-        }
-        if (eq) eq.update(f);
-        if (listener) {
-          const linked = f.link && s.tracks[f.link] ? s.tracks[f.link].name : '';
-          if (linked !== noteKey) {
-            noteKey = linked;
-            W.setText(note, linked ? 'It hears ' + linked + ' after that track’s effects, before its fader and mute. A muted ' + linked + ' still triggers it.' : '');
-          }
-          note.hidden = !linked;
-        }
+        body.update(f, ui);
       },
     };
   }
@@ -476,7 +511,7 @@ export function createFxRack(ctx) {
     /**
      * @param {Song} song
      * @param {UiState} ui
-     * @param {string} chain   a track id or 'master'
+     * @param {string} chain   the instrument's track id
      * @returns {void}
      */
     update(song, ui, chain) {
@@ -486,27 +521,23 @@ export function createFxRack(ctx) {
         built.clear();
         shownChain = chain;
       }
-      const track = chain === 'master' ? null : song.tracks[chain];
-      W.setText(title, !ctx.named ? 'Effects' : chain === 'master' ? 'Master' : track ? track.name : 'Effects');
-      title.title = chain === 'master' ? 'The effects on the whole mix' : track ? 'The effects of ' + track.name : '';
-      dot.hidden = !ctx.named;
-      dot.style.setProperty('--track-color', chain === 'master' ? 'var(--mx-master-color)' : 'var(--track-' + (track ? track.color : 11) + ')');
+      const track = song.tracks[chain];
+      dot.hidden = true;
+      title.title = track ? 'The effects of ' + track.name + ', in the order the sound runs through them' : '';
       const ids = new Set(fxList.map((f) => f.id));
       for (const [id, m] of built) if (!ids.has(id)) { m.el.remove(); built.delete(id); }
       const linkKey = song.trackOrder.map((id) => id + song.tracks[id].name).join('|');
       fxList.forEach((fx, i) => {
         let m = built.get(fx.id);
-        // A "follow" or "listen to" list names the tracks: build it again when they change.
+        // A "follow" or "listen to" list names the instruments: build it again when they change.
         if (m && m.key !== '' && m.key !== linkKey) { m.el.remove(); built.delete(fx.id); m = undefined; }
         if (!m) { m = makeModule(fx, chain, song); built.set(fx.id, m); }
         if (modules.children[i] !== m.el) modules.insertBefore(m.el, modules.children[i] || null);
         m.update(fx, ui, i, song);
       });
-      // The master's effects are its mixer slots (stage 2a): as many as it has slots.
-      const maxOf = (/** @type {string} */ c) => (c === 'master' ? defs.limits.mixerSlots : defs.limits.maxEffects);
-      const max = maxOf(chain);
+      const max = defs.limits.maxEffects;
       const full = fxList.length >= max;
-      W.setText(count, (ctx.named ? 'FX ' : '') + fxList.length + ' / ' + max);
+      W.setText(count, fxList.length + ' / ' + max);
       addBtn.disabled = full;
       addBtn.dataset.chain = chain;
       const clip = ui.fxClip;
@@ -518,7 +549,7 @@ export function createFxRack(ctx) {
       pop.hidden = ui.fxAddOpen !== chain;
       empty.hidden = fxList.length > 0;
 
-      // An effect asked for from a mixer strip: bring it into view and flash it once.
+      // An effect asked for from the chain list of the Effects page: bring it into view and flash it once.
       const f = ui.fxFocus;
       if (f && f.chain === chain && f.at !== focusAt) {
         focusAt = f.at;
@@ -534,7 +565,7 @@ export function createFxRack(ctx) {
 
       const open = ui.fxMenu && ui.fxMenu.chain === chain ? built.get(ui.fxMenu.id) : undefined;
       const openFx = open && ui.fxMenu ? fxList.find((x) => x.id === /** @type {any} */ (ui.fxMenu).id) : undefined;
-      const room = (/** @type {string} */ c) => { const l = chainOf(song, c); return !!l && l.length < maxOf(c); };
+      const room = (/** @type {string} */ c) => { const l = chainOf(song, c); return !!l && l.length < max; };
       menu.update(song, ui, chain, open ? open.top.getBoundingClientRect() : null, room, openFx && types[openFx.type] ? types[openFx.type].name : 'Effect');
     },
     /**

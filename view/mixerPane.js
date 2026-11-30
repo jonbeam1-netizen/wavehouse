@@ -1,41 +1,47 @@
-// The Mixer pane: one strip per track in the order of the track list, then the master, and beside
-// them the effects rack of the picked strip.
+// The Mixer pane: the master and the 16 numbered mixer tracks (song.mixer), always all of them, as
+// strips side by side; beside them the slots of the picked strip (view/slotColumn.js).
 //
-// A strip, top to bottom: the track's colour bar; its number, name and menu button; then side by
-// side the level (a left and a right meter with peak hold, the fader, the level in dB) and a
-// column with mute and solo, the pan, and the track's effects by name. The master has the safety
-// limiter's sign in place of mute, solo and pan.
+// The master stands first, at the left, and stays in view when the strips scroll sideways (a narrow
+// window). A strip, top to bottom:
+//   head     its number ("M" for the master) and its name, and a menu button. A click picks the
+//            strip (its slots show at the side); a double-click on the name renames it; a right
+//            click (or the button) opens its menu: rename and colour.
+//   who      the instruments that play into it, as small chips in their colours with their names
+//            (two, and "+N" for more). A strip nothing plays into is drawn fainter: at a glance the
+//            strips in use stand out.
+//   pan, M S its pan, mute and solo (the master: mute, and the safety limiter's sign).
+//   level    a stereo meter (from the meter's mixL / mixR by mixer number) beside its fader, with
+//            the level in dB under it.
+//   slots    ten small marks at the foot, one per slot, lit where an effect sits.
+// A slot dragged from the slot column and dropped on a strip moves to that mixer track (Ctrl: a
+// copy); the strip says "Move here" / "Copy here" while it is held over it.
 //
-//   name          click picks the strip (its effects show in the rack) and its track, double-click
-//                 renames, right click (or the small button) opens the strip's menu: rename,
-//                 colour, move left or right. Dragging the name moves the strip to a new place.
-//   effect name   click switches that effect on or off, double-click shows it in the rack.
-//   an effect dragged from the rack and dropped on a strip moves to that track (Ctrl: a copy).
-//
-// Strips are kept by track id and updated in place, so a fader drag is never cut short. Every
-// size and colour is a theme value (the --mx-* ones in data/themes/default.json). It only draws:
-// the input layer reads the data attributes, appMixer.js does the work.
+// Controls have the scope 'mix:<n>' (0 = the master): volume, pan, mute, solo. Strips are made
+// once and updated in place, so a fader drag is never cut short. Every size and colour is a theme
+// value (the --mx-* ones in data/themes/default.json). It only draws: the input layer reads the
+// data attributes, appMixer.js does the work.
 
 import * as W from './widgets/index.js';
-import { RANGES, DEFAULTS, TRACK_COLORS, slotEffects } from '../song/song.js';
+import { RANGES, DEFAULTS, TRACK_COLORS, anyMixerSolo } from '../song/song.js';
 import { reductionDb } from '../input/fxMath.js';
-import { createFxRack } from './fxRack.js';
+import { createSlotColumn } from './slotColumn.js';
+import { mixerColor, playersOf } from './mixRoute.js';
 import {
-  ACTION_STRIP_SELECT, ACTION_STRIP_MENU, ACTION_STRIP_RENAME_START, ACTION_STRIP_RENAME, ACTION_STRIP_MOVE,
-  ACTION_FX_TOGGLE, ACTION_FX_SHOW, ACTION_SOLO_CLEAR, ACTION_TRACK_COLOR, ACTION_CANCEL,
+  ACTION_STRIP_SELECT, ACTION_STRIP_MENU, ACTION_STRIP_RENAME_START, ACTION_STRIP_RENAME, ACTION_STRIP_COLOR,
+  ACTION_SOLO_CLEAR, ACTION_CANCEL,
 } from '../input/actions.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
-/** @typedef {import('../song/song.js').Track} Track */
 /** @typedef {import('../song/song.js').Defs} Defs */
-/** @typedef {import('../song/song.js').Effect} Effect */
 /** @typedef {import('../uiState.js').UiState} UiState */
 
-const VOLUME = { id: 'volume', name: 'Volume', kind: /** @type {'number'} */ ('number'), min: RANGES.volume.min, max: RANGES.volume.max, default: DEFAULTS.trackVolume, curve: 'lin', unit: '' };
-const MASTER = { id: 'masterVolume', name: 'Master', kind: /** @type {'number'} */ ('number'), min: RANGES.masterVolume.min, max: RANGES.masterVolume.max, default: DEFAULTS.masterVolume, curve: 'lin', unit: '' };
+const VOLUME = { id: 'volume', name: 'Fader', kind: /** @type {'number'} */ ('number'), min: RANGES.volume.min, max: RANGES.volume.max, default: DEFAULTS.mixerVolume, curve: 'lin', unit: '' };
 const PAN = { id: 'pan', name: 'Pan', kind: /** @type {'number'} */ ('number'), min: RANGES.pan.min, max: RANGES.pan.max, default: 0, curve: 'lin', unit: '' };
 const MUTE = { id: 'mute', name: 'Mute', kind: /** @type {'toggle'} */ ('toggle'), min: 0, max: 1 };
 const SOLO = { id: 'solo', name: 'Solo', kind: /** @type {'toggle'} */ ('toggle'), min: 0, max: 1 };
+
+/** How many instruments a strip names by chip before it says "+N". */
+const CHIPS = 2;
 
 /** How long the limiter's sign stays lit after the limiter last worked (ms). */
 const LIMIT_HOLD_MS = 1200;
@@ -61,88 +67,90 @@ function button(cls, text, action, data, title) {
  * @typedef {Object} Strip
  * @property {HTMLElement} el
  * @property {HTMLElement} head     the name row (the strip's menu opens under it)
- * @property {(song: Song, ui: UiState, index: number) => void} update
+ * @property {(song: Song, ui: UiState) => void} update
  * @property {(left: number, right: number, now: number) => void} meter
  * @property {(gain: number, now: number) => void} limit   the master only: the limiter's smallest gain
  */
 
 /**
- * A strip for a track, or the master (id 'master').
- * @param {string} id
+ * A strip for mixer track n (0 = the master).
+ * @param {number} n
  * @param {Defs} defs
  * @returns {Strip}
  */
-function makeStrip(id, defs) {
-  const master = id === 'master';
+function makeStrip(n, defs) {
+  const master = n === 0;
+  const id = String(n);
   const el = W.el('div', 'mx-strip' + (master ? ' mx-master' : ''));
   el.dataset.action = ACTION_STRIP_SELECT;
-  el.dataset.id = id;
-  // An effect dragged out of the rack can be dropped on any strip.
-  el.dataset.itemZone = 'fx';
+  el.dataset.mixer = id;
+  // A slot dragged out of the slot column can be dropped on any strip.
+  el.dataset.itemZone = 'slots';
   el.dataset.zoneId = id;
-  const scope = master ? 'song' : 'track:' + id;
+  const scope = 'mix:' + n;
 
-  // ---- the name row
+  // ---- the head
   const head = W.el('div', 'mx-head');
-  const num = W.el('span', 'mx-num', master ? 'M' : '');
+  const num = W.el('span', 'mx-num', master ? 'M' : id);
   const name = W.el('span', 'mx-name', master ? 'Master' : '');
-  name.dataset.action = ACTION_STRIP_SELECT;
-  name.dataset.id = id;
   const rename = /** @type {HTMLInputElement} */ (W.el('input', 'mx-rename'));
   head.append(num, name);
-  /** @type {HTMLButtonElement|null} */
-  let more = null;
+  head.dataset.context = ACTION_STRIP_MENU;
+  head.dataset.mixer = id;
   if (!master) {
-    el.dataset.dragItem = id;
-    el.dataset.dragGroup = 'strips';
+    // A click picks (as anywhere on the strip); the second click of a double-click renames.
+    name.dataset.action = ACTION_STRIP_SELECT;
     name.dataset.dblaction = ACTION_STRIP_RENAME_START;
-    name.dataset.context = ACTION_STRIP_MENU;
-    name.dataset.dragHandle = '1';
-    name.title = 'Click to pick, double-click to rename, drag to move the strip, right click for its menu';
+    name.dataset.mixer = id;
     rename.type = 'text';
     rename.maxLength = 64;
     rename.spellcheck = false;
     rename.dataset.change = ACTION_STRIP_RENAME;
-    rename.dataset.id = id;
-    rename.setAttribute('aria-label', 'Track name');
+    rename.dataset.mixer = id;
+    rename.setAttribute('aria-label', 'Name of mixer track ' + n);
     rename.hidden = true;
-    more = button('icon-btn mx-more', '▾', ACTION_STRIP_MENU, { id }, 'Rename, colour, move');
-    head.append(rename, more);
-  } else {
-    name.title = 'The whole mix: its effects, its volume and the safety limiter';
+    head.append(rename);
   }
+  const more = button('icon-btn mx-more', '▾', ACTION_STRIP_MENU, { mixer: id }, master ? 'Colour' : 'Rename, colour');
+  head.append(more);
 
-  // ---- the level: meter, fader
-  const meter = W.createMeter({ channels: 2 });
-  const fader = W.createFader({ def: master ? MASTER : VOLUME, scope, variant: 'mixer', gainDb: true, label: master ? 'Master volume' : 'Volume' });
-  const level = W.group('mx-level', [meter.el, fader.el]);
+  // ---- who plays into it
+  const who = W.el('div', 'mx-who');
 
-  // ---- the side column: mute, solo, pan (or the limiter's sign), the effects
-  const side = W.el('div', 'mx-side');
-  /** @type {any} */ let pan = null;
-  /** @type {any} */ let mute = null;
+  // ---- pan, mute, solo (the master: mute and the limiter's sign)
+  const mute = W.createToggle({ def: MUTE, scope, look: 'square', tone: 'mute', label: 'Mute' });
+  mute.el.title = master ? 'Mute the master: silences everything' : 'Mute this mixer track (everything that plays into it)';
   /** @type {any} */ let solo = null;
+  const buttons = W.el('div', 'mx-buttons');
   const limit = W.el('div', 'mx-limit');
   const limitText = W.el('span', 'mx-limit-text', 'LIMIT');
   const limitValue = W.el('span', 'mx-limit-value');
   if (master) {
     limit.append(limitText, limitValue);
     limit.title = 'The safety limiter on the master. It lights up when the mix is too loud and it is turning it down: lower the master or the tracks.';
-    side.append(limit);
+    buttons.append(mute.el, limit);
   } else {
-    mute = W.createToggle({ def: MUTE, scope, look: 'square', tone: 'mute', label: 'Mute' });
     solo = W.createToggle({ def: SOLO, scope, look: 'square', tone: 'solo', label: 'Solo' });
-    mute.el.title = 'Mute (Shift+M mutes the picked track)';
-    solo.el.title = 'Solo this track alone. Ctrl + click: add it to the solos. (Shift+S solos the picked track)';
-    pan = W.createFader({ def: PAN, scope, orient: 'h', label: 'Pan' });
-    pan.el.classList.add('mx-pan');
-    side.append(W.group('mx-buttons', [mute.el, solo.el]), pan.el);
+    solo.el.title = 'Solo this mixer track alone among the mixer tracks. Ctrl + click: add it to the solos.';
+    buttons.append(mute.el, solo.el);
   }
-  const fxList = W.el('div', 'mx-fx');
-  side.append(fxList);
+  const pan = W.createFader({ def: PAN, scope, orient: 'h', label: 'Pan' });
+  pan.el.classList.add('mx-pan');
 
-  el.append(head, W.group('mx-main', [level, side]));
-  let fxKey = '';
+  // ---- the level: meter, fader
+  const meter = W.createMeter({ channels: 2 });
+  const fader = W.createFader({ def: VOLUME, scope, variant: 'mixer', gainDb: true, label: master ? 'Master fader' : 'Fader of mixer track ' + n });
+  fader.el.title = master ? 'The master fader: the whole mix' : 'This mixer track’s fader: after its slots, for everything that plays into it. (An instrument’s own volume is on its line in the sequencer.)';
+  const level = W.group('mx-level', [meter.el, fader.el]);
+
+  // ---- the slots, as ten small marks
+  const marks = W.el('div', 'mx-marks');
+  /** @type {HTMLElement[]} */
+  const markEls = [];
+  for (let s = 0; s < defs.limits.mixerSlots; s++) { const m = W.el('span', 'mx-mark'); markEls.push(m); marks.append(m); }
+
+  el.append(head, who, pan.el, buttons, level, marks);
+  let whoKey = '';
   let wasRenaming = false;
   let limitAt = -Infinity;
   let limitLow = 1;
@@ -151,70 +159,77 @@ function makeStrip(id, defs) {
   return {
     el,
     head,
-    update(song, ui, index) {
-      /** @type {Track|null} */
-      const t = master ? null : song.tracks[id];
+    update(song, ui) {
+      const mt = song.mixer[n];
+      if (!mt) return;
+      el.style.setProperty('--strip-color', mixerColor(song, n));
       if (!master) {
-        W.setText(name, t ? t.name : '');
-        W.setText(num, String(index + 1));
-        el.dataset.dragIndex = String(index);
+        W.setText(name, mt.name || 'Mixer ' + n);
+        W.setClass(name, 'is-unnamed', !mt.name);
+        name.title = (mt.name ? mt.name : 'Mixer track ' + n) + ': click to pick, double-click to rename, right click for its menu';
       }
-      el.style.setProperty('--track-color', master ? 'var(--mx-master-color)' : 'var(--track-' + (t ? t.color : TRACK_COLORS - 1) + ')');
-      const vol = master ? song.mixer[0].volume : t ? t.volume : 0;
-      fader.update({ value: vol, active: ui.activeKey === scope + '|' + (master ? 'masterVolume' : 'volume') });
-      if (t && pan) {
-        pan.update({ value: t.pan, active: ui.activeKey === scope + '|pan' });
-        mute.update({ value: t.mute ? 1 : 0 });
-        solo.update({ value: t.solo ? 1 : 0 });
-        W.setClass(el, 'is-muted', t.mute);
-        W.setClass(el, 'is-solo', t.solo);
-        // Silent because another track is soloed: shown like a muted one.
-        W.setClass(el, 'is-quiet', !t.mute && !t.solo && song.trackOrder.some((o) => song.tracks[o].solo));
+      fader.update({ value: mt.volume, active: ui.activeKey === scope + '|volume' });
+      pan.update({ value: mt.pan, active: ui.activeKey === scope + '|pan' });
+      mute.update({ value: mt.mute ? 1 : 0 });
+      if (solo) solo.update({ value: mt.solo ? 1 : 0 });
+      W.setClass(el, 'is-muted', mt.mute);
+      W.setClass(el, 'is-solo', !!mt.solo);
+      // Silent because another mixer track is soloed: shown like a muted one.
+      W.setClass(el, 'is-quiet', !master && !mt.mute && !mt.solo && anyMixerSolo(song));
+      W.setClass(more, 'is-on', ui.stripMenu === n);
+      W.setClass(el, 'is-menu', ui.stripMenu === n);
+
+      // Who plays into it.
+      const players = playersOf(song, n);
+      const key = players.map((t) => t.id + '/' + t.name + '/' + t.color).join('|');
+      if (key !== whoKey) {
+        whoKey = key;
+        const shown = players.length > CHIPS + 1 ? players.slice(0, CHIPS) : players;
+        who.replaceChildren(...shown.map((t) => {
+          const chip = W.el('span', 'mx-chip');
+          chip.style.setProperty('--track-color', 'var(--track-' + t.color + ')');
+          chip.append(W.el('span', 'mx-chip-dot'), W.el('span', 'mx-chip-name', t.name));
+          chip.title = t.name + ' plays into ' + (master ? 'the master' : 'mixer track ' + n);
+          return chip;
+        }));
+        if (players.length > shown.length) {
+          const rest = W.el('span', 'mx-chip mx-chip-more', '+' + (players.length - shown.length) + ' more');
+          rest.title = players.slice(shown.length).map((t) => t.name).join(', ');
+          who.append(rest);
+        }
+        if (!players.length) who.append(W.el('span', 'mx-who-none', master ? 'Nothing plays straight in' : 'Nothing plays in'));
+        who.title = players.length ? 'Playing into it: ' + players.map((t) => t.name).join(', ') : 'No instrument plays into it yet. Give an instrument this number on its line in the sequencer.';
       }
-      if (more) W.setClass(more, 'is-on', ui.stripMenu === id);
-      W.setClass(el, 'is-menu', ui.stripMenu === id);
+      // A strip nothing plays into is fainter (the master never is: everything ends there).
+      W.setClass(el, 'is-unused', !master && players.length === 0);
+
+      // The slots: lit where an effect sits (dim when it is off).
+      mt.slots.forEach((f, s) => {
+        if (!markEls[s]) return;
+        W.setClass(markEls[s], 'is-full', !!f);
+        W.setClass(markEls[s], 'is-off', !!f && !f.on);
+      });
+      const count = mt.slots.filter((f) => !!f).length;
+      marks.title = count ? count + (count === 1 ? ' effect' : ' effects') + ' in its slots' : 'Nothing in its slots';
 
       // Renaming on the strip.
-      const renaming = !master && ui.stripRenaming === id && !!t;
+      const renaming = !master && ui.stripRenaming === n;
       name.hidden = renaming;
       rename.hidden = !renaming;
-      if (renaming && !wasRenaming && t) {
-        rename.value = t.name;
-        rename.defaultValue = t.name;
+      if (renaming && !wasRenaming) {
+        rename.value = mt.name;
+        rename.defaultValue = mt.name;
         // Put the cursor in the field (a view may move focus; it reads no device).
         rename.focus();
         rename.select();
       }
       wasRenaming = renaming;
 
-      // A strip or an effect being dragged.
+      // A slot dragged from another strip's column, held over this strip.
       const d = ui.itemDrag;
-      const stripDrag = !!d && d.group === 'strips';
-      const from = stripDrag ? song.trackOrder.indexOf(d.id) : -1;
-      W.setClass(el, 'is-dragging', stripDrag && d.id === id);
-      const target = stripDrag && !master && d.over === index && d.id !== id;
-      W.setClass(el, 'is-drop-before', target && from > index);
-      W.setClass(el, 'is-drop-after', target && from < index);
-      const fxDrop = !!d && String(d.group).startsWith('fx:') && d.zone === id && d.group !== 'fx:' + id;
-      W.setClass(el, 'is-fx-drop', fxDrop);
-      if (fxDrop) el.dataset.dropWord = d.copy ? 'Copy here' : 'Move here';
-
-      // The effects, by name: lit when on.
-      /** @type {Effect[]} */
-      const fx = master ? slotEffects(song.mixer[0]) : t ? t.effects : [];
-      const key = fx.map((f) => f.id + f.type + (f.on ? 1 : 0)).join(',');
-      if (key !== fxKey) {
-        fxKey = key;
-        fxList.replaceChildren(...fx.map((f) => {
-          const type = defs.effects.types[f.type];
-          const full = type ? type.name : f.type;
-          const row = button('mx-fx-row' + (f.on ? ' is-on' : ''), '', ACTION_FX_TOGGLE, { chain: id, id: f.id },
-            full + (f.on ? ': on' : ': off') + '. Click to switch it ' + (f.on ? 'off' : 'on') + ', double-click to show it in the rack.');
-          row.dataset.dblaction = ACTION_FX_SHOW;
-          row.append(W.el('span', 'mx-fx-lamp'), W.el('span', 'mx-fx-text', type ? type.short : f.type));
-          return row;
-        }));
-      }
+      const drop = !!d && String(d.group).startsWith('slots:') && String(d.zone) === id && d.group !== 'slots:' + n;
+      W.setClass(el, 'is-fx-drop', drop);
+      if (drop) el.dataset.dropWord = mt.slots.some((f) => !f) ? (d.copy ? 'Copy here' : 'Move here') : 'No empty slot';
     },
     meter(left, right, now) { meter.update({ peaks: [left, right], now }); },
     limit(gain, now) {
@@ -224,26 +239,16 @@ function makeStrip(id, defs) {
       }
       const on = now - limitAt < LIMIT_HOLD_MS;
       W.setClass(limit, 'is-on', on);
-      const text = on ? '−' + reductionDb(limitLow).toFixed(1) + ' dB' : '';
-      if (text !== limitShown) { limitShown = text; W.setText(limitValue, text); }
+      // One line: the word while it rests, how many dB it turns down while it works.
+      const text = on ? '−' + reductionDb(limitLow).toFixed(1) : '';
+      if (text !== limitShown) { limitShown = text; W.setText(limitValue, text); limitText.hidden = on; }
     },
   };
 }
 
 /**
- * The strip that is picked: the master after a click on its strip, else the picked track's.
- * @param {Song} song
- * @param {UiState} ui
- * @returns {string}  a track id or 'master'
- */
-export function shownChain(song, ui) {
-  if (ui.mixerSel === 'master') return 'master';
-  return song.tracks[ui.selectedTrack] ? ui.selectedTrack : 'master';
-}
-
-/**
- * The menu of a strip: rename, colour, move. One for the whole mixer, shown under the strip it
- * was opened on.
+ * The menu of a strip: rename, colour. One for the whole mixer, shown under the strip it was
+ * opened on.
  * @returns {{el: HTMLElement, update: (song: Song, ui: UiState, anchor: DOMRect|null) => void}}
  */
 function createStripMenu() {
@@ -254,35 +259,36 @@ function createStripMenu() {
   backdrop.dataset.action = ACTION_CANCEL;
   const sheet = W.el('div', 'menu-sheet mx-menu');
   const title = W.el('p', 'menu-title');
-  const rename = button('menu-item', 'Rename', ACTION_STRIP_RENAME_START, {}, 'Type a new name (also: double-click the name)');
+  const rename = button('menu-item', 'Rename', ACTION_STRIP_RENAME_START, {}, 'Type a name (also: double-click the name). An empty name shows its number again.');
   const colours = W.el('div', 'mx-menu-colors');
   /** @type {HTMLButtonElement[]} */
   const swatches = [];
+  const plain = button('color-swatch mx-swatch-default', '', ACTION_STRIP_COLOR, { color: '-1' }, 'No colour of its own');
+  plain.style.setProperty('--swatch', 'var(--mx-default-color)');
+  swatches.push(plain);
+  colours.append(plain);
   for (let c = 0; c < TRACK_COLORS; c++) {
-    const s = button('color-swatch', '', ACTION_TRACK_COLOR, { color: String(c) }, 'Colour ' + (c + 1));
+    const s = button('color-swatch', '', ACTION_STRIP_COLOR, { color: String(c) }, 'Colour ' + (c + 1));
     s.style.setProperty('--swatch', 'var(--track-' + c + ')');
     swatches.push(s);
     colours.append(s);
   }
-  const left = button('pill-btn', '◂ Left', ACTION_STRIP_MOVE, { dir: '-1' }, 'Move this track one place left (also: drag the name)');
-  const right = button('pill-btn', 'Right ▸', ACTION_STRIP_MOVE, { dir: '1' }, 'Move this track one place right (also: drag the name)');
-  const move = W.el('div', 'mx-menu-line');
-  move.append(W.el('span', 'mx-menu-caption', 'Move'), left, right);
-  sheet.append(title, rename, W.el('div', 'menu-rule'), W.el('p', 'mx-menu-caption mx-menu-colors-caption', 'Colour'), colours, W.el('div', 'menu-rule'), move);
+  const renameRule = W.el('div', 'menu-rule');
+  sheet.append(title, rename, renameRule, W.el('p', 'mx-menu-caption mx-menu-colors-caption', 'Colour'), colours);
   root.append(backdrop, sheet);
 
   return {
     el: root,
     update(song, ui, anchor) {
-      const t = song.tracks[ui.stripMenu];
-      root.hidden = !t || !anchor;
-      if (!t || !anchor) return;
-      W.setText(title, t.name + ' · track');
-      for (const b of [rename, left, right, ...swatches]) b.dataset.id = t.id;
-      swatches.forEach((s, c) => W.setClass(s, 'is-current', c === t.color));
-      const at = song.trackOrder.indexOf(t.id);
-      left.disabled = at <= 0;
-      right.disabled = at >= song.trackOrder.length - 1;
+      const n = ui.stripMenu;
+      const mt = n >= 0 ? song.mixer[n] : null;
+      root.hidden = !mt || !anchor;
+      if (!mt || !anchor) return;
+      W.setText(title, n === 0 ? 'Master' : 'Mixer track ' + n + (mt.name ? ' · ' + mt.name : ''));
+      rename.hidden = n === 0;
+      renameRule.hidden = n === 0;
+      for (const b of [rename, ...swatches]) b.dataset.mixer = String(n);
+      swatches.forEach((s) => W.setClass(s, 'is-current', Number(s.dataset.color) === mt.color));
       // Under the strip's name; above it when there is no room below.
       const box = sheet.getBoundingClientRect();
       const gap = 2;
@@ -299,18 +305,31 @@ function createStripMenu() {
 export function createMixerPane(ctx) {
   const root = W.el('div', 'mixer');
   const strips = W.el('div', 'mx-strips');
-  const rackWrap = W.el('div', 'mx-rack');
-  const rack = createFxRack({ defs: ctx.defs, named: true });
-  rackWrap.append(rack.el);
+  const side = createSlotColumn({ defs: ctx.defs });
   const menu = createStripMenu();
-  root.append(strips, rackWrap, menu.el);
-  /** @type {Map<string, Strip>} */
-  const made = new Map();
-  const masterStrip = makeStrip('master', ctx.defs);
-  strips.append(masterStrip.el);
+  root.append(strips, side.el, menu.el, side.pops);
+  /** @type {Strip[]} */
+  const made = [];
+  /** The strip picked when the strips were last drawn (a new pick is scrolled into view). */
+  let shownSel = -1;
 
   // The pane's own tool: every solo off.
-  const soloOff = button('pill-btn mx-solo-off', 'Solo off', ACTION_SOLO_CLEAR, {}, 'Take every track out of solo (Shift+U)');
+  const soloOff = button('pill-btn mx-solo-off', 'Solo off', ACTION_SOLO_CLEAR, {}, 'Take every instrument and every mixer track out of solo (Shift+U)');
+
+  /**
+   * Scrolls the strips sideways so a strip is in view beside the master (which stays at the left).
+   * @param {HTMLElement} el
+   * @returns {void}
+   */
+  function bringIntoView(el) {
+    const master = made[0] ? made[0].el.offsetWidth : 0;
+    const left = el.offsetLeft - strips.offsetLeft;
+    const right = left + el.offsetWidth;
+    const viewL = strips.scrollLeft + master;
+    const viewR = strips.scrollLeft + strips.clientWidth;
+    if (left < viewL) strips.scrollLeft = Math.max(0, left - master - 8);
+    else if (right > viewR) strips.scrollLeft = right - strips.clientWidth + 8;
+  }
 
   return {
     el: root,
@@ -321,28 +340,25 @@ export function createMixerPane(ctx) {
      * @returns {void}
      */
     update(song, ui) {
-      const ids = new Set(song.trackOrder);
-      for (const [id, s] of made) if (!ids.has(id)) { s.el.remove(); made.delete(id); }
-      song.trackOrder.forEach((id, i) => {
-        let s = made.get(id);
-        if (!s) { s = makeStrip(id, ctx.defs); made.set(id, s); }
-        if (strips.children[i] !== s.el) strips.insertBefore(s.el, strips.children[i] || null);
-        s.update(song, ui, i);
+      while (made.length < song.mixer.length) {
+        const s = makeStrip(made.length, ctx.defs);
+        made.push(s);
+        strips.append(s.el);
+      }
+      made.forEach((s, n) => {
+        s.update(song, ui);
+        W.setClass(s.el, 'is-picked', n === ui.mixerSel);
       });
-      // The master stays last.
-      if (strips.lastElementChild !== masterStrip.el) strips.append(masterStrip.el);
-      masterStrip.update(song, ui, -1);
-      const soloed = song.trackOrder.filter((id) => song.tracks[id].solo).length;
+      const soloed = song.trackOrder.filter((id) => song.tracks[id].solo).length + song.mixer.filter((mt, n) => n > 0 && mt.solo).length;
       soloOff.disabled = soloed === 0;
       W.setClass(soloOff, 'is-on', soloed > 0);
       W.setText(soloOff, soloed > 1 ? 'Solo off (' + soloed + ')' : 'Solo off');
-      // The picked strip is the picked track's (so the mixer follows the track list and the other
-      // panes), or the master once its strip was clicked. Its effects show in the rack.
-      const chain = shownChain(song, ui);
-      for (const [id, s] of made) W.setClass(s.el, 'is-picked', id === chain);
-      W.setClass(masterStrip.el, 'is-picked', chain === 'master');
-      rack.update(song, ui, chain);
-      const open = made.get(ui.stripMenu);
+      side.update(song, ui);
+      if (ui.mixerSel !== shownSel && made[ui.mixerSel]) {
+        shownSel = ui.mixerSel;
+        bringIntoView(made[ui.mixerSel].el);
+      }
+      const open = ui.stripMenu >= 0 ? made[ui.stripMenu] : undefined;
       menu.update(song, ui, open ? open.head.getBoundingClientRect() : null);
     },
     /**
@@ -351,13 +367,13 @@ export function createMixerPane(ctx) {
      * @returns {void}
      */
     meter(m, now) {
-      const left = m.tracksL || m.tracks || {};
-      const right = m.tracksR || m.tracks || {};
-      for (const [id, s] of made) s.meter(left[id] || 0, right[id] || 0, now);
       const mm = m.master || [0, 0];
-      masterStrip.meter(mm[0], mm[1], now);
-      masterStrip.limit(typeof m.limit === 'number' ? m.limit : 1, now);
-      rack.meter(m, now);
+      made.forEach((s, n) => {
+        if (n === 0) s.meter(mm[0], mm[1], now);
+        else s.meter(m.mixL ? m.mixL[n] || 0 : 0, m.mixR ? m.mixR[n] || 0 : 0, now);
+      });
+      if (made[0]) made[0].limit(typeof m.limit === 'number' ? m.limit : 1, now);
+      side.meter(m, now);
     },
   };
 }

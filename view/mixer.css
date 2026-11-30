@@ -1,12 +1,15 @@
-/* The Mixer pane and the effects racks (view/mixerPane.js, view/fxRack.js). Every colour and size
-   is a theme value: the --mx-* and --fx-* ones are listed with the rest in
-   data/themes/default.json. */
+/* The Mixer pane (view/mixerPane.js), the slot column beside its strips (view/slotColumn.js), the
+   mixer number box with its menu and note (view/mixRoute.js), and the instruments' effects racks
+   (view/fxRack.js). Every colour and size is a theme value: the --mx-*, --slot-*, --route-* and
+   --fx-* ones are listed with the rest in data/themes/default.json. */
 
-/* ---- The mixer: strips, then the picked strip's effects ---- */
+/* ---- The mixer: the strips, then the picked strip's slots ---- */
 .mixer {
   height: 100%;
   display: flex;
   min-height: 0;
+  /* A wide mixer shows the picked slot's controls beside the slot column instead of under it. */
+  container: mixer / inline-size;
 }
 
 .pane-mixer .pane-body { overflow: hidden; }
@@ -24,7 +27,7 @@
   scrollbar-width: thin;
 }
 
-/* A strip is as tall as the pane: the fader and the meters take what the name row leaves. */
+/* A strip is as tall as the pane: the fader and the meters take what the other rows leave. */
 .mx-strip {
   position: relative;
   flex: none;
@@ -36,60 +39,65 @@
   padding: var(--mx-strip-pad);
   background: var(--mx-strip-bg);
   border: 1px solid var(--mx-strip-line);
-  border-top: var(--mx-color-bar-h) solid var(--track-color, var(--line-2));
+  border-top: var(--mx-color-bar-h) solid var(--strip-color, var(--line-2));
   border-radius: var(--r-2);
   cursor: pointer;
 }
 
-.mx-strip:hover { background: var(--mx-strip-hover-bg); border-color: var(--mx-strip-hover-line); border-top-color: var(--track-color, var(--line-2)); }
+.mx-strip:hover { background: var(--mx-strip-hover-bg); border-color: var(--mx-strip-hover-line); border-top-color: var(--strip-color, var(--line-2)); }
 
-/* The picked strip: lifted, ringed, its number filled with the track's colour. */
+/* The picked strip: lifted, ringed, its number filled with its colour. */
 .mx-strip.is-picked {
   background: var(--mx-strip-picked-bg);
   border-color: var(--mx-strip-picked-line);
-  border-top-color: var(--track-color, var(--accent));
+  border-top-color: var(--strip-color, var(--accent));
   box-shadow: 0 0 0 1px var(--mx-strip-picked-line);
 }
 
-/* The master stays in view at the right however many strips there are: the others scroll under it. */
-.mx-master { position: sticky; right: 0; z-index: 2; width: var(--mx-master-w); margin-left: var(--mx-master-gap); box-shadow: calc(-1 * var(--mx-master-gap)) 0 0 var(--bg-panel); }
-.mx-master.is-picked { box-shadow: 0 0 0 1px var(--mx-strip-picked-line), calc(-1 * var(--mx-master-gap)) 0 0 var(--bg-panel); }
+/* A strip nothing plays into: drawn faint, so the strips in use stand out. Picked, or under the
+   pointer, it comes back up. */
+.mx-strip.is-unused > * { opacity: var(--mx-unused-alpha); }
+.mx-strip.is-unused:hover > *, .mx-strip.is-unused.is-picked > * { opacity: 1; }
 
-/* ---- The name row ---- */
-.mx-head { flex: none; display: flex; align-items: center; gap: 0.3rem; height: var(--mx-head-h); min-width: 0; }
+/* The master stays in view at the left however far the strips are scrolled: the others pass under it. */
+.mx-master { position: sticky; left: 0; z-index: 2; width: var(--mx-master-w); margin-right: var(--mx-master-gap); box-shadow: var(--mx-master-gap) 0 0 var(--bg-panel); }
+.mx-master.is-picked { box-shadow: 0 0 0 1px var(--mx-strip-picked-line), var(--mx-master-gap) 0 0 var(--bg-panel); }
+
+/* ---- The head: number, name, menu ---- */
+.mx-head { flex: none; display: flex; align-items: center; gap: 0.25rem; height: var(--mx-head-h); min-width: 0; }
 
 .mx-num {
   flex: none;
-  min-width: 1.15rem;
+  min-width: 1.25rem;
   padding: 0 0.2rem;
-  height: 1.05rem;
-  line-height: 1.05rem;
+  height: 1.15rem;
+  line-height: 1.15rem;
   text-align: center;
-  font-size: var(--fs-2xs);
-  font-weight: 700;
+  font-size: var(--fs-xs);
+  font-weight: 750;
   font-variant-numeric: tabular-nums;
-  color: var(--track-color);
-  background: color-mix(in srgb, var(--track-color) var(--mx-num-wash), transparent);
+  color: var(--text-1);
+  background: color-mix(in srgb, var(--strip-color) var(--mx-num-wash), var(--bg-inset));
   border-radius: var(--r-1);
 }
 
-.mx-strip.is-picked .mx-num { color: var(--ink-on-bright); background: var(--track-color); }
+.mx-strip.is-picked .mx-num { color: var(--ink-on-bright); background: var(--strip-color); }
 
 .mx-name {
   flex: 1;
   min-width: 0;
   font-size: var(--fs-xs);
-  font-weight: 600;
+  font-weight: 650;
   line-height: var(--mx-head-h);
-  color: var(--text-2);
+  color: var(--text-1);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   user-select: none;
 }
 
-.mx-strip:hover .mx-name { color: var(--text-1); }
-.mx-strip.is-picked .mx-name { color: var(--text-1); font-weight: 700; }
+.mx-name.is-unnamed { color: var(--text-3); font-weight: 500; }
+.mx-strip.is-picked .mx-name { font-weight: 700; }
 .mx-strip.is-muted .mx-name, .mx-strip.is-quiet .mx-name { color: var(--mx-name-quiet); }
 
 .mx-rename {
@@ -107,26 +115,34 @@
 }
 
 /* The menu button: faint until the strip is pointed at, picked, or its menu is open. */
-.mx-more { width: 1.1rem; height: 1.1rem; font-size: var(--fs-xs); opacity: 0.3; }
+.mx-more { flex: none; width: 1rem; height: 1.1rem; font-size: var(--fs-2xs); opacity: 0.3; }
 .mx-strip:hover .mx-more, .mx-strip.is-picked .mx-more, .mx-more:focus-visible { opacity: 1; }
 .mx-more.is-on { opacity: 1; color: var(--accent); border-color: var(--accent-dim); }
 
-/* ---- The level and the side column ---- */
-.mx-main { flex: 1; min-height: 0; display: flex; gap: var(--mx-col-gap); }
+/* ---- Who plays into it: a chip per instrument, in its colour ---- */
+.mx-who { flex: none; height: var(--mx-who-h); display: flex; flex-direction: column; gap: 1px; min-width: 0; overflow: hidden; }
 
-/* The meters stand as tall as the fader's track; the level in dB sits under the fader. */
-.mx-level { flex: none; min-height: 0; display: flex; align-items: stretch; gap: 0.2rem; }
-.mx-level .meter-v { height: auto; margin-bottom: calc(var(--mx-readout-h) + var(--mx-row-gap)); }
-.mx-level .meter-v .meter-bar { width: var(--mx-meter-bar-w); }
-.mx-strip .fader-mixer { grid-template-rows: minmax(0, 1fr) var(--mx-readout-h); gap: var(--mx-row-gap); min-height: 0; }
-.mx-strip .fader-body { height: auto; min-height: 0; gap: 0.15rem; }
-.mx-strip .fader-mixer .fader-track { margin: 0 0.6rem 0 0.3rem; }
-.mx-strip .fader-mixer .fader-thumb { width: var(--mx-cap-w); }
-.mx-strip .fader-scale { width: 1.05rem; }
-.mx-strip .fader-readout { line-height: var(--mx-readout-h); font-size: var(--fs-2xs); }
-.mx-strip.is-muted .mx-level, .mx-strip.is-quiet .mx-level { opacity: var(--mx-quiet-alpha); }
+.mx-chip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: var(--mx-chip-h);
+  min-width: 0;
+  padding: 0 0.25rem;
+  font-size: var(--mx-chip-font);
+  font-weight: 600;
+  color: var(--text-1);
+  background: color-mix(in srgb, var(--track-color) var(--mx-chip-wash), var(--mx-chip-bg));
+  border-radius: var(--r-1);
+}
 
-.mx-side { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--mx-row-gap); }
+.mx-chip-dot { flex: none; width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--track-color); }
+.mx-chip-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mx-chip-more { color: var(--text-2); background: none; font-weight: 500; }
+.mx-who-none { padding: 0.1rem 0.15rem; font-size: var(--fs-2xs); line-height: 1.25; color: var(--text-3); }
+
+/* ---- Pan, mute, solo ---- */
 .mx-buttons { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 0.2rem; }
 .mx-buttons .toggle-square { width: auto; height: var(--mx-button-h); }
 
@@ -135,20 +151,16 @@
 .mx-pan .fader-head { font-size: var(--fs-2xs); gap: 0.2rem; }
 .mx-pan .fader-track { margin: 0.12rem 0.2rem 0.2rem; }
 
-/* The master: the limiter's sign where a track has mute, solo and pan. */
+/* The master: the limiter's sign where a mixer track has its solo. */
 .mx-limit {
-  flex: none;
   display: flex;
   align-items: center;
-  flex-direction: column;
   justify-content: center;
-  gap: 0.1rem;
-  height: var(--mx-limit-h);
-  padding: 0 0.2rem;
+  height: var(--mx-button-h);
+  padding: 0 0.15rem;
   font-size: var(--fs-2xs);
   font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   color: var(--mx-limit-idle);
   border: 1px solid var(--line-2);
   border-radius: var(--r-1);
@@ -160,53 +172,25 @@
 .mx-limit-value { letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .mx-limit.is-on { color: var(--mx-limit-ink); background: var(--mx-limit-on); border-color: var(--mx-limit-on); box-shadow: 0 0 0.4rem var(--clip-glow); }
 
-/* ---- The effects of a strip, by name ---- */
-/* More effects than fit: the list scrolls (the wheel), and its last line fades out to say so. */
-.mx-fx {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding-bottom: var(--mx-fx-fade);
-  overflow-x: hidden;
-  overflow-y: auto;
-  scrollbar-width: none;
-  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--mx-fx-fade)), transparent);
-}
+/* ---- The level: meters beside the fader, the level in dB under it ---- */
+.mx-level { flex: 1; min-height: 0; display: flex; align-items: stretch; justify-content: center; gap: 0.2rem; }
+.mx-level .meter-v { height: auto; margin-bottom: calc(var(--mx-readout-h) + var(--mx-row-gap)); }
+.mx-level .meter-v .meter-bar { width: var(--mx-meter-bar-w); }
+.mx-strip .fader-mixer { grid-template-rows: minmax(0, 1fr) var(--mx-readout-h); gap: var(--mx-row-gap); min-height: 0; }
+.mx-strip .fader-body { height: auto; min-height: 0; gap: 0.1rem; }
+.mx-strip .fader-mixer .fader-track { margin: 0 0.45rem 0 0.25rem; }
+.mx-strip .fader-mixer .fader-thumb { width: var(--mx-cap-w); }
+.mx-strip .fader-scale { width: 1.05rem; }
+.mx-strip .fader-readout { line-height: var(--mx-readout-h); font-size: var(--fs-2xs); }
+.mx-strip.is-muted .mx-level, .mx-strip.is-quiet .mx-level { opacity: var(--mx-quiet-alpha); }
 
-.mx-fx-row {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 0.28rem;
-  width: 100%;
-  height: var(--mx-fx-row-h);
-  padding: 0 0.25rem;
-  font-size: var(--mx-fx-font);
-  font-weight: 600;
-  line-height: 1;
-  text-align: left;
-  color: var(--mx-fx-text-off);
-  background: var(--mx-fx-bg);
-  border: 0;
-  border-radius: var(--r-1);
-  cursor: pointer;
-}
+/* ---- Its slots, as ten small marks along the foot ---- */
+.mx-marks { flex: none; display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; height: var(--mx-mark-h); }
+.mx-mark { border-radius: 1px; background: var(--mx-mark-empty); }
+.mx-mark.is-full { background: var(--mx-mark-full); }
+.mx-mark.is-full.is-off { background: var(--mx-mark-off); }
 
-.mx-fx-row.is-on { color: var(--mx-fx-text-on); }
-.mx-fx-row:hover { color: var(--text-1); background: var(--mx-fx-hover-bg); }
-.mx-fx-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.mx-fx-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-/* The lamp: a ring when the effect is off, lit when it is on. */
-.mx-fx-lamp { flex: none; width: var(--mx-fx-lamp); height: var(--mx-fx-lamp); border-radius: 50%; border: 1px solid var(--mx-fx-lamp-off); }
-.mx-fx-row.is-on .mx-fx-lamp { background: var(--mx-fx-lamp-on); border-color: var(--mx-fx-lamp-on); box-shadow: 0 0 0.3rem var(--accent-glow); }
-
-/* ---- Dragging: a strip to a new place, an effect onto a strip ---- */
-.mx-strip.is-dragging { opacity: 0.45; }
-.mx-strip.is-drop-before { box-shadow: calc(-1 * var(--mx-drop-line-w)) 0 0 var(--mx-drop); }
-.mx-strip.is-drop-after { box-shadow: var(--mx-drop-line-w) 0 0 var(--mx-drop); }
+/* ---- A slot dragged onto a strip ---- */
 .mx-strip.is-fx-drop { border-color: var(--mx-drop); box-shadow: 0 0 0 1px var(--mx-drop); }
 
 .mx-strip.is-fx-drop::after {
@@ -215,8 +199,8 @@
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  padding: 0.2rem 0.5rem;
-  font-size: var(--fs-xs);
+  padding: 0.2rem 0.4rem;
+  font-size: var(--fs-2xs);
   font-weight: 700;
   white-space: nowrap;
   color: var(--accent-ink);
@@ -226,33 +210,223 @@
   pointer-events: none;
 }
 
-/* ---- A strip's menu ---- */
-.mx-menu-pop .choice-backdrop, .fx-menu-pop .choice-backdrop { z-index: 59; }
-.mx-menu, .fx-menu { position: fixed; z-index: 60; gap: 3px; }
+/* ---- Menus fixed to the screen: a strip's, an effect's, a slot's, the mixer number's ---- */
+.mx-menu-pop .choice-backdrop, .fx-menu-pop .choice-backdrop, .slot-pop .choice-backdrop, .route-pop .choice-backdrop { z-index: 59; }
+.mx-menu, .fx-menu, .slot-types, .slot-menu, .route-menu { position: fixed; z-index: 60; gap: 3px; }
 .mx-menu { min-width: 11.6rem; }
-.mx-menu .menu-item:disabled, .fx-menu .menu-item:disabled { opacity: 0.4; cursor: default; background: none; }
-.mx-menu-line { display: flex; align-items: center; gap: 0.35rem; padding: 0.15rem 0.3rem; min-height: 1.9rem; }
-.mx-menu-line .pill-btn { flex: 1; }
-.mx-menu-caption { flex: none; width: 3.2rem; margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
-.mx-menu-colors-caption { width: auto; padding: 0.15rem 0.3rem 0; }
-.mx-menu-colors { display: grid; grid-template-columns: repeat(6, 1.4rem); gap: 0.3rem; padding: 0.2rem 0.3rem 0.3rem; }
+.mx-menu .menu-item:disabled, .fx-menu .menu-item:disabled, .slot-menu .menu-item:disabled, .route-menu .menu-item:disabled { opacity: 0.4; cursor: default; background: none; }
+.mx-menu-caption { flex: none; margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
+.mx-menu-colors-caption { padding: 0.15rem 0.3rem 0; }
+.mx-menu-colors { display: grid; grid-template-columns: repeat(7, 1.4rem); gap: 0.3rem; padding: 0.2rem 0.3rem 0.3rem; }
 
-/* ---- The rack beside the strips ---- */
-.mx-rack {
-  flex: 0 1 auto;
-  width: var(--mx-rack-w);
-  min-width: 0;
-  overflow: auto;
+/* ---- The slot column (view/slotColumn.js) ---- */
+.slot-side {
+  flex: none;
+  width: var(--slot-col-w);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
   border-left: 1px solid var(--line-1);
-  padding: 0.35rem 0.5rem 0.5rem;
+  scrollbar-width: thin;
 }
 
-/* ---- The effects rack (mixer and instrument window) ---- */
+.slot-col { flex: none; display: flex; flex-direction: column; gap: 0.3rem; padding: 0.4rem 0.45rem 0.45rem; }
+.slot-head { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
+
+.slot-head-num {
+  flex: none;
+  min-width: 1.45rem;
+  height: 1.3rem;
+  padding: 0 0.25rem;
+  line-height: 1.3rem;
+  text-align: center;
+  font-size: var(--fs-sm);
+  font-weight: 750;
+  color: var(--ink-on-bright);
+  background: var(--strip-color);
+  border-radius: var(--r-1);
+}
+
+.slot-head-name { min-width: 0; font-size: var(--fs-sm); font-weight: 700; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slot-head-name.is-unnamed { color: var(--text-2); font-weight: 600; }
+
+/* The words that say which way the sound runs, and where it goes after the last slot. */
+.slot-flow, .slot-foot { display: flex; align-items: center; gap: 0.3rem; margin: 0; font-size: var(--fs-2xs); line-height: 1.3; color: var(--slot-flow-text); }
+.slot-flow-arrow { font-weight: 700; color: var(--slot-flow-line); }
+.slot-foot { padding-left: 0.1rem; }
+
+/* The slots, with a line down their left side that ends in an arrow: the way the sound runs. */
+.slot-list { position: relative; display: grid; gap: 2px; padding-left: 0.7rem; }
+.slot-list::before { content: ''; position: absolute; left: 0.22rem; top: 0.3rem; bottom: 0.45rem; width: 2px; background: var(--slot-flow-line); border-radius: 1px; }
+.slot-list::after { content: ''; position: absolute; left: calc(0.22rem - 4px); bottom: 0.05rem; border: 5px solid transparent; border-bottom: 0; border-top: 6px solid var(--slot-flow-line); }
+
+.slot {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: var(--slot-row-h);
+  min-width: 0;
+  padding: 0 0.2rem 0 0.15rem;
+  background: var(--slot-bg);
+  border: 1px solid var(--slot-line);
+  border-radius: var(--r-1);
+}
+
+.slot:hover { background: var(--slot-hover-bg); }
+.slot.is-empty { background: var(--slot-empty-bg); border-style: dashed; }
+.slot.is-picked { background: var(--slot-picked-bg); border-color: var(--slot-picked-line); box-shadow: inset 3px 0 0 var(--slot-picked-line); }
+.slot.is-pop { border-color: var(--accent-dim); }
+.slot.is-dragging { opacity: 0.45; }
+.slot.is-drop-here { outline: var(--mx-drop-line-w) solid var(--slot-drop); outline-offset: -1px; }
+.slot.is-drop-swap { outline: var(--mx-drop-line-w) dashed var(--slot-drop); outline-offset: -1px; }
+
+.slot-num { flex: none; width: var(--slot-num-w); text-align: right; font-size: var(--fs-2xs); font-weight: 650; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.slot.is-full .slot-num { color: var(--text-2); }
+
+/* The name: a click shows the controls, a drag moves the effect. */
+.slot-name {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 0.15rem;
+  border: 0;
+  background: none;
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  text-align: left;
+  cursor: grab;
+}
+
+.slot-name:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.slot-type-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slot.is-off .slot-type-name { color: var(--text-3); }
+.slot-add { flex-direction: row; align-items: center; justify-content: flex-start; gap: 0.3rem; color: var(--slot-empty-text); font-weight: 500; cursor: pointer; }
+.slot-add:hover { color: var(--text-1); }
+.slot-plus { font-weight: 700; }
+
+/* A compressor's turn-down, as a thin bar under its name. */
+.slot-gr { position: relative; display: block; height: var(--slot-gr-h); background: var(--bg-inset); border-radius: 1px; overflow: hidden; }
+.slot-gr-fill { position: absolute; top: 0; bottom: 0; right: 0; width: calc(var(--level, 0) * 100%); background: var(--slot-gr); }
+
+.slot-knob { --size: var(--slot-knob); flex: none; width: var(--slot-knob); gap: 0; }
+.slot-knob .knob-label { display: none; }
+.slot .toggle-power, .slot-edit-head .toggle-power { flex: none; }
+.slot-more { flex: none; width: 1.1rem; height: 1.2rem; font-size: var(--fs-xs); opacity: 0.45; }
+.slot:hover .slot-more, .slot.is-picked .slot-more, .slot.is-pop .slot-more, .slot-edit .slot-more { opacity: 1; }
+
+/* ---- The picked slot's controls ---- */
+.slot-edit { flex: none; display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; padding: 0.4rem 0.45rem 0.5rem; border-top: 1px solid var(--line-1); }
+.slot-edit-head { display: flex; align-items: center; gap: 0.3rem; min-height: 1.6rem; }
+.slot-edit-power, .slot-edit-mix { display: inline-flex; align-items: center; flex: none; }
+.slot-edit-name { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: 700; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slot-edit.is-off .slot-edit-name { color: var(--text-3); }
+.slot-edit.is-off .fx-body { opacity: var(--fx-off-alpha); }
+.slot-edit-body .fx-body { padding: 0; }
+.slot-close { flex: none; width: 1.2rem; height: 1.2rem; }
+
+/* A wide mixer: the controls beside the slot column, each scrolling on its own. */
+@container mixer (min-width: 60rem) {
+  .slot-side.has-edit { flex-direction: row; width: auto; overflow: hidden; }
+  .slot-side.has-edit .slot-col { width: var(--slot-col-w); overflow-y: auto; scrollbar-width: thin; }
+  .slot-side.has-edit .slot-edit { width: var(--slot-edit-w); overflow-y: auto; border-top: 0; border-left: 1px solid var(--line-1); scrollbar-width: thin; }
+}
+
+/* The list of effect types for a slot, and a slot's menu: fixed to the screen under the slot. */
+.slot-types { min-width: 14rem; }
+.slot-types-grid { display: grid; grid-template-columns: repeat(2, minmax(6.5rem, 1fr)); gap: 2px; }
+.slot-type.is-current { color: var(--accent); }
+.slot-menu { min-width: 11rem; }
+
+/* ---- The mixer number box (view/mixRoute.js): on a sequencer line and in the instrument bar ---- */
+.seq-mix-slot { display: flex; align-items: center; }
+
+.mixbox {
+  display: inline-flex;
+  align-items: stretch;
+  flex: none;
+  height: var(--route-box-h);
+  background: color-mix(in srgb, var(--route-color) var(--route-wash), var(--route-bg));
+  border: 1px solid var(--route-line);
+  border-radius: var(--r-1);
+  overflow: hidden;
+}
+
+.mixbox.is-master { background: var(--route-bg); }
+.mixbox.is-active, .mixbox.is-menu, .mixbox:focus-within { border-color: var(--accent); }
+
+.mixbox-input {
+  width: var(--route-box-w);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--route-text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 750;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  cursor: ns-resize;
+  outline: none;
+}
+
+.mixbox-input:focus { cursor: text; background: var(--display-bg); }
+.mixbox.is-master .mixbox-input { color: var(--route-master-text); }
+.mixbox-compact .mixbox-input { font-size: var(--fs-xs); }
+
+.mixbox-more {
+  flex: none;
+  width: var(--route-more-w);
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--route-line);
+  background: none;
+  color: var(--text-3);
+  font-size: var(--fs-2xs);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.mixbox-more:hover, .mixbox.is-menu .mixbox-more { color: var(--text-1); background: var(--bg-hover); }
+
+/* In the instrument window's bar: a small caption, and a little larger. */
+.inst-mix { display: inline-flex; align-items: center; gap: 0.3rem; flex: none; }
+.inst-mix-caption { font-size: var(--fs-2xs); font-weight: 650; letter-spacing: var(--track); text-transform: uppercase; color: var(--text-3); }
+.inst-mixbox { --route-box-w: var(--route-box-w-bar); --route-box-h: var(--route-box-h-bar); }
+
+/* Its menu: every mixer track by number and name, and who already plays into it. */
+.route-menu { width: var(--route-menu-w); }
+.route-free { font-weight: 650; }
+.route-list { display: grid; gap: 1px; max-height: var(--route-list-h); overflow-y: auto; scrollbar-width: thin; }
+.route-item { display: flex; align-items: center; gap: 0.45rem; min-width: 0; }
+.route-num { flex: none; min-width: 1.5rem; height: 1.15rem; line-height: 1.15rem; text-align: center; font-size: var(--fs-2xs); font-weight: 750; color: var(--text-1); background: color-mix(in srgb, var(--route-color) var(--route-wash), var(--route-bg)); border-radius: var(--r-1); font-variant-numeric: tabular-nums; }
+.route-name { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.route-who { flex: 1 1 0; min-width: 0; text-align: right; font-size: var(--fs-2xs); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.route-item.is-current { background: var(--accent-fill); }
+.route-item.is-current .route-num { color: var(--ink-on-bright); background: var(--route-color); }
+.route-item:not(.is-used) .route-num { color: var(--text-3); }
+
+/* The line under an instrument's own effects: its mixer track's slots come after them. */
+.route-note { display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem 0.5rem; padding: 0.45rem 0.55rem; border-top: 1px solid var(--line-1); font-size: var(--fs-2xs); line-height: 1.35; color: var(--route-note-text); }
+.route-note-arrow { flex: none; font-size: var(--fs-sm); font-weight: 700; color: var(--route-color); }
+.route-note-text { flex: 1 1 12rem; min-width: 0; }
+.route-note-btn { flex: none; }
+.fxl > .route-note { margin-top: auto; }
+
+/* ---- An instrument's effects rack (the instrument window) ---- */
 .fx-rack { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
 .fx-head { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.45rem; min-height: var(--control-h); }
 .fx-head-dot { flex: none; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--track-color, var(--line-3)); }
 .fx-head-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-1); }
-.mx-rack .fx-head-title { text-transform: none; letter-spacing: 0; font-size: var(--fs-sm); }
+
 .fx-head .panel-tag { flex: none; }
 
 .fx-pop { position: absolute; right: 0; top: calc(100% + 3px); z-index: 45; }
@@ -366,7 +540,7 @@
 .fx.is-dragging { opacity: 0.45; }
 .fx.is-drop-before, .fx.is-drop-after { outline: var(--mx-drop-line-w) solid var(--mx-drop); outline-offset: 1px; }
 
-/* An effect asked for from a mixer strip flashes once. */
+/* An effect asked for from the chain list of the Effects page flashes once. */
 @keyframes fx-flash {
   from { box-shadow: 0 0 0 2px var(--fx-focus-ring), 0 0 1rem var(--accent-glow); }
   to { box-shadow: 0 0 0 2px transparent, 0 0 1rem transparent; }

@@ -707,7 +707,9 @@
 .fxl-item.is-drop-before { box-shadow: inset 0 2px 0 var(--mx-drop); }
 .fxl-item.is-drop-after { box-shadow: inset 0 -2px 0 var(--mx-drop); }
 
-.fx-slot { overflow: auto; padding: 0.4rem 0.5rem 0.5rem; }
+.fx-slot { overflow: auto; padding: 0.4rem 0.5rem 0.5rem; display: flex; flex-direction: column; gap: 0.4rem; }
+/* The line under the rack (its mixer track comes after these): at the bottom of the page. */
+.fx-slot > .route-note { margin: auto -0.5rem -0.5rem; }
 /* On this page the rack's list of types opens downward (in the drum panel it sits at the bottom and opens up). */
 .inst-window .page-fx .fx-pop { top: calc(100% + 3px); bottom: auto; }
 /* The modules one under the other, each in one row: its name on the left, its controls beside it. */

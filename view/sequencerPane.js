@@ -40,8 +40,9 @@
 // without repainting the steps. Every colour and size comes from the theme (--seq-* in
 // data/themes/default.json).
 //
-// A later stage adds a mixer track number to every instrument's line: its place is kept
-// (.seq-mix-slot, between the pan knob and the name; --seq-mix-slot-w wide, 0 for now).
+// Every instrument's line has its mixer number box between the pan knob and the name
+// (.seq-mix-slot, --seq-mix-slot-w wide; view/mixRoute.js): the mixer track it plays into, "M" for
+// the master. Its menu opens under it (uiState.routeMenu with from 'seq').
 
 import * as W from './widgets/index.js';
 import {
@@ -54,6 +55,7 @@ import { evenSpread } from '../input/paramMath.js';
 import { createPresenceLayer } from './presence.js';
 import { createSeqLane, LANES } from './seqLane.js';
 import { createSeqMenu } from './seqMenu.js';
+import { createMixBox, createRouteMenu } from './mixRoute.js';
 import {
   ACTION_TRACK_SELECT, ACTION_TRACK_ADD, ACTION_SEQ_FOLD, ACTION_PAD_PLAY, ACTION_SEQ_MENU,
   ACTION_SEQ_LANE_TOGGLE, ACTION_SEQ_ROW_PLAY, ACTION_SEQ_ROW_ADD, ACTION_INSTRUMENT_OPEN, ACTION_ROLL_OPEN,
@@ -130,6 +132,7 @@ const SOLO = { id: 'solo', name: 'Solo', kind: /** @type {'toggle'} */ ('toggle'
  * @property {{el: HTMLElement, update: (state: {value: number}) => void}} solo
  * @property {{el: HTMLElement, update: (state: {value: number, active?: boolean}) => void}} volume
  * @property {{el: HTMLElement, update: (state: {value: number, active?: boolean}) => void}} pan
+ * @property {ReturnType<typeof createMixBox>} mix   its mixer number box
  */
 
 /**
@@ -261,6 +264,9 @@ export function createSequencerPane(ctx) {
 
   const lane = createSeqLane();
   const menu = createSeqMenu();
+  // The menu of an instrument's mixer number box.
+  const routeMenu = createRouteMenu();
+  const mixers = ctx.defs.limits.mixerTracks;
   // Three bands, each a row of "stays put at the left" + "scrolls sideways": the top band also
   // stays at the top and the bottom band at the bottom of the scrolling area.
   const top = W.el('div', 'seq-band seq-band-top');
@@ -276,7 +282,7 @@ export function createSequencerPane(ctx) {
   bottom.append(lane.head, lane.wrap);
   inner.append(top, mid, bottom);
   scroll.append(inner);
-  body.append(scroll, menu.el);
+  body.append(scroll, menu.el, routeMenu.el);
 
   /**
    * @param {Track} t
@@ -705,8 +711,9 @@ export function createSequencerPane(ctx) {
       c.solo.update({ value: t.solo ? 1 : 0 });
       c.volume.update({ value: t.volume, active: ui.activeKey === scope + '|volume' });
       c.pan.update({ value: t.pan, active: ui.activeKey === scope + '|pan' });
-      c.volume.el.title = 'Volume of ' + t.name + ': ' + W.formatValue(t.volume, VOLUME, { gainDb: true }) + '. Drag up or down; double-click for the start value.';
-      c.pan.el.title = 'Pan of ' + t.name + ': ' + W.formatValue(t.pan, PAN) + '. Drag up or down; double-click for the centre.';
+      c.volume.el.title = t.name + '’s own volume: ' + W.formatValue(t.volume, VOLUME, { gainDb: true }) + '. It comes before its mixer track’s fader. Drag up or down; double-click for the start value.';
+      c.pan.el.title = t.name + '’s own pan: ' + W.formatValue(t.pan, PAN) + '. It comes before its mixer track’s pan. Drag up or down; double-click for the centre.';
+      c.mix.update(song, ui, id);
       c.mute.el.title = t.mute ? t.name + ' is muted. Click to hear it again.' : 'Lit: ' + t.name + ' plays. Click to mute it.';
       W.setClass(c.line, 'is-selected', ui.selectedTrack === id);
       W.setClass(c.line, 'is-muted', t.mute);
@@ -774,13 +781,15 @@ export function createSequencerPane(ctx) {
       volume.el.classList.add('seq-knob');
       const pan = W.createKnob({ def: PAN, scope, size: 'sm', label: 'Pan' });
       pan.el.classList.add('seq-knob');
-      // Kept free for the mixer track number of a later stage.
+      // The mixer track it plays into.
       const mixSlot = W.el('span', 'seq-mix-slot');
+      const mix = createMixBox({ mixers, from: 'seq', compact: true });
+      mixSlot.append(mix.el);
       const name = button('seq-track-name', t.name, ACTION_INSTRUMENT_OPEN, t.name + ': click to open this instrument. Right click for its menu.');
       name.dataset.id = t.id;
       ctl.append(mute.el, solo.el, volume.el, pan.el, mixSlot);
       row.append(ctl, name);
-      controls.set(t.id, { line: row, mute, solo, volume, pan });
+      controls.set(t.id, { line: row, mute, solo, volume, pan, mix });
       // Notes past the end of the pattern: kept, not shown. Say so on the instrument's own line
       // when its rows cannot (a folded kit, a synth's picture).
       if (ti.hidden && !ti.open) row.append(hiddenBadge(ti.hidden));
@@ -1049,6 +1058,11 @@ export function createSequencerPane(ctx) {
           anchor: names.children[mi] ? names.children[mi].getBoundingClientRect() : null,
         });
       } else menu.update(ui, null);
+
+      // The menu of a mixer number box, under the box that asked.
+      const rm = ui.routeMenu;
+      const rc = rm && rm.from === 'seq' ? controls.get(rm.trackId) : undefined;
+      routeMenu.update(song, ui, 'seq', rc ? rc.mix.el.getBoundingClientRect() : null);
 
       ruler.redraw();
       sharp.redraw();
