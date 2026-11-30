@@ -147,12 +147,14 @@ export function createLfoEditor(opts) {
   sharp.canvas.classList.add('is-surface');
 
   /**
-   * What is under (x, y), in CSS pixels from the canvas's top left.
-   * @param {number} x
-   * @param {number} y
+   * What is under a spot, in screen pixels from the canvas's top left (what the input layer
+   * measures); a panel drawn smaller than it is laid out is taken into account here.
+   * @param {number} sx
+   * @param {number} sy
    * @returns {LfoHit}
    */
-  function hit(x, y) {
+  function hit(sx, sy) {
+    const { x, y } = sharp.local(sx, sy);
     const { w, h } = sharp.size();
     const f = frame(w, h);
     const pts = state.shape.points;

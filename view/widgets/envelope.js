@@ -28,6 +28,7 @@ import { shapeCurve } from '../../input/paramMath.js';
 /**
  * Builds an envelope display.
  * @returns {{el: HTMLElement, canvas: HTMLCanvasElement, hit: (x: number, y: number) => {stage: string, bend: number}|null,
+ *            local: (x: number, y: number) => {x: number, y: number}, size: () => {w: number, h: number},
  *            update: (state: EnvelopeState) => void}}
  */
 export function createEnvelope() {
@@ -156,12 +157,15 @@ export function createEnvelope() {
   root.append(sharp.canvas);
 
   /**
-   * The bent stage under a spot of the canvas (CSS px), with its bend now, or null.
-   * @param {number} x
-   * @param {number} y
+   * The bent stage under a spot of the canvas, with its bend now, or null. The spot is in screen
+   * pixels from the canvas's top left (what the input layer measures); a panel drawn smaller than
+   * it is laid out is taken into account here.
+   * @param {number} sx
+   * @param {number} sy
    * @returns {{stage: string, bend: number}|null}
    */
-  function hit(x, y) {
+  function hit(sx, sy) {
+    const { x, y } = sharp.local(sx, sy);
     const { w, h } = sharp.size();
     if (y < 0 || y > h) return null;
     const { xs, widths } = layout(w);
@@ -177,6 +181,10 @@ export function createEnvelope() {
     el: root,
     canvas: sharp.canvas,
     hit,
+    /** A spot in screen pixels from the canvas's top left, as the canvas's own CSS pixels. */
+    local: sharp.local,
+    /** The picture's box in its own CSS pixels. */
+    size: sharp.size,
     update(state) {
       env = state;
       root.classList.toggle('is-off', !!state.off);

@@ -183,7 +183,9 @@ export function createModBand(b) {
       name: 'envShape', element: display.canvas,
       hit: (x, y) => {
         const h = display.hit(x, y);
-        return { scope: b.state.scope, env: g.id, stage: h ? h.stage : '', bend: h ? h.bend : 0, param: h ? p(h.stage + 'Curve') : '', y, height: display.canvas.clientHeight || 60 };
+        // The height of the pointer and of the picture, both in the picture's own pixels, so a
+        // bend drag covers the same share of the picture at any scale of the window.
+        return { scope: b.state.scope, env: g.id, stage: h ? h.stage : '', bend: h ? h.bend : 0, param: h ? p(h.stage + 'Curve') : '', y: display.local(x, y).y, height: display.size().h || 60 };
       },
     });
     /** @type {Set<ParamDef>} */

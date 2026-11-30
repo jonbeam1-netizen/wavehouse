@@ -91,12 +91,15 @@ export function createPianoStrip(opts) {
   sharp.canvas.classList.add('is-surface');
 
   /**
-   * Which key is under (x, y), in CSS pixels from the canvas's top left, and how far down it.
-   * @param {number} x
-   * @param {number} y
+   * Which key is under a spot, in screen pixels from the canvas's top left (what the input layer
+   * measures), and how far down it. A strip drawn smaller than it is laid out (in the foot of a
+   * scaled synth window) is taken into account here.
+   * @param {number} sx
+   * @param {number} sy
    * @returns {{pitch: number, depth: number}|null}
    */
-  function hit(x, y) {
+  function hit(sx, sy) {
+    const { x, y } = sharp.local(sx, sy);
     const { w, h } = sharp.size();
     if (!w || !h || y < 0 || y > h || x < 0 || x > w) return null;
     const kh = h - TOP;
