@@ -59,11 +59,11 @@ Several edits that belong together go in one `batch` (all or nothing, one undo s
 
 `tools/song-check.html?mute=1` (no view, no sound): every op with undo and redo, refused edits, the edit replay from an empty song (`tools/songcheck/recorded.json`), the store alone and online, `cleanSong`, and one full song that must come through clean + validate with every field unchanged.
 
-## For stage 1b: what the windows still lack
+## The windows (stage 1b)
 
-The sequencer, piano roll and playlist windows were built for "a pattern per track" and have only been kept working:
+The windows were rebuilt on this song in stage 1b. `ARCHITECTURE.md`, "Added for stage 1b (the pattern windows)", says how: one picked pattern shown in the top bar and in the playlist's pattern list, the sequencer with a line for every instrument, the playlist with free lanes ("Track 1" to "Track 32"), the piano roll on one instrument inside the picked pattern.
 
-- **Pattern list.** There is no screen for it. Patterns can only be picked by number (the sequencer's arrows, the numbers at the left of the playlist). No buttons yet for: new empty pattern, delete, rename, recolour, reorder, duplicate (the edits exist). A pattern's own name shows on blocks only.
-- **Playlist.** It still draws one row per instrument and treats lane N as the row of the N-th instrument (`view/patterns.js` `rowTrackOf`, `appPlaylist.js` `laneOf`). So: only as many lanes as there are instruments can be used, a block on a higher lane is in the song and plays but is not drawn, blocks cannot be dragged to another lane, the row labels are instrument names, and a block's picture shows one instrument's notes only (`blockPart`). The "All tracks" button does nothing now (a block already plays every instrument).
-- **Sequencer and piano roll** work on the picked pattern through `patternAt(song, trackId, n)`, which gives one instrument's part as a `PartView`. The length buttons set the one length of the whole pattern.
-- **Clips** window, tab and keys are gone (`archive/clip-grid/`).
+Two things the windows do that the song does not ask for:
+
+- **The same pattern twice over the same stretch** (on two lanes) is allowed by the edits and plays every note twice. A click on the playlist refuses it with a word why; dragging a block there still works, and both blocks are then marked "2x".
+- **A song keeps at least one pattern.** Deleting the last one is a batch of `patternRemove` and `patternAdd` (a fresh, empty one), so it is one undo step.

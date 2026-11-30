@@ -95,14 +95,53 @@ for every step of a loop costs nothing.
 
 ## What is themed and what is not yet
 
-Fully from the theme: the sequencer (grid, ruler, lane, row menu), the piano roll and its lane (the
-`roll-` values), the playlist (rows, ruler, blocks, markers, the loop: the `pl-` values), the clips
-pane (the `clips-` values), the mixer and the effects racks
+Fully from the theme: the sequencer (grid, ruler, lane, row menu, the instruments' lines), the
+piano roll and its lane (the `roll-` values), the playlist (lanes, ruler, blocks, markers, the
+loop: the `pl-` values), the pattern lists and the pattern picker (the group "Patterns", next
+part), the mixer and the effects racks
 (strips, effect names, the limiter's sign, the EQ picture, the gain-reduction meter: the `mx-` and
 `fx-` values), the shared controls (knobs,
 faders, toggles, choices, number boxes, meters, tabs, drawing areas, piano strip), every panel
 background, line, text colour, accent, modulation colour, track colour, shadow and corner, the
 floating windows with their desk and tray (the next part), and the synth window (the part after).
+
+## Patterns, instruments' lines and lanes
+
+A pattern is shown in several places, always with the same looks. Its values are the group
+"Patterns" of `data/themes/default.json`; the stylesheet is `view/patterns.css`.
+
+| Part | Values | Notes |
+|---|---|---|
+| A pattern's own colour | `pattern-default` | A pattern's colour is one of the 12 track colours (`track-0` ... `track-11`), chosen in its menu; new patterns take them in turn. `pattern-default` is for a pattern that was given none. The screens pass the colour on as `--pattern-color`. |
+| A pattern in a list | `pat-row-h`, `pat-mark`, `pat-text`, `pat-text-empty` | The round mark is filled when the pattern has notes and a ring when it is empty; an empty pattern's name is fainter. |
+| The picked pattern | `pat-picked-bg`, `pat-picked-line`, `pat-picked-text` | The same look in the playlist's pattern list and in the top bar's list. |
+| The pattern list (playlist) | `pat-list-w`, `pat-drop-line` | `pat-drop-line` shows where a dragged pattern would land. |
+| The picker (top bar) | `pat-picker-w` | |
+| The picked pattern's name in a window's head | `pat-chip-bg` | In the sequencer and the piano roll. |
+| Blocks of the picked pattern on the playlist | `pl-block-current`, `pl-block-current-w` | A bright line along their top. |
+| Two blocks of one pattern over each other | `pl-block-twice`, `pl-block-twice-ink` | The "2x" mark: every note plays twice there. |
+| A block of an empty pattern | `pl-block-empty-text` | |
+| The playlist's lanes | `pl-row`, `pl-row-alt`, `pl-lane-line`, `pl-lane-text`, `pl-names-w` | A lane has no colour of its own: lanes are free. |
+
+An instrument's line in the sequencer (group "Sequencer sizes" and "Sequencer colours"):
+
+| Part | Values | Notes |
+|---|---|---|
+| The names column | `seq-names-w`, `seq-knob`, `seq-mix-slot-w` | `seq-mix-slot-w` is room kept between the pan knob and the name for the mixer track number of a later stage; it is 0 until that is built. The width of the block of controls is worked out from these in `view/sequencer.css` (`--seq-ctl-w`). |
+| The light (mute) | `seq-light-on`, `seq-light-glow`, `seq-light-off`, `seq-light-edge` | Lit while the instrument plays. |
+| A step | `seq-cell-w`, `seq-cell-min-w` | A step is `seq-cell-w` wide, but gets narrower in a narrow window (never under `seq-cell-min-w`) so a whole bar stays in view. |
+| A note picture | `seq-picture-bg`, `seq-picture-line` | |
+| The last line | `seq-new-row`, `seq-row-new-h` | |
+| A sound being dropped | `seq-drop-line`, `seq-drop-fill` | The line the sound would land on. |
+
+The piano roll's ghost strip (drum hits, or in a drum kit's roll every other instrument, along
+the bottom): `roll-ghost-line-h`, `roll-ghost-strip-bg`, `roll-ghost-strip-alpha`.
+
+Values that are no longer used but still in the file, so a theme that names them does not show
+up as misspelt: `pl-row-picked` and `pl-quiet-alpha` (the playlist's rows were tracks once).
+
+Taken out: the 14 `clips-` values of the Clips window, which is no longer part of the game. They
+are written down, with their values, in `archive/clip-grid/README.md`.
 
 ## The desk, the windows and the tray
 
@@ -225,11 +264,12 @@ Still written in the code, to be moved when someone needs them:
 - Layout sizes of panes and panels (column widths, paddings, gaps) in the stylesheets, apart from
   the sequencer's and the mixer's own sizes. In the mixer and the racks a few small gaps inside a
   row, and the sizes of the menus, are still in `view/mixer.css`.
-- In the piano roll, the playlist and the clips pane: the sizes of the menus, the widths of the
-  zoom faders in the heads, and how near the pointer must be to an edge to grab it (that is how
-  it handles, not how it looks). Everything else there comes from the `roll-`, `pl-` and `clips-`
-  values. The height of a playlist row and of a piano roll row are the player's own zoom, not the
-  theme's.
+- In the piano roll and the playlist: the sizes of the menus, the widths of the zoom faders in
+  the heads, and how near the pointer must be to an edge to grab it (that is how it handles, not
+  how it looks). Everything else there comes from the `roll-` and `pl-` values. The height of a
+  playlist lane and of a piano roll row are the player's own zoom, not the theme's.
+- In the sequencer's names column: the widths of the light, the solo button, the arrow, the
+  piano roll and menu buttons, and the gaps between them (`view/sequencer.css`).
 - The brightness steps of the 3D wavetable picture, and the size of drawn points and handles in
   the envelope and LFO editors.
 - In the synth window: the gaps and paddings inside rows of controls, the column shares of the

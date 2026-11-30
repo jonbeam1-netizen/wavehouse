@@ -459,7 +459,7 @@ The docked workspace is gone (its code is kept in `archive/docked-layout/`). The
 **What is where on screen** (`view/workspace.js`, its header says why):
 
 - Fixed: the top bar; one column at the left (the track list above, the sounds below; the Browser button or Alt+B hides it); the instrument tray along the bottom.
-- Floating, on the desk: Playlist, Sequencer, Piano roll, Clips, Mixer, Keyboard, and up to `maxInstruments` instrument windows.
+- Floating, on the desk: Playlist, Sequencer, Piano roll, Mixer, Keyboard, and up to `maxInstruments` instrument windows.
 - One piano strip only: in the foot of the picked track's instrument window, or in the Keyboard window while that is open.
 
 **The window manager** (`windows.js`, root). One module holds the rules and the state; it has no DOM and reads no device. The state is `uiState.win` (`WinState`): the desk's size, every window's place, size, shown, maximised, the pile from back to front, the snap guides, the size class, and the instrument windows. Its interface:
@@ -507,3 +507,34 @@ It is given a box (its `el` is put in a frame's body, its `tools` in the frame's
 **Looks.** Theme group "Windows" (`desk-`, `win-`, `tray-`, `traybar-`, `side-`); `view/windows.css`; `view/THEMES.md` has a section on it.
 
 **Pictures.** `tools/shots.html?view=NAME&w=W&h=H` (the views are listed in the file): the default layout, each built-in layout, the floating and the compared instruments, each window alone, the synth pages.
+
+## Added for stage 1b (the pattern windows; no song, engine, net or data-format change)
+
+The sequencer, playlist, piano roll and top bar were rebuilt on song format 4. Nothing here is new in the song or the sound: the same edits, shown and handled the FL way. Sections further up that describe these windows for formats 2 and 3 still hold for notes, steps, blocks, markers and tools, with the changes below.
+
+**One picked pattern.** `uiState.patternId` (with its number `uiState.pattern`) is the one picked pattern, each player's own. It changes in one place only, `pickPattern(id)` in `appPatterns.js`, whoever asks: the top bar's picker (arrows, list, +), a click in the playlist's pattern list, a plain press on a block of the playlist, a new or duplicated pattern. Everything draws from it: the picker, the pattern list, the sequencer, the piano roll, and the titles of their windows. `syncPicked` keeps it right after every song change (the picked pattern stays picked when others are added, removed or moved; when it is deleted, the pattern at its number is picked). A song keeps at least one pattern (deleting the last one leaves a fresh empty one, one undo step).
+
+**The windows.**
+
+| Window | What it shows | Files |
+|---|---|---|
+| Top bar | The pattern picker: the picked pattern's name, arrows, a list that drops down, + (a new empty pattern, picked at once). Right click on the name: the pattern's menu | `view/patternList.js` (`createPatternPicker`), `view/patterns.css` |
+| Playlist | At the left the pattern list (pick, drag to reorder, right click or the small button for the menu: name, colour, move, duplicate, delete; a ring marks an empty pattern, a filled dot one with notes). Beside it the free lanes, "Track 1" to "Track 32" (`limits.maxLanes`). A click puts the picked pattern on a lane (an empty one too); blocks move in time and between lanes, resize at both ends, split, duplicate, are renamed and recoloured. A block shows its pattern's name and a picture of every instrument in it; blocks of the picked pattern have a bright top line | `view/playlistPane.js`, `view/patternList.js` (`createPatternList`), `appPlaylist.js`, `input/surfaces/playlist.js` |
+| Sequencer | A line for every instrument of the song, for the picked pattern: light (mute), solo, volume and pan knobs, the name (a click opens the instrument), a piano roll button, a menu. A line shows step buttons while that instrument's part holds only plain steps, else a picture of its notes (a click opens the piano roll). A drum kit opens into a row per drum and folds to one line. The last line adds an instrument and takes dropped sounds | `view/sequencerPane.js`, `view/seqMenu.js`, `appSeq.js`, `input/surfaces/sequencer.js` |
+| Piano roll | One instrument inside the picked pattern. Its head has an instrument box (arrows and a list: switching selects that instrument) and the pattern's name. Ghosts: the other instruments of the same pattern | `view/pianoRollPane.js`, `appRoll.js` |
+
+**Helpers** (`view/patterns.js`, pure): `patternName`, `patternTint` / `patternToken` (a pattern's colour for stylesheets and for canvases), `partsWithNotes`, `blocksOf`, `synthLine(part)` (steps or picture for a synth's own line, and the key its steps play), `playingStep(song, meter, patternId)` (where a pattern is while it sounds, in Pattern and in Song mode; the sequencer's and the piano roll's play markers use it), `drawPatternPicture` (every instrument of a pattern, each in a band of its own colour).
+
+**Actions** (`input/actions.js`; the header of `input/input.js` lists the fields). New: `patternPick { id }`, `patternNew`, `patternMenu { id, from }`, `patternName`, `patternColor`, `patternTool { tool: 'duplicate'|'up'|'down'|'delete', id }`, `placePick { id }` (a press on a block). Changed: `placePaint { lane, step }` (was `trackId`), `placeMove { origin, dStep, dLane }` (origins carry `lane`), `soundDrop { sound, zone }` where zone may be `'seq:<trackId>'`, the playlist's hover target and `PlaylistHit` carry `lane` instead of `trackId`. Gone: `paintAllToggle`. A pattern dragged in the pattern list is an `itemDrag` / `itemDrop` of the group `'patterns'`. The piano roll's instrument box is `paramChange` with scope `'roll'`, param `'track'`.
+
+**Sounds dropped on the sequencer** (`app.js` `soundDrop`, `replaceSound`). While a sound is dragged, each instrument's rows in the sequencer are a drop zone `seq:<trackId>` (a layer that takes the pointer only during the drag) and the pane lights the line the sound would land on. Dropped on an instrument of the same kind: one `patchLoad` (in a batch with `trackSet name` when the instrument was still called after its sound), one undo step. Anywhere else in the sequencer, or on an instrument of the other kind: a new instrument.
+
+**Rules the screens keep** (the edits do not check them): two blocks on one lane never overlap (as before, now per lane; a move tries the lane it was dragged to first, then lane by lane back). The same pattern twice over the same stretch plays every note twice: a click on the playlist refuses that with a note; dragging a block there is allowed and marks both blocks "2x".
+
+**uiState.** New: `patMenu` (the open pattern menu: `{ id, from }`), `roll.fit` (a span of keys the piano roll shows in the middle of the rows it really has, until the player scrolls: `rollTopRow` works the top row out from it). Changed: `playlist.hover.lane` (was `trackId`), `playlist.scrollY` and `rowH` count lanes, `roll.ghosts` starts on. Gone: `playlist.paintAll`. New patterns take their colours in turn from `PATTERN_COLOR_ORDER` (`appPatterns.js`).
+
+**Looks.** Theme group "Patterns" and new `seq-`, `pl-` and `roll-ghost-` values; `view/THEMES.md` has a section on them. The 14 `clips-` values were taken out of the theme (written down in `archive/clip-grid/README.md`).
+
+**Kept free for the next stage.** Every instrument's line in the sequencer has an empty place for a mixer track number between the pan knob and the name (`.seq-mix-slot`, as wide as the theme value `seq-mix-slot-w`, 0 for now).
+
+**Checks and pictures.** `tools/play-check.html` drives the links on the real screens with pointer events (33 checks). `tools/shots.html` has views for the pattern windows on a small song: `song-default`, `song-arrange`, `song-beat`, `seq-song`, `seq-pattern2`, `seq-folded`, `seq-menu`, `seq-drop-onto`, `seq-drop-new`, `playlist-song`, `pattern-list`, `pianoroll-ghosts`, `pianoroll-drums`, `picker-open`, `picker-menu`.
