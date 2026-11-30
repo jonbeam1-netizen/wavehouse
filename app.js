@@ -51,6 +51,7 @@ import * as A from './input/actions.js';
  * @property {string} version       the play-test number
  * @property {() => number|undefined} sessionPosition   the host's play position from the last whole session
  * @property {ReturnType<typeof import('./windows.js').createWindowManager>} windows   the window manager
+ * @property {import('./soundShelf.js').Shelf} [sounds]   players' own sounds on this PC (stage 4a)
  */
 
 /** Actions the keyboard's shortcuts send (ignored while a menu or dialog is open). */
@@ -571,6 +572,7 @@ export function createApp(deps) {
     library: deps.library, autosave: deps.autosave, filesConfig: deps.filesConfig, netTiming: deps.netTiming, version: deps.version,
     sessionPosition: deps.sessionPosition,
     freshLayout: () => wins.fresh(),
+    sounds: deps.sounds, // stage 4a: players' own sounds (room, song files)
   });
 
   const synthActs = createSynthActions({ defs, store, ui, settings, saveSettings: deps.saveSettings, redraw, selected, ensureTables, act: (type, a) => handle(type, a) });
