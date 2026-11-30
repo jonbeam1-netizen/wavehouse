@@ -25,8 +25,15 @@
 //              hat cuts group 1 and its open hat is in group 1, which is the old fixed rule.
 //   velPitch, velDecay, velTone   how much a softer hit changes pitch, length and tone (a full
 //              hit always sounds as the knobs say).
+//
+// A pad may instead play a sound from the sound bank (song format 6: track.padSounds), as a
+// one-shot: a SampleHit below, using the pad's level, pan, tune (and the kit's), decay (under 1 it
+// shortens the sound with a fade; the sound is never longer than it is), drive, velocity to pitch
+// and length, and its choke groups. A pad without a sound entry plays exactly as before.
 import { makeParamMap } from './paramMap.js';
 import { softClip } from './filter.js';
+import { readAt, levelFor } from './soundBank.js';
+import { soundKey } from '../../song/song.js';
 
 /** @typedef {import('../../song/song.js').Track} Track */
 /** @typedef {import('../../song/song.js').ParamDef} ParamDef */
@@ -206,6 +213,65 @@ class DrumVoice {
   }
 }
 
+/** One hit of a pad that plays a sound from the sound bank. */
+class SampleHit {
+  constructor() {
+    this.active = false;
+    this.pad = -1;
+    this.order = 0;
+    this.group = 0;
+    this.choke = 1;
+    this.chokeStep = 0;
+    /** @type {Float32Array[]|null} the level of the sound being read */
+    this.chans = null;
+    /** read position in samples of that level, and how far it moves per output sample */
+    this.x = 0;
+    this.step = 1;
+    /** where the sound ends, in samples of that level */
+    this.end = 0;
+    this.age = 0;
+    this.edge = 1;
+    /** Decay under 1: full level until fadeFrom output samples, silent at fadeTo */
+    this.fadeFrom = Infinity;
+    this.fadeTo = Infinity;
+    this.gL = 0; this.gR = 0;
+    this.push = 0; this.after = 1;
+  }
+
+  /**
+   * Adds this hit into the buffers.
+   * @param {Float32Array} outL
+   * @param {Float32Array} outR
+   * @param {number} at
+   * @param {number} n
+   * @returns {void}
+   */
+  render(outL, outR, at, n) {
+    const chans = /** @type {Float32Array[]} */ (this.chans);
+    const c0 = chans[0];
+    const c1 = chans.length > 1 ? chans[1] : chans[0];
+    let x = this.x, age = this.age, choke = this.choke;
+    const step = this.step, end = this.end, edge = this.edge;
+    for (let i = 0; i < n; i++) {
+      if (x >= end) { this.active = false; break; }
+      let l = readAt(c0, x);
+      let r = c1 === c0 ? l : readAt(c1, x);
+      let e = age < edge ? age / edge : 1;
+      const rem = (end - x) / step;
+      if (rem < edge) e *= rem / edge;
+      if (age >= this.fadeFrom) e *= age >= this.fadeTo ? 0 : 1 - (age - this.fadeFrom) / (this.fadeTo - this.fadeFrom);
+      if (this.push !== 0) { l = softClip(l * this.push) * this.after; r = softClip(r * this.push) * this.after; }
+      if (this.chokeStep > 0) { choke -= this.chokeStep; if (choke < 0) choke = 0; e *= choke; }
+      outL[at + i] += l * e * this.gL;
+      outR[at + i] += r * e * this.gR;
+      x += step;
+      age++;
+    }
+    this.x = x; this.age = age; this.choke = choke;
+    if (age >= this.fadeTo || (this.chokeStep > 0 && choke <= 0)) this.active = false;
+  }
+}
+
 export class DrumTrack {
   /**
    * @param {string} id
@@ -213,8 +279,9 @@ export class DrumTrack {
    * @param {any} numbers                    data/tuning.json "engine"
    * @param {{pads: {id: string, name: string}[], params: ParamDef[]}} drumDefs   Defs.drums
    * @param {number} block
+   * @param {import('./soundBank.js').SoundBank} [bank]   the sound bank, for pads that play a sound
    */
-  constructor(id, sampleRate, numbers, drumDefs, block) {
+  constructor(id, sampleRate, numbers, drumDefs, block, bank) {
     this.id = id;
     this.sr = sampleRate;
     this.numbers = numbers;
@@ -255,6 +322,17 @@ export class DrumTrack {
     this.driveNow = 0;
     this.volNow = -1;
     this.block = block;
+    /** @type {import('./soundBank.js').SoundBank|null} */
+    this.bank = bank || null;
+    /** per pad: the key of the bank sound it plays, or '' (its drum voice) */
+    this.padKeys = this.pads.map(() => '');
+    /** @type {SampleHit[]} */
+    this.hits = [];
+    if (this.bank) for (let i = 0; i < this.dn.voicesPerTrack + (this.dn.spareVoices || 0); i++) this.hits.push(new SampleHit());
+    const sn = numbers.sampler || {};
+    this.edgeSamples = Math.max(1, ((typeof sn.edgeMs === 'number' ? sn.edgeMs : 0.5) * sampleRate) / 1000);
+    this.decayKnee = typeof sn.padDecayKnee === 'number' ? sn.padDecayKnee : 0.7;
+    this.maxStep = typeof sn.maxStep === 'number' ? sn.maxStep : 64;
   }
 
   /**
@@ -277,6 +355,13 @@ export class DrumTrack {
       this.base[i] = typeof v === 'number' && Number.isFinite(v) ? v : def.default;
     }
     if (this.volNow < 0) this.volNow = this.get(this.kitSlots.volume, 0.8);
+    // Pads that play a bank sound (asked for now when the bank does not have it yet).
+    const ps = track.padSounds && typeof track.padSounds === 'object' ? track.padSounds : {};
+    for (let p = 0; p < this.pads.length; p++) {
+      const key = Object.prototype.hasOwnProperty.call(ps, this.pads[p]) ? soundKey(ps[this.pads[p]]) : '';
+      this.padKeys[p] = this.bank ? key : '';
+      if (this.bank && key !== '') this.bank.want(key);
+    }
   }
 
   /**
@@ -294,6 +379,7 @@ export class DrumTrack {
   activeCount() {
     let c = 0;
     for (const v of this.voices) if (v.active) c++;
+    for (const h of this.hits) if (h.active) c++;
     return c;
   }
 
@@ -305,26 +391,11 @@ export class DrumTrack {
    */
   noteOn(pitch, vel) {
     const pad = pitch - 36;
-    if (pad < 0 || pad >= this.pads.length || !this.models[this.typeOf(pad)]) return;
-    const chokeSamples = (this.dn.chokeMs * this.sr) / 1000;
-    // Choke groups: this hit silences every ringing hit of another pad whose group is the one
-    // this pad cuts (a closed hat cutting the open hat), and its own older hits if set to.
-    const cuts = this.cutsOf(pad);
-    if (cuts > 0) {
-      for (const v of this.voices) if (v.active && v.pad !== pad && v.group === cuts && v.chokeStep === 0) { v.choke = 1; v.chokeStep = 1 / chokeSamples; }
-    }
-    const S = this.padSlots[pad];
-    if (S.selfCut >= 0 && this.base[S.selfCut] >= 0.5) {
-      for (const v of this.voices) if (v.active && v.pad === pad && v.chokeStep === 0) { v.choke = 1; v.chokeStep = 1 / chokeSamples; }
-    }
-    // Every voice busy: the oldest hit (it has faded the most) fades out quickly.
-    let sounding = 0;
-    for (const v of this.voices) if (v.active && v.chokeStep === 0) sounding++;
-    if (sounding >= this.dn.voicesPerTrack) {
-      let oldest = null;
-      for (const v of this.voices) if (v.active && v.chokeStep === 0 && (!oldest || v.order < oldest.order)) oldest = v;
-      if (oldest) { oldest.choke = 1; oldest.chokeStep = 1 / chokeSamples; }
-    }
+    if (pad < 0 || pad >= this.pads.length) return;
+    // A pad that plays a sound from the bank.
+    if (this.padKeys[pad] !== '') { this.hitSound(pad, vel); return; }
+    if (!this.models[this.typeOf(pad)]) return;
+    this.chokeFor(pad);
     let voice = null;
     for (const v of this.voices) if (!v.active) { voice = v; break; }
     if (!voice) {
@@ -334,6 +405,95 @@ export class DrumTrack {
       if (voice.chokeStep === 0) for (const v of this.voices) if (v.order < voice.order) voice = v;
     }
     this.trigger(voice, pad, Math.max(0, Math.min(1, vel)));
+  }
+
+  /**
+   * Before a pad's hit: its choke groups, and room when every voice is busy. Drum hits and bank
+   * sound hits are treated alike (with no sound hits ringing this is exactly the old rule).
+   * @param {number} pad
+   * @returns {void}
+   */
+  chokeFor(pad) {
+    const chokeSamples = (this.dn.chokeMs * this.sr) / 1000;
+    const hits = this.hits;
+    // Choke groups: this hit silences every ringing hit of another pad whose group is the one
+    // this pad cuts (a closed hat cutting the open hat), and its own older hits if set to.
+    const cuts = this.cutsOf(pad);
+    if (cuts > 0) {
+      for (const v of this.voices) if (v.active && v.pad !== pad && v.group === cuts && v.chokeStep === 0) { v.choke = 1; v.chokeStep = 1 / chokeSamples; }
+      for (const h of hits) if (h.active && h.pad !== pad && h.group === cuts && h.chokeStep === 0) { h.choke = 1; h.chokeStep = 1 / chokeSamples; }
+    }
+    const S = this.padSlots[pad];
+    if (S.selfCut >= 0 && this.base[S.selfCut] >= 0.5) {
+      for (const v of this.voices) if (v.active && v.pad === pad && v.chokeStep === 0) { v.choke = 1; v.chokeStep = 1 / chokeSamples; }
+      for (const h of hits) if (h.active && h.pad === pad && h.chokeStep === 0) { h.choke = 1; h.chokeStep = 1 / chokeSamples; }
+    }
+    // Every voice busy: the oldest hit (it has faded the most) fades out quickly.
+    let sounding = 0;
+    for (const v of this.voices) if (v.active && v.chokeStep === 0) sounding++;
+    for (const h of hits) if (h.active && h.chokeStep === 0) sounding++;
+    if (sounding >= this.dn.voicesPerTrack) {
+      /** @type {DrumVoice|SampleHit|null} */
+      let oldest = null;
+      for (const v of this.voices) if (v.active && v.chokeStep === 0 && (!oldest || v.order < oldest.order)) oldest = v;
+      for (const h of hits) if (h.active && h.chokeStep === 0 && (!oldest || h.order < oldest.order)) oldest = h;
+      if (oldest) { oldest.choke = 1; oldest.chokeStep = 1 / chokeSamples; }
+    }
+  }
+
+  /**
+   * One hit of a pad that plays a bank sound. A sound that is not in the bank (yet) is silence.
+   * @param {number} pad
+   * @param {number} velIn
+   * @returns {void}
+   */
+  hitSound(pad, velIn) {
+    const sound = this.bank ? this.bank.get(this.padKeys[pad]) : null;
+    if (!sound || sound.frames < 2) return;
+    this.chokeFor(pad);
+    let h = null;
+    for (const x of this.hits) if (!x.active) { h = x; break; }
+    if (!h) {
+      // No spare left (very fast playing): the hit that has faded the most is reused.
+      h = this.hits[0];
+      for (const x of this.hits) if (x.chokeStep > 0 && (h.chokeStep === 0 || x.choke < h.choke)) h = x;
+      if (h.chokeStep === 0) for (const x of this.hits) if (x.order < h.order) h = x;
+    }
+    const vel = Math.max(0, Math.min(1, velIn));
+    const S = this.padSlots[pad];
+    const K = this.kitSlots;
+    const soft = vel - 1;
+    const st = this.get(S.tune, 0) + this.get(K.tune, 0) + this.get(S.velPitch, 0) * soft * this.dn.velPitchSt;
+    let step = (sound.rate / this.sr) * Math.pow(2, st / 12);
+    if (step > this.maxStep) step = this.maxStep;
+    const k = levelFor(step, sound.levels.length);
+    h.chans = sound.levels[k];
+    h.step = step / (1 << k);
+    h.end = h.chans[0].length;
+    h.x = 0;
+    h.age = 0;
+    h.edge = this.edgeSamples;
+    let dm = this.get(S.decay, 1) * this.get(K.decay, 1);
+    const velDecay = this.get(S.velDecay, 0);
+    if (velDecay !== 0) dm *= Math.max(0.1, 1 + velDecay * soft * this.dn.velDecayRange);
+    // Decay under 1 shortens the sound: full level, then a fade to nothing at the shorter end.
+    if (dm < 1) {
+      const len = sound.frames / step;
+      h.fadeTo = Math.max(2, len * dm);
+      h.fadeFrom = h.fadeTo * this.decayKnee;
+    } else { h.fadeFrom = Infinity; h.fadeTo = Infinity; }
+    const drive = this.get(S.drive, 0);
+    if (drive > 1e-4) { h.push = 1 + drive * this.dn.driveMax; h.after = 1 / Math.sqrt(h.push); } else { h.push = 0; h.after = 1; }
+    const level = this.get(S.level, 0.8) * (0.2 + 0.8 * vel) * Math.pow(10, (this.dn.outputDb || 0) / 20);
+    const pan = Math.max(-1, Math.min(1, this.get(S.pan, 0)));
+    h.gL = level * (pan > 0 ? 1 - pan : 1);
+    h.gR = level * (pan < 0 ? 1 + pan : 1);
+    h.active = true;
+    h.pad = pad;
+    h.order = this.nextOrder++;
+    h.group = this.groupOf(pad);
+    h.choke = 1;
+    h.chokeStep = 0;
   }
 
   /**
@@ -375,6 +535,7 @@ export class DrumTrack {
   allOff() {
     const steps = 1 / ((this.numbers.panicFadeMs * this.sr) / 1000);
     for (const v of this.voices) if (v.active && v.chokeStep === 0) { v.choke = 1; v.chokeStep = steps; }
+    for (const h of this.hits) if (h.active && h.chokeStep === 0) { h.choke = 1; h.chokeStep = steps; }
   }
 
   /**
@@ -529,6 +690,11 @@ export class DrumTrack {
       if (!v.active) continue;
       v.render(outL, outR, at, n);
       if (v.active) sounding++;
+    }
+    for (const h of this.hits) {
+      if (!h.active) continue;
+      h.render(outL, outR, at, n);
+      if (h.active) sounding++;
     }
     const share = Math.min(1, n / Math.max(1, (this.numbers.smoothMs * this.sr) / 1000));
     const vol0 = this.volNow;

@@ -36,6 +36,16 @@ export const MSG_TABLE = 'table';
 /** Which track's mod sources the meter should carry. Carries { trackId } ('' for none). */
 export const MSG_WATCH = 'watch';
 
+/**
+ * A sound for the sound bank. Carries { key, sound: { rate, peak, levels: Float32Array[][] } }
+ * (key "builtin:<id>", later "file:<id>"; levels[0] = the sound's own 1 or 2 channels, then
+ * copies at half the rate each). Every array is handed over (transferred), not copied.
+ */
+export const MSG_SOUND_ADD = 'soundAdd';
+
+/** The sound bank forgets a sound (notes playing it play on). Carries { key }. */
+export const MSG_SOUND_FORGET = 'soundForget';
+
 // ------------------------------------------------------------------ sound thread -> page
 
 /** About 30 times a second: levels and load. Carries a Meter. */
@@ -47,6 +57,12 @@ export const MSG_NEED_TABLES = 'needTables';
 /** Something the sound thread could not do (an edit it refused). Carries { text }. */
 export const MSG_PROBLEM = 'problem';
 
+/**
+ * Tracks want sounds the bank does not have (each key asked once until it arrives or is
+ * forgotten). Carries { keys: string[] }. Until a sound arrives, notes that need it are silent.
+ */
+export const MSG_NEED_SOUNDS = 'needSounds';
+
 // ------------------------------------------------------------------ page <-> table worker
 
 /** Page to worker: build one table. Carries { job, recipe, sizes }. */
@@ -54,6 +70,20 @@ export const MSG_BUILD_TABLE = 'buildTable';
 
 /** Worker to page: one table is built. Carries { job, table: BuiltTable|null, error? }. */
 export const MSG_TABLE_BUILT = 'tableBuilt';
+
+// ------------------------------------------------------------------ page <-> sound worker
+
+/** Page to sound worker, once: what it needs. Carries { defs, wavetables, tuning }. */
+export const MSG_SOUND_INIT = 'soundInit';
+
+/** Page to sound worker: make one built-in sound. Carries { job, id }. */
+export const MSG_MAKE_SOUND = 'makeSound';
+
+/**
+ * Sound worker to page: one sound is made. Carries { job, id, sound: {rate, peak, hash, levels}|null,
+ * error? } (the arrays are transferred).
+ */
+export const MSG_SOUND_MADE = 'soundMade';
 
 /**
  * What the sound thread reports about itself.

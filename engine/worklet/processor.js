@@ -11,8 +11,10 @@
 //   5. now and then tells the page the levels, where the song is and how busy it is.
 import {
   PROCESSOR_NAME, MSG_EDIT, MSG_SONG, MSG_SESSION, MSG_NOTE_ON, MSG_NOTE_OFF, MSG_ALL_OFF, MSG_TABLE,
-  MSG_METER, MSG_NEED_TABLES, MSG_PROBLEM, MSG_WATCH, MSG_SESSION_ALL,
+  MSG_METER, MSG_NEED_TABLES, MSG_PROBLEM, MSG_WATCH, MSG_SESSION_ALL, MSG_SOUND_ADD, MSG_SOUND_FORGET, MSG_NEED_SOUNDS,
 } from '../messages.js';
+import { SoundBank } from '../dsp/soundBank.js';
+import { SamplerTrack } from '../dsp/sampler.js';
 import { applyEdit } from '../../song/edits.js';
 import { slotEffects, anyMixerSolo } from '../../song/song.js';
 import { applySession, createSession } from '../../song/session.js';
@@ -49,8 +51,8 @@ function clockMs() {
  * One track as the sound thread keeps it.
  * @typedef {Object} TrackEntry
  * @property {string} id
- * @property {'synth'|'drums'} kind
- * @property {SynthTrack|DrumTrack} inst
+ * @property {'synth'|'drums'|'sampler'} kind
+ * @property {SynthTrack|DrumTrack|SamplerTrack} inst
  * @property {TrackStrip} strip
  * @property {SeqTrack} seq
  * @property {number} mixer      the mixer track it plays into (0 = straight into the master sum)
@@ -70,6 +72,7 @@ function clockMs() {
  * @property {BuiltTable} sub
  * @property {TimedEvent[]} [events]          offline renders only
  * @property {string} [watch]
+ * @property {Object<string, any>} [sounds]   sounds for the bank at the start, by key (MSG_SOUND_ADD's sound)
  */
 
 class WavehouseProcessor extends AudioWorkletProcessor {
@@ -95,6 +98,9 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       if (index >= 0 && index < this.shared.tables.length) this.shared.tables[index] = o.tables[key];
     }
     this.shared.bpm = this.song.bpm;
+    // The sound bank: what samplers and kit pads play (song format 6).
+    this.bank = new SoundBank();
+    for (const key of Object.keys(o.sounds || {})) this.bank.add(key, /** @type {any} */ (o.sounds)[key]);
     /** @type {FxEnv} */
     this.fxEnv = { sampleRate, block: this.block, fx: o.numbers.fx, filterContext: this.shared.filterContext };
     this.master = new MasterStage(this.fxEnv, o.numbers.trackFadeMs, o.numbers.limiter);
@@ -198,7 +204,24 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     else if (msg.type === MSG_SESSION_ALL) this.replaceSession(msg.session, msg.position);
     else if (msg.type === MSG_TABLE) this.addTable(msg.index, msg.table);
     else if (msg.type === MSG_WATCH) this.watched = typeof msg.trackId === 'string' ? msg.trackId : '';
+    else if (msg.type === MSG_SOUND_ADD) this.bank.add(msg.key, msg.sound);
+    else if (msg.type === MSG_SOUND_FORGET) this.forgetSound(msg.key);
     this.reportNeed();
+  }
+
+  /**
+   * The bank forgets a sound. Tracks that still use it ask for it again (notes playing it play on).
+   * @param {any} key
+   * @returns {void}
+   */
+  forgetSound(key) {
+    if (typeof key !== 'string') return;
+    this.bank.forget(key);
+    for (const entry of this.list) {
+      if (entry.strip.dying) continue;
+      const track = this.song.tracks[entry.id];
+      if (track && (entry.kind === 'sampler' || entry.kind === 'drums')) entry.inst.load(track, false);
+    }
   }
 
   /**
@@ -249,6 +272,10 @@ class WavehouseProcessor extends AudioWorkletProcessor {
 
   /** Asks the page for wavetables some track wants. @returns {void} */
   reportNeed() {
+    if (this.bank.need.length > 0) {
+      this.port.postMessage({ type: MSG_NEED_SOUNDS, keys: this.bank.need.slice() });
+      this.bank.need.length = 0;
+    }
     if (this.shared.need.length === 0) return;
     this.port.postMessage({ type: MSG_NEED_TABLES, indices: this.shared.need.slice() });
     this.shared.need.length = 0;
@@ -410,6 +437,8 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       // Volume, pan, mute, solo: levels only (a solo touches every track's level). The mixer
       // track it plays into: from the next small block on its sound goes there.
       if (edit.key === 'mixer' && entry && track) entry.mixer = this.mixerOf(track);
+      // A sampler's sound: new notes play the new one (and it is asked for if the bank lacks it).
+      if (edit.key === 'sound') { if (entry && track && entry.kind === 'sampler') entry.inst.load(track, false); return false; }
       this.updateStrips(false);
     } else if (op === 'songSet') {
       this.shared.bpm = song.bpm;
@@ -426,7 +455,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     } else if (op === 'mixFxSet' || op === 'mixFxParam') {
       const at = this.slotOf(edit.fxId);
       if (at >= 0) this.mixerSlotsSet(at);
-    } else if (op === 'patchLoad') {
+    } else if (op === 'patchLoad' || op === 'padSound') {
       if (entry && track) entry.inst.load(track, false);
     } else if (op === 'modAdd' || op === 'modRemove' || op === 'modSet') {
       if (synth && track) synth.setMods(track.mods);
@@ -504,13 +533,15 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     const seen = new Set();
     for (const id of song.trackOrder) {
       const track = song.tracks[id];
-      if (!track || (track.kind !== 'synth' && track.kind !== 'drums')) continue;
+      if (!track || (track.kind !== 'synth' && track.kind !== 'drums' && track.kind !== 'sampler')) continue;
       seen.add(id);
       let entry = this.entries.get(id);
       if (!entry || entry.strip.dying || entry.kind !== track.kind) {
         const inst = track.kind === 'synth'
           ? new SynthTrack(id, this.shared, this.map, this.S)
-          : new DrumTrack(id, sampleRate, this.numbers, this.defs.drums, this.block);
+          : track.kind === 'sampler'
+            ? new SamplerTrack(id, sampleRate, this.numbers, this.defs, this.bank, this.shared, this.block)
+            : new DrumTrack(id, sampleRate, this.numbers, this.defs.drums, this.block, this.bank);
         entry = {
           id, kind: track.kind, inst,
           strip: new TrackStrip(this.fxEnv, this.numbers.trackFadeMs),

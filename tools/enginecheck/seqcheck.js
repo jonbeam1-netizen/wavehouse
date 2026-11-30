@@ -4,7 +4,7 @@
 // uses is run block by block here, and the notes it starts and ends are compared, to the sample,
 // with where they should be. Part of tools/engine-check.html (page.js runs it and adds a few
 // checks on rendered sound).
-import { createSong, createTrack, createPattern, TICKS_PER_STEP, swingPosition } from '../../song/song.js';
+import { createSong, createTrack, createPattern, TICKS_PER_STEP, swingPosition, FORMAT } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
 import { createSession, applySession } from '../../song/session.js';
 import { cleanSong, songRefusal, REFUSAL_TEXT } from '../../song/validate.js';
@@ -310,9 +310,9 @@ export function checkSeqFeatures(record, defs) {
 
   // ---- old songs. Songs of format 3 or older are not opened any more (song format 4 changed what a
   // pattern is, and there is no converter). So the two old-song checks became: the old file is
-  // refused with the plain reason, and the same music written as a song of today's format (5) still starts
+  // refused with the plain reason, and the same music written as a song of today's format still starts
   // and ends its notes on the samples the old song did.
-  check('A format 1 song is refused with the plain reason, and the same music as a format 5 song plays exactly as it did: starts and ends on the same samples', () => {
+  check('A format 1 song is refused with the plain reason, and the same music as a song of the current format plays exactly as it did: starts and ends on the same samples', () => {
     const raw = {
       format: 1, name: 'Old', bpm: 120, swing: 0, trackOrder: ['kit', 'syn'],
       tracks: {
@@ -327,9 +327,9 @@ export function checkSeqFeatures(record, defs) {
       master: { volume: 1, effects: [] },
     };
     const refused = cleanSong(raw, defs) === null && songRefusal(raw) === 'old' && REFUSAL_TEXT.old.length > 10;
-    // The same music the way of today's format (5): the same tracks, pattern ids, note ids, lengths and blocks.
+    // The same music the way of today's format: the same tracks, pattern ids, note ids, lengths and blocks.
     const now = {
-      format: 5, name: 'Old', bpm: 120, swing: 0, trackOrder: ['kit', 'syn'],
+      format: FORMAT, name: 'Old', bpm: 120, swing: 0, trackOrder: ['kit', 'syn'],
       tracks: {
         kit: { id: 'kit', name: 'Kit', kind: 'drums', color: 0, volume: 0.8, pan: 0, mute: false, solo: false, params: {}, effects: [] },
         syn: { id: 'syn', name: 'Syn', kind: 'synth', color: 1, volume: 0.8, pan: 0, mute: false, solo: false, params: {}, effects: [] },
@@ -344,7 +344,7 @@ export function checkSeqFeatures(record, defs) {
       mixer: [{ volume: 1, slots: [] }],
     };
     const song = cleanSong(now, defs);
-    if (song === null) return { ok: false, text: 'the format 5 song was refused' };
+    if (song === null) return { ok: false, text: 'the song of today\'s format was refused' };
     const r = runSequencer(defs, song, [PLAY_SONG], blocksFor(10));
     const kit = match(samplesOf(r.events, 'kit', true), [0, 1, 2.5, 4, 5, 6.5], S);
     const on = match(samplesOf(r.events, 'syn', true), [0.5, 4], S);
@@ -352,7 +352,7 @@ export function checkSeqFeatures(record, defs) {
     return { ok: refused && kit.ok && on.ok && off.ok && r.held === 0,
       text: 'the old file: ' + (refused ? 'refused ("' + REFUSAL_TEXT.old + '")' : 'NOT refused as old (' + songRefusal(raw) + ')') + '; drums: ' + kit.text + '; synth starts: ' + on.text + '; synth ends: ' + off.text };
   });
-  check('A format 1 song with swing is refused; the same swing written the format 5 way (0.2 of a step as a share of the most allowed) is still 0.2 of a step late', () => {
+  check('A format 1 song with swing is refused; the same swing written the current way (0.2 of a step as a share of the most allowed) is still 0.2 of a step late', () => {
     const raw = {
       format: 1, name: 'Old swing', bpm: 120, swing: 0.2, trackOrder: ['kit'],
       tracks: { kit: { id: 'kit', name: 'Kit', kind: 'drums', params: {}, effects: [], slots: [] } },
@@ -362,7 +362,7 @@ export function checkSeqFeatures(record, defs) {
     };
     const refused = cleanSong(raw, defs) === null && songRefusal(raw) === 'old';
     const now = {
-      format: 5, name: 'Old swing', bpm: 120, swing: 0.2 / late, trackOrder: ['kit'],
+      format: FORMAT, name: 'Old swing', bpm: 120, swing: 0.2 / late, trackOrder: ['kit'],
       tracks: { kit: { id: 'kit', name: 'Kit', kind: 'drums', params: {}, effects: [] } },
       patternOrder: ['pk'],
       patterns: { pk: { id: 'pk', name: 'Beat', lengthSteps: 4, parts: { kit: { notes: raw.patterns.pk.notes } } } },
@@ -371,7 +371,7 @@ export function checkSeqFeatures(record, defs) {
       mixer: [{ volume: 1, slots: [] }],
     };
     const song = cleanSong(now, defs);
-    if (song === null) return { ok: false, text: 'the format 5 song was refused' };
+    if (song === null) return { ok: false, text: 'the song of today\'s format was refused' };
     const m = match(samplesOf(runSequencer(defs, song, [PLAY_SONG], blocksFor(4)).events, 'kit', true), [0, 1.2, 3.2], S);
     return { ok: refused && m.ok, text: 'the old file: ' + (refused ? 'refused' : 'NOT refused as old') + '; ' + m.text };
   });

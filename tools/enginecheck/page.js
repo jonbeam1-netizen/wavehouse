@@ -18,6 +18,7 @@ import { checkSynthRound } from './synthcheck.js';
 import { checkMixRound } from './mixcheck.js';
 import { checkSharedSound } from './sharedsound.js';
 import { checkMixerTracks } from './mixtracks.js';
+import { checkSampler } from './samplercheck.js';
 
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -39,7 +40,8 @@ const TRACK = 't1';
  *   data, prints, synth, tables, presets, edits, voices, mono, edges, mods, effects, pump, mix,
  *   old (only the old-song checks of the mix group), drums, seq (everything about the sequencer),
  *   seqfast (only the sequencer checks that make no sound), shared (the shared-pattern sound
- *   checks), mixer (the numbered mixer tracks of song format 5), wav, session, quality.
+ *   checks), mixer (the numbered mixer tracks of song format 5), sampler (the sampler and the sound
+ *   bank of song format 6), wav, session, quality.
  * @type {string[]}
  */
 const ONLY = (new URLSearchParams(location.search).get('only') || '').split(',').map((s) => s.trim()).filter((s) => s !== '');
@@ -1509,6 +1511,16 @@ async function run() {
       });
     }
     if (want('drums')) await checkDrums(engine, defs);
+    if (want('sampler')) {
+      say('Sampler and sound bank…');
+      const got = await checkSampler(record, data, engine);
+      // The text for samplerprint.recorded.json, for re-recording on purpose.
+      /** @type {any} */ (window).GAME.debug.engineCheck.samplerPrints = () => JSON.stringify({
+        about: 'Fingerprints of the sampler renders of tools/enginecheck/samplercheck.js, recorded with the engine of stage 3a (song format 6). Re-record only on purpose.',
+        prints: got.prints,
+        chain: got.chain,
+      });
+    }
     if (want('seq')) await checkSequencer(engine, defs);
     if (want('seq') || want('seqfast')) {
       say('Sequencer features…');

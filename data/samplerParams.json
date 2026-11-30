@@ -10,7 +10,7 @@
     {"id": "play.fadeOut", "name": "Fade out", "group": "play", "kind": "number", "min": 0, "max": 5000, "default": 0, "curve": "exp", "unit": "ms", "hint": "Fades the sound out before End (when it does not loop)."},
     {"id": "play.gain", "name": "Gain", "group": "play", "kind": "number", "min": -24, "max": 24, "default": 0, "curve": "lin", "unit": "dB", "hint": "Makes the sound louder or quieter before everything else."},
     {"id": "play.normalise", "name": "Normalise", "group": "play", "kind": "toggle", "default": 0, "curve": "lin", "unit": "", "hint": "On = plays the sound as if its loudest sample were full scale (quiet recordings come up to the same level)."},
-    {"id": "play.oneShot", "name": "One shot", "group": "play", "kind": "toggle", "default": 0, "curve": "lin", "unit": "", "hint": "On = a note plays the sound to its end however short the note is (drum hits). Off = letting go of the key starts the release."},
+    {"id": "play.oneShot", "name": "One shot", "group": "play", "kind": "toggle", "default": 0, "curve": "lin", "unit": "", "hint": "On = a note plays the sound to its end however short the note is (drum hits), and never loops. Off = letting go of the key starts the release."},
 
     {"id": "loop.mode", "name": "Loop", "group": "loop", "kind": "choice", "choices": ["Off", "Forward", "Back and forth"], "default": 0, "curve": "lin", "unit": "", "hint": "Off = plays once. Forward = jumps from Loop end back to Loop start for as long as the note sounds. Back and forth = turns round at both loop points."},
     {"id": "loop.start", "name": "Loop start", "group": "loop", "kind": "number", "min": 0, "max": 1, "default": 0, "curve": "lin", "unit": "%", "hint": "Where the loop begins, as a share of the whole sound."},

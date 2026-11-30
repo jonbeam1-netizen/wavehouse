@@ -5,8 +5,10 @@
 import {
   PROCESSOR_NAME, MSG_EDIT, MSG_SONG, MSG_SESSION, MSG_NOTE_ON, MSG_NOTE_OFF, MSG_ALL_OFF, MSG_TABLE,
   MSG_METER, MSG_NEED_TABLES, MSG_PROBLEM, MSG_BUILD_TABLE, MSG_TABLE_BUILT, MSG_WATCH, MSG_SESSION_ALL,
+  MSG_SOUND_ADD, MSG_SOUND_FORGET, MSG_NEED_SOUNDS, MSG_SOUND_INIT, MSG_MAKE_SOUND, MSG_SOUND_MADE,
 } from './messages.js';
 import { applySession, createSession } from '../song/session.js';
+import { soundKey } from '../song/song.js';
 import { encodeWav } from './wav.js';
 
 /** @typedef {import('./messages.js').Meter} Meter */
@@ -134,6 +136,143 @@ class TableMaker {
 }
 
 /**
+ * A sound ready for the bank (engine/sounds/maker.js ReadySound).
+ * @typedef {{rate: number, peak: number, hash: string, levels: Float32Array[][]}} ReadySound
+ */
+
+/**
+ * Makes the built-in sounds of the sound bank (data/sounds.json) in a worker, lazily (the first
+ * time a song uses one) and keeps them, so each is made once per visit.
+ */
+class SoundMaker {
+  /**
+   * @param {Defs} defs
+   * @param {EngineData} data
+   */
+  constructor(defs, data) {
+    this.setup = { defs, wavetables: data.wavetables, tuning: data.tuning };
+    /** @type {Map<string, Promise<ReadySound>>} by built-in sound id */
+    this.cache = new Map();
+    /** @type {Map<number, (sound: ReadySound|null, error?: string) => void>} */
+    this.jobs = new Map();
+    this.nextJob = 1;
+    this.made = 0;
+    /** milliseconds spent making sounds so far (in the worker, as the page saw it) */
+    this.ms = 0;
+    /** @type {Worker|null} */
+    this.worker = null;
+    /** @type {((id: string) => ReadySound)|null} the page's own maker, when module workers are missing */
+    this.local = null;
+    try {
+      this.worker = new Worker(new URL('./sounds/soundWorker.js', import.meta.url), { type: 'module' });
+      this.worker.onmessage = (event) => {
+        const msg = event.data;
+        if (!msg || msg.type !== MSG_SOUND_MADE) return;
+        const done = this.jobs.get(msg.job);
+        this.jobs.delete(msg.job);
+        if (done) done(msg.sound, msg.error);
+      };
+      this.worker.postMessage({ type: MSG_SOUND_INIT, defs, wavetables: data.wavetables, tuning: data.tuning });
+    } catch (err) {
+      this.worker = null;
+    }
+  }
+
+  /**
+   * A built-in sound by id (made the first time).
+   * @param {string} id
+   * @returns {Promise<ReadySound>}
+   */
+  get(id) {
+    let promise = this.cache.get(id);
+    if (promise) return promise;
+    const t0 = performance.now();
+    promise = new Promise((resolve, reject) => {
+      const done = (/** @type {ReadySound|null} */ sound, /** @type {string|undefined} */ error) => {
+        this.ms += performance.now() - t0;
+        if (sound) { this.made++; resolve(sound); } else reject(new Error(error || 'sound could not be made: ' + id));
+      };
+      if (this.worker) {
+        const job = this.nextJob++;
+        this.jobs.set(job, done);
+        this.worker.postMessage({ type: MSG_MAKE_SOUND, job, id });
+      } else {
+        // No module workers in this browser: make it here, as a last resort (a short pause).
+        import('./sounds/maker.js').then((m) => {
+          if (!this.local) this.local = m.createMaker(this.setup);
+          done(this.local(id));
+        }).catch((e) => done(null, String(e)));
+      }
+    });
+    // A sound that failed may be asked for again later.
+    promise.catch(() => { if (this.cache.get(id) === promise) this.cache.delete(id); });
+    this.cache.set(id, promise);
+    return promise;
+  }
+}
+
+/**
+ * @param {ReadySound} s
+ * @returns {ReadySound} a copy whose arrays can be handed over without losing ours
+ */
+function copySound(s) {
+  return { rate: s.rate, peak: s.peak, hash: s.hash, levels: s.levels.map((lv) => lv.map((ch) => ch.slice())) };
+}
+
+/**
+ * @param {ReadySound} s
+ * @returns {ArrayBuffer[]} every array of a sound, to hand over
+ */
+function soundBuffers(s) {
+  /** @type {ArrayBuffer[]} */
+  const out = [];
+  for (const lv of s.levels) for (const ch of lv) out.push(/** @type {ArrayBuffer} */ (ch.buffer));
+  return out;
+}
+
+/**
+ * The bank keys of the sounds a track plays: a sampler's sound, a kit's pad sounds.
+ * @param {any} track
+ * @param {string[]} out
+ * @returns {void}
+ */
+function soundsOfTrack(track, out) {
+  if (!track || typeof track !== 'object') return;
+  const key = soundKey(track.sound);
+  if (key) out.push(key);
+  if (track.padSounds && typeof track.padSounds === 'object') {
+    for (const pad of Object.keys(track.padSounds)) { const k = soundKey(track.padSounds[pad]); if (k) out.push(k); }
+  }
+}
+
+/**
+ * The bank keys of every sound a song plays.
+ * @param {Song} song
+ * @returns {string[]}
+ */
+export function soundsInSong(song) {
+  /** @type {string[]} */
+  const out = [];
+  for (const id of song.trackOrder || []) soundsOfTrack(song.tracks[id], out);
+  return out;
+}
+
+/**
+ * Sounds named inside edits (offline renders make them before the render starts).
+ * @param {any} edit
+ * @param {string[]} out
+ * @returns {void}
+ */
+function soundsInEdit(edit, out) {
+  if (!edit || typeof edit !== 'object') return;
+  if (edit.op === 'trackAdd' || edit.op === 'trackRestore') soundsOfTrack(edit.track, out);
+  if (edit.op === 'trackSet' && edit.key === 'sound') { const k = soundKey(edit.value); if (k) out.push(k); }
+  if (edit.op === 'padSound') { const k = soundKey(edit.sound); if (k) out.push(k); }
+  if (edit.op === 'patchLoad') soundsOfTrack({ sound: edit.sound, padSounds: edit.padSounds }, out);
+  if (edit.op === 'batch' && Array.isArray(edit.edits)) for (const e of edit.edits) soundsInEdit(e, out);
+}
+
+/**
  * @param {BuiltTable} t
  * @returns {BuiltTable} a copy whose numbers can be handed over without losing ours
  */
@@ -224,6 +363,100 @@ export class Engine {
     this.onMeter = () => {};
     /** @type {string[]} what the sound thread reported as wrong (kept short) */
     this.problemsSeen = [];
+    /** @type {SoundMaker|null} makes the built-in sounds (made with the defs on the first start or render) */
+    this.sounds = null;
+    /** @type {Defs|null} */
+    this.defs = null;
+    /**
+     * Called when the sound thread wants a sound that is not built in (a player's own file, the next
+     * stage): the game finds its samples and hands them over with addSound(key, sound). Until
+     * then notes that need it are silent.
+     * @type {(key: string) => void}
+     */
+    this.onNeedSound = () => {};
+  }
+
+  /**
+   * The built-in sound maker, made once with the defs.
+   * @param {Defs} defs
+   * @returns {Promise<SoundMaker>}
+   */
+  async soundMaker(defs) {
+    const data = await this.getData();
+    if (!this.sounds) { this.defs = defs; this.sounds = new SoundMaker(defs, data); }
+    return this.sounds;
+  }
+
+  /**
+   * The sounds for these bank keys, made or taken from the cache, as copies (for processorOptions).
+   * A key that is not a built-in sound, or one that cannot be made, is left out (silence).
+   * @param {Defs} defs
+   * @param {string[]} keys
+   * @returns {Promise<Object<string, ReadySound>>}
+   */
+  async soundsFor(defs, keys) {
+    /** @type {Object<string, ReadySound>} */
+    const out = {};
+    // The defs are kept even when nothing is needed yet: a sound asked for later is made with them.
+    if (!this.defs) this.defs = defs;
+    const wanted = [...new Set(keys)].filter((key) => key.startsWith('builtin:'));
+    if (wanted.length === 0) return out;
+    const maker = await this.soundMaker(defs);
+    for (const key of wanted) {
+      try { out[key] = await maker.get(key.slice(8)); } catch (err) { this.problemsSeen.push(String(err)); }
+    }
+    return out;
+  }
+
+  /**
+   * Hands sounds the sound thread asked for to it: built-in ones are made (once); others go to
+   * onNeedSound.
+   * @param {string[]} keys
+   * @returns {Promise<void>}
+   */
+  async sendSounds(keys) {
+    for (const key of keys || []) {
+      if (typeof key !== 'string') continue;
+      if (!key.startsWith('builtin:')) { this.onNeedSound(key); continue; }
+      if (!this.defs) continue;
+      try {
+        const sound = await (await this.soundMaker(this.defs)).get(key.slice(8));
+        this.addSound(key, copySound(sound));
+      } catch (err) {
+        this.problemsSeen.push(String(err));
+      }
+    }
+  }
+
+  /**
+   * Puts a sound into the sound thread's bank (its arrays are handed over: do not use them after).
+   * The way in for any sound: built-in ones, and the next stage's decoded files.
+   * @param {string} key   "builtin:<id>" or (later) "file:<id>"
+   * @param {{rate: number, peak?: number, levels: Float32Array[][]}} sound
+   * @returns {void}
+   */
+  addSound(key, sound) {
+    if (this.node) this.node.port.postMessage({ type: MSG_SOUND_ADD, key, sound }, soundBuffers(/** @type {any} */ (sound)));
+  }
+
+  /**
+   * The sound thread's bank forgets a sound (notes playing it play on; tracks using it ask again).
+   * @param {string} key
+   * @returns {void}
+   */
+  forgetSound(key) {
+    if (this.node) this.node.port.postMessage({ type: MSG_SOUND_FORGET, key });
+  }
+
+  /**
+   * A built-in sound's samples, for drawing it (a copy; works before start(), no sound needed).
+   * @param {Defs} defs
+   * @param {string} id   a built-in sound id
+   * @returns {Promise<{rate: number, peak: number, hash: string, channels: Float32Array[]}>}
+   */
+  async getSound(defs, id) {
+    const s = await (await this.soundMaker(defs)).get(id);
+    return { rate: s.rate, peak: s.peak, hash: s.hash, channels: s.levels[0].map((ch) => ch.slice()) };
   }
 
   /** @returns {EngineInfo} a copy, safe to keep */
@@ -317,14 +550,14 @@ export class Engine {
       if (!context) throw new Error('this browser has no Web Audio');
       const data = await this.getData();
       const maker = /** @type {TableMaker} */ (this.tables);
-      const [tables, sub] = await Promise.all([maker.many(tablesInSong(song, false)), maker.sub()]);
+      const [tables, sub, sounds] = await Promise.all([maker.many(tablesInSong(song, false)), maker.sub(), this.soundsFor(defs, soundsInSong(song))]);
       await context.audioWorklet.addModule(new URL('./worklet/processor.js', import.meta.url));
       const live = this.pendingSong || song;
       this.pendingSong = null;
-      // processorOptions are copied into the sound thread, so our own tables stay here for reuse.
+      // processorOptions are copied into the sound thread, so our own tables and sounds stay here for reuse.
       const node = new AudioWorkletNode(context, PROCESSOR_NAME, {
         numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
-        processorOptions: { defs, song: live, session: this.session, position: this.positionNow(live), numbers: data.tuning.engine, tables, sub, watch: this.watched },
+        processorOptions: { defs, song: live, session: this.session, position: this.positionNow(live), numbers: data.tuning.engine, tables, sub, sounds, watch: this.watched },
       });
       const master = context.createGain();
       master.gain.value = this.targetGain();
@@ -372,6 +605,8 @@ export class Engine {
       this.onMeter(m);
     } else if (msg.type === MSG_NEED_TABLES) {
       this.sendTables(msg.indices);
+    } else if (msg.type === MSG_NEED_SOUNDS) {
+      this.sendSounds(msg.keys);
     } else if (msg.type === MSG_PROBLEM) {
       this.problemsSeen.push(String(msg.text));
       if (this.problemsSeen.length > 20) this.problemsSeen.shift();
@@ -601,7 +836,9 @@ export class Engine {
     const maker = /** @type {TableMaker} */ (this.tables);
     const wanted = tablesInSong(song, true);
     for (const e of events) if (e.type === 'edit') tablesInEdit(e.edit, wanted);
-    const [tables, sub] = await Promise.all([maker.many(wanted), maker.sub()]);
+    const wantedSounds = soundsInSong(song);
+    for (const e of events) if (e.type === 'edit') soundsInEdit(e.edit, wantedSounds);
+    const [tables, sub, sounds] = await Promise.all([maker.many(wanted), maker.sub(), this.soundsFor(defs, wantedSounds)]);
     const sr = rate || OFFLINE_RATE;
     const context = new OfflineAudioContext(2, Math.max(128, Math.round(seconds * sr)), sr);
     await context.audioWorklet.addModule(new URL('./worklet/processor.js', import.meta.url));
@@ -609,7 +846,7 @@ export class Engine {
       numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
       processorOptions: {
         defs, song, session: begin && begin.session ? JSON.parse(JSON.stringify(begin.session)) : createSession(),
-        position: begin ? begin.position : undefined, numbers: data.tuning.engine, tables, sub, events, watch: this.watched,
+        position: begin ? begin.position : undefined, numbers: data.tuning.engine, tables, sub, sounds, events, watch: this.watched,
       },
     });
     /** @type {Meter[]} */
@@ -621,6 +858,7 @@ export class Engine {
       if (msg && msg.type === MSG_METER) meters.push(msg);
       else if (msg && msg.type === MSG_PROBLEM) problems.push(msg.text);
       else if (msg && msg.type === MSG_NEED_TABLES) problems.push('needed tables during an offline render: ' + msg.indices.join(','));
+      else if (msg && msg.type === MSG_NEED_SOUNDS) problems.push('needed sounds during an offline render: ' + msg.keys.join(','));
     };
     node.connect(context.destination);
     const buffer = await context.startRendering();

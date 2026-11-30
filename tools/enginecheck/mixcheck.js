@@ -13,7 +13,7 @@
 //   - a left and a right level per track, and the master limiter's report.
 // The EQ is also measured against the maths its picture is drawn with (input/fxMath.js).
 
-import { createSong, createTrack, createEffect, slotEffects } from '../../song/song.js';
+import { createSong, createTrack, createEffect, slotEffects, FORMAT } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
 import { cleanSong, songRefusal, REFUSAL_TEXT } from '../../song/validate.js';
 import { eqShape, eqCurveDb, reductionDb } from '../../input/fxMath.js';
@@ -198,7 +198,7 @@ export async function checkMixRound(engine, defs, record, say, oldOnly) {
       'cleanSong: ' + (cleanSong(old, defs) === null ? 'refused' : 'OPENED') + ', reason "' + reason + '": ' + (reason ? REFUSAL_TEXT[reason] : '(none)'));
     // The same music written the way of today's format (5): this is what the recordings are compared with.
     const song = cleanSong(sameSongNow(), defs);
-    if (!song) throw new Error('the format ' + 5 + ' song with the old music could not be opened');
+    if (!song) throw new Error('the format ' + FORMAT + ' song with the old music could not be opened');
     const eq = song.tracks.bass.effects.find((e) => e.type === 'eq');
     record(G, 'The same music as a song of today\'s format opens, and its effects get the new settings at values that change nothing',
       !!eq && eq.params.mix === 1 && eq.params.lowWidth === 1 && song.tracks.bass.effects.find((e) => e.type === 'compressor').params.knee === 6

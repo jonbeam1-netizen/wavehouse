@@ -20,6 +20,8 @@
 // mistaken for a change to the effects. The song plays (in pattern mode, with no pattern picked,
 // as the old jam mode did with no clip started) so that the beat is counted for the pumps.
 
+import { FORMAT } from '../../song/song.js';
+
 /** @typedef {import('../../engine/messages.js').TimedEvent} TimedEvent */
 
 /** Seconds rendered, and how many sample values per channel are kept for the tolerant compare. */
@@ -90,7 +92,7 @@ export function oldSongRaw() {
 }
 
 /**
- * The old song written the way of today's format (5): everything the sound is made from is the
+ * The old song written the way of today's format (FORMAT, 6 now): everything the sound is made from is the
  * same (tracks in the same order, params, effects with only the old settings, links, the master's
  * volume and effects). What format 4 took away is left out (`slots`), what it added is there and
  * empty (patternOrder, markers). Format 5 moved the master into the mixer: its volume and its
@@ -101,7 +103,7 @@ export function oldSongRaw() {
  */
 export function sameSongNow() {
   const raw = oldSongRaw();
-  raw.format = 5;
+  raw.format = FORMAT;
   for (const id of Object.keys(raw.tracks)) delete raw.tracks[id].slots;
   raw.patternOrder = [];
   raw.markers = {};
