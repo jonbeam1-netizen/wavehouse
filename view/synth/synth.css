@@ -4,13 +4,43 @@
    theme can paint each one differently; a value may be any CSS background, a picture included.
 
    The window, top to bottom:   bar / page (+ the modulation band under it) / foot / hint line
-   The folds are classes the window sets on itself by its own size (view/instrumentPanel.js):
-   is-fold-osc, is-fold-band, no-scope, is-short. Text is never shrunk to fit. */
+   These four sit in one box, the stage (.inst-stage). A synth window with less room than the
+   panel needs draws the stage smaller (--inst-zoom, set by view/instrumentPanel.js, which has the
+   numbers): everything in it, text included, shrinks alike, down to a floor. So every size in
+   this file is the size at scale 1; a theme does not have to think about the scale.
+   The folds are classes the window sets on itself by the room it is laid out in (the same file):
+   is-fold-osc, is-fold-band, no-scope, is-short. They only show when the window is smaller than
+   the floor allows. */
 
 /* ================================================================ the window */
 /* Like an instrument's panel: a drag that misses a control never selects the labels. Text fields still do. */
 .inst-window { background: var(--synwin-bg); user-select: none; }
 .inst-window input { user-select: text; }
+
+/* The stage fills the window. "zoom" (not a transform) scales it: zoom is real layout, so the
+   stage is laid out at window size / zoom and fills the window exactly, text and lines stay
+   sharp, and the menus fixed to the screen are not moved by it. Those menus are outside the stage
+   (.synth-floats, .synth-menus) and keep their usual size. */
+.inst-stage {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  zoom: var(--inst-zoom, 1);
+}
+
+/* Scaled text keeps the widths it has at scale 1, only smaller: without this the browser rounds
+   every letter to whole pixels, small text comes out up to 5% wider for its size than large
+   text, and names that fit at scale 1 would be squeezed at some scales. */
+.inst-window.is-scaled .inst-stage { text-rendering: geometricPrecision; }
+
+/* Two lists are made inside the stage: the preset list, which hangs under the preset bar, and the
+   menu of an effect in the rack (view/fxRack.js), which is fixed to the screen at a place worked
+   out in screen pixels. Both are zoomed back, so they keep their usual size, and the effect's
+   menu its place: inside a zoomed box a fixed place would be scaled as well. */
+.inst-window.is-scaled .preset-sheet,
+.inst-window.is-scaled .fx-menu { zoom: calc(1 / var(--inst-zoom, 1)); }
 
 .inst-main { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
 .inst-main > .inst-scroll { flex: 1 1 0; }

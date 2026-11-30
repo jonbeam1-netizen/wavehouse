@@ -160,6 +160,22 @@ themes are not built yet: a theme is still one file of values, with no place for
 (`synwin-page-on`, `synwin-tab-on`, the lit arcs); everything that is a modulation source or
 route uses the modulation colour (`synwin-handle`, `fader-mod`, the knob ring).
 
+**The synth window scales.** A synth window that is smaller than the panel needs (102 x 49 rem
+inside) draws the whole panel smaller instead of cutting it: every size in it shrinks alike, text
+and lines included, down to 75% (and never so far that 1rem is drawn under 10.5px). A theme does
+not have to do anything for this: give sizes as you would for the full-size window. What a theme
+maker should know:
+
+- A size value that makes the panel need more room (a taller `synwin-band-h`, a wider
+  `synth-knob-w`, bigger text) can push it past 102 x 49 rem. Then names are squeezed again at
+  full size. The numbers are `SCALE` in `view/instrumentPanel.js`; look at the views
+  `synth-win-design-full` and `synth-win-small-full` of `tools/shots.html` after changing sizes.
+- Lines of 1px stay 1px on the screen at any scale (the browser does not draw thinner), so thin
+  lines look a little heavier in a small window.
+- A picture used as a background is scaled with its block.
+- The menus (a control's menu, a block's menu, the preset list, the LFO shape list, the target
+  list) are not scaled: they keep their usual size.
+
 Four older values are no longer used, because the pictures now take the room the window gives
 them instead of a fixed height: `synth-wave-h`, `synth-curve-h`, `synth-env-h`, `synth-scope-h`.
 They are still in the file so a theme that names them does not show up as misspelt.
@@ -217,6 +233,7 @@ Still written in the code, to be moved when someone needs them:
 - The brightness steps of the 3D wavetable picture, and the size of drawn points and handles in
   the envelope and LFO editors.
 - In the synth window: the gaps and paddings inside rows of controls, the column shares of the
-  Sound page and of the modulation band, the sizes of the menus, and the window sizes at which
-  it folds (those are in `view/instrumentPanel.js`, in rem). Everything with a colour, and the
+  Sound page and of the modulation band, the sizes of the menus, the size the panel is designed
+  for and how far it scales down (see "The synth window scales" above), and the sizes at which
+  it folds below that (all in `view/instrumentPanel.js`, in rem). Everything with a colour, and the
   sizes named above, come from the `synwin-` values.

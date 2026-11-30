@@ -15,8 +15,33 @@
 //   hint    one line that says what is under the pointer or being moved: its full name, its
 //           value, what it does, and the routes on it. Long names are never cut here.
 //
-// The window folds itself by its own size (not the screen's): it is as big as the player made it.
-// The classes it sets:
+// A synth scales with its window, like a plugin with a size setting. The synth's pages need a
+// certain room to show everything uncut (SCALE.designW x designH, in rem: the smallest inside of
+// the window at which every page shows all of it with no name squeezed). A window with less room
+// than that draws the same panel smaller: bar, page, foot and hint line sit in one box (the
+// stage) whose CSS "zoom" is
+//     scale = the smaller of (window width / design width) and (window height / design height),
+//             never above 1, never under the floor
+// so the stage is laid out at (window size / scale) and always fills the window exactly, at any
+// shape of window, with nothing cut and no empty strip. At the design size and above the scale is
+// 1 and nothing is different from a panel that does not scale. The floor (SCALE.floor, and no
+// further than SCALE.minRootPx for 1rem as drawn) is where the smallest names would get too small
+// to read; data/layouts.json keeps the window from being dragged smaller than design x floor.
+// Why zoom and not a transform: zoom is real layout, so text and lines stay sharp, and it does not
+// move the menus that are fixed to the screen. The menus (the control menu, the block menu, the
+// LFO shape list, the target list) stay outside the stage, so they open at their usual size at
+// the pointer; the preset list and the menu of an effect are made inside the stage and are zoomed
+// back to their usual size (view/synth/synth.css). Lists that drop out of a control (a choice, the
+// effect types) are part of the panel and scale with it.
+// What must hold at any scale, and is checked by hand: a knob drag is counted in screen pixels (as
+// fast as ever); a spot on a picture (envelope, LFO, piano strip) is turned into the picture's own
+// pixels by its canvas (view/widgets/canvas.js, local); pictures are drawn at the size they have
+// on the screen (the same file).
+// A drum track's panel reflows and scrolls: it is never scaled.
+//
+// Should the window still be smaller than the floor allows (a small browser window: the desk
+// itself has less room), the panel stays at the floor and folds by the room it is laid out in
+// (the window's size / scale, in rem). The classes it sets:
 //   is-fold-osc    too narrow for three oscillators: they (and the two filters) become tabs
 //   is-fold-band   too narrow or too low for the whole modulation band: it shrinks to its tabs
 //   band-docks     folded only because it is narrow: a zone opened from the tabs takes a row of its
@@ -24,7 +49,8 @@
 //   no-scope       the foot strip gives up the scope
 //   is-short       too low for a page that does not scroll: the page scrolls, the foot goes away
 //   is-roomy       tall: the modulation band takes a share of the extra height
-// The sizes are in rem, so they follow the text size, and the text is never shrunk to fit.
+// The oscillators and the band fold as soon as the room is narrower than the design width: between
+// that and the old fold (82rem) three oscillators were shown with their knob names squeezed.
 //
 // The whole window is marked data-control-menu: a right click on any control in it (synth, drum
 // panel, effects) opens the control menu (view/synth/controlMenu.js).
@@ -47,8 +73,28 @@ import { ACTION_WIN_CLOSE, ACTION_WIN_MAX, ACTION_WIN_SHRINK, ACTION_WIN_PIN, AC
 /** @typedef {import('../song/song.js').Defs} Defs */
 /** @typedef {import('../uiState.js').UiState} UiState */
 
-/** Below these sizes of the window itself (in rem) it folds. */
-const FOLD = { oscW: 82, bandW: 82, bandH: 46, scopeW: 70, shortH: 37, roomyH: 58 };
+/**
+ * How a synth scales with its window.
+ *   designW, designH   the inside of the window (in rem) at which every page (Sound with both
+ *                      faces of the oscillators, Mix, Effects, Routes, Setup) and the modulation
+ *                      band show everything uncut at scale 1, also when every source has a route
+ *                      (a count on every tab). Measured, not guessed: tools/shots.html has views
+ *                      of the window at this size.
+ *   floor              the smallest scale
+ *   minRootPx          1rem is never drawn smaller than this many px (the smallest names are
+ *                      0.83rem): in a small browser window, where 1rem is already small, the
+ *                      floor is higher
+ */
+const SCALE = { designW: 102, designH: 49, floor: 0.75, minRootPx: 10.5 };
+
+/**
+ * Below these sizes of the room the panel is laid out in (in rem) it folds. The width folds are
+ * the design width: any narrower and names would be squeezed.
+ */
+const FOLD = { oscW: SCALE.designW, bandW: SCALE.designW, bandH: 46, scopeW: 70, shortH: 37, roomyH: 58 };
+
+/** Slack for the folds (in rem), so a size that is the design size but for rounding does not fold. */
+const FOLD_SLACK = 0.05;
 
 /** What the hint line says when nothing is under the pointer. */
 const IDLE_HINT = 'Right click a control for its menu · Ctrl + click: start value · Shift + drag: fine · Alt + drag: route depth';
@@ -165,8 +211,12 @@ export function createInstrumentPanel(ctx) {
   const hintText = W.el('span', 'hint-text');
   hint.append(hintName, hintValue, hintText);
 
+  // The stage: everything that scales with the window. The menus stay outside it.
+  const stage = W.el('div', 'inst-stage');
+  stage.append(head, main, foot, hint);
+
   const menus = createControlMenus({ defs });
-  root.append(head, main, foot, hint, synth.floats, menus.el);
+  root.append(stage, synth.floats, menus.el);
 
   /** @type {string} the kind shown now, so a switch can hide the other panels */
   let shown = '-';
@@ -185,19 +235,47 @@ export function createInstrumentPanel(ctx) {
     synth.setFold(fold.band || page === 'fx');
   }
 
-  // The window folds by its own size. Watching the size is not reading a device.
-  const watcher = new ResizeObserver((entries) => {
-    const box = entries[entries.length - 1].contentRect;
+  /** The scale the stage is drawn at now (1 = not scaled). */
+  let scale = 1;
+
+  /**
+   * Works out the scale and the folds from the window's own size, and applies what changed.
+   * Cheap when nothing changed, so it may be called on every step of a resize.
+   * @returns {void}
+   */
+  function fit() {
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    const w = box.width / rem;
-    const h = box.height / rem;
-    if (!w || !h) return;
-    const next = { osc: w < FOLD.oscW, band: w < FOLD.bandW || h < FOLD.bandH, scope: w < FOLD.scopeW || h < FOLD.bandH, short: h < FOLD.shortH, tall: h >= FOLD.bandH, roomy: h >= FOLD.roomyH };
-    if (next.osc === fold.osc && next.band === fold.band && next.scope === fold.scope && next.short === fold.short && next.tall === fold.tall && next.roomy === fold.roomy) return;
-    Object.assign(fold, next);
+    const pw = root.clientWidth;
+    const ph = root.clientHeight;
+    if (!pw || !ph) return;
+    // Only a synth scales. The share of the design size the window has room for, held between
+    // the floor and 1.
+    let next = 1;
+    if (shown === 'synth') {
+      const floor = Math.min(1, Math.max(SCALE.floor, SCALE.minRootPx / rem));
+      const room = Math.min(pw / (SCALE.designW * rem), ph / (SCALE.designH * rem));
+      next = Math.round(Math.min(1, Math.max(floor, room)) * 10000) / 10000;
+    }
+    if (next !== scale) {
+      scale = next;
+      if (scale === 1) root.style.removeProperty('--inst-zoom');
+      else root.style.setProperty('--inst-zoom', String(scale));
+      W.setClass(root, 'is-scaled', scale !== 1);
+    }
+    // The folds go by the room the panel is laid out in.
+    const w = pw / scale / rem + FOLD_SLACK;
+    const h = ph / scale / rem + FOLD_SLACK;
+    const f = { osc: w < FOLD.oscW, band: w < FOLD.bandW || h < FOLD.bandH, scope: w < FOLD.scopeW || h < FOLD.bandH, short: h < FOLD.shortH, tall: h >= FOLD.bandH, roomy: h >= FOLD.roomyH };
+    if (f.osc === fold.osc && f.band === fold.band && f.scope === fold.scope && f.short === fold.short && f.tall === fold.tall && f.roomy === fold.roomy) return;
+    Object.assign(fold, f);
     applyFold();
-  });
+  }
+
+  // The window scales and folds by its own size, and by the size of 1rem (which follows the
+  // browser window). Watching a size is not reading a device.
+  const watcher = new ResizeObserver(fit);
   watcher.observe(root);
+  watcher.observe(document.documentElement);
 
   /**
    * @param {Song} song
@@ -350,6 +428,8 @@ export function createInstrumentPanel(ctx) {
         // The one rack moves to where this kind of track shows its effects.
         (k === 'synth' ? synth.fxSlot : fx.body).append(rack.el);
         root.dataset.kind = k;
+        // A synth scales with the window, a drum panel does not.
+        fit();
         applyFold();
       }
       if (t) rack.update(song, ui, t.id);
