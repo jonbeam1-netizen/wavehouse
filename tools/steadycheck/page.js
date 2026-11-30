@@ -291,6 +291,9 @@ async function main() {
     if (only && !only.split(',').some((o) => k.item.startsWith(o))) continue;
     await runCase(c, k);
   }
+  // The fixed widths are theme values: the default theme and its copy in view/style.css must agree.
+  const drift = d.theme.check();
+  check('the theme check is clean (GAME.debug.theme.check(): data/themes/default.json and view/style.css agree)', drift.length === 0, JSON.stringify(drift).slice(0, 300));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
   render(true);
