@@ -1,2 +1,5 @@
 # Jon's reference pictures of other products. For our eyes only: never committed, never published.
 reference/
+
+# Work copies that builders use next to the main one.
+.claude/worktrees/
