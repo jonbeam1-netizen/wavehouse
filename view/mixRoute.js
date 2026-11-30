@@ -106,7 +106,8 @@ function listWords(parts) {
 
 /**
  * Where a numbered mixer track sends its sound, in words, with the amount where it is not all of
- * it: "the master", "mixer track 3 · Reverb (40 %)", "the master, 3 Reverb (40 %) and 5".
+ * it: "the master", "mixer track 3 · Reverb (40 %)", "the master and mixer tracks 3 Reverb (40 %)
+ * and 5".
  * '' when it goes nowhere (no route left).
  * @param {Song} song
  * @param {number} n
@@ -114,8 +115,14 @@ function listWords(parts) {
  */
 export function routeWords(song, n) {
   const routes = mixerRoutes(song, n);
-  const long = routes.length === 1;
-  return listWords(routes.map((r) => placeWords(song, r.to, long) + (r.amount < 1 ? ' (' + amountWords(r.amount) + ')' : '')));
+  /** @param {import('../song/routes.js').Route} r @param {boolean} long @returns {string} */
+  const one = (r, long) => placeWords(song, r.to, long) + (r.amount < 1 ? ' (' + amountWords(r.amount) + ')' : '');
+  if (routes.length <= 1) return routes.length ? one(routes[0], true) : '';
+  // Several: "the master and mixer tracks 3 Reverb (40 %) and 5".
+  const master = routes.find((r) => r.to === 0);
+  const tracks = routes.filter((r) => r.to !== 0);
+  const list = (tracks.length === 1 ? 'mixer track ' : 'mixer tracks ') + listWords(tracks.map((r) => one(r, false)));
+  return master ? one(master, false) + ' and ' + list : list;
 }
 
 /**

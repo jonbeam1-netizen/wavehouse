@@ -332,7 +332,7 @@ function makeStrip(n, defs) {
         const routed = fed ? 'Mixer tracks routed into it: ' + fed + '.' : 'No mixer track is routed into it.';
         const where = master ? 'It goes to the speakers (through the safety limiter).'
           : goes ? 'It goes into ' + goes + '.' : 'It goes nowhere: it has no route left, so nothing of it is heard.';
-        el.title = head + '\n' + plays + '\n' + routed + '\n' + where + '\nClick: pick it (its slots show at the right; the foot of every other strip shows where it goes). '
+        el.title = head + '\n' + plays + '\n' + routed + '\n' + where + '\nClick: pick it (its slots show at the right' + (master ? ')' : '; the foot of every other strip shows where it goes)') + '. '
           + (master ? '' : 'Double-click the name: rename. ') + 'Right click: its menu.';
       }
       // A strip nothing plays into and no mixer track is routed into is fainter (the master never
