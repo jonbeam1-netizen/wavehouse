@@ -15,14 +15,31 @@ The song itself as plain data, and the only code that changes it.
 | `defs.js` | Turns the data files into one `Defs` object |
 | `hash.js` | The song's fingerprint |
 
-## How a song is put together (format 5, the FL way)
+## How a song is put together (format 6, the FL way)
 
-- **Instruments** are `song.tracks` (kind `synth` or `drums`), in the order of `song.trackOrder`. An instrument has its sound, its own effects, volume, pan, mute, solo, its share of the swing, and `mixer`: the number of the mixer track it plays into (0 = the master). It owns no patterns.
+- **Instruments** are `song.tracks` (kind `synth`, `drums` or `sampler`), in the order of `song.trackOrder`. An instrument has its sound, its own effects, volume, pan, mute, solo, its share of the swing, and `mixer`: the number of the mixer track it plays into (0 = the master). It owns no patterns.
 - **A pattern is one thing for the whole song and holds every instrument.** `song.patterns`, in the order of `song.patternOrder`. A pattern has an id, a name (`''` shows as "Pattern N" by its place in the list), a colour (`-1` = the default), a length in steps, and `parts`: per instrument (by track id) its `notes` and its `rowSteps` (a loop length per row).
   - An instrument that has nothing in a pattern has no part there. The first note makes the part, removing the last one takes it away again.
   - **A pattern may be empty**, can be made empty, and an empty pattern can be put on the playlist.
 - **The playlist has free lanes.** A block (`song.placements`) names a pattern and a `lane` (0 up to `limits.maxLanes - 1`, 32 in `data/limits.json`). Any pattern can sit on any lane. A block plays every instrument that has notes in its pattern. Lanes have no data of their own (no name, no mute). A block keeps its start, length, offset into the pattern, its own name and its own colour (`-1` = the pattern's colour).
 - Markers are as before. The master volume and the master effects moved into the mixer (below).
+
+## The sampler and sounds (format 6)
+
+- **A sampler** (`kind: 'sampler'`) plays one sound across the keys, shaped by its params (`data/samplerParams.json`, in `track.params` like every kind). It plays keys like a synth (pitch 0..127; `playsKeys(kind)` in `song.js` is true for both), has no mods and no LFO shapes of its own (its LFO and mod envelope are params).
+- **Its sound** is `track.sound`: a SoundRef `{ kind: 'builtin', id }` naming a sound of `data/sounds.json`, or `null` (no sound: silence). A new sampler starts on `data/samplerParams.json` `defaultSound`. Every other kind has `sound: null`.
+- **Kit pads that play a sound:** `track.padSounds` on a drum kit, `{ padId: SoundRef }`. A pad in it plays that sound of the bank as a one-shot instead of its drum voice; a pad not in it plays exactly as before. Every other kind has `padSounds: {}`.
+- **A sound is only named in the song, never stored in it.** Every PC makes the built-in sounds itself. `soundKey(ref)` gives the key the engine's sound bank knows it by (`"builtin:kick"`), `soundLabel(defs, ref)` its name.
+- Only kind `'builtin'` is accepted now; a sound this play-test does not know is refused by the edits and dropped by `cleanSong` (the sampler then has no sound, the pad plays its drum). The next stage adds kind `'file'` (a player's own sound file, see `ARCHITECTURE.md`, "Added for stage 3a").
+
+| What | Edit |
+|---|---|
+| A new sampler | `trackAdd { track: createTrack(defs, 'sampler', id, name, color) }` |
+| Give a sampler another sound (or none) | `trackSet { trackId, key: 'sound', value: { kind: 'builtin', id } \| null }` |
+| One of its knobs | `paramSet { trackId, param, value }` (with a gesture: one undo step per drag, as for the synth) |
+| A sampler preset (params and its sound) | `patchLoad { trackId, params, sound? }` (sound left out = the sampler keeps its sound) |
+| A kit pad plays a bank sound / its drum again | `padSound { trackId, pad, sound: SoundRef \| null }` |
+| A kit with its own pad sounds | `patchLoad { trackId, params, padNames?, padSounds? }` (left out = none) |
 
 ## The mixer (format 5)
 
@@ -68,7 +85,7 @@ Several edits that belong together go in one `batch` (all or nothing, one undo s
 - **Overlaps.** The edits never check whether two blocks on one lane overlap: the playlist window keeps them apart (the same rule as before, now per lane). The sound plays every block whatever happens: two blocks of the same pattern that overlap in time both play.
 - **Deleting.** Deleting a pattern removes its blocks. Deleting an instrument removes its part from every pattern. Both undo as one step. If a friend deleted the other thing in the meantime (the instrument whose notes were in the deleted pattern, or the pattern the deleted instrument had notes in), the undo still works and simply leaves out what has nowhere to go.
 - **Limits** (`data/limits.json`): tracks, patterns, lanes, effects per instrument, mixer tracks and slots per mixer track, and notes per instrument inside one pattern (`maxNotesPerPattern`).
-- **Old songs.** Songs of format 4 or older are not opened (no converter). `songRefusal(raw)` gives `'old'`, and `REFUSAL_TEXT.old` is the sentence to show: "This song was made with an older play-test and cannot be opened in this one." A recorded list of edits of an older format is refused the same way (`openEditList`).
+- **Old songs.** Songs of format 5 or older are not opened (no converter). `songRefusal(raw)` gives `'old'`, and `REFUSAL_TEXT.old` is the sentence to show: "This song was made with an older play-test and cannot be opened in this one." A recorded list of edits of an older format is refused the same way (`openEditList`).
 
 ## Playing (the session)
 

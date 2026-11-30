@@ -40,22 +40,24 @@ Defs {
   synth:   { params: ParamDef[], byId: {[id]: ParamDef}, sources: {id, name}[], wavetables: {id, name}[],
              lfoCount, macroCount, maxMods },
   drums:   { pads: {id, name}[], params: ParamDef[], byId },          // param ids look like "pad3.tune"
+  sampler: { params: ParamDef[], byId, filterTypes: number[], defaultSound },   // song format 6
+  sounds:  { list: SoundDef[], byId },                                 // SoundDef { id, name, group, root, make }
   effects: { types: {[typeId]: { name, params: ParamDef[], byId }} },
   limits:  { maxTracks, maxPatterns, maxNotesPerPattern, maxEffects, bpmMin, bpmMax, swingMaxSteps },
-  presets: { synth: Preset[], drums: Preset[] }                        // Preset { id, name, kind, tag, params, mods?, lfos? }
+  presets: { synth: Preset[], drums: Preset[], sampler: Preset[] }     // Preset { id, name, kind, tag, params, mods?, lfos?, padNames?, padSounds?, sound? }
 }
 ```
 
-Files: `data/synthParams.json`, `data/drumParams.json`, `data/effectParams.json`, `data/limits.json`, `data/wavetables.json`, `data/presets.json` (the engine owner writes these). Values in the song are always in real units (Hz, ms, 0 to 1), never knob positions.
+Files: `data/synthParams.json`, `data/drumParams.json`, `data/samplerParams.json`, `data/sounds.json`, `data/effectParams.json`, `data/limits.json`, `data/wavetables.json`, `data/presets.json` (the engine owner writes these). Values in the song are always in real units (Hz, ms, 0 to 1), never knob positions.
 
-## The song (format 5, the FL way: patterns and the mixer)
+## The song (format 6, the FL way: patterns, the mixer, the sampler)
 
 A pattern is one thing for the whole song and holds every instrument. The playlist has free lanes: any pattern can sit on any lane. `song/README.md` says the same in more words; the header of `song/edits.js` is the full reference for the edits.
 
-Songs of format 4 or older are **not opened** (there is no converter; Jon chose to start fresh, for format 4 and again for format 5): `cleanSong` gives `null`, `songRefusal(raw)` says `'old'` and `REFUSAL_TEXT.old` is the sentence to show. Sections further down that were written for format 2 and 3 ("Sequencer features", "Playlist features", "Mixer") still hold for everything they say about notes, blocks, markers and effects, with these changes: a pattern no longer belongs to a track, note and row edits name pattern + track, a block has a `lane` instead of a `trackId`, and the clip grid (`slots`, `slotSet`, jam mode, `launch`) is gone (kept in `archive/clip-grid/`).
+Songs of format 5 or older are **not opened** (there is no converter; Jon chose to start fresh, for format 4, for format 5 and again for format 6): `cleanSong` gives `null`, `songRefusal(raw)` says `'old'` and `REFUSAL_TEXT.old` is the sentence to show. Sections further down that were written for format 2 and 3 ("Sequencer features", "Playlist features", "Mixer") still hold for everything they say about notes, blocks, markers and effects, with these changes: a pattern no longer belongs to a track, note and row edits name pattern + track, a block has a `lane` instead of a `trackId`, and the clip grid (`slots`, `slotSet`, jam mode, `launch`) is gone (kept in `archive/clip-grid/`).
 
 ```
-Song      { format: 5, name, bpm, swing (0..1), trackOrder: id[], tracks: {[id]: Track},
+Song      { format: 6, name, bpm, swing (0..1), trackOrder: id[], tracks: {[id]: Track},
             patternOrder: id[], patterns: {[id]: Pattern},      // patternOrder lists every pattern once, like trackOrder
             placements: {[id]: Placement}, markers: {[id]: Marker},
             mixer: MixerTrack[] }               // [0] the master, [1..limits.mixerTracks] the numbered mixer tracks; always all there
@@ -63,13 +65,16 @@ MixerTrack { name ('' = shown as "Master" / its number), color (-1 = default, el
             mute, solo (never on the master),
             slots: (SlotEffect|null)[] }       // always limits.mixerSlots long; gaps are fine; the sound runs slot 0 -> last
 SlotEffect { id, type, on, mix (0..1, 0 = the same as off), params, link ('' or another mixer track's number as a string) }
-Track     { id, name, kind: 'synth'|'drums', color (0..11), volume (0..1.5), pan (-1..1), mute, solo,
+Track     { id, name, kind: 'synth'|'drums'|'sampler', color (0..11), volume (0..1.5), pan (-1..1), mute, solo,
             swing (0..1),                  // this instrument's share of the song's swing
             mixer (0..limits.mixerTracks), // the mixer track it plays into; 0 = straight into the master
             params: {[paramId]: number},   // every param of its kind, always complete
             mods: Mod[], lfos: LfoShape[], // synth only
             padNames: {[padId]: name},     // drums only
+            sound: SoundRef|null,          // sampler only (null on the others): the sound it plays
+            padSounds: {[padId]: SoundRef}, // drums only ({} on the others): pads that play a bank sound
             effects: Effect[] }            // its own effects (the synth's Effects page, the drum rack); it owns no patterns
+SoundRef  { kind: 'builtin', id }          // a sound of data/sounds.json; the next stage adds kind 'file'
 Pattern   { id, name ('' = shown as "Pattern N" by its place in patternOrder), color (-1 = default, else 0..11),
             lengthSteps,
             parts: {[trackId]: Part} }     // only instruments that have something in it; may be empty
@@ -94,12 +99,13 @@ A part is only kept while it holds something: the first note (or row length) of 
 | `trackAdd` | track (complete), index | undo is `trackRemove` |
 | `trackRemove` | trackId | takes the instrument's part out of every pattern (patterns and blocks stay); undo is `trackRestore` (one step) |
 | `trackRestore` | track, index, parts: {[patternId]: Part} | a part of a pattern that is gone by now is left out |
-| `trackSet` | trackId, key: `name`, `color`, `volume`, `pan`, `mute`, `solo`, `swing`, `mixer`; value | `mixer` must be a mixer track that is there (not clamped) |
+| `trackSet` | trackId, key: `name`, `color`, `volume`, `pan`, `mute`, `solo`, `swing`, `mixer`, `sound`; value | `mixer` must be a mixer track that is there (not clamped); `sound` (samplers only): a SoundRef of a known sound, or null |
 | `trackMove` | trackId, index | |
-| `paramSet` | trackId, param, value | clamped to the ParamDef |
-| `patchLoad` | trackId, params, mods, lfos, padNames | a whole patch at once |
+| `paramSet` | trackId, param, value | clamped to the ParamDef (synth, drum or sampler param of the track's kind) |
+| `patchLoad` | trackId, params, mods, lfos, padNames, padSounds, sound | a whole patch at once; a sampler keeps its sound when `sound` is left out |
 | `modAdd` / `modRemove` / `modSet` | trackId, mod / modId / modId, key, value | |
 | `padName` | trackId, pad, name | |
+| `padSound` | trackId, pad, sound (SoundRef or null) | a kit pad plays a bank sound / its drum again (song format 6) |
 | `lfoSet` | trackId, index, shape | |
 | `fxAdd` / `fxRemove` / `fxMove` / `fxSet` | trackId, ... | an instrument's own effects; no `'master'` chain since format 5 |
 | `mixSet` | mixer, key: `name`, `color`, `volume`, `pan`, `mute`, `solo`; value | `solo` on the master is invalid |
@@ -180,6 +186,9 @@ engine.noteOn(trackId, pitch, vel) / engine.noteOff(trackId, pitch) / engine.all
 engine.setMuted(bool) / engine.setVolume(0..1) / engine.info()
 engine.onMeter = fn({ master: [l, r], tracks: {[id]: peak}, tracksL, tracksR, mixL: number[], mixR: number[], gr, step, playing, mode, pattern, voices, load })   // about 30 a second; mixL/mixR by mixer number, 0 = master
 engine.renderWav(defs, song, { fromStep, toStep }) -> Promise<Blob>   // stage 8, silent
+engine.addSound(key, sound) / engine.forgetSound(key)                // the sound bank (stage 3a): see "Added for stage 3a"
+engine.onNeedSound = fn(key)                                          // a sound that is not built in is wanted (the next stage)
+await engine.getSound(defs, builtinId) -> { rate, peak, hash, channels }   // a built-in sound's samples, for drawing
 ```
 
 The sound thread keeps its own copy of the song and applies the same `applyEdit` to it. Heavy work never runs on the page thread. No allocation inside `process()`. One core is the whole budget (see HANDOFF, stage 1): inner loops run over blocks, typed arrays, per-voice modulation worked out per small block.
@@ -584,4 +593,54 @@ The screens for song format 5's mixer (stage 2a put it into the song and the sou
 **Looks.** Theme values `mx-` (some new), `slot-`, `route-`; `view/THEMES.md` has a section on them.
 
 **Checks and pictures.** `tools/song-check.html` group 12 drives the new actions without a screen. `tools/play-check.html` adds the mixer links on the real screens (43 checks). `tools/shots.html` views: `mixer-tracks`, `mixer-types`, `mixer-desk`, `seq-mixer`, `seq-route-menu`, `inst-bar`, `inst-route-menu`, `inst-effects`, `inst-drums`.
+
+## Added for stage 3a (the sampler and the sound bank; song format 6, net protocol 6)
+
+Jon asked for two drum-and-sound instruments: a **sampler** (one sound you shape, played across the keys) and a **kit** whose pads can play sounds. Stage 3a is the song, the sound and the checks; stage 3b builds the screens. Our own names and layout: features every sampler has, nothing copied.
+
+**The song** (`song/song.js`, `song/edits.js`, `song/README.md` "The sampler and sounds"). A third kind, `'sampler'`, with `track.sound` (a SoundRef `{ kind: 'builtin', id }` or null) and its params from `data/samplerParams.json`. Drum kits got `track.padSounds` (`{ padId: SoundRef }`). Every track carries both fields (null / {} where they mean nothing). Edits: `trackSet` key `sound`, `padSound`, and `patchLoad` with `sound` / `padSounds`. Helpers: `playsKeys(kind)` (synth or sampler: the screens treat them alike), `isTrackKind`, `soundKey(ref)` ("builtin:kick", the engine's key), `soundLabel`, `defaultSoundRef`. Formats 5 and older are refused with the same sentence as before; `tools/songcheck/recorded.json` is recorded again.
+
+**The sampler's params** (`data/samplerParams.json`; every one has a name and a hint):
+
+| Group | Params |
+|---|---|
+| play | start, end (shares of the sound), reverse, fade in, fade out (ms, real time), gain (dB), normalise, one shot (plays to the end whatever the note length; never loops) |
+| loop | mode (off, forward, back and forth), loop start, loop end, crossfade (share of half the loop; at least `loopMinXfadeMs` always) |
+| pitch | root key, coarse (st), fine (ct), follows keys |
+| amp (volume envelope) | delay, attack, hold, decay, sustain, release, three bends (the synth's envelope maths) |
+| menv (mod envelope) | the same nine, plus to pitch (st), to cutoff (st), to pan, to volume |
+| lfo | shape (the built-in LFO shapes of `data/lfoShapes.json`: `"choices": "lfoShapes"`), rate, tempo, length, delay, rise, to pitch, to cutoff, to pan, to volume |
+| filter | on, type (Low 12, Low 24, High 12, High 24, Band, Notch, Dirty low, Vowel, Phaser: the synth's own filters, mapped by `filterTypes`), cutoff, resonance, drive, key follow (from the root key) |
+| voice | voices (1..32), cuts itself, velocity to volume |
+
+Left out on purpose: pitch bend (the synth has none either), glide, comb and shelf filter types (they need per-voice delay lines or a shape knob), mod routes (the mod envelope and LFO have fixed amounts instead).
+
+**The sound bank** (`engine/dsp/soundBank.js`, in the sound thread). Sounds by key; a `BankSound` is `{ rate, frames, channels, peak, levels }`, `levels[k][channel]` = the sound at rate / 2^k (level 0 is the sound itself). Messages (`engine/messages.js`): page -> thread `soundAdd { key, sound }` (arrays transferred) and `soundForget { key }`; thread -> page `needSounds { keys }`. A track that loads asks for a missing sound once (`bank.want`, from message handlers only); until it arrives notes that need it are silent; the next note after it arrives plays. A voice keeps its own reference, so forgetting a sound never cuts a note. Offline renders get every sound the song and its edits name up front (`processorOptions.sounds`).
+
+**Built-in sounds** (`data/sounds.json`, `engine/sounds/`). No sample files: each is rendered from our own engine, straight from the instrument (no mixer, no effects): every drum type at its defaults plus a long and a short kick and a tight snare (15 drum sounds), and six one-shots from synth presets (bass stab, reese stab, pluck, mallet, pad swell, noise sweep). Fixed rate (`engine.sounds.rate`, 48000), tail cut where it falls silent with a 5 ms fade, scaled to a peak of 0.89, one channel when both sides are equal. Then the levels (`engine/sounds/levels.js`: a centred, Blackman-windowed sinc halving filter, 47 taps, 5 levels). Made lazily in a worker (`engine/sounds/soundWorker.js` via `maker.js`; the page makes them itself if module workers are missing), once per visit, when the sound thread asks or a song starts with them. All 21 take about a quarter of a second on one core (measured on Jon's PC in the engine check). The same samples on every PC that runs the same browser engine (two renders hash the same; `levels.js` `soundHash`). Never sent between players.
+
+**The sampler voice** (`engine/dsp/sampler.js`). Per small block: the envelopes and the LFO move on; the pitch gives the reading speed (`sound.rate / engine rate * 2^(semitones / 12)`, at most `maxStep`), which picks the level read (`levelFor`: the level that brings the step nearest to 1); per sample 4-point Hermite reading, the play range (a reversed note moves forward through a mirrored "play space"), the loop (forward with a crossfade into the stretch after the loop start; back and forth turns at both ends), and fades at every edge (`edgeMs` at the start and before the end point, the crossfade at a loop's jump, `stealFadeMs` for a cut or stolen note, `panicFadeMs` for stop); then the filter on the voice alone; then volume and pan ramped across the block. Every sampler note is `outputDb` (-6 dB) under its sound, about the level of a synth note. A voice that turns into a bad number is dropped and counted in `problems`.
+
+**Kit pads with a bank sound** (`engine/dsp/drums.js` `SampleHit`). A pad in `padSounds` plays its sound as a one-shot with the pad's level, pan, tune (and the kit's), decay (under 1: full level, then a fade to nothing at that share of the sound's length; `padDecayKnee`), drive, velocity to pitch and length, and its choke groups (drum hits and sound hits cut each other alike). A pad without an entry, and a kit with no entries, make exactly the samples they made before.
+
+**Aliasing.** Reading a level at a step of at most about 1.41 keeps nearly everything below the output's top note: the engine check shows a 10 kHz tone played two octaves up at -88 dB against reading the sound itself. What is left: between a step of 1 and 1.41 the sound itself is read, so tones in its top third (above about 17 kHz at 48 kHz) can fold back a little; a level change in the middle of a note (a pitch sweep crossing a level) is a small step in brightness; past 5 levels (5 octaves up) it is not filtered further.
+
+**Cost** (`tools/voice-count.html`, "Measure the sampler"; Jon's PC, silent render). A looped sampler voice: about 0.08 % of the sound core (limit about 1300 voices, safe about 780); with the filter, mod envelope and LFO all working: about 0.13 % (limit about 740, safe about 440). A synth voice costs far more.
+
+**Checks.** `tools/song-check.html` (695): every new edit with undo and redo, refusals, the sampler in the full song through clean + validate, cleanSong dropping unknown sounds. `tools/engine-check.html` group `sampler` (43): every built-in sound made and the same on two renders, 25 recorded fingerprints (`tools/enginecheck/samplerprint.recorded.json`: each param group, every filter type, a kit with pad sounds) plus one through the whole sound thread, no clicks at a note's start, end point, release, loop jump, turn, cut and steal, a held loop sustains, a missing sound is silence and then plays, a 44.1 kHz sound keeps its pitch, the aliasing test, the kit untouched where it has no sounds and choke groups reaching sound hits. Every fingerprint recorded before stage 3a still matches bit for bit. `tools/net-check.html` (40) and `tools/files-check.html` (25) carry a sampler; `tools/play-check.html` (46) adds one with "+ Sampler" and plays it.
+
+**What the windows lack for stage 3b**, file by file:
+- `view/samplerPanel.js`: a plain list of the params, one panel per group, and the sound's name. It needs the real window: the wave picture (samples from `engine.getSound(defs, id)`, fetched through `app.js` the way `ensureTables` fetches wavetables) with start, end, loop start and loop end markers to drag (a surface in `input/surfaces/`), the envelopes as pictures (`view/widgets/envelope.js` takes the synth's env params; the sampler's have a delay stage), the LFO shape as a picture, a sound picker (the built-in sounds by group), the root key shown on a keyboard, readable value text for the root key (a note name).
+- `view/instrumentPanel.js`: the preset bar is shown only for a synth (`isSynth`; `createPresetBrowser` is made with the synth presets): it needs the sampler presets (`defs.presets.sampler`) for a sampler. The synth's volume knob (`synth.level`) is hidden for a sampler (it has `play.gain` instead).
+- `view/browserPane.js` and `view/soundList.js`: list synth presets and kits only. Missing: the sampler presets (`app.js` `findSound` / `soundDrop` / `patchEdit` already load them by id) and the built-in sounds themselves, to drop on a sampler (`trackSet` key `sound`) or on a kit pad (`padSound`), or onto empty space for a new sampler.
+- `view/drumPanel.js`: the pad's Drum choice only. Missing: picking a bank sound for the picked pad (`padSound`), and a mark on pads that play a sound (their Character knobs mean nothing then). `appSynth.js` pad copy and swap already carry the pad's sound.
+- `view/sequencerPane.js`: a sampler gets a synth-like line (note picture, step rows, the add-row line) through `playsKeys`; nothing marks it as a sampler on the line. The kit's drum piano roll (a roll with drum names instead of keys) is stage 3b too (`view/pianoRollPane.js` draws drum rows already for a kit; check how it reads for pads that play sounds).
+- `input/`: actions for picking a sound (sampler and pad) and the wave picture's marker drags; nothing else is needed for the params (they use the normal param actions with scope = track id, `paramInfo` names them "Loop · Loop start").
+- `GAME.debug.sampler` (`main.js`) does by hand what the screens cannot yet: `addSampler(id?)`, `setSound`, `padSound`, `sounds()`, `sound(id)`.
+
+**For the next stage: players' own sound files** (not built). Where it plugs in:
+- Song: `SOUND_KINDS` gets `'file'`; a song-level table of loaded sounds, e.g. `song.sounds: {[id]: { name, frames, rate, channels, hash }}` with its own edits (add, remove, rename), cleaned before the tracks in `validate.js`; `normSound` in `edits.js` then accepts `{ kind: 'file', id }` when the table has the id. The samples never go into the song.
+- Engine: the sound thread already asks for any key it lacks (`needSounds`); keys that are not built in go to `engine.onNeedSound(key)`. The page decodes the file (at a fixed rate for the same samples everywhere), makes its levels (`buildLevels` from `engine/sounds/levels.js`, in the sound worker) and calls `engine.addSound('file:' + id, { rate, peak, levels })`; `engine.forgetSound` when it is removed. The hash in the table says whether a friend's copy is the same.
+- Net: a file's samples travel once, as their own messages to friends who agree (`net/README.md`, "Sounds"); a friend without them hears silence for that sampler until they arrive.
+- Saving: song files and the browser's song storage (`songFiles.js`) need a place for the samples beside the song.
 

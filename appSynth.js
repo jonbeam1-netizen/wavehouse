@@ -378,6 +378,14 @@ export function createSynthActions(deps) {
       edits.push({ op: 'padName', trackId: t.id, pad: b, name: na });
       if (swap) edits.push({ op: 'padName', trackId: t.id, pad: a, name: nb });
     }
+    // A pad that plays a bank sound takes its sound along (song format 6).
+    const sounds = t.padSounds || {};
+    const sa = sounds[a] || null;
+    const sb = sounds[b] || null;
+    if (JSON.stringify(sa) !== JSON.stringify(sb)) {
+      edits.push({ op: 'padSound', trackId: t.id, pad: b, sound: sa });
+      if (swap) edits.push({ op: 'padSound', trackId: t.id, pad: a, sound: sb });
+    }
     if (edits.length) store.request({ op: 'batch', edits });
   }
 
