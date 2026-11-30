@@ -1,8 +1,8 @@
 // The mixer: one strip per instrument (its own effect chain, volume, pan, mute and solo), one bus
-// per numbered mixer track (MixBus: the sum of the instruments routed to it, its slot effects, its
-// fader, pan, mute and solo) and the master stage (the master's slot effects, its fader and pan,
-// and a safety limiter so a loud patch can never clip hard). Every level change glides over a
-// block, so nothing clicks.
+// per numbered mixer track (MixBus: the sum of the instruments and mixer tracks routed to it, its
+// slot effects, its fader, pan and mute, then its routes: song format 8) and the master stage (the
+// master's slot effects, its fader and pan, and a safety limiter so a loud patch can never clip
+// hard). Every level change glides over a block, so nothing clicks.
 import { EffectChain } from './fx/chain.js';
 
 /** @typedef {import('../../song/song.js').Track} Track */
@@ -107,22 +107,54 @@ export class TrackStrip {
 }
 
 /**
- * One numbered mixer track as the sound thread keeps it: the sum of every instrument routed to it
- * (its bus), its slot effects, then its fader, pan, mute and solo into the master. Made once, when
- * the sound thread starts; nothing here makes memory while sound is made.
+ * One route of a mixer track as the sound thread keeps it (song format 8): where the sound goes and
+ * how much, gliding like every other level so nothing clicks. A route taken out of the song fades
+ * out (dying) and is then dropped; solo closes a route by gliding its level to 0.
+ */
+export class BusRoute {
+  /**
+   * @param {number} to       the mixer track it goes into (0 = the master sum)
+   * @param {number} goal     where its level is going
+   * @param {boolean} snap    start there (else it fades in from 0)
+   */
+  constructor(to, goal, snap) {
+    this.to = to;
+    this.goal = goal;
+    this.gain = snap ? goal : 0;
+    /** taken out of the song: fading out, then dropped */
+    this.dying = false;
+    /** waits, silent, for a route the other way round to fade out first (the processor's order) */
+    this.held = false;
+  }
+}
+
+/**
+ * One numbered mixer track as the sound thread keeps it: the sum of every instrument and every mixer
+ * track routed to it (its bus), its slot effects, then its fader, pan and mute, then its routes into
+ * other mixer tracks' buses and the master sum. Made once, when the sound thread starts; nothing here
+ * makes memory while sound is made (routes are made only when the song's routes change).
  */
 export class MixBus {
   /**
    * @param {FxEnv} env
    * @param {number} fadeMs
    * @param {number} number   1..mixerTracks
+   * @param {number} [routeFadeMs]  how long a route's level change takes (left out = fadeMs)
    */
-  constructor(env, fadeMs, number) {
+  constructor(env, fadeMs, number, routeFadeMs) {
     this.number = number;
     /** the fader, pan, slots (strip.chain) and level reading; a TrackStrip does all of it */
     this.strip = new TrackStrip(env, fadeMs);
     this.busL = new Float32Array(env.block);
     this.busR = new Float32Array(env.block);
+    /** the sound after the fader and pan, when it goes somewhere other than one steady route */
+    this.outL = new Float32Array(env.block);
+    this.outR = new Float32Array(env.block);
+    const ms = typeof routeFadeMs === 'number' && routeFadeMs > 0 ? routeFadeMs : fadeMs;
+    this.routeCoef = 1 - Math.exp(-env.block / ((ms * env.sampleRate) / 1000));
+    this.block = env.block;
+    /** @type {BusRoute[]} where its sound goes (song format 8); a new bus goes into the master */
+    this.routes = [new BusRoute(0, 1, true)];
     /** something was added to the bus in this small block (it was cleared first) */
     this.fed = false;
     /** loudest sample after its slots, before its fader, in the small block before (for pumps that follow it) */
@@ -131,23 +163,68 @@ export class MixBus {
   }
 
   /**
-   * Takes the settings of the song's mixer track.
+   * Takes the settings of the song's mixer track: fader, pan, mute and slots. (Solo works on its
+   * routes since song format 8: see setRoutes.)
    * @param {import('../../song/song.js').MixerTrack} mt
    * @param {Effect[]} effects   its slot effects in slot order
-   * @param {boolean} anySolo    some numbered mixer track is soloed
    * @param {boolean} snap
    * @param {boolean} [reload]   also reload the slots (default true; a fader move does not need it)
    * @returns {void}
    */
-  set(mt, effects, anySolo, snap, reload) {
+  set(mt, effects, snap, reload) {
     const s = this.strip;
-    const audible = !mt.mute && (!anySolo || mt.solo);
-    s.goal = audible ? mt.volume : 0;
+    s.goal = mt.mute ? 0 : mt.volume;
     const pan = mt.pan;
     s.goalL = pan > 0 ? 1 - pan : 1;
     s.goalR = pan < 0 ? 1 + pan : 1;
     if (reload !== false) s.chain.load(effects);
     if (snap) { s.gain = s.goal; s.panL = s.goalL; s.panR = s.goalR; }
+  }
+
+  /**
+   * Takes the song's routes of this mixer track. A route that stays keeps its level and glides to
+   * its new one; a new route fades in (or starts there with snap); a route that is gone fades out.
+   * @param {{to: number, amount: number}[]} routes   the song's routes of this track
+   * @param {boolean[]} open   by route: false when solo closes it (its level goes to 0)
+   * @param {boolean} snap
+   * @returns {void}
+   */
+  setRoutes(routes, open, snap) {
+    /** @type {BusRoute[]} */
+    const next = [];
+    for (let k = 0; k < routes.length; k++) {
+      const r = routes[k];
+      const goal = open[k] ? r.amount : 0;
+      let br = null;
+      for (const old of this.routes) if (old.to === r.to) { br = old; break; }
+      if (br) {
+        br.dying = false;
+        br.held = false;
+        br.goal = goal;
+        if (snap) br.gain = goal;
+      } else br = new BusRoute(r.to, goal, snap);
+      next.push(br);
+    }
+    if (!snap) {
+      for (const old of this.routes) {
+        if (next.indexOf(old) >= 0 || old.gain === 0) continue;
+        old.dying = true;
+        old.goal = 0;
+        next.push(old);
+      }
+    }
+    this.routes = next;
+  }
+
+  /**
+   * Drops at once a fading-out route into a mixer track that is now mixed before this one (a route
+   * the other way round was just made): its sound could no longer arrive there.
+   * @param {number[]} place   by mixer number: its place in the order of mixing
+   * @returns {void}
+   */
+  dropBackward(place) {
+    const mine = place[this.number];
+    this.routes = this.routes.filter((r) => !r.dying || r.to === 0 || place[r.to] > mine);
   }
 
   /**
@@ -163,21 +240,23 @@ export class MixBus {
   }
 
   /**
-   * Runs the slots over the bus and adds it into the master with the fader and pan. Skipped (it
-   * costs nothing) when nothing came in and the slots have nothing left to ring out.
+   * Runs the slots over the bus, then the fader and pan, and adds it into every place it is routed
+   * to (other mixer tracks' buses, the master sum), each times its route's level. Skipped (it costs
+   * nothing) when nothing came in and the slots have nothing left to ring out.
    * @param {number} n
-   * @param {Float32Array} outL
+   * @param {Float32Array} outL   the master sum
    * @param {Float32Array} outR
-   * @param {number} at
+   * @param {number} at           where this small block goes in the master sum
    * @param {FxBlock} ctx
+   * @param {(MixBus|null)[]} buses   by mixer number (index 0, the master, is null)
    * @returns {void}
    */
-  process(n, outL, outR, at, ctx) {
+  process(n, outL, outR, at, ctx, buses) {
     const s = this.strip;
     const chain = s.chain;
     this.levelNow = 0;
     if (!this.fed) {
-      if (chain.empty() || chain.asleep()) { s.skip(); return; }
+      if (chain.empty() || chain.asleep()) { s.skip(); this.skipRoutes(); return; }
       // A reverb or delay tail: the slots still run on silence.
       this.feed(n);
     }
@@ -191,7 +270,78 @@ export class MixBus {
       if (b > peak) peak = b;
     }
     this.levelNow = peak;
-    s.mix(L, R, n, outL, outR, at);
+    const routes = this.routes;
+    const one = routes.length === 1 ? routes[0] : null;
+    if (one !== null && one.gain === 1 && one.goal === 1) {
+      // One route with all of the sound (every mixer track before song format 8): straight in,
+      // exactly the numbers it made before routes.
+      if (one.to === 0) s.mix(L, R, n, outL, outR, at);
+      else {
+        const into = /** @type {MixBus} */ (buses[one.to]);
+        into.feed(n);
+        s.mix(L, R, n, into.busL, into.busR, 0);
+      }
+      return;
+    }
+    // Several routes, a route gliding, or none (the meter still reads its level): after the fader
+    // and pan into a buffer of its own, then into each place it goes.
+    const oL = this.outL, oR = this.outR;
+    oL.fill(0, 0, n);
+    oR.fill(0, 0, n);
+    s.mix(L, R, n, oL, oR, 0);
+    const c = this.routeCoef * n / this.block;
+    let dead = 0;
+    for (let k = 0; k < routes.length; k++) {
+      const r = routes[k];
+      const g0 = r.gain;
+      let g1 = g0 + (r.goal - g0) * c;
+      if (Math.abs(g1 - r.goal) < 1e-6) g1 = r.goal;
+      if (r.dying && g1 < 1e-5) { g1 = 0; dead++; }
+      r.gain = g1;
+      if (g0 === 0 && g1 === 0) continue;
+      let tL = outL, tR = outR, o = at;
+      if (r.to !== 0) {
+        const into = /** @type {MixBus} */ (buses[r.to]);
+        into.feed(n);
+        tL = into.busL; tR = into.busR; o = 0;
+      }
+      const dg = (g1 - g0) / n;
+      let g = g0;
+      for (let i = 0; i < n; i++) {
+        g += dg;
+        tL[o + i] += oL[i] * g;
+        tR[o + i] += oR[i] * g;
+      }
+    }
+    if (dead > 0) this.dropDead();
+  }
+
+  /**
+   * Nothing came in this small block: every route's level may jump to where it is going.
+   * @returns {void}
+   */
+  skipRoutes() {
+    let dead = 0;
+    for (const r of this.routes) {
+      r.gain = r.goal;
+      if (r.dying) dead++;
+    }
+    if (dead > 0) this.dropDead();
+  }
+
+  /**
+   * Takes the routes that have faded all the way out off the list (in place: no new memory).
+   * @returns {void}
+   */
+  dropDead() {
+    const routes = this.routes;
+    let w = 0;
+    for (let k = 0; k < routes.length; k++) {
+      const r = routes[k];
+      if (r.dying && r.gain === 0) continue;
+      routes[w++] = r;
+    }
+    routes.length = w;
   }
 }
 

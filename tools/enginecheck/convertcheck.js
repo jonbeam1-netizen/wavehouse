@@ -55,9 +55,17 @@ export async function checkConvertedSound(engine, defs, record, say) {
   const then = (await res.json()).prints;
   for (const plan of RENDERS) {
     say('Old songs converted: ' + plan.id + '…');
-    const opened = openAnySong(/** @type {any} */ (FIXTURES)[plan.fixture](), defs);
+    let raw = null;
+    if (plan.fixture.startsWith('file:')) {
+      const got = await fetch(new URL('../oldsongs/' + plan.fixture.slice(5), import.meta.url), { cache: 'no-store' });
+      raw = got.ok ? await got.json() : null;
+    } else raw = /** @type {any} */ (FIXTURES)[plan.fixture]();
+    const opened = openAnySong(raw, defs);
     const song = opened.song;
-    const label = (plan.fixture === 'masterFollower3' ? 'format 3 with a master pump on the kit' : plan.fixture.replace('oldSong', 'format ')) + ' (' + plan.id + ', recorded with ' + (plan.engine === '939a03f' ? 'play-test 0.001' : 'play-test 0.003') + '), ' +
+    const what = plan.fixture === 'masterFollower3' ? 'format 3 with a master pump on the kit'
+      : plan.fixture.startsWith('file:') ? 'format 7 with mixer tracks, slots, pans and a mute (' + plan.fixture.slice(5) + ')' : plan.fixture.replace('oldSong', 'format ');
+    const by = plan.engine === '939a03f' ? 'play-test 0.001' : plan.engine === 'c17f6b3' ? 'the engine before mixer routes (c17f6b3, play-test 0.005)' : 'play-test 0.003';
+    const label = what + ' (' + plan.id + ', recorded with ' + by + '), ' +
       (plan.now.mode === 'song' ? 'song mode' : 'pattern mode on "' + plan.now.pattern + '"');
     if (!song || !opened.converted) { record(G, 'Converted ' + label + ' sounds as before', false, 'the song did not open: ' + opened.reason); continue; }
     /** @type {any[]} */
