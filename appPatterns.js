@@ -39,7 +39,7 @@ const AUDITION_MS = 180;
  * @property {() => number} position          the song step the sound thread is at now
  * @property {(trackId: string) => void} select
  * @property {(trackId: string, pitch: number, vel: number) => void} flashPad
- * @property {() => void} fitPanes          closes the oldest panes when the window is full
+ * @property {(id: string) => void} showWindow   shows a floating window and brings it to the front
  * @property {(text: string, error?: boolean) => void} say   a short note to the player
  */
 
@@ -255,11 +255,10 @@ export function createPatternActions(deps) {
   function rollOpen(trackId) {
     if (!store.song.tracks[trackId]) return;
     if (ui.selectedTrack !== trackId) deps.select(trackId);
-    if (!ui.panes.includes('pianoroll')) ui.panes.push('pianoroll');
-    if (ui.instOpen && ui.instMode === 'over') ui.instOpen = false;
+    // The piano roll's window shows and comes to the front.
+    deps.showWindow('pianoroll');
     ui.roll.sel.clear();
     roll.centre();
-    deps.fitPanes();
     ui.focus = 'roll';
     redraw('all');
   }

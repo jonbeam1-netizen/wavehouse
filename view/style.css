@@ -4,6 +4,7 @@
    widgets/widgets.css, loaded here so a page needs only this one stylesheet. */
 @import url('./widgets/widgets.css');
 @import url('./workspace.css');
+@import url('./windows.css');
 @import url('./session.css');
 @import url('./sequencer.css');
 @import url('./mixer.css');
@@ -473,6 +474,72 @@
   --clips-cursor: var(--text-1);
   --clips-play-mark: var(--text-1);
   --clips-text: var(--text-1);
+
+  /* Windows */
+  --side-w: 13.5rem;
+  --side-tracks-max: 54%;
+  --desk-bg: #0a0b0d;
+  --desk-mark: rgba(255, 255, 255, 0.055);
+  --desk-mark-step: 1.5rem;
+  --win-bg: var(--bg-panel);
+  --win-line: #34373e;
+  --win-line-front: #6a6558;
+  --win-line-w: 1px;
+  --win-radius: 6px;
+  --win-shadow: 0 0.2rem 0.7rem rgba(0, 0, 0, 0.42);
+  --win-shadow-front: 0 0.7rem 2rem rgba(0, 0, 0, 0.62), 0 0.15rem 0.4rem rgba(0, 0, 0, 0.5);
+  --win-behind-wash: rgba(10, 11, 13, 0.2);
+  --win-bar-h: 1.8rem;
+  --win-bar-bg: #191a1e;
+  --win-bar-bg-front: #2b2a27;
+  --win-bar-line: var(--line-1);
+  --win-bar-text: var(--text-3);
+  --win-bar-text-front: var(--text-1);
+  --win-bar-sub: var(--text-3);
+  --win-bar-sub-front: var(--text-2);
+  --win-bar-mark: var(--line-3);
+  --win-bar-mark-front: var(--accent);
+  --win-front-line: var(--accent);
+  --win-front-line-w: 2px;
+  --win-tools-bg: var(--bg-panel-head);
+  --win-tools-h: 2.1rem;
+  --win-btn-w: 1.7rem;
+  --win-btn-h: 1.4rem;
+  --win-btn: var(--text-3);
+  --win-btn-front: var(--text-2);
+  --win-btn-hover: var(--text-1);
+  --win-btn-hover-bg: var(--bg-hover);
+  --win-btn-on: var(--accent);
+  --win-btn-on-bg: var(--accent-fill);
+  --win-close-hover: #ffffff;
+  --win-close-hover-bg: #b3463b;
+  --win-edge-grip: 8px;
+  --win-corner-grip: 14px;
+  --win-drag-line: var(--accent);
+  --win-guide: var(--accent-bright);
+  --win-guide-w: 2px;
+  --win-guide-glow: 0 0 0.5rem rgba(232, 178, 74, 0.55);
+  --win-toggle-on: var(--line-3);
+  --win-toggle-front: var(--accent);
+  --win-toggle-front-text: var(--accent-bright);
+  --tray-h: 2.25rem;
+  --tray-gap: 0.3rem;
+  --tray-bg: #0d0e10;
+  --tray-line: var(--line-1);
+  --tray-caption: var(--text-3);
+  --traybar-h: 1.6rem;
+  --traybar-w: 13rem;
+  --traybar-min-w: 5.5rem;
+  --traybar-radius: var(--r-2);
+  --traybar-bg: var(--bg-panel-head);
+  --traybar-bg-hover: var(--bg-hover);
+  --traybar-line: var(--line-2);
+  --traybar-line-hover: var(--line-3);
+  --traybar-line-picked: var(--accent-dim);
+  --traybar-name: var(--text-1);
+  --traybar-sub: var(--text-3);
+  --traybar-stripe-w: 4px;
+  --traybar-meter-w: 2.6rem;
 }
 
 /* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560

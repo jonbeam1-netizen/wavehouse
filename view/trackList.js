@@ -5,6 +5,7 @@
 
 import * as W from './widgets/index.js';
 import { RANGES, DEFAULTS, TRACK_COLORS } from '../song/song.js';
+import { instWindowOf } from '../windows.js';
 import {
   ACTION_TRACK_ADD, ACTION_TRACK_SELECT, ACTION_TRACK_REMOVE, ACTION_TRACK_RENAME_START,
   ACTION_TRACK_RENAME, ACTION_TRACK_COLOR_OPEN, ACTION_TRACK_COLOR, ACTION_CANCEL, ACTION_INSTRUMENT_OPEN,
@@ -114,7 +115,8 @@ function makeRow(id) {
       W.setText(name, t.name);
       W.setText(kind, t.kind === 'synth' ? 'SYN' : 'DRM');
       W.setClass(el, 'is-selected', ui.selectedTrack === t.id);
-      W.setClass(open, 'is-on', ui.instOpen && ui.selectedTrack === t.id);
+      // Lit while this track's instrument is open in a window.
+      W.setClass(open, 'is-on', instWindowOf(ui.win, t.id) !== '');
       const here = [...ui.presence.values()].filter((pr) => pr.p && pr.p.sel === t.id);
       const fk = here.map((pr) => pr.color + pr.name).join('|');
       if (fk !== friendsKey) {

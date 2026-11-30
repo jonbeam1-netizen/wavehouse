@@ -1,0 +1,62 @@
+{
+  "about": "The floating windows of the workspace: which windows there are, how small each may get, how they snap, and the built-in layouts. Read by windows.js (the window manager). Sizes are in rem (1rem follows the browser window, 12 to 16 px) unless a line says otherwise. A place is [x, y, width, height] as shares (0 to 1) of the desk, the area the windows float on. In a built-in layout the places tile the desk; the gap is cut out of them when they are used.",
+  "classes": [
+    { "id": "s", "maxW": 1100, "maxH": 640, "about": "A small browser window: narrower than maxW or lower than maxH (CSS px)." },
+    { "id": "m", "maxW": 1500, "about": "A laptop-sized window." },
+    { "id": "l", "maxW": 1800 },
+    { "id": "xl", "about": "Everything wider." }
+  ],
+  "gap": 0.4,
+  "snap": 0.75,
+  "cascade": { "step": 2.4, "w": 0.6, "h": 0.66 },
+  "maxInstruments": 4,
+  "barMeterMs": 110,
+  "saveMs": 500,
+  "maxOwn": 12,
+  "windows": [
+    { "id": "playlist", "title": "Playlist", "key": "Alt+1", "min": [24, 11], "home": [0.2, 0.04, 0.76, 0.5] },
+    { "id": "sequencer", "title": "Sequencer", "key": "Alt+2", "min": [24, 11], "home": [0.03, 0.08, 0.5, 0.62] },
+    { "id": "pianoroll", "title": "Piano roll", "key": "Alt+3", "min": [26, 15], "home": [0.16, 0.1, 0.72, 0.74] },
+    { "id": "clips", "title": "Clips", "key": "Alt+4", "min": [18, 10], "home": [0.3, 0.16, 0.42, 0.6] },
+    { "id": "mixer", "title": "Mixer", "key": "Alt+5", "min": [28, 19], "home": [0.06, 0.34, 0.86, 0.62] },
+    { "id": "instrument", "title": "Instrument", "key": "Alt+6", "kind": "instrument", "min": [38, 22], "prefer": [85, 48], "home": [0.04, 0.03, 0.92, 0.94] },
+    { "id": "keys", "title": "Keyboard", "key": "Alt+7", "min": [20, 6], "home": [0.18, 0.78, 0.64, 0.2] }
+  ],
+  "layouts": [
+    {
+      "id": "default", "name": "Default", "about": "The sequencer and the playlist side by side, the mixer under them.",
+      "s": { "browser": false, "wins": { "sequencer": [0, 0, 0.52, 1], "playlist": [0.52, 0, 0.48, 1] }, "front": "sequencer" },
+      "m": { "browser": true, "wins": { "sequencer": [0, 0, 0.48, 0.52], "playlist": [0.48, 0, 0.52, 0.52], "mixer": [0, 0.52, 1, 0.48] }, "front": "sequencer" },
+      "l": { "browser": true, "wins": { "sequencer": [0, 0, 0.42, 0.5], "playlist": [0.42, 0, 0.58, 0.5], "mixer": [0, 0.5, 0.58, 0.5], "pianoroll": [0.58, 0.5, 0.42, 0.5] }, "front": "sequencer" },
+      "xl": { "browser": true, "wins": { "sequencer": [0, 0, 0.38, 0.48], "playlist": [0.38, 0, 0.62, 0.48], "mixer": [0, 0.48, 0.56, 0.52], "pianoroll": [0.56, 0.48, 0.44, 0.52] }, "front": "sequencer" }
+    },
+    {
+      "id": "beat", "name": "Beat", "about": "Writing a beat: the sequencer tall on the left, the piano roll beside it.",
+      "s": { "browser": false, "wins": { "sequencer": [0, 0, 0.52, 1], "pianoroll": [0.52, 0, 0.48, 1] }, "front": "sequencer" },
+      "m": { "browser": true, "wins": { "sequencer": [0, 0, 0.48, 1], "pianoroll": [0.48, 0, 0.52, 0.58], "mixer": [0.48, 0.58, 0.52, 0.42] }, "front": "sequencer" },
+      "l": { "browser": true, "wins": { "sequencer": [0, 0, 0.42, 1], "pianoroll": [0.42, 0, 0.58, 0.58], "mixer": [0.42, 0.58, 0.58, 0.42] }, "front": "sequencer" },
+      "xl": { "browser": true, "wins": { "sequencer": [0, 0, 0.38, 1], "pianoroll": [0.38, 0, 0.62, 0.58], "mixer": [0.38, 0.58, 0.62, 0.42] }, "front": "sequencer" }
+    },
+    {
+      "id": "arrange", "name": "Arrange", "about": "Building the song: the playlist wide on top, patterns under it.",
+      "s": { "browser": false, "wins": { "playlist": [0, 0, 1, 0.56], "sequencer": [0, 0.56, 1, 0.44] }, "front": "playlist" },
+      "m": { "browser": true, "wins": { "playlist": [0, 0, 1, 0.54], "sequencer": [0, 0.54, 0.5, 0.46], "pianoroll": [0.5, 0.54, 0.5, 0.46] }, "front": "playlist" },
+      "l": { "browser": true, "wins": { "playlist": [0, 0, 1, 0.54], "sequencer": [0, 0.54, 0.4, 0.46], "pianoroll": [0.4, 0.54, 0.37, 0.46], "clips": [0.77, 0.54, 0.23, 0.46] }, "front": "playlist" },
+      "xl": { "browser": true, "wins": { "playlist": [0, 0, 1, 0.54], "sequencer": [0, 0.54, 0.38, 0.46], "pianoroll": [0.38, 0.54, 0.4, 0.46], "clips": [0.78, 0.54, 0.22, 0.46] }, "front": "playlist" }
+    },
+    {
+      "id": "mix", "name": "Mix", "about": "Mixing: the mixer large, the playlist above it to move around the song.",
+      "s": { "browser": false, "wins": { "mixer": [0, 0, 1, 1] }, "front": "mixer" },
+      "m": { "browser": false, "wins": { "playlist": [0, 0, 1, 0.34], "mixer": [0, 0.34, 1, 0.66] }, "front": "mixer" },
+      "l": { "browser": false, "wins": { "playlist": [0, 0, 0.6, 0.36], "sequencer": [0.6, 0, 0.4, 0.36], "mixer": [0, 0.36, 1, 0.64] }, "front": "mixer" },
+      "xl": { "browser": false, "wins": { "playlist": [0, 0, 0.62, 0.36], "sequencer": [0.62, 0, 0.38, 0.36], "mixer": [0, 0.36, 1, 0.64] }, "front": "mixer" }
+    },
+    {
+      "id": "sound", "name": "Sound", "about": "Sound design: the instrument as large as it gets.",
+      "s": { "browser": false, "wins": { "instrument": [0, 0, 1, 1] }, "max": ["instrument"], "front": "instrument" },
+      "m": { "browser": false, "wins": { "instrument": [0, 0, 1, 1] }, "max": ["instrument"], "front": "instrument" },
+      "l": { "browser": true, "wins": { "instrument": [0, 0, 1, 1] }, "front": "instrument" },
+      "xl": { "browser": true, "wins": { "instrument": [0, 0, 1, 0.77], "sequencer": [0, 0.77, 0.42, 0.23], "pianoroll": [0.42, 0.77, 0.58, 0.23] }, "front": "instrument" }
+    }
+  ]
+}

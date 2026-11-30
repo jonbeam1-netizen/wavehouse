@@ -76,14 +76,16 @@ export const ACTION_PATCH_INIT = 'patchInit';
 export const ACTION_MOD_SELECT = 'modSelect';
 /** Remove a modulation route. { id } */
 export const ACTION_MOD_REMOVE = 'modRemove';
-/** Show or hide a pane (browser, playlist, sequencer, piano roll, mixer, clips, instrument). { id } */
+/**
+ * A window's button in the top bar, or its keys: a hidden window shows and comes to the front, a
+ * window that lies behind comes to the front, the window in front hides. { id }
+ * id: a window ('playlist', 'sequencer', 'pianoroll', 'clips', 'mixer', 'keys'), 'instrument' (the
+ * picked track's instrument window; hiding shrinks it to its bar in the tray), or 'browser' (the
+ * column at the left: shown or hidden).
+ */
 export const ACTION_PANE_TOGGLE = 'paneToggle';
 /** Select a track and open its instrument window. { id } */
 export const ACTION_INSTRUMENT_OPEN = 'instrumentOpen';
-/** Dock the instrument window under the panes, or float it over them again. */
-export const ACTION_INSTRUMENT_DOCK = 'instrumentDock';
-/** A splitter between two panes was dragged. { above, below, aboveSize, belowSize (CSS px), phase, gesture } */
-export const ACTION_PANE_RESIZE = 'paneResize';
 /** A sound from the browser is being dragged (for drawing). { sound, phase, x, y, over: zone | null } */
 export const ACTION_SOUND_DRAG = 'soundDrag';
 /** A sound was dropped on a zone (data-drop-zone: 'tracks', 'sequencer'). { sound, zone } */
@@ -434,3 +436,41 @@ export const ACTION_BAND_TAB = 'bandTab';
 export const ACTION_MOD_ONOFF = 'modOnOff';
 /** A preference of this player on the synth's Setup page. { key, value } */
 export const ACTION_SETUP_SET = 'setupSet';
+
+// ---- Floating windows (appWindows.js turns these into calls of the window manager, windows.js).
+
+/** A press anywhere inside a window: it comes to the front. { id } */
+export const ACTION_WIN_FRONT = 'winFront';
+/**
+ * A window dragged by its title bar. { id, dx, dy (CSS px from where the press began), phase:
+ * 'start'|'move'|'end', free (Alt is held: no snapping), cancel? (Escape: back where it was) }
+ */
+export const ACTION_WIN_MOVE = 'winMove';
+/** A window dragged by an edge or a corner. As winMove, plus edge: 'n'|'s'|'e'|'w'|'ne'|'nw'|'se'|'sw'. */
+export const ACTION_WIN_RESIZE = 'winResize';
+/** Maximise a window, or put it back (its button, or a double-click on its title bar). { id } */
+export const ACTION_WIN_MAX = 'winMax';
+/** Close a window (its x). An instrument window leaves no bar in the tray. { id } */
+export const ACTION_WIN_CLOSE = 'winClose';
+/** Shrink an instrument window to its bar in the tray. { id } */
+export const ACTION_WIN_SHRINK = 'winShrink';
+/** Pin an instrument window (it stays open when another track is picked), or let it go. { id } */
+export const ACTION_WIN_PIN = 'winPin';
+/** A bar in the tray was pressed: that track's instrument opens. { id } (a track id) */
+export const ACTION_INST_BAR = 'instBar';
+/** Switch to a layout. { id } a built-in layout's id, or 'own:<name>' for one of the player's own */
+export const ACTION_LAYOUT_APPLY = 'layoutApply';
+/** The name typed for "save current as" in the Layout menu. { value } */
+export const ACTION_LAYOUT_DRAFT = 'layoutDraft';
+/** Keep the windows as they are now as one of the player's own layouts, under the typed name. */
+export const ACTION_LAYOUT_SAVE = 'layoutSave';
+/** Start renaming one of the player's own layouts. { id } (its name) */
+export const ACTION_LAYOUT_RENAME_START = 'layoutRenameStart';
+/** The new name typed for an own layout. { id (the old name), value } */
+export const ACTION_LAYOUT_RENAME = 'layoutRename';
+/** Remove one of the player's own layouts. { id } (its name) */
+export const ACTION_LAYOUT_REMOVE = 'layoutRemove';
+/** Back to the tidy default layout. */
+export const ACTION_LAYOUT_RESET = 'layoutReset';
+/** A tile helper. { how: 'gather' (every window back onto the desk) | 'cascade' } */
+export const ACTION_WIN_TILE = 'winTile';

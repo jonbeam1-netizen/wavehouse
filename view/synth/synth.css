@@ -8,12 +8,9 @@
    is-fold-osc, is-fold-band, no-scope, is-short. Text is never shrunk to fit. */
 
 /* ================================================================ the window */
-.ws-body { position: relative; }
-.inst-window.is-max { z-index: 30; border-left: 0; }
 /* Like an instrument's panel: a drag that misses a control never selects the labels. Text fields still do. */
 .inst-window { background: var(--synwin-bg); user-select: none; }
 .inst-window input { user-select: text; }
-.inst-window.is-docked { background: var(--synwin-bg); }
 
 .inst-main { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
 .inst-main > .inst-scroll { flex: 1 1 0; }

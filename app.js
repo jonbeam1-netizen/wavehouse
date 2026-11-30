@@ -4,7 +4,9 @@
 // play, stop, launch, seek and loop only through the session store.
 
 import { createTrack, copyPlain, TRACK_COLORS, RANGES } from './song/song.js';
-import { closePopovers, fitPanes, PANES } from './uiState.js';
+import { closePopovers } from './uiState.js';
+import { createWindowActions } from './appWindows.js';
+import { instWindowOf } from './windows.js';
 import { presetsForTag } from './view/soundList.js';
 import { createPatternActions } from './appPatterns.js';
 import { createMixActions } from './appMix.js';
@@ -48,6 +50,7 @@ import * as A from './input/actions.js';
  * @property {Object} netTiming     data/net.json
  * @property {string} version       the play-test number
  * @property {() => number|undefined} sessionPosition   the host's play position from the last whole session
+ * @property {ReturnType<typeof import('./windows.js').createWindowManager>} windows   the window manager
  */
 
 /** Actions the keyboard's shortcuts send (ignored while a menu or dialog is open). */
@@ -124,6 +127,8 @@ export function createApp(deps) {
     ui.openChoice = '';
     watch(id);
     ensureTables();
+    // While an instrument window is open, the picked track's instrument shows in it.
+    wins.picked(id);
     redraw('tracks');
     redraw('inst');
     redraw('piano');
@@ -190,28 +195,22 @@ export function createApp(deps) {
     if (!store.request({ op: 'trackRemove', trackId: id }) && was === id) select(id);
   }
 
-  // ---------------------------------------------------------------- panes
+  // ---------------------------------------------------------------- the floating windows
+
+  // What the windows' actions mean (appWindows.js): show, hide, front, move, resize, layouts, the
+  // instrument windows and their tray.
+  const wins = createWindowActions({
+    ui, windows: deps.windows, store, settings, saveSettings: deps.saveSettings, redraw,
+    select: (id) => select(id),
+    say: (text, error) => { if (songs) songs.say(text, error); },
+  });
 
   /**
-   * Shows or hides a part of the workspace. Opening a docked pane in a window that is full closes
-   * the oldest opened one (uiState.js fitPanes), so a small window never gets cramped.
-   * @param {string} id   'browser', 'instrument', or a pane id
-   * @returns {void}
+   * @param {string} trackId
+   * @returns {boolean} the track's instrument shows somewhere: it is picked, or has a window of its own
    */
-  function togglePane(id) {
-    if (id === 'browser') ui.browserOpen = !ui.browserOpen;
-    else if (id === 'instrument') ui.instOpen = !ui.instOpen;
-    else if (PANES.some((p) => p.id === id)) {
-      const i = ui.panes.indexOf(id);
-      if (i >= 0) ui.panes.splice(i, 1);
-      else {
-        ui.panes.push(id);
-        // A pane opened while the instrument covers the panes should be seen: dock it below.
-        if (ui.instOpen && ui.instMode === 'over') ui.instOpen = false;
-      }
-    } else return;
-    fitPanes(ui);
-    redraw('all');
+  function instShows(trackId) {
+    return trackId === ui.selectedTrack || instWindowOf(ui.win, trackId) !== '';
   }
 
   /**
@@ -483,7 +482,7 @@ export function createApp(deps) {
 
   const patterns = createPatternActions({
     defs, store, sessionStore, engine, ui, redraw, position: deps.position, select, flashPad,
-    fitPanes: () => fitPanes(ui),
+    showWindow: (id) => wins.show(id),
     say: (text, error) => { if (songs) songs.say(text, error); },
   });
   const mix = createMixActions({ defs, store, sessionStore, ui, redraw, position: deps.position, select });
@@ -491,6 +490,7 @@ export function createApp(deps) {
     defs, store, sessionStore, engine, ui, settings, redraw, select, position: deps.position,
     library: deps.library, autosave: deps.autosave, filesConfig: deps.filesConfig, netTiming: deps.netTiming, version: deps.version,
     sessionPosition: deps.sessionPosition,
+    freshLayout: () => wins.fresh(),
   });
 
   const synthActs = createSynthActions({ defs, store, ui, settings, saveSettings: deps.saveSettings, redraw, selected, ensureTables, act: (type, a) => handle(type, a) });
@@ -513,6 +513,8 @@ export function createApp(deps) {
     // The mixer, effects and clips (appMix.js); songs, files and online play (appSongs.js).
     if (mix.handle(type, action)) return;
     if (songs && songs.handle(type, action)) return;
+    // The floating windows, their layouts and the instrument tray (appWindows.js).
+    if (wins.handle(type, action)) return;
     // The synth panel's and the drum panel's own actions (appSynth.js).
     if (synthActs.handle(type, action)) return;
     switch (type) {
@@ -578,23 +580,6 @@ export function createApp(deps) {
           // The export dialog's choices live in the top bar.
           if (String(action.group).startsWith('wav')) redraw('top');
         }
-        return;
-      case A.ACTION_PANE_TOGGLE: togglePane(String(action.id)); return;
-      case A.ACTION_INSTRUMENT_OPEN:
-        if (store.song.tracks[action.id] && action.id !== ui.selectedTrack) select(action.id);
-        ui.instOpen = true;
-        fitPanes(ui);
-        redraw('all');
-        return;
-      case A.ACTION_INSTRUMENT_DOCK:
-        ui.instMode = ui.instMode === 'docked' ? 'over' : 'docked';
-        fitPanes(ui);
-        redraw('all');
-        return;
-      case A.ACTION_PANE_RESIZE:
-        ui.paneSize[action.above] = Math.round(action.aboveSize);
-        ui.paneSize[action.below] = Math.round(action.belowSize);
-        redraw('layout');
         return;
       case A.ACTION_SOUND_DRAG:
         ui.soundDrag = action.phase === 'end' ? null : action;
@@ -676,35 +661,34 @@ export function createApp(deps) {
    * @returns {void}
    */
   function redrawFor(edit) {
-    const sel = ui.selectedTrack;
     switch (edit.op) {
       case 'songSet': redraw('top'); redraw('mixer'); if (edit.key === 'swing') redraw('seq'); return;
       case 'trackSet':
         redraw('row', edit.trackId);
         redraw('mixer');
         if (edit.key === 'name' || edit.key === 'color') { redraw('clips'); redraw('fx'); }
-        if (edit.trackId === sel) redraw('header');
+        if (instShows(edit.trackId)) redraw('header');
         // Names, colours, mute and solo show in the sequencer and the playlist too.
         if (edit.key !== 'volume' && edit.key !== 'pan') { redraw('seq'); redraw('playlist'); }
         return;
       case 'paramSet':
         touchPatch(edit.trackId);
-        if (edit.trackId === sel) { redraw('param', edit.param); redraw('header'); }
-        if (store.song.tracks[edit.trackId] && store.song.tracks[edit.trackId].kind === 'drums' && edit.trackId === sel) redraw('inst');
+        if (instShows(edit.trackId)) { redraw('param', edit.param); redraw('header'); }
+        if (store.song.tracks[edit.trackId] && store.song.tracks[edit.trackId].kind === 'drums' && instShows(edit.trackId)) redraw('inst');
         if (/^osc\d+\.table$/.test(edit.param)) ensureTables();
         // A pad set to another drum shows that drum's name on its sequencer row.
         if (/\.type$/.test(edit.param)) redraw('seq');
         return;
       case 'modAdd': case 'modRemove': case 'modSet':
         touchPatch(edit.trackId);
-        if (edit.trackId === sel) { redraw('mods'); redraw('header'); }
+        if (instShows(edit.trackId)) { redraw('mods'); redraw('header'); }
         return;
       case 'lfoSet':
         touchPatch(edit.trackId);
-        if (edit.trackId === sel) { redraw('lfos'); redraw('header'); }
+        if (instShows(edit.trackId)) { redraw('lfos'); redraw('header'); }
         return;
       case 'patchLoad':
-        if (edit.trackId === sel) { redraw('inst'); ensureTables(); }
+        if (instShows(edit.trackId)) { redraw('inst'); ensureTables(); }
         // A kit may bring pad names and drum types: the sequencer's rows show them.
         redraw('seq');
         return;
@@ -776,9 +760,11 @@ export function createApp(deps) {
     if (ui.fxAddOpen && ui.fxAddOpen !== 'master' && !tracks[ui.fxAddOpen]) { ui.fxAddOpen = ''; redraw('fx'); }
     if (ui.renaming && !tracks[ui.renaming]) ui.renaming = '';
     if (ui.colorFor && !tracks[ui.colorFor]) ui.colorFor = '';
+    // A new track gets its bar in the instrument tray; a removed one loses bar and window.
+    wins.tracksChanged();
     patterns.afterEdit();
   }
 
   const songActions = songs;
-  return { handle, afterEdit, ensureTables, select, say: songActions.say, room: songActions.room };
+  return { handle, afterEdit, ensureTables, select, say: songActions.say, room: songActions.room, windows: wins };
 }

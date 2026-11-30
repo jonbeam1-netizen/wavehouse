@@ -1,88 +1,7 @@
-/* The workspace layout and the synth panel's sections. Colours, sizes and type come from the
+/* The workspace's column, top bar bits and the synth panel's sections. Colours, sizes and type come from the
    tokens at the top of view/style.css; the controls' own look is in widgets/widgets.css. */
 
-/* ---- The shell: top bar, then browser | tracks | docked panes (+ instrument) / piano ---- */
-body.is-working { overflow: hidden; }
-
-.ws {
-  flex: 1;
-  height: 100vh;
-  min-width: 0;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-}
-
-.ws-body {
-  display: grid;
-  grid-template-columns: 13.5rem minmax(0, 1fr);
-  min-height: 0;
-}
-
-.ws-body.has-browser { grid-template-columns: 12.5rem 13.5rem minmax(0, 1fr); }
-
-.ws-center {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-
-/* The stage holds the pane stack; the instrument window lies over it, or sits in it when docked. */
-.ws-stage {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.pane-stack {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-/* A docked pane. Its flex-grow (set by the view) is its share of the height. */
-.pane,
-.inst-window.is-docked {
-  position: relative;
-  flex-basis: 0;
-  flex-shrink: 1;
-  min-height: 4.5rem;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-panel);
-  border-bottom: 1px solid var(--line-1);
-}
-
-.pane-none { flex: 1; }
-
-/* The line between two panes: a handle along the top edge of every pane that has one above. */
-.pane-splitter {
-  display: none;
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: -4px;
-  height: 8px;
-  z-index: 5;
-  cursor: row-resize;
-  touch-action: none;
-}
-
-.pane-splitter::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 3px;
-  height: 2px;
-  background: transparent;
-}
-
-.pane-splitter:hover::after { background: var(--line-3); }
-[data-pane]:not([hidden]) ~ [data-pane] > .pane-splitter { display: block; }
+/* The shell (top bar, column, desk, tray) and the floating windows are in windows.css. */
 
 .pane-head {
   flex: none;
@@ -107,23 +26,14 @@ body.is-working { overflow: hidden; }
 .pane-tools { flex: 1; display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
 .pane-body { flex: 1; min-height: 0; overflow: auto; }
 
-.pane.is-drop-ready .pane-body { outline: 1px dashed var(--accent-dim); outline-offset: -4px; }
-.pane.is-drop .pane-body { outline: 2px solid var(--accent); background: var(--accent-fill); }
-
-/* ---- The instrument window ---- */
+/* ---- The inside of an instrument window (its frame is in windows.css) ---- */
 .inst-window {
-  position: absolute;
-  inset: 0;
-  z-index: 10;
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
   background: var(--bg-app);
-  border-left: 1px solid var(--line-1);
-  box-shadow: var(--shadow-window);
 }
-
-.inst-window.is-docked { box-shadow: none; background: var(--bg-app); border-left: 0; flex-grow: 2; }
 
 /* The panel scrolls on its own; its sections lay out by its width (container queries). */
 .inst-scroll {
@@ -135,8 +45,7 @@ body.is-working { overflow: hidden; }
   scrollbar-gutter: stable;
 }
 
-.inst-win-tools { display: flex; align-items: center; gap: 0.3rem; }
-.inst-close { font-size: var(--fs-lg); }
+.inst-win-tools { display: flex; align-items: center; }
 
 /* ---- The Browser ---- */
 .browser-pane {
@@ -249,7 +158,7 @@ body.is-working { overflow: hidden; }
 
 .view-toggle:hover { color: var(--text-1); }
 .view-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
-.view-toggle.is-on { background: var(--bg-raised); color: var(--text-1); box-shadow: inset 0 -2px 0 var(--accent); }
+.view-toggle.is-on { background: var(--bg-raised); color: var(--text-1); }
 
 .track-open { width: 1.2rem; height: 1.2rem; }
 .track-open-icon {
@@ -260,15 +169,6 @@ body.is-working { overflow: hidden; }
   border-radius: 2px;
 }
 .track-open.is-on { color: var(--accent); }
-
-.ws-piano {
-  flex: none;
-  padding: 0.3rem 0.5rem 0.4rem;
-  border-top: 1px solid var(--line-1);
-  background: var(--bg-panel);
-}
-
-.ws-piano .piano-strip { height: 2.9rem; }
 
 /* ---- Small shared bits ---- */
 .icon-btn {

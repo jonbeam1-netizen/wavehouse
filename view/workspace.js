@@ -1,22 +1,34 @@
-// The workspace: our own layout, a workspace of docked panes that can be seen together.
+// The workspace: a desk of free floating windows.
 //
-//   top bar (fixed): transport, tempo, the show / hide toggles, undo, meters, your output
-//   browser | tracks | docked panes (playlist, sequencer, piano roll, clips, mixer), stacked
-//   (left,  | (left) |   instrument window: over the panes, or docked under them
-//   can hide)|       |   piano strip (fixed, click to play)
+//   top bar (fixed): transport, tempo, the window buttons, the Layout menu, undo, meters, your output
+//   column at the left (fixed, can be hidden): the tracks above, our built-in sounds below
+//   the desk: Playlist, Sequencer, Piano roll, Clips, Mixer, Keyboard and the instrument windows,
+//             each a window that is moved, resized, laid over the others, maximised and closed
+//   the tray (fixed, along the bottom): a small bar for every instrument that is not open
 //
-// Nothing floats free: every part is docked, so it stays usable in a 900 x 560 window (there,
-// fewer panes show at once and the browser starts hidden). The instrument window scrolls on its
-// own, so the whole synth panel is reachable. It only draws; main.js tells it what changed.
+// Where the windows are is not decided here: the window manager (windows.js) keeps that in
+// uiState.win, view/windowArea.js draws the frames, and this file puts each pane in its frame,
+// tells a pane when its window changed size, and passes main.js's redraws on to the panes that
+// show. A hidden window is never drawn, and neither are other players' pointers in it.
+//
+// What stays fixed, and why:
+//   - The column at the left. The track list holds the only buttons that add and remove a track,
+//     and each track's volume: it must never be lost behind a window. It shares one column with
+//     the sounds (tracks above, sounds below), so the desk gets the width of a second column.
+//   - The tray. Its height never changes, so the desk under the windows never changes size when
+//     an instrument is shrunk or opened.
+//
+// The keyboard: there is one piano strip. It sits in the foot of the picked track's instrument
+// window; with the Keyboard window open it sits there instead. Never two keyboards.
 
 import * as W from './widgets/index.js';
 import { createTopBar } from './topBar.js';
 import { createTrackList } from './trackList.js';
-import { createPaneArea } from './paneArea.js';
 import { createBrowserPane } from './browserPane.js';
 import { createInstrumentPanel } from './instrumentPanel.js';
+import { createWindowArea } from './windowArea.js';
+import { createInstTray } from './instTray.js';
 import { paramTitle } from './synth/layout.js';
-import { PANE_DEFAULT_SIZE } from '../uiState.js';
 import { createSequencerPane } from './sequencerPane.js';
 import { createPianoRollPane } from './pianoRollPane.js';
 import { createPlaylistPane } from './playlistPane.js';
@@ -28,45 +40,98 @@ import { createClipsPane } from './clipsPane.js';
 /** @typedef {import('../song/song.js').Defs} Defs */
 /** @typedef {import('../uiState.js').UiState} UiState */
 /** @typedef {import('./topBar.js').BarStatus} BarStatus */
+/** @typedef {import('../song/session.js').Session} Session */
 
 /** Notes the piano strip shows (C1 to C7). */
 const PIANO_LOW = 24;
 const PIANO_HIGH = 96;
 
 /**
- * @param {{defs: Defs, lfoSyncBeats: number[], name: string, playtest: string, date: string}} ctx
+ * @param {{defs: Defs, lfoSyncBeats: number[], name: string, playtest: string, date: string, windows: any}} ctx
+ *        windows: data/layouts.json (the windows there are, their names and keys)
  */
 export function createWorkspace(ctx) {
   const defs = ctx.defs;
+  const config = ctx.windows;
+  /** @type {Map<string, import('../windows.js').WinDef>} */
+  const winDefs = new Map((config.windows || []).map((/** @type {any} */ d) => [d.id, d]));
   const root = W.el('div', 'ws');
   const top = createTopBar(ctx);
   const browser = createBrowserPane({ defs });
   const tracks = createTrackList({ maxTracks: defs.limits.maxTracks });
-  const panes = createPaneArea();
+  const area = createWindowArea();
   const seq = createSequencerPane({ defs });
   const roll = createPianoRollPane({ defs });
   const playlist = createPlaylistPane({ defs });
-  panes.mount('sequencer', seq);
-  panes.mount('pianoroll', roll);
-  panes.mount('playlist', playlist);
   const mixer = createMixerPane({ defs });
   const clips = createClipsPane();
-  panes.mount('mixer', mixer);
-  panes.mount('clips', clips);
-  const inst = createInstrumentPanel({ defs, lfoSyncBeats: ctx.lfoSyncBeats, tuning: /** @type {any} */ (ctx).tuning });
   const strip = W.createPianoStrip({ low: PIANO_LOW, high: PIANO_HIGH });
+  const tray = createInstTray({ meterMs: config.barMeterMs || 110 });
 
-  // The middle: the pane stack, the instrument window (over it, or moved into it when docked),
-  // and the piano strip under both.
-  const center = W.el('div', 'ws-center');
-  const stage = W.el('div', 'ws-stage');
-  stage.append(panes.el, inst.el);
-  const pianoWrap = W.el('div', 'ws-piano');
-  pianoWrap.append(strip.el);
-  center.append(stage, pianoWrap);
+  /**
+   * @param {string} id
+   * @returns {import('../windows.js').WinDef}
+   */
+  function defOf(id) {
+    return winDefs.get(id) || { id, title: id, min: [16, 8], home: [0.1, 0.1, 0.8, 0.8] };
+  }
 
+  // Each pane in its frame. The pane only fills the box it is given.
+  area.add(defOf('playlist'), { el: playlist.el, tools: playlist.tools });
+  const seqFrame = area.add(defOf('sequencer'), { el: seq.el, tools: seq.tools });
+  area.add(defOf('pianoroll'), { el: roll.el, tools: roll.tools });
+  area.add(defOf('clips'), { el: clips.el, tools: clips.tools, toolsInBar: true });
+  area.add(defOf('mixer'), { el: mixer.el, tools: mixer.tools, toolsInBar: true });
+  // The sequencer takes sounds dragged from the browser (a new track).
+  seqFrame.el.dataset.dropZone = 'sequencer';
+  // The Keyboard window: the piano strip's home while it is open.
+  const keysBox = W.el('div', 'keys-pane');
+  area.add(defOf('keys'), { el: keysBox });
+  // Where the piano strip waits while neither the Keyboard window nor an instrument window has it.
+  const pianoRest = W.el('div', 'piano-rest');
+  pianoRest.hidden = true;
+  pianoRest.append(strip.el);
+
+  // ---- the instrument windows: an instrument panel is made the first time its window opens ----
+  /** @type {string[]} */
+  const instIds = [];
+  for (const d of config.windows || []) {
+    if (d.kind !== 'instrument') continue;
+    instIds.push(d.id);
+    for (let n = 2; n <= (config.maxInstruments || 1); n++) instIds.push(d.id + n);
+  }
+  /** @type {Map<string, ReturnType<typeof createInstrumentPanel>>} */
+  const instPanels = new Map();
+  /** Surfaces of panes made so far; main.js registers them with the input layer. */
+  /** @type {import('../input/surfaces.js').Surface[]} */
+  const surfaces = [{ name: 'piano', element: strip.canvas, hit: strip.hit }, ...seq.surfaces, ...roll.surfaces, ...playlist.surfaces];
+
+  /**
+   * The instrument panel of a window, made when first asked for.
+   * @param {string} winId
+   * @returns {ReturnType<typeof createInstrumentPanel>}
+   */
+  function instPanel(winId) {
+    let p = instPanels.get(winId);
+    if (p) return p;
+    p = createInstrumentPanel({ defs, lfoSyncBeats: ctx.lfoSyncBeats, tuning: /** @type {any} */ (ctx).tuning });
+    p.setWin(winId);
+    const base = defOf(instIds[0]);
+    area.add(Object.assign({}, base, { id: winId }), { el: p.el, ownBar: true });
+    instPanels.set(winId, p);
+    for (const s of p.surfaces) {
+      surfaces.push(s);
+      if (api.onSurface) api.onSurface(s);
+    }
+    return p;
+  }
+
+  const side = W.el('div', 'ws-side');
+  side.append(tracks.el, browser.el);
+  const main = W.el('div', 'ws-main');
+  main.append(side, area.el);
   const body = W.el('div', 'ws-body');
-  body.append(browser.el, tracks.el, center);
+  body.append(main, tray.el, pianoRest);
 
   // The pictures that follow the pointer while a modulation chip or a sound is dragged.
   const ghost = W.el('div', 'modchip modchip-ghost');
@@ -81,6 +146,16 @@ export function createWorkspace(ctx) {
 
   /**
    * @param {UiState} ui
+   * @param {string} id
+   * @returns {boolean} the window shows
+   */
+  function shown(ui, id) {
+    const w = ui.win.wins[id];
+    return !!w && w.shown;
+  }
+
+  /**
+   * @param {UiState} ui
    * @returns {void}
    */
   function drawToast(ui) {
@@ -92,7 +167,8 @@ export function createWorkspace(ctx) {
   }
 
   /**
-   * Other players: their pointers in the song panes, in their colours.
+   * Other players: their pointers in the song windows, in their colours. A window that is hidden
+   * shows none.
    * @param {UiState} ui
    * @returns {void}
    */
@@ -112,49 +188,152 @@ export function createWorkspace(ctx) {
       if (p.view === 'playlist') inList.push(Object.assign(base, { trackId: p.trackId }));
       if (p.view === 'sequencer' && p.pattern === ui.pattern) inSeq.push(Object.assign(base, { trackId: p.trackId, pad: typeof p.pad === 'number' ? p.pad : -1 }));
     }
-    roll.presence(inRoll);
-    playlist.presence(inList);
-    seq.presence(inSeq);
+    if (shown(ui, 'pianoroll')) roll.presence(inRoll);
+    if (shown(ui, 'playlist')) playlist.presence(inList);
+    if (shown(ui, 'sequencer')) seq.presence(inSeq);
   }
 
-  let docked = false;
-  let full = false;
+  // ---- the instrument windows ----
 
   /**
-   * Places the instrument window: over the panes (a layer on top), or docked as the last pane.
+   * What an instrument window sees of the uiState. The window of the picked track sees it as it
+   * is. Another one (a pinned window) sees it with the menus, lists and picks closed: those belong
+   * to the picked track, because a press in a window picks its track first. Each window gets the
+   * "what is under the pointer" of its own hint line only.
    * @param {UiState} ui
-   * @returns {void}
+   * @param {string} winId
+   * @param {string} trackId
+   * @returns {UiState}
    */
-  function placeInstrument(ui) {
-    const wantDocked = ui.instMode === 'docked';
-    // Full size (the synth window's own button, or F): it covers the whole workspace under the top bar.
+  function viewFor(ui, winId, trackId) {
     const su = /** @type {any} */ (ui).synthUi;
-    const wantFull = !wantDocked && !!su && !!su.max;
-    if (wantDocked !== docked || wantFull !== full) {
-      docked = wantDocked;
-      full = wantFull;
-      if (docked) panes.el.append(inst.el);
-      else if (full) body.append(inst.el);
-      else stage.append(inst.el);
+    const picked = trackId === ui.selectedTrack;
+    const hoverHere = !su || !su.hover || !su.hover.win || su.hover.win === winId;
+    if (picked && hoverHere) return ui;
+    const q = Object.create(ui);
+    if (su) {
+      const qs = Object.create(su);
+      if (!hoverHere) qs.hover = null;
+      if (!picked) Object.assign(qs, { ctlMenu: null, blockMenu: null, modTarget: '', lfoMenu: -1, padPick: '', padRename: -1 });
+      q.synthUi = qs;
     }
-    // One keyboard: while the instrument window lies over the panes, the piano strip sits in its foot.
-    const pianoHome = ui.instOpen && !docked ? inst.pianoSlot : pianoWrap;
-    if (strip.el.parentElement !== pianoHome) pianoHome.append(strip.el);
-    pianoWrap.hidden = pianoHome !== pianoWrap;
-    inst.el.hidden = !ui.instOpen;
-    inst.el.style.flexGrow = String(ui.paneSize.instrument || PANE_DEFAULT_SIZE.instrument);
-    W.setClass(stage, 'has-overlay', ui.instOpen && !docked);
+    if (!picked) Object.assign(q, { presetOpen: false, selectedMod: '', lfoHover: null });
+    return q;
   }
 
   /**
+   * Runs something for every instrument window that shows.
+   * @param {UiState} ui
+   * @param {(p: ReturnType<typeof createInstrumentPanel>, view: UiState, winId: string, picked: boolean) => void} fn
+   * @returns {void}
+   */
+  function eachInst(ui, fn) {
+    for (const id of instIds) {
+      const slot = ui.win.inst.slots[id];
+      if (!shown(ui, id) || !slot) continue;
+      const p = instPanel(id);
+      p.setTrack(slot.trackId);
+      fn(p, viewFor(ui, id, slot.trackId), id, slot.trackId === ui.selectedTrack);
+    }
+  }
+
+  const inst = {
+    /** @param {Song} song @param {UiState} ui */
+    update(song, ui) { eachInst(ui, (p, v) => p.update(song, v)); },
+    /** @param {Song} song @param {UiState} ui */
+    header(song, ui) { eachInst(ui, (p, v) => p.header(song, v)); },
+    /** @param {Song} song @param {UiState} ui */
+    fx(song, ui) { eachInst(ui, (p, v) => p.fx(song, v)); },
+    /** @param {Song} song @param {UiState} ui @param {string} id */
+    param(song, ui, id) { eachInst(ui, (p, v) => p.param(song, v, id)); },
+    /** @param {Song} song @param {UiState} ui */
+    mods(song, ui) { eachInst(ui, (p, v) => p.mods(song, v)); },
+    /** @param {Song} song @param {UiState} ui */
+    lfos(song, ui) { eachInst(ui, (p, v) => p.lfos(song, v)); },
+    /** @param {Song} song @param {UiState} ui */
+    tables(song, ui) { eachInst(ui, (p, v) => p.tables(song, v)); },
+  };
+
+  /**
+   * The one keyboard: in the Keyboard window when that is open, else in the foot of the picked
+   * track's instrument window, else nowhere on screen (the PC keys still play).
    * @param {UiState} ui
    * @returns {void}
    */
-  function layout(ui) {
-    browser.el.hidden = !ui.browserOpen;
-    W.setClass(body, 'has-browser', ui.browserOpen);
-    panes.update(ui);
-    placeInstrument(ui);
+  function placePiano(ui) {
+    /** @type {HTMLElement} */
+    let home = pianoRest;
+    if (shown(ui, 'keys')) home = keysBox;
+    else {
+      for (const id of instIds) {
+        const slot = ui.win.inst.slots[id];
+        if (shown(ui, id) && slot && slot.trackId && slot.trackId === ui.selectedTrack) { home = instPanel(id).pianoSlot; break; }
+      }
+    }
+    if (strip.el.parentElement !== home) home.append(strip.el);
+  }
+
+  /**
+   * What each window shows, after its name in the title bar.
+   * @param {Song} song
+   * @param {UiState} ui
+   * @returns {void}
+   */
+  function drawTitles(song, ui) {
+    const t = song.tracks[ui.selectedTrack];
+    const pat = 'Pattern ' + (ui.pattern + 1);
+    area.title('playlist', song.name || 'Untitled');
+    area.title('sequencer', pat);
+    area.title('pianoroll', t ? t.name + ', ' + pat : '');
+    area.title('clips', '');
+    const picked = ui.mixerSel === 'master' ? null : (song.tracks[ui.mixerSel] || t || null);
+    area.title('mixer', picked ? picked.name : 'Master');
+    area.title('keys', t ? t.name : '');
+  }
+
+  /**
+   * One pane, drawn again (its window was shown, or changed size).
+   * @param {string} id
+   * @param {Song} song
+   * @param {UiState} ui
+   * @param {Session} session
+   * @returns {void}
+   */
+  function drawPane(id, song, ui, session) {
+    if (id === 'sequencer') seq.update(song, ui);
+    else if (id === 'pianoroll') roll.update(song, ui);
+    else if (id === 'playlist') playlist.update(song, ui, session);
+    else if (id === 'mixer') mixer.update(song, ui);
+    else if (id === 'clips') clips.update(song, ui);
+    else if (id === 'keys') drawPiano(ui);
+    else if (instIds.includes(id)) {
+      const slot = ui.win.inst.slots[id];
+      if (!slot) return;
+      const p = instPanel(id);
+      p.setTrack(slot.trackId);
+      p.update(song, viewFor(ui, id, slot.trackId));
+    }
+  }
+
+  /**
+   * Puts the column, the frames, the keyboard and the tray where the uiState says. A pane whose
+   * window changed size (or was just shown) is drawn again; nothing else is.
+   * @param {Song} song
+   * @param {UiState} ui
+   * @param {Session} session
+   * @param {boolean} [quiet]   the caller draws every pane itself afterwards
+   * @returns {void}
+   */
+  function layout(song, ui, session, quiet) {
+    side.hidden = !ui.browserOpen;
+    W.setClass(main, 'has-side', ui.browserOpen);
+    // Instrument windows that show need their panel (and frame) before the frames are placed.
+    for (const id of instIds) if (shown(ui, id)) instPanel(id);
+    const resized = area.apply(ui.win);
+    placePiano(ui);
+    tray.update(song, ui);
+    drawTitles(song, ui);
+    if (!quiet) for (const id of resized) drawPane(id, song, ui, session);
   }
 
   /**
@@ -185,8 +364,8 @@ export function createWorkspace(ctx) {
     }
     W.setClass(tracks.el, 'is-drop-ready', !!sd);
     W.setClass(tracks.el, 'is-drop', !!sd && sd.over === 'tracks');
-    const seq = panes.frames.get('sequencer');
-    if (seq) { W.setClass(seq, 'is-drop-ready', !!sd); W.setClass(seq, 'is-drop', !!sd && sd.over === 'sequencer'); }
+    W.setClass(seqFrame.el, 'is-drop-ready', !!sd);
+    W.setClass(seqFrame.el, 'is-drop', !!sd && sd.over === 'sequencer');
   }
 
   /**
@@ -199,63 +378,81 @@ export function createWorkspace(ctx) {
     strip.update({ held, pcBase: ui.pcBase, pcSpan: 29 });
   }
 
-  return {
+  const api = {
     el: root,
-    surfaces: [...inst.surfaces, { name: 'piano', element: strip.canvas, hit: strip.hit }, ...seq.surfaces, ...roll.surfaces, ...playlist.surfaces],
+    surfaces,
+    /** Called with the surfaces of an instrument window made later. Set by main.js. */
+    onSurface: /** @type {((s: import('../input/surfaces.js').Surface) => void)|null} */ (null),
+    /**
+     * The desk's size now, with the column shown or hidden as the uiState says (read by
+     * appWindows.js right before a layout is applied, so its places fit the desk as it will be).
+     * @param {UiState} ui
+     * @returns {{w: number, h: number, rem: number}}
+     */
+    deskSize(ui) {
+      side.hidden = !ui.browserOpen;
+      W.setClass(main, 'has-side', ui.browserOpen);
+      return area.measure();
+    },
+    /**
+     * Calls back when the desk changes size (the browser window, the column beside it).
+     * @param {(area: {w: number, h: number, rem: number}) => void} fn
+     * @returns {void}
+     */
+    onDesk(fn) { area.onResize = fn; },
     /**
      * Everything.
      * @param {Song} song
      * @param {UiState} ui
      * @param {BarStatus} status
-     * @param {import('../song/session.js').Session} session
+     * @param {Session} session
      * @returns {void}
      */
     update(song, ui, status, session) {
-      layout(ui);
-      if (ui.panes.includes('sequencer')) seq.update(song, ui);
-      if (ui.panes.includes('pianoroll')) roll.update(song, ui);
-      if (ui.panes.includes('playlist')) playlist.update(song, ui, session);
-      if (ui.panes.includes('mixer')) mixer.update(song, ui);
-      if (ui.panes.includes('clips')) clips.update(song, ui);
+      layout(song, ui, session, true);
+      if (shown(ui, 'sequencer')) seq.update(song, ui);
+      if (shown(ui, 'pianoroll')) roll.update(song, ui);
+      if (shown(ui, 'playlist')) playlist.update(song, ui, session);
+      if (shown(ui, 'mixer')) mixer.update(song, ui);
+      if (shown(ui, 'clips')) clips.update(song, ui);
       drawToast(ui);
       drawPresence(ui);
       top.update(song, ui, status);
-      if (ui.browserOpen) browser.update(song, ui);
-      tracks.update(song, ui);
-      if (ui.instOpen) inst.update(song, ui);
+      if (ui.browserOpen) { browser.update(song, ui); tracks.update(song, ui); }
+      inst.update(song, ui);
       drawPiano(ui);
       drawGhosts(ui);
     },
     /** @param {Song} song @param {UiState} ui @param {BarStatus} status */
-    top(song, ui, status) { top.update(song, ui, status); },
+    top(song, ui, status) { top.update(song, ui, status); drawTitles(song, ui); },
     /** @param {Song} song @param {UiState} ui */
-    tracks(song, ui) { tracks.update(song, ui); },
+    tracks(song, ui) { if (ui.browserOpen) tracks.update(song, ui); tray.update(song, ui); },
     /** @param {Song} song @param {UiState} ui @param {string} id */
-    row(song, ui, id) { tracks.row(song, ui, id); },
+    row(song, ui, id) { if (ui.browserOpen) tracks.row(song, ui, id); tray.update(song, ui); },
     /** @param {Song} song @param {UiState} ui */
     browser(song, ui) { if (ui.browserOpen) browser.update(song, ui); },
-    /** @param {UiState} ui */
-    layout(ui) { layout(ui); },
+    /** @param {Song} song @param {UiState} ui @param {Session} session */
+    layout(song, ui, session) { layout(song, ui, session); },
     /** @param {Song} song @param {UiState} ui */
-    seq(song, ui) { if (ui.panes.includes('sequencer')) seq.update(song, ui); },
+    seq(song, ui) { if (shown(ui, 'sequencer')) seq.update(song, ui); drawTitles(song, ui); },
     /** The step under the pointer in the sequencer. @param {UiState} ui */
-    seqHover(ui) { if (ui.panes.includes('sequencer')) seq.hover(ui); },
+    seqHover(ui) { if (shown(ui, 'sequencer')) seq.hover(ui); },
     /** @param {Song} song @param {UiState} ui */
-    roll(song, ui) { if (ui.panes.includes('pianoroll')) roll.update(song, ui); },
+    roll(song, ui) { if (shown(ui, 'pianoroll')) roll.update(song, ui); },
     /** What is under the pointer in the piano roll (nothing else changed). @param {UiState} ui */
-    rollHover(ui) { if (ui.panes.includes('pianoroll')) roll.hover(ui); },
-    /** @param {Song} song @param {UiState} ui @param {import('../song/session.js').Session} session */
-    playlist(song, ui, session) { if (ui.panes.includes('playlist')) playlist.update(song, ui, session); },
+    rollHover(ui) { if (shown(ui, 'pianoroll')) roll.hover(ui); },
+    /** @param {Song} song @param {UiState} ui @param {Session} session */
+    playlist(song, ui, session) { if (shown(ui, 'playlist')) playlist.update(song, ui, session); },
     /** What is under the pointer in the playlist (nothing else changed). @param {UiState} ui */
-    playlistHover(ui) { if (ui.panes.includes('playlist')) playlist.hover(ui); },
+    playlistHover(ui) { if (shown(ui, 'playlist')) playlist.hover(ui); },
     /** @param {Song} song @param {UiState} ui */
-    mixer(song, ui) { if (ui.panes.includes('mixer')) mixer.update(song, ui); },
+    mixer(song, ui) { if (shown(ui, 'mixer')) mixer.update(song, ui); drawTitles(song, ui); },
     /** @param {Song} song @param {UiState} ui */
-    clips(song, ui) { if (ui.panes.includes('clips')) clips.update(song, ui); },
-    /** The effects racks (the mixer's and the instrument window's). @param {Song} song @param {UiState} ui */
+    clips(song, ui) { if (shown(ui, 'clips')) clips.update(song, ui); },
+    /** The effects racks (the mixer's and the instrument windows'). @param {Song} song @param {UiState} ui */
     fx(song, ui) {
-      if (ui.panes.includes('mixer')) mixer.update(song, ui);
-      if (ui.instOpen) inst.fx(song, ui);
+      if (shown(ui, 'mixer')) mixer.update(song, ui);
+      inst.fx(song, ui);
     },
     /** @param {UiState} ui */
     toast(ui) { drawToast(ui); },
@@ -267,7 +464,8 @@ export function createWorkspace(ctx) {
     /** @param {UiState} ui */
     ghost(ui) { drawGhosts(ui); },
     /**
-     * The meters, at screen rate.
+     * The meters, at screen rate. Only windows that show draw their live pictures; a shrunk
+     * instrument has only the small meter of its bar, fed at a modest rate.
      * @param {import('../engine/messages.js').Meter} m
      * @param {Song} song
      * @param {UiState} ui
@@ -277,24 +475,29 @@ export function createWorkspace(ctx) {
      */
     meter(m, song, ui, now, fromStep) {
       top.meter(m, now, fromStep);
-      tracks.meter(m.tracks || {}, now);
-      if (ui.instOpen) inst.live(song, ui, Array.isArray(m.sources) ? m.sources : [], now, m);
+      if (ui.browserOpen) tracks.meter(m.tracks || {}, now);
+      tray.meter(m.tracks || {}, now);
+      const sources = Array.isArray(m.sources) ? m.sources : [];
+      eachInst(ui, (p, v, id, picked) => p.live(song, v, sources, now, m, picked));
       // Play markers: thin layers moved over the canvases, which are not repainted for them.
       const jam = m.playing && m.mode !== 'song';
-      if (jam && ui.panes.includes('sequencer')) {
-        const len = lengthAt(song, ui.pattern, ui.patternLen);
-        const rel = m.step - ui.patternStart;
-        seq.marker(rel >= 0 ? rel % len : null);
-      } else seq.marker(null);
-      if (ui.panes.includes('pianoroll')) {
+      if (shown(ui, 'sequencer')) {
+        if (jam) {
+          const len = lengthAt(song, ui.pattern, ui.patternLen);
+          const rel = m.step - ui.patternStart;
+          seq.marker(rel >= 0 ? rel % len : null);
+        } else seq.marker(null);
+      }
+      if (shown(ui, 'pianoroll')) {
         const p = playingPattern(song, m, ui.selectedTrack);
         const t = song.tracks[ui.selectedTrack];
-        const shown = t && t.slots[ui.pattern];
-        roll.playhead(p && p.pattern.id === shown ? p.step : null);
+        const shownId = t && t.slots[ui.pattern];
+        roll.playhead(p && p.pattern.id === shownId ? p.step : null);
       }
-      if (ui.panes.includes('playlist')) playlist.playhead(m.playing && m.mode === 'song' ? m.step : null);
-      if (ui.panes.includes('mixer')) mixer.meter(m, now);
-      if (ui.panes.includes('clips')) clips.live(song, m);
+      if (shown(ui, 'playlist')) playlist.playhead(m.playing && m.mode === 'song' ? m.step : null);
+      if (shown(ui, 'mixer')) mixer.meter(m, now);
+      if (shown(ui, 'clips')) clips.live(song, m);
     },
   };
+  return api;
 }

@@ -1,19 +1,22 @@
-// The instrument window: it opens for the selected track like a plugin window. It can lie over the
-// docked panes, be docked under them as one more pane, or take the whole workspace (the "Full"
-// button, or F), and is easy to close and reopen (its bar, the top bar, or the track's row).
+// The inside of an instrument window: one track's instrument, like a plugin window. It sits in a
+// floating window (view/windowArea.js puts it in a frame as it is: its own bar is the window's title
+// bar, marked data-win-move) and is moved, resized, maximised (its button, F, or a double-click on
+// the bar), shrunk to a bar in the tray, pinned and closed like any window. Several can be made
+// (view/workspace.js makes one per instrument window that is opened); each is told which window it
+// is (setWin) and which track it shows (setTrack).
 //
 // From top to bottom:
 //   bar     the track, the synth's page buttons, the preset bar, undo and redo, the synth's volume
-//           with the track's meter, full size / dock / close
+//           with the track's meter, pin / shrink / maximise / close
 //   main    a synth: the page that is picked and, under every page, the modulation band
 //           (view/synth/synthPanel.js). Drums: the drum panel and the track's effects, scrolling.
-//   foot    glide, the piano strip (the workspace lends it its own while this window lies over
-//           the panes, so there is never a second keyboard), the scope
+//   foot    glide, the piano strip (the workspace lends it its one keyboard while this window shows
+//           the picked track and the Keyboard window is closed: never two keyboards), the scope
 //   hint    one line that says what is under the pointer or being moved: its full name, its
 //           value, what it does, and the routes on it. Long names are never cut here.
 //
-// The window folds itself by its own size (not the screen's), because it can be small in a large
-// screen: docked, or beside the browser and the track list. The classes it sets:
+// The window folds itself by its own size (not the screen's): it is as big as the player made it.
+// The classes it sets:
 //   is-fold-osc    too narrow for three oscillators: they (and the two filters) become tabs
 //   is-fold-band   too narrow or too low for the whole modulation band: it shrinks to its tabs
 //   band-docks     folded only because it is narrow: a zone opened from the tabs takes a row of its
@@ -36,7 +39,8 @@ import { emptyState } from './placeholders.js';
 import { createFxRack } from './fxRack.js';
 import { createDrumPanel } from './drumPanel.js';
 import { playingPattern } from './patterns.js';
-import { ACTION_PANE_TOGGLE, ACTION_INSTRUMENT_DOCK, ACTION_SYNTH_MAX, ACTION_UNDO, ACTION_REDO, ACTION_TAB_SELECT } from '../input/actions.js';
+import { winButton } from './windowArea.js';
+import { ACTION_WIN_CLOSE, ACTION_WIN_MAX, ACTION_WIN_SHRINK, ACTION_WIN_PIN, ACTION_UNDO, ACTION_REDO, ACTION_TAB_SELECT } from '../input/actions.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Track} Track */
@@ -64,17 +68,16 @@ function depthText(amount) {
  */
 export function createInstrumentPanel(ctx) {
   const defs = ctx.defs;
-  const root = W.el('section', 'inst-window');
-  root.dataset.pane = 'instrument';
+  const root = W.el('div', 'inst-window');
   root.dataset.controlMenu = '1';
   root.dataset.noMenu = '1';
-  root.setAttribute('aria-label', 'Instrument');
-  // Used when docked under the panes: shares the height with the pane above.
-  const splitter = W.el('div', 'pane-splitter');
-  splitter.dataset.splitter = 'v';
+  /** The floating window this panel sits in, and the track it shows. */
+  let winId = '';
+  let trackId = '';
 
-  // ---- the bar ----
+  // ---- the bar (the window's title bar: dragging it moves the window) ----
   const head = W.el('header', 'inst-head');
+  head.dataset.winMove = '1';
   const ident = W.el('div', 'inst-id');
   const swatch = W.el('span', 'inst-swatch');
   const name = W.el('h2', 'inst-name');
@@ -119,21 +122,13 @@ export function createInstrumentPanel(ctx) {
   meter.el.dataset.hint = meterSay;
   levelBox.append(synth.level, meter.el);
 
-  const max = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn inst-max'));
-  max.type = 'button';
-  max.dataset.action = ACTION_SYNTH_MAX;
-  const dock = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn inst-dock'));
-  dock.type = 'button';
-  dock.dataset.action = ACTION_INSTRUMENT_DOCK;
-  const close = /** @type {HTMLButtonElement} */ (W.el('button', 'icon-btn inst-close', '×'));
-  close.type = 'button';
-  close.dataset.action = ACTION_PANE_TOGGLE;
-  close.dataset.id = 'instrument';
-  close.title = 'Close the instrument (open it again from the top bar or the track)';
-  close.dataset.hint = close.title;
-  close.setAttribute('aria-label', 'Close the instrument');
-  const winTools = W.el('div', 'inst-win-tools');
-  winTools.append(max, dock, close);
+  // The window's own buttons. Each names its window (setWin).
+  const pin = winButton('pin', ACTION_WIN_PIN, '');
+  const shrink = winButton('shrink', ACTION_WIN_SHRINK, 'Shrink to a bar in the tray at the bottom (Alt+6). Press the bar to open it again.');
+  const max = winButton('max', ACTION_WIN_MAX, '');
+  const close = winButton('close', ACTION_WIN_CLOSE, 'Close this instrument. Open it again from its track or the top bar.');
+  const winTools = W.el('div', 'inst-win-tools win-btns');
+  winTools.append(pin.el, shrink.el, max.el, close.el);
   head.append(ident, pageBar, presets.el, history, levelBox, winTools);
 
   // ---- the main part ----
@@ -171,7 +166,7 @@ export function createInstrumentPanel(ctx) {
   hint.append(hintName, hintValue, hintText);
 
   const menus = createControlMenus({ defs });
-  root.append(splitter, head, main, foot, hint, synth.floats, menus.el);
+  root.append(head, main, foot, hint, synth.floats, menus.el);
 
   /** @type {string} the kind shown now, so a switch can hide the other panels */
   let shown = '-';
@@ -210,7 +205,7 @@ export function createInstrumentPanel(ctx) {
    * @returns {Track|null}
    */
   function selected(song, ui) {
-    return song.tracks[ui.selectedTrack] || null;
+    return song.tracks[trackId] || null;
   }
 
   /**
@@ -274,17 +269,17 @@ export function createInstrumentPanel(ctx) {
    */
   function header(song, t, ui) {
     const su = ui.synthUi;
-    const docked = ui.instMode === 'docked';
-    const full = !!(su && su.max) && !docked;
-    W.setText(dock, docked ? 'Float' : 'Dock');
-    dock.title = docked ? 'Show the instrument over the panes, large' : 'Dock the instrument under the panes, as one more pane';
-    dock.dataset.hint = dock.title;
-    W.setText(max, full ? 'Smaller' : 'Full');
-    max.title = full ? 'Back to its place over the panes (F)' : 'The instrument takes the whole workspace (F)';
-    max.dataset.hint = max.title;
-    W.setClass(max, 'is-on', full);
-    W.setClass(root, 'is-docked', docked);
-    W.setClass(root, 'is-max', full);
+    const w = ui.win.wins[winId];
+    const slot = ui.win.inst.slots[winId];
+    const full = !!w && w.max;
+    const pinned = !!slot && slot.pinned;
+    max.icon(full ? 'restore' : 'max');
+    max.hint(full ? 'Back to a window (F, or double-click the bar)' : 'The whole workspace (F, or double-click the bar)');
+    W.setClass(max.el, 'is-on', full);
+    pin.hint(pinned ? 'Pinned: this window stays open when you pick another track. Press to let it go.' : 'Pin: keep this window open when you pick another track, to compare two sounds side by side.');
+    W.setClass(pin.el, 'is-on', pinned);
+    pin.el.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+    root.setAttribute('aria-label', t ? 'Instrument: ' + t.name : 'Instrument');
     W.setText(name, t ? t.name : 'Instrument');
     W.setText(kind, t ? (t.kind === 'synth' ? 'Synth' : 'Drums') : '');
     root.style.setProperty('--track-color', t ? 'var(--track-' + t.color + ')' : 'var(--line-3)');
@@ -315,8 +310,25 @@ export function createInstrumentPanel(ctx) {
   return {
     el: root,
     surfaces: synth.surfaces,
-    /** Where the workspace puts its piano strip while this window lies over the panes. */
+    /** Where the workspace puts its piano strip while this window shows the picked track. */
     pianoSlot,
+    /**
+     * Which floating window this panel sits in (its buttons name it).
+     * @param {string} id
+     * @returns {void}
+     */
+    setWin(id) {
+      winId = id;
+      for (const b of [pin, shrink, max, close]) b.el.dataset.id = id;
+    },
+    /**
+     * Which track it shows.
+     * @param {string} id
+     * @returns {void}
+     */
+    setTrack(id) { trackId = id; },
+    /** @returns {string} */
+    track: () => trackId,
     /**
      * Everything (a new track selected, a patch loaded, an undo of many things).
      * @param {Song} song
@@ -377,18 +389,21 @@ export function createInstrumentPanel(ctx) {
      * @param {number[]} sources
      * @param {number} now
      * @param {import('../engine/messages.js').Meter|null} meterMsg
+     * @param {boolean} [watched]   false: the sound thread reports another track's sources and wave
+     *                              (it watches the picked track), so this window shows its level only
      * @returns {void}
      */
-    live(song, ui, sources, now, meterMsg) {
+    live(song, ui, sources, now, meterMsg, watched) {
       const t = selected(song, ui);
       const m = /** @type {any} */ (meterMsg);
-      if (t && t.kind === 'synth') synth.live(t, ui, sources, now, song.bpm, m);
+      const mine = watched !== false;
+      if (t && t.kind === 'synth') synth.live(t, ui, mine ? sources : [], now, song.bpm, m);
       if (t && t.kind === 'drums') drums.live(t, ui, now, playingPattern(song, meterMsg, t.id));
       if (t && m) {
         // The rack's own meters (a compressor's gain reduction), the track's level, the scope.
         rack.meter(m, now);
         meter.update({ peaks: [m.tracksL ? m.tracksL[t.id] || 0 : 0, m.tracksR ? m.tracksR[t.id] || 0 : 0], now });
-        if (!fold.scope && !fold.short) scopeView.update({ samples: m.scope || null });
+        if (!fold.scope && !fold.short) scopeView.update({ samples: mine ? m.scope || null : null });
       }
     },
   };

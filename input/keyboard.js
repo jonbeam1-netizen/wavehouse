@@ -13,7 +13,7 @@ import { rangeOf } from './paramMath.js';
  * @typedef {Object} Keymap
  * @property {{velocity: number, base: number, keys: Object<string, number>, octaveDown: string[],
  *             octaveUp: string[], octaveMin: number, octaveMax: number}} piano
- * @property {{code: string, action: string, ctrl?: boolean, shift?: boolean, alt?: boolean}[]} shortcuts
+ * @property {{code: string, action: string, ctrl?: boolean, shift?: boolean, alt?: boolean, fields?: Object}[]} shortcuts
  * @property {import('./pointer.js').DragConfig} drag
  */
 
@@ -162,7 +162,8 @@ export function startKeyboard(deps) {
       ev.preventDefault();
       if (s.code === 'Space') spaceTaken = true;
       if (ev.repeat && !REPEATABLE.includes(s.action)) return;
-      emit(s.action, {});
+      // A shortcut may carry fields for its action (the window keys name their window).
+      emit(s.action, Object.assign({}, s.fields || {}));
       return;
     }
 
@@ -191,6 +192,9 @@ export function startKeyboard(deps) {
 
   window.addEventListener('keyup', (ev) => {
     const code = codeOf(ev);
+    // Alt is held to move a window or a note freely. Let go on its own, it would hand the keyboard
+    // to the browser's own menu: keep it here.
+    if (code === 'AltLeft' || code === 'AltRight') ev.preventDefault();
     if (code === 'Space' && spaceTaken) { spaceTaken = false; ev.preventDefault(); }
     const pitch = held.get(code);
     if (pitch === undefined) return;

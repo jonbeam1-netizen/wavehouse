@@ -1,13 +1,18 @@
 // The workspace's top bar: the name and play-test number, play and stop, the song position, the
-// tempo, undo and redo, voices and sound-thread load, the master meter, your own speaker volume
-// and mute (these two are this player's, saved in the settings, not part of the song).
+// tempo, a button for every floating window and the Layout menu, undo and redo, voices and
+// sound-thread load, the master meter, your own speaker volume and mute (these two are this
+// player's, saved in the settings, not part of the song).
 // Room is left on the right for the room code and the other players (stage 9).
+//
+// A window's button: a hidden window shows and comes to the front, a window that lies behind comes
+// to the front, the window in front hides (the same as its keys, written in the button's hint).
 
 import * as W from './widgets/index.js';
 import { STEPS_PER_BAR } from '../song/song.js';
 import { ACTION_PLAY_TOGGLE, ACTION_STOP, ACTION_UNDO, ACTION_REDO, ACTION_TOGGLE_MUTE, ACTION_PANE_TOGGLE, ACTION_MENU, ACTION_SONG_RENAME_START, ACTION_SONG_RENAME } from '../input/actions.js';
 import { createSongMenu, createOnlinePanel } from './dialogs.js';
-import { PANES } from '../uiState.js';
+import { createLayoutMenu } from './layoutMenu.js';
+import { instWindowOf, frontWindow } from '../windows.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Defs} Defs */
@@ -57,7 +62,8 @@ const SPEAKER = 'M2 6h3l4-3v10l-4-3H2zM11 5.5a3.5 3.5 0 0 1 0 5M12.6 3.6a6 6 0 0
 const SPEAKER_OFF = 'M2 6h3l4-3v10l-4-3H2zM11 6l4 4M15 6l-4 4';
 
 /**
- * @param {{defs: Defs, name: string, playtest: string, date: string}} ctx
+ * @param {{defs: Defs, name: string, playtest: string, date: string, windows: any}} ctx
+ *        windows: data/layouts.json (the windows there are, their names and keys, the built-in layouts)
  */
 export function createTopBar(ctx) {
   const bar = W.el('header', 'topbar');
@@ -136,21 +142,37 @@ export function createTopBar(ctx) {
   const mute = iconButton(ACTION_TOGGLE_MUTE, 'Mute your speakers', SPEAKER);
   mute.classList.add('line-icon');
 
-  // Show or hide each part of the workspace.
+  // The column at the left, and a button for every floating window.
   const views = W.el('div', 'view-toggles');
   views.setAttribute('role', 'group');
-  views.setAttribute('aria-label', 'Show or hide');
+  views.setAttribute('aria-label', 'Windows');
   /** @type {Map<string, HTMLButtonElement>} */
   const toggles = new Map();
-  for (const v of [{ id: 'browser', label: 'Browser' }, ...PANES, { id: 'instrument', label: 'Instrument' }]) {
-    const b = /** @type {HTMLButtonElement} */ (W.el('button', 'view-toggle', v.label));
+  const wins = /** @type {{id: string, title: string, key?: string}[]} */ ((ctx.windows && ctx.windows.windows) || []);
+  for (const v of [{ id: 'browser', title: 'Browser', key: 'Alt+B' }, ...wins]) {
+    const b = /** @type {HTMLButtonElement} */ (W.el('button', 'view-toggle', v.title));
     b.type = 'button';
     b.dataset.action = ACTION_PANE_TOGGLE;
     b.dataset.id = v.id;
-    b.title = 'Show or hide the ' + v.label.toLowerCase();
+    const key = v.key ? ' (' + v.key + ')' : '';
+    b.title = v.id === 'browser'
+      ? 'Show or hide the column with the tracks and the sounds' + key
+      : v.id === 'instrument'
+        ? 'The instrument of the picked track' + key + ': open it, bring it to the front, or shrink it to its bar in the tray'
+        : v.title + key + ': show it, bring it to the front, or hide it';
+    if (v.id === 'browser') b.classList.add('view-toggle-side');
     toggles.set(v.id, b);
     views.append(b);
   }
+  // The Layout menu: built-in layouts, the player's own, tile helpers.
+  const layoutBtn = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn layout-btn', 'Layout \u25be'));
+  layoutBtn.type = 'button';
+  layoutBtn.dataset.action = ACTION_MENU;
+  layoutBtn.dataset.id = 'layout';
+  layoutBtn.title = 'Layouts: where the windows are. Pick one, keep your own, tidy the desk.';
+  const layoutMenu = createLayoutMenu({ layouts: (ctx.windows && ctx.windows.layouts) || [] });
+  const layoutBox = W.el('div', 'layout-box');
+  layoutBox.append(layoutBtn, layoutMenu.el);
 
   // Shown only when the sound engine could not start, so a silent app is never a mystery.
   const engineNote = W.el('span', 'engine-note', 'No sound');
@@ -159,7 +181,7 @@ export function createTopBar(ctx) {
 
   bar.append(
     brand, songBox, W.el('span', 'topbar-sep'),
-    W.group('topbar-group', [play, stop]), mode.el, pos, tempo.el, views,
+    W.group('topbar-group', [play, stop]), mode.el, pos, tempo.el, views, layoutBox,
     W.el('span', 'topbar-spacer'),
     W.group('topbar-group', [undo, redo]), onlineBox, engineNote, load, meter.el,
     W.group('topbar-group out-group', [volume.el, mute]),
@@ -216,11 +238,17 @@ export function createTopBar(ctx) {
         }));
       }
       online.update(ui);
+      // A window's button is lit while it shows, and marked when it is the one in front.
+      const front = frontWindow(ui.win);
       for (const [id, b] of toggles) {
-        const on = id === 'browser' ? ui.browserOpen : id === 'instrument' ? ui.instOpen : ui.panes.includes(id);
+        const win = id === 'instrument' ? instWindowOf(ui.win, ui.selectedTrack) : id;
+        const on = id === 'browser' ? ui.browserOpen : !!win && !!ui.win.wins[win] && ui.win.wins[win].shown;
         W.setClass(b, 'is-on', on);
+        W.setClass(b, 'is-front', on && id !== 'browser' && win === front);
         b.setAttribute('aria-pressed', on ? 'true' : 'false');
       }
+      W.setClass(layoutBtn, 'is-on', ui.menu === 'layout');
+      layoutMenu.update(ui);
       engineNote.hidden = s.engine !== 'failed';
       engineNote.title = s.engineError ? 'The sound engine could not start: ' + s.engineError : '';
       // Shown as off, never switched off for real: a switched-off button swallows the click, and

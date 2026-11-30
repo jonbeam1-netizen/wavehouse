@@ -1,6 +1,8 @@
 // What this player has open and selected: never sent to friends, never saved, never undone, never
 // in the song (ARCHITECTURE.md, "Input and views"). app.js changes it; the views only read it.
 
+import { createWinState } from './windows.js';
+
 /**
  * The name of the patch on a track as far as this player knows (the song does not keep preset
  * names), and whether it was changed since it was loaded.
@@ -14,12 +16,16 @@
  * @typedef {Object} UiState
  * @property {'title'|'work'} screen
  * @property {string} selectedTrack          track id, '' for none
- * @property {string[]} panes                the docked panes that are shown, oldest opened first
- * @property {Object<string, number>} paneSize   the height each pane was given with a splitter (CSS px, used as a share)
- * @property {boolean} browserOpen           the sound browser column is shown
- * @property {boolean} instOpen              the instrument window is shown
- * @property {'over'|'docked'} instMode      over the panes, or docked under them as one more pane
- * @property {{w: number, h: number}} room   the window size, for how many panes fit (main.js keeps it)
+ * @property {import('./windows.js').WinState} win   the floating windows: where each is, which show, which is in
+ *                                           front, the instrument windows and their tray (windows.js changes it)
+ * @property {string[]} panes                the windows that are shown, by id. A copy of what `win` says, kept by
+ *                                           appWindows.js after every change, for code that only asks "does it show?"
+ * @property {boolean} browserOpen           the column at the left (tracks and sounds) is shown
+ * @property {boolean} instOpen              the picked track's instrument window is shown (a copy, like `panes`)
+ * @property {{w: number, h: number}} room   the browser window's size, for the size class of the layouts (main.js keeps it)
+ * @property {string} layoutDraft            the name typed for "save current as" in the Layout menu
+ * @property {string} layoutRenaming         the own layout whose name is being typed, or ''
+ * @property {string[]} ownLayouts           the names of this player's own layouts (a copy of the settings, for the menu)
  * @property {number} envTab                 which envelope shows (0 based)
  * @property {number} lfoTab                 which LFO shows (0 based)
  * @property {string} openChoice             'scope|param' of the drop list that is open, or ''
@@ -166,32 +172,19 @@
  * @property {{trackId: string, n: number}|null} cursor   the cell the arrow keys are on
  */
 
-/**
- * The docked panes, in the order they stack from top to bottom. Each is a named place until its
- * stage builds it (view/placeholders.js).
- */
-export const PANES = [
-  { id: 'playlist', label: 'Playlist' },
-  { id: 'sequencer', label: 'Sequencer' },
-  { id: 'pianoroll', label: 'Piano roll' },
-  { id: 'clips', label: 'Clips' },
-  { id: 'mixer', label: 'Mixer' },
-];
-
-/** A pane's starting height share (CSS px) before a splitter changes it. */
-export const PANE_DEFAULT_SIZE = { playlist: 240, sequencer: 200, pianoroll: 260, clips: 200, mixer: 220, instrument: 420 };
-
 /** @returns {UiState} */
 export function createUiState() {
   return {
     screen: 'title',
     selectedTrack: '',
-    panes: ['playlist', 'sequencer'],
-    paneSize: {},
+    win: createWinState(),
+    panes: [],
     browserOpen: true,
-    instOpen: true,
-    instMode: 'over',
+    instOpen: false,
     room: { w: 1280, h: 760 },
+    layoutDraft: '',
+    layoutRenaming: '',
+    ownLayouts: [],
     envTab: 0,
     lfoTab: 0,
     openChoice: '',
@@ -388,26 +381,12 @@ export const SEQ_DEFAULT_PITCH = 60;
 export const HUMANIZE_AMOUNTS = [0.05, 0.1, 0.15, 0.2, 0.3, 0.5];
 
 /**
- * How many docked panes fit one above the other in a window this tall (the instrument counts as
- * one when it is docked). A small window shows fewer at once; the oldest opened makes room.
- * @param {{w: number, h: number}} room
- * @returns {number}
- */
-export function paneRoom(room) {
-  if (room.h >= 980) return 4;
-  if (room.h >= 700) return 3;
-  return 2;
-}
-
-/**
- * Closes the oldest opened panes until the shown ones fit the window.
+ * Keys act on the notes of the piano roll, the blocks of the playlist, the picked row of the
+ * sequencer or the clip grid only while that window shows: forgets a focus whose window is hidden.
  * @param {UiState} ui
  * @returns {void}
  */
-export function fitPanes(ui) {
-  const room = paneRoom(ui.room) - (ui.instOpen && ui.instMode === 'docked' ? 1 : 0);
-  while (ui.panes.length > Math.max(1, room)) ui.panes.shift();
-  // Keys act on the piano roll's notes or the playlist's block only while that pane shows.
+export function dropHiddenFocus(ui) {
   if (ui.focus === 'roll' && !ui.panes.includes('pianoroll')) ui.focus = '';
   if (ui.focus === 'playlist' && !ui.panes.includes('playlist')) ui.focus = '';
   if (ui.focus === 'seq' && !ui.panes.includes('sequencer')) ui.focus = '';
@@ -437,6 +416,7 @@ export function closePopovers(ui) {
   ui.plMenu = null;
   ui.renamingSong = false;
   ui.confirmRemove = '';
+  ui.layoutRenaming = '';
   // The synth and drum panels' own lists and tools (appSynth.js keeps them in ui.synthUi).
   const su = /** @type {any} */ (ui).synthUi;
   const anySynth = !!su && (su.modTarget !== '' || su.lfoMenu >= 0 || su.padPick !== '' || su.padRename >= 0 || !!su.ctlMenu || !!su.blockMenu);

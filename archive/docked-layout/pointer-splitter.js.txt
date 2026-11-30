@@ -1,0 +1,43 @@
+// Taken out of input/pointer.js on 2026-11-30 (free floating windows, item 32): the splitter drag
+// between two docked panes. It sent paneResize { above, below, aboveSize, belowSize, phase, gesture }
+// (ACTION_PANE_RESIZE in input/actions.js, also taken out), which app.js kept in uiState.paneSize.
+// Kept for the day a docked way of working comes back (item 33). Three pieces: press, move, release.
+
+/** The smallest a pane may be made with a splitter (CSS px). */
+const MIN_PANE = 64;
+
+// ---- in the pointerdown handler ----
+    // A splitter between two panes: drag to share the height between the pane above and its own.
+    const handle = node ? node.closest('[data-splitter]') : null;
+    if (handle instanceof HTMLElement && root.contains(handle)) {
+      const below = handle.closest('[data-pane]');
+      let above = below ? below.previousElementSibling : null;
+      while (above && (!(above instanceof HTMLElement) || !above.dataset.pane || above.hidden)) above = above.previousElementSibling;
+      if (!(below instanceof HTMLElement) || !(above instanceof HTMLElement)) return;
+      ev.preventDefault();
+      capture(handle, ev.pointerId);
+      active = {
+        kind: 'split', pointerId: ev.pointerId, y0: ev.clientY, moved: false, gesture: newGesture(),
+        above: above.dataset.pane, below: below.dataset.pane,
+        startA: above.getBoundingClientRect().height, startB: below.getBoundingClientRect().height,
+      };
+      return;
+    }
+
+
+// ---- in the pointermove handler ----
+    if (active.kind === 'split') {
+      const a = active;
+      const total = a.startA + a.startB;
+      const aSize = Math.min(total - MIN_PANE, Math.max(MIN_PANE, a.startA + ev.clientY - a.y0));
+      a.moved = true;
+      emit(ACTION_PANE_RESIZE, { above: a.above, below: a.below, aboveSize: aSize, belowSize: total - aSize, phase: 'move', gesture: a.gesture });
+      a.last = aSize;
+      return;
+    }
+
+// ---- in end() ----
+    if (a.kind === 'split') {
+      if (a.moved) emit(ACTION_PANE_RESIZE, { above: a.above, below: a.below, aboveSize: a.last, belowSize: a.startA + a.startB - a.last, phase: 'end', gesture: a.gesture });
+      return;
+    }

@@ -17,7 +17,6 @@
 // favourites and own shapes are kept in the one settings save entry (save.js).
 
 import { copyPlain } from './song/song.js';
-import { fitPanes } from './uiState.js';
 import { toNorm, fromNorm, snapValue } from './input/paramMath.js';
 import { parseTyped } from './input/paramText.js';
 import { paramInfo } from './view/synth/paramInfo.js';
@@ -51,8 +50,6 @@ const MAX_OWN_SHAPES = 24;
  * @property {number} filterTab          which filter shows while they are folded into tabs
  * @property {string} bandZone           the zone of the folded modulation band open over the page ('' = none)
  * @property {Object<string, boolean>} folds   blocks of the Sound page whose folded controls show, by group id
- * @property {boolean} max               the synth window takes the whole workspace
- * @property {string} maxFrom            where the window was before it went full size ('over' or 'docked')
  * @property {CtlMenu|null} ctlMenu      the open control menu
  * @property {{block: string, page: 'main'|'swap'}|null} blockMenu   the open menu of an oscillator or filter
  * @property {BlockClip|null} blockClip  the copied oscillator or filter
@@ -92,7 +89,7 @@ const MAX_OWN_SHAPES = 24;
 export function createSynthUi() {
   return {
     modSort: 0, modTarget: '', lfoMenu: -1, query: '', favourites: [], myShapes: [], ab: {}, padPick: '', padRename: -1, envHover: null,
-    page: 'sound', oscTab: 0, filterTab: 0, bandZone: '', folds: {}, max: false, maxFrom: '', ctlMenu: null, blockMenu: null, blockClip: null,
+    page: 'sound', oscTab: 0, filterTab: 0, bandZone: '', folds: {}, ctlMenu: null, blockMenu: null, blockClip: null,
     blockRoutes: true, valueClip: null, hover: null, modOff: {}, doubleClick: 'reset', canUndo: false, canRedo: false,
   };
 }
@@ -682,7 +679,7 @@ export function createSynthActions(deps) {
     switch (type) {
       case A.ACTION_CONTROL_HOVER: {
         const any = !!action.target || !!action.source || !!action.hint;
-        su.hover = any ? { target: action.target || null, source: String(action.source || ''), hint: String(action.hint || '') } : null;
+        su.hover = any ? { target: action.target || null, source: String(action.source || ''), hint: String(action.hint || ''), win: String(action.win || '') } : null;
         if (ui.instOpen) redraw('header');
         return true;
       }
@@ -711,22 +708,6 @@ export function createSynthActions(deps) {
         redraw('inst');
         return true;
       }
-      case A.ACTION_SYNTH_MAX:
-        su.max = !su.max;
-        if (su.max) {
-          // Full size is a way of lying over the panes; a docked window goes back to its dock afterwards.
-          su.maxFrom = ui.instMode;
-          ui.instOpen = true;
-          ui.instMode = 'over';
-        } else if (su.maxFrom === 'docked') ui.instMode = 'docked';
-        fitPanes(ui);
-        redraw('all');
-        return true;
-      case A.ACTION_INSTRUMENT_DOCK:
-        // Docking is asked for from the full-size window: it goes back to its place first.
-        su.max = false;
-        su.maxFrom = '';
-        return false;
       case A.ACTION_BAND_TAB: {
         const zone = String(action.zone || '');
         const id = Number(action.id) || 0;

@@ -15,7 +15,8 @@ import { Engine } from './engine/engine.js';
 import { startInput } from './input/input.js';
 import { createTitleScreen } from './view/titleScreen.js';
 import { createWorkspace } from './view/workspace.js';
-import { createUiState, fitPanes } from './uiState.js';
+import { createUiState } from './uiState.js';
+import { createWindowManager, sizeClass } from './windows.js';
 import { createApp } from './app.js';
 import { openLibrary, createAutosave, FILES_DEFAULTS } from './songFiles.js';
 import { roomWords } from './view/dialogs.js';
@@ -88,8 +89,10 @@ async function boot() {
   let data;
   /** @type {any} */ let netTiming = null;
   /** @type {any} */ let filesConfig = null;
+  /** @type {any} */ let layoutsConfig = null;
   try {
-    [data, netTiming, filesConfig] = await Promise.all([loadData(), fetchData('net.json'), fetchData('files.json')]);
+    [data, netTiming, filesConfig, layoutsConfig] = await Promise.all([loadData(), fetchData('net.json'), fetchData('files.json'), fetchData('layouts.json')]);
+    if (!layoutsConfig) throw new Error('data/layouts.json could not be read');
   } catch (err) {
     title.update({ mutedByAddress, engine: offInfo, ready: false, error: err instanceof Error ? err.message : String(err) });
     return;
@@ -132,10 +135,17 @@ async function boot() {
     if (!entry) settings.lastSongId = '';
   }
 
+  // The floating windows: the manager keeps where each one is in ui.win (windows.js); the
+  // workspace draws them. The size class of the browser window picks which remembered layout is used.
+  ui.room = { w: window.innerWidth, h: window.innerHeight };
+  const windows = createWindowManager({ config: layoutsConfig, state: ui.win });
+  ui.win.cls = sizeClass(layoutsConfig, ui.room);
+
   const workspace = createWorkspace({
     defs, lfoSyncBeats: (data.tuning.engine && data.tuning.engine.lfoSyncBeats) || [],
     tuning: data.tuning.engine,
     name: GAME_NAME, playtest: PLAYTEST, date: PLAYTEST_DATE,
+    windows: layoutsConfig,
   });
   workspace.el.hidden = true;
   root.append(workspace.el);
@@ -200,9 +210,9 @@ async function boot() {
     const song = store.song;
     if (ui.room.w !== window.innerWidth || ui.room.h !== window.innerHeight) {
       ui.room = { w: window.innerWidth, h: window.innerHeight };
-      const before = ui.panes.length;
-      fitPanes(ui);
-      if (ui.panes.length !== before) k.add('all');
+      // Another size class of the browser window has its own remembered layout.
+      app.windows.roomChanged();
+      k.add('all');
     }
     if (ui.screen !== shownScreen) {
       shownScreen = ui.screen;
@@ -236,7 +246,7 @@ async function boot() {
         if (k.has('top')) safely(() => w.top(song, ui, barStatus()));
         if (k.has('tracks')) safely(() => w.tracks(song, ui));
         else for (const id of dirty.rows) safely(() => w.row(song, ui, id));
-        if (k.has('layout')) safely(() => w.layout(ui));
+        if (k.has('layout')) safely(() => w.layout(song, ui, sessionStore.session));
         if (k.has('browser')) safely(() => w.browser(song, ui));
         if (k.has('panes') || k.has('seq')) safely(() => w.seq(song, ui));
         else if (k.has('seqHover')) safely(() => w.seqHover(ui));
@@ -296,7 +306,13 @@ async function boot() {
     position: () => (lastMeter ? lastMeter.step : 0),
     library, autosave, filesConfig, netTiming, version: PLAYTEST,
     sessionPosition: () => sessionPosition,
+    windows,
   });
+  // The desk tells its size (the browser window, the column beside it): windows stay on it.
+  app.windows.setMeasure((u) => workspace.deskSize(u));
+  workspace.onDesk((area) => { if (app.windows.deskResized(area)) redraw('all'); });
+  // The layout is kept a moment after every change; leaving the page keeps it at once.
+  window.addEventListener('pagehide', () => { app.windows.flush(); });
   store.subscribe((edit, meta) => {
     if (!edit || meta.replace) engine.replaceSong(store.song);
     else engine.applyEdit(edit);
@@ -346,12 +362,13 @@ async function boot() {
     if (ui.focus !== focus && (focus === 'playlist' || ui.focus === 'playlist')) redraw('playlist');
   }, { prefs: () => /** @type {any} */ (settings) });
   for (const s of workspace.surfaces) input.registerSurface(s);
+  // An instrument window is built the first time it opens: its drawing surfaces come then.
+  workspace.onSurface = (s) => { input.registerSurface(s); };
   input.ready.then(() => { ui.pcBase = input.octave().base; redraw('piano'); });
 
-  // The window's size decides how many panes fit at once (uiState.js fitPanes). Reading the size
+  // The browser window's size decides the size class of the layouts (windows.js). Reading the size
   // is not reading a device, so it lives here in the glue; every redraw checks it too.
   window.addEventListener('resize', () => redraw('all'));
-  ui.room = { w: window.innerWidth, h: window.innerHeight };
 
   redraw('title');
   // A theme applied later (GAME.debug.theme, a theme picker one day): every screen draws again,
@@ -397,6 +414,34 @@ async function boot() {
        */
       lastActions: (n) => recent.slice(-(n || 20)),
       input,
+      /**
+       * The floating windows, for checks. list() gives every window back to front; place(id, {x, y,
+       * w, h}) puts one somewhere (CSS px on the desk); show, hide, front, toggle and max do what
+       * their names say; layout(id) switches to a built-in layout ('default', 'beat', ...) or
+       * 'own:<name>'; instrument(trackId) opens a track's instrument; state() is the raw state
+       * (uiState.win); manager is the window manager itself (windows.js).
+       */
+      windows: {
+        list: () => windows.list(),
+        state: () => ui.win,
+        manager: windows,
+        /** @param {string} id @param {{x?: number, y?: number, w?: number, h?: number}} rect */
+        place: (id, rect) => { windows.show(id); windows.place(id, rect); app.windows.sync(); redraw('all'); return windows.get(id); },
+        /** @param {string} id */
+        show: (id) => { app.windows.show(id); },
+        /** @param {string} id */
+        hide: (id) => { windows.hide(id); app.windows.sync(); redraw('all'); },
+        /** @param {string} id */
+        front: (id) => { app.handle('winFront', { type: 'winFront', id }); },
+        /** @param {string} id */
+        toggle: (id) => { app.handle('paneToggle', { type: 'paneToggle', id }); },
+        /** @param {string} id */
+        max: (id) => { app.handle('winMax', { type: 'winMax', id }); },
+        /** @param {string} id */
+        layout: (id) => { app.handle('layoutApply', { type: 'layoutApply', id }); },
+        /** @param {string} trackId */
+        instrument: (trackId) => { app.windows.openInstrument(trackId); },
+      },
       /**
        * The look (view/theme.js, view/THEMES.md). theme.apply({ values: { accent: '#4cc2b2' } })
        * tries a theme, theme.set('accent', '#4cc2b2') one value, theme.reset() goes back to the

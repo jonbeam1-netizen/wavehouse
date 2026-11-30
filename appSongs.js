@@ -22,7 +22,7 @@ import { saveLastSongId, savePlayerName } from './save.js';
 import { createTransport } from './net/transport.js';
 import { createRoom } from './net/room.js';
 import { cleanCode, isCode, versionTag } from './net/protocol.js';
-import { closePopovers, fitPanes, paneRoom } from './uiState.js';
+import { closePopovers } from './uiState.js';
 import { startDownload } from './view/download.js';
 import { roomWords } from './view/dialogs.js';
 import * as A from './input/actions.js';
@@ -63,6 +63,7 @@ const OPEN_WORDS = {
  * @property {Object} filesConfig   data/files.json
  * @property {Object} netTiming     data/net.json
  * @property {string} version       the play-test number
+ * @property {() => void} freshLayout   shows the workspace with its floating windows (appWindows.js)
  * @property {() => number|undefined} sessionPosition   the host's play position that came with the
  *                                   last whole session (a join), for starting the sound late
  */
@@ -110,19 +111,12 @@ export function createSongActions(deps) {
   }
 
   /**
-   * The workspace a song opens into: the Playlist and the Sequencer, the browser when it fits,
-   * the instrument docked under them in a tall window (else closed: a track's open button or the
-   * Instrument toggle shows it), so the first look is the workspace, not only the synth.
+   * The workspace a song opens into: the floating windows as this PC was left (per size class of
+   * the browser window), or the tidy default layout the first time (appWindows.js).
    * @returns {void}
    */
   function freshLayout() {
-    ui.screen = 'work';
-    closePopovers(ui);
-    ui.browserOpen = ui.room.w >= 1100;
-    ui.panes = ['playlist', 'sequencer'];
-    ui.instMode = 'docked';
-    ui.instOpen = paneRoom(ui.room) >= 4;
-    fitPanes(ui);
+    deps.freshLayout();
   }
 
   /**
@@ -193,9 +187,11 @@ export function createSongActions(deps) {
     if (inRoom()) { refuseInRoom('start another song'); return; }
     const song = createSong(defs);
     const synth = startTrack(song, 'synth', START_SYNTH, 0);
-    startTrack(song, 'drums', START_KIT, 3);
+    const kit = startTrack(song, 'drums', START_KIT, 3);
     openSong(song, library.newId());
     if (synth.preset) ui.patch[synth.id] = { id: synth.preset.id, name: synth.preset.name, changed: false };
+    // The kit's name shows on its bar in the instrument tray, and it is marked in the browser.
+    if (kit.preset) ui.patch[kit.id] = { id: kit.preset.id, name: kit.preset.name, changed: false };
     redraw('all');
   }
 

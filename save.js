@@ -13,11 +13,48 @@ const KEY = 'wavehouse.v' + SAVE_VERSION;
  * @property {string} playerName   the name this player uses in a room ('' = not chosen yet)
  * @property {'reset'|'type'} doubleClick   what a double-click on a knob does (the synth's Setup page)
  * @property {boolean} blockRoutes  copying, swapping and resetting an oscillator or filter takes its modulation routes along
+ * @property {{current: Object<string, any>, last: Object<string, string>, own: {name: string, snap: any}[]}} layouts
+ *           where the floating windows are (appWindows.js keeps it): `current` is the layout as it was
+ *           left, by size class of the browser window; `last` the layout picked last, by size class;
+ *           `own` the player's own named layouts. Each layout is a Snapshot (windows.js)
  */
+
+/** The most text the saved layouts may take (characters of JSON); more than that is not kept. */
+const LAYOUTS_MAX = 60000;
+
+/**
+ * The layouts part of the settings, checked lightly: anything that is not shaped right is left out.
+ * @param {any} raw
+ * @returns {{current: Object<string, any>, last: Object<string, string>, own: {name: string, snap: any}[]}}
+ */
+function cleanLayouts(raw) {
+  /** @type {{current: Object<string, any>, last: Object<string, string>, own: {name: string, snap: any}[]}} */
+  const out = { current: {}, last: {}, own: [] };
+  if (!raw || typeof raw !== 'object') return out;
+  try {
+    if (JSON.stringify(raw).length > LAYOUTS_MAX) return out;
+  } catch (err) {
+    return out;
+  }
+  const snapOk = (/** @type {any} */ s) => !!s && typeof s === 'object' && !!s.wins && typeof s.wins === 'object';
+  if (raw.current && typeof raw.current === 'object') {
+    for (const [cls, snap] of Object.entries(raw.current)) if (cls.length <= 4 && snapOk(snap)) out.current[cls] = snap;
+  }
+  if (raw.last && typeof raw.last === 'object') {
+    for (const [cls, id] of Object.entries(raw.last)) if (cls.length <= 4 && typeof id === 'string' && id.length <= 40) out.last[cls] = id;
+  }
+  if (Array.isArray(raw.own)) {
+    for (const o of raw.own.slice(0, 24)) {
+      if (o && typeof o.name === 'string' && o.name.length > 0 && o.name.length <= 28 && snapOk(o.snap)) out.own.push({ name: o.name, snap: o.snap });
+    }
+  }
+  return out;
+}
+
 
 /** @returns {Settings} */
 export function defaultSettings() {
-  return { volume: 1, muted: false, lastSongId: '', playerName: '', favourites: [], lfoShapes: [], doubleClick: 'reset', blockRoutes: true };
+  return { volume: 1, muted: false, lastSongId: '', playerName: '', favourites: [], lfoShapes: [], doubleClick: 'reset', blockRoutes: true, layouts: cleanLayouts(null) };
 }
 
 /**
@@ -35,6 +72,7 @@ export function loadSettings() {
       if (typeof raw.playerName === 'string' && raw.playerName.length <= 24) s.playerName = raw.playerName;
       if (raw.doubleClick === 'type' || raw.doubleClick === 'reset') s.doubleClick = raw.doubleClick;
       if (typeof raw.blockRoutes === 'boolean') s.blockRoutes = raw.blockRoutes;
+      s.layouts = cleanLayouts(raw.layouts);
       // This player's favourite sounds (ids) and own LFO shapes: small lists, checked lightly.
       if (Array.isArray(raw.favourites)) s.favourites = raw.favourites.filter((/** @type {any} */ x) => typeof x === 'string' && x.length <= 64).slice(0, 200);
       if (Array.isArray(raw.lfoShapes)) {
@@ -65,6 +103,7 @@ export function saveSettings(settings) {
     lfoShapes: Array.isArray(settings.lfoShapes) ? settings.lfoShapes : prev.lfoShapes,
     doubleClick: settings.doubleClick === 'type' || settings.doubleClick === 'reset' ? settings.doubleClick : prev.doubleClick,
     blockRoutes: typeof settings.blockRoutes === 'boolean' ? settings.blockRoutes : prev.blockRoutes,
+    layouts: settings.layouts && typeof settings.layouts === 'object' ? cleanLayouts(settings.layouts) : prev.layouts,
   };
   try {
     localStorage.setItem(KEY, JSON.stringify(next));

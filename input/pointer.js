@@ -1,12 +1,17 @@
 // The pointer part of the input layer: knob, fader and number box drags, the wheel, dragging a
-// modulation source chip onto a knob, and drawing surfaces. Pointer events only (no mouse events),
-// so a finger or a pen works the same way later.
+// modulation source chip onto a knob, drawing surfaces, and the floating windows (a press in a
+// window brings it to the front, its title bar moves it, its edges and corners resize it).
+// Pointer events only (no mouse events), so a finger or a pen works the same way later.
 
-import { ACTION_MOD_DRAG, ACTION_MOD_ASSIGN, ACTION_PANE_RESIZE, ACTION_SOUND_DRAG, ACTION_SOUND_DROP, ACTION_ITEM_DRAG, ACTION_ITEM_DROP } from './actions.js';
+import { ACTION_MOD_DRAG, ACTION_MOD_ASSIGN, ACTION_SOUND_DRAG, ACTION_SOUND_DROP, ACTION_ITEM_DRAG, ACTION_ITEM_DROP } from './actions.js';
 import { ACTION_CONTROL_HOVER, ACTION_CONTROL_MENU, ACTION_CONTROL_TYPE } from './actions.js';
+import { ACTION_WIN_FRONT, ACTION_WIN_MOVE, ACTION_WIN_RESIZE, ACTION_WIN_MAX } from './actions.js';
 
-/** The smallest a pane may be made with a splitter (CSS px). */
-const MIN_PANE = 64;
+/**
+ * What may sit in a window's title bar and still be itself: a press on one of these is not a grab
+ * of the window.
+ */
+const BAR_PARTS = 'button, input, select, textarea, a, label, [data-control], [data-action], [data-dblaction], [data-context], [data-drag-handle], [data-mod-source], [data-sound]';
 import { toNorm, fromNorm, snapValue, rangeOf } from './paramMath.js';
 import { findControl, readControl } from './controls.js';
 import { SURFACE_HANDLERS } from './surfaces.js';
@@ -141,6 +146,11 @@ export function startPointer(deps) {
 
   // ---- press ----
   root.addEventListener('pointerdown', (ev) => {
+    // A press anywhere inside a floating window, with any button, brings it to the front. It is
+    // said first, so whatever the press goes on to do happens in the window in front.
+    const inWin = ev.target instanceof Element ? ev.target.closest('[data-win]') : null;
+    if (inWin instanceof HTMLElement && root.contains(inWin)) emit(ACTION_WIN_FRONT, { id: inWin.dataset.win || '' });
+
     const cfg = deps.drag();
     if (!cfg || active) return;
     const s = surfaceAt(ev.target);
@@ -171,6 +181,30 @@ export function startPointer(deps) {
     }
     if (ev.button !== 0) return;
 
+    // A floating window: an edge or a corner ([data-win-edge]) resizes it, its title bar
+    // ([data-win-move]) moves it, and a double-click on the title bar maximises it or puts it back.
+    // Buttons and controls that sit in the title bar stay themselves.
+    const part = ev.target instanceof Element ? ev.target : null;
+    const edge = part ? part.closest('[data-win-edge]') : null;
+    if (edge instanceof HTMLElement && inWin instanceof HTMLElement && root.contains(edge)) {
+      ev.preventDefault();
+      capture(edge, ev.pointerId);
+      active = { kind: 'win', type: ACTION_WIN_RESIZE, id: inWin.dataset.win || '', edge: edge.dataset.winEdge || '', x0: ev.clientX, y0: ev.clientY, moved: false, free: ev.altKey, pointerId: ev.pointerId };
+      return;
+    }
+    const grip = part ? part.closest('[data-win-move]') : null;
+    if (grip instanceof HTMLElement && inWin instanceof HTMLElement && root.contains(grip)) {
+      const own = part ? part.closest(BAR_PARTS) : null;
+      if (!own || !grip.contains(own) || own === grip) {
+        ev.preventDefault();
+        if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
+        if (isDoublePress(grip, ev, cfg)) { emit(ACTION_WIN_MAX, { id: inWin.dataset.win || '' }); return; }
+        capture(grip, ev.pointerId);
+        active = { kind: 'win', type: ACTION_WIN_MOVE, id: inWin.dataset.win || '', edge: '', x0: ev.clientX, y0: ev.clientY, moved: false, free: ev.altKey, pointerId: ev.pointerId };
+        return;
+      }
+    }
+
     if (s) {
       const h = SURFACE_HANDLERS[s.surface.name];
       if (!h) return;
@@ -191,23 +225,6 @@ export function startPointer(deps) {
     }
 
     const node = ev.target instanceof Element ? ev.target : null;
-
-    // A splitter between two panes: drag to share the height between the pane above and its own.
-    const handle = node ? node.closest('[data-splitter]') : null;
-    if (handle instanceof HTMLElement && root.contains(handle)) {
-      const below = handle.closest('[data-pane]');
-      let above = below ? below.previousElementSibling : null;
-      while (above && (!(above instanceof HTMLElement) || !above.dataset.pane || above.hidden)) above = above.previousElementSibling;
-      if (!(below instanceof HTMLElement) || !(above instanceof HTMLElement)) return;
-      ev.preventDefault();
-      capture(handle, ev.pointerId);
-      active = {
-        kind: 'split', pointerId: ev.pointerId, y0: ev.clientY, moved: false, gesture: newGesture(),
-        above: above.dataset.pane, below: below.dataset.pane,
-        startA: above.getBoundingClientRect().height, startB: below.getBoundingClientRect().height,
-      };
-      return;
-    }
 
     // A sound from the browser: a click loads it (its data-action), a drag can drop it on a zone.
     const sound = node ? node.closest('[data-sound]') : null;
@@ -300,13 +317,21 @@ export function startPointer(deps) {
       return;
     }
 
-    if (active.kind === 'split') {
+    if (active.kind === 'win') {
+      // Where the pointer is from where the press began; Alt (read on every move) switches the
+      // snapping off. The window manager works out where the window lands.
       const a = active;
-      const total = a.startA + a.startB;
-      const aSize = Math.min(total - MIN_PANE, Math.max(MIN_PANE, a.startA + ev.clientY - a.y0));
-      a.moved = true;
-      emit(ACTION_PANE_RESIZE, { above: a.above, below: a.below, aboveSize: aSize, belowSize: total - aSize, phase: 'move', gesture: a.gesture });
-      a.last = aSize;
+      const dx = ev.clientX - a.x0;
+      const dy = ev.clientY - a.y0;
+      a.free = ev.altKey;
+      if (!a.moved) {
+        if (Math.hypot(dx, dy) < cfg.dragStartPixels) return;
+        a.moved = true;
+        emit(a.type, { id: a.id, edge: a.edge, dx: 0, dy: 0, phase: 'start', free: a.free });
+      }
+      a.dx = dx;
+      a.dy = dy;
+      emit(a.type, { id: a.id, edge: a.edge, dx, dy, phase: 'move', free: a.free });
       return;
     }
 
@@ -468,10 +493,13 @@ export function startPointer(deps) {
     if (el === hoverEl) return;
     hoverEl = el;
     const d = el instanceof HTMLElement || el instanceof SVGElement ? el.dataset : null;
+    const win = el ? el.closest('[data-win]') : null;
     emit(ACTION_CONTROL_HOVER, {
       target: d && d.control && d.param ? { scope: d.scope || '', param: d.param } : null,
       source: d ? d.modSource || '' : '',
       hint: d ? d.hint || '' : '',
+      // The floating window it is in (two instrument windows may be open: each has its own hint line).
+      win: win instanceof HTMLElement ? win.dataset.win || '' : '',
     });
   }
 
@@ -506,8 +534,9 @@ export function startPointer(deps) {
       else if (h && h.release) h.release(a.s.ctx, null);
       return;
     }
-    if (a.kind === 'split') {
-      if (a.moved) emit(ACTION_PANE_RESIZE, { above: a.above, below: a.below, aboveSize: a.last, belowSize: a.startA + a.startB - a.last, phase: 'end', gesture: a.gesture });
+    if (a.kind === 'win') {
+      // Escape puts the window back where it was.
+      if (a.moved) emit(a.type, { id: a.id, edge: a.edge, dx: a.dx || 0, dy: a.dy || 0, phase: 'end', free: !!a.free, cancel: how === 'cancel' });
       return;
     }
     if (a.kind === 'item') {

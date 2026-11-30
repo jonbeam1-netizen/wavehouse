@@ -1,0 +1,302 @@
+/* The desk, the floating windows on it, the column beside it and the instrument tray under it
+   (view/workspace.js, view/windowArea.js, view/instTray.js, view/layoutMenu.js). Every colour, size,
+   corner, shadow and line width is a theme value of the group "Windows" (data/themes/default.json):
+   the desk (desk-), a window's title bar, edge and body (win-), the tray (tray-) and its bars
+   (traybar-) each have names of their own, so a theme can paint them differently.
+
+   A frame (.win) must never get a transform, a filter or "contain": the panes' menus are fixed to
+   the screen, and any of those on a frame would fix them to the frame instead. For the same reason
+   a frame does not clip (no overflow: hidden): lists that drop out of a title bar stay whole. And
+   its bar, tool row and body get no z-index of their own, so a menu opened in the body can lie
+   over the bar. */
+
+/* ---- the shell: top bar / (column | desk) / tray ---- */
+body.is-working { overflow: hidden; }
+
+.ws {
+  flex: 1;
+  height: 100vh;
+  min-width: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.ws-body {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+  min-width: 0;
+}
+
+.ws-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+}
+
+.ws-main.has-side { grid-template-columns: var(--side-w) minmax(0, 1fr); }
+
+/* The column at the left: the tracks above, the sounds below. */
+.ws-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--bg-panel);
+  border-right: 1px solid var(--line-1);
+}
+
+.ws-side .track-list { flex: 0 1 auto; max-height: var(--side-tracks-max); border-right: 0; border-bottom: 1px solid var(--line-2); }
+.ws-side .browser-pane { flex: 1 1 0; border-right: 0; }
+
+/* ---- the desk ---- */
+.desk {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background:
+    radial-gradient(circle, var(--desk-mark) 1px, transparent 1.6px) 0 0 / var(--desk-mark-step) var(--desk-mark-step),
+    var(--desk-bg);
+}
+
+/* The snap guides: where the window being moved or resized will catch. */
+.desk-guide {
+  position: absolute;
+  z-index: 38;
+  pointer-events: none;
+  background: var(--win-guide);
+  box-shadow: var(--win-guide-glow);
+}
+
+.desk-guide-x { top: 0; bottom: 0; width: var(--win-guide-w); margin-left: calc(var(--win-guide-w) / -2); }
+.desk-guide-y { left: 0; right: 0; height: var(--win-guide-w); margin-top: calc(var(--win-guide-w) / -2); }
+
+/* ---- a window ---- */
+.win {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--win-bg);
+  border: var(--win-line-w) solid var(--win-line);
+  border-radius: var(--win-radius);
+  box-shadow: var(--win-shadow);
+}
+
+/* The window in front: a lighter edge, a deeper shadow, a line of the accent along its top. */
+.win.is-front { border-color: var(--win-line-front); box-shadow: var(--win-shadow-front); }
+.win.is-drag { border-color: var(--win-drag-line); }
+
+/* Windows that lie behind are a little quieter, and stay fully readable. */
+.win:not(.is-front)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 24;
+  border-radius: inherit;
+  background: var(--win-behind-wash);
+  pointer-events: none;
+}
+
+/* Maximised: the whole workspace under the top bar, square and flush. */
+.win.is-max { border-radius: 0; border-color: transparent; box-shadow: none; }
+.win.is-max > .win-edge { display: none; }
+.win.is-max .win-bar, .win.is-max .win-body, .win.is-max .inst-head, .win.is-max .inst-hint { border-radius: 0; }
+
+/* The title bar. Dragging it moves the window. */
+.win-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: var(--win-bar-h);
+  padding: 0 0.2rem 0 0.55rem;
+  background: var(--win-bar-bg);
+  border-bottom: 1px solid var(--win-bar-line);
+  border-radius: calc(var(--win-radius) - 1px) calc(var(--win-radius) - 1px) 0 0;
+  touch-action: none;
+  user-select: none;
+}
+
+.win.is-front .win-bar { background: var(--win-bar-bg-front); box-shadow: inset 0 var(--win-front-line-w) 0 var(--win-front-line); }
+
+.win-mark { flex: none; width: 0.5rem; height: 0.5rem; border-radius: 2px; background: var(--win-bar-mark); }
+.win.is-front .win-mark { background: var(--win-bar-mark-front); }
+
+.win-title {
+  flex: none;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--win-bar-text);
+  white-space: nowrap;
+}
+
+.win.is-front .win-title { color: var(--win-bar-text-front); }
+
+.win-sub {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  color: var(--win-bar-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.win-sub:empty { display: none; }
+.win.is-front .win-sub { color: var(--win-bar-sub-front); }
+.win-bar-space { flex: 1 1 0; min-width: 0; }
+.win-bar-tools { flex: 1 1 0; min-width: 0; padding-left: 0.3rem; overflow: hidden; }
+
+/* The window buttons. */
+.win-btns { flex: none; display: flex; align-items: center; gap: 1px; margin-left: auto; }
+
+.win-btn {
+  width: var(--win-btn-w);
+  height: var(--win-btn-h);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-1);
+  background: none;
+  color: var(--win-btn);
+  cursor: pointer;
+}
+
+.win-btn svg { width: 0.85rem; height: 0.85rem; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.win.is-front .win-btn { color: var(--win-btn-front); }
+.win-btn:hover { color: var(--win-btn-hover); background: var(--win-btn-hover-bg); }
+.win-btn-close:hover { color: var(--win-close-hover); background: var(--win-close-hover-bg); }
+.win-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.win-btn.is-on, .win.is-front .win-btn.is-on { color: var(--win-btn-on); background: var(--win-btn-on-bg); }
+
+/* The pane's own tools, in a row under the title bar. */
+.win-tools.pane-tools {
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.4rem;
+  min-height: var(--win-tools-h);
+  padding: 0.2rem 0.5rem;
+  background: var(--win-tools-bg);
+  border-bottom: 1px solid var(--win-bar-line);
+}
+
+/* The window's name and what it shows are in the title bar: the piano roll's own copy steps aside. */
+.win .roll-title { display: none; }
+
+.win-body.pane-body {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  border-radius: 0 0 calc(var(--win-radius) - 1px) calc(var(--win-radius) - 1px);
+}
+
+.win.is-drop-ready .win-body { outline: 1px dashed var(--accent-dim); outline-offset: -4px; }
+.win.is-drop .win-body { outline: 2px solid var(--accent); background: var(--accent-fill); }
+
+/* The eight bands a window is resized by: along each edge, half outside it, and on the corners. */
+.win-edge { position: absolute; z-index: 30; touch-action: none; }
+.win-edge-n, .win-edge-s { left: var(--win-corner-grip); right: var(--win-corner-grip); height: var(--win-edge-grip); cursor: ns-resize; }
+.win-edge-e, .win-edge-w { top: var(--win-corner-grip); bottom: var(--win-corner-grip); width: var(--win-edge-grip); cursor: ew-resize; }
+.win-edge-n { top: calc(var(--win-edge-grip) / -2); }
+.win-edge-s { bottom: calc(var(--win-edge-grip) / -2); }
+.win-edge-e { right: calc(var(--win-edge-grip) / -2); }
+.win-edge-w { left: calc(var(--win-edge-grip) / -2); }
+.win-edge-ne, .win-edge-nw, .win-edge-se, .win-edge-sw { width: var(--win-corner-grip); height: var(--win-corner-grip); }
+.win-edge-ne { top: calc(var(--win-edge-grip) / -2); right: calc(var(--win-edge-grip) / -2); cursor: nesw-resize; }
+.win-edge-nw { top: calc(var(--win-edge-grip) / -2); left: calc(var(--win-edge-grip) / -2); cursor: nwse-resize; }
+.win-edge-se { bottom: calc(var(--win-edge-grip) / -2); right: calc(var(--win-edge-grip) / -2); cursor: nwse-resize; }
+.win-edge-sw { bottom: calc(var(--win-edge-grip) / -2); left: calc(var(--win-edge-grip) / -2); cursor: nesw-resize; }
+
+/* ---- the instrument window: its own bar is the title bar ---- */
+.win-own-bar > .inst-window { flex: 1 1 0; min-height: 0; min-width: 0; border-radius: calc(var(--win-radius) - 1px); }
+.win-own-bar .inst-head { border-radius: calc(var(--win-radius) - 1px) calc(var(--win-radius) - 1px) 0 0; touch-action: none; }
+.win-own-bar .inst-hint { border-radius: 0 0 calc(var(--win-radius) - 1px) calc(var(--win-radius) - 1px); }
+.win-own-bar.is-front .inst-head { box-shadow: inset 0 var(--win-front-line-w) 0 var(--win-front-line); }
+.win-own-bar:not(.is-front) .inst-name { color: var(--win-bar-text); }
+
+/* ---- the Keyboard window ---- */
+.keys-pane { height: 100%; display: flex; padding: 0.35rem 0.45rem 0.45rem; background: var(--win-bg); }
+.keys-pane .piano-strip { flex: 1 1 0; height: auto; min-height: 2.4rem; }
+.pane-keys .win-body { overflow: hidden; }
+
+/* ---- the tray: a bar for every instrument that is not open ---- */
+.tray {
+  display: flex;
+  align-items: center;
+  gap: var(--tray-gap);
+  height: var(--tray-h);
+  min-width: 0;
+  padding: 0 0.5rem;
+  background: var(--tray-bg);
+  border-top: 1px solid var(--tray-line);
+}
+
+.tray-cap {
+  flex: none;
+  margin-right: 0.25rem;
+  font-size: var(--fs-2xs);
+  font-weight: 650;
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--tray-caption);
+}
+
+.tray-bars { flex: 0 1 auto; display: flex; gap: var(--tray-gap); min-width: 0; overflow: hidden; }
+.tray-empty { font-size: var(--fs-xs); color: var(--tray-caption); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+.tray-bar {
+  flex: 0 1 var(--traybar-w);
+  min-width: var(--traybar-min-w);
+  height: var(--traybar-h);
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0 0.45rem 0 0;
+  border: 1px solid var(--traybar-line);
+  border-radius: var(--traybar-radius);
+  background: var(--traybar-bg);
+  color: var(--traybar-name);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+/* The track's colour down the bar's left edge. */
+.tray-bar::before { content: ''; flex: none; align-self: stretch; width: var(--traybar-stripe-w); background: var(--track-color); }
+.tray-bar:hover { background: var(--traybar-bg-hover); border-color: var(--traybar-line-hover); }
+.tray-bar:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.tray-bar.is-picked { border-color: var(--traybar-line-picked); }
+.tray-bar.is-muted .tray-bar-name { color: var(--traybar-sub); }
+.tray-bar-name { flex: 0 1 auto; min-width: 0; font-size: var(--fs-xs); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tray-bar-sub { flex: 1 1 0; min-width: 0; font-size: var(--fs-2xs); color: var(--traybar-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.tray-bar .meter-h { flex: none; width: var(--traybar-meter-w); height: 0.3rem; }
+
+.piano-rest { display: none; }
+
+/* ---- the window buttons and the Layout menu in the top bar ---- */
+.view-toggle-side { margin-right: 0.3rem; }
+/* The button of the window in front: the accent, full; the others that show: a quiet line. */
+.view-toggle.is-on { box-shadow: inset 0 -2px 0 var(--win-toggle-on); }
+.view-toggle.is-on.is-front { box-shadow: inset 0 -2px 0 var(--win-toggle-front); color: var(--win-toggle-front-text); }
+
+.layout-box { position: relative; display: flex; align-items: center; }
+.layout-sheet { min-width: 19rem; }
+.layout-list { display: grid; gap: 1px; }
+.layout-row { display: flex; align-items: center; gap: 0.2rem; }
+.layout-row .layout-item { flex: 1 1 0; min-width: 0; }
+.layout-item { display: grid; grid-template-columns: 0.8rem auto minmax(0, 1fr); align-items: baseline; gap: 0.4rem; width: 100%; }
+.layout-tick { width: 0.45rem; height: 0.45rem; border-radius: 50%; align-self: center; }
+.layout-item.is-current .layout-tick { background: var(--accent); }
+.layout-item.is-current .layout-name { color: var(--accent); }
+.layout-name { font-weight: 600; white-space: nowrap; }
+.layout-about { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.layout-none { padding: 0.1rem 0.6rem 0.3rem; }
+.layout-save-row { display: flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.3rem 0.1rem; }
+.layout-draft, .layout-rename { flex: 1 1 0; min-width: 0; }

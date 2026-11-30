@@ -1,5 +1,5 @@
 {
-  "about": "Key maps for input/. Keys are physical key codes (KeyboardEvent.code), so the piano sits in the same place on any keyboard layout. Owned by the input layer.",
+  "about": "Key maps for input/. Keys are physical key codes (KeyboardEvent.code), so the piano sits in the same place on any keyboard layout. A shortcut may carry \"fields\": they go into its action (Alt+1 sends paneToggle with id playlist). The window keys are also written in data/layouts.json (\"key\", for the hints on the buttons): keep the two the same. Owned by the input layer.",
   "piano": {
     "velocity": 0.8,
     "base": 48,
@@ -50,7 +50,15 @@
     { "code": "KeyS", "shift": true, "action": "soloPicked" },
     { "code": "KeyS", "shift": true, "alt": true, "action": "soloAddPicked" },
     { "code": "KeyU", "shift": true, "action": "soloClear" },
-    { "code": "KeyF", "action": "synthMax" }
+    { "code": "KeyF", "action": "synthMax" },
+    { "code": "Digit1", "alt": true, "action": "paneToggle", "fields": { "id": "playlist" } },
+    { "code": "Digit2", "alt": true, "action": "paneToggle", "fields": { "id": "sequencer" } },
+    { "code": "Digit3", "alt": true, "action": "paneToggle", "fields": { "id": "pianoroll" } },
+    { "code": "Digit4", "alt": true, "action": "paneToggle", "fields": { "id": "clips" } },
+    { "code": "Digit5", "alt": true, "action": "paneToggle", "fields": { "id": "mixer" } },
+    { "code": "Digit6", "alt": true, "action": "paneToggle", "fields": { "id": "instrument" } },
+    { "code": "Digit7", "alt": true, "action": "paneToggle", "fields": { "id": "keys" } },
+    { "code": "KeyB", "alt": true, "action": "paneToggle", "fields": { "id": "browser" } }
   ],
   "drag": {
     "knobPixels": 180,
