@@ -412,8 +412,17 @@ export const CASES = [
     after: (c) => { letGo(c, c.keep.synth, 'filter1.cutoff'); },
   },
   {
-    item: 'S3', name: 'synth window bar: a track with a short name, then one with a long name',
-    prep: async (c) => { await openInst(c, c.keep.synth, 'sound'); },
+    item: 'S3', name: 'synth window bar: a track with a short name, then one with a long name (the window the same size for both)',
+    prep: async (c) => {
+      // The window keeps a size of its own for every track: give both tracks the same, so only the
+      // name differs between them.
+      for (const id of [c.keep.synth2, c.keep.synth]) {
+        await openInst(c, id, 'sound');
+        const w = c.d.windows.list().find((/** @type {any} */ x) => x.id === 'instrument');
+        if (w) c.d.windows.place('instrument', { x: 6, y: 7, w: 1378, h: 738 });
+        await c.settle();
+      }
+    },
     subject: (c) => c.q('.inst-head .inst-name'),
     around: (c) => [...kidsBut(c.q('.inst-head'), c.q('.inst-id')), ...all(c.q('.inst-head'), '.page-btn')],
     states: [(c) => { c.d.act('trackSelect', { id: c.keep.synth }); }, (c) => { c.d.act('trackSelect', { id: c.keep.synth2 }); }, (c) => { c.d.act('trackSelect', { id: c.keep.synth }); }],
@@ -618,7 +627,7 @@ export const CASES = [
     },
     subject: (c) => c.q('.roll-lane-value'),
     around: (c) => [c.q('.roll-lane-tabs'), c.q('.roll-lane-hint') || c.q('.roll-lane-tabs'), c.q('.roll-lane-strip')],
-    states: [36, 40, 36].map((pitch) => (/** @type {Ctx} */ c) => {
+    states: [36, 40, 36].map((pitch) => async (/** @type {Ctx} */ c) => {
       const s = c.d.song();
       const part = s.patterns[c.keep.pid].parts[c.keep.drums];
       const notes = part ? Object.values(part.notes) : [];
@@ -627,6 +636,14 @@ export const CASES = [
       const n = /** @type {any} */ (notes.find((/** @type {any} */ x) => x.pitch === 36 + want) || notes[0]);
       c.d.ui().roll.laneHover = n ? n.id : '';
       redrawAll(c);
+      // The lane finds its bars when its picture is drawn: a hidden browser window draws rarely,
+      // so wait (up to 4 s) until the read-out names the drum under the pointer.
+      const want2 = pitch === 36 ? 'Kick' : 'Closed hat';
+      for (let i = 0; i < 160; i++) {
+        const r = c.q('.roll-lane-value');
+        if (r && (r.textContent || '').startsWith(want2)) break;
+        await c.sleep(25);
+      }
     }),
     after: (c) => { c.d.ui().roll.laneHover = ''; c.d.ui().roll.sel = new Set(); c.d.ui().roll.laneOpen = false; c.d.act('trackSelect', { id: c.keep.synth }); },
   },
