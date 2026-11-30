@@ -130,9 +130,9 @@ export function targetKey(edit) {
     case OP.modSet: return 'modSet|' + edit.trackId + '|' + edit.modId + '|' + edit.key;
     case OP.fxSet: return 'fxSet|' + edit.trackId + '|' + edit.fxId + '|' + edit.key;
     case OP.patternSet: return 'patternSet|' + edit.patternId + '|' + edit.key;
-    case OP.rowSet: return 'rowSet|' + edit.patternId + '|' + edit.pitch;
+    case OP.rowSet: return 'rowSet|' + edit.patternId + '|' + edit.trackId + '|' + edit.pitch;
     case OP.lfoSet: return 'lfoSet|' + edit.trackId + '|' + edit.index;
-    case OP.noteSet: return 'noteSet|' + edit.patternId + '|' + edit.noteId + '|' + Object.keys(edit.changes).sort().join(',');
+    case OP.noteSet: return 'noteSet|' + edit.patternId + '|' + edit.trackId + '|' + edit.noteId + '|' + Object.keys(edit.changes).sort().join(',');
     case OP.placeSet: return 'placeSet|' + edit.placementId + '|' + Object.keys(edit.changes).sort().join(',');
     case OP.markerSet: return 'markerSet|' + edit.markerId + '|' + Object.keys(edit.changes).sort().join(',');
     default: return null;
@@ -184,9 +184,13 @@ function highestCounter(song, tag) {
   }
   for (const id of Object.keys(song.patterns || {})) {
     look(id);
-    for (const nid of Object.keys(song.patterns[id].notes || {})) look(nid);
+    const parts = song.patterns[id].parts || {};
+    for (const trackId of Object.keys(parts)) {
+      for (const nid of Object.keys(parts[trackId].notes || {})) look(nid);
+    }
   }
   for (const id of Object.keys(song.placements || {})) look(id);
+  for (const id of Object.keys(song.markers || {})) look(id);
   return best;
 }
 

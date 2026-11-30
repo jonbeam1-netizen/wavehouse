@@ -4,44 +4,58 @@
 // It never trusts the input. It starts from an empty song (createSong) and puts every part in through
 // applyEdit, the same door every edit uses, so nothing invalid can get in:
 //   - unknown params are dropped, missing ones get their defaults, numbers are clamped,
-//   - parts that point at something missing are left out (a pattern of a missing track, a placement of a
-//     missing pattern, a slot or a sidechain link to something missing),
+//   - parts that point at something missing are left out (an instrument's part of a pattern when the
+//     instrument is missing, a placement of a missing pattern, a sidechain link to something missing),
 //   - limits hold (tracks, patterns, notes, effects, mods),
 //   - strange keys are ignored, and it never throws.
-// A song that is already valid comes out with the same hash.
+// A song that is already valid comes out with the same hash, with every field it had.
 //
-// Formats: a song with a `format` newer than ours gives null (songFormatOf tells the screens why).
-// An older format is first brought up to date by UPGRADES, one step per format number.
-//   1 -> 2: swing used to be how late the off 16ths are, in steps (0..0.75). It is now an amount
-//           (0..1) of the most the data allows (limits.swingMaxSteps), so the old number is
-//           divided by that: the song swings exactly as before, up to today's full swing.
-//           Tracks get swing 1, notes chance 1 and repeat 1, patterns no row lengths: all of
-//           these are simply the defaults for fields an old song does not have.
-//   2 -> 3: nothing to convert. Placements get offsetSteps 0, name '' and color -1 (the track's
-//           colour), the song gets an empty set of markers: the defaults, which change nothing,
-//           so the song plays exactly as before.
+// Formats: this play-test opens song format 4 only.
+//   - A song with a `format` newer than ours gives null.
+//   - A song of format 3 or older gives null too. Format 4 changed what a pattern is (one pattern
+//     for the whole song, holding every instrument, on free playlist lanes), and Jon chose to start
+//     fresh: there is no converter. (The old upgrade steps 1 -> 2 -> 3 lived here until then.)
+//   songRefusal(raw) tells the screens which of these it is, and REFUSAL_TEXT has the plain words
+//   to show. openEditList does the same for a recorded list of edits.
+// A later format can add steps to UPGRADES again, one per format number, from OLDEST_FORMAT up.
 
 /** @typedef {import('./song.js').Song} Song */
 /** @typedef {import('./song.js').Defs} Defs */
 
-import { FORMAT, MAX_SLOTS, MAX_PLACEMENTS, MAX_MARKERS, RANGES, createSong, clamp, pitchRange } from './song.js';
+import { FORMAT, OLDEST_FORMAT, MAX_PLACEMENTS, MAX_MARKERS, createSong, pitchRange } from './song.js';
 import { applyEdit, cleanNote, OP, MASTER } from './edits.js';
 import { createSession, applySession } from './session.js';
 
 /**
  * Upgrade steps: UPGRADES[n] takes a raw song of format n (and the defs) and returns it as format
  * n + 1 (a plain-data change only, never changing `raw` itself; cleanSong checks everything afterwards).
+ * Empty now: format 4 is the oldest format that is opened.
  * @type {Object<number, (raw: any, defs: Defs) => any>}
  */
-export const UPGRADES = {
-  1: (raw, defs) => {
-    const max = defs.limits.swingMaxSteps;
-    const old = typeof raw.swing === 'number' && Number.isFinite(raw.swing) ? Math.max(0, raw.swing) : 0;
-    const swing = max > 0 ? clamp(old / max, RANGES.swing.min, RANGES.swing.max) : 0;
-    return Object.assign({}, raw, { format: 2, swing });
-  },
-  2: (raw) => Object.assign({}, raw, { format: 3 }),
-};
+export const UPGRADES = {};
+
+/** Why a song or a recorded edit list is not opened, in plain words the screens can show. */
+export const REFUSAL_TEXT = Object.freeze({
+  old: 'This song was made with an older play-test and cannot be opened in this one.',
+  newer: 'This song was made with a newer play-test. Open it with the newest page.',
+  broken: 'This is not a song this game can read.',
+});
+
+/**
+ * Whether a raw song can be opened by format, before anything else is looked at:
+ * '' (yes), 'old' (format 3 or older: made before patterns held every instrument), 'newer'
+ * (a format this play-test does not know yet) or 'broken' (not a song at all).
+ * REFUSAL_TEXT[reason] is the sentence to show.
+ * @param {any} raw
+ * @returns {''|'old'|'newer'|'broken'}
+ */
+export function songRefusal(raw) {
+  const format = songFormatOf(raw);
+  if (format < 1) return 'broken';
+  if (format > FORMAT) return 'newer';
+  if (format < OLDEST_FORMAT) return 'old';
+  return '';
+}
 
 /**
  * The format number a raw song says it has: a whole number, 1 when it is left out, or -1 when
@@ -191,21 +205,18 @@ function addTrack(song, id, t, defs, links) {
 }
 
 /**
- * Put one pattern in with all its good notes at once (each note checked like noteAdd does;
- * the first maxNotesPerPattern good ones are kept).
- * @param {Song} song
- * @param {string} id
+ * One instrument's part of a pattern with only its good notes (each checked like noteAdd does; the
+ * first maxNotesPerPattern good ones are kept) and its usable row lengths.
  * @param {any} p
  * @param {Defs} defs
- * @returns {boolean} true when the pattern went in
+ * @param {'synth'|'drums'} kind
+ * @returns {{notes: Object<string, Object>, rowSteps: Object<string, number>}}
  */
-function addPattern(song, id, p, defs) {
-  if (!isObj(p) || typeof p.trackId !== 'string' || !Object.prototype.hasOwnProperty.call(song.tracks, p.trackId)) return false;
-  const kind = song.tracks[p.trackId].kind;
+function goodPart(p, defs, kind) {
   /** @type {Object<string, Object>} */
   const notes = {};
   let count = 0;
-  for (const key of keysOf(p.notes)) {
+  for (const key of keysOf(own(p, 'notes'))) {
     if (count >= defs.limits.maxNotesPerPattern) break;
     const n = p.notes[key];
     if (!isObj(n)) continue;
@@ -219,15 +230,35 @@ function addPattern(song, id, p, defs) {
   const range = pitchRange(defs, kind);
   /** @type {Object<string, number>} */
   const rowSteps = {};
-  for (const key of keysOf(p.rowSteps)) {
+  for (const key of keysOf(own(p, 'rowSteps'))) {
     const pitch = Number(key);
     const steps = p.rowSteps[key];
     if (!Number.isInteger(pitch) || String(pitch) !== key || pitch < range.min || pitch > range.max) continue;
     if (typeof steps !== 'number' || !Number.isFinite(steps) || Math.round(steps) < 1) continue;
     rowSteps[key] = steps;
   }
-  const base = Object.assign(pick(p, { trackId: 'string', name: 'string', lengthSteps: 'number' }), { id, notes, rowSteps });
-  return applyEdit(song, { op: OP.patternAdd, pattern: base, slot: -1 }, defs) !== null;
+  return { notes, rowSteps };
+}
+
+/**
+ * Put one pattern in, with the part of every instrument that made it into the song (a part of a
+ * missing instrument is left out). An empty pattern goes in as an empty pattern.
+ * @param {Song} song
+ * @param {string} id
+ * @param {any} p
+ * @param {Defs} defs
+ * @returns {boolean} true when the pattern went in
+ */
+function addPattern(song, id, p, defs) {
+  if (!isObj(p)) return false;
+  /** @type {Object<string, Object>} */
+  const parts = {};
+  for (const trackId of keysOf(p.parts)) {
+    if (!Object.prototype.hasOwnProperty.call(song.tracks, trackId) || !isObj(p.parts[trackId])) continue;
+    parts[trackId] = goodPart(p.parts[trackId], defs, song.tracks[trackId].kind);
+  }
+  const base = Object.assign(pick(p, { name: 'string', color: 'number', lengthSteps: 'number' }), { id, parts });
+  return applyEdit(song, { op: OP.patternAdd, pattern: base }, defs) !== null;
 }
 
 /**
@@ -248,35 +279,19 @@ function rebuild(raw, defs) {
 
   // Tracks in trackOrder first, then any track the order forgot (in the order they are stored).
   const rawTracks = raw.tracks;
-  /** @type {string[]} */
-  const order = [];
-  /** @type {Set<string>} */
-  const seen = new Set();
-  for (const id of listOf(raw.trackOrder)) {
-    if (typeof id === 'string' && !seen.has(id) && own(rawTracks, id) !== undefined) { seen.add(id); order.push(id); }
-  }
-  for (const id of keysOf(rawTracks)) if (!seen.has(id)) { seen.add(id); order.push(id); }
   /** @type {{chainId: string, fxId: string, link: any}[]} */
   const links = [];
   let tracks = 0;
-  for (const id of order) {
+  for (const id of orderOf(raw.trackOrder, rawTracks)) {
     if (tracks >= limits.maxTracks) break;
     if (addTrack(song, id, rawTracks[id], defs, links)) tracks += 1;
   }
 
+  // Patterns in patternOrder first, then any pattern the order forgot.
   let patterns = 0;
-  for (const id of keysOf(raw.patterns)) {
+  for (const id of orderOf(raw.patternOrder, raw.patterns)) {
     if (patterns >= limits.maxPatterns) break;
     if (addPattern(song, id, raw.patterns[id], defs)) patterns += 1;
-  }
-
-  // Clip grid slots: only patterns of the same track that made it in.
-  for (const id of song.trackOrder) {
-    const slots = listOf(own(rawTracks, id) && rawTracks[id].slots);
-    for (let slot = 0; slot < Math.min(slots.length, MAX_SLOTS); slot++) {
-      const patternId = slots[slot];
-      if (typeof patternId === 'string' && patternId !== '') applyEdit(song, { op: OP.slotSet, trackId: id, slot, patternId }, defs);
-    }
   }
 
   let placements = 0;
@@ -284,9 +299,9 @@ function rebuild(raw, defs) {
     if (placements >= MAX_PLACEMENTS) break;
     const pl = raw.placements[id];
     if (!isObj(pl)) continue;
-    // trackId is left out on purpose: placeAdd takes it from the pattern, so a wrong one cannot lose the placement.
-    // A bad offset, name or colour is left out too (the block then gets the default), so it cannot lose the block.
-    const clean = Object.assign(pick(pl, { patternId: 'string', startStep: 'number', lengthSteps: 'number', offsetSteps: 'number', name: 'string', color: 'number' }), { id });
+    // A bad offset, name or colour is left out (the block then gets the default), and a block
+    // without a usable lane goes on the first one, so none of these can lose the block.
+    const clean = Object.assign({ lane: 0 }, pick(pl, { patternId: 'string', lane: 'number', startStep: 'number', lengthSteps: 'number', offsetSteps: 'number', name: 'string', color: 'number' }), { id });
     if (applyEdit(song, { op: OP.placeAdd, placement: clean }, defs) !== null) placements += 1;
   }
 
@@ -307,6 +322,25 @@ function rebuild(raw, defs) {
 }
 
 /**
+ * The ids of a keyed set in the order its order list gives them (each once, only ids that are in
+ * the set), then any id the list forgot, in the order they are stored.
+ * @param {any} order
+ * @param {any} set
+ * @returns {string[]}
+ */
+function orderOf(order, set) {
+  /** @type {string[]} */
+  const out = [];
+  /** @type {Set<string>} */
+  const seen = new Set();
+  for (const id of listOf(order)) {
+    if (typeof id === 'string' && !seen.has(id) && own(set, id) !== undefined) { seen.add(id); out.push(id); }
+  }
+  for (const id of keysOf(set)) if (!seen.has(id)) { seen.add(id); out.push(id); }
+  return out;
+}
+
+/**
  * A valid session made from anything (a session from a host's welcome), or null when it is not
  * even an object. Rebuilt from createSession through applySession, like cleanSong.
  * @param {any} raw
@@ -317,14 +351,11 @@ export function cleanSession(raw) {
     if (!isObj(raw)) return null;
     const s = createSession();
     if (raw.mode === 'song' || raw.playing === true) {
-      applySession(s, { op: 'play', mode: raw.mode === 'song' ? 'song' : 'jam', fromStep: raw.fromStep });
+      applySession(s, { op: 'play', mode: raw.mode === 'song' ? 'song' : 'pattern', fromStep: raw.fromStep });
       if (raw.playing !== true) s.playing = false;
     }
     applySession(s, { op: 'seek', step: raw.fromStep });
-    for (const trackId of keysOf(raw.launched)) {
-      const l = raw.launched[trackId];
-      if (isObj(l)) applySession(s, { op: 'launch', trackId, patternId: l.patternId, atStep: l.atStep });
-    }
+    if (typeof raw.patternId === 'string') applySession(s, { op: 'pick', patternId: raw.patternId, atStep: raw.patternAt });
     const loop = raw.loop;
     if (isObj(loop)) applySession(s, { op: 'loopSet', on: loop.on, startStep: loop.startStep, endStep: loop.endStep });
     return s;
@@ -342,8 +373,8 @@ export function cleanSession(raw) {
  */
 export function cleanSong(raw, defs) {
   try {
+    if (songRefusal(raw) !== '') return null;
     let format = songFormatOf(raw);
-    if (format < 1 || format > FORMAT) return null;
     let data = raw;
     while (format < FORMAT) {
       const step = UPGRADES[format];
@@ -357,5 +388,29 @@ export function cleanSong(raw, defs) {
     return rebuild(data, defs);
   } catch (err) {
     return null;
+  }
+}
+
+/**
+ * Opens a recorded list of edits ({ format, edits: Edit[] }): starts from an empty song and
+ * applies every edit in order. A list recorded with another song format is not replayed (the
+ * same edits would mean something else, or nothing): reason says why, as for a song.
+ * @param {any} rec
+ * @param {Defs} defs
+ * @returns {{song: Song|null, reason: ''|'old'|'newer'|'broken', failedAt: number}}
+ *          failedAt: the index of the first edit that did not apply (-1 when none did not)
+ */
+export function openEditList(rec, defs) {
+  try {
+    if (!isObj(rec) || !Array.isArray(rec.edits)) return { song: null, reason: 'broken', failedAt: -1 };
+    const reason = songRefusal({ format: rec.format });
+    if (reason !== '') return { song: null, reason, failedAt: -1 };
+    const song = createSong(defs);
+    for (let i = 0; i < rec.edits.length; i++) {
+      if (applyEdit(song, rec.edits[i], defs) === null) return { song: null, reason: 'broken', failedAt: i };
+    }
+    return { song, reason: '', failedAt: -1 };
+  } catch (err) {
+    return { song: null, reason: 'broken', failedAt: -1 };
   }
 }

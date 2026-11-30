@@ -1,4 +1,5 @@
 // The song as plain data: constants, the types, and makers for a new song, track and pattern.
+// song/README.md says in plain words how a song is put together.
 // This file runs on the page and inside the sound thread, so it touches no DOM, audio, clock,
 // fetch, Math.random or Date, and imports nothing from outside song/.
 
@@ -8,8 +9,16 @@
  *  3: placements got offsetSteps (a block trimmed from the left), a name and a colour of their
  *     own; the song got markers (named places on the timeline). Also in 3, all optional with a
  *     default that changes nothing: mod routes got curve, via and way; tracks got padNames (the
- *     names a player gave drum pads); many synth and drum params were added. */
-export const FORMAT = 3;
+ *     names a player gave drum pads); many synth and drum params were added.
+ *  4: the FL way. A pattern is one thing for the whole song and holds a part per instrument
+ *     (pattern.parts, by track id); the song keeps the patterns in an order of its own
+ *     (patternOrder); patterns got a colour. A placement sits on a free lane (placement.lane)
+ *     instead of a track's row. The clip grid (track.slots) is gone. Songs of format 3 or older
+ *     are not opened: there is no converter (song/validate.js songRefusal says why). */
+export const FORMAT = 4;
+
+/** The oldest song format this play-test can open. */
+export const OLDEST_FORMAT = 4;
 
 /** Ticks in one step (a 16th note). 96 ticks to a quarter note. */
 export const TICKS_PER_STEP = 24;
@@ -28,9 +37,6 @@ export const MAX_PATTERN_STEPS = 64 * STEPS_PER_BAR;
 
 /** Latest step a placement may start on or last, in steps (1000 bars). */
 export const MAX_SONG_STEPS = 1000 * STEPS_PER_BAR;
-
-/** Highest clip grid slot index + 1 per track. */
-export const MAX_SLOTS = 128;
 
 /** Most placements on the timeline (not in the limits file yet). */
 export const MAX_PLACEMENTS = 4096;
@@ -79,6 +85,8 @@ export const DEFAULTS = Object.freeze({
   placementOffset: 0,
   placementName: '',
   placementColor: -1,
+  patternName: '',
+  patternColor: -1,
   markerName: '',
 });
 
@@ -131,7 +139,8 @@ export const DEFAULTS = Object.freeze({
  * @typedef {Object} Limits
  * @property {number} maxTracks
  * @property {number} maxPatterns
- * @property {number} maxNotesPerPattern
+ * @property {number} maxNotesPerPattern   most notes one instrument may have inside one pattern
+ * @property {number} maxLanes             how many lanes the playlist has (a placement's lane is 0..maxLanes-1)
  * @property {number} maxEffects
  * @property {number} bpmMin
  * @property {number} bpmMax
@@ -193,28 +202,54 @@ export const DEFAULTS = Object.freeze({
  */
 
 /**
- * @typedef {Object} Pattern
- * @property {string} id
- * @property {string} trackId
- * @property {string} name
- * @property {number} lengthSteps
- * @property {Object<string, Note>} notes
+ * What one instrument plays inside a pattern. A part is only kept while it holds something: an
+ * instrument with no notes and no row lengths in a pattern has no part there at all.
+ * @typedef {Object} Part
+ * @property {Object<string, Note>} notes        by note id (ids only need to be different inside one part)
  * @property {Object<string, number>} rowSteps   pitch -> loop length in steps of that row (pad or key);
  *                                               a pitch that is not in it loops with the pattern
  */
 
 /**
+ * A pattern: one thing for the whole song, holding every instrument. It may be empty.
+ * @typedef {Object} Pattern
+ * @property {string} id
+ * @property {string} name          '' = shown as "Pattern N" by its place in song.patternOrder
+ * @property {number} color         -1 = the default colour, else 0..11
+ * @property {number} lengthSteps
+ * @property {Object<string, Part>} parts   by track id; only instruments that have something in it
+ */
+
+/**
+ * One instrument's part of a pattern together with the pattern's own id, name and length: what
+ * the screens and helpers work with when they look at one instrument inside one pattern
+ * (partView makes it). `notes` and `rowSteps` are the song's own objects when the part exists
+ * (read only!), and empty ones when the instrument has nothing in the pattern yet.
+ * @typedef {Object} PartView
+ * @property {string} id            the pattern's id
+ * @property {string} trackId
+ * @property {string} name          the pattern's name
+ * @property {number} lengthSteps   the pattern's length
+ * @property {Object<string, Note>} notes
+ * @property {Object<string, number>} rowSteps
+ * @property {boolean} exists       false when the instrument has no part in the pattern
+ */
+
+/**
+ * A block on the playlist. Any pattern can sit on any lane; a block plays every instrument that
+ * has notes in its pattern.
  * @typedef {Object} Placement
  * @property {string} id
  * @property {string} patternId
- * @property {string} trackId
+ * @property {number} lane          whole, 0..limits.maxLanes-1: the playlist row the block sits on.
+ *                                  A lane carries no data of its own.
  * @property {number} startStep
  * @property {number} lengthSteps   longer than the pattern = it repeats; shorter = it plays only that part
  * @property {number} offsetSteps   whole, 0..MAX_PATTERN_STEPS-1: the step of the pattern the block starts
  *                                  playing from (a block trimmed from the left); the pattern still loops
  *                                  at its own length inside the block
  * @property {string} name          '' = show the pattern's number or name
- * @property {number} color         -1 = the track's colour, else 0..11
+ * @property {number} color         -1 = the pattern's colour, else 0..11
  */
 
 /**
@@ -242,7 +277,6 @@ export const DEFAULTS = Object.freeze({
  * @property {Object<string, string>} padNames  drums only: names the player gave pads, by pad id;
  *                                              a pad not in it shows the name of its drum type
  * @property {Effect[]} effects
- * @property {string[]} slots                  clip grid column: pattern ids, '' is empty. No trailing ''.
  */
 
 /**
@@ -253,6 +287,7 @@ export const DEFAULTS = Object.freeze({
  * @property {number} swing    0..1, the swing amount of the whole song
  * @property {string[]} trackOrder
  * @property {Object<string, Track>} tracks
+ * @property {string[]} patternOrder           every pattern id once, in the order the song lists them
  * @property {Object<string, Pattern>} patterns
  * @property {Object<string, Placement>} placements
  * @property {Object<string, Marker>} markers
@@ -312,7 +347,7 @@ export function clampParam(def, value) {
 
 /**
  * Length of a pattern in ticks.
- * @param {Pattern} pattern
+ * @param {{lengthSteps: number}} pattern
  * @returns {number}
  */
 export function patternLengthTicks(pattern) {
@@ -373,9 +408,10 @@ export function swingDelaySteps(song, trackId, defs) {
 }
 
 /**
- * The loop length, in steps, of one row (a pitch or drum pad) of a pattern: its own length from
- * `rowSteps` when one is set, never more than the pattern's length; else the pattern's length.
- * @param {Pattern} pattern
+ * The loop length, in steps, of one row (a pitch or drum pad) of an instrument's part of a
+ * pattern: its own length from `rowSteps` when one is set, never more than the pattern's length;
+ * else the pattern's length.
+ * @param {{lengthSteps: number, rowSteps?: Object<string, number>}} pattern   a PartView (partView)
  * @param {number} pitch
  * @returns {number}
  */
@@ -389,9 +425,9 @@ export function rowLengthSteps(pattern, pitch) {
 }
 
 /**
- * True when a row of a pattern has a loop length of its own set (even one that changes nothing
- * because it is as long as the pattern or longer).
- * @param {Pattern} pattern
+ * True when a row of an instrument's part has a loop length of its own set (even one that changes
+ * nothing because it is as long as the pattern or longer).
+ * @param {{rowSteps?: Object<string, number>}} pattern   a PartView (partView)
  * @param {number} pitch
  * @returns {boolean}
  */
@@ -447,7 +483,73 @@ export function placementPatternStep(placement, patternLengthSteps, songStep) {
 }
 
 /**
- * The first step of the bar after (or at) this step. Used to line up clip launches.
+ * The part an instrument has in a pattern, or null when it has nothing there (or there is no
+ * such pattern).
+ * @param {Song} song
+ * @param {string} patternId
+ * @param {string} trackId
+ * @returns {Part|null}
+ */
+export function partOf(song, patternId, trackId) {
+  const own = Object.prototype.hasOwnProperty;
+  if (!own.call(song.patterns, patternId)) return null;
+  const parts = song.patterns[patternId].parts;
+  return parts && own.call(parts, trackId) ? parts[trackId] : null;
+}
+
+/**
+ * One instrument inside one pattern, for the screens (see PartView). Null when the pattern or the
+ * track is not in the song. Never changes the song; an instrument without a part gets empty
+ * notes and row lengths (and exists: false).
+ * @param {Song} song
+ * @param {string} patternId
+ * @param {string} trackId
+ * @returns {PartView|null}
+ */
+export function partView(song, patternId, trackId) {
+  const own = Object.prototype.hasOwnProperty;
+  if (!own.call(song.patterns, patternId) || !own.call(song.tracks, trackId)) return null;
+  const pattern = song.patterns[patternId];
+  const part = partOf(song, patternId, trackId);
+  return {
+    id: pattern.id,
+    trackId,
+    name: pattern.name,
+    lengthSteps: pattern.lengthSteps,
+    notes: part ? part.notes : {},
+    rowSteps: part ? part.rowSteps : {},
+    exists: part !== null,
+  };
+}
+
+/**
+ * The name a pattern shows: its own, or "Pattern N" by its place in the song's list.
+ * @param {Song} song
+ * @param {string} patternId
+ * @returns {string}  '' when the pattern is not in the song
+ */
+export function patternLabel(song, patternId) {
+  if (!Object.prototype.hasOwnProperty.call(song.patterns, patternId)) return '';
+  const name = song.patterns[patternId].name;
+  if (typeof name === 'string' && name !== '') return name;
+  return 'Pattern ' + (song.patternOrder.indexOf(patternId) + 1);
+}
+
+/**
+ * True when no instrument has a note in the pattern.
+ * @param {Pattern} pattern
+ * @returns {boolean}
+ */
+export function patternIsEmpty(pattern) {
+  const parts = pattern.parts || {};
+  for (const trackId of Object.keys(parts)) {
+    if (Object.keys(parts[trackId].notes).length > 0) return false;
+  }
+  return true;
+}
+
+/**
+ * The first step of the bar after (or at) this step. Used to line up a pattern switch.
  * @param {number} step
  * @returns {number}
  */
@@ -597,6 +699,7 @@ export function createSong(defs) {
     swing: DEFAULTS.swing,
     trackOrder: [],
     tracks: {},
+    patternOrder: [],
     patterns: {},
     placements: {},
     markers: {},
@@ -633,27 +736,25 @@ export function createTrack(defs, kind, id, name, color) {
     lfos,
     padNames: {},
     effects: [],
-    slots: [],
   };
 }
 
 /**
  * A new, empty pattern. Not added to any song: send it in a patternAdd edit.
  * @param {string} id
- * @param {string} trackId
- * @param {string} name
- * @param {number} lengthSteps
+ * @param {string} [name]         left out = '' (shown as "Pattern N")
+ * @param {number} [lengthSteps]  left out = one bar
+ * @param {number} [color]        left out = -1 (the default colour)
  * @returns {Pattern}
  */
-export function createPattern(id, trackId, name, lengthSteps) {
+export function createPattern(id, name, lengthSteps, color) {
   const steps = isNumber(lengthSteps) ? lengthSteps : DEFAULTS.patternSteps;
   return {
     id,
-    trackId,
-    name,
+    name: typeof name === 'string' ? name : DEFAULTS.patternName,
+    color: clamp(Math.round(isNumber(color) ? color : DEFAULTS.patternColor), -1, TRACK_COLORS - 1),
     lengthSteps: clamp(Math.round(steps), 1, MAX_PATTERN_STEPS),
-    notes: {},
-    rowSteps: {},
+    parts: {},
   };
 }
 

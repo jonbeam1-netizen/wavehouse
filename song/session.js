@@ -2,30 +2,34 @@
 // applySession(session, op) changes the session in place and returns true, or returns false and
 // changes nothing when the op is not valid. Same style as edits.js.
 //
+// There are two ways of playing:
+//   'pattern'  one pattern alone, looping at its own length, with every instrument that has notes
+//              in it. Which pattern: session.patternId, lined up to the song step session.patternAt.
+//   'song'     the playlist.
+// Which pattern a player has picked on screen and which way their Play button starts is that
+// player's own (uiState.js), never in here: the session only holds what the room hears.
+//
 // THE OPS
-//   play     mode: 'jam'|'song', fromStep (whole number, 0 or more)   starts playing
-//   stop     (no fields)            stops playing and stops every launched clip
-//   launch   trackId, patternId, atStep (the song step it starts on). patternId '' stops that
-//            track's clip at atStep: launched[trackId] becomes { patternId: '', atStep }.
-//            (For '' atStep may be left out = 0, at once.)
+//   play     mode: 'pattern'|'song', fromStep (whole number, 0 or more)   starts playing
+//   stop     (no fields)            stops playing and forgets the pattern that was playing
+//   pick     patternId, atStep      the pattern that pattern mode plays, and the song step its
+//            first pass starts on. While it plays: an atStep still to come switches there (the
+//            old pattern plays until then), an atStep already reached joins in as if it had
+//            started then. patternId '' = no pattern (silence from atStep; atStep may then be
+//            left out = 0, at once).
 //   seek     step                    sets fromStep (where play starts / the play head jumps to)
 //   loopSet  on, startStep, endStep  endStep is kept at least startStep + 1
 //
-// The session does not see the song, so launch only checks that the ids are id strings.
-// The asker (app.js) checks that the pattern belongs to the track.
-
-/**
- * @typedef {Object} Launch
- * @property {string} patternId
- * @property {number} atStep
- */
+// The session does not see the song, so pick only checks that the id is an id string. A pattern
+// that is not in the song (it was removed) simply plays nothing.
 
 /**
  * @typedef {Object} Session
  * @property {boolean} playing
- * @property {'jam'|'song'} mode
+ * @property {'pattern'|'song'} mode
  * @property {number} fromStep
- * @property {Object<string, Launch>} launched
+ * @property {string} patternId    the pattern that pattern mode plays ('' none)
+ * @property {number} patternAt    the song step that pattern's first pass starts on
  * @property {{ on: boolean, startStep: number, endStep: number }} loop
  */
 
@@ -39,7 +43,7 @@ import { MAX_SONG_STEPS, MAX_ID_LENGTH, STEPS_PER_BAR, isNumber, clamp } from '.
 export const SESSION_OP = Object.freeze({
   play: 'play',
   stop: 'stop',
-  launch: 'launch',
+  pick: 'pick',
   seek: 'seek',
   loopSet: 'loopSet',
 });
@@ -64,15 +68,16 @@ function stepOf(v) {
 }
 
 /**
- * A new session: stopped, jam mode, nothing launched, loop off over the first 4 bars.
+ * A new session: stopped, pattern mode, no pattern picked, loop off over the first 4 bars.
  * @returns {Session}
  */
 export function createSession() {
   return {
     playing: false,
-    mode: 'jam',
+    mode: 'pattern',
     fromStep: 0,
-    launched: {},
+    patternId: '',
+    patternAt: 0,
     loop: { on: false, startStep: 0, endStep: 4 * STEPS_PER_BAR },
   };
 }
@@ -88,7 +93,7 @@ export function createSession() {
 export function resolveSessionOp(session, op) {
   if (op === null || typeof op !== 'object' || Array.isArray(op)) return op;
   if (op.op === SESSION_OP.play && op.fromStep === undefined) return Object.assign({}, op, { fromStep: session.fromStep });
-  if (op.op === SESSION_OP.launch && op.patternId === '' && op.atStep === undefined) return Object.assign({}, op, { atStep: 0 });
+  if (op.op === SESSION_OP.pick && op.patternId === '' && op.atStep === undefined) return Object.assign({}, op, { atStep: 0 });
   return op;
 }
 
@@ -101,7 +106,7 @@ export function resolveSessionOp(session, op) {
 export function applySession(session, op) {
   if (op === null || typeof op !== 'object' || Array.isArray(op)) return false;
   if (op.op === SESSION_OP.play) {
-    if (op.mode !== 'jam' && op.mode !== 'song') return false;
+    if (op.mode !== 'pattern' && op.mode !== 'song') return false;
     const from = op.fromStep === undefined ? session.fromStep : stepOf(op.fromStep);
     if (from === null) return false;
     session.playing = true;
@@ -111,17 +116,17 @@ export function applySession(session, op) {
   }
   if (op.op === SESSION_OP.stop) {
     session.playing = false;
-    session.launched = {};
+    session.patternId = '';
+    session.patternAt = 0;
     return true;
   }
-  if (op.op === SESSION_OP.launch) {
-    if (!isId(op.trackId)) return false;
+  if (op.op === SESSION_OP.pick) {
     if (op.patternId !== '' && !isId(op.patternId)) return false;
-    // patternId '' stops the track at atStep, so the entry stays (with '') for the sequencer to see.
-    // Left out, atStep means "at once" (step 0, which is always in the past).
+    // Left out with '', atStep means "at once" (step 0, which is always in the past).
     const at = op.patternId === '' && op.atStep === undefined ? 0 : stepOf(op.atStep);
     if (at === null) return false;
-    session.launched[op.trackId] = { patternId: op.patternId, atStep: at };
+    session.patternId = op.patternId;
+    session.patternAt = at;
     return true;
   }
   if (op.op === SESSION_OP.seek) {
