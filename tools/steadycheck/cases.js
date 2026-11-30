@@ -486,7 +486,7 @@ export const CASES = [
   // ------------------------------------------------------------------ the mixer
   {
     item: 'M1', name: 'mixer: a strip\'s fader dragged across 0 dB (0.0 dB, −12.0 dB, −inf, +6.0 dB)',
-    prep: async (c) => { await front(c, 'mixer'); c.d.windows.max('mixer'); await c.settle(); },
+    prep: async (c) => { await front(c, 'mixer'); c.d.windows.place('mixer', { x: 0, y: 0, w: 1500, h: 640 }); await c.settle(); },
     subject: (c) => { const s = c.q('.mx-strip[data-mixer="1"]'); return s ? s.querySelector('.fader-readout') : null; },
     around: (c) => { const s = c.q('.mx-strip[data-mixer="1"]'); return [...all(s, '.meter, .fader-body, .fader-track, .fader-scale, .mx-pan, .mx-buttons, .mx-head, .mx-marks'), c.q('.mx-strip[data-mixer="2"]')]; },
     states: [1, 0.25, 0, 2].map((v) => (/** @type {Ctx} */ c) => { drag(c, 'mix:1', 'volume', Math.min(v, Number((control(c, 'fader', 'mix:1', 'volume') || { dataset: { max: 2 } }).dataset.max))); }),
@@ -501,19 +501,19 @@ export const CASES = [
   },
   {
     item: 'M2', name: 'mixer title bar: the master picked, then a track with a long name (Solo off stays put)',
-    prep: (c) => { c.d.store.request({ op: 'mixSet', mixer: 12, key: 'name', value: LONG_NAME }); },
+    prep: async (c) => { c.d.store.request({ op: 'mixSet', mixer: 12, key: 'name', value: LONG_NAME }); c.d.windows.place('mixer', { x: 0, y: 0, w: 560, h: 640 }); await c.settle(); },
     subject: (c) => c.q('.win[data-win="mixer"] .win-sub'),
     around: (c) => [c.q('.win[data-win="mixer"] .mx-solo-off'), c.q('.win[data-win="mixer"] .win-btns'), c.q('.win[data-win="mixer"] .win-title')],
     states: [(c) => { c.d.act('stripSelect', { mixer: '0' }); }, (c) => { c.d.act('stripSelect', { mixer: '12' }); }, (c) => { c.d.act('stripSelect', { mixer: '3' }); }],
   },
   {
     item: 'M3', name: 'mixer: picking a slot opens its controls beside the slots; the strips stay where they are',
-    prep: (c) => { c.d.store.request({ op: 'mixFxPut', mixer: 0, slot: 0, effect: { id: c.d.store.newId(), type: 'reverb', on: true, mix: 0.5, params: {}, link: '' } }); c.d.act('stripSelect', { mixer: '0' }); },
+    prep: async (c) => { c.d.windows.place('mixer', { x: 0, y: 0, w: 1500, h: 640 }); c.d.store.request({ op: 'mixFxPut', mixer: 0, slot: 0, effect: { id: c.d.store.newId(), type: 'reverb', on: true, mix: 0.5, params: {}, link: '' } }); c.d.act('stripSelect', { mixer: '0' }); await c.settle(); },
     subject: (c) => c.q('.slot-side') || c.q('.mx-strips'),
     text: (c) => 'slot ' + c.d.ui().mixerSlot,
     around: (c) => [...all(c.q('.mx-strips'), '.mx-strip')].slice(0, 6),
     states: [(c) => { c.d.ui().mixerSlot = -1; redrawAll(c); }, (c) => { c.d.act('slotPick', { mixer: '0', slot: '0' }); }],
-    after: async (c) => { c.d.ui().mixerSlot = -1; c.d.windows.max('mixer'); await c.settle(); },
+    after: async (c) => { c.d.ui().mixerSlot = -1; redrawAll(c); },
     sameWidthOk: true,
   },
 

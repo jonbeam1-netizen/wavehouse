@@ -330,7 +330,13 @@
 .fader-mixer:hover .fader-thumb, .fader-mixer.is-active .fader-thumb { background: linear-gradient(var(--fader-cap-top-hover), var(--fader-cap-bottom-hover)); }
 .fader-mixer:hover .fader-thumb::after, .fader-mixer.is-active .fader-thumb::after { background: var(--accent-bright); }
 
+/* The mixer fader's level under it: a box of no width with the text centred over it, so a longer
+   value ("−12.0 dB" after "0.0 dB") never widens the fader and the meters beside it hold still. */
 .fader-readout {
+  justify-self: center;
+  width: 0;
+  display: flex;
+  justify-content: center;
   font-size: var(--fs-xs);
   color: var(--text-1);
   font-variant-numeric: tabular-nums;

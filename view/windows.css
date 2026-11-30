@@ -151,7 +151,9 @@ body.is-working { overflow: hidden; }
 .win-sub:empty { display: none; }
 .win.is-front .win-sub { color: var(--win-bar-sub-front); }
 .win-bar-space { flex: 1 1 0; min-width: 0; }
-.win-bar-tools { flex: 1 1 0; min-width: 0; padding-left: 0.3rem; overflow: hidden; }
+/* Tools in the title bar never give way to the window's subtitle: a long "what it shows" is cut
+   short with … instead, so the tools stay where they are when it changes (item 51). */
+.win-bar-tools { flex: 1 0 auto; min-width: 0; padding-left: 0.3rem; overflow: hidden; }
 
 /* The window buttons. */
 .win-btns { flex: none; display: flex; align-items: center; gap: 1px; margin-left: auto; }
