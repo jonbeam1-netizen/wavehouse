@@ -64,6 +64,8 @@
     { sampler: 'smp-held-air' }    adds a sampler with that preset (its sound comes with it); '' = a plain one
     { padSound: [4, 'clap'] }      pad 5 (from 0) of the first kit plays that built-in sound
     { pickPad: 4 }                 picks pad 5 (from 0) of the first kit
+    { knobDrag: ['filter1.cutoff', 18000] }   the first synth's knob held mid-drag at that value (it
+                                   shows its value, as under the hand: item 51's picture)
     { soundMenu: 'sampler' | 'pad' }  opens the sound picker of the first sampler, or of the picked pad of
                                    the first kit (its instrument window must show)
     { browserTo: 'Sampler presets' }  scrolls the browser to the caption with that text
@@ -178,6 +180,7 @@ const VIEWS = {
   // a real drag of an edge or corner. A drum window at the size it opens at.
   'synth-win-at': [...FLOAT, { winScale: 0 }, { page: '' }],
   'synth-win-at-full': [...FLOAT, { routes: true }, { more: true }, { winScale: 0 }, { page: '' }],
+  'synth-knob-drag': [...FLOAT, { winScale: 0 }, { page: '' }, { knobDrag: ['filter1.cutoff', 18000] }],
   'synth-win-drag': [...FLOAT, { winScale: 0.8 }, { winDrag: ['', 0, 0] }, { page: '' }],
   'smp-win-at': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { winScale: 0 }, { wait: 300 }],
   'drums-win': [...START, { layout: 'default' }, { inst: 'drums' }, { wait: 300 }],
@@ -508,6 +511,7 @@ async function run() {
     else if (step.layout) debug.windows.layout(step.layout);
     else if (step.inst) debug.windows.instrument(firstTrack(debug, step.inst));
     else if (step.pick) debug.act('trackSelect', { id: firstTrack(debug, step.pick) });
+    else if (step.knobDrag) debug.act('paramChange', { target: { scope: firstTrack(debug, 'synth'), param: step.knobDrag[0] }, value: step.knobDrag[1], phase: 'move', gesture: 'shot-knob' });
     else if (step.pin) debug.act('winPin', { id: debug.windows.list().filter((w) => w.shown).pop().id });
     else if (step.winPx) sizeInstWindow(debug, step.winPx[0] || Number(query.get('iw')), step.winPx[1] || Number(query.get('ih')));
     else if (step.winRem) {

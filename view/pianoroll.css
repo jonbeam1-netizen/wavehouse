@@ -26,8 +26,8 @@
 .roll-head-btn { height: 1.5rem; max-width: 12rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Scale and Chord keep one width whatever they name, and the snap dot lies in room kept for it at
    the button's end, so picking a scale or a chord moves nothing beside them (item 51). */
-.roll-head-btn[data-page="scale"] { position: relative; width: var(--roll-scale-w); max-width: none; padding-right: 1.15rem; }
-.roll-head-btn[data-page="chord"] { width: var(--roll-chord-w); max-width: none; }
+.roll-head-btn[data-page="scale"] { position: relative; width: var(--roll-scale-w); max-width: none; padding-right: 1.15rem; text-align: left; }
+.roll-head-btn[data-page="chord"] { width: var(--roll-chord-w); max-width: none; text-align: left; }
 .roll-head-btn.is-snap::after { content: ''; position: absolute; right: 0.45rem; top: 50%; width: 0.4rem; height: 0.4rem; margin-top: -0.2rem; border-radius: 50%; background: var(--accent); }
 .roll-head-btn.is-open { color: var(--text-1); border-color: var(--line-3); background: var(--bg-hover); }
 .roll-snap-box .choice-name { min-width: 0; font-size: var(--fs-xs); }
