@@ -40,19 +40,22 @@ Defs {
              lfoCount, macroCount, maxMods },
   drums:   { pads: {id, name}[], params: ParamDef[], byId },          // param ids look like "pad3.tune"
   effects: { types: {[typeId]: { name, params: ParamDef[], byId }} },
-  limits:  { maxTracks, maxPatterns, maxNotesPerPattern, maxEffects, bpmMin, bpmMax },
+  limits:  { maxTracks, maxPatterns, maxNotesPerPattern, maxEffects, bpmMin, bpmMax, swingMaxSteps },
   presets: { synth: Preset[], drums: Preset[] }                        // Preset { id, name, kind, tag, params, mods?, lfos? }
 }
 ```
 
 Files: `data/synthParams.json`, `data/drumParams.json`, `data/effectParams.json`, `data/limits.json`, `data/wavetables.json`, `data/presets.json` (the engine owner writes these). Values in the song are always in real units (Hz, ms, 0 to 1), never knob positions.
 
-## The song (format 1)
+## The song (format 2)
+
+Format 1 songs (saved files, the browser's own copy, a song from a host) are brought up to format 2 when they are opened (`song/validate.js` `UPGRADES`), and sound the same. See "Sequencer features" below for the fields that came with format 2.
 
 ```
-Song      { format: 1, name, bpm, swing (0..0.75), trackOrder: id[], tracks: {[id]: Track},
+Song      { format: 2, name, bpm, swing (0..1), trackOrder: id[], tracks: {[id]: Track},
             patterns: {[id]: Pattern}, placements: {[id]: Placement}, master: { volume, effects: Effect[] } }
 Track     { id, name, kind: 'synth'|'drums', color (0..11), volume (0..1.5), pan (-1..1), mute, solo,
+            swing (0..1),                  // this track's share of the song's swing
             params: {[paramId]: number},   // every param of its kind, always complete
             mods: Mod[],                   // synth only
             lfos: LfoShape[],              // synth only, Defs.synth.lfoCount of them
@@ -61,8 +64,10 @@ Track     { id, name, kind: 'synth'|'drums', color (0..11), volume (0..1.5), pan
 Mod       { id, source, target (a synth param id with mod: true), amount (-1..1) }
 LfoShape  { points: {x (0..1), y (0..1), curve (-1..1)}[] }   // sorted by x, first x = 0, last x = 1
 Effect    { id, type, on, params: {[paramId]: number} }
-Pattern   { id, trackId, name, lengthSteps, notes: {[id]: Note} }
-Note      { id, start, length, pitch (0..127), vel (0..1) }    // drums: pitch = 36 + pad index
+Pattern   { id, trackId, name, lengthSteps, notes: {[id]: Note},
+            rowSteps: {[pitch]: steps} }   // a loop length per row (pad or key); a pitch not in it loops with the pattern
+Note      { id, start, length, pitch (0..127), vel (0..1),     // drums: pitch = 36 + pad index
+            chance (0..1), repeat (1..4) }
 Placement { id, patternId, trackId, startStep, lengthSteps }   // on the timeline; longer than the pattern = it repeats
 ```
 
@@ -78,7 +83,7 @@ A pattern belongs to one track. The same pattern can sit in the clip grid (the t
 | `trackAdd` | track (complete), index | undo is `trackRemove` |
 | `trackRemove` | trackId | undo is `trackRestore` |
 | `trackRestore` | track, index, patterns[], placements[] | puts back everything the remove took |
-| `trackSet` | trackId, key: `name`, `color`, `volume`, `pan`, `mute`, `solo`; value | |
+| `trackSet` | trackId, key: `name`, `color`, `volume`, `pan`, `mute`, `solo`, `swing`; value | |
 | `trackMove` | trackId, index | |
 | `paramSet` | trackId, param, value | clamped to the ParamDef; synth and drum params |
 | `patchLoad` | trackId, params, mods, lfos | a whole patch at once (loading a preset) |
@@ -94,9 +99,10 @@ A pattern belongs to one track. The same pattern can sit in the clip grid (the t
 | `patternRemove` | patternId | undo is `patternRestore` |
 | `patternRestore` | pattern, slot, placements[] | |
 | `patternSet` | patternId, key: `name`, `lengthSteps`; value | |
-| `noteAdd` | patternId, note | |
+| `rowSet` | patternId, pitch, steps | the loop length of one row; steps 0 clears it |
+| `noteAdd` | patternId, note | `chance` and `repeat` may be left out (1 and 1) |
 | `noteRemove` | patternId, noteId | |
-| `noteSet` | patternId, noteId, changes: {start?, length?, pitch?, vel?} | |
+| `noteSet` | patternId, noteId, changes: {start?, length?, pitch?, vel?, chance?, repeat?} | |
 | `slotSet` | trackId, slot, patternId | |
 | `placeAdd` | placement | |
 | `placeRemove` | placementId | |
@@ -187,7 +193,8 @@ The sound thread keeps its own copy of the song and applies the same `applyEdit`
 - `play { mode: 'jam' }`: each track plays the clip in `session.launched[trackId]`, looping at the clip's own length, lined up to its `atStep`. A `launch` with an `atStep` in the future waits for it; in the past, it joins in as if it had started then. `patternId: ''` stops that track at `atStep`.
 - `play { mode: 'song', fromStep }`: plays the placements on the timeline. With `loop.on`, it goes round between `loop.startStep` and `loop.endStep`.
 - `stop`: stops, lets notes ring out, clears the launched clips. `seek { step }` moves the song position.
-- Swing delays every second 16th by `song.swing` of a step. Edits to notes that are playing are picked up on the fly.
+- Swing, chance, repeats and row lengths: see "Sequencer features". Edits to notes that are playing are picked up on the fly.
+- A note that ends on the very sample where the same key starts again ends first, so the new note is held (two notes of one pitch back to back, the hits of a roll).
 - The meter says where it is: `step` (song step, with fractions), `playing`, `mode`, and `launched: {[trackId]: { patternId, atStep, on }}` (`on` is false while a clip still waits for its bar).
 
 **Engine extras.**
@@ -243,3 +250,55 @@ As built (the header of each `net/` file is the full reference):
 - `save.js` stays the one localStorage entry (settings). It also remembers `lastSongId`.
 - When a friend joins a room, the screens call `autosave.flush()` and then `autosave.setId(library.newId())`, so the host's song never overwrites the friend's own.
 - Numbers in `data/files.json`.
+
+## Sequencer features (song format 2: swing, chance, repeat, row lengths)
+
+Everything here is in the song, travels as edits, undoes like every other edit, and is played by the sequencer in the sound thread in clip (jam) mode, song mode and WAV export alike. An old song has none of these fields; on opening, each gets the value that changes nothing.
+
+**Fields**
+
+| Where | Field | Range | Default | Meaning |
+|---|---|---|---|---|
+| `song.swing` | number | 0..1 | 0 | the swing amount of the whole song |
+| `track.swing` | number | 0..1 | 1 | this track's share of the song's swing (drum and synth tracks) |
+| `note.chance` | number | 0..1 | 1 | how often the note plays (1 always, 0 never) |
+| `note.repeat` | whole number | 1..4 | 1 | how many times the note is hit, evenly spread inside one step (a roll) |
+| `pattern.rowSteps` | `{ [pitch]: steps }` | steps 1..1024 (whole) | `{}` | the loop length of one row. A pitch that is not in it loops with the pattern. Keys are pitches as text (`"36"`); drums: `36 + pad index` |
+
+Ranges and defaults as constants in `song/song.js`: `RANGES.swing`, `RANGES.trackSwing`, `RANGES.chance`, `RANGES.repeat` (each `{ min, max }`), `DEFAULTS.swing`, `DEFAULTS.trackSwing`, `DEFAULTS.noteChance`, `DEFAULTS.noteRepeat`. `createTrack` and `createPattern` already fill in `swing: 1` and `rowSteps: {}`; a note in `noteAdd` may leave `chance` and `repeat` out.
+
+**Edits** (all through `store.request`; out-of-range numbers are clamped, a wrong type makes the edit invalid)
+
+| Edit | Payload | Undo |
+|---|---|---|
+| song swing | `{ op: 'songSet', key: 'swing', value }` value 0..1 | `songSet` with the old value |
+| track share | `{ op: 'trackSet', trackId, key: 'swing', value }` value 0..1 | `trackSet` with the old value |
+| chance, repeat | `{ op: 'noteSet', patternId, noteId, changes: { chance?, repeat? } }` (may be mixed with `start`, `length`, `pitch`, `vel`); `repeat` is rounded | `noteSet` with the old values |
+| new note | `{ op: 'noteAdd', patternId, note: { id, start, length, pitch, vel?, chance?, repeat? } }` | `noteRemove` |
+| row length, set | `{ op: 'rowSet', patternId, pitch, steps }` pitch a whole number the track can play (drums: a pad's pitch), steps 1..1024 | `rowSet` with the old steps (0 when there was none) |
+| row length, clear | `{ op: 'rowSet', patternId, pitch, steps: 0 }` (valid also when none is set) | `rowSet` with the old steps |
+
+`patternAdd`, `patternRestore` and `trackRestore` carry `rowSteps` inside the pattern; `trackAdd` and `trackRestore` carry `swing` inside the track. Edits of the same value inside one `gesture` are one undo step, as for every "set" edit (`rowSet` included). Song swing and a track's share are also "knob" edits (`knobKey`): on the network a drag is sent at a capped rate. `rowSet` and `noteSet` are never thinned.
+
+**Helpers for the screens** (all in `song/song.js`, pure, safe to call every frame)
+
+```
+effectiveSwing(song, trackId) -> 0..1            // song.swing x track.swing
+swingDelaySteps(song, trackId, defs) -> steps    // how late that track's off 16ths are: effectiveSwing x defs.limits.swingMaxSteps
+swingPosition(pos, delaySteps) -> pos            // where a position (in steps, with fractions) lands with swing; the engine uses this same function
+rowLengthSteps(pattern, pitch) -> steps          // the row's real loop length: its own when set and shorter than the pattern, else pattern.lengthSteps
+hasRowLength(pattern, pitch) -> boolean          // true when a length is stored for that row, even one that changes nothing
+repeatHitLength(lengthTicks, repeat, index) -> ticks   // how long hit `index` (0..repeat-1) of a roll lasts
+```
+
+**What the engine does with them**
+
+- **Swing.** Steps come in pairs. The first of a pair (an even song step) stays put; the second (the off 16th) is late by `effective swing x defs.limits.swingMaxSteps` (`data/limits.json`, 0.3333: at full swing the off 16th sits on the last triplet of the pair). Anything between moves in proportion: the delay grows in a straight line from 0 at the on 16th to the full delay at the off 16th and shrinks back to 0 at the next on 16th. So a 1/32 note before the off 16th is half as late, triplets and shifted notes keep their order, and note ends move by the same rule. Pairs are counted in song steps (not from the pattern start), so every track swings on the same grid.
+- **Chance.** Rolled once each time the note comes round (each pattern pass, each turn of its row). The roll is not random: `chanceRoll(noteId, tick)` in `engine/seq/sequencer.js` works it out from the note's id and the song position in ticks where the note lands before swing (in clip mode: the clip's `atStep` + passes; in song mode: the placement's start + passes). The note plays when the roll is under its chance. So all PCs in a room, a second listen from the same place, and every WAV export get the same hits. In a looped stretch of the song every time round is the same. All hits of a roll share one roll.
+- **Repeat.** `repeat` hits, the first on the note's start, the rest every `24 / repeat` ticks, all inside one step. Drums: that many hits at the note's velocity. Synth: the same key again; each hit lasts until the next (or as long as the note if that is shorter), the last takes what is left of the note. Swing moves each hit.
+- **Row length.** In each pass of the pattern, a row with its own length R plays its notes at `start`, `start + R`, `start + 2R`, ... up to the end of the pattern pass, then starts again with the pattern. Notes of that row at or past step R do not play (they stay in the song). A stored length as long as the pattern or longer changes nothing (and comes back into use if the pattern is made longer). On a synth, a note of such a row ends at the latest when it comes round again.
+- **Small shifts and finer steps** need no fields: a note's `start` is in ticks (24 to a step) and is played on its sample (to within one sample) wherever it is. 1/32 steps are 12 ticks, 16th triplets 16 ticks, 32nd triplets 8 ticks. A screen finds a note's step with `Math.floor(start / TICKS_PER_STEP)` and its shift with `start % TICKS_PER_STEP`. A shift is set with `noteSet { start }`.
+
+**Versions.** Song format 2 (`FORMAT` in `song/song.js`). Net `PROTOCOL` 2. A file or a host's song of format 1 is upgraded by `cleanSong`; the old swing number (how late, in steps) is divided by `swingMaxSteps`, so it is exactly as late as before (old values over a third of a step, which no screen could set, become full swing).
+
+**Checks.** `tools/song-check.html` group 10 and `tools/engine-check.html` groups "Sequencer features" (the sequencer run without sound, `tools/enginecheck/seqcheck.js`) and "Sequencer features (sound)".
