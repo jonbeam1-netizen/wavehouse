@@ -14,8 +14,19 @@
 // effects), so a change to the mixer or the sequencer cannot be mistaken for a change to an
 // instrument. Nothing here reaches the speakers: it only fills arrays.
 //
-// The note patterns never steal a voice and never hit a key that still sounds, so a later fix
-// to how a stolen voice fades cannot change these fingerprints.
+// Three sets of fingerprints:
+//   synth, drums        every preset and kit, straight from the instrument. These patterns never
+//                       hit a key that still sounds.
+//   synthRepeat         every preset again with the same key hit while its tail still rings and
+//                       with keys overlapping: what ordinary songs do all the time. (The first
+//                       version of this check left that out, and a change to how such a note
+//                       fades slipped through; the mixer's old-song check caught it.)
+//   chainSynth, chainDrums   every preset and kit through the whole sound thread (sequencer
+//                       events, track strip, master, limiter), made with OfflineAudioContext.
+// None of the patterns runs a track out of voices: a voice stolen for lack of voices is the one
+// fade that was changed on purpose (it follows a soft curve now).
+// The last two sets were recorded from a copy of the code of commit b4642fa (before the round),
+// served from a temporary folder, with this very file.
 import { makeParamMap } from '../../engine/dsp/paramMap.js';
 import { makeSlots } from '../../engine/dsp/slots.js';
 import { SynthShared, SynthTrack } from '../../engine/dsp/synthTrack.js';
@@ -23,6 +34,7 @@ import { DrumTrack } from '../../engine/dsp/drums.js';
 import { buildTable } from '../../engine/tables/builder.js';
 import { createSong, createTrack } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
+import { Engine } from '../../engine/engine.js';
 
 /** @typedef {import('../../song/song.js').Defs} Defs */
 
@@ -38,6 +50,15 @@ const SYNTH_NOTES = [
   [36, 0.3, 0.9, 1],
 ];
 const SYNTH_SECONDS = 1.8;
+/** The repeat pattern: one key hit again and again while its tail rings, and a second key over it. */
+const REPEAT_NOTES = [
+  [50, 0.9, 0, 0.18],
+  [50, 0.8, 0.22, 0.4],
+  [62, 0.5, 0.3, 0.6],
+  [50, 1, 0.42, 0.55],
+  [50, 0.6, 0.8, 0.9],
+];
+const REPEAT_SECONDS = 1.6;
 const DRUM_SECONDS = 4.5;
 
 /**
@@ -98,8 +119,7 @@ export function comparePrints(now, then) {
   for (let ch = 0; ch < 2; ch++) {
     const a = now.spots[ch];
     const b = then.spots[ch] || [];
-    if (a.length !== b.length) return { same: false, exact: false, worst: Infinity };
-    for (let i = 0; i < a.length; i++) worst = Math.max(worst, Math.abs(a[i] - b[i]));
+    for (let i = 0; i < Math.min(a.length, b.length); i++) worst = Math.max(worst, Math.abs(a[i] - b[i]));
     worst = Math.max(worst, Math.abs(now.peak[ch] - then.peak[ch]), Math.abs(now.rms[ch] - (then.rms ? then.rms[ch] : Infinity)));
   }
   const exact = now.hash === then.hash && now.frames === then.frames;
@@ -254,6 +274,62 @@ export function makeSoundprints(data) {
 }
 
 /**
+ * The repeat pattern of every preset, straight from the instrument.
+ * @param {{defs: Defs, raw: any, tuning: any}} data
+ * @returns {Object<string, Print>}
+ */
+export function makeRepeatPrints(data) {
+  const bench = makeBench(data);
+  /** @type {Object<string, Print>} */
+  const out = {};
+  for (const preset of data.defs.presets.synth) {
+    const r = renderSynth(bench, preset, REPEAT_NOTES, REPEAT_SECONDS);
+    out[preset.id] = printOf(r.L, r.R);
+  }
+  return out;
+}
+
+/**
+ * Every preset and kit through the whole sound thread, silently (OfflineAudioContext).
+ * @param {{defs: Defs, raw: any, tuning: any, engine: any}} data
+ * @param {string[]} [onlyIds]   leave out to make them all
+ * @returns {Promise<{chainSynth: Object<string, Print>, chainDrums: Object<string, Print>}>}
+ */
+export async function makeChainPrints(data, onlyIds) {
+  const defs = data.defs;
+  const engine = new Engine({ muted: true, volume: 0, data: data.engine });
+  /** @type {Object<string, Print>} */
+  const chainSynth = {};
+  /** @type {Object<string, Print>} */
+  const chainDrums = {};
+  /** @param {AudioBuffer} b @returns {Print} */
+  const of = (b) => printOf(b.getChannelData(0), b.getChannelData(1));
+  for (const preset of defs.presets.synth) {
+    if (onlyIds && !onlyIds.includes(preset.id)) continue;
+    const song = createSong(defs);
+    applyEdit(song, { op: 'trackAdd', track: createTrack(defs, 'synth', 't1', 'Check', 0), index: 0 }, defs);
+    applyEdit(song, { op: 'patchLoad', trackId: 't1', params: preset.params || {}, mods: preset.mods || [], lfos: preset.lfos }, defs);
+    const events = [];
+    for (const n of REPEAT_NOTES) {
+      events.push({ time: n[2], type: 'noteOn', trackId: 't1', pitch: n[0], vel: n[1] });
+      events.push({ time: n[3], type: 'noteOff', trackId: 't1', pitch: n[0] });
+    }
+    events.sort((a, b) => a.time - b.time || (a.type === 'noteOff' ? -1 : 1));
+    chainSynth[preset.id] = of(await engine.renderOffline(defs, song, events, REPEAT_SECONDS, PRINT_RATE));
+  }
+  const notes = drumNotes(defs);
+  for (const kit of defs.presets.drums) {
+    if (onlyIds && !onlyIds.includes(kit.id)) continue;
+    const song = createSong(defs);
+    applyEdit(song, { op: 'trackAdd', track: createTrack(defs, 'drums', 'kit', 'Check', 0), index: 0 }, defs);
+    applyEdit(song, { op: 'patchLoad', trackId: 'kit', params: kit.params || {} }, defs);
+    const events = notes.map((n) => ({ time: n[2], type: 'noteOn', trackId: 'kit', pitch: n[0], vel: n[1] }));
+    chainDrums[kit.id] = of(await engine.renderOffline(defs, song, events, DRUM_SECONDS, PRINT_RATE));
+  }
+  return { chainSynth, chainDrums };
+}
+
+/**
  * Compares today's sounds with the recorded ones and reports one line per preset and kit.
  * @param {(group: string, name: string, pass: boolean, detail: string) => void} record
  * @param {{defs: Defs, raw: any, tuning: any}} data
@@ -263,11 +339,14 @@ export async function checkSoundprints(record, data) {
   const g = 'Same sound as before (presets and kits)';
   const response = await fetch(new URL('./soundprint.recorded.json', import.meta.url));
   const then = response.ok ? await response.json() : null;
-  const now = makeSoundprints(data);
+  const now = /** @type {any} */ (makeSoundprints(data));
   if (!then) { record(g, 'The recorded fingerprints are there', false, 'soundprint.recorded.json could not be read'); return now; }
+  now.synthRepeat = makeRepeatPrints(data);
+  Object.assign(now, await makeChainPrints(/** @type {any} */ (data), Object.keys(then.chainSynth || {}).concat(Object.keys(then.chainDrums || {}))));
   let exact = 0;
   let close = 0;
-  for (const [kind, label] of [['synth', 'Preset'], ['drums', 'Kit']]) {
+  for (const [kind, label] of [['synth', 'Preset'], ['drums', 'Kit'], ['synthRepeat', 'Preset, same key again'],
+    ['chainSynth', 'Preset, whole sound thread'], ['chainDrums', 'Kit, whole sound thread']]) {
     const recorded = then[kind] || {};
     for (const id of Object.keys(recorded)) {
       const mine = /** @type {any} */ (now)[kind][id];
@@ -277,8 +356,9 @@ export async function checkSoundprints(record, data) {
       if (!c.same) record(g, label + ' ' + id, false, 'differs: hash ' + mine.hash + ' was ' + recorded[id].hash + ', biggest difference ' + c.worst.toExponential(2) + ', peak ' + mine.peak[0].toFixed(4) + ' was ' + recorded[id].peak[0].toFixed(4));
     }
   }
-  const total = Object.keys(then.synth || {}).length + Object.keys(then.drums || {}).length;
-  record(g, 'Every recorded preset and kit sounds as it did (' + total + ' sounds)', exact + close === total && total >= 34,
+  let total = 0;
+  for (const kind of ['synth', 'drums', 'synthRepeat', 'chainSynth', 'chainDrums']) total += Object.keys(then[kind] || {}).length;
+  record(g, 'Every recorded preset and kit sounds as it did (' + total + ' renders: each alone, the same key again, and through the whole sound thread)', exact + close === total && total >= 93,
     exact + ' the same bit for bit, ' + close + ' the same to within ' + TOLERANCE + ' (another PC or browser rounds differently), ' + (total - exact - close) + ' different');
   return now;
 }

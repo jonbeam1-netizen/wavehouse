@@ -178,6 +178,8 @@ export class SynthVoice {
     this.filters = [new FilterState(), new FilterState()];
     this.fade = 1;
     this.fadeStep = 0;
+    /** this fade follows the soft S-curve (a voice stolen for lack of voices) */
+    this.fadeSoft = false;
     this.ampPrev = 0;
     /** bus use in the current block */
     this.hasB1 = false;
@@ -262,6 +264,7 @@ export class SynthVoice {
     this.filters[1].reset();
     this.fade = 1;
     this.fadeStep = 0;
+    this.fadeSoft = false;
     this.ampPrev = 0;
     this.fillSources(track, track.shared.block, true);
     this.applyMods(track);
@@ -365,10 +368,16 @@ export class SynthVoice {
   /**
    * Fades the voice out over a few milliseconds, then frees it (stealing, stopping everything).
    * @param {number} samples
+   * @param {boolean} [soft]  fade along a soft S-curve instead of a straight line. Only a voice
+   *        stolen because the track ran out of voices asks for it: every other fade (the same key
+   *        hit again, stop, a removed track) stays the straight line it always was, so songs made
+   *        before keep sounding exactly the same.
    * @returns {void}
    */
-  fadeOut(samples) {
+  fadeOut(samples, soft) {
     if (!this.active) return;
+    // A fade that is already running keeps its shape (changing it half way would jump).
+    if (this.fadeStep === 0) this.fadeSoft = !!soft;
     this.leaving = true;
     this.gate = false;
     const step = 1 / Math.max(1, samples);
@@ -1013,9 +1022,10 @@ export class SynthVoice {
     let fadeNow = this.fade - this.fadeStep * n;
     if (fadeNow < 0) fadeNow = 0;
     const ampEnv = track.ampEnv;
-    // A voice that is fading out (stolen, or stopped) follows a soft S-curve worked out for every
-    // sample: a straight fade has a corner at each end, and a corner on a pure tone is a faint tick.
-    const fading = this.fadeStep !== 0;
+    // A voice stolen because the track ran out of voices follows a soft S-curve worked out for
+    // every sample: a straight fade has a corner at each end, and a corner on a pure tone is a
+    // faint tick. Every other fade is the straight line it always was (see fadeOut).
+    const fading = this.fadeStep !== 0 && this.fadeSoft;
     if (fading) {
       let f = this.fade;
       const fs = this.fadeStep;

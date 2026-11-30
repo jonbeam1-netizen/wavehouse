@@ -203,7 +203,14 @@
 .ab-side { width: 1.15rem; line-height: 1.2rem; text-align: center; border-radius: var(--r-1); font-weight: 650; }
 .ab-side.is-on { background: var(--accent-fill); color: var(--accent); }
 
-/* ---- drum panel ---- */
+/* ---- drum panel: pads beside the picked pad, the kit beside the kit list ---- */
+.drum-panel .synth-grid.drum-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+.drum-panel .synth-grid.drum-grid > .sec { grid-column: auto; }
+
+@container inst (max-width: 52rem) {
+  .drum-panel .synth-grid.drum-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
 .pad { position: relative; }
 .pad-mark { position: absolute; right: 0.3rem; top: 0.2rem; font-size: var(--fs-2xs); color: var(--pad-mark); font-variant-numeric: tabular-nums; }
 .sec-pads.is-picking .pad.is-target { border-style: dashed; border-color: var(--pad-target); color: var(--text-1); cursor: copy; }

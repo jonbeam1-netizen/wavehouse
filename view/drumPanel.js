@@ -218,7 +218,8 @@ export function createDrumPanel(ctx) {
         const own = t.padNames && pads[picked] ? t.padNames[pads[picked].id] : '';
         nameBox.value = own || '';
         nameBox.placeholder = pads[padTypeOf(t, defs, picked)].name;
-        queueMicrotask(() => { nameBox.focus(); nameBox.select(); });
+        nameBox.focus();
+        nameBox.select();
       }
       renamingShown = renaming ? picked : -1;
       rename.dataset.pad = copy.dataset.pad = swap.dataset.pad = String(picked);

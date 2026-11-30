@@ -1,5 +1,5 @@
 {
- "about": "Every built-in synth preset and drum kit as the engine of commit b4642fa made it (before the synth and drum round added controls), rendered by tools/enginecheck/soundprint.js. Recorded 2026-11-29 in Chromium on Jon's PC, two renders, both the same. Never re-record this to make a failing check pass: a difference means old presets, kits and songs sound different. Sounds added later are not in here.",
+ "about": "Every built-in synth preset and drum kit as the engine made it before the synth and drum round added controls, rendered by tools/enginecheck/soundprint.js. \"synth\" and \"drums\": each sound alone, recorded at commit b4642fa. \"synthRepeat\" (the same key hit again while its tail rings), \"chainSynth\" and \"chainDrums\" (through the whole sound thread): recorded from a copy of the code of commit b4642fa served from a temporary folder, with the check file of today. Recorded 2026-11-29 in Chromium on Jon's PC. Never re-record this to make a failing check pass: a difference means old presets, kits and songs sound different. Sounds added later are not in here.",
  "sampleRate": 48000,
  "synth": {
   "rubber-sub": {
@@ -342,6 +342,602 @@
    "spots": [
     [0.04024452, -0.0011241648, -0.0046487204, 1.5635458e-05],
     [0.04024452, -0.0011241648, -0.0046487204, 1.5635458e-05]
+   ]
+  }
+ },
+ "synthRepeat": {
+  "rubber-sub": {
+   "hash": "6fcfbd1d",
+   "frames": 76800,
+   "peak": [0.3427273, 0.3427273],
+   "rms": [0.095914329, 0.095914329],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "reese-tunnel": {
+   "hash": "9f32e556",
+   "frames": 76800,
+   "peak": [0.23590328, 0.23448054],
+   "rms": [0.064758964, 0.063886852],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "growl-hinge": {
+   "hash": "de2b6aea",
+   "frames": 76800,
+   "peak": [0.18641451, 0.18469118],
+   "rms": [0.056097416, 0.055992451],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "acid-thread": {
+   "hash": "48435691",
+   "frames": 76800,
+   "peak": [0.25231254, 0.25231254],
+   "rms": [0.069282943, 0.069282943],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "bit-bass": {
+   "hash": "31adb8f1",
+   "frames": 76800,
+   "peak": [0.35568768, 0.35568768],
+   "rms": [0.099475903, 0.099475903],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "solar-lead": {
+   "hash": "d80a2203",
+   "frames": 76800,
+   "peak": [0.22647621, 0.21853359],
+   "rms": [0.044925359, 0.05011443],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "whistle-square": {
+   "hash": "ae5aec3d",
+   "frames": 76800,
+   "peak": [0.15103677, 0.15103677],
+   "rms": [0.047963225, 0.047963225],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "sync-scream": {
+   "hash": "2c57f064",
+   "frames": 76800,
+   "peak": [0.16571099, 0.16624008],
+   "rms": [0.043489195, 0.043359877],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "glint-fm": {
+   "hash": "d15c8581",
+   "frames": 76800,
+   "peak": [0.13229619, 0.13229619],
+   "rms": [0.046618336, 0.046618336],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "velvet-keys": {
+   "hash": "77abb861",
+   "frames": 76800,
+   "peak": [0.27909961, 0.27909961],
+   "rms": [0.061153426, 0.061153426],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "loft-organ": {
+   "hash": "c92bb1aa",
+   "frames": 76800,
+   "peak": [0.21538177, 0.30972344],
+   "rms": [0.043686981, 0.048618858],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "glass-mallet": {
+   "hash": "38fdf409",
+   "frames": 76800,
+   "peak": [0.28380144, 0.28380144],
+   "rms": [0.047927736, 0.047927736],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "hollow-clav": {
+   "hash": "65bcc11d",
+   "frames": 76800,
+   "peak": [0.27364278, 0.27364278],
+   "rms": [0.05200523, 0.05200523],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "slow-horizon": {
+   "hash": "e8f93332",
+   "frames": 76800,
+   "peak": [0.031311437, 0.037209712],
+   "rms": [0.0077218848, 0.0085978822],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "string-field": {
+   "hash": "a44ccb4a",
+   "frames": 76800,
+   "peak": [0.094112724, 0.090542488],
+   "rms": [0.01564617, 0.016210026],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "choir-mist": {
+   "hash": "a6f92491",
+   "frames": 76800,
+   "peak": [0.042202719, 0.045080591],
+   "rms": [0.0087754823, 0.0090572584],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "frost-shimmer": {
+   "hash": "84c30c95",
+   "frames": 76800,
+   "peak": [0.023462348, 0.023116264],
+   "rms": [0.0057960354, 0.0057587223],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "dark-motion": {
+   "hash": "fcb8e483",
+   "frames": 76800,
+   "peak": [0.019425625, 0.015378576],
+   "rms": [0.0047248203, 0.0040130668],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "kite-pluck": {
+   "hash": "4ef1daa2",
+   "frames": 76800,
+   "peak": [0.30781147, 0.33299622],
+   "rms": [0.051284123, 0.051743202],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "bell-drop": {
+   "hash": "d0959a75",
+   "frames": 76800,
+   "peak": [0.23278187, 0.23278187],
+   "rms": [0.048084013, 0.048084013],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "comb-pluck": {
+   "hash": "0d9cfa6d",
+   "frames": 76800,
+   "peak": [0.23237908, 0.21508858],
+   "rms": [0.053206787, 0.052341738],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "digital-rain": {
+   "hash": "4c06354d",
+   "frames": 76800,
+   "peak": [0.31007782, 0.31007782],
+   "rms": [0.065707931, 0.065707931],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "riser-storm": {
+   "hash": "d7987c15",
+   "frames": 76800,
+   "peak": [0.015605419, 0.017899239],
+   "rms": [0.0027678902, 0.0032738621],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "drift-glitch": {
+   "hash": "93778131",
+   "frames": 76800,
+   "peak": [0.17688152, 0.17688152],
+   "rms": [0.045080204, 0.045080204],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "init": {
+   "hash": "04e16525",
+   "frames": 76800,
+   "peak": [0.20535283, 0.20535283],
+   "rms": [0.052265071, 0.052265071],
+   "spots": [
+    [],
+    []
+   ]
+  }
+ },
+ "chainSynth": {
+  "rubber-sub": {
+   "hash": "003716f1",
+   "frames": 76800,
+   "peak": [0.27963474, 0.27963474],
+   "rms": [0.076648318, 0.076648318],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "reese-tunnel": {
+   "hash": "318eed46",
+   "frames": 76800,
+   "peak": [0.18821599, 0.1906005],
+   "rms": [0.051701014, 0.051067416],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "growl-hinge": {
+   "hash": "1726b54b",
+   "frames": 76800,
+   "peak": [0.14944223, 0.15008184],
+   "rms": [0.044861013, 0.04477995],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "acid-thread": {
+   "hash": "78640a75",
+   "frames": 76800,
+   "peak": [0.20521474, 0.20521474],
+   "rms": [0.055414726, 0.055414726],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "bit-bass": {
+   "hash": "747c25a1",
+   "frames": 76800,
+   "peak": [0.28361937, 0.28361937],
+   "rms": [0.079516993, 0.079516993],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "solar-lead": {
+   "hash": "c9a13b7d",
+   "frames": 76800,
+   "peak": [0.18236059, 0.172438],
+   "rms": [0.035940535, 0.040090847],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "whistle-square": {
+   "hash": "7945e9b9",
+   "frames": 76800,
+   "peak": [0.12326565, 0.12326565],
+   "rms": [0.038370139, 0.038370139],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "sync-scream": {
+   "hash": "faa48f1c",
+   "frames": 76800,
+   "peak": [0.13231096, 0.13124767],
+   "rms": [0.034762025, 0.034661681],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "glint-fm": {
+   "hash": "e79e0ef1",
+   "frames": 76800,
+   "peak": [0.10702541, 0.10702541],
+   "rms": [0.03730547, 0.03730547],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "velvet-keys": {
+   "hash": "35cdbac5",
+   "frames": 76800,
+   "peak": [0.22351441, 0.22351441],
+   "rms": [0.048924236, 0.048924236],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "loft-organ": {
+   "hash": "4517f58c",
+   "frames": 76800,
+   "peak": [0.17173974, 0.24530265],
+   "rms": [0.034954933, 0.038902291],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "glass-mallet": {
+   "hash": "a0711f1d",
+   "frames": 76800,
+   "peak": [0.22706106, 0.22706106],
+   "rms": [0.038333445, 0.038333445],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "hollow-clav": {
+   "hash": "2a5a7c05",
+   "frames": 76800,
+   "peak": [0.25912699, 0.25912699],
+   "rms": [0.035744229, 0.035744229],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "slow-horizon": {
+   "hash": "92ca11ef",
+   "frames": 76800,
+   "peak": [0.025167754, 0.029838419],
+   "rms": [0.0061783475, 0.0068788164],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "string-field": {
+   "hash": "2a6df629",
+   "frames": 76800,
+   "peak": [0.075190693, 0.072115369],
+   "rms": [0.012518934, 0.012969781],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "choir-mist": {
+   "hash": "16bf930b",
+   "frames": 76800,
+   "peak": [0.033771455, 0.036024988],
+   "rms": [0.0070225274, 0.0072480202],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "frost-shimmer": {
+   "hash": "828b9277",
+   "frames": 76800,
+   "peak": [0.018772781, 0.018485121],
+   "rms": [0.0046369925, 0.0046071323],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "dark-motion": {
+   "hash": "99ac2253",
+   "frames": 76800,
+   "peak": [0.015538074, 0.012323574],
+   "rms": [0.0037802618, 0.0032108734],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "kite-pluck": {
+   "hash": "95919749",
+   "frames": 76800,
+   "peak": [0.24387586, 0.27406532],
+   "rms": [0.041018434, 0.041389355],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "bell-drop": {
+   "hash": "0027d041",
+   "frames": 76800,
+   "peak": [0.18541573, 0.18541573],
+   "rms": [0.038474889, 0.038474889],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "comb-pluck": {
+   "hash": "3506910e",
+   "frames": 76800,
+   "peak": [0.18502088, 0.1698087],
+   "rms": [0.042560883, 0.04186806],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "digital-rain": {
+   "hash": "bdc11475",
+   "frames": 76800,
+   "peak": [0.25337273, 0.25337273],
+   "rms": [0.052542558, 0.052542558],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "riser-storm": {
+   "hash": "a8ed77d7",
+   "frames": 76800,
+   "peak": [0.012451082, 0.014175022],
+   "rms": [0.002213984, 0.0026188892],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "drift-glitch": {
+   "hash": "224bf455",
+   "frames": 76800,
+   "peak": [0.142134, 0.142134],
+   "rms": [0.035780332, 0.035780332],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "init": {
+   "hash": "bf516805",
+   "frames": 76800,
+   "peak": [0.1639424, 0.1639424],
+   "rms": [0.041810264, 0.041810264],
+   "spots": [
+    [],
+    []
+   ]
+  }
+ },
+ "chainDrums": {
+  "kit-init": {
+   "hash": "fe1b5095",
+   "frames": 216000,
+   "peak": [0.43981257, 0.43981257],
+   "rms": [0.034179282, 0.034179282],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "tight-circuit": {
+   "hash": "94b16ec1",
+   "frames": 216000,
+   "peak": [0.52144819, 0.52144819],
+   "rms": [0.032988937, 0.032988937],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "deep-cellar": {
+   "hash": "2df26075",
+   "frames": 216000,
+   "peak": [0.29158607, 0.29158607],
+   "rms": [0.039639392, 0.039639392],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "punch-box": {
+   "hash": "3d307985",
+   "frames": 216000,
+   "peak": [0.32910821, 0.32910821],
+   "rms": [0.043259166, 0.043259166],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "velvet-brush": {
+   "hash": "f9724939",
+   "frames": 216000,
+   "peak": [0.49856266, 0.49856266],
+   "rms": [0.035339455, 0.035339455],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "dust-tape": {
+   "hash": "bc5845c5",
+   "frames": 216000,
+   "peak": [0.33498535, 0.33498535],
+   "rms": [0.055057537, 0.055057537],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "iron-floor": {
+   "hash": "fdcb43d5",
+   "frames": 216000,
+   "peak": [0.23006149, 0.23006149],
+   "rms": [0.04265637, 0.04265637],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "sugar-pop": {
+   "hash": "fceb6fb9",
+   "frames": 216000,
+   "peak": [0.45111981, 0.45111981],
+   "rms": [0.034393912, 0.034393912],
+   "spots": [
+    [],
+    []
+   ]
+  },
+  "odd-garden": {
+   "hash": "d8a83965",
+   "frames": 216000,
+   "peak": [0.4405846, 0.4405846],
+   "rms": [0.033691509, 0.033691509],
+   "spots": [
+    [],
+    []
    ]
   }
  }

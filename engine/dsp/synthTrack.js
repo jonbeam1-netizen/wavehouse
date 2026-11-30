@@ -407,7 +407,7 @@ export class SynthTrack {
       while (sounding >= limit) {
         const victim = this.pickVictim();
         if (!victim) break;
-        victim.fadeOut(this.stealSamples);
+        victim.fadeOut(this.stealSamples, true);
         sounding--;
       }
       const v = this.freeVoice();

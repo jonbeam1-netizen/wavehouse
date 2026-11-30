@@ -167,11 +167,18 @@ function addTrack(song, id, t, defs, links) {
     { id, kind: t.kind, params: usableParams(t.params) },
   );
   if (applyEdit(song, { op: OP.trackAdd, track: base }, defs) === null) return false;
+  // The names a player gave drum pads, one by one (a bad one is left out, the rest stay).
+  if (t.kind === 'drums' && isObj(t.padNames)) {
+    for (const pad of defs.drums.pads) {
+      const name = own(t.padNames, pad.id);
+      if (typeof name === 'string' && name !== '') applyEdit(song, { op: OP.padName, trackId: id, pad: pad.id, name }, defs);
+    }
+  }
   if (t.kind === 'synth') {
     let mods = 0;
     for (const m of listOf(t.mods)) {
       if (mods >= defs.synth.maxMods) break;
-      if (isObj(m) && applyEdit(song, { op: OP.modAdd, trackId: id, mod: pick(m, { id: 'string', source: 'string', target: 'string', amount: 'number' }) }, defs) !== null) mods += 1;
+      if (isObj(m) && applyEdit(song, { op: OP.modAdd, trackId: id, mod: pick(m, { id: 'string', source: 'string', target: 'string', amount: 'number', curve: 'number', via: 'string', way: 'string' }) }, defs) !== null) mods += 1;
     }
     const lfos = listOf(t.lfos);
     for (let index = 0; index < Math.min(lfos.length, defs.synth.lfoCount); index++) {

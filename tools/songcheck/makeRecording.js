@@ -54,6 +54,10 @@ export function makeRecording() {
   add({ op: 'modSet', trackId: 't-1', modId: 'm-1', key: 'amount', value: 0.75 });
   add({ op: 'modSet', trackId: 't-1', modId: 'm-2', key: 'source', value: 'macro1' });
   add({ op: 'modSet', trackId: 't-1', modId: 'm-2', key: 'target', value: 'filter1.cutoff' });
+  add({ op: 'modSet', trackId: 't-1', modId: 'm-1', key: 'curve', value: 0.4 });
+  add({ op: 'modSet', trackId: 't-1', modId: 'm-1', key: 'via', value: 'macro1' });
+  add({ op: 'modSet', trackId: 't-1', modId: 'm-2', key: 'way', value: 'two' });
+  add({ op: 'padName', trackId: 't-2', pad: 'snare', name: 'Crack' });
   add({ op: 'modRemove', trackId: 't-1', modId: 'm-1' });
   add({ op: 'lfoSet', trackId: 't-1', index: 0, shape: { points: [{ x: 0, y: 1, curve: 0 }, { x: 1, y: 0, curve: -0.5 }] } });
   add({ op: 'lfoSet', trackId: 't-3', index: 1, shape: { points: [{ x: 0, y: 0, curve: 0 }, { x: 0.25, y: 1, curve: 0.3 }, { x: 0.5, y: 0.2, curve: 0 }, { x: 1, y: 0, curve: 0 }] } });
@@ -105,7 +109,9 @@ export function makeRecording() {
   const restoreP3 = add({ op: 'patternRemove', patternId: 'p-3' });
   add({ op: 'placeAdd', placement: { id: 'l-5', patternId: 'p-1', startStep: 128, lengthSteps: 16 } });
   add(restoreP3);
-  add({ op: 'patchLoad', trackId: 't-2', params: { 'kick.tune': -5, 'snare.level': 0.6, 'kit.drive': 0.3 } });
+  add({ op: 'patchLoad', trackId: 't-2', params: { 'kick.tune': -5, 'snare.level': 0.6, 'kit.drive': 0.3 }, padNames: { kick: 'Boom' } });
+  add({ op: 'padName', trackId: 't-2', pad: 'kick', name: '' });
+  add({ op: 'padName', trackId: 't-2', pad: 'snare', name: 'Snap' });
   // A sidechain link to t-3, so removing t-3 clears it and the restore (a batch) puts it back.
   add({ op: 'fxSet', trackId: 't-1', fxId: 'fx-3', key: 'link', value: 't-3' });
   const restoreT3 = add({ op: 'trackRemove', trackId: 't-3' });
