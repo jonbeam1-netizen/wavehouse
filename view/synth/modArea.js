@@ -31,6 +31,8 @@ import {
 /** @typedef {import('../../uiState.js').UiState} UiState */
 
 const SORTS = ['Added', 'Source', 'Target'];
+/** Width of the name in a route's source boxes (the grid columns in synth.css make room for it). */
+const SOURCE_W = '7.1rem';
 
 /**
  * @param {{defs: Defs}} ctx
@@ -132,11 +134,12 @@ export function createModArea(ctx) {
     el.dataset.id = m.id;
     const src = W.createChoice({
       def: { id: m.id, name: 'Source', kind: 'choice', min: 0, max: sourceChoices.length - 1, default: 0, choices: sourceChoices },
-      scope: 'modsrc:' + trackId, list: true, width: '5.4rem',
+      // Wide enough for the longest source name ("Note rand 2") beside the list's arrow.
+      scope: 'modsrc:' + trackId, list: true, width: SOURCE_W,
     });
     const via = W.createChoice({
       def: { id: m.id, name: 'Second source', kind: 'choice', min: 0, max: viaChoices.length - 1, default: 0, choices: viaChoices },
-      scope: 'modvia:' + trackId, list: true, width: '5.4rem',
+      scope: 'modvia:' + trackId, list: true, width: SOURCE_W,
     });
     const target = /** @type {HTMLButtonElement} */ (W.el('button', 'choice-name mod-target'));
     target.type = 'button';
