@@ -51,6 +51,7 @@ const ACTION_LIVE = 'live:';
 const ACTION_STOP = 'stop';
 const ACTION_REAL = 'real';
 const ACTION_EXTRAS = 'extras';
+const ACTION_SAMPLER = 'sampler';
 
 /** @type {Map<number, RealResult>} */
 const real = new Map();
@@ -209,6 +210,59 @@ async function loadOf(song, events) {
   const last = meters[meters.length - 1];
   const audioMs = ((last.frames - first.frames) / cfg.sampleRate) * 1000;
   return audioMs > 0 ? (last.busyMs - first.busyMs) / audioMs : 0;
+}
+
+/**
+ * What a sampler voice costs (song format 6): a looped built-in sound held on many keys at once,
+ * once plain and once with everything a voice can do switched on (the filter, the mod envelope and
+ * the LFO to pitch, cutoff and pan). Silent.
+ * @returns {Promise<{plain: {voices: number, costEach: number, limit: number, safe: number}, full: {voices: number, costEach: number, limit: number, safe: number}}>}
+ */
+async function measureSampler() {
+  if (!gameData) gameData = await loadData();
+  const defs = gameData.defs;
+  const tracks = 2;
+  const perTrack = 24;
+  /** @param {Object<string, number>} params @returns {Promise<{voices: number, costEach: number, limit: number, safe: number}>} */
+  const one = async (params) => {
+    const song = createSong(defs);
+    /** @type {any[]} */
+    const events = [];
+    for (let t = 0; t < tracks; t++) {
+      const id = 'smp' + t;
+      applyEdit(song, { op: 'trackAdd', track: createTrack(defs, 'sampler', id, id, t) }, defs);
+      applyEdit(song, { op: 'patchLoad', trackId: id, params: Object.assign({ 'loop.mode': 1, 'loop.start': 0.3, 'loop.end': 0.6, 'loop.xfade': 0.3, 'voice.voices': 32 }, params), sound: { kind: 'builtin', id: 'pad-swell' } }, defs);
+      // Keys from two octaves down to two octaves up, so every level of the sound is read.
+      for (let v = 0; v < perTrack; v++) events.push({ time: 0, type: 'noteOn', trackId: id, pitch: 36 + v * 2, vel: 0.8 });
+    }
+    const load = await loadOf(song, events);
+    const voices = tracks * perTrack;
+    const costEach = load / voices;
+    const limit = costEach > 0 ? Math.floor(1 / costEach) : 0;
+    return { voices, costEach, limit, safe: Math.floor(limit * cfg.safeLoad) };
+  };
+  const plain = await one({});
+  const full = await one({ 'filter.on': 1, 'filter.type': 1, 'filter.cutoff': 1500, 'filter.res': 0.4, 'menv.toCutoff': 24, 'lfo.toPitch': 0.3, 'lfo.toCutoff': 12, 'lfo.toPan': 0.5 });
+  return { plain, full };
+}
+
+/** @type {{plain: any, full: any}|null} the sampler's cost, once measured */
+let samplerCost = null;
+
+/** @returns {Promise<void>} */
+async function runSampler() {
+  if (busy) return;
+  busy = true;
+  status = 'Measuring the sampler (silent)…';
+  draw();
+  try {
+    samplerCost = await measureSampler();
+    status = 'Sampler measured.';
+  } catch (err) {
+    status = 'The sampler could not be measured: ' + String(err);
+  }
+  busy = false;
+  draw();
 }
 
 /**
@@ -476,6 +530,11 @@ function resultText() {
     lines.push('One drum hit while it rings ' + percent(e.drumHit) + '. A busy drum track (' + e.hitsPerBar + ' hits a bar at ' + cfg.extras.drumBpm + ' bpm) ' + percent(e.busyDrums) + '.');
     lines.push('8 tracks each with a reverb and a delay: ' + percent(8 * (e.reverb + e.delay)) + ' of the core before any voices.');
   }
+  if (samplerCost) {
+    for (const [label, s] of [['plain', samplerCost.plain], ['with filter, mod envelope and LFO', samplerCost.full]]) {
+      lines.push('Sampler voice, looped, ' + label + ': one voice ' + percent(s.costEach) + ', limit ' + s.limit + ', safe ' + s.safe + ' (measured with ' + s.voices + ' voices)');
+    }
+  }
   return lines.join('\n');
 }
 
@@ -493,6 +552,7 @@ function draw() {
   buttons.append(button('Measure (silent)', ACTION_MEASURE, true, busy));
   buttons.append(button('Measure the real synth (silent)', ACTION_REAL, false, busy));
   buttons.append(button('Measure effects and drums (silent)', ACTION_EXTRAS, false, busy));
+  buttons.append(button('Measure the sampler (silent)', ACTION_SAMPLER, false, busy));
   if (liveContext) buttons.append(button('Stop the live check', ACTION_STOP, false, false));
   page.append(buttons);
   page.append(el('p', 'tool-status', status));
@@ -540,7 +600,7 @@ function draw() {
     wrap.append(table);
     page.append(wrap);
   }
-  if (quick.size > 0 || real.size > 0 || extras) page.append(el('pre', '', resultText()));
+  if (quick.size > 0 || real.size > 0 || extras || samplerCost) page.append(el('pre', '', resultText()));
   root.replaceChildren(page);
 }
 
@@ -555,6 +615,7 @@ async function boot() {
     if (action === ACTION_MEASURE) runMeasure();
     else if (action === ACTION_REAL) runReal();
     else if (action === ACTION_EXTRAS) runExtras();
+    else if (action === ACTION_SAMPLER) runSampler();
     else if (action === ACTION_STOP) stopAsked = true;
     else if (action.startsWith(ACTION_LIVE)) runLive(Number(action.slice(ACTION_LIVE.length)));
   });
@@ -572,6 +633,8 @@ async function boot() {
         /** @returns {Promise<void>} everything: stand-in, real synth, effects and drums (all silent) */
         measureAll: async () => { await runMeasure(); await runReal(); await runExtras(); },
         extras: () => extras,
+        /** @returns {Promise<any>} the sampler's cost (silent) */
+        measureSampler: async () => { await runSampler(); return samplerCost; },
       },
     },
   };
