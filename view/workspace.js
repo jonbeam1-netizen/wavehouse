@@ -36,6 +36,9 @@ import { createPianoRollPane } from './pianoRollPane.js';
 import { createPlaylistPane } from './playlistPane.js';
 import { playingStep, patternName } from './patterns.js';
 import { createMixerPane } from './mixerPane.js';
+import { createAutoPane } from './autoPane.js';
+import { createControlMenus } from './synth/controlMenu.js';
+import { clipTickAt } from './autoView.js';
 import { soundEntry, dropOutcome } from './soundBank.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
@@ -65,6 +68,10 @@ export function createWorkspace(ctx) {
   const roll = createPianoRollPane({ defs });
   const playlist = createPlaylistPane({ defs });
   const mixer = createMixerPane({ defs });
+  // Item 58: the Automation window, and the control menu of the controls outside the instrument
+  // windows (the mixer's, the sequencer's), whose "Automate" makes an automation clip.
+  const autoPane = createAutoPane({ defs });
+  const deskMenus = createControlMenus({ defs, desk: true });
   const strip = W.createPianoStrip({ low: PIANO_LOW, high: PIANO_HIGH });
   const tray = createInstTray({ meterMs: config.barMeterMs || 110 });
 
@@ -82,6 +89,7 @@ export function createWorkspace(ctx) {
   area.add(defOf('sequencer'), { el: seq.el, tools: seq.tools });
   area.add(defOf('pianoroll'), { el: roll.el, tools: roll.tools });
   area.add(defOf('mixer'), { el: mixer.el, tools: mixer.tools, toolsInBar: true });
+  area.add(defOf('automation'), { el: autoPane.el, tools: autoPane.tools });
   // The Keyboard window: the piano strip's home while it is open.
   const keysBox = W.el('div', 'keys-pane');
   area.add(defOf('keys'), { el: keysBox });
@@ -102,7 +110,7 @@ export function createWorkspace(ctx) {
   const instPanels = new Map();
   /** Surfaces of panes made so far; main.js registers them with the input layer. */
   /** @type {import('../input/surfaces.js').Surface[]} */
-  const surfaces = [{ name: 'piano', element: strip.canvas, hit: strip.hit }, ...seq.surfaces, ...roll.surfaces, ...playlist.surfaces];
+  const surfaces = [{ name: 'piano', element: strip.canvas, hit: strip.hit }, ...seq.surfaces, ...roll.surfaces, ...playlist.surfaces, ...autoPane.surfaces];
 
   /**
    * The instrument panel of a window, made when first asked for.
@@ -140,7 +148,7 @@ export function createWorkspace(ctx) {
   const toast = W.el('div', 'toast');
   toast.setAttribute('role', 'status');
   toast.hidden = true;
-  root.append(top.el, body, ghost, soundGhost, toast);
+  root.append(top.el, body, ghost, soundGhost, toast, deskMenus.el);
 
   /**
    * @param {UiState} ui
@@ -241,9 +249,9 @@ export function createWorkspace(ctx) {
 
   const inst = {
     /** @param {Song} song @param {UiState} ui */
-    update(song, ui) { eachInst(ui, (p, v) => p.update(song, v)); },
+    update(song, ui) { eachInst(ui, (p, v) => p.update(song, v)); deskMenus.update(song, ui, root); },
     /** @param {Song} song @param {UiState} ui */
-    header(song, ui) { eachInst(ui, (p, v) => p.header(song, v)); },
+    header(song, ui) { eachInst(ui, (p, v) => p.header(song, v)); deskMenus.update(song, ui, root); },
     /** @param {Song} song @param {UiState} ui */
     fx(song, ui) { eachInst(ui, (p, v) => p.fx(song, v)); },
     /** @param {Song} song @param {UiState} ui @param {string} id */
@@ -292,6 +300,8 @@ export function createWorkspace(ctx) {
     const mt = song.mixer[ui.mixerSel];
     area.title('mixer', !mt || ui.mixerSel === 0 ? 'Master' : 'Mixer track ' + ui.mixerSel + (mt.name ? ' · ' + mt.name : ''));
     area.title('keys', t ? t.name : '');
+    const clip = song.autos && ui.auto.clipId ? song.autos[ui.auto.clipId] : null;
+    area.title('automation', clip ? clip.name || 'Clip' : '');
   }
 
   /**
@@ -308,6 +318,7 @@ export function createWorkspace(ctx) {
     else if (id === 'playlist') playlist.update(song, ui, session);
     else if (id === 'mixer') mixer.update(song, ui);
     else if (id === 'keys') drawPiano(ui);
+    else if (id === 'automation') autoPane.update(song, ui);
     else if (instIds.includes(id)) {
       const slot = ui.win.inst.slots[id];
       if (!slot) return;
@@ -425,6 +436,7 @@ export function createWorkspace(ctx) {
       if (shown(ui, 'pianoroll')) roll.update(song, ui);
       if (shown(ui, 'playlist')) playlist.update(song, ui, session);
       if (shown(ui, 'mixer')) mixer.update(song, ui);
+      if (shown(ui, 'automation')) autoPane.update(song, ui);
       drawToast(ui);
       drawPresence(ui);
       top.update(song, ui, status);
@@ -463,6 +475,10 @@ export function createWorkspace(ctx) {
     playlist(song, ui, session) { if (shown(ui, 'playlist')) playlist.update(song, ui, session); },
     /** What is under the pointer in the playlist (nothing else changed). @param {UiState} ui */
     playlistHover(ui) { if (shown(ui, 'playlist')) playlist.hover(ui); },
+    /** The Automation window (item 58). @param {Song} song @param {UiState} ui */
+    auto(song, ui) { if (shown(ui, 'automation')) autoPane.update(song, ui); drawTitles(song, ui); },
+    /** What is under the pointer in the Automation window. @param {UiState} ui */
+    autoHover(ui) { if (shown(ui, 'automation')) autoPane.hover(ui); },
     /** @param {Song} song @param {UiState} ui */
     mixer(song, ui) { if (shown(ui, 'mixer')) mixer.update(song, ui); drawTitles(song, ui); },
     /** @param {Song} song @param {UiState} ui */
@@ -504,6 +520,8 @@ export function createWorkspace(ctx) {
       if (shown(ui, 'pianoroll')) roll.playhead(at);
       if (shown(ui, 'playlist')) playlist.playhead(m.playing && m.mode === 'song' ? m.step : null);
       if (shown(ui, 'mixer')) mixer.meter(m, now);
+      // Where the song is inside the clip on show in the Automation window.
+      if (shown(ui, 'automation')) autoPane.playhead(m.playing && m.mode === 'song' && ui.auto.clipId ? clipTickAt(song, ui.auto.clipId, m.step) : -1);
     },
   };
   return api;

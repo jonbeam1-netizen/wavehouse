@@ -4,7 +4,7 @@
 // lane), through the screen state the game itself keeps (uiState) and a real redraw. Each watches
 // the things beside that value. Codes are the open list's (item 51): W widgets, T top bar, S synth
 // window, M mixer, Q sequencer, R piano roll, P playlist, A sampler, D drum panel, X title screen,
-// O Online panel, E Export, F effects rack.
+// O Online panel, E Export, F effects rack, U automation (item 58).
 
 /** @typedef {import('./page.js').Ctx} Ctx */
 /** @typedef {import('./page.js').Case} Case */
@@ -561,6 +561,34 @@ export const CASES = [
     states: ['old', 'even', 'old'].map((law) => (/** @type {Ctx} */ c) => { c.d.act('tabSelect', { group: 'panLaw', id: law }); }),
     after: (c) => { c.d.act('tabSelect', { group: 'panLaw', id: c.keep.law === 'old' ? 'old' : 'even' }); c.d.act('menu', { id: 'settings' }); },
     sameWidthOk: true,
+  },
+
+  // ------------------------------------------------------------------ automation (item 58)
+  {
+    item: 'U1', name: 'Automation window: the read-out of the place and value under the pointer, short and long (1.1.1 · 20.0 Hz, 1.4.4 · 20.0 kHz, 1.2.1 · 632 Hz); nothing in the window moves',
+    prep: async (c) => {
+      const clips = c.d.song().autos || {};
+      if (!c.keep.autoClip || !clips[c.keep.autoClip]) { c.d.act('autoMake', { scope: c.keep.synth, param: 'filter1.cutoff' }); c.keep.autoClip = c.d.ui().auto.clipId; }
+      c.d.ui().auto.clipId = c.keep.autoClip;
+      await front(c, 'automation');
+      c.d.windows.place('automation', { x: 0, y: 0, w: 1100, h: 420 });
+      await c.settle();
+    },
+    subject: (c) => c.q('.auto-where'),
+    around: (c) => [c.q('.auto-what'), c.q('.auto-head'), c.q('.auto-length'), c.q('.auto-remove'), c.q('.auto-axis'), c.q('.auto-canvas'), c.q('.auto-ax-top'), c.q('.auto-ax-low')],
+    states: [[0, 0], [383, 1], [96, 0.5]].map(([tick, value]) => (/** @type {Ctx} */ c) => { c.d.act('autoHover', { hit: { part: 'empty', pointId: '', tick, value } }); }),
+    after: (c) => { c.d.act('autoHover', { hit: null }); },
+  },
+  {
+    item: 'U2', name: 'mixer: a strip's fader moved by automation (as the sound thread reports it) across 0 dB to the bottom and the top: the number at the tall meter changes, nothing beside it moves',
+    prep: async (c) => { await front(c, 'mixer'); c.d.windows.place('mixer', { x: 0, y: 0, w: 1500, h: 640 }); c.d.act('stripSelect', { mixer: '1' }); await c.settle(); },
+    subject: (c) => c.q('.mx-big .mx-big-val-num'),
+    around: (c) => [...mixerParts(c, 1), ...mixerParts(c, 0), c.q('.mx-strip[data-mixer="2"]'), ...bigParts(c)],
+    states: [1, 0.25, 0, 1.5].map((v) => (/** @type {Ctx} */ c) => {
+      c.d.ui().autoShown = [{ target: { kind: 'mix', id: '1', sub: '', param: 'volume' }, value: v }];
+      redrawAll(c);
+    }),
+    after: (c) => { c.d.ui().autoShown = []; redrawAll(c); },
   },
 
   // ------------------------------------------------------------------ the synth window

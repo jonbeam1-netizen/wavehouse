@@ -193,7 +193,8 @@ export function createTopBar(ctx) {
   /** @type {Map<string, HTMLButtonElement>} */
   const toggles = new Map();
   const wins = /** @type {{id: string, title: string, key?: string}[]} */ ((ctx.windows && ctx.windows.windows) || []);
-  for (const v of [{ id: 'browser', title: 'Browser', key: 'Alt+B' }, ...wins]) {
+  // A window may go without a button (the Automation window opens from its clips; item 58).
+  for (const v of [{ id: 'browser', title: 'Browser', key: 'Alt+B' }, ...wins.filter((w) => !(/** @type {any} */ (w)).noButton)]) {
     const b = /** @type {HTMLButtonElement} */ (W.el('button', 'view-toggle', v.title));
     b.type = 'button';
     b.dataset.action = ACTION_PANE_TOGGLE;

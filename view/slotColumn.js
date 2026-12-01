@@ -360,6 +360,8 @@ export function createSlotColumn(ctx) {
         if (k !== bodyKey) {
           bodyKey = k;
           body = createFxBody(defs, picked, scope, linkFor(song, picked.type, n));
+          // A right click on its controls opens the control menu ("Automate"; item 58).
+          body.el.dataset.controlMenu = 'desk';
           editBody.replaceChildren(body.el);
           editPowerCtl = W.createToggle({ def: { id: 'on', name: (type ? type.name : picked.type) + ' on', kind: 'toggle', min: 0, max: 1 }, scope, look: 'power' });
           editPower.replaceChildren(editPowerCtl.el);

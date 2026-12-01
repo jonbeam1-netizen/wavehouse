@@ -9,6 +9,7 @@
 //   'slot:<fxId>'            a param of an effect in a mixer slot, on any mixer track ('on', 'mix'
 //                            'slotMix' (the slot's own "how much") and 'link' included); its name says where it sits ("Mixer 3 · slot 2 Delay Time")
 //   'mix:<n>'                a mixer strip's fader, pan, mute or solo (0 = the master)
+//   'track:<trackId>'        an instrument's own volume or pan (the sequencer's knobs; item 58 asks for its name)
 //   'mod:<trackId>'          a route's depth (param = the route id)
 //   'modcurve:<trackId>'     a route's curve
 
@@ -82,6 +83,13 @@ export function paramInfo(song, defs, scope, param) {
     const r = param === 'volume' ? RANGES.volume : RANGES.pan;
     const def = { id: param, name: param === 'volume' ? 'Fader' : 'Pan', kind: /** @type {'number'} */ ('number'), min: r.min, max: r.max, default: param === 'volume' ? DEFAULTS.mixerVolume : 0, curve: 'lin', unit: '' };
     return { def, value: mt[param], name: where + ' ' + def.name.toLowerCase(), kind: 'mix', track: null, canMod: false };
+  }
+  if (scope.startsWith('track:')) {
+    const track = song.tracks[scope.slice(6)] || null;
+    if (!track || (param !== 'volume' && param !== 'pan')) return null;
+    const r = param === 'volume' ? RANGES.volume : RANGES.pan;
+    const def = { id: param, name: param === 'volume' ? 'Volume' : 'Pan', kind: /** @type {'number'} */ ('number'), min: r.min, max: r.max, default: param === 'volume' ? DEFAULTS.trackVolume : 0, curve: 'lin', unit: '' };
+    return { def, value: track[param], name: track.name + ' ' + def.name.toLowerCase(), kind: 'mix', track, canMod: false };
   }
   if (scope.startsWith('slot:')) {
     const fxId = scope.slice(5);

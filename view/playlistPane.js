@@ -26,6 +26,11 @@
 // are marked "2x". Picked blocks are brighter with a light edge; while you work in another pane
 // the edge is grey, because the keys do not act on them then.
 //
+// A block of an automation clip (item 58, song format 10) is drawn in the automation colour
+// (--auto, or the block's own colour): a strip with the clip's name, and under it the clip's line,
+// laid down again wherever the clip starts again, with a shade under it. Blocks of the clip the
+// Automation window shows have the bright line along the top.
+//
 // The play marker, the outline and grips round the block pointed at, the cut line of the Split
 // tool and the picture of the block a click would paint are thin layers over the canvas, moved
 // without repainting the blocks. Every colour and size comes from the theme (--pl-* in
@@ -33,7 +38,8 @@
 
 import * as W from './widgets/index.js';
 import { drawPatternPicture, blockPatternChoices, patternName, patternToken, patternTint } from './patterns.js';
-import { STEPS_PER_BAR, placementOffset } from '../song/song.js';
+import { STEPS_PER_BAR, TICKS_PER_STEP, placementOffset } from '../song/song.js';
+import { sortedPoints, autoShape } from '../song/auto.js';
 import { PL_SNAPS, PL_TOOLS, PL_ZOOM } from '../uiState.js';
 import { ACTION_LOOP_TOGGLE, ACTION_PLACE_MENU, ACTION_MARKER_ADD, ACTION_PLAYLIST_FIT } from '../input/actions.js';
 import { createPresenceLayer } from './presence.js';
@@ -253,6 +259,8 @@ export function createPlaylistPane(ctx) {
    */
   function blockLabel(song, pmt, long) {
     if (pmt.name) return pmt.name;
+    const clip = song.autos ? song.autos[pmt.patternId] : null;
+    if (clip) return clip.name || 'Automation';
     const pat = song.patterns[pmt.patternId];
     if (pat && pat.name) return pat.name;
     const n = song.patternOrder.indexOf(pmt.patternId);
@@ -379,14 +387,16 @@ export function createPlaylistPane(ctx) {
     for (const pmt of Object.values(song.placements)) if (pl.picked.has(pmt.id)) list.push(pmt);
     for (const pmt of list) {
       const pat = song.patterns[pmt.patternId];
-      if (!pat) continue;
+      const clip = !pat && song.autos ? song.autos[pmt.patternId] : null;
+      if (!pat && !clip) continue;
       const y = yOfRow(pmt.lane) + look.gap;
       const x = xOf(pmt.startStep);
       const bw = Math.max(MIN_BLOCK_W, pmt.lengthSteps * geo.zoomX - 1);
       const bh = rowH - look.gap * 2;
       if (x + bw < 0 || x > w || y + bh < rulerH || y > h) continue;
       // A block plays every instrument of its pattern, so no single instrument's mute dims it.
-      drawBlock(c, song, pmt, { x, y, w: bw, h: bh }, look, doubled.has(pmt.id), pl.picked.has(pmt.id), font);
+      if (clip) drawAutoBlock(c, song, clip, pmt, { x, y, w: bw, h: bh }, look, pl.picked.has(pmt.id), font, ui.auto.clipId);
+      else drawBlock(c, song, pmt, { x, y, w: bw, h: bh }, look, doubled.has(pmt.id), pl.picked.has(pmt.id), font);
       blocks.push({ id: pmt.id, x, y, w: bw, h: bh });
     }
     // The selection box.
@@ -500,6 +510,95 @@ export function createPlaylistPane(ctx) {
     if (pmt.patternId === look.patternId && r.w > 6) {
       c.fillStyle = look.current;
       c.fillRect(r.x + 2, r.y, r.w - 4 - badgeW, look.currentW);
+    }
+  }
+
+  /**
+   * One block of an automation clip (item 58): its colour, a strip with its name, and the clip's
+   * line, looped like a pattern from where the block starts in it.
+   * @param {CanvasRenderingContext2D} c
+   * @param {Song} song
+   * @param {any} clip
+   * @param {Placement} pmt
+   * @param {{x: number, y: number, w: number, h: number}} r
+   * @param {any} look
+   * @param {boolean} isPicked
+   * @param {string} font
+   * @param {string} shownClip   the clip the Automation window shows
+   * @returns {void}
+   */
+  function drawAutoBlock(c, song, clip, pmt, r, look, isPicked, font, shownClip) {
+    const color = typeof pmt.color === 'number' && pmt.color >= 0 ? W.token('--track-' + pmt.color) : W.token('--auto');
+    const headH = Math.min(look.headH, Math.max(0, r.h - 6));
+    c.save();
+    box(c, r.x, r.y, r.w, r.h, look.radius);
+    c.clip();
+    c.fillStyle = W.token('--auto-block-bg');
+    c.fillRect(r.x, r.y, r.w, r.h);
+    c.globalAlpha = look.head;
+    c.fillStyle = color;
+    c.fillRect(r.x, r.y, r.w, headH);
+    c.globalAlpha = 1;
+    if (isPicked) { c.fillStyle = look.pickedFill; c.fillRect(r.x, r.y, r.w, r.h); }
+    // The line, pass by pass.
+    const len = Math.max(1, clip.lengthSteps);
+    const offset = placementOffset(pmt) % len;
+    const bodyY = r.y + headH + 3;
+    const bodyH = r.h - headH - 6;
+    const pts = sortedPoints(clip);
+    if (bodyH >= 3 && pts.length) {
+      const Y = (/** @type {number} */ v) => bodyY + (1 - v) * bodyH;
+      const passW = len * geo.zoomX;
+      for (let s = -offset; s < pmt.lengthSteps; s += len) {
+        const px = r.x + s * geo.zoomX;
+        if (px + passW < 0 || px > playlistViewport.w) continue;
+        const X = (/** @type {number} */ tick) => px + (tick / (len * TICKS_PER_STEP)) * passW;
+        /** @type {{x: number, y: number}[]} */
+        const path = [{ x: px, y: Y(pts[0].value) }];
+        for (let i = 0; i < pts.length; i++) {
+          const a = pts[i];
+          path.push({ x: X(a.tick), y: Y(a.value) });
+          const b = pts[i + 1];
+          if (b && b.tick > a.tick && a.tension !== 0 && a.value !== b.value) {
+            const n = Math.max(2, Math.min(24, Math.round((X(b.tick) - X(a.tick)) / 4)));
+            for (let k = 1; k < n; k++) path.push({ x: X(a.tick + (b.tick - a.tick) * (k / n)), y: Y(a.value + (b.value - a.value) * autoShape(k / n, a.tension)) });
+          }
+        }
+        path.push({ x: px + passW, y: Y(pts[pts.length - 1].value) });
+        c.beginPath();
+        c.moveTo(path[0].x, bodyY + bodyH);
+        for (const p of path) c.lineTo(p.x, p.y);
+        c.lineTo(path[path.length - 1].x, bodyY + bodyH);
+        c.closePath();
+        c.fillStyle = W.token('--auto-fill');
+        c.fill();
+        c.beginPath();
+        path.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)));
+        c.strokeStyle = color;
+        c.lineWidth = Math.max(1, W.tokenPx('--auto-line-w', 2) / 2 + 0.5);
+        c.stroke();
+        if (s > 0) { c.fillStyle = look.repeat; c.fillRect(Math.round(px), r.y + headH, 1, r.h - headH); }
+      }
+    }
+    if (r.w > 12 && headH >= 8) {
+      const left = Math.max(r.x, 0);
+      c.fillStyle = look.text;
+      c.font = '650 ' + Math.min(look.fontPx, headH - 1) + 'px ' + font;
+      c.textBaseline = 'middle';
+      c.textAlign = 'left';
+      c.fillText(blockLabel(song, pmt, true), left + 5, r.y + headH / 2 + 0.5, Math.max(0, r.x + r.w - left - 8));
+    }
+    c.restore();
+    c.globalAlpha = isPicked ? 1 : look.edge;
+    c.strokeStyle = isPicked ? look.picked : color;
+    c.lineWidth = isPicked ? look.pickedW : look.edgeW;
+    const inset = c.lineWidth / 2;
+    box(c, r.x + inset, r.y + inset, r.w - inset * 2, r.h - inset * 2, look.radius);
+    c.stroke();
+    c.globalAlpha = 1;
+    if (clip.id === shownClip && r.w > 6) {
+      c.fillStyle = look.current;
+      c.fillRect(r.x + 2, r.y, r.w - 4, look.currentW);
     }
   }
 
@@ -674,7 +773,9 @@ export function createPlaylistPane(ctx) {
     // picked, because a click then only lets go of them).
     let painting = false;
     if (song && hv && hv.part === 'row' && pl.tool === 'draw' && !pl.picked.size) {
-      const pat = song.patterns[ui.patternId];
+      // Item 58: the Draw tool puts down an automation clip when one of its blocks was pressed last.
+      const auto = ui.paintAuto && song.autos ? song.autos[ui.paintAuto] : null;
+      const pat = auto ? { id: auto.id, lengthSteps: auto.lengthSteps, color: auto.color, name: auto.name, parts: {} } : song.patterns[ui.patternId];
       const ti = hv.lane;
       if (pat && ti >= 0) {
         let length = pat.lengthSteps;
@@ -685,8 +786,8 @@ export function createPlaylistPane(ctx) {
         preview.style.width = Math.max(MIN_BLOCK_W, Math.round(length * geo.zoomX - 1)) + 'px';
         preview.style.height = Math.round(geo.rowH - gap * 2) + 'px';
         // The picture of the block a click would put there carries the picked pattern's colour and name.
-        preview.style.setProperty('--track-color', patternTint(pat));
-        W.setText(preview, length * geo.zoomX > 60 ? patternName(song, pat.id) : '');
+        preview.style.setProperty('--track-color', auto ? (auto.color >= 0 ? 'var(--track-' + auto.color + ')' : 'var(--auto)') : patternTint(/** @type {any} */ (pat)));
+        W.setText(preview, length * geo.zoomX > 60 ? (auto ? auto.name : patternName(song, pat.id)) : '');
       }
     }
     preview.hidden = !painting;

@@ -8,6 +8,7 @@ import { GAME_NAME, PLAYTEST, PLAYTEST_DATE } from './version.js';
 import { loadSettings, saveSettings } from './save.js';
 import { loadData } from './dataLoader.js';
 import { createSong } from './song/song.js';
+import { shownSong, autoKey } from './song/auto.js';
 import { hashSong } from './song/hash.js';
 import { createStore } from './song/store.js';
 import { createSessionStore } from './song/sessionStore.js';
@@ -225,7 +226,9 @@ async function boot() {
   /** @returns {void} */
   function flushViews() {
     const k = dirty.kinds;
-    const song = store.song;
+    // Item 58: the knobs and faders automation moves show where it holds them (a copy that shares
+    // everything else with the song; the song itself is never changed by it).
+    const song = shownSong(store.song, ui.autoShown);
     if (ui.room.w !== window.innerWidth || ui.room.h !== window.innerHeight) {
       ui.room = { w: window.innerWidth, h: window.innerHeight };
       // Another size class of the browser window has its own remembered layout.
@@ -279,6 +282,9 @@ async function boot() {
         else if (k.has('rollHover')) safely(() => w.rollHover(ui));
         if (k.has('panes') || k.has('playlist')) safely(() => w.playlist(song, ui, sessionStore.session));
         else if (k.has('playlistHover')) safely(() => w.playlistHover(ui));
+        // Item 58: the Automation window.
+        if (k.has('panes') || k.has('auto')) safely(() => w.auto(song, ui));
+        else if (k.has('autoHover')) safely(() => w.autoHover(ui));
         if (k.has('inst')) safely(() => w.inst.update(song, ui));
         else {
           if (k.has('header')) safely(() => w.inst.header(song, ui));
@@ -304,8 +310,41 @@ async function boot() {
   engine.onMeter = (m) => {
     lastMeter = m;
     meterNew = true;
+    autoMoved(Array.isArray(m.auto) ? m.auto : []);
     askFrame();
   };
+
+  /**
+   * Item 58: the controls automation holds now (from the sound thread's meter). When one comes,
+   * goes or changes value, the screens are asked to draw the controls of that kind again.
+   * @param {{kind: string, id: string, sub: string, param: string, value: number}[]} list
+   * @returns {void}
+   */
+  function autoMoved(list) {
+    const before = new Map(ui.autoShown.map((a) => [autoKey(a.target), a.value]));
+    const now = list.map((a) => ({ target: /** @type {any} */ ({ kind: a.kind, id: a.id, sub: a.sub, param: a.param }), value: a.value }));
+    /** @type {Set<string>} */
+    const seen = new Set();
+    /** @type {any[]} */
+    const changed = [];
+    for (const a of now) {
+      const key = autoKey(a.target);
+      seen.add(key);
+      if (before.get(key) !== a.value) changed.push(a.target);
+    }
+    for (const a of ui.autoShown) if (!seen.has(autoKey(a.target))) changed.push(a.target);
+    if (!changed.length) return;
+    ui.autoShown = now;
+    for (const t of changed) {
+      if (t.kind === 'param') {
+        redraw('param', t.param);
+        const tr = store.song.tracks[t.id];
+        if (tr && tr.kind === 'drums') redraw('inst');
+      } else if (t.kind === 'track') redraw('row', t.id);
+      else if (t.kind === 'fx') redraw('fx');
+      else redraw('mixer');
+    }
+  }
   engine.onChange = () => { redraw('title'); redraw('top'); };
 
   /**

@@ -20,8 +20,16 @@
 // The same pattern twice over the same stretch (on two lanes) starts every note twice. A click
 // never does that: it is refused with a word why. It can still be done on purpose by dragging a
 // block there; the playlist then marks both blocks "2x" (view/playlistPane.js).
+//
+// Automation clips (item 58, song format 10) have blocks too: the same placements, moved, stretched,
+// trimmed, split, copied and pasted the same way (a block loops its clip as it loops a pattern). A
+// press on a clip's block makes that clip the one the Draw tool puts down (uiState.paintAuto) and
+// the one the Automation window shows; a press on a pattern's block goes back to the pattern. A
+// double-click opens the clip in the Automation window. Removing a clip's last block removes the
+// clip with it (one undo step): a clip lives only on the playlist. "Own copy" gives a clip's
+// block a copy of its clip.
 
-import { STEPS_PER_BAR, MAX_SONG_STEPS, TRACK_COLORS, placementOffset } from './song/song.js';
+import { STEPS_PER_BAR, MAX_SONG_STEPS, TRACK_COLORS, placementOffset, blockClip, clipLengthSteps, isAutoClip } from './song/song.js';
 import { blockPatternChoices, patternName } from './view/patterns.js';
 import { playlistViewport } from './view/playlistPane.js';
 import { PL_SNAPS, PL_TOOLS, PL_ZOOM } from './uiState.js';
@@ -60,6 +68,7 @@ const FIT_AIR = 0.06;
  * @property {() => number} position          the song step the sound thread is at now
  * @property {(patternId: string) => boolean} pickPattern   makes a pattern the picked one everywhere
  * @property {(trackId: string, patternId: string) => void} openRoll   picks a pattern and opens the piano roll on an instrument in it
+ * @property {(id: string) => void} [showWindow]   shows a floating window (the Automation window, item 58)
  */
 
 /**
@@ -233,9 +242,22 @@ export function createPlaylistActions(deps) {
   function placePaint(a) {
     const lane = Math.round(Number(a.lane));
     const step = clamp(Math.round(a.step), 0, MAX_SONG_STEPS - 1);
-    const p = store.song.patterns[ui.patternId];
     ui.focus = 'playlist';
     ui.playlist.fresh = [];
+    // Item 58: the last block pressed was an automation clip's: the Draw tool puts that clip down.
+    const clip = ui.paintAuto && store.song.autos ? store.song.autos[ui.paintAuto] : null;
+    if (clip) {
+      if (!(lane >= 0 && lane < lanes)) { redraw('playlist'); return; }
+      let len = clip.lengthSteps;
+      for (const t of taken(lane, new Set())) {
+        if (step >= t.a && step < t.b) { redraw('playlist'); return; }
+        if (t.a > step) len = Math.min(len, t.a - step);
+      }
+      const cid = store.newId();
+      if (send([{ op: 'placeAdd', placement: { id: cid, patternId: clip.id, lane, startStep: step, lengthSteps: len } }], a.gesture)) ui.playlist.fresh = [cid];
+      return;
+    }
+    const p = store.song.patterns[ui.patternId];
     if (!p || !(lane >= 0 && lane < lanes)) {
       if (!p) deps.say('There is no pattern to place yet. Press + in the pattern list for a new one.', true);
       redraw('playlist');
@@ -372,7 +394,9 @@ export function createPlaylistActions(deps) {
     const edits = [];
     for (const o of origin) {
       const p = store.song.placements[o.id];
-      const pat = store.song.patterns[p.patternId];
+      // A pattern or (item 58) an automation clip: the block loops it at its length.
+      const clipLen = clipLengthSteps(store.song, p.patternId);
+      const pat = clipLen > 0 ? { lengthSteps: clipLen } : null;
       // An edge dragged up to (or past) the block's other edge stops one grid step short of it,
       // so the block never shrinks to a sliver that is off the grid.
       let d = want;
@@ -414,7 +438,21 @@ export function createPlaylistActions(deps) {
     const list = (Array.isArray(ids) ? ids : []).filter((id) => store.song.placements[id]);
     for (const id of list) ui.playlist.picked.delete(id);
     ui.focus = 'playlist';
-    if (!send(list.map((id) => ({ op: 'placeRemove', placementId: id })), gesture)) redraw('playlist');
+    // Item 58: an automation clip whose every block goes goes with them (it lives only on the
+    // playlist); autoRemove takes its blocks along, so they are not removed one by one.
+    const song = store.song;
+    const going = new Set(list);
+    /** @type {Set<string>} */
+    const clips = new Set();
+    for (const id of list) {
+      const cid = song.placements[id].patternId;
+      if (!isAutoClip(song, cid) || clips.has(cid)) continue;
+      if (Object.values(song.placements).every((p) => p.patternId !== cid || going.has(p.id))) clips.add(cid);
+    }
+    /** @type {Edit[]} */
+    const edits = list.filter((id) => !clips.has(song.placements[id].patternId)).map((id) => ({ op: 'placeRemove', placementId: id }));
+    for (const cid of clips) edits.push({ op: 'autoRemove', autoId: cid });
+    if (!send(edits, gesture)) redraw('playlist');
   }
 
   // ---------------------------------------------------------------- tools
@@ -428,8 +466,7 @@ export function createPlaylistActions(deps) {
   function cut(p, step) {
     const c = Math.round(step) - p.startStep;
     if (!(c > 0 && c < p.lengthSteps)) return [];
-    const pat = store.song.patterns[p.patternId];
-    const len = pat ? pat.lengthSteps : 1;
+    const len = Math.max(1, clipLengthSteps(store.song, p.patternId));
     return [
       { op: 'placeSet', placementId: p.id, changes: { lengthSteps: c } },
       {
@@ -491,7 +528,7 @@ export function createPlaylistActions(deps) {
     const rooms = new Map();
     let left = 0;
     for (const b of clip.blocks) {
-      const pat = store.song.patterns[b.patternId];
+      const pat = blockClip(store.song, b.patternId);
       if (!pat || !(b.lane >= 0 && b.lane < lanes)) { left++; continue; }
       if (!rooms.has(b.lane)) rooms.set(b.lane, taken(b.lane, new Set()));
       const room = /** @type {{a: number, b: number}[]} */ (rooms.get(b.lane));
@@ -582,6 +619,21 @@ export function createPlaylistActions(deps) {
     /** @type {Edit[]} */
     const edits = [];
     for (const p of list) {
+      // Item 58: a clip's block gets a copy of its clip (same line, its own from now on).
+      const own = song.autos ? song.autos[p.patternId] : null;
+      if (own) {
+        if (!copies.has(own.id)) {
+          const id = store.newId();
+          copies.set(own.id, id);
+          /** @type {any} */
+          const copy = JSON.parse(JSON.stringify(own));
+          copy.id = id;
+          copy.name = (own.name || 'Clip').slice(0, 58) + ' (own)';
+          edits.push({ op: 'autoAdd', auto: copy });
+        }
+        edits.push({ op: 'placeSet', placementId: p.id, changes: { patternId: copies.get(own.id) } });
+        continue;
+      }
       const pat = song.patterns[p.patternId];
       if (!pat) continue;
       if (!copies.has(pat.id)) {
@@ -609,7 +661,8 @@ export function createPlaylistActions(deps) {
     if (!c || !c.ids.length) return;
     const pid = c.ids[clamp(index, 0, c.ids.length - 1)];
     ui.focus = 'playlist';
-    if (!send(picked().filter((p) => p.patternId !== pid).map((p) => ({ op: 'placeSet', placementId: p.id, changes: { patternId: pid } })), gesture)) redraw('playlist');
+    // An automation clip's block keeps its clip (item 58).
+    if (!send(picked().filter((p) => p.patternId !== pid && !isAutoClip(store.song, p.patternId)).map((p) => ({ op: 'placeSet', placementId: p.id, changes: { patternId: pid } })), gesture)) redraw('playlist');
   }
 
   /**
@@ -620,6 +673,15 @@ export function createPlaylistActions(deps) {
    */
   function open(id) {
     const p = store.song.placements[id];
+    // Item 58: an automation clip's block opens its clip in the Automation window.
+    if (p && isAutoClip(store.song, p.patternId)) {
+      ui.auto.clipId = p.patternId;
+      ui.auto.hover = null;
+      ui.paintAuto = p.patternId;
+      if (deps.showWindow) deps.showWindow('automation');
+      redraw('auto');
+      return;
+    }
     const pat = p ? store.song.patterns[p.patternId] : null;
     if (!p || !pat) return;
     const first = store.song.trackOrder.find((tid) => !!pat.parts[tid]) || '';
@@ -685,9 +747,14 @@ export function createPlaylistActions(deps) {
       case A.ACTION_PLAYLIST_FIT: fit(); return true;
       case A.ACTION_PLACE_PAINT: placePaint(a); return true;
       case A.ACTION_PLACE_PICK: {
-        // A press on a block: the pattern it plays is the picked pattern everywhere.
+        // A press on a block: the pattern it plays is the picked pattern everywhere. An automation
+        // clip's block (item 58): the Draw tool puts that clip down, and the Automation window shows it.
         const p = store.song.placements[a.id];
-        if (p) deps.pickPattern(p.patternId);
+        if (p && isAutoClip(store.song, p.patternId)) {
+          ui.paintAuto = p.patternId;
+          if (ui.auto.clipId !== p.patternId) { ui.auto.clipId = p.patternId; ui.auto.hover = null; redraw('auto'); }
+          redraw('playlist');
+        } else if (p) { ui.paintAuto = ''; deps.pickPattern(p.patternId); }
         return true;
       }
       case A.ACTION_PLACE_SELECT: placeSelect(a); return true;

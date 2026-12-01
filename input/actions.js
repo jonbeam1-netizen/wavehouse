@@ -639,3 +639,21 @@ export const ACTION_MIDI_STATUS = 'midiStatus';
 export const ACTION_PITCH_BEND = 'pitchBend';
 /** A MIDI keyboard's mod wheel moved. { value: 0..1 } */
 export const ACTION_MOD_WHEEL = 'modWheel';
+
+// ---- Item 58: automation (song format 10).
+
+/**
+ * "Automate" on a control's menu: a new automation clip for that control, with a block on the
+ * playlist. { scope, param } (the control's own scope and param)
+ */
+export const ACTION_AUTO_MAKE = 'autoMake';
+/**
+ * The automation editor's line (input/surfaces/autoEdit.js). { clipId, what: 'add' | 'move' |
+ * 'remove' | 'bend' | 'flat', pointId?, tick?, value?, tension?, phase: 'start' | 'move' | 'end', gesture }
+ * 'add' makes a point (the app gives it its id and keeps it for the moves of the same gesture).
+ */
+export const ACTION_AUTO_POINT = 'autoPoint';
+/** What is under the pointer in the automation editor. { hit: {part, pointId, tick, value} | null } */
+export const ACTION_AUTO_HOVER = 'autoHover';
+/** A tool of the automation editor. { tool: 'length' | 'snap' | 'remove', value? } */
+export const ACTION_AUTO_TOOL = 'autoTool';

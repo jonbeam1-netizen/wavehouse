@@ -13,6 +13,7 @@ import { seqLaneHandler } from './surfaces/seqLane.js';
 import { envShapeHandler } from './surfaces/envShape.js';
 import { waveMarksHandler } from './surfaces/waveMarks.js';
 import { keyPickHandler } from './surfaces/keyPick.js';
+import { autoEditHandler } from './surfaces/autoEdit.js';
 
 /**
  * What a view registers.
@@ -65,4 +66,5 @@ export const SURFACE_HANDLERS = {
   envShape: envShapeHandler,
   wave: waveMarksHandler,
   keyPick: keyPickHandler,
+  autoEdit: autoEditHandler,
 };

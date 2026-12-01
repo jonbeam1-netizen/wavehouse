@@ -74,6 +74,8 @@ const MAX_OWN_SHAPES = 24;
  * @property {any} value         and the value it showed
  * @property {boolean} only      opened by a double-click just to type: Enter or Escape closes it
  * @property {boolean} error     the typed text could not be read
+ * @property {boolean} desk      opened on a control outside the instrument windows (the mixer, the
+ *                               sequencer): the workspace draws it, the instrument windows do not
  */
 
 /**
@@ -429,6 +431,8 @@ export function createSynthActions(deps) {
     su.ctlMenu = {
       scope: String(action.target.scope), param: String(action.target.param), x: Number(action.x) || 0, y: Number(action.y) || 0,
       page: typing ? 'type' : 'main', def: action.def || null, value: action.value, only: typing, error: false,
+      // Item 58: a control outside the instrument windows (mixer, sequencer): the workspace draws its menu.
+      desk: action.desk === true,
     };
     redraw('header');
   }
@@ -489,6 +493,11 @@ export function createSynthActions(deps) {
         if (c.canMod && deps.act) deps.act(A.ACTION_MOD_ASSIGN, { type: A.ACTION_MOD_ASSIGN, source: String(action.source), target: { scope: m.scope, param: m.param } });
         break;
       case 'modOff': if (t) modOnOff(t, String(action.id)); break;
+      // Item 58: a new automation clip for this control (appAuto.js makes it).
+      case 'automate':
+        su.ctlMenu = null;
+        if (deps.act) deps.act(A.ACTION_AUTO_MAKE, { type: A.ACTION_AUTO_MAKE, scope: m.scope, param: m.param });
+        break;
       case 'modRemove':
         if (t) store.request({ op: 'modRemove', trackId: t.id, modId: String(action.id) });
         if (ui.selectedMod === action.id) ui.selectedMod = '';

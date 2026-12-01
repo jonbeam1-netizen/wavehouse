@@ -165,7 +165,8 @@ async function main() {
   d.act('newSong');
   await sleep(600);
   const song = () => d.song();
-  check('a new song is song format 9 with a first, empty pattern, no loaded sounds, and the master plus 16 mixer tracks', song().format === 9 && song().patternOrder.length === 1
+  check('a new song is song format 10 with a first, empty pattern, no loaded sounds, no automation clips, and the master plus 16 mixer tracks', song().format === 10 && song().patternOrder.length === 1
+    && !!song().autos && Object.keys(song().autos).length === 0
     && !!song().sounds && Object.keys(song().sounds).length === 0 && Object.keys(song().patterns[song().patternOrder[0]].parts).length === 0
     && song().mixer.length === 17 && song().trackOrder.every((/** @type {string} */ t) => song().tracks[t].mixer === 0),
   JSON.stringify({ format: song().format, order: song().patternOrder, mixer: song().mixer.length }));
@@ -260,6 +261,7 @@ async function main() {
   await checkSeqJobs(win, d);
   await checkItem57(win, d);
   await checkItem58(win, d);
+  await checkItem58Auto(win, d);
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
@@ -1626,4 +1628,119 @@ async function checkItem58(win, d) {
   d.act('tabSelect', { group: 'rollLane', id: 'vel' });
   if (ui().roll.laneOpen) d.act('rollLaneToggle');
   d.windows.hide('pianoroll');
+}
+
+/**
+ * Item 58, automation, on the real screens: a right click on a mixer fader opens its menu with
+ * "Automate"; a click there makes a clip and its block and opens the Automation window; a click on
+ * the editor's line adds a point, a right click on it removes it, undo; a double-click on the block
+ * opens it; while the song plays the fader follows the clip (the song's own value never changes),
+ * and after Stop it holds; a hand on the fader takes it back.
+ * @param {any} win    the game's window
+ * @param {any} d      its GAME.debug
+ * @returns {Promise<void>}
+ */
+async function checkItem58Auto(win, d) {
+  const doc = win.document;
+  const ui = () => d.ui();
+  const song = () => d.song();
+  const shownEl = (/** @type {string} */ sel) => [...doc.querySelectorAll(sel)].find((e) => /** @type {any} */ (e).getClientRects().length > 0) || null;
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+  d.act('cancel');
+  if (d.sessionStore.session.playing) d.act('playToggle');
+  await until(() => !d.meter().playing, 3000);
+  d.act('newSong');
+  await sleep(600);
+  d.sessionStore.request({ op: 'seek', step: 0 });
+  d.windows.show('mixer');
+  d.act('stripSelect', { mixer: '1' });
+  await shown(d);
+
+  // A right click on mixer track 1's fader: the control menu, with Automate.
+  const fader = shownEl('.mx-strip[data-mixer="1"] .mx-fader');
+  if (fader) {
+    const r = fader.getBoundingClientRect();
+    fader.dispatchEvent(new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+  }
+  await shown(d);
+  const autoBtn = shownEl('.ctl-menu [data-do="automate"]');
+  check('item 58 automation: a right click on a mixer fader opens its menu, with "Automate"', !!fader && !!autoBtn && !!ui().synthUi.ctlMenu && ui().synthUi.ctlMenu.desk === true,
+    JSON.stringify({ fader: !!fader, btn: !!autoBtn, menu: ui().synthUi.ctlMenu }));
+  if (autoBtn) /** @type {any} */ (autoBtn).click();
+  await shown(d);
+  const clipId = ui().auto.clipId;
+  const clip = () => (song().autos || {})[clipId];
+  const block = Object.values(song().placements).find((/** @type {any} */ p) => p.patternId === clipId);
+  const winShown = d.windows.list().some((/** @type {any} */ w) => w.id === 'automation' && w.shown);
+  check('item 58 automation: "Automate" makes a clip named after the fader, with two points and a block on the playlist at the play start, and opens the Automation window',
+    !!clip() && /fader/i.test(clip().name) && Object.keys(clip().points).length === 2 && !!block && block.startStep === 0 && winShown && !ui().synthUi.ctlMenu,
+    JSON.stringify({ clip: clip(), block, winShown }));
+  if (!clip()) return;
+  d.windows.place('automation', { x: 0, y: 0, w: 900, h: 380 });
+  await shown(d);
+  // The canvas learns its size from the browser a moment later (slow in a hidden test browser).
+  await sleep(1500);
+
+  // A click on the line's empty space adds a point; a right click on it removes it; undo brings it back.
+  const canvas = shownEl('.auto-canvas');
+  let added = false;
+  let removed = false;
+  let back = false;
+  if (canvas) {
+    const r = canvas.getBoundingClientRect();
+    const x = r.left + r.width * 0.5;
+    const y = r.top + r.height * 0.2;
+    await dragAt(win, canvas, x, y, x, y);
+    await shown(d);
+    added = Object.keys(clip().points).length === 3 && Object.values(clip().points).some((/** @type {any} */ p) => p.value > 0.7 && p.tick > 100 && p.tick < 300);
+    canvas.dispatchEvent(new win.PointerEvent('pointerdown', { clientX: x, clientY: y, button: 2, buttons: 2, pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: true, cancelable: true }));
+    doc.getElementById('game').dispatchEvent(new win.PointerEvent('pointerup', { clientX: x, clientY: y, button: 2, buttons: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: true, cancelable: true }));
+    await shown(d);
+    removed = Object.keys(clip().points).length === 2;
+    d.act('undo');
+    await shown(d);
+    back = Object.keys(clip().points).length === 3;
+  }
+  check('item 58 automation: a click on the editor\'s line adds a point where it was clicked; a right click on it removes it; one undo brings it back', !!canvas && added && removed && back,
+    JSON.stringify({ canvas: !!canvas, added, removed, back, points: clip() && clip().points }));
+
+  // A fade: the first point at the bottom, the last at the top (any point between taken out);
+  // while the song plays the fader follows.
+  const pts = Object.values(clip().points).sort((/** @type {any} */ a, /** @type {any} */ b) => a.tick - b.tick);
+  /** @type {any[]} */
+  const fade = [
+    { op: 'autoPointSet', autoId: clipId, pointId: pts[0].id, changes: { value: 0 } },
+    { op: 'autoPointSet', autoId: clipId, pointId: pts[pts.length - 1].id, changes: { value: 1 } },
+  ];
+  for (const p of pts.slice(1, -1)) fade.push({ op: 'autoPointRemove', autoId: clipId, pointId: p.id });
+  d.store.request({ op: 'batch', edits: fade });
+  const own = song().mixer[1].volume;
+  d.act('tabSelect', { group: 'playMode', id: 'song' });
+  d.act('playToggle');
+  await until(() => d.meter().playing && d.meter().step > 6, 6000);
+  const held = () => ui().autoShown.find((/** @type {any} */ a) => a.target.kind === 'mix' && a.target.id === '1');
+  const during = held();
+  const label = shownEl('.mx-big .mx-big-val-num');
+  const text = label ? label.textContent : '';
+  check('item 58 automation: while the song plays the fader follows the clip (the meter carries its value, the mixer shows it); the song\'s own fader value never changes',
+    !!during && during.value > 0 && during.value < 1.5 && Math.abs(during.value - own) > 1e-6 && song().mixer[1].volume === own && !!text && text !== '0.0 dB',
+    JSON.stringify({ during, own, text }));
+  d.act('playToggle');
+  await until(() => !d.meter().playing, 3000);
+  await sleep(300);
+  const after = held();
+  check('item 58 automation: after Stop the fader holds where the clip left it', !!after, JSON.stringify(ui().autoShown));
+  // A hand on the fader takes it back.
+  d.act('paramChange', { target: { scope: 'mix:1', param: 'volume' }, value: 0.5, phase: 'end', gesture: 'pc-auto-hand' });
+  await until(() => !held(), 2000);
+  check('item 58 automation: the fader moved by hand after that keeps the hand\'s value (automation lets go)', !held() && song().mixer[1].volume === 0.5, JSON.stringify(ui().autoShown));
+
+  // A double-click on the clip's block in the playlist opens it in the Automation window.
+  d.act('cancel');
+  ui().auto.clipId = '';
+  d.act('placeOpen', { id: block ? block.id : '' });
+  await shown(d);
+  check('item 58 automation: opening the clip\'s block (a double-click) shows its clip in the Automation window', ui().auto.clipId === clipId, ui().auto.clipId);
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+  d.act('tabSelect', { group: 'playMode', id: 'pattern' });
 }

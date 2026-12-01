@@ -128,7 +128,13 @@
 //   placeRemove    { ids, gesture? }   right click, or a right-drag rubbing out along the way
 //   placeSelect    { ids, add?, toggle? }, placeBox { box | null }   picking blocks, the box being drawn
 //   placeSplit     { id, step }        the Split tool cut a block
-//   placeOpen      { id }              a double-click on a block: its pattern in the piano roll
+//   placeOpen      { id }              a double-click on a block: its pattern in the piano roll (an automation
+//                                      clip's block: the clip in the Automation window, item 58)
+//   autoPoint      { clipId, what, pointId?, tick?, value?, tension?, phase, gesture }   the automation editor's
+//                                      line (input/surfaces/autoEdit.js): add, move, remove a point, bend a stretch
+//   autoHover      { hit }             what is under the pointer in the automation editor
+//   autoTool       { tool, value? }    the automation editor's tools (length, snap, remove the clip)
+//   autoMake       { scope, param }    "Automate" on a control's menu (a data-action button of the menu)
 //   songSeek       { step } or { marker }   a click on the ruler, or on a marker
 //   loopSet        { startStep, endStep, phase }   a drag along the ruler
 //   markerAdd      { step }            a double-click on the ruler

@@ -20,7 +20,8 @@
     { "id": "mixer", "title": "Mixer", "key": "Alt+5", "min": [28, 19], "home": [0.06, 0.34, 0.86, 0.62] },
     { "id": "instrument", "title": "Instrument", "key": "Alt+6", "kind": "instrument", "min": [77, 37.25], "prefer": [102.25, 49.25], "home": [0.04, 0.03, 0.92, 0.94],
       "kinds": { "synth": { "design": [102, 49], "floor": 0.75, "minRootPx": 10.5, "maxScale": 2 }, "sampler": { "design": [86, 46], "floor": 0.66, "minRootPx": 10.5, "maxScale": 2 }, "drums": { "min": [46, 27], "prefer": [80, 46] } } },
-    { "id": "keys", "title": "Keyboard", "key": "Alt+7", "min": [20, 6], "home": [0.18, 0.78, 0.64, 0.2] }
+    { "id": "keys", "title": "Keyboard", "key": "Alt+7", "min": [20, 6], "home": [0.18, 0.78, 0.64, 0.2] },
+    { "id": "automation", "title": "Automation", "key": "Alt+4", "noButton": true, "min": [26, 11], "home": [0.1, 0.46, 0.74, 0.44] }
   ],
   "layouts": [
     {

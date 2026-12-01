@@ -136,6 +136,15 @@ import { createWinState } from './windows.js';
  *                                         the MIDI keyboard stands (input/midi.js midiStatus)
  * @property {number} liveBend              item 57 B: where the MIDI keyboard's pitch bend is now (-1..1)
  * @property {number} liveWheel             and its mod wheel (0..1)
+ * @property {{clipId: string, snap: number, hover: {part: string, pointId: string, tick: number, value: number}|null}} auto
+ *                                         item 58: the automation clip the Automation window shows, the grid
+ *                                         its points land on (ticks; view/autoPane.js AUTO_SNAPS), what the
+ *                                         pointer is over there
+ * @property {{target: import('./song/auto.js').AutoTarget, value: number}[]} autoShown   item 58: the controls
+ *                                         automation holds now and their values, from the sound thread's
+ *                                         meter (the knobs on screen show these; song/auto.js shownSong)
+ * @property {string} paintAuto            item 58: an automation clip the playlist's Draw tool puts down
+ *                                         (its block was the last one pressed), '' = the picked pattern
  */
 
 /**
@@ -334,6 +343,9 @@ export function createUiState() {
     midi: { state: 'off', devices: [], choice: '' },
     liveBend: 0,
     liveWheel: 0,
+    auto: { clipId: '', snap: 24, hover: null },
+    autoShown: [],
+    paintAuto: '',
   };
 }
 

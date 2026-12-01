@@ -113,6 +113,14 @@
                                    right, releases from short to long and a few slides (after { song: true })
     { rollLane: 'pan' }            the piano roll's lane opened on that tab (vel, chance, repeat, pan,
                                    release, slide)
+    Item 58, automation:
+    { autos: true }                three automation clips with lines drawn (after { song: true }): the first
+                                   synth's Filter 1 cutoff (a bent rise and a fall, placed twice), the kit's
+                                   pan (a jump), mixer track 1's fader (a fade in); their blocks on the
+                                   playlist, the first one open in the Automation window, a point hovered
+    { ctlMenu: ['synth', 'filter1.cutoff'] }   the control menu of a control, as a right click opens it:
+                                   ['synth', param] a knob of the first synth (in its window), ['mix:1',
+                                   'volume'] a mixer fader, ['track:drums', 'pan'] a sequencer knob
     { wait: ms }
 
   The layout of the windows is kept on the PC, so every view starts by naming the layout it wants.
@@ -300,6 +308,13 @@ const VIEWS = {
   'roll-lane-slide': [...START, { layout: 'default' }, { song: true }, { pick: 'synth' }, { noteValues: true }, { only: 'pianoroll' }, { rollLane: 'slide' }],
   'roll-lane-kit': [...START, { layout: 'default' }, { song: true }, { pick: 'drums' }, { noteValues: true }, { only: 'pianoroll' }, { rollLane: 'slide' }],
   'settings-panlaw': [...START, { layout: 'default' }, { beat: true }, { act: ['menu', { id: 'settings' }] }],
+  // Item 58: automation.
+  'auto-menu': [...START, { layout: 'default' }, { song: true }, { pick: 'synth' }, { inst: 'synth' }, { ctlMenu: ['synth', 'filter1.cutoff'] }],
+  'auto-menu-mixer': [...START, { layout: 'default' }, { song: true }, { mix: true }, { ctlMenu: ['mix:1', 'volume'] }],
+  'auto-menu-seq': [...START, { layout: 'default' }, { song: true }, { ctlMenu: ['track:drums', 'pan'] }],
+  'auto-playlist': [...START, { layout: 'default' }, { song: true }, { mix: true }, { autos: true }, { only: 'playlist' }],
+  'auto-editor': [...START, { layout: 'default' }, { song: true }, { mix: true }, { autos: true }, { only: 'automation' }],
+  'auto-desk': [...START, { layout: 'default' }, { song: true }, { mix: true }, { autos: true }, { act: ['paneToggle', { id: 'automation' }] }, { act: ['paneToggle', { id: 'automation' }] }],
   'settings-panlaw-old': [...START, { layout: 'default' }, { beat: true }, { act: ['menu', { id: 'settings' }] }, { act: ['tabSelect', { group: 'panLaw', id: 'old' }] }],
   'desk-three': [...START, { layout: 'default' }, { song: true }, { sampler: 'smp-held-air' }, { padSound: [6, 'clap'] }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { winPx: [1180, 600] }],
 };
@@ -568,6 +583,45 @@ function routeEverySource(debug) {
  * @param {string} kind
  * @returns {string}
  */
+/**
+ * Item 58: three automation clips with their lines drawn and blocks on the playlist (after { song: true }).
+ * @param {any} debug
+ * @returns {void}
+ */
+function paintAutos(debug) {
+  const T = 24;
+  const synth = firstTrack(debug, 'synth');
+  const kit = firstTrack(debug, 'drums');
+  /** @param {string} scope @param {string} param @param {[number, number, number][]} pts  tick, value, tension */
+  const make = (scope, param, pts) => {
+    debug.act('autoMake', { scope, param });
+    const id = debug.ui().auto.clipId;
+    const clip = debug.song().autos[id];
+    const edits = Object.keys(clip.points).map((pid) => ({ op: 'autoPointRemove', autoId: id, pointId: pid }));
+    pts.forEach((p, i) => edits.push({ op: 'autoPointAdd', autoId: id, point: { id: id + '-p' + i, tick: p[0], value: p[1], tension: p[2] } }));
+    debug.store.request({ op: 'batch', edits });
+    return id;
+  };
+  debug.sessionStore.request({ op: 'seek', step: 0 });
+  const a = make(synth, 'filter1.cutoff', [[0, 0.18, 0.55], [12 * T, 0.86, 0], [16 * T, 0.86, -0.4], [28 * T, 0.3, 0], [32 * T, 0.3, 0]]);
+  debug.store.request({ op: 'autoSet', autoId: a, key: 'lengthSteps', value: 32 });
+  const first = Object.values(debug.song().placements).find((p) => p.patternId === a);
+  if (first) {
+    debug.store.request({ op: 'placeSet', placementId: first.id, changes: { lengthSteps: 32 } });
+    debug.store.request({ op: 'placeAdd', placement: { id: 'shot-a2', patternId: a, lane: first.lane, startStep: 64, lengthSteps: 32 } });
+  }
+  const b = make('track:' + kit, 'pan', [[0, 0.5, 0], [8 * T, 0.5, 0], [8 * T, 0.15, 0], [12 * T, 0.85, 0.6], [16 * T, 0.5, 0]]);
+  const pb = Object.values(debug.song().placements).find((p) => p.patternId === b);
+  if (pb) debug.store.request({ op: 'placeSet', placementId: pb.id, changes: { startStep: 32, lengthSteps: 48 } });
+  const c = make('mix:1', 'volume', [[0, 0, 0.7], [16 * T, 0.9, 0]]);
+  void c;
+  debug.act('placeOpen', { id: first ? first.id : '' });
+  const clip = debug.song().autos[a];
+  const pid = clip ? Object.keys(clip.points)[1] : '';
+  if (pid) debug.act('autoHover', { hit: { part: 'point', pointId: pid, tick: clip.points[pid].tick, value: clip.points[pid].value } });
+  debug.act('cancel');
+}
+
 function firstTrack(debug, kind) {
   const song = debug.song();
   return song.trackOrder.find((t) => song.tracks[t].kind === kind) || '';
@@ -670,6 +724,15 @@ async function run() {
         debug.store.request({ op: 'noteSet', patternId: pid, trackId: tid, noteId: n.id, changes: {
           pan: Math.round((t * 2 - 1) * 100) / 100, release: Math.round(Math.pow(2, (t - 0.5) * 4) * 100) / 100, slide: i % 3 === 1 ? 60 + i * 40 : 0, chance: i % 4 === 2 ? 0.5 : 1 } });
       });
+    }
+    else if (step.autos) paintAutos(debug);
+    else if (step.ctlMenu) {
+      // A right click on a control, as the input layer reports it (the desk's menu outside the instrument windows).
+      const [who, param] = step.ctlMenu;
+      const scope = who === 'synth' || who === 'drums' ? firstTrack(debug, who) : who.startsWith('track:') ? 'track:' + firstTrack(debug, who.slice(6)) : who;
+      const el = frame.contentDocument.querySelector('[data-scope="' + scope + '"][data-param="' + param + '"]');
+      const r = el ? el.getBoundingClientRect() : { left: 400, top: 300, width: 0, height: 0 };
+      debug.act('controlMenu', { target: { scope, param }, x: r.left + r.width / 2, y: r.top + r.height / 2, desk: !(who === 'synth' || who === 'drums') });
     }
     else if (step.rollLane) {
       if (!debug.ui().roll.laneOpen) debug.act('rollLaneToggle');

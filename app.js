@@ -15,6 +15,7 @@ import { createSynthActions } from './appSynth.js';
 import { createSamplerActions } from './appSampler.js';
 import { createSoundActions } from './appSounds.js';
 import { createRecorder } from './appRecord.js';
+import { createAutoActions } from './appAuto.js';
 import { soundEntry, dropOutcome } from './view/soundBank.js';
 import { DRUM_BASE_PITCH } from './song/song.js';
 import * as A from './input/actions.js';
@@ -633,6 +634,12 @@ export function createApp(deps) {
     say: (text, error) => { if (songs) songs.say(text, error); },
     beforePlay: () => rec.beforePlay(),
   });
+  // Item 58: automation clips ("Automate" on a control's menu, the Automation window).
+  const autos = createAutoActions({
+    defs, store, sessionStore, ui, redraw, position: deps.position,
+    showWindow: (id) => wins.show(id),
+    say: (text, error) => { if (songs) songs.say(text, error); },
+  });
   const mix = createMixActions({ defs, store, sessionStore, ui, redraw, position: deps.position, select, showWindow: (id) => wins.show(id) });
   songs = createSongActions({
     defs, store, sessionStore, engine, ui, settings, redraw, select, position: deps.position,
@@ -679,6 +686,8 @@ export function createApp(deps) {
     if (KEY_SHORTCUTS.has(type) && popoverOpen() && action.via !== 'midi') return;
     // Item 57: the record button, the metronome, the count-in, snap while recording.
     if (rec.handle(type, action)) return;
+    // Item 58: automation clips and the Automation window (appAuto.js).
+    if (autos.handle(type, action)) return;
     // Players' own sound files: loads, the setting, the question on the way into a room (appSounds.js).
     if (ownSounds && ownSounds.handle(type, action)) return;
     // Patterns, notes, the timeline and the play modes first (appPatterns.js).
@@ -913,6 +922,12 @@ export function createApp(deps) {
       case 'patternRestore': case 'patternSet': case 'patternMove': case 'patternDup':
       case 'placeAdd': case 'placeRemove': case 'placeSet':
         redraw('panes');
+        redraw('auto');
+        return;
+      case 'autoAdd': case 'autoRemove': case 'autoRestore': case 'autoSet':
+      case 'autoPointAdd': case 'autoPointRemove': case 'autoPointSet':
+        redraw('playlist');
+        redraw('auto');
         return;
       default:
         redraw('all');
@@ -980,6 +995,7 @@ export function createApp(deps) {
     // A new track gets its bar in the instrument tray; a removed one loses bar and window.
     wins.tracksChanged();
     patterns.afterEdit();
+    autos.afterEdit();
   }
 
   /** The wheels of the MIDI keyboard back to rest on the picked instrument. @returns {void} */
@@ -1002,5 +1018,5 @@ export function createApp(deps) {
   }
 
   const songActions = songs;
-  return { handle, afterEdit, ensureTables, select, say: songActions.say, room: songActions.room, windows: wins, sounds: ownSounds, setMidi, recorder: rec };
+  return { handle, afterEdit, ensureTables, select, say: songActions.say, room: songActions.room, windows: wins, sounds: ownSounds, setMidi, recorder: rec, autos };
 }

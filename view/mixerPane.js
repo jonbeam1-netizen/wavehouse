@@ -218,6 +218,9 @@ function makeStrip(n, defs) {
   pan.el.classList.add('mx-pan');
   const fader = W.createFader({ def: VOLUME, scope, variant: 'strip', gainDb: true, label: master ? 'Master fader' : 'Fader of mixer track ' + n });
   fader.el.classList.add('mx-fader');
+  // A right click on them opens the control menu (its "Automate" makes an automation clip; item 58).
+  pan.el.dataset.controlMenu = 'desk';
+  fader.el.dataset.controlMenu = 'desk';
 
   // ---- the slots, as ten small marks
   const marks = W.el('div', 'mx-marks');

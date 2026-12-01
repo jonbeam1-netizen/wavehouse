@@ -14,6 +14,7 @@
 @import url('./synth/synth.css');
 @import url('./sampler.css');
 @import url('./ownsounds.css');
+@import url('./auto.css');
 
 /* ---- Theme values ----
    A copy of data/themes/default.json, which is where the look lives (view/THEMES.md). The game
@@ -743,6 +744,17 @@
   --count-value-w: 3.6em;
   --midi-list-h: 7.4rem;
   --pan-law-say-h: 7em;
+  /* Item 58: automation */
+  --auto: #7fd1c7;
+  --auto-fill: rgba(127, 209, 199, 0.13);
+  --auto-line-w: 2px;
+  --auto-point-r: 4.5px;
+  --auto-point-hot: #ffffff;
+  --auto-handle: rgba(127, 209, 199, 0.55);
+  --auto-block-bg: #18211f;
+  --auto-play-line: var(--accent-bright);
+  --auto-axis-w: 4.6rem;
+  --auto-value-w: 9em;
 }
 
 /* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560

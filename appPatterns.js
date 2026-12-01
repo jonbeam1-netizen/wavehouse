@@ -195,6 +195,8 @@ export function createPatternActions(deps) {
     pickPattern,
     // A double-click on a block: its pattern becomes the picked one, and the piano roll opens on it.
     openRoll: (trackId, patternId) => { pickPattern(patternId); rollOpen(trackId); },
+    // Item 58: a double-click on an automation clip's block opens the Automation window.
+    showWindow: (id) => deps.showWindow(id),
   });
 
   // ---------------------------------------------------------------- play modes
@@ -273,6 +275,8 @@ export function createPatternActions(deps) {
   function pickPattern(id) {
     const n = store.song.patternOrder.indexOf(id);
     if (n < 0) return false;
+    // A pattern picked: the playlist's Draw tool puts patterns down again (not an automation clip, item 58).
+    if (ui.paintAuto) { ui.paintAuto = ''; redraw('playlist'); }
     if (id === ui.patternId && n === ui.pattern) return true;
     ui.pattern = n;
     ui.patternId = id;

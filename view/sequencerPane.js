@@ -852,6 +852,9 @@ export function createSequencerPane(ctx) {
       volume.el.classList.add('seq-knob');
       const pan = W.createKnob({ def: PAN, scope, size: 'sm', label: 'Pan' });
       pan.el.classList.add('seq-knob');
+      // A right click on them opens the control menu (its "Automate" makes an automation clip; item 58).
+      volume.el.dataset.controlMenu = 'desk';
+      pan.el.dataset.controlMenu = 'desk';
       // The mixer track it plays into.
       const mixSlot = W.el('span', 'seq-mix-slot');
       const mix = createMixBox({ mixers, from: 'seq', compact: true });

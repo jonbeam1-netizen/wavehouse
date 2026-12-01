@@ -11,13 +11,14 @@ The song itself as plain data, and the only code that changes it.
 | `edits.js` | `applyEdit(song, edit, defs)`: every op, each returning the edit that undoes it. The header lists every op with its fields |
 | `validate.js` | `cleanSong` (anything of today's format in, a valid song or nothing out), `openAnySong` (the open paths' door: converts an older song first), `songRefusal` and `REFUSAL_TEXT` (why a song is not opened), `openEditList` (replays a recorded list of edits), `cleanSession` |
 | `convert.js` | `convertSong`: songs of older formats (play-tests 0.001 to 0.005 and the builds after it, formats 1 to 8) brought up to today's, one step per format; `convertedName`, `convertedNote`, `CONVERT_TEXT` |
+| `auto.js` | Automation (format 10): the clip's line (`sortedPoints`, `lineAt`), where automation puts a control at a song step (`autoLines`, `autoValueAt`), a control's travel (`autoTravel`, `autoNorm`, `autoReal`), `cleanTarget`, `autoKey`, and `shownSong` (the song the screens draw while automation moves knobs) |
 | `routes.js` | Mixer routes (format 8), read helpers only: `canRoute`, `routeRefusal` + `ROUTE_TEXT`, `routeOf`, `mixerRoutes`, `routeFeeders`, `routeReaches`, `reachesMaster`, `mixerOrder`, `soloPaths`, `routeOpen`, `soloLetsIn` |
 | `store.js` | One player's song: `request(edit)`, undo and redo per player, what waits for the host online |
 | `session.js`, `sessionStore.js` | What the room hears right now (play, stop, which pattern loops). Never saved, never undone |
 | `defs.js` | Turns the data files into one `Defs` object |
 | `hash.js` | The song's fingerprint |
 
-## How a song is put together (format 9, the FL way)
+## How a song is put together (format 10, the FL way)
 
 - **Instruments** are `song.tracks` (kind `synth`, `drums` or `sampler`), in the order of `song.trackOrder`. An instrument has its sound, its own effects, volume, pan, mute, solo, its share of the swing, and `mixer`: the number of the mixer track it plays into (0 = the master). It owns no patterns.
 - **A pattern is one thing for the whole song and holds every instrument.** `song.patterns`, in the order of `song.patternOrder`. A pattern has an id, a name (`''` shows as "Pattern N" by its place in the list), a colour (`-1` = the default), a length in steps, and `parts`: per instrument (by track id) its `notes` and its `rowSteps` (a loop length per row).
@@ -133,6 +134,25 @@ Ranges and defaults: `RANGES.notePan`, `RANGES.release`, `RANGES.slide`, `DEFAUL
 | A note's pan, release or slide | `noteSet { patternId, trackId, noteId, changes: { pan?, release?, slide? } }` (clamped; one drag in the lane is one undo step) |
 | A new note with them | `noteAdd { ..., note: { ..., pan?, release?, slide? } }` (left out = the defaults) |
 
+## Automation (format 10, item 58)
+
+A knob or fader that moves by itself while the song plays, the FL way: an **automation clip** is a line drawn over a length of time; its **blocks** sit on the playlist like a pattern's.
+
+- **The clip:** `song.autos[id] = { id, name, color, lengthSteps, target, points }` (`AutoClip` in `auto.js`). `name` is made from what it moves when it is made ("Glass Pad · Filter 1 Cutoff"); `color` -1 = the automation colour of the theme; `lengthSteps` 1..1024. A clip id is never a pattern id (the edits refuse that both ways).
+- **What it moves** (`target { kind, id, sub, param }`): `'param'` a synth, sampler or drum knob that is a number (`id` the track); `'track'` an instrument's own `volume` or `pan`; `'fx'` a number knob of an instrument's own effect (`id` the track, `sub` the effect); `'mix'` a mixer strip's `volume` or `pan` (`id` its number as text, `'0'` the master); `'slot'` a number knob of an effect in a mixer slot (`id` the effect, wherever it sits). Choices and switches are never automated; nor is the tempo (it moves the clock itself) or a route's amount (not yet). Only the target's shape is checked: what it names may be missing (a removed instrument), and the clip is then kept and moves nothing (undo of the removal brings the link back, the ids are the same).
+- **The points:** `points[id] = { id, tick, value, tension }`. `tick` 0 .. MAX_PATTERN_STEPS x 24 (the screens keep it inside the clip's length; a point past the end of a clip made shorter is kept, not heard). `value` 0..1 is where along the control's travel the point is: through the param's own curve (Hz and ms on a log scale) and the mixer's fader law for volumes, so a straight line sweeps evenly by ear, and a clip needs no range of its own. `tension` -1..1 bends the stretch from this point to the next (the LFO's `shapeCurve`; 0 straight). Before the first point the line is flat at its value, after the last at its value. Two points on one tick make a jump.
+- **The blocks** are ordinary placements whose `patternId` names the clip (`blockClip`, `isAutoClip`, `clipLengthSteps` in `song.js`). They loop the clip at its length, may start part way into it (`offsetSteps`), and may be placed many times. `placeSet patternId` may point a clip's block at another clip, never at a pattern (and a pattern's block never at a clip).
+- **While the song plays in Song mode (and in a WAV export)**, at each song step a control with clips (`autoValueAt`): a block of one of its clips lies under the step: the line's value there (two over each other: the one that started last wins, then the higher lane, then the id; a clip without points lets what is under it through); between blocks and after the last one: the value the last block that ended before the step ended on (it holds, as FL Studio does); before the first block: nothing from automation, the control's own (hand-set) value. The sound thread writes a value only when it changes, so between blocks (and on a flat stretch) a knob turned by hand keeps the hand's value until the line moves again. Pattern mode plays no automation; a stop leaves the controls where automation held them (as FL Studio does) until they are turned by hand or the song plays again from somewhere.
+- **The song itself never changes by automation:** the values live in the sound thread (and in the screens, from its meter). So a friend's PC works out the same, nothing is sent, and saving keeps the knob's own value.
+
+| What | Edit |
+|---|---|
+| A new clip | `autoAdd { auto: { id, name?, color?, lengthSteps?, target, points? } }` (limits.maxAutoClips, maxAutoPoints in `data/limits.json`) |
+| Remove a clip (its blocks go too) | `autoRemove { autoId }` -> `autoRestore { auto, placements }` |
+| Rename, recolour, lengthen | `autoSet { autoId, key: 'name' / 'color' / 'lengthSteps', value }` |
+| A point | `autoPointAdd { autoId, point }`, `autoPointRemove { autoId, pointId }`, `autoPointSet { autoId, pointId, changes: { tick?, value?, tension? } }` (one drag is one undo step) |
+| A block of a clip | `placeAdd { placement: { id, patternId: clipId, lane, startStep, ... } }` (all the block edits as for patterns) |
+
 ## The edits the windows use
 
 | What | Edit |
@@ -163,6 +183,7 @@ Several edits that belong together go in one `batch` (all or nothing, one undo s
   - From format 7 on every change to the song format adds its step to `CONVERT_STEPS` (Jon: "Yes, songs matter").
   - Format 7 to 8 (play-tests 0.004 and 0.005): every numbered mixer track gets one route, into the master at 1, the master none. That is where every mixer track went before, so the song sounds the same bit for bit. Proof: `tools/oldsongs/song7.json` (a format 7 song with mixer tracks, slots, pans, faders and a muted mixer track), rendered by the engine before routes (`recorded.json`, `f7-mixer`), engine-check group `convert`.
   - Format 8 to 9 (the builds after 0.005; item 58): the song gets `panLaw: 'old'` (the balance it was made with), every note `pan: 0`, `release: 1`, `slide: 0`. So the song sounds the same bit for bit. Proof: `tools/oldsongs/song8.json` (a format 8 song with instrument, mixer track, master, drum pad, oscillator and sampler pans, pan modulation and a route), rendered by the engine of commit 4054bc8, before format 9 (`recorded.json`, `f8-pan`), engine-check group `convert`; song-check group 13; files-check.
+  - Format 9 to 10 (the builds after 0.005; item 58, automation): the song gets an empty table of automation clips (`autos: {}`). Nothing moves by itself, so the song sounds the same bit for bit. Proof: `tools/oldsongs/song9.json` (song8.json opened by the format 9 code, then given the even pan law and notes with their own pan, release and slide), rendered by the engine of commit e9a8439, before format 10 (`recorded.json`, `f9-notes`), engine-check group `convert`; song-check group 13; files-check.
 
 ## Playing (the session)
 
@@ -172,7 +193,7 @@ Several edits that belong together go in one `batch` (all or nothing, one undo s
 
 ## Checks
 
-`tools/song-check.html?mute=1` (no view, no sound): group 13 converts the old songs of `tools/oldsongs/`; every op with undo and redo, refused edits, the edit replay from an empty song (`tools/songcheck/recorded.json`), the store alone and online, `cleanSong`, and one full song that must come through clean + validate with every field unchanged. Group 9c checks players' own sounds (the table, its limits, refs, cleanSong, two friends loading the same sound); group 9d mixer routes (the helpers, loops in every shape, solo in each case, cleanSong, two friends closing a loop at once); `recorded.json` was recorded again for format 8 (the same 185 edits as for format 7, plus 7 route edits), and again for format 9 (199 edits: 7 more for the pan law and a note's pan, release and slide).
+`tools/song-check.html?mute=1` (no view, no sound): group 13 converts the old songs of `tools/oldsongs/`; every op with undo and redo, refused edits, the edit replay from an empty song (`tools/songcheck/recorded.json`), the store alone and online, `cleanSong`, and one full song that must come through clean + validate with every field unchanged. Group 9c checks players' own sounds (the table, its limits, refs, cleanSong, two friends loading the same sound); group 9d mixer routes (the helpers, loops in every shape, solo in each case, cleanSong, two friends closing a loop at once); `recorded.json` was recorded again for format 8 (the same 185 edits as for format 7, plus 7 route edits), and again for format 9 (199 edits: 7 more for the pan law and a note's pan, release and slide), and again for format 10 (226 edits: clips, points, blocks of clips, a clip removed and restored). Group 16 checks automation (the line's maths against `input/paramMath.js`, where it puts a control at a song step, the edits and undos, limits, cleanSong, the shown song).
 
 ## The windows (stage 1b)
 

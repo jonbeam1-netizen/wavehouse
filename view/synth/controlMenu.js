@@ -7,6 +7,8 @@
 //   Type a value…       a text field: "440", "1.2k", "12 ms", "50%", "-6 db", "+7 st", "L30",
 //                       a choice by name. Enter keeps it, Escape leaves it. One undo step.
 //   Copy value, Paste value
+//   Automate            (item 58) a new automation clip for this control, with a block on the
+//                       playlist; only on a control that can be automated (view/autoView.js)
 // A double-click opens it straight on "Type a value" when that is the player's preference.
 //
 // The block menu, on the ⋯ of an oscillator or filter (or a right click on its bar):
@@ -17,6 +19,7 @@
 import * as W from '../widgets/index.js';
 import { groupTitle } from './layout.js';
 import { paramInfo, sourceName } from './paramInfo.js';
+import { targetOfControl } from '../autoView.js';
 import { ACTION_CANCEL, ACTION_CONTROL_DO, ACTION_CONTROL_TYPED, ACTION_BLOCK_DO } from '../../input/actions.js';
 
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -64,11 +67,14 @@ function place(sheet, x, y) {
 }
 
 /**
- * @param {{defs: Defs}} ctx
+ * @param {{defs: Defs, desk?: boolean}} ctx   desk: the workspace's own copy, for the controls outside
+ *        the instrument windows (it draws only a menu opened there; an instrument window's copy only
+ *        the others)
  * @returns {{el: HTMLElement, update: (song: Song, ui: UiState, host: HTMLElement) => void}}
  */
 export function createControlMenus(ctx) {
   const defs = ctx.defs;
+  const desk = ctx.desk === true;
   const sources = defs.synth.sources;
   const root = W.el('div', 'synth-menus');
 
@@ -100,7 +106,10 @@ export function createControlMenus(ctx) {
   const pasteText = W.el('span', '', 'Paste value');
   const pasteValue = W.el('span', 'ctl-side');
   paste.append(pasteText, pasteValue);
-  main.append(modWith, routesBox, routesRule, reset, type, W.el('div', 'menu-rule'), copy, paste);
+  const autoRule = W.el('div', 'menu-rule');
+  const automate = button('menu-item', 'Automate', ACTION_CONTROL_DO, { do: 'automate' },
+    'A new automation clip for this control: a line you draw that moves it while the song plays. Its block goes on the playlist at the play start.');
+  main.append(modWith, routesBox, routesRule, reset, type, W.el('div', 'menu-rule'), copy, paste, autoRule, automate);
 
   // the source list
   const srcPage = W.el('div', 'ctl-page');
@@ -153,13 +162,16 @@ export function createControlMenus(ctx) {
    */
   function drawControl(song, ui) {
     const su = ui.synthUi;
-    const m = su ? su.ctlMenu : null;
+    const m0 = su ? su.ctlMenu : null;
+    const m = m0 && (m0.desk === true) === desk ? m0 : null;
     const info = m ? paramInfo(song, defs, m.scope, m.param) : null;
     const def = info ? info.def : m ? m.def : null;
     if (!m || !def) { pop.hidden = true; fieldKey = ''; return; }
     pop.hidden = false;
     const value = info ? info.value : Number(m.value) || 0;
-    const text = W.formatValue(value, def);
+    // A fader's level reads in dB, as on the strip (item 58: the mixer and the sequencer open this menu too).
+    const gain = def.id === 'volume' && (m.scope.startsWith('mix:') || m.scope.startsWith('track:'));
+    const text = W.formatValue(value, def, gain ? { gainDb: true } : undefined);
     W.setText(titleName, info ? info.name : def.name || 'Value');
     W.setText(titleValue, text);
     main.hidden = m.page !== 'main';
@@ -187,12 +199,15 @@ export function createControlMenus(ctx) {
       }
       routesBox.hidden = routes.length === 0;
       routesRule.hidden = modWith.hidden && routes.length === 0;
-      W.setText(resetValue, def.default !== undefined ? W.formatValue(def.default, def) : '');
+      W.setText(resetValue, def.default !== undefined ? W.formatValue(def.default, def, gain ? { gainDb: true } : undefined) : '');
       const clip = su.valueClip;
       const fits = !!clip && clip.kind === (def.kind || 'number');
       paste.disabled = !fits;
       W.setText(pasteValue, clip && fits ? W.formatValue(Math.min(def.max, Math.max(def.min, clip.value)), def) : '');
       paste.title = !clip ? 'Nothing copied yet' : fits ? 'Put the copied value on this control' : 'The copied value is of another kind';
+      const canAuto = !!targetOfControl(song, defs, m.scope, m.param);
+      automate.hidden = !canAuto;
+      autoRule.hidden = !canAuto;
     }
     if (m.page === 'sources') {
       const has = new Set(routes.map((r) => r.source));
@@ -287,7 +302,9 @@ export function createControlMenus(ctx) {
     el: root,
     update(song, ui, host) {
       drawControl(song, ui);
-      drawBlock(ui, host);
+      // The block menu belongs to an instrument window only.
+      if (desk) bPop.hidden = true;
+      else drawBlock(ui, host);
     },
   };
 }

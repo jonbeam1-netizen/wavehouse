@@ -337,6 +337,26 @@ together (`var(--meter-clip)`), or keep "recording" clear of "too loud".
 The MIDI keyboard's list in Settings (`view/ownsounds.css`, `.midi-pick`) uses the accent for the
 picked keyboard's dot and `warn` for "not available" and "not allowed".
 
+## Automation (item 58)
+
+Its values are the group "Automation" of `data/themes/default.json` (stylesheet: `view/auto.css`;
+the playlist draws a clip's block from the same values on its canvas). A clip has a colour of its
+own on purpose, so a clip's block never reads as a pattern's; a block given its own colour (the
+block menu) draws its line in that colour instead.
+
+| Value | What it colours |
+|---|---|
+| `auto` | The line and the points in the Automation window, the line on a clip's block, the read-out under the pointer |
+| `auto-fill` | The shade under the line (window and block) |
+| `auto-line-w` | How thick the line is in the window (a block draws it about half as thick) |
+| `auto-point-r` | A point's size in the window (its radius) |
+| `auto-point-hot` | A point or a ring under the pointer |
+| `auto-handle` | The ring in the middle of a stretch that bends it |
+| `auto-block-bg` | A clip's block on the playlist, behind its line |
+| `auto-play-line` | Where the song is inside the clip while it plays |
+
+The grid of the window uses the playlist's lines (`pl-bar-line`, `pl-beat-line`, `pl-step-line`).
+
 ## Values that hold still (item 51)
 
 A value that changes while the player works (the tempo, a knob being dragged, a name, a count, a
@@ -368,6 +388,8 @@ short (with …). `tools/steady-check.html` proves that nothing moves: run it af
 | `count-value-w` | The count-in button's word by the transport ("Off", "1 bar", "2 bars"; item 57). |
 | `midi-list-h` | Settings, MIDI keyboard: the room for the list of keyboards (it scrolls when longer), so plugging one in moves nothing under it. |
 | `pan-law-say-h` | Song ▸ Settings, Pan law: the room for the line saying what the picked law means (item 58), so changing the choice moves nothing under it. |
+| `auto-axis-w` | The Automation window: the room at the left for the values of the top, the middle and the bottom of the line's travel (item 58). |
+| `auto-value-w` | The Automation window: the read-out of the place and value under the pointer ("1.4.1 · 7.60 kHz"), right-aligned, so nothing beside it moves. |
 
 Done without a value of its own: a choice with no width given is as wide as its longest entry (every
 entry lies unseen in the same place, `view/widgets/choice.js`); a knob whose name follows another

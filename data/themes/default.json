@@ -646,6 +646,16 @@
     {"name": "rec-ink", "value": "#1a0b0a", "about": "The dot on the record button's lit face while recording.", "group": "Record and metronome"},
     {"name": "count-value-w", "value": "3.6em", "about": "The count-in button's word (\"Off\", \"1 bar\", \"2 bars\"): one width, so the button never changes size.", "group": "Steady widths"},
     {"name": "midi-list-h", "value": "7.4rem", "about": "Settings, MIDI keyboard: the room kept for the list of keyboards (it scrolls when longer), so plugging one in or out moves nothing under it.", "group": "Steady widths"},
-    {"name": "pan-law-say-h", "value": "7em", "about": "Song ▸ Settings, Pan law: the room kept for the line saying what the picked law means (five lines), so changing the choice moves nothing under it.", "group": "Steady widths"}
+    {"name": "pan-law-say-h", "value": "7em", "about": "Song ▸ Settings, Pan law: the room kept for the line saying what the picked law means (five lines), so changing the choice moves nothing under it.", "group": "Steady widths"},
+    {"name": "auto", "value": "#7fd1c7", "about": "Automation: its line, its points and the line drawn on its blocks in the playlist (a colour of its own, so a clip never looks like a pattern).", "group": "Automation"},
+    {"name": "auto-fill", "value": "rgba(127, 209, 199, 0.13)", "about": "Automation: the shade under the line.", "group": "Automation"},
+    {"name": "auto-line-w", "value": "2px", "about": "Automation: how thick the line is in the editor (the blocks draw it half as thick).", "group": "Automation"},
+    {"name": "auto-point-r", "value": "4.5px", "about": "Automation: the size of a point in the editor (its radius).", "group": "Automation"},
+    {"name": "auto-point-hot", "value": "#ffffff", "about": "Automation: a point under the pointer or being dragged.", "group": "Automation"},
+    {"name": "auto-handle", "value": "rgba(127, 209, 199, 0.55)", "about": "Automation: the ring in the middle of a stretch that bends it.", "group": "Automation"},
+    {"name": "auto-block-bg", "value": "#18211f", "about": "Automation: a clip's block on the playlist, behind its line.", "group": "Automation"},
+    {"name": "auto-play-line", "value": "var(--accent-bright)", "about": "Automation: where the song is inside the clip, while it plays.", "group": "Automation"},
+    {"name": "auto-axis-w", "value": "4.6rem", "about": "Automation editor: the room at the left for the values of the top, the middle and the bottom.", "group": "Steady widths"},
+    {"name": "auto-value-w", "value": "9em", "about": "Automation editor: the read-out of the point under the pointer (\"2.1.3 · 1.20 kHz\"), one width so nothing beside it moves.", "group": "Steady widths"}
   ]
 }

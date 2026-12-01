@@ -609,9 +609,13 @@ export function startPointer(deps) {
     // modulate with, its routes, reset, type a value, copy and paste. A knob's ring counts as its knob.
     let ctl = node ? node.closest('[data-control][data-param]') : null;
     if (ctl instanceof SVGElement && ctl.parentElement) ctl = ctl.parentElement.closest('[data-control][data-param]');
-    if (ctl instanceof HTMLElement && root.contains(ctl) && ctl.closest('[data-control-menu]') && !(named && ctl.contains(named))) {
+    const menuHost = ctl instanceof HTMLElement ? ctl.closest('[data-control-menu]') : null;
+    if (ctl instanceof HTMLElement && root.contains(ctl) && menuHost instanceof HTMLElement && !(named && ctl.contains(named))) {
       ev.preventDefault();
-      emit(ACTION_CONTROL_MENU, controlFields(ctl, ev));
+      // A control outside the instrument windows (the mixer's faders, pans and slot effects, the
+      // sequencer's volume and pan; item 58) marks itself data-control-menu="desk": its menu is
+      // drawn by the workspace instead of an instrument window.
+      emit(ACTION_CONTROL_MENU, Object.assign(controlFields(ctl, ev), { desk: menuHost.dataset.controlMenu === 'desk' }));
       return;
     }
     if (named instanceof HTMLElement && root.contains(named)) {
