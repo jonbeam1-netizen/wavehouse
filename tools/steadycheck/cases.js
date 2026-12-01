@@ -580,15 +580,13 @@ export const CASES = [
     after: (c) => { c.d.act('autoHover', { hit: null }); },
   },
   {
-    item: 'U2', name: 'mixer: a strip's fader moved by automation (as the sound thread reports it) across 0 dB to the bottom and the top: the number at the tall meter changes, nothing beside it moves',
+    item: 'U2', name: 'mixer: a strip\'s fader moved by automation (as the sound thread reports it) across 0 dB to the bottom and the top: the number at the tall meter changes, nothing beside it moves',
     prep: async (c) => { await front(c, 'mixer'); c.d.windows.place('mixer', { x: 0, y: 0, w: 1500, h: 640 }); c.d.act('stripSelect', { mixer: '1' }); await c.settle(); },
     subject: (c) => c.q('.mx-big .mx-big-val-num'),
     around: (c) => [...mixerParts(c, 1), ...mixerParts(c, 0), c.q('.mx-strip[data-mixer="2"]'), ...bigParts(c)],
-    states: [1, 0.25, 0, 1.5].map((v) => (/** @type {Ctx} */ c) => {
-      c.d.ui().autoShown = [{ target: { kind: 'mix', id: '1', sub: '', param: 'volume' }, value: v }];
-      redrawAll(c);
-    }),
-    after: (c) => { c.d.ui().autoShown = []; redrawAll(c); },
+    // As the sound thread's meter reports it (GAME.debug.autoShow stages that report).
+    states: [1, 0.25, 0, 1.5].map((v) => (/** @type {Ctx} */ c) => { c.d.autoShow([{ kind: 'mix', id: '1', sub: '', param: 'volume', value: v }]); }),
+    after: (c) => { c.d.autoShow(null); },
   },
 
   // ------------------------------------------------------------------ the synth window

@@ -313,14 +313,18 @@ async function boot() {
     autoMoved(Array.isArray(m.auto) ? m.auto : []);
     askFrame();
   };
+  /** @type {any[]|null} what GAME.debug.autoShow staged in place of the sound thread's report */
+  let autoStaged = null;
 
   /**
    * Item 58: the controls automation holds now (from the sound thread's meter). When one comes,
    * goes or changes value, the screens are asked to draw the controls of that kind again.
    * @param {{kind: string, id: string, sub: string, param: string, value: number}[]} list
+   * @param {boolean} [staged]   from GAME.debug.autoShow
    * @returns {void}
    */
-  function autoMoved(list) {
+  function autoMoved(list, staged) {
+    if (autoStaged && !staged) return;
     const before = new Map(ui.autoShown.map((a) => [autoKey(a.target), a.value]));
     const now = list.map((a) => ({ target: /** @type {any} */ ({ kind: a.kind, id: a.id, sub: a.sub, param: a.param }), value: a.value }));
     /** @type {Set<string>} */
@@ -463,6 +467,16 @@ async function boot() {
       meterShow: (fields) => {
         const m = /** @type {Meter} */ (Object.assign({}, lastMeter || {}, fields));
         if (ui.screen === 'work') safely(() => workspace.meter(m, store.song, ui, performance.now(), sessionStore.session.fromStep));
+      },
+      /**
+       * Item 58: shows controls as if automation held them (the meter's `auto` list), until called
+       * with null; meanwhile the sound thread's own reports are not shown. For checks and pictures.
+       * @param {{kind: string, id: string, sub: string, param: string, value: number}[]|null} list
+       * @returns {void}
+       */
+      autoShow: (list) => {
+        autoStaged = Array.isArray(list) ? list : null;
+        autoMoved(autoStaged || (lastMeter && Array.isArray(lastMeter.auto) ? lastMeter.auto : []), true);
       },
       /** @returns {string} the audio context's state ('running', 'suspended'...), or 'none' */
       audioState: () => (engine.context ? engine.context.state : 'none'),
