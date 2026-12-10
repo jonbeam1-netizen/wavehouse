@@ -155,7 +155,7 @@ export function createTopBar(ctx) {
   songInput.setAttribute('aria-label', 'Song name');
   songInput.hidden = true;
   const saved = W.el('span', 'save-mark');
-  const songMenuBtn = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn', 'Song \u25be'));
+  const songMenuBtn = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn', 'Song File \u25be'));
   songMenuBtn.type = 'button';
   songMenuBtn.dataset.action = ACTION_MENU;
   songMenuBtn.dataset.id = 'song';

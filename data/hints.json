@@ -62,7 +62,7 @@
       "text": "The sound engine could not start. Reload the page; ask Jon if it stays."
     },
     "menu:song": {
-      "name": "Song menu",
+      "name": "Song File menu",
       "text": "New song, open, save to a file, export a WAV, and your settings."
     },
     "menu:online": {
