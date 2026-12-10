@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wavehouse: resize check</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./songcheck/page.css">
+</head>
+<body>
+  <!-- Starts the real game (muted) in a frame and makes the frame (the game's browser window)
+       wider, narrower, taller and lower, step by step, the way a player drags the browser's edge.
+       After every step it checks that the layout kept its name, every open window is still open
+       and wholly on the desk, pinned instruments stay pinned, an instrument keeps its panel's
+       shape, and the page never scrolls; grown back, every window is where it was. It also
+       checks that a layout picked in a low browser window fits. It proves where things are, not
+       how they look, and it cannot drag a real browser's edge (the frame is resized instead). -->
+  <div id="game" class="sc-page">Starting the game (muted)...</div>
+  <script type="module" src="./resizecheck/page.js"></script>
+</body>
+</html>

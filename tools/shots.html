@@ -39,6 +39,10 @@
     { only: 'pianoroll' }          one window alone, maximised (every other window hidden)
     { inst: 'synth' | 'drums' }    opens the instrument window of the first track of that kind
     { pin: true }                  pins the instrument window in front
+    { resizeTo: [w, h] }           makes the game's browser window that size after the view is set up,
+                                   as a player dragging the browser's edge (the layout was picked at
+                                   w x h from the address). 0, 0 = rw and rh from the address. Take
+                                   the picture with the window at rw x rh.
     { pick: 'synth' | 'drums' }    picks the first track of that kind
     { winPx: [w, h] }              makes the instrument window that size in CSS px (not maximised),
                                    at the top left of the desk. 0, 0 = iw and ih from the address
@@ -156,6 +160,10 @@ const VIEWS = {
   // Two instruments side by side: the first one pinned, then the second opened.
   compare: [...START, { layout: 'default' }, { beat: true }, { inst: 'synth' }, { wait: 200 }, { pin: true }, { inst: 'drums' }, { wait: 300 }],
   // The Layout menu, open.
+  // A live browser resize (the views take &rw=&rh=): the Mix layout with a pinned synth and a drum
+  // kit, picked at w x h, then the browser made rw x rh. Nothing may close, swap or stick out.
+  'resize-mix-inst': [...START, { layout: 'mix' }, { beat: true }, { inst: 'synth' }, { wait: 300 }, { pin: true }, { inst: 'drums' }, { wait: 300 }, { resizeTo: [0, 0] }],
+  'resize-default': [...START, { layout: 'default' }, { beat: true }, { resizeTo: [0, 0] }],
   'layout-menu': [...START, { layout: 'default' }, { beat: true }, { click: 'Layout ▾' }],
   // One window alone, as large as it gets.
   sequencer: [...START, { layout: 'default' }, { beat: true }, { only: 'sequencer' }],
@@ -686,6 +694,17 @@ async function run() {
     else if (step.inst) debug.windows.instrument(firstTrack(debug, step.inst));
     else if (step.pick) debug.act('trackSelect', { id: firstTrack(debug, step.pick) });
     else if (step.knobDrag) debug.act('paramChange', { target: { scope: firstTrack(debug, 'synth'), param: step.knobDrag[0] }, value: step.knobDrag[1], phase: 'move', gesture: 'shot-knob' });
+    else if (step.resizeTo) {
+      const rw = step.resizeTo[0] || Number(query.get('rw'));
+      const rh = step.resizeTo[1] || Number(query.get('rh'));
+      if (rw > 0 && rh > 0) {
+        frame.style.width = rw + 'px';
+        frame.style.height = rh + 'px';
+        await sleep(200);
+        win.dispatchEvent(new win.Event('resize'));
+        await sleep(400);
+      }
+    }
     else if (step.pin) debug.act('winPin', { id: debug.windows.list().filter((w) => w.shown).pop().id });
     else if (step.winPx) sizeInstWindow(debug, step.winPx[0] || Number(query.get('iw')), step.winPx[1] || Number(query.get('ih')));
     else if (step.winRem) {

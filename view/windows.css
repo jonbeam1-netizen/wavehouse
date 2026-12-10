@@ -13,10 +13,15 @@
 /* ---- the shell: top bar / (column | desk) / tray ---- */
 body.is-working { overflow: hidden; }
 
+/* The workspace clips what sticks out of it: a window against the desk's right or bottom edge has
+   its resize grips (.win-edge) half outside, which would otherwise make the page a few px too
+   wide and let it scroll. "clip", not "hidden": nothing in it can be scrolled by mistake, and
+   menus fixed to the screen are not clipped. */
 .ws {
   flex: 1;
   height: 100vh;
   min-width: 0;
+  overflow: clip;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   /* One column as wide as the window: the top bar never makes it wider (item 59, the hint bar's
