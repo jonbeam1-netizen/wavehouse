@@ -121,7 +121,7 @@ export function createSlotColumn(ctx) {
   const limitRow = W.el('div', 'slot-limit');
   const ml = defs.effects.masterLimiter;
   limitRow.append(W.el('span', 'slot-flow-arrow', '↓'));
-  limitRow.title = '↓ then the master fader and pan, the safety limiter, out. ' + (ml.on.hint || '');
+  limitRow.dataset.hint = '↓ then the master fader and pan, the safety limiter, out. ' + (ml.on.hint || '');
   const limitOn = W.createToggle({ def: ml.on, scope: 'mix:0', look: 'pill', label: 'Safety limiter' });
   const limitCeil = W.createKnob({ def: ml.ceiling, scope: 'mix:0', size: 'sm', label: 'Ceiling' });
   limitCeil.el.classList.add('slot-limit-knob');
