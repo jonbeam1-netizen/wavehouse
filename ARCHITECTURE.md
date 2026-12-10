@@ -116,7 +116,7 @@ A part is only kept while it holds something: the first note (or row length) of 
 | `padSound` | trackId, pad, sound (SoundRef or null) | a kit pad plays a bank sound / its drum again (song format 6) |
 | `lfoSet` | trackId, index, shape | |
 | `fxAdd` / `fxRemove` / `fxMove` / `fxSet` | trackId, ... | an instrument's own effects; no `'master'` chain since format 5 |
-| `mixSet` | mixer, key: `name`, `color`, `volume`, `pan`, `mute`, `solo`; value | `solo` on the master is invalid |
+| `mixSet` | mixer, key: `name`, `color`, `volume`, `pan`, `mute`, `solo`, `limiter`, `ceiling`; value | `solo` on the master is invalid; `limiter` (boolean) and `ceiling` (dB, `defs.effects.masterLimiter.ceiling`) on the master only (item 62), left out of the song at their defaults (absent = on, the ceiling of `tuning.json engine.limiter`), so an untouched song is unchanged |
 | `mixFxPut` | mixer, slot, effect | into an empty slot only |
 | `mixFxRemove` | mixer, slot, fxId? | with fxId: only if that effect is there |
 | `mixFxMove` | mixer, from, to, toMixer?, fxId? | to an empty slot = move, to a full one = swap; may go to another mixer track |
@@ -240,7 +240,7 @@ The sound thread keeps its own copy of the song and applies the same `applyEdit`
 
 ## Added for stages 4 to 8 (effects, drums, sequencer, export)
 
-**Effects.** Types in `data/effectParams.json`: `distortion`, `filter`, `eq`, `delay`, `reverb`, `pump`. A track's `effects` run in list order, then the track's volume and pan. `song.master.effects` run on the mix, before the master volume and the safety limiter. An effect with `on: false` costs nothing.
+**Effects.** Types in `data/effectParams.json`: `distortion`, `filter`, `eq`, `delay`, `reverb`, `pump` (later `compressor`, `utility`; item 62 added `chorus`, `flanger`, `phaser` in `engine/dsp/fx/modulation.js`, `crusher`, `tape` in `lofi.js`, `limiter`, `clipper` in `peaks.js`; their tuning numbers are under `tuning.json engine.fx`, their knobs' beginner hints are the params' `hint`). A new type is only a new allowed value: no song format change. A track's `effects` run in list order, then the track's volume and pan. `song.master.effects` run on the mix, before the master volume and the safety limiter. An effect with `on: false` costs nothing.
 
 **Effect.link.** `Effect { id, type, on, params, link }`: `link` is a track id or `''`. Only `pump` uses it: `''` pumps in time with the beat, a track id ducks under that track's level (sidechain, for example the drums). Set with `fxSet` and key `link` (a string value). A link to a track that is removed becomes `''`.
 
@@ -437,7 +437,7 @@ An effect type may also carry `short` (a name of at most 7 letters for a mixer s
 
 **Effect.link, second use.** A `compressor` with a link listens to that track's level instead of its own sound (a sidechain), exactly like a linked `pump`: `fxSet` key `link`, `''` = itself. Both hear the linked track after its effects and before its fader, mute and solo, one small block (32 samples) late.
 
-**Meter, added fields** (`engine/messages.js`): `tracksL` and `tracksR` (`{[trackId]: peak}`, after the fader and the pan; `tracks` stays the louder of the two), and `gr` (`{[fxId]: smallest gain since the last meter}` for every compressor in every chain, 1 = not turning down). `limit` (the master limiter's smallest gain) was already there; the mixer now shows it.
+**Meter, added fields** (`engine/messages.js`): `tracksL` and `tracksR` (`{[trackId]: peak}`, after the fader and the pan; `tracks` stays the louder of the two), and `gr` (`{[fxId]: smallest gain since the last meter}` for every compressor, limiter and soft clipper in every chain, 1 = not turning down). `limit` (the master limiter's smallest gain) was already there; the mixer now shows it.
 
 **Shared maths.** `input/fxMath.js` is pure maths a screen may import, like `input/paramMath.js`: the EQ picture (`eqShape`, `eqCurveDb`, `eqFreqPos`) and `reductionDb`. The engine keeps its own copy of the shelf and bell formulas (`engine/dsp/fx/common.js`); engine-check measures the engine's EQ against `eqCurveDb`, so the picture cannot drift from the sound unnoticed.
 
@@ -610,7 +610,7 @@ The screens for song format 5's mixer (stage 2a put it into the song and the sou
 
 **The mixer number box** (`view/mixRoute.js` `createMixBox`) on every instrument's line in the sequencer (`.seq-mix-slot`) and in the instrument window's bar, next to the synth's volume. It is a control with scope `'track:<id>'`, param `'mixer'`, kind `choice` (whole steps, 0..`limits.mixerTracks`; "M" = 0): drag up / down, wheel, click and type (`data-zero`: "m" means 0), Ctrl + click back to the master, Alt + click shows its strip in the mixer (`data-alt-action`). Its menu (`createRouteMenu`, fixed to the screen, so the one in the scaled instrument bar opens at the usual size): next free mixer track, show in mixer, every mixer track with the instruments already on it. Picking an instrument picks its mixer track in the mixer (`app.js` `select`), as FL Studio does. The synth's Effects page and a drum kit's rack end with one line (`createMixNote`): these are the instrument's own effects, its mixer track's slots come after, with a "Show in mixer" button.
 
-**Scopes** (`app.js` paramChange, current, redrawControl; `view/synth/paramInfo.js`): `'mix:<n>'` a strip's volume and pan (mixSet; its light is the actions `stripLight` / `stripSolo`, appMixer's mute and mixer solo); `'slot:<fxId>'` a slot's `on`, `slotMix` (its mix field; the effect's own Mix knob stays the param `mix`), `link` and its effect's params (mixFxSet, mixFxParam, found by id wherever the effect sits).
+**Scopes** (`app.js` paramChange, current, redrawControl; `view/synth/paramInfo.js`): `'mix:<n>'` a strip's volume and pan, on the master also `limiter` and `ceiling` (its safety limiter's switch and ceiling knob, shown in the slot column's foot when the master is picked; item 62) (mixSet; its light is the actions `stripLight` / `stripSolo`, appMixer's mute and mixer solo); `'slot:<fxId>'` a slot's `on`, `slotMix` (its mix field; the effect's own Mix knob stays the param `mix`), `link` and its effect's params (mixFxSet, mixFxParam, found by id wherever the effect sits).
 
 **Actions** (`input/actions.js`; `input/input.js` lists the fields): `stripSelect { mixer }`, `stripMenu`, `stripRenameStart`, `stripRename`, `stripColor`, `stripLight { mixer, mods }`, `stripSolo { mixer, mods }` (data-action clicks and data-context right clicks carry the keys held as `mods`), `slotPick`, `slotTypes`, `slotPut`, `slotMenu`, `slotTool`, `slotClose`, `routeMenu { track, from }`, `routeSet { track, mixer | 'free' }`, `mixShow { mixer } | { track }`; slot drags are `itemDrag` / `itemDrop` of the group `'slots:<n>'` (a strip is a zone of kind `slots`). Gone: `stripMove` and dragging strips (mixer tracks keep their numbers). Every slot edit names the effect by `fxId`.
 
