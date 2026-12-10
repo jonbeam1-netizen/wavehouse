@@ -137,6 +137,9 @@ export const MSG_SOUND_MADE = 'soundMade';
  * @property {Object<string, number>} gr      per compressor (by effect id, every chain: instruments' own
  *                                    effects and every mixer slot, the master's too): the smallest gain
  *                                    it used since the last meter (1 = it did not turn down)
+ * @property {Object<string, Float64Array>} bands  per Band Squash (by effect id, item 71): six numbers,
+ *                                    per band (low, mid, high) the most it lifted then the most it turned
+ *                                    down since the last meter, both in dB (0 = not at all)
  * @property {number[]} mixL          per mixer track by number (index 0 = the master, then 1..16): the
  *                                    loudest left sample since the last meter, after its fader and pan
  *                                    (the master's: after the limiter, the same as master[0])

@@ -255,7 +255,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     this.sinceMeter = 0;
     /** @type {any} the meter message, reused */
     this.meter = {
-      type: MSG_METER, master: [0, 0], tracks: {}, tracksL: {}, tracksR: {}, gr: {}, step: 0, playing: false, mode: 'pattern', pattern: null,
+      type: MSG_METER, master: [0, 0], tracks: {}, tracksL: {}, tracksR: {}, gr: {}, bands: {}, step: 0, playing: false, mode: 'pattern', pattern: null,
       voices: 0, load: 0, limit: 1, busyMs: 0, frames: 0, problems: 0, sources: [], reads: [], countIn: 0, clicks: 0,
       // Per mixer track by number (0 = the master, the same as `master`): loudest left and right
       // sample after its fader and pan.
@@ -1275,7 +1275,8 @@ class WavehouseProcessor extends AudioWorkletProcessor {
 
   /**
    * Writes how far each compressor, limiter and soft clipper of a chain turned down since the last meter (its smallest
-   * gain, 1 = not at all) into `out` by effect id, and starts each one's count again.
+   * gain, 1 = not at all) into `out` by effect id, and starts each one's count again. A Band Squash puts its
+   * per-band lift and cut (dB) into the meter's `bands` instead (item 71).
    * @param {import('../dsp/fx/chain.js').EffectChain} chain
    * @param {Object<string, number>} out
    * @returns {void}
@@ -1284,6 +1285,8 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     const slots = chain.slots;
     for (let k = 0; k < slots.length; k++) {
       const slot = slots[k];
+      // Band Squash (item 71): per band, the most it lifted and turned down (dB), into `bands`.
+      if (slot.type === 'squash' && !slot.removing) { this.meter.bands[slot.id] = slot.proc.readMeter(); continue; }
       if (!GR_TYPES.has(slot.type) || slot.removing) continue;
       out[slot.id] = slot.target > 0 ? slot.proc.lowest : 1;
       slot.proc.lowest = 1;
@@ -1319,7 +1322,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     // Only when the track list changed is the per-track object made new (old ids must not linger).
     if (this.meterTracksDirty) { m.tracks = {}; m.tracksL = {}; m.tracksR = {}; this.meterTracksDirty = false; }
     // The same for the compressors' turn-down, made new when an effect came or went.
-    if (this.meterFxDirty) { m.gr = {}; this.meterFxDirty = false; }
+    if (this.meterFxDirty) { m.gr = {}; m.bands = {}; this.meterFxDirty = false; }
     const tracks = m.tracks;
     const tracksL = m.tracksL;
     const tracksR = m.tracksR;
