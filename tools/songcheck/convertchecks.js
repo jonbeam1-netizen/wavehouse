@@ -5,7 +5,7 @@
 // real data files. No view, no sound. (That they SOUND the same is tools/engine-check.html,
 // group "convert", against the old engines' recorded sound.)
 
-import { FORMAT, MAX_NAME_LENGTH, createSong, createTrack, createPattern, panGainLeft, panGainRight } from '../../song/song.js';
+import { FORMAT, MAX_NAME_LENGTH, createSong, createTrack, createPattern, panGainLeft, panGainRight, defaultArp } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
 import { hashSong } from '../../song/hash.js';
 import { cleanSong, openAnySong, songRefusal } from '../../song/validate.js';
@@ -59,10 +59,36 @@ function asFormat8(song) {
  * @returns {any}
  */
 function asFormat9(song) {
-  const raw = clone(song);
+  const raw = asFormat10(song);
   raw.format = 9;
   delete raw.autos;
   return raw;
+}
+
+/**
+ * A song of format 10 (play-test 0.006, before the arpeggiator) made from today's: no `arp` on any track.
+ * @param {any} song   a song of today's format
+ * @returns {any}
+ */
+function asFormat10(song) {
+  const raw = clone(song);
+  raw.format = 10;
+  for (const t of Object.values(raw.tracks)) delete /** @type {any} */ (t).arp;
+  return raw;
+}
+
+/**
+ * A converted song's tracks without the arp format 11 added, when it is the default (Off, every
+ * setting at its start value); a track with anything else keeps it, so a compare then fails.
+ * @param {any} tracks
+ * @param {Defs} defs
+ * @returns {any}
+ */
+function withoutArpDefaults(tracks, defs) {
+  const out = clone(tracks);
+  const plain = JSON.stringify(defaultArp(defs));
+  for (const t of Object.values(out)) if (JSON.stringify(/** @type {any} */ (t).arp) === plain) delete /** @type {any} */ (t).arp;
+  return out;
 }
 
 /**
@@ -104,9 +130,11 @@ function withoutNoteDefaults(patterns) {
  *                       whose sound before format 9 is recorded), when the page could read it
  * @param {any} [song9]  tools/oldsongs/song9.json (a format 9 song with the even pan law and notes with
  *                       their own pan, release and slide, whose sound before format 10 is recorded)
+ * @param {any} [song10] tools/oldsongs/song10.json (a format 10 song with automation, whose sound before
+ *                       format 11 is recorded)
  * @returns {CheckResult[]}
  */
-export function runConvertChecks(defs, song7, song8, song9) {
+export function runConvertChecks(defs, song7, song8, song9, song10) {
   /** @type {CheckResult[]} */
   const list = [];
   /**
@@ -360,8 +388,9 @@ export function runConvertChecks(defs, song7, song8, song9) {
       if (JSON.stringify(s.mixer[m].routes) !== (m === 0 ? '[]' : '[{"to":0,"amount":1}]')) return 'mixer ' + m + ' routes ' + JSON.stringify(s.mixer[m].routes);
     }
     // A knob added to an instrument after this song was recorded (item 57: the synth's Bend range)
-    // comes in at its default, which changes nothing; every knob the song had keeps its value.
-    const tracks = clone(s.tracks);
+    // comes in at its default, which changes nothing; every knob the song had keeps its value. The
+    // arp of format 11 comes in Off.
+    const tracks = withoutArpDefaults(s.tracks, defs);
     for (const id of Object.keys(tracks)) {
       const was = raw.tracks[id] ? raw.tracks[id].params : {};
       for (const p of Object.keys(tracks[id].params)) {
@@ -498,9 +527,52 @@ export function runConvertChecks(defs, song7, song8, song9) {
     delete same.autos;
     same.format = 9;
     same.name = raw.name;
+    same.tracks = withoutArpDefaults(same.tracks, defs);
     const notes = Object.values(s.patterns).flatMap((/** @type {any} */ p) => Object.values(p.parts).flatMap((/** @type {any} */ part) => Object.values(part.notes)));
     return s.format === FORMAT && o.converted.from === 9 && JSON.stringify(s.autos) === '{}' && s.panLaw === 'even' && hashSong(same) === hashSong(raw) &&
       notes.some((/** @type {any} */ n) => n.slide > 0) && notes.some((/** @type {any} */ n) => n.pan !== 0) || 'something changed';
+  });
+  // ---- format 10 -> 11 (item 69: the arpeggiator)
+  check('format 10 -> 11: every instrument gets its arp, Off with every setting at its default; nothing else changes; raw is left alone', () => {
+    const s = createSong(defs);
+    applyEdit(s, { op: 'trackAdd', track: createTrack(defs, 'synth', 'a', 'A', 2) }, defs);
+    applyEdit(s, { op: 'trackAdd', track: createTrack(defs, 'drums', 'k', 'K', 3) }, defs);
+    applyEdit(s, { op: 'trackAdd', track: createTrack(defs, 'sampler', 'm', 'M', 4) }, defs);
+    const raw = asFormat10(s);
+    const before = JSON.stringify(raw);
+    const out = /** @type {any} */ (CONVERT_STEPS)[10](clone(raw), defs, { clips: 0, sharedPatterns: 0, ownPatterns: 0, followers: 0 });
+    const conv = convertSong(raw, defs);
+    if (!conv || !out) return 'not converted';
+    const plain = JSON.stringify(defaultArp(defs));
+    const back = clone(out);
+    back.format = 10;
+    for (const t of Object.values(back.tracks)) delete /** @type {any} */ (t).arp;
+    return out.format === 11 && conv.from === 10 && Object.values(out.tracks).every((/** @type {any} */ t) => JSON.stringify(t.arp) === plain) &&
+      JSON.parse(plain).mode === 0 && JSON.stringify(raw) === before && JSON.stringify(back) === before || JSON.stringify(Object.keys(out));
+  });
+  check('format 10 opens converted as a new copy, named after play-test 0.006, and comes out the same song as today\'s (hash for hash)', () => {
+    const s = createSong(defs);
+    applyEdit(s, { op: 'songSet', key: 'name', value: 'Arps later' }, defs);
+    applyEdit(s, { op: 'trackAdd', track: createTrack(defs, 'synth', 'a', 'A', 2) }, defs);
+    applyEdit(s, { op: 'patternAdd', pattern: createPattern('p', '', 16) }, defs);
+    applyEdit(s, { op: 'noteAdd', patternId: 'p', trackId: 'a', note: { id: 'n', start: 0, length: 96, pitch: 50 } }, defs);
+    const o = openAnySong(asFormat10(s), defs);
+    if (!o.song || !o.converted) return 'did not open converted: ' + o.reason;
+    applyEdit(s, { op: 'songSet', key: 'name', value: 'Arps later (from 0.006)' }, defs);
+    return o.converted.from === 10 && o.song.name === 'Arps later (from 0.006)' && hashSong(o.song) === hashSong(s) && songRefusal(asFormat10(s)) === 'old' || o.song.name;
+  });
+  check('the recorded format 10 song (tools/oldsongs/song10.json: song9.json with automation clips) converts and keeps everything, every arp Off', () => {
+    if (!song10) return 'tools/oldsongs/song10.json could not be read';
+    const raw = clone(song10);
+    const o = openAnySong(raw, defs);
+    const s = /** @type {any} */ (o.song);
+    if (!s || !o.converted) return 'did not open converted: ' + o.reason;
+    const same = clone(s);
+    same.format = 10;
+    same.name = raw.name;
+    same.tracks = withoutArpDefaults(same.tracks, defs);
+    const arpsOff = Object.values(s.tracks).every((/** @type {any} */ t) => t.arp && t.arp.mode === 0);
+    return raw.format === 10 && s.format === FORMAT && o.converted.from === 10 && arpsOff && Object.keys(s.autos).length > 0 && hashSong(same) === hashSong(raw) || 'something changed';
   });
   check('a song of today\'s format is not converted (openAnySong opens it as it is)', () => {
     const s = createSong(defs);

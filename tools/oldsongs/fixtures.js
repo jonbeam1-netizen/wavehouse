@@ -264,4 +264,9 @@ export const RENDERS = [
   // the format 9 code, then given the even pan law and notes with their own pan, release and slide).
   // Rendered by the engine of commit e9a8439, the last before song format 10 (automation).
   { id: 'f9-notes', fixture: 'file:song9.json', engine: 'e9a8439', seconds: 9, stopAt: 8.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
+  // Format 10 (play-test 0.006), kept as a file: tools/oldsongs/song10.json (song9.json opened by the
+  // format 10 code, then given four automation clips: the lead's filter, the master fader, the bass
+  // pump's depth on a block trimmed from the left, the pad's pan). Rendered by the engine of commit
+  // c29edba, the last before song format 11 (the arpeggiator).
+  { id: 'f10-auto', fixture: 'file:song10.json', engine: 'c29edba', seconds: 9, stopAt: 8.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
 ];

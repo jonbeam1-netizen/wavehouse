@@ -1,7 +1,7 @@
 {
  "about": "Edit replay fixture for tools/song-check.html. Re-record only on purpose, when the song format changes.",
- "format": 10,
- "hash": "5e543f6e82e0f3d2",
+ "format": 11,
+ "hash": "2c09d82b03c619bf",
  "edits": [
   {
    "op": "songSet",
@@ -89,7 +89,16 @@
     "padNames": {},
     "sound": null,
     "padSounds": {},
-    "effects": []
+    "effects": [],
+    "arp": {
+     "mode": 0,
+     "time": 2,
+     "gate": 0.5,
+     "range": 1,
+     "repeat": 1,
+     "slide": 0,
+     "chord": 0
+    }
    },
    "index": 0
   },
@@ -118,7 +127,16 @@
     "padNames": {},
     "sound": null,
     "padSounds": {},
-    "effects": []
+    "effects": [],
+    "arp": {
+     "mode": 0,
+     "time": 2,
+     "gate": 0.5,
+     "range": 1,
+     "repeat": 1,
+     "slide": 0,
+     "chord": 0
+    }
    },
    "index": 1
   },
@@ -187,7 +205,16 @@
     "padNames": {},
     "sound": null,
     "padSounds": {},
-    "effects": []
+    "effects": [],
+    "arp": {
+     "mode": 0,
+     "time": 2,
+     "gate": 0.5,
+     "range": 1,
+     "repeat": 1,
+     "slide": 0,
+     "chord": 0
+    }
    },
    "index": 0
   },
@@ -1343,7 +1370,16 @@
     "padNames": {},
     "sound": null,
     "padSounds": {},
-    "effects": []
+    "effects": [],
+    "arp": {
+     "mode": 0,
+     "time": 2,
+     "gate": 0.5,
+     "range": 1,
+     "repeat": 1,
+     "slide": 0,
+     "chord": 0
+    }
    }
   },
   {
@@ -1435,7 +1471,16 @@
       "padNames": {},
       "sound": null,
       "padSounds": {},
-      "effects": []
+      "effects": [],
+      "arp": {
+       "mode": 0,
+       "time": 2,
+       "gate": 0.5,
+       "range": 1,
+       "repeat": 1,
+       "slide": 0,
+       "chord": 0
+      }
      },
      "index": 2,
      "parts": {
@@ -1538,7 +1583,16 @@
     },
     "sound": null,
     "padSounds": {},
-    "effects": []
+    "effects": [],
+    "arp": {
+     "mode": 0,
+     "time": 2,
+     "gate": 0.5,
+     "range": 1,
+     "repeat": 1,
+     "slide": 0,
+     "chord": 0
+    }
    },
    "index": 1,
    "parts": {
@@ -1755,7 +1809,16 @@
       },
       "link": "t-3"
      }
-    ]
+    ],
+    "arp": {
+     "mode": 0,
+     "time": 2,
+     "gate": 0.5,
+     "range": 1,
+     "repeat": 1,
+     "slide": 0,
+     "chord": 0
+    }
    },
    "index": 0,
    "parts": {
@@ -2051,7 +2114,16 @@
     },
     "sound": null,
     "padSounds": {},
-    "effects": []
+    "effects": [],
+    "arp": {
+     "mode": 0,
+     "time": 2,
+     "gate": 0.5,
+     "range": 1,
+     "repeat": 1,
+     "slide": 0,
+     "chord": 0
+    }
    },
    "index": 1,
    "parts": {
@@ -2374,7 +2446,16 @@
      "id": "tone"
     },
     "padSounds": {},
-    "effects": []
+    "effects": [],
+    "arp": {
+     "mode": 0,
+     "time": 2,
+     "gate": 0.5,
+     "range": 1,
+     "repeat": 1,
+     "slide": 0,
+     "chord": 0
+    }
    }
   },
   {
@@ -2482,7 +2563,16 @@
      "id": "tone"
     },
     "padSounds": {},
-    "effects": []
+    "effects": [],
+    "arp": {
+     "mode": 0,
+     "time": 2,
+     "gate": 0.5,
+     "range": 1,
+     "repeat": 1,
+     "slide": 0,
+     "chord": 0
+    }
    },
    "index": 3,
    "parts": {
@@ -2830,6 +2920,60 @@
   {
    "op": "autoRemove",
    "autoId": "a-3"
+  },
+  {
+   "op": "arpSet",
+   "trackId": "t-1",
+   "key": "mode",
+   "value": 3
+  },
+  {
+   "op": "arpSet",
+   "trackId": "t-1",
+   "key": "range",
+   "value": 2
+  },
+  {
+   "op": "arpSet",
+   "trackId": "t-1",
+   "key": "time",
+   "value": 3
+  },
+  {
+   "op": "arpSet",
+   "trackId": "t-1",
+   "key": "gate",
+   "value": 0.8
+  },
+  {
+   "op": "arpSet",
+   "trackId": "t-1",
+   "key": "slide",
+   "value": 0.25
+  },
+  {
+   "op": "arpSet",
+   "trackId": "t-5",
+   "key": "mode",
+   "value": 1
+  },
+  {
+   "op": "arpSet",
+   "trackId": "t-5",
+   "key": "repeat",
+   "value": 3
+  },
+  {
+   "op": "arpSet",
+   "trackId": "t-5",
+   "key": "chord",
+   "value": 1
+  },
+  {
+   "op": "arpSet",
+   "trackId": "t-5",
+   "key": "chord",
+   "value": 0
   },
   {
    "op": "patternAdd",

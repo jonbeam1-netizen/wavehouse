@@ -27,6 +27,7 @@ import { checkNoteValues } from './notecheck.js';
 import { checkAutomation } from './autocheck.js';
 import { checkDrumTypes } from './drumtypecheck.js';
 import { checkNewEffects } from './newfxcheck.js';
+import { checkArp, renderArpDemos } from './arpcheck.js';
 
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -1547,6 +1548,9 @@ async function run() {
     if (want('routes')) await checkRoutes(engine, defs, record, say);
     if (want('notes')) await checkNoteValues(engine, defs, record, say);
     if (want('auto')) await checkAutomation(engine, defs, record, say);
+    // Item 69: the arpeggiator. Its WAVs for the ear: GAME.debug.engineCheck.arpDemos() (by hand).
+    /** @type {any} */ (window).GAME.debug.engineCheck.arpDemos = () => renderArpDemos(engine, data);
+    if (want('arp')) await checkArp(engine, data, record, say);
     if (want('live')) {
       say('Record, MIDI keyboard, metronome…');
       await checkLive(engine, data, record);

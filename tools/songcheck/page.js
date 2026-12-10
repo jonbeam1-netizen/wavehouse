@@ -142,7 +142,15 @@ async function main() {
     } catch (err) {
       song9 = null;
     }
-    results.push(...runConvertChecks(realDefs, song7, song8, song9));
+    // Item 69, the arpeggiator: the recorded format 10 song (song9.json with automation clips).
+    let song10 = null;
+    try {
+      const res = await fetch(new URL('../oldsongs/song10.json', import.meta.url), { cache: 'no-store' });
+      if (res.ok) song10 = await res.json();
+    } catch (err) {
+      song10 = null;
+    }
+    results.push(...runConvertChecks(realDefs, song7, song8, song9, song10));
     // Item 57: recording what you play.
     results.push(...runRecordChecks(realDefs));
     // Item 58: automation (song format 10).

@@ -8,7 +8,7 @@ import {
   effectiveSwing, swingPosition, swingDelaySteps, rowLengthSteps, hasRowLength, repeatHitLength,
   placementOffset, placementPatternStep, partOf, partView, patternLabel, patternIsEmpty,
   soundKey, defaultSoundRef, soundLabel, playsKeys, isTrackKind, paramDefsFor, pitchRange,
-  soundUsers, soundsTotalBytes, SOUND_KINDS, SOUND_ID_LENGTH,
+  soundUsers, soundsTotalBytes, SOUND_KINDS, SOUND_ID_LENGTH, arpOn,
 } from '../../song/song.js';
 import { buildDefs, DEFAULT_LIMITS } from '../../song/defs.js';
 import { applyEdit, OP, cleanSoundEntry } from '../../song/edits.js';
@@ -239,6 +239,14 @@ const OP_CASES = [
   { name: 'paramSet choice', make: () => ({ op: 'paramSet', trackId: 'A', param: 'osc1.wave', value: 2 }), expect: (s) => s.tracks.A.params['osc1.wave'] === 2 },
   { name: 'paramSet toggle', make: () => ({ op: 'paramSet', trackId: 'A', param: 'osc1.on', value: false }), expect: (s) => s.tracks.A.params['osc1.on'] === 0 },
   { name: 'paramSet drum pad', make: () => ({ op: 'paramSet', trackId: 'B', param: 'snare.tune', value: 5 }), expect: (s) => s.tracks.B.params['snare.tune'] === 5 },
+  // Item 69 (format 11): the arpeggiator, one setting per edit, clamped; choices by index.
+  { name: 'arpSet direction', make: () => ({ op: 'arpSet', trackId: 'A', key: 'mode', value: 3 }), expect: (s) => s.tracks.A.arp.mode === 3 },
+  { name: 'arpSet time (a choice past the end is clamped)', make: () => ({ op: 'arpSet', trackId: 'A', key: 'time', value: 99 }), expect: (s) => s.tracks.A.arp.time === defs.arp.times.length - 1 },
+  { name: 'arpSet gate (clamped)', make: () => ({ op: 'arpSet', trackId: 'A', key: 'gate', value: 0 }), expect: (s) => s.tracks.A.arp.gate === 0.05 },
+  { name: 'arpSet range', make: () => ({ op: 'arpSet', trackId: 'A', key: 'range', value: 3 }), expect: (s) => s.tracks.A.arp.range === 3 },
+  { name: 'arpSet repeat (clamped to 8)', make: () => ({ op: 'arpSet', trackId: 'A', key: 'repeat', value: 12 }), expect: (s) => s.tracks.A.arp.repeat === 8 },
+  { name: 'arpSet slide', make: () => ({ op: 'arpSet', trackId: 'A', key: 'slide', value: 0.4 }), expect: (s) => s.tracks.A.arp.slide === 0.4 },
+  { name: 'arpSet chord', make: () => ({ op: 'arpSet', trackId: 'A', key: 'chord', value: 1 }), expect: (s) => s.tracks.A.arp.chord === 1 },
   { name: 'paramSet drum kit', make: () => ({ op: 'paramSet', trackId: 'B', param: 'kit.drive', value: 0.5 }), expect: (s) => s.tracks.B.params['kit.drive'] === 0.5 },
   { name: 'patchLoad synth', make: () => ({ op: 'patchLoad', trackId: 'A', params: { 'osc1.level': 0.1 }, mods: [], lfos: [{ points: [{ x: 0, y: 1 }, { x: 1, y: 1 }] }] }),
     expect: (s) => s.tracks.A.params['osc1.level'] === 0.1 && s.tracks.A.params['filter1.cutoff'] === 8000 && s.tracks.A.mods.length === 0 &&
@@ -754,6 +762,14 @@ const BAD_CASES = [
   { name: 'paramSet NaN', edit: { op: 'paramSet', trackId: 'A', param: 'osc1.level', value: NaN } },
   { name: 'paramSet as text', edit: { op: 'paramSet', trackId: 'A', param: 'osc1.level', value: '1' } },
   { name: 'paramSet "constructor"', edit: { op: 'paramSet', trackId: 'A', param: 'constructor', value: 1 } },
+  { name: 'arpSet on a drum kit', edit: { op: 'arpSet', trackId: 'B', key: 'mode', value: 1 } },
+  { name: 'arpSet unknown key', edit: { op: 'arpSet', trackId: 'A', key: 'speed', value: 1 } },
+  { name: 'arpSet "constructor"', edit: { op: 'arpSet', trackId: 'A', key: 'constructor', value: 1 } },
+  { name: 'arpSet NaN', edit: { op: 'arpSet', trackId: 'A', key: 'gate', value: NaN } },
+  { name: 'arpSet as text', edit: { op: 'arpSet', trackId: 'A', key: 'mode', value: '1' } },
+  { name: 'arpSet unknown track', edit: { op: 'arpSet', trackId: 'Q', key: 'mode', value: 1 } },
+  { name: 'trackAdd with an arp that is not an object', edit: { op: 'trackAdd', track: Object.assign(createTrack(defs, 'synth', 'Z', 'x', 0), { arp: [1] }) } },
+  { name: 'trackAdd with an arp value that is not a number', edit: { op: 'trackAdd', track: Object.assign(createTrack(defs, 'synth', 'Z', 'x', 0), { arp: { mode: 'up' } }) } },
   { name: 'patchLoad drums with mods', edit: { op: 'patchLoad', trackId: 'B', params: {}, mods: [{ id: 'q', source: 'lfo1', target: 'osc1.level', amount: 1 }] } },
   { name: 'patchLoad bad LFO', edit: { op: 'patchLoad', trackId: 'A', params: {}, lfos: [{ points: [{ x: 0, y: 0 }] }] } },
   { name: 'patchLoad params not an object', edit: { op: 'patchLoad', trackId: 'A', params: [1, 2] } },
@@ -1070,9 +1086,9 @@ export function runChecks(recorded) {
     buildDefs(raw);
     return JSON.stringify(raw) === before;
   });
-  r.check('createSong is the current format (10) and empty, with the even-loudness pan law and no automation', () => {
+  r.check('createSong is the current format (11) and empty, with the even-loudness pan law and no automation', () => {
     const s = createSong(defs);
-    return FORMAT === 10 && OLDEST_FORMAT === 10 && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
+    return FORMAT === 11 && OLDEST_FORMAT === 11 && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
       s.panLaw === 'even' && JSON.stringify(s.autos) === '{}' &&
       JSON.stringify(s.markers) === '{}' && JSON.stringify(s.placements) === '{}' && JSON.stringify(s.patterns) === '{}' && JSON.stringify(s.sounds) === '{}' &&
       JSON.stringify(Object.keys(s)) === '["format","name","bpm","swing","panLaw","trackOrder","tracks","patternOrder","patterns","placements","markers","mixer","sounds","autos"]';
@@ -1178,7 +1194,21 @@ export function runChecks(recorded) {
     const kit = createTrack(defs, 'drums', 'z', 'Z', 0);
     return Object.keys(t.params).length === 4 && JSON.stringify(t.sound) === '{"kind":"builtin","id":"tone"}' && t.mods.length === 0 && t.lfos.length === 0 &&
       JSON.stringify(t.padSounds) === '{}' && syn.sound === null && kit.sound === null && JSON.stringify(kit.padSounds) === '{}' &&
-      JSON.stringify(Object.keys(t)) === '["id","name","kind","color","volume","pan","mute","solo","swing","mixer","params","mods","lfos","padNames","sound","padSounds","effects"]';
+      JSON.stringify(Object.keys(t)) === '["id","name","kind","color","volume","pan","mute","solo","swing","mixer","params","mods","lfos","padNames","sound","padSounds","effects","arp"]';
+  });
+  r.check('the arpeggiator (format 11): every instrument starts with its arp Off and every setting at its default; Defs.arp from the data, or the built-in fallback', () => {
+    const t = createTrack(defs, 'synth', 'y', 'Y', 0);
+    const kit = createTrack(defs, 'drums', 'z', 'Z', 0);
+    const want = '{"mode":0,"time":2,"gate":0.5,"range":1,"repeat":1,"slide":0,"chord":0}';
+    ok(JSON.stringify(t.arp) === want && JSON.stringify(kit.arp) === want, JSON.stringify(t.arp));
+    ok(!arpOn(t) && arpOn(Object.assign({}, t, { arp: Object.assign({}, t.arp, { mode: 1 }) })) && !arpOn(Object.assign({}, kit, { arp: Object.assign({}, kit.arp, { mode: 1 }) })), 'arpOn');
+    const a = defs.arp;
+    ok(a.byId.chord.choices.join() === 'Auto,Major,Minor' && JSON.stringify(a.chords) === '[[],[0,4,7],[0,3,7]]', 'chords: ' + a.byId.chord.choices.join());
+    ok(a.times.join() === '4,2,1,0.5' && a.byId.time.choices.join() === '1/4,1/8,1/16,1/32', 'times');
+    const bare = buildDefs({}).arp;
+    ok(bare.params.length === 7 && bare.chords.length === 1 && bare.byId.mode.choices.length === 6, 'fallback');
+    const own = buildDefs({ arp: { times: [{ name: 'x', steps: 3 }, { name: 'bad', steps: -1 }], params: [{ id: 'mode', kind: 'choice', choices: ['Off', 'Up'] }, { id: 'time', kind: 'choice', choices: 'times' }] } }).arp;
+    return own.times.join() === '3' && own.byId.time.choices.join() === 'x' && own.params.length === 2;
   });
   r.check('the sound helpers: soundKey, defaultSoundRef, soundLabel; playsKeys and isTrackKind; a sampler plays every key', () => {
     ok(soundKey({ kind: 'builtin', id: 'tone' }) === 'builtin:tone' && soundKey(null) === '' && soundKey(/** @type {any} */ ({ kind: 'builtin' })) === '', 'soundKey');
@@ -2997,14 +3027,16 @@ export function runChecks(recorded) {
         { points: [{ x: 0, y: 1, curve: 0.5 }, { x: 0.3, y: 0.2, curve: -1 }, { x: 1, y: 0.7, curve: 0.25 }] },
         { points: [{ x: 0, y: 0.4, curve: -0.5 }, { x: 1, y: 0.9, curve: 1 }] },
       ],
-      effects: [{ id: 'sf1', type: 'delay', on: false, params: { time: 250, mix: 0.6, sync: 1 }, link: '' }] } });
+      effects: [{ id: 'sf1', type: 'delay', on: false, params: { time: 250, mix: 0.6, sync: 1 }, link: '' }],
+      arp: { mode: 4, time: 3, gate: 0.85, range: 3, repeat: 2, slide: 0.35, chord: 2 } } });
     must(s, { op: 'trackAdd', index: 0, track: { id: 'D', name: 'Kit', kind: 'drums', color: 9, volume: 0.4, pan: 0.8, mute: true, solo: true, swing: 0.25, mixer: 4,
       params: paramsNotDefault(defs.drums.params), padNames: { kick: 'Boom', snare: 'Crack' }, padSounds: { snare: { kind: 'builtin', id: 'thud' }, kick: { kind: 'file', id: F1.id } },
       effects: [{ id: 'df1', type: 'delay', on: false, params: { time: 99, mix: 0.1, sync: 1 }, link: 'S' }, { id: 'df2', type: 'delay', on: false, params: { time: 3, mix: 1, sync: 1 }, link: 'S' }] } });
     // The sampler (song format 6): its sound is not the default one.
     must(s, { op: 'trackAdd', track: { id: 'P', name: 'Smp', kind: 'sampler', color: 3, volume: 0.3, pan: 0.1, mute: true, solo: true, swing: 0.5, mixer: 1,
       params: paramsNotDefault(defs.sampler.params), sound: { kind: 'builtin', id: 'thud' },
-      effects: [{ id: 'pf1', type: 'delay', on: false, params: { time: 7, mix: 0.7, sync: 1 }, link: 'D' }] } });
+      effects: [{ id: 'pf1', type: 'delay', on: false, params: { time: 7, mix: 0.7, sync: 1 }, link: 'D' }],
+      arp: { mode: 5, time: 0, gate: 0.1, range: 2, repeat: 7, slide: 1, chord: 1 } } });
     must(s, { op: 'fxSet', trackId: 'S', fxId: 'sf1', key: 'link', value: 'D' });
     must(s, { op: 'mixFxPut', mixer: 0, slot: 3, effect: { id: 'mf1', type: 'delay', on: false, mix: 0.35, params: { time: 1000, mix: 0.9, sync: 1 }, link: '4' } });
     // Every mixer track with every setting off its default, and an effect in a slot of each.
@@ -3063,7 +3095,8 @@ export function runChecks(recorded) {
     ok(s.mixer.every((mt) => keys(mt) === 'name,color,volume,pan,mute,solo,slots,routes' && mt.slots.length === defs.limits.mixerSlots), 'mixer: ' + keys(s.mixer[0]));
     ok(keys(s.mixer[1].routes[0]) === 'to,amount' && JSON.stringify(s.mixer[1].routes) === '[{"to":0,"amount":0.4},{"to":2,"amount":0.7}]', 'route: ' + JSON.stringify(s.mixer[1].routes));
     ok(keys(s.mixer[0].slots[3]) === 'id,type,on,mix,params,link' && keys(s.mixer[2].slots[3]) === 'id,type,on,mix,params,link', 'slot effect: ' + keys(s.mixer[0].slots[3]));
-    ok(keys(s.tracks.S) === 'id,name,kind,color,volume,pan,mute,solo,swing,mixer,params,mods,lfos,padNames,sound,padSounds,effects' && keys(s.tracks.D) === keys(s.tracks.S) && keys(s.tracks.P) === keys(s.tracks.S), 'track: ' + keys(s.tracks.S));
+    ok(keys(s.tracks.S) === 'id,name,kind,color,volume,pan,mute,solo,swing,mixer,params,mods,lfos,padNames,sound,padSounds,effects,arp' && keys(s.tracks.D) === keys(s.tracks.S) && keys(s.tracks.P) === keys(s.tracks.S), 'track: ' + keys(s.tracks.S));
+    ok(keys(s.tracks.S.arp) === 'mode,time,gate,range,repeat,slide,chord' && keys(s.tracks.D.arp) === keys(s.tracks.S.arp), 'arp: ' + keys(s.tracks.S.arp));
     ok(keys(s.tracks.P.sound) === 'kind,id' && keys(s.tracks.D.padSounds.snare) === 'kind,id', 'sound ref: ' + keys(s.tracks.P.sound));
     ok(keys(s.tracks.S.mods[0]) === 'id,source,target,amount,curve,via,way', 'mod: ' + keys(s.tracks.S.mods[0]));
     ok(keys(s.tracks.S.lfos[0]) === 'points' && keys(s.tracks.S.lfos[0].points[0]) === 'x,y,curve', 'lfo');
@@ -3102,8 +3135,10 @@ export function runChecks(recorded) {
         if (t.kind !== 'synth' && (key === 'mods' || key === 'lfos')) continue;
         if (t.kind !== 'drums' && (key === 'padNames' || key === 'padSounds')) continue;
         if (t.kind !== 'sampler' && key === 'sound') continue;
+        if (t.kind === 'drums' && key === 'arp') continue; // a kit has no arpeggiator (format 11)
         ok(JSON.stringify(t[key]) !== JSON.stringify(plain[key]), 'track ' + id + '.' + key + ' is the default');
       }
+      if (t.kind !== 'drums') for (const k of Object.keys(t.arp)) ok(t.arp[k] !== plain.arp[k], 'track ' + id + ' arp ' + k + ' is the default');
       for (const pid of Object.keys(t.params)) ok(t.params[pid] !== plain.params[pid] || plain.params[pid] === undefined, 'track ' + id + ' param ' + pid + ' is the default');
       for (const fx of t.effects) ok(fx.on === false && fx.link !== '' && fx.params.time !== 375 && fx.params.mix !== 0.25 && fx.params.sync === 1, 'effect ' + fx.id);
     }
@@ -3229,6 +3264,8 @@ export function runChecks(recorded) {
       { op: 'trackMove', trackId: 'S', index: 0 },
       { op: 'paramSet', trackId: 'S', param: 'filter1.cutoff', value: 999 },
       { op: 'paramSet', trackId: 'D', param: 'kick.tune', value: 3 },
+      { op: 'arpSet', trackId: 'S', key: 'mode', value: 0 },
+      { op: 'arpSet', trackId: 'P', key: 'gate', value: 0.6 },
       { op: 'modSet', trackId: 'S', modId: 'm2', key: 'way', value: '' },
       { op: 'modRemove', trackId: 'S', modId: 'm1' },
       { op: 'modAdd', trackId: 'S', mod: { id: 'm9', source: 'lfo2', target: 'osc1.level', amount: 0.1 } },

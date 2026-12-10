@@ -11,6 +11,7 @@
 // Recorded again for song format 8: mixer routes (mixRouteSet, mixRouteRemove, mixRouteOnly).
 // Recorded again for song format 9: the pan law (songSet panLaw) and a note's pan, release and slide.
 // Recorded again for song format 10: automation clips, their points and their blocks.
+// Recorded again for song format 11: the arpeggiator of an instrument (arpSet), undone once.
 
 import { createSong, createTrack, createPattern, createEffect, createSlotEffect } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
@@ -313,6 +314,17 @@ export function makeRecording() {
   add({ op: 'placeAdd', placement: { id: 'l-13', patternId: 'a-3', lane: 2, startStep: 16 } });
   add(add({ op: 'autoRemove', autoId: 'a-3' }));
   add({ op: 'autoRemove', autoId: 'a-3' });
+
+  // The arpeggiator (song format 11): the bass arps up-down over two octaves, the sampler (back
+  // from its removal, so its arp came back with it) repeats each note; one change is undone.
+  add({ op: 'arpSet', trackId: 't-1', key: 'mode', value: 3 });
+  add({ op: 'arpSet', trackId: 't-1', key: 'range', value: 2 });
+  add({ op: 'arpSet', trackId: 't-1', key: 'time', value: 3 });
+  add({ op: 'arpSet', trackId: 't-1', key: 'gate', value: 0.8 });
+  add({ op: 'arpSet', trackId: 't-1', key: 'slide', value: 0.25 });
+  add({ op: 'arpSet', trackId: 't-5', key: 'mode', value: 1 });
+  add({ op: 'arpSet', trackId: 't-5', key: 'repeat', value: 3 });
+  add(add({ op: 'arpSet', trackId: 't-5', key: 'chord', value: 1 }));
 
   add({ op: 'patternAdd', pattern: createPattern('p-7', 'Fill', 8), index: 2 });
   add({ op: 'placeAdd', placement: { id: 'l-10', patternId: 'p-7', lane: 2, startStep: 200 } });
