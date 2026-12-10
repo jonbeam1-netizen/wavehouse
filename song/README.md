@@ -18,7 +18,7 @@ The song itself as plain data, and the only code that changes it.
 | `defs.js` | Turns the data files into one `Defs` object |
 | `hash.js` | The song's fingerprint |
 
-## How a song is put together (format 10, the FL way)
+## How a song is put together (format 11, the FL way)
 
 - **Instruments** are `song.tracks` (kind `synth`, `drums` or `sampler`), in the order of `song.trackOrder`. An instrument has its sound, its own effects, volume, pan, mute, solo, its share of the swing, and `mixer`: the number of the mixer track it plays into (0 = the master). It owns no patterns.
 - **A pattern is one thing for the whole song and holds every instrument.** `song.patterns`, in the order of `song.patternOrder`. A pattern has an id, a name (`''` shows as "Pattern N" by its place in the list), a colour (`-1` = the default), a length in steps, and `parts`: per instrument (by track id) its `notes` and its `rowSteps` (a loop length per row).
@@ -154,6 +154,18 @@ A knob or fader that moves by itself while the song plays, the FL way: an **auto
 | A point | `autoPointAdd { autoId, point }`, `autoPointRemove { autoId, pointId }`, `autoPointSet { autoId, pointId, changes: { tick?, value?, tension? } }` (one drag is one undo step) |
 | A block of a clip | `placeAdd { placement: { id, patternId: clipId, lane, startStep, ... } }` (all the block edits as for patterns) |
 
+## The arpeggiator (format 11, item 69)
+
+Every synth and sampler has an arp, the FL way with our own names: it plays the notes you hold one after another, in time with the song.
+
+- **On the track:** `track.arp = { mode, time, gate, range, repeat, slide, chord }`, numbers of `data/arp.json` (`Defs.arp`). `mode` 0 = Off (the notes play as written); the choices (`mode`, `time`, `chord`) are stored as their index. A kit keeps the defaults (it has no arp; `arpSet` is refused on it).
+- **Not part of the sound:** loading a preset leaves the arp alone; it cannot be modulated or automated.
+- **The same everywhere:** the arp works on the notes of patterns (sequencer and piano roll) and on live keys and MIDI. Random is worked out from the track id and the step, so every PC in a room and every WAV export get the same notes.
+
+| What | Edit |
+|---|---|
+| One setting | `arpSet { trackId, key: 'mode' / 'time' / 'gate' / 'range' / 'repeat' / 'slide' / 'chord', value }` -> `arpSet` (the old value); one drag is one undo step |
+
 ## The edits the windows use
 
 | What | Edit |
@@ -185,6 +197,7 @@ Several edits that belong together go in one `batch` (all or nothing, one undo s
   - Format 7 to 8 (play-tests 0.004 and 0.005): every numbered mixer track gets one route, into the master at 1, the master none. That is where every mixer track went before, so the song sounds the same bit for bit. Proof: `tools/oldsongs/song7.json` (a format 7 song with mixer tracks, slots, pans, faders and a muted mixer track), rendered by the engine before routes (`recorded.json`, `f7-mixer`), engine-check group `convert`.
   - Format 8 to 9 (the builds after 0.005; item 58): the song gets `panLaw: 'old'` (the balance it was made with), every note `pan: 0`, `release: 1`, `slide: 0`. So the song sounds the same bit for bit. Proof: `tools/oldsongs/song8.json` (a format 8 song with instrument, mixer track, master, drum pad, oscillator and sampler pans, pan modulation and a route), rendered by the engine of commit 4054bc8, before format 9 (`recorded.json`, `f8-pan`), engine-check group `convert`; song-check group 13; files-check.
   - Format 9 to 10 (the builds after 0.005; item 58, automation): the song gets an empty table of automation clips (`autos: {}`). Nothing moves by itself, so the song sounds the same bit for bit. Proof: `tools/oldsongs/song9.json` (song8.json opened by the format 9 code, then given the even pan law and notes with their own pan, release and slide), rendered by the engine of commit e9a8439, before format 10 (`recorded.json`, `f9-notes`), engine-check group `convert`; song-check group 13; files-check.
+  - Format 10 to 11 (play-test 0.006 and after; item 69, the arpeggiator): every instrument gets its arp, Off, every setting at its start value. An arp that is Off lets every note through as it is, so the song sounds the same bit for bit. Proof: `tools/oldsongs/song10.json` (song9.json opened by the format 10 code, then given four automation clips), rendered by the engine of commit c29edba, before format 11 (`recorded.json`, `f10-auto`), engine-check group `convert`; song-check group 13.
 
 ## Playing (the session)
 
@@ -194,7 +207,7 @@ Several edits that belong together go in one `batch` (all or nothing, one undo s
 
 ## Checks
 
-`tools/song-check.html?mute=1` (no view, no sound): group 13 converts the old songs of `tools/oldsongs/`; every op with undo and redo, refused edits, the edit replay from an empty song (`tools/songcheck/recorded.json`), the store alone and online, `cleanSong`, and one full song that must come through clean + validate with every field unchanged. Group 9c checks players' own sounds (the table, its limits, refs, cleanSong, two friends loading the same sound); group 9d mixer routes (the helpers, loops in every shape, solo in each case, cleanSong, two friends closing a loop at once); `recorded.json` was recorded again for format 8 (the same 185 edits as for format 7, plus 7 route edits), and again for format 9 (199 edits: 7 more for the pan law and a note's pan, release and slide), and again for format 10 (226 edits: clips, points, blocks of clips, a clip removed and restored). Group 16 checks automation (the line's maths against `input/paramMath.js`, where it puts a control at a song step, the edits and undos, limits, cleanSong, the shown song).
+`tools/song-check.html?mute=1` (no view, no sound): group 13 converts the old songs of `tools/oldsongs/`; every op with undo and redo, refused edits, the edit replay from an empty song (`tools/songcheck/recorded.json`), the store alone and online, `cleanSong`, and one full song that must come through clean + validate with every field unchanged. Group 9c checks players' own sounds (the table, its limits, refs, cleanSong, two friends loading the same sound); group 9d mixer routes (the helpers, loops in every shape, solo in each case, cleanSong, two friends closing a loop at once); `recorded.json` was recorded again for format 8 (the same 185 edits as for format 7, plus 7 route edits), and again for format 9 (199 edits: 7 more for the pan law and a note's pan, release and slide), and again for format 10 (226 edits: clips, points, blocks of clips, a clip removed and restored), and again for format 11 (222 edits: 9 more, `arpSet` on a synth and a sampler and one undone). Group 16 checks automation (the line's maths against `input/paramMath.js`, where it puts a control at a song step, the edits and undos, limits, cleanSong, the shown song).
 
 ## The windows (stage 1b)
 

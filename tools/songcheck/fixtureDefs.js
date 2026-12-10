@@ -74,6 +74,13 @@ export const fixtureRaw = {
   ] },
   limits: { maxTracks: 4, maxPatterns: 8, maxNotesPerPattern: 6, maxLanes: 4, maxEffects: 2, mixerTracks: 4, mixerSlots: 4, bpmMin: 60, bpmMax: 200 },
   wavetables: { tables: [{ id: 'basic', name: 'Basic', frames: 4 }] },
+  // Item 69: the arpeggiator's Chord choices (Auto, then these). Its own params come from the
+  // built-in fallback of song/defs.js (DEFAULT_ARP_RAW), so that path is checked too.
+  chords: { chords: [
+    { id: 'maj', name: 'Major', short: 'Maj', steps: [0, 4, 7] },
+    { id: 'min', name: 'Minor', short: 'min', steps: [0, 3, 7] },
+    { id: 'bad', name: 'no steps, skipped' },
+  ] },
   presets: {
     synth: [{ id: 'init', name: 'Init', kind: 'synth', tag: 'lead', params: { 'osc1.level': 0.5 } }], drums: [],
     sampler: [{ id: 'loop-thud', name: 'Loop Thud', kind: 'sampler', tag: 'bass', sound: { kind: 'builtin', id: 'thud' }, params: { 'loop.mode': 1 } }],

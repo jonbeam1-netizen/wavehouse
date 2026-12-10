@@ -1,11 +1,12 @@
 // The Setup page of the synth window: what is set once per sound (quality, the synth's volume,
-// which envelope is the volume, how the filters are joined), this player's own habits (what a
+// which envelope is the volume, how the filters are joined), the arpeggiator (item 69), this player's own habits (what a
 // double-click on a knob does, whether block tools take routes along), and a short list of what
 // the hands can do on any control. The habits are kept on this PC (the settings save entry) and
 // are never part of the song.
 
 import * as W from '../widgets/index.js';
 import { ACTION_SETUP_SET } from '../../input/actions.js';
+import { createArpSection } from '../arpSection.js';
 
 /** @typedef {import('../../song/song.js').Track} Track */
 /** @typedef {import('../../uiState.js').UiState} UiState */
@@ -103,6 +104,11 @@ export function createSetupPage(b) {
   if (ampEnv) sound.body.append(line('Volume envelope', b.choice(ampEnv, { list: false, width: '4.4rem' }), 'Which envelope shapes the volume of every note.'));
   if (routing) sound.body.append(line('Filters', b.choice(routing, { list: false, width: '4.4rem' }), 'Series: filter 1 runs into filter 2. Parallel: both side by side.'));
 
+  // ---- the arpeggiator (item 69): part of the song, like the sound ----
+  const arpPart = part('Arp', 'Plays the notes you hold one after another, in time with the song. Off = the notes as they are.');
+  const arp = createArpSection(b.defs);
+  arpPart.body.append(arp.el);
+
   // ---- this player's habits ----
   const mine = part('Your habits', 'Kept on this PC for every song. Not part of the song.');
   const dbl = pick('doubleClick', [{ value: 'reset', label: 'Start value' }, { value: 'type', label: 'Type a value' }]);
@@ -118,11 +124,12 @@ export function createSetupPage(b) {
   for (const [what, does] of HABITS) grid.append(W.el('dt', '', what), W.el('dd', '', does));
   hands.body.append(grid);
 
-  root.append(sound.el, mine.el, hands.el);
+  root.append(sound.el, arpPart.el, mine.el, hands.el);
 
   return {
     el: root,
     update(t, ui) {
+      arp.update(t, ui);
       const su = ui.synthUi || { doubleClick: 'reset', blockRoutes: true };
       dbl.update(su.doubleClick === 'type' ? 'type' : 'reset');
       routes.update(su.blockRoutes === false ? '0' : '1');

@@ -839,6 +839,14 @@
 .setup-habits dt { color: var(--accent); font-weight: 650; white-space: nowrap; }
 .setup-habits dd { margin: 0; color: var(--text-2); }
 
+/* ---- the Arp section (item 69): the synth's Setup page and the sampler's Effects page ---- */
+.arp-sec { display: grid; gap: 0.5rem; min-width: 0; padding-top: 0.35rem; border-top: 1px solid var(--synth-sub-line); }
+.arp-dir { display: flex; flex-wrap: wrap; }
+.arp-dir .tab { flex: 1 1 auto; text-transform: none; letter-spacing: 0; font-size: var(--fs-xs); }
+.arp-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.4rem 0.3rem; min-width: 0; }
+.arp-row > .knob { flex: 1 1 0; min-width: 2.6rem; max-width: 4.4rem; }
+.arp-sec.is-off .arp-row { opacity: 0.55; }
+
 /* ================================================================ the menus */
 .ctl-menu, .blk-menu-sheet { position: fixed; z-index: 60; min-width: 13.5rem; max-width: min(26rem, calc(100vw - 1rem)); }
 .ctl-menu-pop .choice-backdrop, .blk-menu-pop .choice-backdrop { z-index: 59; }

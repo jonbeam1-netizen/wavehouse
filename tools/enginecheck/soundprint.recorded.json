@@ -1,5 +1,6 @@
 {
  "about": "Every built-in synth preset and drum kit as the engine made it before the synth and drum round added controls, rendered by tools/enginecheck/soundprint.js. \"synth\" and \"drums\": each sound alone, recorded at commit b4642fa. \"synthRepeat\" (the same key hit again while its tail rings), \"chainSynth\" and \"chainDrums\" (through the whole sound thread): recorded from a copy of the code of commit b4642fa served from a temporary folder, with the check file of today. Recorded 2026-11-29 in Chromium on Jon's PC. Never re-record this to make a failing check pass: a difference means old presets, kits and songs sound different. Sounds added later are not in here.",
+ "changedOnPurpose": { "init": "Item 72 (2026-12-10): Init became a bare saw on oscillator 1, on purpose (Jon's request). Its old prints stay here for the record and are no longer compared; engine check group presets checks the new Init on its own." },
  "sampleRate": 48000,
  "synth": {
   "rubber-sub": {

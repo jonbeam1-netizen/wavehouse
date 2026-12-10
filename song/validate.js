@@ -221,6 +221,13 @@ function addTrack(song, id, t, defs, links) {
       if (isObj(shape)) applyEdit(song, { op: OP.lfoSet, trackId: id, index, shape: { points: listOf(shape.points) } }, defs);
     }
   }
+  // The arpeggiator (format 11), setting by setting: a bad one keeps its default, the rest stay.
+  if ((t.kind === 'synth' || t.kind === 'sampler') && isObj(t.arp) && defs.arp) {
+    for (const def of defs.arp.params) {
+      const v = own(t.arp, def.id);
+      if (typeof v === 'number') applyEdit(song, { op: OP.arpSet, trackId: id, key: def.id, value: v }, defs);
+    }
+  }
   addEffects(song, id, t.effects, defs, links);
   return true;
 }

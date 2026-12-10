@@ -559,6 +559,34 @@ export async function runFilesChecks(onResult) {
     const n = s.patterns.b2 && s.patterns.b2.parts.bass ? s.patterns.b2.parts.bass.notes.b2c : null;
     return s.panLaw === 'even' && !!n && n.slide === 250 && n.release === 0.5 && n.pan === 0.4 && s.name === 'Even and sliding (from 0.005)' && s.format === FORMAT || JSON.stringify(n) + ' ' + s.name;
   });
+  // Item 69: the arpeggiator (song format 11).
+  await check('a song file of format 10 (play-test 0.006, made before the arpeggiator) opens converted: every arp Off, the same music', () => {
+    const s = sampleSong('Ten');
+    const ten = Object.assign(JSON.parse(JSON.stringify(s)), { format: 10 });
+    for (const t of Object.values(ten.tracks)) delete /** @type {any} */ (t).arp;
+    const a = songFromFileText(JSON.stringify({ kind: FILE_KIND, format: 10, playtest: '0.006', name: 'Ten', song: ten }), defs);
+    const same = !!a.song && JSON.stringify(Object.assign({}, a.song, { name: '' })) === JSON.stringify(Object.assign({}, s, { name: '' }));
+    return a.error === '' && !!a.converted && a.converted.from === 10 && same && a.song.name === 'Ten (from 0.006)' &&
+      Object.values(a.song.tracks).every((/** @type {any} */ t) => t.arp && t.arp.mode === 0) || a.error + ' ' + (a.song && a.song.name);
+  });
+  await check('the recorded format 10 song (tools/oldsongs/song10.json, four automation clips) opens from a song file, converted, with every clip kept and every arp Off', async () => {
+    const res = await fetch(new URL('../oldsongs/song10.json', import.meta.url), { cache: 'no-store' });
+    if (!res.ok) return 'song10.json could not be read';
+    const raw = await res.json();
+    const r = songFromFileText(JSON.stringify({ kind: FILE_KIND, format: 10, playtest: '0.006', name: raw.name, song: raw }), defs);
+    const s = /** @type {any} */ (r.song);
+    if (!s || !r.converted) return 'not opened converted: ' + r.error;
+    return Object.keys(s.autos).length === Object.keys(raw.autos).length && Object.values(s.tracks).every((/** @type {any} */ t) => t.arp.mode === 0) &&
+      s.name === 'Moving parts (from 0.006)' && s.format === FORMAT || s.name;
+  });
+  await check('a song file with arps on keeps every setting through saving and opening', () => {
+    const s = sampleSong('Arps');
+    const ids = Object.keys(s.tracks).filter((id) => s.tracks[id].kind !== 'drums');
+    if (!ids.length) return 'the sample song has no synth or sampler';
+    for (const id of ids) s.tracks[id].arp = { mode: 4, time: 3, gate: 0.3, range: 3, repeat: 2, slide: 0.4, chord: 2 };
+    const a = songFromFileText(songToFileText(s, { playtest: '0.042' }), defs);
+    return a.error === '' && !!a.song && ids.every((id) => JSON.stringify(a.song.tracks[id].arp) === JSON.stringify(s.tracks[id].arp)) || a.error + ' ' + (a.song && JSON.stringify(a.song.tracks[ids[0]].arp));
+  });
   await check('a song file with automation keeps every clip, point and block through saving and opening', () => {
     const s = sampleSong('Moving');
     s.autos.AX = { id: 'AX', name: 'Sweep', color: 3, lengthSteps: 32, target: { kind: 'mix', id: '1', sub: '', param: 'pan' },

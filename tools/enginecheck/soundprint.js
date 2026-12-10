@@ -345,10 +345,13 @@ export async function checkSoundprints(record, data) {
   Object.assign(now, await makeChainPrints(/** @type {any} */ (data), Object.keys(then.chainSynth || {}).concat(Object.keys(then.chainDrums || {}))));
   let exact = 0;
   let close = 0;
+  // Sounds changed on purpose since they were recorded (item 72: Init): not compared.
+  const changed = then.changedOnPurpose || {};
   for (const [kind, label] of [['synth', 'Preset'], ['drums', 'Kit'], ['synthRepeat', 'Preset, same key again'],
     ['chainSynth', 'Preset, whole sound thread'], ['chainDrums', 'Kit, whole sound thread']]) {
     const recorded = then[kind] || {};
     for (const id of Object.keys(recorded)) {
+      if (Object.prototype.hasOwnProperty.call(changed, id)) continue;
       const mine = /** @type {any} */ (now)[kind][id];
       if (!mine) { record(g, label + ' ' + id, false, 'this sound is gone from data/presets.json'); continue; }
       const c = comparePrints(mine, recorded[id]);
@@ -357,8 +360,12 @@ export async function checkSoundprints(record, data) {
     }
   }
   let total = 0;
-  for (const kind of ['synth', 'drums', 'synthRepeat', 'chainSynth', 'chainDrums']) total += Object.keys(then[kind] || {}).length;
-  record(g, 'Every recorded preset and kit sounds as it did (' + total + ' renders: each alone, the same key again, and through the whole sound thread)', exact + close === total && total >= 93,
-    exact + ' the same bit for bit, ' + close + ' the same to within ' + TOLERANCE + ' (another PC or browser rounds differently), ' + (total - exact - close) + ' different');
+  let skipped = 0;
+  for (const kind of ['synth', 'drums', 'synthRepeat', 'chainSynth', 'chainDrums']) {
+    for (const id of Object.keys(then[kind] || {})) { if (Object.prototype.hasOwnProperty.call(changed, id)) skipped++; else total++; }
+  }
+  record(g, 'Every recorded preset and kit sounds as it did (' + total + ' renders: each alone, the same key again, and through the whole sound thread)', exact + close === total && total + skipped >= 93,
+    exact + ' the same bit for bit, ' + close + ' the same to within ' + TOLERANCE + ' (another PC or browser rounds differently), ' + (total - exact - close) + ' different' +
+    (skipped ? '; ' + skipped + ' not compared, changed on purpose: ' + Object.keys(changed).join(', ') : ''));
   return now;
 }

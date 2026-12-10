@@ -127,6 +127,7 @@ export function targetKey(edit) {
     case OP.songSet: return 'songSet|' + edit.key;
     case OP.trackSet: return 'trackSet|' + edit.trackId + '|' + edit.key;
     case OP.paramSet: return 'paramSet|' + edit.trackId + '|' + edit.param;
+    case OP.arpSet: return 'arpSet|' + edit.trackId + '|' + edit.key;
     case OP.modSet: return 'modSet|' + edit.trackId + '|' + edit.modId + '|' + edit.key;
     case OP.fxSet: return 'fxSet|' + edit.trackId + '|' + edit.fxId + '|' + edit.key;
     case OP.mixSet: return 'mixSet|' + edit.mixer + '|' + edit.key;
@@ -157,6 +158,7 @@ export function targetKey(edit) {
 export function knobKey(edit) {
   if (!edit || typeof edit !== 'object') return null;
   if (edit.op === OP.paramSet) return targetKey(edit);
+  if (edit.op === OP.arpSet) return targetKey(edit);
   if (edit.op === OP.fxSet && edit.key !== 'link') return targetKey(edit);
   if (edit.op === OP.modSet && edit.key === 'amount') return targetKey(edit);
   if (edit.op === OP.trackSet && (edit.key === 'volume' || edit.key === 'pan' || edit.key === 'swing')) return targetKey(edit);

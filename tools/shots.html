@@ -128,6 +128,9 @@
     { ctlMenu: ['synth', 'filter1.cutoff'] }   the control menu of a control, as a right click opens it:
                                    ['synth', param] a knob of the first synth (in its window), ['mix:1',
                                    'volume'] a mixer fader, ['track:drums', 'pan'] a sequencer knob
+    Item 69, the arpeggiator:
+    { arp: 'synth' | 'sampler' }   the first track of that kind gets an arp that is on: Up-down, 1/16 T,
+                                   gate 70 %, 2 octaves, each note twice, a little slide, Chord Minor 7
     { wait: ms }
 
   The layout of the windows is kept on the PC, so every view starts by naming the layout it wants.
@@ -209,6 +212,8 @@ const VIEWS = {
   'synth-effects': [...SYNTH, { click: 'Effects' }],
   'synth-routes': [...SYNTH, { click: 'Routes' }],
   'synth-setup': [...SYNTH, { click: 'Setup' }],
+  // Item 69: the Arp part of the Setup page, switched on; and the sampler's, on its Effects page.
+  'synth-arp': [...SYNTH, { arp: 'synth' }, { click: 'Setup' }],
   drums: [...START, { layout: 'default' }, { inst: 'drums' }, { wait: 300 }, { act: ['synthMax'] }],
   // A synth window that is not maximised, at a given size: the size from the address (iw, ih),
   // the smallest it can be made (data/layouts.json, "min"), the size of the window in item 35
@@ -282,6 +287,7 @@ const VIEWS = {
   'smp-win-reverse': [...START, { layout: 'default' }, { sampler: 'smp-backwards-swell' }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { act: ['synthMax'] }, { wait: 400 }],
   'smp-win-zoom': [...START, { layout: 'default' }, { sampler: 'smp-wobble-reese' }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { act: ['synthMax'] }, { waveZoom: [3, 0.4] }, { wait: 400 }],
   'smp-picker': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { act: ['synthMax'] }, { soundMenu: 'sampler' }, { sounds: true }, { wait: 300 }],
+  'smp-arp': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { act: ['synthMax'] }, { arp: 'sampler' }, { page: 'fx' }],
   'smp-effects': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { act: ['synthMax'] }, { page: 'fx' }],
   'browser-sampler': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { browserTo: 'Sampler presets' }],
   'pianoroll-kit': [...START, { layout: 'default' }, { song: true }, { padSound: [6, 'clap'] }, { pick: 'drums' }, { only: 'pianoroll' }],
@@ -798,6 +804,15 @@ async function run() {
       });
     }
     else if (step.autos) paintAutos(debug);
+    else if (step.arp) {
+      // Item 69: an arp that is on, every setting off its start value.
+      const t = debug.song().trackOrder.map((id) => debug.song().tracks[id]).find((x) => x.kind === step.arp);
+      if (t) {
+        const chord = Math.max(0, debug.defs().arp.byId.chord.choices.findIndex((c) => /minor 7/i.test(c)));
+        const set = { mode: 3, time: 5, gate: 0.7, range: 2, repeat: 2, slide: 0.15, chord };
+        for (const [key, value] of Object.entries(set)) debug.store.request({ op: 'arpSet', trackId: t.id, key, value });
+      }
+    }
     else if (step.ctlMenu) {
       // A right click on a control, as the input layer reports it (the desk's menu outside the instrument windows).
       const [who, param] = step.ctlMenu;
