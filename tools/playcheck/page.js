@@ -165,7 +165,7 @@ async function main() {
   d.act('newSong');
   await sleep(600);
   const song = () => d.song();
-  check('a new song is song format 10 with a first, empty pattern, no loaded sounds, no automation clips, and the master plus 16 mixer tracks', song().format === 10 && song().patternOrder.length === 1
+  check('a new song is song format 11 with a first, empty pattern, no loaded sounds, no automation clips, and the master plus 16 mixer tracks', song().format === 11 && song().patternOrder.length === 1
     && !!song().autos && Object.keys(song().autos).length === 0
     && !!song().sounds && Object.keys(song().sounds).length === 0 && Object.keys(song().patterns[song().patternOrder[0]].parts).length === 0
     && song().mixer.length === 17 && song().trackOrder.every((/** @type {string} */ t) => song().tracks[t].mixer === 0),
@@ -262,6 +262,7 @@ async function main() {
   await checkItem57(win, d);
   await checkItem58(win, d);
   await checkItem58Auto(win, d);
+  await checkItem69And72(win, d);
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
@@ -1743,4 +1744,64 @@ async function checkItem58Auto(win, d) {
   check('item 58 automation: opening the clip\'s block (a double-click) shows its clip in the Automation window', ui().auto.clipId === clipId, ui().auto.clipId);
   for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
   d.act('tabSelect', { group: 'playMode', id: 'pattern' });
+}
+
+/**
+ * Item 69, the arpeggiator: the real Setup page of the synth window, a click on a direction
+ * button, a live key that keeps sounding through the arp, its silence after the key, undo.
+ * Item 72: Init and a new synth instrument are the bare saw of data/presets.json "init".
+ * @param {any} win
+ * @param {any} d
+ * @returns {Promise<void>}
+ */
+async function checkItem69And72(win, d) {
+  const doc = win.document;
+  const song = () => d.song();
+  const shownEl = (/** @type {string} */ sel) => [...doc.querySelectorAll(sel)].find((e) => /** @type {any} */ (e).getClientRects().length > 0) || null;
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+  d.act('cancel');
+  if (d.sessionStore.session.playing) d.act('playToggle');
+  await until(() => !d.meter().playing, 3000);
+  d.act('newSong');
+  await sleep(600);
+  const synth = song().trackOrder.find((/** @type {string} */ t) => song().tracks[t].kind === 'synth');
+  d.act('trackSelect', { id: synth });
+  d.windows.instrument(synth);
+  await shown(d);
+  const setupBtn = /** @type {any} */ (shownEl('.page-btn[data-id="setup"]'));
+  if (setupBtn) setupBtn.click();
+  await shown(d);
+  const up = /** @type {any} */ (shownEl('.arp-dir .tab[data-id="1"]'));
+  if (up) up.click();
+  await shown(d);
+  const arp = () => song().tracks[synth].arp;
+  check('item 69: the synth window\'s Setup page shows the Arp; a click on "Up" switches it on (an arpSet edit) and the button shows it',
+    !!up && arp().mode === 1 && !!shownEl('.arp-dir .tab.is-selected[data-id="1"]') && !shownEl('.arp-sec.is-off'), JSON.stringify({ up: !!up, arp: arp() }));
+  // A live key held with the arp on: the synth keeps sounding; after the key it falls silent.
+  d.act('noteOn', { pitch: 60, vel: 0.8 });
+  let peak = 0;
+  await until(() => { const m = d.meter(); if (m && m.tracks) peak = Math.max(peak, m.tracks[synth] || 0); return peak > 0.0005; }, 3000);
+  await sleep(500);
+  d.act('noteOff', { pitch: 60 });
+  const quiet = await until(() => { const m = d.meter(); return !!m && !!m.tracks && (m.tracks[synth] || 0) < 0.0002; }, 4000);
+  check('item 69: a key held with the arp on sounds through the arp, and the synth falls silent after it is let go', arp().mode === 1 && peak > 0.0005 && quiet, 'peak ' + peak.toFixed(4) + ', quiet ' + quiet);
+  const wasOn = arp().mode === 1;
+  d.act('undo');
+  check('item 69: one undo switches the arp off again', wasOn && arp().mode === 0, JSON.stringify(arp()));
+
+  // Item 72: Init loads the bare saw (the preset "init" of the data); a new synth starts as it.
+  const init = d.defs().presets.synth.find((/** @type {any} */ x) => x.id === 'init');
+  const matches = (/** @type {string} */ id) => !!init && Object.keys(init.params).every((k) => song().tracks[id].params[k] === d.defs().synth.byId[k].default || song().tracks[id].params[k] === init.params[k]) &&
+    Object.keys(init.params).every((k) => Math.abs(song().tracks[id].params[k] - init.params[k]) < 1e-9);
+  d.act('patchInit');
+  await shown(d);
+  check('item 72: Init sets the synth to the bare saw (osc 1 a saw, the rest off, no filter, no routes)', matches(synth) && song().tracks[synth].mods.length === 0 && song().tracks[synth].params['filter1.on'] === 0,
+    JSON.stringify({ f1: song().tracks[synth].params['filter1.on'], mods: song().tracks[synth].mods.length }));
+  const before = song().trackOrder.length;
+  d.act('trackAdd', { kind: 'synth' });
+  await shown(d);
+  const added = song().trackOrder[song().trackOrder.length - 1];
+  check('item 72: a newly added synth instrument starts as Init (the bare saw), and says Init', song().trackOrder.length === before + 1 && matches(added) && d.ui().patch[added] && d.ui().patch[added].id === 'init',
+    JSON.stringify({ added, f1: song().tracks[added] && song().tracks[added].params['filter1.on'] }));
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
 }
