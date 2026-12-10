@@ -1500,7 +1500,7 @@ async function checkQuality(engine, defs) {
 
   g = 'Defaults';
   const sp = defs.synth.byId;
-  record(g, 'A new synth track starts filtered, not a raw buzz', sp['filter1.on'].default === 1 && sp['filter1.cutoff'].default <= 6000 && sp['osc1.unison'].default === 1,
+  record(g, 'The synth param defaults (what every preset builds on) are filtered, not a raw buzz (a new synth track starts from Init, item 72)', sp['filter1.on'].default === 1 && sp['filter1.cutoff'].default <= 6000 && sp['osc1.unison'].default === 1,
     'filter 1 on at ' + sp['filter1.cutoff'].default + ' Hz, envelope ' + sp['env1.attack'].default + '/' + sp['env1.decay'].default + '/' + sp['env1.sustain'].default + '/' + sp['env1.release'].default);
   const initKit = defs.presets.drums.find((k) => k.id === 'kit-init');
   record(g, 'A new drum track gets the balanced default kit', !!initKit && Object.keys(initKit.params).length === 0, 'Init Kit is the defaults (checked for loudness above)');

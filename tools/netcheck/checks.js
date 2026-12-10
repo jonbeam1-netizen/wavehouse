@@ -155,10 +155,11 @@ export async function runNetChecks(timing, onResult) {
     return s.reason === 'full' && host.room.status().players.length === 4 || JSON.stringify(s);
   });
 
-  await check('this play-test speaks net protocol 10 and song format 10 (hello and accept carry the protocol; the song carries routes, its pan law and its automation clips)', () => {
-    return PROTOCOL === 10 && FORMAT === 10 && make.hello('v', 'g', {}).protocol === 10 && make.accept('v').protocol === 10
-      && host.store.song.format === 10 && g1.store.song.format === 10 && Array.isArray(g1.store.song.mixer) && !('master' in g1.store.song)
+  await check('this play-test speaks net protocol 11 and song format 11 (hello and accept carry the protocol; the song carries routes, its pan law, its automation clips and every instrument\'s arp)', () => {
+    return PROTOCOL === 11 && FORMAT === 11 && make.hello('v', 'g', {}).protocol === 11 && make.accept('v').protocol === 11
+      && host.store.song.format === 11 && g1.store.song.format === 11 && Array.isArray(g1.store.song.mixer) && !('master' in g1.store.song)
       && !!g1.store.song.autos && typeof g1.store.song.autos === 'object'
+      && g1.store.song.trackOrder.every((/** @type {string} */ id) => !!g1.store.song.tracks[id].arp)
       && g1.store.song.panLaw === host.store.song.panLaw && (g1.store.song.panLaw === 'even' || g1.store.song.panLaw === 'old')
       && g1.store.song.mixer.every((/** @type {any} */ mt, /** @type {number} */ n) => JSON.stringify(mt.routes) === (n === 0 ? '[]' : '[{"to":0,"amount":1}]')) || 'protocol ' + PROTOCOL + ', format ' + FORMAT;
   });
@@ -199,6 +200,49 @@ export async function runNetChecks(timing, onResult) {
     const s = old.room.status();
     old.transport.dispose();
     return s.reason === 'version' && host.room.status().players.length === 4 || JSON.stringify(s);
+  });
+
+  await check('a player on net protocol 10 (play-test 0.006, before the arpeggiator) is refused like another version, even with the same play-test number', async () => {
+    const old = makePlayer(loop, 'old10', timing);
+    // Its hello says protocol 10: every hello sent while it joins is changed on its way out.
+    const realStringify = JSON.stringify;
+    /** @type {any} */ (JSON).stringify = function (/** @type {any} */ v, /** @type {any[]} */ ...rest) {
+      if (v && typeof v === 'object' && v.type === 'hello') v = Object.assign({}, v, { protocol: 10 });
+      return realStringify.call(JSON, v, ...rest);
+    };
+    try {
+      await old.room.join(code);
+      await waitFor(() => old.transport.status().phase === 'failed', 3000, 'refuse');
+    } finally {
+      /** @type {any} */ (JSON).stringify = realStringify;
+    }
+    const s = old.room.status();
+    old.transport.dispose();
+    return s.reason === 'version' && host.room.status().players.length === 4 || JSON.stringify(s);
+  });
+
+  await check('arp edits travel: a friend switches an instrument\'s arp on and drags its gate, another picks a chord; every PC ends the same, undo is the friend\'s own', async () => {
+    const syn = host.store.song.trackOrder.find((t) => host.store.song.tracks[t].kind === 'synth');
+    if (!syn) return 'no synth in the room\'s song';
+    ok(g1.store.request({ op: 'arpSet', trackId: syn, key: 'mode', value: 3 }), 'mode');
+    const local = g1.store.song.tracks[syn].arp.mode;
+    for (let v = 0; v < 8; v++) ok(g1.store.request({ op: 'arpSet', trackId: syn, key: 'gate', value: 0.2 + v / 10 }, { gesture: 'g1-gate' }), 'gate ' + v);
+    ok(g2.store.request({ op: 'arpSet', trackId: syn, key: 'chord', value: 2 }), 'chord');
+    await settle(loop, everyone);
+    const h = hashSong(host.store.song);
+    const same = [g1, g2, g3].every((p) => hashSong(p.store.song) === h);
+    const a = Object.assign({}, host.store.song.tracks[syn].arp);
+    g1.store.undo();
+    await settle(loop, everyone);
+    const after = Object.assign({}, host.store.song.tracks[syn].arp);
+    const sameAfter = [g1, g2, g3].every((p) => hashSong(p.store.song) === hashSong(host.store.song));
+    // Put it back to Off for the checks after this one.
+    g1.store.undo();
+    g2.store.undo();
+    await settle(loop, everyone);
+    const off = Object.assign({}, host.store.song.tracks[syn].arp);
+    return local === 3 && same && a.mode === 3 && Math.abs(a.gate - 0.9) < 1e-9 && a.chord === 2 && sameAfter && Math.abs(after.gate - 0.5) < 1e-9 && after.mode === 3 && after.chord === 2 && off.mode === 0 && off.chord === 0
+      || JSON.stringify({ local, syn, same, a, after, off });
   });
 
   await check('sampler edits travel: a friend adds a sampler and gives it a sound, another turns its knob, a third gives a kit pad a sound; only names travel, every PC ends the same', async () => {
