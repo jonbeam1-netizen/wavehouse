@@ -189,6 +189,16 @@ export function createApp(deps) {
   // ---------------------------------------------------------------- song and tracks
 
   /**
+   * The synth's Init patch (item 72): the preset "init" of data/presets.json, a bare saw on
+   * oscillator 1; the param defaults if the data has none.
+   * @returns {{id: string, name: string, params: Object<string, number>, mods: any[], lfos: any[]}}
+   */
+  function initPatch() {
+    const p = defs.presets.synth.find((x) => x.id === 'init');
+    return p ? { id: 'init', name: p.name || 'Init', params: Object.assign({}, p.params), mods: [], lfos: [] } : { id: 'init', name: 'Init', params: {}, mods: [], lfos: [] };
+  }
+
+  /**
    * Adds a track at the end and selects it. A new sampler plays the data's default built-in sound.
    * @param {'synth'|'drums'|'sampler'} kind
    * @param {string} [name]      a name to start from (a sound's name); numbered if it is taken
@@ -204,7 +214,10 @@ export function createApp(deps) {
     if (color >= TRACK_COLORS) color = song.trackOrder.length % TRACK_COLORS;
     const full = freeName(name || '', kind);
     const id = store.newId();
-    if (!store.request({ op: 'trackAdd', track: createTrack(defs, kind, id, full, color) }, { gesture })) return false;
+    const track = createTrack(defs, kind, id, full, color);
+    // Item 72: a new synth starts from Init (data/presets.json "init": one plain saw, nothing else).
+    if (kind === 'synth') Object.assign(track.params, initPatch().params);
+    if (!store.request({ op: 'trackAdd', track }, { gesture })) return false;
     if (kind === 'synth') ui.patch[id] = { id: 'init', name: 'Init', changed: false };
     if (kind === 'sampler') ui.patch[id] = { id: 'smp-init', name: 'Init Sampler', changed: false };
     select(id);
@@ -826,7 +839,7 @@ export function createApp(deps) {
       case A.ACTION_PRESET_LOAD: loadSound(action.id); return;
 
       case A.ACTION_PRESET_STEP: stepPreset(Number(action.dir) < 0 ? -1 : 1); return;
-      case A.ACTION_PATCH_INIT: loadPatch({ id: 'init', name: 'Init', params: {}, mods: [], lfos: [] }); return;
+      case A.ACTION_PATCH_INIT: loadPatch(initPatch()); return;
 
       case A.ACTION_NOTE_ON: noteOn(action.pitch, action.vel, !!action.exact, action.via); return;
       case A.ACTION_NOTE_OFF: noteOff(action.pitch); return;

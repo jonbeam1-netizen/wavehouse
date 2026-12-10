@@ -262,7 +262,14 @@ function checkData(raw, defs) {
   }
   record(g, 'Preset params and mod targets exist', bad.length === 0, bad.length ? bad.slice(0, 6).join(', ') : defs.presets.synth.length + ' presets');
   const init = defs.presets.synth.find((p) => p.id === 'init');
-  record(g, 'An init preset that is just the defaults', !!init && Object.keys(init.params).length === 0, init ? 'found' : 'missing');
+  // Item 72: Init is a bare saw on oscillator 1: everything else off, no movement.
+  const ip = init ? /** @type {any} */ (init.params) : {};
+  const sawKey = !!init && !!raw.wavetables.tables[ip['osc1.table']] &&
+    raw.wavetables.tables[ip['osc1.table']].keys.some((/** @type {any} */ k) => Math.abs(k.at - ip['osc1.pos']) < 1e-9 && k.wave.type === 'saw');
+  const bare = !!init && ip['osc1.on'] === 1 && ip['osc2.on'] === 0 && ip['osc3.on'] === 0 && ip['sub.on'] === 0 && ip['noise.on'] === 0 &&
+    ip['filter1.on'] === 0 && ip['filter2.on'] === 0 && ip['osc1.unison'] === 1 && ip['osc1.warp'] === 0 && ip['osc1.warp2'] === 0 &&
+    ip['env1.attack'] === 0 && ip['env1.sustain'] === 1 && (init.mods || []).length === 0 && sawKey;
+  record(g, 'Init is a bare saw: oscillator 1 on a saw frame, the rest off, no filter, no unison, no warp, an instant full envelope, no routes', bare, init ? JSON.stringify(ip).slice(0, 160) : 'missing');
 }
 
 /**
@@ -346,6 +353,7 @@ async function checkTables(engine, raw) {
  */
 async function checkPresets(engine, defs) {
   const g = 'Presets';
+  await checkInitSaw(engine, defs);
   for (const preset of defs.presets.synth) {
     status = 'Preset ' + preset.name + '…';
     draw();
@@ -363,6 +371,52 @@ async function checkPresets(engine, defs) {
     const pass = all.finite && s.peak > 0.003 && all.peak < 1 && all.tailRms < 1e-4 && problems === 0;
     record(g, preset.name + ' (' + preset.tag + ')', pass, 'peak ' + all.peak.toFixed(3) + ', tail ' + all.tailRms.toExponential(1)
       + ', limiter ' + (20 * Math.log10(limit)).toFixed(1) + ' dB' + (problems ? ', PROBLEMS ' + problems + ' ' + r.problems.join('; ') : ''));
+  }
+}
+
+/**
+ * Item 72: Init plays a clean saw at the note's pitch: its harmonics fall as 1/n (even ones
+ * too, so not a square), it starts at once, holds its level, and stops soon after the key.
+ * @param {Engine} engine
+ * @param {Defs} defs
+ * @returns {Promise<void>}
+ */
+async function checkInitSaw(engine, defs) {
+  const g = 'Presets';
+  const init = defs.presets.synth.find((p) => p.id === 'init');
+  if (!init) { record(g, 'Init plays a clean saw', false, 'no init preset'); return; }
+  for (const pitch of [45, 69]) {
+    const song = songWith(defs, init);
+    const r = await engine.renderOfflineDetailed(defs, song, chord([pitch], 0, 1), 1.5);
+    const buf = r.buffer;
+    const sr = buf.sampleRate;
+    const f = hz(pitch);
+    const found = pitchIn(buf, 0.2, 0.9);
+    // Harmonic amplitudes by a DFT at k * f over a whole number of periods.
+    const d = buf.getChannelData(0);
+    const a0 = Math.round(0.2 * sr);
+    const n = Math.round((Math.floor(0.6 * f) * sr) / f);
+    /** @type {number[]} */
+    const amps = [];
+    for (let k = 1; k <= 8; k++) {
+      let re = 0;
+      let im = 0;
+      const w = (2 * Math.PI * k * f) / sr;
+      for (let i = 0; i < n; i++) { re += d[a0 + i] * Math.cos(w * i); im += d[a0 + i] * Math.sin(w * i); }
+      amps.push(Math.hypot(re, im) / n);
+    }
+    const ratios = amps.map((a) => a / amps[0]);
+    const worst = ratios.reduce((m, x, i) => Math.max(m, Math.abs(x * (i + 1) - 1)), 0);
+    // Level: the same at 0.25 s and at 0.9 s (full sustain); silent soon after the key.
+    const early = rmsIn(buf, 0.2, 0.3);
+    const late = rmsIn(buf, 0.85, 0.95);
+    const tail = stats(buf, 1.1, 1.5);
+    const start = rmsIn(buf, 0, 0.005);
+    const drift = 20 * Math.log10(late / early);
+    const pass = Math.abs(found / f - 1) < 0.002 && worst < 0.12 && Math.abs(drift) < 0.2 && tail.peak < 1e-4 && start > 0.5 * early && r.problems.length === 0;
+    record(g, 'Init plays a clean saw at the right pitch (MIDI ' + pitch + '): harmonics 1/n, instant start, full sustain, a short release', pass,
+      found.toFixed(2) + ' Hz (want ' + f.toFixed(2) + '); harmonic x n: ' + ratios.map((x, i) => (x * (i + 1)).toFixed(2)).join(' ') +
+      '; level ' + drift.toFixed(2) + ' dB over the hold; tail peak ' + tail.peak.toExponential(1) + '; first 5 ms ' + (start / early).toFixed(2) + ' of the hold');
   }
 }
 
