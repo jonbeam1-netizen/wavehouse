@@ -126,8 +126,12 @@ export function createSlotColumn(ctx) {
   const limitCeil = W.createKnob({ def: ml.ceiling, scope: 'mix:0', size: 'sm', label: 'Ceiling' });
   limitCeil.el.classList.add('slot-limit-knob');
   limitRow.append(limitOn.el, limitCeil.el);
-  limitRow.hidden = true;
-  col.append(head, who, flow, list, foot, limitRow);
+  // The words and the limiter row share one place of one height and are both always there: the
+  // one not in use is only made invisible, so picking the master adds or takes away nothing.
+  const footBox = W.el('div', 'slot-foot-box');
+  footBox.append(foot, limitRow);
+  W.setClass(limitRow, 'is-off', true);
+  col.append(head, who, flow, list, footBox);
   let whoKey = '';
 
   // ---- the picked slot's controls
@@ -316,8 +320,8 @@ export function createSlotColumn(ctx) {
       if (foot.dataset.hint !== footText) foot.dataset.hint = footText;
       W.setClass(foot, 'is-nowhere', n > 0 && !goes);
       // The master: its limiter's switch and ceiling in the foot's place (the same height).
-      foot.hidden = n === 0;
-      limitRow.hidden = n !== 0;
+      W.setClass(foot, 'is-off', n === 0);
+      W.setClass(limitRow, 'is-off', n !== 0);
       if (n === 0) {
         const m0 = /** @type {any} */ (mt);
         const on = m0.limiter !== false;

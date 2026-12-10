@@ -477,10 +477,12 @@
    the whole of it in its hover hint), so a long list of routes never moves what is under it. */
 .slot-foot { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; height: var(--slot-foot-h); padding-left: 0.1rem; overflow: hidden; }
 .slot-foot.is-nowhere { color: var(--mx-nowhere); }
-.slot-foot[hidden] { display: none; }
+.slot-foot-box { display: grid; flex: none; }
+.slot-foot-box > * { grid-area: 1 / 1; min-width: 0; }
+/* The one of the two not in use keeps its place, unseen (nothing comes or goes when the master is picked). */
+.slot-foot-box > .is-off { visibility: hidden; }
 /* The master's foot (item 62): the safety limiter's switch and ceiling knob, in the same room. */
 .slot-limit { display: flex; align-items: center; gap: 0.4rem; height: var(--slot-foot-h); padding-left: 0.1rem; overflow: hidden; font-size: var(--fs-2xs); color: var(--slot-flow-text); }
-.slot-limit[hidden] { display: none; }
 .slot-limit-knob { flex: none; }
 
 /* The slots, with a line down their left side that ends in an arrow: the way the sound runs. */
