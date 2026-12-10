@@ -30,7 +30,7 @@ import { RATE, FADED, signal, envOf, run, measure, maxDiff, maxStep, fxOf, edges
 const G = 'Band Squash (item 71)';
 const TYPE = 'squash';
 /** The song format Band Squash was added in: it must not change it. */
-const FORMAT_BEFORE = 10;
+const FORMAT_BEFORE = 11; // 11 since item 69 (the arp), merged beside item 71; Band Squash itself adds no format
 
 /** Its processing all off: no lift, no cut, no gains; depth 100% (so only the bands are heard). */
 const FLAT = { mix: 1, up: 0, down: 0, input: 0, output: 0, lowGain: 0, midGain: 0, highGain: 0 };
