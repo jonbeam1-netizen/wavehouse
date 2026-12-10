@@ -1,0 +1,270 @@
+// The checks of item 61: the drum types added after the pads' own twelve (data/drumParams.json
+// "types", their numbers in data/tuning.json, the models in engine/dsp/drums.js) and the kits
+// that use them. Silent: every sound is made into arrays straight from a DrumTrack (no sound
+// thread, no speakers).
+//
+//   - the data: every type has numbers of a model the engine knows, knob names, one family;
+//   - every new type alone, at its defaults: it sounds, it is not louder (peak) than the loudest
+//     old drum by more than 2 dB, its loudness lies inside the old drums' range (3 dB either
+//     side), it starts from silence without a click, and it falls silent and frees its voice;
+//   - every new type with every knob at both ends: finite, bounded, silent at the end;
+//   - what a hit costs, against the old drums;
+//   - fingerprints (drumprint.recorded.json): every new type alone and every new kit, so a later
+//     change cannot alter them unnoticed. Record on purpose with GAME.debug.engineCheck.drumPrints().
+// The old kits and types are covered by soundprint.js (recorded before any of this existed).
+import { DrumTrack } from '../../engine/dsp/drums.js';
+import { createSong, createTrack } from '../../song/song.js';
+import { applyEdit } from '../../song/edits.js';
+import { cleanSong } from '../../song/validate.js';
+import { printOf, comparePrints, renderDrums, drumNotes, PRINT_RATE } from './soundprint.js';
+import { loudness } from './measure.js';
+
+/** @typedef {import('../../song/song.js').Defs} Defs */
+/** @typedef {import('./soundprint.js').Print} Print */
+
+const G = 'Drum types (item 61)';
+const GP = 'Drum types (item 61): same sound as recorded';
+/** The kits of item 61 (data/presets.json). */
+export const NEW_KITS = ['long-boom', 'crate-corner', 'warehouse-four', 'steel-night', 'rapid-break', 'tape-haze'];
+const ALONE_SECONDS = 6;
+const EDGE_SECONDS = 24;
+
+/**
+ * One hit of a drum type on the kick pad, straight from a DrumTrack.
+ * @param {{defs: Defs, numbers: any}} bench
+ * @param {number} type     index into Defs.drums.types
+ * @param {Object<string, number>} knobs   the kick pad's params, by short id
+ * @param {number} seconds
+ * @param {number} [vel]
+ * @returns {{L: Float32Array, R: Float32Array, track: DrumTrack}}
+ */
+function hitOf(bench, type, knobs, seconds, vel) {
+  /** @type {Object<string, number>} */
+  const params = { 'kick.type': type };
+  for (const k of Object.keys(knobs)) params['kick.' + k] = knobs[k];
+  return renderDrums(bench, { params }, [[36, vel === undefined ? 0.9 : vel, 0]], seconds);
+}
+
+/**
+ * An AudioBuffer look-alike over two arrays (for measure.js).
+ * @param {Float32Array} L
+ * @param {Float32Array} R
+ * @returns {any}
+ */
+function bufferOf(L, R) {
+  return { sampleRate: PRINT_RATE, numberOfChannels: 2, length: L.length, getChannelData: (/** @type {number} */ c) => (c === 0 ? L : R) };
+}
+
+/**
+ * @param {Float32Array} x
+ * @returns {{peak: number, finite: boolean, last: number, at: number}}  last: the index of the last sample that is not 0; at: when the peak is (s)
+ */
+function scan(x) {
+  let peak = 0, finite = true, last = -1, at = 0;
+  for (let i = 0; i < x.length; i++) {
+    const v = x[i];
+    if (!Number.isFinite(v)) { finite = false; continue; }
+    const a = Math.abs(v);
+    if (a > peak) { peak = a; at = i; }
+    if (v !== 0) last = i;
+  }
+  return { peak, finite, last, at: at / PRINT_RATE };
+}
+
+/**
+ * The loudness of a hit around its loudest moment (0.1 s before to 0.4 s after), so a swell
+ * that grows for a while is measured where it is loud, as every other drum is.
+ * @param {Float32Array} L
+ * @param {Float32Array} R
+ * @returns {number} LUFS
+ */
+function hitLoudness(L, R) {
+  const at = scan(L).at;
+  const from = Math.max(0, at - 0.1);
+  return loudness(bufferOf(L, R), from, from + 0.5);
+}
+
+/**
+ * @param {Float32Array} x
+ * @param {number} from   seconds
+ * @param {number} to
+ * @returns {number}
+ */
+function rmsOf(x, from, to) {
+  const a = Math.max(0, Math.round(from * PRINT_RATE));
+  const b = Math.min(x.length, Math.round(to * PRINT_RATE));
+  let s = 0;
+  for (let i = a; i < b; i++) s += x[i] * x[i];
+  return Math.sqrt(s / Math.max(1, b - a));
+}
+
+/**
+ * The fingerprints of item 61: every new type alone (at its defaults) and every new kit with the
+ * drum pattern of soundprint.js.
+ * @param {{defs: Defs, numbers: any}} bench
+ * @returns {{types: Object<string, Print>, kits: Object<string, Print>}}
+ */
+export function makeDrumPrints(bench) {
+  const defs = bench.defs;
+  const types = defs.drums.types;
+  /** @type {Object<string, Print>} */
+  const tp = {};
+  for (let t = defs.drums.pads.length; t < types.length; t++) {
+    const r = hitOf(bench, t, {}, ALONE_SECONDS);
+    tp[types[t].id] = printOf(r.L, r.R);
+  }
+  /** @type {Object<string, Print>} */
+  const kits = {};
+  const notes = drumNotes(defs);
+  for (const kit of defs.presets.drums) {
+    if (!NEW_KITS.includes(kit.id)) continue;
+    const r = renderDrums(bench, kit, notes, 4.5);
+    kits[kit.id] = printOf(r.L, r.R);
+  }
+  return { types: tp, kits };
+}
+
+/**
+ * @param {(group: string, name: string, pass: boolean, detail: string) => void} record
+ * @param {{defs: Defs, tuning: any}} data
+ * @returns {Promise<{types: Object<string, Print>, kits: Object<string, Print>}>} today's fingerprints
+ */
+export async function checkDrumTypes(record, data) {
+  const defs = data.defs;
+  const numbers = data.tuning.engine;
+  const bench = { defs, numbers };
+  const pads = defs.drums.pads;
+  const types = defs.drums.types || [];
+  const dn = numbers.drums;
+  const MODELS = ['kick', 'snare', 'clap', 'rim', 'hat', 'cymbal', 'tom', 'bell', 'shaker',
+    'boom', 'punch', 'snap', 'dusty', 'ride', 'hand', 'cowbell', 'clave', 'tamb', 'swell'];
+
+  // ---- the data
+  const firstSame = pads.every((p, i) => types[i] && types[i].id === p.id);
+  record(G, 'The pads\' own twelve drums come first, in pad order (old songs keep their drums)', firstSame && types.length >= pads.length + 10,
+    types.length + ' drum types: ' + pads.length + ' of the pads, ' + (types.length - pads.length) + ' added');
+  /** @type {string[]} */
+  const noModel = [];
+  /** @type {string[]} */
+  const noLabels = [];
+  for (const t of types) {
+    const m = dn.pads[t.id];
+    if (!m || !MODELS.includes(m.model)) noModel.push(t.id);
+    const l = defs.drums.labels[t.id];
+    if (!l || !['tone', 'snap', 'color', 'sweep'].every((k) => Array.isArray(l[k]))) noLabels.push(t.id);
+  }
+  record(G, 'Every drum type has numbers of a model the engine knows (tuning.json) and its own knob names', noModel.length === 0 && noLabels.length === 0,
+    (noModel.length ? 'no model: ' + noModel.join(' ') + '. ' : '') + (noLabels.length ? 'no knob names: ' + noLabels.join(' ') : 'all ' + types.length));
+  /** @type {number[]} */
+  const seen = [];
+  for (const f of defs.drums.families) for (const i of f.items) seen.push(i);
+  const once = types.every((_, i) => seen.filter((x) => x === i).length === 1);
+  record(G, 'Every drum type is in exactly one family of the Drum list', once && seen.length === types.length,
+    defs.drums.families.map((f) => f.name + ' ' + f.items.length).join(', '));
+  const typeDef = defs.drums.byId[pads[0].id + '.type'];
+  record(G, 'A pad\'s Drum choice offers every drum type, grouped by family', !!typeDef && (typeDef.choices || []).length === types.length && typeDef.max === types.length - 1 &&
+    Array.isArray(typeDef.choiceGroups) && typeDef.choiceGroups.length === defs.drums.families.length, typeDef ? (typeDef.choices || []).length + ' choices, ' + (typeDef.choiceGroups || []).length + ' groups' : 'missing');
+  // A song that sets a pad to the last type keeps it; a number past the end is clamped.
+  {
+    const song = createSong(defs);
+    applyEdit(song, { op: 'trackAdd', track: createTrack(defs, 'drums', 'k', 'K', 0) }, defs);
+    applyEdit(song, { op: 'paramSet', trackId: 'k', param: 'snare.type', value: types.length - 1 }, defs);
+    const clean = cleanSong(JSON.parse(JSON.stringify(song)), defs);
+    const kept = clean && clean.tracks.k ? clean.tracks.k.params['snare.type'] : undefined;
+    const song2 = createSong(defs);
+    applyEdit(song2, { op: 'trackAdd', track: createTrack(defs, 'drums', 'k', 'K', 0) }, defs);
+    applyEdit(song2, { op: 'paramSet', trackId: 'k', param: 'snare.type', value: types.length + 5 }, defs);
+    record(G, 'A song keeps a pad set to a new drum type (and a number past the end is clamped)', kept === types.length - 1 && song2.tracks.k.params['snare.type'] === types.length - 1,
+      'kept ' + kept + ', clamped to ' + song2.tracks.k.params['snare.type']);
+  }
+
+  // ---- the old drums, to measure the new ones against
+  let oldPeak = 0, oldLoudMin = Infinity, oldLoudMax = -Infinity;
+  for (let t = 0; t < pads.length; t++) {
+    const r = hitOf(bench, t, {}, 2.5);
+    oldPeak = Math.max(oldPeak, scan(r.L).peak, scan(r.R).peak);
+    const lu = hitLoudness(r.L, r.R);
+    oldLoudMin = Math.min(oldLoudMin, lu);
+    oldLoudMax = Math.max(oldLoudMax, lu);
+  }
+
+  // ---- every new type alone
+  for (let t = pads.length; t < types.length; t++) {
+    const id = types[t].id;
+    const r = hitOf(bench, t, {}, ALONE_SECONDS);
+    const sL = scan(r.L), sR = scan(r.R);
+    const peak = Math.max(sL.peak, sR.peak);
+    const lu = hitLoudness(r.L, r.R);
+    const loudOk = lu >= oldLoudMin - 3 && lu <= oldLoudMax + 3;
+    const peakOk = peak > 0.02 && peak <= oldPeak * Math.pow(10, 2 / 20);
+    record(G, types[t].name + ': sounds, no louder than the old drums', sL.finite && sR.finite && peakOk && loudOk,
+      'peak ' + peak.toFixed(3) + ' (old drums up to ' + oldPeak.toFixed(3) + '), loudness ' + lu.toFixed(1) + ' LUFS (old drums ' + oldLoudMin.toFixed(1) + ' to ' + oldLoudMax.toFixed(1) + ')');
+    // The start: the first sample is silence and the first 8 rise under a third of the peak.
+    let early = 0;
+    for (let i = 0; i < 8; i++) early = Math.max(early, Math.abs(r.L[i]), Math.abs(r.R[i]));
+    // The end: the voice is free, the last 0.25 s is silent, and the very last sound was tiny.
+    const lastAt = Math.max(sL.last, sR.last);
+    const lastJump = lastAt >= 0 ? Math.max(Math.abs(r.L[lastAt]), Math.abs(r.R[lastAt])) : 0;
+    const tail = rmsOf(r.L, ALONE_SECONDS - 0.25, ALONE_SECONDS);
+    const free = r.track.activeCount() === 0;
+    record(G, types[t].name + ': starts without a click, falls silent and frees its voice',
+      r.L[0] === 0 && r.R[0] === 0 && early <= peak / 3 && free && tail < 1e-6 && lastJump <= peak * 2e-3,
+      'first 8 samples up to ' + (early / Math.max(peak, 1e-9)).toFixed(3) + ' of the peak, silent after ' + ((lastAt + 1) / PRINT_RATE).toFixed(2) + ' s, last sample ' + (lastJump / Math.max(peak, 1e-9)).toExponential(1) + ' of the peak' + (free ? '' : ', voice still busy'));
+  }
+
+  // ---- every new type with every knob at both ends
+  /** @type {string[]} */
+  const bad = [];
+  let worst = 0;
+  for (let t = pads.length; t < types.length; t++) {
+    for (const knobs of [
+      { tone: 0, snap: 0, color: 0, decay: 0.1, tune: -24, sweep: -48, sweepTime: 0.25 },
+      { tone: 1, snap: 1, color: 1, decay: 4, tune: 24, sweep: 48, sweepTime: 4, drive: 1 },
+      { tone: 1, snap: 1, color: 1, decay: 4, tune: -24, drive: 1, velPitch: 1, velDecay: -1, velTone: 1 },
+    ]) {
+      const r = hitOf(bench, t, knobs, EDGE_SECONDS, 0.3);
+      const s = scan(r.L);
+      worst = Math.max(worst, s.peak);
+      if (!s.finite || s.peak > 2 || r.track.activeCount() !== 0 || rmsOf(r.L, EDGE_SECONDS - 0.25, EDGE_SECONDS) > 1e-6) bad.push(types[t].id + ' ' + JSON.stringify(knobs));
+    }
+  }
+  record(G, 'Every new drum type with its knobs at both ends: finite, bounded, silent in the end', bad.length === 0,
+    bad.length ? 'trouble: ' + bad.join('; ') : 'loudest sample ' + worst.toFixed(3));
+
+  // ---- what a hit costs (one second of one hit, best of a few runs)
+  /** @param {number} t @returns {number} ms */
+  const cost = (t) => {
+    let best = Infinity;
+    for (let rep = 0; rep < 4; rep++) {
+      const a = performance.now();
+      hitOf(bench, t, { decay: 4 }, 1);
+      best = Math.min(best, performance.now() - a);
+    }
+    return best;
+  };
+  let oldCost = 0;
+  for (let t = 0; t < pads.length; t++) oldCost = Math.max(oldCost, cost(t));
+  let newCost = 0, newName = '';
+  for (let t = pads.length; t < types.length; t++) { const c = cost(t); if (c > newCost) { newCost = c; newName = types[t].name; } }
+  record(G, 'No new drum type costs much more than the costliest old one (1 s of one hit)', newCost <= oldCost * 1.6 + 0.5,
+    'costliest new: ' + newName + ' ' + newCost.toFixed(2) + ' ms, costliest old ' + oldCost.toFixed(2) + ' ms (for 1 s of sound; a second has 1000 ms)');
+
+  // ---- fingerprints
+  const now = makeDrumPrints(bench);
+  let then = null;
+  try {
+    const response = await fetch(new URL('./drumprint.recorded.json', import.meta.url), { cache: 'no-store' });
+    if (response.ok) then = await response.json();
+  } catch (err) {
+    then = null;
+  }
+  for (const [kind, label] of [['types', 'Drum type'], ['kits', 'Kit']]) {
+    const rec = then && then[kind] ? then[kind] : {};
+    const mine = /** @type {any} */ (now)[kind];
+    for (const id of Object.keys(mine)) {
+      const c = comparePrints(mine[id], rec[id]);
+      record(GP, label + ' ' + id + ' sounds as recorded', c.same, rec[id] ? (c.exact ? 'the same bit for bit' : c.same ? 'the same to within rounding' : 'differs: hash ' + mine[id].hash + ' was ' + rec[id].hash + ', worst ' + c.worst.toExponential(2)) : 'not recorded yet (record on purpose with GAME.debug.engineCheck.drumPrints())');
+    }
+  }
+  return now;
+}

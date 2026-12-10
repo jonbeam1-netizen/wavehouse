@@ -563,6 +563,26 @@
   grid-auto-flow: column;
 }
 
+/* A list in captioned groups (the drum types): the groups flow over three balanced columns, the
+   list opening leftwards from its box (the Drum choice sits at the right of the pad's head). */
+.choice-list.is-grouped {
+  display: block;
+  left: auto;
+  right: 0;
+  min-width: max(100%, 27rem);
+  max-height: none;
+  columns: 3 8.5rem;
+  column-gap: 0.4rem;
+}
+.choice-group { display: grid; gap: 1px; break-inside: avoid; margin-bottom: 0.35rem; }
+.choice-group-name {
+  padding: 0.15rem 0.4rem 0.1rem;
+  font-size: var(--fs-2xs);
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
 .choice-inline .choice-list { position: static; margin-top: 0.15rem; box-shadow: none; }
 
 .choice-item {

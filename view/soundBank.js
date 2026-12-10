@@ -11,7 +11,7 @@
 // instrument's rows in the sequencer) and 'pad:<trackId>:<pad index>' (one pad row of a kit).
 
 import { soundLabel } from '../song/song.js';
-import { padTypeOf } from '../song/song.js';
+import { padTypeName } from '../song/song.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Track} Track */
@@ -138,7 +138,7 @@ export function padName(track, defs, index, song) {
   if (typeof own === 'string' && own) return own;
   const ref = padSoundOf(track, defs, index);
   if (ref) return soundLabel(defs, ref, song);
-  return defs.drums.pads[padTypeOf(track, defs, index)].name;
+  return padTypeName(track, defs, index);
 }
 
 /**

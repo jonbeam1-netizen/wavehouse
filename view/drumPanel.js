@@ -25,7 +25,7 @@
 
 import * as W from './widgets/index.js';
 import { createSoundList } from './soundList.js';
-import { padTypeOf, soundLabel } from '../song/song.js';
+import { padTypeOf, padTypeName, soundLabel } from '../song/song.js';
 import { iconSvg, setIcon, padIcon } from './drumIcons.js';
 import { padName, padSoundOf } from './soundBank.js';
 import { soundMark, fixOf, createMark, fileButton, takesFile, createNoteLine, noteFor } from './ownSounds.js';
@@ -276,7 +276,7 @@ export function createDrumPanel(ctx) {
       padSound.update({ title: 'Pad ' + (picked + 1) + ' · ' + padName(t, defs, picked, song) });
       // What it plays: its drum, or a sound of the bank (then its Character knobs do nothing).
       const ref = padSoundOf(t, defs, picked);
-      const drumName = pads[padTypeOf(t, defs, picked)].name;
+      const drumName = padTypeName(t, defs, picked);
       W.setText(playsText, ref ? soundLabel(defs, ref, song) : 'Its drum: ' + drumName);
       setIcon(playsIcon, padIcon(t, defs, picked));
       W.setClass(plays, 'has-sound', !!ref);
@@ -311,7 +311,7 @@ export function createDrumPanel(ctx) {
         const own = t.padNames && pads[picked] ? t.padNames[pads[picked].id] : '';
         nameBox.value = own || '';
         const sref = padSoundOf(t, defs, picked);
-        nameBox.placeholder = sref ? soundLabel(defs, sref, song) : pads[padTypeOf(t, defs, picked)].name;
+        nameBox.placeholder = sref ? soundLabel(defs, sref, song) : padTypeName(t, defs, picked);
         nameBox.focus();
         nameBox.select();
       }
@@ -322,7 +322,7 @@ export function createDrumPanel(ctx) {
         if (s.type) s.type.el.hidden = i !== picked || renaming;
         if (i !== picked) return;
         const type = padTypeOf(t, defs, i);
-        const names = labels[pads[type].id] || {};
+        const names = labels[(defs.drums.types || pads)[type].id] || {};
         const onSound = !!padSoundOf(t, defs, i);
         if (s.type) s.type.update({ value: type, open: ui.openChoice === t.id + '|' + pads[i].id + '.type', off: onSound });
         W.setClass(s.el, 'is-on-sound', onSound);

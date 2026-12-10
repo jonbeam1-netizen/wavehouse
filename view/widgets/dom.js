@@ -16,6 +16,7 @@ import { rangeOf } from '../../input/paramMath.js';
  * @property {string} [curve]
  * @property {string} [unit]
  * @property {string[]} [choices]
+ * @property {{name: string, items: number[]}[]} [choiceGroups]   choices listed under captions (drum types)
  * @property {boolean} [mod]
  * @property {number} [step]
  * @property {string} [hint]   a plain explanation, shown as the control's tooltip

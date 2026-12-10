@@ -145,6 +145,12 @@ export function makeBuiltin(def, env) {
     const pad = defs.drums.pads.findIndex((p) => p.id === make.pad);
     if (pad < 0) throw new Error('sound ' + def.id + ': no drum pad ' + make.pad);
     applyEdit(song, { op: 'trackAdd', track: createTrack(defs, 'drums', 'b', 'B', 0) }, defs);
+    // make.drum: the pad plays that drum type instead of its own (item 61). Left out: as before.
+    if (typeof make.drum === 'string') {
+      const type = (defs.drums.types || []).findIndex((t) => t.id === make.drum);
+      if (type < 0) throw new Error('sound ' + def.id + ': no drum type ' + make.drum);
+      applyEdit(song, { op: 'paramSet', trackId: 'b', param: make.pad + '.type', value: type }, defs);
+    }
     const params = make.params && typeof make.params === 'object' ? make.params : {};
     for (const key of Object.keys(params)) applyEdit(song, { op: 'paramSet', trackId: 'b', param: make.pad + '.' + key, value: params[key] }, defs);
     const drums = new DrumTrack('b', rate, numbers, defs.drums, block);

@@ -13,6 +13,25 @@
 //   toms   tone: pitch drop depth   snap: click   color: noise
 //   bell   tone: brightness         snap: -       color: length
 //   shaker tone: brightness         snap: how fast it starts   color: -
+// Item 61 added more drum types (data/drumParams.json "types", numbers in tuning.json), each a
+// model of its own or one of the above with other numbers:
+//   boom   (long boom)   tone: punch (start jump)  snap: click   color: glide down into the note
+//   punch  (punch kick)  tone: pitch drop depth    snap: beater tick   color: knock
+//   snap   (finger snap) tone: brightness          snap: click   color: high body tone
+//   clap   (room clap)   as the clap, more claps and a longer room
+//   snare  (crack)       as the snare, tuned up with a ringing shell
+//   dusty  (dusty hat)   tone: brightness          snap: click   color: grain (a lower sample rate)
+//   ride                 tone: brightness          snap: stick   color: the bell's ping
+//   cymbal (crash)       as the cymbal, with metal ratios of its own
+//   hand   (conga, bongo) tone: pitch drop         snap: slap    color: muted to open
+//   cowbell              tone: brightness          snap: click   color: length
+//   clave                tone: a lower second tone (wood block)   snap: click   color: length
+//   tamb   (tambourine)  tone: brightness          snap: gaps between the jingles   color: tail
+//   swell                tone: how bright it ends  snap: -       color: metal against noise;
+//                        decay sets how long it grows
+// They use a few extra parts of a voice (a slow glide of the body, a noise swell with a moving
+// filter, a sample-and-hold grain); the first twelve never switch those on, so they play exactly
+// as before.
 // A hit costs a small part of one synth voice.
 //
 // On top of those, per pad (all default to "as it always was"):
@@ -94,6 +113,13 @@ class DrumVoice {
     this.push = 0; this.after = 1;
     /** the metal tones' share of the pitch sweep (0 = they stay put) */
     this.mSweep = 0;
+    // Parts only the newer drum types use (item 61); off, the voice plays exactly as before.
+    /** a slow bend of the body into its note: its size (0 = none), level and fade */
+    this.glide = 0; this.ge = 0; this.geCoef = 0;
+    /** the noise grows for this many samples first (a swell), its filter moving by fMul every 16 */
+    this.riseEnd = 0; this.fMul = 1; this.fHz = 0; this.fK = 0; this.fMax = 0;
+    /** keeps every hold-th sample (a grainy, lower sample rate; 0 or 1 = off) */
+    this.hold = 0; this.held = 0;
   }
 
   /**
@@ -123,15 +149,22 @@ class DrumVoice {
     let ph1 = this.ph1, ph2 = this.ph2, pe = this.pe, envB = this.envB, envB2 = this.envB2;
     let envN = this.envN, envC = this.envC, burst = this.burstVal;
     let ic1 = this.ic1, ic2 = this.ic2, rng = this.rng, age = this.age, att = this.att;
-    let choke = this.choke;
-    const g = this.g, k = this.k;
-    const a1 = 1 / (1 + g * (g + k)), a2 = g * a1, a3 = g * a2;
+    let choke = this.choke, ge = this.ge, held = this.held;
+    const k = this.k;
+    let g = this.g;
+    let a1 = 1 / (1 + g * (g + k)), a2 = g * a1, a3 = g * a2;
     const burstEnd = this.bursts * this.burstLen;
+    const riseEnd = this.riseEnd;
     const mCount = this.mCount;
+    const hold = this.hold;
     for (let i = 0; i < n; i++) {
       let out = 0;
       if (envB > OFF) {
-        ph1 += this.f1 * (1 + this.sweep * pe);
+        if (this.glide !== 0) {
+          // A long boom: the body also slides slowly down into its note.
+          ph1 += this.f1 * (1 + this.sweep * pe) * (1 + this.glide * ge);
+          ge *= this.geCoef;
+        } else ph1 += this.f1 * (1 + this.sweep * pe);
         ph1 -= ph1 | 0;
         pe *= this.peCoef;
         let x = ph1 * SINE_SIZE;
@@ -157,6 +190,15 @@ class DrumVoice {
         if (age % this.burstLen === 0) burst = 1;
         e = burst;
         burst *= this.burstCoef;
+      } else if (age < riseEnd) {
+        // A swell: the noise grows (and its filter opens) until riseEnd, then fades quickly.
+        const r = age / riseEnd;
+        e = r * r;
+        if (this.fMul !== 1 && (age & 15) === 0) {
+          this.fHz *= this.fMul;
+          g = Math.tan(this.fK * Math.min(this.fHz, this.fMax));
+          a1 = 1 / (1 + g * (g + k)); a2 = g * a1; a3 = g * a2;
+        }
       } else envN *= this.coefN;
       if (e > OFF && this.nAmp > 0) {
         let src = noise * this.noiseMix;
@@ -195,6 +237,11 @@ class DrumVoice {
         out += noise * envC * this.clickAmp;
         envC *= this.coefC;
       }
+      if (hold > 1) {
+        // A dusty hat: every hold-th sample is kept (a lower sample rate, with its grain).
+        if (age % hold === 0) held = out;
+        out = held;
+      }
       if (this.push !== 0) out = softClip(out * this.push) * this.after;
       if (att < this.attLen) { out *= att / this.attLen; att++; }
       if (this.chokeStep > 0) { choke -= this.chokeStep; if (choke < 0) choke = 0; out *= choke; }
@@ -208,7 +255,8 @@ class DrumVoice {
     this.ic2 = Math.abs(ic2) > 1e-20 ? ic2 : 0;
     if (!(this.ic1 === this.ic1) || !(this.ic2 === this.ic2)) { this.ic1 = 0; this.ic2 = 0; }
     this.rng = rng; this.age = age; this.att = att; this.choke = choke;
-    const noiseDone = age >= burstEnd && (envN <= OFF || this.nAmp === 0);
+    this.ge = ge; this.held = held; this.g = g;
+    const noiseDone = age >= burstEnd && age >= riseEnd && (envN <= OFF || this.nAmp === 0);
     if ((envB <= OFF && noiseDone && envC <= OFF) || (this.chokeStep > 0 && choke <= 0)) this.active = false;
   }
 }
@@ -277,7 +325,7 @@ export class DrumTrack {
    * @param {string} id
    * @param {number} sampleRate
    * @param {any} numbers                    data/tuning.json "engine"
-   * @param {{pads: {id: string, name: string}[], params: ParamDef[]}} drumDefs   Defs.drums
+   * @param {{pads: {id: string, name: string}[], types?: {id: string}[], params: ParamDef[]}} drumDefs   Defs.drums
    * @param {number} block
    * @param {import('./soundBank.js').SoundBank} [bank]   the sound bank, for pads that play a sound
    */
@@ -293,8 +341,11 @@ export class DrumTrack {
     this.map = makeParamMap(drumDefs.params);
     this.base = new Float64Array(this.map.count);
     this.pads = drumDefs.pads.map((p) => p.id);
-    /** @type {any[]} each pad's natural numbers from tuning.json (null for a pad it does not know) */
-    this.models = this.pads.map((p) => this.dn.pads[p] || null);
+    // Every drum type a pad can play (a pad's "type" is an index into this): the pads' own drums
+    // first, then the extra types of item 61 (Defs made before it have only the pads').
+    const types = drumDefs.types && drumDefs.types.length ? drumDefs.types.map((t) => t.id) : this.pads;
+    /** @type {any[]} each drum type's natural numbers from tuning.json (null for one it does not know) */
+    this.models = types.map((p) => (Object.prototype.hasOwnProperty.call(this.dn.pads, p) && typeof this.dn.pads[p] === 'object' ? this.dn.pads[p] : null));
     // Each pad's natural gain, and the whole drum machine's output level (both in tuning.json).
     const out = Math.pow(10, (this.dn.outputDb || 0) / 20);
     this.padGain = this.models.map((m) => (m && typeof m.gainDb === 'number' ? Math.pow(10, m.gainDb / 20) : 1) * out);
@@ -504,7 +555,7 @@ export class DrumTrack {
   }
 
   /**
-   * The drum a pad plays: a pad index (its own unless the pad was set to another drum type).
+   * The drum a pad plays: an index into the drum types (its own unless the pad was set to another).
    * @param {number} pad
    * @returns {number}
    */
@@ -512,7 +563,7 @@ export class DrumTrack {
     const slot = this.padSlots[pad].type;
     if (slot < 0) return pad;
     const t = Math.round(this.base[slot]);
-    return t >= 0 && t < this.pads.length ? t : pad;
+    return t >= 0 && t < this.models.length ? t : pad;
   }
 
   /**
@@ -615,6 +666,9 @@ export class DrumTrack {
     v.clickAmp = 0; v.envC = 0; v.coefC = 0;
     v.group = this.groupOf(pad);
     v.mSweep = 0;
+    v.glide = 0; v.ge = 0; v.geCoef = 0;
+    v.riseEnd = 0; v.fMul = 1; v.fHz = 0;
+    v.hold = 0; v.held = 0;
     const model = m.model;
     const click = (m.clickMs || 2);
     if (model === 'kick') {
@@ -641,7 +695,7 @@ export class DrumTrack {
       v.setFilter(sr, m.noiseHz * (0.5 + tone) * bright, 1, BAND);
       this.click(v, snap * 0.6, click);
     } else if (model === 'hat' || model === 'cymbal') {
-      this.metal(v, this.dn.metalRatios, hz * (0.85 + tone * 0.3));
+      this.metal(v, m.ratios || this.dn.metalRatios, hz * (0.85 + tone * 0.3));
       v.metalMix = model === 'hat' ? 0.3 + color * 0.7 : 0.5 + color * 0.5;
       v.noiseMix = 1 - color * 0.6;
       v.nAmp = model === 'hat' ? 0.6 : 0.5; v.envN = 1; v.coefN = decayCoef(m.decayMs * dm, sr);
@@ -662,7 +716,7 @@ export class DrumTrack {
       v.nAmp = 0.7; v.envN = 1; v.coefN = decayCoef(m.decayMs * dm, sr);
       v.attLen = Math.max(1, (m.attackMs * (1.5 - snap) * sr) / 1000);
       v.setFilter(sr, m.noiseHz * (0.6 + tone * 0.6) * bright, 1.1, HIGH);
-    }
+    } else this.triggerMore(v, m, model, { tone, snap, color, dm, hz, bright, click });
     // The pad's extra pitch sweep: the body (and the metal tones) start that many semitones off
     // and settle on the note. A drum with no sweep of its own gets a plain one.
     const sweepSt = this.get(S.sweep, 0);
@@ -676,11 +730,118 @@ export class DrumTrack {
     } else if (sweepTime !== 1 && v.peCoef > 0) v.peCoef = Math.pow(v.peCoef, 1 / sweepTime);
     const drive = this.get(S.drive, 0);
     if (drive > 1e-4) { v.push = 1 + drive * this.dn.driveMax; v.after = 1 / Math.sqrt(v.push); } else { v.push = 0; v.after = 1; }
+    // A drum type with saturation of its own (the long boom) adds it to the pad's drive.
+    if (typeof m.sat === 'number' && m.sat > 0) { v.push = (v.push || 1) + m.sat; v.after = 1 / Math.sqrt(v.push); }
     // Each kind of drum has its own natural gain (tuning.json), so the default kit is balanced.
     const level = this.get(S.level, 0.8) * (0.2 + 0.8 * vel) * this.padGain[type];
     const pan = Math.max(-1, Math.min(1, this.notePan !== 0 ? this.get(S.pan, 0) + this.notePan : this.get(S.pan, 0)));
     v.gL = level * panGainLeft(pan, this.panEven);
     v.gR = level * panGainRight(pan, this.panEven);
+  }
+
+  /**
+   * Sets a voice up for one hit of the drum types added in item 61 (the models the first twelve
+   * do not use; see the list at the top of this file). Every number comes from tuning.json.
+   * @param {DrumVoice} v
+   * @param {any} m          the type's numbers
+   * @param {string} model
+   * @param {{tone: number, snap: number, color: number, dm: number, hz: number, bright: number, click: number}} k
+   *        the pad's knobs as this hit reads them, its decay multiple, pitch (Hz), brightness from
+   *        velocity and click length (ms)
+   * @returns {void}
+   */
+  triggerMore(v, m, model, k) {
+    const sr = this.sr;
+    const { tone, snap, color, dm, hz, bright, click } = k;
+    if (model === 'boom') {
+      // A long, deep boom: a sine with a short jump at the start, a slow glide down into its note
+      // and saturation of its own (m.sat), so it is heard on small speakers too.
+      v.envB = 1; v.coefB = decayCoef(m.decayMs * dm, sr);
+      v.sweep = (m.sweep - 1) * (0.2 + tone * 1.6);
+      v.peCoef = decayCoef(m.sweepMs, sr);
+      v.glide = Math.pow(2, (color * m.glideSt) / 12) - 1;
+      v.ge = 1; v.geCoef = decayCoef(m.glideMs, sr);
+      this.click(v, snap * 0.5, click);
+    } else if (model === 'punch') {
+      // A club kick in layers: a sine with a fast deep drop, a short knock above it, and the
+      // beater's tick of band-filtered noise on top.
+      v.envB = 1; v.coefB = decayCoef(m.decayMs * dm, sr);
+      v.sweep = (m.sweep - 1) * (0.3 + tone * 1.4);
+      v.peCoef = decayCoef(m.sweepMs, sr);
+      v.f2 = (hz * m.ratio) / sr; v.body2 = color * 0.8; v.envB2 = 1; v.coefB2 = decayCoef(m.knockMs * dm, sr);
+      v.nAmp = snap * 0.6; v.envN = 1; v.coefN = decayCoef(m.tickMs, sr);
+      v.setFilter(sr, m.noiseHz * bright, 0.9, BAND);
+      this.click(v, snap * 0.3, click);
+    } else if (model === 'snap') {
+      // A finger snap: one sharp burst of narrow, ringing noise over a short high tone.
+      v.envB = 1; v.coefB = decayCoef(m.bodyMs * dm, sr); v.bodyAmp = color * 0.6;
+      v.nAmp = 1; v.envN = 1; v.coefN = decayCoef(m.decayMs * dm, sr);
+      v.setFilter(sr, m.noiseHz * (0.6 + tone * 0.8) * bright, 0.45, BAND);
+      this.click(v, snap * 0.8, click);
+    } else if (model === 'dusty') {
+      // A dusty hat: metal and noise through a softer band, kept at a lower sample rate for grain.
+      this.metal(v, m.ratios || this.dn.metalRatios, hz * (0.85 + tone * 0.3));
+      v.metalMix = 0.45; v.noiseMix = 0.8;
+      v.nAmp = 0.8; v.envN = 1; v.coefN = decayCoef(m.decayMs * dm, sr);
+      v.setFilter(sr, m.noiseHz * (0.6 + tone * 0.6) * bright, 1.4, BAND);
+      v.hold = 1 + Math.round((color * m.holdMax * sr) / 48000);
+      this.click(v, snap * 0.3, click);
+    } else if (model === 'ride') {
+      // A ride: a long, even metal wash, the tick of the stick, and the ping of its bell (two
+      // sines) under it.
+      this.metal(v, m.ratios, hz * (0.85 + tone * 0.3));
+      v.metalMix = 0.75; v.noiseMix = 0.35;
+      v.nAmp = 0.5; v.envN = 1; v.coefN = decayCoef(m.decayMs * dm, sr);
+      v.setFilter(sr, m.noiseHz * (0.7 + tone * 0.6) * bright, 1.2, HIGH);
+      v.f1 = (hz * m.pingRatio) / sr; v.envB = 1; v.coefB = decayCoef(m.pingMs * dm, sr); v.bodyAmp = color * 0.35;
+      v.f2 = (hz * m.pingRatio * m.pingRatio2) / sr; v.body2 = color * 0.2; v.envB2 = 1; v.coefB2 = decayCoef(m.pingMs * 0.6 * dm, sr);
+      this.click(v, snap * 0.4, click);
+    } else if (model === 'hand') {
+      // A hand drum: a tuned skin that drops a little in pitch, an overtone above it, and the
+      // slap of the hand.
+      const open = 0.4 + color * 1.2;
+      v.envB = 1; v.coefB = decayCoef(m.decayMs * dm * open, sr);
+      v.sweep = m.sweep * (0.3 + tone * 1.4); v.peCoef = decayCoef(m.sweepMs, sr);
+      v.f2 = (hz * m.ratio) / sr; v.body2 = 0.35; v.envB2 = 1; v.coefB2 = decayCoef(m.decayMs * 0.35 * dm * open, sr);
+      v.nAmp = snap * 0.7; v.envN = 1; v.coefN = decayCoef(m.slapMs, sr);
+      v.setFilter(sr, m.noiseHz * bright, 0.8, BAND);
+    } else if (model === 'cowbell') {
+      // A cowbell: two square tones through a band filter; a quick drop just after the strike
+      // (one "burst" down to m.ring), then the ring.
+      this.metal(v, m.ratios, hz);
+      v.noiseMix = 0; v.metalMix = 1;
+      v.nAmp = 1; v.envN = m.ring; v.coefN = decayCoef(m.decayMs * dm * (0.5 + color), sr);
+      v.bursts = 1; v.burstLen = Math.max(1, Math.round((m.strikeMs * sr) / 1000));
+      v.burstCoef = Math.pow(m.ring, 1 / v.burstLen);
+      v.setFilter(sr, hz * m.bandRatio * (0.7 + tone * 0.6), 0.7, BAND);
+      this.click(v, snap * 0.3, click);
+    } else if (model === 'clave') {
+      // A clave: a short, pure high tone; tone adds a lower second tone (a hollow wood block).
+      v.envB = 1; v.coefB = decayCoef(m.decayMs * dm * (0.5 + color), sr);
+      v.f2 = (hz * m.ratio) / sr; v.body2 = tone * 0.7; v.envB2 = 1; v.coefB2 = decayCoef(m.decayMs * 1.2 * dm * (0.5 + color), sr);
+      this.click(v, snap * 0.4, click);
+    } else if (model === 'tamb') {
+      // A tambourine: high metal jingles and noise, shaken in a few quick bursts, then their tail.
+      this.metal(v, m.ratios, hz * (0.85 + tone * 0.3));
+      v.metalMix = 0.7; v.noiseMix = 0.6;
+      v.nAmp = 0.6; v.envN = 1; v.coefN = decayCoef(m.decayMs * dm * (0.5 + color), sr);
+      v.bursts = m.bursts; v.burstLen = Math.max(1, Math.round((m.burstMs * (0.6 + snap * 0.8) * sr) / 1000));
+      v.burstCoef = decayCoef(m.burstMs * 1.5, sr);
+      v.setFilter(sr, m.noiseHz * (0.7 + tone * 0.6) * bright, 1, HIGH);
+    } else if (model === 'swell') {
+      // A swell: noise and metal that grow louder and brighter for the rise (decay sets its
+      // length), then stop short, like a cymbal played backwards.
+      this.metal(v, m.ratios || this.dn.metalRatios, hz);
+      v.metalMix = color * 0.8; v.noiseMix = 1 - color * 0.5;
+      v.nAmp = 0.7; v.envN = 1; v.coefN = decayCoef(m.decayMs, sr);
+      v.riseEnd = Math.max(16, Math.round((m.riseMs * dm * sr) / 1000));
+      const top = m.topHz * (0.5 + tone) * bright;
+      v.setFilter(sr, m.startHz, 1.1, BAND);
+      v.fHz = m.startHz; v.fK = Math.PI / sr; v.fMax = sr * 0.45;
+      v.fMul = Math.pow(top / m.startHz, 16 / v.riseEnd);
+    }
+    // A type may ask for a softer start than the usual fade-in (very sharp hits: no click).
+    if (typeof m.attackMs === 'number') v.attLen = Math.max(1, (m.attackMs * sr) / 1000);
   }
 
   /**

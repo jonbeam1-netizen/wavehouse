@@ -14,6 +14,29 @@
     {"id": "bell", "name": "Bell"},
     {"id": "shaker", "name": "Shaker"}
   ],
+  "types": [
+    {"id": "boom", "name": "Long boom", "icon": "kick"},
+    {"id": "punch", "name": "Punch kick", "icon": "kick"},
+    {"id": "snap", "name": "Finger snap", "icon": "clap"},
+    {"id": "roomClap", "name": "Room clap", "icon": "clap"},
+    {"id": "crack", "name": "Crack", "icon": "rim"},
+    {"id": "dustyHat", "name": "Dusty hat", "icon": "hatClosed"},
+    {"id": "ride", "name": "Ride", "icon": "cymbal"},
+    {"id": "crash", "name": "Crash", "icon": "cymbal"},
+    {"id": "conga", "name": "Conga", "icon": "conga"},
+    {"id": "bongo", "name": "Bongo", "icon": "conga"},
+    {"id": "cowbell", "name": "Cowbell", "icon": "bell"},
+    {"id": "clave", "name": "Clave", "icon": "clave"},
+    {"id": "tambourine", "name": "Tambourine", "icon": "tambourine"},
+    {"id": "swell", "name": "Swell", "icon": "swell"}
+  ],
+  "families": [
+    {"name": "Kicks", "types": ["kick", "boom", "punch"]},
+    {"name": "Snares and claps", "types": ["snare", "clap", "roomClap", "snap", "rim", "crack"]},
+    {"name": "Hats and cymbals", "types": ["hatClosed", "hatOpen", "dustyHat", "ride", "crash", "cymbal"]},
+    {"name": "Toms and percussion", "types": ["tomLow", "tomMid", "tomHigh", "conga", "bongo", "cowbell", "bell", "clave", "tambourine", "shaker"]},
+    {"name": "Effects", "types": ["swell"]}
+  ],
   "padParams": [
     {"id": "level", "name": "Level", "kind": "number", "min": 0, "max": 1, "default": 0.8, "curve": "lin", "unit": "%", "hint": "How loud the pad is."},
     {"id": "pan", "name": "Pan", "kind": "number", "min": -1, "max": 1, "default": 0, "curve": "lin", "unit": "", "hint": "Left or right."},
@@ -28,7 +51,7 @@
     {"id": "velPitch", "name": "Vel > pitch", "kind": "number", "min": -1, "max": 1, "default": 0, "curve": "lin", "unit": "", "hint": "How much a softer hit changes the pitch. Right = soft hits sound lower, left = higher. A full hit always sounds as Tune says."},
     {"id": "velDecay", "name": "Vel > decay", "kind": "number", "min": -1, "max": 1, "default": 0, "curve": "lin", "unit": "", "hint": "How much a softer hit changes the length. Right = soft hits are shorter, left = longer."},
     {"id": "velTone", "name": "Vel > tone", "kind": "number", "min": -1, "max": 1, "default": 0, "curve": "lin", "unit": "", "hint": "How much a softer hit changes the tone knob. Right = soft hits get less of it (mostly duller), left = more."},
-    {"id": "type", "name": "Drum", "kind": "choice", "choices": "pads", "padDefault": "index", "curve": "lin", "unit": "", "hint": "Which drum this pad plays. Any pad can play any of the drums."},
+    {"id": "type", "name": "Drum", "kind": "choice", "choices": "drums", "padDefault": "index", "curve": "lin", "unit": "", "hint": "Which drum this pad plays. Any pad can play any of the drums, listed by family."},
     {"id": "group", "name": "Group", "kind": "number", "min": 0, "max": 8, "default": 0, "padDefaults": {"hatOpen": 1}, "curve": "lin", "unit": "", "step": 1, "hint": "The choke group this pad is in (0 = none). A pad in a group is silenced by any other pad that cuts that group."},
     {"id": "cuts", "name": "Cuts", "kind": "number", "min": 0, "max": 8, "default": 0, "padDefaults": {"hatClosed": 1}, "curve": "lin", "unit": "", "step": 1, "hint": "The choke group this pad silences when it is hit (0 = none). Example: the closed hat cuts group 1 and the open hat is in group 1, so a closed hat stops a ringing open hat. Give two pads the same Group and Cuts number and they cut each other."},
     {"id": "selfCut", "name": "Cuts itself", "kind": "toggle", "default": 0, "curve": "lin", "unit": "", "hint": "On = a new hit of this pad stops its own hit that is still ringing (tight, never piling up). Off = hits ring over each other."}
@@ -45,7 +68,21 @@
     "tomHigh": {"tone": ["Drop", "How deep the pitch of the tom drops at the start."], "snap": ["Click", "The click at the very start."], "color": ["Noise", "How much noise is in it."], "sweep": ["Sweep", ""]},
     "cymbal": {"tone": ["Bright", "How bright the cymbal is."], "snap": ["Click", "The click at the very start."], "color": ["Metal", "Metal ring against noise."], "sweep": ["Sweep", ""]},
     "bell": {"tone": ["Bright", "How bright the bell is."], "snap": ["", "The bell does not use this knob."], "color": ["Length", "How long the bell rings."], "sweep": ["Sweep", ""]},
-    "shaker": {"tone": ["Bright", "How bright the shaker is."], "snap": ["Attack", "How fast the shake starts."], "color": ["", "The shaker does not use this knob."], "sweep": ["", "A shaker has no pitch to sweep."]}
+    "shaker": {"tone": ["Bright", "How bright the shaker is."], "snap": ["Attack", "How fast the shake starts."], "color": ["", "The shaker does not use this knob."], "sweep": ["", "A shaker has no pitch to sweep."]},
+    "boom": {"tone": ["Punch", "How far the pitch jumps at the very start."], "snap": ["Click", "The click at the very start."], "color": ["Glide", "A slow slide down into the note over the first part of the boom."], "sweep": ["Sweep", ""]},
+    "punch": {"tone": ["Drop", "How deep the pitch of the kick drops at the start."], "snap": ["Beater", "The bright tick of the beater on top."], "color": ["Knock", "A short knock a little above the low end."], "sweep": ["Sweep", ""]},
+    "snap": {"tone": ["Bright", "How bright the snap is."], "snap": ["Click", "The click at the very start."], "color": ["Body", "A short high tone under the snap."], "sweep": ["Sweep", ""]},
+    "roomClap": {"tone": ["Bright", "How bright the clap is."], "snap": ["Spread", "The gaps between the single claps."], "color": ["Tail", "How long the room after the claps rings."], "sweep": ["", "A clap has no pitch to sweep."]},
+    "crack": {"tone": ["Bright", "How bright the noise of the crack is."], "snap": ["Click", "The click at the very start."], "color": ["Noise", "Noise against the ringing shell."], "sweep": ["Sweep", ""]},
+    "dustyHat": {"tone": ["Bright", "How bright the hat is."], "snap": ["Click", "The click at the very start."], "color": ["Dust", "Grain: the hat is made at a lower sample rate, like an old sampler."], "sweep": ["Sweep", ""]},
+    "ride": {"tone": ["Bright", "How bright the ride is."], "snap": ["Stick", "The tick of the stick."], "color": ["Bell", "The ping of the cymbal’s bell under the wash."], "sweep": ["Sweep", ""]},
+    "crash": {"tone": ["Bright", "How bright the crash is."], "snap": ["Click", "The click at the very start."], "color": ["Metal", "Metal ring against noise."], "sweep": ["Sweep", ""]},
+    "conga": {"tone": ["Drop", "How far the pitch drops at the start."], "snap": ["Slap", "The slap of the hand on the skin."], "color": ["Open", "Muted (left) or ringing open (right)."], "sweep": ["Sweep", ""]},
+    "bongo": {"tone": ["Drop", "How far the pitch drops at the start."], "snap": ["Slap", "The slap of the hand on the skin."], "color": ["Open", "Muted (left) or ringing open (right)."], "sweep": ["Sweep", ""]},
+    "cowbell": {"tone": ["Bright", "How bright the cowbell is."], "snap": ["Click", "The click of the strike."], "color": ["Length", "How long the cowbell rings."], "sweep": ["Sweep", ""]},
+    "clave": {"tone": ["Wood", "A second, lower tone: from a pure clave (left) to a hollow wood block (right)."], "snap": ["Click", "The tap at the very start."], "color": ["Length", "How long it rings."], "sweep": ["Sweep", ""]},
+    "tambourine": {"tone": ["Bright", "How bright the jingles are."], "snap": ["Spread", "The gaps between the jingles of one shake."], "color": ["Tail", "How long the jingles ring."], "sweep": ["Sweep", ""]},
+    "swell": {"tone": ["Top", "How bright the swell gets at its end."], "snap": ["", "The swell does not use this knob."], "color": ["Metal", "Metal ring against noise."], "sweep": ["Sweep", ""]}
   },
   "kitParams": [
     {"id": "kit.volume", "name": "Volume", "kind": "number", "min": 0, "max": 1, "default": 0.75, "curve": "lin", "unit": "%"},
