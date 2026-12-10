@@ -48,7 +48,7 @@ export const SYNTH_PAGES = [
   { id: 'mix', label: 'Mix', hint: 'Mix: a strip per source and filter, with where it goes, level and pan' },
   { id: 'fx', label: 'Effects', hint: 'Effects: this track’s effects, as a chain and a rack' },
   { id: 'routes', label: 'Routes', hint: 'Routes: every modulation route as a table' },
-  { id: 'setup', label: 'Setup', hint: 'Setup: quality, volume, and your own habits' },
+  { id: 'setup', label: 'Setup', hint: 'Setup: quality, volume, the arp, and your own habits' },
 ];
 
 /**

@@ -36,6 +36,7 @@ import { createWavePicture, WAVE_PARAMS } from './samplerWave.js';
 import { noteName } from './patterns.js';
 import { soundMark, fixOf, createMark, fileButton, takesFile, createNoteLine, noteFor } from './ownSounds.js';
 import { ACTION_SOUND_MENU, ACTION_SOUND_PICK, ACTION_WAVE_VIEW } from '../input/actions.js';
+import { createArpSection } from './arpSection.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Track} Track */
@@ -54,7 +55,7 @@ const PICTURE_RATE = 48000;
 /** The sampler's pages, in the order of their buttons in the window's bar. */
 export const SAMPLER_PAGES = [
   { id: 'sound', label: 'Sample', hint: 'Sample: the sound, its marks, pitch, filter, envelopes, LFO and voices, all on one page' },
-  { id: 'fx', label: 'Effects', hint: 'Effects: this sampler’s own effects (its mixer track’s slots come after them)' },
+  { id: 'fx', label: 'Effects', hint: 'Effects: the arp, then this sampler’s own effects (its mixer track’s slots come after them)' },
 ];
 
 /**
@@ -81,7 +82,13 @@ export function createSamplerPanel(ctx) {
   const page = W.el('div', 'smp-page smp-page-sound');
   const fxPage = W.el('div', 'smp-page smp-page-fx');
   const fxSlot = W.el('div', 'smp-fx-slot');
-  fxPage.append(fxSlot);
+  // The arpeggiator (item 69) heads the second page, so the sound page keeps its layout.
+  const arpBox = W.el('section', 'smp-arp');
+  const arpHead = W.el('header', 'smp-arp-head');
+  arpHead.append(W.el('h3', 'blk-title', 'Arp'), W.el('span', 'smp-arp-note', 'Plays the notes you hold one after another, in time with the song.'));
+  const arp = createArpSection(defs);
+  arpBox.append(arpHead, arp.el);
+  fxPage.append(arpBox, fxSlot);
   root.append(page, fxPage);
   /** Everything with a scope, for rescoping. */
   const scoped = [root];
@@ -599,6 +606,7 @@ export function createSamplerPanel(ctx) {
       fxPage.hidden = !onFx;
       root.dataset.page = onFx ? 'fx' : 'sound';
       for (const fn of b.all) fn(t, ui);
+      arp.update(t, ui);
       W.setText(soundText, t.sound ? soundLabel(defs, t.sound, song) : 'No sound');
       W.setClass(soundName, 'is-open', !!ui.soundMenu && ui.soundMenu.trackId === t.id && ui.soundMenu.pad < 0);
       param(t, ui, 'pitch.root');

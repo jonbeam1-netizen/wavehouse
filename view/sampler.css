@@ -124,6 +124,11 @@
 .smp-zone-voice .voice-row { justify-content: flex-start; }
 
 /* ---- the Effects page ---- */
+.smp-arp { display: grid; gap: 0.3rem; margin: 0.4rem 0.5rem 0; padding: 0.45rem 0.6rem 0.55rem; border: var(--synwin-blk-line-w) solid var(--synwin-blk-line); border-radius: var(--synwin-blk-r); max-width: 34rem; }
+.smp-arp-head { display: flex; align-items: baseline; gap: 0.7rem; }
+.smp-arp-note { font-size: var(--fs-xs); color: var(--text-3); }
+.smp-arp .arp-sec { border-top: 0; padding-top: 0; }
+.smp-arp .choice-list { left: 0; right: auto; }
 .smp-page-fx { flex: 1 1 0; min-height: 0; overflow: auto; border: var(--synwin-blk-line-w) solid var(--synwin-blk-line); border-radius: var(--synwin-blk-r); background: var(--smpwin-bg-fx); }
 .smp-fx-slot { padding: 0.4rem 0.5rem; }
 .smp-fx-slot .sec-fx { border: 0; background: none; }

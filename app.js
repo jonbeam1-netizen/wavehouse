@@ -420,6 +420,8 @@ export function createApp(deps) {
     // A mixer strip's fader, pan, mute or solo ('mix:<n>', 0 = the master).
     if (scope.startsWith('mix:')) { const mt = song.mixer[Number(scope.slice(4))]; return mt ? /** @type {any} */ (mt)[param] : undefined; }
     if (scope.startsWith('track:')) { const t = song.tracks[scope.slice(6)]; return t ? /** @type {any} */ (t)[param] : undefined; }
+    // An instrument's arpeggiator ('arp:<trackId>', item 69).
+    if (scope.startsWith('arp:')) { const t = song.tracks[scope.slice(4)]; return t && t.arp ? /** @type {any} */ (t.arp)[param] : undefined; }
     if (scope.startsWith('mod:') || scope.startsWith('modsrc:')) {
       const t = song.tracks[scope.slice(scope.indexOf(':') + 1)];
       const m = t ? t.mods.find((x) => x.id === param) : null;
@@ -441,6 +443,7 @@ export function createApp(deps) {
     else if (scope.startsWith('track:')) { redraw('row', scope.slice(6)); redraw('mixer'); redraw('seq'); if (param === 'mixer') redraw('header'); }
     else if (scope.startsWith('mix:') || scope.startsWith('slot:') || scope.startsWith('route:')) redraw('mixer');
     else if (scope.startsWith('mod:') || scope.startsWith('modsrc:')) redraw('mods');
+    else if (scope.startsWith('arp:')) redraw('inst');
     else redraw('param', param);
   }
 
@@ -508,6 +511,10 @@ export function createApp(deps) {
     } else if (scope.startsWith('modsrc:')) {
       const src = defs.synth.sources[Math.round(value)];
       if (src) edit = { op: 'modSet', trackId: scope.slice(7), modId: param, key: 'source', value: src.id };
+    } else if (scope.startsWith('arp:')) {
+      // Item 69: a knob or choice of the instrument's arpeggiator (a choice is stored as its index).
+      const def = defs.arp.byId[param];
+      if (def && store.song.tracks[scope.slice(4)]) edit = { op: 'arpSet', trackId: scope.slice(4), key: param, value: def.kind === 'number' && !def.step ? value : Math.round(value) };
     } else if (store.song.tracks[scope]) {
       edit = { op: 'paramSet', trackId: scope, param, value };
     }
@@ -746,6 +753,14 @@ export function createApp(deps) {
       case A.ACTION_TAB_SELECT:
         if (action.group === 'lfo') { ui.lfoTab = Number(action.id) || 0; redraw('inst'); }
         else if (action.group === 'env') { ui.envTab = Number(action.id) || 0; redraw('inst'); }
+        // Item 69: an arpeggiator's direction buttons ('arp:<trackId>', the id is the direction's index).
+        else if (String(action.group).startsWith('arp:')) {
+          const trackId = String(action.group).slice(4);
+          const t = store.song.tracks[trackId];
+          const v = Number(action.id);
+          if (t && t.arp && Number.isFinite(v) && t.arp.mode !== v) store.request({ op: 'arpSet', trackId, key: 'mode', value: v });
+          redraw('inst');
+        }
         else if (action.group === 'presetTag') { ui.presetTag = action.id || ''; redraw('header'); redraw('browser'); }
         // Item 58: the song's pan law (Song ▸ Settings). A named edit, so friends get it and undo takes it back.
         else if (action.group === 'panLaw') {
@@ -890,6 +905,10 @@ export function createApp(deps) {
         if (/^osc\d+\.table$/.test(edit.param)) ensureTables();
         // A pad set to another drum shows that drum's name on its sequencer row.
         if (/\.type$/.test(edit.param)) redraw('seq');
+        return;
+      case 'arpSet':
+        // Item 69: the arp is a setting of the instrument, not of its patch (a preset leaves it alone).
+        if (instShows(edit.trackId)) redraw('inst');
         return;
       case 'modAdd': case 'modRemove': case 'modSet':
         touchPatch(edit.trackId);
