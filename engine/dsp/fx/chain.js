@@ -17,6 +17,7 @@ import { Compressor, Utility } from './dynamics.js';
 import { Chorus, Flanger, Phaser } from './modulation.js';
 import { Crusher, Tape } from './lofi.js';
 import { Limiter, Clipper } from './peaks.js';
+import { BandSquash } from './bands.js';
 
 /** @typedef {import('./common.js').FxEnv} FxEnv */
 /** @typedef {import('./common.js').FxBlock} FxBlock */
@@ -39,6 +40,7 @@ const MAKERS = {
   tape: (/** @type {FxEnv} */ env) => new Tape(env),
   limiter: (/** @type {FxEnv} */ env) => new Limiter(env),
   clipper: (/** @type {FxEnv} */ env) => new Clipper(env),
+  squash: (/** @type {FxEnv} */ env) => new BandSquash(env),
 };
 
 /**

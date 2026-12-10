@@ -438,6 +438,11 @@ export function createSlotColumn(ctx) {
         const picked = rows.find((r) => r.el.classList.contains('is-picked'));
         if (picked) body.meter(typeof gr[picked.fxId] === 'number' ? gr[picked.fxId] : 1, now);
       }
+      // Band Squash's per-band lift and cut (item 71), for the picked slot.
+      if (body && body.bands) {
+        const picked = rows.find((r) => r.el.classList.contains('is-picked'));
+        if (picked) body.bands(m.bands ? m.bands[picked.fxId] : undefined, now);
+      }
     },
   };
 }

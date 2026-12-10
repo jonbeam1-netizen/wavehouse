@@ -27,6 +27,7 @@ import { checkNoteValues } from './notecheck.js';
 import { checkAutomation } from './autocheck.js';
 import { checkDrumTypes } from './drumtypecheck.js';
 import { checkNewEffects } from './newfxcheck.js';
+import { checkSquash } from './squashcheck.js';
 
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -52,7 +53,8 @@ const TRACK = 't1';
  *   bank of song format 6), convert (old songs of play-tests 0.001 to 0.005, converted, against the
  *   old engines' recorded sound), routes (mixer routes of song format 8), notes (song format 9: the
  *   pan law and a note's pan, release and slide), auto (song format 10: automation), newfx (the
- *   effects of item 62 and the master limiter's switch and ceiling), wav, session, quality.
+ *   effects of item 62 and the master limiter's switch and ceiling), squash (Band Squash, item 71),
+ *   wav, session, quality.
  * @type {string[]}
  */
 const ONLY = (new URLSearchParams(location.search).get('only') || '').split(',').map((s) => s.trim()).filter((s) => s !== '');
@@ -711,6 +713,7 @@ const FX_SETTINGS = {
   tape: { drive: 0.6, wow: 0.5, flutter: 0.5 },
   limiter: { gain: 12 },
   clipper: { gain: 12 },
+  squash: { mix: 0.6 },
 };
 
 /** A param jump per type (from, to) for the no-click check. */
@@ -730,6 +733,7 @@ const FX_JUMPS = {
   tape: ['tone', 2000],
   limiter: ['ceiling', -12],
   clipper: ['soft', 1],
+  squash: ['mix', 1],
 };
 
 /**
@@ -1534,6 +1538,10 @@ async function run() {
     if (want('newfx')) {
       say('Effects of item 62…');
       /** @type {any} */ (window).GAME.debug.engineCheck.newFxCosts = await checkNewEffects(engine, data, record);
+    }
+    if (want('squash')) {
+      say('Band Squash (item 71)…');
+      /** @type {any} */ (window).GAME.debug.engineCheck.squashCost = await checkSquash(engine, data, record);
     }
     if (want('mix') || want('old')) await checkMixRound(engine, defs, record, say, !want('mix'));
     if (want('mixer')) {

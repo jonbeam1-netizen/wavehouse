@@ -31,13 +31,13 @@ import { encodeWav } from '../../engine/wav.js';
 /** @typedef {(group: string, name: string, pass: boolean, detail: string) => void} Record */
 
 const G = 'Effects of item 62';
-const RATE = 48000;
+export const RATE = 48000;
 /** The new effect types. */
 export const NEW_TYPES = ['chorus', 'flanger', 'phaser', 'crusher', 'tape', 'limiter', 'clipper'];
 
 /** Where to start measuring: after the chain has faded a newly added effect in (data fadeMs is
  *  20 ms; the dry sound passes while it fades in, so nothing clicks). */
-const FADED = RATE / 20;
+export const FADED = RATE / 20;
 
 /**
  * The loudest an effect may get, as a multiple of the loudest sample that went in (every knob at
@@ -52,7 +52,7 @@ const BOUND = { chorus: 1.5, flanger: 5, phaser: 6, crusher: 1.6, tape: 2, limit
  * @param {number} level
  * @returns {Float32Array[]}
  */
-function signal(frames, level) {
+export function signal(frames, level) {
   const L = new Float32Array(frames), R = new Float32Array(frames);
   let seed = 4321;
   const noise = () => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return seed / 0x40000000 - 1; };
@@ -78,7 +78,7 @@ function signal(frames, level) {
  * @param {any} numbers
  * @returns {import('../../engine/dsp/fx/common.js').FxEnv}
  */
-function envOf(numbers) {
+export function envOf(numbers) {
   const shared = new SynthShared(RATE, numbers, 1);
   return { sampleRate: RATE, block: numbers.modBlock, fx: numbers.fx, filterContext: shared.filterContext };
 }
@@ -91,7 +91,7 @@ function envOf(numbers) {
  * @param {(at: number, chain: EffectChain) => void} [each]   called before each block
  * @returns {{out: Float32Array[], chain: EffectChain, ms: number}}
  */
-function run(env, fx, input, each) {
+export function run(env, fx, input, each) {
   const chain = new EffectChain(env);
   chain.load([Object.assign({ mix: 1 }, fx)]);
   const frames = input[0].length;
@@ -115,7 +115,7 @@ function run(env, fx, input, each) {
  * @param {number} [from]  first sample
  * @returns {{peak: number, finite: boolean, rms: number}}
  */
-function measure(x, from) {
+export function measure(x, from) {
   let peak = 0, finite = true, sum = 0, count = 0;
   for (const ch of x) {
     for (let i = from || 0; i < ch.length; i++) {
@@ -136,7 +136,7 @@ function measure(x, from) {
  * @param {number} [from]
  * @returns {number}
  */
-function maxDiff(a, b, from) {
+export function maxDiff(a, b, from) {
   let m = 0;
   for (let ch = 0; ch < 2; ch++) for (let i = from || 0; i < a[ch].length; i++) m = Math.max(m, Math.abs(a[ch][i] - b[ch][i]));
   return m;
@@ -149,7 +149,7 @@ function maxDiff(a, b, from) {
  * @param {number} to
  * @returns {number}
  */
-function maxStep(x, from, to) {
+export function maxStep(x, from, to) {
   let m = 0;
   for (const ch of x) for (let i = from + 1; i < to; i++) m = Math.max(m, Math.abs(ch[i] - ch[i - 1]));
   return m;
@@ -162,7 +162,7 @@ function maxStep(x, from, to) {
  * @param {Object<string, number>} [params]
  * @returns {any}
  */
-function fxOf(defs, type, params) {
+export function fxOf(defs, type, params) {
   const fx = createEffect(defs, type, 'n-' + type);
   if (!fx) throw new Error('no effect type ' + type);
   Object.assign(fx.params, params || {});
@@ -176,7 +176,7 @@ function fxOf(defs, type, params) {
  * @param {string} type
  * @returns {{name: string, params: Object<string, number>}[]}
  */
-function edges(defs, type) {
+export function edges(defs, type) {
   const t = defs.effects.types[type];
   /** @type {{name: string, params: Object<string, number>}[]} */
   const list = [];
