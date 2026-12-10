@@ -1,0 +1,29 @@
+{
+  "about": "The arpeggiator of a synth or sampler (item 69, song format 11): its settings are part of the instrument (track.arp, one value per param id below, the arpSet edit) and the sound thread plays them (engine/seq/arp.js). Choices are kept in the song by their place in the list, so only ever ADD entries at the end of a list. time: the arp step lengths in steps of the song grid (16ths): 4 = a quarter note, 2/3 of a step = a 16th triplet. chord: the first entry is 'Auto' (the notes held, as they are); the other entries are the chord shapes of data/chords.json, in that file's order, laid on every held note. \"hint\" is the short sentence a control shows a beginner.",
+  "times": [
+    {"name": "1/4", "steps": 4},
+    {"name": "1/8", "steps": 2},
+    {"name": "1/16", "steps": 1},
+    {"name": "1/32", "steps": 0.5},
+    {"name": "1/4 T", "steps": 2.6666666666666665},
+    {"name": "1/8 T", "steps": 1.3333333333333333},
+    {"name": "1/16 T", "steps": 0.6666666666666666},
+    {"name": "1/32 T", "steps": 0.3333333333333333}
+  ],
+  "params": [
+    {"id": "mode", "name": "Direction", "kind": "choice", "choices": ["Off", "Up", "Down", "Up-down", "Up-down+", "Random"], "default": 0,
+      "hint": "Off plays your notes as they are. Any other choice plays the notes you hold one after another, in this order. Up-down+ is Up-down with the top and bottom notes played twice."},
+    {"id": "time", "name": "Time", "kind": "choice", "choices": "times", "default": 2,
+      "hint": "How long each arp step is, in time with the song's tempo. T = triplets (three in the space of two)."},
+    {"id": "gate", "name": "Gate", "kind": "number", "min": 0.05, "max": 1, "default": 0.5, "curve": "lin", "unit": "%",
+      "hint": "How long each arp note sounds, as a share of its step. Low = short and plucky, 100% = each note runs into the next."},
+    {"id": "range", "name": "Range", "kind": "number", "min": 1, "max": 4, "default": 1, "step": 1, "curve": "lin", "unit": "",
+      "hint": "How many octaves the arp climbs through. 1 = only the notes you hold, 2 = those notes and the same an octave higher, and so on."},
+    {"id": "repeat", "name": "Repeat", "kind": "number", "min": 1, "max": 8, "default": 1, "step": 1, "curve": "lin", "unit": "x",
+      "hint": "How many times each note plays before the arp moves on to the next one."},
+    {"id": "slide", "name": "Slide", "kind": "number", "min": 0, "max": 1, "default": 0, "curve": "lin", "unit": "%",
+      "hint": "Glides from one arp note to the next, as a share of the step. 0 = no glide, each note jumps straight to its pitch."},
+    {"id": "chord", "name": "Chord", "kind": "choice", "choices": "chords", "default": 0,
+      "hint": "Auto plays the notes you hold. A chord turns every note you hold into that chord, so one key is enough for a whole arp."}
+  ]
+}

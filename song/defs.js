@@ -35,6 +35,66 @@ export const DEFAULT_LIMITS = Object.freeze({
 /** The most swingMaxSteps may be: under one step, so a swung note never passes the next step. */
 export const SWING_MAX_STEPS_CAP = 0.9;
 
+/**
+ * The arpeggiator's settings (item 69) when data/arp.json is not loaded (the song checks build their
+ * own small Defs): the same params as the file, without the hints. The real numbers live in the file.
+ */
+export const DEFAULT_ARP_RAW = Object.freeze({
+  times: [{ name: '1/4', steps: 4 }, { name: '1/8', steps: 2 }, { name: '1/16', steps: 1 }, { name: '1/32', steps: 0.5 }],
+  params: [
+    { id: 'mode', name: 'Direction', kind: 'choice', choices: ['Off', 'Up', 'Down', 'Up-down', 'Up-down+', 'Random'], default: 0 },
+    { id: 'time', name: 'Time', kind: 'choice', choices: 'times', default: 2 },
+    { id: 'gate', name: 'Gate', kind: 'number', min: 0.05, max: 1, default: 0.5, unit: '%' },
+    { id: 'range', name: 'Range', kind: 'number', min: 1, max: 4, default: 1, step: 1 },
+    { id: 'repeat', name: 'Repeat', kind: 'number', min: 1, max: 8, default: 1, step: 1, unit: 'x' },
+    { id: 'slide', name: 'Slide', kind: 'number', min: 0, max: 1, default: 0, unit: '%' },
+    { id: 'chord', name: 'Chord', kind: 'choice', choices: 'chords', default: 0 },
+  ],
+});
+
+/**
+ * The arpeggiator's Defs (item 69): its params (the choices "times" and "chords" filled in from the
+ * time list and data/chords.json), the step length of each Time choice, and the semitones of each
+ * Chord choice (entry 0, "Auto", is empty: the held notes as they are).
+ * @param {any} arpRaw     data/arp.json (left out: DEFAULT_ARP_RAW)
+ * @param {any} chordsRaw  data/chords.json (left out: Auto only)
+ * @returns {ArpDefs}
+ */
+export function buildArpDefs(arpRaw, chordsRaw) {
+  const a = arpRaw && typeof arpRaw === 'object' && Array.isArray(arpRaw.params) ? arpRaw : DEFAULT_ARP_RAW;
+  /** @type {number[]} */
+  const times = [];
+  /** @type {string[]} */
+  const timeNames = [];
+  for (const t of listOf(a.times)) {
+    if (!t || typeof t !== 'object' || !isNumber(t.steps) || !(t.steps > 0)) continue;
+    times.push(t.steps);
+    timeNames.push(typeof t.name === 'string' ? t.name : String(t.steps));
+  }
+  if (times.length === 0) { times.push(1); timeNames.push('1/16'); }
+  /** @type {number[][]} */
+  const chords = [[]];
+  const chordNames = ['Auto'];
+  const list = chordsRaw && typeof chordsRaw === 'object' ? listOf(chordsRaw.chords) : [];
+  for (const c of list) {
+    if (!c || typeof c !== 'object' || !Array.isArray(c.steps)) continue;
+    const steps = c.steps.filter((/** @type {any} */ n) => isNumber(n)).map((/** @type {number} */ n) => Math.round(n)).filter((/** @type {number} */ n) => n >= -24 && n <= 36);
+    if (steps.length === 0) continue;
+    chords.push(steps);
+    chordNames.push(typeof c.name === 'string' ? c.name : 'Chord');
+  }
+  /** @type {ParamDef[]} */
+  const params = [];
+  /** @type {Object<string, ParamDef>} */
+  const byId = {};
+  for (const p of listOf(a.params)) {
+    if (!p || typeof p !== 'object') continue;
+    const choices = p.choices === 'times' ? timeNames : p.choices === 'chords' ? chordNames : p.choices;
+    addParam(params, byId, buildParamDef(Object.assign({}, p, { choices }), null, 'arp', false));
+  }
+  return { params, byId, times, chords };
+}
+
 /** Used when the synth file leaves a count out. */
 export const DEFAULT_SYNTH_COUNTS = Object.freeze({ lfoCount: 4, macroCount: 8, maxMods: 32 });
 
@@ -433,5 +493,7 @@ export function buildDefs(raw) {
     effects: { types, masterLimiter },
     limits,
     presets: { synth: presetList(pr.synth, 'synth'), drums: presetList(pr.drums, 'drums'), sampler: presetList(pr.sampler, 'sampler') },
+    // The arpeggiator of synths and samplers (item 69, data/arp.json; its Chord choices from data/chords.json).
+    arp: buildArpDefs(r.arp, r.chords),
   };
 }

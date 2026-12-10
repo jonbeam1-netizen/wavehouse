@@ -57,6 +57,10 @@
 // paramSet       trackId, param (a synth, drum or sampler param id of the track's kind), value
 //                Clamped to the ParamDef. choice = index of the choice, toggle = 0 or 1.
 //                                                                  -> paramSet (old value)
+// arpSet         trackId, key (a param id of Defs.arp: mode, time, gate, range, repeat, slide,
+//                chord), value. Song format 11, item 69: the instrument's arpeggiator. Clamped to
+//                the ParamDef (choices by index). A drum kit has no arpeggiator: invalid there.
+//                A preset (patchLoad) never touches it.               -> arpSet (old value)
 // patchLoad      trackId, params?, mods?, lfos?, padNames?, padSounds?, sound?
 //                A whole patch at once (loading a preset). Missing params get their defaults.
 //                Synth: mods left out = none, lfos left out = default shapes (a short list is
@@ -265,6 +269,7 @@ import {
   TICKS_PER_STEP, TRACK_COLORS, MAX_PATTERN_STEPS, MAX_SONG_STEPS, MAX_PLACEMENTS, MAX_MARKERS,
   MAX_LFO_POINTS, MAX_BATCH, MAX_NAME_LENGTH, MAX_ID_LENGTH, RANGES, DEFAULTS, PAN_LAWS,
   clamp, isNumber, clampParam, copyPlain, paramDefsFor, paramDefFor, pitchRange, defaultLfoShape, isTrackKind,
+  playsKeys, defaultArp,
 } from './song.js';
 import { routeOf, routeRefusal } from './routes.js';
 import { cleanTarget, AUTO_FALLBACK } from './auto.js';
@@ -278,6 +283,7 @@ export const OP = Object.freeze({
   trackSet: 'trackSet',
   trackMove: 'trackMove',
   paramSet: 'paramSet',
+  arpSet: 'arpSet',
   patchLoad: 'patchLoad',
   modAdd: 'modAdd',
   modRemove: 'modRemove',
@@ -1133,7 +1139,31 @@ function normTrack(t, defs, song) {
   if (kind === 'sampler') sound = t.sound === undefined ? null : normSound(t.sound, defs, song);
   else if (t.sound !== undefined && t.sound !== null) sound = undefined;
   if (sound === undefined) return null;
-  return { id: t.id, name, kind, color, volume, pan, mute, solo, swing, mixer, params, mods, lfos, padNames, sound, padSounds, effects };
+  // The arpeggiator (format 11; left out = Off). A kit has none: it always keeps the defaults.
+  const arp = playsKeys(kind) ? normArp(t.arp, defs) : defaultArp(defs);
+  if (arp === null) return null;
+  return { id: t.id, name, kind, color, volume, pan, mute, solo, swing, mixer, params, mods, lfos, padNames, sound, padSounds, effects, arp };
+}
+
+/**
+ * An arpeggiator's settings (song format 11): every param of Defs.arp, clamped; one left out gets
+ * its default (and so does a whole arp left out). Null when it is not an object or a value is not
+ * a number.
+ * @param {any} raw
+ * @param {Defs} defs
+ * @returns {Object<string, number>|null}
+ */
+function normArp(raw, defs) {
+  const out = defaultArp(defs);
+  if (raw === undefined) return out;
+  if (!isObj(raw)) return null;
+  for (const def of defs.arp ? defs.arp.params : []) {
+    if (!has(raw, def.id)) continue;
+    const v = clampParam(def, raw[def.id]);
+    if (v === null) return null;
+    out[def.id] = v;
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -1326,6 +1356,21 @@ function paramSet(song, e, defs) {
   const old = has(track.params, def.id) ? track.params[def.id] : def.default;
   track.params[def.id] = value;
   return { op: OP.paramSet, trackId: track.id, param: def.id, value: old };
+}
+
+/** @type {Handler} */
+function arpSet(song, e, defs) {
+  const track = getTrack(song, e.trackId);
+  if (track === null || !playsKeys(track.kind)) return null;
+  const arpDefs = defs.arp;
+  if (!arpDefs || typeof e.key !== 'string' || !has(arpDefs.byId, e.key)) return null;
+  const def = arpDefs.byId[e.key];
+  const value = clampParam(def, e.value);
+  if (value === null) return null;
+  if (!isObj(track.arp)) track.arp = defaultArp(defs);
+  const old = has(track.arp, def.id) ? track.arp[def.id] : def.default;
+  track.arp[def.id] = value;
+  return { op: OP.arpSet, trackId: track.id, key: def.id, value: old };
 }
 
 /** @type {Handler} */
@@ -2347,7 +2392,7 @@ function batch(song, e, defs) {
 
 /** @type {Object<string, Handler>} */
 const HANDLERS = {
-  songSet, trackAdd, trackRemove, trackRestore, trackSet, trackMove, paramSet, patchLoad,
+  songSet, trackAdd, trackRemove, trackRestore, trackSet, trackMove, paramSet, arpSet, patchLoad,
   modAdd, modRemove, modSet, padName, padSound, lfoSet, fxAdd, fxRemove, fxMove, fxSet,
   mixSet, mixFxPut, mixFxRemove, mixFxMove, mixFxSet, mixFxParam,
   mixRouteSet, mixRouteRemove, mixRouteOnly,

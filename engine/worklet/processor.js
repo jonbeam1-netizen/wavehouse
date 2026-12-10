@@ -33,7 +33,7 @@ import { Click } from '../dsp/click.js';
 import { SoundBank } from '../dsp/soundBank.js';
 import { SamplerTrack } from '../dsp/sampler.js';
 import { applyEdit } from '../../song/edits.js';
-import { slotEffects, panIsEven } from '../../song/song.js';
+import { slotEffects, panIsEven, arpOn } from '../../song/song.js';
 import { mixerRoutes, mixerOrder, soloPaths, routeOpen, soloLetsIn } from '../../song/routes.js';
 import { applySession, createSession } from '../../song/session.js';
 import { makeParamMap } from '../dsp/paramMap.js';
@@ -41,7 +41,8 @@ import { makeSlots } from '../dsp/slots.js';
 import { SynthShared, SynthTrack } from '../dsp/synthTrack.js';
 import { DrumTrack } from '../dsp/drums.js';
 import { TrackStrip, MasterStage, MixBus } from '../dsp/mixer.js';
-import { Sequencer, SeqTrack } from '../seq/sequencer.js';
+import { Sequencer, SeqTrack, EventList } from '../seq/sequencer.js';
+import { Arp, FROM_LIVE, arpEvents } from '../seq/arp.js';
 import { autoLines, autoValueAt, autoTravel, autoReal, autoSongValue, autoEffect } from '../../song/auto.js';
 
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -70,6 +71,9 @@ const NOTE_OPS = new Set(['noteAdd', 'noteRemove', 'noteSet', 'patternAdd', 'pat
 /** Edits after which the automation lines are worked out again (clips, their points and blocks). */
 const AUTO_OPS = new Set(['autoAdd', 'autoRemove', 'autoRestore', 'autoSet', 'autoPointAdd', 'autoPointRemove', 'autoPointSet',
   'placeAdd', 'placeRemove', 'placeSet', 'patternRemove', 'patternRestore']);
+
+/** An arpeggiator's time and chord lists when the Defs have none (item 69): 16ths, Auto. */
+const NO_ARP = Object.freeze({ times: [1], chords: [[]] });
 
 /** No effects (a mixer track's fader moved by automation keeps its slots as they are). */
 const NO_FX = Object.freeze([]);
@@ -112,6 +116,8 @@ function clockMs() {
  * @property {SynthTrack|DrumTrack|SamplerTrack} inst
  * @property {TrackStrip} strip
  * @property {SeqTrack} seq
+ * @property {Arp} arp           its arpeggiator (item 69): keeps count of the held notes, and plays them while on
+ * @property {EventList} play    the events the instrument plays this block: the sequencer's, or the arp's
  * @property {number} mixer      the mixer track it plays into (0 = straight into the master sum)
  * @property {number} level     loudest sample after its effects, before its volume, in the small block before
  * @property {number} levelNow   the same for the small block being made
@@ -569,7 +575,21 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     if (!entry || entry.strip.dying) return;
     const p = Math.max(0, Math.min(127, Math.round(Number(pitch) || 0)));
     const v = Math.max(0, Math.min(1, Number.isFinite(vel) ? vel : 0.8));
+    // Item 69: with the arp on, the key goes to the arp (played from the start of the next block);
+    // with it off, straight to the instrument as before, and the arp only counts it as held.
+    if (this.arpPlays(entry)) { entry.arp.queue(true, p, v); return; }
     entry.inst.noteOn(p, v);
+    if (entry.kind !== 'drums') entry.arp.hold(p, v, 0, 1, FROM_LIVE);
+  }
+
+  /**
+   * Is this track's arpeggiator on (a synth or sampler whose arp Direction is not Off)?
+   * @param {TrackEntry} entry
+   * @returns {boolean}
+   */
+  arpPlays(entry) {
+    const track = this.song.tracks[entry.id];
+    return !!track && arpOn(track) && !entry.strip.dying;
   }
 
   /**
@@ -583,7 +603,10 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     if (tag !== undefined) this.noteAt(tag, false, heard);
     const entry = this.entries.get(trackId);
     if (!entry) return;
-    entry.inst.noteOff(Math.max(0, Math.min(127, Math.round(Number(pitch) || 0))));
+    const p = Math.max(0, Math.min(127, Math.round(Number(pitch) || 0)));
+    if (this.arpPlays(entry)) { entry.arp.queue(false, p, 0); return; }
+    entry.inst.noteOff(p);
+    if (entry.kind !== 'drums') entry.arp.release(p, FROM_LIVE);
   }
 
   /**
@@ -600,6 +623,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       entry.seq.catchFrom = NaN;
       entry.seq.events.count = 0;
       entry.seq.events.next = 0;
+      entry.arp.clear();
     }
   }
 
@@ -1075,10 +1099,13 @@ class WavehouseProcessor extends AudioWorkletProcessor {
           : track.kind === 'sampler'
             ? new SamplerTrack(id, sampleRate, this.numbers, this.defs, this.bank, this.shared, this.block)
             : new DrumTrack(id, sampleRate, this.numbers, this.defs.drums, this.block, this.bank);
+        const seqTrack = new SeqTrack(sq.maxEvents, sq.maxHeld);
         entry = {
           id, kind: track.kind, inst,
           strip: new TrackStrip(this.fxEnv, this.numbers.trackFadeMs),
-          seq: new SeqTrack(sq.maxEvents, sq.maxHeld),
+          seq: seqTrack,
+          arp: new Arp(sampleRate, sq.maxEvents, id),
+          play: seqTrack.events,
           mixer: this.mixerOf(track),
           level: 0, levelNow: 0, dc: new Float64Array(4),
         };
@@ -1103,6 +1130,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       entry.strip.goal = 0;
       entry.inst.allOff();
       entry.seq.hCount = 0;
+      entry.arp.clear();
       if (this.entries.get(entry.id) === entry) this.entries.delete(entry.id);
       list.push(entry);
     }
@@ -1110,6 +1138,25 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     // The meter's per-track objects are made again only now, when the track list changes.
     this.meterTracksDirty = true;
     this.meterFxDirty = true;
+  }
+
+  /**
+   * Item 69: what each instrument plays this block. A drum kit, and a synth or sampler with its arp
+   * Off, play the sequencer's events as they are (the arp only keeps count of the held notes); one
+   * with its arp on plays the arp's notes, made from those events and the live keys. Switching the
+   * arp on or off hands the held notes over without leaving any stuck.
+   * @param {number} frames
+   * @returns {void}
+   */
+  arpBlock(frames) {
+    const list = this.list;
+    const arpDefs = this.defs.arp || NO_ARP;
+    for (let t = 0; t < list.length; t++) {
+      const entry = list[t];
+      const ev = entry.seq.events;
+      if (entry.kind === 'drums') { entry.play = ev; continue; }
+      entry.play = arpEvents(entry.arp, ev, this.arpPlays(entry) ? this.song.tracks[entry.id].arp : null, frames, this.seqer.sps, arpDefs);
+    }
   }
 
   /**
@@ -1122,7 +1169,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
    */
   makeTrack(entry, at, n) {
     const inst = entry.inst;
-    const ev = entry.seq.events;
+    const ev = entry.play;
     const chain = entry.strip.chain;
     const hasEvents = ev.next < ev.count && ev.offset[ev.next] < at + n;
     const synth = inst instanceof SynthTrack;
@@ -1203,6 +1250,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     // A counted-in play starts on its block (item 57 C), before the sequencer works the block out.
     this.countInBlock(this.frames, frames);
     this.seqer.run(this.song, this.session, this.list, this.entries, frames);
+    this.arpBlock(frames);
     this.seqEndFrame = this.frames + frames;
     // Automation follows the song position (Song mode only: clips live on the playlist).
     if (this.autoList.length > 0 && this.seqer.playing && this.seqer.mode === 'song') this.autoBlock(this.seqer.blockStep);

@@ -51,12 +51,17 @@ import { soloPaths } from './routes.js';
  *     length of time that moves one knob or fader while the song plays (song/auto.js). A clip is put
  *     on the playlist as ordinary blocks: a placement's `patternId` names a pattern OR a clip (an id
  *     is never both). Songs of format 9 are converted (an empty `autos`: nothing moves, so they
- *     sound the same). */
-export const FORMAT = 10;
+ *     sound the same).
+ * 11: the arpeggiator (item 69). Every instrument got `arp`: its arpeggiator's settings, one number
+ *     per param of Defs.arp (data/arp.json: Direction, Time, Gate, Range, Repeat, Slide, Chord;
+ *     choices by their place in the list). Direction 0 = Off. Synths and samplers play it; a drum
+ *     kit keeps it at its defaults (the arpSet edit refuses a kit). Songs of format 10 are
+ *     converted (every instrument's arp Off: they sound the same). */
+export const FORMAT = 11;
 
-/** The oldest song format cleanSong opens. Older songs (formats 1 to 9) are converted first by
+/** The oldest song format cleanSong opens. Older songs (formats 1 to 10) are converted first by
  *  song/convert.js when the game opens them (openAnySong in validate.js). */
-export const OLDEST_FORMAT = 10;
+export const OLDEST_FORMAT = 11;
 
 /** The instrument kinds. 'synth' and 'sampler' play keys (pitch 0..127); 'drums' plays pads. */
 export const TRACK_KINDS = Object.freeze(['synth', 'drums', 'sampler']);
@@ -265,6 +270,16 @@ export const DEFAULTS = Object.freeze({
  *           `limiter` and `ceiling`, item 62)
  * @property {Limits} limits
  * @property {{ synth: Preset[], drums: Preset[], sampler: Preset[] }} presets
+ * @property {ArpDefs} arp   the arpeggiator (item 69, data/arp.json)
+ */
+
+/**
+ * The arpeggiator's Defs (song/defs.js buildArpDefs).
+ * @typedef {Object} ArpDefs
+ * @property {ParamDef[]} params              Direction (mode), Time, Gate, Range, Repeat, Slide, Chord
+ * @property {Object<string, ParamDef>} byId
+ * @property {number[]} times                 the step length (in 16ths) of each Time choice
+ * @property {number[][]} chords              the semitones of each Chord choice; [0] = Auto = []
  */
 
 /**
@@ -468,6 +483,8 @@ export const DEFAULTS = Object.freeze({
  * @property {Object<string, SoundRef>} padSounds  drums only: pads that play a sound from the bank
  *                                              instead of their drum voice, by pad id; {} on other kinds
  * @property {Effect[]} effects
+ * @property {Object<string, number>} arp       the arpeggiator (format 11): one number per param of
+ *                                              Defs.arp, always complete; mode 0 = Off. A kit keeps the defaults
  */
 
 /**
@@ -1069,6 +1086,24 @@ export function padLabel(track, defs, index) {
 }
 
 /**
+ * An arpeggiator at its defaults (song format 11): Off, every other setting at its start value.
+ * @param {Defs} defs
+ * @returns {Object<string, number>}
+ */
+export function defaultArp(defs) {
+  return defaultParams(defs.arp ? defs.arp.params : []);
+}
+
+/**
+ * Is this instrument's arpeggiator on (a synth or sampler with a Direction other than Off)?
+ * @param {Track} track
+ * @returns {boolean}
+ */
+export function arpOn(track) {
+  return !!track && playsKeys(track.kind) && !!track.arp && track.arp.mode > 0;
+}
+
+/**
  * Every param of a kind at its default.
  * @param {ParamDef[]} list
  * @returns {Object<string, number>}
@@ -1297,6 +1332,7 @@ export function createTrack(defs, kind, id, name, color) {
     sound: kind === 'sampler' ? defaultSoundRef(defs) : null,
     padSounds: {},
     effects: [],
+    arp: defaultArp(defs),
   };
 }
 

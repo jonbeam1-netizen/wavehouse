@@ -58,8 +58,14 @@ import { hashValue } from '../song/hash.js';
  *     dragged sends every step, as a block does; never thinned). The song in welcome / song carries
  *     `autos`, so a late joiner gets every clip and point. The automated values themselves are
  *     never sent: every PC's sound thread works them out from the song and the play position. A
- *     player on protocol 9 or older is refused on hello (its songs could not hold the clips). */
-export const PROTOCOL = 10;
+ *     player on protocol 9 or older is refused on hello (its songs could not hold the clips).
+ * 11: song format 11, the arpeggiator (item 69). New op arpSet { trackId, key, value } (a knob of it
+ *     is thinned on the network like any knob); every track in trackAdd / trackRestore and in the
+ *     song of welcome / song carries `arp`. The arp's notes are never sent: every PC's sound thread
+ *     plays them from the song's notes (and each player's own live keys stay on their own PC, as
+ *     before). A player on protocol 10 or older is refused on hello (it would play the notes
+ *     without the arp). */
+export const PROTOCOL = 11;
 
 /** PeerJS 1.5.4 refuses (silently, with only an 'error' event) one JSON message of this many UTF-8 bytes
  *  or more. net/transport.js sends long messages in pieces under it; net/loopback.js refuses like PeerJS. */
