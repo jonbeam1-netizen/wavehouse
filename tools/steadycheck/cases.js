@@ -928,6 +928,22 @@ export const CASES = [
     sameWidthOk: true,
   },
   {
+    item: 'Q5', name: 'sequencer head: the pattern\'s length read-out, 2 bars, 12 bars, 3 bars (item 66; the Show tabs and everything beside stay put)',
+    subject: (c) => c.q('.seq-len-auto'),
+    around: (c) => kidsBut(c.q('.seq-len-auto') ? c.q('.seq-len-auto').parentElement : null, c.q('.seq-len-auto')),
+    states: [32, 192, 48].map((n) => (/** @type {Ctx} */ c) => { c.d.store.request({ op: 'patternSet', patternId: c.keep.pid, key: 'lengthSteps', value: n }); }),
+    sameWidthOk: true,
+  },
+  {
+    item: 'Q6', name: 'sequencer head: Show 1 bar, 8 bars, 2 bars (item 66; the grid grows, the head stays put)',
+    subject: (c) => c.q('.pane-sequencer [data-group="patLen"]') ? c.q('.pane-sequencer [data-group="patLen"]').parentElement : null,
+    text: (c) => { const on = c.q('.pane-sequencer [data-group="patLen"].is-selected'); return on ? 'lit ' + (on.textContent || '') + ', grid ' + Math.round((c.q('.seq-canvas') || { getBoundingClientRect: () => ({ width: 0 }) }).getBoundingClientRect().width) + ' px' : '(none)'; },
+    around: (c) => { const t = c.q('.pane-sequencer [data-group="patLen"]'); const box = t ? t.parentElement : null; return kidsBut(box ? box.parentElement : null, box); },
+    states: ['16', '128', '32'].map((id) => (/** @type {Ctx} */ c) => { c.d.act('tabSelect', { group: 'patLen', id }); }),
+    after: (c) => { c.d.act('tabSelect', { group: 'patLen', id: '16' }); },
+    sameWidthOk: true,
+  },
+  {
     item: 'Q4', name: 'sequencer lane: the value under the pointer (none, then a hit\'s value)',
     prep: (c) => {
       c.d.act('stepSet', { trackId: c.keep.drums, pitch: 36, tick: 0, grid: 24, on: true, phase: 'start', gesture: 'steady-q4' });

@@ -184,6 +184,8 @@ const VIEWS = {
   'seq-pattern2': [...START, { layout: 'default' }, { song: true }, { pattern: 2 }, { only: 'sequencer' }],
   'seq-folded': [...START, { layout: 'default' }, { song: true }, { only: 'sequencer' }],
   'seq-open': [...START, { layout: 'default' }, { song: true }, { fold: 'drums' }, { only: 'sequencer' }],
+  // Item 67: the sequencer while it plays (the play column), the game muted by the address.
+  'seq-playing': [...START, { layout: 'default' }, { song: true }, { fold: 'drums' }, { only: 'sequencer' }, { act: ['playToggle'], wait: 1400 }],
   'seq-menu': [...START, { layout: 'default' }, { song: true }, { only: 'sequencer' }, { seqMenu: 'synth' }],
   // A sound held over the sequencer: over an instrument (it would get the sound), over the last line (a new one).
   'seq-drop-onto': [...START, { layout: 'default' }, { song: true }, { only: 'sequencer' }, { drag: ['rubber-sub', 'synth'] }],
@@ -679,6 +681,7 @@ async function run() {
         el.dispatchEvent(new win.PointerEvent('pointermove', o));
       }
     } else if (step.click) clickText(frame.contentDocument, step.click);
+    else if (step.act) debug.act(step.act[0], step.act[1] || {});
     else if (step.beat) paintBeat(debug);
     else if (step.song) paintSong(debug);
     else if (step.pattern) debug.act('patternSelect', { n: String(step.pattern - 1) });

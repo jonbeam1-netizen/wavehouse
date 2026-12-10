@@ -935,3 +935,13 @@ Jon's go on item 58 part 1 (item 17 M): "idk how we will setup automation to mak
   free room on the way back), never on top of a block; with no free room nothing is put down.
 - **Checks**: play check `checkItem66` (17 cases; the playlist parts with real pointer events: click, edge drag,
   Shift-drag copy, Alt drag, Ctrl+click, Select tool, right-drag rub-out).
+
+## Added for item 67 (the sequencer's look; no song format change)
+
+- Steps are short rectangles: `--seq-step-h` (part of the row's height a step takes) centred in the row.
+- Off steps take turns between two tones every beat (`--seq-step-off`, `--seq-step-off-alt`, more apart than
+  before), with a thin light top edge (`--seq-step-edge`); lit steps get a bright top edge (`--seq-step-lit-edge`)
+  over the velocity fill, so a soft hit still reads as on.
+- Beat lines (`--seq-beat-line`, faint) and bar lines (`--seq-bar-line`, brighter) over the grid; the ruler shades
+  every other beat (`--seq-ruler-alt`); the play column is a little stronger (`--seq-marker-fill`).
+- The sequencer's head gained steady cases Q5 (the length read-out) and Q6 (Show 1 / 8 / 2 bars).

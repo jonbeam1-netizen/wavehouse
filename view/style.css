@@ -169,13 +169,18 @@
   --seq-chance-stripe: 4px;
   --seq-step-gap: 2px;
   --seq-step-radius: 2px;
+  --seq-step-h: 0.68;
   --seq-bar-line-w: 2px;
 
   /* Sequencer colours */
   --seq-beat-a: #141518;
   --seq-beat-b: #1f2126;
-  --seq-step-off: #2b2d33;
-  --seq-step-off-alt: #383b43;
+  --seq-step-off: #2a2c32;
+  --seq-step-off-alt: #444955;
+  --seq-step-edge: rgba(255, 255, 255, 0.07);
+  --seq-step-lit-edge: rgba(255, 255, 255, 0.55);
+  --seq-beat-line: rgba(255, 255, 255, 0.07);
+  --seq-ruler-alt: rgba(255, 255, 255, 0.035);
   --seq-step-outside: #1b1c20;
   --seq-step-on-base: 0.42;
   --seq-quiet-alpha: 0.4;
@@ -198,14 +203,14 @@
   --seq-light-edge: rgba(0, 0, 0, 0.55);
   --seq-drop-line: var(--accent);
   --seq-drop-fill: rgba(232, 178, 74, 0.16);
-  --seq-bar-line: #63666f;
+  --seq-bar-line: #80848e;
   --seq-ruler-bg: var(--bg-panel-head);
   --seq-ruler-text: var(--text-1);
   --seq-ruler-text-dim: var(--text-3);
   --seq-ruler-tick: var(--line-3);
   --seq-hover-line: rgba(236, 232, 223, 0.85);
   --seq-hover-fill: rgba(255, 255, 255, 0.08);
-  --seq-marker-fill: rgba(232, 178, 74, 0.20);
+  --seq-marker-fill: rgba(232, 178, 74, 0.26);
   --seq-marker-line: var(--accent);
   --seq-preview: var(--accent-bright);
   --seq-lane-bg: var(--display-bg);

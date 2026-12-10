@@ -378,6 +378,9 @@ export function createSequencerPane(ctx) {
   function drawRuler(c, w, h) {
     c.fillStyle = W.token('--seq-ruler-bg');
     c.fillRect(0, 0, w, h);
+    // Every other beat a shade lighter, like the steps' two tones under it (item 67).
+    c.fillStyle = W.token('--seq-ruler-alt');
+    for (let t = BEAT_TICKS; t < total; t += BEAT_TICKS * 2) c.fillRect(Math.round(t * ppt), 0, Math.round(Math.min(BEAT_TICKS, total - t) * ppt), h);
     const font = W.token('--font-ui');
     const size = W.tokenPx('--seq-ruler-font', 11);
     c.textBaseline = 'middle';
@@ -423,6 +426,7 @@ export function createSequencerPane(ctx) {
     const look = {
       beatA: W.token('--seq-beat-a'), beatB: W.token('--seq-beat-b'),
       offA: W.token('--seq-step-off'), offB: W.token('--seq-step-off-alt'), outside: W.token('--seq-step-outside'),
+      offEdge: W.token('--seq-step-edge'), litEdge: W.token('--seq-step-lit-edge'), stepH: W.tokenNumber('--seq-step-h', 0.68),
       gap: W.tokenPx('--seq-step-gap', 2), radius: W.tokenPx('--seq-step-radius', 2),
       onBase: W.tokenNumber('--seq-step-on-base', 0.42), quiet: W.tokenNumber('--seq-quiet-alpha', 0.4),
       ghost: W.tokenNumber('--seq-ghost-alpha', 0.3), cut: W.token('--seq-step-cut'),
@@ -482,10 +486,13 @@ export function createSequencerPane(ctx) {
         c.fillText(t.kind === 'drums' ? 'No hits in this pattern yet. Open the kit (the arrow) to paint steps.' : 'Click for the piano roll', 10, r.y + r.h / 2, Math.max(40, gridW - 16));
       }
     }
-    // Bar lines over everything, in the gutter between two steps.
+    // Beat lines (faint) and bar lines (strong) over everything, in the gutter between two steps:
+    // with the steps' two tones they make every beat and bar readable at a glance (item 67).
     const barW = W.tokenPx('--seq-bar-line-w', 2);
     const last = rows.length ? rows[rows.length - 1] : null;
     const linesEnd = last && last.kind === 'new' ? last.y : h;
+    c.fillStyle = W.token('--seq-beat-line');
+    for (let t = BEAT_TICKS; t < total; t += BEAT_TICKS) if (t % BAR_TICKS !== 0) c.fillRect(Math.round(t * ppt), 0, 1, linesEnd);
     c.fillStyle = W.token('--seq-bar-line');
     for (let t = BAR_TICKS; t < total; t += BAR_TICKS) c.fillRect(Math.round(t * ppt) - Math.floor(barW / 2), 0, barW, linesEnd);
   }
@@ -507,7 +514,7 @@ export function createSequencerPane(ctx) {
    */
   function drawStepRow(c, r, t, ti, color, look, picked, hv, m, ui, gridW) {
     const cells = Math.ceil(total / grid);
-    // First the beats: every other beat is a shade lighter.
+    // The row behind the steps: every other beat a shade lighter.
     const ri = rowInfo(ti, r.pitch);
     for (let b = 0; b * BEAT_TICKS < total; b++) {
       c.fillStyle = b % 2 ? look.beatB : look.beatA;
@@ -515,16 +522,20 @@ export function createSequencerPane(ctx) {
     }
     const isPicked = !!picked && picked.trackId === t.id && picked.pitch === r.pitch;
     if (isPicked) { c.fillStyle = W.token('--seq-row-picked'); c.fillRect(0, r.y, gridW, r.h); }
-    const y = r.y + look.gap;
-    const sh = r.h - look.gap * 2;
+    // Item 67: each step is a short rectangle (wider than it is tall), centred in its row.
+    const sh = Math.max(4, Math.round((r.h - look.gap * 2) * look.stepH));
+    const y = r.y + Math.round((r.h - sh) / 2);
     const sw = cellW - look.gap * 2;
-    // Off steps: dark keys. Past the pattern's own end, and past the row's own length (where the
-    // ghosts go), fainter still.
+    // Off steps: two tones that take turns every beat (4 steps of 1/16), so the beats read at a
+    // glance; a thin light edge on top. Past the pattern's own end, and past the row's own length
+    // (where the ghosts go), one faint tone.
     for (let col = 0; col < cells; col++) {
       const tick = col * grid;
-      c.fillStyle = tick >= ti.own || tick >= ri.limit ? look.outside : (Math.floor(tick / BEAT_TICKS) % 2 ? look.offB : look.offA);
+      const out = tick >= ti.own || tick >= ri.limit;
+      c.fillStyle = out ? look.outside : (Math.floor(tick / BEAT_TICKS) % 2 ? look.offB : look.offA);
       box(c, col * cellW + look.gap, y, sw, sh, look.radius);
       c.fill();
+      if (!out) { c.fillStyle = look.offEdge; c.fillRect(col * cellW + look.gap + 1, y, sw - 2, 1); }
     }
     const previewing = !!m && m.trackId === t.id && m.pitch === r.pitch;
     // Hits, each where it really starts; then, for a row with its own length, faint copies of
@@ -622,6 +633,9 @@ export function createSequencerPane(ctx) {
     c.lineWidth = 1;
     box(c, x + 0.5, y + 0.5, sw - 1, sh - 1, look.radius);
     c.stroke();
+    // Lit: a bright edge along its top, so an on step reads at once, also a soft one (item 67).
+    c.fillStyle = look.litEdge;
+    c.fillRect(x + 1, y + 1, Math.max(0, sw - 2), 1);
     c.globalAlpha = 1;
   }
 
