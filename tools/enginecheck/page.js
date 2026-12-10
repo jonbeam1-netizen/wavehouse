@@ -26,6 +26,7 @@ import { checkLive } from './livecheck.js';
 import { checkNoteValues } from './notecheck.js';
 import { checkAutomation } from './autocheck.js';
 import { checkDrumTypes } from './drumtypecheck.js';
+import { checkNewEffects } from './newfxcheck.js';
 
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -50,7 +51,8 @@ const TRACK = 't1';
  *   checks), mixer (the numbered mixer tracks of song format 5), sampler (the sampler and the sound
  *   bank of song format 6), convert (old songs of play-tests 0.001 to 0.005, converted, against the
  *   old engines' recorded sound), routes (mixer routes of song format 8), notes (song format 9: the
- *   pan law and a note's pan, release and slide), auto (song format 10: automation), wav, session, quality.
+ *   pan law and a note's pan, release and slide), auto (song format 10: automation), newfx (the
+ *   effects of item 62 and the master limiter's switch and ceiling), wav, session, quality.
  * @type {string[]}
  */
 const ONLY = (new URLSearchParams(location.search).get('only') || '').split(',').map((s) => s.trim()).filter((s) => s !== '');
@@ -702,6 +704,13 @@ const FX_SETTINGS = {
   pump: { depth: 0.8 },
   compressor: { threshold: -30, ratio: 6, makeup: 6 },
   utility: { gain: -3, width: 1.5, pan: 0.3 },
+  chorus: { mix: 0.5 },
+  flanger: { feedback: 0.7 },
+  phaser: { feedback: 0.6 },
+  crusher: { bits: 6, rate: 8000 },
+  tape: { drive: 0.6, wow: 0.5, flutter: 0.5 },
+  limiter: { gain: 12 },
+  clipper: { gain: 12 },
 };
 
 /** A param jump per type (from, to) for the no-click check. */
@@ -714,6 +723,13 @@ const FX_JUMPS = {
   pump: ['depth', 0.2],
   compressor: ['threshold', -45],
   utility: ['gain', -12],
+  chorus: ['mix', 1],
+  flanger: ['feedback', -0.8],
+  phaser: ['freq', 3000],
+  crusher: ['mix', 0.3],
+  tape: ['tone', 2000],
+  limiter: ['ceiling', -12],
+  clipper: ['soft', 1],
 };
 
 /**
@@ -761,8 +777,12 @@ async function checkEffects(engine, defs) {
 
   status = 'Effects all together…';
   draw();
-  const all = types.map((t, i) => fxOf(defs, t, 'all' + i, /** @type {any} */ (FX_SETTINGS)[t]));
-  const masterFx = [fxOf(defs, 'reverb', 'm1', { mix: 0.3 }), fxOf(defs, 'compressor', 'm2', {})];
+  // As many types as an instrument may hold on the instrument (the first eight: every type there
+  // was before item 62); the rest of the types in the master's slots after its reverb and compressor.
+  const most = defs.limits.maxEffects;
+  const all = types.slice(0, most).map((t, i) => fxOf(defs, t, 'all' + i, /** @type {any} */ (FX_SETTINGS)[t]));
+  const masterFx = [fxOf(defs, 'reverb', 'm1', { mix: 0.3 }), fxOf(defs, 'compressor', 'm2', {})]
+    .concat(types.slice(most).map((t, i) => fxOf(defs, t, 'mall' + i, /** @type {any} */ (FX_SETTINGS)[t])));
   const together = songOf(defs, [{ id: TRACK, kind: 'synth', params: pluck, effects: all }], masterFx);
   const rt = await engine.renderOfflineDetailed(defs, together, chord([48, 55, 60, 67], 0, 0.3, 1), 5);
   const st = stats(rt.buffer);
@@ -1511,6 +1531,10 @@ async function run() {
     if (want('mods')) await checkMoreMods(engine, defs);
     if (want('effects')) await checkEffects(engine, defs);
     if (want('pump')) await checkPump(engine, defs);
+    if (want('newfx')) {
+      say('Effects of item 62…');
+      /** @type {any} */ (window).GAME.debug.engineCheck.newFxCosts = await checkNewEffects(engine, data, record);
+    }
     if (want('mix') || want('old')) await checkMixRound(engine, defs, record, say, !want('mix'));
     if (want('mixer')) {
       const prints = await checkMixerTracks(engine, defs, record, say);

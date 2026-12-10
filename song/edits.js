@@ -102,6 +102,9 @@
 // mixSet         mixer, key: 'name'|'color'|'volume'|'pan'|'mute'|'solo', value
 //                name cut to 64 ('' = shown as "Master" / its number), color whole -1..11, volume
 //                0..1.5, pan -1..1, mute and solo booleans. solo on the master (0) is invalid.
+//                The master only (item 62): key 'limiter' (boolean, its safety limiter on) and
+//                'ceiling' (dB, defs.effects.masterLimiter.ceiling's range). At their default
+//                they are left out of the song (absent = on, today's ceiling).
 //                                                                  -> mixSet (old value)
 // mixFxPut       mixer, slot, effect   into an EMPTY slot (a full one makes it invalid). The id must
 //                not be in the mixer yet.                          -> mixFxRemove (with fxId)
@@ -1530,10 +1533,11 @@ function fxSet(song, e, defs) {
 // The mixer (song format 5).
 
 /** @type {Handler} */
-function mixSet(song, e) {
+function mixSet(song, e, defs) {
   const m = mixerIndex(song, e.mixer);
   if (m === null) return null;
   const mt = song.mixer[m];
+  if (e.key === 'limiter' || e.key === 'ceiling') return masterLimiterSet(song, e, defs);
   let value = null;
   if (e.key === 'name') value = normName(e.value, undefined);
   else if (e.key === 'color') value = normInt(e.value, -1, TRACK_COLORS - 1, undefined);
@@ -1546,6 +1550,36 @@ function mixSet(song, e) {
   const old = /** @type {any} */ (mt)[e.key];
   /** @type {any} */ (mt)[e.key] = value;
   return { op: OP.mixSet, mixer: m, key: e.key, value: old };
+}
+
+/**
+ * The master's safety limiter (item 62): mixSet on mixer 0 with key 'limiter' (true / false) or
+ * 'ceiling' (dB, in the range of defs.effects.masterLimiter.ceiling). A value at its default is
+ * left out of the song (the field is deleted), so a song that never touched them, or put them back,
+ * is exactly the song it was before the switch existed (and hashes the same).
+ * @param {Song} song
+ * @param {any} e
+ * @param {Defs} defs
+ * @returns {Edit|null}
+ */
+function masterLimiterSet(song, e, defs) {
+  if (e.mixer !== 0) return null;
+  const mt = /** @type {any} */ (song.mixer[0]);
+  const ml = defs && defs.effects ? defs.effects.masterLimiter : undefined;
+  if (e.key === 'limiter') {
+    const value = normBool(e.value, undefined);
+    if (value === null) return null;
+    const old = mt.limiter !== false;
+    if (value) delete mt.limiter; else mt.limiter = false;
+    return { op: OP.mixSet, mixer: 0, key: 'limiter', value: old };
+  }
+  if (!ml) return null;
+  const def = ml.ceiling;
+  const value = normNum(e.value, def.min, def.max, undefined);
+  if (value === null) return null;
+  const old = typeof mt.ceiling === 'number' ? mt.ceiling : def.default;
+  if (value === def.default) delete mt.ceiling; else mt.ceiling = value;
+  return { op: OP.mixSet, mixer: 0, key: 'ceiling', value: old };
 }
 
 /** @type {Handler} */

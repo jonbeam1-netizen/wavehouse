@@ -367,6 +367,13 @@ export function buildDefs(raw) {
     const name = typeof t.name === 'string' ? t.name : id;
     types[id] = { name, short: typeof t.short === 'string' && t.short ? t.short : name, params, byId };
   }
+  // The master's safety limiter (item 62): its switch and its ceiling knob. Without the data: on,
+  // and the ceiling of tuning.json engine.limiter (0.98 = -0.1755 dB).
+  const ml = ep.masterLimiter && typeof ep.masterLimiter === 'object' ? ep.masterLimiter : {};
+  const masterLimiter = {
+    on: buildParamDef(ml.on, null, null, false) || /** @type {ParamDef} */ ({ id: 'limiter', name: 'Safety limiter', kind: 'toggle', min: 0, max: 1, default: 1 }),
+    ceiling: buildParamDef(ml.ceiling, null, null, false) || /** @type {ParamDef} */ ({ id: 'ceiling', name: 'Ceiling', kind: 'number', min: -12, max: 0, default: -0.1755, curve: 'lin', unit: 'dB' }),
+  };
 
   // Limits.
   let bpmMin = isNumber(lim.bpmMin) && lim.bpmMin > 0 ? lim.bpmMin : DEFAULT_LIMITS.bpmMin;
@@ -423,7 +430,7 @@ export function buildDefs(raw) {
     // labels: what tone, snap, color and sweep do on each drum type, by pad id (data/drumParams.json).
     // types: every drum type a pad can play (the pads' own first); families: them by family.
     drums: { pads, types: drumTypes, families, params: drumParams, byId: drumById, labels: dp.padLabels && typeof dp.padLabels === 'object' ? copyPlain(dp.padLabels) : {} },
-    effects: { types },
+    effects: { types, masterLimiter },
     limits,
     presets: { synth: presetList(pr.synth, 'synth'), drums: presetList(pr.drums, 'drums'), sampler: presetList(pr.sampler, 'sampler') },
   };

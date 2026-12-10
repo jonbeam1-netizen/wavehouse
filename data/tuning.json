@@ -93,7 +93,13 @@
       "pumpBeats": [0.25, 0.5, 1, 2, 4],
       "pumpRangeDb": 18,
       "pumpClickMs": 2,
-      "compKneeDb": 6
+      "compKneeDb": 6,
+      "chorus": { "depthMs": 4, "voicePhase": 0.5, "spreadPhase": 0.25 },
+      "flanger": { "sweepOctaves": 2, "minDelayMs": 0.05 },
+      "phaser": { "sweepOctaves": 3, "minHz": 30, "maxHz": 16000, "stages": [2, 4, 6, 8, 12], "spreadPhase": 0.25 },
+      "tape": { "driveMaxDb": 18, "wowHz": 0.55, "wowMs": 2.5, "driftHz": 0.17, "driftShare": 0.35, "flutterHz": [6.7, 11.3], "flutterMs": 0.12, "highCutOffHz": 20000 },
+      "limiter": { "lookaheadMs": 1.5 },
+      "clipper": { "kneeMax": 0.75 }
     },
     "drums": {
       "voicesPerTrack": 24,

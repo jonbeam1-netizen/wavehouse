@@ -15,7 +15,8 @@
 //                      slot to move it there or swap, or onto another strip to move it to that
 //                      mixer track, Ctrl held: a copy), a small "how much" knob (the slot's mix), an
 //                      on light, and a menu button (also a right click): replace, remove, move up,
-//                      move down. A compressor shows how far it turns down as a thin bar.
+//                      move down. A compressor, limiter or soft clipper shows how far it turns down as a
+//                      thin bar.
 //   controls  the picked slot's effect: on light, its name, "how much", the menu, close; then the
 //             same controls as an instrument's effect (view/fxRack.js createFxBody). A pump or a
 //             compressor can follow another mixer track: its choice lists them by number and name.
@@ -28,7 +29,7 @@
 import * as W from './widgets/index.js';
 import { DEFAULTS } from '../song/song.js';
 import { reductionDb } from '../input/fxMath.js';
-import { createFxBody, LISTENERS } from './fxRack.js';
+import { createFxBody, LISTENERS, GR_WORDS } from './fxRack.js';
 import { mixerWords, mixerColor, slotFollowable, playersOf, routeWords } from './mixRoute.js';
 import { trackMark, createMark } from './ownSounds.js';
 import {
@@ -115,7 +116,18 @@ export function createSlotColumn(ctx) {
   const list = W.el('div', 'slot-list');
   list.setAttribute('role', 'list');
   const foot = W.el('p', 'slot-foot');
-  col.append(head, who, flow, list, foot);
+  // The master's foot (item 62): in the same room as the words, its safety limiter's switch and
+  // ceiling knob (scope 'mix:0', params 'limiter' and 'ceiling'; app.js turns them into mixSet).
+  const limitRow = W.el('div', 'slot-limit');
+  const ml = defs.effects.masterLimiter;
+  limitRow.append(W.el('span', 'slot-flow-arrow', '↓'));
+  limitRow.title = '↓ then the master fader and pan, the safety limiter, out. ' + (ml.on.hint || '');
+  const limitOn = W.createToggle({ def: ml.on, scope: 'mix:0', look: 'pill', label: 'Safety limiter' });
+  const limitCeil = W.createKnob({ def: ml.ceiling, scope: 'mix:0', size: 'sm', label: 'Ceiling' });
+  limitCeil.el.classList.add('slot-limit-knob');
+  limitRow.append(limitOn.el, limitCeil.el);
+  limitRow.hidden = true;
+  col.append(head, who, flow, list, foot, limitRow);
   let whoKey = '';
 
   // ---- the picked slot's controls
@@ -227,7 +239,7 @@ export function createSlotColumn(ctx) {
     pick.dataset.dragHandle = '1';
     pick.title = typeName + ' in slot ' + (s + 1) + ': click for its controls, drag to another slot to move it (onto another strip: to that mixer track; Ctrl: a copy). Right click for its menu.';
     const label = W.el('span', 'slot-type-name', typeName);
-    const gr = fx.type === 'compressor' ? W.el('span', 'slot-gr') : null;
+    const gr = Object.prototype.hasOwnProperty.call(GR_WORDS, fx.type) ? W.el('span', 'slot-gr') : null;
     pick.append(label);
     if (gr) { const fill = W.el('span', 'slot-gr-fill'); gr.append(fill); pick.append(gr); }
     const mix = W.createKnob({ def: SLOT_MIX, scope, size: 'sm', label: 'How much' });
@@ -303,6 +315,15 @@ export function createSlotColumn(ctx) {
       W.setText(foot, footText);
       if (foot.title !== footText) foot.title = footText;
       W.setClass(foot, 'is-nowhere', n > 0 && !goes);
+      // The master: its limiter's switch and ceiling in the foot's place (the same height).
+      foot.hidden = n === 0;
+      limitRow.hidden = n !== 0;
+      if (n === 0) {
+        const m0 = /** @type {any} */ (mt);
+        const on = m0.limiter !== false;
+        limitOn.update({ value: on ? 1 : 0 });
+        limitCeil.update({ value: typeof m0.ceiling === 'number' ? m0.ceiling : ml.ceiling.default, active: ui.activeKey === 'mix:0|ceiling', off: !on });
+      }
 
       // Who plays into it: chips in the instruments' colours (made again only when that changed).
       const players = playersOf(song, n);

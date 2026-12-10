@@ -14,6 +14,9 @@ import { Delay } from './delay.js';
 import { Reverb } from './reverb.js';
 import { Pump } from './pump.js';
 import { Compressor, Utility } from './dynamics.js';
+import { Chorus, Flanger, Phaser } from './modulation.js';
+import { Crusher, Tape } from './lofi.js';
+import { Limiter, Clipper } from './peaks.js';
 
 /** @typedef {import('./common.js').FxEnv} FxEnv */
 /** @typedef {import('./common.js').FxBlock} FxBlock */
@@ -29,6 +32,13 @@ const MAKERS = {
   pump: (/** @type {FxEnv} */ env) => new Pump(env),
   compressor: (/** @type {FxEnv} */ env) => new Compressor(env),
   utility: (/** @type {FxEnv} */ env) => new Utility(env),
+  chorus: (/** @type {FxEnv} */ env) => new Chorus(env),
+  flanger: (/** @type {FxEnv} */ env) => new Flanger(env),
+  phaser: (/** @type {FxEnv} */ env) => new Phaser(env),
+  crusher: (/** @type {FxEnv} */ env) => new Crusher(env),
+  tape: (/** @type {FxEnv} */ env) => new Tape(env),
+  limiter: (/** @type {FxEnv} */ env) => new Limiter(env),
+  clipper: (/** @type {FxEnv} */ env) => new Clipper(env),
 };
 
 /**

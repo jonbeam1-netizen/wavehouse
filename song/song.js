@@ -260,7 +260,9 @@ export const DEFAULTS = Object.freeze({
  *           drums first, then the extra types of item 61); families: the types by family (indexes)
  * @property {{ params: ParamDef[], byId: Object<string, ParamDef>, filterTypes: number[], defaultSound: string }} sampler
  * @property {{ list: SoundDef[], byId: Object<string, SoundDef> }} sounds   the built-in sounds (data/sounds.json)
- * @property {{ types: Object<string, EffectTypeDef> }} effects
+ * @property {{ types: Object<string, EffectTypeDef>, masterLimiter: {on: ParamDef, ceiling: ParamDef} }} effects
+ *           masterLimiter: the master's safety limiter switch and ceiling knob (mixer track 0's
+ *           `limiter` and `ceiling`, item 62)
  * @property {Limits} limits
  * @property {{ synth: Preset[], drums: Preset[], sampler: Preset[] }} presets
  */
@@ -355,6 +357,10 @@ export const DEFAULTS = Object.freeze({
  * @property {boolean} mute
  * @property {boolean} solo     always false on the master
  * @property {(SlotEffect|null)[]} slots   always limits.mixerSlots long; null = an empty slot
+ * @property {boolean} [limiter]  the master only (item 62): false = its safety limiter is off; left
+ *                              out = on (a song keeps it only when it is off)
+ * @property {number} [ceiling]  the master only (item 62): the safety limiter's ceiling in dB; left out
+ *                              = the default (tuning.json engine.limiter's own ceiling, exactly)
  * @property {Route[]} routes   where its sound goes, in the order of `to` (song format 8; song/routes.js):
  *                              a numbered track starts with [{ to: 0, amount: 1 }] (into the master);
  *                              [] = it reaches nothing (silent); the master's list is always []
