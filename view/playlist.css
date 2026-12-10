@@ -3,6 +3,17 @@
 
 .playlist { position: relative; display: grid; grid-template-columns: var(--pat-list-w) minmax(0, 1fr); height: 100%; min-height: 0; }
 
+/* Item 74: Compact (the switch in the head, the same one as the Sequencer's; on by default, kept on
+   this PC): the pattern list and the lane names take the -compact theme values. */
+.playlist.is-compact {
+  --pat-list-w: var(--pat-list-w-compact);
+  --pl-names-w: var(--pl-names-w-compact);
+  --pat-gap: var(--pat-gap-compact);
+  --pat-items-pad: var(--pat-items-pad-compact);
+}
+/* A thin scroll bar: the room it keeps beside the patterns is room for their names. */
+.playlist.is-compact .pat-list > .pat-items { scrollbar-width: thin; }
+
 /* ---- The head of the pane. It wraps to a second line in a narrow pane. ---- */
 .pane-playlist .pane-tools { flex-wrap: wrap; row-gap: 0.2rem; }
 .pl-tool-tabs .tab { font-size: var(--fs-xs); }

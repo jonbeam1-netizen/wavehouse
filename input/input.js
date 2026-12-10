@@ -40,6 +40,8 @@
 //   midiStatus     { state, devices, choice }   how MIDI stands (input/midi.js says the states)
 //   recToggle, metronomeToggle, countInStep { dir? }, recSnapToggle, midiPick { id }   data-action
 //                  clicks of the buttons by the transport and of Settings (item 57)
+//   compactToggle  {}   data-action click of the Compact button in the Sequencer's or the Playlist's
+//                  head (item 74)
 //   octaveChange   { octave, base }
 //   playToggle, undo, redo, deleteSelection, cancel        {} (shortcuts; see data/keymap.json)
 //   choiceOpen, tabSelect                                  data-action clicks the widgets use

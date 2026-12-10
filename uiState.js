@@ -83,6 +83,9 @@ import { createWinState } from './windows.js';
  * @property {number} seqHumanize            how far Humanize may move a velocity: an index into HUMANIZE_AMOUNTS
  * @property {SeqClip|null} seqClip          the copied row
  * @property {boolean} seqLaneOpen           the lane under the sequencer's grid is shown
+ * @property {boolean} compact               item 74: the Sequencer's names column and the Playlist's
+ *                                           pattern list and lane names are narrow (the Compact button
+ *                                           in their heads). This player's own, kept in the Settings
  * @property {string} seqLane                which per-step value the lane shows (a key of view/seqLane.js LANES)
  * @property {{step: number}|null} seqLaneHover   the cell under the pointer in the lane
  * @property {number} seqGrid                the sequencer's grid: ticks per shown step (a SEQ_GRIDS id; 24 = 1/16).
@@ -305,6 +308,7 @@ export function createUiState() {
     seqHumanize: 1,
     seqClip: null,
     seqLaneOpen: true,
+    compact: true,
     seqLane: 'vel',
     seqLaneHover: null,
     seqGrid: 24,

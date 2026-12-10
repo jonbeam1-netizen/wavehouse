@@ -164,6 +164,11 @@ export const ACTION_SEQ_ROW_PLAY = 'seqRowPlay';
 export const ACTION_SEQ_ROW_ADD = 'seqRowAdd';
 /** Show or hide the lane under the sequencer's grid. */
 export const ACTION_SEQ_LANE_TOGGLE = 'seqLaneToggle';
+/**
+ * Item 74: Compact on or off: the Sequencer's names column and the Playlist's pattern list and lane
+ * names narrow or roomy. One switch for both (a button in each head); kept on this PC (Settings). {}
+ */
+export const ACTION_COMPACT_TOGGLE = 'compactToggle';
 /** Open the piano roll on an instrument inside the picked pattern. { trackId } */
 export const ACTION_ROLL_OPEN = 'rollOpen';
 /** Add a note in the piano roll. { pitch, start (ticks) } */

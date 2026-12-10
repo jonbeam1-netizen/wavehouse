@@ -154,22 +154,43 @@
 
   /* Sequencer sizes */
   --seq-names-w: 21.8rem;
+  --seq-names-w-compact: 19.4rem;
+  --seq-ctl-gap: 0.25rem;
+  --seq-ctl-gap-compact: 0.1rem;
+  --seq-light-gap: 0.1rem;
+  --seq-light-gap-compact: 0rem;
+  --seq-line-gap: 0.3rem;
+  --seq-line-gap-compact: 0.15rem;
+  --seq-line-pad: 0.4rem;
+  --seq-line-pad-compact: 0.25rem;
+  --seq-line-end-pad: 0.3rem;
+  --seq-line-end-pad-compact: 0.1rem;
+  --seq-name-pad: 0.35rem;
+  --seq-name-pad-compact: 0.25rem;
+  --seq-new-btn-pad: 0.55rem;
+  --seq-new-btn-pad-compact: 0.35rem;
+  --seq-roll-btn-w: 1.35rem;
+  --seq-roll-btn-w-compact: 1.15rem;
+  --seq-menu-btn-w: 1.25rem;
+  --seq-menu-btn-w-compact: 1.05rem;
   --seq-fold-w: 1.6rem;
   --seq-knob: 1.5rem;
   --seq-meter-h: 2px;
   --seq-mix-slot-w: 2.55rem;
-  --seq-cell-w: 1.5rem;
-  --seq-cell-min-w: 1.05rem;
+  --seq-cell-w: 0.92rem;
+  --seq-cell-min-w: 0.82rem;
   --seq-row-track-h: 1.9rem;
-  --seq-row-pad-h: 1.4rem;
+  --seq-row-pad-h: 1.6rem;
   --seq-row-new-h: 2.2rem;
   --seq-ruler-h: 1.35rem;
   --seq-ruler-font: 0.917rem;
   --seq-lane-h: 4.6rem;
   --seq-chance-stripe: 4px;
   --seq-step-gap: 2px;
+  --seq-step-gap-x: 1px;
+  --seq-step-ratio: 0.6;
   --seq-step-radius: 2px;
-  --seq-step-h: 0.68;
+  --seq-step-h: 0.9;
   --seq-bar-line-w: 2px;
 
   /* Sequencer colours */
@@ -525,6 +546,7 @@
 
   /* Playlist sizes */
   --pl-names-w: 4.9rem;
+  --pl-names-w-compact: 4.3rem;
   --pl-ruler-h: 2.35rem;
   --pl-ruler-font: 0.917rem;
   --pl-marker-font: 0.833rem;
@@ -584,6 +606,11 @@
   /* Patterns */
   --pattern-default: #8f97a6;
   --pat-list-w: 10.5rem;
+  --pat-list-w-compact: 9rem;
+  --pat-gap: 0.4rem;
+  --pat-gap-compact: 0.25rem;
+  --pat-items-pad: 0.3rem;
+  --pat-items-pad-compact: 0.15rem;
   --pat-row-h: 1.65rem;
   --pat-picker-w: 8.5rem;
   --pat-mark: 0.62rem;

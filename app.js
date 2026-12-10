@@ -710,6 +710,14 @@ export function createApp(deps) {
         redraw('title');
         redraw('top');
         return;
+      // Item 74: one Compact switch for the Sequencer and the Playlist, kept on this PC.
+      case A.ACTION_COMPACT_TOGGLE:
+        ui.compact = !ui.compact;
+        settings.compact = ui.compact;
+        deps.saveSettings(settings);
+        redraw('seq');
+        redraw('playlist');
+        return;
       case A.ACTION_UNDO: store.undo(); return;
       case A.ACTION_REDO: store.redo(); return;
       case A.ACTION_CANCEL:

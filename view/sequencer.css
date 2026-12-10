@@ -2,14 +2,30 @@
    theme value: the --seq-* ones are listed with the rest in data/themes/default.json. */
 
 /* --seq-ctl-w: how wide the block of controls at the left of an instrument's line is (arrow, light,
-   solo, two knobs, the place kept for the mixer number, and the gaps between them). */
+   solo, two knobs, the place kept for the mixer number, and the gaps between them: five gaps, and
+   the light's own room at each side). */
 .seq {
   position: relative;
   height: 100%;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  --seq-ctl-w: calc(var(--seq-fold-w) + 1.15rem + 1.2rem + 2 * var(--seq-knob) + var(--seq-mix-slot-w) + 1.25rem);
+  --seq-ctl-w: calc(var(--seq-fold-w) + 0.95rem + 2 * var(--seq-light-gap) + 1.2rem + 2 * var(--seq-knob) + var(--seq-mix-slot-w) + 5 * var(--seq-ctl-gap));
+}
+
+/* Item 74: Compact (the switch in the head; on by default, kept on this PC). The names column and
+   the room between its controls come from the -compact theme values; every control stays. */
+.seq.is-compact {
+  --seq-names-w: var(--seq-names-w-compact);
+  --seq-ctl-gap: var(--seq-ctl-gap-compact);
+  --seq-light-gap: var(--seq-light-gap-compact);
+  --seq-line-gap: var(--seq-line-gap-compact);
+  --seq-line-pad: var(--seq-line-pad-compact);
+  --seq-line-end-pad: var(--seq-line-end-pad-compact);
+  --seq-name-pad: var(--seq-name-pad-compact);
+  --seq-new-btn-pad: var(--seq-new-btn-pad-compact);
+  --seq-roll-btn-w: var(--seq-roll-btn-w-compact);
+  --seq-menu-btn-w: var(--seq-menu-btn-w-compact);
 }
 /* The scrolling area is a size container, so the lane can give way in a short pane (cqh below). */
 .seq-scroll { flex: 1; min-height: 0; overflow: auto; container-type: size; }
@@ -73,8 +89,8 @@
 .seq-name {
   display: flex;
   align-items: center;
-  gap: 0.3rem;
-  padding: 0 0.3rem 0 0.25rem;
+  gap: var(--seq-line-gap);
+  padding: 0 var(--seq-line-end-pad) 0 0.25rem;
   min-width: 0;
 }
 
@@ -82,8 +98,8 @@
    piano roll, menu. */
 .seq-name-track {
   cursor: pointer;
-  gap: 0.3rem;
-  padding-left: 0.4rem;
+  gap: var(--seq-line-gap);
+  padding-left: var(--seq-line-pad);
   background: var(--seq-track-row);
   border-bottom: 1px solid var(--seq-row-line);
   box-shadow: inset 3px 0 0 var(--track-color);
@@ -96,14 +112,14 @@
 .seq-name-track .seq-row-menu { opacity: 0.45; }
 .seq-name-track:hover .seq-row-menu, .seq-name-track.is-selected .seq-row-menu { opacity: 1; }
 
-.seq-ctl { display: flex; align-items: center; gap: 0.25rem; flex: none; width: var(--seq-ctl-w); }
+.seq-ctl { display: flex; align-items: center; gap: var(--seq-ctl-gap); flex: none; width: var(--seq-ctl-w); }
 
 /* The name is a button: a click opens the instrument. */
 .seq-track-name {
   flex: 1;
   min-width: 0;
   height: calc(100% - 0.35rem);
-  padding: 0 0.35rem;
+  padding: 0 var(--seq-name-pad);
   border: 1px solid var(--line-2);
   border-radius: var(--r-1);
   background: var(--bg-inset);
@@ -145,7 +161,7 @@
 .seq-name .seq-light {
   width: 0.95rem;
   height: 0.95rem;
-  margin: 0 0.1rem;
+  margin: 0 var(--seq-light-gap);
   border-radius: 50%;
   border: 1px solid var(--seq-light-edge);
   background: var(--seq-light-on);
@@ -164,7 +180,7 @@
 .seq-mix-slot { flex: none; width: var(--seq-mix-slot-w); }
 
 /* The piano roll button: brighter on an instrument that has notes in the pattern. */
-.seq-roll-btn { width: 1.35rem; height: 1.2rem; flex: none; }
+.seq-roll-btn { width: var(--seq-roll-btn-w); height: 1.2rem; flex: none; }
 .seq-roll-icon { width: 0.95rem; height: 0.8rem; fill: var(--text-3); }
 .seq-roll-btn:hover .seq-roll-icon { fill: var(--text-1); }
 .seq-name-track.has-notes .seq-roll-icon { fill: var(--track-color); }
@@ -179,7 +195,8 @@
   flex: 1;
   min-width: 0;
   height: 100%;
-  padding: 0 0 0 calc(var(--seq-ctl-w) + 1.1rem);
+  /* Starts where the name of the instrument's own line starts. */
+  padding: 0 0 0 calc(var(--seq-ctl-w) + var(--seq-line-pad) + var(--seq-line-gap) + var(--seq-name-pad) + 0.05rem);
   border: 0;
   background: none;
   color: var(--text-2);
@@ -198,7 +215,7 @@
 .seq-name-row.is-muted .seq-pad-name { color: var(--text-3); }
 
 /* The row tools button: faint until the row is pointed at or picked. */
-.seq-row-menu { width: 1.25rem; height: 1.15rem; font-size: var(--fs-sm); opacity: 0.35; }
+.seq-row-menu { width: var(--seq-menu-btn-w); height: 1.15rem; font-size: var(--fs-sm); opacity: 0.35; }
 .seq-name-row:hover .seq-row-menu,
 .seq-name-row.is-picked .seq-row-menu,
 .seq-name-row.is-menu .seq-row-menu,
@@ -248,7 +265,7 @@
 
 /* The last line: add an instrument. */
 .seq-name-new { gap: 0.35rem; padding: 0 0.4rem; background: var(--seq-new-row); border-top: 1px solid var(--line-1); }
-.seq-new-btn { height: 1.45rem; padding: 0 0.55rem; white-space: nowrap; }
+.seq-new-btn { height: 1.45rem; padding: 0 var(--seq-new-btn-pad); white-space: nowrap; }
 .seq-new-count { margin-left: auto; font-size: var(--fs-2xs); color: var(--text-3); font-variant-numeric: tabular-nums; cursor: help; }
 
 /* ---- A sound dragged from the browser ---- */

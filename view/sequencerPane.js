@@ -81,7 +81,7 @@ import { createMixBox, createRouteMenu } from './mixRoute.js';
 import { instWindowOf } from '../windows.js';
 import {
   ACTION_TRACK_SELECT, ACTION_TRACK_ADD, ACTION_SEQ_FOLD, ACTION_PAD_PLAY, ACTION_SEQ_MENU,
-  ACTION_SEQ_LANE_TOGGLE, ACTION_SEQ_ROW_PLAY, ACTION_SEQ_ROW_ADD, ACTION_INSTRUMENT_OPEN, ACTION_ROLL_OPEN,
+  ACTION_SEQ_LANE_TOGGLE, ACTION_COMPACT_TOGGLE, ACTION_SEQ_ROW_PLAY, ACTION_SEQ_ROW_ADD, ACTION_INSTRUMENT_OPEN, ACTION_ROLL_OPEN,
 } from '../input/actions.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
@@ -290,7 +290,9 @@ export function createSequencerPane(ctx) {
   // The hint is also the room between the tools and the Lane button: it is always there (empty when
   // no note is hidden), so its words never move anything (item 51).
   const laneBtn = button('pill-btn seq-lane-btn', 'Lane', ACTION_SEQ_LANE_TOGGLE, 'Show or hide the lane under the steps (velocity, chance, repeat, shift)');
-  const tools = [chip, lenCaption, lenAuto, showCaption, lengths.el, gridCaption, gridBox.el, swingCaption, swing.el, hiddenHint, laneBtn];
+  // Item 74: Compact (the same switch as the Playlist's): its words are in data/hints.json.
+  const compactBtn = button('pill-btn compact-btn', 'Compact', ACTION_COMPACT_TOGGLE);
+  const tools = [chip, lenCaption, lenAuto, showCaption, lengths.el, gridCaption, gridBox.el, swingCaption, swing.el, hiddenHint, laneBtn, compactBtn];
 
   // ---- body ----
   const body = W.el('div', 'seq');
@@ -470,7 +472,8 @@ export function createSequencerPane(ctx) {
       beatA: W.token('--seq-beat-a'), beatB: W.token('--seq-beat-b'),
       offA: W.token('--seq-step-off'), offB: W.token('--seq-step-off-alt'), outside: W.token('--seq-step-outside'),
       offEdge: W.token('--seq-step-edge'), litEdge: W.token('--seq-step-lit-edge'), stepH: W.tokenNumber('--seq-step-h', 0.68),
-      gap: W.tokenPx('--seq-step-gap', 2), radius: W.tokenPx('--seq-step-radius', 2),
+      gap: W.tokenPx('--seq-step-gap', 2), gapX: W.tokenPx('--seq-step-gap-x', 1), ratio: W.tokenNumber('--seq-step-ratio', 0.6),
+      radius: W.tokenPx('--seq-step-radius', 2),
       onBase: W.tokenNumber('--seq-step-on-base', 0.42), quiet: W.tokenNumber('--seq-quiet-alpha', 0.4),
       ghost: W.tokenNumber('--seq-ghost-alpha', 0.3), cut: W.token('--seq-step-cut'),
       stripe: W.tokenPx('--seq-chance-stripe', 4),
@@ -571,10 +574,11 @@ export function createSequencerPane(ctx) {
     }
     const isPicked = !!picked && picked.trackId === t.id && picked.pitch === r.pitch;
     if (isPicked) { c.fillStyle = W.token('--seq-row-picked'); c.fillRect(0, r.y, gridW, r.h); }
-    // Item 67: each step is a short rectangle (wider than it is tall), centred in its row.
-    const sh = Math.max(4, Math.round((r.h - look.gap * 2) * look.stepH));
+    // Item 76: each step stands up (taller than it is wide), centred in its row; on a tall line it
+    // is made shorter rather than thinner than the theme's ratio.
+    const sw = cellW - look.gapX * 2;
+    const sh = Math.max(4, Math.min(Math.round((r.h - look.gap * 2) * look.stepH), Math.round(sw / Math.max(0.1, look.ratio))));
     const y = r.y + Math.round((r.h - sh) / 2);
-    const sw = cellW - look.gap * 2;
     // Off steps: two tones that take turns every beat (4 steps of 1/16), so the beats read at a
     // glance; a thin light edge on top. Past the pattern's own end, and past the row's own length
     // (where the ghosts go), one faint tone.
@@ -582,9 +586,9 @@ export function createSequencerPane(ctx) {
       const tick = col * grid;
       const out = tick >= ti.own || tick >= ri.limit;
       c.fillStyle = out ? look.outside : (Math.floor(tick / BEAT_TICKS) % 2 ? look.offB : look.offA);
-      box(c, col * cellW + look.gap, y, sw, sh, look.radius);
+      box(c, col * cellW + look.gapX, y, sw, sh, look.radius);
       c.fill();
-      if (!out) { c.fillStyle = look.offEdge; c.fillRect(col * cellW + look.gap + 1, y, sw - 2, 1); }
+      if (!out) { c.fillStyle = look.offEdge; c.fillRect(col * cellW + look.gapX + 1, y, sw - 2, 1); }
     }
     const previewing = !!m && m.trackId === t.id && m.pitch === r.pitch;
     // Hits, each where it really starts; then, for a row with its own length, faint copies of
@@ -602,7 +606,7 @@ export function createSequencerPane(ctx) {
       c.lineWidth = 2;
       for (let col = 0; col * grid < ri.limit; col++) {
         if (!spread[col % span]) continue;
-        box(c, col * cellW + look.gap + 1, y + 1, sw - 2, sh - 2, look.radius);
+        box(c, col * cellW + look.gapX + 1, y + 1, sw - 2, sh - 2, look.radius);
         c.stroke();
       }
     }
@@ -636,9 +640,9 @@ export function createSequencerPane(ctx) {
     const col = Math.floor(at / grid);
     const cx = col * cellW;
     const late = (at - col * grid) * ppt;
-    let x = cx + look.gap + late;
-    let sw = cellW - look.gap * 2 - late;
-    if (sw < MIN_HIT) { sw = MIN_HIT; x = cx + cellW - look.gap - MIN_HIT; }
+    let x = cx + look.gapX + late;
+    let sw = cellW - look.gapX * 2 - late;
+    if (sw < MIN_HIT) { sw = MIN_HIT; x = cx + cellW - look.gapX - MIN_HIT; }
     c.fillStyle = color;
     c.globalAlpha = strength * look.onBase;
     box(c, x, y, sw, sh, look.radius);
@@ -649,7 +653,7 @@ export function createSequencerPane(ctx) {
     c.fill();
     // Held longer than one shown step: a thin line to where it ends.
     if (tail && n.length > grid) {
-      const end = Math.min(total, at + n.length) * ppt - look.gap;
+      const end = Math.min(total, at + n.length) * ppt - look.gapX;
       if (end > x + sw) { c.globalAlpha = strength * 0.7; c.fillRect(x + sw, y + Math.round(sh / 2) - 1, end - x - sw, 2); c.globalAlpha = strength; }
     }
     const chance = typeof n.chance === 'number' ? n.chance : 1;
@@ -702,7 +706,8 @@ export function createSequencerPane(ctx) {
     // theme's smallest), so a whole bar of 16ths stays in view next to the names.
     const widest = Math.round(W.tokenPx('--seq-cell-w', 18));
     const narrowest = Math.min(widest, Math.round(W.tokenPx('--seq-cell-min-w', 14)));
-    const room = scroll.clientWidth - Math.round(W.tokenPx('--seq-names-w', 200)) - END_PAD - SCROLLBAR;
+    // The names column's width: the theme's own for Compact on or off (item 74).
+    const room = scroll.clientWidth - Math.round(W.tokenPx(ui.compact ? '--seq-names-w-compact' : '--seq-names-w', 200)) - END_PAD - SCROLLBAR;
     cellW = room > 0 ? Math.max(narrowest, Math.min(widest, Math.floor(room / 16))) : widest;
     grid = SEQ_GRIDS.some((g) => g.id === ui.seqGrid) ? ui.seqGrid : TICKS_PER_STEP;
     ppt = cellW / grid;
@@ -1241,6 +1246,9 @@ export function createSequencerPane(ctx) {
       lengths.update({ selected: shownTab.id });
       const bars = pat ? Math.max(1, Math.round(pat.lengthSteps / 16)) : 1;
       W.setText(lenAuto, word('seq.auto', 'Auto') + ' · ' + bars + ' ' + (bars === 1 ? word('seq.bar', 'bar') : word('seq.bars', 'bars')));
+      W.setClass(body, 'is-compact', !!ui.compact);
+      W.setClass(compactBtn, 'is-on', !!ui.compact);
+      compactBtn.setAttribute('aria-pressed', ui.compact ? 'true' : 'false');
       layout(song, ui);
       gridBox.update({ value: Math.max(0, SEQ_GRIDS.findIndex((g) => g.id === grid)) });
       swing.update({ value: song.swing || 0, active: ui.activeKey === 'song|swing' });

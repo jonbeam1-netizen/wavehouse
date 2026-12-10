@@ -124,6 +124,8 @@ async function boot() {
   ui.save = { available: library.available, dirty: false, lastSavedAt: 0 };
   ui.library = { list: [], available: library.available, loading: false };
   ui.playerName = settings.playerName;
+  // Item 74: Compact is this player's own look, kept on this PC.
+  ui.compact = settings.compact !== false;
   const autosave = createAutosave({
     library, store, id: '', config: filesConfig,
     onStatus: (st) => {

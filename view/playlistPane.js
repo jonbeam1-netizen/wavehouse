@@ -41,7 +41,7 @@ import { drawPatternPicture, blockPatternChoices, patternName, patternToken, pat
 import { STEPS_PER_BAR, TICKS_PER_STEP, placementOffset } from '../song/song.js';
 import { sortedPoints, autoShape } from '../song/auto.js';
 import { PL_SNAPS, PL_TOOLS, PL_ZOOM, brushLength } from '../uiState.js';
-import { ACTION_LOOP_TOGGLE, ACTION_PLACE_MENU, ACTION_MARKER_ADD, ACTION_PLAYLIST_FIT } from '../input/actions.js';
+import { ACTION_LOOP_TOGGLE, ACTION_PLACE_MENU, ACTION_MARKER_ADD, ACTION_PLAYLIST_FIT, ACTION_COMPACT_TOGGLE } from '../input/actions.js';
 import { createPresenceLayer } from './presence.js';
 import { createPlaylistMenu } from './playlistMenu.js';
 import { createPatternList } from './patternList.js';
@@ -151,7 +151,9 @@ export function createPlaylistPane(ctx) {
   // The zoom controls stay together when the head wraps.
   const zooms = W.el('div', 'pl-zooms');
   zooms.append(W.el('span', 'pl-zoom-mark', '↔'), zoomX.el, W.el('span', 'pl-zoom-mark', '↕'), zoomY.el, fitBtn);
-  const tools = [toolTabs.el, snapCaption, snapBox.el, blockBtn, markerBtn, loopBtn, spacer, zooms];
+  // Item 74: Compact (the same switch as the Sequencer's): its words are in data/hints.json.
+  const compactBtn = button('pill-btn pl-head-btn compact-btn', 'Compact', ACTION_COMPACT_TOGGLE);
+  const tools = [toolTabs.el, snapCaption, snapBox.el, blockBtn, markerBtn, loopBtn, spacer, zooms, compactBtn];
 
   // ---- body ----
   const body = W.el('div', 'playlist');
@@ -894,6 +896,9 @@ export function createPlaylistPane(ctx) {
       zoomY.update({ value: pl.rowH });
       W.setClass(loopBtn, 'is-on', session.loop.on);
       loopBtn.setAttribute('aria-pressed', session.loop.on ? 'true' : 'false');
+      W.setClass(body, 'is-compact', !!ui.compact);
+      W.setClass(compactBtn, 'is-on', !!ui.compact);
+      compactBtn.setAttribute('aria-pressed', ui.compact ? 'true' : 'false');
       const info = blockInfo(song, ui);
       W.setText(blockBtn, info && info.count > 1 ? info.count + ' blocks' : 'Block');
       W.setClass(blockBtn, 'is-ready', !!info);

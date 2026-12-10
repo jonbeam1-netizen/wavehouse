@@ -120,6 +120,11 @@
       "text": "Puts back what Undo took back.",
       "how": "Ctrl+Y"
     },
+    "compactToggle": {
+      "name": "Compact",
+      "text": "Narrower columns at the left of the Sequencer and the Playlist: more room for steps and blocks.",
+      "how": "Click: on or off (one switch for both windows, kept on this PC)"
+    },
     "fullscreen": {
       "name": "Fullscreen",
       "text": "The whole app fills the screen, without the browser's tabs and bars. Press it again, or Esc, to go back. Your windows fit themselves to the new size."

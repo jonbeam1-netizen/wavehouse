@@ -207,7 +207,8 @@ export function createSeqLane() {
     if (!s) return;
     const kind = LANES[s.kind] || LANES.vel;
     const cell = s.grid * s.ppt;
-    const gap = W.tokenPx('--seq-step-gap', 2);
+    // The bars line up with the steps above them (item 76: the air at a step's sides).
+    const gap = W.tokenPx('--seq-step-gap-x', 1);
     const sp = span(h);
     const gridW = s.ticks * s.ppt;
     c.fillStyle = W.token('--seq-lane-bg');

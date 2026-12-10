@@ -115,22 +115,23 @@ A pattern is shown in several places, always with the same looks. Its values are
 | A pattern's own colour | `pattern-default` | A pattern's colour is one of the 12 track colours (`track-0` ... `track-11`), chosen in its menu; new patterns take them in turn. `pattern-default` is for a pattern that was given none. The screens pass the colour on as `--pattern-color`. |
 | A pattern in a list | `pat-row-h`, `pat-mark`, `pat-text`, `pat-text-empty` | The round mark is filled when the pattern has notes and a ring when it is empty; an empty pattern's name is fainter. |
 | The picked pattern | `pat-picked-bg`, `pat-picked-line`, `pat-picked-text` | The same look in the playlist's pattern list and in the top bar's list. |
-| The pattern list (playlist) | `pat-list-w`, `pat-drop-line` | `pat-drop-line` shows where a dragged pattern would land. |
+| The pattern list (playlist) | `pat-list-w`, `pat-list-w-compact`, `pat-gap`, `pat-items-pad` (each with a `-compact` twin), `pat-drop-line` | `pat-drop-line` shows where a dragged pattern would land. The `-compact` values are used while Compact is on (item 74, below). |
 | The picker (top bar) | `pat-picker-w` | |
 | The picked pattern's name in a window's head | `pat-chip-bg` | In the sequencer and the piano roll. |
 | Blocks of the picked pattern on the playlist | `pl-block-current`, `pl-block-current-w` | A bright line along their top. |
 | Two blocks of one pattern over each other | `pl-block-twice`, `pl-block-twice-ink` | The "2x" mark: every note plays twice there. |
 | A block of an empty pattern | `pl-block-empty-text` | |
-| The playlist's lanes | `pl-row`, `pl-row-alt`, `pl-lane-line`, `pl-lane-text`, `pl-names-w` | A lane has no colour of its own: lanes are free. |
+| The playlist's lanes | `pl-row`, `pl-row-alt`, `pl-lane-line`, `pl-lane-text`, `pl-names-w`, `pl-names-w-compact` | A lane has no colour of its own: lanes are free. |
 
 An instrument's line in the sequencer (group "Sequencer sizes" and "Sequencer colours"):
 
 | Part | Values | Notes |
 |---|---|---|
-| The names column | `seq-names-w`, `seq-fold-w`, `seq-knob`, `seq-mix-slot-w` | `seq-mix-slot-w` is the room for the mixer number box between the pan knob and the name (the box's own values are the `route-` ones, below). The width of the block of controls is worked out from these in `view/sequencer.css` (`--seq-ctl-w`). |
+| The names column | `seq-names-w`, `seq-fold-w`, `seq-knob`, `seq-mix-slot-w`, and the room in a line: `seq-ctl-gap`, `seq-light-gap`, `seq-line-gap`, `seq-line-pad`, `seq-line-end-pad`, `seq-name-pad`, `seq-new-btn-pad`, `seq-roll-btn-w`, `seq-menu-btn-w` | `seq-mix-slot-w` is the room for the mixer number box between the pan knob and the name (the box's own values are the `route-` ones, below). The width of the block of controls is worked out from these in `view/sequencer.css` (`--seq-ctl-w`). Item 74: `seq-names-w` and each room value has a `-compact` twin, used while Compact is on (see below). |
+| Compact (item 74) | every `-compact` value above (`seq-names-w-compact`, `pat-list-w-compact`, `pl-names-w-compact`, ...) | One switch, a Compact button in the Sequencer's head and in the Playlist's head, kept on this PC (on at first). While it is on, `.seq.is-compact` and `.playlist.is-compact` point each value at its `-compact` twin (`view/sequencer.css`, `view/playlist.css`); the plain values are the roomy look. Code that measures reads the twin by name (`sequencerPane.js` `layout`). |
 | The light (mute) | `seq-light-on`, `seq-light-glow`, `seq-light-off`, `seq-light-edge` | Lit while the instrument plays. |
 | An instrument's name | `seq-name-open`, `seq-meter-h` | The name is in `seq-name-open` while the instrument's window is open; a level line `seq-meter-h` high runs along its foot (the meter's own colours). A friend who has the instrument picked shows as a dot (`friend-dot`, as everywhere) at its right end. All three are laid over the name, so nothing moves (item 56, in place of the Tracks column). |
-| A step | `seq-cell-w`, `seq-cell-min-w` | A step is `seq-cell-w` wide, but gets narrower in a narrow window (never under `seq-cell-min-w`) so a whole bar stays in view. |
+| A step | `seq-cell-w`, `seq-cell-min-w`, `seq-step-h`, `seq-step-gap`, `seq-step-gap-x`, `seq-step-ratio` | A step's cell is `seq-cell-w` wide, but gets narrower in a narrow window (never under `seq-cell-min-w`) so a whole bar stays in view. Item 76: steps stand up: a step takes `seq-step-h` of its row's height and the cell's width less `seq-step-gap-x` at each side; on a tall line it is made shorter so it is never thinner than `seq-step-ratio` (width over height). The cell is narrower than `seq-row-pad-h` is tall. |
 | A note picture | `seq-picture-bg`, `seq-picture-line` | |
 | The last line | `seq-new-row`, `seq-row-new-h` | |
 | A sound being dropped | `seq-drop-line`, `seq-drop-fill` | The line the sound would land on. |
