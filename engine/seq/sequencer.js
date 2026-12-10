@@ -17,9 +17,11 @@
 //              its pattern (it plays only that part), longer (the pattern repeats inside it), and
 //              a note that would have started before the block does not sound. A block of an
 //              empty pattern plays nothing.
-//              Overlaps: every block plays, always. Two blocks of the same pattern that overlap
-//              in time (on different lanes, or on one lane) both play, so their notes sound
-//              twice, the way FL does it. Lanes mean nothing to the sound.
+//              Overlaps (item 73, "top plays first"): blocks of different patterns always all
+//              play. Blocks of the SAME pattern never double: where they overlap in time only the
+//              one on the highest lane plays (song.js placementOutranks / placementSpans); the
+//              lower one is quiet for that stretch only, and a note of it that started before
+//              the stretch is cut where the stretch begins. WAV export runs this same code.
 // It reads the song live, so a note that is edited while it plays is picked up at once. Every
 // note it starts is remembered until it has been ended, so no note can get stuck: a removed note,
 // a removed pattern, a removed instrument, a stop, a seek, a loop wrap or a pattern switch all end
@@ -48,7 +50,7 @@
 //               proportion, note ends too.
 // A note's start is in ticks and is placed to the sample wherever it is: on a step, on a 32nd or a
 // triplet, or shifted a few ticks off the grid.
-import { TICKS_PER_STEP, swingPosition, repeatHitLength } from '../../song/song.js';
+import { TICKS_PER_STEP, swingPosition, repeatHitLength, placementSpans } from '../../song/song.js';
 import { DEFAULT_LIMITS, SWING_MAX_STEPS_CAP } from '../../song/defs.js';
 
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -341,6 +343,16 @@ export class Sequencer {
     /** what the meter last carried about the picked pattern, kept until something in it changes */
     /** @type {{patternId: string, atStep: number, on: boolean}|null} */
     this.shown = null;
+    // Scratch for song mode (item 73), made once and reused: the blocks that reach the stretch,
+    // the blocks of their patterns, and the stretches of one block that sound.
+    /** @type {any[]} */
+    this.act = [];
+    /** @type {any[]} */
+    this.rivals = [];
+    /** @type {number[]} */
+    this.spans = [];
+    /** @type {number[]} */
+    this.cover = [];
   }
 
   /**
@@ -669,21 +681,47 @@ export class Sequencer {
         }
       }
     } else {
+      // The blocks that reach this stretch.
+      const act = this.act;
+      let na = 0;
       for (const id in song.placements) {
         const pl = song.placements[id];
-        const plEnd = pl.startStep + pl.lengthSteps;
-        if (plEnd <= a - LOOK_BACK || pl.startStep >= b) continue;
-        const pattern = song.patterns[pl.patternId];
-        if (!pattern) continue;
-        // The pattern is lined up to the block's start minus its offset (a block trimmed from the
-        // left); only what lies between the block's own start and end plays. Every instrument
-        // that has a part in the pattern plays it; the lane does not matter.
-        const offset = pl.offsetSteps > 0 ? pl.offsetSteps : 0;
-        for (const trackId in pattern.parts) {
-          const e = entries.get(trackId);
-          if (!e) continue;
-          this.clipNotes(song, e, pl.patternId, pl.startStep - offset, a, b, a, off, this.swingOf(song, trackId), plEnd, pl.startStep);
+        if (pl.startStep + pl.lengthSteps <= a - LOOK_BACK || pl.startStep >= b) continue;
+        if (!song.patterns[pl.patternId]) continue;
+        act[na++] = pl;
+      }
+      if (na > 0) {
+        // Every block of their patterns, wherever it is (one higher up that starts later still cuts
+        // a long note short where it begins).
+        const rivals = this.rivals;
+        let nr = 0;
+        for (const id in song.placements) {
+          const q = song.placements[id];
+          for (let i = 0; i < na; i++) if (act[i].patternId === q.patternId) { rivals[nr++] = q; break; }
         }
+        const spans = this.spans;
+        for (let i = 0; i < na; i++) {
+          const pl = act[i];
+          // Alone with its pattern (the usual case) this is the block's own start and end.
+          const n = placementSpans(pl, rivals, nr, spans, this.cover);
+          // The pattern is lined up to the block's start minus its offset (a block trimmed from the
+          // left); only what lies inside the stretches of the block that sound plays. Every
+          // instrument that has a part in the pattern plays it; the lane does not matter for that.
+          const offset = pl.offsetSteps > 0 ? pl.offsetSteps : 0;
+          const pattern = song.patterns[pl.patternId];
+          for (let k = 0; k < n; k++) {
+            const from = spans[2 * k];
+            const until = spans[2 * k + 1];
+            if (until <= a - LOOK_BACK || from >= b) continue;
+            for (const trackId in pattern.parts) {
+              const e = entries.get(trackId);
+              if (!e) continue;
+              this.clipNotes(song, e, pl.patternId, pl.startStep - offset, a, b, a, off, this.swingOf(song, trackId), until, from);
+            }
+          }
+        }
+        for (let i = 0; i < na; i++) act[i] = null;
+        for (let i = 0; i < nr; i++) rivals[i] = null;
       }
     }
     for (let t = 0; t < list.length; t++) this.endNotes(song, list[t], a, b, off, this.swingOf(song, list[t].id));

@@ -23,9 +23,10 @@
 // it was dragged to, then lane by lane back towards where it came from); an edge stops at its
 // neighbour; a paste or a duplicate leaves out the blocks that have no room and says so.
 //
-// The same pattern twice over the same stretch (on two lanes) starts every note twice. A click
-// never does that: it is refused with a word why. It can still be done on purpose by dragging a
-// block there; the playlist then marks both blocks "2x" (view/playlistPane.js).
+// The same pattern may lie over itself on any lanes (item 73): where it does, only the block on the
+// highest lane plays that stretch ("top plays first", song.js placementSpans, worked out by the
+// sequencer); the playlist draws the quiet part of a lower block dimmed and hatched
+// (view/playlistPane.js). Nothing here refuses it.
 //
 // Automation clips (item 58, song format 10) have blocks too: the same placements, moved, stretched,
 // trimmed, split, copied and pasted the same way (a block loops its clip as it loops a pattern). A
@@ -36,7 +37,7 @@
 // block a copy of its clip.
 
 import { STEPS_PER_BAR, MAX_SONG_STEPS, TRACK_COLORS, placementOffset, blockClip, clipLengthSteps, isAutoClip } from './song/song.js';
-import { blockPatternChoices, patternName } from './view/patterns.js';
+import { blockPatternChoices } from './view/patterns.js';
 import { playlistViewport } from './view/playlistPane.js';
 import { PL_SNAPS, PL_TOOLS, PL_ZOOM, brushLength } from './uiState.js';
 import * as A from './input/actions.js';
@@ -118,22 +119,6 @@ export function createPlaylistActions(deps) {
     const list = picked();
     if (!list.length) deps.say(what + ': pick a block first (Ctrl+click it, or drag a box with the Select tool).', true);
     return list;
-  }
-
-  /**
-   * The lane a block of this pattern already plays on somewhere inside a stretch, other than the
-   * lane asked about (-1 for none): putting the pattern there too would start every note twice.
-   * @param {string} patternId
-   * @param {number} lane
-   * @param {number} a
-   * @param {number} b
-   * @returns {number}
-   */
-  function playsOn(patternId, lane, a, b) {
-    for (const p of Object.values(store.song.placements)) {
-      if (p.patternId === patternId && p.lane !== lane && a < p.startStep + p.lengthSteps && b > p.startStep) return p.lane;
-    }
-    return -1;
   }
 
   /**
@@ -274,14 +259,6 @@ export function createPlaylistActions(deps) {
     for (const t of taken(lane, new Set())) {
       if (step >= t.a && step < t.b) { redraw('playlist'); return; }
       if (t.a > step) length = Math.min(length, t.a - step);
-    }
-    // The same pattern over the same stretch on another lane would start every note twice: a
-    // click never does that by accident.
-    const other = playsOn(p.id, lane, step, step + length);
-    if (other >= 0) {
-      deps.say(patternName(store.song, p.id) + ' already plays here, on Track ' + (other + 1) + '. Placed twice over the same stretch, every note would sound twice. Pick another pattern, or another place.', true);
-      redraw('playlist');
-      return;
     }
     const id = store.newId();
     if (send([{ op: 'placeAdd', placement: { id, patternId: p.id, lane, startStep: step, lengthSteps: length } }], a.gesture)) ui.playlist.fresh = [id];

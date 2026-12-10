@@ -1,7 +1,7 @@
 // Checks of what song format 4 brought to the sequencer, straight on the Sequencer class (no sound
 // is made, so they are exact and cheap): one pattern that holds a part for several instruments,
-// blocks on free playlist lanes (two patterns at once, the same pattern twice, lanes that mean
-// nothing to the sound), empty and missing patterns, a pattern or an instrument removed while it
+// blocks on free playlist lanes (two patterns at once, the same pattern over itself: item 73, top
+// plays first, lanes that otherwise mean nothing to the sound), empty and missing patterns, a pattern or an instrument removed while it
 // plays, and offset / short / long blocks, chance, repeat, swing shares and row lengths inside a
 // shared pattern. Also what pattern mode does with ONE picked pattern for every instrument: a pick
 // that waits for its step, a late pick that catches up, the same pattern picked again, '' and stop.
@@ -396,25 +396,41 @@ export function checkSharedPatterns(record, defs, run) {
       'lead': match(samplesOf(r.events, 'lead', true), [4]),
     }, r.held === 0);
   });
-  check('The SAME pattern on two lanes over the same stretch: every note is started twice and ended twice', () => {
+  // Item 73, top plays first.
+  check('Item 73: the SAME pattern on two and on three lanes over the same stretch: every note is started once, exactly as one block alone', () => {
     const once = run(defs, must(defs, shared(defs), [blk('b1', 'pa', 0, 0, 16)]), [PLAY_SONG], upTo(17));
     const twice = run(defs, must(defs, shared(defs), [blk('b1', 'pa', 0, 0, 16), blk('b2', 'pa', 1, 0, 16)]), [PLAY_SONG], upTo(17));
-    const want = textOf(once.events).concat(textOf(once.events)).sort().join();
-    const got = textOf(twice.events).sort().join();
-    return { ok: got === want && once.events.length > 20 && twice.held === 0, text: 'once: ' + once.events.length + ' events, twice: ' + twice.events.length + ', ' + (got === want ? 'each event of the one block exactly two times' : 'NOT each event twice') };
+    const thrice = run(defs, must(defs, shared(defs), [blk('b3', 'pa', 5, 0, 16), blk('b1', 'pa', 2, 0, 16), blk('b2', 'pa', 9, 0, 16)]), [PLAY_SONG], upTo(17));
+    const want = textOf(once.events).join();
+    const ok = textOf(twice.events).join() === want && textOf(thrice.events).join() === want && once.events.length > 20 && twice.held === 0 && thrice.held === 0;
+    return { ok, text: 'one block: ' + once.events.length + ' events, two: ' + twice.events.length + ', three: ' + thrice.events.length + (ok ? ', each the very same events' : ', NOT the same') };
   });
-  check('The same pattern on two lanes, the second block 3 steps later: both play in full, each lined up to its own start', () => {
-    const first = run(defs, must(defs, shared(defs), [blk('b1', 'pa', 0, 0, 16)]), [PLAY_SONG], upTo(20));
-    const second = run(defs, must(defs, shared(defs), [blk('b2', 'pa', 1, 3, 16)]), [PLAY_SONG], upTo(20));
-    const both = run(defs, must(defs, shared(defs), [blk('b1', 'pa', 0, 0, 16), blk('b2', 'pa', 1, 3, 16)]), [PLAY_SONG], upTo(20));
-    const oneLane = run(defs, must(defs, shared(defs), [blk('b1', 'pa', 4, 0, 16), blk('b2', 'pa', 4, 3, 16)]), [PLAY_SONG], upTo(20));
-    const want = textOf(first.events).concat(textOf(second.events)).sort().join();
-    const got = textOf(both.events).sort().join();
-    const same = textOf(both.events).join() === textOf(oneLane.events).join();
-    return all({ 'kicks': match(samplesOf(both.events, 'kit', true, 36), [0, 3, 4, 7, 8, 11, 12, 15]) }, got === want && same && both.held === 0,
-      (got === want ? 'the events of the two blocks added together' : 'NOT the two blocks added together') + '; both on one lane ' + (same ? 'the same' : 'DIFFERENT'));
+  check('Item 73: the same pattern on two lanes, the second block 3 steps later and longer: the top block plays all of its stretch, the lower one only after it, lined up to its own start; a held note of the lower block is cut where the top block begins', () => {
+    const first = run(defs, must(defs, shared(defs), [blk('b1', 'pa', 0, 0, 16)]), [PLAY_SONG], upTo(30));
+    const both = run(defs, must(defs, shared(defs), [blk('b1', 'pa', 0, 0, 16), blk('b2', 'pa', 1, 3, 24)]), [PLAY_SONG], upTo(30));
+    const oneLane = run(defs, must(defs, shared(defs), [blk('b1', 'pa', 4, 0, 16), blk('b2', 'pa', 4, 3, 24)]), [PLAY_SONG], upTo(30));
+    // The other way round: the later block on top; the first plays only steps 0 to 3, and its bass
+    // key from step 0 (2 steps) ends by itself, before the top block starts.
+    const under = run(defs, must(defs, shared(defs), [blk('b1', 'pa', 1, 0, 16), blk('b2', 'pa', 0, 3, 24)]), [PLAY_SONG], upTo(30));
+    // A long note of the lower block is cut where the top block begins: the lower block from step 0,
+    // the top one from step 1; the bass key on step 0 (2 steps) ends at step 1.
+    const cut = run(defs, must(defs, shared(defs), [blk('b1', 'pa', 1, 0, 16), blk('b2', 'pa', 0, 1, 15)]), [PLAY_SONG], upTo(18));
+    const firstText = textOf(first.events);
+    const bothText = textOf(both.events);
+    return all({
+      'kicks, first on top': match(samplesOf(both.events, 'kit', true, 36), [0, 4, 8, 12, 19, 23]),
+      'kicks, second on top': match(samplesOf(under.events, 'kit', true, 36), [0, 3, 7, 11, 15, 19, 23]),
+      'bass ends, lower block cut': match(samplesOf(cut.events, 'bass', false, 36).slice(0, 1), [1]),
+    }, firstText.every((t) => bothText.includes(t)) && textOf(oneLane.events).join() === bothText.join() && both.held === 0 && under.held === 0 && cut.held === 0,
+    'both on one lane (the earlier start wins) ' + (textOf(oneLane.events).join() === bothText.join() ? 'the same' : 'DIFFERENT'));
   });
-  check('Lanes never change what plays: the same blocks on other lanes give the very same events', () => {
+  check('Item 73: three blocks of one pattern, partly over each other on lanes 0, 1 and 2: each stretch plays from the highest block there, never twice', () => {
+    // Lane 0 from step 8 for 8; lane 1 from step 0 for 12; lane 2 from step 4 for 20. Pattern pa is 8 steps, kick on 0 and 4.
+    const r = run(defs, must(defs, shared(defs), [blk('t0', 'pa', 0, 8, 8), blk('t1', 'pa', 1, 0, 12), blk('t2', 'pa', 2, 4, 20)]), [PLAY_SONG], upTo(26));
+    // Lane 1 plays 0..8 (kicks 0, 4), lane 0 plays 8..16 (kicks 8, 12), lane 2 plays 16..24 lined up to step 4 (kicks 16, 20).
+    return all({ 'kicks': match(samplesOf(r.events, 'kit', true, 36), [0, 4, 8, 12, 16, 20]) }, r.held === 0);
+  });
+  check('Lanes never change what plays as long as blocks of one pattern keep their order from the top (item 73): the same blocks on other lanes give the very same events', () => {
     /** @param {number[]} lanes */
     const make = (lanes) => must(defs, twoPatterns(), [
       pat('pz', 4), n('pz', 'kit', 'z', 1, 0.25, 38, { chance: 0.6 }), n('pz', 'bass', 'zb', 2, 1, 50, { repeat: 2 }),
@@ -423,7 +439,7 @@ export function checkSharedPatterns(record, defs, run) {
     ]);
     const base = textOf(run(defs, make([0, 1, 2, 3]), [PLAY_SONG], upTo(17)).events).join();
     const top = defs.limits.maxLanes - 1;
-    const others = [[3, 2, 1, 0], [0, 0, 0, 0], [top, 7, top, 12]].map((lanes) => textOf(run(defs, make(lanes), [PLAY_SONG], upTo(17)).events).join());
+    const others = [[3, 2, 0, 1], [0, 0, 0, 0], [top, 7, 12, top]].map((lanes) => textOf(run(defs, make(lanes), [PLAY_SONG], upTo(17)).events).join());
     // Moving a block to another lane while it plays changes nothing either.
     const moved = textOf(run(defs, make([0, 1, 2, 3]), [PLAY_SONG, { block: at(4.4), edit: { op: 'placeSet', placementId: 'bx', changes: { lane: 20 } } }, { block: at(7.1), edit: { op: 'placeSet', placementId: 'bz', changes: { lane: 0 } } }], upTo(17)).events).join();
     const ok = others.every((t) => t === base) && moved === base && base.split(',').length > 20;

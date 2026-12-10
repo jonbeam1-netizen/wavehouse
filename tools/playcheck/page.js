@@ -8,7 +8,8 @@
 //   - a pattern picked in each place (the top bar's +, arrows and list, the playlist's pattern
 //     list) shows as picked in all of them, and in the sequencer and the piano roll
 //   - an empty pattern is put on a lane by a click; a click on a block picks its pattern everywhere
-//   - the same pattern is not put twice over the same stretch by a click
+//   - item 73: the same pattern may be put over itself by a click (no red note); the lower block's
+//     quiet part is drawn dimmed
 //   - the sequencer has a line for every instrument; a click on a note picture opens the piano roll
 //   - a sound dragged from the browser onto an instrument's row changes its sound (one undo
 //     step); dropped on the last line it makes a new instrument
@@ -565,14 +566,42 @@ async function checkLinks(win, d, ids) {
   await click('.pat-sheet .pat-row');
   check('the top bar\'s list drops down and picks a pattern everywhere', listOpen && ui().menu === '' && allSay('Pattern 1', p1), said().join(' | '));
 
-  // The same pattern twice over the same stretch: a click does not do that.
+  // Item 73: the same pattern over itself on another lane is put down (no red note); only the top
+  // lane plays the overlap, and the lower block's quiet part is drawn dimmed and hatched.
   const before = Object.keys(song().placements).length;
   await shown(d);
   let at = onPlaylist(1, 0);
+  const hash73 = d.hash();
   tap(win, at.el, at.x, at.y);
   await sleep(200);
-  check('a click does not put the same pattern over itself on another lane (every note would sound twice)',
-    Object.keys(song().placements).length === before && !!ui().message && ui().message.error === true, JSON.stringify(ui().message));
+  await shown(d);
+  const over = Object.values(song().placements).find((/** @type {any} */ p) => p.lane === 1 && p.startStep === 0 && p.patternId === p1);
+  const topBlock = /** @type {any} */ (Object.values(song().placements).find((/** @type {any} */ p) => p.lane < 1 && p.patternId === p1 && p.startStep <= 1 && p.startStep + p.lengthSteps > 3));
+  check('item 73: a click puts the same pattern over itself on another lane, with no red note',
+    Object.keys(song().placements).length === before + 1 && !!over && !!topBlock && !(ui().message && ui().message.error), JSON.stringify({ over, topBlock, all: Object.values(song().placements), message: ui().message }));
+  /**
+   * The mean brightness of a few px in the middle of a lane, a little after a step, on the playlist canvas.
+   * @param {number} lane
+   * @param {number} step
+   * @returns {number}
+   */
+  const lumaAt = (lane, step) => {
+    const p = onPlaylist(lane, step);
+    const cv = /** @type {HTMLCanvasElement} */ (p.el);
+    const r = cv.getBoundingClientRect();
+    const k = cv.width / r.width;
+    const img = /** @type {CanvasRenderingContext2D} */ (cv.getContext('2d')).getImageData(Math.round((p.x - r.left + 6) * k), Math.round((p.y - r.top + 2) * k), Math.round(14 * k), Math.round(6 * k)).data;
+    let sum = 0;
+    for (let i = 0; i < img.length; i += 4) sum += 0.2126 * img[i] + 0.7152 * img[i + 1] + 0.0722 * img[i + 2];
+    return sum / (img.length / 4);
+  };
+  const lumaTop = topBlock ? lumaAt(topBlock.lane, 1) : 0;
+  const lumaLow = lumaAt(1, 1);
+  check('item 73: the lower block\'s quiet part is drawn dimmed (darker than the same pattern on the top lane)',
+    lumaTop > 5 && lumaLow < lumaTop * 0.8, 'top ' + lumaTop.toFixed(1) + ', lower ' + lumaLow.toFixed(1));
+  d.act('undo');
+  await shown(d);
+  check('item 73: one undo takes it away again', d.hash() === hash73 && Object.keys(song().placements).length === before, String(Object.keys(song().placements).length));
 
   // An empty pattern on a lane, by a click.
   await click('.pat-list .pat-row:nth-child(2)');
@@ -1971,7 +2000,7 @@ async function checkItem66(win, d) {
   await click(at(2, 70));
   check('item 66: a plain click on a block (Draw tool) picks its pattern and its length, and does not pick the block',
     ui().playlist.brush.lengthSteps === 32 && ui().playlist.picked.size === 0 && ui().patternId === pid, JSON.stringify({ brush: ui().playlist.brush, picked: [...ui().playlist.picked] }));
-  // (Not under the block on lane 1: the same pattern twice over the same stretch is refused.)
+  // (Not under the block on lane 1: that would be the same pattern over itself, quiet there; item 73.)
   await click(at(3, 32));
   const third = blocks().find((/** @type {any} */ p) => p.lane === 3 && p.startStep === 32);
   check('item 66: after that, a click on empty space puts down 2 bars (no "only lets go" click needed)', !!third && third.lengthSteps === 32, JSON.stringify(blocks()));

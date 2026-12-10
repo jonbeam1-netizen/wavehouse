@@ -777,6 +777,83 @@ export function placementPatternStep(placement, patternLengthSteps, songStep) {
 }
 
 /**
+ * Item 73, "top plays first": between two blocks of the SAME pattern that overlap in time, the
+ * one that outranks the other plays the overlap and the other is quiet there. The block on the
+ * higher lane (the smaller lane number, drawn nearer the top) outranks; on one lane (only an old
+ * or hand-made song has that) the earlier start, then the smaller id. Blocks of different
+ * patterns never silence each other.
+ * @param {Placement} q
+ * @param {Placement} p
+ * @returns {boolean} q outranks p
+ */
+export function placementOutranks(q, p) {
+  if (q.lane !== p.lane) return q.lane < p.lane;
+  if (q.startStep !== p.startStep) return q.startStep < p.startStep;
+  return q.id < p.id;
+}
+
+/**
+ * The stretches of a block that sound (item 73): its own [start, end) less every stretch where a
+ * block of the same pattern that outranks it (placementOutranks) lies over it. Pure and without
+ * new objects once `out` and `cover` are big enough, so the sound thread can use it every block.
+ * @param {Placement} p
+ * @param {ArrayLike<Placement>} others  any blocks (p itself and other patterns are skipped)
+ * @param {number} count                 how many of `others` to look at
+ * @param {number[]} out                 gets [start0, end0, start1, end1, ...] in song steps, in order
+ * @param {number[]} cover               scratch
+ * @returns {number} how many stretches were written (0 = the block is quiet all through)
+ */
+export function placementSpans(p, others, count, out, cover) {
+  const s = p.startStep;
+  const e = s + p.lengthSteps;
+  let nc = 0;
+  for (let i = 0; i < count; i++) {
+    const q = others[i];
+    if (q === p || q.patternId !== p.patternId || !placementOutranks(q, p)) continue;
+    const qa = q.startStep > s ? q.startStep : s;
+    const qe = q.startStep + q.lengthSteps;
+    const qb = qe < e ? qe : e;
+    if (!(qa < qb)) continue;
+    // Kept in order of start (there are only ever a few).
+    let j = nc;
+    while (j > 0 && cover[2 * j - 2] > qa) { cover[2 * j] = cover[2 * j - 2]; cover[2 * j + 1] = cover[2 * j - 1]; j--; }
+    cover[2 * j] = qa;
+    cover[2 * j + 1] = qb;
+    nc++;
+  }
+  let n = 0;
+  let at = s;
+  for (let j = 0; j < nc; j++) {
+    if (cover[2 * j] > at) { out[2 * n] = at; out[2 * n + 1] = cover[2 * j]; n++; }
+    if (cover[2 * j + 1] > at) at = cover[2 * j + 1];
+  }
+  if (at < e) { out[2 * n] = at; out[2 * n + 1] = e; n++; }
+  return n;
+}
+
+/**
+ * The stretches of a block that are quiet because a block of the same pattern on a higher lane
+ * plays them (item 73), for the screens: [[start, end], ...] in song steps, empty when it all sounds.
+ * @param {Placement} p
+ * @param {Placement[]} others
+ * @returns {number[][]}
+ */
+export function placementQuiet(p, others) {
+  /** @type {number[]} */
+  const out = [];
+  const n = placementSpans(p, others, others.length, out, []);
+  /** @type {number[][]} */
+  const quiet = [];
+  let at = p.startStep;
+  for (let i = 0; i < n; i++) {
+    if (out[2 * i] > at) quiet.push([at, out[2 * i]]);
+    at = out[2 * i + 1];
+  }
+  if (at < p.startStep + p.lengthSteps) quiet.push([at, p.startStep + p.lengthSteps]);
+  return quiet;
+}
+
+/**
  * The part an instrument has in a pattern, or null when it has nothing there (or there is no
  * such pattern).
  * @param {Song} song

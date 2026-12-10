@@ -1,6 +1,7 @@
 // What song format 4 brought, checked in the real sound (the sound thread, rendered silently into
 // memory): one pattern with a drum part and two synth parts in pattern mode and from a block,
-// lanes that mean nothing to the sound, the same pattern on two lanes at once, nothing to play
+// lanes that mean nothing to the sound, the same pattern on two lanes at once (item 73: the top
+// lane plays it, once), nothing to play
 // (an empty pattern, a pattern that is not in the song), an instrument removed while its part
 // plays, and the meter's mode and pattern. The exact note starts and ends of all of this are
 // checked without sound in sharedseq.js; here it is what comes out of the instruments.
@@ -255,35 +256,52 @@ export async function checkSharedSound(engine, defs, record) {
     return { ok: d1 === 0 && d2 === 0 && peakOf(base) > 0.01, text: 'peak ' + peakOf(base).toFixed(3) + '; on other lanes: biggest difference ' + d1 + '; all on one lane: ' + d2 };
   });
 
-  await check('The same pattern on two lanes, the second block 2 steps later: both play (the kicks of both are heard, each on its own steps)', async () => {
-    const make = (/** @type {boolean} */ both) => must(defs, trio(defs), [
+  // Item 73, top plays first: the same pattern over itself plays once, from the highest lane.
+  await check('Item 73: the same pattern on two lanes, the second block 2 steps later and longer: the top block plays its stretch, the lower one only where the top one has ended (also the other way round)', async () => {
+    const make = (/** @type {number} */ laneA, /** @type {number} */ laneB) => must(defs, trio(defs), [
       pat('pk', 16), n('pk', 'kit', 'k1', 0, 0.25, 36), n('pk', 'kit', 'k2', 8, 0.25, 36),
-      blk('b1', 'pk', 0, 0, 16),
-    ].concat(both ? [blk('b2', 'pk', 1, 2, 16)] : []));
-    const once = onsetSteps(await engine.renderOffline(defs, make(false), [PLAY_SONG], 20 * STEP_S), 2000);
-    const twice = onsetSteps(await engine.renderOffline(defs, make(true), [PLAY_SONG], 20 * STEP_S), 2000);
-    return { ok: once.join() === '0,8' && twice.join() === '0,2,8,10', text: 'one block: kicks on steps ' + once.join(', ') + '; two blocks: ' + twice.join(', ') };
+      blk('b1', 'pk', laneA, 0, 16), blk('b2', 'pk', laneB, 2, 32),
+    ]);
+    const top = onsetSteps(await engine.renderOffline(defs, make(0, 1), [PLAY_SONG], 36 * STEP_S), 2000);
+    const under = onsetSteps(await engine.renderOffline(defs, make(1, 0), [PLAY_SONG], 36 * STEP_S), 2000);
+    return { ok: top.join() === '0,8,18,26' && under.join() === '0,2,10,18,26',
+      text: 'first block on top: kicks on steps ' + top.join(', ') + ' (want 0, 8, 18, 26); second block on top: ' + under.join(', ') + ' (want 0, 2, 10, 18, 26)' };
   });
 
-  await check('The same pattern on two lanes over the very same stretch: every note is started twice, nothing sticks, and it is at least as loud as once', async () => {
+  await check('Item 73: the same pattern on two and on three lanes over the very same stretch sounds bit for bit like one block, nothing sticks, and the WAV export is byte for byte the same', async () => {
     const make = (/** @type {number} */ copies) => {
       const edits = [
         pat('pk', 16), n('pk', 'kit', 'k1', 0, 0.25, 36), n('pk', 'kit', 'k2', 8, 0.25, 36),
         n('pk', 'bass', 'b1', 2, 4, 45), n('pk', 'bass', 'b2', 10, 4, 48),
       ];
-      for (let c = 0; c < copies; c++) edits.push(blk('b' + c, 'pk', c, 0, 16));
+      for (let c = 0; c < copies; c++) edits.push(blk('b' + c, 'pk', 3 - c, 0, 16));
       return must(defs, trio(defs), edits);
     };
     const once = await engine.renderOfflineDetailed(defs, make(1), [PLAY_SONG], 20 * STEP_S);
     const twice = await engine.renderOfflineDetailed(defs, make(2), [PLAY_SONG], 20 * STEP_S);
-    // The kick alone sounds in steps 0 to 2 and 8 to 10; the bass (with the kick long gone) in steps 4 to 6.
-    const kick1 = rmsIn(once.buffer, 0, 1.5 * STEP_S), kick2 = rmsIn(twice.buffer, 0, 1.5 * STEP_S);
-    const bass1 = rmsIn(once.buffer, 4 * STEP_S, 6 * STEP_S), bass2 = rmsIn(twice.buffer, 4 * STEP_S, 6 * STEP_S);
-    const last = twice.meters[twice.meters.length - 1];
-    const end = rmsIn(twice.buffer, 18.5 * STEP_S, 20 * STEP_S);
-    const ok = kick2 >= kick1 * 0.95 && bass2 >= bass1 * 0.95 && kick1 > 0.005 && bass1 > 0.005 && end < 1e-5 && !!last && last.voices === 0 && twice.problems.length === 0 && peakOf(twice.buffer) < 1;
-    return { ok, text: 'kick: once ' + kick1.toFixed(4) + ', twice ' + kick2.toFixed(4) + ' (' + (kick2 / kick1).toFixed(2) + ' times); bass key: once ' + bass1.toFixed(4) + ', twice ' + bass2.toFixed(4) + ' (' + (bass2 / bass1).toFixed(2)
-      + ' times); after the blocks ' + end.toExponential(1) + ', voices at the end ' + (last ? last.voices : '?') };
+    const thrice = await engine.renderOfflineDetailed(defs, make(3), [PLAY_SONG], 20 * STEP_S);
+    const d2 = maxDifference(once.buffer, twice.buffer);
+    const d3 = maxDifference(once.buffer, thrice.buffer);
+    const last = thrice.meters[thrice.meters.length - 1];
+    const opts = { tailSeconds: 0.5 };
+    const w1 = new Uint8Array(await (await engine.renderWav(defs, make(1), opts)).arrayBuffer());
+    const w3 = new Uint8Array(await (await engine.renderWav(defs, make(3), opts)).arrayBuffer());
+    let same = w1.length === w3.length;
+    for (let i = 0; same && i < w1.length; i++) if (w1[i] !== w3[i]) same = false;
+    const ok = d2 === 0 && d3 === 0 && peakOf(once.buffer) > 0.01 && !!last && last.voices === 0 && twice.problems.length === 0 && thrice.problems.length === 0 && same && w1.length > 1000;
+    return { ok, text: 'peak ' + peakOf(once.buffer).toFixed(3) + '; two blocks against one: biggest difference ' + d2 + '; three: ' + d3
+      + '; voices at the end ' + (last ? last.voices : '?') + '; WAV of three blocks against one: ' + (same ? 'the same ' + w1.length + ' bytes' : 'DIFFERENT') };
+  });
+
+  await check('Item 73: two DIFFERENT patterns over the same stretch on two lanes both play (the top lane silences only its own pattern)', async () => {
+    const make = (/** @type {boolean} */ both) => must(defs, trio(defs), [
+      pat('pk', 16), n('pk', 'kit', 'k1', 0, 0.25, 36), n('pk', 'kit', 'k2', 8, 0.25, 36),
+      pat('pq', 16), n('pq', 'kit', 'q1', 4, 0.25, 36), n('pq', 'kit', 'q2', 12, 0.25, 36),
+      blk('b1', 'pk', 0, 0, 16),
+    ].concat(both ? [blk('b2', 'pq', 1, 0, 16)] : []));
+    const one = onsetSteps(await engine.renderOffline(defs, make(false), [PLAY_SONG], 18 * STEP_S), 2000);
+    const two = onsetSteps(await engine.renderOffline(defs, make(true), [PLAY_SONG], 18 * STEP_S), 2000);
+    return { ok: one.join() === '0,8' && two.join() === '0,4,8,12', text: 'one pattern: kicks on steps ' + one.join(', ') + '; two patterns: ' + two.join(', ') + ' (want 0, 4, 8, 12)' };
   });
 
   await check('Nothing to play is silence without an error: a pattern that is not in the song, an empty pattern, a block of an empty pattern (and the time still runs)', async () => {

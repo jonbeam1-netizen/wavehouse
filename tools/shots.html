@@ -27,6 +27,9 @@
                                    patterns (a drum beat with a melody, a bass line written as plain
                                    steps with other drums, an empty one), a second synth, and blocks
                                    on several lanes of the playlist (an empty pattern among them)
+    { overlap: true }              item 73: pattern 1 again over itself (after { song: true }): on
+                                   lane 4 wholly under two of its blocks (quiet all through), on lane 3
+                                   half under one (quiet, then playing)
     { pattern: 2 }                 picks a pattern by its number (from 1)
     { fold: 'drums' }              opens (or folds again) the first track of that kind in the sequencer
                                    (a drum kit starts folded to one line)
@@ -199,6 +202,8 @@ const VIEWS = {
   'seq-drop-new': [...START, { layout: 'default' }, { song: true }, { only: 'sequencer' }, { drag: ['rubber-sub', 'new'] }],
   // The playlist alone: the pattern list at the left, blocks on several lanes; a pattern's menu open.
   'playlist-song': [...START, { layout: 'default' }, { song: true }, { only: 'playlist' }, { act: ['playlistFit'] }],
+  // Item 73: pattern 1 over itself on lower lanes; their quiet parts dimmed and hatched.
+  'playlist-overlap': [...START, { layout: 'default' }, { song: true }, { overlap: true }, { only: 'playlist' }, { act: ['playlistFit'] }],
   'pattern-list': [...START, { layout: 'default' }, { song: true }, { only: 'playlist' }, { act: ['playlistFit'] }, { patMenu: 'list' }],
   // The piano roll on the melody, with the other instruments of the pattern as ghosts.
   'pianoroll-ghosts': [...START, { layout: 'default' }, { song: true }, { pick: 'synth' }, { only: 'pianoroll' }],
@@ -699,6 +704,11 @@ async function run() {
     } else if (step.click) clickText(frame.contentDocument, step.click);
     else if (step.beat) paintBeat(debug);
     else if (step.song) paintSong(debug);
+    else if (step.overlap) {
+      const p1 = debug.song().patternOrder[0];
+      debug.store.request({ op: 'placeAdd', placement: { id: 'shot-o1', patternId: p1, lane: 3, startStep: 16, lengthSteps: 32 } });
+      debug.store.request({ op: 'placeAdd', placement: { id: 'shot-o2', patternId: p1, lane: 2, startStep: 80, lengthSteps: 32 } });
+    }
     else if (step.pattern) debug.act('patternSelect', { n: String(step.pattern - 1) });
     else if (step.fold) debug.act('seqFold', { id: firstTrack(debug, step.fold) });
     else if (step.patMenu) debug.act('patternMenu', { id: debug.ui().patternId, from: step.patMenu });

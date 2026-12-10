@@ -21,9 +21,9 @@
 // its pattern's), a small picture of everything it really plays (every instrument that has notes
 // in its pattern, each in a band of its own colour; a block trimmed from the left starts part way
 // into its pattern), and a line wherever its pattern starts again. A block of an empty pattern
-// shows an empty body. Blocks of the picked pattern have a bright line along the top. Two blocks
-// of the same pattern that lie over each other in time (on two lanes) play every note twice: both
-// are marked "2x". Picked blocks are brighter with a light edge; while you work in another pane
+// shows an empty body. Blocks of the picked pattern have a bright line along the top. Where blocks
+// of the same pattern lie over each other in time, only the one on the highest lane plays (item 73,
+// top plays first): the quiet part of a lower block is dimmed and hatched. Picked blocks are brighter with a light edge; while you work in another pane
 // the edge is grey, because the keys do not act on them then.
 //
 // A block of an automation clip (item 58, song format 10) is drawn in the automation colour
@@ -38,7 +38,7 @@
 
 import * as W from './widgets/index.js';
 import { drawPatternPicture, blockPatternChoices, patternName, patternToken, patternTint } from './patterns.js';
-import { STEPS_PER_BAR, TICKS_PER_STEP, placementOffset } from '../song/song.js';
+import { STEPS_PER_BAR, TICKS_PER_STEP, placementOffset, placementQuiet } from '../song/song.js';
 import { sortedPoints, autoShape } from '../song/auto.js';
 import { PL_SNAPS, PL_TOOLS, PL_ZOOM, brushLength } from '../uiState.js';
 import { ACTION_LOOP_TOGGLE, ACTION_PLACE_MENU, ACTION_MARKER_ADD, ACTION_PLAYLIST_FIT, ACTION_COMPACT_TOGGLE } from '../input/actions.js';
@@ -260,28 +260,27 @@ export function createPlaylistPane(ctx) {
   }
 
   /**
-   * The blocks that lie over another block of the same pattern in time (on another lane): there
-   * every note of the pattern is started twice.
+   * Item 73, top plays first: for every block that lies under a block of the same pattern on a
+   * higher lane, the stretches where it is quiet (song.js placementQuiet, the same rule the
+   * sequencer plays by).
    * @param {Song} song
-   * @returns {Set<string>} placement ids
+   * @returns {Map<string, number[][]>} placement id -> [[startStep, endStep], ...]
    */
-  function doubledBlocks(song) {
+  function quietBlocks(song) {
     /** @type {Map<string, Placement[]>} */
     const byPattern = new Map();
     for (const p of Object.values(song.placements)) {
+      if (!song.patterns[p.patternId]) continue;
       const list = byPattern.get(p.patternId);
       if (list) list.push(p); else byPattern.set(p.patternId, [p]);
     }
-    /** @type {Set<string>} */
-    const out = new Set();
+    /** @type {Map<string, number[][]>} */
+    const out = new Map();
     for (const list of byPattern.values()) {
       if (list.length < 2) continue;
-      list.sort((a, b) => a.startStep - b.startStep);
-      for (let i = 0; i < list.length; i++) {
-        for (let j = i + 1; j < list.length && list[j].startStep < list[i].startStep + list[i].lengthSteps; j++) {
-          out.add(list[i].id);
-          out.add(list[j].id);
-        }
+      for (const p of list) {
+        const quiet = placementQuiet(p, list);
+        if (quiet.length) out.set(p.id, quiet);
       }
     }
     return out;
@@ -364,10 +363,11 @@ export function createPlaylistPane(ctx) {
       text: W.token('--pl-block-text'), picked: W.token(ui.focus === 'playlist' ? '--pl-block-picked' : '--pl-block-picked-idle'),
       pickedFill: W.token('--pl-block-picked-fill'), repeat: W.token('--block-repeat-line'),
       current: W.token('--pl-block-current'), currentW: W.tokenPx('--pl-block-current-w', 2),
-      twice: W.token('--pl-block-twice'), twiceInk: W.token('--pl-block-twice-ink'),
+      quietWash: W.token('--pl-block-quiet-wash'), quietHatch: W.token('--pl-block-quiet-hatch'),
+      quietGap: Math.max(3, W.tokenPx('--pl-block-quiet-hatch-gap', 7)), quietEdge: W.token('--pl-block-quiet-edge'),
       emptyText: W.token('--pl-block-empty-text'), patternId: ui.patternId,
     };
-    const doubled = doubledBlocks(song);
+    const quietMap = quietBlocks(song);
     c.save();
     c.beginPath();
     c.rect(0, rulerH, w, h - rulerH);
@@ -388,7 +388,7 @@ export function createPlaylistPane(ctx) {
       if (x + bw < 0 || x > w || y + bh < rulerH || y > h) continue;
       // A block plays every instrument of its pattern, so no single instrument's mute dims it.
       if (clip) drawAutoBlock(c, song, clip, pmt, { x, y, w: bw, h: bh }, look, pl.picked.has(pmt.id), font, ui.auto.clipId);
-      else drawBlock(c, song, pmt, { x, y, w: bw, h: bh }, look, doubled.has(pmt.id), pl.picked.has(pmt.id), font);
+      else drawBlock(c, song, pmt, { x, y, w: bw, h: bh }, look, quietMap.get(pmt.id) || null, pl.picked.has(pmt.id), font);
       blocks.push({ id: pmt.id, x, y, w: bw, h: bh });
     }
     // Item 66: a Shift-drag's copies, faint, where they would land when the button is let go.
@@ -437,12 +437,13 @@ export function createPlaylistPane(ctx) {
    * @param {Placement} pmt
    * @param {{x: number, y: number, w: number, h: number}} r
    * @param {any} look
-   * @param {boolean} twice     it lies over another block of the same pattern: its notes play twice there
+   * @param {number[][]|null} quiet  item 73: the stretches (song steps) where a block of the same
+   *                           pattern on a higher lane plays instead, so this one is quiet
    * @param {boolean} isPicked
    * @param {string} font
    * @returns {void}
    */
-  function drawBlock(c, song, pmt, r, look, twice, isPicked, font) {
+  function drawBlock(c, song, pmt, r, look, quiet, isPicked, font) {
     const pat = song.patterns[pmt.patternId];
     // The block's own colour, else its pattern's.
     const color = typeof pmt.color === 'number' && pmt.color >= 0 ? W.token('--track-' + pmt.color) : W.token(patternToken(pat));
@@ -486,31 +487,45 @@ export function createPlaylistPane(ctx) {
         c.fillText('empty', left + 5, bodyY + bodyH / 2, Math.max(0, r.x + r.w - left - 8));
       }
     }
+    // Item 73: the stretches a block of the same pattern on a higher lane plays instead: dimmed,
+    // with slanted lines and a thin line where the quiet part begins and ends.
+    if (quiet) {
+      c.globalAlpha = 1;
+      for (const q of quiet) {
+        const qx0 = Math.max(r.x, r.x + (q[0] - pmt.startStep) * geo.zoomX);
+        const qx1 = Math.min(r.x + r.w, r.x + (q[1] - pmt.startStep) * geo.zoomX);
+        if (!(qx1 > qx0)) continue;
+        c.fillStyle = look.quietWash;
+        c.fillRect(qx0, r.y, qx1 - qx0, r.h);
+        c.save();
+        c.beginPath();
+        c.rect(qx0, r.y, qx1 - qx0, r.h);
+        c.clip();
+        c.strokeStyle = look.quietHatch;
+        c.lineWidth = 1;
+        c.beginPath();
+        // Lines at 45 degrees, lined up to the canvas so neighbouring stretches meet.
+        const g = look.quietGap;
+        for (let lx = Math.floor((qx0 - r.h) / g) * g; lx < qx1; lx += g) {
+          c.moveTo(lx + 0.5, r.y + r.h);
+          c.lineTo(lx + r.h + 0.5, r.y);
+        }
+        c.stroke();
+        c.restore();
+        c.fillStyle = look.quietEdge;
+        if (q[0] > pmt.startStep) c.fillRect(Math.round(qx0), r.y, 1, r.h);
+        if (q[1] < pmt.startStep + pmt.lengthSteps) c.fillRect(Math.round(qx1) - 1, r.y, 1, r.h);
+      }
+    }
     // Its name, on the strip.
     c.globalAlpha = 1;
-    const badgeW = twice && r.w > 34 && headH >= 8 ? Math.round(look.fontPx * 1.9) : 0;
     if (r.w > 12 && headH >= 8) {
       const left = Math.max(r.x, 0);
       c.fillStyle = look.text;
       c.font = '650 ' + Math.min(look.fontPx, headH - 1) + 'px ' + font;
       c.textBaseline = 'middle';
       c.textAlign = 'left';
-      c.fillText(blockLabel(song, pmt, r.w > 78), left + 5, r.y + headH / 2 + 0.5, Math.max(0, r.x + r.w - left - 8 - badgeW));
-    }
-    // It lies over another block of the same pattern: a warning mark at the right of the strip.
-    if (badgeW) {
-      c.globalAlpha = 1;
-      c.fillStyle = look.twice;
-      c.fillRect(r.x + r.w - badgeW, r.y, badgeW, headH);
-      c.fillStyle = look.twiceInk;
-      c.font = '700 ' + Math.min(look.fontPx, headH - 1) + 'px ' + font;
-      c.textAlign = 'center';
-      c.fillText('2×', r.x + r.w - badgeW / 2, r.y + headH / 2 + 0.5);
-      c.textAlign = 'left';
-    } else if (twice) {
-      c.globalAlpha = 1;
-      c.fillStyle = look.twice;
-      c.fillRect(r.x, r.y + r.h - 3, r.w, 3);
+      c.fillText(blockLabel(song, pmt, r.w > 78), left + 5, r.y + headH / 2 + 0.5, Math.max(0, r.x + r.w - left - 8));
     }
     c.restore();
     // Its edge: the colour, or the light edge of a picked block.
@@ -524,7 +539,7 @@ export function createPlaylistPane(ctx) {
     // A block of the picked pattern: a bright line along its top, over its edge.
     if (pmt.patternId === look.patternId && r.w > 6) {
       c.fillStyle = look.current;
-      c.fillRect(r.x + 2, r.y, r.w - 4 - badgeW, look.currentW);
+      c.fillRect(r.x + 2, r.y, r.w - 4, look.currentW);
     }
   }
 
@@ -859,7 +874,7 @@ export function createPlaylistPane(ctx) {
     const sameColor = list.every((p) => p.color === first.color);
     const choices = blockPatternChoices(song, ui.playlist.picked);
     const samePattern = list.every((p) => p.patternId === first.patternId);
-    const doubled = doubledBlocks(song);
+    const quietMap = quietBlocks(song);
     return {
       count: list.length,
       name: sameName ? first.name || '' : '',
@@ -868,7 +883,7 @@ export function createPlaylistPane(ctx) {
       patternColor: samePattern ? patternTint(song.patterns[first.patternId]) : '',
       patterns: choices ? choices.names : null,
       pattern: choices && samePattern ? choices.ids.indexOf(first.patternId) : -1,
-      twice: list.some((p) => doubled.has(p.id)),
+      quiet: list.some((p) => quietMap.has(p.id)),
     };
   }
 

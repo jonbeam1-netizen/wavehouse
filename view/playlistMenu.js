@@ -25,7 +25,7 @@ import {
  * @property {string} patternColor   their pattern's colour as a CSS value, '' when they play different patterns
  * @property {string[]|null} patterns   the patterns they could play instead: every pattern of the song, by name
  * @property {number} pattern        which of those they play now, -1 when they differ
- * @property {boolean} twice         one of them lies over another block of the same pattern (its notes play twice there)
+ * @property {boolean} quiet         one of them lies under a block of the same pattern on a higher lane: it is quiet there (item 73)
  */
 
 /**
@@ -174,8 +174,8 @@ export function createPlaylistMenu() {
         patternLine.hidden = !b.patterns || !b.patterns.length;
         if (patternBox && b.patterns) patternBox.update({ value: Math.max(0, b.pattern), off: b.pattern < 0 });
         W.setText(patternNote, (b.pattern < 0 ? 'The picked blocks play different patterns. ' : '')
-          + (b.twice ? 'Marked 2×: this block lies over another block of the same pattern, so every note plays twice there (drums twice as loud). Move one of them, or give it another pattern.' : ''));
-        W.setClass(patternNote, 'is-error', b.twice);
+          + (b.quiet ? 'The hatched part is quiet: a block of the same pattern on a higher lane plays that stretch (the top lane plays first).' : ''));
+        W.setClass(patternNote, 'is-error', false);
       } else if (info.kind === 'marker' && info.marker) {
         const k = info.marker;
         W.setText(title, 'Marker · ' + k.place);

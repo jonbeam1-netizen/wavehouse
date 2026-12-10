@@ -215,5 +215,5 @@ The windows were rebuilt on this song in stage 1b. `ARCHITECTURE.md`, "Added for
 
 Two things the windows do that the song does not ask for:
 
-- **The same pattern twice over the same stretch** (on two lanes) is allowed by the edits and plays every note twice. A click on the playlist refuses it with a word why; dragging a block there still works, and both blocks are then marked "2x".
+- **The same pattern twice over the same stretch** (on two lanes) is allowed, by the edits and by every playlist tool (item 73). It does not play twice: where blocks of one pattern lie over each other in time, only the block on the highest lane plays that stretch (`placementSpans` in `song.js`, "top plays first"), and the playlist dims and hatches the quiet part of the lower block. Blocks of different patterns always all play.
 - **A song keeps at least one pattern.** Deleting the last one is a batch of `patternRemove` and `patternAdd` (a fresh, empty one), so it is one undo step.

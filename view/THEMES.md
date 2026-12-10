@@ -119,7 +119,7 @@ A pattern is shown in several places, always with the same looks. Its values are
 | The picker (top bar) | `pat-picker-w` | |
 | The picked pattern's name in a window's head | `pat-chip-bg` | In the sequencer and the piano roll. |
 | Blocks of the picked pattern on the playlist | `pl-block-current`, `pl-block-current-w` | A bright line along their top. |
-| Two blocks of one pattern over each other | `pl-block-twice`, `pl-block-twice-ink` | The "2x" mark: every note plays twice there. |
+| Two blocks of one pattern over each other | `pl-block-quiet-wash`, `pl-block-quiet-hatch`, `pl-block-quiet-hatch-gap`, `pl-block-quiet-edge` | Item 73, top plays first: the part of the lower block that is quiet (the higher lane plays it) is dimmed and hatched. `pl-block-twice` and `pl-block-twice-ink` (the old "2x" mark) are no longer used. |
 | A block of an empty pattern | `pl-block-empty-text` | |
 | The playlist's lanes | `pl-row`, `pl-row-alt`, `pl-lane-line`, `pl-lane-text`, `pl-names-w`, `pl-names-w-compact` | A lane has no colour of its own: lanes are free. |
 
