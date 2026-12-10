@@ -18,7 +18,7 @@ import {
 import { fixtureRaw } from './fixtureDefs.js';
 import { hashSong, hashValue } from '../../song/hash.js';
 import { createSession, applySession, resolveSessionOp, SESSION_OP } from '../../song/session.js';
-import { createStore, knobKey, targetKey } from '../../song/store.js';
+import { createStore, knobKey, targetKey, thinInfo } from '../../song/store.js';
 import { createSessionStore } from '../../song/sessionStore.js';
 import { cleanSong, cleanSession, songFormatOf, songRefusal, openEditList, REFUSAL_TEXT, UPGRADES } from '../../song/validate.js';
 import { fixtureDefs as defs } from './fixtureDefs.js';
@@ -1771,17 +1771,20 @@ export function runChecks(recorded) {
     st.request({ op: 'songSet', key: 'bpm', value: 90 });
     return !st.canRedo() && st.redo() === false;
   });
-  r.check('undo of something a friend removed is skipped quietly', () => {
+  r.check('undo of something a friend removed is used up and says so; it never falls through to the older step (item 78)', () => {
     const st = createStore({ song: makeBase(), defs });
     st.request({ op: 'songSet', key: 'name', value: 'mine' });
     st.request({ op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { pitch: 61 } });
     ok(st.applyRemote({ op: 'patternRemove', patternId: 'P1' }), 'remote refused');
     const h = hashSong(st.song);
-    ok(st.undo(), 'undo did nothing');
-    // The note step was skipped; the name step was undone.
+    ok(st.undo() === false, 'the gone step did something');
+    const rep = st.lastReport();
+    ok(rep && rep.kind === 'undo' && rep.done === 0 && rep.gone === 1 && rep.friend === 0, 'report ' + JSON.stringify(rep));
+    ok(hashSong(st.song) === h && st.song.name === 'mine', 'the older step was undone with it');
+    // The next undo takes the name step.
+    ok(st.undo(), 'second undo did nothing');
     ok(st.song.name === 'New song' && !st.song.patterns.P1, 'wrong step undone');
-    ok(st.undo() === false, 'skipped step still there');
-    return h !== hashSong(st.song);
+    return st.undo() === false;
   });
   r.check('friends\' edits are not on the undo stack', () => {
     const st = createStore({ song: makeBase(), defs });
@@ -2247,6 +2250,155 @@ export function runChecks(recorded) {
   });
 
   // ---- 8c. Online with shared patterns (song format 4): several players, the host's order
+  r.group = '8d. Safe undo with a friend (item 78): two stores';
+  /**
+   * A host store and a guest store joined by hand: the host's own edits reach the guest at once; the
+   * guest's wait in a queue until flush() (the host applies each, then the guest hears it confirmed,
+   * or refused).
+   * @returns {{ H: any, G: any, flush: () => void, heardG: string[] }}
+   */
+  const duo = () => {
+    /** @type {{e: Object, lid: number}[]} */
+    const queue = [];
+    const heardG = [];
+    const H = createStore({ song: makeBase(), defs, playerTag: 'h' });
+    const G = createStore({ song: makeBase(), defs, playerTag: 'g1', onLocalEdit: (e, info) => queue.push({ e, lid: info.lid }) });
+    G.setOnline(true);
+    G.subscribe((e, m) => heardG.push((e ? e.op : 'null') + (m.rebase ? '(rebase)' : '')));
+    H.setOnLocalEdit((e) => { G.applyRemote(e, { from: 'h' }); });
+    const flush = () => {
+      while (queue.length) {
+        const q = /** @type {{e: Object, lid: number}} */ (queue.shift());
+        if (H.applyRemote(q.e, { from: 'g1' })) G.applyRemote(q.e, { from: 'g1', mine: true, lid: q.lid });
+        else G.refuse(q.lid);
+      }
+    };
+    return { H, G, flush, heardG };
+  };
+  const same = (/** @type {any} */ d) => hashSong(d.H.song) === hashSong(d.G.song) || 'the two songs differ';
+  r.check('undo never overwrites a friend\'s newer value: my knob step is left alone and said', () => {
+    const d = duo();
+    d.G.request({ op: 'paramSet', trackId: 'A', param: 'filter1.cutoff', value: 500 }); d.flush();
+    d.H.request({ op: 'paramSet', trackId: 'A', param: 'filter1.cutoff', value: 900 });
+    ok(d.G.undo() === false, 'undo changed something');
+    const rep = d.G.lastReport();
+    ok(rep && rep.done === 0 && rep.friend === 1 && rep.gone === 0, 'report ' + JSON.stringify(rep));
+    d.flush();
+    ok(d.G.song.tracks.A.params['filter1.cutoff'] === 900, 'the friend\'s value was overwritten');
+    return same(d);
+  });
+  r.check('a step of two knobs, one changed by a friend since: the other is undone, the friend\'s stays', () => {
+    const d = duo();
+    d.G.request({ op: 'paramSet', trackId: 'A', param: 'filter1.cutoff', value: 500 }, { gesture: 'two' });
+    d.G.request({ op: 'paramSet', trackId: 'A', param: 'osc1.level', value: 0.2 }, { gesture: 'two' });
+    d.flush();
+    d.H.request({ op: 'paramSet', trackId: 'A', param: 'filter1.cutoff', value: 900 });
+    ok(d.G.undo(), 'undo did nothing');
+    const rep = d.G.lastReport();
+    ok(rep && rep.done === 1 && rep.friend === 1, 'report ' + JSON.stringify(rep));
+    d.flush();
+    const p = d.G.song.tracks.A.params;
+    ok(p['filter1.cutoff'] === 900 && p['osc1.level'] === 0.8, 'params ' + p['filter1.cutoff'] + ' ' + p['osc1.level']);
+    return same(d);
+  });
+  r.check('a note a friend moved since I added it is not taken away by my undo', () => {
+    const d = duo();
+    d.G.request({ op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'g1-9', start: 0, length: 6, pitch: 70 } }); d.flush();
+    d.H.request({ op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'g1-9', changes: { start: 12 } });
+    ok(d.G.undo() === false, 'undo took the note away');
+    d.flush();
+    ok(d.G.song.patterns.P1.parts.A.notes['g1-9'].start === 12, 'note gone or moved back');
+    return same(d);
+  });
+  r.check('a note change undone value by value: the friend\'s pitch stays, my start goes back', () => {
+    const d = duo();
+    d.G.request({ op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { start: 30, pitch: 62 } }); d.flush();
+    d.H.request({ op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { pitch: 67 } });
+    ok(d.G.undo(), 'undo did nothing');
+    d.flush();
+    const n = d.G.song.patterns.P1.parts.A.notes.n1;
+    ok(n.start === 0 && n.pitch === 67, 'note ' + n.start + ' ' + n.pitch);
+    ok(d.G.lastReport().friend === 1, 'not said');
+    return same(d);
+  });
+  r.check('a whole patch (a preset or Random) undone: every knob back except the one a friend turned since', () => {
+    const d = duo();
+    d.G.request({ op: 'patchLoad', trackId: 'A', params: { 'osc1.level': 0.1, 'filter1.cutoff': 300, 'amp.attack': 50 }, mods: [], lfos: d.G.song.tracks.A.lfos }); d.flush();
+    d.H.request({ op: 'paramSet', trackId: 'A', param: 'amp.attack', value: 900 });
+    ok(d.G.undo(), 'undo did nothing');
+    d.flush();
+    const p = d.G.song.tracks.A.params;
+    ok(p['osc1.level'] === 0.8 && p['filter1.cutoff'] === 8000 && p['amp.attack'] === 900, 'params ' + JSON.stringify(p));
+    ok(d.G.song.tracks.A.mods.length === 1, 'mods not back');
+    return same(d);
+  });
+  r.check('redo does not overwrite a friend\'s newer value either', () => {
+    const d = duo();
+    d.G.request({ op: 'songSet', key: 'bpm', value: 100 }); d.flush();
+    ok(d.G.undo(), 'undo'); d.flush();
+    d.H.request({ op: 'songSet', key: 'bpm', value: 140 });
+    ok(d.G.redo() === false, 'redo overwrote');
+    d.flush();
+    return d.G.song.bpm === 140 && d.G.lastReport().kind === 'redo' && same(d);
+  });
+  r.check('a friend\'s value ordered before mine (we turned at once) does not block my undo; it gives theirs back', () => {
+    const d = duo();
+    d.G.request({ op: 'paramSet', trackId: 'A', param: 'filter1.cutoff', value: 500 });
+    d.H.request({ op: 'paramSet', trackId: 'A', param: 'filter1.cutoff', value: 900 }); // reaches the host first
+    d.flush();
+    ok(d.G.song.tracks.A.params['filter1.cutoff'] === 500, 'mine is not the newest');
+    ok(d.G.undo(), 'undo blocked');
+    d.flush();
+    return d.G.song.tracks.A.params['filter1.cutoff'] === 900 && same(d);
+  });
+  r.check('a friend\'s knob on another knob goes under my waiting knob values without taking them back', () => {
+    const d = duo();
+    d.G.request({ op: 'paramSet', trackId: 'A', param: 'filter1.cutoff', value: 500 });
+    d.G.request({ op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { pitch: 61 } });
+    d.heardG.length = 0;
+    d.H.request({ op: 'paramSet', trackId: 'A', param: 'osc1.level', value: 0.3 });
+    ok(d.heardG.join() === 'paramSet', 'heard ' + d.heardG.join());
+    // A friend's knob on the same knob still goes under (take back and put on again).
+    d.heardG.length = 0;
+    d.H.request({ op: 'paramSet', trackId: 'A', param: 'filter1.cutoff', value: 700 });
+    ok(d.heardG.indexOf('paramSet(rebase)') >= 0, 'no rebase for the same knob: ' + d.heardG.join());
+    d.flush();
+    return d.G.song.tracks.A.params['filter1.cutoff'] === 500 && same(d);
+  });
+  r.check('a group drag in one gesture is one undo step, and a batch of single-thing edits is thin (thinInfo)', () => {
+    const st = createStore({ song: makeBase(), defs });
+    const h0 = hashSong(st.song);
+    for (const s of [6, 12, 18]) st.request({ op: 'batch', edits: [
+      { op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n1', changes: { start: s } },
+      { op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n2', changes: { start: 48 + s } }] }, { gesture: 'grp' });
+    ok(st.undo() && hashSong(st.song) === h0 && !st.canUndo(), 'not one step');
+    const t = thinInfo({ op: 'batch', edits: [{ op: 'noteSet', patternId: 'P', trackId: 'A', noteId: 'x', changes: { start: 1 } }, { op: 'placeSet', placementId: 'L', changes: { lane: 1 } }] });
+    ok(t && t.things.length === 2, 'batch not thin');
+    ok(thinInfo({ op: 'autoPointSet', autoId: 'a', pointId: 'p', changes: { tick: 1, value: 0.5 } }) !== null, 'point not thin');
+    ok(thinInfo({ op: 'noteAdd', patternId: 'P', trackId: 'A', note: {} }) === null, 'noteAdd thin');
+    return thinInfo({ op: 'batch', edits: [{ op: 'noteRemove', patternId: 'P', trackId: 'A', noteId: 'x' }] }) === null || 'a batch with a remove is thin';
+  });
+  r.check('rebaseOnto (back in the room): waiting and offline edits go on the host\'s song, those that no longer fit are counted; undo stays', () => {
+    const g = createStore({ song: makeBase(), defs, playerTag: 'g1' });
+    g.setOnline(true);
+    g.request({ op: 'songSet', key: 'name', value: 'mine' });
+    g.request({ op: 'noteAdd', patternId: 'P2', trackId: 'B', note: { id: 'g1-5', start: 6, length: 6, pitch: 38 } });
+    g.request({ op: 'paramSet', trackId: 'A', param: 'filter1.cutoff', value: 444 });
+    const host = makeBase();
+    must(host, { op: 'patternRemove', patternId: 'P2' });
+    must(host, { op: 'songSet', key: 'bpm', value: 133 });
+    const heard = [];
+    g.subscribe((e, m) => heard.push(m.replace && m.rejoin ? 'rejoin' : 'other'));
+    const res = g.rebaseOnto(host, [{ op: 'songSet', key: 'swing', value: 0.25 }]);
+    ok(res.kept.length === 3 && res.dropped.length === 1, 'result ' + JSON.stringify(res));
+    ok(g.song.name === 'mine' && g.song.bpm === 133 && g.song.swing === 0.25 && !g.song.patterns.P2 && g.song.tracks.A.params['filter1.cutoff'] === 444, 'song');
+    ok(g.pendingCount() === 3 && heard.join() === 'rejoin', 'pending ' + g.pendingCount() + ' heard ' + heard.join());
+    ok(g.undo() && g.song.tracks.A.params['filter1.cutoff'] === 8000, 'undo lost');
+    // The dropped note never happened: undo passes over it to the name.
+    ok(g.undo() && g.song.name === 'New song', 'name not undone');
+    return g.undo() === false || 'more steps than expected';
+  });
+
   r.group = '8c. Store online: several players in shared patterns';
   /**
    * A room: the host's song and n guests (g1, g2, ...), each with a store in guest mode, the list
