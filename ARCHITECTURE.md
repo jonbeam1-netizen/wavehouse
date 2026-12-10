@@ -966,3 +966,36 @@ Jon's go on item 58 part 1 (item 17 M): "idk how we will setup automation to mak
   (soundPage.js, mixPage.js; the Routes title in modArea.js) and the Env / LFO / Rnd tabs `src.<kind>|<name>`
   (modBand.js), with the words in `data/hints.json` (`blk.osc`, `blk.filter`, `src.env`, `src.lfo`, ...).
 - Checks: play check `checkItem60` (2 cases); `tools/shots.html` view `empty-hints`.
+
+## Added for items 74 and 76 (Compact; steps that stand up; no song, engine, net or data-format change)
+
+- **Compact** (item 74): one switch, `uiState.compact`, kept on this PC in the settings entry (`save.js`
+  `compact`, on at first; `main.js` copies it into the uiState at start). A Compact button sits in the
+  Sequencer's head and in the Playlist's head (action `compactToggle`, handled in `app.js`: flips it,
+  saves, redraws both). The views set `is-compact` on `.seq` and `.playlist`; the CSS there points each
+  size at its theme twin (`seq-names-w` / `seq-names-w-compact`, `pat-list-w`, `pl-names-w`, and the room
+  in an instrument's line: `seq-ctl-gap`, `seq-light-gap`, `seq-line-gap`, `seq-line-pad`,
+  `seq-line-end-pad`, `seq-name-pad`, `seq-new-btn-pad`, `seq-roll-btn-w`, `seq-menu-btn-w`, `pat-gap`,
+  `pat-items-pad`). The plain values are the roomy look (as before item 74). `sequencerPane.js` `layout`
+  reads the names column's width by the twin's name, since theme values are read from the page root.
+  Every control stays in both modes; names are cut with an ellipsis.
+- **Steps stand up** (item 76): a step's cell is `seq-cell-w` (0.92rem) wide, narrower than a drum row is
+  tall (`seq-row-pad-h` 1.6rem); the step takes `seq-step-h` of the row's height, `seq-step-gap-x` of air at
+  each side, and is made shorter rather than thinner than `seq-step-ratio` (width over height) on a tall
+  line. The lane's bars use the same side air.
+- **Checks**: play check `checkItem74` (5 cases: real pointer presses in both heads, widths against the
+  theme in both modes, every control inside the narrow column, the setting saved, the hint; and one item 76
+  case that measures a drawn step on the canvas); steady cases Q7 (the switch: both heads stay put), Q8 (an
+  instrument's line in each mode) and P2 (the pattern list in each mode); `tools/shots.html` `&compact=0`.
+- The pattern list's one column is `minmax(0, 1fr)` (`view/patterns.css`): a long pattern name is cut with
+  … and its menu button stays in view (before, a long name widened the column; steady case P2 found it).
+
+## Added for item 75 (the wheel over a time ruler zooms; no song, engine, net or data-format change)
+
+- `input/surfaces/pianoRoll.js` and `input/surfaces/playlist.js` `wheel`: over the ruler (the playlist: also
+  over a marker in it) a plain wheel zooms in time like Ctrl + wheel, round the step under the pointer
+  (`viewChange` `zoom`, `anchor`); Alt + wheel there still changes the row height. Over the grid nothing
+  changed. Words: `data/hints.json` `roll.grid.ruler`, `pl.grid.ruler` ("Wheel: zoom in or out sideways"),
+  and the zoom faders' hints.
+- Checks: play check `checkItem75` (5 cases: real wheel events on both rulers zoom in and out with the
+  step under the pointer kept within a pixel; the plain wheel over the grid still scrolls; the hint).

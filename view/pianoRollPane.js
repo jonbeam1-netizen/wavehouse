@@ -135,7 +135,7 @@ export function createPianoRollPane(ctx) {
     scope: 'roll', orient: 'h', label: 'Zoom in time',
   });
   zoomX.el.classList.add('roll-zoom');
-  zoomX.el.dataset.hint = 'Zoom in time (also Ctrl + wheel over the notes; double-click to reset)';
+  zoomX.el.dataset.hint = 'Zoom in time (also the wheel over the ruler, or Ctrl + wheel over the notes; double-click to reset)';
   const zoomY = W.createFader({
     def: { id: 'rowH', name: 'Row height', kind: 'number', min: ROLL_ZOOM.rowH.min, max: ROLL_ZOOM.rowH.max, default: ROLL_ZOOM.rowH.start, curve: 'lin', unit: '' },
     scope: 'roll', orient: 'h', label: 'Row height',

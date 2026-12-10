@@ -371,7 +371,9 @@ export const playlistHandler = {
       ctx.emit(ACTION_VIEW_CHANGE, { view: 'playlist', dx: 0, dy: 0, zoom: 1, anchor: 0, zoomY: Math.exp(-turn * ZOOM_PER_PX) });
       return;
     }
-    if (w.ctrl) {
+    // Ctrl, or the wheel over the ruler and its markers (item 75, no key needed): zoom in time
+    // round the pointer.
+    if (w.ctrl || h.part === 'ruler' || h.part === 'marker') {
       ctx.emit(ACTION_VIEW_CHANGE, { view: 'playlist', dx: 0, dy: 0, zoom: Math.exp(-turn * ZOOM_PER_PX), anchor: h.step });
       return;
     }

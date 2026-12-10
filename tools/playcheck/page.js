@@ -276,6 +276,8 @@ async function main() {
   await checkItem66(win, d);
   await checkItem68(win, d);
   await checkItem60(win, d);
+  await checkItem74(win, d);
+  await checkItem75(win, d);
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
@@ -2033,4 +2035,215 @@ async function checkItem60(win, d) {
   check('item 60: over the Env, LFO and Rnd tabs it says what an envelope, an LFO and a random source is',
     /envelope: a shape/i.test(env) && lfo.some((t) => /slow wave/.test(t)) && lfo.some((t) => /random source/.test(t)), env.slice(0, 120) + ' / ' + lfo.length + ' tabs');
   for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+}
+
+/**
+ * Items 74 and 76: the Compact switch (one for the Sequencer and the Playlist, kept on this PC, on at
+ * first) pressed with the real pointer in both heads; the columns take the theme's widths for each
+ * mode; every control of an instrument's line stays inside the narrow column; the hint bar explains
+ * it. Item 76: a step of a drum row stands up (measured on the drawn canvas).
+ * @param {any} win    the game's window
+ * @param {any} d      its GAME.debug
+ * @returns {Promise<void>}
+ */
+async function checkItem74(win, d) {
+  const doc = win.document;
+  d.windows.layout('default');
+  for (const id of ['sequencer', 'playlist']) d.windows.show(id);
+  await shown(d);
+  await sleep(300);
+  const remPx = parseFloat(win.getComputedStyle(doc.documentElement).fontSize) || 16;
+  /** @param {string} name @returns {number} a theme size in CSS px */
+  const themePx = (name) => {
+    const raw = win.getComputedStyle(doc.documentElement).getPropertyValue(name).trim();
+    return raw.endsWith('rem') ? parseFloat(raw) * remPx : parseFloat(raw);
+  };
+  /** @param {string} sel @returns {number} */
+  const widthOf = (sel) => { const el = doc.querySelector(sel); return el ? el.getBoundingClientRect().width : -1; };
+  /** @param {boolean} on @returns {{ok: boolean, got: any}} the three columns at the theme's widths for that mode */
+  const columns = (on) => {
+    const sfx = on ? '-compact' : '';
+    const got = {
+      seq: [widthOf('.seq-names'), themePx('--seq-names-w' + sfx)],
+      pats: [widthOf('.pl-side'), themePx('--pat-list-w' + sfx)],
+      lanes: [widthOf('.pl-names'), themePx('--pl-names-w' + sfx)],
+    };
+    const ok = Object.values(got).every(([w, want]) => Math.abs(w - want) <= 1.5);
+    return { ok, got };
+  };
+  /** @returns {any} the saved settings */
+  const saved = () => {
+    const key = Object.keys(win.localStorage).find((k) => /^wavehouse\.v/.test(k));
+    try { return key ? JSON.parse(win.localStorage.getItem(key) || 'null') : null; } catch (e) { return null; }
+  };
+  /** @param {boolean} on @returns {boolean} both windows and both buttons show that mode */
+  const looks = (on) => {
+    const seq = doc.querySelector('.seq');
+    const pl = doc.querySelector('.playlist');
+    const btns = [...doc.querySelectorAll('.compact-btn')];
+    return !!seq && !!pl && seq.classList.contains('is-compact') === on && pl.classList.contains('is-compact') === on
+      && btns.length === 2 && btns.every((b) => b.classList.contains('is-on') === on && b.getAttribute('aria-pressed') === String(on));
+  };
+  /** @param {Element} btn @returns {Promise<void>} a press with the real pointer */
+  const press = async (btn) => {
+    const r = btn.getBoundingClientRect();
+    tap(win, btn, r.left + r.width / 2, r.top + r.height / 2);
+    btn.dispatchEvent(new win.MouseEvent('click', { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, bubbles: true, cancelable: true }));
+    await shown(d);
+    await sleep(150);
+  };
+
+  if (!d.ui().compact) d.act('compactToggle');
+  await shown(d);
+  const start = columns(true);
+  check('item 74: Compact is on (both windows narrow, both buttons lit), the columns at the theme\'s compact widths',
+    looks(true) && start.ok, JSON.stringify(start.got));
+  // Every control of an instrument's line, on show and inside the narrow column.
+  const names = doc.querySelector('.seq-names');
+  const box = names ? names.getBoundingClientRect() : null;
+  const line = doc.querySelector('.seq-name-track');
+  const parts = line ? ['.seq-fold, .seq-fold-space', '.seq-light', '.toggle-square:not(.seq-light)', '.seq-knob', '.mixbox', '.seq-track-name', '.seq-roll-btn', '.seq-row-menu']
+    .map((sel) => [sel, [...line.querySelectorAll(sel)].map((e) => e.getBoundingClientRect())]) : [];
+  const inside = !!box && parts.length > 0 && parts.every(([, rs]) => /** @type {DOMRect[]} */ (rs).length > 0
+    && /** @type {DOMRect[]} */ (rs).every((r) => r.width > 0 && r.left >= box.left - 0.5 && r.right <= box.right + 0.5));
+  check('item 74: with Compact on, an instrument\'s line keeps every control (arrow, light, S, two knobs, mixer number, name, piano roll, menu) inside the column',
+    inside, JSON.stringify(parts.map(([sel, rs]) => [sel, /** @type {DOMRect[]} */ (rs).map((r) => Math.round(r.left) + '-' + Math.round(r.right))])).slice(0, 400));
+
+  const seqBtn = doc.querySelector('.pane-sequencer .compact-btn');
+  const plBtn = doc.querySelector('.pane-playlist .compact-btn');
+  if (!seqBtn || !plBtn) { check('item 74: a Compact button in the Sequencer\'s and the Playlist\'s heads', false, String(!!seqBtn) + ' ' + String(!!plBtn)); return; }
+  await press(seqBtn);
+  const off = columns(false);
+  const s1 = saved();
+  check('item 74: a press with the real pointer on the Sequencer\'s Compact turns it off in both windows, the columns back at their roomy widths, kept in the settings',
+    !d.ui().compact && looks(false) && off.ok && !!s1 && s1.compact === false, JSON.stringify({ off: off.got, saved: s1 && s1.compact }));
+  await press(plBtn);
+  const on = columns(true);
+  const s2 = saved();
+  check('item 74: a press on the Playlist\'s Compact turns it on again in both, kept in the settings',
+    d.ui().compact && looks(true) && on.ok && !!s2 && s2.compact === true, JSON.stringify({ on: on.got, saved: s2 && s2.compact }));
+  const hint = d.hints && d.hints.about ? JSON.stringify(d.hints.about(plBtn)) : '';
+  check('item 74: the hint bar explains Compact (one switch for both windows)', /Compact/.test(hint) && /both/.test(hint), hint.slice(0, 200));
+
+  // Item 76: a drum row's step stands up. Measured on the canvas: across the middle of the kit's
+  // first row, then down the middle of the first step.
+  const s = d.song();
+  const kit = s.trackOrder.find((/** @type {string} */ id) => s.tracks[id].kind === 'drums');
+  if (!kit) { check('item 76: a drum kit to look at', false, 'none'); return; }
+  if (!d.ui().seqKitOpen.has(kit)) d.act('seqFold', { id: kit });
+  d.windows.front('sequencer');
+  await shown(d);
+  await sleep(300);
+  const canvas = /** @type {HTMLCanvasElement|null} */ (doc.querySelector('.seq-canvas'));
+  const row = [...doc.querySelectorAll('.seq-name-row')].find((e) => /** @type {any} */ (e).dataset.track === kit || (e.querySelector('.seq-pad-name') && /** @type {any} */ (e.querySelector('.seq-pad-name')).dataset.track === kit));
+  const pad = row || doc.querySelector('.seq-name-row');
+  if (!canvas || !pad) { check('item 76: the kit\'s rows on show', false, String(!!canvas) + ' ' + String(!!pad)); return; }
+  const cr = canvas.getBoundingClientRect();
+  const rr = pad.getBoundingClientRect();
+  const k = canvas.width / cr.width;
+  const ctx = canvas.getContext('2d');
+  const yMid = Math.round((rr.top + rr.height / 2 - cr.top) * k);
+  const span = Math.round(Math.min(cr.width, 200) * k);
+  const across = ctx ? ctx.getImageData(0, yMid, span, 1).data : new Uint8ClampedArray(0);
+  /** @param {Uint8ClampedArray} px @param {number} i @returns {boolean} a step's pixel (lighter than the row behind) */
+  const lit = (px, i) => px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2] > 3 * 0x26;
+  let x0 = -1;
+  let x1 = -1;
+  for (let i = 0; i < span; i++) { if (lit(across, i)) { if (x0 < 0) x0 = i; x1 = i; } else if (x0 >= 0) break; }
+  const xm = Math.round((x0 + x1) / 2);
+  const rowTop = Math.round((rr.top - cr.top) * k);
+  const rowH = Math.round(rr.height * k);
+  const down = ctx && x0 >= 0 ? ctx.getImageData(xm, rowTop, 1, rowH).data : new Uint8ClampedArray(0);
+  let y0 = -1;
+  let y1 = -1;
+  for (let i = 0; i < rowH; i++) { if (lit(down, i)) { if (y0 < 0) y0 = i; y1 = i; } }
+  const w = x1 - x0 + 1;
+  const h = y1 - y0 + 1;
+  check('item 76: a step of a drum row stands up: taller than it is wide (about 0.55 to 0.75 wide to 1 tall)',
+    x0 >= 0 && y0 >= 0 && h > w && w / h >= 0.5 && w / h <= 0.78, JSON.stringify({ w, h, ratio: h ? +(w / h).toFixed(2) : 0 }));
+  d.act('seqFold', { id: kit });
+  for (const x of d.windows.list()) if (x.shown) d.windows.hide(x.id);
+}
+
+/**
+ * Item 75: the wheel over the time ruler of the piano roll and of the playlist zooms in time (no
+ * Ctrl needed), round the pointer: the step under it stays within a pixel. The wheel over the grid
+ * keeps doing what it did (it scrolls; it does not zoom). Real wheel events, through the input layer.
+ * @param {any} win    the game's window
+ * @param {any} d      its GAME.debug
+ * @returns {Promise<void>}
+ */
+async function checkItem75(win, d) {
+  const doc = win.document;
+  const remPx = parseFloat(win.getComputedStyle(doc.documentElement).fontSize) || 16;
+  /** @param {string} name @returns {number} a theme size in CSS px */
+  const themePx = (name) => {
+    const raw = win.getComputedStyle(doc.documentElement).getPropertyValue(name).trim();
+    return raw.endsWith('rem') ? parseFloat(raw) * remPx : parseFloat(raw);
+  };
+  /** @param {Element} el @param {number} x @param {number} y @param {number} dy @returns {Promise<void>} */
+  const wheel = async (el, x, y, dy) => {
+    el.dispatchEvent(new win.WheelEvent('wheel', { deltaY: dy, deltaX: 0, deltaMode: 0, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+    await shown(d);
+    await sleep(80);
+  };
+  const s = d.song();
+  const synth = s.trackOrder.find((/** @type {string} */ id) => s.tracks[id].kind === 'synth');
+  /**
+   * One window's ruler: a turn in, a turn out over the ruler, then a turn over the grid.
+   * @param {string} label
+   * @param {Element|null} canvas
+   * @param {() => {zoomX: number, scrollX: number, scrollY: number}} state
+   * @param {number} x0       where the grid's time starts on the canvas, in CSS px
+   * @param {number} rulerH
+   * @returns {Promise<void>}
+   */
+  const tryOne = async (label, canvas, state, x0, rulerH) => {
+    if (!canvas) { check('item 75: the ' + label + ' on show', false, 'no canvas'); return; }
+    const r = canvas.getBoundingClientRect();
+    const lx = x0 + (r.width - x0) * 0.6;
+    const x = r.left + lx;
+    const y = r.top + rulerH * 0.5;
+    /** @returns {number} the step under the pointer */
+    const stepAt = () => state().scrollX + (lx - x0) / state().zoomX;
+    const z0 = state().zoomX;
+    const a0 = stepAt();
+    await wheel(canvas, x, y, -120);
+    const z1 = state().zoomX;
+    const off1 = Math.abs(stepAt() - a0) * z1;
+    await wheel(canvas, x, y, 120);
+    const z2 = state().zoomX;
+    const clamped = state().scrollX <= 0;
+    const off2 = Math.abs(stepAt() - a0) * z2;
+    check('item 75: the wheel over the ' + label + '\'s ruler zooms in time (in, then out), the step under the pointer stays within a pixel',
+      z1 > z0 * 1.05 && z2 < z1 / 1.05 && off1 <= 1 && (clamped || off2 <= 1),
+      JSON.stringify({ z0, z1, z2, off1: +off1.toFixed(2), off2: +off2.toFixed(2), clamped }));
+    const before = state();
+    await wheel(canvas, x, r.top + rulerH + Math.min(60, (r.height - rulerH) / 2), 120);
+    const after = state();
+    check('item 75: the plain wheel over the ' + label + '\'s grid still scrolls and does not zoom', after.zoomX === before.zoomX && after.scrollY !== before.scrollY,
+      JSON.stringify({ before, after }));
+  };
+
+  d.windows.layout('default');
+  if (synth) d.act('trackSelect', { id: synth });
+  d.windows.show('pianoroll');
+  d.windows.front('pianoroll');
+  await shown(d);
+  await sleep(300);
+  const roll = () => { const v = d.ui().roll; return { zoomX: v.zoomX, scrollX: v.scrollX, scrollY: v.scrollY }; };
+  await tryOne('piano roll', doc.querySelector('.pane-pianoroll .roll-canvas'), roll, Math.round(themePx('--roll-keys-w')), Math.round(themePx('--roll-ruler-h')));
+  d.windows.show('playlist');
+  d.windows.front('playlist');
+  await shown(d);
+  await sleep(300);
+  // Room to scroll down, so a plain wheel over the lanes shows that it scrolls.
+  d.ui().playlist.scrollY = 2;
+  d.act('viewChange', { view: 'playlist', dx: 8, dy: 0, zoom: 1, anchor: 0 });
+  await shown(d);
+  const pl = () => { const v = d.ui().playlist; return { zoomX: v.zoomX, scrollX: v.scrollX, scrollY: v.scrollY }; };
+  await tryOne('playlist', doc.querySelector('.pane-playlist .pl-canvas'), pl, 0, Math.round(themePx('--pl-ruler-h')));
+  const hint = d.hints && d.hints.about ? JSON.stringify(d.hints.about(doc.querySelector('.pane-playlist .pl-zoom'))) : '';
+  check('item 75: the zoom fader\'s hint says the wheel over the ruler zooms too', /wheel over the ruler/.test(hint), hint.slice(0, 200));
+  for (const x of d.windows.list()) if (x.shown) d.windows.hide(x.id);
 }

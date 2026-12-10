@@ -379,7 +379,8 @@
     },
     "roll.grid.ruler": {
       "name": "Ruler",
-      "text": "Click: Play starts here. Drag sideways to scroll."
+      "text": "Click: Play starts here. Drag sideways to scroll.",
+      "how": "Wheel: zoom in or out sideways"
     },
     "roll.lane": {
       "name": "Note values",
@@ -419,7 +420,8 @@
     },
     "pl.grid.ruler": {
       "name": "Ruler",
-      "text": "Click to set where the song plays from. Drag to set a loop."
+      "text": "Click to set where the song plays from. Drag to set a loop.",
+      "how": "Wheel: zoom in or out sideways"
     },
     "pl.grid.marker": {
       "name": "Marker",
@@ -505,10 +507,10 @@
     "ui.seq.grid": "How fine the steps are shown: 16ths, 32nds or triplets.",
     "ui.roll.snap": "The grid notes land on. Hold Alt while dragging to ignore it.",
     "ui.roll.track": "Which instrument's notes the piano roll shows.",
-    "ui.roll.zoomX": "Zoom in time. Ctrl + wheel over the notes does it too.",
+    "ui.roll.zoomX": "Zoom in time. The wheel over the ruler, or Ctrl + wheel over the notes, does it too.",
     "ui.roll.rowH": "Taller or shorter rows. Alt + wheel over the notes does it too.",
     "ui.pl.snap": "What blocks and the loop land on: bars, beats or steps.",
-    "ui.pl.zoomX": "Zoom in time. Ctrl + wheel over the playlist does it too.",
+    "ui.pl.zoomX": "Zoom in time. The wheel over the ruler, or Ctrl + wheel over the playlist, does it too.",
     "ui.pl.rowH": "Taller or shorter lanes. Alt + wheel over the playlist does it too.",
     "ui.route.amount": "How much of this mixer track goes into that one.",
     "track.volume": "This instrument's own volume, before its mixer track.",

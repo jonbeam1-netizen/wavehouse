@@ -140,7 +140,7 @@ export function createPlaylistPane(ctx) {
     scope: 'pl', orient: 'h', label: 'Zoom in time',
   });
   zoomX.el.classList.add('pl-zoom');
-  zoomX.el.dataset.hint = 'Zoom in time (also Ctrl + wheel over the timeline; double-click to reset)';
+  zoomX.el.dataset.hint = 'Zoom in time (also the wheel over the ruler, or Ctrl + wheel over the timeline; double-click to reset)';
   const zoomY = W.createFader({
     def: { id: 'rowH', name: 'Row height', kind: 'number', min: PL_ZOOM.rowH.min, max: PL_ZOOM.rowH.max, default: PL_ZOOM.rowH.start, curve: 'lin', unit: '' },
     scope: 'pl', orient: 'h', label: 'Row height',

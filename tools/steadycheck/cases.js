@@ -4,7 +4,8 @@
 // lane), through the screen state the game itself keeps (uiState) and a real redraw. Each watches
 // the things beside that value. Codes are the open list's (item 51): W widgets, T top bar, S synth
 // window, M mixer, Q sequencer, R piano roll, P playlist, A sampler, D drum panel, X title screen,
-// O Online panel, E Export, F effects rack, U automation (item 58).
+// O Online panel, E Export, F effects rack, U automation (item 58). Q7, Q8 and P2 are item 74's
+// (the Compact switch).
 
 /** @typedef {import('./page.js').Ctx} Ctx */
 /** @typedef {import('./page.js').Case} Case */
@@ -1168,6 +1169,47 @@ export const CASES = [
       while (s.trackOrder.length > n && extra.length) c.d.store.request({ op: 'trackRemove', trackId: extra.pop() });
     }),
   },
+  // ------------------------------------------------------------------ item 74: Compact
+  {
+    item: 'Q7', name: 'Compact on, off, on (item 74): the Sequencer\'s and the Playlist\'s heads stay put, the switch in both too',
+    prep: async (c) => { c.d.windows.layout('default'); await c.settle(); },
+    subject: (c) => c.q('.pane-sequencer .compact-btn'),
+    text: (c) => (c.d.ui().compact ? 'on' : 'off') + ' / ' + all(c.doc.body, '.compact-btn.is-on').length + ' lit',
+    around: (c) => {
+      const seq = c.q('.pane-sequencer .compact-btn');
+      const pl = c.q('.pane-playlist .compact-btn');
+      return [...kids(seq ? seq.parentElement : null), ...kids(pl ? pl.parentElement : null)];
+    },
+    states: [true, false, true].map((on) => (/** @type {Ctx} */ c) => { if (c.d.ui().compact !== on) c.d.act('compactToggle'); }),
+    sameWidthOk: true,
+  },
+  ...[false, true].map((on) => /** @type {Case} */ ({
+    item: 'Q8', name: 'an instrument’s line with Compact ' + (on ? 'on' : 'off') + ' (item 74): renamed short and long, its swing badge, its mixer number M to 12 (the controls stay put)',
+    prep: async (c) => { if (c.d.ui().compact !== on) c.d.act('compactToggle'); await front(c, 'sequencer'); },
+    subject: (c) => { const l = seqLine(c, c.keep.synth); return l ? l.querySelector('.seq-track-name-text') : null; },
+    text: (c) => { const t = c.d.song().tracks[c.keep.synth]; return t.name + ' ' + t.swing + ' ' + t.mixer; },
+    around: (c) => {
+      const line = seqLine(c, c.keep.synth);
+      return [...kids(line).filter((e) => !e.classList.contains('seq-track-name') && !e.classList.contains('seq-swing-badge')), ...all(line, '.knob, button').filter((e) => !e.classList.contains('seq-track-name')), c.q('.seq-names'), c.q('.seq-canvas')];
+    },
+    states: [
+      (c) => { c.d.store.request({ op: 'batch', edits: [{ op: 'trackSet', trackId: c.keep.synth, key: 'name', value: 'Bo' }, { op: 'trackSet', trackId: c.keep.synth, key: 'swing', value: 1 }, { op: 'trackSet', trackId: c.keep.synth, key: 'mixer', value: 0 }] }); },
+      (c) => { c.d.store.request({ op: 'batch', edits: [{ op: 'trackSet', trackId: c.keep.synth, key: 'name', value: LONG_NAME }, { op: 'trackSet', trackId: c.keep.synth, key: 'swing', value: 0.35 }, { op: 'trackSet', trackId: c.keep.synth, key: 'mixer', value: 12 }] }); },
+      (c) => { c.d.store.request({ op: 'batch', edits: [{ op: 'trackSet', trackId: c.keep.synth, key: 'name', value: 'Bo' }, { op: 'trackSet', trackId: c.keep.synth, key: 'swing', value: 1 }, { op: 'trackSet', trackId: c.keep.synth, key: 'mixer', value: 0 }] }); },
+    ],
+    after: (c) => { if (!c.d.ui().compact) c.d.act('compactToggle'); },
+  })),
+  ...[false, true].map((on) => /** @type {Case} */ ({
+    item: 'P2', name: 'the pattern list with Compact ' + (on ? 'on' : 'off') + ' (item 74): the picked pattern renamed short and long (its mark, its menu button, the + and the timeline stay put)',
+    prep: async (c) => { if (c.d.ui().compact !== on) c.d.act('compactToggle'); await front(c, 'playlist'); },
+    subject: (c) => c.q('.pl-side .pat-row.is-picked .pat-name'),
+    around: (c) => {
+      const row = c.q('.pl-side .pat-row.is-picked');
+      return [...kidsBut(row, row ? row.querySelector('.pat-name') : null), c.q('.pl-side .pat-add'), c.q('.pl-side'), c.q('.pl-names'), c.q('.pl-canvas')];
+    },
+    states: ['P', LONG_NAME, 'Verse'].map((n) => (/** @type {Ctx} */ c) => { c.d.store.request({ op: 'patternSet', patternId: c.keep.pid, key: 'name', value: n }); }),
+    after: (c) => { if (!c.d.ui().compact) c.d.act('compactToggle'); },
+  })),
   {
     item: 'B1', name: 'the browser column: the count of loaded sounds grows to two lines (the "Load from my PC…" button stays put)',
     prep: async (c) => { if (!c.d.ui().browserOpen) c.d.act('paneToggle', { id: 'browser' }); await c.settle(); },

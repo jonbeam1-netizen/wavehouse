@@ -363,7 +363,8 @@ export const pianoRollHandler = {
       view(ctx, h, { zoomY: Math.exp(-turn * ZOOM_PER_PX) });
       return;
     }
-    if (w.ctrl) {
+    // Ctrl, or the wheel over the ruler (item 75, no key needed): zoom in time round the pointer.
+    if (w.ctrl || h.part === 'ruler') {
       view(ctx, h, { zoom: Math.exp(-turn * ZOOM_PER_PX), anchor: h.tick / TPS });
       return;
     }

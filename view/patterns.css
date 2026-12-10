@@ -76,7 +76,9 @@
 
 .pat-list-space { flex: 1; }
 .pat-add { width: 1.5rem; height: 1.4rem; font-size: var(--fs-md); font-weight: 600; color: var(--text-1); border-color: var(--line-2); }
-.pat-list > .pat-items { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; align-content: start; padding: var(--pat-items-pad); }
+/* One column as wide as the list (never wider): a long name is cut with … and its menu button stays
+   in view (item 74; before, a long name widened the column and pushed the button out). */
+.pat-list > .pat-items { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; align-content: start; grid-template-columns: minmax(0, 1fr); padding: var(--pat-items-pad); }
 
 /* ---- The pattern picker (top bar) ---- */
 .pat-picker { position: relative; display: flex; align-items: center; gap: 0.25rem; flex: none; }
