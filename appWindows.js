@@ -145,6 +145,10 @@ export function createWindowActions(deps) {
       const o = saved().own.find((/** @type {any} */ x) => x.name === id.slice(4));
       return !!o && applySnap(o.snap, false, id);
     }
+    // Picking a built-in layout picks the size class again, for the browser window as it is now
+    // (a live resize never does: see roomChanged). The layout as it was is kept for the old class.
+    const cls = sizeClass(config, ui.room);
+    if (cls !== ui.win.cls) { flush(); ui.win.cls = cls; }
     return applySnap(wm.builtin(id), true, id);
   }
 
@@ -255,19 +259,15 @@ export function createWindowActions(deps) {
       if (gone || added) { sync(); redraw('layout'); redraw('top'); }
     },
     /**
-     * The browser window changed size. Crossing into another size class keeps the layout of the
-     * old class and brings back the one this class was left in (or its tidy default).
+     * The browser window changed size. Outside the workspace the size class simply follows it. In
+     * the workspace the size class stays the one picked when the workspace opened (or when the
+     * player last picked a layout): a live resize never swaps the layout, closes a window or
+     * forgets an instrument. The windows are only scaled and kept on the desk (deskResized), so
+     * growing the browser back puts every window back where it was.
      * @returns {void}
      */
     roomChanged() {
-      const cls = sizeClass(config, ui.room);
-      if (cls === ui.win.cls) return;
-      if (ui.screen !== 'work') { ui.win.cls = cls; return; }
-      flush();
-      ui.win.cls = cls;
-      restore();
-      sync();
-      saveSoon();
+      if (ui.screen !== 'work') ui.win.cls = sizeClass(config, ui.room);
     },
     /**
      * The desk changed size (the browser window, the column): windows are pulled back onto it.

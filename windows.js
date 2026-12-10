@@ -109,7 +109,7 @@
  * @property {string} cls                     the size class of the browser window ('s', 'm', 'l', 'xl')
  * @property {string} layout                  the id of the layout applied last, '' once windows were moved
  * @property {{slots: Object<string, {trackId: string, pinned: boolean}>, bars: string[], known: string[],
- *             rects: Object<string, {x: number, y: number, w: number, h: number, max: boolean}>}} inst
+ *             rects: Object<string, {x: number, y: number, w: number, h: number, max: boolean, b?: {x: number, y: number, w: number, h: number, W: number, H: number}|null}>}} inst
  *           slots: which instrument window shows which track; bars: the tracks with a bar in the tray;
  *           known: the tracks that were given a bar once (a new track gets one, a closed one does not
  *           get it back by itself); rects: where each track's window last was
@@ -285,6 +285,20 @@ export function createWindowManager(deps) {
   }
 
   /**
+   * Whether a place has the shape its window keeps (within 1.5 %), so a desk resize keeps it so.
+   * @param {string} id
+   * @param {{w: number, h: number}} r
+   * @returns {boolean}
+   */
+  function hadShape(id, r) {
+    const sh = shapeOf(id);
+    if (!sh) return false;
+    const iw = r.w - sh.pad;
+    const ih = r.h - sh.pad;
+    return iw > 0 && ih > 0 && Math.abs(iw / ih / sh.ratio - 1) < 0.015;
+  }
+
+  /**
    * Keeps a window on the desk and no smaller than its smallest size.
    * @param {Win} w
    * @returns {void}
@@ -324,6 +338,68 @@ export function createWindowManager(deps) {
       x: Math.round(g + r[0] * W), y: Math.round(g + r[1] * H),
       w: Math.round(r[2] * W - g), h: Math.round(r[3] * H - g),
     };
+  }
+
+  /**
+   * The cells of a tiling, made to fit a low or narrow desk: where a cell is smaller than its
+   * window's smallest size (the mixer in a low browser window), the line between it and its
+   * neighbours moves, as far as those neighbours can give room without going under their own
+   * smallest size. A line moves across the whole tiling (every cell that ends at it shrinks or
+   * grows, every cell that starts at it moves along), so the cells still tile the desk. Without
+   * this a window too small for its cell would be made bigger where it is, and lie over the next.
+   * @param {Object<string, {r: number[], shown: boolean, max: boolean}>} wins   shares of the desk
+   * @returns {Object<string, {r: number[], shown: boolean, max: boolean}>} a copy, settled
+   */
+  function settleCells(wins) {
+    const A = state.area;
+    const g = gapPx();
+    /** @type {Object<string, {r: number[], shown: boolean, max: boolean}>} */
+    const out = {};
+    for (const [id, s] of Object.entries(wins)) {
+      out[id] = Object.assign({}, s, { r: Array.isArray(s.r) ? s.r.slice() : s.r });
+    }
+    const ids = Object.keys(out).filter((id) => {
+      const s = out[id];
+      return s.shown && !s.max && Array.isArray(s.r) && s.r.length === 4 && defs.has(id);
+    });
+    const near = (/** @type {number} */ a, /** @type {number} */ b) => Math.abs(a - b) < 1e-4;
+    for (const axis of [1, 0]) {
+      // axis 1: heights (lines across, moved up or down); axis 0: widths (lines down, moved sideways).
+      const span = (axis ? A.h : A.w) - g;
+      if (!(span > 0)) continue;
+      /** @param {string} id @returns {number} the smallest share the cell may have */
+      const need = (id) => { const m = minPx(id); return ((axis ? m.h : m.w) + g) / span; };
+      const at = axis;
+      const len = axis + 2;
+      for (const id of ids) {
+        const r = out[id].r;
+        let short = need(id) - r[len];
+        if (short <= 1e-4) continue;
+        // First the line before the cell, then the line after it.
+        for (const side of ['before', 'after']) {
+          if (short <= 1e-4) break;
+          const line = side === 'before' ? r[at] : r[at] + r[len];
+          if (line <= 1e-4 || line >= 1 - 1e-4) continue;
+          // The cells that end at the line before it (or start at the line after it) give room.
+          const givers = ids.filter((o) => (side === 'before' ? near(out[o].r[at] + out[o].r[len], line) : near(out[o].r[at], line)));
+          const takers = ids.filter((o) => (side === 'before' ? near(out[o].r[at], line) : near(out[o].r[at] + out[o].r[len], line)));
+          if (!givers.length) continue;
+          const spare = Math.min(...givers.map((o) => out[o].r[len] - need(o)));
+          const move = Math.min(short, spare);
+          if (!(move > 1e-4)) continue;
+          for (const o of givers) {
+            if (side === 'before') out[o].r[len] -= move;
+            else { out[o].r[at] += move; out[o].r[len] -= move; }
+          }
+          for (const o of takers) {
+            if (side === 'before') { out[o].r[at] -= move; out[o].r[len] += move; }
+            else out[o].r[len] += move;
+          }
+          short -= move;
+        }
+      }
+    }
+    return out;
   }
 
   /**
@@ -590,7 +666,11 @@ export function createWindowManager(deps) {
     const w = win(winId);
     const s = state.inst.slots[winId];
     if (!w || !s || !s.trackId || !w.placed) return;
-    state.inst.rects[s.trackId] = { x: w.x, y: w.y, w: w.w, h: w.h, max: w.max };
+    const A = state.area;
+    // b: the place with the desk's size at that moment, so a desk resize scales it from there
+    // (no drift when the desk goes back and forth, and back exactly where it was).
+    state.inst.rects[s.trackId] = { x: w.x, y: w.y, w: w.w, h: w.h, max: w.max,
+      b: A.w > 0 && A.h > 0 ? { x: w.x, y: w.y, w: w.w, h: w.h, W: A.w, H: A.h } : null };
   }
 
   /**
@@ -650,7 +730,11 @@ export function createWindowManager(deps) {
       slot.pinned = false;
       setBar(trackId, false);
       const r = state.inst.rects[trackId];
-      if (r) { Object.assign(w, { x: r.x, y: r.y, w: r.w, h: r.h, max: r.max, placed: true }); }
+      if (r) {
+        Object.assign(w, { x: r.x, y: r.y, w: r.w, h: r.h, max: r.max, placed: true });
+        // It had the panel's shape when it was left: it keeps it after the desk changed size.
+        if (!r.max && r.b && hadShape(target, r.b)) toShape(w);
+      }
       else if (!swap) {
         // The first time: where the instrument window was last, else its home.
         const first = win(instIds[0]);
@@ -949,12 +1033,23 @@ export function createWindowManager(deps) {
           x.w = b.w * w / b.W;
           x.h = b.h * h / b.H;
         } else if (b) Object.assign(x, { x: b.x, y: b.y, w: b.w, h: b.h });
+        // A window that had the panel's shape (an instrument drawn as one picture) keeps it:
+        // scaling the width and the height by different amounts would leave bands beside the
+        // panel. One a layout made fill a cell keeps filling it.
+        if (b && hadShape(x.id, b)) toShape(x);
         fit(x);
         if (!b) rebase(x);
       }
       // Where each track's instrument window last was moves along (it has no base of its own).
       if (A.w > 0 && A.h > 0) {
         for (const r of Object.values(state.inst.rects)) {
+          if (r.b && r.b.W > 0 && r.b.H > 0) {
+            r.x = Math.round(r.b.x * w / r.b.W);
+            r.y = Math.round(r.b.y * h / r.b.H);
+            r.w = Math.round(r.b.w * w / r.b.W);
+            r.h = Math.round(r.b.h * h / r.b.H);
+            continue;
+          }
           r.x = Math.round(r.x * w / A.w);
           r.y = Math.round(r.y * h / A.h);
           r.w = Math.round(r.w * w / A.w);
@@ -1029,6 +1124,8 @@ export function createWindowManager(deps) {
       if (!snap || typeof snap !== 'object' || !snap.wins) return;
       if (!(state.area.w > 0)) { pending = { snap, opts }; return; }
       const tiled = !!(opts && opts.tiled);
+      // A tiling's cells first make room for a window that would not fit its cell (a low desk).
+      const cells = tiled ? settleCells(snap.wins) : snap.wins;
       // An instrument window the layout hides leaves its track a bar in the tray.
       const first = instIds[0];
       const firstWin = first ? win(first) : null;
@@ -1036,7 +1133,7 @@ export function createWindowManager(deps) {
       for (const id of state.order.slice()) {
         const w = win(id);
         if (!w) continue;
-        const s = snap.wins[id];
+        const s = cells[id];
         if (instIds.includes(id) && id !== instIds[0]) {
           if (w.shown) inst.shrink(id);
           continue;

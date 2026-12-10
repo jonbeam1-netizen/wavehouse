@@ -231,7 +231,8 @@ async function boot() {
     const song = shownSong(store.song, ui.autoShown);
     if (ui.room.w !== window.innerWidth || ui.room.h !== window.innerHeight) {
       ui.room = { w: window.innerWidth, h: window.innerHeight };
-      // Another size class of the browser window has its own remembered layout.
+      // The size class follows the browser window only outside the workspace; in it a live resize
+      // only scales the windows and keeps them on the desk (appWindows.js roomChanged).
       app.windows.roomChanged();
       // The desk follows the browser window: read its size now, so the windows are right in this
       // same redraw (the desk also says so itself, a frame later, when it is on screen).
