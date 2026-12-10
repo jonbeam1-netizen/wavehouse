@@ -298,6 +298,8 @@
     {"name": "fx-band-dot-r", "value": "2.5", "about": "Size of those dots (radius, px).", "group": "Effects rack"},
     {"name": "fx-gr-h", "value": "0.5rem", "about": "Height of the compressor's gain-reduction bar.", "group": "Effects rack"},
     {"name": "fx-gr", "value": "var(--meter-high)", "about": "The compressor's gain-reduction bar and its number while it works.", "group": "Effects rack"},
+    {"name": "fx-lift", "value": "var(--meter-low)", "about": "Band Squash's meter: how far a band lifts its quiet parts (the bar right of the middle line).", "group": "Effects rack"},
+    {"name": "fx-cut", "value": "var(--meter-high)", "about": "Band Squash's meter: how far a band turns its loud parts down (the bar left of the middle line).", "group": "Effects rack"},
     {"name": "fx-note", "value": "var(--text-2)", "about": "The line that says what a pump or compressor is listening to.", "group": "Effects rack"},
     {"name": "fx-focus-ring", "value": "var(--accent-bright)", "about": "The flash round an effect asked for from a mixer strip.", "group": "Effects rack"},
     {"name": "roll-keys-w", "value": "3.2rem", "about": "Width of the keys column (synth tracks).", "group": "Piano roll sizes"},

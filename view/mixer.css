@@ -762,6 +762,17 @@
 .fx-gr.is-working .fx-gr-value { color: var(--fx-gr); }
 .fx-gr.is-working .fx-gr-label { color: var(--text-2); }
 
+/* Band Squash's meter (item 71): a line per band, cut grows left of the middle line, lift right. */
+.fx-bands { display: grid; gap: 0.15rem; cursor: help; }
+.fx-band { display: flex; align-items: center; gap: 0.35rem; }
+.fx-band-label { flex: none; width: 1.9rem; font-size: var(--fs-2xs); font-weight: 700; letter-spacing: var(--track); color: var(--text-3); }
+.fx-band-bar { position: relative; flex: 1; height: var(--fx-gr-h); background: var(--bg-inset); border: 1px solid var(--line-1); border-radius: 999px; overflow: hidden; }
+.fx-band-cut { position: absolute; top: 0; bottom: 0; right: 50%; width: calc(var(--level, 0) * 50%); background: var(--fx-cut); }
+.fx-band-lift { position: absolute; top: 0; bottom: 0; left: 50%; width: calc(var(--level, 0) * 50%); background: var(--fx-lift); }
+.fx-band-mid { position: absolute; top: 0; bottom: 0; left: calc(50% - 0.5px); width: 1px; background: var(--line-1); }
+.fx-band-value { flex: none; min-width: 5.6rem; text-align: right; font-size: var(--fs-2xs); font-variant-numeric: tabular-nums; color: var(--text-3); }
+.fx-band.is-working .fx-band-value, .fx-band.is-working .fx-band-label { color: var(--text-2); }
+
 /* Dragging an effect to a new place in the rack. */
 .fx.is-dragging { opacity: 0.45; }
 .fx.is-drop-before, .fx.is-drop-after { outline: var(--mx-drop-line-w) solid var(--mx-drop); outline-offset: 1px; }

@@ -358,6 +358,8 @@
   --fx-band-dot-r: 2.5;
   --fx-gr-h: 0.5rem;
   --fx-gr: var(--meter-high);
+  --fx-lift: var(--meter-low);
+  --fx-cut: var(--meter-high);
   --fx-note: var(--text-2);
   --fx-focus-ring: var(--accent-bright);
 

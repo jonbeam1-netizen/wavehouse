@@ -89,8 +89,20 @@ const ROWS = {
     { caption: 'High', ids: ['highFreq', 'highGain', 'highWidth'] },
     { caption: '', ids: ['mix'] },
   ],
+  // Band Squash (item 71): the whole effect, then a row per band, then its gains and splits.
+  squash: [
+    { caption: 'Squash', ids: ['mix', 'time', 'up', 'down'] },
+    { caption: 'Low', ids: ['lowThresh', 'lowAmount', 'lowGain'] },
+    { caption: 'Mid', ids: ['midThresh', 'midAmount', 'midGain'] },
+    { caption: 'High', ids: ['highThresh', 'highAmount', 'highGain'] },
+    { caption: 'In, out and splits', ids: ['input', 'output', 'lowCross', 'highCross'] },
+  ],
 };
-const ROW_LABELS = { Freq: /Freq$/, Gain: /Gain$/, Width: /Width$/ };
+const ROW_LABELS = { Freq: /Freq$/, Gain: /Gain$/, Width: /Width$/, Thresh: /Thresh$/, Amount: /Amount$/, 'Lo–Mid': /^lowCross$/, 'Mid–Hi': /^highCross$/ };
+
+/** Band Squash's meter: dB at each end of a band's bar (the middle line is 0), how fast it falls back (dB a second). */
+const BAND_RANGE_DB = 24;
+const BAND_FALL_DB = 30;
 
 /** The EQ picture: dB at its top and bottom edge, and the frequencies with a line and a number. */
 const EQ_RANGE_DB = 20;
@@ -315,6 +327,54 @@ function createFxMenu() {
 }
 
 /**
+ * Band Squash's meter (item 71): a line per band with a bar from a middle line, to the left by the
+ * dB it turns the loud parts down, to the right by the dB it lifts the quiet parts, and both as
+ * numbers. Each side jumps out at once and falls back at a steady pace.
+ * @returns {{el: HTMLElement, meter: (vals: ArrayLike<number>|undefined, now: number) => void}}
+ */
+function createBandMeter() {
+  const root = W.el('div', 'fx-bands');
+  root.title = 'What each band is doing right now: left of the middle line, how many dB its loud parts are turned down; right of it, how many dB its quiet parts are lifted (each side is ' + BAND_RANGE_DB + ' dB long)';
+  /** @type {{cut: HTMLElement, lift: HTMLElement, value: HTMLElement, line: HTMLElement}[]} */
+  const lines = [];
+  for (const name of ['Low', 'Mid', 'High']) {
+    const line = W.el('div', 'fx-band');
+    const bar = W.el('div', 'fx-band-bar');
+    const cut = W.el('div', 'fx-band-cut');
+    const lift = W.el('div', 'fx-band-lift');
+    bar.append(cut, lift, W.el('div', 'fx-band-mid'));
+    const value = W.el('span', 'fx-band-value', '0.0 · 0.0');
+    line.append(W.el('span', 'fx-band-label', name), bar, value);
+    root.append(line);
+    lines.push({ cut, lift, value, line });
+  }
+  const shown = new Float64Array(6);
+  const text = ['', '', ''];
+  let last = 0;
+  return {
+    el: root,
+    meter(vals, now) {
+      const dt = last ? Math.min(0.2, (now - last) / 1000) : 0;
+      last = now;
+      for (let b = 0; b < 3; b++) {
+        for (let k = 0; k < 2; k++) {
+          const v = vals && Number.isFinite(vals[2 * b + k]) ? Math.max(0, vals[2 * b + k]) : 0;
+          const s = shown[2 * b + k];
+          shown[2 * b + k] = v >= s ? v : Math.max(v, s - BAND_FALL_DB * dt);
+        }
+        const up = shown[2 * b], down = shown[2 * b + 1];
+        const l = lines[b];
+        l.lift.style.setProperty('--level', Math.min(1, up / BAND_RANGE_DB).toFixed(4));
+        l.cut.style.setProperty('--level', Math.min(1, down / BAND_RANGE_DB).toFixed(4));
+        const t = (down > 0.05 ? '−' : '') + down.toFixed(1) + ' · ' + (up > 0.05 ? '+' : '') + up.toFixed(1);
+        if (t !== text[b]) { text[b] = t; W.setText(l.value, t); }
+        W.setClass(l.line, 'is-working', up > 0.05 || down > 0.05);
+      }
+    },
+  };
+}
+
+/**
  * The controls of one effect: its picture if it has one, its choices and switches (and the link
  * choice of a pump or compressor), its knobs. The rack's modules and the mixer's slot controls are
  * both made of this.
@@ -322,7 +382,8 @@ function createFxMenu() {
  * @param {Effect} fx
  * @param {string} scope          'fx:<trackId>:<fxId>' or 'slot:<fxId>'
  * @param {LinkChoice|null} link  the "Follow" / "Listen to" choice (a pump or a compressor), or null
- * @returns {{el: HTMLElement, update: (fx: Effect, ui: UiState) => void, meter: ((gain: number, now: number) => void)|null}}
+ * @returns {{el: HTMLElement, update: (fx: Effect, ui: UiState) => void, meter: ((gain: number, now: number) => void)|null, bands: ((vals: ArrayLike<number>|undefined, now: number) => void)|null}}
+ *   meter: the gain-reduction meter (compressor, limiter, soft clipper); bands: Band Squash's meter
  */
 export function createFxBody(defs, fx, scope, link) {
   const type = defs.effects.types[fx.type];
@@ -332,7 +393,9 @@ export function createFxBody(defs, fx, scope, link) {
   const eq = fx.type === 'eq' ? createEqPicture() : null;
   const gr = Object.prototype.hasOwnProperty.call(GR_WORDS, fx.type) ? createGrMeter(fx.type) : null;
   if (eq) body.append(eq.el);
+  const bandMeter = fx.type === 'squash' ? createBandMeter() : null;
   if (gr) body.append(gr.el);
+  if (bandMeter) body.append(bandMeter.el);
 
   /** @type {{id: string, el: HTMLElement, update: (fx: Effect, ui: UiState) => void}[]} */
   const controls = [];
@@ -392,6 +455,7 @@ export function createFxBody(defs, fx, scope, link) {
   return {
     el: body,
     meter: gr ? gr.meter : null,
+    bands: bandMeter ? bandMeter.meter : null,
     update(f, ui) {
       for (const c of controls) {
         const when = show[c.id];
@@ -445,6 +509,7 @@ export function createFxRack(ctx) {
    * @property {string} key        what the module was built for (rebuilt when the track names change)
    * @property {(fx: Effect, ui: UiState, index: number, song: Song) => void} update
    * @property {((gain: number, now: number) => void)|null} meter   a compressor's gain-reduction meter
+   * @property {((vals: ArrayLike<number>|undefined, now: number) => void)|null} bands   Band Squash's meter (item 71)
    */
   /** @type {Map<string, Module>} */
   const built = new Map();
@@ -501,6 +566,7 @@ export function createFxRack(ctx) {
       top,
       key: listener ? song.trackOrder.map((id) => id + song.tracks[id].name).join('|') : '',
       meter: body.meter,
+      bands: body.bands,
       update(f, ui, index, s) {
         el.dataset.dragIndex = String(index);
         power.update({ value: f.on ? 1 : 0 });
@@ -590,6 +656,9 @@ export function createFxRack(ctx) {
     meter(m, now) {
       const gr = m.gr || {};
       for (const [id, mod] of built) if (mod.meter) mod.meter(typeof gr[id] === 'number' ? gr[id] : 1, now);
+      // Band Squash's per-band lift and cut (item 71).
+      const bands = m.bands || {};
+      for (const [id, mod] of built) if (mod.bands) mod.bands(bands[id], now);
     },
   };
 }

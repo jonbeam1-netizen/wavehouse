@@ -224,7 +224,8 @@ const VIEWS = {
   // empty slot; the mixer in the default desk.
   'mixer-tracks': [...START, { layout: 'default' }, { song: true }, { mix: true }, { only: 'mixer' }],
   'mixer-types': [...START, { layout: 'default' }, { song: true }, { mix: true }, { only: 'mixer' }, { slotTypes: 3 }],
-  // Item 62: a new effect type's controls in slot 2 of strip 1 (&fx=chorus, flanger, phaser, crusher, tape, limiter, clipper).
+  // Item 62: a new effect type's controls in slot 2 of strip 1 (&fx=chorus, flanger, phaser, crusher, tape, limiter, clipper;
+  // item 71: squash, with its band meter staged).
   'mixer-fx': [...START, { layout: 'default' }, { song: true }, { mix: true }, { only: 'mixer' }, { fxType: '' }],
   'mixer-desk': [...START, { layout: 'default' }, { song: true }, { mix: true }],
   // Item 54: the strips' states. Mixer track 2 soloed (the others dimmed), 4 muted, 12 with a long
@@ -710,6 +711,14 @@ async function run() {
       const slot = /** @type {any} */ (debug.song().mixer[1].slots[1]);
       if (slot) debug.store.request({ op: 'mixFxSet', fxId: slot.id, key: 'type', value: type });
       debug.act('slotPick', { mixer: '1', slot: '1' });
+      const now = /** @type {any} */ (debug.song().mixer[1].slots[1]);
+      if (type === 'squash' && now) {
+        // Item 71: Band Squash's meter staged (per band lift then cut, dB), drawn again and again.
+        const bands = { [now.id]: [9.5, 2.1, 6.2, 4.8, 13.4, 1.2] };
+        const show = () => debug.meterShow(Object.assign({ voices: 0, load: 0, step: 0, playing: false, tracks: {}, tracksL: {}, tracksR: {}, gr: {} }, debug.meter() || {}, { bands }));
+        show();
+        setInterval(show, 40);
+      }
     }
     else if (step.mixStates) {
       const plain = { ctrl: false, shift: false, alt: false };
