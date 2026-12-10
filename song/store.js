@@ -161,7 +161,7 @@ export function knobKey(edit) {
   if (edit.op === OP.modSet && edit.key === 'amount') return targetKey(edit);
   if (edit.op === OP.trackSet && (edit.key === 'volume' || edit.key === 'pan' || edit.key === 'swing')) return targetKey(edit);
   if (edit.op === OP.songSet && (edit.key === 'bpm' || edit.key === 'swing')) return targetKey(edit);
-  if (edit.op === OP.mixSet && (edit.key === 'volume' || edit.key === 'pan')) return targetKey(edit);
+  if (edit.op === OP.mixSet && (edit.key === 'volume' || edit.key === 'pan' || edit.key === 'ceiling')) return targetKey(edit);
   if (edit.op === OP.mixFxParam) return targetKey(edit);
   if (edit.op === OP.mixFxSet && (edit.key === 'mix' || edit.key === 'on')) return targetKey(edit);
   // A route's amount knob being turned: the last one also makes the route when it is not there yet.

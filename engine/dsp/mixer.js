@@ -374,6 +374,18 @@ export class MasterStage {
     this.bufR = new Float32Array(env.block);
     this.threshold = limiter.threshold;
     this.ceiling = limiter.ceiling;
+    /** the limiter's own numbers (tuning.json engine.limiter): a song that never moved the
+     *  ceiling knob uses exactly these */
+    this.baseThreshold = limiter.threshold;
+    this.baseCeiling = limiter.ceiling;
+    /** where the threshold and ceiling are going (the ceiling knob glides) */
+    this.goalThreshold = limiter.threshold;
+    this.goalCeiling = limiter.ceiling;
+    /** how much the limiter is on (0..1: the switch fades), and where it is going */
+    this.limitOn = 1;
+    this.limitGoal = 1;
+    /** the share of a fade one sample moves (the switch fades over fadeMs) */
+    this.fadeStep = 1 / Math.max(1, (fadeMs * sampleRate) / 1000);
     this.release = Math.exp(-1 / ((limiter.releaseMs * sampleRate) / 1000));
     this.env = 0;
     this.peakL = 0;
@@ -392,6 +404,26 @@ export class MasterStage {
   set(volume, effects, pan, mute) {
     this.setLevels(volume, pan, mute);
     this.chain.load(effects);
+  }
+
+  /**
+   * The safety limiter's switch and ceiling (item 62). Left out = on, and the ceiling of
+   * tuning.json engine.limiter exactly, so a song that never touched them sounds exactly as before.
+   * A ceiling in dB moves the threshold with it (the same distance below the ceiling as before).
+   * @param {boolean|undefined} on
+   * @param {number|undefined} ceilingDb
+   * @returns {void}
+   */
+  setLimiter(on, ceilingDb) {
+    this.limitGoal = on === false ? 0 : 1;
+    if (typeof ceilingDb === 'number' && Number.isFinite(ceilingDb)) {
+      const c = Math.pow(10, Math.min(0, ceilingDb) / 20);
+      this.goalCeiling = c;
+      this.goalThreshold = c * (this.baseThreshold / this.baseCeiling);
+    } else {
+      this.goalCeiling = this.baseCeiling;
+      this.goalThreshold = this.baseThreshold;
+    }
   }
 
   /**
@@ -444,8 +476,28 @@ export class MasterStage {
     }
     let env = this.env;
     const rel = this.release;
-    const thr = this.threshold;
-    const ceil = this.ceiling;
+    // The ceiling knob glides (and lands exactly on its goal, so a ceiling that is not moving
+    // adds exactly 0 per sample); the switch fades over fadeMs.
+    let thr = this.threshold;
+    let ceil = this.ceiling;
+    let dThr = 0, dCeil = 0;
+    if (thr !== this.goalThreshold || ceil !== this.goalCeiling) {
+      const c = this.coef * n / this.bufL.length;
+      const t1 = Math.abs(this.goalThreshold - thr) < 1e-7 ? this.goalThreshold : thr + (this.goalThreshold - thr) * c;
+      const c1 = Math.abs(this.goalCeiling - ceil) < 1e-7 ? this.goalCeiling : ceil + (this.goalCeiling - ceil) * c;
+      dThr = (t1 - thr) / n;
+      dCeil = (c1 - ceil) / n;
+      this.threshold = t1;
+      this.ceiling = c1;
+    }
+    const on0 = this.limitOn;
+    const on1 = on0 === this.limitGoal ? on0 : this.limitGoal > on0 ? Math.min(1, on0 + this.fadeStep * n) : Math.max(0, on0 - this.fadeStep * n);
+    this.limitOn = on1;
+    // All on: exactly the limiter of every song before the switch existed.
+    const allOn = on0 === 1 && on1 === 1;
+    const allOff = on0 === 0 && on1 === 0;
+    const dOn = (on1 - on0) / n;
+    let on = on0;
     let pl = this.peakL, pr = this.peakR, low = this.lowestGain;
     for (let i = at; i < at + n; i++) {
       v += dv;
@@ -459,12 +511,27 @@ export class MasterStage {
       // The limiter's level jumps up at once and falls back slowly, so loud peaks are caught
       // on the first sample and the gain comes back without pumping.
       env = a > env ? a : a + (env - a) * rel;
-      const g = env > thr ? thr / env : 1;
-      if (g < low) low = g;
-      l *= g;
-      r *= g;
-      if (l > ceil) l = ceil; else if (l < -ceil) l = -ceil;
-      if (r > ceil) r = ceil; else if (r < -ceil) r = -ceil;
+      if (!allOff) {
+        thr += dThr;
+        ceil += dCeil;
+        const g = env > thr ? thr / env : 1;
+        let ll = l * g;
+        let rr = r * g;
+        if (ll > ceil) ll = ceil; else if (ll < -ceil) ll = -ceil;
+        if (rr > ceil) rr = ceil; else if (rr < -ceil) rr = -ceil;
+        if (allOn) {
+          if (g < low) low = g;
+          l = ll;
+          r = rr;
+        } else {
+          // Switched on or off just now: from one to the other over a few ms, so it never clicks.
+          on += dOn;
+          const gg = 1 + (g - 1) * on;
+          if (gg < low) low = gg;
+          l += (ll - l) * on;
+          r += (rr - r) * on;
+        }
+      }
       L[i] = l;
       R[i] = r;
       const al = l > 0 ? l : -l, ar = r > 0 ? r : -r;

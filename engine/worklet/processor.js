@@ -73,6 +73,8 @@ const AUTO_OPS = new Set(['autoAdd', 'autoRemove', 'autoRestore', 'autoSet', 'au
 
 /** No effects (a mixer track's fader moved by automation keeps its slots as they are). */
 const NO_FX = Object.freeze([]);
+/** The effect types with a gain-reduction meter (each has a `lowest`: its smallest gain since the meter last read it). */
+const GR_TYPES = new Set(['compressor', 'limiter', 'clipper']);
 
 /**
  * One automated control as the sound thread keeps it.
@@ -164,6 +166,9 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     this.master.volume = this.master.goal;
     this.master.panL = this.master.goalL;
     this.master.panR = this.master.goalR;
+    this.master.limitOn = this.master.limitGoal;
+    this.master.threshold = this.master.goalThreshold;
+    this.master.ceiling = this.master.goalCeiling;
 
     // The numbered mixer tracks, all made now (index 0 is the master stage above). One with
     // nothing routed to it and nothing ringing costs a check per small block.
@@ -761,8 +766,10 @@ class WavehouseProcessor extends AudioWorkletProcessor {
    */
   masterSet() {
     const mt = Array.isArray(this.song.mixer) ? this.song.mixer[0] : null;
-    if (!mt) { this.master.set(1, []); return; }
+    if (!mt) { this.master.set(1, []); this.master.setLimiter(true, undefined); return; }
     this.master.set(mt.volume, slotEffects(mt), mt.pan, mt.mute);
+    // The safety limiter's switch and ceiling (item 62): left out of the song = on, today's ceiling.
+    this.master.setLimiter(mt.limiter, mt.ceiling);
   }
 
   /**
@@ -1267,7 +1274,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
   }
 
   /**
-   * Writes how far each compressor of a chain turned down since the last meter (its smallest
+   * Writes how far each compressor, limiter and soft clipper of a chain turned down since the last meter (its smallest
    * gain, 1 = not at all) into `out` by effect id, and starts each one's count again.
    * @param {import('../dsp/fx/chain.js').EffectChain} chain
    * @param {Object<string, number>} out
@@ -1277,7 +1284,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     const slots = chain.slots;
     for (let k = 0; k < slots.length; k++) {
       const slot = slots[k];
-      if (slot.type !== 'compressor' || slot.removing) continue;
+      if (!GR_TYPES.has(slot.type) || slot.removing) continue;
       out[slot.id] = slot.target > 0 ? slot.proc.lowest : 1;
       slot.proc.lowest = 1;
     }

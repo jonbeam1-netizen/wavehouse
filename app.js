@@ -490,8 +490,8 @@ export function createApp(deps) {
     let edit = null;
     if (scope === 'song') edit = { op: 'songSet', key: param, value };
     else if (scope.startsWith('mix:')) {
-      // A mixer strip's fader, pan, mute or solo (0 = the master).
-      const v = param === 'mute' || param === 'solo' ? value >= 0.5 : value;
+      // A mixer strip's fader, pan, mute or solo (0 = the master), or the master's safety limiter switch and ceiling.
+      const v = param === 'mute' || param === 'solo' || param === 'limiter' ? value >= 0.5 : value;
       edit = { op: 'mixSet', mixer: Number(scope.slice(4)), key: param, value: v };
     } else if (scope.startsWith('track:')) {
       const v = param === 'mute' || param === 'solo' ? value >= 0.5 : param === 'mixer' ? Math.round(value) : value;

@@ -49,6 +49,17 @@ const ONLY_WHEN = {
 };
 
 /**
+ * The effects with a gain-reduction meter, and what the meter's hint says each one does (item 62:
+ * the limiter and the soft clipper show theirs like the compressor).
+ * @type {Object<string, string>}
+ */
+export const GR_WORDS = {
+  compressor: 'the compressor is turning the sound down',
+  limiter: 'the limiter is holding the peaks down',
+  clipper: 'the soft clipper is shaving off the peaks',
+};
+
+/**
  * The effects that can listen to another sound: what their choice is called, and what its first
  * entry (no link) says on an instrument and in a mixer slot.
  */
@@ -192,13 +203,14 @@ function createEqPicture() {
 }
 
 /**
- * The compressor's gain-reduction meter: a bar that grows with the dB it turns down, and the
+ * The gain-reduction meter (compressor, limiter, soft clipper): a bar that grows with the dB it turns down, and the
  * most it turned down in the last moment as a number.
+ * @param {string} type
  * @returns {{el: HTMLElement, meter: (gain: number, now: number) => void}}
  */
-function createGrMeter() {
+function createGrMeter(type) {
   const root = W.el('div', 'fx-gr');
-  root.dataset.hint = 'Gain reduction: how many dB the compressor is turning the sound down right now (the bar is ' + GR_RANGE_DB + ' dB long)';
+  root.dataset.hint = 'Gain reduction: how many dB ' + (GR_WORDS[type] || GR_WORDS.compressor) + ' right now (the bar is ' + GR_RANGE_DB + ' dB long)';
   const bar = W.el('div', 'fx-gr-bar');
   const fill = W.el('div', 'fx-gr-fill');
   bar.append(fill);
@@ -318,7 +330,7 @@ export function createFxBody(defs, fx, scope, link) {
 
   // Its picture, if it has one.
   const eq = fx.type === 'eq' ? createEqPicture() : null;
-  const gr = fx.type === 'compressor' ? createGrMeter() : null;
+  const gr = Object.prototype.hasOwnProperty.call(GR_WORDS, fx.type) ? createGrMeter(fx.type) : null;
   if (eq) body.append(eq.el);
   if (gr) body.append(gr.el);
 

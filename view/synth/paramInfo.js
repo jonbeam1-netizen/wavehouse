@@ -79,6 +79,14 @@ export function paramInfo(song, defs, scope, param) {
       const def = { id: param, name: param === 'mute' ? 'Mute' : 'Solo', kind: /** @type {'toggle'} */ ('toggle'), min: 0, max: 1, default: 0 };
       return { def, value: mt[param] ? 1 : 0, name: where + ' ' + def.name.toLowerCase(), kind: 'mix', track: null, canMod: false };
     }
+    // The master's safety limiter (item 62): its switch and its ceiling (left out of the song = the default).
+    if (n === 0 && (param === 'limiter' || param === 'ceiling')) {
+      const ml = defs.effects.masterLimiter;
+      const def = param === 'limiter' ? ml.on : ml.ceiling;
+      const m0 = /** @type {any} */ (mt);
+      const value = param === 'limiter' ? (m0.limiter === false ? 0 : 1) : typeof m0.ceiling === 'number' ? m0.ceiling : def.default;
+      return { def, value, name: where + ' ' + def.name.toLowerCase(), kind: 'mix', track: null, canMod: false };
+    }
     if (param !== 'volume' && param !== 'pan') return null;
     const r = param === 'volume' ? RANGES.volume : RANGES.pan;
     const def = { id: param, name: param === 'volume' ? 'Fader' : 'Pan', kind: /** @type {'number'} */ ('number'), min: r.min, max: r.max, default: param === 'volume' ? DEFAULTS.mixerVolume : 0, curve: 'lin', unit: '' };

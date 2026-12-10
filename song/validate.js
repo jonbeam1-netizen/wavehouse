@@ -386,6 +386,13 @@ function rebuild(raw, defs) {
       const v = own(mt, key);
       if (v !== undefined) applyEdit(song, { op: OP.mixSet, mixer: m, key, value: v }, defs);
     }
+    // The master's safety limiter (item 62): only there, and only when the song has them.
+    if (m === 0) {
+      for (const key of ['limiter', 'ceiling']) {
+        const v = own(mt, key);
+        if (v !== undefined) applyEdit(song, { op: OP.mixSet, mixer: 0, key, value: v }, defs);
+      }
+    }
     const slots = listOf(mt.slots);
     for (let s = 0; s < song.mixer[m].slots.length && s < slots.length; s++) {
       const fx = slots[s];
