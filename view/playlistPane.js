@@ -40,7 +40,7 @@ import * as W from './widgets/index.js';
 import { drawPatternPicture, blockPatternChoices, patternName, patternToken, patternTint } from './patterns.js';
 import { STEPS_PER_BAR, TICKS_PER_STEP, placementOffset } from '../song/song.js';
 import { sortedPoints, autoShape } from '../song/auto.js';
-import { PL_SNAPS, PL_TOOLS, PL_ZOOM } from '../uiState.js';
+import { PL_SNAPS, PL_TOOLS, PL_ZOOM, brushLength } from '../uiState.js';
 import { ACTION_LOOP_TOGGLE, ACTION_PLACE_MENU, ACTION_MARKER_ADD, ACTION_PLAYLIST_FIT } from '../input/actions.js';
 import { createPresenceLayer } from './presence.js';
 import { createPlaylistMenu } from './playlistMenu.js';
@@ -115,7 +115,7 @@ function placeText(step) {
 }
 
 /**
- * @param {{defs: Defs}} ctx
+ * @param {{defs: Defs, screen?: Object<string, string>}} ctx   screen: words of the screens (data/hints.json "screen")
  */
 export function createPlaylistPane(ctx) {
   const pads = ctx.defs.drums.pads.length;
@@ -388,6 +388,29 @@ export function createPlaylistPane(ctx) {
       if (clip) drawAutoBlock(c, song, clip, pmt, { x, y, w: bw, h: bh }, look, pl.picked.has(pmt.id), font, ui.auto.clipId);
       else drawBlock(c, song, pmt, { x, y, w: bw, h: bh }, look, doubled.has(pmt.id), pl.picked.has(pmt.id), font);
       blocks.push({ id: pmt.id, x, y, w: bw, h: bh });
+    }
+    // Item 66: a Shift-drag's copies, faint, where they would land when the button is let go.
+    if (pl.ghost) {
+      for (const g of pl.ghost) {
+        const pat = song.patterns[g.patternId];
+        const clip = !pat && song.autos ? song.autos[g.patternId] : null;
+        const y = yOfRow(g.lane) + look.gap;
+        const x = xOf(g.startStep);
+        const bw = Math.max(MIN_BLOCK_W, g.lengthSteps * geo.zoomX - 1);
+        const bh = rowH - look.gap * 2;
+        if (x + bw < 0 || x > w || y + bh < rulerH || y > h) continue;
+        c.globalAlpha = W.tokenNumber('--pl-copy-alpha', 0.45);
+        c.fillStyle = pat ? W.token(patternToken(pat)) : clip && clip.color >= 0 ? W.token('--track-' + clip.color) : W.token('--auto');
+        box(c, x, y, bw, bh, look.radius);
+        c.fill();
+        c.globalAlpha = 1;
+        c.strokeStyle = W.token('--pl-copy-line');
+        c.setLineDash([4, 3]);
+        c.lineWidth = 1;
+        box(c, Math.round(x) + 0.5, Math.round(y) + 0.5, Math.round(bw) - 1, Math.round(bh) - 1, look.radius);
+        c.stroke();
+        c.setLineDash([]);
+      }
     }
     // The selection box.
     if (pl.box) {
@@ -768,7 +791,8 @@ export function createPlaylistPane(ctx) {
       const pat = auto ? { id: auto.id, lengthSteps: auto.lengthSteps, color: auto.color, name: auto.name, parts: {} } : song.patterns[ui.patternId];
       const ti = hv.lane;
       if (pat && ti >= 0) {
-        let length = pat.lengthSteps;
+        // Item 66: as long as the block last clicked or resized, when it was a block of this pattern.
+        let length = brushLength(pl, pat.id, pat.lengthSteps);
         for (const q of Object.values(song.placements)) if (q.lane === ti && q.startStep > hv.step) length = Math.min(length, q.startStep - hv.step);
         painting = true;
         const gap = W.tokenPx('--pl-block-gap', 2);

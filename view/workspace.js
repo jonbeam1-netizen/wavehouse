@@ -65,9 +65,11 @@ export function createWorkspace(ctx) {
   const top = createTopBar(ctx);
   const browser = createBrowserPane({ defs });
   const area = createWindowArea();
-  const seq = createSequencerPane({ defs });
+  // Words of the screens that live in data/hints.json ("screen"): items 60, 66 to 68.
+  const screen = (ctx.hints && ctx.hints.screen) || {};
+  const seq = createSequencerPane({ defs, screen });
   const roll = createPianoRollPane({ defs });
-  const playlist = createPlaylistPane({ defs });
+  const playlist = createPlaylistPane({ defs, screen });
   const mixer = createMixerPane({ defs });
   // Item 58: the Automation window, and the control menu of the controls outside the instrument
   // windows (the mixer's, the sequencer's), whose "Automate" makes an automation clip.

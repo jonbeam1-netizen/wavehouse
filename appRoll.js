@@ -45,7 +45,6 @@ const ROLL_LANES = ['vel', 'chance', 'repeat', 'pan', 'release', 'slide'];
  * @property {(trackId: string) => void} select   selects an instrument (the roll's instrument box)
  * @property {(edits: Edit[], gesture?: string) => boolean} send
  * @property {(trackId: string, edits: Edit[]) => {id: string, trackId: string, isNew: boolean, lengthSteps: number}} patternFor
- * @property {(patternId: string, lengthSteps: number, endTick: number, edits: Edit[]) => void} growTo
  * @property {(trackId: string, patternId: string) => void} launchIfPlaying
  * @property {(trackId: string, pitch: number, vel: number) => void} audition
  * @property {(t: Track) => {lo: number, hi: number}} pitchRange
@@ -68,7 +67,7 @@ function clamp(v, lo, hi) {
  * @param {RollDeps} deps
  */
 export function createRollActions(deps) {
-  const { defs, store, ui, redraw, selected, send, patternFor, growTo, launchIfPlaying, audition, pitchRange } = deps;
+  const { defs, store, ui, redraw, selected, send, patternFor, launchIfPlaying, audition, pitchRange } = deps;
   const pads = defs.drums.pads.length;
   /** Fractions of a row the wheel has scrolled, kept until they make a whole row. */
   let rollRowRest = 0;
@@ -160,7 +159,6 @@ export function createRollActions(deps) {
       edits.push({ op: 'noteAdd', patternId: pat.id, trackId: pat.trackId, note: { id, start: at, length, pitch, vel: NEW_VEL } });
     }
     if (!ids.length) return { ids, taken };
-    growTo(pat.id, pat.lengthSteps, at + length, edits);
     if (!send(edits, gesture)) {
       deps.say('This pattern cannot take more notes.', true);
       return { ids: [], taken: '' };
@@ -243,7 +241,6 @@ export function createRollActions(deps) {
     const before = p.notes[origin[0].id].pitch;
     const vel = p.notes[origin[0].id].vel;
     if (edits.length) {
-      growTo(p.id, p.lengthSteps, Math.max(...origin.map((/** @type {any} */ o) => o.start + dStart + o.length)), edits);
       send(edits, a.gesture);
     }
     ui.roll.lastLength = origin[0].length;
@@ -275,14 +272,11 @@ export function createRollActions(deps) {
     if (!origin.length) return;
     /** @type {Edit[]} */
     const edits = [];
-    let end = 0;
     for (const o of origin) {
       const length = Math.max(Math.min(min, o.length), o.length + a.dLength);
-      end = Math.max(end, o.start + length);
       if (p.notes[o.id].length !== length) edits.push({ op: 'noteSet', patternId: p.id, trackId: p.trackId, noteId: o.id, changes: { length } });
     }
     if (edits.length) {
-      growTo(p.id, p.lengthSteps, end, edits);
       send(edits, a.gesture);
     }
     ui.roll.lastLength = Math.max(Math.min(min, origin[0].length), origin[0].length + a.dLength);
@@ -419,17 +413,14 @@ export function createRollActions(deps) {
     clip.from = pat.id;
     /** @type {string[]} */
     const ids = [];
-    let end = 0;
     for (const n of clip.notes) {
       const id = store.newId();
       ids.push(id);
       const start = at + n.start;
-      end = Math.max(end, start + n.length);
       /** @type {any} */
       const note = Object.assign({ id, start, length: n.length, pitch: clamp(n.pitch, r.lo, r.hi), vel: n.vel }, noteValues(n));
       edits.push({ op: 'noteAdd', patternId: pat.id, trackId: pat.trackId, note });
     }
-    growTo(pat.id, pat.lengthSteps, end, edits);
     if (!send(edits)) { deps.say('This pattern cannot take more notes.', true); return; }
     ui.roll.sel = new Set(ids);
     ui.pasteAt = at + clip.span;
@@ -463,27 +454,6 @@ export function createRollActions(deps) {
   }
 
   // ---------------------------------------------------------------- tools
-
-  /**
-   * Where the last note ends once some edits are applied (to make the pattern long enough).
-   * @param {Pattern} p
-   * @param {Edit[]} edits
-   * @returns {number} ticks
-   */
-  function endAfter(p, edits) {
-    let end = 0;
-    for (const e of edits) {
-      if (e.op === 'noteAdd') end = Math.max(end, e.note.start + e.note.length);
-      else if (e.op === 'noteSet') {
-        const n = p.notes[e.noteId];
-        if (!n) continue;
-        const start = typeof e.changes.start === 'number' ? e.changes.start : n.start;
-        const length = typeof e.changes.length === 'number' ? e.changes.length : n.length;
-        end = Math.max(end, start + length);
-      }
-    }
-    return end;
-  }
 
   /**
    * One use of a tool, on the picked notes (on every note of the pattern when none is picked).
@@ -542,7 +512,6 @@ export function createRollActions(deps) {
     if (!res.edits.length) { deps.say(none); return; }
     // The tools (rollTools.js) name the pattern; the notes are this track's part of it.
     for (const e of res.edits) e.trackId = p.trackId;
-    growTo(p.id, p.lengthSteps, endAfter(p, res.edits), res.edits);
     if (!send(res.edits)) { deps.say('That would be more notes than a pattern can hold.', true); return; }
     if (res.select) ui.roll.sel = new Set(res.select);
     redraw('roll');

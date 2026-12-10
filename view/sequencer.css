@@ -291,6 +291,18 @@
 .pane-sequencer .pane-tools { flex-wrap: wrap; row-gap: 0.2rem; }
 .seq-grid-box .choice-box { height: 1.5rem; }
 .seq-grid-box .choice-name { min-width: 0; justify-content: center; font-size: var(--fs-xs); }
+/* Item 66: how long the pattern is now, by what is in it ("Auto · 2 bars"). A fixed width, so a
+   pattern growing from 1 to 16 bars never moves what is beside it. */
+.seq-len-auto {
+  width: var(--seq-len-auto-w);
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
 .seq-swing { display: flex; align-items: center; gap: 0.35rem; width: 7.2rem; min-width: 0; }
 .seq-swing .fader-head { order: 2; }
 .seq-swing .fader-name { display: none; }

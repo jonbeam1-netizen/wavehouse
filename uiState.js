@@ -60,6 +60,8 @@ import { createWinState } from './windows.js';
  *                                           change (appPatterns.js)
  * @property {Object<number, number>} patternLen   the length (steps) a pattern gets when a song with no pattern
  *                                           gets its first one, by pattern number
+ * @property {number} seqShow                item 66: how many steps the sequencer shows at least (16, 32, 64, 128):
+ *                                           this player's view only. A pattern's own length is what is in it
  * @property {{id: string, from: 'list'|'bar'}|null} patMenu   the open menu of a pattern (view/patternMenu.js):
  *                                           which pattern, and whether it was opened from the playlist's
  *                                           pattern list or from the top bar's picker
@@ -224,6 +226,11 @@ import { createWinState } from './windows.js';
  * @property {{x0: number, y0: number, x1: number, y1: number}|null} box   the selection box being drawn
  * @property {string[]} fresh    the blocks the press in progress has just painted (they move with the drag)
  * @property {PlaylistClip|null} clip   the copied blocks
+ * @property {{patternId: string, lengthSteps: number}} brush   item 66: what a click on empty space puts down:
+ *                               the pattern (or automation clip) and length of the block last clicked or
+ *                               resized. For any other pattern a click puts the pattern's whole length
+ * @property {{lane: number, startStep: number, lengthSteps: number, patternId: string}[]|null} ghost   item 66:
+ *                               where a Shift-drag's copies would land (drawn faint), while the drag lasts
  * @property {{at: number, from: number}|null} pasteAt   where the next paste lands (at), as long as the play
  *                               start is still where it was at the last paste (from)
  */
@@ -270,6 +277,7 @@ export function createUiState() {
     patternId: '',
     pattern: 0,
     patternLen: {},
+    seqShow: 16,
     patMenu: null,
     playMode: 'pattern',
     patternStart: 0,
@@ -285,6 +293,7 @@ export function createUiState() {
     playlist: {
       zoomX: PL_ZOOM.zoomX.start, rowH: PL_ZOOM.rowH.start, scrollX: 0, scrollY: 0, picked: new Set(),
       snap: 4, tool: 'draw', hover: null, box: null, fresh: [], clip: null, pasteAt: null,
+      brush: { patternId: '', lengthSteps: 0 }, ghost: null,
     },
     seqKitOpen: new Set(),
     pad: {},
@@ -409,7 +418,20 @@ export const PL_TOOLS = [
 /** The playlist's zoom limits: CSS px per step, and CSS px per lane. */
 export const PL_ZOOM = { zoomX: { min: 1, max: 48, start: 7 }, rowH: { min: 18, max: 96, start: 44 } };
 
-/** Pattern lengths offered, in steps (16 to a bar). */
+/**
+ * Item 66: how long a block is that a click on empty space puts down: the brush's length when the
+ * brush holds this pattern (or clip), else the pattern's own whole length.
+ * @param {PlaylistView} pl
+ * @param {string} patternId
+ * @param {number} fullLength   the pattern's (or clip's) own length, steps
+ * @returns {number}
+ */
+export function brushLength(pl, patternId, fullLength) {
+  const b = pl.brush;
+  return b && b.patternId === patternId && b.lengthSteps >= 1 ? b.lengthSteps : fullLength;
+}
+
+/** How many bars the sequencer shows at least (item 66: a pattern's own length is what is in it), in steps. */
 export const PATTERN_LENGTHS = [
   { id: '16', label: '1 bar' },
   { id: '32', label: '2' },

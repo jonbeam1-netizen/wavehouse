@@ -1,18 +1,27 @@
 // What the pointer means on the playlist (the song timeline).
 //
-// On the lanes:
-//   Draw tool, click empty space     put the picked pattern there (snapped; an empty pattern too);
+// On the lanes (the FL way, item 66):
+//   Draw tool, click empty space     put the picked pattern there (snapped; an empty pattern too), as
+//                                    long as the block last clicked or resized when that was a block of
+//                                    this pattern, else the pattern's whole length (uiState brush);
 //                                    keep the button down and drag to move the new block (one undo step).
 //                                    While blocks are picked, a click on empty space only lets go
 //                                    of them, so a click "away" never drops a block.
 //   Select tool, drag on empty space draw a box: the blocks in it are picked. With any tool,
 //                                    Ctrl + drag does the same, and Shift + drag adds to the picked ones.
 //   Split tool, click a block        cut it in two at the pointer (snapped)
-//   press a block                    pick it, and its pattern becomes the picked pattern everywhere
-//                                    (Ctrl or Shift click only adds it to, or takes it from, the picked blocks)
-//   drag a block                     move the picked blocks in time (snapped) and up or down to other lanes
+//   Draw tool, press a block         its pattern becomes the picked pattern everywhere, and its pattern
+//                                    and length are what the next click on empty space puts down. It
+//                                    does not pick the block (other picked blocks are let go)
+//   Select tool, press a block       pick it, and its pattern becomes the picked pattern everywhere
+//   Ctrl or Shift click a block      only adds it to, or takes it from, the picked blocks
+//   drag a block                     move it (all the picked blocks when it is one of them) in time
+//                                    (snapped) and up or down to other lanes
+//   Shift + drag a block             a copy of it (of the picked blocks when it is one of them) follows
+//                                    the pointer and lands where the button is let go; the originals stay
 //   drag a block's left or right edge   stretch or shorten the picked blocks from that edge
-//                                    (the left edge trims the start: what plays stays where it is)
+//                                    (the left edge trims the start: what plays stays where it is); the
+//                                    grabbed block's new length is what the next click puts down
 //   Alt while dragging               snap to single steps instead of the snap choice
 //   double-click a block             open its pattern in the piano roll
 //   right-click a block              remove it; keep the button down and drag to rub out more (one undo step)
@@ -31,7 +40,7 @@
 // edit and keep blocks on one lane from ever overlapping.
 
 import {
-  ACTION_SONG_SEEK, ACTION_LOOP_SET, ACTION_PLACE_PAINT, ACTION_PLACE_PICK, ACTION_PLACE_SELECT, ACTION_PLACE_BOX, ACTION_PLACE_MOVE,
+  ACTION_SONG_SEEK, ACTION_LOOP_SET, ACTION_PLACE_PAINT, ACTION_PLACE_PICK, ACTION_PLACE_SELECT, ACTION_PLACE_BOX, ACTION_PLACE_MOVE, ACTION_PLACE_COPY,
   ACTION_PLACE_RESIZE, ACTION_PLACE_REMOVE, ACTION_PLACE_SPLIT, ACTION_PLACE_OPEN, ACTION_MARKER_ADD, ACTION_MARKER_MOVE,
   ACTION_MARKER_REMOVE, ACTION_MARKER_MENU, ACTION_VIEW_CHANGE, ACTION_SURFACE_HOVER,
 } from '../actions.js';
@@ -192,19 +201,30 @@ export const playlistHandler = {
       return;
     }
     const isPicked = h.picked.has(id);
-    if (!isPicked && !add) ctx.emit(ACTION_PLACE_SELECT, { ids: [id] });
-    // A plain press on a block: the pattern it plays is the picked pattern from now on.
+    // Shift + drag on a block's body carries a copy (a Shift click without a drag still adds it to,
+    // or takes it from, the picked blocks).
+    const copying = ctx.mods.shift && !ctx.mods.ctrl && h.part === 'block';
+    if (!isPicked && !add) {
+      // The Select tool picks the block. The Draw tool does not (the FL way): it lets go of the
+      // picked blocks, so the next click on empty space puts a block down.
+      if (h.tool === 'select') ctx.emit(ACTION_PLACE_SELECT, { ids: [id] });
+      else if (h.picked.size) ctx.emit(ACTION_PLACE_SELECT, { ids: [] });
+    }
+    // A plain press on a block: the pattern it plays is the picked pattern from now on, and its
+    // pattern and length are what the next click on empty space puts down.
     if (!add) ctx.emit(ACTION_PLACE_PICK, { id });
-    // What moves: every picked block when this one is among them, else this block.
-    const ids = isPicked ? [...h.picked] : (add ? [...h.picked, id] : [id]);
+    // What moves: every picked block when this one is among them, else this block (with Ctrl, the
+    // picked ones and this one).
+    const ids = isPicked ? [...h.picked] : (add && !copying ? [...h.picked, id] : [id]);
     const origin = originOf(ids, h);
     const own = h.placements[id];
-    const kind = h.part === 'block' ? 'move' : 'resize';
+    const kind = copying ? 'copy' : h.part === 'block' ? 'move' : 'resize';
     const edge = h.part === 'blockStart' ? 'start' : 'end';
     ctx.state.drag = {
       kind, edge, x0: h.x, y0: h.y, zoomX: h.zoomX, rowH: h.rowH, snap: h.snap, origin, gesture: '', moved: false, last: 0, lastLane: 0,
       // The step the grabbed thing sits on: it is what lands on the grid.
       ref: own ? (kind === 'resize' && edge === 'end' ? own.startStep + own.lengthSteps : own.startStep) : 0,
+      grab: id,
       toggle: add ? id : '',
       // Let go without a drag on one of several picked blocks: only that one stays picked.
       only: !add && isPicked && h.picked.size > 1 ? id : '',
@@ -215,7 +235,7 @@ export const playlistHandler = {
     const h = /** @type {PlaylistHit|null} */ (hit);
     const d = ctx.state.drag;
     if (!d || !h) return;
-    if (!d.moved && Math.abs(h.x - d.x0) < DRAG_PX && ((d.kind !== 'box' && d.kind !== 'move') || Math.abs(h.y - d.y0) < DRAG_PX)) return;
+    if (!d.moved && Math.abs(h.x - d.x0) < DRAG_PX && ((d.kind !== 'box' && d.kind !== 'move' && d.kind !== 'copy') || Math.abs(h.y - d.y0) < DRAG_PX)) return;
     const first = !d.moved;
     d.moved = true;
     const phase = first ? 'start' : 'move';
@@ -247,12 +267,13 @@ export const playlistHandler = {
     if (!d.origin) d.origin = originOf(h.fresh, h);
     if (!d.origin.length) return;
     const dStep = dragSteps(ctx, d, h);
-    const dLane = d.kind === 'move' ? dragLanes(d, h) : 0;
+    const dLane = d.kind === 'move' || d.kind === 'copy' ? dragLanes(d, h) : 0;
     if (!first && dStep === d.last && dLane === d.lastLane) return;
     d.last = dStep;
     d.lastLane = dLane;
     if (d.kind === 'move') ctx.emit(ACTION_PLACE_MOVE, { origin: d.origin, dStep, dLane, phase, gesture: d.gesture });
-    else ctx.emit(ACTION_PLACE_RESIZE, { origin: d.origin, edge: d.edge, dStep, unit: unit(ctx, d.snap), phase, gesture: d.gesture });
+    else if (d.kind === 'copy') ctx.emit(ACTION_PLACE_COPY, { origin: d.origin, dStep, dLane, phase, gesture: d.gesture });
+    else ctx.emit(ACTION_PLACE_RESIZE, { origin: d.origin, edge: d.edge, dStep, unit: unit(ctx, d.snap), phase, gesture: d.gesture, grab: d.grab });
   },
 
   release(ctx) {
@@ -278,7 +299,8 @@ export const playlistHandler = {
     }
     if (d.moved && d.origin && d.origin.length) {
       if (d.kind === 'move') ctx.emit(ACTION_PLACE_MOVE, { origin: d.origin, dStep: d.last, dLane: d.lastLane, phase: 'end', gesture: d.gesture });
-      else ctx.emit(ACTION_PLACE_RESIZE, { origin: d.origin, edge: d.edge, dStep: d.last, unit: unit(ctx, d.snap), phase: 'end', gesture: d.gesture });
+      else if (d.kind === 'copy') ctx.emit(ACTION_PLACE_COPY, { origin: d.origin, dStep: d.last, dLane: d.lastLane, phase: 'end', gesture: d.gesture });
+      else ctx.emit(ACTION_PLACE_RESIZE, { origin: d.origin, edge: d.edge, dStep: d.last, unit: unit(ctx, d.snap), phase: 'end', gesture: d.gesture, grab: d.grab });
     } else if (d.toggle) {
       ctx.emit(ACTION_PLACE_SELECT, { ids: [d.toggle], toggle: true });
     } else if (d.only) {
@@ -294,6 +316,7 @@ export const playlistHandler = {
     // Escape mid-drag puts the blocks back where they were, inside the same undo step.
     if (d.moved && d.origin && d.origin.length) {
       if (d.kind === 'move') ctx.emit(ACTION_PLACE_MOVE, { origin: d.origin, dStep: 0, dLane: 0, phase: 'end', gesture: d.gesture });
+      else if (d.kind === 'copy') ctx.emit(ACTION_PLACE_COPY, { origin: d.origin, dStep: 0, dLane: 0, phase: 'cancel', gesture: d.gesture });
       else if (d.kind === 'resize') ctx.emit(ACTION_PLACE_RESIZE, { origin: d.origin, edge: d.edge, dStep: 0, phase: 'end', gesture: d.gesture });
     }
   },

@@ -550,6 +550,8 @@
   --pl-block-text: var(--text-1);
   --pl-block-picked: var(--text-1);
   --pl-block-picked-fill: rgba(255, 255, 255, 0.13);
+  --pl-copy-alpha: 0.45;
+  --pl-copy-line: var(--accent);
   --pl-block-picked-idle: var(--text-3);
   --pl-block-current: var(--accent-bright);
   --pl-block-current-w: 3px;
@@ -720,6 +722,7 @@
   --synwin-src-count-w: 1.05rem;
   --pat-chip-w: 8.5rem;
   --seq-swing-value-w: 2.9rem;
+  --seq-len-auto-w: 6.6rem;
   --roll-scale-w: 10rem;
   --roll-chord-w: 7.5rem;
   --pl-block-btn-w: 6rem;

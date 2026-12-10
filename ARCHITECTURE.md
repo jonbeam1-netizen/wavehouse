@@ -901,3 +901,37 @@ Jon's go on item 58 part 1 (item 17 M): "idk how we will setup automation to mak
 **Screens.** The Drum choice's list is grouped by family under captions (`view/widgets/choice.js`, `def.choiceGroups`; class `is-grouped`, three columns). New symbols in `view/drumIcons.js` (conga, clave, tambourine, swell); a type without its own symbol borrows one (`icon`).
 
 **Checks.** Engine check group `drums` adds `tools/enginecheck/drumtypecheck.js`: the data (types first in pad order, a model and knob names for each, one family each, the choice), a song keeping a new type, every new type alone (sounds; peak at most 2 dB over the loudest old drum; loudness inside the old drums' range, 3 dB either side; no click at the start; silent and its voice free at the end), every knob at both ends, the cost of a hit against the old drums, and fingerprints of every new type and kit (`drumprint.recorded.json`; re-record on purpose with `GAME.debug.engineCheck.drumPrints()`). The kit check's "all pads sound" looks over most of each pad's gap (a swell grows first). `tools/shots.html` view `inst-drum-list`, step `{ drumList: padId }`.
+
+## Added for item 66 (the playlist clicks the FL way, patterns as long as what is in them; no song format or net protocol change)
+
+- **A pattern's length is what is in it** (`patternFit.js`, root glue). Its length is the end of its last note (or of a
+  row's own loop length, `rowSteps`), rounded up to whole bars, at least one bar. `fitEdits(song, edits)` works out,
+  on a light copy, what a list of note edits (`noteAdd`, `noteRemove`, `noteSet` that changes `start` or `length`,
+  `rowSet`, and a `patternAdd` in the same list) does to each pattern it touches, and returns the edits to send with
+  them: a `patternSet` `lengthSteps` when the fitted length differs, and a `placeSet` for every block of that pattern
+  that was exactly as long as the pattern and not trimmed from the left (offset 0): it follows the new length, up to
+  the next block on its lane. `appPatterns.js` `send` appends them to the same batch, so one undo takes it all back
+  and friends get it at once. `growTo` is gone (its callers in `appSeq.js` and `appRoll.js` rely on `send`).
+  Not fitted: a velocity, chance, pan... change; recording (`appRecord.js` writes inside the pattern's length and
+  does not go through `send`); removing an instrument. An older pattern longer than its notes keeps its length until
+  its notes change. A `patternSet` `lengthSteps` in the same list wins over the fit.
+- **New patterns** (the top bar's +, the fresh one after deleting the last, the first one of a song with none) are
+  one bar long.
+- **The sequencer's head**: "Length Auto · N bars" (a read-out, fixed width `--seq-len-auto-w`) and "Show 1 2 4 8"
+  (the `patLen` tabs, now `uiState.seqShow`: how many bars the grid shows at least; this player's own view).
+  `view/patterns.js` `shownStepsAt(song, ui)` = max(the pattern's length, `seqShow`); the sequencer and `appSeq.js`
+  use it. Steps past the pattern's end keep the "outside" look; a hit there makes the pattern longer. A fixed
+  length per pattern would need a song format change (a flag per pattern), so there is none (logged).
+- **The playlist's brush** (`uiState.playlist.brush` `{patternId, lengthSteps}`, this player's own): a plain press
+  on a block sets it to the block's pattern (or automation clip) and length (`placePick`); the end of an edge drag
+  sets it to the grabbed block's new length (`placeResize` carries `grab`). A click on empty space puts the picked
+  pattern (or clip) down at `brushLength(pl, id, fullLength)` (uiState.js): the brush's length when the brush holds
+  that pattern, else its whole length; the hover picture shows the same length. With the Draw tool a plain press on a
+  block does not pick it (other picked blocks are let go); the Select tool, Ctrl+click and the box pick as before.
+- **Shift + drag on a block** (`placeCopy` `{origin, dStep, dLane, phase, gesture}`): while it lasts the app keeps
+  `uiState.playlist.ghost` (where the copies would land, drawn faint with a dashed edge: `--pl-copy-alpha`,
+  `--pl-copy-line`); on `end` the copies go in as `placeAdd` edits in one step (the originals stay; copies of picked
+  blocks become the picked ones); `cancel` (Escape) drops the picture. Copies land where a move would (the nearest
+  free room on the way back), never on top of a block; with no free room nothing is put down.
+- **Checks**: play check `checkItem66` (17 cases; the playlist parts with real pointer events: click, edge drag,
+  Shift-drag copy, Alt drag, Ctrl+click, Select tool, right-drag rub-out).

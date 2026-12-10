@@ -184,7 +184,10 @@ export const ACTION_VEL_SET = 'velSet';
 export const ACTION_VIEW_CHANGE = 'viewChange';
 /** Put the picked pattern on a lane of the playlist at a step (an empty pattern too). { lane, step, gesture? } */
 export const ACTION_PLACE_PAINT = 'placePaint';
-/** A plain press on a block of the playlist: its pattern becomes the picked one everywhere. { id } (a placement id) */
+/**
+ * A plain press on a block of the playlist: its pattern becomes the picked one everywhere, and the
+ * block's pattern and length are what a click on empty space puts down next (item 66). { id } (a placement id)
+ */
 export const ACTION_PLACE_PICK = 'placePick';
 /** Pick blocks on the playlist. { ids, add (keep the ones picked), toggle } (ids [] for none) */
 export const ACTION_PLACE_SELECT = 'placeSelect';
@@ -196,11 +199,19 @@ export const ACTION_PLACE_BOX = 'placeBox';
  */
 export const ACTION_PLACE_MOVE = 'placeMove';
 /**
- * Stretch or shorten blocks from one edge. { origin: [as placeMove], edge: 'start'|'end', dStep, unit?, phase, gesture }
+ * Stretch or shorten blocks from one edge. { origin: [as placeMove], edge: 'start'|'end', dStep, unit?, phase, gesture, grab? }
+ * grab: the block whose edge the hand holds; when the drag ends its length is what a click on empty space puts down next (item 66).
  * The start edge trims the block from the left: what it plays stays where it is in time.
  * unit: the grid step the drag snaps to (an edge dragged past the other one stops a unit short of it).
  */
 export const ACTION_PLACE_RESIZE = 'placeResize';
+/**
+ * Item 66: Shift + drag on a block carries a copy of the blocks (the picked ones when the block is
+ * among them, else that block) that follows the pointer; the originals stay.
+ * { origin: [as placeMove], dStep, dLane, phase: 'start'|'move'|'end'|'cancel', gesture }
+ * While it lasts the app shows where the copies would land; 'end' puts them there, 'cancel' drops them.
+ */
+export const ACTION_PLACE_COPY = 'placeCopy';
 /** Remove blocks. { ids, gesture? } */
 export const ACTION_PLACE_REMOVE = 'placeRemove';
 /** Cut a block in two at a song step (the Split tool). { id, step } */

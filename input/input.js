@@ -120,10 +120,13 @@
 //   A surface handler with a `pan` function gets middle-button drags (dx, dy in px) to scroll its view.
 //   The playlist (input/surfaces/playlist.js says what each gesture means):
 //   placePaint     { lane, step, gesture }   the Draw tool put the picked pattern on a lane
-//   placePick      { id }              a plain press on a block: its pattern becomes the picked one
+//   placePick      { id }              a plain press on a block: its pattern becomes the picked one, and
+//                                      its pattern and length what a click on empty space puts down (item 66)
+//   placeCopy      { origin, dStep, dLane, phase, gesture }   Shift + drag on a block: a copy follows the
+//                                      pointer and lands where it is let go (item 66)
 //   placeMove      { origin: [{id, startStep, lengthSteps, offsetSteps, lane}], dStep, dLane, phase,
 //                    gesture }         blocks dragged in time and up or down to other lanes
-//   placeResize    { origin, edge: 'start'|'end', dStep, unit, phase, gesture }   an edge dragged
+//   placeResize    { origin, edge: 'start'|'end', dStep, unit, phase, gesture, grab }   an edge dragged
 //                  (the start edge trims the block from the left; unit: the grid step in use)
 //   placeRemove    { ids, gesture? }   right click, or a right-drag rubbing out along the way
 //   placeSelect    { ids, add?, toggle? }, placeBox { box | null }   picking blocks, the box being drawn

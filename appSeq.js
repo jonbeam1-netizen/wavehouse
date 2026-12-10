@@ -12,7 +12,7 @@
 // tool is one change (a batch), so it is one undo step; one drag is one gesture, so it is one too.
 
 import { TICKS_PER_STEP, DRUM_BASE_PITCH, hasRowLength, playsKeys, noteValues } from './song/song.js';
-import { patternAt, lengthAt, pickedRow, rowExtent, synthRows, noteName, addRowPitch } from './view/patterns.js';
+import { patternAt, shownStepsAt, pickedRow, rowExtent, synthRows, noteName, addRowPitch } from './view/patterns.js';
 import { LANES } from './view/seqLane.js';
 import { evenSpread } from './input/paramMath.js';
 import { HUMANIZE_AMOUNTS, SEQ_GRIDS, SEQ_DEFAULT_PITCH, euclidSpan } from './uiState.js';
@@ -40,7 +40,6 @@ const MIN_VEL = 0.02;
  * @property {(text: string, error?: boolean) => void} say
  * @property {(edits: Edit[], gesture?: string) => boolean} send
  * @property {(trackId: string, edits: Edit[]) => {id: string, trackId: string, isNew: boolean, lengthSteps: number}} patternFor
- * @property {(patternId: string, lengthSteps: number, endTick: number, edits: Edit[]) => void} growTo
  * @property {(trackId: string, patternId: string) => void} launchIfPlaying
  * @property {(trackId: string, pitch: number, vel: number) => void} audition
  */
@@ -58,7 +57,7 @@ export function createSeqActions(deps) {
 
   /** @returns {number} how many 16th steps the picked pattern shows */
   function shownSteps() {
-    return lengthAt(store.song, ui.pattern, ui.patternLen);
+    return shownStepsAt(store.song, ui);
   }
 
   /** @returns {number} ticks per shown step */
@@ -194,9 +193,8 @@ export function createSeqActions(deps) {
       const start = cell * g;
       const length = stepLength(t);
       edits.push({ op: 'noteAdd', patternId: pat.id, trackId: pat.trackId, note: { id: store.newId(), start, length, pitch, vel: NEW_VEL } });
-      // A step past the pattern's own end makes it longer (whole bars), in the same change, so
-      // the step sounds.
-      deps.growTo(pat.id, pat.lengthSteps, start + length, edits);
+      // A step past the pattern's own end makes it longer (whole bars) in the same change, so the
+      // step sounds: deps.send fits the pattern to what is in it (item 66, patternFit.js).
       if (deps.send(edits, a.gesture)) {
         deps.audition(t.id, pitch, NEW_VEL);
         if (pat.isNew) deps.launchIfPlaying(t.id, pat.id);
@@ -238,8 +236,6 @@ export function createSeqActions(deps) {
     edits.unshift(...first);
     const length = stepLength(t);
     for (const c of add) edits.push({ op: 'noteAdd', patternId: pat.id, trackId: pat.trackId, note: { id: store.newId(), start: c * g, length, pitch, vel: NEW_VEL } });
-    // A hit past this pattern's own end makes it longer (whole bars), so the hit sounds.
-    deps.growTo(pat.id, pat.lengthSteps, add[add.length - 1] * g + length, edits);
     return { edits, pat };
   }
 
@@ -266,14 +262,11 @@ export function createSeqActions(deps) {
     const notes = rowNotes(p, pitch);
     if (!p || !notes.length) return;
     const span = limitOf(p, pitch);
-    let end = 0;
     /** @type {Edit[]} */
     const edits = notes.map((n) => {
       const start = (((n.start + dir * grid()) % span) + span) % span;
-      end = Math.max(end, start + Math.min(n.length, TICKS_PER_STEP));
       return { op: 'noteSet', patternId: p.id, trackId: p.trackId, noteId: n.id, changes: { start } };
     });
-    deps.growTo(p.id, p.lengthSteps, Math.min(end, span), edits);
     deps.send(edits);
   }
 
@@ -312,15 +305,12 @@ export function createSeqActions(deps) {
     let pat = null;
     if (fits.length) pat = deps.patternFor(t.id, edits);
     if (p) for (const n of rowNotes(p, pitch)) edits.push({ op: 'noteRemove', patternId: p.id, trackId: p.trackId, noteId: n.id });
-    let end = 0;
     if (pat) {
       for (const h of fits) {
         // A drum hit pasted on a synth row (or the other way) takes the length a new step has there.
         const length = t.kind === 'drums' ? TICKS_PER_STEP : h.length;
-        end = Math.max(end, h.start + Math.min(length, TICKS_PER_STEP));
         edits.push({ op: 'noteAdd', patternId: pat.id, trackId: pat.trackId, note: Object.assign({ id: store.newId(), start: h.start, length, pitch, vel: h.vel }, noteValues(h)) });
       }
-      deps.growTo(pat.id, pat.lengthSteps, Math.min(end, limit), edits);
     }
     if (deps.send(edits) && pat && pat.isNew) deps.launchIfPlaying(t.id, pat.id);
   }

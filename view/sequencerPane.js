@@ -65,7 +65,7 @@
 
 import * as W from './widgets/index.js';
 import {
-  patternAt, lengthAt, drawNotesPicture, notesByPitch, rowExtent, pickedRow, synthRows, synthLine, noteName,
+  patternAt, shownStepsAt, drawNotesPicture, notesByPitch, rowExtent, pickedRow, synthRows, synthLine, noteName,
   addRowPitch, patternName, patternTint, BEAT_TICKS, BAR_TICKS,
 } from './patterns.js';
 import { TICKS_PER_STEP, DRUM_BASE_PITCH, RANGES, DEFAULTS, hasRowLength, playsKeys } from '../song/song.js';
@@ -208,10 +208,14 @@ function rollIcon() {
 }
 
 /**
- * @param {{defs: Defs}} ctx
+ * @param {{defs: Defs, screen?: Object<string, string>}} ctx   screen: words of the screens (data/hints.json "screen")
  */
 export function createSequencerPane(ctx) {
   const pads = ctx.defs.drums.pads;
+  /** Words of the screens (data/hints.json "screen"), with the word used when the file has none. */
+  const screen = ctx.screen || {};
+  /** @param {string} key @param {string} fallback @returns {string} */
+  const word = (key, fallback) => (typeof screen[key] === 'string' ? screen[key] : fallback);
   const maxTracks = ctx.defs.limits.maxTracks;
 
   // ---- head tools: which pattern, its length, grid, swing, the hidden-notes hint, the lane switch ----
@@ -219,9 +223,15 @@ export function createSequencerPane(ctx) {
   const chipName = W.el('span', 'pattern-chip-name');
   chip.append(W.el('span', 'pattern-chip-dot'), chipName);
   chip.dataset.hint = 'The picked pattern: every row here is one instrument inside it. Pick another in the top bar, in the playlist’s pattern list, or by clicking a block on the playlist.';
+  // Item 66: a pattern is as long as what is in it (whole bars). The read-out says how long it is
+  // now; "Show" picks how many bars the grid shows at least (this player's view only), so hits can
+  // be painted into the next bars: the pattern grows to take them.
+  const lenCaption = W.el('span', 'bar-caption', word('seq.length', 'Length'));
+  const lenAuto = W.el('span', 'seq-len-auto');
+  lenAuto.dataset.hint = 'seq.len';
   const lengths = W.createTabs({ group: 'patLen', tabs: PATTERN_LENGTHS, look: 'segment' });
-  const lenCaption = W.el('span', 'bar-caption', 'Bars');
-  lengths.el.dataset.hint = 'How long the picked pattern is, for every instrument in it';
+  const showCaption = W.el('span', 'bar-caption', word('seq.show', 'Show'));
+  lengths.el.dataset.hint = 'seq.show';
   const gridCaption = W.el('span', 'bar-caption', 'Grid');
   const gridBox = W.createChoice({
     def: { id: 'grid', name: 'Grid', kind: 'choice', min: 0, max: SEQ_GRIDS.length - 1, choices: SEQ_GRIDS.map((g) => g.label) },
@@ -237,11 +247,11 @@ export function createSequencerPane(ctx) {
   swing.el.classList.add('seq-swing');
   swing.el.dataset.hint = 'Swing for the whole song: how late every second 16th plays. Each instrument takes a share of it (its menu).';
   const hiddenHint = W.el('span', 'seq-hidden-hint');
-  hiddenHint.dataset.hint = 'These notes sit after the end of the pattern (or of their row). They are kept in the song, but not shown and not played. Choose a longer pattern (Bars) or row to get them back.';
+  hiddenHint.dataset.hint = 'These notes sit after the end of the pattern (or of their row). They are kept in the song, but not shown and not played. Change a note of the pattern (it then grows to hold them) or make the row longer to get them back.';
   // The hint is also the room between the tools and the Lane button: it is always there (empty when
   // no note is hidden), so its words never move anything (item 51).
   const laneBtn = button('pill-btn seq-lane-btn', 'Lane', ACTION_SEQ_LANE_TOGGLE, 'Show or hide the lane under the steps (velocity, chance, repeat, shift)');
-  const tools = [chip, lenCaption, lengths.el, gridCaption, gridBox.el, swingCaption, swing.el, hiddenHint, laneBtn];
+  const tools = [chip, lenCaption, lenAuto, showCaption, lengths.el, gridCaption, gridBox.el, swingCaption, swing.el, hiddenHint, laneBtn];
 
   // ---- body ----
   const body = W.el('div', 'seq');
@@ -1152,11 +1162,15 @@ export function createSequencerPane(ctx) {
     update(song, ui) {
       shownSong = song;
       shownUi = ui;
-      steps = lengthAt(song, ui.pattern, ui.patternLen);
+      steps = shownStepsAt(song, ui);
       const pat = song.patterns[ui.patternId] || null;
       W.setText(chipName, pat ? patternName(song, pat.id) : 'No pattern');
       chip.style.setProperty('--pattern-color', patternTint(pat));
-      lengths.update({ selected: String(steps) });
+      // The lit tab says how many bars the grid shows (the pattern's own length when that is more).
+      const shownTab = PATTERN_LENGTHS.find((l) => Number(l.id) >= steps) || PATTERN_LENGTHS[PATTERN_LENGTHS.length - 1];
+      lengths.update({ selected: shownTab.id });
+      const bars = pat ? Math.max(1, Math.round(pat.lengthSteps / 16)) : 1;
+      W.setText(lenAuto, word('seq.auto', 'Auto') + ' · ' + bars + ' ' + (bars === 1 ? word('seq.bar', 'bar') : word('seq.bars', 'bars')));
       layout(song, ui);
       gridBox.update({ value: Math.max(0, SEQ_GRIDS.findIndex((g) => g.id === grid)) });
       swing.update({ value: song.swing || 0, active: ui.activeKey === 'song|swing' });

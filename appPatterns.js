@@ -27,6 +27,7 @@ import { lengthAt, patternName, blocksOf } from './view/patterns.js';
 import { createSeqActions } from './appSeq.js';
 import { createRollActions } from './appRoll.js';
 import { createPlaylistActions } from './appPlaylist.js';
+import { fitEdits } from './patternFit.js';
 import * as A from './input/actions.js';
 
 /** @typedef {import('./song/song.js').Song} Song */
@@ -94,7 +95,10 @@ export function createPatternActions(deps) {
    */
   function send(edits, gesture) {
     if (!edits.length) return false;
-    return store.request(edits.length === 1 ? edits[0] : { op: 'batch', edits }, { gesture });
+    // Item 66: a pattern is as long as what is in it; the length (and the blocks that follow it)
+    // go in the same change as the notes, so one undo takes both back.
+    const all = edits.concat(fitEdits(store.song, edits));
+    return store.request(all.length === 1 ? all[0] : { op: 'batch', edits: all }, { gesture });
   }
 
   /**
@@ -108,7 +112,8 @@ export function createPatternActions(deps) {
     const pattern = ui.patternId ? store.song.patterns[ui.patternId] : null;
     if (pattern) return { id: pattern.id, trackId, isNew: false, lengthSteps: pattern.lengthSteps };
     const id = store.newId();
-    const len = lengthAt(store.song, ui.pattern, ui.patternLen);
+    // Item 66: a pattern is as long as what is in it; the notes of this change fit it (send).
+    const len = STEPS_PER_BAR;
     // At the end of the song's list: after this change it is the picked pattern (syncPicked).
     edits.push({ op: 'patternAdd', pattern: createPattern(id, '', len, nextPatternColor(store.song)) });
     ui.pattern = store.song.patternOrder.length;
@@ -162,19 +167,6 @@ export function createPatternActions(deps) {
   }
 
   /**
-   * A patternSet that makes the pattern long enough for notes up to endTick, whole bars.
-   * @param {string} patternId
-   * @param {number} lengthSteps   its length now
-   * @param {number} endTick
-   * @param {Edit[]} edits
-   * @returns {void}
-   */
-  function growTo(patternId, lengthSteps, endTick, edits) {
-    const needed = Math.ceil(endTick / (STEPS_PER_BAR * TICKS_PER_STEP)) * STEPS_PER_BAR;
-    if (needed > lengthSteps) edits.push({ op: 'patternSet', patternId, key: 'lengthSteps', value: needed });
-  }
-
-  /**
    * The lowest and highest row a note may be on for this track.
    * @param {Track} t
    * @returns {{lo: number, hi: number}}
@@ -184,10 +176,10 @@ export function createPatternActions(deps) {
   }
 
   // The sequencer's row tools and its lane (appSeq.js) use the helpers above.
-  const seq = createSeqActions({ defs, store, ui, redraw, select: deps.select, say: deps.say, send, patternFor, growTo, launchIfPlaying, audition });
+  const seq = createSeqActions({ defs, store, ui, redraw, select: deps.select, say: deps.say, send, patternFor, launchIfPlaying, audition });
   // The piano roll (appRoll.js) and the playlist (appPlaylist.js) too.
   const roll = createRollActions({
-    defs, store, sessionStore, ui, redraw, say: deps.say, selected, select: deps.select, send, patternFor, growTo, launchIfPlaying, audition,
+    defs, store, sessionStore, ui, redraw, say: deps.say, selected, select: deps.select, send, patternFor, launchIfPlaying, audition,
     pitchRange, position: deps.position, playFrom,
   });
   const playlist = createPlaylistActions({
@@ -311,16 +303,15 @@ export function createPatternActions(deps) {
   }
 
   /**
-   * A new, empty pattern at the end of the list, picked at once. It takes the length of the
-   * pattern that was picked, so a song written in two-bar patterns carries on in two bars.
+   * A new, empty pattern at the end of the list, picked at once. Empty, it is one bar long; it
+   * grows with what is put in it (item 66).
    * @returns {void}
    */
   function newPattern() {
     const song = store.song;
     if (song.patternOrder.length >= defs.limits.maxPatterns) { deps.say('The song cannot hold more patterns.', true); return; }
-    const now = song.patterns[ui.patternId];
     const id = store.newId();
-    if (!store.request({ op: 'patternAdd', pattern: createPattern(id, '', now ? now.lengthSteps : undefined, nextPatternColor(song)) })) return;
+    if (!store.request({ op: 'patternAdd', pattern: createPattern(id, '', STEPS_PER_BAR, nextPatternColor(song)) })) return;
     pickPattern(id);
   }
 
@@ -360,7 +351,7 @@ export function createPatternActions(deps) {
         // A song keeps a pattern to work in: deleting the last one leaves a fresh, empty one.
         const last = song.patternOrder.length === 1;
         const freshId = last ? store.newId() : '';
-        if (last) edits.push({ op: 'patternAdd', pattern: createPattern(freshId, '', p.lengthSteps, p.color) });
+        if (last) edits.push({ op: 'patternAdd', pattern: createPattern(freshId, '', STEPS_PER_BAR, p.color) });
         ui.patMenu = null;
         if (!send(edits)) return;
         if (last) pickPattern(freshId);
@@ -374,17 +365,15 @@ export function createPatternActions(deps) {
   }
 
   /**
-   * Sets the length of the picked pattern (for every instrument: it has one length).
+   * Item 66: how many bars the sequencer shows at least (this player's view, never in the song).
+   * The pattern's own length is what is in it (patternFit.js); steps past its end are shown
+   * fainter, and a hit put there makes the pattern longer.
    * @param {number} steps
    * @returns {void}
    */
-  function setLength(steps) {
-    ui.patternLen[ui.pattern] = steps;
-    /** @type {Edit[]} */
-    const edits = [];
-    const p = store.song.patterns[ui.patternId];
-    if (p && p.lengthSteps !== steps) edits.push({ op: 'patternSet', patternId: p.id, key: 'lengthSteps', value: steps });
-    if (!send(edits)) redraw('panes');
+  function setShown(steps) {
+    ui.seqShow = Math.max(STEPS_PER_BAR, Math.round(steps) || STEPS_PER_BAR);
+    redraw('panes');
   }
 
   // ---------------------------------------------------------------- sequencer
@@ -488,7 +477,7 @@ export function createPatternActions(deps) {
       }
       case A.ACTION_ROLL_OPEN: rollOpen(a.trackId || a.track || a.id); return true;
       case A.ACTION_TAB_SELECT:
-        if (a.group === 'patLen') { setLength(Number(a.id)); return true; }
+        if (a.group === 'patLen') { setShown(Number(a.id)); return true; }
         if (a.group === 'playMode') {
           if (a.id === ui.playMode) return true;
           // The tab only chooses what Play and Space start next. It never stops the music (that is

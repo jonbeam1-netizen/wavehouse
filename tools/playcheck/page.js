@@ -44,6 +44,12 @@
 //   - item 58 (checkItem58): a new song uses the even-loudness pan law; Song > Settings, "Pan law":
 //     "Old" clicked (one undo step back); the piano roll's lane has Pan, Release and Slide tabs, and
 //     a drag drawn across the lane with the real pointer sets every note it passes
+//   - item 66 (checkItem66): a pattern is as long as what is in it (grows and shrinks, one undo step,
+//     never-stretched blocks follow, stretched ones keep theirs); the sequencer's Show tab; on the
+//     playlist with the real pointer: a click on a block picks its pattern and length without picking
+//     the block, the next click on empty space puts that length down; an edge drag sets that length;
+//     Shift + drag carries a copy (one undo step); Alt while dragging snaps to single steps; a
+//     right-drag rubs out several blocks (one undo step); Ctrl+click and the Select tool still pick
 // Before a click on a canvas (or a look at the screen) that must show what just changed, it waits
 // until the game has drawn every change (GAME.debug.drawn), not a fixed time: a hidden browser
 // window draws only about once a second.
@@ -262,6 +268,7 @@ async function main() {
   await checkItem57(win, d);
   await checkItem58(win, d);
   await checkItem58Auto(win, d);
+  await checkItem66(win, d);
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
@@ -1743,4 +1750,219 @@ async function checkItem58Auto(win, d) {
   check('item 58 automation: opening the clip\'s block (a double-click) shows its clip in the Automation window', ui().auto.clipId === clipId, ui().auto.clipId);
   for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
   d.act('tabSelect', { group: 'playMode', id: 'pattern' });
+}
+
+/**
+ * Item 66: the playlist clicks the FL way and patterns as long as what is in them. The playlist
+ * parts are driven with real pointer events on its canvas (through the input layer).
+ * @param {any} win    the game's window
+ * @param {any} d      its GAME.debug
+ * @returns {Promise<void>}
+ */
+async function checkItem66(win, d) {
+  const doc = win.document;
+  const ui = () => d.ui();
+  const song = () => d.song();
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+  d.act('cancel');
+  if (d.sessionStore.session.playing) d.act('playToggle');
+  await until(() => !d.meter().playing, 3000);
+  d.act('newSong');
+  await sleep(600);
+  const drums = song().trackOrder.find((/** @type {string} */ t) => song().tracks[t].kind === 'drums');
+  const synth = song().trackOrder.find((/** @type {string} */ t) => song().tracks[t].kind === 'synth');
+  const pid = song().patternOrder[0];
+  const len = () => song().patterns[pid].lengthSteps;
+  const blocks = () => Object.values(song().placements);
+  let g = 0;
+
+  // (c) A pattern is as long as what is in it.
+  check('item 66: a new, empty pattern is one bar long', len() === 16, String(len()));
+  d.windows.place('sequencer', { x: 0, y: 0, w: 1100, h: 380 });
+  await shown(d);
+  const tab = /** @type {any} */ (doc.querySelector('.pane-sequencer [data-group="patLen"][data-id="32"]'));
+  if (tab) tab.click();
+  await shown(d);
+  check('item 66: the sequencer\'s Show "2" shows two bars, the pattern stays one bar and its head says "Auto · 1 bar"',
+    !!tab && ui().seqShow === 32 && len() === 16 && /Auto · 1 bar/.test((doc.querySelector('.seq-len-auto') || {}).textContent || ''),
+    JSON.stringify({ tab: !!tab, show: ui().seqShow, len: len(), head: (doc.querySelector('.seq-len-auto') || {}).textContent }));
+  // Two blocks of the pattern: one never stretched (follows), one stretched to half a bar (keeps).
+  d.store.request({ op: 'batch', edits: [
+    { op: 'placeAdd', placement: { id: 'i66-a', patternId: pid, lane: 0, startStep: 0, lengthSteps: 16 } },
+    { op: 'placeAdd', placement: { id: 'i66-b', patternId: pid, lane: 1, startStep: 0, lengthSteps: 8 } },
+  ] });
+  const hash0 = d.hash();
+  d.act('stepSet', { trackId: drums, pitch: 36, tick: 20 * 24, grid: 24, on: true, phase: 'start', gesture: 'i66-' + (++g) });
+  await shown(d);
+  const grew = len() === 32 && song().placements['i66-a'].lengthSteps === 32 && song().placements['i66-b'].lengthSteps === 8;
+  const head2 = (doc.querySelector('.seq-len-auto') || {}).textContent || '';
+  d.act('undo');
+  await shown(d);
+  check('item 66: a hit in bar 2 makes the pattern 2 bars; the never-stretched block follows, the stretched one keeps its length; one undo takes all of it back',
+    grew && /2 bars/.test(head2) && d.hash() === hash0 && len() === 16, JSON.stringify({ grew, head2, len: len(), back: d.hash() === hash0 }));
+  d.act('redo');
+  d.act('stepSet', { trackId: drums, pitch: 36, tick: 20 * 24, grid: 24, on: false, phase: 'start', gesture: 'i66-' + (++g) });
+  await shown(d);
+  check('item 66: taking the bar-2 hit away again shrinks the pattern to 1 bar, and the following block with it',
+    len() === 16 && song().placements['i66-a'].lengthSteps === 16 && song().placements['i66-b'].lengthSteps === 8, JSON.stringify({ len: len(), a: song().placements['i66-a'], b: song().placements['i66-b'] }));
+  d.act('trackSelect', { id: synth });
+  d.act('rollAdd', { pitch: 60, start: 40 * 24, gesture: 'i66-' + (++g) });
+  const rollGrew = len() === 48;
+  const nid = Object.keys(song().patterns[pid].parts[synth].notes)[0];
+  d.act('rollMove', { origin: [{ id: nid, start: 40 * 24, pitch: 60, length: song().patterns[pid].parts[synth].notes[nid].length }], dStart: -36 * 24, dPitch: 0, phase: 'end', gesture: 'i66-' + (++g) });
+  check('item 66: a piano roll note in bar 3 makes the pattern 3 bars; moved back into bar 1 it is 1 bar again (rounded up to whole bars)',
+    rollGrew && len() === 16, JSON.stringify({ rollGrew, len: len(), note: song().patterns[pid].parts[synth].notes[nid] }));
+  const nl = song().patterns[pid].parts[synth].notes[nid].length;
+  d.act('rollResize', { origin: [{ id: nid, start: 4 * 24, length: nl }], dLength: 14 * 24 - nl, free: true, phase: 'end', gesture: 'i66-' + (++g) });
+  check('item 66: a note made longer past the bar line counts to its end (step 4, 14 steps long: 2 bars)',
+    len() === 32 && song().patterns[pid].parts[synth].notes[nid].length === 14 * 24, JSON.stringify({ len: len(), note: song().patterns[pid].parts[synth].notes[nid] }));
+  d.act('rollRemove', { ids: [nid], gesture: 'i66-' + (++g) });
+  d.windows.hide('sequencer');
+
+  // The playlist, with the real pointer.
+  d.store.request({ op: 'batch', edits: blocks().map((/** @type {any} */ p) => ({ op: 'placeRemove', placementId: p.id })) });
+  d.windows.place('playlist', { x: 0, y: 0, w: 1200, h: 460 });
+  d.act('tabSelect', { group: 'plTool', id: 'draw' });
+  // Snap to the beat (PL_SNAPS index 1).
+  d.act('paramChange', { target: { scope: 'pl', param: 'snap' }, value: 1, phase: 'end' });
+  d.act('playlistFit');
+  await shown(d);
+  ui().playlist.zoomX = 8;
+  ui().playlist.scrollX = 0;
+  ui().playlist.scrollY = 0;
+  d.act('viewChange', { view: 'playlist', dx: 0, dy: 0, zoom: 1, anchor: 0 });
+  await shown(d);
+  await sleep(300);
+  const el = /** @type {any} */ (doc.querySelector('.pl-canvas'));
+  /**
+   * A point on the playlist's canvas: a lane at a song step (a little inside the step).
+   * @param {number} lane
+   * @param {number} step
+   * @returns {{x: number, y: number}}
+   */
+  const at = (lane, step) => {
+    const r = el.getBoundingClientRect();
+    const pl = ui().playlist;
+    const rulerH = doc.querySelector('.pl-corner').getBoundingClientRect().height;
+    return { x: r.left + (step - pl.scrollX) * pl.zoomX + 3, y: r.top + rulerH + (lane - pl.scrollY + 0.5) * Math.round(pl.rowH) };
+  };
+  const root = doc.getElementById('game');
+  /**
+   * A pointer event as the input layer hears it.
+   * @param {string} type
+   * @param {{x: number, y: number}} p
+   * @param {any} [more]   button, buttons, shiftKey, ctrlKey, altKey
+   * @returns {any}
+   */
+  const pev = (type, p, more) => new win.PointerEvent(type, Object.assign({ clientX: p.x, clientY: p.y, button: 0, buttons: type === 'pointerup' ? 0 : 1, pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: true, cancelable: true }, more || {}));
+  /**
+   * A drag with the pointer from one place to another, in a few moves, with modifier keys held.
+   * @param {{x: number, y: number}} a
+   * @param {{x: number, y: number}} b
+   * @param {any} [mods]
+   * @returns {Promise<void>}
+   */
+  const dragPl = async (a, b, mods) => {
+    el.dispatchEvent(pev('pointerdown', a, mods));
+    for (const f of [0.2, 0.5, 0.8, 1]) {
+      root.dispatchEvent(pev('pointermove', { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }, mods));
+      await sleep(40);
+    }
+    root.dispatchEvent(pev('pointerup', b, Object.assign({}, mods || {}, { buttons: 0 })));
+    await sleep(120);
+    await shown(d);
+  };
+  /** @param {{x: number, y: number}} p @param {any} [mods] @returns {Promise<void>} */
+  const click = async (p, mods) => {
+    el.dispatchEvent(pev('pointerdown', p, mods));
+    root.dispatchEvent(pev('pointerup', p, Object.assign({}, mods || {}, { buttons: 0 })));
+    await sleep(120);
+    await shown(d);
+  };
+  // A two-bar pattern, put down by a click: its whole length.
+  d.act('stepSet', { trackId: drums, pitch: 38, tick: 20 * 24, grid: 24, on: true, phase: 'start', gesture: 'i66-' + (++g) });
+  d.act('patternPick', { id: pid });
+  await shown(d);
+  await click(at(0, 0));
+  const first = blocks().find((/** @type {any} */ p) => p.lane === 0 && p.startStep === 0);
+  check('item 66: a click on an empty lane puts the picked pattern down at its whole length (2 bars)', !!first && first.lengthSteps === 32, JSON.stringify(blocks()));
+  // Its right edge dragged in to 12 steps: the next click puts 12 steps down.
+  await shown(d);
+  await dragPl(at(0, 31.2), at(0, 11.6));
+  const cut = first ? song().placements[first.id] : null;
+  check('item 66: dragging a block\'s right edge (real pointer) makes it shorter, and that length is what the next click puts down',
+    !!cut && cut.lengthSteps === 12 && ui().playlist.brush.patternId === pid && ui().playlist.brush.lengthSteps === 12, JSON.stringify({ cut, brush: ui().playlist.brush }));
+  await click(at(1, 16));
+  const next = blocks().find((/** @type {any} */ p) => p.lane === 1 && p.startStep === 16);
+  check('item 66: the next click on empty space puts the pattern down 12 steps long (FL\'s "last size")', !!next && next.lengthSteps === 12, JSON.stringify(blocks()));
+  // A click on a block of another length (the first one, 2 bars, on lane 2) picks that length.
+  d.store.request({ op: 'placeAdd', placement: { id: 'i66-c', patternId: pid, lane: 2, startStep: 64, lengthSteps: 32 } });
+  await shown(d);
+  await click(at(2, 70));
+  check('item 66: a plain click on a block (Draw tool) picks its pattern and its length, and does not pick the block',
+    ui().playlist.brush.lengthSteps === 32 && ui().playlist.picked.size === 0 && ui().patternId === pid, JSON.stringify({ brush: ui().playlist.brush, picked: [...ui().playlist.picked] }));
+  // (Not under the block on lane 1: the same pattern twice over the same stretch is refused.)
+  await click(at(3, 32));
+  const third = blocks().find((/** @type {any} */ p) => p.lane === 3 && p.startStep === 32);
+  check('item 66: after that, a click on empty space puts down 2 bars (no "only lets go" click needed)', !!third && third.lengthSteps === 32, JSON.stringify(blocks()));
+
+  // Shift + drag a block: a copy follows the pointer and lands where it is let go.
+  const before = blocks().length;
+  const hashB = d.hash();
+  await dragPl(at(2, 70), at(4, 70 + 40), { shiftKey: true });
+  const copy = blocks().find((/** @type {any} */ p) => p.lane === 4);
+  const orig = song().placements['i66-c'];
+  check('item 66: Shift + drag (real pointer) on a block carries a copy to where it is let go; the original stays',
+    blocks().length === before + 1 && !!copy && copy.startStep === 104 && copy.lengthSteps === 32 && !!orig && orig.startStep === 64 && orig.lane === 2 && !ui().playlist.ghost,
+    JSON.stringify({ n: blocks().length, copy, orig, ghost: ui().playlist.ghost }));
+  d.act('undo');
+  await shown(d);
+  check('item 66: one undo takes the copy away', blocks().length === before && d.hash() === hashB, String(blocks().length));
+  // A copy onto room that is taken stops at the nearest free place, never on another block.
+  await dragPl(at(2, 70), at(2, 75), { shiftKey: true });
+  const overlap = blocks().some((/** @type {any} */ p) => blocks().some((/** @type {any} */ q) => q !== p && q.lane === p.lane && p.startStep < q.startStep + q.lengthSteps && q.startStep < p.startStep + p.lengthSteps));
+  check('item 66: a Shift-drag copy never lands on top of a block (here: next to the original, or nowhere)', !overlap, JSON.stringify(blocks()));
+  if (blocks().length > before) d.act('undo');
+
+  // Alt while dragging: single steps instead of the snap (here Bar).
+  d.act('paramChange', { target: { scope: 'pl', param: 'snap' }, value: 0, phase: 'end' });
+  await shown(d);
+  await dragPl(at(2, 66), at(2, 66 + 5), { altKey: true });
+  const alt = Object.assign({}, song().placements['i66-c']);
+  await dragPl(at(2, 70 + 1), at(2, 70 + 1 + 5));
+  const plain = Object.assign({}, song().placements['i66-c']);
+  check('item 66: Alt while dragging moves a block by single steps; without Alt it snaps to the bar',
+    !!alt && alt.startStep === 69 && !!plain && plain.startStep % 16 === 0, JSON.stringify({ alt: alt && alt.startStep, plain: plain && plain.startStep }));
+
+  // Ctrl+click and the Select tool still pick blocks.
+  await click(at(2, plain ? plain.startStep + 4 : 68), { ctrlKey: true });
+  const ctrlPicked = ui().playlist.picked.has('i66-c');
+  await click(at(9, 0));
+  d.act('tabSelect', { group: 'plTool', id: 'select' });
+  await shown(d);
+  await click(at(2, plain ? plain.startStep + 4 : 68));
+  const selPicked = ui().playlist.picked.has('i66-c') && ui().playlist.picked.size === 1;
+  d.act('tabSelect', { group: 'plTool', id: 'draw' });
+  d.act('placeSelect', { ids: [] });
+  check('item 66: Ctrl+click picks a block; with the Select tool a click picks it', ctrlPicked && selPicked, JSON.stringify({ ctrlPicked, selPicked }));
+
+  // (e) A right-drag across blocks rubs them all out, one undo step.
+  d.store.request({ op: 'placeAdd', placement: { id: 'i66-d', patternId: pid, lane: 1, startStep: 36, lengthSteps: 8 } });
+  await shown(d);
+  const n0 = blocks().length;
+  const hashR = d.hash();
+  const a0 = at(0, 40);
+  const a1 = at(3, 40);
+  const passed = blocks().filter((/** @type {any} */ p) => p.lane <= 3 && p.startStep <= 40 && p.startStep + p.lengthSteps > 40).length;
+  el.dispatchEvent(pev('pointerdown', a0, { button: 2, buttons: 2 }));
+  for (const f of [0.3, 0.6, 1]) { root.dispatchEvent(pev('pointermove', { x: a0.x, y: a0.y + (a1.y - a0.y) * f }, { button: 2, buttons: 2 })); await sleep(40); }
+  root.dispatchEvent(pev('pointerup', a1, { button: 2, buttons: 0 }));
+  await sleep(150);
+  await shown(d);
+  const rubbed = passed >= 2 && blocks().length === n0 - passed;
+  d.act('undo');
+  await shown(d);
+  check('item 66: a right-drag (real pointer) down across the lanes removes every block it passes (here ' + passed + '); one undo brings them back', rubbed && blocks().length === n0 && d.hash() === hashR,
+    JSON.stringify({ rubbed, passed, n0, now: blocks().length }));
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
 }

@@ -126,6 +126,18 @@ export function lengthAt(song, n, chosen) {
 }
 
 /**
+ * Item 66: how many 16th steps the sequencer shows for the picked pattern: the pattern's own length
+ * (what is in it), or more when the player asked to see more bars (uiState.seqShow). Steps past
+ * the pattern's end are drawn fainter; a hit put there makes the pattern longer.
+ * @param {Song} song
+ * @param {{pattern: number, patternLen: Object<number, number>, seqShow?: number}} ui
+ * @returns {number}
+ */
+export function shownStepsAt(song, ui) {
+  return Math.max(lengthAt(song, ui.pattern, ui.patternLen), Math.round(ui.seqShow || 0));
+}
+
+/**
  * What a synth's own line shows in the sequencer for a part: step buttons while the part holds
  * only plain steps (nothing, or notes of one pitch that are each no longer than a step), else a
  * small picture of its notes (it was written in the piano roll).

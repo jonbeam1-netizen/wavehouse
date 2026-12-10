@@ -12,6 +12,12 @@
 // markerAdd, markerRemove, markerSet); the play start and the loop go through the session store.
 // One drag is one gesture and one tool use is one batch, so each is one undo step.
 //
+// Item 66, the FL way of clicking: a press on a block (Draw tool) picks its pattern and its length
+// without picking the block (ui.playlist.brush); finishing an edge drag sets the brush's length too;
+// a click on empty space puts the brush's pattern down at the brush's length (a pattern the brush
+// does not hold: its whole length). Shift + drag on a block carries a copy (placeCopy): a faint
+// picture shows where it would land (ui.playlist.ghost) and it is put there when the button is let go.
+//
 // Two blocks on one lane never overlap: the edits do not check that, so everything here does.
 // A move that would land on another block stops at the nearest free place (first along the lane
 // it was dragged to, then lane by lane back towards where it came from); an edge stops at its
@@ -32,7 +38,7 @@
 import { STEPS_PER_BAR, MAX_SONG_STEPS, TRACK_COLORS, placementOffset, blockClip, clipLengthSteps, isAutoClip } from './song/song.js';
 import { blockPatternChoices, patternName } from './view/patterns.js';
 import { playlistViewport } from './view/playlistPane.js';
-import { PL_SNAPS, PL_TOOLS, PL_ZOOM } from './uiState.js';
+import { PL_SNAPS, PL_TOOLS, PL_ZOOM, brushLength } from './uiState.js';
 import * as A from './input/actions.js';
 
 /** @typedef {import('./song/song.js').Edit} Edit */
@@ -110,7 +116,7 @@ export function createPlaylistActions(deps) {
    */
   function pickedOrSay(what) {
     const list = picked();
-    if (!list.length) deps.say(what + ': pick a block first (click it, or drag a box with the Select tool).', true);
+    if (!list.length) deps.say(what + ': pick a block first (Ctrl+click it, or drag a box with the Select tool).', true);
     return list;
   }
 
@@ -248,7 +254,7 @@ export function createPlaylistActions(deps) {
     const clip = ui.paintAuto && store.song.autos ? store.song.autos[ui.paintAuto] : null;
     if (clip) {
       if (!(lane >= 0 && lane < lanes)) { redraw('playlist'); return; }
-      let len = clip.lengthSteps;
+      let len = brushLength(ui.playlist, clip.id, clip.lengthSteps);
       for (const t of taken(lane, new Set())) {
         if (step >= t.a && step < t.b) { redraw('playlist'); return; }
         if (t.a > step) len = Math.min(len, t.a - step);
@@ -263,7 +269,8 @@ export function createPlaylistActions(deps) {
       redraw('playlist');
       return;
     }
-    let length = p.lengthSteps;
+    // Item 66: as long as the block last clicked or resized, when that was a block of this pattern.
+    let length = brushLength(ui.playlist, p.id, p.lengthSteps);
     for (const t of taken(lane, new Set())) {
       if (step >= t.a && step < t.b) { redraw('playlist'); return; }
       if (t.a > step) length = Math.min(length, t.a - step);
@@ -314,10 +321,12 @@ export function createPlaylistActions(deps) {
    * @param {Origin[]} origin
    * @param {number} want       steps
    * @param {number} wantLane   lanes
+   * @param {boolean} [copies]  the blocks are copies: the originals stay and are in the way (where
+   *                            they came from is then not free, and the answer may not be either)
    * @returns {{d: number, dLane: number}}
    */
-  function freeMove(origin, want, wantLane) {
-    const moving = new Set(origin.map((o) => o.id));
+  function freeMove(origin, want, wantLane, copies) {
+    const moving = copies ? new Set() : new Set(origin.map((o) => o.id));
     /** @type {Map<number, {a: number, b: number}[]>} */
     const others = new Map();
     /**
@@ -426,6 +435,74 @@ export function createPlaylistActions(deps) {
     }
     ui.focus = 'playlist';
     send(edits, a.gesture);
+    // Item 66: the grabbed block's new length is what the next click on empty space puts down.
+    const grabbed = a.phase === 'end' && typeof a.grab === 'string' ? store.song.placements[a.grab] : null;
+    if (grabbed) ui.playlist.brush = { patternId: grabbed.patternId, lengthSteps: grabbed.lengthSteps };
+  }
+
+  /**
+   * Where Shift-dragged copies of blocks would land: the asked distances when every copy finds free
+   * room (the originals stay, so they are in the way), else the nearest free place on the way back,
+   * as a move finds it. Null when there is no free place.
+   * @param {Origin[]} origin
+   * @param {number} dStep
+   * @param {number} dLane
+   * @returns {{d: number, dLane: number}|null}
+   */
+  function copyPlace(origin, dStep, dLane) {
+    const to = freeMove(origin, dStep, dLane, true);
+    for (const o of origin) {
+      const a = o.startStep + to.d;
+      if (o.lane + to.dLane < 0 || o.lane + to.dLane >= lanes || a < 0 || a + o.lengthSteps > MAX_SONG_STEPS) return null;
+      if (!free(taken(o.lane + to.dLane, new Set()), a, a + o.lengthSteps)) return null;
+    }
+    return to;
+  }
+
+  /**
+   * Shift + drag on a block (item 66): while it lasts, a faint picture of the copies where they
+   * would land; when the button is let go they go there (one undo step; the originals stay). The
+   * copies of picked blocks are the picked ones afterwards, so the next Shift-drag copies them on.
+   * @param {any} a  placeCopy { origin, dStep, dLane, phase, gesture }
+   * @returns {void}
+   */
+  function placeCopy(a) {
+    const pl = ui.playlist;
+    const origin = alive(a.origin).map((/** @type {any} */ o) => {
+      const p = store.song.placements[o.id];
+      return Object.assign({}, o, { lane: typeof o.lane === 'number' ? o.lane : p.lane });
+    });
+    ui.focus = 'playlist';
+    const to = origin.length && a.phase !== 'cancel' ? copyPlace(origin, Number(a.dStep) || 0, Number(a.dLane) || 0) : null;
+    if (a.phase !== 'end') {
+      pl.ghost = to ? origin.map((o) => {
+        const p = store.song.placements[o.id];
+        return { lane: o.lane + to.dLane, startStep: o.startStep + to.d, lengthSteps: o.lengthSteps, patternId: p.patternId };
+      }) : null;
+      redraw('playlist');
+      return;
+    }
+    pl.ghost = null;
+    if (!to) { redraw('playlist'); return; }
+    /** @type {Edit[]} */
+    const edits = [];
+    /** @type {string[]} */
+    const made = [];
+    for (const o of origin) {
+      const p = store.song.placements[o.id];
+      const id = store.newId();
+      made.push(id);
+      edits.push({
+        op: 'placeAdd',
+        placement: {
+          id, patternId: p.patternId, lane: o.lane + to.dLane, startStep: o.startStep + to.d, lengthSteps: o.lengthSteps,
+          offsetSteps: placementOffset(p), name: p.name || '', color: typeof p.color === 'number' ? p.color : -1,
+        },
+      });
+    }
+    const wasPicked = origin.every((o) => pl.picked.has(o.id));
+    if (send(edits, a.gesture) && wasPicked) pl.picked = new Set(made);
+    redraw('playlist');
   }
 
   /**
@@ -755,12 +832,15 @@ export function createPlaylistActions(deps) {
           if (ui.auto.clipId !== p.patternId) { ui.auto.clipId = p.patternId; ui.auto.hover = null; redraw('auto'); }
           redraw('playlist');
         } else if (p) { ui.paintAuto = ''; deps.pickPattern(p.patternId); }
+        // Item 66: its pattern (or clip) and its length are what the next click on empty space puts down.
+        if (p) { ui.playlist.brush = { patternId: p.patternId, lengthSteps: p.lengthSteps }; redraw('playlist'); }
         return true;
       }
       case A.ACTION_PLACE_SELECT: placeSelect(a); return true;
       case A.ACTION_PLACE_BOX: pl.box = a.box || null; redraw('playlist'); return true;
       case A.ACTION_PLACE_MOVE: placeMove(a); return true;
       case A.ACTION_PLACE_RESIZE: placeResize(a); return true;
+      case A.ACTION_PLACE_COPY: placeCopy(a); return true;
       case A.ACTION_PLACE_REMOVE: remove(a.ids || (a.id ? [a.id] : []), a.gesture); return true;
       case A.ACTION_PLACE_SPLIT: {
         const p = store.song.placements[a.id];
@@ -773,7 +853,7 @@ export function createPlaylistActions(deps) {
       case A.ACTION_PLACE_OPEN: open(a.id); return true;
       case A.ACTION_PLACE_MENU:
         ui.plMenu = ui.plMenu && ui.plMenu.kind === 'block' ? null : (pl.picked.size ? { kind: 'block' } : null);
-        if (!pl.picked.size) deps.say('Pick a block first (click it, or drag a box with the Select tool): the menu works on the picked blocks.', true);
+        if (!pl.picked.size) deps.say('Pick a block first (Ctrl+click it, or drag a box with the Select tool): the menu works on the picked blocks.', true);
         ui.openChoice = '';
         ui.focus = 'playlist';
         redraw('playlist');

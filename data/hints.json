@@ -371,7 +371,7 @@
     },
     "pl.grid.row": {
       "name": "Lane",
-      "text": "Click to place the picked pattern here.",
+      "text": "Click to place the picked pattern, as long as the block you last clicked or stretched.",
       "how": "Right click a block: remove"
     },
     "pl.grid.none": {
@@ -380,16 +380,18 @@
     },
     "pl.grid.block": {
       "name": "Block",
-      "text": "A pattern placed in the song. Drag to move it; right click removes it.",
-      "how": "Double-click: open"
+      "text": "Click: its pattern and length are what the next click places. Drag to move.",
+      "how": "Shift+drag: copy · Right click: remove · Double-click: open"
     },
     "pl.grid.blockStart": {
       "name": "Block start",
-      "text": "Drag to start the block later or earlier."
+      "text": "Drag to start the block later or earlier. The next click places that length.",
+      "how": "Alt: single steps"
     },
     "pl.grid.blockEnd": {
       "name": "Block end",
-      "text": "Drag to make the block longer or shorter."
+      "text": "Drag to make the block longer or shorter. The next click places that length.",
+      "how": "Alt: single steps"
     },
     "pl.grid.auto": {
       "name": "Automation block",
@@ -437,8 +439,8 @@
     },
     "tabSelect:plTool:draw": {
       "name": "Draw tool",
-      "text": "Click a lane to place the picked pattern. Drag a block or its edges to change it.",
-      "how": "Right click: remove"
+      "text": "Click a lane to place the pattern. Click a block to place its pattern and length next.",
+      "how": "Shift+drag a block: copy"
     },
     "tabSelect:plTool:select": {
       "name": "Select tool",
@@ -463,6 +465,18 @@
       "name": "Select tool",
       "text": "Drag a box over notes to pick them. Click empty space to let go.",
       "how": "Ctrl+drag with any tool"
+    },
+    "seq.len": {
+      "name": "Pattern length",
+      "text": "A pattern is as long as its notes, in whole bars. It grows and shrinks by itself."
+    },
+    "seq.show": {
+      "name": "Show bars",
+      "text": "How many bars the steps show at least. Hits put past the end make the pattern longer."
+    },
+    "tabSelect:patLen": {
+      "name": "Show bars",
+      "text": "How many bars the steps show at least. Hits put past the end make the pattern longer."
     }
   },
   "params": {
@@ -599,5 +613,12 @@
     "ui.modvia": "A second source that scales the route, like the mod wheel.",
     "ui.slot.link": "Listen to this effect's own output.",
     "ui.track.swing": "How much of the song's swing this instrument takes."
+  },
+  "screen": {
+    "seq.length": "Length",
+    "seq.auto": "Auto",
+    "seq.bar": "bar",
+    "seq.bars": "bars",
+    "seq.show": "Show"
   }
 }
