@@ -103,6 +103,8 @@ export function createModBand(b) {
     btn.dataset.action = ACTION_BAND_TAB;
     btn.dataset.zone = zoneId;
     btn.dataset.id = String(index);
+    // Item 60: what an envelope, an LFO or a random source is, in plain words (data/hints.json "src.env", ...).
+    btn.dataset.hint = 'src.' + sourceId.replace(/\d+$/, '') + '|' + text;
     tabButtons.push(btn);
     el.append(btn);
     const h = b.handle(sourceId);

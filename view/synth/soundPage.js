@@ -101,7 +101,10 @@ export function createSoundPage(b) {
     const onDef = g.params.find((d) => leaf(d) === 'on' && d.kind === 'toggle');
     const name = o.title || groupTitle(g.id);
     if (onDef) head.append(b.toggle(onDef, 'power', name + ' on'));
-    head.append(W.el('h3', 'blk-title', name));
+    const titleEl = W.el('h3', 'blk-title', name);
+    // Item 60: the hint bar says in plain words what this part of the synth is (data/hints.json "blk.osc", ...).
+    titleEl.dataset.hint = 'blk.' + g.id.replace(/\d+$/, '') + '|' + name;
+    head.append(titleEl);
     if (o.tools) head.append(...o.tools);
     const tail = W.el('span', 'blk-tail');
     if (o.more && o.more.length) {

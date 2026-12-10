@@ -42,7 +42,10 @@ export function createMixPage(b) {
       head.append(b.toggle(onDef, 'power', name + ' on'));
       b.bindGroup(g.id, (t) => W.setClass(el, 'is-off', t.params[onDef.id] < 0.5));
     }
-    head.append(W.el('h3', 'blk-title', name));
+    const titleEl = W.el('h3', 'blk-title', name);
+    // Item 60: what this part of the synth is, in plain words (data/hints.json "blk.osc", ...).
+    titleEl.dataset.hint = 'blk.' + g.id.replace(/\d+$/, '') + '|' + name;
+    head.append(titleEl);
     const top = W.el('div', 'mix-top');
     const topDef = o.top ? byId[g.id + '.' + o.top] : undefined;
     if (topDef) top.append(b.choice(topDef, { caption: true, compact: true, list: true }));

@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "about": "The words of the hint bar at the top left of the screen (item 59, view/hintBar.js). It shows, for whatever is under the pointer: a name, its value now, the mouse moves (dimmer) and one plain sentence on what it does. Keep each sentence short (under about 90 letters), plain, for someone new to music software, and say the main mouse move. idle: what it says over nothing. how: the mouse moves of each kind of control (knob, fader, toggle, choice, number), optionally per scope kind (\"mix.fader\"). words: small words it puts together. hints: by key; an element names its key in data-hint (\"seq.grid\", or \"key|subject\" where the subject, a song's or a track's own name, is shown as the name), a button is found by its action (\"action:group:id\", \"action:id\", \"action:group\", \"action\"), and a canvas adds the part under the pointer (\"roll.grid.noteEnd\"). An entry is {name, text, how} or just the sentence. params: the sentence of a knob, fader, switch or choice, by a key made from what it is: synth.<param> with digits as # (\"synth.osc#.level\"), sampler.<param>, drums.<param>, fx.<effect>.<param>, mix.<param>, master.<param>, track.<param>, slot.<param>, mod.depth, mod.curve, and ui.<scope>.<param> for the controls of the screens themselves. A param with no line here shows the hint in its own data file.",
+  "about": "The words of the hint bar at the top left of the screen (item 59, view/hintBar.js). It shows, for whatever is under the pointer: a name, its value now, the mouse moves (dimmer) and one plain sentence on what it does. Keep each sentence short (under about 90 letters), plain, for someone new to music software, and say the main mouse move. idle: what it says over nothing. how: the mouse moves of each kind of control (knob, fader, toggle, choice, number), optionally per scope kind (\"mix.fader\"). words: small words it puts together. hints: by key; an element names its key in data-hint (\"seq.grid\", or \"key|subject\" where the subject, a song's or a track's own name, is shown as the name), a button is found by its action (\"action:group:id\", \"action:id\", \"action:group\", \"action\"), and a canvas adds the part under the pointer (\"roll.grid.noteEnd\"). An entry is {name, text, how} or just the sentence. params: the sentence of a knob, fader, switch or choice, by a key made from what it is: synth.<param> with digits as # (\"synth.osc#.level\"), sampler.<param>, drums.<param>, fx.<effect>.<param>, mix.<param>, master.<param>, track.<param>, slot.<param>, mod.depth, mod.curve, and ui.<scope>.<param> for the controls of the screens themselves. A param with no line here shows the hint in its own data file. screen: words drawn on the screens themselves (not the hint bar), by key, e.g. the sequencer's head and the words on its empty rows; a list is a few ways of saying one thing, from the longest to the shortest (\"seq.noHits\"): the longest that fits whole is shown.",
   "idle": {
     "name": "",
     "text": "Point at any button, knob or window: what it does shows here."
@@ -124,6 +124,17 @@
       "name": "Fullscreen",
       "text": "The whole app fills the screen, without the browser's tabs and bars. Press it again, or Esc, to go back. Your windows fit themselves to the new size."
     },
+    "blk.osc": {"text": "An oscillator: the source of the tone. It plays a wavetable, a set of waves you sweep through with Position."},
+    "blk.sub": {"text": "The sub: a plain wave an octave or two under the note, for weight in the low end."},
+    "blk.noise": {"text": "Noise: a hiss you mix in, for breath, air or the crack of a hit."},
+    "blk.filter": {"text": "A filter cuts part of the sound away: a low-pass keeps the lows and makes it darker."},
+    "blk.filters": {"text": "How the two filters are joined: one after the other, or side by side."},
+    "blk.voice": {"text": "How notes are played: how many at once, gliding between them, how hard hits change them."},
+    "blk.macros": {"text": "Macros: knobs of your own. Route one to several knobs to turn them all at once."},
+    "blk.routes": {"text": "A route links a source (an envelope, an LFO, a macro) to a knob, so the knob moves by itself."},
+    "src.env": {"text": "An envelope: a shape every note follows, rising when the key goes down and fading when it is let go. Drag its handle onto a knob."},
+    "src.lfo": {"text": "An LFO: a slow wave that moves a knob up and down, again and again (wobble, vibrato). Drag its handle onto a knob."},
+    "src.rnd": {"text": "A random source: moves a knob to new random places, in steps or smoothly. Drag its handle onto a knob."},
     "toggleMute": {
       "name": "Mute",
       "text": "Mutes your own speakers. The song itself does not change."
@@ -623,6 +634,9 @@
     "seq.auto": "Auto",
     "seq.bar": "bar",
     "seq.bars": "bars",
-    "seq.show": "Show"
+    "seq.show": "Show",
+    "seq.newRow": "Drag a sound from the browser to here for a new instrument, or onto an instrument to change its sound.",
+    "seq.noHits": ["No hits in this pattern yet. Open the kit (the arrow at the left) to paint steps.", "No hits yet. Open the kit (the arrow).", "No hits. Open the kit (arrow).", "No hits yet"],
+    "seq.clickRoll": ["Click to write notes in the piano roll", "Click for the piano roll", "Piano roll"]
   }
 }

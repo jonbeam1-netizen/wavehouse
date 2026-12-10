@@ -95,6 +95,40 @@ import {
 const END_PAD = 10;
 /** Room kept free at the right for a scrollbar, when working out how wide a step can be (px). */
 const SCROLLBAR = 14;
+
+/** A canvas only for measuring words (item 60: the empty rows' words wrap or shorten to fit). */
+const measurer = /** @type {CanvasRenderingContext2D} */ (document.createElement('canvas').getContext('2d'));
+
+/**
+ * Words broken into lines no wider than a width (a word longer than the width gets a line alone).
+ * @param {CanvasRenderingContext2D} c   its font set
+ * @param {string} text
+ * @param {number} maxW
+ * @returns {string[]}
+ */
+function wrapWords(c, text, maxW) {
+  /** @type {string[]} */
+  const lines = [];
+  let line = '';
+  for (const wd of text.split(' ')) {
+    const next = line ? line + ' ' + wd : wd;
+    if (line && c.measureText(next).width > maxW) { lines.push(line); line = wd; } else line = next;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+/**
+ * The longest of a few ways of saying a thing that fits a width whole (the last when none fits).
+ * @param {CanvasRenderingContext2D} c   its font set
+ * @param {string[]} ways   from the longest to the shortest
+ * @param {number} maxW
+ * @returns {string}
+ */
+function fitting(c, ways, maxW) {
+  for (const t of ways) if (c.measureText(t).width <= maxW) return t;
+  return ways[ways.length - 1];
+}
 /** How near the pointer must be to a row's end marker to take hold of it (px). */
 const END_GRAB = 5;
 /** The narrowest a hit is drawn, however late it starts in its cell (px). */
@@ -208,7 +242,7 @@ function rollIcon() {
 }
 
 /**
- * @param {{defs: Defs, screen?: Object<string, string>}} ctx   screen: words of the screens (data/hints.json "screen")
+ * @param {{defs: Defs, screen?: Object<string, string|string[]>}} ctx   screen: words of the screens (data/hints.json "screen")
  */
 export function createSequencerPane(ctx) {
   const pads = ctx.defs.drums.pads;
@@ -216,6 +250,11 @@ export function createSequencerPane(ctx) {
   const screen = ctx.screen || {};
   /** @param {string} key @param {string} fallback @returns {string} */
   const word = (key, fallback) => (typeof screen[key] === 'string' ? screen[key] : fallback);
+  /**
+   * A few ways of saying one thing, from the longest to the shortest (item 60).
+   * @type {(key: string, fallback: string[]) => string[]}
+   */
+  const ways = (key, fallback) => (Array.isArray(screen[key]) && screen[key].length ? screen[key].map(String) : fallback);
   const maxTracks = ctx.defs.limits.maxTracks;
 
   // ---- head tools: which pattern, its length, grid, swing, the hidden-notes hint, the lane switch ----
@@ -278,6 +317,10 @@ export function createSequencerPane(ctx) {
   let cellW = 20;
   let ppt = 20 / TICKS_PER_STEP;
   let namesW = 0;
+  /** Item 60: the width the empty rows' words may take (the grid on show), and the last line's words in lines. */
+  let textRoom = 200;
+  /** @type {string[]} */
+  let newLines = [];
   /** @type {Song|null} */
   let shownSong = null;
   /** @type {UiState|null} */
@@ -448,7 +491,9 @@ export function createSequencerPane(ctx) {
         c.fillStyle = W.token('--text-3');
         c.font = '500 ' + fontPx + 'px ' + font;
         c.textBaseline = 'middle';
-        c.fillText('Drag a sound from the browser here for a new instrument, or onto an instrument to change its sound', 10, r.y + r.h / 2, Math.max(40, gridW - 16));
+        const lineH = Math.round(fontPx * 1.35);
+        const top = r.y + r.h / 2 - ((newLines.length - 1) * lineH) / 2;
+        newLines.forEach((line, i) => c.fillText(line, 10, top + i * lineH));
         continue;
       }
       const t = song.tracks[r.trackId];
@@ -483,7 +528,11 @@ export function createSequencerPane(ctx) {
         c.fillStyle = W.token('--text-3');
         c.font = '500 ' + fontPx + 'px ' + font;
         c.textBaseline = 'middle';
-        c.fillText(t.kind === 'drums' ? 'No hits in this pattern yet. Open the kit (the arrow) to paint steps.' : 'Click for the piano roll', 10, r.y + r.h / 2, Math.max(40, gridW - 16));
+        // Item 60: the longest way of saying it that fits the grid on show, whole.
+        const said = t.kind === 'drums'
+          ? ways('seq.noHits', ['No hits in this pattern yet. Open the kit (the arrow at the left) to paint steps.', 'No hits yet'])
+          : ways('seq.clickRoll', ['Click to write notes in the piano roll', 'Piano roll']);
+        c.fillText(fitting(c, said, Math.min(textRoom, gridW - 16)), 10, r.y + r.h / 2);
       }
     }
     // Beat lines (faint) and bar lines (strong) over everything, in the gutter between two steps:
@@ -687,8 +736,15 @@ export function createSequencerPane(ctx) {
       }
       ti.bottom = y;
     }
-    // The last line: add an instrument.
-    const nh = Math.round(W.tokenPx('--seq-row-new-h', 26));
+    // The last line: add an instrument. Its words wrap within the part of the grid on show, and the
+    // line grows to hold them (item 60), so they read whole in a narrow window. Only the window's
+    // width changes it, never an edit.
+    const fontPx = Math.round(W.tokenPx('--seq-ruler-font', 11));
+    measurer.font = '500 ' + fontPx + 'px ' + W.token('--font-ui');
+    textRoom = Math.max(40, Math.min(room > 0 ? room : 1e6, Math.ceil(total * ppt) + END_PAD) - 16);
+    newLines = wrapWords(measurer, word('seq.newRow', 'Drag a sound from the browser to here for a new instrument, or onto an instrument to change its sound.'), textRoom);
+    const lineH = Math.round(fontPx * 1.35);
+    const nh = Math.max(Math.round(W.tokenPx('--seq-row-new-h', 26)), newLines.length * lineH + 8);
     rows.push({ trackId: '', kind: 'new', steps: false, pitch: -1, y, h: nh });
     const rowsEnd = y;
     y += nh;

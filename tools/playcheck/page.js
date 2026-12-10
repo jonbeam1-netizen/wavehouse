@@ -53,6 +53,8 @@
 //   - item 68 (checkItem68): the top bar's fullscreen button, pressed with the real pointer, asks the
 //     browser (a check page's frame may not fill the screen: then the game says so, no error); the
 //     page going into and out of fullscreen lights the button and changes its words; its hint
+//   - item 60 (checkItem60): the hint bar says in plain words what a synth part (oscillator, filter,
+//     routes) and a modulation source (envelope, LFO, random) is
 // Before a click on a canvas (or a look at the screen) that must show what just changed, it waits
 // until the game has drawn every change (GAME.debug.drawn), not a fixed time: a hidden browser
 // window draws only about once a second.
@@ -273,6 +275,7 @@ async function main() {
   await checkItem58Auto(win, d);
   await checkItem66(win, d);
   await checkItem68(win, d);
+  await checkItem60(win, d);
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
@@ -2003,4 +2006,31 @@ async function checkItem68(win, d) {
   const hint = d.hints && d.hints.about ? d.hints.about(btn) : null;
   const words = hint ? JSON.stringify(hint) : '';
   check('item 68: the hint bar explains the button (Fullscreen, Esc to go back)', /Fullscreen/.test(words) && /Esc/.test(words), words.slice(0, 200));
+}
+
+/**
+ * Item 60 (light): plain meanings in the hint bar for the synth's parts and its modulation sources.
+ * @param {any} win    the game's window
+ * @param {any} d      its GAME.debug
+ * @returns {Promise<void>}
+ */
+async function checkItem60(win, d) {
+  const doc = win.document;
+  const s = d.song();
+  const synth = s.trackOrder.find((/** @type {string} */ t) => s.tracks[t].kind === 'synth');
+  if (!synth) { check('item 60: a synth to look at', false, 'none in the song'); return; }
+  d.windows.instrument(synth);
+  await shown(d);
+  await sleep(300);
+  /** @param {string} sel @returns {string} */
+  const says = (sel) => { const el = doc.querySelector(sel); return el && d.hints ? JSON.stringify(d.hints.about(el)) : '(none: ' + sel + ')'; };
+  const osc = says('.blk-osc1 .blk-title');
+  const filter = says('.blk-filter1 .blk-title');
+  const env = says('.src-tab-name[data-zone="env"]');
+  const lfo = [...doc.querySelectorAll('.src-tab-name[data-zone="lfo"]')].map((el) => JSON.stringify(d.hints.about(el)));
+  check('item 60: over "Osc 1" the hint bar says what an oscillator is; over "Filter 1" what a filter does',
+    /oscillator/i.test(osc) && /Osc 1/.test(osc) && /cuts part of the sound/.test(filter), osc.slice(0, 120) + ' / ' + filter.slice(0, 120));
+  check('item 60: over the Env, LFO and Rnd tabs it says what an envelope, an LFO and a random source is',
+    /envelope: a shape/i.test(env) && lfo.some((t) => /slow wave/.test(t)) && lfo.some((t) => /random source/.test(t)), env.slice(0, 120) + ' / ' + lfo.length + ' tabs');
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
 }

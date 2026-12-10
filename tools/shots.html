@@ -151,6 +151,8 @@ const VIEWS = {
   title: [],
   // The floating windows: the tidy default, and each built-in layout.
   workspace: [...START, { layout: 'default' }, { beat: true }],
+  // Item 60: the empty rows' words in a fresh song (no hits, no notes), in the default layout.
+  'empty-hints': [...START, { layout: 'default' }],
   'layout-default': [...START, { layout: 'default' }, { beat: true }],
   'layout-beat': [...START, { layout: 'beat' }, { beat: true }],
   'layout-arrange': [...START, { layout: 'arrange' }, { beat: true }],
@@ -681,7 +683,6 @@ async function run() {
         el.dispatchEvent(new win.PointerEvent('pointermove', o));
       }
     } else if (step.click) clickText(frame.contentDocument, step.click);
-    else if (step.act) debug.act(step.act[0], step.act[1] || {});
     else if (step.beat) paintBeat(debug);
     else if (step.song) paintSong(debug);
     else if (step.pattern) debug.act('patternSelect', { n: String(step.pattern - 1) });

@@ -955,3 +955,14 @@ Jon's go on item 58 part 1 (item 17 M): "idk how we will setup automation to mak
   `fullscreenState { on }`; `uiState.fullscreen` lights the button and swaps its picture and words.
 - The new browser window size reaches the windows the way any resize does (item 63); nothing else is done.
 - Checks: play check `checkItem68` (3 cases), steady case T7.
+
+## Added for item 60, light version (plain words for beginners; nothing moved)
+
+- `data/hints.json` `screen`: words drawn on the screens themselves. A list there is a few ways of saying one thing,
+  longest first; the sequencer draws the longest that fits whole in the part of the grid on show (`fitting` in
+  `view/sequencerPane.js`). The sequencer's last line ("Drag a sound from the browser...") wraps into as many lines
+  as it needs and that line grows to hold them (`wrapWords`; only the window's width changes it, never an edit).
+- The hint bar explains the synth's parts and its sources: the block titles carry `data-hint` `blk.<part>|<name>`
+  (soundPage.js, mixPage.js; the Routes title in modArea.js) and the Env / LFO / Rnd tabs `src.<kind>|<name>`
+  (modBand.js), with the words in `data/hints.json` (`blk.osc`, `blk.filter`, `src.env`, `src.lfo`, ...).
+- Checks: play check `checkItem60` (2 cases); `tools/shots.html` view `empty-hints`.

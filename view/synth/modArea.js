@@ -54,7 +54,10 @@ export function createModArea(ctx) {
   const sortBox = W.el('span', 'mod-sort');
   sortBox.append(W.el('span', 'bar-caption', 'Sort'), sort.el);
   const hint = W.el('span', 'panel-hint', 'Drag a source’s handle onto a knob to add a route · Alt + drag a knob to set its depth · Delete removes the picked route');
-  bar.append(W.el('h3', 'blk-title', 'Routes'), count, sortBox, hint);
+  const routesTitle = W.el('h3', 'blk-title', 'Routes');
+  // Item 60: what a route is, in plain words (data/hints.json "blk.routes").
+  routesTitle.dataset.hint = 'blk.routes|Routes';
+  bar.append(routesTitle, count, sortBox, hint);
 
   const table = W.el('div', 'mod-matrix');
   const head = W.el('div', 'mod-row mod-row-head');
