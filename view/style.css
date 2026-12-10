@@ -399,6 +399,9 @@
   --roll-key-font: 0.917rem;
   --roll-lane-h: 4.2rem;
   --roll-lane-strip-h: 1.35rem;
+  --roll-hit-ratio: var(--seq-step-ratio);
+  --roll-hit-min-w: 5px;
+  --roll-hit-radius: var(--seq-step-radius);
   --roll-note-radius: 2px;
   --roll-note-gap: 1px;
   --roll-note-edge-w: 1px;
@@ -421,6 +424,9 @@
   --roll-beat-line: rgba(255, 255, 255, 0.12);
   --roll-bar-line: var(--seq-bar-line);
   --roll-end-line: var(--accent-dim);
+  --roll-hit-on-base: var(--seq-step-on-base);
+  --roll-hit-lit-edge: var(--seq-step-lit-edge);
+  --roll-hit-length-alpha: 0.22;
   --roll-note-base: #0c0d0f;
   --roll-note-vel-min: 0.42;
   --roll-note-edge: rgba(0, 0, 0, 0.5);
@@ -586,6 +592,10 @@
   --pl-block-current-w: 3px;
   --pl-block-twice: var(--meter-clip);
   --pl-block-twice-ink: #ffffff;
+  --pl-block-quiet-wash: rgba(14, 15, 18, 0.62);
+  --pl-block-quiet-hatch: rgba(236, 232, 223, 0.16);
+  --pl-block-quiet-hatch-gap: 7px;
+  --pl-block-quiet-edge: rgba(236, 232, 223, 0.45);
   --pl-block-empty-text: rgba(236, 232, 223, 0.5);
   --pl-quiet-alpha: 0.42;
   --pl-hover-line: var(--roll-hover-line);

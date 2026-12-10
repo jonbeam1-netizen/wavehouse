@@ -404,6 +404,8 @@ export function createPianoRollPane(ctx) {
         edgeW: W.tokenPx('--roll-note-edge-w', 1), grip: W.token('--note-grip'), ink: W.token('--roll-note-ink'),
         pickedLine: W.token('--roll-picked-line'), pickedW: W.tokenPx('--roll-picked-line-w', 2), pickedWash: W.token('--roll-picked-wash'),
         cut: W.token('--roll-note-cut'), stripe: W.tokenPx('--seq-chance-stripe', 4),
+        hitRatio: W.tokenNumber('--roll-hit-ratio', 0.62), hitMinW: W.tokenPx('--roll-hit-min-w', 5), hitRadius: W.tokenPx('--roll-hit-radius', 2),
+        hitOnBase: W.tokenNumber('--roll-hit-on-base', 0.42), hitLit: W.token('--roll-hit-lit-edge'), hitLen: W.tokenNumber('--roll-hit-length-alpha', 0.22),
       };
       const fresh = new Set(ui.roll.fresh);
       const notes = Object.values(p.notes);
@@ -577,9 +579,11 @@ export function createPianoRollPane(ctx) {
 
   /**
    * A drum hit in the drum piano roll: a one-shot mark. A drum plays its sound to the end whatever
-   * the note's length, so the hit itself is what shows: a wedge at its start, as strong as its
-   * velocity; the note's length is only a faint bar behind it (its ends can still be dragged).
-   * Chance and repeats show as on any note: stripes cut out of the wedge, and ticks for the hits.
+   * the note's length, so the hit itself is what shows: a short rectangle standing up at its start
+   * (items 67 and 76: no triangles, the sequencer's step look), in the kit's colour, filled from
+   * the bottom as high as its velocity; the note's length is only a faint bar behind it (its ends
+   * can still be dragged). Chance and repeats show as in the sequencer: stripes cut out of the
+   * step, and the step cut into as many parts as it is played.
    * @param {CanvasRenderingContext2D} c
    * @param {import('../song/song.js').Note} note
    * @param {number} x
@@ -593,54 +597,62 @@ export function createPianoRollPane(ctx) {
    */
   function drawHit(c, note, x, y, nw, nh, color, picked, look) {
     // The length: a faint bar.
-    c.globalAlpha = 0.22;
+    c.globalAlpha = look.hitLen;
     c.fillStyle = color;
     c.fillRect(x, y + nh * 0.3, nw, nh * 0.4);
     c.globalAlpha = 1;
-    // The hit: a wedge from a full-height edge to a point.
-    const ww = Math.max(5, Math.min(nw, nh * 1.1, 22));
-    c.beginPath();
-    c.moveTo(x, y);
-    c.lineTo(x + ww, y + nh / 2);
-    c.lineTo(x, y + nh);
-    c.closePath();
+    // The hit: a step standing up, as wide as the theme's ratio of its height.
+    const sw = Math.max(look.hitMinW, Math.round(nh * look.hitRatio));
+    const sh = nh;
+    const r = Math.min(look.hitRadius, sw / 2);
     c.fillStyle = look.base;
+    box(c, x, y, sw, sh, r);
     c.fill();
-    c.globalAlpha = look.velMin + (1 - look.velMin) * note.vel;
     c.fillStyle = color;
+    c.globalAlpha = look.hitOnBase;
+    box(c, x, y, sw, sh, r);
     c.fill();
     c.globalAlpha = 1;
+    const vel = Math.max(0, Math.min(1, note.vel));
+    const lh = Math.max(2, Math.round(sh * vel));
+    c.save();
+    box(c, x, y, sw, sh, r);
+    c.clip();
+    c.fillRect(x, y + sh - lh, sw, lh);
+    c.restore();
     const chance = typeof note.chance === 'number' ? note.chance : 1;
-    if (chance < 1) {
+    const repeat = note.repeat || 1;
+    if (chance < 1 || repeat > 1) {
       c.save();
+      box(c, x, y, sw, sh, r);
       c.clip();
       c.fillStyle = look.cut;
-      const gapW = 1 + (1 - chance) * (look.stripe - 1);
-      for (let d = -nh; d < ww + nh; d += look.stripe + 1) {
+      if (chance < 1) {
+        // Stripes cut out of the step: the less likely, the wider the gaps.
+        const gapW = 1 + (1 - chance) * (look.stripe - 1);
         c.beginPath();
-        c.moveTo(x + d, y + nh);
-        c.lineTo(x + d + gapW, y + nh);
-        c.lineTo(x + d + gapW + nh, y);
-        c.lineTo(x + d + nh, y);
-        c.closePath();
+        for (let d = -sh; d < sw + sh; d += look.stripe + 1) {
+          c.moveTo(x + d, y + sh);
+          c.lineTo(x + d + gapW, y + sh);
+          c.lineTo(x + d + gapW + sh, y);
+          c.lineTo(x + d + sh, y);
+          c.closePath();
+        }
         c.fill();
       }
+      // A repeat: the step cut into as many parts as it is played.
+      for (let i = 1; i < repeat; i++) c.fillRect(Math.round(x + (sw * i) / repeat) - 1, y, 2, sh);
       c.restore();
     }
-    const repeat = note.repeat || 1;
-    if (repeat > 1) {
-      c.fillStyle = color;
-      for (let i = 1; i < repeat; i++) c.fillRect(Math.round(x + ww + (i * Math.max(3, nw - ww)) / repeat) - 1, y + nh * 0.2, 2, nh * 0.6);
-    }
-    c.lineWidth = picked ? look.pickedW : look.edgeW;
-    c.strokeStyle = picked ? look.pickedLine : look.edge;
-    c.beginPath();
-    c.moveTo(x + 0.5, y + 0.5);
-    c.lineTo(x + ww - 0.5, y + nh / 2);
-    c.lineTo(x + 0.5, y + nh - 0.5);
-    c.closePath();
+    // Its edge: the kit's colour (the light line when picked), and a lit top edge as in the sequencer.
+    c.lineWidth = picked ? look.pickedW : 1;
+    c.strokeStyle = picked ? look.pickedLine : color;
+    const inset = c.lineWidth / 2;
+    box(c, x + inset, y + inset, sw - inset * 2, sh - inset * 2, r);
     c.stroke();
-    if (picked) { c.fillStyle = look.pickedWash; c.fillRect(x, y + nh * 0.3, nw, nh * 0.4); }
+    c.fillStyle = look.hitLit;
+    c.fillRect(x + 1, y + 1, Math.max(0, sw - 2), 1);
+    if (picked) { c.fillStyle = look.pickedWash; c.fillRect(x + sw, y + nh * 0.3, Math.max(0, nw - sw), nh * 0.4); }
   }
 
   /**
