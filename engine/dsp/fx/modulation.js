@@ -15,6 +15,8 @@ import { glideShare } from './common.js';
 /** @typedef {import('./common.js').FxEnv} FxEnv */
 
 const TWO_PI = 2 * Math.PI;
+/** The chorus adds its two copies at this much each: they drift apart, so this keeps their sum about as loud as one. */
+const VOICE = Math.SQRT1_2;
 
 /**
  * A delay line of one channel whose length is a power of two (reads wrap with a mask).
@@ -159,8 +161,8 @@ export class Chorus {
       // Two copies a side, half a cycle apart; the right side's pair is moved by the spread.
       const a = TWO_PI * ph, b = TWO_PI * (ph + off);
       const s = 0.5 * swing;
-      const wl = 0.5 * (lineL.read(Math.max(2, base + s * (1 + Math.sin(a)))) + lineL.read(Math.max(2, base + s * (1 + Math.sin(a + TWO_PI * vp)))));
-      const wr = 0.5 * (lineR.read(Math.max(2, base + s * (1 + Math.sin(b)))) + lineR.read(Math.max(2, base + s * (1 + Math.sin(b + TWO_PI * vp)))));
+      const wl = VOICE * (lineL.read(Math.max(2, base + s * (1 + Math.sin(a)))) + lineL.read(Math.max(2, base + s * (1 + Math.sin(a + TWO_PI * vp)))));
+      const wr = VOICE * (lineR.read(Math.max(2, base + s * (1 + Math.sin(b)))) + lineR.read(Math.max(2, base + s * (1 + Math.sin(b + TWO_PI * vp)))));
       L[i] = x + (wl - x) * mix;
       R[i] = y + (wr - y) * mix;
     }
@@ -243,8 +245,9 @@ export class Flanger {
       lineR.write(flush(y + fb * br));
       bl = lineL.read(dl);
       br = lineR.read(dr);
-      // Strong feedback rings loud at the notes it favours: the copy is turned down to match.
-      const k = Math.sqrt(1 - (fb > 0 ? fb : -fb));
+      // Feedback makes it louder on average (and much louder at the notes it favours): the copy is
+      // turned down to keep its average loudness the same.
+      const k = Math.sqrt(1 - fb * fb);
       L[i] = x + (bl * k - x) * mix;
       R[i] = y + (br * k - y) * mix;
     }
@@ -345,7 +348,7 @@ export class Phaser {
         sr2 = or;
       }
       bl = sl; br = sr2;
-      const k = Math.sqrt(1 - (fb > 0 ? fb : -fb));
+      const k = Math.sqrt(1 - fb * fb);
       L[i] = x + (sl * k - x) * mix;
       R[i] = y + (sr2 * k - y) * mix;
     }
