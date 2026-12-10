@@ -38,6 +38,7 @@
     { layout: 'beat' }             switches to a built-in layout of the floating windows
     { only: 'pianoroll' }          one window alone, maximised (every other window hidden)
     { inst: 'synth' | 'drums' }    opens the instrument window of the first track of that kind
+    { drumList: 'kick' }           opens the Drum list of that pad of the first drum kit (item 61)
     { pin: true }                  pins the instrument window in front
     { pick: 'synth' | 'drums' }    picks the first track of that kind
     { winPx: [w, h] }              makes the instrument window that size in CSS px (not maximised),
@@ -253,6 +254,7 @@ const VIEWS = {
   'inst-route-menu': [...START, { layout: 'default' }, { song: true }, { mix: true }, { inst: 'synth' }, { wait: 300 }, { winPx: [1100, 560] }, { routeMenu: 'inst' }],
   'inst-effects': [...START, { layout: 'default' }, { song: true }, { mix: true }, { inst: 'synth' }, { wait: 300 }, { winPx: [1100, 560] }, { page: 'fx' }],
   'inst-drums': [...START, { layout: 'default' }, { song: true }, { mix: true }, { inst: 'drums' }, { wait: 300 }, { winPx: [1100, 560] }],
+  'inst-drum-list': [...START, { layout: 'default' }, { song: true }, { inst: 'drums' }, { wait: 300 }, { winPx: [1100, 560] }, { drumList: 'kick' }, { wait: 200 }],
   // Stage 3b: the sampler's window (with a loop set) at its design size and at a small size, maximised,
   // with its sound picker open, zoomed in; the browser's sampler lists; the kit's drum piano roll; the
   // drum panel with pads on bank sounds; the desk with a synth, a kit and a sampler.
@@ -662,6 +664,7 @@ async function run() {
     }
     else if (step.layout) debug.windows.layout(step.layout);
     else if (step.inst) debug.windows.instrument(firstTrack(debug, step.inst));
+    else if (step.drumList) debug.act('choiceOpen', { target: { scope: firstTrack(debug, 'drums'), param: step.drumList + '.type' } });
     else if (step.pick) debug.act('trackSelect', { id: firstTrack(debug, step.pick) });
     else if (step.knobDrag) debug.act('paramChange', { target: { scope: firstTrack(debug, 'synth'), param: step.knobDrag[0] }, value: step.knobDrag[1], phase: 'move', gesture: 'shot-knob' });
     else if (step.pin) debug.act('winPin', { id: debug.windows.list().filter((w) => w.shown).pop().id });

@@ -25,6 +25,7 @@ import { checkRoutes } from './routecheck.js';
 import { checkLive } from './livecheck.js';
 import { checkNoteValues } from './notecheck.js';
 import { checkAutomation } from './autocheck.js';
+import { checkDrumTypes } from './drumtypecheck.js';
 
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -841,7 +842,8 @@ async function checkDrums(engine, defs) {
     const s = stats(r.buffer);
     /** @type {string[]} */
     const quietPads = [];
-    pads.forEach((p, i) => { if (stats(r.buffer, i * gap, i * gap + 0.1).peak < 0.005) quietPads.push(p.id); });
+    // Over most of the pad's own gap: a swell (item 61) grows for a while before it is loud.
+    pads.forEach((p, i) => { if (stats(r.buffer, i * gap, i * gap + gap - 0.05).peak < 0.005) quietPads.push(p.id); });
     const tail = rmsIn(r.buffer, len - 0.2, len);
     record(g, kit.name + ': all ' + pads.length + ' pads sound, finite, bounded, then silent', s.finite && s.peak < 1 && quietPads.length === 0 && tail < 1e-4,
       'peak ' + s.peak.toFixed(3) + (quietPads.length ? ', silent: ' + quietPads.join(' ') : '') + ', end ' + tail.toExponential(1));
@@ -1525,7 +1527,15 @@ async function run() {
       say('Record, MIDI keyboard, metronome…');
       await checkLive(engine, data, record);
     }
-    if (want('drums')) await checkDrums(engine, defs);
+    if (want('drums')) {
+      await checkDrums(engine, defs);
+      say('Drum types of item 61…');
+      const prints = await checkDrumTypes(record, data);
+      // The text for drumprint.recorded.json, for re-recording on purpose.
+      /** @type {any} */ (window).GAME.debug.engineCheck.drumPrints = () => JSON.stringify(Object.assign({
+        about: 'Fingerprints of the drum types and kits of item 61 (tools/enginecheck/drumtypecheck.js), recorded with the engine that added them. Re-record only on purpose.',
+      }, prints));
+    }
     if (want('sampler')) {
       say('Sampler and sound bank…');
       const got = await checkSampler(record, data, engine);

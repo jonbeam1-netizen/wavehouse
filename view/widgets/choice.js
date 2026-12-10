@@ -86,7 +86,10 @@ export function createChoice(opts) {
       backdrop.dataset.action = ACTION_CANCEL;
       pop.append(backdrop);
     }
-    const list = el('div', 'choice-list' + (choices.length > 12 ? ' is-long' : ''));
+    // A def with choiceGroups ([{name, items: choice indices}], the drum types) lists its choices
+    // under those captions, without numbers.
+    const groups = Array.isArray(def.choiceGroups) && def.choiceGroups.length ? def.choiceGroups : null;
+    const list = el('div', 'choice-list' + (groups ? ' is-grouped' : choices.length > 12 ? ' is-long' : ''));
     // A long list runs down the first column, then the second, so numbers read in order.
     list.style.setProperty('--rows', String(Math.ceil(choices.length / 2)));
     list.setAttribute('role', 'listbox');
@@ -95,10 +98,22 @@ export function createChoice(opts) {
       item.type = 'button';
       item.dataset.choiceIndex = String(i);
       item.setAttribute('role', 'option');
-      item.append(el('span', 'choice-item-num', String(i + 1).padStart(2, '0')), el('span', 'choice-item-text', text));
+      if (!groups) item.append(el('span', 'choice-item-num', String(i + 1).padStart(2, '0')));
+      item.append(el('span', 'choice-item-text', text));
       items.push(item);
-      list.append(item);
+      if (!groups) list.append(item);
     });
+    if (groups) {
+      const placed = new Set();
+      const addGroup = (/** @type {string} */ caption, /** @type {number[]} */ ids) => {
+        const box = el('div', 'choice-group');
+        box.append(el('div', 'choice-group-name', caption));
+        for (const i of ids) if (items[i] && !placed.has(i)) { placed.add(i); box.append(items[i]); }
+        if (box.childElementCount > 1) list.append(box);
+      };
+      for (const g of groups) addGroup(String(g.name), Array.isArray(g.items) ? g.items : []);
+      addGroup('Other', choices.map((_, i) => i));
+    }
     pop.append(list);
     root.append(pop);
   }

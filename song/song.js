@@ -196,6 +196,14 @@ export const DEFAULTS = Object.freeze({
  */
 
 /**
+ * A drum a pad can play.
+ * @typedef {Object} DrumType
+ * @property {string} id
+ * @property {string} name
+ * @property {string} icon   the symbol it shows (view/drumIcons.js)
+ */
+
+/**
  * @typedef {Object} IdName
  * @property {string} id
  * @property {string} name
@@ -247,7 +255,9 @@ export const DEFAULTS = Object.freeze({
  * @typedef {Object} Defs
  * @property {{ params: ParamDef[], byId: Object<string, ParamDef>, sources: IdName[], wavetables: IdName[],
  *              lfoCount: number, macroCount: number, maxMods: number }} synth
- * @property {{ pads: IdName[], params: ParamDef[], byId: Object<string, ParamDef> }} drums
+ * @property {{ pads: IdName[], types: DrumType[], families: {name: string, items: number[]}[], params: ParamDef[], byId: Object<string, ParamDef> }} drums
+ *           types: every drum a pad can play (a pad's "type" param is an index into it: the pads' own
+ *           drums first, then the extra types of item 61); families: the types by family (indexes)
  * @property {{ params: ParamDef[], byId: Object<string, ParamDef>, filterTypes: number[], defaultSound: string }} sampler
  * @property {{ list: SoundDef[], byId: Object<string, SoundDef> }} sounds   the built-in sounds (data/sounds.json)
  * @property {{ types: Object<string, EffectTypeDef> }} effects
@@ -999,8 +1009,9 @@ export function padIndexOf(pitch) {
 }
 
 /**
- * The drum type a pad of a drum track plays: an index into Defs.drums.pads (each pad can be set
- * to play the drum of any pad). A track without that param plays the pad's own drum.
+ * The drum type a pad of a drum track plays: an index into Defs.drums.types (each pad can be set
+ * to play any drum: the pads' own, then the extra types). A track without that param plays the
+ * pad's own drum.
  * @param {Track} track
  * @param {Defs} defs
  * @param {number} index   pad index
@@ -1011,7 +1022,28 @@ export function padTypeOf(track, defs, index) {
   if (!pad) return index;
   const v = track && track.params ? track.params[pad.id + '.type'] : undefined;
   const t = isNumber(v) ? Math.round(v) : index;
-  return t >= 0 && t < defs.drums.pads.length ? t : index;
+  return t >= 0 && t < drumTypesOf(defs).length ? t : index;
+}
+
+/**
+ * Every drum type a pad can play (Defs made before item 61 have only the pads' own).
+ * @param {Defs} defs
+ * @returns {{id: string, name: string, icon?: string}[]}
+ */
+export function drumTypesOf(defs) {
+  return defs.drums.types && defs.drums.types.length ? defs.drums.types : defs.drums.pads;
+}
+
+/**
+ * The name of the drum type a pad of a drum track plays.
+ * @param {Track} track
+ * @param {Defs} defs
+ * @param {number} index   pad index
+ * @returns {string}
+ */
+export function padTypeName(track, defs, index) {
+  const type = drumTypesOf(defs)[padTypeOf(track, defs, index)];
+  return type ? type.name : '';
 }
 
 /**
@@ -1027,7 +1059,7 @@ export function padLabel(track, defs, index) {
   if (!pad) return '';
   const own = track && track.padNames ? track.padNames[pad.id] : undefined;
   if (typeof own === 'string' && own !== '') return own;
-  return defs.drums.pads[padTypeOf(track, defs, index)].name;
+  return padTypeName(track, defs, index);
 }
 
 /**

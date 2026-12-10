@@ -60,6 +60,14 @@ export const ICONS = Object.freeze({
   bell: ['M6.6 5.2H13.4L16.2 17.2H3.8Z', 'M8.4 5.2V2.4H11.6V5.2', 'M6.2 11.2h7.6'],
   // A shaker: a capsule with beads in it, and the shake.
   shaker: ['M4.3 13.5L13.5 4.3a2.6 2.6 0 0 1 3.7 3.7L8 17.2a2.6 2.6 0 0 1 -3.7 -3.7Z', 'M8.6 11.4h.01M11.2 8.8h.01M10.2 12.4h.01', 'M1.6 7.8l2-2M12.6 18.4l2-2'],
+  // A tall hand drum: its head, a shell that bulges and narrows, its foot.
+  conga: ['M5 4a5 1.6 0 1 0 10 0a5 1.6 0 1 0 -10 0', 'M5 4Q3.4 11 6.4 18.2M15 4Q16.6 11 13.6 18.2', 'M6.4 18.2h7.2'],
+  // Two wooden sticks, one across the other.
+  clave: ['M2.4 12.8L12.8 2.4M3.6 14L14 3.6M2.4 12.8l1.2 1.2M12.8 2.4l1.2 1.2', 'M5 16.4h12.6M5 18.2h12.6M5 16.4v1.8M17.6 16.4v1.8'],
+  // A frame drum ring with its jingles.
+  tambourine: ['M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0', 'M10 1.4v2.4M10 16.2v2.4M1.4 10h2.4M16.2 10h2.4', 'M4.4 4.4l1.6 1.6M15.6 15.6l-1.6-1.6'],
+  // A swell: a wedge that grows to its end.
+  swell: ['M2 16.4L18 3.6V16.4Z', 'M6 16.4v-3.2M10 16.4v-6.4M14 16.4v-9.6'],
   // A sound of the sound bank: a short wave in a frame.
   sound: ['M2.2 4.2h15.6v11.6H2.2Z', 'M4.2 10l1.4-2.6 1.4 5.2 1.4-7.4 1.4 9.6 1.4-6.6 1.4 4.2 1.4-2.4 1.4 1.4 1.4-1.4'],
   // A sampler: a wave between its start and end marks.
@@ -152,6 +160,7 @@ export function padIcon(track, defs, index) {
   const pad = defs.drums.pads[index];
   if (!pad) return 'sound';
   if (track && track.padSounds && track.padSounds[pad.id]) return 'sound';
-  const type = defs.drums.pads[padTypeOf(track, defs, index)];
-  return type ? type.id : pad.id;
+  const type = (defs.drums.types || defs.drums.pads)[padTypeOf(track, defs, index)];
+  // A drum type may borrow another's symbol (data/drumParams.json "types": icon).
+  return type ? (/** @type {any} */ (type).icon || type.id) : pad.id;
 }

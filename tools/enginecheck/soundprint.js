@@ -237,7 +237,7 @@ export function renderDrums(bench, kit, notes, seconds) {
  * @param {Defs} defs
  * @returns {number[][]}
  */
-function drumNotes(defs) {
+export function drumNotes(defs) {
   const pads = defs.drums.pads;
   /** @type {number[][]} */
   const notes = [];

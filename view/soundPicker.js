@@ -13,7 +13,7 @@
 import * as W from './widgets/index.js';
 import { iconSvg } from './drumIcons.js';
 import { soundOutline, outlinePath, padName } from './soundBank.js';
-import { padTypeOf } from '../song/song.js';
+import { padTypeName } from '../song/song.js';
 import { createSongSoundList, fileButton } from './ownSounds.js';
 import { ACTION_SOUND_PICK, ACTION_CANCEL } from '../input/actions.js';
 
@@ -122,7 +122,7 @@ export function createSoundPicker(ctx) {
       drum.dataset.track = t.id;
       drum.dataset.pad = String(forPad ? m.pad : -1);
       W.setClass(drum, 'is-current', forPad && !current);
-      if (forPad && padDef) W.setText(drumText, current ? 'Back to its drum (' + defs.drums.pads[padTypeOf(t, defs, m.pad)].name + ')' : 'Plays its drum now');
+      if (forPad && padDef) W.setText(drumText, current ? 'Back to its drum (' + padTypeName(t, defs, m.pad) + ')' : 'Plays its drum now');
       // Under the box it was opened from; above it when there is no room below.
       const key = t.id + '|' + m.pad;
       if (key !== openFor) {

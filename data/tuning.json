@@ -120,7 +120,22 @@
         "tomHigh": { "model": "tom", "gainDb": -3.1, "hz": 175, "sweep": 0.6, "sweepMs": 50, "decayMs": 340, "clickMs": 2 },
         "cymbal": { "model": "cymbal", "gainDb": -5.4, "hz": 530, "decayMs": 1500, "noiseHz": 6000, "clickMs": 1 },
         "bell": { "model": "bell", "gainDb": -2.8, "hz": 560, "decayMs": 320 },
-        "shaker": { "model": "shaker", "gainDb": 1.4, "noiseHz": 8000, "decayMs": 110, "attackMs": 18 }
+        "shaker": { "model": "shaker", "gainDb": 1.4, "noiseHz": 8000, "decayMs": 110, "attackMs": 18 },
+        "_types": "Item 61: the extra drum types (data/drumParams.json \"types\"), same idea: each model reads its numbers here (engine/dsp/drums.js).",
+        "boom": { "model": "boom", "gainDb": -2.3, "hz": 46, "sweep": 3, "sweepMs": 22, "glideSt": 7, "glideMs": 260, "sat": 1.6, "decayMs": 1500, "clickMs": 3 },
+        "punch": { "model": "punch", "gainDb": 1.1, "hz": 54, "sweep": 6, "sweepMs": 24, "ratio": 2.7, "knockMs": 45, "noiseHz": 3800, "tickMs": 10, "decayMs": 330, "clickMs": 2 },
+        "snap": { "model": "snap", "gainDb": 9.0, "hz": 1750, "bodyMs": 28, "noiseHz": 2300, "decayMs": 75, "clickMs": 1, "attackMs": 1.2 },
+        "roomClap": { "model": "clap", "gainDb": 5.0, "noiseHz": 1050, "bursts": 4, "burstMs": 11, "decayMs": 520 },
+        "crack": { "model": "snare", "gainDb": -2.3, "hz": 390, "ratio": 1.48, "bodyMs": 240, "noiseHz": 4800, "decayMs": 75, "clickMs": 1 },
+        "dustyHat": { "model": "dusty", "gainDb": 1.2, "hz": 380, "decayMs": 70, "noiseHz": 6500, "holdMax": 4, "clickMs": 1, "attackMs": 1 },
+        "ride": { "model": "ride", "gainDb": -3.7, "hz": 360, "ratios": [1, 1.483, 1.932, 2.546, 2.63, 3.897], "decayMs": 2000, "noiseHz": 5200, "pingRatio": 2.1, "pingRatio2": 2.76, "pingMs": 700, "clickMs": 1 },
+        "crash": { "model": "cymbal", "gainDb": -6.0, "hz": 470, "ratios": [1, 1.215, 1.623, 2.087, 2.711, 3.302], "decayMs": 2300, "noiseHz": 4200, "clickMs": 1 },
+        "conga": { "model": "hand", "gainDb": -3.5, "hz": 196, "sweep": 0.18, "sweepMs": 30, "ratio": 1.59, "noiseHz": 2400, "slapMs": 18, "decayMs": 280 },
+        "bongo": { "model": "hand", "gainDb": -2.4, "hz": 330, "sweep": 0.15, "sweepMs": 22, "ratio": 1.62, "noiseHz": 3200, "slapMs": 14, "decayMs": 170 },
+        "cowbell": { "model": "cowbell", "gainDb": 0.0, "hz": 545, "ratios": [1, 1.4815], "bandRatio": 1.5, "strikeMs": 14, "ring": 0.35, "decayMs": 420, "clickMs": 1 },
+        "clave": { "model": "clave", "gainDb": -3.0, "hz": 2450, "ratio": 0.44, "decayMs": 55, "clickMs": 1 },
+        "tambourine": { "model": "tamb", "gainDb": -2.3, "hz": 2100, "ratios": [1, 1.38, 1.79, 2.31, 2.84, 3.52], "bursts": 3, "burstMs": 9, "noiseHz": 7000, "decayMs": 260 },
+        "swell": { "model": "swell", "gainDb": -2.2, "hz": 480, "riseMs": 900, "startHz": 500, "topHz": 8000, "decayMs": 70 }
       }
     },
     "seq": { "maxEvents": 256, "maxHeld": 256 },
