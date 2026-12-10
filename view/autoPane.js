@@ -65,17 +65,17 @@ export function createAutoPane(ctx) {
     scope: 'autoEd', list: true, width: '5.6rem',
   });
   lengthBox.el.classList.add('auto-length');
-  lengthBox.el.title = 'How long the clip is. A block longer than its clip plays the line again; a shorter one plays only its start.';
+  lengthBox.el.dataset.hint = 'How long the clip is. A block longer than its clip plays the line again; a shorter one plays only its start.';
   const snapBox = W.createChoice({
     def: { id: 'snap', name: 'Snap', kind: 'choice', min: 0, max: AUTO_SNAPS.length - 1, choices: AUTO_SNAPS.map((s) => s.label) },
     scope: 'autoEd', list: true, width: '5.4rem',
   });
-  snapBox.el.title = 'What points land on in time. Hold Alt while dragging to leave the grid.';
+  snapBox.el.dataset.hint = 'What points land on in time. Hold Alt while dragging to leave the grid.';
   const removeBtn = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn auto-remove', 'Remove clip'));
   removeBtn.type = 'button';
   removeBtn.dataset.action = ACTION_AUTO_TOOL;
   removeBtn.dataset.tool = 'remove';
-  removeBtn.title = 'Remove this clip and every block of it from the song (undo brings them back)';
+  removeBtn.dataset.hint = 'Remove this clip and every block of it from the song (undo brings them back)';
   const tools = [W.el('span', 'bar-caption', 'Length'), lengthBox.el, W.el('span', 'bar-caption', 'Snap'), snapBox.el, W.el('span', 'pl-tools-space'), removeBtn];
 
   // ---- body ----
@@ -96,6 +96,7 @@ export function createAutoPane(ctx) {
   const play = W.el('div', 'play-marker auto-play');
   play.hidden = true;
   const empty = W.el('p', 'auto-empty', 'No automation clip picked. Right click a knob or fader and pick “Automate”, or double-click a clip’s block on the playlist.');
+  sharp.canvas.dataset.hint = 'auto.grid';
   area.append(sharp.canvas, play);
   body.append(axis, area);
   el.append(head, body, empty);

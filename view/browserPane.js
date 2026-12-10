@@ -38,14 +38,14 @@ export function createBrowserPane(ctx) {
   close.type = 'button';
   close.dataset.action = ACTION_PANE_TOGGLE;
   close.dataset.id = 'browser';
-  close.title = 'Hide the browser';
+  close.dataset.hint = 'Hide the browser';
   close.setAttribute('aria-label', 'Hide the browser');
   head.append(W.el('span', 'pane-title', 'Browser'), W.el('span', 'topbar-spacer'), close);
 
   const body = W.el('div', 'browser-body');
   // This song's own loaded sounds (and a sound file from the PC dropped on them goes into the song).
   const ownHead = W.el('p', 'browser-caption', 'This song’s sounds');
-  ownHead.title = 'Sound files you and your friends loaded into this song. Drop one on a sampler, on a pad row of a kit, or on empty space for a new sampler.';
+  ownHead.dataset.hint = 'Sound files you and your friends loaded into this song. Drop one on a sampler, on a pad row of a kit, or on empty space for a new sampler.';
   const own = createSongSoundList({ defs, mode: 'browser' });
   const ownBox = W.el('div', 'browser-own');
   ownBox.append(ownHead, own.el);
@@ -58,7 +58,7 @@ export function createBrowserPane(ctx) {
   const samplers = createSoundList({ presets: defs.presets.sampler || [], layout: 'column', kinds: false });
   // The sound bank's own sounds, by group, as presets of the list (their tag is their group).
   const bankHead = W.el('p', 'browser-caption', 'Built-in sounds');
-  bankHead.title = 'Sounds made by our own drum machine and synth. Drop one on a sampler, on a pad row of a kit, or on empty space for a new sampler.';
+  bankHead.dataset.hint = 'Sounds made by our own drum machine and synth. Drop one on a sampler, on a pad row of a kit, or on empty space for a new sampler.';
   /** @type {string[]} */
   const groups = [];
   const all = defs.sounds ? defs.sounds.list : [];

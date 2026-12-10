@@ -102,8 +102,10 @@ async function boot() {
   /** @type {any} */ let netTiming = null;
   /** @type {any} */ let filesConfig = null;
   /** @type {any} */ let layoutsConfig = null;
+  // The hint bar's words (item 59). Without the file the bar stays empty; nothing else needs it.
+  /** @type {any} */ let hintsFile = null;
   try {
-    [data, netTiming, filesConfig, layoutsConfig] = await Promise.all([loadData(), fetchData('net.json'), fetchData('files.json'), fetchData('layouts.json')]);
+    [data, netTiming, filesConfig, layoutsConfig, hintsFile] = await Promise.all([loadData(), fetchData('net.json'), fetchData('files.json'), fetchData('layouts.json'), fetchData('hints.json')]);
     if (!layoutsConfig) throw new Error('data/layouts.json could not be read');
   } catch (err) {
     title.update({ mutedByAddress, engine: offInfo, ready: false, error: err instanceof Error ? err.message : String(err) });
@@ -162,7 +164,7 @@ async function boot() {
     defs, lfoSyncBeats: (data.tuning.engine && data.tuning.engine.lfoSyncBeats) || [],
     tuning: data.tuning.engine,
     name: GAME_NAME, playtest: PLAYTEST, date: PLAYTEST_DATE,
-    windows: layoutsConfig,
+    windows: layoutsConfig, hints: hintsFile,
   });
   workspace.el.hidden = true;
   root.append(workspace.el);
@@ -300,6 +302,9 @@ async function boot() {
         if (k.has('toast')) safely(() => w.toast(ui));
         if (k.has('presence') || k.has('panes') || k.has('roll') || k.has('playlist') || k.has('seq') || k.has('layout')) safely(() => w.presence(ui));
       }
+      // The hint bar follows the pointer and the control being moved, so it is asked every redraw
+      // (it changes the page only when what it says changed).
+      safely(() => w.hint(song, ui));
     }
   }
 
@@ -451,6 +456,19 @@ async function boot() {
     debug: {
       /** @returns {Object} everything worth knowing at a glance */
       info: () => ({ game: GAME_NAME, playtest: PLAYTEST, date: PLAYTEST_DATE, mutedByAddress, engine: engine.info(), screen: ui.screen, tracks: store.song.trackOrder.length }),
+      /**
+       * The hint bar (item 59, view/hintBar.js). hints.now() is what it says now; hints.about(el)
+       * what it would say with the pointer over that element; hints.audit() every control, button
+       * and hinted element on screen with what it says (those it says nothing about first).
+       */
+      hints: {
+        now: () => workspace.hintBar.resolve(shownSong(store.song, ui.autoShown), ui),
+        /** @param {Element} el */
+        about: (el) => workspace.hintBar.resolve(shownSong(store.song, ui.autoShown), ui, workspace.hintBar.hoverOf(el)),
+        /** @param {Element} [root] */
+        audit: (root) => workspace.hintBar.audit(shownSong(store.song, ui.autoShown), ui, root),
+        file: () => workspace.hintBar.file,
+      },
       /** @returns {number} loudest sample going to the speakers right now (0 when muted) */
       outputPeakNow: () => engine.outputPeakNow(),
       /** @returns {import('./engine/engine.js').EngineInfo} */

@@ -58,7 +58,7 @@ export function createModArea(ctx) {
 
   const table = W.el('div', 'mod-matrix');
   const head = W.el('div', 'mod-row mod-row-head');
-  const headCell = (/** @type {string} */ text, /** @type {string} */ title) => { const s = W.el('span', '', text); if (title) { s.title = title; s.dataset.hint = title; } return s; };
+  const headCell = (/** @type {string} */ text, /** @type {string} */ title) => { const s = W.el('span', '', text); if (title) { s.dataset.hint = title; } return s; };
   head.append(
     headCell('Source', 'What moves the knob'),
     headCell('Curve', 'Bends the source before it is used: middle = as it is, left = it rises fast and flattens, right = it stays low and shoots up late.'),
@@ -101,7 +101,7 @@ export function createModArea(ctx) {
     btn.type = 'button';
     btn.dataset.action = ACTION_MOD_TARGET;
     btn.dataset.param = def.id;
-    if (def.hint) btn.title = def.hint;
+    if (def.hint) btn.dataset.hint = def.hint;
     targetButtons.push(btn);
     block.append(btn);
   }
@@ -145,7 +145,7 @@ export function createModArea(ctx) {
     target.type = 'button';
     target.dataset.action = ACTION_MOD_TARGET_OPEN;
     target.dataset.id = m.id;
-    target.title = 'Pick another knob for this route';
+    target.dataset.hint = 'Pick another knob for this route';
     const targetText = W.el('span', 'choice-name-text');
     target.append(targetText, W.el('span', 'choice-caret'));
     const depth = W.createFader({
@@ -172,7 +172,7 @@ export function createModArea(ctx) {
     remove.type = 'button';
     remove.dataset.action = ACTION_MOD_REMOVE;
     remove.dataset.id = m.id;
-    remove.title = 'Remove this route';
+    remove.dataset.hint = 'Remove this route';
     remove.setAttribute('aria-label', 'Remove this route');
     el.append(src.el, curve.el, depth.el, way, target, via.el, on, remove);
     return {
@@ -190,12 +190,12 @@ export function createModArea(ctx) {
         curve.update({ value: mod.curve || 0, active: ui.activeKey === 'modcurve:' + t.id + '|' + mod.id });
         const two = effectiveWay(mod, !!bi[i]) === 'two';
         W.setText(way, two ? '↕ Two ways' : '↑ One way');
-        way.title = (two ? 'The knob swings to both sides of where it stands.' : 'The knob only moves one way from where it stands.') + ' Click to switch.';
+        way.dataset.hint = (two ? 'The knob swings to both sides of where it stands.' : 'The knob only moves one way from where it stands.') + ' Click to switch.';
         W.setClass(way, 'is-set', mod.way === 'one' || mod.way === 'two');
         const isOn = mod.amount !== 0;
         W.setClass(on, 'is-on', isOn);
         on.setAttribute('aria-pressed', isOn ? 'true' : 'false');
-        on.title = isOn ? 'Switch this route off (its depth is kept for when you switch it on again)' : 'Switch this route on again';
+        on.dataset.hint = isOn ? 'Switch this route off (its depth is kept for when you switch it on again)' : 'Switch this route on again';
         W.setClass(el, 'is-route-off', !isOn);
         W.setClass(el, 'is-selected', ui.selectedMod === mod.id);
       },

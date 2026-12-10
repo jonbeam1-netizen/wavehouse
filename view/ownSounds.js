@@ -129,7 +129,7 @@ export function createMark(cls, words, keep) {
       W.setClass(el, 'is-coming', m.kind === 'coming');
       el.style.setProperty('--own-pct', String(m.pct / 100));
       if (words) W.setText(text, m.short);
-      el.title = m.text;
+      el.dataset.hint = m.text;
       el.dataset.hint = m.text;
     },
   };
@@ -150,7 +150,7 @@ export function fileButton(cls, text, title) {
   input.accept = 'audio/*,.wav,.mp3,.ogg,.flac,.m4a,.aif,.aiff';
   input.dataset.file = ACTION_SOUND_FILE;
   el.append(W.el('span', 'file-btn-text', text), input);
-  el.title = title;
+  el.dataset.hint = title;
   el.dataset.hint = title;
   return {
     el, input,
@@ -195,7 +195,7 @@ export function createNoteLine(cls) {
   const close = /** @type {HTMLButtonElement} */ (W.el('button', 'icon-btn own-note-close', '×'));
   close.type = 'button';
   close.dataset.action = ACTION_SOUND_NOTE_CLOSE;
-  close.title = 'Close this note';
+  close.dataset.hint = 'Close this note';
   close.setAttribute('aria-label', 'Close this note');
   el.append(text, close);
   el.hidden = true;
@@ -264,7 +264,7 @@ export function createSongSoundList(ctx) {
   const root = W.el('div', 'own-list own-list-' + ctx.mode);
   const head = W.el('div', 'own-list-head');
   const use = W.el('span', 'own-use');
-  use.title = 'How much of what one song can hold is used: at most ' + defs.limits.maxSounds + ' loaded sounds of at most ' + defs.limits.maxSoundSeconds + ' seconds each.';
+  use.dataset.hint = 'How much of what one song can hold is used: at most ' + defs.limits.maxSounds + ' loaded sounds of at most ' + defs.limits.maxSoundSeconds + ' seconds each.';
   const load = fileButton('pill-btn own-load', 'Load from my PC…', 'Load a sound file of your own (WAV, MP3, OGG, FLAC; at most ' + defs.limits.maxSoundSeconds + ' seconds). It goes into this song, and to the friends in your room who take sounds.');
   head.append(use, load.el);
   // The picker has its own "A sound from my PC…" at its end.
@@ -301,12 +301,12 @@ export function createSongSoundList(ctx) {
             use1.dataset.id = FILE + id;
             use1.dataset.track = target.track;
             use1.dataset.pad = target.pad;
-            use1.title = st.name + ': click to use it';
+            use1.dataset.hint = st.name + ': click to use it';
           } else {
             use1.dataset.action = ACTION_PRESET_LOAD;
             use1.dataset.id = FILE + id;
             use1.dataset.sound = FILE + id;
-            use1.title = st.name + ': click to give it to the selected sampler (or the picked pad of the selected kit). Drag it onto a sampler, onto a pad row of a kit, or onto empty space for a new sampler.';
+            use1.dataset.hint = st.name + ': click to give it to the selected sampler (or the picked pad of the selected kit). Drag it onto a sampler, onto a pad row of a kit, or onto empty space for a new sampler.';
           }
           W.setClass(use1, 'is-current', target.current === id);
           const thumb = W.svg('svg', { class: 'smp-thumb own-thumb', viewBox: '0 0 ' + THUMB_W + ' ' + THUMB_H, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
@@ -316,7 +316,7 @@ export function createSongSoundList(ctx) {
           const name = W.el('span', 'own-name', st.name || 'Sound');
           const facts = W.el('span', 'own-facts', st.seconds.toFixed(2) + ' s · ' + (st.channels > 1 ? 'stereo' : 'mono') + ' · ' + bytesText(st.bytes));
           const who = W.el('span', 'own-who', usersText(song, defs, st));
-          who.title = st.users.length ? usersText(song, defs, st) : 'No instrument plays this sound yet';
+          who.dataset.hint = st.users.length ? usersText(song, defs, st) : 'No instrument plays this sound yet';
           const words = W.el('span', 'own-words');
           const line = W.el('span', 'own-line');
           line.append(name, facts);
@@ -324,7 +324,7 @@ export function createSongSoundList(ctx) {
           // Not on this PC, or on its way: said in words under the name, in the mark's colour.
           if (m) {
             const say = W.el('span', 'own-state is-' + m.kind, m.kind === 'missing' ? 'No sound here' : m.pct > 0 ? 'Arriving: ' + m.pct + '%' : 'Asked for: on its way');
-            say.title = m.text;
+            say.dataset.hint = m.text;
             words.append(say);
           }
           use1.append(iconSvg('file', 'own-icon'), thumb, words);
@@ -348,8 +348,8 @@ export function createSongSoundList(ctx) {
             ren.type = 'button';
             ren.dataset.action = ACTION_OWN_SOUND_RENAME_START;
             ren.dataset.id = id;
-            ren.title = 'Rename ' + st.name + ' (for everyone in the song)';
-            ren.setAttribute('aria-label', ren.title);
+            ren.dataset.hint = 'Rename ' + st.name + ' (for everyone in the song)';
+            ren.setAttribute('aria-label', ren.dataset.hint);
             tools.push(ren);
           }
           const rm = /** @type {HTMLButtonElement} */ (W.el('button', 'icon-btn own-rm', '×'));
@@ -359,8 +359,8 @@ export function createSongSoundList(ctx) {
           const used = st.users.length > 0;
           W.setClass(rm, 'is-unavailable', used);
           rm.setAttribute('aria-disabled', used ? 'true' : 'false');
-          rm.title = used ? 'Cannot be removed while it is played (' + usersText(song, defs, st) + '). Give ' + (st.users.length === 1 ? 'that instrument' : 'them') + ' another sound first.' : 'Take ' + st.name + ' out of this song (one undo step)';
-          rm.setAttribute('aria-label', rm.title);
+          rm.dataset.hint = used ? 'Cannot be removed while it is played (' + usersText(song, defs, st) + '). Give ' + (st.users.length === 1 ? 'that instrument' : 'them') + ' another sound first.' : 'Take ' + st.name + ' out of this song (one undo step)';
+          rm.setAttribute('aria-label', rm.dataset.hint);
           tools.push(rm);
           const fix = fixOf(m);
           if (fix && ctx.mode === 'browser') {

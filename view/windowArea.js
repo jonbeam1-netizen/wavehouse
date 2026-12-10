@@ -41,8 +41,15 @@ const ICONS = {
   pin: 'M4.2 1.8h3.6l-.6 3.3 1.8 1.7H3l1.8-1.7zM6 6.8v3.6',
 };
 
+/** A window button's name for screen readers, by the key of its hint (the words are in data/hints.json). */
+const LABELS = {
+  'win.max': 'Maximise', 'win.restore': 'Back to a window', 'win.close': 'Close', 'win.pin': 'Pin', 'win.pinned': 'Pinned',
+  'inst.max': 'Maximise', 'inst.restore': 'Back to a window', 'inst.close': 'Close', 'inst.shrink': 'Shrink to the tray',
+};
+
 /**
- * A small window button with a drawn icon.
+ * A small window button with a drawn icon. What it does is said by the hint bar (item 59): its
+ * hint is a key of data/hints.json, optionally "key|subject".
  * @param {'close'|'max'|'shrink'|'pin'} kind
  * @param {string} action
  * @param {string} hint
@@ -67,10 +74,10 @@ export function winButton(kind, action, hint) {
     },
     /** @param {string} text */
     hint(text) {
-      if (b.title === text) return;
-      b.title = text;
+      if (b.dataset.hint === text) return;
       b.dataset.hint = text;
-      b.setAttribute('aria-label', text);
+      const key = text.split('|')[0];
+      b.setAttribute('aria-label', /** @type {any} */ (LABELS)[key] || key);
     },
   };
   api.hint(hint);
@@ -149,11 +156,12 @@ export function createWindowArea() {
       } else {
         const bar = W.el('header', 'win-bar');
         bar.dataset.winMove = '1';
+        bar.dataset.hint = 'win.bar|' + def.title;
         sub = W.el('span', 'win-sub');
         const btns = W.el('div', 'win-btns');
-        max = winButton('max', ACTION_WIN_MAX, 'Maximise (or double-click the title bar)');
+        max = winButton('max', ACTION_WIN_MAX, 'win.max');
         max.el.dataset.id = def.id;
-        const close = winButton('close', ACTION_WIN_CLOSE, 'Close ' + def.title + (def.key ? ' (' + def.key + ' shows it again)' : ''));
+        const close = winButton('close', ACTION_WIN_CLOSE, 'win.close|Close ' + def.title + (def.key ? ' (' + def.key + ')' : ''));
         close.el.dataset.id = def.id;
         btns.append(max.el, close.el);
         bar.append(W.el('span', 'win-mark'), W.el('span', 'win-title', def.title), sub);
@@ -242,7 +250,7 @@ export function createWindowArea() {
         W.setClass(f.el, 'is-drag', drag);
         if (f.max) {
           f.max.icon(w.max ? 'restore' : 'max');
-          f.max.hint(w.max ? 'Back to a window (or double-click the title bar)' : 'Maximise (or double-click the title bar)');
+          f.max.hint(w.max ? 'win.restore' : 'win.max');
         }
         if (was !== sizeKey) resized.push(id);
       }

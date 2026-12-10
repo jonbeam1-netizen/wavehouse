@@ -62,7 +62,7 @@ function button(cls, text, action, data, title) {
   b.type = 'button';
   b.dataset.action = action;
   if (data) for (const [k, v] of Object.entries(data)) b.dataset[k] = v;
-  if (title) { b.title = title; b.setAttribute('aria-label', title); }
+  if (title) { b.dataset.hint = title; b.setAttribute('aria-label', title); }
   return b;
 }
 
@@ -225,14 +225,14 @@ export function createSlotColumn(ctx) {
     const scope = 'slot:' + fx.id;
     const pick = button('slot-name', '', ACTION_SLOT_PICK, { mixer: String(n), slot: String(s) });
     pick.dataset.dragHandle = '1';
-    pick.title = typeName + ' in slot ' + (s + 1) + ': click for its controls, drag to another slot to move it (onto another strip: to that mixer track; Ctrl: a copy). Right click for its menu.';
+    pick.dataset.hint = typeName + ' in slot ' + (s + 1) + ': click for its controls, drag to another slot to move it (onto another strip: to that mixer track; Ctrl: a copy). Right click for its menu.';
     const label = W.el('span', 'slot-type-name', typeName);
     const gr = fx.type === 'compressor' ? W.el('span', 'slot-gr') : null;
     pick.append(label);
     if (gr) { const fill = W.el('span', 'slot-gr-fill'); gr.append(fill); pick.append(gr); }
     const mix = W.createKnob({ def: SLOT_MIX, scope, size: 'sm', label: 'How much' });
     mix.el.classList.add('slot-knob');
-    mix.el.title = 'How much of ' + typeName + ' is heard (0 = as if it were off). Drag up or down; double-click: all of it.';
+    mix.el.dataset.hint = 'How much of ' + typeName + ' is heard (0 = as if it were off). Drag up or down; double-click: all of it.';
     const power = W.createToggle({ def: { id: 'on', name: typeName + ' on', kind: 'toggle', min: 0, max: 1 }, scope, look: 'power' });
     power.el.classList.add('slot-power');
     const more = button('icon-btn slot-more', '⋯', ACTION_SLOT_MENU, { mixer: String(n), slot: String(s) }, 'Replace, remove, move up or down');
@@ -301,7 +301,7 @@ export function createSlotColumn(ctx) {
         : goes ? '↓ then this track’s fader, pan, mute and solo, into ' + goes
           : '↓ then this track’s fader, pan, mute and solo, then nowhere: it has no route, so it is silent';
       W.setText(foot, footText);
-      if (foot.title !== footText) foot.title = footText;
+      if (foot.dataset.hint !== footText) foot.dataset.hint = footText;
       W.setClass(foot, 'is-nowhere', n > 0 && !goes);
 
       // Who plays into it: chips in the instruments' colours (made again only when that changed).
@@ -316,24 +316,24 @@ export function createSlotColumn(ctx) {
           const chip = W.el('span', 'mx-chip');
           chip.style.setProperty('--track-color', 'var(--track-' + t.color + ')');
           chip.append(W.el('span', 'mx-chip-dot'), W.el('span', 'mx-chip-name', t.name));
-          chip.title = t.name + ' plays into ' + into;
+          chip.dataset.hint = t.name + ' plays into ' + into;
           const m = marks[i];
           if (m) {
             const mark = createMark('mx-own-mark');
             mark.set(m);
             chip.append(mark.el);
-            chip.title += '. ' + m.text;
+            chip.dataset.hint += '. ' + m.text;
             W.setClass(chip, 'is-own-missing', m.kind === 'missing');
           }
           return chip;
         }));
         if (players.length > shown.length) {
           const rest = W.el('span', 'mx-chip mx-chip-more', '+' + (players.length - shown.length) + ' more');
-          rest.title = players.slice(shown.length).map((t) => t.name).join(', ');
+          rest.dataset.hint = players.slice(shown.length).map((t) => t.name).join(', ');
           whoChips.append(rest);
         }
         if (!players.length) whoChips.append(W.el('span', 'slot-who-none', n === 0 ? 'No instrument plays straight in' : 'No instrument plays in yet'));
-        who.title = players.length ? 'Playing into ' + into + ': ' + players.map((t) => t.name).join(', ')
+        who.dataset.hint = players.length ? 'Playing into ' + into + ': ' + players.map((t) => t.name).join(', ')
           : 'No instrument plays into ' + into + ' yet. Give an instrument this number on its line in the sequencer.';
       }
 
@@ -367,7 +367,7 @@ export function createSlotColumn(ctx) {
           editPower.replaceChildren(editPowerCtl.el);
           editMixCtl = W.createKnob({ def: SLOT_MIX, scope, size: 'sm', label: 'How much' });
           editMixCtl.el.classList.add('slot-knob');
-          editMixCtl.el.title = 'How much of this effect is heard (0 = as if it were off). On top of its own Mix knob.';
+          editMixCtl.el.dataset.hint = 'How much of this effect is heard (0 = as if it were off). On top of its own Mix knob.';
           editMix.replaceChildren(editMixCtl.el);
         }
         W.setText(editName, 'Slot ' + (ui.mixerSlot + 1) + ' · ' + (type ? type.name : picked.type));

@@ -180,6 +180,7 @@ export function createWaveDisplay(opts) {
     ctx.stroke();
   }
 
+  sharp.canvas.dataset.hint = 'osc.wave';
   root.append(sharp.canvas);
   return {
     el: root,

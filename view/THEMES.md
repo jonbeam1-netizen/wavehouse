@@ -232,7 +232,7 @@ where they share a colour today, so a theme can paint them differently:
   `synwin-bg-filter1`, `synwin-bg-filter2` (and `synwin-bg-block` for a block added later).
 - Modulation band: `synwin-bg-macros`, `synwin-bg-env`, `synwin-bg-lfo`, `synwin-bg-note`, `synwin-bg-voice`.
 - The rest: `synwin-bg` (the ground between the blocks), `synwin-head-bg` (the bar), `synwin-bg-foot`,
-  `synwin-hint-bg`, `synwin-bg-mix`, `synwin-bg-mix-filter`, `synwin-bg-mix-out`, `synwin-bg-fx`,
+  `synwin-bg-mix`, `synwin-bg-mix-filter`, `synwin-bg-mix-out`, `synwin-bg-fx`,
   `synwin-bg-routes`, `synwin-bg-setup`.
 
 These are used as a whole CSS `background`, so a value may be a colour, a gradient, or later a
@@ -357,6 +357,31 @@ block menu) draws its line in that colour instead.
 
 The grid of the window uses the playlist's lines (`pl-bar-line`, `pl-beat-line`, `pl-step-line`).
 
+## The hint bar and the top bar's bands (item 59)
+
+The hint bar sits at the top left, in the top bar's second row: for whatever is under the pointer it
+shows a name, its value now, the mouse moves (dimmer, at the right) and one plain sentence. Its words
+live in `data/hints.json`, not here. It has a fixed height and its two lines never wrap: long words
+are cut with an ellipsis, so nothing beside it ever moves.
+
+| Value | What it is |
+|---|---|
+| `hint-bar-w-min`, `hint-bar-w-max` | Its least and most width. It takes the room the row has left, between these. |
+| `hint-bar-h` | Its height (two lines). |
+| `hint-bar-bg`, `hint-bar-line` | Its ground and edge. |
+| `hint-bar-fs-top`, `hint-bar-fs-text` | Text size of the first line (name, value, mouse moves) and of the sentence. |
+| `hint-bar-name`, `hint-bar-value`, `hint-bar-how`, `hint-bar-text`, `hint-bar-idle` | Colours of the name, the value, the mouse moves, the sentence, and the line it shows over nothing. |
+
+The top bar has two rows of a fixed height (`topbar-row-h`) at every width, so the windows below it
+never jump when the browser window is resized. What fits is picked by the room the bar has, in rem
+(plain numbers):
+
+| Value | Band below it |
+|---|---|
+| `topbar-band-wide` | The window buttons fold into a "Windows" menu. |
+| `topbar-band-mid` | The song's name and menu move to the second row; the game's name, the count-in's caption, the Voices / Load captions and the master meter are left out (the play-test number stays). |
+| `topbar-band-tight` | A very small window: also the Voices / Load readout and the position's caption go, and the hint bar (`hint-bar-w-tight`) and the pattern picker (`pat-picker-w-tight`) get narrower. |
+
 ## Values that hold still (item 51)
 
 A value that changes while the player works (the tempo, a knob being dragged, a name, a count, a
@@ -370,7 +395,6 @@ short (with …). `tools/steady-check.html` proves that nothing moves: run it af
 | `knob-value-bg`, `knob-value-pad` | A knob's value while it is moved or pointed at lies over the name, centred, on this small ground, and may reach past the knob's sides: only the name sets a knob's width. |
 | `song-name-w` | The song's name in the top bar and the field that renames it (a long name is cut short; the whole name shows when pointed at). |
 | `online-btn-w`, `room-chips-w` | The Online button (also when it shows the room's code) and the room kept beside it for the players' marks (four, the room's limit). |
-| `synwin-hint-value-w` | The instrument window's hint line: the room for the value of the control being moved, right-aligned. |
 | `synwin-id-w` | The instrument window's bar: the track's colour, name and kind (a long name is cut short). |
 | `synwin-page-count-w` | The room kept on the Effects and Routes page buttons for their count. |
 | `synwin-src-count-w` | A source tab's route count (two digits); its room is kept beside the handle while it has no route. |

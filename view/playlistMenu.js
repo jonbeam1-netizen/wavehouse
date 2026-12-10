@@ -50,7 +50,7 @@ function button(cls, text, action, data, title) {
   b.type = 'button';
   b.dataset.action = action;
   if (data) for (const [k, v] of Object.entries(data)) b.dataset[k] = v;
-  if (title) b.title = title;
+  if (title) b.dataset.hint = title;
   return b;
 }
 
@@ -99,7 +99,7 @@ export function createPlaylistMenu() {
   // ---- the picked blocks ----
   const blockPage = W.el('div', 'pl-menu-page');
   const nameField = textField(ACTION_PLACE_NAME, 'Name of the picked blocks');
-  nameField.title = 'A name of its own for the block. Empty: it shows its pattern’s name.';
+  nameField.dataset.hint = 'A name of its own for the block. Empty: it shows its pattern’s name.';
   const swatches = W.el('div', 'pl-swatches');
   /** @type {HTMLButtonElement[]} */
   const swatchButtons = [];
@@ -117,7 +117,7 @@ export function createPlaylistMenu() {
   let patternKey = '';
   const unique = button('pill-btn', 'Own copy', ACTION_PLACE_TOOL, { tool: 'unique' }, 'Give the picked blocks a copy of their pattern as a new pattern. Changing it then leaves the other blocks of the old pattern alone.');
   const patternLine = line('Plays', [patternSlot, unique]);
-  patternLine.title = 'Which pattern the picked blocks play. The arrows step through the patterns of the song.';
+  patternLine.dataset.hint = 'Which pattern the picked blocks play. The arrows step through the patterns of the song.';
   const patternNote = W.el('p', 'menu-note');
   blockPage.append(
     line('Name', [nameField]),

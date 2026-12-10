@@ -55,6 +55,7 @@ export function createSoundList(opts) {
   tabs.el.classList.add('sound-kinds');
   tabs.el.hidden = !withKinds;
   const search = /** @type {HTMLInputElement} */ (W.el('input', 'text-field sound-search'));
+  search.dataset.hint = 'browser.search';
   search.type = 'search';
   search.placeholder = 'Search by name';
   search.setAttribute('aria-label', 'Search sounds by name');
@@ -72,7 +73,7 @@ export function createSoundList(opts) {
     b.dataset.action = ACTION_PRESET_LOAD;
     b.dataset.id = p.id;
     b.dataset.sound = p.id;
-    b.title = opts.bank
+    b.dataset.hint = opts.bank
       ? p.name + ': click to give it to the selected sampler (or the picked pad of the selected kit). Drag it onto a sampler, onto a pad row of a kit, or onto empty space for a new sampler.'
       : p.name + ': click to load it on the selected instrument. Drag it onto an instrument in the sequencer to change that instrument’s sound, or onto the sequencer’s last line for a new instrument.';
     if (opts.bank) { b.classList.add('is-bank'); b.append(iconSvg('sound', 'sound-icon')); }
@@ -104,7 +105,7 @@ export function createSoundList(opts) {
         W.setClass(it.load, 'is-current', p.id === currentId);
         W.setClass(it.load, 'is-dragged', !!ui.soundDrag && ui.soundDrag.sound === p.id);
         W.setClass(it.fav, 'is-on', isFav);
-        it.fav.title = isFav ? 'Take ' + p.name + ' out of your favourites' : 'Add ' + p.name + ' to your favourites';
+        it.fav.dataset.hint = isFav ? 'Take ' + p.name + ' out of your favourites' : 'Add ' + p.name + ' to your favourites';
         it.fav.setAttribute('aria-pressed', isFav ? 'true' : 'false');
       }
       none.hidden = shown.size > 0;

@@ -55,7 +55,7 @@ const MAX_OWN_SHAPES = 24;
  * @property {BlockClip|null} blockClip  the copied oscillator or filter
  * @property {boolean} blockRoutes       block copy, swap and init take the modulation routes along
  * @property {{value: number, kind: string, unit: string, name: string}|null} valueClip   the copied value
- * @property {{target: {scope: string, param: string}|null, source: string, hint: string}|null} hover   what the pointer is over
+ * @property {{target: {scope: string, param: string}|null, source: string, hint: string, action: string, id: string, group: string, around: string, label: string, win: string}|null} hover   what the pointer is over (input/pointer.js hoverControl; the hint bar reads it)
  * @property {Object<string, number>} modOff   the depth a switched-off route had, by route id
  * @property {'reset'|'type'} doubleClick   what a double-click on a knob does (a copy of the saved setting)
  * @property {boolean} canUndo
@@ -695,9 +695,14 @@ export function createSynthActions(deps) {
   function handle(type, action) {
     switch (type) {
       case A.ACTION_CONTROL_HOVER: {
-        const any = !!action.target || !!action.source || !!action.hint;
-        su.hover = any ? { target: action.target || null, source: String(action.source || ''), hint: String(action.hint || ''), win: String(action.win || '') } : null;
-        if (ui.instOpen) redraw('header');
+        const any = !!action.target || !!action.source || !!action.hint || !!action.action || !!action.around;
+        su.hover = any ? {
+          target: action.target || null, source: String(action.source || ''), hint: String(action.hint || ''),
+          action: String(action.action || ''), id: String(action.id || ''), group: String(action.group || ''),
+          around: String(action.around || ''), label: String(action.label || ''), win: String(action.win || ''),
+        } : null;
+        // The hint bar in the top bar (item 59) says what it is.
+        redraw('hint');
         return true;
       }
       case A.ACTION_CONTROL_MENU: openCtlMenu(action, false); return true;

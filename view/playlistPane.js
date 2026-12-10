@@ -73,13 +73,6 @@ const MIN_BLOCK_W = 3;
 const MIN_LINE_GAP = 7;
 /** The least room (px) a bar number needs. */
 const MIN_NUMBER_GAP = 30;
-/** What each tool does, for its tab's tooltip. */
-const TOOL_HINTS = {
-  draw: 'Draw: click a lane to put the picked pattern there, keep the button down to move it. Drag a block to move it in time or to another lane, drag either edge to stretch or shorten it. Right click removes.',
-  select: 'Select: drag over empty space to pick blocks with a box (also Ctrl + drag with any tool; Shift + drag adds to the picked ones). Click empty space to let go of them.',
-  split: 'Split: click a block to cut it in two at the pointer. Ctrl+E cuts the picked blocks at the play start.',
-};
-
 /**
  * @param {string} cls
  * @param {string} text
@@ -91,7 +84,7 @@ function button(cls, text, action, title) {
   const b = /** @type {HTMLButtonElement} */ (W.el('button', cls, text));
   b.type = 'button';
   b.dataset.action = action;
-  if (title) { b.title = title; b.setAttribute('aria-label', title); }
+  if (title) { b.dataset.hint = title; b.setAttribute('aria-label', title); }
   return b;
 }
 
@@ -131,17 +124,13 @@ export function createPlaylistPane(ctx) {
   // ---- head tools: the tool, snap, the block menu, markers, the loop, zoom ----
   const toolTabs = W.createTabs({ group: 'plTool', tabs: PL_TOOLS, look: 'segment' });
   toolTabs.el.classList.add('pl-tool-tabs');
-  for (const b of toolTabs.el.querySelectorAll('[data-id]')) {
-    const el = /** @type {HTMLElement} */ (b);
-    el.title = /** @type {any} */ (TOOL_HINTS)[el.dataset.id || 'draw'] || '';
-  }
   const snapCaption = W.el('span', 'bar-caption', 'Snap');
   const snapBox = W.createChoice({
     def: { id: 'snap', name: 'Snap', kind: 'choice', min: 0, max: PL_SNAPS.length - 1, choices: PL_SNAPS.map((s) => s.label) },
     scope: 'pl', list: true, width: '4.1rem',
   });
   snapBox.el.classList.add('pl-snap-box');
-  snapBox.el.title = 'Snap: what blocks, the loop and the play start land on: bars, beats or single steps. Hold Alt while dragging for single steps.';
+  snapBox.el.dataset.hint = 'Snap: what blocks, the loop and the play start land on: bars, beats or single steps. Hold Alt while dragging for single steps.';
   const blockBtn = button('pill-btn pl-head-btn pl-block-btn', 'Block', ACTION_PLACE_MENU, 'The picked blocks: name, colour, which pattern they play, a copy of their own, split, loop, duplicate');
   const markerBtn = button('pill-btn pl-head-btn', '+ Marker', ACTION_MARKER_ADD, 'Add a marker at the play start (or double-click the ruler). Click a marker to play from it, drag it to move it, double-click it to name it, right click removes it.');
   const loopBtn = button('pill-btn pl-head-btn', 'Loop', ACTION_LOOP_TOGGLE, 'Loop the region set on the ruler (drag along the ruler to set it; Ctrl+Shift+L puts it round the picked blocks)');
@@ -151,13 +140,13 @@ export function createPlaylistPane(ctx) {
     scope: 'pl', orient: 'h', label: 'Zoom in time',
   });
   zoomX.el.classList.add('pl-zoom');
-  zoomX.el.title = 'Zoom in time (also Ctrl + wheel over the timeline; double-click to reset)';
+  zoomX.el.dataset.hint = 'Zoom in time (also Ctrl + wheel over the timeline; double-click to reset)';
   const zoomY = W.createFader({
     def: { id: 'rowH', name: 'Row height', kind: 'number', min: PL_ZOOM.rowH.min, max: PL_ZOOM.rowH.max, default: PL_ZOOM.rowH.start, curve: 'lin', unit: '' },
     scope: 'pl', orient: 'h', label: 'Row height',
   });
   zoomY.el.classList.add('pl-zoom');
-  zoomY.el.title = 'Taller or shorter lanes (also Alt + wheel over the timeline; double-click to reset)';
+  zoomY.el.dataset.hint = 'Taller or shorter lanes (also Alt + wheel over the timeline; double-click to reset)';
   const fitBtn = button('pill-btn pl-head-btn', 'Fit', ACTION_PLAYLIST_FIT, 'Zoom so the whole song shows');
   // The zoom controls stay together when the head wraps.
   const zooms = W.el('div', 'pl-zooms');
@@ -176,7 +165,7 @@ export function createPlaylistPane(ctx) {
   const main = W.el('div', 'pl-main');
   const corner = W.el('div', 'pl-corner');
   const where = W.el('span', 'pl-where');
-  where.title = 'Bar . beat . step under the pointer';
+  where.dataset.hint = 'Bar . beat . step under the pointer';
   corner.append(where);
   const names = W.el('div', 'pl-names');
   const area = W.el('div', 'pl-area');
@@ -205,6 +194,7 @@ export function createPlaylistPane(ctx) {
 
   const sharp = W.createSharpCanvas('pl-canvas', (c, w, h) => draw(c, w, h));
   const others = createPresenceLayer();
+  sharp.canvas.dataset.hint = 'pl.grid';
   area.append(sharp.canvas, over, head, others.el);
   main.append(corner, names, area);
   body.append(side, main, menu.el);
@@ -819,7 +809,7 @@ export function createPlaylistPane(ctx) {
     for (let i = geo.scrollY; i < lanes; i++) {
       const row = W.el('div', 'pl-name');
       row.style.height = geo.rowH + 'px';
-      row.title = 'Track ' + (i + 1) + ': a lane of the playlist. Any pattern can sit on any lane.';
+      row.dataset.hint = 'Track ' + (i + 1) + ': a lane of the playlist. Any pattern can sit on any lane.';
       W.setClass(row, 'is-alt', i % 2 === 1);
       row.append(W.el('span', 'pl-name-text', 'Track ' + (i + 1)));
       rows.push(row);

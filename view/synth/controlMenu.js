@@ -39,7 +39,7 @@ function button(cls, text, action, data, title) {
   btn.type = 'button';
   btn.dataset.action = action;
   if (data) for (const [k, v] of Object.entries(data)) btn.dataset[k] = v;
-  if (title) btn.title = title;
+  if (title) btn.dataset.hint = title;
   return btn;
 }
 
@@ -204,7 +204,7 @@ export function createControlMenus(ctx) {
       const fits = !!clip && clip.kind === (def.kind || 'number');
       paste.disabled = !fits;
       W.setText(pasteValue, clip && fits ? W.formatValue(Math.min(def.max, Math.max(def.min, clip.value)), def) : '');
-      paste.title = !clip ? 'Nothing copied yet' : fits ? 'Put the copied value on this control' : 'The copied value is of another kind';
+      paste.dataset.hint = !clip ? 'Nothing copied yet' : fits ? 'Put the copied value on this control' : 'The copied value is of another kind';
       const canAuto = !!targetOfControl(song, defs, m.scope, m.param);
       automate.hidden = !canAuto;
       autoRule.hidden = !canAuto;

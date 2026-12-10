@@ -15,17 +15,32 @@
 //
 // A window's button: a hidden window shows and comes to the front, a window that lies behind comes
 // to the front, the window in front hides (the same as its keys, written in the button's hint).
+//
+// Item 59: the bar has two rows. The first: the name and play-test number, the song, the transport,
+// the pattern picker, the position and the tempo. The second starts with the hint bar
+// (view/hintBar.js), right under the name, like the hint bar at the top left of the well-known
+// pattern programs; then the window buttons, undo and redo, Online, the meters and your output.
+// What each part does is said there (data/hints.json), not in tooltips.
+// The two rows never wrap, so the bar keeps one height while the browser window is resized. Four
+// bands, by the room the bar has in rem: wide, everything as above;
+// mid, the window buttons fold into a "Windows" menu; narrow, also the song's name, its save mark
+// and the Song menu move to the second row, and the name of the game, the count-in's caption, the
+// Voices / Load captions and the master meter are left out (the play-test number stays); tight (a
+// very small window), also the Voices / Load readout and the position's caption, and the hint bar
+// and the pattern picker get narrower. The bands' limits are theme values (topbar-band-wide,
+// topbar-band-mid, topbar-band-tight).
 
 import * as W from './widgets/index.js';
 import { STEPS_PER_BAR } from '../song/song.js';
 import {
   ACTION_PLAY_TOGGLE, ACTION_STOP, ACTION_UNDO, ACTION_REDO, ACTION_TOGGLE_MUTE, ACTION_PANE_TOGGLE, ACTION_MENU, ACTION_SONG_RENAME_START, ACTION_SONG_RENAME,
-  ACTION_REC_TOGGLE, ACTION_METRONOME_TOGGLE, ACTION_COUNT_IN_STEP, ACTION_REC_SNAP_TOGGLE,
+  ACTION_REC_TOGGLE, ACTION_METRONOME_TOGGLE, ACTION_COUNT_IN_STEP, ACTION_REC_SNAP_TOGGLE, ACTION_CANCEL,
 } from '../input/actions.js';
 import { createSongMenu, createOnlinePanel, createAgreeDialog } from './dialogs.js';
 import { createLayoutMenu } from './layoutMenu.js';
 import { createPatternPicker } from './patternList.js';
 import { instWindowOf, frontWindow } from '../windows.js';
+import { createHintBar } from './hintBar.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Defs} Defs */
@@ -73,7 +88,6 @@ function iconButton(action, label, path) {
   b.type = 'button';
   b.dataset.action = action;
   b.setAttribute('aria-label', label);
-  b.title = label;
   b.append(icon(path));
   return b;
 }
@@ -86,20 +100,22 @@ const METRONOME = 'M6.1 1.5h3.8l3.3 12.6H2.8zM6.9 3l-2.3 9.6h6.8L9.1 3zM7.5 11.3
 const SPEAKER_OFF = 'M2 6h3l4-3v10l-4-3H2zM11 6l4 4M15 6l-4 4';
 
 /**
- * @param {{defs: Defs, name: string, playtest: string, date: string, windows: any}} ctx
+ * @param {{defs: Defs, name: string, playtest: string, date: string, windows: any, hints?: any}} ctx
  *        windows: data/layouts.json (the windows there are, their names and keys, the built-in layouts)
+ *        hints: data/hints.json (the hint bar's words)
  */
 export function createTopBar(ctx) {
   const bar = W.el('header', 'topbar');
+  const hintBar = createHintBar({ defs: ctx.defs, hints: ctx.hints || null });
 
   const brand = W.el('div', 'brand');
   const mark = W.svg('svg', { class: 'brand-mark', viewBox: '0 0 20 20', 'aria-hidden': 'true' });
   mark.append(W.svg('rect', { x: 1, y: 1, width: 18, height: 18, rx: 4 }), W.svg('path', { d: 'M4 11.5c1.6-5 3.2-5 4.8 0s3.2 5 4.8 0' }));
   const words = W.el('span', 'brand-words');
   const version = W.el('span', 'version-tag', 'Play-test ' + ctx.playtest);
-  version.title = 'Play-test ' + ctx.playtest + ', ' + ctx.date;
   words.append(W.el('span', 'brand-name', ctx.name.toUpperCase()), version);
   brand.append(mark, words);
+  brand.dataset.hint = 'top.brand|' + ctx.name + ' · play-test ' + ctx.playtest + ', ' + ctx.date;
 
   const play = iconButton(ACTION_PLAY_TOGGLE, 'Play / stop (Space)', 'M4.5 2.8v10.4L13 8z');
   const stop = iconButton(ACTION_STOP, 'Stop and go back to the start', 'M3.5 3.5h9v9h-9z');
@@ -121,7 +137,6 @@ export function createTopBar(ctx) {
 
   // What Space plays: the picked pattern on a loop, or the playlist.
   const mode = W.createTabs({ group: 'playMode', tabs: [{ id: 'pattern', label: 'Pattern' }, { id: 'song', label: 'Song' }], look: 'segment' });
-  mode.el.title = 'What Play starts next. Pattern: loop the picked pattern, with every instrument in it. Song: play the playlist. The tab with the green dot is what plays now.';
 
   // Which pattern is picked: the sequencer and the piano roll show it, the playlist places it.
   const patterns = createPatternPicker();
@@ -160,6 +175,7 @@ export function createTopBar(ctx) {
   const pos = W.el('div', 'readout');
   const posText = W.el('span', 'readout-value readout-fixed-7', '001.1.1');
   pos.append(W.el('span', 'readout-caption', 'Bar'), posText);
+  pos.dataset.hint = 'top.pos';
 
   const limits = ctx.defs.limits;
   const bpmDef = { id: 'bpm', name: 'Tempo', kind: /** @type {'number'} */ ('number'), min: limits.bpmMin, max: limits.bpmMax, default: 120, curve: 'lin', unit: '', step: 0.01 };
@@ -173,16 +189,15 @@ export function createTopBar(ctx) {
   const voicesText = W.el('span', 'readout-value readout-fixed-3', '0');
   const loadText = W.el('span', 'readout-value readout-fixed-4', '0%');
   load.append(W.el('span', 'readout-caption', 'Voices'), voicesText, W.el('span', 'readout-caption', 'Load'), loadText);
-  load.title = 'Notes sounding now, and how busy the sound thread is (100% = one core full)';
+  load.dataset.hint = 'top.load';
 
   const meter = W.createMeter({ channels: 2, orient: 'h' });
   meter.el.style.setProperty('--meter-w', '5.5rem');
-  meter.el.title = 'Master level';
+  meter.el.dataset.hint = 'top.meter';
 
   const volDef = { id: 'volume', name: 'Out', kind: /** @type {'number'} */ ('number'), min: 0, max: 1, default: 0.8, curve: 'lin', unit: '%' };
   const volume = W.createFader({ def: volDef, scope: 'local', orient: 'h', label: 'Your speaker volume' });
   volume.el.classList.add('bar-volume');
-  volume.el.title = 'Your speaker volume (only on this PC)';
   const mute = iconButton(ACTION_TOGGLE_MUTE, 'Mute your speakers', SPEAKER);
   mute.classList.add('line-icon');
 
@@ -199,12 +214,8 @@ export function createTopBar(ctx) {
     b.type = 'button';
     b.dataset.action = ACTION_PANE_TOGGLE;
     b.dataset.id = v.id;
-    const key = v.key ? ' (' + v.key + ')' : '';
-    b.title = v.id === 'browser'
-      ? 'Show or hide the sound browser, the column at the left' + key
-      : v.id === 'instrument'
-        ? 'The instrument of the picked track' + key + ': open it, bring it to the front, or shrink it to its bar in the tray'
-        : v.title + key + ': show it, bring it to the front, or hide it';
+    // The hint bar names the window and its keys; what the button does is in data/hints.json.
+    b.dataset.hint = 'paneToggle:' + v.id + '|' + v.title + (v.key ? ' (' + v.key + ')' : '');
     if (v.id === 'browser') b.classList.add('view-toggle-side');
     toggles.set(v.id, b);
     views.append(b);
@@ -214,26 +225,69 @@ export function createTopBar(ctx) {
   layoutBtn.type = 'button';
   layoutBtn.dataset.action = ACTION_MENU;
   layoutBtn.dataset.id = 'layout';
-  layoutBtn.title = 'Layouts: where the windows are. Pick one, keep your own, tidy the desk.';
   const layoutMenu = createLayoutMenu({ layouts: (ctx.windows && ctx.windows.layouts) || [] });
   const layoutBox = W.el('div', 'layout-box');
   layoutBox.append(layoutBtn, layoutMenu.el);
+  // When the bar is narrow the window buttons fold into a menu (the same buttons, in a list).
+  const winsBtn = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn wins-btn', 'Windows \u25be'));
+  winsBtn.type = 'button';
+  winsBtn.dataset.action = ACTION_MENU;
+  winsBtn.dataset.id = 'windows';
+  const winsBackdrop = W.el('div', 'choice-backdrop wins-backdrop');
+  winsBackdrop.dataset.action = ACTION_CANCEL;
+  const winsPop = W.el('div', 'wins-pop');
+  winsPop.append(winsBackdrop, views);
+  const winGroup = W.group('topbar-group win-group', [winsBtn, winsPop, layoutBox]);
 
   // Shown only when the sound engine could not start, so a silent app is never a mystery.
   const engineNote = W.el('span', 'engine-note', 'No sound');
   engineNote.hidden = true;
 
 
-  bar.append(
+  // Two rows (item 59): the hint bar starts the second, under the name.
+  const row1 = W.el('div', 'topbar-row topbar-row-1');
+  row1.append(
     brand, songBox, W.el('span', 'topbar-sep'),
     W.group('topbar-group', [play, stop, rec]), W.group('topbar-group rec-group', [metro, countBtn, snapBtn]), mode.el, patterns.el, pos, tempo.el,
-    // The window buttons and the Layout menu stay together when the bar wraps.
-    W.group('topbar-group win-group', [views, layoutBox]),
+  );
+  const row2 = W.el('div', 'topbar-row topbar-row-2');
+  row2.append(
+    hintBar.el,
+    // The window buttons and the Layout menu stay together.
+    winGroup,
     W.el('span', 'topbar-spacer'),
     W.group('topbar-group', [undo, redo]), onlineBox, engineNote, load, meter.el,
     W.group('topbar-group out-group', [volume.el, mute]),
-    agree.el,
   );
+  bar.append(row1, row2, agree.el);
+  let band = '';
+  let bandRoom = '';
+
+  /**
+   * Picks the band for the room the bar has now. Only a new browser window size can change it.
+   * @param {{w: number, h: number}} room
+   * @returns {void}
+   */
+  function placeBand(room) {
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    // The least room (in rem) for each band: theme values (data/themes/default.json, "Top bar bands").
+    const wide = W.tokenNumber('--topbar-band-wide', 116);
+    const mid = W.tokenNumber('--topbar-band-mid', 95);
+    const tight = W.tokenNumber('--topbar-band-tight', 80);
+    const key = room.w + 'x' + room.h + '@' + rem + ':' + wide + ':' + mid + ':' + tight;
+    if (key === bandRoom) return;
+    bandRoom = key;
+    const free = (bar.clientWidth || room.w) / rem;
+    const now = free >= wide ? 'wide' : free >= mid ? 'mid' : free >= tight ? 'narrow' : 'tight';
+    if (now === band) return;
+    band = now;
+    W.setClass(bar, 'is-mid', band !== 'wide');
+    W.setClass(bar, 'is-narrow', band === 'narrow' || band === 'tight');
+    W.setClass(bar, 'is-tight', band === 'tight');
+    // Narrow: the song's name, its mark and menu go to the second row, after the hint bar.
+    if (band === 'narrow' || band === 'tight') { if (songBox.parentElement !== row2) row2.insertBefore(songBox, winGroup); }
+    else if (songBox.parentElement !== row1) row1.insertBefore(songBox, row1.children[1] || null);
+  }
   let wasRenaming = false;
   let chipsKey = '';
 
@@ -248,24 +302,21 @@ export function createTopBar(ctx) {
      * @returns {void}
      */
     update(song, ui, s) {
+      placeBand(ui.room);
+      W.setClass(winsBtn, 'is-on', ui.menu === /** @type {any} */ ('windows'));
+      W.setClass(winGroup, 'is-open', ui.menu === /** @type {any} */ ('windows'));
       W.setClass(play, 'is-on', s.playing);
       // Record: armed (the dot lit), recording (armed while the music plays: the button lit).
       W.setClass(rec, 'is-armed', ui.recArmed);
       W.setClass(rec, 'is-recording', ui.recArmed && s.playing);
       rec.setAttribute('aria-pressed', ui.recArmed ? 'true' : 'false');
-      rec.title = ui.recArmed
-        ? (s.playing ? 'Recording: notes you play go into the picked pattern. Click to stop recording.' : 'Record is on: press Play and the notes you play go into the picked pattern. Click to turn it off.')
-        : 'Record: turn on, then Play. The notes you play (PC keys or a MIDI keyboard) go into the picked pattern for the picked instrument.';
       W.setClass(metro, 'is-lit', !!s.metronome);
       metro.setAttribute('aria-pressed', s.metronome ? 'true' : 'false');
-      metro.title = s.metronome ? 'Metronome on: a click on every beat while the music plays (only you hear it). Click to turn it off.' : 'Metronome off: click for a click on every beat while the music plays (only you hear it).';
       const bars = s.countIn === 1 || s.countIn === 2 ? s.countIn : 0;
       W.setText(countValue, COUNT_WORDS[bars]);
       W.setClass(countBtn, 'is-on', bars > 0);
-      countBtn.title = 'Count-in before recording: ' + COUNT_WORDS[bars].toLowerCase() + '. With Record on, Play first clicks ' + (bars ? (bars === 1 ? 'one bar' : 'two bars') : 'nothing') + ', then the music starts. Click for the next choice.';
       W.setClass(snapBtn, 'is-on', !!s.recSnap);
       snapBtn.setAttribute('aria-pressed', s.recSnap ? 'true' : 'false');
-      snapBtn.title = s.recSnap ? 'Snap while recording is on: recorded notes start on the grid (the piano roll\u2019s, ' + (s.snapLabel || '1/16') + '). Click for true timing.' : 'Snap while recording is off: recorded notes keep their true timing. Click to snap them to the grid (the piano roll\u2019s, ' + (s.snapLabel || '1/16') + ').';
       mode.update({ selected: ui.playMode });
       patterns.update(song, ui);
       // The selected tab is what Play starts next; a dot marks what is playing now (the room's music).
@@ -274,18 +325,18 @@ export function createTopBar(ctx) {
         W.setClass(el, 'is-playing', s.playing && el.dataset.id === ui.playingMode);
       }
       const now = s.playing ? ({ pattern: 'a pattern', song: 'the song' })[/** @type {'pattern'} */ (ui.playingMode)] || 'music' : '';
-      play.title = s.playing ? 'Playing ' + now + '. Stop (Space)' : 'Play ' + ({ pattern: 'the pattern', song: 'the song' })[/** @type {'pattern'} */ (ui.playMode)] + ' (Space)';
+      play.setAttribute('aria-label', s.playing ? 'Playing ' + now + '. Stop (Space)' : 'Play ' + ({ pattern: 'the pattern', song: 'the song' })[/** @type {'pattern'} */ (ui.playMode)] + ' (Space)');
       // The song's name, renamed in place.
       W.setText(songName, song.name || 'Untitled');
-      // The name has a fixed width (item 51): a long one is cut short, so the whole name is in the hint.
-      songName.title = (song.name || 'Untitled') + ' (click to rename)';
+      // The name has a fixed width (item 51): a long one is cut short, so the whole name is in the hint bar.
+      songName.dataset.hint = 'top.songName|' + (song.name || 'Untitled');
       songName.hidden = ui.renamingSong;
       songInput.hidden = !ui.renamingSong;
       if (ui.renamingSong && !wasRenaming) { songInput.value = song.name; songInput.defaultValue = song.name; songInput.focus(); songInput.select(); }
       wasRenaming = ui.renamingSong;
       const sv = ui.save;
       W.setText(saved, !sv.available ? 'Not saved here' : sv.dirty ? 'Saving\u2026' : sv.lastSavedAt ? 'Saved' : '');
-      saved.title = !sv.available ? 'Songs cannot be kept in this browser (private window or storage blocked). Use Song \u25b8 Save to a file.' : 'Saved in this browser as you work';
+      saved.dataset.hint = !sv.available ? 'top.notSaved' : 'top.saved';
       W.setClass(saved, 'is-warn', !sv.available);
       W.setClass(songMenuBtn, 'is-on', ui.menu === 'song' || ui.menu === 'open' || ui.menu === 'export' || ui.menu === 'settings');
       songMenu.update(ui, song);
@@ -301,7 +352,7 @@ export function createTopBar(ctx) {
         roomChips.replaceChildren(...(inRoom ? r.players : []).map((/** @type {any} */ p) => {
           const chip = W.el('span', 'player' + (p.id === r.me ? ' is-me' : ''), (p.name || '?').slice(0, 1).toUpperCase());
           chip.style.setProperty('--player-color', 'var(--track-' + p.color + ')');
-          chip.title = p.name + (p.host ? ' (host)' : '') + (p.id === r.me ? ' (you)' : '') + (p.sounds ? ' · takes sounds friends load' : ' · does not take sounds friends load');
+          chip.dataset.hint = (p.sounds ? 'top.player.sounds' : 'top.player.noSounds') + '|' + p.name + (p.host ? ' (host)' : '') + (p.id === r.me ? ' (you)' : '');
           return chip;
         }));
       }
@@ -319,7 +370,7 @@ export function createTopBar(ctx) {
       W.setClass(layoutBtn, 'is-on', ui.menu === 'layout');
       layoutMenu.update(ui);
       engineNote.hidden = s.engine !== 'failed';
-      engineNote.title = s.engineError ? 'The sound engine could not start: ' + s.engineError : '';
+      engineNote.dataset.hint = 'top.engineNote' + (s.engineError ? '|' + s.engineError : '');
       // Shown as off, never switched off for real: a switched-off button swallows the click, and
       // this picture is one frame behind the store. A click on Redo straight after Undo landed on
       // a Redo that still looked (and was) off, so nothing happened. app.js asks the store, which
@@ -334,12 +385,20 @@ export function createTopBar(ctx) {
       W.setClass(mute, 'is-lit', muted);
       mute.disabled = s.mutedByAddress;
       const label = s.mutedByAddress ? 'Muted by the address (?mute=1)' : muted ? 'Unmute your speakers' : 'Mute your speakers';
-      mute.title = label;
       mute.setAttribute('aria-label', label);
       const path = /** @type {SVGPathElement} */ (mute.querySelector('path'));
       const want = muted ? SPEAKER_OFF : SPEAKER;
       if (path.getAttribute('d') !== want) path.setAttribute('d', want);
     },
+    /** The hint bar, for the check pages and GAME.debug. */
+    hintBar,
+    /**
+     * The hint bar: what is under the pointer or being moved.
+     * @param {Song} song
+     * @param {UiState} ui
+     * @returns {void}
+     */
+    hint(song, ui) { hintBar.update(song, ui); },
     /**
      * @param {import('../engine/messages.js').Meter} m
      * @param {number} now

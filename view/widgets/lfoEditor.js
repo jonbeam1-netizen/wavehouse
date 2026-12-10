@@ -143,6 +143,7 @@ export function createLfoEditor(opts) {
       ctx.stroke();
     });
   });
+  sharp.canvas.dataset.hint = 'lfo.shape';
   root.append(sharp.canvas);
   sharp.canvas.classList.add('is-surface');
 

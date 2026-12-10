@@ -19,6 +19,9 @@ body.is-working { overflow: hidden; }
   min-width: 0;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
+  /* One column as wide as the window: the top bar never makes it wider (item 59, the hint bar's
+     long words must not push anything). */
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .ws-body {
@@ -103,7 +106,7 @@ body.is-working { overflow: hidden; }
 /* Maximised: the whole workspace under the top bar, square and flush. */
 .win.is-max { border-radius: 0; border-color: transparent; box-shadow: none; }
 .win.is-max > .win-edge { display: none; }
-.win.is-max .win-bar, .win.is-max .win-body, .win.is-max .inst-head, .win.is-max .inst-hint { border-radius: 0; }
+.win.is-max .win-bar, .win.is-max .win-body, .win.is-max .inst-head { border-radius: 0; }
 
 /* The title bar. Dragging it moves the window. */
 .win-bar {
@@ -224,7 +227,6 @@ body.is-working { overflow: hidden; }
 }
 .win-own-bar .inst-win-tools { position: absolute; top: 0.45rem; right: 0.35rem; }
 .win-own-bar .inst-level .meter { --meter-w: 4rem; }
-.win-own-bar .inst-hint { border-radius: 0 0 calc(var(--win-radius) - 1px) calc(var(--win-radius) - 1px); }
 .win-own-bar.is-front .inst-head { box-shadow: inset 0 var(--win-front-line-w) 0 var(--win-front-line); }
 .win-own-bar:not(.is-front) .inst-name { color: var(--win-bar-text); }
 

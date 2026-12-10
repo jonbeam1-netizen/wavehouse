@@ -856,3 +856,34 @@ Jon's go on item 58 part 1 (item 17 M): "idk how we will setup automation to mak
 **Checks.** Song check group 16 (`tools/songcheck/autochecks.js`), group 0 (format 10), group 1 (every new op with undo and redo, the refused ones), group 3 (the replay recorded again: 226 edits; "what format 10 brought"), 9b (the full song has clips, one whose target is gone), group 13 (9 to 10, `song9.json`). Engine check group `auto` (`tools/enginecheck/autocheck.js`: a stepped master fader bit for bit against edits at the same blocks; the meter's values on the line for a knob, a pan, an instrument's effect and a mixer slot, nothing before, the hold after, a hand that takes it back, a jump back, Pattern mode; WAV export silent after a clip pulls the master down, the same before it; the cost) and group `convert` (`f9-notes`, bit for bit). Net check: protocol 10, protocol 9 refused, clips and points travel (a drag), the late joiner gets them. Files check: a format 9 file and `song9.json` open converted; a song with automation keeps it through a file. Play check `checkItem58Auto` (the real right click on a mixer fader, Automate, a click and a right click on the editor's line, undo, the fader following the song while it plays and holding after Stop, a hand taking it back, a block opening its clip). Steady check U1 (the window's read-out), U2 (a mixer fader moved by automation).
 
 **Pictures.** `tools/shots.html` views `auto-menu` (a synth knob's menu), `auto-menu-mixer`, `auto-menu-seq`, `auto-playlist`, `auto-editor`, `auto-desk`; steps `{ autos: true }`, `{ ctlMenu: [who, param] }`. Pictures: `reference/shots/item58auto/`.
+
+## Added for item 59 (the hint bar; no song, engine, net or data-format change)
+
+- **What it is.** One hint bar at the top left, in the top bar's second row (`view/hintBar.js`). For
+  whatever is under the pointer it says a name, its value now, the mouse moves and one plain sentence.
+  Native `title` tooltips are gone from the views: an element names what the bar should say in
+  `data-hint`, and the words live in `data/hints.json` (rule 6). The instrument window's own hint
+  line is gone (one thing does one job).
+- **The hover contract.** `input/pointer.js` (`hoverControl`) is the only listener: on pointer move it
+  emits `controlHover` with the control under the pointer (`target`: scope and param, from
+  `data-control`), a modulation handle (`source`), the element's `data-hint`, its button action
+  (`action`, `id`, `group` from `data-action`), the nearest ancestor's hint (`around`), its on-screen
+  `label` and its window (`win`). It is said again when the same element's hint changes.
+  `appSynth.js` keeps it as `ui.synthUi.hover` and asks `redraw('hint')`, a kind nothing else draws,
+  so hovering redraws only the bar. `main.js` asks the bar on every redraw; it changes the page only
+  when what it says changed.
+- **How the bar finds its words** (`resolve`): the control being moved (`ui.activeKey`), a mark of the
+  sampler's wave, the hovered control (name and value from `paramInfo`, the sentence from
+  `hints.params[...]`, else the param's own `hint` in its data file), a modulation source, then the
+  element's `data-hint` key (a canvas adds the part under the pointer from its own hover state:
+  `roll.grid.noteEnd`, `pl.grid.auto`, `seq.grid.cell`), its button action, its own words, the
+  ancestor's hint, and last the idle line. See the "about" of `data/hints.json` for the keys.
+- **Touch later.** Hover is only an action, so a press-and-hold in the input layer can emit the same
+  `controlHover` later; nothing in the views listens to devices.
+- **Checks.** `GAME.debug.hints.audit()` lists every visible control with what the bar says (empty
+  ones first); steady cases H1 (short, long, value, idle at 1920 and 1366), H2 (the top bar's height
+  across its bands) and S2 (a knob's value in the bar).
+- **The top bar** is two rows of a fixed height at every width; what fits is picked by bands (theme
+  values `topbar-band-wide`, `-mid`, `-tight`; see `view/THEMES.md`). Below the wide band the window
+  buttons fold into a "Windows" menu (`ui.menu === 'windows'`). The workspace grid has one column
+  `minmax(0, 1fr)`, so the bar can never make the page wider than the window.

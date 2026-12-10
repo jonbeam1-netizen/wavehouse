@@ -16,14 +16,14 @@
 //           effects, scrolling, with a line under them: its mixer track's slots come after these.
 //   foot    glide, the piano strip (the workspace lends it its one keyboard while this window shows
 //           the picked track and the Keyboard window is closed: never two keyboards), the scope
-//   hint    one line that says what is under the pointer or being moved: its full name, its
-//           value, what it does, and the routes on it. Long names are never cut here.
+// (Item 59: the hint line that sat under the foot is gone: the hint bar at the top left of the
+// screen, view/hintBar.js, says what is under the pointer or being moved, with the routes on it.)
 //
 // A synth and a sampler are drawn as one picture, bigger or smaller with their window, like a
 // plugin with a size setting (item 50: "everything should scale as one when resizing the window").
 // Each has a design size (in rem, the inside of the window at which it is drawn at scale 1), a floor
 // and a largest scale: the instrument window's "kinds" in data/layouts.json, the one place these
-// numbers live (the window manager reads the same lines). Bar, page, foot and hint line sit in one
+// numbers live (the window manager reads the same lines). Bar, page and foot sit in one
 // box, the stage, which is ALWAYS laid out at the design size, so every proportion (the wave
 // pictures, the blocks, the band, the foot) is the designed one at every size. The stage's CSS
 // "zoom" is
@@ -68,8 +68,6 @@
 import * as W from './widgets/index.js';
 import { createSynthPanel, SYNTH_PAGES } from './synth/synthPanel.js';
 import { createControlMenus } from './synth/controlMenu.js';
-import { paramInfo, sourceName } from './synth/paramInfo.js';
-import { paramTitle } from './synth/layout.js';
 import { createPresetBrowser } from './presetBrowser.js';
 import { emptyState } from './placeholders.js';
 import { createFxRack } from './fxRack.js';
@@ -155,21 +153,6 @@ const FOLD_SLACK = 0.05;
 /** Slack for the floor: a window at its smallest size, but for a pixel's rounding, is not below it. */
 const FLOOR_SLACK = 0.004;
 
-/** What the hint line says when nothing is under the pointer. */
-const IDLE_HINT = 'Right click a control for its menu · Ctrl + click: start value · Shift + drag: fine · Alt + drag: route depth';
-/** The same, in a sampler's window. */
-const IDLE_HINT_SAMPLER = 'Drag the marks on the wave · Wheel on the wave: zoom · Right click a control for its menu · Ctrl + click: start value · Shift + drag: fine';
-
-/**
- * A depth as text, e.g. "+35%".
- * @param {number} amount
- * @returns {string}
- */
-function depthText(amount) {
-  const p = Math.round(amount * 100);
-  return amount === 0 ? 'off' : (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p) + '%';
-}
-
 /**
  * @param {{defs: Defs, lfoSyncBeats: number[], tuning?: any, layouts?: any}} ctx
  *        layouts: data/layouts.json (the design sizes, floors and largest scales of the kinds)
@@ -204,7 +187,6 @@ export function createInstrumentPanel(ctx) {
     btn.dataset.action = ACTION_TAB_SELECT;
     btn.dataset.group = 'synthPage';
     btn.dataset.id = p.id;
-    btn.dataset.hint = p.hint;
     btn.append(W.el('span', 'page-btn-mark'));
     pageButtons.set(p.id, btn);
     pageBar.append(btn);
@@ -221,7 +203,8 @@ export function createInstrumentPanel(ctx) {
     btn.dataset.action = ACTION_TAB_SELECT;
     btn.dataset.group = 'synthPage';
     btn.dataset.id = p.id;
-    btn.dataset.hint = p.hint;
+    // The hint bar's words: the synth's pages go by their action, the sampler's by these keys.
+    btn.dataset.hint = 'smpPage.' + p.id;
     btn.append(W.el('span', 'page-btn-mark'));
     smpButtons.set(p.id, btn);
     smpBar.append(btn);
@@ -236,8 +219,6 @@ export function createInstrumentPanel(ctx) {
   for (const [btn, action, say] of /** @type {[HTMLButtonElement, string, string][]} */ ([[undo, ACTION_UNDO, 'Undo your last change (Ctrl+Z)'], [redo, ACTION_REDO, 'Redo (Ctrl+Y)']])) {
     btn.type = 'button';
     btn.dataset.action = action;
-    btn.title = say;
-    btn.dataset.hint = say;
     btn.setAttribute('aria-label', say);
   }
   const history = W.el('div', 'inst-history');
@@ -246,9 +227,7 @@ export function createInstrumentPanel(ctx) {
   const synth = createSynthPanel(ctx);
   const levelBox = W.el('div', 'inst-level');
   const meter = W.createMeter({ channels: 2, orient: 'h' });
-  const meterSay = 'The level of this instrument, after its own effects, volume and pan (before its mixer track).';
-  meter.el.title = meterSay;
-  meter.el.dataset.hint = meterSay;
+  meter.el.dataset.hint = 'inst.meter';
   // The mixer track it plays into (the same number as on its line in the sequencer).
   const mixBox = createMixBox({ mixers: defs.limits.mixerTracks, from: '' });
   mixBox.el.classList.add('inst-mixbox');
@@ -259,10 +238,10 @@ export function createInstrumentPanel(ctx) {
   levelBox.append(mixWrap, synth.level, meter.el);
 
   // The window's own buttons. Each names its window (setWin).
-  const pin = winButton('pin', ACTION_WIN_PIN, '');
-  const shrink = winButton('shrink', ACTION_WIN_SHRINK, 'Shrink to a bar in the tray at the bottom (Alt+6). Press the bar to open it again.');
-  const max = winButton('max', ACTION_WIN_MAX, '');
-  const close = winButton('close', ACTION_WIN_CLOSE, 'Close this instrument. Open it again from its track or the top bar.');
+  const pin = winButton('pin', ACTION_WIN_PIN, 'win.pin');
+  const shrink = winButton('shrink', ACTION_WIN_SHRINK, 'inst.shrink');
+  const max = winButton('max', ACTION_WIN_MAX, 'inst.max');
+  const close = winButton('close', ACTION_WIN_CLOSE, 'inst.close');
   const winTools = W.el('div', 'inst-win-tools win-btns');
   winTools.append(pin.el, shrink.el, max.el, close.el);
   head.append(ident, pageBar, smpBar, presets.el, smpPresets.el, history, levelBox, winTools);
@@ -293,24 +272,14 @@ export function createInstrumentPanel(ctx) {
   const foot = W.el('footer', 'inst-foot');
   const pianoSlot = W.el('div', 'foot-piano');
   const scopeView = W.createScope();
-  const scopeSay = 'The wave this track is making right now.';
-  scopeView.el.title = scopeSay;
-  scopeView.el.dataset.hint = scopeSay;
+  scopeView.el.dataset.hint = 'inst.scope';
   const scopeBox = W.el('div', 'foot-scope');
   scopeBox.append(scopeView.el);
   foot.append(synth.glide, pianoSlot, scopeBox);
 
-  // ---- the hint line ----
-  const hint = W.el('div', 'inst-hint');
-  hint.setAttribute('role', 'status');
-  const hintName = W.el('span', 'hint-name');
-  const hintValue = W.el('span', 'hint-value');
-  const hintText = W.el('span', 'hint-text');
-  hint.append(hintName, hintValue, hintText);
-
   // The stage: everything that scales with the window. The menus stay outside it.
   const stage = W.el('div', 'inst-stage');
-  stage.append(head, main, foot, hint);
+  stage.append(head, main, foot);
 
   const menus = createControlMenus({ defs });
   // The mixer number's menu: outside the stage, at the usual size.
@@ -413,61 +382,7 @@ export function createInstrumentPanel(ctx) {
   }
 
   /**
-   * The routes on a synth param, as text: "LFO 1 +25%, Env 2 −40%".
-   * @param {Track} t
-   * @param {string} param
-   * @returns {string}
-   */
-  function routesOn(t, param) {
-    return t.mods.filter((m) => m.target === param).map((m) => sourceName(defs, m.source) + ' ' + depthText(m.amount)).join(', ');
-  }
-
-  /**
-   * The hint line: the control being moved, else what the pointer is over.
-   * @param {Song} song
-   * @param {UiState} ui
-   * @returns {void}
-   */
-  function drawHint(song, ui) {
-    const su = ui.synthUi;
-    const h = su ? su.hover : null;
-    let n = '';
-    let v = '';
-    const idle = shown === 'sampler' ? IDLE_HINT_SAMPLER : IDLE_HINT;
-    let text = idle;
-    const active = ui.activeKey ? ui.activeKey.split('|') : null;
-    // A mark of the sampler's wave under the pointer counts as its control.
-    const wh = ui.waveHover && ui.waveHover.trackId === trackId ? ui.waveHover : null;
-    const target = active && active.length === 2 ? { scope: active[0], param: active[1] } : wh ? { scope: wh.trackId, param: wh.param } : h ? h.target : null;
-    const info = target ? paramInfo(song, defs, target.scope, target.param) : null;
-    if (info) {
-      n = info.name;
-      v = info.kind === 'mod' ? depthText(info.value) : W.formatValue(info.value, info.def);
-      const parts = [];
-      if (info.kind === 'synth' && info.track) {
-        const r = routesOn(info.track, info.def.id);
-        if (r) parts.push('Moved by ' + r);
-      }
-      if (info.def.hint) parts.push(info.def.hint);
-      text = parts.join(' · ');
-    } else if (h && h.source) {
-      const t = selected(song, ui);
-      n = sourceName(defs, h.source);
-      const moved = t && t.kind === 'synth' ? t.mods.filter((m) => m.source === h.source) : [];
-      text = moved.length
-        ? 'Moves ' + moved.map((m) => { const d = defs.synth.byId[m.target]; return (d ? paramTitle(d) : m.target) + ' ' + depthText(m.amount); }).join(', ')
-        : 'Moves nothing yet. Drag this handle onto a knob.';
-    } else if (h && h.hint) {
-      text = h.hint;
-    }
-    W.setText(hintName, n);
-    W.setText(hintValue, v);
-    W.setText(hintText, text);
-    W.setClass(hint, 'is-idle', !n && text === idle);
-  }
-
-  /**
-   * The bar only (name, colour, pages, preset bar, undo, the window buttons), the hint line and
+   * The bar only (name, colour, pages, preset bar, undo, the window buttons) and
    * the menus.
    * @param {Song} song
    * @param {Track|null} t
@@ -481,9 +396,9 @@ export function createInstrumentPanel(ctx) {
     const full = !!w && w.max;
     const pinned = !!slot && slot.pinned;
     max.icon(full ? 'restore' : 'max');
-    max.hint(full ? 'Back to a window (F, or double-click the bar)' : 'The whole workspace (F, or double-click the bar)');
+    max.hint(full ? 'inst.restore' : 'inst.max');
     W.setClass(max.el, 'is-on', full);
-    pin.hint(pinned ? 'Pinned: this window stays open when you pick another track. Press to let it go.' : 'Pin: keep this window open when you pick another track, to compare two sounds side by side.');
+    pin.hint(pinned ? 'win.pinned' : 'win.pin');
     W.setClass(pin.el, 'is-on', pinned);
     pin.el.setAttribute('aria-pressed', pinned ? 'true' : 'false');
     root.setAttribute('aria-label', t ? 'Instrument: ' + t.name : 'Instrument');
@@ -523,8 +438,6 @@ export function createInstrumentPanel(ctx) {
     redo.disabled = !(su && su.canRedo);
     if (now !== page) { page = now; applyFold(); }
     if (t) mixBox.update(song, ui, t.id);
-    if (t) synth.level.title = 'The synth’s own volume. Its mixer track’s fader comes after it.';
-    drawHint(song, ui);
     menus.update(song, ui, root);
     const rm = ui.routeMenu;
     routeMenu.update(song, ui, winId, rm && t && rm.trackId === t.id && rm.from === winId ? mixBox.el.getBoundingClientRect() : null);

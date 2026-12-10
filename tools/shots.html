@@ -317,6 +317,16 @@ const VIEWS = {
   'auto-desk': [...START, { layout: 'default' }, { song: true }, { mix: true }, { autos: true }, { act: ['paneToggle', { id: 'automation' }] }, { act: ['paneToggle', { id: 'automation' }] }],
   'settings-panlaw-old': [...START, { layout: 'default' }, { beat: true }, { act: ['menu', { id: 'settings' }] }, { act: ['tabSelect', { group: 'panLaw', id: 'old' }] }],
   'desk-three': [...START, { layout: 'default' }, { song: true }, { sampler: 'smp-held-air' }, { padSound: [6, 'clap'] }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { winPx: [1180, 600] }],
+  // Item 59: the hint bar at the top left, with the pointer over a synth knob, a mixer fader, a
+  // sequencer step, a playlist tool and a top-bar button; the Windows menu open (middle band).
+  'hint-idle': [...START, { layout: 'default' }, { song: true }],
+  'hint-knob': [...START, { layout: 'default' }, { song: true }, { pick: 'synth' }, { inst: 'synth' }, { wait: 400 }, { hover: ['.inst-window [data-param="filter1.cutoff"]'] }],
+  'hint-fader': [...START, { layout: 'default' }, { song: true }, { mix: true }, { only: 'mixer' }, { hover: ['.mx-fader', 2] }],
+  'hint-step': [...START, { layout: 'default' }, { song: true }, { hover: ['.seq-canvas', 0, 0.3, 0.5] }],
+  'hint-tool': [...START, { layout: 'default' }, { song: true }, { hover: ['[data-group="plTool"][data-id="split"]'] }],
+  'hint-button': [...START, { layout: 'default' }, { song: true }, { hover: ['[data-action="metronomeToggle"]'] }],
+  'hint-block': [...START, { layout: 'default' }, { song: true }, { only: 'playlist' }, { act: ['playlistFit'] }, { hover: ['.pl-canvas', 0, 0.2, 0.12] }],
+  'hint-windows': [...START, { layout: 'default' }, { song: true }, { act: ['menu', { id: 'windows' }] }, { hover: ['.wins-pop [data-action="paneToggle"]'] }],
 };
 
 /** @param {number} ms @returns {Promise<void>} */
@@ -646,7 +656,19 @@ async function run() {
   await sleep(300);
   for (const step of steps) {
     if (step.act) debug.act(step.act[0], step.act[1] || {});
-    else if (step.click) clickText(frame.contentDocument, step.click);
+    else if (step.hover) {
+      // [selector, nth, fx, fy]: the pointer goes over the nth element that matches, at that place
+      // in its box (the input layer hears it as a real pointer would).
+      const [sel, nth, fx, fy] = step.hover;
+      const els = [...frame.contentDocument.querySelectorAll(sel)];
+      const el = els[nth || 0];
+      if (el) {
+        const r = el.getBoundingClientRect();
+        const o = { bubbles: true, clientX: r.left + r.width * (fx === undefined ? 0.5 : fx), clientY: r.top + r.height * (fy === undefined ? 0.5 : fy), pointerId: 1, pointerType: 'mouse', isPrimary: true };
+        el.dispatchEvent(new win.PointerEvent('pointerover', o));
+        el.dispatchEvent(new win.PointerEvent('pointermove', o));
+      }
+    } else if (step.click) clickText(frame.contentDocument, step.click);
     else if (step.beat) paintBeat(debug);
     else if (step.song) paintSong(debug);
     else if (step.pattern) debug.act('patternSelect', { n: String(step.pattern - 1) });

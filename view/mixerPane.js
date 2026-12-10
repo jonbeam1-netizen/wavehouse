@@ -90,7 +90,7 @@ function button(cls, text, action, data, title) {
   b.type = 'button';
   b.dataset.action = action;
   if (data) for (const [k, v] of Object.entries(data)) b.dataset[k] = v;
-  if (title) { b.title = title; b.setAttribute('aria-label', title); }
+  if (title) { b.dataset.hint = title; b.setAttribute('aria-label', title); }
   return b;
 }
 
@@ -201,7 +201,7 @@ function makeStrip(n, defs) {
   const limitValue = W.el('span', 'mx-limit-value');
   if (master) {
     limit.append(limitText, limitValue);
-    limit.title = 'The safety limiter on the master. It lights up when the mix is too loud and it is turning it down (it shows by how many dB): lower the master or the tracks.';
+    limit.dataset.hint = 'The safety limiter on the master. It lights up when the mix is too loud and it is turning it down (it shows by how many dB): lower the master or the tracks.';
     nameBox.append(limit);
   }
 
@@ -288,7 +288,7 @@ function makeStrip(n, defs) {
       const level = fader.text();
       if (level !== faderShown) {
         faderShown = level;
-        fader.el.title = (master ? 'The master fader: the whole mix. ' : 'This mixer track’s fader: after its slots, for everything that plays into it. ')
+        fader.el.dataset.hint = (master ? 'The master fader: the whole mix. ' : 'This mixer track’s fader: after its slots, for everything that plays into it. ')
           + 'Now ' + level + '. Drag up or down (Shift: finer); double-click or Ctrl + click: back to 0 dB.';
       }
       const panText = W.formatValue(mt.pan, PAN);
@@ -314,7 +314,7 @@ function makeStrip(n, defs) {
           ? who + ': ' + now + '. Click: ' + (mt.mute ? 'unmute' : 'mute') + ' (silences everything).'
           : who + ': ' + now + '. Click: ' + (mt.mute ? 'unmute' : 'mute') + '. Right click or Ctrl + click: '
             + (mt.solo ? 'take it out of solo' : 'solo it alone') + '. Shift + right click (or Ctrl + Shift + click): add it to the solos or take it out.';
-        light.title = hint;
+        light.dataset.hint = hint;
         light.setAttribute('aria-label', hint);
         light.setAttribute('aria-pressed', mt.mute ? 'true' : 'false');
       }
@@ -335,7 +335,7 @@ function makeStrip(n, defs) {
         const routed = fed ? 'Mixer tracks routed into it: ' + fed + '.' : 'No mixer track is routed into it.';
         const where = master ? 'It goes to the speakers (through the safety limiter).'
           : goes ? 'It goes into ' + goes + '.' : 'It goes nowhere: it has no route left, so nothing of it is heard.';
-        el.title = head + '\n' + plays + '\n' + routed + '\n' + where + '\nClick: pick it (its slots show at the right' + (master ? ')' : '; the foot of every other strip shows where it goes)') + '. '
+        el.dataset.hint = head + '\n' + plays + '\n' + routed + '\n' + where + '\nClick: pick it (its slots show at the right' + (master ? ')' : '; the foot of every other strip shows where it goes)') + '. '
           + (master ? '' : 'Double-click the name: rename. ') + 'Right click: its menu.';
       }
       // A strip nothing plays into and no mixer track is routed into is fainter (the master never
@@ -366,17 +366,17 @@ function makeStrip(n, defs) {
         const here = placeWords(song, n, true);
         const arrowHint = shows === 'refused' ? refusalWords(song, sel, n, refusal)
           : 'Route ' + sender + ' into ' + here + ' as well (it keeps going where it goes now). Right click: "Route to this track only".';
-        arrow.title = arrowHint;
+        arrow.dataset.hint = arrowHint;
         arrow.setAttribute('aria-label', arrowHint);
         if (shows === 'refused') arrow.setAttribute('aria-disabled', 'true'); else arrow.removeAttribute('aria-disabled');
         const amount = route ? route.amount : ROUTE_AMOUNT;
         knob.el.setAttribute('aria-label', 'How much of ' + sender + ' goes into ' + here);
-        knobBox.title = 'How much of ' + sender + ' goes into ' + here + ': ' + amountWords(amount)
+        knobBox.dataset.hint = 'How much of ' + sender + ' goes into ' + here + ': ' + amountWords(amount)
           + '. Drag up or down (Shift: finer); double-click or Ctrl + click: back to 100 %. Right click: "Route to this track only" or "Remove this route".';
-        socket.title = 'Mixer track ' + n + ' is picked: the lines from here run to the knobs of the mixer tracks it goes into.';
+        socket.dataset.hint = 'Mixer track ' + n + ' is picked: the lines from here run to the knobs of the mixer tracks it goes into.';
         const lostHint = 'Mixer track ' + n + ' goes nowhere: it has no route left, so nothing of it is heard. '
           + 'To give it one: pick it, then click the arrow at the foot of the master (or of another mixer track).';
-        nowhere.title = lostHint;
+        nowhere.dataset.hint = lostHint;
         nowhere.setAttribute('aria-label', lostHint);
       }
       if (shows === 'knob' && route) {
@@ -392,7 +392,7 @@ function makeStrip(n, defs) {
         W.setClass(markEls[s], 'is-off', !!f && !f.on);
       });
       const count = mt.slots.filter((f) => !!f).length;
-      marks.title = count ? count + (count === 1 ? ' effect' : ' effects') + ' in its slots' : 'Nothing in its slots';
+      marks.dataset.hint = count ? count + (count === 1 ? ' effect' : ' effects') + ' in its slots' : 'Nothing in its slots';
 
       // A slot dragged from another strip's column, held over this strip.
       const d = ui.itemDrag;
@@ -476,7 +476,7 @@ function createBigMeter() {
       if (hk !== hintKey) {
         hintKey = hk;
         const words = trackWords(song, n);
-        root.title = 'The level of ' + words + ' (the picked strip; the one whose fader or pan you drag, while you drag it). The numbers beside the meter are dB under 0; under it, its fader level and its pan.';
+        root.dataset.hint = 'The level of ' + words + ' (the picked strip; the one whose fader or pan you drag, while you drag it). The numbers beside the meter are dB under 0; under it, its fader level and its pan.';
       }
     },
     meter(m, now) {
@@ -510,7 +510,7 @@ function createStripMenu() {
   field.dataset.change = ACTION_STRIP_RENAME;
   // Enter keeps the name and closes the menu (Escape: the old name, and closes it).
   field.dataset.enter = ACTION_CANCEL;
-  field.title = 'Type a name and press Enter (Escape: keep the old one). An empty name shows its number again.';
+  field.dataset.hint = 'Type a name and press Enter (Escape: keep the old one). An empty name shows its number again.';
   const renameRule = W.el('div', 'menu-rule');
   const colours = W.el('div', 'mx-menu-colors');
   /** @type {HTMLButtonElement[]} */
@@ -609,10 +609,10 @@ function createRoutePop() {
       remove.hidden = !route;
       only.disabled = sole;
       const here = placeWords(song, p.to, true);
-      add.title = 'Mixer track ' + p.from + ' goes into ' + here + ' as well as where it goes now (all of it: 100 %).';
-      only.title = sole ? 'It already goes into ' + here + ' and nowhere else.'
+      add.dataset.hint = 'Mixer track ' + p.from + ' goes into ' + here + ' as well as where it goes now (all of it: 100 %).';
+      only.dataset.hint = sole ? 'It already goes into ' + here + ' and nowhere else.'
         : 'Mixer track ' + p.from + ' then goes into ' + here + ' and nowhere else (its other routes are taken away; undo brings them back).';
-      remove.title = sole ? 'Its last route: mixer track ' + p.from + ' then goes nowhere, so nothing of it is heard (undo brings it back).'
+      remove.dataset.hint = sole ? 'Its last route: mixer track ' + p.from + ' then goes nowhere, so nothing of it is heard (undo brings it back).'
         : 'Mixer track ' + p.from + ' no longer goes into ' + here + '.';
       // At the arrow or knob; above it when there is no room below (it sits at the bottom of the mixer).
       const box = sheet.getBoundingClientRect();

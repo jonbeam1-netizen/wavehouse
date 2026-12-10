@@ -486,28 +486,43 @@ export function startPointer(deps) {
     }
   }
 
-  /** The control, modulation source handle or hinted element the pointer is over (for the hint line). */
+  /** The control, modulation source handle, button or hinted element the pointer is over (for the hint bar). */
   /** @type {Element|null} */
   let hoverEl = null;
+  /** What was last said about it (a hint that changes on the same element is said again). */
+  let hoverSaid = '';
 
   /**
-   * Says when the pointer comes over another control, source handle or element with data-hint
-   * (no button down). Only a change is reported.
+   * Says when the pointer comes over another control, source handle, button (data-action) or
+   * element with data-hint (no button down). Only a change is reported. A control wins over a
+   * button inside it (a choice box's arrows are the choice). The hint bar (view/hintBar.js) turns
+   * what is said here into words from data/hints.json.
    * @param {PointerEvent} ev
    * @returns {void}
    */
   function hoverControl(ev) {
     const node = ev.type !== 'pointerleave' && ev.target instanceof Element ? ev.target : null;
-    const el = node ? node.closest('[data-control][data-param], [data-mod-source], [data-hint]') : null;
-    if (el === hoverEl) return;
-    hoverEl = el;
+    const ctl = node ? node.closest('[data-control][data-param]') : null;
+    const el = ctl || (node ? node.closest('[data-mod-source], [data-hint], [data-action]') : null);
     const d = el instanceof HTMLElement || el instanceof SVGElement ? el.dataset : null;
+    const said = d ? (d.hint || '') + '|' + (d.action || '') + '|' + (d.id || '') : '';
+    if (el === hoverEl && said === hoverSaid) return;
+    hoverEl = el;
+    hoverSaid = said;
     const win = el ? el.closest('[data-win]') : null;
+    // A button with no words of its own takes those of the nearest element round it that has some.
+    const near = d && !d.hint && el && el.parentElement ? el.parentElement.closest('[data-hint]') : null;
     emit(ACTION_CONTROL_HOVER, {
       target: d && d.control && d.param ? { scope: d.scope || '', param: d.param } : null,
       source: d ? d.modSource || '' : '',
       hint: d ? d.hint || '' : '',
-      // The floating window it is in (two instrument windows may be open: each has its own hint line).
+      action: d ? d.action || '' : '',
+      id: d ? d.id || '' : '',
+      group: d ? d.group || '' : '',
+      around: near instanceof HTMLElement || near instanceof SVGElement ? near.dataset.hint || '' : '',
+      // What it is called on screen (its aria-label, else its own short text), for words that name nothing.
+      label: el ? String(el.getAttribute('aria-label') || (el.textContent || '').trim()).replace(/\s+/g, ' ').slice(0, 40) : '',
+      // The floating window it is in.
       win: win instanceof HTMLElement ? win.dataset.win || '' : '',
     });
   }

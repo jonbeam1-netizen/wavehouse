@@ -51,7 +51,7 @@ export function createRollLane() {
   tabs.el.classList.add('roll-lane-tabs');
   for (const b of tabs.el.querySelectorAll('[data-id]')) {
     const el = /** @type {HTMLElement} */ (b);
-    el.title = LANES[el.dataset.id || 'vel'].hint + ' Drag a bar to set it, drag across to draw several, right-drag (or Shift + drag) for a straight ramp.';
+    el.dataset.hint = LANES[el.dataset.id || 'vel'].hint + ' Drag a bar to set it, drag across to draw several, right-drag (or Shift + drag) for a straight ramp.';
   }
   const hint = W.el('span', 'roll-lane-hint');
   // The note under the pointer: its name (cut short when long) and its value, in one fixed width,
@@ -63,6 +63,7 @@ export function createRollLane() {
   strip.append(tabs.el, hint, readout);
   const wrap = W.el('div', 'roll-lane-wrap');
   const sharp = W.createSharpCanvas('roll-canvas roll-lane-canvas', (c, w, h) => draw(c, w, h));
+  sharp.canvas.dataset.hint = 'roll.lane';
   wrap.append(sharp.canvas);
   root.append(strip, wrap);
 
@@ -226,7 +227,7 @@ export function createRollLane() {
       tabs.update({ selected: state && LANES[state.kind] ? state.kind : 'vel' });
       const idle = !!state && !!state.drums && !!kind.keysOnly;
       W.setText(hint, idle ? 'Does nothing on a kit' : state && state.anyPicked ? 'Picked notes only' : '');
-      hint.title = idle
+      hint.dataset.hint = idle
         ? 'A drum hit plays out whole: it has no ' + kind.label.toLowerCase() + '. The values are kept with the notes.'
         : state && state.anyPicked
           ? 'While notes are picked, only their ' + kind.label.toLowerCase() + ' bars can be changed. Click empty space in the roll to let go of them.'

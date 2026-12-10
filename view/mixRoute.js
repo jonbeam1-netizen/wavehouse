@@ -195,7 +195,7 @@ function button(cls, text, action, title) {
   const b = /** @type {HTMLButtonElement} */ (W.el('button', cls, text));
   b.type = 'button';
   b.dataset.action = action;
-  if (title) { b.title = title; b.setAttribute('aria-label', title); }
+  if (title) { b.dataset.hint = title; b.setAttribute('aria-label', title); }
   return b;
 }
 
@@ -266,7 +266,7 @@ export function createMixBox(opts) {
         const where = n === 0 ? 'straight into the master' : 'into mixer track ' + mixerWords(song, n);
         const say = 'Mixer track: ' + t.name + ' plays ' + where + '. Drag up or down, scroll, or click and type a number (M = master). '
           + 'Right click or ▾ for the list. Alt + click shows it in the mixer. Its volume and pan come first; the mixer track’s slots and fader come after.';
-        input.title = say;
+        input.dataset.hint = say;
         input.dataset.hint = say;
         input.setAttribute('aria-label', 'Mixer track of ' + t.name);
       }
@@ -323,7 +323,7 @@ export function createRouteMenu() {
           const name = W.el('span', 'route-name', n === 0 ? 'Master' : mt.name || '');
           const who = W.el('span', 'route-who', players.map((p) => p.name).join(', '));
           b.append(num, name, who);
-          b.title = (n === 0 ? 'Straight into the master' : 'Mixer track ' + mixerWords(song, n)) + (players.length ? ': ' + players.map((p) => p.name).join(', ') + ' play' + (players.length === 1 ? 's' : '') + ' there too' : '');
+          b.dataset.hint = (n === 0 ? 'Straight into the master' : 'Mixer track ' + mixerWords(song, n)) + (players.length ? ': ' + players.map((p) => p.name).join(', ') + ' play' + (players.length === 1 ? 's' : '') + ' there too' : '');
           return b;
         }));
       }

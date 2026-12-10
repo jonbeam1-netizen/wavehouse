@@ -164,7 +164,7 @@ export function createSeqLane() {
   tabs.el.classList.add('seq-lane-tabs');
   for (const b of tabs.el.querySelectorAll('[data-id]')) {
     const el = /** @type {HTMLElement} */ (b);
-    el.title = LANES[el.dataset.id || 'vel'].hint;
+    el.dataset.hint = LANES[el.dataset.id || 'vel'].hint;
   }
   const rowName = W.el('span', 'seq-lane-row');
   const readout = W.el('span', 'seq-lane-value');
@@ -177,6 +177,7 @@ export function createSeqLane() {
   const sharp = W.createSharpCanvas('seq-lane-canvas', (c, w, h) => draw(c, w, h));
   const marker = W.el('div', 'play-marker seq-marker');
   marker.hidden = true;
+  sharp.canvas.dataset.hint = 'seq.lane';
   wrap.append(sharp.canvas, marker);
 
   /** @type {LaneState|null} */
@@ -295,7 +296,7 @@ export function createSeqLane() {
       tabs.update({ selected: LANES[state.kind] ? state.kind : 'vel' });
       W.setText(rowName, state.track ? state.rowName : 'Pick a row');
       W.setClass(head, 'is-empty', !state.track);
-      rowName.title = state.track
+      rowName.dataset.hint = state.track
         ? kind.label + ' of ' + state.rowName + '. ' + kind.hint + ' Drag a bar to set it, drag across to draw several, right-drag (or Shift + drag) for a straight ramp.'
         : 'Click a step or a row name: the lane shows that row.';
       head.style.setProperty('--track-color', state.track ? 'var(--track-' + state.track.color + ')' : 'transparent');

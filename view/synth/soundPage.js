@@ -127,7 +127,7 @@ export function createSoundPage(b) {
         fold.setAttribute('aria-expanded', open ? 'true' : 'false');
         const what = changed.length ? ' Changed from their start: ' + changed.map((d) => d.name).join(', ') + '.' : '';
         const say = open ? 'Back to the main controls of ' + name + '.' : 'More of ' + name + ': ' + behind.map((d) => d.name).join(', ') + '.' + what;
-        if (fold.dataset.hint !== say) { fold.dataset.hint = say; fold.title = say; }
+        if (fold.dataset.hint !== say) { fold.dataset.hint = say; }
       });
       // The mark follows the params behind the fold.
       for (const d of behind) b.bindParam(d.id, (t) => W.setClass(fold, 'has-mark', behind.some((x) => t.params[x.id] !== x.default)));
@@ -139,7 +139,7 @@ export function createSoundPage(b) {
       menu.dataset.action = ACTION_BLOCK_MENU;
       menu.dataset.block = g.id;
       const say = name + ': copy, paste, swap with another, start again (also: right click this bar)';
-      menu.title = say;
+      menu.dataset.hint = say;
       menu.dataset.hint = say;
       menu.setAttribute('aria-label', name + ' menu');
       head.dataset.context = ACTION_BLOCK_MENU;
@@ -175,7 +175,7 @@ export function createSoundPage(b) {
     if (!items.length) return null;
     const box = W.el('div', 'sub-group');
     const cap = W.el('span', 'sub-cap', caption);
-    if (hint) { cap.title = hint; cap.dataset.hint = hint; }
+    if (hint) { cap.dataset.hint = hint; }
     const line = W.el('div', 'sub-items');
     line.append(...items);
     box.append(cap, line);
@@ -459,7 +459,7 @@ export function createSoundPage(b) {
     const bar = row('blk-bar', [typeDef ? b.choice(typeDef, { list: true }) : null]);
     const curve = W.createFilterCurve();
     const say = 'What ' + groupTitle(g.id) + ' does to every pitch, low on the left, high on the right. Above the middle line is louder, below is quieter.';
-    curve.el.title = say;
+    curve.el.dataset.hint = say;
     curve.el.dataset.hint = say;
     const extraNames = b.defs.synth.filterExtraNames || {};
     /** @param {Track} t */

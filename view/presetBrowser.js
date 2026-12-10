@@ -27,7 +27,7 @@ function button(cls, text, action, title) {
   const b = /** @type {HTMLButtonElement} */ (W.el('button', cls, text));
   b.type = 'button';
   b.dataset.action = action;
-  if (title) { b.title = title; b.setAttribute('aria-label', title); }
+  if (title) { b.dataset.hint = title; b.setAttribute('aria-label', title); }
   return b;
 }
 
@@ -46,7 +46,7 @@ export function createPresetBrowser(ctx) {
   const name = button('choice-name preset-name', '', ACTION_PRESET_OPEN, 'Browse presets');
   const nameText = W.el('span', 'choice-name-text');
   const changed = W.el('span', 'preset-changed', '•');
-  changed.title = 'Changed since it was loaded';
+  changed.dataset.hint = 'Changed since it was loaded';
   name.append(nameText, changed, W.el('span', 'choice-caret'));
   const box = W.el('div', 'choice-box preset-box');
   box.append(prev, name, next);
@@ -81,9 +81,9 @@ export function createPresetBrowser(ctx) {
       const side = state ? state.side : 'a';
       W.setClass(abA, 'is-on', side === 'a');
       W.setClass(abB, 'is-on', side === 'b');
-      ab.title = 'Compare two versions of this sound. You hear ' + side.toUpperCase() + ' now; click for ' + (side === 'a' ? 'B' : 'A')
+      ab.dataset.hint = 'Compare two versions of this sound. You hear ' + side.toUpperCase() + ' now; click for ' + (side === 'a' ? 'B' : 'A')
         + (state && state.other ? '.' : ' (it starts as a copy of this one).');
-      ab.setAttribute('aria-label', ab.title);
+      ab.setAttribute('aria-label', ab.dataset.hint);
       if (ui.presetOpen) list.update(ui, patch.id);
     },
   };

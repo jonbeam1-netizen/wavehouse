@@ -21,7 +21,7 @@ function button(cls, text, action, title) {
   const b = /** @type {HTMLButtonElement} */ (W.el('button', cls, text));
   b.type = 'button';
   b.dataset.action = action;
-  if (title) { b.title = title; b.setAttribute('aria-label', title); }
+  if (title) { b.dataset.hint = title; b.setAttribute('aria-label', title); }
   return b;
 }
 
@@ -54,6 +54,7 @@ export function createLayoutMenu(ctx) {
   const ownList = W.el('div', 'layout-list');
   const ownNone = W.el('p', 'empty-note layout-none', 'None yet. Arrange the windows, type a name below and save.');
   const draft = /** @type {HTMLInputElement} */ (W.el('input', 'text-field layout-draft'));
+  draft.dataset.hint = 'layout.name';
   draft.type = 'text';
   draft.spellcheck = false;
   draft.autocomplete = 'off';

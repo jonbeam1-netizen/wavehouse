@@ -81,7 +81,7 @@ export function createMixPage(b) {
   outMid.append(meter.el);
   const outUnder = W.el('div', 'mix-under');
   const say = 'The level of this track after its effects and its fader.';
-  meter.el.title = say;
+  meter.el.dataset.hint = say;
   meter.el.dataset.hint = say;
   outUnder.append(W.el('span', 'mix-note', 'Track level'));
   out.append(outHead, outTop, outMid, outUnder);

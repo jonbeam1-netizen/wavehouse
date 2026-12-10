@@ -39,7 +39,7 @@ function button(cls, text, action, data, title) {
   b.type = 'button';
   b.dataset.action = action;
   if (data) for (const [k, v] of Object.entries(data)) b.dataset[k] = v;
-  if (title) { b.title = title; b.setAttribute('aria-label', title); }
+  if (title) { b.dataset.hint = title; b.setAttribute('aria-label', title); }
   return b;
 }
 
@@ -93,7 +93,7 @@ export function createPatternMenu(from) {
   nameField.autocomplete = 'off';
   nameField.dataset.change = ACTION_PATTERN_NAME;
   nameField.setAttribute('aria-label', 'Name of the pattern');
-  nameField.title = 'A name of its own for the pattern. Empty: it is called "Pattern" and its number.';
+  nameField.dataset.hint = 'A name of its own for the pattern. Empty: it is called "Pattern" and its number.';
   const swatches = W.el('div', 'pl-swatches');
   /** @type {HTMLButtonElement[]} */
   const swatchButtons = [];
@@ -199,7 +199,7 @@ export function createPatternList() {
           row.dataset.dragGroup = 'patterns';
           row.dataset.dragIndex = String(i);
           row.dataset.dragHandle = '1';
-          row.title = patternName(song, id) + ': ' + holds(song, id) + '. Click to pick it (the sequencer and the piano roll show it, a click on the playlist places it). Drag to move it in the list. Right click for its menu.';
+          row.dataset.hint = patternName(song, id) + ': ' + holds(song, id) + '. Click to pick it (the sequencer and the piano roll show it, a click on the playlist places it). Drag to move it in the list. Right click for its menu.';
           fillRow(row, song, id, id === ui.patternId);
           const more = button('icon-btn pat-more', '⋯', ACTION_PATTERN_MENU, { id, from: 'list' }, 'Menu for ' + patternName(song, id) + ': name, colour, duplicate, move, delete');
           row.append(more);
@@ -271,7 +271,7 @@ export function createPatternPicker() {
       const used = !!p && partsWithNotes(song, p.id) > 0;
       root.style.setProperty('--pattern-color', patternTint(p));
       W.setClass(name, 'is-empty', !used);
-      name.title = (p ? patternName(song, p.id) + ' is the picked pattern (' + holds(song, p.id) + '). ' : '')
+      name.dataset.hint = (p ? patternName(song, p.id) + ' is the picked pattern (' + holds(song, p.id) + '). ' : '')
         + 'The sequencer and the piano roll show it, and a click on the playlist places it. Click for the list of patterns; right click for its menu.';
       prev.disabled = at <= 0;
       next.disabled = at < 0 || at >= song.patternOrder.length - 1;

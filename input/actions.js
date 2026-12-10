@@ -484,7 +484,10 @@ export const ACTION_SOLO_ADD_PICKED = 'soloAddPicked';
 /**
  * The pointer came over (or left) a control, a modulation source handle, or an element with
  * data-hint, with no button down: for the hint line only.
- * { target: {scope, param} | null, source (a source id or ''), hint (the element's data-hint or '') }
+ * { target: {scope, param} | null, source (a source id or ''), hint (the element's data-hint or ''),
+ *   action, id, group (a button's data-action, data-id, data-group, or ''), around (the data-hint of
+ *   the nearest element round a button that has none of its own), label (its aria-label or short
+ *   text), win (the floating window) }
  */
 export const ACTION_CONTROL_HOVER = 'controlHover';
 /**

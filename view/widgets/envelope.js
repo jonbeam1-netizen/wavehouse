@@ -166,6 +166,7 @@ export function createEnvelope() {
       ctx.fill();
     }
   });
+  sharp.canvas.dataset.hint = 'env.shape';
   root.append(sharp.canvas);
 
   /**

@@ -102,7 +102,7 @@ function button(cls, text, action, title) {
   const b = /** @type {HTMLButtonElement} */ (W.el('button', cls, text));
   b.type = 'button';
   b.dataset.action = action;
-  if (title) { b.title = title; b.setAttribute('aria-label', title); }
+  if (title) { b.dataset.hint = title; b.setAttribute('aria-label', title); }
   return b;
 }
 
@@ -177,7 +177,7 @@ function createEqPicture() {
   });
   sharp.canvas.setAttribute('aria-hidden', 'true');
   const wrap = W.el('div', 'fx-picture');
-  wrap.title = 'What this EQ does from 20 Hz to 20 kHz (the lines are 100 Hz, 1 kHz and 10 kHz; top and bottom are ±' + EQ_RANGE_DB + ' dB)';
+  wrap.dataset.hint = 'What this EQ does from 20 Hz to 20 kHz (the lines are 100 Hz, 1 kHz and 10 kHz; top and bottom are ±' + EQ_RANGE_DB + ' dB)';
   wrap.append(sharp.canvas);
   return {
     el: wrap,
@@ -198,7 +198,7 @@ function createEqPicture() {
  */
 function createGrMeter() {
   const root = W.el('div', 'fx-gr');
-  root.title = 'Gain reduction: how many dB the compressor is turning the sound down right now (the bar is ' + GR_RANGE_DB + ' dB long)';
+  root.dataset.hint = 'Gain reduction: how many dB the compressor is turning the sound down right now (the bar is ' + GR_RANGE_DB + ' dB long)';
   const bar = W.el('div', 'fx-gr-bar');
   const fill = W.el('div', 'fx-gr-fill');
   bar.append(fill);
@@ -338,7 +338,7 @@ export function createFxBody(defs, fx, scope, link) {
       let label = def.name;
       if (/** @type {any} */ (ROWS)[fx.type]) for (const [short, re] of Object.entries(ROW_LABELS)) if (re.test(def.id)) label = short;
       const k = W.createKnob({ def, scope, size: 'sm', label });
-      k.el.title = def.name + ' (double-click: back to its default)';
+      k.el.dataset.hint = def.name + ' (double-click: back to its default)';
       knobs.set(def.id, k.el);
       controls.push({ id: def.id, el: k.el, update: (f, ui) => k.update({ value: f.params[def.id], active: ui.activeKey === scope + '|' + def.id, off: !f.on }) });
     } else if (def.kind === 'choice') {
@@ -459,7 +459,7 @@ export function createFxRack(ctx) {
     top.dataset.id = fx.id;
     const grip = W.el('span', 'fx-grip');
     grip.dataset.dragHandle = '1';
-    grip.title = 'Drag to move this effect to another place in the chain';
+    grip.dataset.hint = 'Drag to move this effect to another place in the chain';
     const power = W.createToggle({ def: { id: 'on', name: typeName + ' on', kind: 'toggle', min: 0, max: 1 }, scope, look: 'power' });
     const name = W.el('span', 'fx-name', typeName);
     const more = button('icon-btn fx-more', '⋯', ACTION_FX_MENU, 'Duplicate, copy, paste, copy to another instrument');
@@ -523,7 +523,7 @@ export function createFxRack(ctx) {
       }
       const track = song.tracks[chain];
       dot.hidden = true;
-      title.title = track ? 'The effects of ' + track.name + ', in the order the sound runs through them' : '';
+      title.dataset.hint = track ? 'The effects of ' + track.name + ', in the order the sound runs through them' : '';
       const ids = new Set(fxList.map((f) => f.id));
       for (const [id, m] of built) if (!ids.has(id)) { m.el.remove(); built.delete(id); }
       const linkKey = song.trackOrder.map((id) => id + song.tracks[id].name).join('|');
@@ -545,7 +545,7 @@ export function createFxRack(ctx) {
       W.setClass(pasteBtn, 'is-unseen', !clip);
       pasteBtn.disabled = full;
       pasteBtn.dataset.chain = chain;
-      if (clip) pasteBtn.title = 'Put the copied ' + clip.name + ' at the end of this chain';
+      if (clip) pasteBtn.dataset.hint = 'Put the copied ' + clip.name + ' at the end of this chain';
       for (const b of list.querySelectorAll('button')) /** @type {HTMLElement} */ (b).dataset.chain = chain;
       pop.hidden = ui.fxAddOpen !== chain;
       empty.hidden = fxList.length > 0;

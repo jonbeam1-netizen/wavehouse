@@ -717,7 +717,7 @@ async function checkMixer(win, d, ids) {
   const name = song().tracks[ids.synth].name;
   check('mixer track 6 picked from the number box\'s menu: the line, the instrument window\'s bar, the mixer\'s strip 6 and the instruments above its slots all show it',
     menuOpen && song().tracks[ids.synth].mixer === 6 && lineBox(ids.synth).querySelector('input').value === '6' && !!bar && bar.value === '6'
-      && chips.includes(name) && (s6.title || '').includes(name) && !s6.classList.contains('is-unused') && strip(7).classList.contains('is-unused'),
+      && chips.includes(name) && (s6.dataset.hint || '').includes(name) && !s6.classList.contains('is-unused') && strip(7).classList.contains('is-unused'),
     JSON.stringify({ menuOpen, mixer: song().tracks[ids.synth].mixer, bar: bar && bar.value, chips }));
   check('the instrument that is picked takes the mixer along: strip 6 is the picked one, and the window says so',
     ui().mixerSel === 6 && strip(6).classList.contains('is-picked') && /Mixer track 6/.test(($('[data-win="mixer"] .win-sub') || doc.body).textContent || ''), String(ui().mixerSel));
@@ -921,14 +921,14 @@ async function checkRoutes(win, d) {
   d.store.request({ op: 'mixRouteSet', mixer: 6, to: 2 });
   await settle();
   const a6 = foot(6).querySelector('.mx-route-arrow');
-  const dimmed = a6.classList.contains('is-refused') && /loop/.test(a6.title || '');
+  const dimmed = a6.classList.contains('is-refused') && /loop/.test(a6.dataset.hint || '');
   a6.click();
   rightClick(a6);
   await settle();
   const nothing = routes(2) === '0:100' && !$('.mx-route-pop:not([hidden])') && ui().mixerSel === 2;
   d.store.request({ op: 'mixRouteRemove', mixer: 6, to: 2 });
   check('53b: where a route would close a loop (6 already goes into 2) the arrow under strip 6 is dimmed, says why, and a click or right click does nothing',
-    dimmed && nothing, JSON.stringify({ dimmed, title: a6.title, routes: routes(2) }));
+    dimmed && nothing, JSON.stringify({ dimmed, hint: a6.dataset.hint, routes: routes(2) }));
 
   // The lines follow the pick; the master picked shows none; a track with no route shows the sign.
   $('.mx-strip[data-mixer="3"]').click();
@@ -942,7 +942,7 @@ async function checkRoutes(win, d) {
   d.store.request({ op: 'mixRouteRemove', mixer: 3, to: 0 });
   await settle();
   const sign = $('.mx-strip[data-mixer="3"] .mx-nowhere');
-  const signShown = !!sign && !sign.hidden && /goes nowhere/.test(sign.title || '');
+  const signShown = !!sign && !sign.hidden && /goes nowhere/.test(sign.dataset.hint || '');
   d.act('undo');
   await settle();
   check('53b: the lines follow the pick (strip 3: one line, into the master\'s knob; the master picked: no lines, no arrows); a track with no route left shows the "goes nowhere" sign',
@@ -1325,7 +1325,7 @@ async function checkOwnSounds(win, d, ids) {
   const kitLine = /** @type {any} */ ([...doc.querySelectorAll('.seq-name-track')].find((l) => /** @type {any} */ (l).dataset.id === ids.drums));
   const chip = [...doc.querySelectorAll('.mx-chip.is-own-missing')].length > 0;
   check('a friend’s sound this PC does not have: its pad row and the kit’s line carry the “no sound here” mark with the sentence why, and so does the mixer chip',
-    !!r7 && r7.classList.contains('is-own-missing') && !!r7.querySelector('.own-mark.is-missing') && /Missing sound/.test(r7.querySelector('.own-mark').title)
+    !!r7 && r7.classList.contains('is-own-missing') && !!r7.querySelector('.own-mark.is-missing') && /Missing sound/.test(r7.querySelector('.own-mark').dataset.hint)
       && !!kitLine && !!kitLine.querySelector('.own-mark.is-missing') && chip, JSON.stringify({ row: !!r7 && r7.className, line: !!kitLine, chip }));
   // The same on the kit's pad, and in the sampler's wave (with the button that fixes it).
   d.sounds.use(smp, h.slice(0, 32));

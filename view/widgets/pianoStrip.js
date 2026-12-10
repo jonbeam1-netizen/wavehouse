@@ -87,6 +87,7 @@ export function createPianoStrip(opts) {
       ctx.fillRect(x0, 0, Math.max(2, x1 - x0), BAND - 1);
     }
   });
+  sharp.canvas.dataset.hint = 'piano.keys';
   root.append(sharp.canvas);
   sharp.canvas.classList.add('is-surface');
 

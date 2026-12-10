@@ -59,8 +59,7 @@ export function createFxPage(ctx) {
           el.dataset.dragGroup = 'fx:' + trackId;
           const grip = W.el('span', 'fx-grip');
           grip.dataset.dragHandle = '1';
-          grip.title = 'Drag to move this effect in the chain';
-          grip.dataset.hint = grip.title;
+          grip.dataset.hint = 'Drag to move this effect in the chain';
           const num = W.el('span', 'fxl-num');
           const power = W.createToggle({ def: { id: 'on', name: name + ' on', kind: 'toggle', min: 0, max: 1 }, scope, look: 'power' });
           const show = /** @type {HTMLButtonElement} */ (W.el('button', 'fxl-name', name));
@@ -68,13 +67,13 @@ export function createFxPage(ctx) {
           show.dataset.action = ACTION_FX_SHOW;
           show.dataset.chain = trackId;
           show.dataset.id = fx.id;
-          show.title = 'Show ' + name + ' in the rack';
+          show.dataset.hint = 'Show ' + name + ' in the rack';
           const remove = /** @type {HTMLButtonElement} */ (W.el('button', 'icon-btn', '×'));
           remove.type = 'button';
           remove.dataset.action = ACTION_FX_REMOVE;
           remove.dataset.chain = trackId;
           remove.dataset.id = fx.id;
-          remove.title = 'Remove this effect (undo brings it back)';
+          remove.dataset.hint = 'Remove this effect (undo brings it back)';
           remove.setAttribute('aria-label', 'Remove ' + name);
           el.append(grip, num, power.el, show, remove);
           return { id: fx.id, el, power, num };

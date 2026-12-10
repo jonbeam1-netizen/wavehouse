@@ -67,7 +67,7 @@ export function createSoundPicker(ctx) {
       const path = /** @type {SVGPathElement} */ (/** @type {unknown} */ (W.svg('path', { d: 'M0 ' + THUMB_H / 2 + 'H' + THUMB_W })));
       thumb.append(path);
       btn.append(thumb, W.el('span', 'smp-pick-name', s.name));
-      btn.title = s.name + ': click to use it';
+      btn.dataset.hint = s.name + ': click to use it';
       grid.append(btn);
       items.set(s.id, { btn, path, drawn: false });
     }

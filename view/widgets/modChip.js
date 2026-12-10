@@ -19,7 +19,7 @@ import { el, setText, setClass } from './dom.js';
 export function createModChip(opts) {
   const root = el('div', 'modchip');
   root.dataset.modSource = opts.source.id;
-  root.title = 'Drag ' + opts.source.name + ' onto a knob to modulate it';
+  // The hint bar says what it does (data/hints.json "mod.source").
   const grip = el('span', 'modchip-grip');
   grip.setAttribute('aria-hidden', 'true');
   const name = el('span', 'modchip-name', opts.source.name);

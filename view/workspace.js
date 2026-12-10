@@ -52,8 +52,9 @@ const PIANO_LOW = 24;
 const PIANO_HIGH = 96;
 
 /**
- * @param {{defs: Defs, lfoSyncBeats: number[], name: string, playtest: string, date: string, windows: any}} ctx
+ * @param {{defs: Defs, lfoSyncBeats: number[], name: string, playtest: string, date: string, windows: any, hints?: any}} ctx
  *        windows: data/layouts.json (the windows there are, their names and keys)
+ *        hints: data/hints.json (the hint bar's words, item 59)
  */
 export function createWorkspace(ctx) {
   const defs = ctx.defs;
@@ -206,7 +207,8 @@ export function createWorkspace(ctx) {
    * What an instrument window sees of the uiState. The window of the picked track sees it as it
    * is. Another one (a pinned window) sees it with the menus, lists and picks closed: those belong
    * to the picked track, because a press in a window picks its track first. Each window gets the
-   * "what is under the pointer" of its own hint line only.
+   * "what is under the pointer" only when the pointer is in it (the hint bar in the top bar reads
+   * the whole of it).
    * @param {UiState} ui
    * @param {string} winId
    * @param {string} trackId
@@ -445,6 +447,10 @@ export function createWorkspace(ctx) {
       drawPiano(ui);
       drawGhosts(ui);
     },
+    /** The hint bar (item 59). @param {Song} song @param {UiState} ui */
+    hint(song, ui) { top.hint(song, ui); },
+    /** The hint bar itself, for GAME.debug.hints and the check pages. */
+    hintBar: top.hintBar,
     /** @param {Song} song @param {UiState} ui @param {BarStatus} status */
     top(song, ui, status) { top.update(song, ui, status); drawTitles(song, ui); },
     /** @param {Song} song @param {UiState} ui */

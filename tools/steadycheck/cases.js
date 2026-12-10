@@ -138,6 +138,34 @@ function kids(el) {
 }
 
 /**
+ * The parts of the top bar (item 59: it is two fixed rows; their children are its parts).
+ * @param {Ctx} c
+ * @returns {Element[]}
+ */
+function barKids(c) {
+  return [...all(c.q('.topbar'), '.topbar-row > *')];
+}
+
+/**
+ * Stand-ins for the top bar and the desk that report only their height and top: the top bar must
+ * keep one height while the browser window is resized within a band (item 59), so the windows
+ * below it never jump. Their widths follow the window and are left out.
+ * @param {Ctx} c
+ * @returns {Element[]}
+ */
+function barHeights(c) {
+  return [c.q('.topbar'), ...all(c.q('.topbar'), '.topbar-row')].filter((e) => !!e).map((e) => /** @type {any} */ ({
+    getAttribute: (/** @type {string} */ n) => e.getAttribute(n),
+    get textContent() { return ''; },
+    get className() { return e.className; },
+    getBoundingClientRect() { const r = e.getBoundingClientRect(); return { x: 0, y: r.y, width: 0, height: r.height }; },
+  }));
+}
+
+/** A long hint for the hint bar cases (more than fits in its two lines at any width). */
+const LONG_HINT = 'A very long sentence for the hint bar, far longer than any real hint, that goes on and on so that it has to be cut short with an ellipsis at the end of its second line, whatever the width of the window.';
+
+/**
  * The visible children of an element but one (and that one's own box).
  * @param {Element|null} el
  * @param {Element|null} but
@@ -418,15 +446,37 @@ export const CASES = [
     prep: async (c) => { await c.size(1920, 1080); },
     subject: (c) => c.q('.topbar .numbox'),
     text: (c) => { const i = /** @type {HTMLInputElement|null} */ (c.q('.topbar .numbox-input')); return i ? i.value : ''; },
-    around: (c) => [...kids(c.q('.topbar')), ...all(c.q('.topbar'), '.tbtn, .pill-btn, .view-toggle')],
+    around: (c) => [...barKids(c), ...all(c.q('.topbar'), '.tbtn, .pill-btn, .view-toggle')],
     states: [(c) => { drag(c, 'song', 'bpm', 40); }, (c) => { drag(c, 'song', 'bpm', 240); }, (c) => { drag(c, 'song', 'bpm', 99); }],
     after: (c) => { drag(c, 'song', 'bpm', 120); letGo(c, 'song', 'bpm'); },
+    sameWidthOk: true,
+  },
+  ...[1920, 1366].map((w) => /** @type {Case} */ ({
+    item: 'H1', name: 'hint bar at ' + w + ' px: nothing, a short hint, a very long one, a knob with its value, nothing (nothing beside it moves)',
+    prep: async (c) => { await c.size(w, w === 1920 ? 1080 : 768); },
+    subject: (c) => c.q('.hint-bar-text'),
+    around: (c) => [c.q('.hint-bar'), c.q('.hint-bar-top'), ...barKids(c), ...barHeights(c)],
+    states: [
+      (c) => { c.d.act('controlHover', {}); },
+      (c) => { c.d.act('controlHover', { hint: 'Short.' }); },
+      (c) => { c.d.act('controlHover', { hint: LONG_HINT }); },
+      (c) => { c.d.act('controlHover', { target: { scope: 'song', param: 'bpm' } }); },
+      (c) => { c.d.act('controlHover', {}); },
+    ],
+  })),
+  {
+    item: 'H2', name: 'top bar: the browser window resized across its bands, 600 px tall so the text size stays put (the bar keeps one height; the windows do not jump)',
+    subject: (c) => c.q('.hint-bar-text'),
+    text: (c) => String(c.d.ui().room ? c.d.ui().room.w : ''),
+    around: (c) => barHeights(c),
+    states: [1100, 1250, 1366, 1400, 1500, 1640, 1700, 1920, 2400].map((w) => async (/** @type {Ctx} */ c) => { await c.size(w, 600); }),
+    after: async (c) => { await c.size(1920, 1080); },
     sameWidthOk: true,
   },
   {
     item: 'T1', name: 'top bar: the song is renamed from a short name to a long one',
     subject: (c) => c.q('.song-name'),
-    around: (c) => [...kidsBut(c.q('.topbar'), c.q('.song-box')), c.q('.song-name'), c.q('.save-mark'), c.q('.song-box > .pill-btn')],
+    around: (c) => [...barKids(c).filter((e) => !e.contains(c.q('.song-box')) && e !== c.q('.song-box')), c.q('.song-name'), c.q('.save-mark'), c.q('.song-box > .pill-btn')],
     states: [
       (c) => { c.d.store.request({ op: 'songSet', key: 'name', value: 'Hi' }); },
       (c) => { c.d.store.request({ op: 'songSet', key: 'name', value: LONG_NAME }); },
@@ -438,14 +488,14 @@ export const CASES = [
     prep: (c) => { c.d.store.request({ op: 'songSet', key: 'name', value: 'Hi' }); },
     subject: (c) => (c.d.ui().renamingSong ? c.q('.song-name-input') : c.q('.song-name')),
     text: (c) => (c.d.ui().renamingSong ? 'the field' : 'the name'),
-    around: (c) => [...kidsBut(c.q('.topbar'), c.q('.song-box')), c.q('.save-mark'), c.q('.song-box > .pill-btn')],
+    around: (c) => [...barKids(c).filter((e) => !e.contains(c.q('.song-box')) && e !== c.q('.song-box')), c.q('.save-mark'), c.q('.song-box > .pill-btn')],
     states: [(c) => { c.d.act('songRenameStart'); }, (c) => { c.d.act('songRename', { value: 'Hi' }); }],
     sameWidthOk: true,
   },
   {
     item: 'T1', name: 'top bar: the save mark goes from "Saved" to "Saving…" to "Not saved here"',
     subject: (c) => c.q('.save-mark'),
-    around: (c) => [...kidsBut(c.q('.topbar'), c.q('.song-box')), c.q('.song-name'), c.q('.save-mark'), c.q('.song-box > .pill-btn')],
+    around: (c) => [...barKids(c).filter((e) => !e.contains(c.q('.song-box')) && e !== c.q('.song-box')), c.q('.song-name'), c.q('.save-mark'), c.q('.song-box > .pill-btn')],
     states: [
       (c) => { Object.assign(c.d.ui().save, { available: true, dirty: false, lastSavedAt: 1 }); redrawAll(c); },
       (c) => { Object.assign(c.d.ui().save, { available: true, dirty: true }); redrawAll(c); },
@@ -457,7 +507,7 @@ export const CASES = [
     item: 'T2', name: 'top bar: Online becomes the room code, and players join (1 to 4)',
     subject: (c) => c.q('.online-box'),
     text: (c) => { const b = c.q('.online-btn'); return (b ? b.textContent : '') + ' + ' + all(c.q('.online-box'), '.room-chips .player').length + ' players'; },
-    around: (c) => [...kids(c.q('.topbar')).filter((e) => !e.classList.contains('online-box')), c.q('.online-btn')],
+    around: (c) => [...barKids(c).filter((e) => !e.classList.contains('online-box')), c.q('.online-btn')],
     states: [1, 2, 4, 0].map((n) => (/** @type {Ctx} */ c) => {
       const players = [{ id: 'a', name: 'Jon', color: 0, host: true, sounds: true }, { id: 'b', name: 'Bo', color: 3, sounds: false }, { id: 'c', name: 'Cy', color: 5, sounds: true }, { id: 'e', name: 'Di', color: 8, sounds: true }].slice(0, n);
       c.d.ui().online = n ? { role: 'host', phase: 'open', code: 'KX7Q', players, me: 'a', link: true, reason: '' } : null;
@@ -469,7 +519,7 @@ export const CASES = [
     item: 'T3', name: 'top bar at 1280 px: a long song name, the tempo 40 to 240, a room with 4 players (nothing jumps between rows)',
     prep: async (c) => { await c.size(1280, 800); },
     subject: (c) => c.q('.song-name'),
-    around: (c) => [...kids(c.q('.topbar')).filter((e) => !e.classList.contains('online-box') && !e.classList.contains('song-box')), ...all(c.q('.topbar'), '.tbtn, .view-toggle')],
+    around: (c) => [...barKids(c).filter((e) => !e.classList.contains('online-box') && !e.classList.contains('song-box')), ...all(c.q('.topbar'), '.tbtn, .view-toggle')],
     states: [
       (c) => { c.d.store.request({ op: 'songSet', key: 'name', value: 'Hi' }); drag(c, 'song', 'bpm', 40); c.d.ui().online = null; redrawAll(c); },
       (c) => {
@@ -485,7 +535,7 @@ export const CASES = [
   {
     item: 'T5', name: 'top bar: the count-in button goes round Off, 1 bar, 2 bars (the button keeps its size, nothing beside it moves)',
     subject: (c) => c.q('.topbar .count-value'),
-    around: (c) => [...kids(c.q('.topbar')), ...all(c.q('.topbar'), '.tbtn, .pill-btn, .view-toggle')],
+    around: (c) => [...barKids(c), ...all(c.q('.topbar'), '.tbtn, .pill-btn, .view-toggle')],
     states: [0, 1, 2, 0].map(() => (/** @type {Ctx} */ c) => { c.d.act('countInStep'); }),
     after: (c) => { c.d.act('countInStep'); },
     sameWidthOk: true,
@@ -494,7 +544,7 @@ export const CASES = [
     item: 'T5', name: 'top bar: Record off, on, recording (the music plays), the metronome and Snap switched (nothing moves)',
     subject: (c) => c.q('.topbar .rec-btn'),
     text: (c) => (c.d.ui().recArmed ? 'armed' : 'off') + (c.d.sessionStore.session.playing ? ' playing' : '') + ' ' + (c.q('.topbar .metro-btn.is-lit') ? 'click' : '') + (c.q('.topbar .rec-snap.is-on') ? ' snap' : ''),
-    around: (c) => [...kids(c.q('.topbar')), ...all(c.q('.topbar'), '.tbtn, .pill-btn, .view-toggle')],
+    around: (c) => [...barKids(c), ...all(c.q('.topbar'), '.tbtn, .pill-btn, .view-toggle')],
     states: [
       (c) => { c.d.act('recToggle'); },
       (c) => { c.d.act('metronomeToggle'); c.d.act('recSnapToggle'); },
@@ -507,7 +557,7 @@ export const CASES = [
   {
     item: 'T6', name: 'top bar: the bar read-out during a real count-in ("-02.1.3") and after the stop ("001.1.1"; nothing beside it moves)',
     subject: (c) => c.q('.topbar .readout-value'),
-    around: (c) => [...kids(c.q('.topbar')), ...all(c.q('.topbar'), '.tbtn, .pill-btn, .view-toggle')],
+    around: (c) => [...barKids(c), ...all(c.q('.topbar'), '.tbtn, .pill-btn, .view-toggle')],
     states: [
       async (c) => {
         // Two bars of count-in at 60 BPM (8 seconds): long enough to measure in a slow window.
@@ -615,10 +665,10 @@ export const CASES = [
     after: (c) => { c.d.act('patchInit'); },
   },
   {
-    item: 'S2', name: 'synth hint line: a knob dragged from a short value to a long one',
+    item: 'S2', name: 'hint bar: a synth knob dragged from a short value to a long one (the bar and the top bar hold still)',
     prep: async (c) => { await openInst(c, c.keep.synth, 'sound'); },
-    subject: (c) => c.q('.inst-hint .hint-value'),
-    around: (c) => [c.q('.inst-hint .hint-name'), c.q('.inst-hint .hint-text'), c.q('.inst-hint')],
+    subject: (c) => c.q('.hint-bar-value'),
+    around: (c) => [c.q('.hint-bar'), c.q('.hint-bar-name'), c.q('.hint-bar-text'), ...barKids(c), ...all(inst(c), '.inst-head > *')],
     states: [0, 1, 0.5].map((f) => (/** @type {Ctx} */ c) => { const k = control(c, 'knob', c.keep.synth, 'filter1.cutoff'); if (k) drag(c, c.keep.synth, 'filter1.cutoff', at(k, f)); }),
     after: (c) => { letGo(c, c.keep.synth, 'filter1.cutoff'); },
   },

@@ -38,7 +38,7 @@ function button(cls, text, action, title) {
   const b = /** @type {HTMLButtonElement} */ (W.el('button', cls, text));
   b.type = 'button';
   b.dataset.action = action;
-  if (title) { b.title = title; b.setAttribute('aria-label', title); }
+  if (title) { b.dataset.hint = title; b.setAttribute('aria-label', title); }
   return b;
 }
 
@@ -247,7 +247,7 @@ export function createSoundsSwitch() {
       W.setClass(b, 'is-on', on);
       b.setAttribute('aria-checked', on ? 'true' : 'false');
       b.dataset.on = on ? '0' : '1';
-      b.title = on ? 'On: click to stop taking sounds friends load' : 'Off: click to take sounds friends load';
+      b.dataset.hint = on ? 'On: click to stop taking sounds friends load' : 'Off: click to take sounds friends load';
       W.setText(say, on ? 'On: you hear the sounds friends load into the song. Each file is checked, and only plain sound data is taken.'
         : a === 'no' ? 'Off: instruments that play a friend’s loaded sound stay silent for you, and are marked. Your own loaded sounds still go to your friends.'
           : 'Not answered yet (counts as off). You are asked when you host or join a room.');
@@ -323,7 +323,7 @@ export function createPanLawSetting() {
   tabs.el.classList.add('pan-law-tabs');
   for (const b of tabs.el.querySelectorAll('[data-id]')) {
     const btn = /** @type {HTMLElement} */ (b);
-    btn.title = /** @type {any} */ (PAN_LAW_SAY)[btn.dataset.id || 'even'];
+    btn.dataset.hint = /** @type {any} */ (PAN_LAW_SAY)[btn.dataset.id || 'even'];
   }
   const say = W.el('p', 'setting-say pan-law-say');
   el.append(head, tabs.el, say);
@@ -472,10 +472,10 @@ export function createOnlinePanel(ctx) {
             // Their choice about friends' sounds, as a small mark beside the name.
             const mark = W.el('span', 'player-sounds' + (p.sounds ? ' is-on' : ' is-off'));
             mark.append(iconSvg(p.sounds ? 'file' : 'missing', 'player-sounds-icon'));
-            mark.title = p.sounds ? p.name + ' takes sounds friends load' : p.name + ' does not take sounds friends load';
-            mark.setAttribute('aria-label', mark.title);
+            mark.dataset.hint = p.sounds ? p.name + ' takes sounds friends load' : p.name + ' does not take sounds friends load';
+            mark.setAttribute('aria-label', mark.dataset.hint);
             chip.append(mark);
-            chip.title = mark.title;
+            chip.dataset.hint = mark.dataset.hint;
             return chip;
           }));
         }

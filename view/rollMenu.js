@@ -36,7 +36,7 @@ function button(cls, text, action, data, title) {
   b.type = 'button';
   b.dataset.action = action;
   if (data) for (const [k, v] of Object.entries(data)) b.dataset[k] = v;
-  if (title) b.title = title;
+  if (title) b.dataset.hint = title;
   return b;
 }
 

@@ -109,7 +109,7 @@ export function createSamplerPanel(ctx) {
   function named(caption, items, hint, cls) {
     const box = W.el('div', 'sub-group' + (cls ? ' ' + cls : ''));
     const cap = W.el('span', 'sub-cap', caption);
-    if (hint) { cap.title = hint; cap.dataset.hint = hint; }
+    if (hint) { cap.dataset.hint = hint; }
     const line = W.el('div', 'sub-items');
     for (const it of items) if (it) line.append(it);
     box.append(cap, line);
@@ -170,15 +170,14 @@ export function createSamplerPanel(ctx) {
     btn.dataset.action = ACTION_SOUND_PICK;
     btn.dataset.dir = dir;
     btn.dataset.pad = '-1';
-    btn.title = say + ' (one undo step; works while the pattern plays)';
-    btn.dataset.hint = btn.title;
+    btn.dataset.hint = say + ' (one undo step; works while the pattern plays)';
     btn.setAttribute('aria-label', say);
   }
   soundName.type = 'button';
   soundName.dataset.action = ACTION_SOUND_MENU;
   soundName.dataset.pad = '-1';
   soundName.dataset.soundAnchor = '1';
-  soundName.title = 'Pick the sound this sampler plays';
+  soundName.dataset.hint = 'Pick the sound this sampler plays';
   soundName.dataset.hint = 'The sound this sampler plays. Click for the list: this song’s loaded sounds and the built-in sounds; the arrows step through them.';
   const soundBox = W.el('div', 'choice-box smp-sound-box');
   soundBox.append(prev, soundName, next);
@@ -190,8 +189,7 @@ export function createSamplerPanel(ctx) {
   fit.type = 'button';
   fit.dataset.action = ACTION_WAVE_VIEW;
   fit.dataset.fit = '1';
-  fit.title = 'Show the whole sound again (or double-click the wave). The wheel over the wave zooms in.';
-  fit.dataset.hint = fit.title;
+  fit.dataset.hint = 'Show the whole sound again (or double-click the wave). The wheel over the wave zooms in.';
   const sample = block('sample', 'Sample', { tools: [soundBox, soundMarkEl.el, soundInfo] });
   const sampleTail = W.el('span', 'blk-tail');
   sampleTail.append(fit, ownFile.el);
@@ -201,7 +199,7 @@ export function createSamplerPanel(ctx) {
 
   const wave = createWavePicture();
   const waveSay = 'The sound. Drag the marks: Start, End, the loop, and the round fade handles at the top. Wheel: zoom; drag the wave: scroll; double-click: whole sound.';
-  wave.el.title = waveSay;
+  wave.el.dataset.hint = waveSay;
   wave.el.dataset.hint = waveSay;
   wave.canvas.classList.add('is-surface');
   b.surfaces.push({ name: 'wave', element: wave.canvas, hit: (x, y) => wave.hit(x, y) });
@@ -276,7 +274,7 @@ export function createSamplerPanel(ctx) {
   });
   keyBox.append(keys.canvas);
   const keySay = 'Click a key to make it the root key: there the sound plays at its own pitch. Drag along to move it.';
-  keyBox.title = keySay;
+  keyBox.dataset.hint = keySay;
   keyBox.dataset.hint = keySay;
   b.surfaces.push({
     name: 'keyPick', element: keys.canvas,
@@ -316,7 +314,7 @@ export function createSamplerPanel(ctx) {
   const typeDef = byId['filter.type'];
   const curve = W.createFilterCurve();
   const curveSay = 'What the filter does to every pitch, low on the left, high on the right.';
-  curve.el.title = curveSay;
+  curve.el.dataset.hint = curveSay;
   curve.el.dataset.hint = curveSay;
   /** @param {Track} t */
   const drawCurve = (t) => {
@@ -358,7 +356,7 @@ export function createSamplerPanel(ctx) {
     const g = b.group(id);
     const display = W.createEnvelope();
     const say = 'Drag the attack, decay or release part up or down to bend it. Double-click to make it straight.';
-    display.el.title = say;
+    display.el.dataset.hint = say;
     display.el.dataset.hint = say;
     const p = (/** @type {string} */ k) => id + '.' + k;
     /** @param {Track} t @param {UiState} ui */

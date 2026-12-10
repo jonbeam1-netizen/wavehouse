@@ -505,11 +505,6 @@
   --synwin-page-count-text: var(--text-1);
   --synwin-foot-h: 3.5rem;
   --synwin-bg-foot: var(--bg-panel);
-  --synwin-hint-h: 1.6rem;
-  --synwin-hint-bg: var(--bg-inset);
-  --synwin-hint-name: var(--text-1);
-  --synwin-hint-value: var(--accent);
-  --synwin-hint-text: var(--text-2);
   --synwin-bg-mix: var(--bg-panel);
   --synwin-bg-mix-filter: #15191c;
   --synwin-bg-mix-out: var(--bg-panel-head);
@@ -720,7 +715,6 @@
   --song-name-w: 7rem;
   --online-btn-w: 4.4rem;
   --room-chips-w: 6.4rem;
-  --synwin-hint-value-w: 6em;
   --synwin-id-w: 15rem;
   --synwin-page-count-w: 1.3rem;
   --synwin-src-count-w: 1.05rem;
@@ -755,6 +749,26 @@
   --auto-play-line: var(--accent-bright);
   --auto-axis-w: 4.6rem;
   --auto-value-w: 9em;
+  /* Hint bar (item 59) */
+  --hint-bar-w-min: 13rem;
+  --hint-bar-w-max: 46rem;
+  --hint-bar-h: 2.2rem;
+  --hint-bar-bg: var(--display-bg);
+  --hint-bar-line: var(--line-1);
+  --hint-bar-fs-top: var(--fs-xs);
+  --hint-bar-fs-text: var(--fs-xs);
+  --hint-bar-name: var(--text-1);
+  --hint-bar-value: var(--accent);
+  --hint-bar-how: var(--text-3);
+  --hint-bar-text: var(--text-2);
+  --hint-bar-idle: var(--text-3);
+  /* Top bar bands (item 59) */
+  --topbar-band-wide: 116;
+  --topbar-band-mid: 95;
+  --topbar-band-tight: 80;
+  --hint-bar-w-tight: 9rem;
+  --pat-picker-w-tight: 6rem;
+  --topbar-row-h: 2.3rem;
 }
 
 /* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560
@@ -897,17 +911,79 @@ button { font: inherit; color: inherit; }
   letter-spacing: 0.02em;
 }
 
-/* ---- The top bar (the app's chrome) ---- */
+/* ---- The top bar (the app's chrome) ----
+   Two rows (item 59): the hint bar starts the second, under the name. Each row wraps on its own
+   when the window is too narrow for it. */
 .topbar {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: var(--s-2);
-  min-height: var(--bar-h);
   padding: 0.35rem var(--s-3);
   background: var(--bg-panel);
   border-bottom: 1px solid var(--line-1);
-  flex-wrap: wrap;
+  min-width: 0;
 }
+
+.topbar-row {
+  display: flex;
+  align-items: center;
+  height: var(--topbar-row-h);
+  gap: var(--s-2);
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.topbar-row > * { flex-shrink: 0; }
+
+/* The bands (view/topBar.js placeBand): mid folds the window buttons into the Windows menu;
+   narrow also leaves out the game's name (the play-test number stays), the count-in's caption, the
+   Voices / Load captions and the master meter. */
+.wins-btn { display: none; }
+.wins-pop { display: contents; }
+.wins-backdrop { display: none; }
+.topbar.is-mid .wins-btn { display: inline-flex; }
+.topbar.is-mid .win-group { position: relative; }
+.topbar.is-mid .wins-pop { display: none; position: absolute; top: calc(100% + 0.35rem); left: 0; z-index: 60; }
+.topbar.is-mid .win-group.is-open .wins-pop { display: block; }
+.topbar.is-mid .win-group.is-open .wins-backdrop { display: block; }
+.topbar.is-mid .wins-pop .view-toggles { position: relative; z-index: 60; flex-direction: column; align-items: stretch; padding: 3px; box-shadow: var(--shadow-pop, 0 0.6rem 1.6rem rgba(0, 0, 0, 0.55)); }
+.topbar.is-mid .wins-pop .view-toggle { text-align: left; height: 1.9rem; padding: 0 0.8rem; }
+.topbar.is-mid .wins-pop .view-toggle-side { margin-right: 0; }
+.topbar.is-narrow .brand-name, .topbar.is-narrow .count-caption, .topbar.is-narrow .topbar-row-2 .readout-caption, .topbar.is-narrow .topbar-row-2 > .meter { display: none; }
+/* Tight (a very small window): also the Voices / Load readout and the position's caption go, and
+   the hint bar and the pattern picker get narrower. */
+.topbar.is-tight .topbar-row-2 > .readout, .topbar.is-tight .readout-caption { display: none; }
+.topbar.is-tight .hint-bar { min-width: var(--hint-bar-w-tight); flex-basis: var(--hint-bar-w-tight); }
+.topbar.is-tight { --pat-picker-w: var(--pat-picker-w-tight); }
+
+/* The hint bar (item 59, view/hintBar.js): what is under the pointer. Its size follows the window
+   only, between two theme values, never its words: a long name or sentence is cut with "…". Line 1:
+   the name, the value, the mouse moves (dimmer, cut first); line 2: what it does. It takes the room
+   the row has to spare before the spacer does. */
+.hint-bar {
+  flex: 100 1 var(--hint-bar-w-min);
+  min-width: var(--hint-bar-w-min);
+  max-width: var(--hint-bar-w-max);
+  height: var(--hint-bar-h);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.05rem;
+  padding: 0 0.6rem;
+  background: var(--hint-bar-bg);
+  border: 1px solid var(--hint-bar-line);
+  border-radius: var(--r-2);
+  overflow: hidden;
+  line-height: 1.15;
+  white-space: nowrap;
+  cursor: default;
+}
+.hint-bar-top { flex: none; display: flex; align-items: baseline; gap: 0.6em; min-width: 0; height: 1.15em; overflow: hidden; font-size: var(--hint-bar-fs-top); }
+.hint-bar-text { flex: none; height: 1.15em; }
+.hint-bar-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 650; color: var(--hint-bar-name); }
+.hint-bar-value { flex: none; color: var(--hint-bar-value); font-variant-numeric: tabular-nums; }
+.hint-bar-how { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; color: var(--hint-bar-how); }
+.hint-bar-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--hint-bar-fs-text); color: var(--hint-bar-text); }
+.hint-bar.is-idle .hint-bar-text { color: var(--hint-bar-idle); }
 
 .topbar-group {
   display: flex;

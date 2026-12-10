@@ -117,7 +117,7 @@ export function createKnob(opts) {
   root.tabIndex = 0;
   root.setAttribute('role', 'slider');
   root.setAttribute('aria-label', opts.label || def.name);
-  if (def.hint) root.title = def.hint;
+  // What it does is said by the hint bar (view/hintBar.js, item 59), not a tooltip.
 
   const G = geometry();
   const R_MOD = G.ringR;
@@ -137,8 +137,6 @@ export function createKnob(opts) {
   // A wide, invisible band along the modulation ring: when a route is on this knob, dragging the
   // band changes that route's depth. It is a control of its own (the input layer reads its data).
   const ringHit = svg('path', { class: 'knob-ringhit', d: arcPath(R_MOD, START - 8, START + SWEEP + 8) });
-  const ringTitle = svg('title');
-  ringHit.append(ringTitle);
   dial.append(ringLayer, arcLayer, cap.el, live, ringHit);
   let ringKey = '';
 
@@ -189,7 +187,6 @@ export function createKnob(opts) {
         ringKey = rk;
         if (ring) {
           markControl(/** @type {any} */ (ringHit), 'knob', { id: ring.id, name: 'Depth', kind: 'number', min: -1, max: 1, default: 0, curve: 'lin' }, ring.scope);
-          ringTitle.textContent = (ring.name ? ring.name + ': ' : '') + 'drag the ring to set the depth';
         } else {
           delete /** @type {any} */ (ringHit).dataset.control;
         }
@@ -200,7 +197,8 @@ export function createKnob(opts) {
         setText(name, shownName);
         root.setAttribute('aria-label', shownName);
       }
-      if (state.hint !== undefined && state.hint !== shownHint) { shownHint = state.hint; root.title = shownHint; }
+      // A sentence of its own (a drum knob's, by the drum it is on) for the hint bar.
+      if (state.hint !== undefined && state.hint !== shownHint) { shownHint = state.hint; if (shownHint) root.dataset.hint = shownHint; else delete root.dataset.hint; }
       const showDepth = !!(ring && state.ringActive);
       const text = state.noDrop ? 'no mod' : showDepth ? depthText(ring ? ring.amount : 0) : formatValue(state.value, def);
       if (valueText.textContent !== text) {

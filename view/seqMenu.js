@@ -53,7 +53,7 @@ function button(cls, text, action, data, title) {
   b.type = 'button';
   b.dataset.action = action;
   if (data) for (const [k, v] of Object.entries(data)) b.dataset[k] = v;
-  if (title) b.title = title;
+  if (title) b.dataset.hint = title;
   return b;
 }
 
@@ -111,7 +111,7 @@ export function createSeqMenu() {
   let lengthSteps = 0;
   const lengthClear = button('pill-btn', 'Pattern', ACTION_SEQ_ROW_TOOL, { tool: 'lengthClear' }, 'Loop with the pattern again (no length of its own)');
   const lengthLine = line('Length', [lengthSlot, lengthClear]);
-  lengthLine.title = 'A row can loop at its own length, in steps, against the rest of the pattern. Also: drag the marker at the end of the row.';
+  lengthLine.dataset.hint = 'A row can loop at its own length, in steps, against the rest of the pattern. Also: drag the marker at the end of the row.';
   const clear = button('menu-item', 'Clear row', ACTION_SEQ_ROW_TOOL, { tool: 'clear' }, 'Take every hit off this row');
   const remove = button('menu-item', 'Remove row', ACTION_SEQ_ROW_TOOL, { tool: 'remove' }, 'Take this step row away, with the notes on it');
   main.append(
@@ -172,7 +172,7 @@ export function createSeqMenu() {
   let swingBox = null;
   let swingFor = '';
   const swingLine = line('Swing', [swingSlot]);
-  swingLine.title = 'How much of the song’s swing this instrument takes: 100% swings with the song, 0% plays straight.';
+  swingLine.dataset.hint = 'How much of the song’s swing this instrument takes: 100% swings with the song, 0% plays straight.';
   const removeTrack = button('menu-item seq-menu-danger', 'Remove instrument', ACTION_TRACK_REMOVE, {}, 'Take this instrument out of the song, with its notes in every pattern. Undo brings it back.');
   trackPage.append(
     openRoll, stepTools, keyRows,

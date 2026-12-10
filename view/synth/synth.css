@@ -3,8 +3,9 @@
    block and zone has a background value of its own (--synwin-bg-osc1, --synwin-bg-env...), so a
    theme can paint each one differently; a value may be any CSS background, a picture included.
 
-   The window, top to bottom:   bar / page (+ the modulation band under it) / foot / hint line
-   These four sit in one box, the stage (.inst-stage). A synth (and a sampler) is one picture: the
+   The window, top to bottom:   bar / page (+ the modulation band under it) / foot
+   (Item 59: the hint line that was under the foot is now the hint bar in the top bar.)
+   These three sit in one box, the stage (.inst-stage). A synth (and a sampler) is one picture: the
    stage is always laid out at its design size (--inst-design-w x --inst-design-h, class is-fixed)
    and drawn bigger or smaller as a whole with the window (--inst-zoom), centred in it; numbers and
    rules in view/instrumentPanel.js and data/layouts.json. Everything in it, text included, grows
@@ -664,26 +665,6 @@
 .inst-window[data-kind=""] .inst-foot:has(.foot-piano:empty) { display: none; }
 .inst-window[data-kind="drums"].no-scope .inst-foot:has(.foot-piano:empty) { display: none; }
 
-.inst-hint {
-  flex: none;
-  display: flex;
-  align-items: baseline;
-  gap: 0.7rem;
-  height: var(--synwin-hint-h);
-  padding: 0 0.6rem;
-  border-top: 1px solid var(--line-1);
-  background: var(--synwin-hint-bg);
-  font-size: var(--fs-xs);
-  line-height: var(--synwin-hint-h);
-  white-space: nowrap;
-  overflow: hidden;
-}
-
-.hint-name { flex: none; font-weight: 650; color: var(--synwin-hint-name); }
-.hint-value { flex: none; min-width: var(--synwin-hint-value-w); text-align: right; color: var(--synwin-hint-value); font-variant-numeric: tabular-nums; }
-.hint-name:empty, .hint-value:empty { display: none; }
-.hint-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--synwin-hint-text); }
-.inst-hint.is-idle .hint-text { color: var(--text-3); }
 
 /* ================================================================ the Mix page */
 .page-mix { display: flex; }

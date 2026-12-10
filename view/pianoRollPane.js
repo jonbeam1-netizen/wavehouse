@@ -65,13 +65,6 @@ const MIN_NOTE_W = 3;
 const MAX_STRIP = 6;
 /** The most notes of a chord the "what a press would draw" picture shows. */
 const MAX_PREVIEW = 6;
-/** What each tool does, for its tab's tooltip. */
-const TOOL_HINTS = {
-  draw: 'Draw: click empty space to put in a note, keep the button down to move it. Drag a note to move it, drag either end to resize it. Right click rubs out.',
-  paint: 'Paint: press and drag over empty space to lay notes one after another.',
-  select: 'Select: drag over empty space to pick notes with a box (also Ctrl + drag with any tool; Shift + drag adds to the picked notes). Click empty space to let go of them.',
-};
-
 /**
  * @param {string} cls
  * @param {string} text
@@ -83,7 +76,7 @@ function button(cls, text, action, title) {
   const b = /** @type {HTMLButtonElement} */ (W.el('button', cls, text));
   b.type = 'button';
   b.dataset.action = action;
-  if (title) { b.title = title; b.setAttribute('aria-label', title); }
+  if (title) { b.dataset.hint = title; b.setAttribute('aria-label', title); }
   return b;
 }
 
@@ -112,28 +105,24 @@ export function createPianoRollPane(ctx) {
   // ---- head tools: which instrument and pattern, the tool, snap, scale, chord, ghosts, the tools menu, zoom, lane ----
   // The instrument: a stepper with a list, made again whenever the instruments or their names change.
   const instSlot = W.el('div', 'roll-inst');
-  instSlot.title = 'The instrument whose notes show. The arrows and the list switch to another instrument of the same pattern.';
+  instSlot.dataset.hint = 'The instrument whose notes show. The arrows and the list switch to another instrument of the same pattern.';
   /** @type {{el: HTMLElement, update: (state: {value: number, open?: boolean}) => void}|null} */
   let instBox = null;
   let instKey = '';
   const chip = W.el('span', 'pattern-chip roll-pattern-chip');
   const chipName = W.el('span', 'pattern-chip-name');
   chip.append(W.el('span', 'pattern-chip-dot'), chipName);
-  chip.title = 'The picked pattern. Pick another in the top bar, in the playlist’s pattern list, or by clicking a block on the playlist.';
+  chip.dataset.hint = 'The picked pattern. Pick another in the top bar, in the playlist’s pattern list, or by clicking a block on the playlist.';
   const title = W.el('div', 'roll-title');
   title.append(instSlot, chip);
   const toolTabs = W.createTabs({ group: 'rollTool', tabs: ROLL_TOOLS, look: 'segment' });
   toolTabs.el.classList.add('roll-tool-tabs');
-  for (const b of toolTabs.el.querySelectorAll('[data-id]')) {
-    const el = /** @type {HTMLElement} */ (b);
-    el.title = /** @type {any} */ (TOOL_HINTS)[el.dataset.id || 'draw'] || '';
-  }
   const snapBox = W.createChoice({
     def: { id: 'snap', name: 'Snap', kind: 'choice', min: 0, max: SNAPS.length - 1, choices: SNAPS.map((s) => s.label) },
     scope: 'roll', list: true, width: '4.3rem',
   });
   snapBox.el.classList.add('roll-snap-box');
-  snapBox.el.title = 'Snap: the grid notes snap to, straight or triplet (T) steps, or off. Hold Alt while dragging to ignore it.';
+  snapBox.el.dataset.hint = 'Snap: the grid notes snap to, straight or triplet (T) steps, or off. Hold Alt while dragging to ignore it.';
   const scaleBtn = button('pill-btn roll-head-btn', 'Scale', ACTION_ROLL_MENU, 'Light up a scale in the roll, and snap notes to it');
   scaleBtn.dataset.page = 'scale';
   const chordBtn = button('pill-btn roll-head-btn', 'Chord', ACTION_ROLL_MENU, 'Stamp a whole chord with every note you draw');
@@ -146,13 +135,13 @@ export function createPianoRollPane(ctx) {
     scope: 'roll', orient: 'h', label: 'Zoom in time',
   });
   zoomX.el.classList.add('roll-zoom');
-  zoomX.el.title = 'Zoom in time (also Ctrl + wheel over the notes; double-click to reset)';
+  zoomX.el.dataset.hint = 'Zoom in time (also Ctrl + wheel over the notes; double-click to reset)';
   const zoomY = W.createFader({
     def: { id: 'rowH', name: 'Row height', kind: 'number', min: ROLL_ZOOM.rowH.min, max: ROLL_ZOOM.rowH.max, default: ROLL_ZOOM.rowH.start, curve: 'lin', unit: '' },
     scope: 'roll', orient: 'h', label: 'Row height',
   });
   zoomY.el.classList.add('roll-zoom');
-  zoomY.el.title = 'Taller or shorter rows (also Alt + wheel over the notes; double-click to reset)';
+  zoomY.el.dataset.hint = 'Taller or shorter rows (also Alt + wheel over the notes; double-click to reset)';
   // The two zoom faders stay together when the head wraps.
   const zooms = W.el('div', 'roll-zooms');
   zooms.append(W.el('span', 'roll-zoom-mark', '↔'), zoomX.el, W.el('span', 'roll-zoom-mark', '↕'), zoomY.el);
@@ -168,7 +157,7 @@ export function createPianoRollPane(ctx) {
   head.hidden = true;
   const empty = W.el('p', 'empty-note roll-empty', 'No instrument yet. Add a synth or a drum kit in the sequencer to write notes for it.');
   const where = W.el('span', 'roll-where');
-  where.title = 'Bar . beat . step under the pointer';
+  where.dataset.hint = 'Bar . beat . step under the pointer';
   // The layers over the notes (clipped to the rows, so nothing shows over the keys or the ruler).
   const over = W.el('div', 'roll-over');
   const rowGlow = W.el('div', 'roll-row-glow');
@@ -195,6 +184,7 @@ export function createPianoRollPane(ctx) {
 
   const roll = W.createSharpCanvas('roll-canvas', (c, w, h) => drawRoll(c, w, h));
   const others = createPresenceLayer();
+  roll.canvas.dataset.hint = 'roll.grid';
   rollBox.append(roll.canvas, over, keyGlow, where, others.el);
   const lane = createRollLane();
   const menu = createRollMenu();

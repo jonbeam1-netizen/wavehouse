@@ -63,7 +63,7 @@ export function createModBand(b) {
     close.type = 'button';
     close.dataset.action = ACTION_BAND_TAB;
     close.dataset.zone = 'close';
-    close.title = 'Close (Esc)';
+    close.dataset.hint = 'Close (Esc)';
     close.setAttribute('aria-label', 'Close');
     body.append(close);
     el.append(head, body);
@@ -144,8 +144,7 @@ export function createModBand(b) {
   envStrip.setAttribute('role', 'tablist');
   envStrip.append(...envTabs.map((x) => x.el));
   const volumeTag = W.el('span', 'panel-tag mz-tag', 'Volume');
-  volumeTag.title = 'This envelope shapes the volume of every note (Voicing, Volume env).';
-  volumeTag.dataset.hint = volumeTag.title;
+  volumeTag.dataset.hint = 'This envelope shapes the volume of every note (Voicing, Volume env).';
   envZone.head.append(envStrip, volumeTag);
   /** @type {HTMLElement[]} */
   const envPages = [];
@@ -153,7 +152,7 @@ export function createModBand(b) {
     const page = W.el('div', 'env-page');
     const display = W.createEnvelope();
     const say = 'Drag the attack, decay or release part up or down to bend it. Double-click to make it straight.';
-    display.el.title = say;
+    display.el.dataset.hint = say;
     display.el.dataset.hint = say;
     const p = (/** @type {string} */ k) => g.id + '.' + k;
     const srcIndex = sources.findIndex((s) => s.id === g.id);
@@ -254,8 +253,7 @@ export function createModBand(b) {
     shapes.type = 'button';
     shapes.dataset.action = ACTION_LFO_MENU;
     shapes.dataset.index = String(i);
-    shapes.title = 'Load one of our shapes or one of your own into this LFO, or save this one';
-    shapes.dataset.hint = shapes.title;
+    shapes.dataset.hint = 'Load one of our shapes or one of your own into this LFO, or save this one';
     /** @type {Set<ParamDef>} */
     const used = new Set();
     const pick = (/** @type {string} */ k) => { const d = byId[id(k)]; if (d) used.add(d); return d; };
@@ -388,7 +386,7 @@ export function createModBand(b) {
     btn.type = 'button';
     btn.dataset.action = ACTION_LFO_SHAPE_LOAD;
     btn.dataset.shape = sh.id;
-    btn.title = 'Put this shape into the LFO (one undo step)';
+    btn.dataset.hint = 'Put this shape into the LFO (one undo step)';
     btn.append(shapeIcon(sh), W.el('span', 'shape-name', sh.name));
     builtIn.append(btn);
     return btn;
@@ -432,7 +430,7 @@ export function createModBand(b) {
         x.type = 'button';
         x.dataset.action = ACTION_LFO_SHAPE_DROP;
         x.dataset.shape = sh.id;
-        x.title = 'Remove this shape from My shapes';
+        x.dataset.hint = 'Remove this shape from My shapes';
         cell.append(btn, x);
         return cell;
       }));

@@ -173,7 +173,7 @@ function button(cls, text, action, title) {
   const b = /** @type {HTMLButtonElement} */ (W.el('button', cls, text));
   b.type = 'button';
   b.dataset.action = action;
-  if (title) { b.title = title; b.setAttribute('aria-label', title); }
+  if (title) { b.dataset.hint = title; b.setAttribute('aria-label', title); }
   return b;
 }
 
@@ -218,26 +218,26 @@ export function createSequencerPane(ctx) {
   const chip = W.el('span', 'pattern-chip seq-pattern-chip');
   const chipName = W.el('span', 'pattern-chip-name');
   chip.append(W.el('span', 'pattern-chip-dot'), chipName);
-  chip.title = 'The picked pattern: every row here is one instrument inside it. Pick another in the top bar, in the playlist’s pattern list, or by clicking a block on the playlist.';
+  chip.dataset.hint = 'The picked pattern: every row here is one instrument inside it. Pick another in the top bar, in the playlist’s pattern list, or by clicking a block on the playlist.';
   const lengths = W.createTabs({ group: 'patLen', tabs: PATTERN_LENGTHS, look: 'segment' });
   const lenCaption = W.el('span', 'bar-caption', 'Bars');
-  lengths.el.title = 'How long the picked pattern is, for every instrument in it';
+  lengths.el.dataset.hint = 'How long the picked pattern is, for every instrument in it';
   const gridCaption = W.el('span', 'bar-caption', 'Grid');
   const gridBox = W.createChoice({
     def: { id: 'grid', name: 'Grid', kind: 'choice', min: 0, max: SEQ_GRIDS.length - 1, choices: SEQ_GRIDS.map((g) => g.label) },
     scope: 'seq', list: false, width: '3.9rem',
   });
   gridBox.el.classList.add('seq-grid-box');
-  gridBox.el.title = 'How fine the steps are shown and painted: 16ths, 32nds or triplets (T). The notes stay where they are; a note between the shown steps is drawn later in its cell.';
+  gridBox.el.dataset.hint = 'How fine the steps are shown and painted: 16ths, 32nds or triplets (T). The notes stay where they are; a note between the shown steps is drawn later in its cell.';
   const swingCaption = W.el('span', 'bar-caption', 'Swing');
   const swing = W.createFader({
     def: { id: 'swing', name: 'Swing', kind: 'number', min: 0, max: 1, default: 0, curve: 'lin', unit: '%' },
     scope: 'song', orient: 'h', label: 'Swing',
   });
   swing.el.classList.add('seq-swing');
-  swing.el.title = 'Swing for the whole song: how late every second 16th plays. Each instrument takes a share of it (its menu).';
+  swing.el.dataset.hint = 'Swing for the whole song: how late every second 16th plays. Each instrument takes a share of it (its menu).';
   const hiddenHint = W.el('span', 'seq-hidden-hint');
-  hiddenHint.title = 'These notes sit after the end of the pattern (or of their row). They are kept in the song, but not shown and not played. Choose a longer pattern (Bars) or row to get them back.';
+  hiddenHint.dataset.hint = 'These notes sit after the end of the pattern (or of their row). They are kept in the song, but not shown and not played. Choose a longer pattern (Bars) or row to get them back.';
   // The hint is also the room between the tools and the Lane button: it is always there (empty when
   // no note is hidden), so its words never move anything (item 51).
   const laneBtn = button('pill-btn seq-lane-btn', 'Lane', ACTION_SEQ_LANE_TOGGLE, 'Show or hide the lane under the steps (velocity, chance, repeat, shift)');
@@ -253,7 +253,7 @@ export function createSequencerPane(ctx) {
   const inner = W.el('div', 'seq-inner');
   const corner = W.el('div', 'seq-corner');
   const where = W.el('span', 'seq-where');
-  where.title = 'Bar . beat . step under the pointer';
+  where.dataset.hint = 'Bar . beat . step under the pointer';
   corner.append(W.el('span', 'seq-corner-caption', 'Instruments'), where);
   const rulerWrap = W.el('div', 'seq-rulerwrap');
   const names = W.el('div', 'seq-names');
@@ -288,6 +288,8 @@ export function createSequencerPane(ctx) {
   const others = createPresenceLayer();
   // While a sound is dragged, each instrument's rows are a place to drop it (see drawDrop).
   const dropZones = W.el('div', 'seq-drop-zones');
+  sharp.canvas.dataset.hint = 'seq.grid';
+  ruler.canvas.dataset.hint = 'seq.ruler';
   gridWrap.append(sharp.canvas, hoverBox, marker, others.el, dropZones);
 
   const lane = createSeqLane();
@@ -753,17 +755,17 @@ export function createSequencerPane(ctx) {
       c.solo.update({ value: t.solo ? 1 : 0 });
       c.volume.update({ value: t.volume, active: ui.activeKey === scope + '|volume' });
       c.pan.update({ value: t.pan, active: ui.activeKey === scope + '|pan' });
-      c.volume.el.title = t.name + '’s own volume: ' + W.formatValue(t.volume, VOLUME, { gainDb: true }) + '. It comes before its mixer track’s fader. Drag up or down; double-click for the start value.';
-      c.pan.el.title = t.name + '’s own pan: ' + W.formatValue(t.pan, PAN) + '. It comes before its mixer track’s pan. Drag up or down; double-click for the centre.';
+      c.volume.el.dataset.hint = t.name + '’s own volume: ' + W.formatValue(t.volume, VOLUME, { gainDb: true }) + '. It comes before its mixer track’s fader. Drag up or down; double-click for the start value.';
+      c.pan.el.dataset.hint = t.name + '’s own pan: ' + W.formatValue(t.pan, PAN) + '. It comes before its mixer track’s pan. Drag up or down; double-click for the centre.';
       c.mix.update(song, ui, id);
-      c.mute.el.title = t.mute ? t.name + ' is muted. Click to hear it again.' : 'Lit: ' + t.name + ' plays. Click to mute it.';
+      c.mute.el.dataset.hint = t.mute ? t.name + ' is muted. Click to hear it again.' : 'Lit: ' + t.name + ' plays. Click to mute it.';
       W.setClass(c.line, 'is-selected', ui.selectedTrack === id);
       W.setClass(c.line, 'is-muted', t.mute);
       // The name is lit while the instrument's window is open.
       const open = instWindowOf(ui.win, id) !== '';
       W.setClass(c.name, 'is-open', open);
       const say = t.name + (t.kind === 'sampler' ? ' (a sampler)' : '') + (open ? ': its window is open; click to bring it to the front.' : ': click to open this instrument.') + ' Right click for its menu.';
-      if (c.name.title !== say) { c.name.title = say; c.name.setAttribute('aria-label', say); }
+      if (c.name.dataset.hint !== say) { c.name.dataset.hint = say; c.name.setAttribute('aria-label', say); }
       // Friends who have this instrument picked: a dot in each one's colour.
       const here = [...ui.presence.values()].filter((pr) => pr.p && pr.p.sel === id);
       const fk = here.map((pr) => pr.color + pr.name).join('|');
@@ -772,7 +774,7 @@ export function createSequencerPane(ctx) {
         c.friends.replaceChildren(...here.map((pr) => {
           const d = W.el('span', 'friend-dot');
           d.style.setProperty('--player-color', 'var(--track-' + pr.color + ')');
-          d.title = pr.name + ' is on this instrument';
+          d.dataset.hint = pr.name + ' is on this instrument';
           return d;
         }));
         W.setClass(c.name, 'has-friends', here.length > 0);
@@ -803,7 +805,7 @@ export function createSequencerPane(ctx) {
       addSampler.dataset.kind = 'sampler';
       addButtons = [addSynth, addDrums, addSampler];
       const count = W.el('span', 'seq-new-count', song.trackOrder.length + ' / ' + maxTracks);
-      count.title = song.trackOrder.length + ' of at most ' + maxTracks + ' instruments';
+      count.dataset.hint = song.trackOrder.length + ' of at most ' + maxTracks + ' instruments';
       row.append(addSynth, addDrums, addSampler, count);
       // A sound file from the PC dropped here: a new sampler with it.
       takesFile(row, 'seq-new', '', '-1');
@@ -839,7 +841,7 @@ export function createSequencerPane(ctx) {
       } else if (t.kind === 'sampler') {
         // A sampler carries its symbol where a kit has its arrow: told apart from a synth at a glance.
         const mark = W.el('span', 'seq-fold-space seq-kind-mark');
-        mark.title = t.name + ' is a sampler: one sound, played across the keys';
+        mark.dataset.hint = t.name + ' is a sampler: one sound, played across the keys';
         mark.append(iconSvg('sampler', 'seq-kind-icon'));
         ctl.append(mark);
       } else ctl.append(W.el('span', 'seq-fold-space'));
@@ -847,7 +849,7 @@ export function createSequencerPane(ctx) {
       const mute = W.createToggle({ def: MUTE, scope, look: 'square', tone: 'mute', label: 'Mute' });
       mute.el.classList.add('seq-light');
       const solo = W.createToggle({ def: SOLO, scope, look: 'square', tone: 'solo', label: 'Solo' });
-      solo.el.title = 'Solo: hear only ' + t.name + ' (Ctrl + click adds it to the solos)';
+      solo.el.dataset.hint = 'Solo: hear only ' + t.name + ' (Ctrl + click adds it to the solos)';
       const volume = W.createKnob({ def: VOLUME, scope, size: 'sm', label: 'Volume' });
       volume.el.classList.add('seq-knob');
       const pan = W.createKnob({ def: PAN, scope, size: 'sm', label: 'Pan' });
@@ -888,7 +890,7 @@ export function createSequencerPane(ctx) {
       if (ti.hidden && !ti.open) row.append(hiddenBadge(ti.hidden));
       if (t.swing < 1) {
         const share = W.el('span', 'seq-swing-badge', Math.round(t.swing * 100) + '%');
-        share.title = 'This instrument takes ' + Math.round(t.swing * 100) + '% of the song’s swing. Its menu changes it.';
+        share.dataset.hint = 'This instrument takes ' + Math.round(t.swing * 100) + '% of the song’s swing. Its menu changes it.';
         row.append(share);
       }
       const roll = button('icon-btn seq-roll-btn', '', ACTION_ROLL_OPEN, 'Piano roll: write ' + t.name + '’s notes for this pattern');
@@ -949,7 +951,7 @@ export function createSequencerPane(ctx) {
     }
     if (ri.looped) {
       const len = W.el('span', 'seq-len-badge', String(ri.limit / TICKS_PER_STEP));
-      len.title = 'This row loops every ' + ri.limit / TICKS_PER_STEP + ' steps, against the rest of the pattern. Drag its end marker, or use the row tools, to change it.';
+      len.dataset.hint = 'This row loops every ' + ri.limit / TICKS_PER_STEP + ' steps, against the rest of the pattern. Drag its end marker, or use the row tools, to change it.';
       row.append(len);
     }
     if (ri.hidden) row.append(hiddenBadge(ri.hidden));
@@ -973,7 +975,7 @@ export function createSequencerPane(ctx) {
     const busy = ui.ownSounds.busy;
     if (busy && (busy === place || (place.endsWith(':') && busy.startsWith(place)))) {
       const r = W.el('span', 'own-reading', 'Reading…');
-      r.title = 'Reading a sound file for ' + t.name;
+      r.dataset.hint = 'Reading a sound file for ' + t.name;
       row.append(r);
       return;
     }
@@ -1013,7 +1015,7 @@ export function createSequencerPane(ctx) {
    */
   function hiddenBadge(n) {
     const b = W.el('span', 'seq-hidden-badge', '+' + n);
-    b.title = n + (n === 1 ? ' note sits' : ' notes sit') + ' past the end: kept, but not shown and not played. Choose a longer pattern (Bars) or row to get ' + (n === 1 ? 'it' : 'them') + ' back.';
+    b.dataset.hint = n + (n === 1 ? ' note sits' : ' notes sit') + ' past the end: kept, but not shown and not played. Choose a longer pattern (Bars) or row to get ' + (n === 1 ? 'it' : 'them') + ' back.';
     return b;
   }
 

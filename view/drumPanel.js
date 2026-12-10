@@ -93,7 +93,7 @@ export function createDrumPanel(ctx) {
     b.type = 'button';
     b.dataset.action = ACTION_PAD_TOOL;
     b.dataset.tool = tool;
-    b.title = title;
+    b.dataset.hint = title;
   }
   const nameBox = /** @type {HTMLInputElement} */ (W.el('input', 'text-field pad-rename'));
   nameBox.type = 'text';
@@ -114,13 +114,12 @@ export function createDrumPanel(ctx) {
   playsName.type = 'button';
   playsName.dataset.action = ACTION_SOUND_MENU;
   playsName.dataset.soundAnchor = '1';
-  playsName.title = 'What this pad plays: its drum, a built-in sound, or a sound loaded into this song. Click for the list.';
-  playsName.dataset.hint = playsName.title;
+  playsName.dataset.hint = 'What this pad plays: its drum, a built-in sound, or a sound loaded into this song. Click for the list.';
   for (const [btn, dir, say] of /** @type {[HTMLButtonElement, string, string][]} */ ([[playsPrev, '-1', 'The previous sound'], [playsNext, '1', 'The next sound']])) {
     btn.type = 'button';
     btn.dataset.action = ACTION_SOUND_PICK;
     btn.dataset.dir = dir;
-    btn.title = say + ' for this pad (one undo step)';
+    btn.dataset.hint = say + ' for this pad (one undo step)';
     btn.setAttribute('aria-label', say);
   }
   const playsBox = W.el('div', 'choice-box pad-plays-box');
@@ -169,7 +168,7 @@ export function createDrumPanel(ctx) {
       if (!defsIn.length) continue;
       const sub = W.el('div', 'sub-group' + (g.caption === 'Character' ? ' pad-character' : ''));
       const cap = W.el('span', 'sub-cap', g.caption);
-      if (g.hint) cap.title = g.hint;
+      if (g.hint) cap.dataset.hint = g.hint;
       const row = W.el('div', 'sub-items');
       row.append(...defsIn.map(make));
       sub.append(cap, row);
@@ -266,7 +265,7 @@ export function createDrumPanel(ctx) {
         const cuts = Math.round(t.params[pads[i].id + '.cuts'] || 0);
         // A small mark for the choke groups, so the pads that silence each other show at a glance.
         W.setText(p.mark, (group ? 'G' + group : '') + (group && cuts ? ' ' : '') + (cuts ? '✂' + cuts : ''));
-        p.b.title = picking && i !== picked
+        p.b.dataset.hint = picking && i !== picked
           ? (su.padPick === 'copy' ? 'Copy onto ' : 'Swap with ') + label
           : label + ': click to hear it and to show its sound' + (own ? ' · ' + own.text : padSoundOf(t, defs, i) ? ' · plays a sound instead of its drum' : '') + (group ? ' · in choke group ' + group : '') + (cuts ? ' · cuts group ' + cuts : '');
       });
@@ -285,7 +284,7 @@ export function createDrumPanel(ctx) {
       const own = soundMark(ui, ref);
       W.setText(playsNote, own ? own.text : ref ? (ref.kind === 'file' ? 'A loaded sound' : 'A built-in sound') + ': the dimmed knobs shape a drum and do nothing here.' : '');
       // Two lines at most (item 51): the whole sentence when pointed at.
-      playsNote.title = playsNote.textContent || '';
+      playsNote.dataset.hint = playsNote.textContent || '';
       W.setClass(playsNote, 'is-own-missing', !!own && own.kind === 'missing');
       playsMark.set(own);
       const fix = fixOf(own);

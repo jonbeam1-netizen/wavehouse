@@ -61,7 +61,7 @@ export function createInstTray(ctx) {
         W.setClass(b.el, 'is-picked', ui.selectedTrack === id);
         W.setClass(b.el, 'is-muted', t.mute);
         const say = 'Open ' + t.name + ' (' + (t.kind === 'synth' ? 'synth' : t.kind === 'sampler' ? 'sampler' : 'drum machine') + ')';
-        if (b.el.title !== say) { b.el.title = say; b.el.setAttribute('aria-label', say); }
+        if (b.el.dataset.hint !== say) { b.el.dataset.hint = say; b.el.setAttribute('aria-label', say); }
       });
       const none = want.length === 0;
       empty.hidden = !none;

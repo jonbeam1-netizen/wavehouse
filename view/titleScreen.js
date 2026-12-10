@@ -132,7 +132,7 @@ export function createTitleScreen(root, game) {
 
   // Settings: a small button, and the panel under it while it is open.
   const settingsBtn = button('pill-btn title-settings-btn', 'Settings', ACTION_SETTINGS);
-  settingsBtn.title = 'Your own settings, kept on this PC';
+  settingsBtn.dataset.hint = 'Your own settings, kept on this PC';
   const settings = createSettingsPanel();
   settings.el.classList.add('title-settings');
   const agree = createAgreeDialog({ maxSeconds: game.maxSoundSeconds || 10 });

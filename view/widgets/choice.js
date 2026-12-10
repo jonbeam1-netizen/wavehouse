@@ -32,7 +32,7 @@ export function createChoice(opts) {
 
   const root = el('div', 'choice' + (opts.inline ? ' choice-inline' : ''));
   markControl(root, 'choice', def, scope);
-  if (def.hint) root.title = def.hint;
+  // What it does is said by the hint bar (view/hintBar.js, item 59), not a tooltip.
   if (opts.label) root.append(el('span', 'choice-caption', opts.label));
 
   const box = el('div', 'choice-box');

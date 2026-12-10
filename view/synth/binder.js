@@ -314,7 +314,7 @@ export function createBinder(ctx) {
     const index = sources.indexOf(src);
     const el = W.el('span', 'src-handle' + (text ? ' has-text' : ''));
     el.dataset.modSource = id;
-    el.title = 'Drag ' + src.name + ' onto a knob to modulate it';
+    el.dataset.hint = 'Drag ' + src.name + ' onto a knob to modulate it';
     const grip = W.el('span', 'src-grip');
     grip.setAttribute('aria-hidden', 'true');
     el.append(grip);
