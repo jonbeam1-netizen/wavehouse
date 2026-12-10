@@ -528,6 +528,10 @@ export const ACTION_BLOCK_DO = 'blockDo';
 export const ACTION_SYNTH_FOLD = 'synthFold';
 /** The synth window takes the whole workspace, or goes back to its place (a button and a key). */
 export const ACTION_SYNTH_MAX = 'synthMax';
+/** Item 68: the whole page fills the screen, or goes back (the top bar's button). {} */
+export const ACTION_FULLSCREEN = 'fullscreen';
+/** Item 68: the page went into or out of fullscreen (the button, Esc, the browser's own ways). { on } */
+export const ACTION_FULLSCREEN_STATE = 'fullscreenState';
 /**
  * A tab of the modulation band. { zone: 'macros'|'env'|'lfo'|'note'|'voice', id?, fold? }
  * id: which envelope or LFO (random sources follow the LFOs). fold: '1' when the band is folded to

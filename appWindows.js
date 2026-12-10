@@ -14,6 +14,9 @@
 //   synthMax               F: the picked track's instrument takes the whole workspace, or goes back
 //   layoutApply, layoutDraft, layoutSave, layoutRenameStart, layoutRename, layoutRemove,
 //   layoutReset, winTile { how: 'gather'|'cascade' }
+//   fullscreen             item 68: the whole page fills the screen (the Fullscreen API), or goes back
+//   fullscreenState { on } the page went into or out of fullscreen (the button, Esc): the button shows it.
+//                          The browser window's new size reaches the windows as any resize does (item 63)
 //
 // uiState.panes and uiState.instOpen are copies of what the manager says, kept here after every
 // change, for the code that only asks "does that window show?".
@@ -340,6 +343,19 @@ export function createWindowActions(deps) {
         case A.ACTION_INST_BAR:
         case A.ACTION_INSTRUMENT_OPEN:
           openInstrument(String(a.id || ''));
+          return true;
+        case A.ACTION_FULLSCREEN: {
+          const doc = document;
+          if (doc.fullscreenElement) { doc.exitFullscreen().catch(() => {}); return true; }
+          const root = doc.documentElement;
+          // A browser may refuse (inside a frame, or without a click): say so instead of nothing.
+          const asked = root.requestFullscreen ? root.requestFullscreen() : Promise.reject(new Error('none'));
+          asked.catch(() => { deps.say(String(config.fullscreenRefused || ''), true); });
+          return true;
+        }
+        case A.ACTION_FULLSCREEN_STATE:
+          ui.fullscreen = !!a.on;
+          redraw('top');
           return true;
         case A.ACTION_SYNTH_MAX: {
           // F: the picked track's instrument, as large as it gets, or back to its window.

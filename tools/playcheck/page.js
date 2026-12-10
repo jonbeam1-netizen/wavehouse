@@ -50,6 +50,9 @@
 //     the block, the next click on empty space puts that length down; an edge drag sets that length;
 //     Shift + drag carries a copy (one undo step); Alt while dragging snaps to single steps; a
 //     right-drag rubs out several blocks (one undo step); Ctrl+click and the Select tool still pick
+//   - item 68 (checkItem68): the top bar's fullscreen button, pressed with the real pointer, asks the
+//     browser (a check page's frame may not fill the screen: then the game says so, no error); the
+//     page going into and out of fullscreen lights the button and changes its words; its hint
 // Before a click on a canvas (or a look at the screen) that must show what just changed, it waits
 // until the game has drawn every change (GAME.debug.drawn), not a fixed time: a hidden browser
 // window draws only about once a second.
@@ -269,6 +272,7 @@ async function main() {
   await checkItem58(win, d);
   await checkItem58Auto(win, d);
   await checkItem66(win, d);
+  await checkItem68(win, d);
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
@@ -1965,4 +1969,38 @@ async function checkItem66(win, d) {
   check('item 66: a right-drag (real pointer) down across the lanes removes every block it passes (here ' + passed + '); one undo brings them back', rubbed && blocks().length === n0 && d.hash() === hashR,
     JSON.stringify({ rubbed, passed, n0, now: blocks().length }));
   for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+}
+
+/**
+ * Item 68: the top bar's fullscreen button.
+ * @param {any} win    the game's window
+ * @param {any} d      its GAME.debug
+ * @returns {Promise<void>}
+ */
+async function checkItem68(win, d) {
+  const doc = win.document;
+  const btn = /** @type {any} */ (doc.querySelector('.topbar .full-btn'));
+  const r = btn ? btn.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 };
+  check('item 68: the top bar has a fullscreen button on show', !!btn && r.width > 0 && r.height > 0, JSON.stringify(r));
+  if (!btn) return;
+  const before = d.ui().message;
+  // A hand's press: pointer down and up, then the click the browser makes of them.
+  tap(win, btn, r.left + r.width / 2, r.top + r.height / 2);
+  btn.dispatchEvent(new win.MouseEvent('click', { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, bubbles: true, cancelable: true }));
+  await sleep(400);
+  const inFull = !!doc.fullscreenElement;
+  const said = d.ui().message && d.ui().message !== before ? String(d.ui().message.text || '') : '';
+  check('item 68: a press with the real pointer asks the browser to fill the screen (here it ' + (inFull ? 'did' : 'refused, and the game said so') + ')',
+    inFull || /fill the screen/.test(said), JSON.stringify({ inFull, said }));
+  if (inFull) { await doc.exitFullscreen(); await sleep(300); }
+  d.act('fullscreenState', { on: true });
+  await shown(d);
+  const on = btn.classList.contains('is-lit') && btn.getAttribute('aria-pressed') === 'true' && /Leave fullscreen/.test(btn.getAttribute('aria-label') || '');
+  d.act('fullscreenState', { on: false });
+  await shown(d);
+  const off = !btn.classList.contains('is-lit') && btn.getAttribute('aria-pressed') === 'false' && /Fill the screen/.test(btn.getAttribute('aria-label') || '');
+  check('item 68: in fullscreen the button is lit and says "Leave fullscreen (Esc)"; out of it, "Fill the screen"', on && off, JSON.stringify({ on, off }));
+  const hint = d.hints && d.hints.about ? d.hints.about(btn) : null;
+  const words = hint ? JSON.stringify(hint) : '';
+  check('item 68: the hint bar explains the button (Fullscreen, Esc to go back)', /Fullscreen/.test(words) && /Esc/.test(words), words.slice(0, 200));
 }

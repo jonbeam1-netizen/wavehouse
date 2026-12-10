@@ -541,6 +541,15 @@ export const CASES = [
     sameWidthOk: true,
   },
   {
+    item: 'T7', name: 'top bar: the fullscreen button on, off, on (item 68: its picture changes, nothing beside it moves)',
+    subject: (c) => c.q('.topbar .full-btn'),
+    text: (c) => { const b = c.q('.topbar .full-btn'); return b ? (b.getAttribute('aria-label') || '') : '(none)'; },
+    around: (c) => [...barKids(c), ...all(c.q('.topbar'), '.tbtn, .pill-btn, .view-toggle')],
+    states: [true, false, true].map((on) => (/** @type {Ctx} */ c) => { c.d.act('fullscreenState', { on }); }),
+    after: (c) => { c.d.act('fullscreenState', { on: false }); },
+    sameWidthOk: true,
+  },
+  {
     item: 'T5', name: 'top bar: Record off, on, recording (the music plays), the metronome and Snap switched (nothing moves)',
     subject: (c) => c.q('.topbar .rec-btn'),
     text: (c) => (c.d.ui().recArmed ? 'armed' : 'off') + (c.d.sessionStore.session.playing ? ' playing' : '') + ' ' + (c.q('.topbar .metro-btn.is-lit') ? 'click' : '') + (c.q('.topbar .rec-snap.is-on') ? ' snap' : ''),

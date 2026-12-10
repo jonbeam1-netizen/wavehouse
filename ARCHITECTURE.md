@@ -945,3 +945,13 @@ Jon's go on item 58 part 1 (item 17 M): "idk how we will setup automation to mak
 - Beat lines (`--seq-beat-line`, faint) and bar lines (`--seq-bar-line`, brighter) over the grid; the ruler shades
   every other beat (`--seq-ruler-alt`); the play column is a little stronger (`--seq-marker-fill`).
 - The sequencer's head gained steady cases Q5 (the length read-out) and Q6 (Show 1 / 8 / 2 bars).
+
+## Added for item 68 (fullscreen)
+
+- The top bar's last group holds a fullscreen button (`.full-btn`, action `fullscreen`), on show at every band.
+  `appWindows.js` asks the Fullscreen API for the whole page (`document.documentElement`) or leaves it; when the
+  browser refuses, the game says `data/layouts.json` `fullscreenRefused`.
+- `input/input.js` hears `fullscreenchange` (the button, Esc, the browser's own ways) and reports
+  `fullscreenState { on }`; `uiState.fullscreen` lights the button and swaps its picture and words.
+- The new browser window size reaches the windows the way any resize does (item 63); nothing else is done.
+- Checks: play check `checkItem68` (3 cases), steady case T7.

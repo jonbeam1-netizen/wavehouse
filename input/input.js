@@ -235,6 +235,9 @@
 //                 Alt+2 Sequencer, Alt+3 Piano roll, Alt+5 Mixer, Alt+6 the picked
 //                 track's instrument, Alt+7 Keyboard, Alt+B the column at the left; F maximises the
 //                 instrument. Alt let go on its own is kept from the browser's menu.
+//   fullscreen     the top bar's button asks for fullscreen (item 68); the page going into or out of
+//                  fullscreen (the button, Esc, the browser's own ways) is reported as
+//                  fullscreenState { on }
 //   PC keyboard   two rows as a piano (Z row and Q row), - and = move the octave. Key repeat is
 //                 ignored, nothing fires while typing in a text field, and every held note is let
 //                 go when the window loses focus. Space plays and stops, except on a button reached
@@ -246,6 +249,7 @@ import { startPointer } from './pointer.js';
 import { startKeyboard } from './keyboard.js';
 import { startFileDrop } from './fileDrop.js';
 import { startMidi } from './midi.js';
+import { ACTION_FULLSCREEN_STATE } from './actions.js';
 
 /** @typedef {import('./keyboard.js').Keymap} Keymap */
 /** @typedef {import('./surfaces.js').Surface} Surface */
@@ -399,6 +403,12 @@ export function startInput(root, onAction, options) {
     if (!Number.isFinite(typed) && el.dataset.zero && text && text.toLowerCase().startsWith(el.dataset.zero)) typed = 0;
     if (!Number.isFinite(typed)) { el.value = el.defaultValue; return; }
     params.once(readControl(el), typed, 'type');
+  }, { signal });
+
+  // Item 68: the page went into or out of fullscreen. Esc (the browser's own way out) and the button
+  // both end here, so the button always shows how things are.
+  document.addEventListener('fullscreenchange', () => {
+    onAction(ACTION_FULLSCREEN_STATE, { type: ACTION_FULLSCREEN_STATE, on: !!document.fullscreenElement });
   }, { signal });
 
   // A text field with data-change reports its text whenever it loses focus (Enter blurs it), also

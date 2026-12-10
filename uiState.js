@@ -60,6 +60,7 @@ import { createWinState } from './windows.js';
  *                                           change (appPatterns.js)
  * @property {Object<number, number>} patternLen   the length (steps) a pattern gets when a song with no pattern
  *                                           gets its first one, by pattern number
+ * @property {boolean} fullscreen            item 68: the page fills the screen (the top bar's button shows it)
  * @property {number} seqShow                item 66: how many steps the sequencer shows at least (16, 32, 64, 128):
  *                                           this player's view only. A pattern's own length is what is in it
  * @property {{id: string, from: 'list'|'bar'}|null} patMenu   the open menu of a pattern (view/patternMenu.js):
@@ -278,6 +279,7 @@ export function createUiState() {
     pattern: 0,
     patternLen: {},
     seqShow: 16,
+    fullscreen: false,
     patMenu: null,
     playMode: 'pattern',
     patternStart: 0,

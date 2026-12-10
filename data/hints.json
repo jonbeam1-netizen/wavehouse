@@ -120,6 +120,10 @@
       "text": "Puts back what Undo took back.",
       "how": "Ctrl+Y"
     },
+    "fullscreen": {
+      "name": "Fullscreen",
+      "text": "The whole app fills the screen, without the browser's tabs and bars. Press it again, or Esc, to go back. Your windows fit themselves to the new size."
+    },
     "toggleMute": {
       "name": "Mute",
       "text": "Mutes your own speakers. The song itself does not change."

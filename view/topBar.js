@@ -33,7 +33,7 @@
 import * as W from './widgets/index.js';
 import { STEPS_PER_BAR } from '../song/song.js';
 import {
-  ACTION_PLAY_TOGGLE, ACTION_STOP, ACTION_UNDO, ACTION_REDO, ACTION_TOGGLE_MUTE, ACTION_PANE_TOGGLE, ACTION_MENU, ACTION_SONG_RENAME_START, ACTION_SONG_RENAME,
+  ACTION_PLAY_TOGGLE, ACTION_STOP, ACTION_UNDO, ACTION_REDO, ACTION_TOGGLE_MUTE, ACTION_FULLSCREEN, ACTION_PANE_TOGGLE, ACTION_MENU, ACTION_SONG_RENAME_START, ACTION_SONG_RENAME,
   ACTION_REC_TOGGLE, ACTION_METRONOME_TOGGLE, ACTION_COUNT_IN_STEP, ACTION_REC_SNAP_TOGGLE, ACTION_CANCEL,
 } from '../input/actions.js';
 import { createSongMenu, createOnlinePanel, createAgreeDialog } from './dialogs.js';
@@ -98,6 +98,9 @@ const REC_DOT = 'M8 3.3a4.7 4.7 0 1 0 0 9.4a4.7 4.7 0 1 0 0-9.4z';
 /** A metronome: its body as a frame (even-odd), the arm swung to the right, the foot. */
 const METRONOME = 'M6.1 1.5h3.8l3.3 12.6H2.8zM6.9 3l-2.3 9.6h6.8L9.1 3zM7.5 11.3l3.9-7.6 1.05.55-3.9 7.6zM2 13.5h12V15H2z';
 const SPEAKER_OFF = 'M2 6h3l4-3v10l-4-3H2zM11 6l4 4M15 6l-4 4';
+/** Item 68: four corners pointing out (fill the screen) and pointing in (go back). */
+const FULL_IN = 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4';
+const FULL_OUT = 'M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4';
 
 /**
  * @param {{defs: Defs, name: string, playtest: string, date: string, windows: any, hints?: any}} ctx
@@ -200,6 +203,9 @@ export function createTopBar(ctx) {
   volume.el.classList.add('bar-volume');
   const mute = iconButton(ACTION_TOGGLE_MUTE, 'Mute your speakers', SPEAKER);
   mute.classList.add('line-icon');
+  // Item 68: the whole page fills the screen, or goes back (Esc too).
+  const full = iconButton(ACTION_FULLSCREEN, 'Fill the screen', FULL_IN);
+  full.classList.add('line-icon', 'full-btn');
 
   // The column at the left, and a button for every floating window.
   const views = W.el('div', 'view-toggles');
@@ -258,6 +264,7 @@ export function createTopBar(ctx) {
     W.el('span', 'topbar-spacer'),
     W.group('topbar-group', [undo, redo]), onlineBox, engineNote, load, meter.el,
     W.group('topbar-group out-group', [volume.el, mute]),
+    W.group('topbar-group full-group', [full]),
   );
   bar.append(row1, row2, agree.el);
   let band = '';
@@ -389,6 +396,12 @@ export function createTopBar(ctx) {
       const path = /** @type {SVGPathElement} */ (mute.querySelector('path'));
       const want = muted ? SPEAKER_OFF : SPEAKER;
       if (path.getAttribute('d') !== want) path.setAttribute('d', want);
+      W.setClass(full, 'is-lit', !!ui.fullscreen);
+      full.setAttribute('aria-pressed', ui.fullscreen ? 'true' : 'false');
+      full.setAttribute('aria-label', ui.fullscreen ? 'Leave fullscreen (Esc)' : 'Fill the screen');
+      const fullPath = /** @type {SVGPathElement} */ (full.querySelector('path'));
+      const fullWant = ui.fullscreen ? FULL_OUT : FULL_IN;
+      if (fullPath.getAttribute('d') !== fullWant) fullPath.setAttribute('d', fullWant);
     },
     /** The hint bar, for the check pages and GAME.debug. */
     hintBar,
