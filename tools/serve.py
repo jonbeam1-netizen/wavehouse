@@ -6,6 +6,13 @@ import sys
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
+    # Keep-alive (HTTP/1.1): the browser reuses a few connections instead of opening a new one per
+    # file. With HTTP/1.0 every file was its own connection, and a long engine check (hundreds of
+    # offline renders, each loading the sound thread's ~25 module files again, never cached) used up
+    # Windows' ~16,000 client ports (each closed one waits about 2 minutes): the next load failed
+    # with "Failed to load worklet module script".
+    protocol_version = 'HTTP/1.1'
+
     def end_headers(self):
         self.send_header('Cache-Control', 'no-store')
         super().end_headers()
