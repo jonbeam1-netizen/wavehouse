@@ -185,7 +185,7 @@ async function main() {
   d.act('newSong');
   await sleep(600);
   const song = () => d.song();
-  check('a new song is song format 13 with a first, empty pattern, no loaded sounds, no automation clips, and the master plus 16 mixer tracks', song().format === 13 && song().patternOrder.length === 1
+  check('a new song is song format 14 (no lane muted) with a first, empty pattern, no loaded sounds, no automation clips, and the master plus 16 mixer tracks', song().format === 14 && JSON.stringify(song().lanes) === '{}' && song().patternOrder.length === 1
     && !!song().autos && Object.keys(song().autos).length === 0
     && !!song().sounds && Object.keys(song().sounds).length === 0 && Object.keys(song().patterns[song().patternOrder[0]].parts).length === 0
     && song().mixer.length === 17 && song().trackOrder.every((/** @type {string} */ t) => song().tracks[t].mixer === 0),
@@ -295,6 +295,7 @@ async function main() {
   await checkItem83(win, d);
   await checkItem80(win, d);
   await checkBatch3(win, d);
+  await checkBatch4(win, d);
   await checkSustain(win, d);
   await checkBatch5a(win, d);
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
@@ -3368,6 +3369,79 @@ function ok(cond, msg) { if (!cond) throw new Error(msg); }
  * @param {any} d
  * @returns {Promise<void>}
  */
+/**
+ * Batch 4 (item 17 E, song format 14): the light before a playlist lane's name, pressed by hand. It
+ * mutes the lane (a song edit, one undo step), goes dark, dims the name and says so in its hint and
+ * aria-pressed; the lane's block stays where it is; a second press unmutes; undo and redo work;
+ * the name column does not move or change size.
+ * @param {any} win
+ * @param {any} d
+ * @returns {Promise<void>}
+ */
+async function checkBatch4(win, d) {
+  const doc = win.document;
+  const song = () => d.song();
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+  d.act('cancel');
+  if (d.sessionStore.session.playing) d.act('playToggle');
+  d.act('newSong');
+  await sleep(600);
+  d.windows.layout('default');
+  d.windows.show('playlist');
+  d.windows.front('playlist');
+  await shown(d);
+  await sleep(300);
+  const pid = song().patternOrder[0];
+  d.store.request({ op: 'placeAdd', placement: { id: 'b4-block', patternId: pid, lane: 2, startStep: 0, lengthSteps: 16 } });
+  await shown(d);
+  await sleep(200);
+  /** @param {number} lane @returns {HTMLElement|null} */
+  const light = (lane) => /** @type {HTMLElement|null} */ (doc.querySelector('.pane-playlist .pl-light[data-lane="' + lane + '"]'));
+  const l2 = light(2);
+  const names = doc.querySelector('.pane-playlist .pl-names');
+  if (!l2 || !names) { check('batch 4: a light before every lane name on the playlist', false, 'no light for Track 3'); return; }
+  const lights = doc.querySelectorAll('.pane-playlist .pl-light').length;
+  const rowsN = doc.querySelectorAll('.pane-playlist .pl-name').length;
+  check('batch 4: a light before every lane name on the playlist, lit (nothing muted), with its hint', lights === rowsN && lights > 0 && !l2.classList.contains('is-on') && l2.getAttribute('aria-pressed') === 'false' &&
+    l2.dataset.hint === 'pl.laneMute|Track 3' && /** @type {HTMLElement} */ (l2.parentElement).dataset.hint === 'pl.lane|Track 3', lights + ' lights, ' + rowsN + ' rows, hint ' + l2.dataset.hint);
+  const box0 = names.getBoundingClientRect();
+  const text0 = /** @type {HTMLElement} */ (l2.parentElement).querySelector('.pl-name-text').getBoundingClientRect();
+  const hash0 = d.hash();
+  press(win, l2);
+  await shown(d);
+  await sleep(200);
+  const m = light(2);
+  const row = m ? /** @type {HTMLElement} */ (m.parentElement) : null;
+  const box1 = names.getBoundingClientRect();
+  const text1 = row ? row.querySelector('.pl-name-text').getBoundingClientRect() : null;
+  check('batch 4: a press on the light mutes the lane (song.lanes, one edit), the light goes dark, the name dims, the hint and aria say so; the block stays',
+    JSON.stringify(song().lanes) === '{"2":{"muted":true}}' && !!m && m.classList.contains('is-on') && m.getAttribute('aria-pressed') === 'true' && m.dataset.hint === 'pl.laneMuted|Track 3' &&
+    !!row && row.classList.contains('is-muted') && !!song().placements['b4-block'] && song().placements['b4-block'].lane === 2 && d.hash() !== hash0,
+    JSON.stringify(song().lanes) + ' ' + (m ? m.className : 'no light'));
+  check('batch 4: nothing in the name column moves or changes size when a lane is muted',
+    !!text1 && box1.width === box0.width && box1.height === box0.height && text1.left === text0.left && text1.width === text0.width && text1.top === text0.top,
+    'column ' + box0.width + 'x' + box0.height + ' -> ' + box1.width + 'x' + box1.height + ', name at ' + text0.left + ' -> ' + (text1 ? text1.left : '?'));
+  d.store.undo();
+  await shown(d);
+  await sleep(200);
+  const undone = JSON.stringify(song().lanes) === '{}' && d.hash() === hash0 && !!light(2) && !light(2).classList.contains('is-on');
+  d.store.redo();
+  await shown(d);
+  await sleep(200);
+  const redone = JSON.stringify(song().lanes) === '{"2":{"muted":true}}' && light(2).classList.contains('is-on');
+  check('batch 4: undo unmutes the lane (the song as before, the light lit again); redo mutes it again', undone && redone, 'undo ' + undone + ', redo ' + redone);
+  press(win, light(2));
+  await shown(d);
+  await sleep(200);
+  press(win, light(0));
+  await shown(d);
+  await sleep(200);
+  check('batch 4: a second press unmutes the lane; another lane\'s light mutes only that lane',
+    JSON.stringify(song().lanes) === '{"0":{"muted":true}}' && !light(2).classList.contains('is-on') && light(0).classList.contains('is-on'), JSON.stringify(song().lanes));
+  d.store.undo();
+  await shown(d);
+}
+
 async function checkBatch3(win, d) {
   const doc = win.document;
   const song = () => d.song();

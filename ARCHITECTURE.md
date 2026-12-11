@@ -50,7 +50,7 @@ Defs {
 
 Files: `data/synthParams.json`, `data/drumParams.json`, `data/samplerParams.json`, `data/sounds.json`, `data/effectParams.json`, `data/limits.json`, `data/wavetables.json`, `data/presets.json` (the engine owner writes these). Values in the song are always in real units (Hz, ms, 0 to 1), never knob positions.
 
-## The song (format 13, the FL way: patterns, the mixer, the sampler, players' own sounds, mixer routes, the pan law and more values per note, automation, the arpeggiator, the sound's name, the drawn velocity and note curves)
+## The song (format 14, the FL way: patterns, the mixer, the sampler, players' own sounds, mixer routes, the pan law and more values per note, automation, the arpeggiator, the sound's name, the drawn velocity and note curves, lane mute)
 
 A pattern is one thing for the whole song and holds every instrument. The playlist has free lanes: any pattern can sit on any lane. `song/README.md` says the same in more words; the header of `song/edits.js` is the full reference for the edits.
 
@@ -59,6 +59,7 @@ A pattern is one thing for the whole song and holds every instrument. The playli
 ```
 Song      { format: 10, name, bpm, swing (0..1), panLaw: 'old'|'even',   // format 9: how every pan turns a sound
             autos: {[id]: AutoClip},                    // format 10: automation clips (song/auto.js); their blocks are placements
+            lanes: {[lane]: { muted: true }},           // format 14: muted playlist lanes only (see "Added for batch 4")
             trackOrder: id[], tracks: {[id]: Track},
             patternOrder: id[], patterns: {[id]: Pattern},      // patternOrder lists every pattern once, like trackOrder
             placements: {[id]: Placement}, markers: {[id]: Marker},
@@ -91,7 +92,7 @@ Part      { notes: {[id]: Note},           // note ids only need to differ insid
             rowSteps: {[pitch]: steps} }   // a loop length per row (pad or key)
 Note      { id, start, length, pitch (0..127), vel (0..1), chance (0..1), repeat (1..4),   // drums: pitch = 36 + pad index
             pan (-1..1), release (0.25..4), slide (0..1000 ms) }   // format 9: see "Added for item 58"
-Placement { id, patternId, lane (0..limits.maxLanes-1),          // a block on the playlist; lanes carry no data; patternId may name an AutoClip (format 10)
+Placement { id, patternId, lane (0..limits.maxLanes-1),          // a block on the playlist; a lane's mute is in song.lanes (format 14); patternId may name an AutoClip (format 10)
             startStep, lengthSteps,                              // longer than the pattern = it repeats, shorter = only that part
             offsetSteps, name, color }                           // color -1 = the pattern's colour
 Marker    { id, step, name }
@@ -146,6 +147,7 @@ A part is only kept while it holds something: the first note (or row length) of 
 | `placeAdd` | placement {id, patternId, lane, startStep, lengthSteps?, offsetSteps?, name?, color?}, ifFree? | `lane` is required (clamped to the lanes there are); item 78: `ifFree: true` refuses the add when a block overlaps it on its lane by then |
 | `placeRemove` | placementId | |
 | `placeSet` | placementId, changes: {startStep?, lengthSteps?, offsetSteps?, patternId?, lane?, name?, color?} | `lane`: move the block to another lane; `patternId`: any pattern |
+| `laneSet` | lane, key: `muted`, value | format 14: a playlist lane muted (listed in `song.lanes`) or unmuted (taken out); a lane outside 0..maxLanes-1 is refused |
 | `markerAdd` / `markerRemove` / `markerSet` | marker / markerId / markerId, changes | |
 | `autoAdd` / `autoRemove` / `autoRestore` | auto / autoId / auto, placements | format 10: an automation clip; remove takes its blocks along, restore brings them back |
 | `autoSet` | autoId, key: `name`, `color`, `lengthSteps`; value | |
@@ -1094,3 +1096,15 @@ The synth preset `init` in `data/presets.json` is no longer "just the defaults":
 **Tools.** `tools/preset-demos.html` (`tools/presetdemos/page.js`, phrases in `tools/presetdemos/phrases.json`): renders each pack sound playing two bars suited to its job, silently, and shows peak, loudness and the loudness rule's number; by hand it gives each sound a small player (with `?mute=1` none). `window.GAME.debug.presetDemos.run({ ids, wav })` gives the numbers and the WAVs to a test driver. The demo WAVs for the ear are kept in `reference/demos/presets/<style>/` (never committed), listed in `reference/demos/presets/README.md`.
 
 **Checks.** Engine check group `packs` (`tools/enginecheck/packcheck.js`): the packs are read; no two sounds share an id or a name; each pack sound is written right (known params inside their ranges, routes from real sources to controls that take modulation, macros 1 to 4 in use), loads through `patchLoad` with every value kept as written, follows the loudness rule of the other presets (one note within 2 LUFS of its kind's target, three notes peaking under -1 dBFS; `audit.js` `presetLoudness`), has no click at a note's start or end, sounds, stays under 0 dBFS with three keys hit as hard as possible, has no DC and falls silent after its release. The groups `presets`, `quality` and `prints` walk only the sounds of `data/presets.json` (a pack sound has `genre` and is skipped there), so they take as long as before; the pack sounds are done once, in their own group, with a rest after each sound so the list does not pin a core (`&rest=` in ms, 400 unless said; about two minutes for 118 sounds). Pictures: `tools/shots.html` views `item81-styles`, `item81-styles-kind`, `item81-styles-synth`. How a sound sounds is not proven by any check.
+
+## Added for batch 4 (item 17 E; song format 14, net protocol 14)
+
+**Lane mute, the FL way.** Each playlist lane ("Track N") has a light before its name (`view/playlistPane.js` `drawNames`, a `data-action` button `laneMute { lane }` handled in `appPlaylist.js`): lit while the lane's blocks play, dark while it is muted; a click toggles it with one `laneSet` edit, so it is shared with the room and undone like any edit. No solo (the manager's pick). A muted lane's name is dimmed and its blocks get the quiet wash (`--pl-block-quiet-wash`) all over; the light uses the sequencer's light colours (`--seq-light-*`), so no new theme values. Words: `data/hints.json` `pl.lane`, `pl.laneMute`, `pl.laneMuted`.
+
+**Song.** `song.lanes` lists muted lanes only (`laneMuted(song, lane)` in `song/song.js`). Converter 13 -> 14 adds `lanes: {}`.
+
+**Sound.** `engine/seq/sequencer.js` skips blocks on a muted lane in Song mode and leaves them out of item 73's rivals (a muted top lane counts as not there: the block of the same pattern under it plays); WAV export runs the same code, and its song end leaves muted blocks out (`engine.renderWav`). `autoLines` (`song/auto.js`) leaves out clip blocks on a muted lane, so automation there moves nothing. The sound thread treats `laneSet` like a block edit (read live; the automation lines are worked out again). A note already sounding when its lane is muted rings to its own end.
+
+**Net.** Protocol 14: `laneSet` travels as an ordinary edit; the song in welcome / song carries `lanes`. A protocol 13 player is refused on hello.
+
+**Checks.** Song check: format 14, laneSet with undo/redo and refusals, the full song with muted lanes, the converter 13 -> 14 (also on the recorded `tools/oldsongs/song13.json`), the edit replay recorded again (238 edits). Engine check group `lanes` (`tools/enginecheck/lanecheck.js`): a muted lane sounds bit for bit like the song without its blocks (with item 73's overlap: the lower block plays), automation on a muted lane, an empty lane, every lane, a mute while playing, and the WAV export byte for byte; group `convert` f13-lanes: song13.json converted sounds bit for bit as the engine before format 14 (commit 0a2ceee) played it. Net check: protocol 13 refused; lane mute travels and undoes. Play check: the light pressed by hand (mute, undo, redo, unmute, another lane; the name column does not move).

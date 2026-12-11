@@ -173,6 +173,7 @@ export function targetKey(edit) {
     case OP.soundSet: return 'soundSet|' + edit.id + '|' + edit.key;
     case OP.noteSet: return 'noteSet|' + edit.patternId + '|' + edit.trackId + '|' + edit.noteId + '|' + Object.keys(edit.changes).sort().join(',');
     case OP.placeSet: return 'placeSet|' + edit.placementId + '|' + Object.keys(edit.changes).sort().join(',');
+    case OP.laneSet: return 'laneSet|' + edit.lane + '|' + edit.key;
     case OP.markerSet: return 'markerSet|' + edit.markerId + '|' + Object.keys(edit.changes).sort().join(',');
     case OP.autoSet: return 'autoSet|' + edit.autoId + '|' + edit.key;
     case OP.autoPointSet: return 'autoPointSet|' + edit.autoId + '|' + edit.pointId + '|' + Object.keys(edit.changes).sort().join(',');

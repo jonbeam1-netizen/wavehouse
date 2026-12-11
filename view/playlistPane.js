@@ -38,10 +38,10 @@
 
 import * as W from './widgets/index.js';
 import { drawPatternPicture, blockPatternChoices, patternName, patternToken, patternTint } from './patterns.js';
-import { STEPS_PER_BAR, TICKS_PER_STEP, placementOffset, placementQuiet } from '../song/song.js';
+import { STEPS_PER_BAR, TICKS_PER_STEP, placementOffset, placementQuiet, laneMuted } from '../song/song.js';
 import { sortedPoints, autoShape } from '../song/auto.js';
 import { PL_SNAPS, PL_TOOLS, PL_ZOOM, brushLength } from '../uiState.js';
-import { ACTION_LOOP_TOGGLE, ACTION_PLACE_MENU, ACTION_MARKER_ADD, ACTION_PLAYLIST_FIT, ACTION_COMPACT_TOGGLE, ACTION_FOLLOW_TOGGLE } from '../input/actions.js';
+import { ACTION_LOOP_TOGGLE, ACTION_PLACE_MENU, ACTION_MARKER_ADD, ACTION_PLAYLIST_FIT, ACTION_COMPACT_TOGGLE, ACTION_FOLLOW_TOGGLE, ACTION_LANE_MUTE } from '../input/actions.js';
 import { createPresenceLayer } from './presence.js';
 import { createPlaylistMenu } from './playlistMenu.js';
 import { createPatternList } from './patternList.js';
@@ -269,7 +269,8 @@ export function createPlaylistPane(ctx) {
   /**
    * Item 73, top plays first: for every block that lies under a block of the same pattern on a
    * higher lane, the stretches where it is quiet (song.js placementQuiet, the same rule the
-   * sequencer plays by).
+   * sequencer plays by). A block on a muted lane (song format 14) is quiet all through and counts
+   * as not there, so the block under it is not marked where it plays in its place.
    * @param {Song} song
    * @returns {Map<string, number[][]>} placement id -> [[startStep, endStep], ...]
    */
@@ -277,7 +278,7 @@ export function createPlaylistPane(ctx) {
     /** @type {Map<string, Placement[]>} */
     const byPattern = new Map();
     for (const p of Object.values(song.placements)) {
-      if (!song.patterns[p.patternId]) continue;
+      if (!song.patterns[p.patternId] || laneMuted(song, p.lane)) continue;
       const list = byPattern.get(p.patternId);
       if (list) list.push(p); else byPattern.set(p.patternId, [p]);
     }
@@ -373,6 +374,8 @@ export function createPlaylistPane(ctx) {
       quietWash: W.token('--pl-block-quiet-wash'), quietHatch: W.token('--pl-block-quiet-hatch'),
       quietGap: Math.max(3, W.tokenPx('--pl-block-quiet-hatch-gap', 7)), quietEdge: W.token('--pl-block-quiet-edge'),
       emptyText: W.token('--pl-block-empty-text'), patternId: ui.patternId,
+      // Batch 4: a block on a muted lane is dimmed all over by the same wash as a quiet stretch.
+      mutedWash: W.token('--pl-block-quiet-wash'),
     };
     const quietMap = quietBlocks(song);
     c.save();
@@ -396,6 +399,15 @@ export function createPlaylistPane(ctx) {
       // A block plays every instrument of its pattern, so no single instrument's mute dims it.
       if (clip) drawAutoBlock(c, song, clip, pmt, { x, y, w: bw, h: bh }, look, pl.picked.has(pmt.id), font, ui.auto.clipId);
       else drawBlock(c, song, pmt, { x, y, w: bw, h: bh }, look, quietMap.get(pmt.id) || null, pl.picked.has(pmt.id), font);
+      // Batch 4 (item 17 E): the lane is muted: its blocks (patterns and automation clips) do not
+      // play, so the whole block is dimmed, name and all.
+      if (laneMuted(song, pmt.lane)) {
+        c.save();
+        box(c, x, y, bw, bh, look.radius);
+        c.fillStyle = look.mutedWash;
+        c.fill();
+        c.restore();
+      }
       blocks.push({ id: pmt.id, x, y, w: bw, h: bh });
     }
     // Item 66: a Shift-drag's copies, faint, where they would land when the button is let go.
@@ -868,21 +880,32 @@ export function createPlaylistPane(ctx) {
   /** The lane names, rebuilt only when what shows changed. */
   let namesKey = '';
   /**
-   * The names of the lanes in view: "Track 1", "Track 2"... A lane has no data of its own, so
-   * its name is only its number.
+   * The names of the lanes in view: "Track 1", "Track 2"... Its name is only its number. Batch 4
+   * (item 17 E, song format 14): before it, the lane's light, the FL way: lit while the lane's
+   * blocks play, dark while it is muted; a click mutes or unmutes it for everyone in the room.
+   * @param {Song} song
    * @returns {void}
    */
-  function drawNames() {
-    const key = geo.scrollY + '|' + geo.rowH + '|' + lanes;
+  function drawNames(song) {
+    const muted = song && song.lanes ? Object.keys(song.lanes).filter((k) => laneMuted(song, Number(k))).join(',') : '';
+    const key = geo.scrollY + '|' + geo.rowH + '|' + lanes + '|' + muted;
     if (key === namesKey) return;
     namesKey = key;
     const rows = [];
     for (let i = geo.scrollY; i < lanes; i++) {
+      const off = laneMuted(song, i);
       const row = W.el('div', 'pl-name');
       row.style.height = geo.rowH + 'px';
-      row.dataset.hint = 'Track ' + (i + 1) + ': a lane of the playlist. Any pattern can sit on any lane.';
+      row.dataset.hint = 'pl.lane|Track ' + (i + 1);
       W.setClass(row, 'is-alt', i % 2 === 1);
-      row.append(W.el('span', 'pl-name-text', 'Track ' + (i + 1)));
+      W.setClass(row, 'is-muted', off);
+      const light = button('pl-light', '', ACTION_LANE_MUTE);
+      light.dataset.lane = String(i);
+      light.dataset.hint = (off ? 'pl.laneMuted' : 'pl.laneMute') + '|Track ' + (i + 1);
+      light.setAttribute('aria-label', (off ? 'Unmute' : 'Mute') + ' Track ' + (i + 1));
+      light.setAttribute('aria-pressed', off ? 'true' : 'false');
+      W.setClass(light, 'is-on', off);
+      row.append(light, W.el('span', 'pl-name-text', 'Track ' + (i + 1)));
       rows.push(row);
     }
     names.replaceChildren(...rows);
@@ -934,7 +957,7 @@ export function createPlaylistPane(ctx) {
       // The corner is exactly as tall as the ruler is drawn (whole px), so names and lanes line up.
       main.style.gridTemplateRows = geo.rulerH + 'px minmax(0, 1fr)';
       patterns.update(song, ui);
-      drawNames();
+      drawNames(song);
       toolTabs.update({ selected: pl.tool });
       snapBox.update({ value: Math.max(0, PL_SNAPS.findIndex((s) => s.id === pl.snap)), open: ui.openChoice === 'pl|snap' });
       zoomX.update({ value: pl.zoomX });

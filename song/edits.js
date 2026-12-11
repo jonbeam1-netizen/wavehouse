@@ -221,6 +221,12 @@
 // placeSet       placementId, changes {startStep?, lengthSteps?, offsetSteps?, patternId?, lane?, name?, color?}
 //                (at least one). patternId: any pattern in the song. lane: moving the block to
 //                another lane.                                     -> placeSet (old values)
+// laneSet        lane, key: 'muted', value (song format 14, item 17 E). lane: a whole number
+//                0..limits.maxLanes-1 (anything else is refused, not clamped); muted: a boolean.
+//                A lane back at its start values (not muted) is taken out of song.lanes, so a
+//                mute and its undo give back the exact same song. A muted lane's blocks do not
+//                play (engine/seq/sequencer.js, song/auto.js autoLines).
+//                                                                  -> laneSet (old value)
 // markerAdd      marker {id, step, name?}   (MAX_MARKERS)
 //                step whole 0..MAX_SONG_STEPS, name cut to 64 (left out = '').
 //                                                                  -> markerRemove
@@ -340,6 +346,7 @@ export const OP = Object.freeze({
   placeAdd: 'placeAdd',
   placeRemove: 'placeRemove',
   placeSet: 'placeSet',
+  laneSet: 'laneSet',
   markerAdd: 'markerAdd',
   markerRemove: 'markerRemove',
   markerSet: 'markerSet',
@@ -2242,6 +2249,21 @@ function placeSet(song, e, defs) {
 }
 
 /** @type {Handler} */
+function laneSet(song, e, defs) {
+  // Song format 14: what a playlist lane holds of its own. Only 'muted' so far.
+  if (!isNumber(e.lane) || !Number.isInteger(e.lane) || e.lane < 0 || e.lane >= defs.limits.maxLanes) return null;
+  if (e.key !== 'muted') return null;
+  const value = normBool(e.value, undefined);
+  if (value === null) return null;
+  if (!isObj(song.lanes)) song.lanes = {};
+  const key = String(e.lane);
+  const old = has(song.lanes, key) && song.lanes[key].muted === true;
+  if (value) song.lanes[key] = { muted: true };
+  else delete song.lanes[key];
+  return { op: OP.laneSet, lane: e.lane, key: 'muted', value: old };
+}
+
+/** @type {Handler} */
 function markerAdd(song, e) {
   const m = normMarker(e.marker);
   if (m === null) return null;
@@ -2578,7 +2600,7 @@ const HANDLERS = {
   mixRouteSet, mixRouteRemove, mixRouteOnly,
   patternAdd, patternRemove, patternRestore, patternSet, patternFit, patternMove, patternDup,
   rowSet, noteAdd, noteRemove, noteSet,
-  placeAdd, placeRemove, placeSet, markerAdd, markerRemove, markerSet,
+  placeAdd, placeRemove, placeSet, laneSet, markerAdd, markerRemove, markerSet,
   soundAdd, soundRemove, soundSet,
   autoAdd, autoRemove, autoRestore, autoSet, autoPointAdd, autoPointRemove, autoPointSet,
   batch,

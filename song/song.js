@@ -67,12 +67,18 @@ import { soloPaths } from './routes.js';
  *     (data/synthParams.json: the velocity curve and the note curve), the same shape as an LFO's.
  *     They shape the mod sources "Velocity (curve)" and "Note (curve)"; nothing else reads them.
  *     Drums and samplers have `curves: []`. Songs of format 12 are converted: every synth gets the
- *     data's straight lines (they sound the same: no route of an older song uses those sources). */
-export const FORMAT = 13;
+ *     data's straight lines (they sound the same: no route of an older song uses those sources).
+ * 14: batch 4 (item 17 E). The song got `lanes`: what a playlist lane holds of its own, by the
+ *     lane's number ("0" is "Track 1"). Only a lane that differs from the start is listed; today a
+ *     lane has one thing, `muted`. A muted lane's blocks do not play (patterns and automation clips
+ *     alike), and in the top-plays-first rule of item 73 they count as not there. Mute travels to
+ *     friends like every edit (laneSet). Songs of format 13 are converted: `lanes: {}` (nothing
+ *     muted: they sound the same). */
+export const FORMAT = 14;
 
-/** The oldest song format cleanSong opens. Older songs (formats 1 to 12) are converted first by
+/** The oldest song format cleanSong opens. Older songs (formats 1 to 13) are converted first by
  *  song/convert.js when the game opens them (openAnySong in validate.js). */
-export const OLDEST_FORMAT = 13;
+export const OLDEST_FORMAT = 14;
 
 /** The instrument kinds. 'synth' and 'sampler' play keys (pitch 0..127); 'drums' plays pads. */
 export const TRACK_KINDS = Object.freeze(['synth', 'drums', 'sampler']);
@@ -476,7 +482,7 @@ export const DEFAULTS = Object.freeze({
  * @property {string} id
  * @property {string} patternId     a pattern's id, or an automation clip's id (format 10)
  * @property {number} lane          whole, 0..limits.maxLanes-1: the playlist row the block sits on.
- *                                  A lane carries no data of its own.
+ *                                  What a lane holds of its own (mute, format 14) is in song.lanes.
  * @property {number} startStep
  * @property {number} lengthSteps   longer than the pattern = it repeats; shorter = it plays only that part
  * @property {number} offsetSteps   whole, 0..MAX_PATTERN_STEPS-1: the step of the pattern the block starts
@@ -541,6 +547,15 @@ export const DEFAULTS = Object.freeze({
  * @property {MixerTrack[]} mixer   [0] the master, [1..limits.mixerTracks] the numbered mixer tracks
  * @property {Object<string, SoundEntry>} sounds   players' own sound files, by id (song format 7)
  * @property {Object<string, import('./auto.js').AutoClip>} autos   automation clips, by id (song format 10)
+ * @property {Object<string, Lane>} lanes   what a playlist lane holds of its own, by the lane's number
+ *                                         (song format 14); only lanes that differ from a new one
+ */
+
+/**
+ * What a playlist lane holds of its own (song format 14). A lane that is all at its start values
+ * is not listed in song.lanes at all, so a mute and its undo give back the exact same song.
+ * @typedef {Object} Lane
+ * @property {boolean} muted   its blocks do not play (patterns and automation clips)
  */
 
 /**
@@ -811,6 +826,21 @@ export function placementPatternStep(placement, patternLengthSteps, songStep) {
   if (!(patternLengthSteps > 0)) return 0;
   const rel = (songStep - placement.startStep + placementOffset(placement)) % patternLengthSteps;
   return rel < 0 ? rel + patternLengthSteps : rel;
+}
+
+/**
+ * Whether a playlist lane is muted (song format 14): its blocks do not play, patterns and
+ * automation clips alike, and they do not silence a block of the same pattern lower down (item 73).
+ * Cheap and without new objects, so the sound thread can ask it for every block.
+ * @param {{lanes?: Object<string, Lane>}|null|undefined} song
+ * @param {number} lane
+ * @returns {boolean}
+ */
+export function laneMuted(song, lane) {
+  const lanes = song && song.lanes;
+  if (!lanes) return false;
+  const l = Object.prototype.hasOwnProperty.call(lanes, lane) ? lanes[lane] : undefined;
+  return !!l && l.muted === true;
 }
 
 /**
@@ -1293,6 +1323,7 @@ export function createSong(defs) {
     mixer,
     sounds: {},
     autos: {},
+    lanes: {},
   };
 }
 
