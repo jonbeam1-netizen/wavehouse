@@ -581,7 +581,7 @@
       "text": "The song: blocks of patterns laid out in time, on lanes."
     },
     "pl.grid.row": {
-      "name": "Lane",
+      "name": "Empty timeline",
       "text": "Click to place the picked pattern, as long as the block you last clicked or stretched.",
       "how": "Shift+drag: paint a run · Ctrl+drag: pick · Ctrl+right-drag: zoom · Double right-click: Mute tool"
     },
