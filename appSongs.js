@@ -35,8 +35,9 @@ import { feel } from './feel.js';
 /** @typedef {import('./song/song.js').Song} Song */
 /** @typedef {import('./uiState.js').UiState} UiState */
 
-/** The sounds a new song starts with: a synth to play and a kit to beat on. */
-const START_SYNTH = 'kite-pluck';
+/** The sounds a new song starts with: a synth to play and a kit to beat on. The synth starts on
+ *  the bare saw Init patch (items 72 and 122), like + Synth does. */
+const START_SYNTH = 'init';
 const START_KIT = 'punch-box';
 
 /** How long a short note to the player stays (ms). */
