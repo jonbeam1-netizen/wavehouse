@@ -1027,6 +1027,10 @@ const BAD_CASES = [
   { name: 'patternFit blocks with one number', edit: { op: 'patternFit', patternId: 'P1', blocks: { L1: [32] } } },
   { name: 'patternFit blocks with a length of 0', edit: { op: 'patternFit', patternId: 'P1', blocks: { L1: [32, 0] } } },
   { name: 'patternFit blocks with a length as text', edit: { op: 'patternFit', patternId: 'P1', blocks: { L1: ['32', 16] } } },
+  { name: 'finding 4 (Fable review): a batch that fits a pattern after a note past its end, then fails: the rollback takes the note out before it fits back (the length and the blocks are as before)', edit: { op: 'batch', edits: [
+    { op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'n9', start: 400, length: 24, pitch: 62 } },
+    { op: 'patternFit', patternId: 'P1' },
+    { op: 'noteAdd', patternId: 'P9', trackId: 'A', note: { id: 'n8', start: 0, length: 6, pitch: 60 } }] } },
   { name: 'noteAdd ifFree: a note of that pitch starts on that step (item 78)', edit: { op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'n8', start: 6, length: 6, pitch: 60 }, ifFree: { from: 0, to: 24, how: 'starts' } } },
   { name: 'noteAdd ifFree: a note of that pitch covers that place (item 78)', edit: { op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'n8', start: 50, length: 6, pitch: 64 }, ifFree: { from: 50, to: 51, how: 'covers' } } },
   { name: 'noteAdd ifFree of an unknown kind', edit: { op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'n8', start: 300, length: 6, pitch: 70 }, ifFree: { from: 300, to: 301, how: 'near' } } },
@@ -3012,6 +3016,96 @@ export function runChecks(recorded) {
       d.G.redo(); d.flush();
       ok(hashSong(d.H.song) === after && hashSong(d.G.song) === after, 'after redo');
       return same(d);
+    });
+  }
+
+  r.group = '8g. The Fable review of 2026-12-11: pattern fits in undo, redo and batches';
+  {
+    const fit = { op: 'patternFit', patternId: 'P1' };
+    /** A drag step of note n2 (what appPatterns.js send makes): the note moves, then the fit. */
+    const mv = (/** @type {number} */ start) => ({ op: 'batch', edits: [{ op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n2', changes: { start } }, fit] });
+    r.check('finding 1: a note dragged over two bar lines in one gesture, its block stopped short by the next block on its lane only in the second step: one undo gives back the exact song (hash), redo the song after', () => {
+      const s = makeBase();
+      must(s, { op: OP.placeAdd, placement: { id: 'LA', patternId: 'P1', lane: 5, startStep: 0, lengthSteps: 16 } });
+      must(s, { op: OP.placeAdd, placement: { id: 'LB', patternId: 'P3', lane: 5, startStep: 40, lengthSteps: 8 } });
+      const st = createStore({ song: s, defs, playerTag: 'g1' });
+      const before = hashSong(st.song);
+      for (const x of [400, 800]) ok(st.request(mv(x), { gesture: 'f1' }), 'refused ' + x);
+      ok(st.song.patterns.P1.lengthSteps === 48 && st.song.placements.LA.lengthSteps === 40, 'after the drag: P1 ' + st.song.patterns.P1.lengthSteps + ', LA ' + st.song.placements.LA.lengthSteps);
+      const after = hashSong(st.song);
+      ok(st.undo(), 'undo did nothing');
+      ok(hashSong(st.song) === before, 'after undo: P1 ' + st.song.patterns.P1.lengthSteps + ', LA ' + st.song.placements.LA.lengthSteps + ' (was 16, 16)');
+      ok(st.redo() && hashSong(st.song) === after, 'after redo: P1 ' + st.song.patterns.P1.lengthSteps + ', LA ' + st.song.placements.LA.lengthSteps);
+      ok(st.undo() && hashSong(st.song) === before, 'second undo: LA ' + st.song.placements.LA.lengthSteps);
+      return true;
+    });
+    r.check('finding 1: the same drag with a friend (two stores): both songs are the same after the gesture, its undo and its redo', () => {
+      const d = duo();
+      for (const st of [d.G, d.H]) {
+        must(st.song, { op: OP.placeAdd, placement: { id: 'LA', patternId: 'P1', lane: 5, startStep: 0, lengthSteps: 16 } });
+        must(st.song, { op: OP.placeAdd, placement: { id: 'LB', patternId: 'P3', lane: 5, startStep: 40, lengthSteps: 8 } });
+      }
+      const before = hashSong(d.H.song);
+      for (const x of [400, 800]) d.G.request(mv(x), { gesture: 'f1' });
+      d.flush();
+      const after = hashSong(d.H.song);
+      ok(hashSong(d.G.song) === after, 'after the gesture');
+      d.G.undo(); d.flush();
+      ok(hashSong(d.H.song) === before && hashSong(d.G.song) === before, 'after undo: host LA ' + d.H.song.placements.LA.lengthSteps + ', mine ' + d.G.song.placements.LA.lengthSteps);
+      d.G.redo(); d.flush();
+      ok(hashSong(d.H.song) === after && hashSong(d.G.song) === after, 'after redo');
+      return same(d);
+    });
+    /**
+     * A song with one instrument and no pattern at all, and the change the app makes for its first
+     * note (appPatterns.js patternFor + send): the pattern, the note, the fit.
+     * @returns {{song: any, first: any}}
+     */
+    const empty = () => {
+      const s = createSong(defs);
+      must(s, { op: OP.trackAdd, track: createTrack(defs, 'synth', 'A', 'Lead', 1) });
+      const first = { op: 'batch', edits: [
+        { op: 'patternAdd', pattern: createPattern('g1-1', '', 16) },
+        { op: 'noteAdd', patternId: 'g1-1', trackId: 'A', note: { id: 'g1-2', start: 400, length: 24, pitch: 60 } },
+        { op: 'patternFit', patternId: 'g1-1' },
+      ] };
+      return { song: s, first };
+    };
+    r.check('finding 3: the first note in a song with no pattern: the change\'s own undo applies as one edit and gives back the empty song', () => {
+      const { song: s, first } = empty();
+      const h0 = hashSong(s);
+      const u = applyEdit(s, clone(first), defs);
+      ok(u !== null && s.patterns['g1-1'].lengthSteps === 32, 'the change was refused or did not fit');
+      const h1 = hashSong(s);
+      const r2 = applyEdit(s, clone(u), defs);
+      ok(r2 !== null, 'its undo was refused: ' + JSON.stringify(/** @type {any} */ (u).edits.map((/** @type {any} */ x) => x.op)));
+      ok(hashSong(s) === h0, 'not the empty song again');
+      ok(applyEdit(s, clone(r2), defs) !== null && hashSong(s) === h1, 'the redo of it');
+      return true;
+    });
+    r.check('finding 3: through the store, undo of that first note is whole (nothing "no longer fits") and redo is exact', () => {
+      const { song: s, first } = empty();
+      const st = createStore({ song: s, defs, playerTag: 'g1' });
+      const h0 = hashSong(st.song);
+      ok(st.request(clone(first)), 'refused');
+      const h1 = hashSong(st.song);
+      ok(st.undo() && hashSong(st.song) === h0, 'undo');
+      const rep = st.lastReport();
+      ok(rep !== null && rep.gone === 0 && rep.friend === 0, 'undo said ' + JSON.stringify(rep));
+      ok(st.redo() && hashSong(st.song) === h1, 'redo');
+      return true;
+    });
+    r.check('finding 3: online, a friend\'s edit put under that waiting first note: it is taken back and put on again, not lost', () => {
+      const { song: s, first } = empty();
+      const st = createStore({ song: s, defs, playerTag: 'g1' });
+      st.setOnline(true);
+      ok(st.request(clone(first)), 'refused');
+      const h1 = hashSong(st.song);
+      ok(st.applyRemote({ op: 'songSet', key: 'name', value: 'Friend' }, { from: 'h' }), 'the friend\'s edit');
+      ok(st.lostCount() === 0 && st.pendingCount() === 1, 'lost ' + st.lostCount() + ', waiting ' + st.pendingCount());
+      ok(st.song.name === 'Friend' && !!st.song.patterns['g1-1'] && st.song.patterns['g1-1'].lengthSteps === 32, 'song');
+      ok(st.undo() && st.song.patternOrder.length === 0 && st.song.name === 'Friend', 'undo');
+      return h1 !== '';
     });
   }
 

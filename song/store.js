@@ -255,6 +255,18 @@ export function thinInfo(edit) {
 }
 
 /**
+ * True when an edit is a patternFit or a batch (at any depth) holding one.
+ * @param {Edit} edit
+ * @returns {boolean}
+ */
+export function holdsFit(edit) {
+  if (!edit || typeof edit !== 'object') return false;
+  if (edit.op === OP.patternFit) return true;
+  if (edit.op === OP.batch && Array.isArray(edit.edits)) return edit.edits.some((e) => holdsFit(e));
+  return false;
+}
+
+/**
  * True when two plain values are the same, whatever the order of the keys of their objects (lists
  * keep their order).
  * @param {any} a
@@ -637,6 +649,10 @@ export function createStore(options) {
     // A group of notes or blocks dragged together (a batch of single-thing edits) counts as one value too.
     let key = targetKey(edit);
     if (key === null && edit.op === OP.batch) { const t = thinInfo(edit); if (t !== null) key = t.key; }
+    // A step that fits a pattern is never folded into the gesture's first step (Fable review, finding
+    // 1): what a fit does to the blocks depends on the length before it, so only each step's own undo
+    // is exact (a block stopped short by the next block on its lane in a later step kept its length).
+    if (holdsFit(edit)) key = null;
     const top = undoStack.length > 0 ? undoStack[undoStack.length - 1] : null;
     /** @type {Slot|null} */
     let slot = null;

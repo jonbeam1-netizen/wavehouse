@@ -160,6 +160,41 @@ export async function runItem78Checks(timing, check, extra) {
     return true;
   });
 
+  await check('Fable review finding 2: a fast note drag over two bar lines (the pattern grows twice; a stretched block is as long as the pattern only in between, so it follows only the second time), by a friend and by the host: both PCs end on the same song at once, no song resend needed', async () => {
+    for (const who of ['friend', 'host']) {
+      const loop2 = createLoopback({ delayMs: 40, jitterMs: 0, seed: 2 });
+      const s = startSong();
+      if (applyEdit(/** @type {any} */ (s), { op: 'placeAdd', placement: { id: 'LS', patternId: 'P1', lane: 3, startStep: 0, lengthSteps: 32 } }, netDefs) === null) throw new Error('start edit refused');
+      const h2 = makePlayer(loop2, 'h', timing, { song: s, name: 'Host' });
+      const a2 = makePlayer(loop2, 'a', timing, { name: 'Ana' });
+      const two = [h2, a2];
+      try {
+        await h2.room.host();
+        await waitFor(() => h2.room.status().phase === 'open', 2000, 'open');
+        await a2.room.join(h2.room.status().code);
+        await waitFor(() => a2.room.status().link, 4000, 'in');
+        await settle(loop2, two);
+        const asked = () => (a2.transport.traffic().sentByType.needSong || { count: 0 }).count;
+        const asked0 = asked();
+        const p = who === 'friend' ? a2 : h2;
+        // What the piano roll sends per drag step (appPatterns.js send): the note, then the fit. Three steps
+        // within one send gap: the first goes at once; the second (bar 2) and the third (bar 3) would be thinned to one.
+        for (const start of [200, 400, 800]) {
+          ok(p.store.request({ op: 'batch', edits: [{ op: 'noteSet', patternId: 'P1', trackId: 'T1', noteId: 'N0', changes: { start } }, { op: 'patternFit', patternId: 'P1' }] }, { gesture: 'drag' }), 'step ' + start);
+        }
+        await settle(loop2, two);
+        const lens = two.map((x) => x.label + ' P1 ' + x.store.song.patterns.P1.lengthSteps + ' LS ' + x.store.song.placements.LS.lengthSteps).join(', ');
+        const eq = allEqual(h2, two);
+        if (eq !== true) return who + ' drags: ' + eq + ' (' + lens + ')';
+        if (asked() !== asked0) return who + ' drags: the friend had to ask for the whole song (' + lens + ')';
+        if (h2.store.song.placements.LS.lengthSteps !== 48) return who + ' drags: ' + lens;
+      } finally {
+        for (const x of two) { x.room.leave(); x.transport.dispose(); }
+      }
+    }
+    return true;
+  });
+
   const loop = createLoopback({ delayMs: 40, jitterMs: 40, seed: 7878 });
   const host = makePlayer(loop, 'h', timing, { song: startSong(), name: 'Host' });
   const a = makePlayer(loop, 'a', timing, { name: 'Ana' });
