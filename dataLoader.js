@@ -3,6 +3,7 @@
 // needs as they are: the wavetable recipes and the tuning numbers.
 import { buildDefs } from './song/defs.js';
 import { setMusic } from './musicData.js';
+import { setPlSnaps } from './uiState.js';
 
 /** @typedef {import('./song/song.js').Defs} Defs */
 
@@ -27,6 +28,8 @@ const FILES = {
   chords: 'chords.json',
   // The arpeggiator of synths and samplers (item 69).
   arp: 'arp.json',
+  // Item 95: the playlist's snap menu (kept in uiState.js PL_SNAPS; not part of the Defs).
+  playlistSnap: 'playlistSnap.json',
 };
 
 /** The folder (inside data/) of the preset packs by style (item 81). */
@@ -63,6 +66,7 @@ export async function loadData() {
   const packFiles = Array.isArray(index.packs) ? index.packs.filter((/** @type {any} */ f) => typeof f === 'string') : [];
   raw.presetPacks = await Promise.all(packFiles.map((/** @type {string} */ f) => fetchJson(PACKS + f)));
   setMusic(raw.scales, raw.chords);
+  setPlSnaps(raw.playlistSnap);
   return {
     defs: buildDefs(raw),
     engine: { wavetables: raw.wavetables, tuning: raw.tuning },

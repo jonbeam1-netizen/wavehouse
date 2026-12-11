@@ -213,8 +213,11 @@ export function createRecorder(deps) {
       }
       case A.ACTION_REC_SNAP_TOGGLE:
         settings.recSnap = !settings.recSnap;
+        // Item 95: the playlist's "Main" snap follows this button.
+        ui.recSnap = settings.recSnap;
         deps.saveSettings(settings);
         redraw('top');
+        redraw('playlist');
         return true;
       default:
         return false;

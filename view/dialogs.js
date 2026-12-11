@@ -28,7 +28,7 @@ import {
   ACTION_SOUNDS_ACCEPT, ACTION_SOUNDS_AGREE, ACTION_MIDI_PICK, ACTION_PREVIEW_TOGGLE,
   ACTION_MINE_NAME, ACTION_MINE_SAVE, ACTION_SETTING_PICK, ACTION_STEM_SAVE,
 } from '../input/actions.js';
-import { SNAPS, PL_SNAPS, NOTE_LENGTHS } from '../uiState.js';
+import { SNAPS, PL_SNAP_CHOICES, NOTE_LENGTHS } from '../uiState.js';
 import { kindIcon } from './drumIcons.js';
 import { iconSvg } from './drumIcons.js';
 import { word, hasWord } from './words.js';
@@ -450,7 +450,7 @@ export function createPrefsSetting(words) {
   const octaves = [-3, -2, -1, 0, 1, 2, 3, 4].map((o) => ({ value: o, label: 'C' + (3 + o) }));
   row('pcOctave', say('settings.pcOctave', 'PC piano starts at'), say('settings.pcOctaveSay', 'The note the Z key plays. The - and = keys move it an octave too; it is kept.'), octaves);
   row('rollSnap', say('settings.rollSnap', 'Piano roll snap'), say('settings.rollSnapSay', 'What the piano roll snaps to when the game starts.'), SNAPS.map((s) => ({ value: Number(s.id), label: s.label })));
-  row('plSnap', say('settings.plSnap', 'Playlist snap'), say('settings.plSnapSay', 'What the playlist snaps to when the game starts.'), PL_SNAPS.map((s) => ({ value: s.id, label: s.label })));
+  row('plSnap', say('settings.plSnap', 'Playlist snap'), say('settings.plSnapSay', 'What the playlist snaps to when the game starts.'), /** @type {any} */ (PL_SNAP_CHOICES.filter((s) => s.prefs).map((s) => ({ value: s.id, label: s.label }))));
   row('noteLen', say('settings.noteLen', 'New note length'), say('settings.noteLenSay', 'How long a new note in the piano roll is at first. After that it takes the length of the last note you touched.'), NOTE_LENGTHS.map((s) => ({ value: s.id, label: s.label })));
   return {
     el,

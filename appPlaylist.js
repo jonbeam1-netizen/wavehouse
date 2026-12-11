@@ -18,6 +18,12 @@
 // one, delete, clone, move up or down). Inserting, deleting, cloning and moving lanes are one batch
 // of placeSet (lane), placeAdd, placeRemove and laneSet edits: one undo step, shared with friends.
 // Ctrl + right-drag zooms to an area; Ctrl + right click zooms back (ui.playlist.unzoom).
+//
+// Item 95, the tool row: the magnet's menu picks the snap (ui.playlist.snap, a PL_SNAPS id; what it
+// means: uiState.plSnapRule); the tools are Draw, Paint, Mute, Slice, Select and Playback. The
+// Playback tool plays the song from a step while the button is held (plAudition): a session play,
+// so friends in the room hear it too, as with Play; when it is let go the music stops and the play
+// start goes back to where it was.
 // One drag is one gesture and one tool use is one batch, so each is one undo step.
 //
 // Item 66, the FL way of clicking: a press on a block (Draw tool) picks its pattern and its length
@@ -47,7 +53,7 @@
 import { STEPS_PER_BAR, MAX_SONG_STEPS, TRACK_COLORS, MAX_NAME_LENGTH, placementOffset, blockClip, clipLengthSteps, isAutoClip, laneInfo, laneLabel } from './song/song.js';
 import { blockPatternChoices } from './view/patterns.js';
 import { playlistViewport } from './view/playlistPane.js';
-import { PL_SNAPS, PL_TOOLS, PL_ZOOM, brushLength, followPage } from './uiState.js';
+import { PL_SNAPS, PL_SNAP_CHOICES, PL_TOOLS, PL_ZOOM, brushLength, followPage, plSnapRule } from './uiState.js';
 import * as A from './input/actions.js';
 
 /** @typedef {import('./song/song.js').Edit} Edit */
@@ -241,8 +247,7 @@ export function createPlaylistActions(deps) {
    */
   function plNumber(param, value, gesture) {
     const pl = ui.playlist;
-    if (param === 'snap') pl.snap = PL_SNAPS[clamp(Math.round(value), 0, PL_SNAPS.length - 1)].id;
-    else if (param === 'zoomX') {
+    if (param === 'zoomX') {
       // The middle of what shows stays in the middle.
       const width = Math.max(120, playlistViewport.w - playlistViewport.namesW);
       const mid = pl.scrollX + width / pl.zoomX / 2;
@@ -925,7 +930,7 @@ export function createPlaylistActions(deps) {
     if (!list.length) return;
     const first = Math.min(...list.map((p) => p.startStep));
     const end = Math.max(...list.map((p) => p.startStep + p.lengthSteps));
-    const u = Math.max(1, ui.playlist.snap);
+    const u = plSnapRule(ui.playlist, ui).unit;
     const span = Math.max(u, Math.ceil((end - first) / u) * u);
     const keep = ui.playlist.clip;
     const keepAt = ui.playlist.pasteAt;
@@ -1276,6 +1281,26 @@ export function createPlaylistActions(deps) {
         pl.hover = null;
         redraw('playlist');
         return true;
+      // Item 95: the magnet opens and closes the snap menu; a pick in it sets the snap.
+      case A.ACTION_PL_SNAP_MENU:
+        ui.openChoice = ui.openChoice === 'pl|snap' ? '' : 'pl|snap';
+        redraw('playlist');
+        return true;
+      case A.ACTION_PL_SNAP: {
+        const id = String(a.id || '');
+        const s = PL_SNAPS.find((q) => !q.sep && q.id === id);
+        if (!s) return true;
+        if (!PL_SNAP_CHOICES.includes(s)) {
+          // Finer than where blocks can sit in the song (whole 16th steps): the menu stays open.
+          deps.say(s.label + ': blocks sit on whole 16th steps in the song, so this snap cannot be used yet.', true);
+          return true;
+        }
+        pl.snap = id;
+        ui.openChoice = '';
+        redraw('playlist');
+        return true;
+      }
+      case A.ACTION_PL_AUDITION: audition(Number(a.step)); return true;
       case A.ACTION_SURFACE_HOVER:
         if (a.surface !== 'playlist') return false;
         pl.hover = a.target || null;
@@ -1305,12 +1330,38 @@ export function createPlaylistActions(deps) {
         pl.picked = new Set(Object.keys(store.song.placements));
         redraw('playlist');
         return true;
-      case A.ACTION_NUDGE_LEFT: if (!active()) return false; nudge(-Math.max(1, pl.snap)); return true;
-      case A.ACTION_NUDGE_RIGHT: if (!active()) return false; nudge(Math.max(1, pl.snap)); return true;
+      case A.ACTION_NUDGE_LEFT: if (!active()) return false; nudge(-plSnapRule(pl, ui).unit); return true;
+      case A.ACTION_NUDGE_RIGHT: if (!active()) return false; nudge(plSnapRule(pl, ui).unit); return true;
       case A.ACTION_NUDGE_LEFT_FINE: if (!active()) return false; nudge(-1); return true;
       case A.ACTION_NUDGE_RIGHT_FINE: if (!active()) return false; nudge(1); return true;
       default: return false;
     }
+  }
+
+  /**
+   * Item 95, the Playback tool: the song plays from a step while the button is held (a step below
+   * 0: it was let go, the music stops and the play start goes back to where it was before).
+   * @param {number} step
+   * @returns {void}
+   */
+  function audition(step) {
+    const pl = ui.playlist;
+    const s = sessionStore.session;
+    if (!(step >= 0)) {
+      if (!pl.audition) return;
+      const back = pl.audition.fromStep;
+      pl.audition = null;
+      sessionStore.request({ op: 'stop' });
+      sessionStore.request({ op: 'seek', step: back });
+      redraw('top');
+      redraw('playlist');
+      return;
+    }
+    if (!pl.audition) pl.audition = { fromStep: s.fromStep };
+    sessionStore.request({ op: 'play', mode: 'song', fromStep: Math.max(0, Math.floor(step)) });
+    ui.focus = 'playlist';
+    redraw('top');
+    redraw('playlist');
   }
 
   /**

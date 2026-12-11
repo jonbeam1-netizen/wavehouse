@@ -2,7 +2,7 @@
 // Songs are not stored here: they live in the song library (songFiles.js, IndexedDB). This entry only
 // remembers which library song was open last (lastSongId), so it can be opened again on the next visit.
 import { SAVE_VERSION } from './version.js';
-import { SNAPS, PL_SNAPS, NOTE_LENGTHS } from './uiState.js';
+import { SNAPS, NOTE_LENGTHS } from './uiState.js';
 
 const KEY = 'wavehouse.v' + SAVE_VERSION;
 
@@ -30,7 +30,8 @@ const KEY = 'wavehouse.v' + SAVE_VERSION;
  * @property {number} pcOctave      batch 3 (item 22 A): the PC piano's octave shift (0 = its lowest key plays
  *           data/keymap.json piano.base); the - and = keys change it too, and it is kept
  * @property {number} rollSnap      batch 3 (item 22 C): the piano roll's snap a visit starts with (ticks)
- * @property {number} plSnap        batch 3 (item 22 C): the playlist's snap a visit starts with (steps)
+ * @property {string|number} plSnap   batch 3 (item 22 C): the playlist's snap a visit starts with (item 95:
+ *           a snap id of data/playlistSnap.json; older versions kept steps: 16, 4 or 1)
  * @property {number} noteLen       batch 3 (item 22 C): the length a new piano roll note gets at first (ticks)
  * @property {string} midiInput     item 57 B: which MIDI keyboard plays: '' = none (Web MIDI is not
  *           even asked for), 'all' = any keyboard that is plugged in, else one input's id
@@ -45,8 +46,13 @@ const OCTAVE_MAX = 8;
 const okOctave = (v) => Number.isInteger(v) && Math.abs(v) <= OCTAVE_MAX;
 /** @param {any} v @returns {boolean} */
 const okRollSnap = (v) => SNAPS.some((s) => Number(s.id) === v);
-/** @param {any} v @returns {boolean} */
-const okPlSnap = (v) => PL_SNAPS.some((s) => s.id === v);
+/**
+ * Item 95: a snap id (the snap list comes with the data, after the settings are read, so only its
+ * shape is checked here; appPrefs.js turns an unknown one into 'beat'), or the step counts older
+ * versions kept (16, 4, 1).
+ * @param {any} v @returns {boolean}
+ */
+const okPlSnap = (v) => (typeof v === 'string' && /^[a-z0-9]{1,12}$/.test(v)) || v === 16 || v === 4 || v === 1;
 /** @param {any} v @returns {boolean} */
 const okNoteLen = (v) => NOTE_LENGTHS.some((s) => s.id === v);
 
@@ -91,7 +97,7 @@ export function defaultSettings() {
   return {
     volume: 1, muted: false, lastSongId: '', playerName: '', favourites: [], lfoShapes: [], doubleClick: 'reset', blockRoutes: true, acceptSounds: '', layouts: cleanLayouts(null),
     metronome: false, countIn: 1, recSnap: false, midiInput: '', compact: true, preview: true, follow: true, browserFolded: ['own', 'mine'],
-    pcOctave: 0, rollSnap: 24, plSnap: 4, noteLen: 24,
+    pcOctave: 0, rollSnap: 24, plSnap: 'beat', noteLen: 24,
   };
 }
 

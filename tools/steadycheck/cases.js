@@ -1246,6 +1246,23 @@ export const CASES = [
     states: [1, 3, 12, 1].map((n) => (/** @type {Ctx} */ c) => { c.d.ui().playlist.picked = new Set(Array.from({ length: n }, (_, i) => 'steady' + i)); redrawAll(c); }),
     after: (c) => { c.d.ui().playlist.picked = new Set(); redrawAll(c); },
   },
+  {
+    item: 'P5', name: 'the playlist\'s tool row (item 95): each tool picked, the snap set to its shortest and longest names, its menu open: the row and the head stay put',
+    prep: async (c) => { await front(c, 'playlist'); },
+    subject: (c) => c.q('.pane-playlist .pl-snap-btn'),
+    text: (c) => c.d.ui().playlist.tool + ' / ' + c.d.ui().playlist.snap,
+    around: (c) => [...all(c.q('.pane-playlist'), '.pl-tool-row button'), ...kids(c.q('.pane-playlist .pl-tool-row') ? /** @type {any} */ (c.q('.pane-playlist .pl-tool-row')).parentElement : null)]
+      .filter((e) => !e.closest('.pl-snap-pop')),
+    states: [['draw', 'beat'], ['paint', 'beat6'], ['mute', 'none'], ['slice', 'markers'], ['select', 'bar'], ['play', 'step'], ['draw', 'beat']].map(([tool, snap]) => (/** @type {Ctx} */ c) => {
+      c.d.act('tabSelect', { group: 'plTool', id: tool });
+      c.d.ui().playlist.snap = snap;
+      c.d.ui().openChoice = tool === 'slice' ? 'pl|snap' : '';
+      redrawAll(c);
+    }),
+    after: (c) => { c.d.ui().openChoice = ''; c.d.ui().playlist.snap = 'beat'; c.d.act('tabSelect', { group: 'plTool', id: 'draw' }); redrawAll(c); },
+    // The magnet keeps one width whatever snap it names (its names are stacked), so its width never changes.
+    sameWidthOk: true,
+  },
 
   // ------------------------------------------------------------------ the whole desk at once
   {

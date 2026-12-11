@@ -12,7 +12,15 @@
 //   Select tool, drag on empty space draw a box: the blocks in it are picked. With any tool,
 //                                    Ctrl + drag does the same, and Ctrl + Shift + drag adds to the
 //                                    picked ones (with the Select tool Shift + drag adds too)
-//   Split tool, click a block        cut it in two at the pointer (snapped)
+//   Paint tool, press and drag on empty space   paint a run: copies of the brush back to back along
+//                                    the lane, wherever the drag goes (FL's Paint tool; one undo step)
+//   Slice tool, click a block        cut it in two at the pointer (snapped)
+//   Slice tool, drag                 a straight up-and-down cut line at the pointer's place (snapped):
+//                                    let go and every block it crosses is cut there (one undo step);
+//                                    Shift + drag: a slanted line, each block cut where it crosses it
+//   Playback tool, press and hold    the song plays from there (snapped) while the button is held, and
+//                                    stops when it is let go; dragging plays from where the pointer
+//                                    goes (scrub). The play start stays where it was
 //   Draw tool, press a block         its pattern becomes the picked pattern everywhere, and its pattern
 //                                    and length are what the next click on empty space puts down. It
 //                                    does not pick the block (other picked blocks are let go)
@@ -27,6 +35,12 @@
 //                                    grabbed block's new length is what the next click puts down.
 //                                    Shift + drag an edge: the same, and the picked blocks stay as they are
 //   Alt while dragging               snap to single steps instead of the snap choice
+// Snap (item 95, the magnet's menu): the hit carries the snap in force (snap: steps, snapMode):
+//   'grid'    a click lands in the cell it is in, a drag on the nearest line (Bar, Beat, Step,
+//             Cell, Main, (none) = single steps)
+//   'line'    a click and a drag both land on the nearest line drawn at the zoom (Line)
+//   'events'  the start or end of another block when one is near (snapPull px), else single steps
+//   'markers' a marker (or the song's start) when one is near, else single steps
 //   double-click a block             open its pattern in the piano roll
 //   right-click a block              remove it; keep the button down and drag to rub out more: every
 //                                    block the pointer's path crosses, however fast (one undo step)
@@ -71,7 +85,7 @@ import {
   ACTION_PLACE_RESIZE, ACTION_PLACE_REMOVE, ACTION_PLACE_SPLIT, ACTION_PLACE_OPEN, ACTION_MARKER_MOVE,
   ACTION_MARKER_REMOVE, ACTION_MARKER_MENU, ACTION_VIEW_CHANGE, ACTION_SURFACE_HOVER,
   ACTION_PLACE_PAINT_RUN, ACTION_PLACE_KNIFE, ACTION_PLACE_SLICE, ACTION_PLACE_MUTE, ACTION_TAB_SELECT,
-  ACTION_ZOOM_AREA, ACTION_UNZOOM,
+  ACTION_ZOOM_AREA, ACTION_UNZOOM, ACTION_PL_AUDITION,
 } from '../actions.js';
 import { pointerAt } from './pianoRoll.js';
 import { idsOnStroke, crossings } from '../pathHit.js';
@@ -89,8 +103,12 @@ import { idsOnStroke, crossings } from '../pathHit.js';
  * @property {number} y
  * @property {number} zoomX            CSS px per step
  * @property {number} rowH             CSS px per lane
- * @property {number} snap             steps the snap choice snaps to
- * @property {'draw'|'select'|'split'|'mute'} tool
+ * @property {number} snap             steps the snap in force snaps to (item 95: uiState.plSnapRule)
+ * @property {'grid'|'line'|'events'|'markers'} [snapMode]   how it snaps (see the top of this file)
+ * @property {number[]} [markerSteps]  where the markers are (the Markers snap)
+ * @property {number} [markerStep]     where the marker under the pointer is
+ * @property {number} [snapPull]       px: how near a block end or a marker pulls (Events, Markers)
+ * @property {'draw'|'paint'|'mute'|'slice'|'select'|'play'} tool
  * @property {{id: string, x: number, y: number, w: number, h: number}[]} blocks   the blocks on screen
  * @property {Object<string, {startStep: number, lengthSteps: number, offsetSteps?: number, lane: number, muted?: boolean}>} placements   every block of the song
  * @property {Set<string>} picked      the picked blocks
@@ -118,13 +136,88 @@ function now() {
 }
 
 /**
- * The step size in use: the snap choice, or single steps while Alt is held.
+ * The snap a press works with, taken from the hit when the press began (item 95).
+ * @typedef {Object} SnapSpec
+ * @property {number} u           steps between grid lines
+ * @property {string} mode        'grid' | 'line' | 'events' | 'markers'
+ * @property {number[]|null} pts  the places that pull (Events, Markers), else null
+ * @property {number} zoomX       px per step
+ * @property {number} pull        px: how near a place pulls
+ */
+
+/**
+ * @param {PlaylistHit} h
+ * @param {Set<string>} [except]   blocks that do not pull (the ones being moved)
+ * @param {number} [exceptMarker]  a marker step that does not pull (the marker being moved)
+ * @returns {SnapSpec}
+ */
+function snapOf(h, except, exceptMarker) {
+  const mode = h.snapMode || 'grid';
+  /** @type {number[]|null} */
+  let pts = null;
+  if (mode === 'events') {
+    pts = [0];
+    for (const id of Object.keys(h.placements)) {
+      if (except && except.has(id)) continue;
+      const p = h.placements[id];
+      pts.push(p.startStep, p.startStep + p.lengthSteps);
+    }
+  } else if (mode === 'markers') {
+    pts = [0];
+    let skipped = false;
+    for (const m of h.markerSteps || []) {
+      if (!skipped && m === exceptMarker) { skipped = true; continue; }
+      pts.push(m);
+    }
+  }
+  return { u: Math.max(1, h.snap || 1), mode, pts, zoomX: h.zoomX, pull: h.snapPull || 12 };
+}
+
+/**
+ * The step size in use: the snap's, or single steps while Alt is held or with Events / Markers.
  * @param {SurfaceContext} ctx
- * @param {number} snap
+ * @param {SnapSpec} sp
  * @returns {number}
  */
-function unit(ctx, snap) {
-  return ctx.mods.alt ? 1 : Math.max(1, snap);
+function unit(ctx, sp) {
+  return ctx.mods.alt || sp.pts ? 1 : sp.u;
+}
+
+/**
+ * The place that pulls a step to it (Events, Markers), or null when none is near enough.
+ * @param {SnapSpec} sp
+ * @param {number} step
+ * @returns {number|null}
+ */
+function pulled(sp, step) {
+  if (!sp.pts) return null;
+  let best = null;
+  let gap = Infinity;
+  for (const p of sp.pts) {
+    const d = Math.abs(p - step);
+    if (d < gap) { gap = d; best = p; }
+  }
+  return best !== null && gap * sp.zoomX <= sp.pull ? best : null;
+}
+
+/**
+ * Where a step lands with the snap: 'floor' for a click (the cell it is in), 'round' for a drag
+ * (the nearest line). Line rounds both; Events and Markers take a near place, else single steps;
+ * Alt: single steps.
+ * @param {SurfaceContext} ctx
+ * @param {SnapSpec} sp
+ * @param {number} step
+ * @param {'floor'|'round'} how
+ * @returns {number}
+ */
+function land(ctx, sp, step, how) {
+  if (!ctx.mods.alt) {
+    const p = pulled(sp, step);
+    if (p !== null) return p;
+  }
+  const u = unit(ctx, sp);
+  if (how === 'floor' && (ctx.mods.alt || sp.mode !== 'line')) return floorTo(step, u);
+  return roundTo(step, u);
 }
 
 /**
@@ -164,25 +257,28 @@ function onRuler(h) {
  * @returns {{a: number, b: number}}
  */
 function loopOf(ctx, d, h) {
-  const u = unit(ctx, d.snap);
+  const sp = d.sp;
+  const u = unit(ctx, sp);
   const o = d.orig;
   if (d.grab === 'start') {
     // The grabbed end goes to the nearest grid line; the other end stays.
-    const a = Math.min(roundTo(o.startStep + (h.step - d.step0), u), o.endStep - u);
+    const a = Math.min(land(ctx, sp, o.startStep + (h.step - d.step0), 'round'), o.endStep - u);
     return { a: Math.max(0, a), b: o.endStep };
   }
   if (d.grab === 'end') {
-    const b = Math.max(roundTo(o.endStep + (h.step - d.step0), u), o.startStep + u);
+    const b = Math.max(land(ctx, sp, o.endStep + (h.step - d.step0), 'round'), o.startStep + u);
     return { a: o.startStep, b };
   }
   if (d.grab === 'move') {
     const len = o.endStep - o.startStep;
-    const a = roundTo(o.startStep + (h.step - d.step0), u);
+    const a = land(ctx, sp, o.startStep + (h.step - d.step0), 'round');
     return { a, b: a + len };
   }
   // A new region, from the grid line before the lower end to the one after the higher end.
-  const a = floorTo(Math.min(d.step0, h.step), u);
-  const b = Math.max(a + u, Math.ceil(Math.max(d.step0, h.step) / u) * u);
+  const hi = Math.max(d.step0, h.step);
+  const a = land(ctx, sp, Math.min(d.step0, h.step), 'floor');
+  const near = ctx.mods.alt ? null : pulled(sp, hi);
+  const b = Math.max(a + u, near !== null ? near : Math.ceil(hi / u) * u);
   return { a, b };
 }
 
@@ -210,10 +306,12 @@ function showHover(ctx, h) {
   /** @type {{part: string, id: string, markerId: string, lane: number, step: number}|null} */
   let target = null;
   if (h && h.part !== 'none') {
-    const u = unit(ctx, h.snap);
-    // The Split tool cuts at the nearest grid line; the ruler and an empty row read the grid line a
-    // click would land on; a block reads the step the pointer is in.
-    const step = h.tool === 'split' && h.part.startsWith('block') ? roundTo(h.step, u) : floorTo(h.step, onRuler(h) || h.part === 'row' ? u : 1);
+    const sp = snapOf(h);
+    // The Slice tool cuts at the nearest grid line (and its line shows on empty space too); the
+    // ruler and an empty row read the grid line a click would land on; a block reads the step the
+    // pointer is in.
+    const step = h.tool === 'slice' && (h.part.startsWith('block') || h.part === 'row') ? land(ctx, sp, h.step, 'round')
+      : onRuler(h) || h.part === 'row' ? land(ctx, sp, h.step, 'floor') : floorTo(h.step, 1);
     target = { part: h.part, id: h.placementId || '', markerId: h.markerId || '', lane: h.lane, step };
   }
   const key = target && h ? h.tool + '|' + target.part + '|' + target.id + '|' + target.markerId + '|' + target.lane + '|' + target.step : '';
@@ -232,7 +330,17 @@ function showHover(ctx, h) {
  */
 function dragSteps(ctx, d, h) {
   const raw = (h.x - d.x0) / d.zoomX;
-  return roundTo(d.ref + raw, unit(ctx, d.snap)) - d.ref;
+  // Item 95, Events / Markers: a moved block's start or its end lands on a place that pulls,
+  // whichever is nearer; with none near, single steps.
+  if (!ctx.mods.alt && d.sp.pts && d.len > 0) {
+    const a = pulled(d.sp, d.ref + raw);
+    const b = pulled(d.sp, d.ref + d.len + raw);
+    const da = a === null ? Infinity : Math.abs(a - (d.ref + raw));
+    const db = b === null ? Infinity : Math.abs(b - (d.ref + d.len + raw));
+    if (a !== null && da <= db) return a - d.ref;
+    if (b !== null) return b - d.len - d.ref;
+  }
+  return land(ctx, d.sp, d.ref + raw, 'round') - d.ref;
 }
 
 /**
@@ -275,11 +383,12 @@ export const playlistHandler = {
       // the rest of the ruler (a new region is drawn). Without a drag it is a click: the play start.
       const grab = h.part === 'loopStart' ? 'start' : h.part === 'loopEnd' ? 'end' : h.part === 'loop' ? 'move' : 'draw';
       const orig = h.loop ? { on: h.loop.on, startStep: h.loop.startStep, endStep: h.loop.endStep } : { on: false, startStep: 0, endStep: 1 };
-      ctx.state.drag = { kind: 'ruler', grab, orig, x0: h.x, step0: h.step, snap: h.snap, moved: false, loop: null };
+      ctx.state.drag = { kind: 'ruler', grab, orig, x0: h.x, step0: h.step, sp: snapOf(h), moved: false, loop: null };
       return;
     }
     if (h.part === 'marker') {
-      ctx.state.drag = { kind: 'marker', id: h.markerId, x0: h.x, snap: h.snap, moved: false, gesture: '', last: -1 };
+      // The marker being moved does not pull itself (Markers snap).
+      ctx.state.drag = { kind: 'marker', id: h.markerId, x0: h.x, sp: snapOf(h, undefined, h.markerStep), moved: false, gesture: '', last: -1 };
       return;
     }
     // FL's "mute selected": Right Alt + click on a block mutes the picked blocks (this one alone when
@@ -288,6 +397,25 @@ export const playlistHandler = {
       const id = h.placementId;
       const own = id ? h.placements[id] : null;
       if (id && own) ctx.emit(ACTION_PLACE_MUTE, { ids: h.picked.has(id) ? [...h.picked] : [id], value: own.muted !== true, gesture: ctx.newGesture() });
+      return;
+    }
+    // Item 95, the Playback tool: the song plays from here while the button is held (Ctrl keeps the box).
+    if (h.tool === 'play' && !ctx.mods.ctrl) {
+      const sp = snapOf(h);
+      const at = land(ctx, sp, h.step, 'floor');
+      ctx.state.drag = { kind: 'play', sp, at, x0: h.x, y0: h.y, moved: false };
+      ctx.emit(ACTION_PL_AUDITION, { step: at });
+      return;
+    }
+    // Item 95, the Slice tool: a click on a block cuts it there; a drag draws a cut line, straight up
+    // and down at the press (Shift: slanted), and every block it crosses is cut when it is let go.
+    if (h.tool === 'slice' && !ctx.mods.ctrl && (h.part === 'row' || h.part.startsWith('block'))) {
+      const sp = snapOf(h);
+      const step = land(ctx, sp, h.step, 'round');
+      ctx.state.drag = {
+        kind: 'slice', sp, step, xs: h.x + (step - h.step) * h.zoomX, x0: h.x, y0: h.y, slant: ctx.mods.shift,
+        id: h.placementId || '', moved: false, cuts: [], gesture: '',
+      };
       return;
     }
     // The Mute tool (song format 15): a click mutes or unmutes a block; a drag gives every block the
@@ -301,14 +429,15 @@ export const playlistHandler = {
     if (h.part === 'row') {
       // Item 92: Shift + drag with the Draw tool paints a run of the brush along the lane (FL's
       // paint drag); a Shift click alone paints one block.
-      if (ctx.mods.shift && !ctx.mods.ctrl && h.tool === 'draw') {
+      // Item 95: the Paint tool does it without Shift (FL's Paint tool).
+      if ((ctx.mods.shift && !ctx.mods.ctrl && h.tool === 'draw') || (h.tool === 'paint' && !ctx.mods.ctrl)) {
         if (!(h.lane >= 0)) return;
         if (h.picked.size) ctx.emit(ACTION_PLACE_SELECT, { ids: [] });
         const gesture = ctx.newGesture();
-        const at = floorTo(h.step, unit(ctx, h.snap));
+        const at = land(ctx, snapOf(h), h.step, 'floor');
         ctx.emit(ACTION_PLACE_PAINT, { lane: h.lane, step: at, gesture });
         ctx.state.painted = true;
-        ctx.state.drag = { kind: 'run', lane: h.lane, anchor: at, x0: h.x, y0: h.y, snap: h.snap, gesture, moved: false, from: at, to: at };
+        ctx.state.drag = { kind: 'run', lane: h.lane, anchor: at, x0: h.x, y0: h.y, gesture, moved: false, from: at, to: at };
         return;
       }
       if (add || h.tool === 'select') {
@@ -319,20 +448,17 @@ export const playlistHandler = {
       }
       // A click "away" lets go of the picked blocks and does nothing else.
       if (h.picked.size) { ctx.emit(ACTION_PLACE_SELECT, { ids: [] }); return; }
-      if (h.tool !== 'draw' || !(h.lane >= 0)) return;
+      if ((h.tool !== 'draw' && h.tool !== 'paint') || !(h.lane >= 0)) return;
       // Painting: the block goes in at once; dragging on moves it, and the two are one undo step.
       const gesture = ctx.newGesture();
-      const at = floorTo(h.step, unit(ctx, h.snap));
+      const sp = snapOf(h);
+      const at = land(ctx, sp, h.step, 'floor');
       ctx.emit(ACTION_PLACE_PAINT, { lane: h.lane, step: at, gesture });
       ctx.state.painted = true;
-      ctx.state.drag = { kind: 'move', x0: h.x, y0: h.y, zoomX: h.zoomX, rowH: h.rowH, snap: h.snap, ref: at, origin: null, gesture, moved: false, toggle: '', only: '', last: 0, lastLane: 0, fresh: true };
+      ctx.state.drag = { kind: 'move', x0: h.x, y0: h.y, zoomX: h.zoomX, rowH: h.rowH, sp, ref: at, len: 0, origin: null, gesture, moved: false, toggle: '', only: '', last: 0, lastLane: 0, fresh: true };
       return;
     }
     const id = /** @type {string} */ (h.placementId);
-    if (h.tool === 'split' && !add) {
-      ctx.emit(ACTION_PLACE_SPLIT, { id, step: roundTo(h.step, unit(ctx, h.snap)) });
-      return;
-    }
     const isPicked = h.picked.has(id);
     // Shift + drag on a block's body carries a copy (a Shift click without a drag still adds it to,
     // or takes it from, the picked blocks).
@@ -358,9 +484,12 @@ export const playlistHandler = {
     const kind = copying ? 'copy' : h.part === 'block' ? 'move' : 'resize';
     const edge = h.part === 'blockStart' ? 'start' : 'end';
     ctx.state.drag = {
-      kind, edge, x0: h.x, y0: h.y, zoomX: h.zoomX, rowH: h.rowH, snap: h.snap, origin, gesture: '', moved: false, last: 0, lastLane: 0,
+      kind, edge, x0: h.x, y0: h.y, zoomX: h.zoomX, rowH: h.rowH, origin, gesture: '', moved: false, last: 0, lastLane: 0,
+      // Item 95: the blocks being moved or stretched do not pull (Events).
+      sp: snapOf(h, new Set(ids)),
       // The step the grabbed thing sits on: it is what lands on the grid.
       ref: own ? (kind === 'resize' && edge === 'end' ? own.startStep + own.lengthSteps : own.startStep) : 0,
+      len: own && kind !== 'resize' ? own.lengthSteps : 0,
       grab: id,
       toggle: add ? id : '',
       // Let go without a drag on one of several picked blocks: only that one stays picked.
@@ -378,6 +507,46 @@ export const playlistHandler = {
       d.x = h.x;
       d.y = h.y;
       muteTouch(ctx, d, h, ids);
+      return;
+    }
+    if (d.kind === 'play') {
+      // Scrub: the song plays from where the pointer is now, each time it reaches another snap step.
+      const at = land(ctx, d.sp, h.step, 'floor');
+      if (at === d.at) return;
+      d.at = at;
+      d.moved = true;
+      ctx.emit(ACTION_PL_AUDITION, { step: at });
+      return;
+    }
+    if (d.kind === 'slice') {
+      if (!d.moved && Math.hypot(h.x - d.x0, h.y - d.y0) < DRAG_PX) return;
+      if (!d.moved) d.gesture = ctx.newGesture();
+      d.moved = true;
+      /** @type {{id: string, step: number}[]} */
+      const cuts = [];
+      let x1 = d.xs;
+      if (d.slant) {
+        // Slanted: each block is cut where the line crosses it (the middle of its part inside it).
+        x1 = h.x;
+        const seen = new Set();
+        for (const c of crossings(d.x0, d.y0, h.x, h.y, h.blocks)) {
+          const p = h.placements[c.id];
+          if (!p || seen.has(c.id)) continue;
+          seen.add(c.id);
+          const step = land(ctx, d.sp, h.step + (c.x - h.x) / h.zoomX, 'round');
+          if (step > p.startStep && step < p.startStep + p.lengthSteps) cuts.push({ id: c.id, step });
+        }
+      } else {
+        const ya = Math.min(d.y0, h.y);
+        const yb = Math.max(d.y0, h.y);
+        for (const b of h.blocks) {
+          const p = h.placements[b.id];
+          if (!p || b.y > yb || b.y + b.h < ya) continue;
+          if (d.step > p.startStep && d.step < p.startStep + p.lengthSteps) cuts.push({ id: b.id, step: d.step });
+        }
+      }
+      d.cuts = cuts;
+      ctx.emit(ACTION_PLACE_KNIFE, { knife: { x0: d.slant ? d.x0 : d.xs, y0: d.y0, x1, y1: h.y, cuts } });
       return;
     }
     if (!d.moved && Math.abs(h.x - d.x0) < DRAG_PX && ((d.kind !== 'box' && d.kind !== 'move' && d.kind !== 'copy') || Math.abs(h.y - d.y0) < DRAG_PX)) return;
@@ -404,7 +573,7 @@ export const playlistHandler = {
       return;
     }
     if (d.kind === 'marker') {
-      const step = roundTo(h.step, unit(ctx, d.snap));
+      const step = land(ctx, d.sp, h.step, 'round');
       if (first) d.gesture = ctx.newGesture();
       if (step === d.last) return;
       d.last = step;
@@ -428,16 +597,24 @@ export const playlistHandler = {
     d.lastLane = dLane;
     if (d.kind === 'move') ctx.emit(ACTION_PLACE_MOVE, { origin: d.origin, dStep, dLane, phase, gesture: d.gesture });
     else if (d.kind === 'copy') ctx.emit(ACTION_PLACE_COPY, { origin: d.origin, dStep, dLane, phase, gesture: d.gesture });
-    else ctx.emit(ACTION_PLACE_RESIZE, { origin: d.origin, edge: d.edge, dStep, unit: unit(ctx, d.snap), phase, gesture: d.gesture, grab: d.grab });
+    else ctx.emit(ACTION_PLACE_RESIZE, { origin: d.origin, edge: d.edge, dStep, unit: unit(ctx, d.sp), phase, gesture: d.gesture, grab: d.grab });
   },
 
   release(ctx) {
     const d = ctx.state.drag;
     ctx.state.drag = null;
     if (!d || d.kind === 'mute') return;
+    if (d.kind === 'play') { ctx.emit(ACTION_PL_AUDITION, { step: -1 }); return; }
+    if (d.kind === 'slice') {
+      if (d.moved) {
+        ctx.emit(ACTION_PLACE_KNIFE, { knife: null });
+        if (d.cuts.length) ctx.emit(ACTION_PLACE_SLICE, { cuts: d.cuts, gesture: d.gesture });
+      } else if (d.id) ctx.emit(ACTION_PLACE_SPLIT, { id: d.id, step: d.step });
+      return;
+    }
     if (d.kind === 'ruler') {
       if (d.moved && d.loop) ctx.emit(ACTION_LOOP_SET, { startStep: d.loop.a, endStep: d.loop.b, phase: 'end' });
-      else ctx.emit(ACTION_SONG_SEEK, { step: floorTo(d.step0, unit(ctx, d.snap)) });
+      else ctx.emit(ACTION_SONG_SEEK, { step: land(ctx, d.sp, d.step0, 'floor') });
       return;
     }
     if (d.kind === 'marker') {
@@ -455,7 +632,7 @@ export const playlistHandler = {
     if (d.moved && d.origin && d.origin.length) {
       if (d.kind === 'move') ctx.emit(ACTION_PLACE_MOVE, { origin: d.origin, dStep: d.last, dLane: d.lastLane, phase: 'end', gesture: d.gesture });
       else if (d.kind === 'copy') ctx.emit(ACTION_PLACE_COPY, { origin: d.origin, dStep: d.last, dLane: d.lastLane, phase: 'end', gesture: d.gesture });
-      else ctx.emit(ACTION_PLACE_RESIZE, { origin: d.origin, edge: d.edge, dStep: d.last, unit: unit(ctx, d.snap), phase: 'end', gesture: d.gesture, grab: d.grab });
+      else ctx.emit(ACTION_PLACE_RESIZE, { origin: d.origin, edge: d.edge, dStep: d.last, unit: unit(ctx, d.sp), phase: 'end', gesture: d.gesture, grab: d.grab });
     } else if (d.toggle) {
       ctx.emit(ACTION_PLACE_SELECT, { ids: [d.toggle], toggle: true });
     } else if (d.only) {
@@ -473,6 +650,9 @@ export const playlistHandler = {
     const d = ctx.state.drag;
     ctx.state.drag = null;
     if (!d) return;
+    // Item 95: the Playback tool stops; a Slice line is put away and cuts nothing.
+    if (d.kind === 'play') { ctx.emit(ACTION_PL_AUDITION, { step: -1 }); return; }
+    if (d.kind === 'slice') { if (d.moved) ctx.emit(ACTION_PLACE_KNIFE, { knife: null }); return; }
     // Escape mid-drag on the ruler: the loop region goes back to what it was (on or off).
     if (d.kind === 'ruler' && d.moved) {
       ctx.emit(ACTION_LOOP_SET, { startStep: d.orig.startStep, endStep: d.orig.endStep, on: d.orig.on, phase: 'end' });
@@ -499,9 +679,11 @@ export const playlistHandler = {
     if (h.part === 'marker' && h.markerId) { ctx.emit(ACTION_MARKER_MENU, { id: h.markerId }); return; }
     // Two quick clicks on empty space are two clicks: the first let go of the picked blocks (or
     // painted), the second paints.
-    if (h.part === 'row') { playlistHandler.press(ctx, hit); ctx.state.drag = null; return; }
+    if (h.part === 'row' && h.tool !== 'play' && h.tool !== 'slice') { playlistHandler.press(ctx, hit); ctx.state.drag = null; return; }
+    // Item 95: a second press of the Playback or Slice tool is a press of its own (play again, cut).
+    if (h.tool === 'play' || h.tool === 'slice') { playlistHandler.press(ctx, hit); return; }
     // The second click of a paint (a block that was not there a moment ago) is not "open it".
-    if (h.placementId && !ctx.state.painted && h.tool !== 'split') ctx.emit(ACTION_PLACE_OPEN, { id: h.placementId });
+    if (h.placementId && !ctx.state.painted && h.tool !== 'slice' && h.tool !== 'play') ctx.emit(ACTION_PLACE_OPEN, { id: h.placementId });
     ctx.state.painted = false;
   },
 
@@ -551,7 +733,7 @@ export const playlistHandler = {
     if (rub.mode === 'knife') {
       // Each block the line from the press to the pointer crosses is cut where the line crosses
       // it (the middle of the part of the line inside it), at the nearest grid line.
-      const u = unit(ctx, h.snap);
+      const sp = snapOf(h);
       /** @type {{id: string, step: number}[]} */
       const cuts = [];
       const seen = new Set();
@@ -559,7 +741,7 @@ export const playlistHandler = {
         const p = h.placements[c.id];
         if (!p || seen.has(c.id)) continue;
         seen.add(c.id);
-        const step = roundTo(h.step + (c.x - h.x) / h.zoomX, u);
+        const step = land(ctx, sp, h.step + (c.x - h.x) / h.zoomX, 'round');
         if (step > p.startStep && step < p.startStep + p.lengthSteps) cuts.push({ id: c.id, step });
       }
       rub.cuts = cuts;

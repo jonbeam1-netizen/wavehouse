@@ -330,7 +330,14 @@ export function createHintBar(ctx) {
     if (!hv || !hv.part) return '';
     // A block of an automation clip is not a pattern's.
     const placed = hv.placementId || hv.id || '';
-    if (key === 'pl.grid' && (hv.part === 'block' || hv.part === 'blockStart' || hv.part === 'blockEnd') && placed) {
+    // Item 95: the Playback, Slice and Paint tools say what a press does with them on the lanes.
+    if (key === 'pl.grid' && (hv.part === 'row' || hv.part.startsWith('block'))) {
+      const tool = ui.playlist.tool;
+      if (tool === 'play') return key + '.playTool';
+      if (tool === 'slice') return key + '.sliceTool';
+      if (tool === 'paint' && hv.part === 'row') return key + '.paintTool';
+    }
+    if (key === 'pl.grid' &&(hv.part === 'block' || hv.part === 'blockStart' || hv.part === 'blockEnd') && placed) {
       const p = song.placements[placed];
       // Song format 15: with the Mute tool a block says what a click does; a muted block says so.
       if (p && ui.playlist.tool === 'mute') return key + '.muteTool';

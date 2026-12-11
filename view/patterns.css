@@ -60,7 +60,14 @@
 .pat-row.is-menu .pat-more { color: var(--accent); border-color: var(--accent-dim); }
 
 /* ---- The pattern list (the playlist's left column) ---- */
-.pat-list { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.pat-list { display: flex; flex-direction: column; min-height: 0; height: 100%; background: var(--pl-pat-sec-bg); }
+/* Item 91: in the list, each pattern has a stripe in its own colour at its left, and every second
+   row is a touch lighter (the picked one keeps its stripe and gets a thin edge). */
+.pat-list .pat-row { box-shadow: inset var(--pl-pat-stripe-w) 0 0 var(--pattern-color, var(--pattern-default)); }
+.pat-list .pat-row:nth-child(even):not(:hover, .is-picked, .is-menu) { background: var(--pl-pat-row-alt); }
+.pat-list .pat-row.is-picked { box-shadow: inset var(--pl-pat-stripe-w) 0 0 var(--pattern-color, var(--pattern-default)), inset 0 0 0 1px var(--pl-pat-picked-edge); }
+.pat-list .pat-row.is-drop-before { box-shadow: inset var(--pl-pat-stripe-w) 0 0 var(--pattern-color, var(--pattern-default)), inset 0 2px 0 var(--pat-drop-line); }
+.pat-list .pat-row.is-drop-after { box-shadow: inset var(--pl-pat-stripe-w) 0 0 var(--pattern-color, var(--pattern-default)), inset 0 -2px 0 var(--pat-drop-line); }
 
 .pat-list-head {
   display: flex;
@@ -70,8 +77,9 @@
   height: var(--pl-ruler-h);
   box-sizing: border-box;
   padding: 0 0.35rem 0 0.55rem;
-  border-bottom: 1px solid var(--line-1);
-  background: var(--pl-ruler-bg);
+  border-bottom: 1px solid var(--pl-pat-head-line);
+  background: var(--pl-pat-head-bg);
+  box-shadow: inset var(--pl-pat-stripe-w) 0 0 var(--pl-pat-head-stripe);
 }
 
 .pat-list-space { flex: 1; }
