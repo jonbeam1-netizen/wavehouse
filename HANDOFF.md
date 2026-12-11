@@ -210,7 +210,7 @@ Next free item number: 94
 - 18 Mixer and effects research: done -> archive/notes/old-items-sort-2026-12-10.md
 - 21 Keep researching DAWs: in work -> archive/notes/open-list-details.md
 - 22 Customizability research: Follow (batch 2), My sounds + Settings defaults (batch 3, e83b4f7) merged; Jon to look -> archive/notes/old-items-sort-2026-12-10.md
-- 23 Whole-program workflow research: preview, search, Ctrl+S, Tap, Loop switch merged (Jon to look); shortcut help and stems (batch 6) left -> archive/notes/old-items-sort-2026-12-10.md
+- 23 Whole-program workflow research: preview, search, Ctrl+S, Tap, Loop switch merged (Jon to look); shortcut help screen (F1) and stems (each mixer track its own WAV) BUILT on branch worktree-agent-ac0fb81ff02426717 (batch 6), all checks pass; to merge after the FL track builder -> archive/notes/old-items-sort-2026-12-10.md
 - 24 Synth and drum machine research: sustain pedal merged 70ab6fe (MIDI CC 64 or the key left of 1); Jon to try -> archive/notes/old-items-sort-2026-12-10.md
 - 27 Jon's seven Serum 2 screenshots: research done; layout pass is 30 -> archive/notes/open-list-details.md
 - 28 Serum 2 research, second pass: curves, key track, pos spread merged 70ab6fe; LFO drawing tools and route on/off merged 2f88e2f (all checks passed on its branch; Jon to try) -> archive/notes/old-items-sort-2026-12-10.md
