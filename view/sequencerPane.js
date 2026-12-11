@@ -269,7 +269,7 @@ export function createSequencerPane(ctx) {
   const lenAuto = W.el('span', 'seq-len-auto');
   lenAuto.dataset.hint = 'seq.len';
   const lengths = W.createTabs({ group: 'patLen', tabs: PATTERN_LENGTHS, look: 'segment' });
-  const showCaption = W.el('span', 'bar-caption', word('seq.show', 'Show'));
+  const showCaption = W.el('span', 'bar-caption', word('seq.show', 'Bars'));
   lengths.el.dataset.hint = 'seq.show';
   const gridCaption = W.el('span', 'bar-caption', 'Grid');
   const gridBox = W.createChoice({

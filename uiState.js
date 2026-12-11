@@ -696,7 +696,7 @@ export function followPage(step, scrollX, visible, barSteps) {
 
 /** How many bars the sequencer shows at least (item 66: a pattern's own length is what is in it), in steps. */
 export const PATTERN_LENGTHS = [
-  { id: '16', label: '1 bar' },
+  { id: '16', label: '1' },
   { id: '32', label: '2' },
   { id: '64', label: '4' },
   { id: '128', label: '8' },

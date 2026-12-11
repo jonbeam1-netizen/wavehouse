@@ -978,7 +978,7 @@
     "seq.auto": "Auto",
     "seq.bar": "bar",
     "seq.bars": "bars",
-    "seq.show": "Show",
+    "seq.show": "Bars",
     "seq.newRow": "Drag a sound from the browser to here for a new instrument, or onto an instrument to change its sound.",
     "seq.noHits": ["No hits in this pattern yet. Open the kit (the arrow at the left) to paint steps.", "No hits yet. Open the kit (the arrow).", "No hits. Open the kit (arrow).", "No hits yet"],
     "seq.clickRoll": ["Click to write notes in the piano roll", "Click for the piano roll", "Piano roll"],
