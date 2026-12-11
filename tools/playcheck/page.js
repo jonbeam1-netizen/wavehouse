@@ -71,6 +71,10 @@
 // Results show on the page and on window.GAME.debug.playCheck.
 
 import { SAVE_VERSION } from '../../version.js';
+import { helpSections, helpActionKey } from '../../view/helpScreen.js';
+
+// ?only=batch6: after the start, only batch 6's checks (for a quick run while building).
+const ONLY = new URLSearchParams(location.search).get('only') || '';
 
 /**
  * @typedef {Object} Result
@@ -195,6 +199,13 @@ async function main() {
   check('the new song has a drum and a synth instrument', !!drums && !!synth);
   const running = await until(() => d.engine().status === 'running', 8000);
   check('the sound engine runs (silently)', running, 'engine status: ' + d.engine().status + ', audio: ' + d.audioState());
+  if (ONLY === 'batch6') {
+    await checkBatch6(win, d);
+    check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
+    frame.remove();
+    render();
+    return;
+  }
 
   // An empty pattern on the playlist, then the song: nothing may break, nothing sounds.
   d.act('placePaint', { lane: 0, step: 0, gesture: 'pc-empty' });
@@ -298,6 +309,7 @@ async function main() {
   await checkBatch4(win, d);
   await checkSustain(win, d);
   await checkBatch5a(win, d);
+  await checkBatch6(win, d);
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
@@ -3673,4 +3685,234 @@ async function checkBatch3(win, d) {
   if (kept.set === null) win.localStorage.removeItem(SET_KEY); else win.localStorage.setItem(SET_KEY, kept.set);
   d.mine.reload();
   d.act('cancel');
+}
+
+/**
+ * Batch 6, driven with the real keys and pointer:
+ *   - item 23 F, the shortcut help screen: built from data/keymap.json and data/hints.json with every
+ *     shortcut and every hint bar "how" on it (nothing left out); F1 opens it (the browser's own help held
+ *     back), also while a text field has the keyboard; its sections are the windows; the search narrows it
+ *     and the card keeps its size; Escape (in the search box or not), the × and a click beside it close it;
+ *     Song File ▸ Shortcuts… opens it; in a 900 x 560 window it fits and its text stays readable;
+ *   - item 23 L, Export WAV as each mixer track on its own file: the dialog's choice, the files named
+ *     "<song> - <track>.wav" saved one after another (caught here), silent mixer tracks left out, a
+ *     Save button for each; "Whole song" exports one file as before.
+ * @param {any} win
+ * @param {any} d
+ * @returns {Promise<void>}
+ */
+async function checkBatch6(win, d) {
+  const doc = win.document;
+  const ui = () => d.ui();
+  d.act('cancel');
+  if (d.sessionStore.session.playing) d.act('playToggle');
+  await shown(d);
+  const [keymap, hints] = await Promise.all(['keymap.json', 'hints.json'].map(async (n) => (await fetch('../data/' + n, { cache: 'no-store' })).json()));
+  const built = helpSections(keymap, hints);
+  const sources = new Set();
+  for (const s of built.sections) for (const r of s.rows) sources.add(r.source);
+  const lost = keymap.shortcuts.map(helpActionKey).filter((/** @type {string} */ k) => !sources.has('action:' + k));
+  const withHow = Object.keys(hints.hints).filter((k) => hints.hints[k] && typeof hints.hints[k].how === 'string' && hints.hints[k].how);
+  const howLost = withHow.filter((k) => !sources.has('hint:' + k));
+  check('batch 6: the help screen holds every shortcut of data/keymap.json (each with a line in help.actions) and every hint bar entry with mouse moves (each in a window, with a name)',
+    built.missing.length === 0 && built.unplaced.length === 0 && lost.length === 0 && howLost.length === 0 && withHow.length > 30,
+    JSON.stringify({ missing: built.missing, unplaced: built.unplaced, lost, howLost, withHow: withHow.length }));
+
+  const pop = () => /** @type {HTMLElement|null} */ (doc.querySelector('.help-pop'));
+  const isOpen = () => { const p = pop(); return !!p && !p.hidden && ui().menu === 'help'; };
+  const key = (/** @type {EventTarget} */ target, /** @type {string} */ code, /** @type {string} */ k) => {
+    const ev = new win.KeyboardEvent('keydown', { code, key: k, bubbles: true, cancelable: true });
+    target.dispatchEvent(ev);
+    target.dispatchEvent(new win.KeyboardEvent('keyup', { code, key: k, bubbles: true }));
+    return ev.defaultPrevented;
+  };
+  if (doc.activeElement && doc.activeElement !== doc.body) /** @type {any} */ (doc.activeElement).blur();
+  const held = key(win, 'F1', 'F1');
+  await shown(d);
+  const opened = await until(isOpen, 2000);
+  const secNames = [...doc.querySelectorAll('.help-sec .help-sec-name')].map((e) => e.textContent);
+  const want = ['Anywhere', 'Top bar', 'Piano roll', 'Playlist', 'Sequencer', 'Mixer', 'Instrument', 'Browser'];
+  check('batch 6: F1 opens the help screen and holds back the browser\'s own help; its sections are the windows, in order',
+    held && opened && JSON.stringify(secNames) === JSON.stringify(want), JSON.stringify({ held, opened, secNames }));
+  const search = /** @type {HTMLInputElement|null} */ (doc.querySelector('.help-search'));
+  const focused = await until(() => doc.activeElement === search, 1000);
+  const rowOf = (/** @type {string} */ src) => /** @type {HTMLElement|null} */ (doc.querySelector('.help-row[data-source="' + src + '"]'));
+  const ctrlZ = rowOf('action:undo');
+  const caps = ctrlZ ? [...ctrlZ.querySelectorAll('.help-key')].map((e) => e.textContent).join(' ') : '';
+  const redoCaps = rowOf('action:redo') ? [...rowOf('action:redo').querySelectorAll('.help-combo')].map((e) => [...e.querySelectorAll('.help-key')].map((k) => k.textContent).join('+')).join(' | ') : '';
+  check('batch 6: its search box has the keyboard at once; keys show as caps (Undo: Ctrl Z; Redo: Ctrl+Y or Ctrl+Shift+Z); the mixer\'s strip moves are there',
+    focused && caps === 'Ctrl Z' && redoCaps === 'Ctrl+Y | Ctrl+Shift+Z' && !!doc.querySelector('.help-sec-mixer .help-row[data-source="mouse:mixer"]') && !!rowOf('hint:pl.grid.block'),
+    JSON.stringify({ focused, caps, redoCaps }));
+
+  // The search narrows it; the card keeps its size.
+  const card = /** @type {HTMLElement} */ (doc.querySelector('.help-card'));
+  const r0 = card.getBoundingClientRect();
+  const typeIn = (/** @type {string} */ text) => {
+    if (!search) return;
+    search.focus();
+    search.value = text;
+    search.dispatchEvent(new win.Event('input', { bubbles: true }));
+  };
+  typeIn('quantize');
+  await shown(d);
+  await sleep(100);
+  const visibleRows = () => [...doc.querySelectorAll('.help-row')].filter((e) => /** @type {HTMLElement} */ (e).offsetParent !== null).map((e) => /** @type {HTMLElement} */ (e).dataset.source);
+  const visibleSecs = () => [...doc.querySelectorAll('.help-sec')].filter((e) => /** @type {HTMLElement} */ (e).offsetParent !== null).map((e) => /** @type {HTMLElement} */ (e).dataset.help);
+  const q1 = visibleRows();
+  const s1 = visibleSecs();
+  const r1 = card.getBoundingClientRect();
+  typeIn('ctrl shift');
+  await shown(d);
+  await sleep(100);
+  const q2 = visibleRows();
+  typeIn('zzqx');
+  await shown(d);
+  await sleep(100);
+  const none = /** @type {HTMLElement|null} */ (doc.querySelector('.help-none'));
+  const noneShown = !!none && !none.hidden && /zzqx/.test(none.textContent || '') && visibleRows().length === 0;
+  check('batch 6: the search narrows the list ("quantize": only the piano roll\'s Ctrl+Q; "ctrl shift": only shortcuts with both; nonsense: a note), and the card keeps its size',
+    JSON.stringify(q1) === '["action:rollQuantize"]' && JSON.stringify(s1) === '["pianoroll"]' && q2.length >= 5 && q2.includes('action:redo') && q2.includes('action:patternClone') && !q2.includes('action:undo') && noneShown &&
+    r1.width === r0.width && r1.height === r0.height,
+    JSON.stringify({ q1, s1, q2: q2.length, noneShown, r0: [r0.width, r0.height], r1: [r1.width, r1.height] }));
+
+  // Escape in the search box closes it (and nothing else happens: no note plays, nothing is undone).
+  const hash0 = d.hash();
+  const escHeld = search ? key(search, 'Escape', 'Escape') : false;
+  await shown(d);
+  const closedByEsc = await until(() => !isOpen(), 1000);
+  check('batch 6: Escape in the search box closes the help screen', escHeld && closedByEsc && d.hash() === hash0, JSON.stringify({ escHeld, closedByEsc }));
+
+  // F1 while a text field has the keyboard (the Browser's search) opens it too, empty again; Escape on the page closes it.
+  d.windows.show('browser');
+  await shown(d);
+  const field = /** @type {HTMLInputElement|null} */ (doc.querySelector('.browser-pane input[data-hint="browser.search"]'));
+  if (field) field.focus();
+  const heldInField = field ? key(field, 'F1', 'F1') : false;
+  await shown(d);
+  const openedInField = await until(isOpen, 1000);
+  const emptyAgain = !!search && search.value === '' && visibleRows().length > 60;
+  if (search) search.blur();
+  key(win, 'Escape', 'Escape');
+  await shown(d);
+  const closedOnPage = await until(() => !isOpen(), 1000);
+  check('batch 6: F1 works while a text field has the keyboard, the search starts empty again, and Escape on the page closes it',
+    !!field && heldInField && openedInField && emptyAgain && closedOnPage, JSON.stringify({ field: !!field, heldInField, openedInField, emptyAgain, rows: visibleRows().length, closedOnPage }));
+
+  // Song File ▸ Shortcuts… opens it; the × closes it; a click beside it closes it.
+  const songBtn = /** @type {HTMLElement|null} */ (doc.querySelector('.topbar button[data-action="menu"][data-id="song"]'));
+  if (songBtn) press(win, songBtn);
+  await shown(d);
+  const item = /** @type {HTMLElement|null} */ (doc.querySelector('.menu-song .menu-item[data-id="help"]'));
+  const itemText = item ? item.textContent : '';
+  if (item) press(win, item);
+  await shown(d);
+  const openedByMenu = await until(isOpen, 1000);
+  const x = /** @type {HTMLElement|null} */ (doc.querySelector('.help-close'));
+  if (x) press(win, x);
+  await shown(d);
+  const closedByX = await until(() => !isOpen(), 1000);
+  key(win, 'F1', 'F1');
+  await shown(d);
+  await until(isOpen, 1000);
+  const back = /** @type {HTMLElement|null} */ (doc.querySelector('.help-pop .agree-backdrop'));
+  if (back) {
+    const r = back.getBoundingClientRect();
+    const at = { clientX: r.left + 5, clientY: r.top + 5, button: 0, bubbles: true, cancelable: true, view: win };
+    const p = Object.assign({ pointerId: 1, pointerType: 'mouse', isPrimary: true }, at);
+    back.dispatchEvent(new win.PointerEvent('pointerdown', Object.assign({ buttons: 1 }, p)));
+    back.dispatchEvent(new win.PointerEvent('pointerup', Object.assign({ buttons: 0 }, p)));
+    back.dispatchEvent(new win.MouseEvent('click', Object.assign({ detail: 1 }, at)));
+  }
+  await shown(d);
+  const closedBeside = await until(() => !isOpen(), 1000);
+  check('batch 6: Song File ▸ "Shortcuts… F1" opens it; the × closes it; a click beside the card closes it',
+    /Shortcuts/.test(itemText || '') && /F1/.test(itemText || '') && openedByMenu && closedByX && closedBeside, JSON.stringify({ itemText, openedByMenu, closedByX, closedBeside }));
+
+  // A 900 x 560 window: the card fits, the list scrolls, the text stays readable.
+  const frame = win.frameElement;
+  const oldW = frame.style.width, oldH = frame.style.height;
+  frame.style.width = '900px';
+  frame.style.height = '560px';
+  await sleep(300);
+  key(win, 'F1', 'F1');
+  await shown(d);
+  await until(isOpen, 1000);
+  await sleep(200);
+  const cr = card.getBoundingClientRect();
+  const bodyEl = /** @type {HTMLElement} */ (doc.querySelector('.help-body'));
+  const rowFont = parseFloat(win.getComputedStyle(/** @type {Element} */ (doc.querySelector('.help-row .help-what'))).fontSize);
+  const capFont = parseFloat(win.getComputedStyle(/** @type {Element} */ (doc.querySelector('.help-key'))).fontSize);
+  const cols = new Set([...doc.querySelectorAll('.help-sec')].map((e) => Math.round(e.getBoundingClientRect().left))).size;
+  const inside = [...doc.querySelectorAll('.help-sec')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= cr.left && r.right <= cr.right; });
+  const fits = cr.left >= 0 && cr.top >= 0 && cr.right <= 900 && cr.bottom <= 560;
+  check('batch 6: in a 900 x 560 window the help screen fits, its list scrolls inside it, in columns, and its text stays readable (11 px and up)',
+    fits && inside && bodyEl.scrollHeight > bodyEl.clientHeight && cols >= 2 && cols <= 3 && rowFont >= 11 && capFont >= 10.5,
+    JSON.stringify({ card: [cr.left, cr.top, cr.right, cr.bottom], inside, scroll: [bodyEl.scrollHeight, bodyEl.clientHeight], cols, rowFont, capFont }));
+  key(win, 'Escape', 'Escape');
+  if (search) key(search, 'Escape', 'Escape');
+  await shown(d);
+  frame.style.width = oldW;
+  frame.style.height = oldH;
+  await sleep(300);
+  d.act('cancel');
+
+  // ---- Item 23 L: Export WAV, each mixer track as its own file.
+  d.act('newSong');
+  await sleep(600);
+  const song = () => d.song();
+  const drums = song().trackOrder.find((/** @type {string} */ t) => song().tracks[t].kind === 'drums');
+  const synth = song().trackOrder.find((/** @type {string} */ t) => song().tracks[t].kind === 'synth');
+  let g = 0;
+  for (const s of [0, 4, 8, 12]) d.act('stepSet', { trackId: drums, pitch: 36, tick: s * 24, grid: 24, on: true, phase: 'start', gesture: 'b6s' + (++g) });
+  d.act('trackSelect', { id: synth });
+  for (const s of [0, 6]) d.act('rollAdd', { pitch: 60 + s, start: s * 24, gesture: 'b6r' + (++g) });
+  d.store.request({ op: 'batch', edits: [
+    { op: 'trackSet', trackId: drums, key: 'mixer', value: 2 },
+    { op: 'mixSet', mixer: 2, key: 'name', value: 'Drums: bus' },
+  ] });
+  d.store.request({ op: 'songSet', key: 'name', value: 'Stem Test' });
+  await shown(d);
+  /** @type {string[]} */
+  const downloads = [];
+  const realClick = win.HTMLAnchorElement.prototype.click;
+  win.HTMLAnchorElement.prototype.click = function () { if (this.download) downloads.push(this.download); else realClick.call(this); };
+  try {
+    if (songBtn) press(win, songBtn);
+    await shown(d);
+    const exp = /** @type {HTMLElement|null} */ (doc.querySelector('.menu-song .menu-item[data-id="export"]'));
+    if (exp) press(win, exp);
+    await shown(d);
+    const stemsTab = /** @type {HTMLElement|null} */ (doc.querySelector('.menu-export [data-group="wavSplit"][data-id="stems"], .menu-export [data-id="stems"]'));
+    if (stemsTab) press(win, stemsTab);
+    await shown(d);
+    const go = /** @type {HTMLButtonElement|null} */ (doc.querySelector('.menu-export .export-go'));
+    const goText = go ? go.textContent : '';
+    if (go) press(win, go);
+    const done = await until(() => ui().exporting === 'stems' && downloads.length >= 2, 30000);
+    await sleep(800);
+    await shown(d);
+    const saveBtns = [...doc.querySelectorAll('.menu-export .stem-save')];
+    const names = [...doc.querySelectorAll('.menu-export .stem-name')].map((e) => e.textContent);
+    check('batch 6: Export WAV ▸ "Each mixer track as its own file" (this pattern) saves one file per sounding place, named "<song> - <track>.wav", one after another; silent mixer tracks are left out; each has a Save button',
+      !!stemsTab && goText === 'Export the files' && done && downloads.length === 2 &&
+      downloads.includes('Stem Test (pattern 1 x4) - Drums bus.wav') && downloads.some((n) => /^Stem Test \(pattern 1 x4\) - .+\.wav$/.test(n) && !/Drums/.test(n)) &&
+      saveBtns.length === 2 && names.includes('Drums bus'),
+      JSON.stringify({ stemsTab: !!stemsTab, goText, exporting: ui().exporting, downloads, names, range: ui().tabs.wavRange }));
+    const before = downloads.length;
+    if (saveBtns[0]) press(win, saveBtns[0]);
+    await until(() => downloads.length > before, 3000);
+    check('batch 6: a stem\'s own Save button saves that file again', downloads.length === before + 1 && downloads[before] === downloads[0], JSON.stringify(downloads.slice(before)));
+    const mixTab = /** @type {HTMLElement|null} */ (doc.querySelector('.menu-export [data-id="mix"]'));
+    if (mixTab) press(win, mixTab);
+    await shown(d);
+    const n0 = downloads.length;
+    if (go) press(win, go);
+    const one = await until(() => ui().exporting === 'done' && downloads.length === n0 + 1, 30000);
+    check('batch 6: "One file (the mix)" exports one file as before, and the stems\' list goes away', one && /^Stem Test \(pattern 1 x4\)\.wav$/.test(downloads[n0] || '') && /** @type {HTMLElement} */ (doc.querySelector('.menu-export .stem-box')).hidden,
+      JSON.stringify(downloads.slice(n0)));
+  } finally {
+    win.HTMLAnchorElement.prototype.click = realClick;
+  }
+  d.act('cancel');
+  await shown(d);
 }

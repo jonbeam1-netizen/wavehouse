@@ -665,6 +665,8 @@ export function createSongActions(deps) {
           if (placed && !ui.tabs.wavRange) ui.tabs.wavRange = 'song';
         }
         if (ui.menu === 'open') refreshLibrary();
+        // Batch 6: the help screen opens with an empty search.
+        if (id === 'help') ui.helpQuery = '';
         redraw('top');
         return true;
       }
@@ -683,6 +685,7 @@ export function createSongActions(deps) {
       case A.ACTION_OPEN_FILE: openFile(a.file || null); return true;
       case A.ACTION_EXPORT_WAV: exportWav(); return true;
       case A.ACTION_STEM_SAVE: saveStems(a.id === 'all' ? -1 : Number(a.id)); return true;
+      case A.ACTION_HELP_SEARCH: ui.helpQuery = String(a.value || '').slice(0, 40); redraw('top'); return true;
       case A.ACTION_PLAYER_NAME: {
         const name = String(a.value || '').replace(/\s+/g, ' ').trim().slice(0, 24);
         ui.playerName = name;

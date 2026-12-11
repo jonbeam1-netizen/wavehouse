@@ -265,3 +265,83 @@
   background: var(--meter-low);
   box-shadow: 0 0 0.25rem var(--meter-low);
 }
+
+/* ---- Batch 6: the shortcut help screen (view/helpScreen.js; theme values help-*) ----
+   The look of the Browser's sections (item 84): each window a shaded box with a caption band, every
+   second line a touch lighter; keys as small caps. The card keeps one size while the search narrows it. */
+.menu-item-key { display: flex; align-items: baseline; justify-content: space-between; gap: 1.5rem; }
+.menu-key { font-size: var(--fs-2xs); color: var(--text-3); }
+.agree-card.help-card {
+  width: min(100%, var(--help-w));
+  height: min(calc(100vh - 2rem), var(--help-h));
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  gap: 0.5rem;
+  padding: 0.8rem 0.9rem 0.6rem;
+  overflow: hidden;
+}
+.help-head { display: flex; align-items: center; gap: 0.8rem; }
+.help-title { flex: none; }
+.help-search { flex: 1; min-width: 6rem; max-width: 26rem; height: 1.9rem; }
+.help-close { margin-left: auto; flex: none; }
+/* The body scrolls; the columns inside it grow downwards (a column box with a fixed height would
+   overflow sideways instead). */
+.help-body {
+  min-height: 0;
+  overflow: auto;
+  padding: 0.4rem;
+  background: var(--browser-bg);
+  border-radius: var(--r-2);
+}
+.help-cols { columns: var(--help-col-w); column-gap: var(--browser-sec-gap); }
+.help-sec {
+  break-inside: avoid;
+  display: grid;
+  gap: 1px;
+  margin: 0 0 var(--browser-sec-gap);
+  padding: 0 0.2rem 0.3rem;
+  background: var(--browser-sec-bg);
+  border: 1px solid var(--browser-sec-line);
+  border-radius: var(--r-2);
+}
+.help-sec[hidden], .help-row[hidden], .help-none[hidden] { display: none; }
+.help-sec-head {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: var(--browser-head-h);
+  margin: 0 -0.2rem 0.1rem;
+  padding: 0.2rem 0.5rem;
+  background: var(--browser-head-bg);
+  border-bottom: 1px solid var(--browser-head-line);
+  border-radius: var(--r-2) var(--r-2) 0 0;
+  box-shadow: inset var(--browser-stripe-w) 0 0 var(--accent-dim);
+}
+.help-sec-name { font-size: var(--fs-xs); font-weight: 650; letter-spacing: var(--track); text-transform: uppercase; color: var(--browser-head-text); }
+.help-sec-caption { font-size: var(--fs-2xs); color: var(--browser-sub-text); }
+.help-sub { display: flex; align-items: center; gap: 0.5rem; margin: 0.25rem 0 0.1rem; padding: 0 0.3rem; font-size: var(--fs-2xs); color: var(--browser-sub-text); }
+.help-sub::after { content: ''; flex: 1; height: 1px; background: var(--browser-sub-line); }
+.help-row { display: flex; align-items: baseline; gap: 0.6rem; padding: 0.2rem 0.3rem; border-radius: var(--r-1); font-size: var(--fs-xs); line-height: 1.35; }
+.help-row.is-alt { background: var(--browser-row-alt); }
+.help-keys { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem; max-width: 55%; }
+.help-row-key .help-what { flex: 1; min-width: 0; color: var(--browser-row-text); }
+.help-combo { display: inline-flex; align-items: baseline; gap: 0.1rem; white-space: nowrap; }
+.help-key {
+  display: inline-block;
+  min-width: 1.3em;
+  padding: 0 0.3em;
+  font: inherit;
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  text-align: center;
+  color: var(--help-key-text);
+  background: var(--help-key-bg);
+  border: 1px solid var(--help-key-line);
+  border-bottom-width: 2px;
+  border-radius: var(--r-1);
+}
+.help-plus, .help-or { font-size: var(--fs-2xs); color: var(--text-3); }
+.help-row-mouse { flex-direction: column; gap: 0.05rem; }
+.help-name { color: var(--help-name-text); font-weight: 600; }
+.help-how { color: var(--browser-row-text); }
+.help-none { margin: 0; text-align: center; font-size: var(--fs-sm); color: var(--text-2); }
+.help-foot { margin: 0; font-size: var(--fs-2xs); color: var(--text-3); }

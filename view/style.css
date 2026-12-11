@@ -896,6 +896,14 @@
   --mx-master-hover-bg: #232b3b;
   --mx-master-picked-bg: #263046;
   --mx-more-w: 0.7rem;
+  /* Shortcut help (batch 6) */
+  --help-w: 62rem;
+  --help-h: 46rem;
+  --help-col-w: 20rem;
+  --help-key-bg: #2a2c31;
+  --help-key-line: #3e4148;
+  --help-key-text: #e2ded4;
+  --help-name-text: #cfcac0;
 }
 
 /* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560

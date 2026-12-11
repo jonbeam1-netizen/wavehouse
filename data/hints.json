@@ -362,15 +362,18 @@
     },
     "env.shape": {
       "name": "Envelope",
-      "text": "How a note rises and falls. Drag a part up or down to bend it."
+      "text": "How a note rises and falls. Drag a part up or down to bend it.",
+      "how": "Drag a part up or down: bend · Double-click: straight again"
     },
     "lfo.shape": {
       "name": "LFO shape",
-      "text": "Click to add a point, drag to move it, right click to remove it."
+      "text": "Click to add a point, drag to move it, right click to remove it.",
+      "how": "Click: a point · Drag: move · Right click or double-click a point: remove"
     },
     "piano.keys": {
       "name": "Keyboard",
-      "text": "Click a key to hear the picked instrument. PC keys play it too."
+      "text": "Click a key to hear the picked instrument. PC keys play it too.",
+      "how": "Click: hear the note"
     },
     "tabSelect:presetTag": {
       "name": "Sound kinds",
@@ -496,7 +499,7 @@
     "seq.grid.cell": {
       "name": "Step",
       "text": "Click to add a hit, click again to remove it. Drag to paint several.",
-      "how": "Right click: remove"
+      "how": "Click: on or off · Drag: paint · Right click or right drag: remove"
     },
     "seq.ruler": {
       "name": "Ruler",
@@ -504,7 +507,8 @@
     },
     "seq.lane": {
       "name": "Lane",
-      "text": "Each hit's value (velocity, chance, repeat, shift). Drag a bar to set it."
+      "text": "Each hit's value (velocity, chance, repeat, shift). Drag a bar to set it.",
+      "how": "Click or drag: set the bars · Shift+drag or right drag: a straight ramp · Esc while dragging: put them back"
     },
     "roll.grid": {
       "name": "Piano roll",
@@ -539,7 +543,8 @@
     },
     "roll.lane": {
       "name": "Note values",
-      "text": "Each note's velocity, pan and more. Drag a bar to set it, drag across for several."
+      "text": "Each note's velocity, pan and more. Drag a bar to set it, drag across for several.",
+      "how": "Click or drag: set the bars · Shift+drag or right drag: a straight ramp"
     },
     "pl.lane": {
       "name": "Lane",
@@ -586,7 +591,8 @@
     },
     "pl.grid.auto": {
       "name": "Automation block",
-      "text": "A knob moving by itself here. Double-click to edit its line."
+      "text": "A knob moving by itself here. Double-click to edit its line.",
+      "how": "Double-click: edit its line"
     },
     "pl.grid.ruler": {
       "name": "Ruler",
@@ -618,15 +624,18 @@
     },
     "auto.grid.empty": {
       "name": "Automation line",
-      "text": "Click to add a point here, keep the button down to drag it."
+      "text": "Click to add a point here, keep the button down to drag it.",
+      "how": "Click: a point (keep the button down to drag it) · Alt while dragging: off the grid"
     },
     "auto.grid.point": {
       "name": "Point",
-      "text": "Drag to move it. Right click removes it."
+      "text": "Drag to move it. Right click removes it.",
+      "how": "Drag: move · Right click: remove"
     },
     "auto.grid.bend": {
       "name": "Bend",
-      "text": "Drag up or down to bend the line here. Double-click straightens it."
+      "text": "Drag up or down to bend the line here. Double-click straightens it.",
+      "how": "Drag up or down: bend · Double-click: straight again"
     },
     "modSelect": {
       "name": "Route",

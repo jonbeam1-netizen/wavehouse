@@ -42,6 +42,7 @@ import { createPatternPicker } from './patternList.js';
 import { instWindowOf, frontWindow } from '../windows.js';
 import { createHintBar } from './hintBar.js';
 import { createTempoBox } from './tempoBox.js';
+import { createHelpScreen } from './helpScreen.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Defs} Defs */
@@ -107,9 +108,10 @@ const FULL_IN = 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4';
 const FULL_OUT = 'M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4';
 
 /**
- * @param {{defs: Defs, name: string, playtest: string, date: string, windows: any, hints?: any}} ctx
+ * @param {{defs: Defs, name: string, playtest: string, date: string, windows: any, hints?: any, keymap?: any}} ctx
  *        windows: data/layouts.json (the windows there are, their names and keys, the built-in layouts)
  *        hints: data/hints.json (the hint bar's words)
+ *        keymap: data/keymap.json (batch 6: the shortcut help screen)
  */
 export function createTopBar(ctx) {
   const bar = W.el('header', 'topbar');
@@ -307,7 +309,9 @@ export function createTopBar(ctx) {
       W.group('topbar-group out-group', [volume.el, mute]), div(),
       W.group('topbar-group full-group', [full])]),
   );
-  bar.append(row1, row2, agree.el, mineAsk.el);
+  // Batch 6: the shortcut help screen (F1, Song File ▸ Shortcuts…).
+  const help = createHelpScreen({ keymap: ctx.keymap || null, hints: ctx.hints || null });
+  bar.append(row1, row2, agree.el, mineAsk.el, help.el);
   let band = '';
   let bandRoom = '';
   let tenthsShown = true;
@@ -435,6 +439,7 @@ export function createTopBar(ctx) {
       online.update(ui);
       agree.update(ui);
       mineAsk.update(ui, song, /** @type {any} */ (ctx.defs).mine || []);
+      help.update(ui);
       // A window's button is lit while it shows, and marked when it is the one in front.
       const front = frontWindow(ui.win);
       for (const [id, b] of toggles) {

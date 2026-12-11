@@ -121,7 +121,11 @@ export function createSongMenu(words) {
   exportItem.dataset.id = 'export';
   const settingsItem = button('menu-item', 'Settings…', ACTION_MENU);
   settingsItem.dataset.id = 'settings';
-  menu.sheet.append(...items, fileRow, W.el('div', 'menu-rule'), exportItem, W.el('div', 'menu-rule'), settingsItem);
+  // Batch 6: the shortcut help screen (also F1).
+  const helpItem = button('menu-item menu-item-key', 'Shortcuts…', ACTION_MENU);
+  helpItem.dataset.id = 'help';
+  helpItem.append(W.el('span', 'menu-key', 'F1'));
+  menu.sheet.append(...items, fileRow, W.el('div', 'menu-rule'), exportItem, W.el('div', 'menu-rule'), settingsItem, helpItem);
 
   // Open from this browser.
   const open = popover('menu-open');
@@ -138,7 +142,7 @@ export function createSongMenu(words) {
   const bits = W.createTabs({ group: 'wavBits', tabs: [{ id: '16', label: '16 bit' }, { id: '24', label: '24 bit' }], look: 'segment' });
   const rate = W.createTabs({ group: 'wavRate', tabs: [{ id: '44100', label: '44.1 kHz' }, { id: '48000', label: '48 kHz' }], look: 'segment' });
   // Batch 6: the whole mix in one file, or each mixer track as its own file (stems, the FL way).
-  const split = W.createTabs({ group: 'wavSplit', tabs: [{ id: 'mix', label: 'Whole song' }, { id: 'stems', label: 'Each mixer track as its own file' }], look: 'segment' });
+  const split = W.createTabs({ group: 'wavSplit', tabs: [{ id: 'mix', label: 'One file (the mix)' }, { id: 'stems', label: 'Each mixer track as its own file' }], look: 'segment' });
   const splitNote = W.el('p', 'menu-label export-split-note', 'Each track after its own fader, without the master’s effects. Silent tracks are left out.');
   const go = button('button button-main export-go', 'Export', ACTION_EXPORT_WAV);
   const expState = W.el('p', 'menu-note');

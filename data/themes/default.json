@@ -788,6 +788,13 @@
     {"name": "mx-master-line", "value": "#2e3a50", "about": "Item 88: the master strip's edge.", "group": "Mixer look (items 88, 89)"},
     {"name": "mx-master-hover-bg", "value": "#232b3b", "about": "Item 88: the master strip under the pointer.", "group": "Mixer look (items 88, 89)"},
     {"name": "mx-master-picked-bg", "value": "#263046", "about": "Item 88: the master strip picked (still ringed in mx-strip-picked-line).", "group": "Mixer look (items 88, 89)"},
-    {"name": "mx-more-w", "value": "0.7rem", "about": "Item 89: width of a strip's menu button (over the right end of its number; shows while pointed at).", "group": "Mixer look (items 88, 89)"}
+    {"name": "mx-more-w", "value": "0.7rem", "about": "Item 89: width of a strip's menu button (over the right end of its number; shows while pointed at).", "group": "Mixer look (items 88, 89)"},
+    {"name": "help-w", "value": "62rem", "about": "Batch 6: the widest the shortcut help screen gets (a smaller window: its width less a margin).", "group": "Shortcut help (batch 6)"},
+    {"name": "help-h", "value": "46rem", "about": "Batch 6: the tallest the shortcut help screen gets; it keeps this height while the search narrows it, so nothing jumps.", "group": "Shortcut help (batch 6)"},
+    {"name": "help-col-w", "value": "20rem", "about": "Batch 6: the narrowest a column of the help screen's sections gets (as many columns as fit).", "group": "Shortcut help (batch 6)"},
+    {"name": "help-key-bg", "value": "#2a2c31", "about": "Batch 6: a key cap on the help screen (Ctrl, Z).", "group": "Shortcut help (batch 6)"},
+    {"name": "help-key-line", "value": "#3e4148", "about": "Batch 6: the edge of a key cap (its lower edge a touch thicker).", "group": "Shortcut help (batch 6)"},
+    {"name": "help-key-text", "value": "#e2ded4", "about": "Batch 6: the letter on a key cap.", "group": "Shortcut help (batch 6)"},
+    {"name": "help-name-text", "value": "#cfcac0", "about": "Batch 6: what a mouse line is about (Strip, Block), before its moves.", "group": "Shortcut help (batch 6)"}
   ]
 }

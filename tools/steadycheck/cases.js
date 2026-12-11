@@ -1568,6 +1568,28 @@ export const CASES = [
     sameWidthOk: true,
   },
 
+  // Batch 6 (item 23 F): the shortcut help screen narrowed by its search (the card, its head and foot stay put).
+  {
+    item: 'B6a', name: 'shortcut help: the search narrows the list ("solo", nothing found, empty again); the card, the search box and the foot stay put',
+    prep: async (c) => { await c.size(1366, 768); if (c.d.ui().menu !== 'help') c.d.act('menu', { id: 'help' }); await c.sleep(200); },
+    subject: (c) => c.q('.help-card'),
+    text: (c) => String(c.d.ui().helpQuery),
+    around: (c) => [...all(c.q('.help-card'), '.help-head, .help-title, .help-search, .help-close, .help-body, .help-foot')],
+    states: ['solo', 'zzqx', ''].map((v) => (/** @type {Ctx} */ c) => { c.d.act('helpSearch', { value: v }); }),
+    after: async (c) => { c.d.act('cancel'); await c.size(1920, 1080); },
+  },
+  // Batch 6 (item 23 L): Export WAV switched between one file and each mixer track (the choices under it stay put).
+  {
+    item: 'B6b', name: 'Export WAV: "One file (the mix)" and "Each mixer track as its own file" switched (its note keeps its room; the rows and the Export button stay put)',
+    prep: (c) => { if (c.d.ui().menu !== 'export') c.d.act('menu', { id: 'export' }); },
+    subject: (c) => c.q('.menu-export .export-go'),
+    text: (c) => String(c.d.ui().tabs.wavSplit || 'mix'),
+    around: (c) => [...all(c.q('.menu-export'), '.tab, .export-go, .menu-title')],
+    states: ['stems', 'mix', 'stems', 'mix'].map((v) => (/** @type {Ctx} */ c) => { c.d.act('tabSelect', { group: 'wavSplit', id: v }); }),
+    after: (c) => { c.d.act('cancel'); },
+    sameWidthOk: true,
+  },
+
   // ------------------------------------------------------------------ the title screen
   {
     item: 'X1', name: 'title screen: the sound switch "Sound on" / "Muted" (a title screen as a player not muted by the address sees it)',

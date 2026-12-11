@@ -52,9 +52,10 @@ const PIANO_LOW = 24;
 const PIANO_HIGH = 96;
 
 /**
- * @param {{defs: Defs, lfoSyncBeats: number[], name: string, playtest: string, date: string, windows: any, hints?: any}} ctx
+ * @param {{defs: Defs, lfoSyncBeats: number[], name: string, playtest: string, date: string, windows: any, hints?: any, keymap?: any}} ctx
  *        windows: data/layouts.json (the windows there are, their names and keys)
  *        hints: data/hints.json (the hint bar's words, item 59)
+ *        keymap: data/keymap.json (batch 6: the shortcut help screen)
  */
 export function createWorkspace(ctx) {
   const defs = ctx.defs;
