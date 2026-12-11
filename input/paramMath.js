@@ -110,16 +110,6 @@ export function snapValue(value, def) {
 }
 
 /**
- * True when the knob moves in whole steps (choices, toggles, or a param with a step), so a drag
- * should count steps instead of sliding smoothly.
- * @param {ParamLike} def
- * @returns {boolean}
- */
-export function isStepped(def) {
-  return def.kind === 'choice' || def.kind === 'toggle';
-}
-
-/**
  * The default value, snapped. A missing default means the bottom of the range.
  * @param {ParamLike} def
  * @returns {number}

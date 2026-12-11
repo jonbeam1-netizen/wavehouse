@@ -209,15 +209,3 @@ export function flatShape(y) {
   return { points: [{ x: 0, y: v, curve: 0 }, { x: 1, y: v, curve: 0 }] };
 }
 
-/**
- * How many steps a shape has: the stretches between jumps that are level (a stair drawn with Step
- * counts each tread). 0 for a shape without level stretches.
- * @param {Shape} shape
- * @returns {number}
- */
-export function stepCount(shape) {
-  const pts = shape.points;
-  let n = 0;
-  for (let i = 0; i < pts.length - 1; i++) if (pts[i + 1].x > pts[i].x && pts[i + 1].y === pts[i].y) n++;
-  return n;
-}

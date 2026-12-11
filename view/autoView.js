@@ -11,7 +11,7 @@
 // Choices and switches (a wave, a filter type, mute, on) are never automated; neither is the
 // tempo (it moves the clock itself) nor a route's amount (not yet: suggested).
 
-import { autoTravel, cleanTarget, autoSongValue, sortedPoints } from '../song/auto.js';
+import { autoTravel, cleanTarget, sortedPoints } from '../song/auto.js';
 import { paramInfo } from './synth/paramInfo.js';
 import { formatValue } from './widgets/format.js';
 import { STEPS_PER_BAR } from '../song/song.js';
@@ -87,16 +87,6 @@ export function targetText(song, defs, t, value) {
   if (!d) return '';
   const gain = t.param === 'volume' && (t.kind === 'mix' || t.kind === 'track');
   return formatValue(value, /** @type {any} */ (d), gain ? { gainDb: true } : undefined);
-}
-
-/**
- * The control's own value now (the song's), or NaN.
- * @param {Song} song
- * @param {AutoTarget} t
- * @returns {number}
- */
-export function targetValue(song, t) {
-  return autoSongValue(song, t);
 }
 
 /**

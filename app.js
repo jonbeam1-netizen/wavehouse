@@ -183,16 +183,6 @@ export function createApp(deps) {
     if (songs) songs.selectionChanged();
   }
 
-  /**
-   * One play/stop/seek op, through the session store (the one place for it).
-   * @param {Object} op
-   * @returns {void}
-   */
-  function sessionOp(op) {
-    sessionStore.request(op);
-    redraw('top');
-  }
-
   // ---------------------------------------------------------------- song and tracks
 
   /**

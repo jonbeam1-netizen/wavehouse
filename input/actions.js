@@ -5,9 +5,6 @@
 /** Turn the sound on or off. */
 export const ACTION_TOGGLE_MUTE = 'toggleMute';
 
-/** Play the one plain test note (proves sound reaches the speakers). */
-export const ACTION_PLAY_TEST_NOTE = 'playTestNote';
-
 /** A knob, fader, toggle, choice or number box asks for a new value. */
 export const ACTION_PARAM_CHANGE = 'paramChange';
 

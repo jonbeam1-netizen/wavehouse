@@ -15,11 +15,3 @@ export function emptyState(title, text) {
   box.append(W.el('p', 'empty-title', title), W.el('p', 'empty-text', text));
   return box;
 }
-
-/** What each pane holds, in a sentence (used by the docked layout kept in archive/docked-layout). */
-export const PANE_PLACES = {
-  playlist: { title: 'Playlist', text: 'The song over time: pattern numbers at the side, a row per track, pattern blocks painted on the bars.' },
-  sequencer: { title: 'Sequencer', text: 'A row per track for the chosen pattern number: drum tracks open into 16 steps per pad, synth tracks show their notes and open the piano roll.' },
-  pianoroll: { title: 'Piano roll', text: 'The notes of one pattern, with a velocity lane underneath.' },
-  mixer: { title: 'Mixer', text: 'A strip per track and the master: fader, pan, mute, solo, meter, and the chosen strip’s effects.' },
-};
