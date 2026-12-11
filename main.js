@@ -126,6 +126,7 @@ async function boot() {
   ui.playerName = settings.playerName;
   // Item 74: Compact is this player's own look, kept on this PC.
   ui.compact = settings.compact !== false;
+  ui.previewOn = settings.preview !== false;
   const autosave = createAutosave({
     library, store, id: '', config: filesConfig,
     onStatus: (st) => {
@@ -443,7 +444,7 @@ async function boot() {
   app.setMidi(input.midi);
   // An instrument window is built the first time it opens: its drawing surfaces come then.
   workspace.onSurface = (s) => { input.registerSurface(s); };
-  input.ready.then(() => { ui.pcBase = input.octave().base; redraw('piano'); });
+  input.ready.then(() => { ui.pcBase = input.octave().base; ui.pcKeys = input.pcKeys(); redraw('piano'); redraw('roll'); });
 
   // The browser window's size decides the size class of the layouts (windows.js). Reading the size
   // is not reading a device, so it lives here in the glue; every redraw checks it too.

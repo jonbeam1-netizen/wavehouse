@@ -61,6 +61,15 @@ import { createWinState } from './windows.js';
  * @property {Object<number, number>} patternLen   the length (steps) a pattern gets when a song with no pattern
  *                                           gets its first one, by pattern number
  * @property {boolean} fullscreen            item 68: the page fills the screen (the top bar's button shows it)
+ * @property {{kits: string, samplers: string, bank: string}} browserQuery   batch 1: what is typed in the
+ *                                           Browser's search boxes of the drum kits, the sampler presets and the
+ *                                           built-in sounds (the synth sounds' box is synthUi.query)
+ * @property {boolean} previewOn             batch 1: a click on a sound in the Browser plays it (Settings; kept on this PC)
+ * @property {string} previewId              batch 1: the Browser's sound being heard now ('' = none), lit in its list
+ * @property {{offset: number, label: string}[]} pcKeys   batch 1: the PC keys of the piano (data/keymap.json, from
+ *                                           the input layer): the letter drawn on the key `offset` semitones over pcBase
+ * @property {{count: number, bpm: number}} tap   batch 1: Tap tempo under way: taps so far and the tempo they
+ *                                           make (0 = none yet); count 0 = not tapping
  * @property {number} seqShow                item 66: how many steps the sequencer shows at least (16, 32, 64, 128):
  *                                           this player's view only. A pattern's own length is what is in it
  * @property {{id: string, from: 'list'|'bar'}|null} patMenu   the open menu of a pattern (view/patternMenu.js):
@@ -283,6 +292,11 @@ export function createUiState() {
     patternLen: {},
     seqShow: 16,
     fullscreen: false,
+    browserQuery: { kits: '', samplers: '', bank: '' },
+    previewOn: true,
+    previewId: '',
+    pcKeys: [],
+    tap: { count: 0, bpm: 0 },
     patMenu: null,
     playMode: 'pattern',
     patternStart: 0,

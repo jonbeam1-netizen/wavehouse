@@ -1,5 +1,5 @@
 {
-  "about": "Key maps for input/. Keys are physical key codes (KeyboardEvent.code), so the piano sits in the same place on any keyboard layout. A shortcut may carry \"fields\": they go into its action (Alt+1 sends paneToggle with id playlist). The window keys are also written in data/layouts.json (\"key\", for the hints on the buttons): keep the two the same. Owned by the input layer.",
+  "about": "Key maps for input/. Keys are physical key codes (KeyboardEvent.code), so the piano sits in the same place on any keyboard layout. A shortcut may carry \"fields\": they go into its action (Alt+1 sends paneToggle with id playlist). A shortcut with \"anywhere\" works while a text field has the keyboard too (Ctrl+S saves, and the browser's own save-page box never opens). \"labels\": the letter drawn on the on-screen piano for each piano key; where two keys play the same note, the one written later in \"keys\" is drawn. The window keys are also written in data/layouts.json (\"key\", for the hints on the buttons): keep the two the same. Owned by the input layer.",
   "piano": {
     "velocity": 0.8,
     "base": 48,
@@ -11,6 +11,14 @@
       "KeyT": 19, "Digit6": 20, "KeyY": 21, "Digit7": 22, "KeyU": 23, "KeyI": 24, "Digit9": 25,
       "KeyO": 26, "Digit0": 27, "KeyP": 28
     },
+    "labels": {
+      "KeyZ": "Z", "KeyS": "S", "KeyX": "X", "KeyD": "D", "KeyC": "C", "KeyV": "V", "KeyG": "G", "KeyB": "B",
+      "KeyH": "H", "KeyN": "N", "KeyJ": "J", "KeyM": "M", "Comma": ",", "KeyL": "L", "Period": ".",
+      "Semicolon": ";", "Slash": "/",
+      "KeyQ": "Q", "Digit2": "2", "KeyW": "W", "Digit3": "3", "KeyE": "E", "KeyR": "R", "Digit5": "5",
+      "KeyT": "T", "Digit6": "6", "KeyY": "Y", "Digit7": "7", "KeyU": "U", "KeyI": "I", "Digit9": "9",
+      "KeyO": "O", "Digit0": "0", "KeyP": "P"
+    },
     "octaveDown": ["Minus", "NumpadSubtract"],
     "octaveUp": ["Equal", "NumpadAdd"],
     "octaveMin": -3,
@@ -20,6 +28,8 @@
     { "code": "Space", "action": "playToggle" },
     { "code": "KeyZ", "ctrl": true, "action": "undo" },
     { "code": "KeyY", "ctrl": true, "action": "redo" },
+    { "code": "KeyS", "ctrl": true, "action": "saveFile", "anywhere": true, "fields": { "via": "key" } },
+    { "code": "KeyT", "shift": true, "action": "tapTempo" },
     { "code": "KeyZ", "ctrl": true, "shift": true, "action": "redo" },
     { "code": "Delete", "action": "deleteSelection" },
     { "code": "Backspace", "action": "deleteSelection" },

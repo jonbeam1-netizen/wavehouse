@@ -11,9 +11,9 @@ import { rangeOf } from './paramMath.js';
 /**
  * data/keymap.json
  * @typedef {Object} Keymap
- * @property {{velocity: number, base: number, keys: Object<string, number>, octaveDown: string[],
- *             octaveUp: string[], octaveMin: number, octaveMax: number}} piano
- * @property {{code: string, action: string, ctrl?: boolean, shift?: boolean, alt?: boolean, fields?: Object}[]} shortcuts
+ * @property {{velocity: number, base: number, keys: Object<string, number>, labels?: Object<string, string>,
+ *             octaveDown: string[], octaveUp: string[], octaveMin: number, octaveMax: number}} piano
+ * @property {{code: string, action: string, ctrl?: boolean, shift?: boolean, alt?: boolean, anywhere?: boolean, fields?: Object}[]} shortcuts
  * @property {import('./pointer.js').DragConfig} drag
  */
 
@@ -31,6 +31,8 @@ import { rangeOf } from './paramMath.js';
  * @typedef {Object} KeyboardLayer
  * @property {() => {octave: number, base: number}} octave   the piano's octave shift and lowest note
  * @property {() => void} releaseAll                         note-off for every held key
+ * @property {() => {offset: number, label: string}[]} labels   batch 1: the letter of each piano key, by its
+ *                                                            semitones over the lowest note (for the on-screen piano)
  */
 
 /** Shortcuts that may repeat while the keys are held (undo many steps). */
@@ -118,10 +120,36 @@ export function startKeyboard(deps) {
     }
   }
 
+  /**
+   * The shortcut these keys make, or null. Modifier keys must match exactly, so Ctrl+Shift+Z is
+   * not also Ctrl+Z.
+   * @param {Keymap} km
+   * @param {KeyboardEvent} ev
+   * @param {string} code
+   * @returns {Keymap['shortcuts'][number]|null}
+   */
+  function shortcutOf(km, ev, code) {
+    const ctrl = ev.ctrlKey || ev.metaKey;
+    for (const s of km.shortcuts) {
+      if (s.code === code && !!s.ctrl === ctrl && !!s.shift === ev.shiftKey && !!s.alt === ev.altKey) return s;
+    }
+    return null;
+  }
+
   window.addEventListener('keydown', (ev) => {
     const km = deps.keymap();
     if (!km) return;
-    if (isTextField(ev.target)) { numberBoxKey(ev); return; }
+    if (isTextField(ev.target)) {
+      // A few shortcuts work while typing too (Ctrl+S: the browser's own save-page box must not open).
+      const s = shortcutOf(km, ev, codeOf(ev));
+      if (s && s.anywhere) {
+        ev.preventDefault();
+        if (!ev.repeat) emit(s.action, Object.assign({}, s.fields || {}));
+        return;
+      }
+      numberBoxKey(ev);
+      return;
+    }
     const ctrl = ev.ctrlKey || ev.metaKey;
     const code = codeOf(ev);
     if (code === 'Tab') { tabbing = true; return; }
@@ -156,8 +184,8 @@ export function startKeyboard(deps) {
     }
 
     // Shortcuts. Modifier keys must match exactly, so Ctrl+Shift+Z is not also Ctrl+Z.
-    for (const s of km.shortcuts) {
-      if (s.code !== code || !!s.ctrl !== ctrl || !!s.shift !== ev.shiftKey || !!s.alt !== ev.altKey) continue;
+    const s = shortcutOf(km, ev, code);
+    if (s) {
       if (s.code === 'Space' && spaceBelongsToButton(ev.target)) return;
       ev.preventDefault();
       if (s.code === 'Space') spaceTaken = true;
@@ -211,5 +239,16 @@ export function startKeyboard(deps) {
   return {
     octave: () => ({ octave, base: base() }),
     releaseAll,
+    labels() {
+      const km = deps.keymap();
+      if (!km || !km.piano.labels) return [];
+      /** @type {Map<number, string>} where two keys play one note, the one written later wins */
+      const byOffset = new Map();
+      for (const [code, offset] of Object.entries(km.piano.keys)) {
+        const label = km.piano.labels[code];
+        if (typeof label === 'string' && label && Number.isFinite(offset)) byOffset.set(offset, label);
+      }
+      return [...byOffset].map(([offset, label]) => ({ offset, label })).sort((a, b) => a.offset - b.offset);
+    },
   };
 }

@@ -680,3 +680,21 @@ export const ACTION_AUTO_POINT = 'autoPoint';
 export const ACTION_AUTO_HOVER = 'autoHover';
 /** A tool of the automation editor. { tool: 'length' | 'snap' | 'remove', value? } */
 export const ACTION_AUTO_TOOL = 'autoTool';
+
+// ---- Batch 1: the Browser and the keys (items 23 D and G, 26, Ctrl+S).
+
+/**
+ * A click on a sound in the Browser: hear it (a short, quiet preview), without loading it. A
+ * double-click, the load button beside it, or a drag loads it as before. { id } (a preset id,
+ * "bank:<id>" or "file:<id>", view/soundBank.js)
+ */
+export const ACTION_SOUND_PREVIEW = 'soundPreview';
+/** The text typed in one of the Browser's search boxes. { id: 'kits' | 'samplers' | 'bank', value } */
+export const ACTION_BROWSER_SEARCH = 'browserSearch';
+/** Settings: a click on a sound in the Browser plays it, or not (this player's own). */
+export const ACTION_PREVIEW_TOGGLE = 'previewToggle';
+/**
+ * Tap tempo: one tap of the Tap button (or its key). The tempo of the last taps shows at once; a
+ * pause ends the tapping and sets the song's tempo (one edit; data/tuning.json "tap").
+ */
+export const ACTION_TAP_TEMPO = 'tapTempo';

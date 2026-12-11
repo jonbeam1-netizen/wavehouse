@@ -21,7 +21,7 @@ import {
   ACTION_MENU, ACTION_CANCEL, ACTION_NEW_SONG, ACTION_SAVE_FILE, ACTION_OPEN_FILE, ACTION_EXPORT_WAV,
   ACTION_LIBRARY_OPEN, ACTION_LIBRARY_REMOVE, ACTION_PLAYER_NAME, ACTION_JOIN_CODE, ACTION_HOST,
   ACTION_JOIN, ACTION_LEAVE, ACTION_COPY_CODE, ACTION_REJOIN,
-  ACTION_SOUNDS_ACCEPT, ACTION_SOUNDS_AGREE, ACTION_MIDI_PICK,
+  ACTION_SOUNDS_ACCEPT, ACTION_SOUNDS_AGREE, ACTION_MIDI_PICK, ACTION_PREVIEW_TOGGLE,
 } from '../input/actions.js';
 import { iconSvg } from './drumIcons.js';
 
@@ -87,8 +87,11 @@ function when(t) {
   return sameDay ? 'today ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-/** @returns {{el: HTMLElement, update: (ui: UiState, song?: {panLaw?: string}|null) => void}} */
-export function createSongMenu() {
+/**
+ * @param {Object<string, any>} [words]   data/hints.json "screen" (batch 1: the Settings' words)
+ * @returns {{el: HTMLElement, update: (ui: UiState, song?: {panLaw?: string}|null) => void}}
+ */
+export function createSongMenu(words) {
   const root = W.el('div', 'song-menu');
 
   // The menu.
@@ -133,7 +136,7 @@ export function createSongMenu() {
   // Settings (this player's own, kept on this PC; not part of the song), then the song's own
   // settings (item 58: the pan law), which everyone in the room shares.
   const set = popover('menu-settings');
-  const settings = createSettingsPanel();
+  const settings = createSettingsPanel(words);
   const panLaw = createPanLawSetting();
   set.sheet.append(settings.el, W.el('p', 'setting-group song-setting-group', 'This song (everyone in the room)'), panLaw.el);
 
@@ -338,17 +341,47 @@ export function createPanLawSetting() {
 }
 
 /**
- * This player's settings, as a list of rows (more can be added later). Kept on this PC, never in
- * the song.
+ * Batch 1: Settings, "Hear a sound when you click it" in the Browser (this player's own). A
+ * switch and a line saying what it does now; the words are in data/hints.json "screen".
+ * @param {Object<string, any>} [words]
  * @returns {{el: HTMLElement, update: (ui: UiState) => void}}
  */
-export function createSettingsPanel() {
+export function createPreviewSwitch(words) {
+  const say = (/** @type {string} */ key, /** @type {string} */ fallback) => (words && typeof words[key] === 'string' ? words[key] : fallback);
+  const el = W.el('div', 'setting-row preview-setting');
+  const b = /** @type {HTMLButtonElement} */ (W.el('button', 'button switch setting-switch'));
+  b.type = 'button';
+  b.setAttribute('role', 'switch');
+  b.dataset.action = ACTION_PREVIEW_TOGGLE;
+  b.append(W.el('span', 'switch-dot'), W.el('span', 'switch-text', say('settings.preview', 'Hear a sound when you click it')));
+  const line = W.el('p', 'setting-say');
+  el.append(b, line);
+  return {
+    el,
+    update(ui) {
+      const on = ui.previewOn !== false;
+      W.setClass(b, 'is-on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+      W.setText(line, on ? say('settings.previewOn', 'On: a click on a sound in the Browser plays it, short and quiet. Double-click or drag to load it.') : say('settings.previewOff', 'Off: a click on a sound in the Browser does nothing. Double-click or drag to load it.'));
+    },
+  };
+}
+
+/**
+ * This player's settings, as a list of rows (more can be added later). Kept on this PC, never in
+ * the song.
+ * @param {Object<string, any>} [words]   data/hints.json "screen"
+ * @returns {{el: HTMLElement, update: (ui: UiState) => void}}
+ */
+export function createSettingsPanel(words) {
   const el = W.el('div', 'settings-panel');
   const sw = createSoundsSwitch();
   const midi = createMidiSetting();
+  const preview = createPreviewSwitch(words);
   el.append(W.el('p', 'menu-title', 'Settings'), W.el('p', 'setting-group', 'Playing together'), sw.el,
-    W.el('p', 'setting-group', 'MIDI keyboard'), midi.el);
-  return { el, update: (ui) => { sw.update(ui); midi.update(ui); } };
+    W.el('p', 'setting-group', 'MIDI keyboard'), midi.el,
+    W.el('p', 'setting-group', words && typeof words['settings.browser'] === 'string' ? words['settings.browser'] : 'Browser'), preview.el);
+  return { el, update: (ui) => { sw.update(ui); midi.update(ui); preview.update(ui); } };
 }
 
 /**

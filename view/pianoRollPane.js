@@ -53,6 +53,20 @@ import { ACTION_ROLL_MENU, ACTION_ROLL_GHOSTS, ACTION_ROLL_LANE_TOGGLE } from '.
 
 /** Which notes of an octave are black keys. */
 const BLACK = [false, true, false, true, false, false, true, false, true, false, true, false];
+
+/**
+ * Batch 1: the letter of the PC key that plays this note now ('' for none).
+ * @param {UiState} ui
+ * @param {number} pitch
+ * @returns {string}
+ */
+function pcLetter(ui, pitch) {
+  const list = ui.pcKeys;
+  if (!list || list.length === 0) return '';
+  const off = pitch - ui.pcBase;
+  for (const k of list) if (k.offset === off) return k.label;
+  return '';
+}
 /** Pixels at each end of a note that grab that end instead of the note. */
 const EDGE = 7;
 /** A note narrower than this is all "middle": its ends are grabbed just outside it instead. */
@@ -728,6 +742,15 @@ export function createPianoRollPane(ctx) {
         c.fillStyle = semi === 0 ? W.token('--roll-key-ink') : W.token('--key-edge');
         c.textAlign = 'right';
         c.fillText(noteName(pitch), keysW - (root ? 8 : 5), y + rowH / 2 + 0.5);
+      }
+      // Batch 1: the PC key that plays this note, small and dim at the left of its key.
+      const letter = rowH >= 8 ? pcLetter(ui, pitch) : '';
+      if (letter) {
+        c.fillStyle = W.token(black ? '--key-pc-label-black' : '--key-pc-label');
+        c.textAlign = 'left';
+        c.font = '500 ' + Math.max(7, size - 2) + 'px ' + font;
+        c.fillText(letter, 4, y + rowH / 2 + 0.5);
+        c.font = '600 ' + size + 'px ' + font;
       }
     }
     c.fillStyle = W.token('--line-2');

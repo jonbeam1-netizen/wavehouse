@@ -1,5 +1,25 @@
 {
   "testNote": { "pitch": 60, "vel": 0.8, "ms": 600 },
+  "preview": {
+    "about": "Batch 1 (item 23 G): a click on a sound in the browser plays it quietly before it is loaded. gain: its loudness (0..1, into the master); maxMs: it is cut (a quick fade) this long after it starts; waitMs: how long it may wait for its wavetables or sounds; noteMs: how long a synth or sampler note is held; vel: how hard; pitch: the note a synth sound plays, by its kind (default for the rest); a sampler plays its own root note; kit: the hits a drum kit plays (pad id, ms from the start).",
+    "gain": 0.5,
+    "maxMs": 1500,
+    "waitMs": 3000,
+    "noteMs": 1000,
+    "vel": 0.75,
+    "pitch": { "default": 60, "bass": 36, "lead": 72, "pluck": 67 },
+    "kit": [
+      { "pad": "kick", "at": 0 }, { "pad": "hatClosed", "at": 200 }, { "pad": "snare", "at": 400 },
+      { "pad": "hatClosed", "at": 600 }, { "pad": "kick", "at": 800 }, { "pad": "kick", "at": 1000 },
+      { "pad": "snare", "at": 1200 }
+    ]
+  },
+  "tap": {
+    "about": "Batch 1 (item 23 D): the Tap button by the tempo. It takes the average of the last taps (at most maxTaps of them); a pause longer than resetMs ends the tapping and the tempo is set (one edit). round: the tempo is rounded to this step.",
+    "maxTaps": 8,
+    "resetMs": 2000,
+    "round": 0.1
+  },
   "tables": { "size": 2048, "frames": 16, "oversample": 4 },
   "engine": {
     "modBlock": 32,
@@ -7,6 +27,7 @@
     "spareVoices": 8,
     "stealFadeMs": 6,
     "panicFadeMs": 30,
+    "lateKeyMs": 150,
     "smoothMs": 20,
     "tableSwapMs": 8,
     "trackFadeMs": 20,

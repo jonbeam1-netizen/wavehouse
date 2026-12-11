@@ -5,15 +5,19 @@
 // list), the drum kits, the sampler presets, and the sounds of the sound bank themselves
 // (data/sounds.json: drum hits and one-shots, made by our own engine).
 //
-// A click loads onto the selected instrument; a drag onto the sequencer places it (app.js
-// soundDrop, view/soundBank.js says what each drop does). A built-in sound: a click gives it to
+// Batch 1: a click plays the sound, short and quiet (appBrowser.js), without loading it; a
+// double-click or the small load button beside it loads it onto the selected instrument; a drag
+// onto the sequencer places it (app.js soundDrop, view/soundBank.js says what each drop does).
+// Every list has a search box: the synth sounds' (shared with the instrument's preset list), the
+// drum kits', the sampler presets' and one for all the built-in sounds. The words are in
+// data/hints.json ("screen": browser.*). A built-in sound: a click gives it to
 // the selected sampler (or the picked pad of the selected kit), else a new sampler; dragged onto a
 // sampler's line it is that sampler's sound, onto a kit's pad row that pad plays it, onto empty
 // space it is a new sampler. Its id here is "bank:<id>", so it never clashes with a preset's. A
 // loaded sound ("file:<id>") does exactly what a built-in sound does.
 
 import * as W from './widgets/index.js';
-import { createSoundList } from './soundList.js';
+import { createSoundList, createSearchBox } from './soundList.js';
 import { BANK } from './soundBank.js';
 import { createSongSoundList, takesFile } from './ownSounds.js';
 import { ACTION_PANE_TOGGLE } from '../input/actions.js';
@@ -26,11 +30,14 @@ import { ACTION_PANE_TOGGLE } from '../input/actions.js';
 const GROUP_NAMES = Object.freeze({ Drums: 'Drum hits', 'One-shots': 'One-shots' });
 
 /**
- * @param {{defs: Defs}} ctx
+ * @param {{defs: Defs, screen?: Object<string, any>}} ctx   screen: words of the screens (data/hints.json "screen")
  * @returns {{el: HTMLElement, update: (song: Song, ui: UiState) => void}}
  */
 export function createBrowserPane(ctx) {
   const defs = ctx.defs;
+  const words = ctx.screen || {};
+  /** @param {string} key @param {string} fallback @returns {string} */
+  const say = (key, fallback) => (typeof words[key] === 'string' ? words[key] : fallback);
   const root = W.el('aside', 'browser-pane');
   root.setAttribute('aria-label', 'Browser');
   const head = W.el('div', 'pane-head');
@@ -51,11 +58,11 @@ export function createBrowserPane(ctx) {
   ownBox.append(ownHead, own.el);
   takesFile(ownBox, 'browser-song', 'song', '-1');
   const synthHead = W.el('p', 'browser-caption', 'Synth sounds');
-  const list = createSoundList({ presets: defs.presets.synth, layout: 'column' });
+  const list = createSoundList({ presets: defs.presets.synth, layout: 'column', preview: true, words });
   const drumsHead = W.el('p', 'browser-caption', 'Drum kits');
-  const kits = createSoundList({ presets: defs.presets.drums || [], layout: 'column', kinds: false });
+  const kits = createSoundList({ presets: defs.presets.drums || [], layout: 'column', kinds: false, preview: true, queryKey: 'kits', words });
   const smpHead = W.el('p', 'browser-caption', 'Sampler presets');
-  const samplers = createSoundList({ presets: defs.presets.sampler || [], layout: 'column', kinds: false });
+  const samplers = createSoundList({ presets: defs.presets.sampler || [], layout: 'column', kinds: false, preview: true, queryKey: 'samplers', words });
   // The sound bank's own sounds, by group, as presets of the list (their tag is their group).
   const bankHead = W.el('p', 'browser-caption', 'Built-in sounds');
   bankHead.dataset.hint = 'Sounds made by our own drum machine and synth. Drop one on a sampler, on a pad row of a kit, or on empty space for a new sampler.';
@@ -66,13 +73,17 @@ export function createBrowserPane(ctx) {
   const banks = groups.map((g) => {
     const cap = W.el('p', 'browser-sub', Object.prototype.hasOwnProperty.call(GROUP_NAMES, g) ? /** @type {any} */ (GROUP_NAMES)[g] : g);
     const presets = all.filter((s) => s.group === g).map((s) => ({ id: BANK + s.id, name: s.name, kind: 'bank', tag: g, params: {} }));
-    const l = createSoundList({ presets: /** @type {any} */ (presets), layout: 'column', kinds: false, bank: true });
+    const l = createSoundList({ presets: /** @type {any} */ (presets), layout: 'column', kinds: false, bank: true, preview: true, queryKey: 'bank', search: false, words });
     return { cap, l };
   });
-  const hint = W.el('p', 'empty-note browser-hint', 'Click a sound to load it on the selected instrument (a kit on a drum kit, a synth sound on a synth, a built-in sound on a sampler or the picked pad of a kit; otherwise you get a new instrument). Drag it onto an instrument in the sequencer to change its sound, onto a pad row of a kit for that pad, or onto the sequencer’s last line for a new instrument.');
-  body.append(ownBox, synthHead, list.el, drumsHead, kits.el, smpHead, samplers.el, bankHead);
+  // One search box for all the built-in sounds (both groups), and one line when none matches.
+  const bankSearch = createSearchBox('bank', words);
+  const bankNone = W.el('p', 'empty-note', say('browser.noMatch', 'No sound with that name here.'));
+  bankNone.hidden = true;
+  const hint = W.el('p', 'empty-note browser-hint', say('browser.help', 'Click a sound to hear it. Double-click it, or click the arrow beside it, to load it on the selected instrument. Drag it onto an instrument in the sequencer to change its sound, or onto the sequencer’s last line for a new instrument.'));
+  body.append(ownBox, synthHead, list.el, drumsHead, kits.el, smpHead, samplers.el, bankHead, bankSearch);
   for (const b of banks) body.append(b.cap, b.l.el);
-  body.append(hint);
+  body.append(bankNone, hint);
   root.append(head, body);
 
   return {
@@ -85,7 +96,17 @@ export function createBrowserPane(ctx) {
       samplers.update(ui, patch && t && t.kind === 'sampler' ? patch.id : '');
       // A sampler's own sound is lit among the built-in sounds.
       const now = t && t.kind === 'sampler' && t.sound && t.sound.kind === 'builtin' ? BANK + t.sound.id : '';
-      for (const b of banks) b.l.update(ui, now);
+      let any = 0;
+      for (const b of banks) {
+        const n = b.l.update(ui, now);
+        any += n;
+        // A group with nothing that matches the search hides its caption too.
+        b.cap.hidden = n === 0;
+        b.l.el.hidden = n === 0;
+      }
+      bankNone.hidden = any > 0;
+      const typed = ui.browserQuery ? ui.browserQuery.bank : '';
+      if (document.activeElement !== bankSearch && bankSearch.value !== typed) bankSearch.value = typed;
       own.update(song, ui, { track: 'song', pad: '-1', current: t && t.kind === 'sampler' && t.sound && t.sound.kind === 'file' ? t.sound.id : '' });
       W.setClass(ownBox, 'is-file-over', ui.fileHover === 'browser-song');
     },

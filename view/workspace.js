@@ -63,10 +63,10 @@ export function createWorkspace(ctx) {
   const winDefs = new Map((config.windows || []).map((/** @type {any} */ d) => [d.id, d]));
   const root = W.el('div', 'ws');
   const top = createTopBar(ctx);
-  const browser = createBrowserPane({ defs });
-  const area = createWindowArea();
-  // Words of the screens that live in data/hints.json ("screen"): items 60, 66 to 68.
+  // Words of the screens that live in data/hints.json ("screen"): items 60, 66 to 68, batch 1.
   const screen = (ctx.hints && ctx.hints.screen) || {};
+  const browser = createBrowserPane({ defs, screen });
+  const area = createWindowArea();
   const seq = createSequencerPane({ defs, screen });
   const roll = createPianoRollPane({ defs });
   const playlist = createPlaylistPane({ defs, screen });
@@ -400,7 +400,7 @@ export function createWorkspace(ctx) {
   function drawPiano(ui) {
     const held = [];
     for (const [pitch, trackId] of ui.held) if (trackId === ui.selectedTrack) held.push(pitch);
-    strip.update({ held, pcBase: ui.pcBase, pcSpan: 29 });
+    strip.update({ held, pcBase: ui.pcBase, pcSpan: 29, pcKeys: ui.pcKeys });
   }
 
   const api = {

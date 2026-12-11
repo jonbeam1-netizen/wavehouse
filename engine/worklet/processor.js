@@ -13,6 +13,8 @@
 //      (every pan of 2 to 4, and a note's own pan inside the instruments, turns by the song's pan
 //      law, song format 9: this.panEven, from song.panLaw, see lawSet),
 //   5. this player's own metronome click and count-in (item 57 C), after the master stage,
+//      (batch 1: a sound clicked in the browser is heard through engine/dsp/preview.js, added into
+//      the master sum before the master stage),
 //   6. now and then tells the page the levels, where the song is and how busy it is.
 // Automation (song format 10, item 58; song/auto.js): before the instruments of each 128-sample
 // block, while the song plays in Song mode, every control that has an automation clip on the
@@ -27,8 +29,9 @@
 import {
   PROCESSOR_NAME, MSG_EDIT, MSG_SONG, MSG_SESSION, MSG_NOTE_ON, MSG_NOTE_OFF, MSG_ALL_OFF, MSG_TABLE,
   MSG_METER, MSG_NEED_TABLES, MSG_PROBLEM, MSG_WATCH, MSG_SESSION_ALL, MSG_SOUND_ADD, MSG_SOUND_FORGET, MSG_NEED_SOUNDS,
-  MSG_BEND, MSG_MOD_WHEEL, MSG_CLICK, MSG_COUNT_IN, MSG_NOTE_AT,
+  MSG_BEND, MSG_MOD_WHEEL, MSG_CLICK, MSG_COUNT_IN, MSG_NOTE_AT, MSG_PREVIEW, MSG_PREVIEW_STOP,
 } from '../messages.js';
+import { Previewer } from '../dsp/preview.js';
 import { Click } from '../dsp/click.js';
 import { SoundBank } from '../dsp/soundBank.js';
 import { SamplerTrack } from '../dsp/sampler.js';
@@ -262,7 +265,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     /** @type {any} the meter message, reused */
     this.meter = {
       type: MSG_METER, master: [0, 0], tracks: {}, tracksL: {}, tracksR: {}, gr: {}, bands: {}, step: 0, playing: false, mode: 'pattern', pattern: null,
-      voices: 0, load: 0, limit: 1, busyMs: 0, frames: 0, problems: 0, sources: [], reads: [], countIn: 0, clicks: 0,
+      voices: 0, load: 0, limit: 1, busyMs: 0, frames: 0, problems: 0, sources: [], reads: [], countIn: 0, clicks: 0, previews: 0, previewPeak: 0,
       // Per mixer track by number (0 = the master, the same as `master`): loudest left and right
       // sample after its fader and pan.
       mixL: new Array(mixCount + 1).fill(0), mixR: new Array(mixCount + 1).fill(0),
@@ -288,6 +291,9 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     this.autoOut = [];
     this.meter.auto = this.autoOut;
     this.autoBuild();
+
+    // Batch 1: sounds clicked in the browser, heard before they are loaded (never in the song).
+    this.previewer = new Previewer(sampleRate, (kind, id) => this.instFor(kind, id), this.bank);
 
     this.syncTracks(true);
     // A room that is already playing: start at the position the page worked out (it includes the
@@ -317,6 +323,8 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     else if (msg.type === MSG_WATCH) this.watched = typeof msg.trackId === 'string' ? msg.trackId : '';
     else if (msg.type === MSG_SOUND_ADD) this.bank.add(msg.key, msg.sound);
     else if (msg.type === MSG_SOUND_FORGET) this.forgetSound(msg.key);
+    else if (msg.type === MSG_PREVIEW) { this.previewer.start(msg, this.fxEnv.panEven === true); this.reportNeed(); }
+    else if (msg.type === MSG_PREVIEW_STOP) this.previewer.stop();
     this.reportNeed();
   }
 
@@ -559,6 +567,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     if (!table || !(index >= 0 && index < this.shared.tables.length)) return;
     this.shared.tables[index] = table;
     for (const entry of this.list) if (entry.inst instanceof SynthTrack) entry.inst.checkTables();
+    this.previewer.tableArrived();
   }
 
   /**
@@ -1094,11 +1103,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       seen.add(id);
       let entry = this.entries.get(id);
       if (!entry || entry.strip.dying || entry.kind !== track.kind) {
-        const inst = track.kind === 'synth'
-          ? new SynthTrack(id, this.shared, this.map, this.S)
-          : track.kind === 'sampler'
-            ? new SamplerTrack(id, sampleRate, this.numbers, this.defs, this.bank, this.shared, this.block)
-            : new DrumTrack(id, sampleRate, this.numbers, this.defs.drums, this.block, this.bank);
+        const inst = /** @type {SynthTrack|SamplerTrack|DrumTrack} */ (this.instFor(track.kind, id));
         const seqTrack = new SeqTrack(sq.maxEvents, sq.maxHeld);
         entry = {
           id, kind: track.kind, inst,
@@ -1138,6 +1143,19 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     // The meter's per-track objects are made again only now, when the track list changes.
     this.meterTracksDirty = true;
     this.meterFxDirty = true;
+  }
+
+  /**
+   * A new instrument of a kind (a track of the song, or a browser preview).
+   * @param {string} kind   'synth', 'sampler' or 'drums'
+   * @param {string} id
+   * @returns {SynthTrack|SamplerTrack|DrumTrack|null}   null for another kind
+   */
+  instFor(kind, id) {
+    if (kind === 'synth') return new SynthTrack(id, this.shared, this.map, this.S);
+    if (kind === 'sampler') return new SamplerTrack(id, sampleRate, this.numbers, this.defs, this.bank, this.shared, this.block);
+    if (kind === 'drums') return new DrumTrack(id, sampleRate, this.numbers, this.defs.drums, this.block, this.bank);
+    return null;
   }
 
   /**
@@ -1304,6 +1322,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       // Levels for sidechain pumps: what each track (and mixer track) made in this small block, read in the next.
       for (let t = 0; t < this.list.length; t++) this.list[t].level = this.list[t].levelNow;
       for (let k = 1; k < buses.length; k++) { const b = /** @type {MixBus} */ (buses[k]); b.level = b.levelNow; }
+      if (this.previewer.list.length > 0) this.previewer.mix(L, R, at, n);
       this.master.process(L, R, at, n, mctx);
     }
     // This player's click, after the master stage (its effects and limiter never touch it).
@@ -1425,6 +1444,9 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       autoOut.push(st.out);
     }
     m.clicks = this.click.started;
+    m.previews = this.previewer.count;
+    m.previewPeak = this.previewer.peak;
+    this.previewer.peak = 0;
     const sources = this.meterSources;
     sources.length = 0;
     const watched = this.watched ? this.entries.get(this.watched) : undefined;

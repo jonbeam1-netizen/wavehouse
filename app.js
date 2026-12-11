@@ -16,6 +16,8 @@ import { createSamplerActions } from './appSampler.js';
 import { createSoundActions } from './appSounds.js';
 import { createRecorder } from './appRecord.js';
 import { createAutoActions } from './appAuto.js';
+import { createBrowserActions } from './appBrowser.js';
+import { createTapTempo } from './appTap.js';
 import { soundEntry, dropOutcome } from './view/soundBank.js';
 import { DRUM_BASE_PITCH } from './song/song.js';
 import * as A from './input/actions.js';
@@ -69,7 +71,7 @@ const KEY_SHORTCUTS = new Set([
   A.ACTION_SEQ_SHIFT_LEFT, A.ACTION_SEQ_SHIFT_RIGHT,
   A.ACTION_NUDGE_LEFT_FINE, A.ACTION_NUDGE_RIGHT_FINE,
   A.ACTION_ROLL_QUANTIZE, A.ACTION_ROLL_LEGATO, A.ACTION_ROLL_CHOP, A.ACTION_ROLL_GLUE, A.ACTION_ROLL_INVERT,
-  A.ACTION_PLACE_SPLIT_AT_START, A.ACTION_LOOP_TO_PICKED,
+  A.ACTION_PLACE_SPLIT_AT_START, A.ACTION_LOOP_TO_PICKED, A.ACTION_TAP_TEMPO,
 ].filter(Boolean));
 
 /** Depth a new modulation route starts with (a quarter turn of the knob). */
@@ -594,7 +596,10 @@ export function createApp(deps) {
    */
   function noteOn(pitch, vel, exact, via) {
     const t = selected();
-    if (!t || engine.info().status !== 'running') return;
+    // Item 26: a key played while the sound engine is still starting (right after New song) is
+    // kept by the engine and played the moment it is up, not lost.
+    const status = engine.info().status;
+    if (!t || (status !== 'running' && status !== 'starting')) return;
     let play = pitch;
     if (t.kind === 'drums' && !exact) {
       const n = defs.drums.pads.length;
@@ -655,6 +660,10 @@ export function createApp(deps) {
     beforePlay: () => rec.beforePlay(),
   });
   // Item 58: automation clips ("Automate" on a control's menu, the Automation window).
+  // Batch 1: the Browser's preview and search boxes (appBrowser.js), and Tap tempo (appTap.js).
+  const browserActs = createBrowserActions({ defs, store, engine, ui, settings, saveSettings: deps.saveSettings, redraw, patchEdit: (t, p) => patchEdit(t, p) });
+  const tapTempo = createTapTempo({ defs, store, engine, ui, redraw });
+
   const autos = createAutoActions({
     defs, store, sessionStore, ui, redraw, position: deps.position,
     showWindow: (id) => wins.show(id),
@@ -704,6 +713,10 @@ export function createApp(deps) {
     // it). Their backdrop already catches the mouse, so these can only come from keys here. A MIDI
     // keyboard still plays (a player tries it out in Settings).
     if (KEY_SHORTCUTS.has(type) && popoverOpen() && action.via !== 'midi') return;
+    // Batch 1: Ctrl+S saves the song only where there is one to save (not on the title screen).
+    if (type === A.ACTION_SAVE_FILE && action.via === 'key' && ui.screen !== 'work') return;
+    if (browserActs.handle(type, action)) return;
+    if (tapTempo.handle(type, action)) return;
     // Item 57: the record button, the metronome, the count-in, snap while recording.
     if (rec.handle(type, action)) return;
     // Item 58: automation clips and the Automation window (appAuto.js).
@@ -851,7 +864,8 @@ export function createApp(deps) {
 
       case A.ACTION_NOTE_ON: noteOn(action.pitch, action.vel, !!action.exact, action.via); return;
       case A.ACTION_NOTE_OFF: noteOff(action.pitch); return;
-      case A.ACTION_OCTAVE_CHANGE: ui.pcBase = action.base; redraw('piano'); return;
+      // The piano roll's keys carry the PC keys' letters too (batch 1).
+      case A.ACTION_OCTAVE_CHANGE: ui.pcBase = action.base; redraw('piano'); redraw('roll'); return;
 
       // Item 57 B: a MIDI keyboard. Which one plays is this player's own (Settings).
       case A.ACTION_MIDI_PICK: {
@@ -1058,5 +1072,5 @@ export function createApp(deps) {
   }
 
   const songActions = songs;
-  return { handle, afterEdit, ensureTables, select, say: songActions.say, room: songActions.room, windows: wins, sounds: ownSounds, setMidi, recorder: rec, autos };
+  return { handle, afterEdit, ensureTables, select, say: songActions.say, room: songActions.room, windows: wins, sounds: ownSounds, setMidi, recorder: rec, autos, browser: browserActs, tap: tapTempo };
 }

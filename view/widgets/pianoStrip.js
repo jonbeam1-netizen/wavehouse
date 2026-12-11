@@ -1,5 +1,5 @@
 // A piano keyboard strip that shows held notes, and which keys the PC keyboard plays right now
-// (a thin bar above them). It draws, and answers hit(x, y) so it can be registered as the 'piano'
+// (a thin bar above them, and batch 1: the PC key's letter on each key it plays, small and dim). It draws, and answers hit(x, y) so it can be registered as the 'piano'
 // surface (input/surfaces/piano.js) to be played with the pointer. Note names use C4 = 60.
 
 import { el, token } from './dom.js';
@@ -19,6 +19,8 @@ const BLACK_H = 0.6;
  * @property {number[]} held          pitches held now
  * @property {number} [pcBase]        lowest pitch the PC keyboard plays
  * @property {number} [pcSpan]        how many semitones the PC keyboard covers
+ * @property {{offset: number, label: string}[]} [pcKeys]   the PC key's letter for each key it plays,
+ *                                    by semitones over pcBase (data/keymap.json through the input layer)
  */
 
 /**
@@ -52,17 +54,33 @@ export function createPianoStrip(opts) {
     const whiteEdge = token('--key-edge');
     const black = token('--key-black');
 
+    // The PC key's letter on each key it plays (only when the keys are wide enough to read it).
+    /** @type {Map<number, string>} */
+    const letters = new Map();
+    if (state.pcBase !== undefined && state.pcKeys && ww >= 9) {
+      for (const pk of state.pcKeys) letters.set(state.pcBase + pk.offset, pk.label);
+    }
+    const cFont = Math.min(10, Math.max(8, ww * 0.5));
+    const letterFont = Math.min(9, Math.max(7, ww * 0.45));
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
     for (const k of keys) {
       if (k.black) continue;
       const x = k.slot * ww;
       ctx.fillStyle = held.has(k.pitch) ? accent : white;
       ctx.fillRect(x + 0.5, TOP, ww - 1, kh);
-      if (k.pitch % 12 === 0 && ww >= 11) {
+      const named = k.pitch % 12 === 0 && ww >= 11;
+      if (named) {
         ctx.fillStyle = held.has(k.pitch) ? token('--accent-ink') : whiteEdge;
-        ctx.font = '600 ' + Math.min(10, Math.max(8, ww * 0.5)) + 'px ' + token('--font-ui');
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'bottom';
+        ctx.font = '600 ' + cFont + 'px ' + token('--font-ui');
         ctx.fillText('C' + (Math.floor(k.pitch / 12) - 1), x + ww / 2, h - 2);
+      }
+      const letter = letters.get(k.pitch);
+      if (letter) {
+        // Above the C's name where there is one, else at the foot of the key.
+        ctx.fillStyle = held.has(k.pitch) ? token('--accent-ink') : token('--key-pc-label');
+        ctx.font = '500 ' + letterFont + 'px ' + token('--font-ui');
+        ctx.fillText(letter, x + ww / 2, h - 2 - (named ? cFont + 1 : 0));
       }
     }
     const bw = ww * BLACK_W;
@@ -71,6 +89,12 @@ export function createPianoStrip(opts) {
       const x = k.slot * ww - bw / 2;
       ctx.fillStyle = held.has(k.pitch) ? accent : black;
       ctx.fillRect(x, TOP, bw, kh * BLACK_H);
+      const letter = letters.get(k.pitch);
+      if (letter && bw >= 6) {
+        ctx.fillStyle = held.has(k.pitch) ? token('--accent-ink') : token('--key-pc-label-black');
+        ctx.font = '500 ' + Math.min(letterFont, Math.max(6, bw * 0.75)) + 'px ' + token('--font-ui');
+        ctx.fillText(letter, x + bw / 2, TOP + kh * BLACK_H - 1);
+      }
     }
 
     // The PC keyboard's range.

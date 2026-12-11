@@ -23,6 +23,7 @@ const KEY = 'wavehouse.v' + SAVE_VERSION;
  * @property {0|1|2} countIn        item 57 C: bars of clicks before recording starts (0 = none)
  * @property {boolean} recSnap      item 57 A: notes played while recording land on the piano roll's grid
  * @property {boolean} compact      item 74: the Sequencer and the Playlist show their left columns narrow
+ * @property {boolean} preview      batch 1: a click on a sound in the Browser plays it (a short, quiet preview)
  * @property {string} midiInput     item 57 B: which MIDI keyboard plays: '' = none (Web MIDI is not
  *           even asked for), 'all' = any keyboard that is plugged in, else one input's id
  */
@@ -67,7 +68,7 @@ function cleanLayouts(raw) {
 export function defaultSettings() {
   return {
     volume: 1, muted: false, lastSongId: '', playerName: '', favourites: [], lfoShapes: [], doubleClick: 'reset', blockRoutes: true, acceptSounds: '', layouts: cleanLayouts(null),
-    metronome: false, countIn: 1, recSnap: false, midiInput: '', compact: true,
+    metronome: false, countIn: 1, recSnap: false, midiInput: '', compact: true, preview: true,
   };
 }
 
@@ -92,6 +93,7 @@ export function loadSettings() {
       if (raw.countIn === 0 || raw.countIn === 1 || raw.countIn === 2) s.countIn = raw.countIn;
       if (typeof raw.recSnap === 'boolean') s.recSnap = raw.recSnap;
       if (typeof raw.compact === 'boolean') s.compact = raw.compact;
+      if (typeof raw.preview === 'boolean') s.preview = raw.preview;
       if (typeof raw.midiInput === 'string' && raw.midiInput.length <= MIDI_ID_MAX) s.midiInput = raw.midiInput;
       // This player's favourite sounds (ids) and own LFO shapes: small lists, checked lightly.
       if (Array.isArray(raw.favourites)) s.favourites = raw.favourites.filter((/** @type {any} */ x) => typeof x === 'string' && x.length <= 64).slice(0, 200);
@@ -129,6 +131,7 @@ export function saveSettings(settings) {
     countIn: settings.countIn === 0 || settings.countIn === 1 || settings.countIn === 2 ? settings.countIn : prev.countIn,
     recSnap: typeof settings.recSnap === 'boolean' ? settings.recSnap : prev.recSnap,
     compact: typeof settings.compact === 'boolean' ? settings.compact : prev.compact,
+    preview: typeof settings.preview === 'boolean' ? settings.preview : prev.preview,
     midiInput: typeof settings.midiInput === 'string' && settings.midiInput.length <= MIDI_ID_MAX ? settings.midiInput : prev.midiInput,
   };
   try {

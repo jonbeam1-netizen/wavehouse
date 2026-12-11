@@ -260,6 +260,7 @@ import { ACTION_FULLSCREEN_STATE } from './actions.js';
  * @typedef {Object} InputHandle
  * @property {(surface: Surface) => () => void} registerSurface
  * @property {() => {octave: number, base: number}} octave
+ * @property {() => {offset: number, label: string}[]} pcKeys   batch 1: the PC piano keys' letters (data/keymap.json)
  * @property {import('./midi.js').MidiLayer} midi
  * @property {Promise<void>} ready
  * @property {() => void} stop
@@ -374,11 +375,14 @@ export function startInput(root, onAction, options) {
   }, { signal, capture: true, passive: true });
 
   // A text field with data-live reports its text on every keystroke (a search box):
-  // { type: <the data-live value>, value (the text) }.
+  // { type: <the data-live value>, value (the text), and its other data fields (batch 1: the
+  // Browser's boxes say which list with data-id) }.
   root.addEventListener('input', (event) => {
     const el = event.target;
     if (!(el instanceof HTMLInputElement) || !el.dataset.live) return;
-    onAction(el.dataset.live, { type: el.dataset.live, value: el.value });
+    const action = actionFrom(el.dataset.live, el, 'live');
+    action.value = el.value;
+    onAction(el.dataset.live, action);
   }, { signal });
 
   // A typed value in a number box, or a text field with data-change, is kept when the field loses
@@ -434,6 +438,7 @@ export function startInput(root, onAction, options) {
   return {
     registerSurface: pointer.registerSurface,
     octave: keys.octave,
+    pcKeys: keys.labels,
     midi,
     ready,
     stop() {

@@ -34,7 +34,7 @@ import * as W from './widgets/index.js';
 import { STEPS_PER_BAR } from '../song/song.js';
 import {
   ACTION_PLAY_TOGGLE, ACTION_STOP, ACTION_UNDO, ACTION_REDO, ACTION_TOGGLE_MUTE, ACTION_FULLSCREEN, ACTION_PANE_TOGGLE, ACTION_MENU, ACTION_SONG_RENAME_START, ACTION_SONG_RENAME,
-  ACTION_REC_TOGGLE, ACTION_METRONOME_TOGGLE, ACTION_COUNT_IN_STEP, ACTION_REC_SNAP_TOGGLE, ACTION_CANCEL,
+  ACTION_REC_TOGGLE, ACTION_METRONOME_TOGGLE, ACTION_COUNT_IN_STEP, ACTION_REC_SNAP_TOGGLE, ACTION_CANCEL, ACTION_TAP_TEMPO,
 } from '../input/actions.js';
 import { createSongMenu, createOnlinePanel, createAgreeDialog } from './dialogs.js';
 import { createLayoutMenu } from './layoutMenu.js';
@@ -159,7 +159,7 @@ export function createTopBar(ctx) {
   songMenuBtn.type = 'button';
   songMenuBtn.dataset.action = ACTION_MENU;
   songMenuBtn.dataset.id = 'song';
-  const songMenu = createSongMenu();
+  const songMenu = createSongMenu(ctx.hints && ctx.hints.screen ? ctx.hints.screen : undefined);
   const songBox = W.el('div', 'song-box');
   songBox.append(songName, songInput, saved, songMenuBtn, songMenu.el);
 
@@ -183,6 +183,13 @@ export function createTopBar(ctx) {
   const limits = ctx.defs.limits;
   const bpmDef = { id: 'bpm', name: 'Tempo', kind: /** @type {'number'} */ ('number'), min: limits.bpmMin, max: limits.bpmMax, default: 120, curve: 'lin', unit: '', step: 0.01 };
   const tempo = W.createNumberBox({ def: bpmDef, scope: 'song', unit: 'BPM', digits: 2 });
+  // Batch 1 (item 23 D): Tap tempo, right of the tempo (appTap.js). While tapping it is lit and the
+  // tempo box shows the tapped tempo; the song's tempo is set once, when the tapping stops. Its word
+  // never changes, so nothing beside it moves.
+  const screenWords = ctx.hints && ctx.hints.screen ? ctx.hints.screen : {};
+  const tapBtn = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn tap-btn', typeof screenWords['top.tap'] === 'string' ? screenWords['top.tap'] : 'Tap'));
+  tapBtn.type = 'button';
+  tapBtn.dataset.action = ACTION_TAP_TEMPO;
 
   const undo = iconButton(ACTION_UNDO, 'Undo (Ctrl+Z)', 'M6 3 2 7l4 4V8.5h4a2.5 2.5 0 0 1 0 5H8v2h2a4.5 4.5 0 0 0 0-9H6z');
   const redo = iconButton(ACTION_REDO, 'Redo (Ctrl+Y)', 'M10 3l4 4-4 4V8.5H6a2.5 2.5 0 0 0 0 5h2v2H6a4.5 4.5 0 0 1 0-9h4z');
@@ -254,7 +261,7 @@ export function createTopBar(ctx) {
   const row1 = W.el('div', 'topbar-row topbar-row-1');
   row1.append(
     brand, songBox, W.el('span', 'topbar-sep'),
-    W.group('topbar-group', [play, stop, rec]), W.group('topbar-group rec-group', [metro, countBtn, snapBtn]), mode.el, patterns.el, pos, tempo.el,
+    W.group('topbar-group', [play, stop, rec]), W.group('topbar-group rec-group', [metro, countBtn, snapBtn]), mode.el, patterns.el, pos, W.group('topbar-group tempo-group', [tempo.el, tapBtn]),
   );
   const row2 = W.el('div', 'topbar-row topbar-row-2');
   row2.append(
@@ -386,7 +393,11 @@ export function createTopBar(ctx) {
         b.setAttribute('aria-disabled', can ? 'false' : 'true');
         W.setClass(b, 'is-unavailable', !can);
       }
-      tempo.update({ value: song.bpm, active: ui.activeKey === 'song|bpm' });
+      // While Tap tempo is under way the box shows the tapped tempo (the song's is set when it stops).
+      const tapping = !!ui.tap && ui.tap.count > 0;
+      tempo.update({ value: tapping && ui.tap.bpm > 0 ? ui.tap.bpm : song.bpm, active: ui.activeKey === 'song|bpm' || (tapping && ui.tap.bpm > 0) });
+      W.setClass(tapBtn, 'is-on', tapping);
+      tapBtn.setAttribute('aria-pressed', tapping ? 'true' : 'false');
       volume.update({ value: s.volume, active: ui.activeKey === 'local|volume' });
       const muted = s.muted || s.mutedByAddress;
       W.setClass(mute, 'is-lit', muted);

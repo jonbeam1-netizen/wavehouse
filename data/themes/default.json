@@ -47,6 +47,8 @@
     {"name": "key-white", "value": "#d8d4ca", "about": "White keys.", "group": "Piano keys"},
     {"name": "key-edge", "value": "#77736b", "about": "The lines between white keys and the note names on them.", "group": "Piano keys"},
     {"name": "key-black", "value": "#1b1c1f", "about": "Black keys.", "group": "Piano keys"},
+    {"name": "key-pc-label", "value": "#8f8a80", "about": "Batch 1: the PC key's letter drawn on a white key it plays (dim).", "group": "Piano keys"},
+    {"name": "key-pc-label-black", "value": "#6f7178", "about": "Batch 1: the PC key's letter drawn on a black key it plays (dim).", "group": "Piano keys"},
     {"name": "track-0", "value": "#ef7a6a", "about": "Track and player colour 1 (coral).", "group": "Track colours"},
     {"name": "track-1", "value": "#f09a4c", "about": "Track and player colour 2 (tangerine).", "group": "Track colours"},
     {"name": "track-2", "value": "#dcc04e", "about": "Track and player colour 3 (mustard).", "group": "Track colours"},

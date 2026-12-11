@@ -8,10 +8,15 @@
 // name. Players cannot load their own files: this lists only what the game comes with.
 // The Browser also lists the built-in sounds of the sound bank with it (opts bank: their ids are
 // "bank:<id>", they carry a small sound symbol, and have no favourite star).
+// Batch 1, in the Browser (opts preview): a click on a sound plays it (data-action soundPreview,
+// appBrowser.js); a double-click or the small load button beside it loads it; a drag still does
+// what it did. Each Browser list has its own search box (opts queryKey: 'kits', 'samplers',
+// 'bank'; ui.browserQuery), the synth sounds keep the one shared with the instrument's list. Its
+// words are in data/hints.json.
 
 import * as W from './widgets/index.js';
 import { iconSvg } from './drumIcons.js';
-import { ACTION_PRESET_LOAD, ACTION_PRESET_FAV, ACTION_PRESET_SEARCH } from '../input/actions.js';
+import { ACTION_PRESET_LOAD, ACTION_PRESET_FAV, ACTION_PRESET_SEARCH, ACTION_SOUND_PREVIEW, ACTION_BROWSER_SEARCH } from '../input/actions.js';
 
 /** @typedef {import('../song/song.js').Preset} Preset */
 /** @typedef {import('../uiState.js').UiState} UiState */
@@ -25,11 +30,15 @@ export const FAV_TAG = '*fav';
  * @param {Preset[]} presets
  * @param {string} tag   '' for all
  * @param {UiState} [ui]
+ * @param {string} [queryKey]   batch 1: the Browser's own search box this list reads (ui.browserQuery)
+ *                              instead of the synth sounds' one
  * @returns {Preset[]}
  */
-export function presetsForTag(presets, tag, ui) {
+export function presetsForTag(presets, tag, ui, queryKey) {
   const su = ui && ui.synthUi ? ui.synthUi : null;
-  const query = su && su.query ? su.query.trim().toLowerCase() : '';
+  const own = ui && queryKey && ui.browserQuery ? /** @type {any} */ (ui.browserQuery)[queryKey] : undefined;
+  const typed = typeof own === 'string' ? own : su && su.query ? su.query : '';
+  const query = typed.trim().toLowerCase();
   const favs = su ? su.favourites || [] : [];
   return presets.filter((p) => {
     if (tag === FAV_TAG) { if (!favs.includes(p.id)) return false; } else if (tag && p.tag !== tag) return false;
@@ -38,28 +47,56 @@ export function presetsForTag(presets, tag, ui) {
 }
 
 /**
- * @param {{presets: Preset[], layout: 'grid'|'column', kinds?: boolean, search?: boolean, bank?: boolean}} opts
+ * A search box of a sound list. With a key it is one of the Browser's own boxes (batch 1).
+ * @param {string} [queryKey]   'kits', 'samplers' or 'bank'; left out: the synth sounds' box
+ * @param {Object<string, any>} [words]   data/hints.json "screen" (its placeholder)
+ * @returns {HTMLInputElement}
+ */
+export function createSearchBox(queryKey, words) {
+  const search = /** @type {HTMLInputElement} */ (W.el('input', 'text-field sound-search'));
+  search.dataset.hint = 'browser.search';
+  search.type = 'search';
+  search.placeholder = words && typeof words['browser.searchHolder'] === 'string' ? words['browser.searchHolder'] : 'Search by name';
+  search.setAttribute('aria-label', search.placeholder);
+  if (queryKey) { search.dataset.live = ACTION_BROWSER_SEARCH; search.dataset.id = queryKey; }
+  else search.dataset.live = ACTION_PRESET_SEARCH;
+  return search;
+}
+
+/**
+ * The text a search box should show: what is typed in it now.
+ * @param {UiState} ui
+ * @param {string} [queryKey]
+ * @returns {string}
+ */
+function queryOf(ui, queryKey) {
+  if (queryKey) return ui.browserQuery ? /** @type {any} */ (ui.browserQuery)[queryKey] || '' : '';
+  return ui.synthUi && ui.synthUi.query ? ui.synthUi.query : '';
+}
+
+/**
+ * @param {{presets: Preset[], layout: 'grid'|'column', kinds?: boolean, search?: boolean, bank?: boolean,
+ *          preview?: boolean, queryKey?: string, words?: Object<string, any>}} opts
  *        grid: sounds in columns (the instrument's preset list); column: one per line (the Browser).
  *        kinds: show the filter by kind (default true; off for the drum kits, which are one kind)
- *        search: show the search box (default: the same as kinds)
+ *        search: show the search box (default: the same as kinds, or true with a queryKey)
  *        bank: the items are built-in sounds of the sound bank (a symbol, no star)
- * @returns {{el: HTMLElement, update: (ui: UiState, currentId: string) => void}}
+ *        preview: the Browser's way (batch 1): a click plays the sound, a double-click or the load
+ *                 button loads it
+ *        queryKey: the Browser's own search box this list reads ('kits', 'samplers', 'bank')
+ *        words: data/hints.json "screen"
+ * @returns {{el: HTMLElement, update: (ui: UiState, currentId: string) => number}}   update says how many show
  */
 export function createSoundList(opts) {
   const presets = opts.presets;
   const withKinds = opts.kinds !== false;
-  const withSearch = opts.search === undefined ? withKinds : opts.search;
+  const withSearch = opts.search === undefined ? (withKinds || !!opts.queryKey) : opts.search;
   const tags = [...new Set(presets.map((p) => p.tag).filter(Boolean))];
   const root = W.el('div', 'sound-list sound-list-' + opts.layout + (withKinds ? '' : ' no-kinds'));
   const tabs = W.createTabs({ group: 'presetTag', tabs: [{ id: '', label: 'All' }, { id: FAV_TAG, label: '★ Favourites' }, ...tags.map((t) => ({ id: t, label: t }))] });
   tabs.el.classList.add('sound-kinds');
   tabs.el.hidden = !withKinds;
-  const search = /** @type {HTMLInputElement} */ (W.el('input', 'text-field sound-search'));
-  search.dataset.hint = 'browser.search';
-  search.type = 'search';
-  search.placeholder = 'Search by name';
-  search.setAttribute('aria-label', 'Search sounds by name');
-  search.dataset.live = ACTION_PRESET_SEARCH;
+  const search = createSearchBox(opts.queryKey, opts.words);
   search.hidden = !withSearch;
   const none = W.el('p', 'empty-note');
   none.hidden = true;
@@ -70,19 +107,36 @@ export function createSoundList(opts) {
     const cell = W.el('div', 'sound-cell');
     const b = /** @type {HTMLButtonElement} */ (W.el('button', 'sound-item'));
     b.type = 'button';
-    b.dataset.action = ACTION_PRESET_LOAD;
     b.dataset.id = p.id;
     b.dataset.sound = p.id;
-    b.dataset.hint = opts.bank
-      ? p.name + ': click to give it to the selected sampler (or the picked pad of the selected kit). Drag it onto a sampler, onto a pad row of a kit, or onto empty space for a new sampler.'
-      : p.name + ': click to load it on the selected instrument. Drag it onto an instrument in the sequencer to change that instrument’s sound, or onto the sequencer’s last line for a new instrument.';
+    if (opts.preview) {
+      // The Browser: a click plays it, a double-click loads it (the words: data/hints.json).
+      b.dataset.action = ACTION_SOUND_PREVIEW;
+      b.dataset.dblaction = ACTION_PRESET_LOAD;
+      b.dataset.hint = (opts.bank ? 'browser.bankSound|' : 'browser.sound|') + p.name;
+    } else {
+      b.dataset.action = ACTION_PRESET_LOAD;
+      b.dataset.hint = opts.bank
+        ? p.name + ': click to give it to the selected sampler (or the picked pad of the selected kit). Drag it onto a sampler, onto a pad row of a kit, or onto empty space for a new sampler.'
+        : p.name + ': click to load it on the selected instrument. Drag it onto an instrument in the sequencer to change that instrument’s sound, or onto the sequencer’s last line for a new instrument.';
+    }
     if (opts.bank) { b.classList.add('is-bank'); b.append(iconSvg('sound', 'sound-icon')); }
     b.append(W.el('span', 'sound-name', p.name), W.el('span', 'sound-tag', p.tag));
     const fav = /** @type {HTMLButtonElement} */ (W.el('button', 'sound-fav', '★'));
     fav.type = 'button';
     fav.dataset.action = ACTION_PRESET_FAV;
     fav.dataset.id = p.id;
-    cell.append(b, fav);
+    if (opts.preview) {
+      // The load button: the same as a double-click (always there, dim until the pointer is near).
+      const load = /** @type {HTMLButtonElement} */ (W.el('button', 'sound-load'));
+      load.type = 'button';
+      load.dataset.action = ACTION_PRESET_LOAD;
+      load.dataset.id = p.id;
+      load.dataset.hint = (opts.bank ? 'browser.loadBank|' : 'browser.load|') + p.name;
+      load.setAttribute('aria-label', 'Load ' + p.name);
+      load.append(iconSvg('load', 'sound-load-icon'));
+      cell.append(b, load, fav);
+    } else cell.append(b, fav);
     fav.hidden = !!opts.bank;
     byId.set(p.id, { cell, load: b, fav });
     items.append(cell);
@@ -96,24 +150,29 @@ export function createSoundList(opts) {
       const favs = su.favourites || [];
       if (withKinds) tabs.update({ selected: ui.presetTag });
       // The box keeps what is being typed; it is only set from outside when it differs (cleared).
-      if (withSearch && document.activeElement !== search && search.value !== (su.query || '')) search.value = su.query || '';
-      const shown = new Set(presetsForTag(presets, withKinds ? ui.presetTag : '', withSearch ? ui : undefined).map((p) => p.id));
+      const typed = queryOf(ui, opts.queryKey);
+      if (withSearch && document.activeElement !== search && search.value !== typed) search.value = typed;
+      const filtered = withSearch || !!opts.queryKey;
+      const shown = new Set(presetsForTag(presets, withKinds ? ui.presetTag : '', filtered ? ui : undefined, opts.queryKey).map((p) => p.id));
       for (const p of presets) {
         const it = /** @type {{cell: HTMLElement, load: HTMLElement, fav: HTMLElement}} */ (byId.get(p.id));
         it.cell.hidden = !shown.has(p.id);
         const isFav = favs.includes(p.id);
         W.setClass(it.load, 'is-current', p.id === currentId);
         W.setClass(it.load, 'is-dragged', !!ui.soundDrag && ui.soundDrag.sound === p.id);
+        if (opts.preview) W.setClass(it.load, 'is-previewing', ui.previewId === p.id);
         W.setClass(it.fav, 'is-on', isFav);
         it.fav.dataset.hint = isFav ? 'Take ' + p.name + ' out of your favourites' : 'Add ' + p.name + ' to your favourites';
         it.fav.setAttribute('aria-pressed', isFav ? 'true' : 'false');
       }
-      none.hidden = shown.size > 0;
+      // A Browser list without a box of its own (the built-in sounds' groups) says nothing when empty.
+      none.hidden = shown.size > 0 || (!!opts.queryKey && !withSearch);
       if (shown.size === 0) {
         W.setText(none, withKinds && ui.presetTag === FAV_TAG && !su.query
           ? 'No favourites yet. Click the star beside a sound to keep it here.'
-          : 'No sound with that name here.');
+          : opts.words && typeof opts.words['browser.noMatch'] === 'string' ? opts.words['browser.noMatch'] : 'No sound with that name here.');
       }
+      return shown.size;
     },
   };
 }

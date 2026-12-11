@@ -255,6 +255,33 @@ export class SynthTrack {
   }
 
   /**
+   * Does this oscillator need its wavetable? An oscillator that is off still needs it when another
+   * one takes FM or ring mod from it.
+   * @param {number} o
+   * @returns {boolean}
+   */
+  wantsTable(o) {
+    if (this.base[this.S.osc[o].on] >= 0.5) return true;
+    for (let other = 0; other < OSC_COUNT; other++) {
+      const X = this.S.osc[other];
+      if (other === o || this.base[X.on] < 0.5) continue;
+      if (this.base[X.warp] === 6 && this.base[X.fmFrom] === o) return true;
+      if (X.ringMode >= 0 && this.base[X.ringMode] !== 0 && this.base[X.ringFrom] === o) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Batch 1 (a browser preview waits for its tables): true while an oscillator that needs a
+   * wavetable has none yet.
+   * @returns {boolean}
+   */
+  missingTables() {
+    for (let o = 0; o < OSC_COUNT; o++) if (this.wantsTable(o) && !this.oscTable[o]) return true;
+    return false;
+  }
+
+  /**
    * Sees which wavetable each switched-on oscillator wants. A table that is here takes over (after
    * a short fade if notes are playing, so it never clicks); one that is not is asked for.
    * @returns {void}
@@ -264,14 +291,7 @@ export class SynthTrack {
     const playing = this.activeCount() > 0;
     for (let o = 0; o < OSC_COUNT; o++) {
       const O = this.S.osc[o];
-      // An oscillator that is off still needs its table when another one takes FM from it.
-      let wanted = this.base[O.on] >= 0.5;
-      for (let other = 0; other < OSC_COUNT && !wanted; other++) {
-        const X = this.S.osc[other];
-        if (other !== o && this.base[X.on] >= 0.5 && this.base[X.warp] === 6 && this.base[X.fmFrom] === o) wanted = true;
-        if (other !== o && this.base[X.on] >= 0.5 && X.ringMode >= 0 && this.base[X.ringMode] !== 0 && this.base[X.ringFrom] === o) wanted = true;
-      }
-      if (!wanted) continue;
+      if (!this.wantsTable(o)) continue;
       const index = this.base[O.table];
       const table = index >= 0 && index < sh.tables.length ? sh.tables[index] : null;
       if (!table) {

@@ -78,6 +78,8 @@ export const ICONS = Object.freeze({
   missing: ['M2.2 4.2h15.6v11.6H2.2Z', 'M4.6 10h10.8', 'M2.6 17.8L17.4 2.2'],
   // On its way: an arrow coming down into a tray.
   coming: ['M10 2.4v9.4', 'M6.2 8.2L10 12l3.8-3.8', 'M3 13.4v3.6h14v-3.6'],
+  // Load (batch 1, the Browser's load button): an arrow going into a bar at the right.
+  load: ['M2.8 10h10.4', 'M9.4 6.2L13.2 10l-3.8 3.8', 'M16.6 3.6v12.8'],
 });
 
 /** @type {Map<string, Path2D[]>} canvas paths, made once per symbol */

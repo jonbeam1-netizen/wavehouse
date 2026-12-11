@@ -900,6 +900,23 @@
 
 .sound-cell:hover .sound-fav, .sound-fav:focus-visible { opacity: 0.85; }
 .sound-fav.is-on { color: var(--fav-on); opacity: 1; }
+/* Batch 1: the Browser's load button (the same as a double-click) and the sound being heard. */
+.sound-load {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  opacity: var(--fav-off);
+  cursor: pointer;
+}
+.sound-load-icon.drum-icon { width: 0.85rem; height: 0.85rem; stroke: currentColor; }
+.sound-cell:hover .sound-load, .sound-load:focus-visible { opacity: 0.85; }
+.sound-load:hover { color: var(--accent); opacity: 1; }
+.sound-item.is-previewing { box-shadow: inset 2px 0 0 var(--accent); color: var(--text-1); }
 .sound-list .empty-note { padding: 0.3rem 0.45rem; }
 
 .preset-ab { display: inline-flex; align-items: center; gap: 0.1rem; padding: 0 0.3rem; }

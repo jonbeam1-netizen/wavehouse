@@ -6,7 +6,7 @@ import {
   PROCESSOR_NAME, MSG_EDIT, MSG_SONG, MSG_SESSION, MSG_NOTE_ON, MSG_NOTE_OFF, MSG_ALL_OFF, MSG_TABLE,
   MSG_METER, MSG_NEED_TABLES, MSG_PROBLEM, MSG_BUILD_TABLE, MSG_TABLE_BUILT, MSG_WATCH, MSG_SESSION_ALL,
   MSG_SOUND_ADD, MSG_SOUND_FORGET, MSG_NEED_SOUNDS, MSG_SOUND_INIT, MSG_MAKE_SOUND, MSG_SOUND_MADE, MSG_MAKE_FILE_SOUND,
-  MSG_BEND, MSG_MOD_WHEEL, MSG_CLICK, MSG_COUNT_IN, MSG_NOTE_AT,
+  MSG_BEND, MSG_MOD_WHEEL, MSG_CLICK, MSG_COUNT_IN, MSG_NOTE_AT, MSG_PREVIEW, MSG_PREVIEW_STOP,
 } from './messages.js';
 import { readyFromPcm } from './sounds/pcm.js';
 import { applySession, createSession } from '../song/session.js';
@@ -46,6 +46,9 @@ import { encodeWav } from './wav.js';
 
 /** Seconds the master volume takes to glide to a new value (so mute never clicks). */
 const VOLUME_GLIDE = 0.015;
+
+/** Item 26: the most keys kept while the sound thread starts (more are dropped). */
+const MAX_WAITING_NOTES = 64;
 
 /** Sample rate of offline renders (checks, and later the WAV export). */
 const OFFLINE_RATE = 48000;
@@ -402,6 +405,14 @@ export class Engine {
     this.clickOn = false;
     /** @type {string[]} what the sound thread reported as wrong (kept short) */
     this.problemsSeen = [];
+    /**
+     * Item 26: keys played while the sound thread is still starting (right after New song). They
+     * are kept here, in order, and played the moment it is up, instead of being lost.
+     * @type {{type: string, trackId: string, pitch: number, vel?: number, tag?: number}[]}
+     */
+    this.waitingNotes = [];
+    /** @type {any[]|null} item 26: key releases held until the sound thread's first meter */
+    this.lateOffs = null;
     /** @type {SoundMaker|null} makes the built-in sounds (made with the defs on the first start or render) */
     this.sounds = null;
     /** @type {Defs|null} */
@@ -643,6 +654,7 @@ export class Engine {
       node.port.onmessage = (event) => this.onThreadMessage(event.data);
       this.node = node;
       if (this.clickOn) node.port.postMessage({ type: MSG_CLICK, on: true });
+      this.playWaitingNotes();
       this.master = master;
       this.analyser = analyser;
       this.analyserBuffer = new Float32Array(analyser.fftSize);
@@ -657,12 +669,57 @@ export class Engine {
   }
 
   /**
+   * Item 26: plays the keys that were pressed while the sound thread started, in order. A key that
+   * was already let go is let go once its instrument is really heard (a meter with its level up: the
+   * thread's first block and a synth's wavetables can come well after the thread was made) and a
+   * moment more (data/tuning.json engine.lateKeyMs), so it is heard as a short note, not lost.
+   * @returns {void}
+   */
+  playWaitingNotes() {
+    const node = this.node;
+    const list = this.waitingNotes;
+    this.waitingNotes = [];
+    if (!node || list.length === 0) return;
+    /** @type {any[]} */
+    const offs = [];
+    for (const m of list) {
+      const msg = Object.assign({}, m);
+      if (msg.tag === undefined) delete msg.tag;
+      if (m.type === MSG_NOTE_ON) node.port.postMessage(msg);
+      else offs.push(msg);
+    }
+    if (offs.length === 0) return;
+    this.lateOffs = offs;
+    // Should the instrument never be heard (silent, or a stalled sound thread), they go anyway.
+    setTimeout(() => this.letLateOffsGo(null), 3000);
+  }
+
+  /**
+   * Item 26: the waiting key releases of instruments the meter hears (all of them with no meter)
+   * go out, lateKeyMs from now.
+   * @param {Object<string, number>|null} levels   the meter's level per track, or null for all
+   * @returns {void}
+   */
+  letLateOffsGo(levels) {
+    const all = this.lateOffs;
+    if (!all) return;
+    const offs = levels ? all.filter((m) => (levels[m.trackId] || 0) > 0.0001) : all;
+    if (offs.length === 0) return;
+    const rest = all.filter((m) => !offs.includes(m));
+    this.lateOffs = rest.length > 0 ? rest : null;
+    const numbers = this.data && this.data.tuning ? this.data.tuning.engine : null;
+    const late = numbers && Number.isFinite(numbers.lateKeyMs) ? Math.max(0, numbers.lateKeyMs) : 150;
+    setTimeout(() => { if (this.node) for (const msg of offs) this.node.port.postMessage(msg); }, late);
+  }
+
+  /**
    * @param {any} msg
    * @returns {void}
    */
   onThreadMessage(msg) {
     if (!msg) return;
     if (msg.type === MSG_METER) {
+      if (this.lateOffs) this.letLateOffsGo(msg.tracks || {});
       /** @type {Meter} */
       const m = msg;
       this.state.voices = m.voices;
@@ -779,8 +836,11 @@ export class Engine {
    * @returns {void}
    */
   noteOn(trackId, pitch, vel, tag) {
-    if (!this.node) return;
-    if (typeof tag === 'number') this.node.port.postMessage({ type: MSG_NOTE_ON, trackId, pitch, vel, tag, heard: this.heardFrame() });
+    if (!this.node) {
+      // Item 26: still starting: kept and played the moment the sound thread is up.
+      if (this.state.status !== 'starting' || this.waitingNotes.length >= MAX_WAITING_NOTES) return;
+      this.waitingNotes.push({ type: MSG_NOTE_ON, trackId, pitch, vel, tag: typeof tag === 'number' ? tag : undefined });
+    } else if (typeof tag === 'number') this.node.port.postMessage({ type: MSG_NOTE_ON, trackId, pitch, vel, tag, heard: this.heardFrame() });
     else this.node.port.postMessage({ type: MSG_NOTE_ON, trackId, pitch, vel });
     if (this.state.notesStarted === this.state.notesFinished) this.state.lastNotePeak = 0;
     this.state.notesStarted++;
@@ -795,7 +855,10 @@ export class Engine {
    * @returns {void}
    */
   noteOff(trackId, pitch, tag) {
-    if (!this.node) return;
+    if (!this.node) {
+      if (this.state.status === 'starting' && this.waitingNotes.length < MAX_WAITING_NOTES) this.waitingNotes.push({ type: MSG_NOTE_OFF, trackId, pitch, tag: typeof tag === 'number' ? tag : undefined });
+      return;
+    }
     if (typeof tag === 'number') this.node.port.postMessage({ type: MSG_NOTE_OFF, trackId, pitch, tag, heard: this.heardFrame() });
     else this.node.port.postMessage({ type: MSG_NOTE_OFF, trackId, pitch });
   }
@@ -857,7 +920,28 @@ export class Engine {
 
   /** Every sounding note fades out quickly. @returns {void} */
   allNotesOff() {
+    this.waitingNotes = [];
     if (this.node) this.node.port.postMessage({ type: MSG_ALL_OFF });
+  }
+
+  /**
+   * Batch 1 (item 23 G): hear a sound before it is loaded. `track` is a whole Track of its own
+   * (made for this; never in the song), `notes` its notes in ms from now. A preview before it is
+   * cut at once. Nothing happens before the sound thread is up.
+   * @param {any} track
+   * @param {{at: number, len: number, pitch: number, vel: number}[]} notes
+   * @param {{gain: number, waitMs: number, maxMs: number}} opts
+   * @returns {boolean} false when there is no sound thread yet
+   */
+  preview(track, notes, opts) {
+    if (!this.node) return false;
+    this.node.port.postMessage({ type: MSG_PREVIEW, track, notes, gain: opts.gain, waitMs: opts.waitMs, maxMs: opts.maxMs });
+    return true;
+  }
+
+  /** Cuts every preview now (a quick fade). @returns {void} */
+  previewStop() {
+    if (this.node) this.node.port.postMessage({ type: MSG_PREVIEW_STOP });
   }
 
   /** @returns {number} the master volume the speakers should get right now */

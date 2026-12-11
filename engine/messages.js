@@ -71,6 +71,19 @@ export const MSG_SOUND_ADD = 'soundAdd';
 /** The sound bank forgets a sound (notes playing it play on). Carries { key }. */
 export const MSG_SOUND_FORGET = 'soundForget';
 
+/**
+ * Batch 1: hear a sound clicked in the browser before it is loaded. Carries { track, notes, gain,
+ * waitMs, maxMs }: track is a whole Track of its own (never in the song, never sent to friends),
+ * notes [{ at, len, pitch, vel }] in ms from the start. It plays straight into the master (no
+ * mixer track, none of the instrument's effects), at `gain`. A preview that came before fades out
+ * at once. It waits up to waitMs for its wavetables or sounds, and is cut (a quick fade) maxMs
+ * after it starts.
+ */
+export const MSG_PREVIEW = 'preview';
+
+/** Cut every preview now (a quick fade). Carries nothing. */
+export const MSG_PREVIEW_STOP = 'previewStop';
+
 // ------------------------------------------------------------------ sound thread -> page
 
 /** About 30 times a second: levels and load. Carries a Meter. */
@@ -167,6 +180,8 @@ export const MSG_SOUND_MADE = 'soundMade';
  * @property {number} countIn         item 57: steps still to come before a counted-in play starts (0 = no
  *                                    count-in under way)
  * @property {number} clicks          metronome clicks made since the start (for checks)
+ * @property {number} previews        batch 1: browser previews made since the start (for checks)
+ * @property {number} previewPeak     the loudest preview sample since the last meter (before the master)
  * @property {{kind: string, id: string, sub: string, param: string, value: number}[]} [auto]   item 58 (song
  *                                    format 10): the controls automation holds now and their values in real
  *                                    units (song/auto.js targets); a control not listed shows its own value

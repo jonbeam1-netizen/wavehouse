@@ -98,6 +98,7 @@ label.pill-btn { display: inline-flex; align-items: center; }
 }
 .own-use-btn:hover, .own-use-btn:focus-visible { background: var(--bg-hover); outline: none; }
 .own-use-btn.is-current { border-color: var(--accent-dim); background: var(--accent-fill); }
+.own-use-btn.is-previewing { box-shadow: inset 2px 0 0 var(--accent); }
 .own-icon { flex: none; width: var(--drum-icon-size); height: var(--drum-icon-size); fill: none; stroke: var(--own-file); stroke-width: var(--drum-icon-w); stroke-linecap: round; stroke-linejoin: round; }
 .own-thumb { flex: none; width: 2.6rem; height: 0.9rem; }
 .own-thumb path { fill: var(--smp-wave-dim); stroke: none; }

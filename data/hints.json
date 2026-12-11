@@ -330,6 +330,33 @@
       "name": "Search",
       "text": "Type to find a sound by its name."
     },
+    "browser.sound": {
+      "text": "Click to hear it. Double-click it, or click its arrow, to load it.",
+      "how": "Click: hear · Double-click: load · Drag: onto an instrument"
+    },
+    "browser.bankSound": {
+      "text": "Click to hear it. Double-click to give it to the picked sampler or pad.",
+      "how": "Click: hear · Double-click: load · Drag: onto a sampler or pad row"
+    },
+    "browser.ownSound": {
+      "text": "A sound loaded into this song. Click to hear it, double-click to use it.",
+      "how": "Click: hear · Double-click: load · Drag: onto a sampler or pad row"
+    },
+    "browser.load": {
+      "text": "Loads it on the selected instrument, the same as a double-click."
+    },
+    "browser.loadBank": {
+      "text": "Gives it to the selected sampler (or the picked pad of a kit)."
+    },
+    "tapTempo": {
+      "name": "Tap tempo",
+      "text": "Tap with the beat: the tempo follows. Stop for 2 seconds to set it.",
+      "how": "Click in time · Shift+T"
+    },
+    "previewToggle": {
+      "name": "Hear sounds in the Browser",
+      "text": "On: a click on a sound in the Browser plays it, short and quiet."
+    },
     "trackSelect": {
       "name": "Instrument",
       "text": "Picks this instrument: the piano roll and its window show it."
@@ -644,6 +671,14 @@
     "seq.show": "Show",
     "seq.newRow": "Drag a sound from the browser to here for a new instrument, or onto an instrument to change its sound.",
     "seq.noHits": ["No hits in this pattern yet. Open the kit (the arrow at the left) to paint steps.", "No hits yet. Open the kit (the arrow).", "No hits. Open the kit (arrow).", "No hits yet"],
-    "seq.clickRoll": ["Click to write notes in the piano roll", "Click for the piano roll", "Piano roll"]
+    "seq.clickRoll": ["Click to write notes in the piano roll", "Click for the piano roll", "Piano roll"],
+    "browser.help": "Click a sound to hear it. Double-click it, or click the arrow beside it, to load it on the selected instrument. Drag it onto an instrument in the sequencer to change its sound, onto a pad row of a kit for that pad, or onto the sequencer’s last line for a new instrument.",
+    "browser.noMatch": "No sound with that name here.",
+    "browser.searchHolder": "Search by name",
+    "top.tap": "Tap",
+    "settings.browser": "Browser",
+    "settings.preview": "Hear a sound when you click it",
+    "settings.previewOn": "On: a click on a sound in the Browser plays it, short and quiet. Double-click or drag to load it.",
+    "settings.previewOff": "Off: a click on a sound in the Browser does nothing. Double-click or drag to load it."
   }
 }

@@ -20,7 +20,7 @@ import { iconSvg, setIcon } from './drumIcons.js';
 import { soundOutline, outlinePath, FILE } from './soundBank.js';
 import { bytesText } from '../engine/sounds/pcm.js';
 import {
-  ACTION_SOUND_FILE, ACTION_SOUND_PICK, ACTION_PRESET_LOAD, ACTION_OWN_SOUND_RENAME_START, ACTION_OWN_SOUND_RENAME,
+  ACTION_SOUND_FILE, ACTION_SOUND_PICK, ACTION_PRESET_LOAD, ACTION_SOUND_PREVIEW, ACTION_OWN_SOUND_RENAME_START, ACTION_OWN_SOUND_RENAME,
   ACTION_OWN_SOUND_REMOVE, ACTION_SOUND_NOTE_CLOSE, ACTION_SOUNDS_ACCEPT, ACTION_SOUNDS_RETRY,
 } from '../input/actions.js';
 
@@ -286,7 +286,7 @@ export function createSongSoundList(ctx) {
       W.setText(use, useText(ui));
       load.target(target.track, target.pad);
       const k = JSON.stringify([o.order.map((id) => { const st = o.states[id]; const m = stateMark(st); return [id, st.name, st.seconds, st.bytes, st.users.length, usersText(song, defs, st), m ? m.short + m.why : '']; }),
-        o.renaming, target, ctx.mode]);
+        o.renaming, target, ctx.mode, ctx.mode === 'picker' ? '' : ui.previewId]);
       if (k !== key) {
         key = k;
         thumbs = new Map();
@@ -303,12 +303,15 @@ export function createSongSoundList(ctx) {
             use1.dataset.pad = target.pad;
             use1.dataset.hint = st.name + ': click to use it';
           } else {
-            use1.dataset.action = ACTION_PRESET_LOAD;
+            // Batch 1: a click plays it, a double-click loads it (as every Browser list does).
+            use1.dataset.action = ACTION_SOUND_PREVIEW;
+            use1.dataset.dblaction = ACTION_PRESET_LOAD;
             use1.dataset.id = FILE + id;
             use1.dataset.sound = FILE + id;
-            use1.dataset.hint = st.name + ': click to give it to the selected sampler (or the picked pad of the selected kit). Drag it onto a sampler, onto a pad row of a kit, or onto empty space for a new sampler.';
+            use1.dataset.hint = 'browser.ownSound|' + (st.name || 'Sound');
           }
           W.setClass(use1, 'is-current', target.current === id);
+          if (ctx.mode !== 'picker') W.setClass(use1, 'is-previewing', ui.previewId === FILE + id);
           const thumb = W.svg('svg', { class: 'smp-thumb own-thumb', viewBox: '0 0 ' + THUMB_W + ' ' + THUMB_H, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
           const path = /** @type {SVGPathElement} */ (/** @type {unknown} */ (W.svg('path', { d: 'M0 ' + THUMB_H / 2 + 'H' + THUMB_W })));
           thumb.append(path);
