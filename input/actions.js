@@ -250,10 +250,49 @@ export const ACTION_PLACE_KNIFE = 'placeKnife';
 /** Item 92 (playlist): cut blocks where the knife crossed them, one undo step. { cuts: [{id, step}], gesture } */
 export const ACTION_PLACE_SLICE = 'placeSlice';
 /**
- * Item 92 (playlist): Shift + wheel over a lane's name moves the lane up or down (its blocks and its
- * mute trade places with the next lane's; FL's reorder of tracks). { lane, dir: -1|1 }
+ * Item 92 (playlist): Shift + wheel over a lane's name moves the lane up or down (its blocks, its
+ * mute, and from song format 15 its name and colour trade places with the next lane's; FL's reorder
+ * of tracks). { lane, dir: -1|1 }
  */
 export const ACTION_LANE_MOVE = 'laneMove';
+/**
+ * Song format 15 (FL's mute tool): mute or unmute blocks. Shared with friends; one gesture is one
+ * undo step. { ids, value: true|false|'toggle', gesture? } ('toggle': each block the other way)
+ */
+export const ACTION_PLACE_MUTE = 'placeMute';
+/** FL's Alt+M / Alt+Shift+M: mute or unmute the picked blocks (while the playlist is worked in). { value: true|false } */
+export const ACTION_PLACE_MUTE_PICKED = 'placeMutePicked';
+/** A click on a playlist lane's name: it becomes the lane F2 renames. { lane } */
+export const ACTION_LANE_PICK = 'lanePick';
+/** Right click on a playlist lane's name: its menu (FL's track menu). { lane } */
+export const ACTION_LANE_MENU = 'laneMenu';
+/**
+ * Rename a playlist lane: its menu opens with the name ready to type over (a double-click on its
+ * name; F2 renames the lane under the pointer, else the one last clicked). { lane? }
+ */
+export const ACTION_LANE_RENAME = 'laneRename';
+/** A playlist lane's own name typed in its menu ('' = "Track N"). Song format 15. { lane, value } */
+export const ACTION_LANE_NAME = 'laneName';
+/** A playlist lane's own colour from its menu (-1 = none). Song format 15. { lane, color } */
+export const ACTION_LANE_COLOR = 'laneColor';
+/**
+ * One item of a playlist lane's menu: 'muteClips', 'unmuteClips', 'insert' (a new lane here, this
+ * one and those under it move down), 'delete' (the lane and its blocks; those under it move up),
+ * 'clone' (a copy of the lane, its blocks too, under it), 'up', 'down'. One undo step each,
+ * shared with friends. { lane, tool }
+ */
+export const ACTION_LANE_TOOL = 'laneTool';
+/**
+ * FL's Ctrl + right-drag: zoom the playlist or the piano roll to the area dragged over.
+ * Playlist: { view: 'playlist', fromStep, toStep, laneA, laneB }; piano roll: { view: 'roll',
+ * fromStep, toStep, pitchA, pitchB }
+ */
+export const ACTION_ZOOM_AREA = 'zoomArea';
+/**
+ * FL's Ctrl + right click (no drag): back to the view before the last zoom to an area; when there is
+ * none, zoom out to the whole song (playlist) or pattern (piano roll), and the next one goes back. { view }
+ */
+export const ACTION_UNZOOM = 'unzoom';
 /** Cut a block in two at a song step (the Split tool). { id, step } */
 export const ACTION_PLACE_SPLIT = 'placeSplit';
 /** Open a block's pattern in the piano roll (a double-click). { id } */

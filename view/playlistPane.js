@@ -9,8 +9,10 @@
 //   picked one marked  | many as the song has  |   gives presses their meaning)
 //                      | lanes: limits.maxLanes)|
 //
-// Lanes are free: any pattern can sit on any lane, and a lane has no data of its own (its name is
-// only its number). A click on empty space puts the picked pattern there, also an empty one. A
+// Lanes are free: any pattern can sit on any lane. What a lane holds of its own is in song.lanes:
+// its mute (format 14), its name and colour (format 15; "Track N" and no colour when it has none).
+// A right click on a lane's name opens its menu (FL's track menu, view/playlistMenu.js), a
+// double-click names it. A muted block (format 15, FL's mute tool) is drawn grey. A click on empty space puts the picked pattern there, also an empty one. A
 // press on a block makes its pattern the picked one everywhere.
 //
 // The timeline is not a scrolling box: it draws the part of the song that uiState.playlist says is
@@ -38,10 +40,13 @@
 
 import * as W from './widgets/index.js';
 import { drawPatternPicture, blockPatternChoices, patternName, patternToken, patternTint } from './patterns.js';
-import { STEPS_PER_BAR, TICKS_PER_STEP, placementOffset, placementQuiet, laneMuted } from '../song/song.js';
+import { STEPS_PER_BAR, TICKS_PER_STEP, placementOffset, placementQuiet, laneMuted, placementSilent, laneInfo, laneLabel } from '../song/song.js';
 import { sortedPoints, autoShape } from '../song/auto.js';
 import { PL_SNAPS, PL_TOOLS, PL_ZOOM, brushLength } from '../uiState.js';
-import { ACTION_LOOP_TOGGLE, ACTION_PLACE_MENU, ACTION_MARKER_ADD, ACTION_PLAYLIST_FIT, ACTION_COMPACT_TOGGLE, ACTION_FOLLOW_TOGGLE, ACTION_LANE_MUTE, ACTION_LANE_MOVE } from '../input/actions.js';
+import {
+  ACTION_LOOP_TOGGLE, ACTION_PLACE_MENU, ACTION_MARKER_ADD, ACTION_PLAYLIST_FIT, ACTION_COMPACT_TOGGLE, ACTION_FOLLOW_TOGGLE, ACTION_LANE_MUTE, ACTION_LANE_MOVE,
+  ACTION_LANE_PICK, ACTION_LANE_MENU, ACTION_LANE_RENAME,
+} from '../input/actions.js';
 import { createPresenceLayer } from './presence.js';
 import { createPlaylistMenu } from './playlistMenu.js';
 import { createPatternList } from './patternList.js';
@@ -57,7 +62,7 @@ import { createPatternList } from './patternList.js';
  * lanes fit under its ruler. appPlaylist.js reads it for "zoom to fit", for zooming about the
  * middle and for how far the lanes can scroll.
  */
-export const playlistViewport = { w: 0, h: 0, namesW: 0, rows: 1 };
+export const playlistViewport = { w: 0, h: 0, namesW: 0, rows: 1, rulerH: 0 };
 
 /** Steps in a beat. */
 const BEAT = 4;
@@ -185,7 +190,7 @@ export function createPlaylistPane(ctx) {
   const preview = W.el('div', 'pl-preview');
   glow.hidden = cutLine.hidden = preview.hidden = true;
   over.append(preview, glow, cutLine);
-  const menu = createPlaylistMenu();
+  const menu = createPlaylistMenu(ctx.screen);
 
   /** @type {{song: Song, ui: UiState, session: Session}|null} */
   let view = null;
@@ -278,7 +283,7 @@ export function createPlaylistPane(ctx) {
     /** @type {Map<string, Placement[]>} */
     const byPattern = new Map();
     for (const p of Object.values(song.placements)) {
-      if (!song.patterns[p.patternId] || laneMuted(song, p.lane)) continue;
+      if (!song.patterns[p.patternId] || placementSilent(song, p)) continue;
       const list = byPattern.get(p.patternId);
       if (list) list.push(p); else byPattern.set(p.patternId, [p]);
     }
@@ -318,6 +323,7 @@ export function createPlaylistPane(ctx) {
     const lineW = W.tokenPx('--pl-grid-line-w', 1);
     const rowsBottom = Math.min(h, yOfRow(lanes));
     playlistViewport.rows = Math.max(1, Math.floor((h - rulerH) / rowH));
+    playlistViewport.rulerH = rulerH;
 
     // ---- lanes ----
     c.fillStyle = W.token('--bg-panel');
@@ -376,6 +382,8 @@ export function createPlaylistPane(ctx) {
       emptyText: W.token('--pl-block-empty-text'), patternId: ui.patternId,
       // Batch 4: a block on a muted lane is dimmed all over by the same wash as a quiet stretch.
       mutedWash: W.token('--pl-block-quiet-wash'),
+      // Song format 15: a muted block is drawn grey (FL's mute tool).
+      mutedFilter: 'grayscale(' + W.tokenNumber('--pl-block-muted-gray', 1) + ') brightness(' + W.tokenNumber('--pl-block-muted-bright', 0.62) + ')',
     };
     const quietMap = quietBlocks(song);
     c.save();
@@ -396,9 +404,12 @@ export function createPlaylistPane(ctx) {
       const bw = Math.max(MIN_BLOCK_W, pmt.lengthSteps * geo.zoomX - 1);
       const bh = rowH - look.gap * 2;
       if (x + bw < 0 || x > w || y + bh < rulerH || y > h) continue;
-      // A block plays every instrument of its pattern, so no single instrument's mute dims it.
+      // A block plays every instrument of its pattern, so no single instrument's mute dims it. A
+      // muted block (song format 15) is drawn grey all through, its picked edge too.
+      if (pmt.muted === true) { c.save(); c.filter = look.mutedFilter; }
       if (clip) drawAutoBlock(c, song, clip, pmt, { x, y, w: bw, h: bh }, look, pl.picked.has(pmt.id), font, ui.auto.clipId);
       else drawBlock(c, song, pmt, { x, y, w: bw, h: bh }, look, quietMap.get(pmt.id) || null, pl.picked.has(pmt.id), font);
+      if (pmt.muted === true) c.restore();
       // Batch 4 (item 17 E): the lane is muted: its blocks (patterns and automation clips) do not
       // play, so the whole block is dimmed, name and all.
       if (laneMuted(song, pmt.lane)) {
@@ -889,7 +900,8 @@ export function createPlaylistPane(ctx) {
     }
     let cursor = '';
     if (hv) {
-      if (hv.part === 'blockStart' || hv.part === 'blockEnd') cursor = splitting ? 'crosshair' : 'ew-resize';
+      if (pl.tool === 'mute' && hv.part.startsWith('block')) cursor = 'pointer';
+      else if (hv.part === 'blockStart' || hv.part === 'blockEnd') cursor = splitting ? 'crosshair' : 'ew-resize';
       else if (hv.part === 'block') cursor = splitting ? 'crosshair' : 'grab';
       else if (hv.part === 'loopStart' || hv.part === 'loopEnd') cursor = 'ew-resize';
       else if (hv.part === 'loop') cursor = 'grab';
@@ -905,39 +917,63 @@ export function createPlaylistPane(ctx) {
   /** The lane names, rebuilt only when what shows changed. */
   let namesKey = '';
   /**
-   * The names of the lanes in view: "Track 1", "Track 2"... Its name is only its number. Batch 4
-   * (item 17 E, song format 14): before it, the lane's light, the FL way: lit while the lane's
-   * blocks play, dark while it is muted; a click mutes or unmutes it for everyone in the room.
+   * The names of the lanes in view: their own (song format 15), else "Track 1", "Track 2"... with
+   * their own colour as a strip down the left and a tint. Batch 4 (item 17 E, song format 14):
+   * before the name, the lane's light, the FL way: lit while the lane's blocks play, dark while it
+   * is muted; a click mutes or unmutes it for everyone in the room. A right click on the name opens
+   * the lane's menu (FL's track menu); a double-click names the lane.
    * @param {Song} song
    * @returns {void}
    */
   function drawNames(song) {
-    const muted = song && song.lanes ? Object.keys(song.lanes).filter((k) => laneMuted(song, Number(k))).join(',') : '';
-    const key = geo.scrollY + '|' + geo.rowH + '|' + lanes + '|' + muted;
+    const key = geo.scrollY + '|' + geo.rowH + '|' + lanes + '|' + JSON.stringify(song && song.lanes ? song.lanes : {});
     if (key === namesKey) return;
     namesKey = key;
     const rows = [];
     for (let i = geo.scrollY; i < lanes; i++) {
-      const off = laneMuted(song, i);
+      const info = laneInfo(song, i);
+      const off = info.muted;
+      const label = laneLabel(song, i);
       const row = W.el('div', 'pl-name');
       row.style.height = geo.rowH + 'px';
-      row.dataset.hint = 'pl.lane|Track ' + (i + 1);
+      row.dataset.hint = 'pl.lane|' + label;
       // Item 92: Shift + wheel over the name moves the lane up or down (input/pointer.js).
       row.dataset.wheelAction = ACTION_LANE_MOVE;
       row.dataset.wheelShift = '1';
       row.dataset.lane = String(i);
+      // Song format 15: a click picks the lane (F2 renames it), a double-click names it, a right
+      // click opens its menu.
+      row.dataset.action = ACTION_LANE_PICK;
+      row.dataset.dblaction = ACTION_LANE_RENAME;
+      row.dataset.context = ACTION_LANE_MENU;
       W.setClass(row, 'is-alt', i % 2 === 1);
       W.setClass(row, 'is-muted', off);
+      W.setClass(row, 'is-colored', info.color >= 0);
+      W.setClass(row, 'is-named', !!info.name);
+      if (info.color >= 0) row.style.setProperty('--lane-color', 'var(--track-' + info.color + ')');
       const light = button('pl-light', '', ACTION_LANE_MUTE);
       light.dataset.lane = String(i);
-      light.dataset.hint = (off ? 'pl.laneMuted' : 'pl.laneMute') + '|Track ' + (i + 1);
-      light.setAttribute('aria-label', (off ? 'Unmute' : 'Mute') + ' Track ' + (i + 1));
+      light.dataset.hint = (off ? 'pl.laneMuted' : 'pl.laneMute') + '|' + label;
+      light.setAttribute('aria-label', (off ? 'Unmute' : 'Mute') + ' ' + label);
       light.setAttribute('aria-pressed', off ? 'true' : 'false');
       W.setClass(light, 'is-on', off);
-      row.append(light, W.el('span', 'pl-name-text', 'Track ' + (i + 1)));
+      const text = W.el('span', 'pl-name-text', label);
+      text.title = label;
+      row.append(light, text);
       rows.push(row);
     }
     names.replaceChildren(...rows);
+  }
+
+  /**
+   * The screen box of a lane's name (for its menu), or the top of the names when it is out of view.
+   * @param {number} lane
+   * @returns {{left: number, top: number, bottom: number}}
+   */
+  function laneAnchor(lane) {
+    const row = names.querySelector('[data-lane="' + lane + '"]');
+    const r = (row instanceof HTMLElement ? row : names).getBoundingClientRect();
+    return { left: r.left, top: r.top, bottom: row ? r.bottom : r.top };
   }
 
   /**
@@ -1015,6 +1051,14 @@ export function createPlaylistPane(ctx) {
         const left = box0.left + (f ? Math.max(0, f.x) : 0);
         const top = box0.top + (f ? f.h : geo.rulerH);
         menu.update(ui, { kind: 'marker', anchor: { left, top, bottom: top }, marker: { id: m.id, name: song.markers[m.id].name, place: placeText(song.markers[m.id].step) } });
+      } else if (m && m.kind === 'lane' && m.lane >= 0 && m.lane < lanes) {
+        const info = laneInfo(song, m.lane);
+        const count = Object.values(song.placements).filter((p) => p.lane === m.lane).length;
+        const mutedCount = Object.values(song.placements).filter((p) => p.lane === m.lane && p.muted === true).length;
+        menu.update(ui, {
+          kind: 'lane', anchor: laneAnchor(m.lane),
+          lane: { lane: m.lane, number: m.lane + 1, name: info.name, label: laneLabel(song, m.lane), color: info.color, blocks: count, muted: mutedCount, first: m.lane === 0, last: m.lane === lanes - 1, naming: !!m.naming },
+        });
       } else menu.update(ui, null);
     },
     /**

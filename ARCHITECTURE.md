@@ -50,7 +50,7 @@ Defs {
 
 Files: `data/synthParams.json`, `data/drumParams.json`, `data/samplerParams.json`, `data/sounds.json`, `data/effectParams.json`, `data/limits.json`, `data/wavetables.json`, `data/presets.json` (the engine owner writes these). Values in the song are always in real units (Hz, ms, 0 to 1), never knob positions.
 
-## The song (format 14, the FL way: patterns, the mixer, the sampler, players' own sounds, mixer routes, the pan law and more values per note, automation, the arpeggiator, the sound's name, the drawn velocity and note curves, lane mute)
+## The song (format 15, the FL way: patterns, the mixer, the sampler, players' own sounds, mixer routes, the pan law and more values per note, automation, the arpeggiator, the sound's name, the drawn velocity and note curves, lane mute, block mute and lane names)
 
 A pattern is one thing for the whole song and holds every instrument. The playlist has free lanes: any pattern can sit on any lane. `song/README.md` says the same in more words; the header of `song/edits.js` is the full reference for the edits.
 
@@ -59,7 +59,7 @@ A pattern is one thing for the whole song and holds every instrument. The playli
 ```
 Song      { format: 10, name, bpm, swing (0..1), panLaw: 'old'|'even',   // format 9: how every pan turns a sound
             autos: {[id]: AutoClip},                    // format 10: automation clips (song/auto.js); their blocks are placements
-            lanes: {[lane]: { muted: true }},           // format 14: muted playlist lanes only (see "Added for batch 4")
+            lanes: {[lane]: { muted?, name?, color? }}, // format 14, 15: only lanes with a mute, name or colour (see "Added for batch 4", "Added for song format 15")
             trackOrder: id[], tracks: {[id]: Track},
             patternOrder: id[], patterns: {[id]: Pattern},      // patternOrder lists every pattern once, like trackOrder
             placements: {[id]: Placement}, markers: {[id]: Marker},
@@ -92,7 +92,7 @@ Part      { notes: {[id]: Note},           // note ids only need to differ insid
             rowSteps: {[pitch]: steps} }   // a loop length per row (pad or key)
 Note      { id, start, length, pitch (0..127), vel (0..1), chance (0..1), repeat (1..4),   // drums: pitch = 36 + pad index
             pan (-1..1), release (0.25..4), slide (0..1000 ms) }   // format 9: see "Added for item 58"
-Placement { id, patternId, lane (0..limits.maxLanes-1),          // a block on the playlist; a lane's mute is in song.lanes (format 14); patternId may name an AutoClip (format 10)
+Placement { id, patternId, lane (0..limits.maxLanes-1),          // a block on the playlist; muted (format 15); a lane's mute, name and colour are in song.lanes (format 14, 15); patternId may name an AutoClip (format 10)
             startStep, lengthSteps,                              // longer than the pattern = it repeats, shorter = only that part
             offsetSteps, name, color }                           // color -1 = the pattern's colour
 Marker    { id, step, name }
@@ -147,7 +147,7 @@ A part is only kept while it holds something: the first note (or row length) of 
 | `placeAdd` | placement {id, patternId, lane, startStep, lengthSteps?, offsetSteps?, name?, color?}, ifFree? | `lane` is required (clamped to the lanes there are); item 78: `ifFree: true` refuses the add when a block overlaps it on its lane by then |
 | `placeRemove` | placementId | |
 | `placeSet` | placementId, changes: {startStep?, lengthSteps?, offsetSteps?, patternId?, lane?, name?, color?} | `lane`: move the block to another lane; `patternId`: any pattern |
-| `laneSet` | lane, key: `muted`, value | format 14: a playlist lane muted (listed in `song.lanes`) or unmuted (taken out); a lane outside 0..maxLanes-1 is refused |
+| `laneSet` | lane, key: `muted` \| `name` \| `color`, value | format 14: a playlist lane muted or unmuted; format 15: named (text, cut to 64) or coloured (-1..11); only keys away from their start value are kept, a lane with none is taken out of `song.lanes`; a lane outside 0..maxLanes-1 is refused |
 | `markerAdd` / `markerRemove` / `markerSet` | marker / markerId / markerId, changes | |
 | `autoAdd` / `autoRemove` / `autoRestore` | auto / autoId / auto, placements | format 10: an automation clip; remove takes its blocks along, restore brings them back |
 | `autoSet` | autoId, key: `name`, `color`, `lengthSteps`; value | |
@@ -1123,6 +1123,18 @@ Jon's ruling (`archive/notes/item92-fl-mouse-gaps.md`): "Anything that FL does, 
 
 Kept: both-end resize (19), the wheel over the ruler zooms (75), a ruler drag sets the loop (79), a click on empty space with blocks picked only lets go (66). The paint preview hides while the knife is out and where a block now lies.
 
-**Not built (they need a song format change or are not FL):** a per-block mute (FL mutes clips with Right-Alt + click or the Mute tool; its Alt + right click auditions a clip, it does not mute); track names, colours and the track menu (insert, delete, clone, mute all clips); solo on a lane (Ctrl + click or right click on FL's mute light; the manager's pick was no solo). Also not built, FL has them and they need no format change: Ctrl + right-drag zooms to an area, Ctrl + right click un-zooms; double right-click picks the Mute tool.
+**Not built at the time (built since in song format 15, see "Added for song format 15"; solo stays not built):** a per-block mute (FL mutes clips with Right-Alt + click or the Mute tool; its Alt + right click auditions a clip, it does not mute); track names, colours and the track menu (insert, delete, clone, mute all clips); solo on a lane (Ctrl + click or right click on FL's mute light; the manager's pick was no solo). Also not built, FL has them and they need no format change: Ctrl + right-drag zooms to an area, Ctrl + right click un-zooms; double right-click picks the Mute tool.
 
 **Checks.** Play check `tools/playcheck/item92playlist.js` (in the full page, and alone with `?only=item92pl`): every gesture above with real pointer, modifier and wheel events, undo of each, Escape on the knife, and the old ways that stay (Shift + wheel scrolls, a right-drag without the hold rubs out). Pictures: `reference/shots/item92b/` (knife and paint run in progress, 1366 x 768).
+
+## Added for song format 15 (net protocol 15): FL's block mute, lane names and colours, zoom to an area
+
+**Block mute.** Every block carries `muted` (`placeSet` / `placeAdd`). `placementSilent(song, pl)` in `song/song.js` (the block or its lane muted) replaces `laneMuted` in the sequencer (`act` and item 73's rivals), in the WAV export's song end (`engine.renderWav`) and in `autoLines` (`song/auto.js`), so a muted block sounds exactly like a block taken away. The playlist draws it greyed (a canvas filter, theme values `--pl-block-muted-gray`, `--pl-block-muted-bright`). Ways to mute, FL's: the **Mute** tool (next to Draw, Select, Split; a click mutes or unmutes a block, a drag over blocks mutes or unmutes each one it crosses, the first block decides which), a **double right-click on empty space** picks the Mute tool (`secondaryDouble` in the surface handlers, `input/pointer.js`), **Right Alt + click** on a block mutes or unmutes the picked blocks (or that block; `input/pointer.js` knows Right Alt by its key code, `mods.altR`, and does not count it as Ctrl, because Windows sends Right Alt as Ctrl + Alt), **Alt+M** mutes and **Alt+Shift+M** unmutes the picked blocks (`data/keymap.json`). Each gesture is one undo step (`placeMute`, `placeMutePicked`).
+
+**Lane names, colours and the track menu.** `song.lanes` holds a lane's `name` and `color` next to its mute (`laneSet`). The track header (`drawNames`) shows the name or "Track N", a coloured lane gets a tint and a strip in its colour (`--pl-lane-tint`, `--pl-lane-strip-w`). A click on the name picks the lane (`lanePick`), a **double-click or F2** opens its menu with the name ready to type (`laneRename`; F2 names the lane under the pointer, else the one picked), a **right-click** opens the menu (`laneMenu`, `view/playlistMenu.js`): name, colour (none or one of 12), Mute all clips, Unmute all clips, Insert one, Delete, Clone, Move up, Move down (`laneTool`). Insert, delete, clone and move are one `batch` of block and `laneSet` edits worked out by `relane` in `appPlaylist.js`; Shift + wheel over a name uses the same swap, so the name and colour now go with the blocks. Insert and clone need the last lane empty, else the player is told. Not built: FL's per-track height ("Size"): lanes share one row height (the row-height fader); a height per lane would change every hit test.
+
+**Zoom to an area (FL).** Ctrl + right-drag in the playlist or the piano roll draws a box (the existing box drawing) and zooms to it (`zoomArea`); Ctrl + right click without a drag goes back to the view before (`unzoom`; `ui.playlist.unzoom`, `ui.roll.unzoom`), and with none shows the whole song (pattern) and then comes back. Ctrl + Shift + right click on a block zooms to that block. Nothing of the song changes.
+
+**Net.** Protocol 15: the new keys travel in ordinary edits; a protocol 14 player is refused on hello.
+
+**Checks.** Song check: format 15, block mute and lane name / colour edits with undo and refusals, the full song with them, the converter 14 -> 15 (also on the recorded `tools/oldsongs/song14.json`), the edit replay recorded again. Engine check group `Block mute` (`tools/enginecheck/lanecheck.js`): muted blocks sound bit for bit like the song without them (item 73's lower block plays), a muted automation block, a mute while playing, the WAV export byte for byte; group `convert` f14-blocks: song14.json converted sounds bit for bit as the engine of d082b48 played it. Net check: protocol 14 refused; block mute, lane name, colour and a lane inserted travel and undo. Play check `tools/playcheck/fltrack.js` (also alone with `?only=fltrack`): every gesture above with real pointer, key and wheel events. Pictures: `reference/shots/fltrack/`.

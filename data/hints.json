@@ -559,7 +559,7 @@
     "pl.lane": {
       "name": "Lane",
       "text": "A lane of the playlist. Any pattern can sit on any lane.",
-      "how": "Click the light: mute · Shift+wheel: move the lane up or down"
+      "how": "Right click: menu · Double-click or F2: rename · Shift+wheel: move up or down"
     },
     "pl.laneMute": {
       "name": "Lane mute",
@@ -578,7 +578,7 @@
     "pl.grid.row": {
       "name": "Lane",
       "text": "Click to place the picked pattern, as long as the block you last clicked or stretched.",
-      "how": "Shift+drag: paint a run · Ctrl+drag: pick · Right click, hold, drag: cut"
+      "how": "Shift+drag: paint a run · Ctrl+drag: pick · Ctrl+right-drag: zoom · Double right-click: Mute tool"
     },
     "pl.grid.none": {
       "name": "Playlist",
@@ -598,6 +598,16 @@
       "name": "Block end",
       "text": "Drag to make the block longer or shorter. The next click places that length.",
       "how": "Alt: single steps · Shift: keep the picked blocks"
+    },
+    "pl.grid.muted": {
+      "name": "Muted block",
+      "text": "This block is muted: it stays in the song but does not play.",
+      "how": "Mute tool click or Right Alt+click: unmute · Alt+Shift+M: unmute the picked ones"
+    },
+    "pl.grid.muteTool": {
+      "name": "Mute tool",
+      "text": "Click to mute this block or unmute it. Drag across blocks to do the same to each.",
+      "how": "Right click: remove · Ctrl+drag: pick · Double right-click on a lane: this tool"
     },
     "pl.grid.auto": {
       "name": "Automation block",
@@ -674,6 +684,11 @@
       "name": "Split tool",
       "text": "Click a block to cut it in two where you click.",
       "how": "Ctrl+E: cut at the play start"
+    },
+    "tabSelect:plTool:mute": {
+      "name": "Mute tool",
+      "text": "Click a block to mute it or unmute it; drag across blocks to do the same to each. A muted block is grey and silent.",
+      "how": "Double right-click on a lane · Right Alt+click: mute the picked · Alt+M / Alt+Shift+M"
     },
     "tabSelect:rollTool:draw": {
       "name": "Draw tool",
@@ -920,6 +935,30 @@
     "settings.plSnapSay": "What the playlist snaps to when the game starts.",
     "settings.noteLen": "New note length",
     "settings.noteLenSay": "How long a new note in the piano roll is at first. After that it takes the length of the last note you touched.",
+    "lane.title": "Track",
+    "lane.name": "Name",
+    "lane.nameLabel": "Name of the lane",
+    "lane.nameHint": "A name of its own for the lane. Empty: it is called by its number.",
+    "lane.colorCaption": "Colour",
+    "lane.color": "Colour",
+    "lane.noColor": "No colour",
+    "lane.muteClips": "Mute all clips",
+    "lane.muteClipsHint": "Mute every block on this lane (the lane's light stays as it is)",
+    "lane.unmuteClips": "Unmute all clips",
+    "lane.unmuteClipsHint": "Unmute every muted block on this lane",
+    "lane.insert": "Insert one",
+    "lane.insertHint": "A new empty lane here; this lane and the ones under it move down one",
+    "lane.delete": "Delete",
+    "lane.deleteHint": "Take this lane out with its blocks; the lanes under it move up one",
+    "lane.clone": "Clone",
+    "lane.cloneHint": "A copy of this lane, its blocks, name and colour, right under it",
+    "lane.up": "Move up",
+    "lane.upHint": "Trade places with the lane above (also Shift + wheel over the name)",
+    "lane.down": "Move down",
+    "lane.downHint": "Trade places with the lane below (also Shift + wheel over the name)",
+    "lane.empty": "No blocks on this lane.",
+    "lane.count": "{n} blocks, {m} muted.",
+    "lane.countOne": "1 block, {m} muted.",
     "noteProps.title": "Note properties",
     "noteProps.titleMany": "Note properties · {n} notes",
     "noteProps.many": "Sets every picked note. The key and the times show for one note.",

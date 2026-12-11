@@ -595,7 +595,7 @@ export async function runFilesChecks(onResult) {
     const s = sampleSong('Moving');
     s.autos.AX = { id: 'AX', name: 'Sweep', color: 3, lengthSteps: 32, target: { kind: 'mix', id: '1', sub: '', param: 'pan' },
       points: { p1: { id: 'p1', tick: 0, value: 0, tension: 0.5 }, p2: { id: 'p2', tick: 700, value: 1, tension: 0 } } };
-    s.placements.BX = { id: 'BX', patternId: 'AX', lane: 1, startStep: 16, lengthSteps: 64, offsetSteps: 4, name: '', color: -1 };
+    s.placements.BX = { id: 'BX', patternId: 'AX', lane: 1, startStep: 16, lengthSteps: 64, offsetSteps: 4, name: '', color: -1, muted: false };
     const text = songToFileText(s, { playtest: '0.042' });
     const a = songFromFileText(text, defs);
     return a.error === '' && !!a.song && JSON.stringify(a.song.autos) === JSON.stringify(s.autos) && JSON.stringify(a.song.placements.BX) === JSON.stringify(s.placements.BX) || a.error;

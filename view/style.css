@@ -606,6 +606,10 @@
   --pl-block-quiet-hatch-gap: 7px;
   --pl-block-quiet-edge: rgba(236, 232, 223, 0.45);
   --pl-block-empty-text: rgba(236, 232, 223, 0.5);
+  --pl-block-muted-gray: 1;
+  --pl-block-muted-bright: 0.62;
+  --pl-lane-tint: 22%;
+  --pl-lane-strip-w: 3px;
   --pl-quiet-alpha: 0.42;
   --pl-hover-line: var(--roll-hover-line);
   --pl-cut-line: var(--accent-bright);

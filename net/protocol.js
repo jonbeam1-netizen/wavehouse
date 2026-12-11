@@ -84,8 +84,13 @@ import { hashValue } from '../song/hash.js';
  * 14: song format 14 (batch 4, item 17 E). New op laneSet { lane, key: 'muted', value }: a playlist
  *     lane's mute is part of the song, shared by the room and undone like any edit; the song of
  *     welcome / song carries `lanes`. A player on protocol 13 or older is refused on hello (it would
- *     refuse the mute and play a muted lane's blocks). */
-export const PROTOCOL = 14;
+ *     refuse the mute and play a muted lane's blocks).
+ * 15: song format 15 (the last FL playlist bits). placeAdd / placeSet carry a block's `muted`
+ *     (FL's mute tool), laneSet may set a lane's `name` and `color`; every block in the song of
+ *     welcome / song carries `muted`, and lanes may carry a name and a colour. Inserting, deleting,
+ *     cloning and moving lanes travel as batches of those edits. No new message. A player on
+ *     protocol 14 or older is refused on hello (it would refuse the new keys and play muted blocks). */
+export const PROTOCOL = 15;
 
 /** PeerJS 1.5.4 refuses (silently, with only an 'error' event) one JSON message of this many UTF-8 bytes
  *  or more. net/transport.js sends long messages in pieces under it; net/loopback.js refuses like PeerJS. */

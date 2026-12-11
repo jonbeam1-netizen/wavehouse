@@ -73,12 +73,17 @@ import { soloPaths } from './routes.js';
  *     lane has one thing, `muted`. A muted lane's blocks do not play (patterns and automation clips
  *     alike), and in the top-plays-first rule of item 73 they count as not there. Mute travels to
  *     friends like every edit (laneSet). Songs of format 13 are converted: `lanes: {}` (nothing
- *     muted: they sound the same). */
-export const FORMAT = 14;
+ *     muted: they sound the same).
+ * 15: the last FL playlist bits. A block got `muted` (FL's mute tool: a muted block does not play,
+ *     patterns and automation clips alike, and counts as not there in item 73's rule), and a lane
+ *     in song.lanes may now also hold its own `name` ('' = "Track N") and `color` (-1 = none,
+ *     0..11). Songs of format 14 are converted: every block `muted: false`, lanes as they were
+ *     (they sound the same). */
+export const FORMAT = 15;
 
-/** The oldest song format cleanSong opens. Older songs (formats 1 to 13) are converted first by
+/** The oldest song format cleanSong opens. Older songs (formats 1 to 14) are converted first by
  *  song/convert.js when the game opens them (openAnySong in validate.js). */
-export const OLDEST_FORMAT = 14;
+export const OLDEST_FORMAT = 15;
 
 /** The instrument kinds. 'synth' and 'sampler' play keys (pitch 0..127); 'drums' plays pads. */
 export const TRACK_KINDS = Object.freeze(['synth', 'drums', 'sampler']);
@@ -184,6 +189,11 @@ export const DEFAULTS = Object.freeze({
   placementOffset: 0,
   placementName: '',
   placementColor: -1,
+  /** song format 15: a new block plays */
+  placementMuted: false,
+  /** song format 15: a lane's own name ('' = "Track N") and colour (-1 = none) */
+  laneName: '',
+  laneColor: -1,
   patternName: '',
   patternColor: -1,
   markerName: '',
@@ -482,7 +492,8 @@ export const DEFAULTS = Object.freeze({
  * @property {string} id
  * @property {string} patternId     a pattern's id, or an automation clip's id (format 10)
  * @property {number} lane          whole, 0..limits.maxLanes-1: the playlist row the block sits on.
- *                                  What a lane holds of its own (mute, format 14) is in song.lanes.
+ *                                  What a lane holds of its own (mute, format 14; name and colour,
+ *                                  format 15) is in song.lanes.
  * @property {number} startStep
  * @property {number} lengthSteps   longer than the pattern = it repeats; shorter = it plays only that part
  * @property {number} offsetSteps   whole, 0..MAX_PATTERN_STEPS-1: the step of the pattern the block starts
@@ -490,6 +501,7 @@ export const DEFAULTS = Object.freeze({
  *                                  at its own length inside the block
  * @property {string} name          '' = show the pattern's number or name
  * @property {number} color         -1 = the pattern's colour, else 0..11
+ * @property {boolean} muted        song format 15: the block does not play (FL's mute tool); drawn grey
  */
 
 /**
@@ -552,10 +564,14 @@ export const DEFAULTS = Object.freeze({
  */
 
 /**
- * What a playlist lane holds of its own (song format 14). A lane that is all at its start values
- * is not listed in song.lanes at all, so a mute and its undo give back the exact same song.
+ * What a playlist lane holds of its own (song format 14; name and colour from format 15). Only the
+ * keys that differ from a new lane are listed (muted true, a name that is not '', a colour that is
+ * not -1), and a lane that is all at its start values is not listed in song.lanes at all, so an
+ * edit and its undo give back the exact same song.
  * @typedef {Object} Lane
- * @property {boolean} muted   its blocks do not play (patterns and automation clips)
+ * @property {boolean} [muted]   its blocks do not play (patterns and automation clips)
+ * @property {string} [name]     its own name ('' or left out: "Track N")
+ * @property {number} [color]    its own colour 0..11 (-1 or left out: none)
  */
 
 /**
@@ -841,6 +857,45 @@ export function laneMuted(song, lane) {
   if (!lanes) return false;
   const l = Object.prototype.hasOwnProperty.call(lanes, lane) ? lanes[lane] : undefined;
   return !!l && l.muted === true;
+}
+
+/**
+ * Whether a block plays (song format 15): not when it is muted itself (FL's mute tool) and not
+ * when its lane is muted (format 14). A block that does not play counts as not there in the
+ * top-plays-first rule of item 73. Cheap and without new objects (the sound thread asks it for
+ * every block).
+ * @param {{lanes?: Object<string, Lane>}|null|undefined} song
+ * @param {{lane: number, muted?: boolean}} placement
+ * @returns {boolean}
+ */
+export function placementSilent(song, placement) {
+  return placement.muted === true || laneMuted(song, placement.lane);
+}
+
+/**
+ * What a playlist lane holds of its own, with the start values filled in (song format 15).
+ * @param {{lanes?: Object<string, Lane>}|null|undefined} song
+ * @param {number} lane
+ * @returns {{muted: boolean, name: string, color: number}}
+ */
+export function laneInfo(song, lane) {
+  const lanes = song && song.lanes;
+  const l = lanes && Object.prototype.hasOwnProperty.call(lanes, lane) ? lanes[lane] : undefined;
+  return {
+    muted: !!l && l.muted === true,
+    name: l && typeof l.name === 'string' ? l.name : DEFAULTS.laneName,
+    color: l && typeof l.color === 'number' ? l.color : DEFAULTS.laneColor,
+  };
+}
+
+/**
+ * A lane's name on screen: its own, else "Track N" (counted from 1).
+ * @param {{lanes?: Object<string, Lane>}|null|undefined} song
+ * @param {number} lane
+ * @returns {string}
+ */
+export function laneLabel(song, lane) {
+  return laneInfo(song, lane).name || 'Track ' + (lane + 1);
 }
 
 /**

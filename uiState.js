@@ -225,6 +225,9 @@ import { createWinState } from './windows.js';
  * @property {number} lastPan    item 92: the pan new notes get (-1..1)
  * @property {number} lastRelease item 92: the release new notes get (times the instrument's own)
  * @property {{x0: number, y0: number, x1: number, y1: number}|null} slice   item 92: the slice line being drawn (canvas px)
+ * @property {{zoomX: number, rowH: number, scrollX: number, scrollY: number, drumTop: number}|null} unzoom   the view
+ *                               before a Ctrl + right-drag zoomed to an area (or a Ctrl + right click zoomed out
+ *                               to the whole pattern); the next Ctrl + right click goes back to it (FL)
  * @property {{x0: number, y0: number, x1: number, y1: number}|null} box   the selection box being drawn
  * @property {'draw'|'paint'|'select'} tool   what a press on empty space does (a ROLL_TOOLS id)
  * @property {number} key        the key note of the scale, 0..11 (C = 0). The scale is this player's own
@@ -252,9 +255,13 @@ import { createWinState } from './windows.js';
  * @property {Set<string>} picked   the picked blocks (placement ids)
  * @property {number} snap      what blocks, the loop and the play start snap to, in steps (a PL_SNAPS id).
  *                               Alt while dragging snaps to single steps instead
- * @property {'draw'|'select'|'split'} tool   what a press does (a PL_TOOLS id)
+ * @property {'draw'|'select'|'split'|'mute'} tool   what a press does (a PL_TOOLS id)
  * @property {{part: string, id: string, markerId: string, lane: number, step: number}|null} hover
  *                               what is under the pointer (lane: the lane there, -1 for none; step: the snapped step there)
+ * @property {number} lane       the lane whose name was last clicked (F2 renames it when the pointer is not over a lane)
+ * @property {{zoomX: number, rowH: number, scrollX: number, scrollY: number}|null} unzoom   the view before a
+ *                               Ctrl + right-drag zoomed to an area (or a Ctrl + right click zoomed out to the
+ *                               whole song); the next Ctrl + right click goes back to it (FL)
  * @property {{x0: number, y0: number, x1: number, y1: number}|null} box   the selection box being drawn
  * @property {string[]} fresh    the blocks the press in progress has just painted (they move with the drag)
  * @property {PlaylistClip|null} clip   the copied blocks
@@ -272,7 +279,7 @@ import { createWinState } from './windows.js';
 /**
  * Blocks copied in the playlist: each with its lane, pattern and place counted from the first one.
  * @typedef {Object} PlaylistClip
- * @property {{lane: number, patternId: string, at: number, lengthSteps: number, offsetSteps: number, name: string, color: number}[]} blocks
+ * @property {{lane: number, patternId: string, at: number, lengthSteps: number, offsetSteps: number, name: string, color: number, muted: boolean}[]} blocks
  * @property {number} span   steps from the first block's start to the last block's end
  */
 
@@ -385,12 +392,12 @@ export function createUiState() {
       zoomX: 22, rowH: 14, scrollX: 0, scrollY: 72, fit: null, drumTop: 0, snap: 24, sel: new Set(), lastLength: 24, box: null,
       tool: 'draw', key: 0, scale: '', scaleSnap: false, chord: '', ghosts: true, laneOpen: true, lane: 'vel',
       hover: null, laneHover: '', fresh: [], strum: 1, arp: { dir: 0, octaves: 1 },
-      lastVel: 0.8, lastPan: 0, lastRelease: 1, slice: null,
+      lastVel: 0.8, lastPan: 0, lastRelease: 1, slice: null, unzoom: null,
     },
     playlist: {
       zoomX: PL_ZOOM.zoomX.start, rowH: PL_ZOOM.rowH.start, scrollX: 0, scrollY: 0, picked: new Set(),
       snap: 4, tool: 'draw', hover: null, box: null, fresh: [], clip: null, pasteAt: null,
-      brush: { patternId: '', lengthSteps: 0 }, ghost: null, knife: null,
+      brush: { patternId: '', lengthSteps: 0 }, ghost: null, knife: null, lane: 0, unzoom: null,
     },
     seqKitOpen: new Set(),
     pad: {},
@@ -523,6 +530,7 @@ export const PL_TOOLS = [
   { id: 'draw', label: 'Draw' },
   { id: 'select', label: 'Select' },
   { id: 'split', label: 'Split' },
+  { id: 'mute', label: 'Mute' },
 ];
 
 /** The playlist's zoom limits: CSS px per step, and CSS px per lane. */

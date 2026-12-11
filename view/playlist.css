@@ -60,7 +60,8 @@
 
 .pl-names { overflow: hidden; background: var(--bg-panel); border-right: 1px solid var(--line-2); }
 
-/* A lane's name: only its number ("Track 1"), after its light (batch 4: mute, song format 14). */
+/* A lane's name: its own (song format 15) or its number ("Track 1"), after its light (batch 4: mute,
+   song format 14). A lane with a colour of its own: a strip of it down the left, and a tint behind. */
 .pl-name {
   display: flex;
   align-items: center;
@@ -73,6 +74,14 @@
 }
 
 .pl-name.is-alt { background: var(--pl-row-alt); }
+.pl-name.is-colored {
+  background: color-mix(in srgb, var(--lane-color) var(--pl-lane-tint), var(--pl-row));
+  box-shadow: inset var(--pl-lane-strip-w) 0 0 var(--lane-color);
+}
+.pl-name.is-colored.is-alt { background: color-mix(in srgb, var(--lane-color) var(--pl-lane-tint), var(--pl-row-alt)); }
+.pl-name.is-named .pl-name-text { color: var(--text-1); }
+/* "No colour" in a lane's menu: a slash through an empty swatch. */
+.pl-swatch-none { margin-right: 0.3rem; background: linear-gradient(135deg, var(--bg-inset) 0 46%, var(--line-3) 46% 54%, var(--bg-inset) 54% 100%); }
 /* The lane's light: lit while its blocks play, dark while it is muted (the sequencer's light colours).
    A small dot at the row's left edge, so the name keeps its room; its hit area is larger than the dot. */
 .pl-light {

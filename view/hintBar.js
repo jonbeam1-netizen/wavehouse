@@ -332,6 +332,9 @@ export function createHintBar(ctx) {
     const placed = hv.placementId || hv.id || '';
     if (key === 'pl.grid' && (hv.part === 'block' || hv.part === 'blockStart' || hv.part === 'blockEnd') && placed) {
       const p = song.placements[placed];
+      // Song format 15: with the Mute tool a block says what a click does; a muted block says so.
+      if (p && ui.playlist.tool === 'mute') return key + '.muteTool';
+      if (p && p.muted === true) return key + '.muted';
       if (p && song.autos && song.autos[p.patternId]) return key + '.auto';
     }
     return key + '.' + hv.part;

@@ -31,7 +31,8 @@ import { autoEditHandler } from './surfaces/autoEdit.js';
  * @property {() => string} newGesture                       a fresh gesture string (one undo step)
  * @property {Object<string, any>} state                     the handler's own scratch space, kept per surface
  * @property {boolean} fine                                  Shift is held (fine moves)
- * @property {{shift: boolean, ctrl: boolean, alt: boolean}} mods   modifier keys at the last press or move
+ * @property {{shift: boolean, ctrl: boolean, alt: boolean, altR?: boolean}} mods   modifier keys at the last press or
+ *           move (altR: the Right Alt key is the Alt held; its AltGr Ctrl is left out of ctrl)
  */
 
 /**
@@ -47,6 +48,8 @@ import { autoEditHandler } from './surfaces/autoEdit.js';
  * @property {(ctx: SurfaceContext, hit: any) => void} [secondaryMove]   pointer moved with the right button down
  *           (a handler that has this keeps the pointer for the whole right-drag)
  * @property {(ctx: SurfaceContext) => void} [secondaryRelease]          right button up after such a drag
+ * @property {(ctx: SurfaceContext, hit: any) => (boolean|void)} [secondaryDouble]   a second right press soon after
+ *           the first, in the same place; false given back: it is handled as a plain right press
  * @property {(ctx: SurfaceContext, hit: any, name: string) => void} [hover] pointer moved with no button down (hit null when it left)
  * @property {(ctx: SurfaceContext, hit: any, d: {dx: number, dy: number}) => void} [pan]
  *           pointer moved with the middle button down (dx, dy: CSS px since the last call); a handler

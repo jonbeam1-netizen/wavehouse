@@ -205,12 +205,13 @@
 // noteRemove     patternId, trackId, noteId                        -> noteAdd
 // noteSet        patternId, trackId, noteId, changes {start?, length?, pitch?, vel?, chance?, repeat?, pan?, release?, slide?}
 //                (at least one)                                    -> noteSet (old values)
-// placeAdd       placement {id, patternId, lane, startStep, lengthSteps?, offsetSteps?, name?, color?}
+// placeAdd       placement {id, patternId, lane, startStep, lengthSteps?, offsetSteps?, name?, color?, muted?}
 //                (MAX_PLACEMENTS) Any pattern, also an empty one, on any lane. lane: whole,
 //                0..limits.maxLanes-1 (clamped). lengthSteps left out = the pattern's length.
 //                offsetSteps (whole, 0..MAX_PATTERN_STEPS-1, left out = 0) is the step of the
 //                pattern the block starts playing from; name (cut to 64, left out = '') and
-//                color (whole, -1..11, left out = -1: the pattern's colour) are the block's own.
+//                color (whole, -1..11, left out = -1: the pattern's colour) are the block's own;
+//                muted (song format 15, a boolean, left out = false): the block does not play.
 //                A placement inside patternRestore may carry the same fields. The edits never
 //                check that two blocks on one lane do not overlap (that is the screens' job),
 //                unless the edit says ifFree: true (item 78): then it is refused when another
@@ -218,14 +219,18 @@
 //                on one spot at once).
 //                                                                  -> placeRemove
 // placeRemove    placementId                                       -> placeAdd
-// placeSet       placementId, changes {startStep?, lengthSteps?, offsetSteps?, patternId?, lane?, name?, color?}
+// placeSet       placementId, changes {startStep?, lengthSteps?, offsetSteps?, patternId?, lane?, name?, color?, muted?}
 //                (at least one). patternId: any pattern in the song. lane: moving the block to
-//                another lane.                                     -> placeSet (old values)
-// laneSet        lane, key: 'muted', value (song format 14, item 17 E). lane: a whole number
-//                0..limits.maxLanes-1 (anything else is refused, not clamped); muted: a boolean.
-//                A lane back at its start values (not muted) is taken out of song.lanes, so a
-//                mute and its undo give back the exact same song. A muted lane's blocks do not
-//                play (engine/seq/sequencer.js, song/auto.js autoLines).
+//                another lane. muted (song format 15): a boolean; a muted block does not play
+//                (song.js placementSilent).                        -> placeSet (old values)
+// laneSet        lane, key, value (song format 14, item 17 E; name and color from format 15).
+//                lane: a whole number 0..limits.maxLanes-1 (anything else is refused, not
+//                clamped). key 'muted': a boolean; 'name': text, cut to 64 ('' = "Track N");
+//                'color': whole -1..11 (-1 = none). Only keys away from their start values are
+//                kept, and a lane back at its start values is taken out of song.lanes, so an edit
+//                and its undo give back the exact same song. A muted lane's blocks do not play
+//                (engine/seq/sequencer.js, song/auto.js autoLines). Inserting, deleting, cloning
+//                and moving lanes are batches of placeSet (lane), placeAdd, placeRemove and laneSet.
 //                                                                  -> laneSet (old value)
 // markerAdd      marker {id, step, name?}   (MAX_MARKERS)
 //                step whole 0..MAX_SONG_STEPS, name cut to 64 (left out = '').
@@ -1130,8 +1135,9 @@ function normPlacement(pl, patterns, defs) {
   const offsetSteps = normInt(pl.offsetSteps, 0, MAX_PATTERN_STEPS - 1, DEFAULTS.placementOffset);
   const name = normName(pl.name, DEFAULTS.placementName);
   const color = normInt(pl.color, -1, TRACK_COLORS - 1, DEFAULTS.placementColor);
-  if (lane === null || startStep === null || lengthSteps === null || offsetSteps === null || name === null || color === null) return null;
-  return { id: pl.id, patternId: pl.patternId, lane, startStep, lengthSteps, offsetSteps, name, color };
+  const muted = normBool(pl.muted, DEFAULTS.placementMuted);
+  if (lane === null || startStep === null || lengthSteps === null || offsetSteps === null || name === null || color === null || muted === null) return null;
+  return { id: pl.id, patternId: pl.patternId, lane, startStep, lengthSteps, offsetSteps, name, color, muted };
 }
 
 /**
@@ -2214,13 +2220,14 @@ function placeSet(song, e, defs) {
   const keys = Object.keys(e.changes);
   if (keys.length === 0) return null;
   const pl = song.placements[e.placementId];
-  /** @type {Object<string, number|string>} */
+  /** @type {Object<string, number|string|boolean>} */
   const clean = {};
   for (const key of keys) {
-    /** @type {number|string|null} */
+    /** @type {number|string|boolean|null} */
     let value = null;
     const raw = e.changes[key];
-    if (key === 'startStep') value = normInt(raw, 0, MAX_SONG_STEPS, undefined);
+    if (key === 'muted') value = normBool(raw, undefined);
+    else if (key === 'startStep') value = normInt(raw, 0, MAX_SONG_STEPS, undefined);
     else if (key === 'lengthSteps') value = normInt(raw, 1, MAX_SONG_STEPS, undefined);
     else if (key === 'offsetSteps') value = normInt(raw, 0, MAX_PATTERN_STEPS - 1, undefined);
     else if (key === 'lane') value = normInt(raw, 0, defs.limits.maxLanes - 1, undefined);
@@ -2239,7 +2246,7 @@ function placeSet(song, e, defs) {
     if (value === null) return null;
     clean[key] = value;
   }
-  /** @type {Object<string, number|string>} */
+  /** @type {Object<string, number|string|boolean>} */
   const old = {};
   for (const key of keys) {
     old[key] = /** @type {any} */ (pl)[key];
@@ -2250,17 +2257,34 @@ function placeSet(song, e, defs) {
 
 /** @type {Handler} */
 function laneSet(song, e, defs) {
-  // Song format 14: what a playlist lane holds of its own. Only 'muted' so far.
+  // What a playlist lane holds of its own: its mute (song format 14), its name and colour (15).
   if (!isNumber(e.lane) || !Number.isInteger(e.lane) || e.lane < 0 || e.lane >= defs.limits.maxLanes) return null;
-  if (e.key !== 'muted') return null;
-  const value = normBool(e.value, undefined);
-  if (value === null) return null;
+  /** @type {boolean|string|number|null} */
+  let value = null;
+  if (e.key === 'muted') value = normBool(e.value, undefined);
+  else if (e.key === 'name') value = normName(e.value, undefined);
+  else if (e.key === 'color') value = isNumber(e.value) && Number.isInteger(e.value) && e.value >= -1 && e.value < TRACK_COLORS ? e.value : null;
+  else return null;
+  if (value === null || value === undefined) return null;
   if (!isObj(song.lanes)) song.lanes = {};
   const key = String(e.lane);
-  const old = has(song.lanes, key) && song.lanes[key].muted === true;
-  if (value) song.lanes[key] = { muted: true };
+  /** @type {Object<string, any>} */
+  const lane = has(song.lanes, key) && isObj(song.lanes[key]) ? song.lanes[key] : {};
+  const start = e.key === 'muted' ? false : e.key === 'name' ? DEFAULTS.laneName : DEFAULTS.laneColor;
+  const old = has(lane, e.key) ? lane[e.key] : start;
+  // Only what differs from a new lane is kept, in one order (muted, name, color), so an edit and
+  // its undo give back the exact same song.
+  /** @type {Object<string, any>} */
+  const next = {};
+  for (const k of ['muted', 'name', 'color']) {
+    const v = k === e.key ? value : (has(lane, k) ? lane[k] : undefined);
+    if (v === undefined) continue;
+    if ((k === 'muted' && v === false) || (k === 'name' && v === DEFAULTS.laneName) || (k === 'color' && v === DEFAULTS.laneColor)) continue;
+    next[k] = v;
+  }
+  if (Object.keys(next).length) song.lanes[key] = next;
   else delete song.lanes[key];
-  return { op: OP.laneSet, lane: e.lane, key: 'muted', value: old };
+  return { op: OP.laneSet, lane: e.lane, key: e.key, value: old };
 }
 
 /** @type {Handler} */

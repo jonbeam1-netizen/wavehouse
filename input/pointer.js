@@ -68,6 +68,25 @@ export function startPointer(deps) {
   let active = null;
   /** The last press, for spotting a double-click. */
   let lastPress = { el: /** @type {Element|null} */ (null), at: 0, x: 0, y: 0 };
+  /** The last right press, for spotting a double right-click (FL: the playlist's Mute tool). */
+  let lastRight = { el: /** @type {Element|null} */ (null), at: 0, x: 0, y: 0 };
+  // FL tells the two Alt keys apart (Right Alt + click mutes the picked blocks in the playlist). A
+  // mouse event only says "Alt", so the right one is followed here from its own key events. On many
+  // keyboards Right Alt is AltGr, which also sends a Ctrl: modsOf leaves that Ctrl out.
+  let altRight = false;
+  window.addEventListener('keydown', (ev) => { if (ev.code === 'AltRight') altRight = true; }, { signal, capture: true });
+  window.addEventListener('keyup', (ev) => { if (ev.code === 'AltRight') altRight = false; }, { signal, capture: true });
+  window.addEventListener('blur', () => { altRight = false; }, { signal });
+
+  /**
+   * The keys held with a pointer or wheel event. altR: the Right Alt key (its fake Ctrl left out).
+   * @param {PointerEvent|WheelEvent|MouseEvent} ev
+   * @returns {{shift: boolean, ctrl: boolean, alt: boolean, altR: boolean}}
+   */
+  function modsOf(ev) {
+    const altR = altRight && ev.altKey;
+    return { shift: ev.shiftKey, ctrl: (ev.ctrlKey && !altR) || ev.metaKey, alt: ev.altKey, altR };
+  }
   /** The surface the pointer is over with no button down, for hover. */
   let hovered = /** @type {{surface: Surface, ctx: SurfaceContext}|null} */ (null);
   /** Wheel ticks not yet big enough for one step of a stepped control. */
@@ -160,7 +179,16 @@ export function startPointer(deps) {
     if (ev.button === 2) {
       if (s) {
         const h = SURFACE_HANDLERS[s.surface.name];
-        s.ctx.fine = ev.shiftKey; s.ctx.mods = { shift: ev.shiftKey, ctrl: ev.ctrlKey || ev.metaKey, alt: ev.altKey };
+        s.ctx.fine = ev.shiftKey; s.ctx.mods = modsOf(ev);
+        // A second right press soon after the first, in the same place: a handler with
+        // secondaryDouble may take it (false given back: it goes on as a plain right press).
+        if (h && h.secondaryDouble) {
+          const t = performance.now();
+          const near = Math.abs(ev.clientX - lastRight.x) < 6 && Math.abs(ev.clientY - lastRight.y) < 6;
+          const double = lastRight.el === s.surface.element && near && t - lastRight.at < cfg.doublePressMs;
+          lastRight = double ? { el: null, at: 0, x: 0, y: 0 } : { el: s.surface.element, at: t, x: ev.clientX, y: ev.clientY };
+          if (double && h.secondaryDouble(s.ctx, hitAt(s, ev)) !== false) return;
+        }
         if (h && h.secondaryPress) h.secondaryPress(s.ctx, hitAt(s, ev));
         // A surface that gives a right-drag its own meaning (rub out along the way, draw a ramp)
         // keeps the pointer until the button comes up.
@@ -176,7 +204,7 @@ export function startPointer(deps) {
       const h = s ? SURFACE_HANDLERS[s.surface.name] : null;
       if (s && h && h.pan) {
         ev.preventDefault();
-        s.ctx.mods = { shift: ev.shiftKey, ctrl: ev.ctrlKey || ev.metaKey, alt: ev.altKey };
+        s.ctx.mods = modsOf(ev);
         // Item 92: a surface may want to know where the middle drag began (the piano roll's keys).
         if (h.panPress) h.panPress(s.ctx, hitAt(s, ev));
         capture(s.surface.element, ev.pointerId);
@@ -216,7 +244,7 @@ export function startPointer(deps) {
       ev.preventDefault();
       // A knob keeps the focus after a click; working on a surface hands the arrow keys back to it.
       if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
-      s.ctx.fine = ev.shiftKey; s.ctx.mods = { shift: ev.shiftKey, ctrl: ev.ctrlKey || ev.metaKey, alt: ev.altKey };
+      s.ctx.fine = ev.shiftKey; s.ctx.mods = modsOf(ev);
       const hit = hitAt(s, ev);
       // Only surfaces that give a double-click its own meaning look for one. A handler that gives
       // false back did not want this one (item 92: the piano roll's double-click means something
@@ -334,7 +362,7 @@ export function startPointer(deps) {
 
     if (active.kind === 'surface') {
       const h = SURFACE_HANDLERS[active.s.surface.name];
-      active.s.ctx.fine = ev.shiftKey; active.s.ctx.mods = { shift: ev.shiftKey, ctrl: ev.ctrlKey || ev.metaKey, alt: ev.altKey };
+      active.s.ctx.fine = ev.shiftKey; active.s.ctx.mods = modsOf(ev);
       const fn = h ? (active.secondary ? h.secondaryMove : h.move) : null;
       if (fn) fn(active.s.ctx, hitAt(active.s, ev));
       return;
@@ -694,7 +722,7 @@ export function startPointer(deps) {
       if (h && h.wheel) {
         ev.preventDefault();
         const lineScale = ev.deltaMode === 1 ? 33 : ev.deltaMode === 2 ? 300 : 1;
-        ws.ctx.fine = ev.shiftKey; ws.ctx.mods = { shift: ev.shiftKey, ctrl: ev.ctrlKey || ev.metaKey, alt: ev.altKey };
+        ws.ctx.fine = ev.shiftKey; ws.ctx.mods = modsOf(ev);
         h.wheel(ws.ctx, hitAt(ws, ev), { dx: ev.deltaX * lineScale, dy: ev.deltaY * lineScale, ctrl: ev.ctrlKey || ev.metaKey, shift: ev.shiftKey, alt: ev.altKey });
         return;
       }

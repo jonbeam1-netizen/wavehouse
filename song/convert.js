@@ -1,5 +1,5 @@
 // convertSong(raw, defs): brings a song saved by an older play-test up to today's song format, as
-// plain data, one small step per format number (1 -> 2 -> ... -> 13 -> 14). Plain data in,
+// plain data, one small step per format number (1 -> 2 -> ... -> 14 -> 15). Plain data in,
 // plain data out: no DOM, no audio, no clock. It never changes `raw`. The result is NOT trusted yet:
 // the open path puts it through cleanSong (song/validate.js) like any other song.
 //
@@ -73,6 +73,12 @@
 //           block plays as before and the song sounds the same bit for bit (proven on a recorded
 //           format 13 song with overlapping blocks of one pattern, item 73: tools/oldsongs/song13.json,
 //           engine-check group "convert"; song-check group 13).
+//   14 -> 15 block mute and lane names and colours (the last FL playlist bits). Every block gets
+//           `muted: false`; the lanes stay as they were (a lane's name and colour are new keys that
+//           a format 14 lane does not have: no name, no colour). Every block plays as before, so
+//           the song sounds the same bit for bit (proven on a recorded format 14 song with two
+//           muted lanes: tools/oldsongs/song14.json, engine-check group "convert"; song-check
+//           group 13).
 //
 // convertSong gives { raw, from, report } or null when the song is not shaped like a song of its
 // format at all. songFiles.js decides what the player is told (CONVERT_TEXT, convertedNote).
@@ -103,7 +109,7 @@ import { FORMAT, RANGES, DEFAULTS, MAX_ID_LENGTH, MAX_NAME_LENGTH, MAX_PATTERN_S
  *  6 were never published: 2 was a build before 0.002, and 4 to 6 builds that still said 0.003).
  *  A song file and a song in the library say which play-test wrote them (their header's
  *  `playtest`); playtestLabel prefers that: 0.002 saved format 3 too. */
-export const FORMAT_PLAYTEST = Object.freeze({ 1: '0.001', 2: '0.002', 3: '0.003', 4: '0.003', 5: '0.003', 6: '0.003', 7: '0.004', 8: '0.005', 9: '0.005', 10: '0.006', 11: '0.006', 12: '0.006', 13: '0.006' });
+export const FORMAT_PLAYTEST = Object.freeze({ 1: '0.001', 2: '0.002', 3: '0.003', 4: '0.003', 5: '0.003', 6: '0.003', 7: '0.004', 8: '0.005', 9: '0.005', 10: '0.006', 11: '0.006', 12: '0.006', 13: '0.006', 14: '0.006' });
 
 /** Plain words for the screens. */
 export const CONVERT_TEXT = Object.freeze({
@@ -582,10 +588,27 @@ function thirteenToFourteen(raw) {
 }
 
 /**
+ * 14 -> 15 (the last FL playlist bits): every block plays (muted: false); the lanes keep their
+ * mutes and have no name or colour of their own yet.
+ * @param {any} raw
+ * @returns {any}
+ */
+function fourteenToFifteen(raw) {
+  if (!isObj(raw.placements)) return Object.assign({}, raw, { format: 15 });
+  /** @type {Object<string, any>} */
+  const placements = {};
+  for (const id of Object.keys(raw.placements)) {
+    const p = raw.placements[id];
+    placements[id] = isObj(p) ? Object.assign({}, p, { muted: false }) : p;
+  }
+  return Object.assign({}, raw, { format: 15, placements });
+}
+
+/**
  * The steps by the format they start from.
  * @type {Object<number, (raw: any, defs: Defs, report: ConvertReport) => any>}
  */
-export const CONVERT_STEPS = Object.freeze({ 1: oneToTwo, 2: twoToThree, 3: threeToFour, 4: fourToFive, 5: fiveToSix, 6: sixToSeven, 7: sevenToEight, 8: eightToNine, 9: nineToTen, 10: tenToEleven, 11: elevenToTwelve, 12: twelveToThirteen, 13: thirteenToFourteen });
+export const CONVERT_STEPS = Object.freeze({ 1: oneToTwo, 2: twoToThree, 3: threeToFour, 4: fourToFive, 5: fiveToSix, 6: sixToSeven, 7: sevenToEight, 8: eightToNine, 9: nineToTen, 10: tenToEleven, 11: elevenToTwelve, 12: twelveToThirteen, 13: thirteenToFourteen, 14: fourteenToFifteen });
 
 /**
  * The format number a raw song says it has (1 when it is left out), or -1 when it is not usable.
