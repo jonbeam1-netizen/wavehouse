@@ -186,7 +186,7 @@ Song core, then online play, then save and open (Opus, medium). Synth engine, ef
 
 ## Open list (every open item; details in the doc named)
 
-Next free item number: 92
+Next free item number: 93
 
 ### Starting questions (from the start prompt)
 
@@ -252,6 +252,7 @@ Next free item number: 92
 - 66 Playlist clicks like FL: merged; Jon to look -> archive/notes/open-list-details.md
 - 73 Overlap: top lane plays, no red note: merged; Jon to look -> archive/notes/open-list-details.md
 - 90 Pattern keeps playing empty bars after notes are removed: bug report (Jon, 2026-12-10: "My friend clicked on the pianoroll for the sequencer a few bars then clicked them away and it keeps going all the way through those bars that arent there anymore"); seen on published 0.006, which had no auto length; item 66 (unpublished) should shrink it; to prove with a real-click play check (paint in the piano roll, right-click them away, pattern back to 1 bar) -> patternFit.js
+- 92 Piano roll and playlist mouse handling the same as FL Studio (clicks, drags, right-drag delete, Shift / Ctrl / Alt modifiers, resizing, slicing, selecting, wheel): go; first a gap list against FL's public manual, then build; after the restyle, playlist part after batch 4 merges (Jon, 2026-12-10: "make the piano roll and playlist mechanically work the same as FL Studio's. Like mouse-wise"; "keep working on this all night") -> HANDOFF
 - 79 Loop range on the playlist: merged 46249c9: drag either edge, drag inside moves it, drag outside draws a new one; Jon to look -> archive/notes/old-items-sort-2026-12-10.md
 
 ### Mixer and effects
