@@ -1047,6 +1047,11 @@ body {
   display: flex;
 }
 
+/* A mouse drag over the game's words never selects them (a drag is a move, a draw or a turn); text
+   fields, and the room's join code (to copy it to a friend), can still be selected. */
+#game { -webkit-user-select: none; user-select: none; }
+#game input, #game textarea, #game [contenteditable]:not([contenteditable="false"]), #game .room-code { -webkit-user-select: text; user-select: text; }
+
 button { font: inherit; color: inherit; }
 
 /* ---- The title screen (view/titleScreen.js) ---- */
