@@ -7,6 +7,9 @@
 //            windows' "hints" in data/keymap.json "help.windows"; the moves of every kind of control
 //            (knob, fader...) from data/hints.json "how"; and data/keymap.json "help.mouse", for moves
 //            that have no hint bar entry (the mixer's strips)
+// The PC piano is drawn as two small keyboards (lower and upper octave): white keys in a row, black
+// keys raised between them, each with its PC letter, the note name small on the white keys, C marked
+// (Jon: the letters in a line read as nonsense). Built from data/keymap.json "piano" too.
 // A search box narrows it (a key, a window or what it does). It only draws from the uiState: the
 // search's text is ui.helpQuery (appSongs.js keeps it).
 //
@@ -26,6 +29,8 @@ import { ACTION_CANCEL, ACTION_HELP_SEARCH } from '../input/actions.js';
  * @property {string} name        mouse: what is pointed at; key: ''
  * @property {string} text        key: what it does; mouse: the moves
  * @property {string} source      where it comes from (an action, a hint key, how.<kind>, piano...), for checks
+ * @property {{offset: number, label: string}[]} [piano]   a PC piano octave: each key's semitones over the
+ *                                PC piano's lowest note and its letter (drawn as a small keyboard)
  */
 
 /**
@@ -132,9 +137,15 @@ export function helpSections(keymap, hints) {
     const codes = Object.keys(piano.keys || {});
     const upper = (/** @type {string} */ c) => /^Digit/.test(c) || /^Key[QWERTYUIOP]$/.test(c);
     const label = (/** @type {string} */ c) => (piano.labels && piano.labels[c]) || keyName(c, names);
-    const sorted = (/** @type {string[]} */ list) => list.slice().sort((a, b) => piano.keys[a] - piano.keys[b]).map((c) => [label(c)]);
-    sec.rows.push({ kind: 'key', keys: sorted(codes.filter((c) => !upper(c))), name: '', text: 'Play notes: the lower row is the white keys, the row above it the black keys', source: 'piano.low' });
-    sec.rows.push({ kind: 'key', keys: sorted(codes.filter(upper)), name: '', text: 'Play notes an octave higher: Q row white, number row black', source: 'piano.high' });
+    // One key per semitone: where two PC keys play the same note, the one written later in "keys" is drawn.
+    const octave = (/** @type {string[]} */ list) => {
+      /** @type {Map<number, string>} */
+      const by = new Map();
+      for (const c of list) by.set(piano.keys[c], label(c));
+      return [...by.keys()].sort((a, b) => a - b).map((offset) => ({ offset, label: /** @type {string} */ (by.get(offset)) }));
+    };
+    sec.rows.push({ kind: 'key', keys: [], name: 'Lower octave', text: 'Play notes with the PC keys: the bottom letter row is the white keys, the row above it the black keys', source: 'piano.low', piano: octave(codes.filter((c) => !upper(c))) });
+    sec.rows.push({ kind: 'key', keys: [], name: 'Upper octave', text: 'An octave higher: the Q row is the white keys, the number row the black keys', source: 'piano.high', piano: octave(codes.filter(upper)) });
     sec.rows.push({ kind: 'key', keys: (piano.octaveDown || []).map((/** @type {string} */ c) => [keyName(c, names)]), name: '', text: 'PC piano an octave down', source: 'piano.octaveDown' });
     sec.rows.push({ kind: 'key', keys: (piano.octaveUp || []).map((/** @type {string} */ c) => [keyName(c, names)]), name: '', text: 'PC piano an octave up', source: 'piano.octaveUp' });
     if (Array.isArray(piano.sustain) && piano.sustain.length) {
@@ -177,7 +188,51 @@ export function helpSections(keymap, hints) {
  * @returns {string}
  */
 function haystack(sec, row) {
-  return [sec.name, row.name, row.text, row.keys.map((k) => k.join('+')).join(' ')].join(' ').toLowerCase();
+  const keys = row.piano ? 'piano ' + row.piano.map((k) => k.label).join(' ') : row.keys.map((k) => k.join('+')).join(' ');
+  return [sec.name, row.name, row.text, keys].join(' ').toLowerCase();
+}
+
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const BLACK = [false, true, false, true, false, false, true, false, true, false, true, false];
+
+/**
+ * One octave of the PC piano as a small keyboard: the white keys in a row, the black keys raised between
+ * them, each with its PC letter; the note name small on the white keys, C marked. Sizes are theme values
+ * (help-piano-*), so the keyboard never changes size with what is shown.
+ * @param {{offset: number, label: string}[]} keys   by semitone over the PC piano's lowest note (a C)
+ * @param {number} base   the lowest note's MIDI number (data/keymap.json piano.base), for the note names
+ * @returns {HTMLElement}
+ */
+function pianoOf(keys, base) {
+  const box = W.el('div', 'help-piano');
+  if (keys.length === 0) return box;
+  const by = new Map(keys.map((k) => [k.offset, k.label]));
+  let lo = keys[0].offset, hi = keys[keys.length - 1].offset;
+  // The drawing starts and ends on white keys.
+  while (BLACK[((base + lo) % 12 + 12) % 12]) lo--;
+  while (BLACK[((base + hi) % 12 + 12) % 12]) hi++;
+  let whites = 0;
+  for (let o = lo; o <= hi; o++) {
+    const pc = ((base + o) % 12 + 12) % 12;
+    const letter = by.get(o) || '';
+    if (BLACK[pc]) {
+      // Raised on the line between the white keys before and after it.
+      const b = W.el('span', 'help-pkey help-pkey-black');
+      b.style.setProperty('--at', String(whites));
+      b.dataset.offset = String(o);
+      b.append(W.el('span', 'help-pkey-letter', letter));
+      box.append(b);
+    } else {
+      const w = W.el('span', 'help-pkey help-pkey-white' + (pc === 0 ? ' is-c' : ''));
+      w.style.setProperty('--at', String(whites));
+      w.dataset.offset = String(o);
+      w.append(W.el('span', 'help-pkey-note', NOTE_NAMES[pc]), W.el('span', 'help-pkey-letter', letter));
+      box.append(w);
+      whites++;
+    }
+  }
+  box.style.setProperty('--whites', String(whites));
+  return box;
 }
 
 /**
@@ -256,10 +311,15 @@ export function createHelpScreen(ctx) {
       list.forEach((r, i) => {
         const row = W.el('div', 'help-row help-row-' + kind + (i % 2 === 1 ? ' is-alt' : ''));
         row.dataset.source = r.source;
-        if (kind === 'key') {
+        if (r.piano) {
+          row.classList.add('help-row-piano');
+          const head = W.el('span', 'help-piano-head');
+          head.append(W.el('span', 'help-name', r.name), W.el('span', 'help-what', r.text));
+          row.append(head, pianoOf(r.piano, Number(ctx.keymap && ctx.keymap.piano ? ctx.keymap.piano.base : 48) || 48));
+        } else if (kind === 'key') {
           const keys = W.el('span', 'help-keys');
           r.keys.forEach((k, j) => {
-            if (j > 0) keys.append(W.el('span', 'help-or', r.source.startsWith('piano.') ? ' ' : 'or'));
+            if (j > 0) keys.append(W.el('span', 'help-or', 'or'));
             keys.append(capsOf(k));
           });
           row.append(keys, W.el('span', 'help-what', r.text));

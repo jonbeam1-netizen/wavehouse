@@ -3744,6 +3744,31 @@ async function checkBatch6(win, d) {
     focused && caps === 'Ctrl Z' && redoCaps === 'Ctrl+Y | Ctrl+Shift+Z' && !!doc.querySelector('.help-sec-mixer .help-row[data-source="mouse:mixer"]') && !!rowOf('hint:pl.grid.block'),
     JSON.stringify({ focused, caps, redoCaps }));
 
+  // The PC piano drawn as two small keyboards (Jon: letters in a line read as nonsense), from the key map.
+  {
+    const pianos = [...doc.querySelectorAll('.help-piano')];
+    const letters = (/** @type {Element} */ p, /** @type {string} */ k) => [...p.querySelectorAll('.help-pkey-' + k + ' .help-pkey-letter')].map((e) => e.textContent).join(' ');
+    const notes = (/** @type {Element} */ p) => [...p.querySelectorAll('.help-pkey-white .help-pkey-note')].map((e) => e.textContent).join('');
+    const caps = [...doc.querySelectorAll('.help-row-piano .help-name')].map((e) => e.textContent);
+    // Each black key sits on the line between the white keys of the notes under and over it.
+    const between = pianos.every((p) => [...p.querySelectorAll('.help-pkey-black')].every((b) => {
+      const o = Number(/** @type {HTMLElement} */ (b).dataset.offset);
+      const lo = p.querySelector('.help-pkey-white[data-offset="' + (o - 1) + '"]');
+      const hi = p.querySelector('.help-pkey-white[data-offset="' + (o + 1) + '"]');
+      if (!lo || !hi) return false;
+      const rb = b.getBoundingClientRect(), rl = lo.getBoundingClientRect(), rh = hi.getBoundingClientRect();
+      const mid = rb.left + rb.width / 2;
+      return Math.abs(mid - rl.right) <= 2 && Math.abs(mid - rh.left) <= 2 && rb.height < rl.height && rb.top === rl.top;
+    }));
+    const marked = pianos.map((p) => [...p.querySelectorAll('.help-pkey-white.is-c .help-pkey-note')].map((e) => e.textContent).join(''));
+    check('batch 6: the PC piano is drawn as two small keyboards ("Lower octave", "Upper octave"): white keys Z X C V B N M , . / and Q W E R T Y U I O P, black keys S D G H J L ; and 2 3 5 6 7 9 0 raised between the right white keys, note names on the white keys, C marked',
+      pianos.length === 2 && JSON.stringify(caps) === '["Lower octave","Upper octave"]' &&
+      letters(pianos[0], 'white') === 'Z X C V B N M , . /' && letters(pianos[0], 'black') === 'S D G H J L ;' &&
+      letters(pianos[1], 'white') === 'Q W E R T Y U I O P' && letters(pianos[1], 'black') === '2 3 5 6 7 9 0' &&
+      notes(pianos[0]) === 'CDEFGABCDE' && notes(pianos[1]) === 'CDEFGABCDE' && between && JSON.stringify(marked) === '["CC","CC"]',
+      JSON.stringify({ n: pianos.length, caps, w0: pianos[0] && letters(pianos[0], 'white'), b0: pianos[0] && letters(pianos[0], 'black'), w1: pianos[1] && letters(pianos[1], 'white'), b1: pianos[1] && letters(pianos[1], 'black'), between, marked }));
+  }
+
   // The search narrows it; the card keeps its size.
   const card = /** @type {HTMLElement} */ (doc.querySelector('.help-card'));
   const r0 = card.getBoundingClientRect();
@@ -3845,10 +3870,12 @@ async function checkBatch6(win, d) {
   const capFont = parseFloat(win.getComputedStyle(/** @type {Element} */ (doc.querySelector('.help-key'))).fontSize);
   const cols = new Set([...doc.querySelectorAll('.help-sec')].map((e) => Math.round(e.getBoundingClientRect().left))).size;
   const inside = [...doc.querySelectorAll('.help-sec')].every((e) => { const r = e.getBoundingClientRect(); return r.left >= cr.left && r.right <= cr.right; });
+  const pianoFits = [...doc.querySelectorAll('.help-piano')].every((p) => { const r = p.getBoundingClientRect(); const sr = /** @type {Element} */ (p.closest('.help-sec')).getBoundingClientRect(); return r.left >= sr.left && r.right <= sr.right; });
+  const letterFont = parseFloat(win.getComputedStyle(/** @type {Element} */ (doc.querySelector('.help-pkey-letter'))).fontSize);
   const fits = cr.left >= 0 && cr.top >= 0 && cr.right <= 900 && cr.bottom <= 560;
   check('batch 6: in a 900 x 560 window the help screen fits, its list scrolls inside it, in columns, and its text stays readable (11 px and up)',
-    fits && inside && bodyEl.scrollHeight > bodyEl.clientHeight && cols >= 2 && cols <= 3 && rowFont >= 11 && capFont >= 10.5,
-    JSON.stringify({ card: [cr.left, cr.top, cr.right, cr.bottom], inside, scroll: [bodyEl.scrollHeight, bodyEl.clientHeight], cols, rowFont, capFont }));
+    fits && inside && pianoFits && letterFont >= 10.5 && bodyEl.scrollHeight > bodyEl.clientHeight && cols >= 2 && cols <= 3 && rowFont >= 11 && capFont >= 10.5,
+    JSON.stringify({ card: [cr.left, cr.top, cr.right, cr.bottom], inside, pianoFits, letterFont, scroll: [bodyEl.scrollHeight, bodyEl.clientHeight], cols, rowFont, capFont }));
   key(win, 'Escape', 'Escape');
   if (search) key(search, 'Escape', 'Escape');
   await shown(d);

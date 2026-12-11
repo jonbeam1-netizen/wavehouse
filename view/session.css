@@ -345,3 +345,37 @@
 .help-how { color: var(--browser-row-text); }
 .help-none { margin: 1rem 0; text-align: center; font-size: var(--fs-sm); color: var(--text-2); }
 .help-foot { margin: 0; font-size: var(--fs-2xs); color: var(--text-3); }
+/* The PC piano as two small keyboards: white keys in a row, black keys raised on the line between two
+   white keys (--at: how many white keys lie before it). Fixed sizes (theme values help-piano-*). */
+.help-row-piano { flex-direction: column; align-items: stretch; gap: 0.3rem; padding-bottom: 0.4rem; }
+.help-piano-head { display: flex; flex-direction: column; gap: 0.05rem; }
+.help-piano {
+  position: relative;
+  flex: none;
+  width: calc(var(--whites, 10) * var(--help-piano-key-w) + 1px);
+  height: var(--help-piano-key-h);
+}
+.help-pkey { position: absolute; top: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; box-sizing: border-box; line-height: 1.1; }
+.help-pkey-white {
+  left: calc(var(--at) * var(--help-piano-key-w));
+  width: calc(var(--help-piano-key-w) + 1px);
+  height: var(--help-piano-key-h);
+  padding-bottom: 0.2rem;
+  background: var(--help-piano-white);
+  border: 1px solid var(--help-piano-white-line);
+  border-radius: 0 0 var(--r-1) var(--r-1);
+  color: var(--help-piano-white-text);
+}
+.help-pkey-black {
+  z-index: 1;
+  left: calc(var(--at) * var(--help-piano-key-w) - var(--help-piano-key-w) * 0.3);
+  width: calc(var(--help-piano-key-w) * 0.6);
+  height: calc(var(--help-piano-key-h) * 0.55);
+  padding-bottom: 0.15rem;
+  background: var(--help-piano-black);
+  border-radius: 0 0 var(--r-1) var(--r-1);
+  color: var(--help-piano-black-text);
+}
+.help-pkey-letter { font-size: var(--fs-xs); font-weight: 650; }
+.help-pkey-note { font-size: var(--fs-2xs); color: var(--help-piano-note-text); }
+.help-pkey-white.is-c .help-pkey-note { color: var(--help-piano-c); font-weight: 700; }

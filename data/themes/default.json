@@ -791,10 +791,19 @@
     {"name": "mx-more-w", "value": "0.7rem", "about": "Item 89: width of a strip's menu button (over the right end of its number; shows while pointed at).", "group": "Mixer look (items 88, 89)"},
     {"name": "help-w", "value": "62rem", "about": "Batch 6: the widest the shortcut help screen gets (a smaller window: its width less a margin).", "group": "Shortcut help (batch 6)"},
     {"name": "help-h", "value": "46rem", "about": "Batch 6: the tallest the shortcut help screen gets; it keeps this height while the search narrows it, so nothing jumps.", "group": "Shortcut help (batch 6)"},
-    {"name": "help-col-w", "value": "20rem", "about": "Batch 6: the narrowest a column of the help screen's sections gets (as many columns as fit).", "group": "Shortcut help (batch 6)"},
+    {"name": "help-col-w", "value": "24rem", "about": "Batch 6: the narrowest a column of the help screen's sections gets (as many columns as fit).", "group": "Shortcut help (batch 6)"},
     {"name": "help-key-bg", "value": "#2a2c31", "about": "Batch 6: a key cap on the help screen (Ctrl, Z).", "group": "Shortcut help (batch 6)"},
     {"name": "help-key-line", "value": "#3e4148", "about": "Batch 6: the edge of a key cap (its lower edge a touch thicker).", "group": "Shortcut help (batch 6)"},
     {"name": "help-key-text", "value": "#e2ded4", "about": "Batch 6: the letter on a key cap.", "group": "Shortcut help (batch 6)"},
-    {"name": "help-name-text", "value": "#cfcac0", "about": "Batch 6: what a mouse line is about (Strip, Block), before its moves.", "group": "Shortcut help (batch 6)"}
+    {"name": "help-name-text", "value": "#cfcac0", "about": "Batch 6: what a mouse line is about (Strip, Block), before its moves.", "group": "Shortcut help (batch 6)"},
+    {"name": "help-piano-key-w", "value": "2.2rem", "about": "Batch 6: the width of a white key of the help screen's PC piano drawing (its height follows).", "group": "Shortcut help (batch 6)"},
+    {"name": "help-piano-key-h", "value": "5.2rem", "about": "Batch 6: the height of a white key of the PC piano drawing (black keys are 55 % of it).", "group": "Shortcut help (batch 6)"},
+    {"name": "help-piano-white", "value": "#d8d4ca", "about": "Batch 6: a white key of the PC piano drawing.", "group": "Shortcut help (batch 6)"},
+    {"name": "help-piano-white-line", "value": "#77736b", "about": "Batch 6: the line between two white keys.", "group": "Shortcut help (batch 6)"},
+    {"name": "help-piano-white-text", "value": "#141414", "about": "Batch 6: the PC letter on a white key.", "group": "Shortcut help (batch 6)"},
+    {"name": "help-piano-note-text", "value": "#6f6a61", "about": "Batch 6: the small note name (C, D, E...) on a white key.", "group": "Shortcut help (batch 6)"},
+    {"name": "help-piano-black", "value": "#1b1c1f", "about": "Batch 6: a black key of the PC piano drawing.", "group": "Shortcut help (batch 6)"},
+    {"name": "help-piano-black-text", "value": "#e2ded4", "about": "Batch 6: the PC letter on a black key.", "group": "Shortcut help (batch 6)"},
+    {"name": "help-piano-c", "value": "#b07f22", "about": "Batch 6: the note name C, marked, on its white key (the accent, darker so it reads on white).", "group": "Shortcut help (batch 6)"}
   ]
 }

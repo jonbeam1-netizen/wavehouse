@@ -899,11 +899,20 @@
   /* Shortcut help (batch 6) */
   --help-w: 62rem;
   --help-h: 46rem;
-  --help-col-w: 20rem;
+  --help-col-w: 24rem;
   --help-key-bg: #2a2c31;
   --help-key-line: #3e4148;
   --help-key-text: #e2ded4;
   --help-name-text: #cfcac0;
+  --help-piano-key-w: 2.2rem;
+  --help-piano-key-h: 5.2rem;
+  --help-piano-white: #d8d4ca;
+  --help-piano-white-line: #77736b;
+  --help-piano-white-text: #141414;
+  --help-piano-note-text: #6f6a61;
+  --help-piano-black: #1b1c1f;
+  --help-piano-black-text: #e2ded4;
+  --help-piano-c: #b07f22;
 }
 
 /* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560
