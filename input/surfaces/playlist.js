@@ -1,30 +1,38 @@
 // What the pointer means on the playlist (the song timeline).
 //
-// On the lanes (the FL way, item 66):
+// On the lanes (the FL way, item 66, and item 92: the FL mouse):
 //   Draw tool, click empty space     put the picked pattern there (snapped; an empty pattern too), as
 //                                    long as the block last clicked or resized when that was a block of
 //                                    this pattern, else the pattern's whole length (uiState brush);
 //                                    keep the button down and drag to move the new block (one undo step).
 //                                    While blocks are picked, a click on empty space only lets go
 //                                    of them, so a click "away" never drops a block.
+//   Draw tool, Shift + drag on empty space   paint a run: copies of the brush back to back along the
+//                                    lane, wherever the drag goes (FL's paint drag; one undo step)
 //   Select tool, drag on empty space draw a box: the blocks in it are picked. With any tool,
-//                                    Ctrl + drag does the same, and Shift + drag adds to the picked ones.
+//                                    Ctrl + drag does the same, and Ctrl + Shift + drag adds to the
+//                                    picked ones (with the Select tool Shift + drag adds too)
 //   Split tool, click a block        cut it in two at the pointer (snapped)
 //   Draw tool, press a block         its pattern becomes the picked pattern everywhere, and its pattern
 //                                    and length are what the next click on empty space puts down. It
 //                                    does not pick the block (other picked blocks are let go)
 //   Select tool, press a block       pick it, and its pattern becomes the picked pattern everywhere
-//   Ctrl or Shift click a block      only adds it to, or takes it from, the picked blocks
+//   Ctrl (+ Shift) or Shift click a block   only adds it to, or takes it from, the picked blocks
 //   drag a block                     move it (all the picked blocks when it is one of them) in time
 //                                    (snapped) and up or down to other lanes
 //   Shift + drag a block             a copy of it (of the picked blocks when it is one of them) follows
 //                                    the pointer and lands where the button is let go; the originals stay
 //   drag a block's left or right edge   stretch or shorten the picked blocks from that edge
 //                                    (the left edge trims the start: what plays stays where it is); the
-//                                    grabbed block's new length is what the next click puts down
+//                                    grabbed block's new length is what the next click puts down.
+//                                    Shift + drag an edge: the same, and the picked blocks stay as they are
 //   Alt while dragging               snap to single steps instead of the snap choice
 //   double-click a block             open its pattern in the piano roll
-//   right-click a block              remove it; keep the button down and drag to rub out more (one undo step)
+//   right-click a block              remove it; keep the button down and drag to rub out more: every
+//                                    block the pointer's path crosses, however fast (one undo step)
+//   right-click and hold on empty space, then drag   a knife: let go and every block the line
+//                                    crosses is cut there (snapped; Alt: single steps; one undo step)
+//   Shift + Alt + wheel over a block nudge it (the picked blocks when it is one of them) by the snap
 // On the ruler (item 79, the FL way):
 //   click                            set where Song mode starts playing (snapped), also on the loop
 //   drag along it outside the loop   draw a new loop region (snapped)
@@ -32,12 +40,15 @@
 //                                    least one grid step long)
 //   drag inside the loop             move the whole loop, its length kept (snapped)
 //   (every drag turns the loop on; Alt: single steps; Escape mid-drag puts it back)
-//   double-click                     add a marker there
+//   double-click                     clear the loop: it switches off (item 92, FL's "delete the time
+//                                    selection"); markers are added with the + Marker button or Alt+T
 //   a marker: click plays from it, drag moves it, double-click opens its menu, right-click removes it
 // Everywhere:
 //   wheel                            scroll up and down; Shift + wheel sideways; Ctrl + wheel zooms
 //                                    in time at the pointer; Alt + wheel makes the rows taller or shorter
 //   middle button drag               scroll
+// The lane names (view/playlistPane.js; input/pointer.js data-wheel-action): Shift + wheel over a
+// name moves the lane up or down.
 //
 // The view's hit(x, y) returns a PlaylistHit (below). Moves and resizes are sent relative to where
 // the blocks were when the drag began (origin), so appPlaylist.js can make each step one exact
@@ -45,10 +56,12 @@
 
 import {
   ACTION_SONG_SEEK, ACTION_LOOP_SET, ACTION_PLACE_PAINT, ACTION_PLACE_PICK, ACTION_PLACE_SELECT, ACTION_PLACE_BOX, ACTION_PLACE_MOVE, ACTION_PLACE_COPY,
-  ACTION_PLACE_RESIZE, ACTION_PLACE_REMOVE, ACTION_PLACE_SPLIT, ACTION_PLACE_OPEN, ACTION_MARKER_ADD, ACTION_MARKER_MOVE,
+  ACTION_PLACE_RESIZE, ACTION_PLACE_REMOVE, ACTION_PLACE_SPLIT, ACTION_PLACE_OPEN, ACTION_MARKER_MOVE,
   ACTION_MARKER_REMOVE, ACTION_MARKER_MENU, ACTION_VIEW_CHANGE, ACTION_SURFACE_HOVER,
+  ACTION_PLACE_PAINT_RUN, ACTION_PLACE_KNIFE, ACTION_PLACE_SLICE,
 } from '../actions.js';
 import { pointerAt } from './pianoRoll.js';
+import { idsOnStroke, crossings } from '../pathHit.js';
 
 /**
  * @typedef {Object} PlaylistHit
@@ -81,6 +94,15 @@ const WHEEL_X = 0.5;
 const WHEEL_Y = 0.012;
 /** How fast the wheel zooms: the zoom doubles about every 350 px of wheel. */
 const ZOOM_PER_PX = 0.002;
+/** Item 92: how long the right button must be held still on empty space before a drag is a knife (ms). */
+const HOLD_MS = 350;
+/** Pixels of wheel that make one nudge (a notch is about 100 px). */
+const NUDGE_PX = 100;
+
+/** @returns {number} now, in ms (the pointer's own clock; nothing here times sound) */
+function now() {
+  return performance.now();
+}
 
 /**
  * The step size in use: the snap choice, or single steps while Alt is held.
@@ -217,7 +239,7 @@ export const playlistHandler = {
     ctx.state.drag = null;
     ctx.state.painted = false;
     if (!h || h.part === 'none') return;
-    const add = ctx.mods.shift || ctx.mods.ctrl;
+    let add = ctx.mods.shift || ctx.mods.ctrl;
     if (onRuler(h)) {
       // Item 79: an end of the loop region is grabbed, or its inside (the whole region moves), or
       // the rest of the ruler (a new region is drawn). Without a drag it is a click: the play start.
@@ -231,8 +253,21 @@ export const playlistHandler = {
       return;
     }
     if (h.part === 'row') {
+      // Item 92: Shift + drag with the Draw tool paints a run of the brush along the lane (FL's
+      // paint drag); a Shift click alone paints one block.
+      if (ctx.mods.shift && !ctx.mods.ctrl && h.tool === 'draw') {
+        if (!(h.lane >= 0)) return;
+        if (h.picked.size) ctx.emit(ACTION_PLACE_SELECT, { ids: [] });
+        const gesture = ctx.newGesture();
+        const at = floorTo(h.step, unit(ctx, h.snap));
+        ctx.emit(ACTION_PLACE_PAINT, { lane: h.lane, step: at, gesture });
+        ctx.state.painted = true;
+        ctx.state.drag = { kind: 'run', lane: h.lane, anchor: at, x0: h.x, y0: h.y, snap: h.snap, gesture, moved: false, from: at, to: at };
+        return;
+      }
       if (add || h.tool === 'select') {
-        // A box to pick blocks with. Without a drag it only lets go of the picked ones.
+        // A box to pick blocks with. Without a drag it only lets go of the picked ones. Ctrl + Shift
+        // (and Shift with the Select tool) adds to the picked blocks.
         ctx.state.drag = { kind: 'box', x0: h.x, y0: h.y, moved: false, add: ctx.mods.shift, ids: [] };
         return;
       }
@@ -256,7 +291,11 @@ export const playlistHandler = {
     // Shift + drag on a block's body carries a copy (a Shift click without a drag still adds it to,
     // or takes it from, the picked blocks).
     const copying = ctx.mods.shift && !ctx.mods.ctrl && h.part === 'block';
-    if (!isPicked && !add) {
+    // Item 92: Shift + drag on an edge resizes like a plain edge drag, and leaves the picked blocks
+    // as they are (FL's resize in Draw mode).
+    const keepPicked = ctx.mods.shift && !ctx.mods.ctrl && h.part !== 'block';
+    if (keepPicked) add = false;
+    if (!isPicked && !add && !keepPicked) {
       // The Select tool picks the block. The Draw tool does not (the FL way): it lets go of the
       // picked blocks, so the next click on empty space puts a block down.
       if (h.tool === 'select') ctx.emit(ACTION_PLACE_SELECT, { ids: [id] });
@@ -279,7 +318,7 @@ export const playlistHandler = {
       grab: id,
       toggle: add ? id : '',
       // Let go without a drag on one of several picked blocks: only that one stays picked.
-      only: !add && isPicked && h.picked.size > 1 ? id : '',
+      only: !add && !keepPicked && isPicked && h.picked.size > 1 ? id : '',
     };
   },
 
@@ -296,6 +335,18 @@ export const playlistHandler = {
       if (d.loop && d.loop.a === a && d.loop.b === b) return;
       d.loop = { a, b };
       ctx.emit(ACTION_LOOP_SET, { startStep: a, endStep: b, phase });
+      return;
+    }
+    if (d.kind === 'run') {
+      // Item 92: the run covers every stretch the pointer has been over since the press (going back
+      // removes nothing, as a brush does not), on the lane it began on.
+      const at = Math.floor(h.step);
+      const from = Math.min(d.from, at);
+      const to = Math.max(d.to, at);
+      if (from === d.from && to === d.to && !first) return;
+      d.from = from;
+      d.to = to;
+      ctx.emit(ACTION_PLACE_PAINT_RUN, { lane: d.lane, anchor: d.anchor, from, to, gesture: d.gesture });
       return;
     }
     if (d.kind === 'marker') {
@@ -359,6 +410,11 @@ export const playlistHandler = {
   },
 
   cancel(ctx) {
+    // Escape during a right-drag: the knife is put away and cuts nothing (what was rubbed out stays
+    // rubbed out, one undo step).
+    const rub = ctx.state.rub;
+    ctx.state.rub = null;
+    if (rub && rub.mode === 'knife') ctx.emit(ACTION_PLACE_KNIFE, { knife: null });
     const d = ctx.state.drag;
     ctx.state.drag = null;
     if (!d) return;
@@ -379,7 +435,12 @@ export const playlistHandler = {
   doublePress(ctx, hit) {
     const h = /** @type {PlaylistHit|null} */ (hit);
     if (!h) return;
-    if (onRuler(h)) { ctx.emit(ACTION_MARKER_ADD, { step: roundTo(h.step, unit(ctx, h.snap)) }); return; }
+    // Item 92, FL's "delete the time selection": a double-click anywhere on the ruler clears the
+    // loop (it switches off; the first click has set the play start, as any click does).
+    if (onRuler(h)) {
+      if (h.loop) ctx.emit(ACTION_LOOP_SET, { startStep: h.loop.startStep, endStep: h.loop.endStep, on: false, phase: 'end' });
+      return;
+    }
     if (h.part === 'marker' && h.markerId) { ctx.emit(ACTION_MARKER_MENU, { id: h.markerId }); return; }
     // Two quick clicks on empty space are two clicks: the first let go of the picked blocks (or
     // painted), the second paints.
@@ -391,25 +452,63 @@ export const playlistHandler = {
 
   secondaryPress(ctx, hit) {
     const h = /** @type {PlaylistHit|null} */ (hit);
-    // One right-drag is one undo step, however many blocks it rubs out.
-    ctx.state.rub = { gesture: ctx.newGesture(), gone: new Set() };
+    // One right-drag is one undo step, however many blocks it rubs out or cuts.
+    // mode: 'rub' rubs out what the path crosses; 'wait' (pressed on empty space) becomes a knife
+    // when the button was held still for HOLD_MS before the drag, else it rubs out (item 92).
+    ctx.state.rub = { gesture: ctx.newGesture(), gone: new Set(), mode: 'rub', x0: h ? h.x : 0, y0: h ? h.y : 0, x: h ? h.x : 0, y: h ? h.y : 0, t0: now(), cuts: [] };
     if (!h) return;
     if (h.part === 'marker' && h.markerId) { ctx.emit(ACTION_MARKER_REMOVE, { id: h.markerId }); return; }
     if (h.placementId) {
       ctx.state.rub.gone.add(h.placementId);
       ctx.emit(ACTION_PLACE_REMOVE, { ids: [h.placementId], gesture: ctx.state.rub.gesture });
+      return;
     }
+    if (h.part === 'row') ctx.state.rub.mode = 'wait';
   },
 
   secondaryMove(ctx, hit) {
     const h = /** @type {PlaylistHit|null} */ (hit);
     const rub = ctx.state.rub;
-    if (!h || !rub || !h.placementId || rub.gone.has(h.placementId)) return;
-    rub.gone.add(h.placementId);
-    ctx.emit(ACTION_PLACE_REMOVE, { ids: [h.placementId], gesture: rub.gesture });
+    if (!h || !rub) return;
+    if (rub.mode === 'wait') {
+      if (Math.hypot(h.x - rub.x0, h.y - rub.y0) < DRAG_PX) return;
+      rub.mode = now() - rub.t0 >= HOLD_MS ? 'knife' : 'rub';
+    }
+    if (rub.mode === 'knife') {
+      // Each block the line from the press to the pointer crosses is cut where the line crosses
+      // it (the middle of the part of the line inside it), at the nearest grid line.
+      const u = unit(ctx, h.snap);
+      /** @type {{id: string, step: number}[]} */
+      const cuts = [];
+      const seen = new Set();
+      for (const c of crossings(rub.x0, rub.y0, h.x, h.y, h.blocks)) {
+        const p = h.placements[c.id];
+        if (!p || seen.has(c.id)) continue;
+        seen.add(c.id);
+        const step = roundTo(h.step + (c.x - h.x) / h.zoomX, u);
+        if (step > p.startStep && step < p.startStep + p.lengthSteps) cuts.push({ id: c.id, step });
+      }
+      rub.cuts = cuts;
+      ctx.emit(ACTION_PLACE_KNIFE, { knife: { x0: rub.x0, y0: rub.y0, x1: h.x, y1: h.y, cuts } });
+      return;
+    }
+    // Rubbing out: every block on the path from the last place to this one, however fast the
+    // hand went (the pointer's events come far apart on a quick drag).
+    const ids = idsOnStroke(rub.x, rub.y, h.x, h.y, h.blocks).filter((id) => !rub.gone.has(id) && h.placements[id]);
+    rub.x = h.x;
+    rub.y = h.y;
+    if (!ids.length) return;
+    for (const id of ids) rub.gone.add(id);
+    ctx.emit(ACTION_PLACE_REMOVE, { ids: [...new Set(ids)], gesture: rub.gesture });
   },
 
-  secondaryRelease(ctx) { ctx.state.rub = null; },
+  secondaryRelease(ctx) {
+    const rub = ctx.state.rub;
+    ctx.state.rub = null;
+    if (!rub || rub.mode !== 'knife') return;
+    ctx.emit(ACTION_PLACE_KNIFE, { knife: null });
+    if (rub.cuts.length) ctx.emit(ACTION_PLACE_SLICE, { cuts: rub.cuts, gesture: rub.gesture });
+  },
 
   hover(ctx, hit) {
     const h = /** @type {PlaylistHit|null} */ (hit);
@@ -422,6 +521,19 @@ export const playlistHandler = {
     if (!h) return;
     // Shift turns a wheel sideways in some browsers, so take whichever way it moved.
     const turn = Math.abs(w.dy) >= Math.abs(w.dx) ? w.dy : w.dx;
+    // Item 92: Shift + Alt over a block nudges it (the picked blocks when it is among them) by the
+    // snap, a notch a time, later when the wheel turns up; each notch is one undo step, like an arrow key.
+    if (w.shift && w.alt && !w.ctrl && h.placementId) {
+      const rest = (ctx.state.nudgeRest || 0) + -turn / NUDGE_PX;
+      const notches = Math.trunc(rest);
+      ctx.state.nudgeRest = rest - notches;
+      const id = h.placementId;
+      const ids = h.picked.has(id) ? [...h.picked] : [id];
+      const u = Math.max(1, h.snap);
+      if (notches) ctx.emit(ACTION_PLACE_MOVE, { origin: originOf(ids, h), dStep: notches * u, dLane: 0, phase: 'end', gesture: ctx.newGesture() });
+      return;
+    }
+    ctx.state.nudgeRest = 0;
     if (w.alt || (w.ctrl && w.shift)) {
       ctx.emit(ACTION_VIEW_CHANGE, { view: 'playlist', dx: 0, dy: 0, zoom: 1, anchor: 0, zoomY: Math.exp(-turn * ZOOM_PER_PX) });
       return;

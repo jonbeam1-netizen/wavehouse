@@ -290,6 +290,93 @@ export function createPlaylistActions(deps) {
   }
 
   /**
+   * Item 92: Shift + drag on empty space with the Draw tool paints a run of the brush along a lane,
+   * back to back (FL's paint drag). Every slot of the brush's length, counted from the anchor, that
+   * the stretch [from, to] touches gets a block when the whole slot is free; the slots before the
+   * song's first step, and those a block already covers in part, are left out. One gesture, one undo step.
+   * @param {any} a  placePaintRun { lane, anchor, from, to, gesture }
+   * @returns {void}
+   */
+  function placePaintRun(a) {
+    const lane = Math.round(Number(a.lane));
+    if (!(lane >= 0 && lane < lanes)) return;
+    const anchor = Math.round(Number(a.anchor) || 0);
+    const clip = ui.paintAuto && store.song.autos ? store.song.autos[ui.paintAuto] : null;
+    const pat = clip ? null : store.song.patterns[ui.patternId];
+    const id = clip ? clip.id : pat ? pat.id : '';
+    if (!id) return;
+    const len = Math.max(1, brushLength(ui.playlist, id, clip ? clip.lengthSteps : /** @type {any} */ (pat).lengthSteps));
+    const from = Math.floor((Number(a.from) - anchor) / len);
+    const to = Math.floor((Number(a.to) - anchor) / len);
+    const room = taken(lane, new Set());
+    /** @type {Edit[]} */
+    const edits = [];
+    for (let k = from; k <= to; k++) {
+      const start = anchor + k * len;
+      if (start < 0 || start + len > MAX_SONG_STEPS || !free(room, start, start + len)) continue;
+      room.push({ a: start, b: start + len });
+      edits.push({ op: 'placeAdd', placement: { id: store.newId(), patternId: id, lane, startStep: start, lengthSteps: len }, ifFree: true });
+    }
+    ui.focus = 'playlist';
+    send(edits, a.gesture);
+  }
+
+  /**
+   * Item 92: cuts blocks where a right-click-and-hold knife crossed them (one undo step).
+   * @param {any} a  placeSlice { cuts: [{id, step}], gesture }
+   * @returns {void}
+   */
+  function placeSlice(a) {
+    /** @type {Edit[]} */
+    const edits = [];
+    const done = new Set();
+    for (const c of Array.isArray(a.cuts) ? a.cuts : []) {
+      const p = c && store.song.placements[c.id];
+      if (!p || done.has(p.id)) continue;
+      done.add(p.id);
+      edits.push(...cut(p, Number(c.step)));
+    }
+    ui.focus = 'playlist';
+    if (!send(edits, a.gesture)) redraw('playlist');
+  }
+
+  /** Item 92: the lane a Shift + wheel over the names is moving, followed while the wheel turns on. */
+  let laneFollow = { row: -1, lane: -1, at: -Infinity };
+  /** How long after a notch the next one still moves the same lane (ms). */
+  const LANE_FOLLOW_MS = 800;
+
+  /**
+   * Item 92: Shift + wheel over a lane's name moves the lane up or down: its blocks and its mute
+   * trade places with the next lane's (FL's reorder of tracks). A lane is only its number, so the
+   * names stay and what is on them moves; while the wheel turns on over the same name, the lane
+   * that moved goes on moving. One notch, one undo step; friends get the edits as usual.
+   * @param {any} a  laneMove { lane, dir }
+   * @returns {void}
+   */
+  function laneMove(a) {
+    const row = Math.round(Number(a.lane));
+    const dir = Number(a.dir) > 0 ? 1 : -1;
+    if (!(row >= 0 && row < lanes)) return;
+    const t = performance.now();
+    const lane = laneFollow.row === row && t - laneFollow.at < LANE_FOLLOW_MS ? laneFollow.lane : row;
+    const other = lane + dir;
+    ui.focus = 'playlist';
+    if (other < 0 || other >= lanes) { laneFollow = { row, lane, at: t }; return; }
+    /** @type {Edit[]} */
+    const edits = [];
+    for (const p of Object.values(store.song.placements)) {
+      if (p.lane === lane) edits.push({ op: 'placeSet', placementId: p.id, changes: { lane: other } });
+      else if (p.lane === other) edits.push({ op: 'placeSet', placementId: p.id, changes: { lane } });
+    }
+    const mA = !!(store.song.lanes && store.song.lanes[lane] && store.song.lanes[lane].muted);
+    const mB = !!(store.song.lanes && store.song.lanes[other] && store.song.lanes[other].muted);
+    if (mA !== mB) edits.push({ op: 'laneSet', lane, key: 'muted', value: mB }, { op: 'laneSet', lane: other, key: 'muted', value: mA });
+    laneFollow = { row, lane: other, at: t };
+    if (!edits.length) return;
+    if (!store.request(edits.length === 1 ? edits[0] : { op: 'batch', edits })) redraw('playlist');
+  }
+
+  /**
    * @param {any} a  placeSelect { ids, add, toggle }
    * @returns {void}
    */
@@ -844,6 +931,10 @@ export function createPlaylistActions(deps) {
       case A.ACTION_PLACE_RESIZE: placeResize(a); return true;
       case A.ACTION_PLACE_COPY: placeCopy(a); return true;
       case A.ACTION_PLACE_REMOVE: remove(a.ids || (a.id ? [a.id] : []), a.gesture); return true;
+      case A.ACTION_PLACE_PAINT_RUN: placePaintRun(a); return true;
+      case A.ACTION_PLACE_KNIFE: pl.knife = a.knife || null; redraw('playlist'); return true;
+      case A.ACTION_PLACE_SLICE: placeSlice(a); return true;
+      case A.ACTION_LANE_MOVE: laneMove(a); return true;
       case A.ACTION_PLACE_SPLIT: {
         const p = store.song.placements[a.id];
         ui.focus = 'playlist';

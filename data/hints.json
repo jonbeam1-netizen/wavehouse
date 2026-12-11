@@ -544,7 +544,7 @@
     "pl.lane": {
       "name": "Lane",
       "text": "A lane of the playlist. Any pattern can sit on any lane.",
-      "how": "Click the light: mute or unmute the lane"
+      "how": "Click the light: mute · Shift+wheel: move the lane up or down"
     },
     "pl.laneMute": {
       "name": "Lane mute",
@@ -563,7 +563,7 @@
     "pl.grid.row": {
       "name": "Lane",
       "text": "Click to place the picked pattern, as long as the block you last clicked or stretched.",
-      "how": "Right click a block: remove"
+      "how": "Shift+drag: paint a run · Ctrl+drag: pick · Right click, hold, drag: cut"
     },
     "pl.grid.none": {
       "name": "Playlist",
@@ -572,17 +572,17 @@
     "pl.grid.block": {
       "name": "Block",
       "text": "Click: its pattern and length are what the next click places. Drag to move.",
-      "how": "Shift+drag: copy · Right click: remove · Double-click: open"
+      "how": "Shift+drag: copy · Right-drag: remove · Shift+Alt+wheel: nudge · Double-click: open"
     },
     "pl.grid.blockStart": {
       "name": "Block start",
       "text": "Drag to start the block later or earlier. The next click places that length.",
-      "how": "Alt: single steps"
+      "how": "Alt: single steps · Shift: keep the picked blocks"
     },
     "pl.grid.blockEnd": {
       "name": "Block end",
       "text": "Drag to make the block longer or shorter. The next click places that length.",
-      "how": "Alt: single steps"
+      "how": "Alt: single steps · Shift: keep the picked blocks"
     },
     "pl.grid.auto": {
       "name": "Automation block",
@@ -591,7 +591,7 @@
     "pl.grid.ruler": {
       "name": "Ruler",
       "text": "Click to set where the song plays from. Drag to draw a new loop.",
-      "how": "Wheel: zoom in or out sideways · Double-click: marker"
+      "how": "Wheel: zoom sideways · Double-click: loop off · Alt+T: marker"
     },
     "pl.grid.loopStart": {
       "name": "Loop start",
@@ -610,7 +610,8 @@
     },
     "pl.grid.marker": {
       "name": "Marker",
-      "text": "A named place in the song. Drag to move it; right click for its menu."
+      "text": "A named place in the song. Drag to move it; double-click for its menu.",
+      "how": "Click: play from here · Right click: remove"
     },
     "auto.grid": {
       "name": "Automation line",

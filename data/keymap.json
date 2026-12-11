@@ -32,6 +32,7 @@
     { "code": "KeyY", "ctrl": true, "action": "redo" },
     { "code": "KeyS", "ctrl": true, "action": "saveFile", "anywhere": true, "fields": { "via": "key" } },
     { "code": "KeyT", "shift": true, "action": "tapTempo" },
+    { "code": "KeyT", "alt": true, "action": "markerAdd" },
     { "code": "KeyZ", "ctrl": true, "shift": true, "action": "redo" },
     { "code": "Delete", "action": "deleteSelection" },
     { "code": "Backspace", "action": "deleteSelection" },

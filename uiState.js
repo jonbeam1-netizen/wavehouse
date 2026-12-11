@@ -256,6 +256,8 @@ import { createWinState } from './windows.js';
  *                               resized. For any other pattern a click puts the pattern's whole length
  * @property {{lane: number, startStep: number, lengthSteps: number, patternId: string}[]|null} ghost   item 66:
  *                               where a Shift-drag's copies would land (drawn faint), while the drag lasts
+ * @property {{x0: number, y0: number, x1: number, y1: number, cuts: {id: string, step: number}[]}|null} knife   item 92:
+ *                               the knife of a right-click-and-hold drag (canvas px) and where it would cut, while it lasts
  * @property {{at: number, from: number}|null} pasteAt   where the next paste lands (at), as long as the play
  *                               start is still where it was at the last paste (from)
  */
@@ -379,7 +381,7 @@ export function createUiState() {
     playlist: {
       zoomX: PL_ZOOM.zoomX.start, rowH: PL_ZOOM.rowH.start, scrollX: 0, scrollY: 0, picked: new Set(),
       snap: 4, tool: 'draw', hover: null, box: null, fresh: [], clip: null, pasteAt: null,
-      brush: { patternId: '', lengthSteps: 0 }, ghost: null,
+      brush: { patternId: '', lengthSteps: 0 }, ghost: null, knife: null,
     },
     seqKitOpen: new Set(),
     pad: {},
