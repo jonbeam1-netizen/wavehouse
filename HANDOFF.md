@@ -186,7 +186,7 @@ Song core, then online play, then save and open (Opus, medium). Synth engine, ef
 
 ## Open list (every open item; details in the doc named)
 
-Next free item number: 84
+Next free item number: 87
 
 ### Starting questions (from the start prompt)
 
@@ -291,6 +291,10 @@ Next free item number: 84
 - 81 Preset pack, 80 to 120 sounds: go (Jon, 2026-12-10: "Yes. Make them good and unique/distinct to the genre but good sounding") -> archive/notes/old-items-sort-2026-12-10.md
 - 82 New song starts blank: decided (Jon, 2026-12-10: "No, keep blank with one synth instrument and drums like we have"); no starter song -> HANDOFF Decisions
 - 83 Instrument kind shown on the sequencer name buttons: merged 0f466ef: wave / drum pad / waveform icons; Jon to look -> HANDOFF
+
+- 84 Browser look: clearer shading per section, easier on the eyes, more organized: go, after batch 3 (Jon, 2026-12-10: "Make the browser visually easy to follow, give it some better color/shading or different shades to make it easier on the eyes and look more organized, same with the top bar on the top of the screen. Make the BPM and have a timestamp starting at 0:00") -> HANDOFF
+- 85 Top bar look: the same shading treatment: go, after batch 3 -> HANDOFF
+- 86 Time readout from 0:00 next to the bar position; "Make the BPM ..." asked Jon what he means -> HANDOFF
 
 ### Standing instructions
 
