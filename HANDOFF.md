@@ -230,7 +230,7 @@ Next free item number: 97
 - 59 Hint bar at the top left: merged; Jon to look -> archive/notes/open-list-details.md
 - 60 Clearer look for beginners: merged; Jon to look -> archive/notes/open-list-details.md
 - 63 Windows resize properly: merged; Jon to look -> archive/notes/open-list-details.md
-- 64 Easy to use on a phone: go (Jon, 2026-12-10: "we can publish before this then publish again after"); part 1 touch input BUILT on branch worktree-agent-ad372ebb7ff1a6339 (3500306: tap, drag, long press = right click, double tap, two-finger pan, pinch zoom, second finger = fine), all checks pass, no real phone tried; part 2 phone screen layout next (modifier toggle bar, bigger targets, copy / paste buttons) -> archive/notes/open-list-details.md
+- 64 Easy to use on a phone: go (Jon, 2026-12-10: "we can publish before this then publish again after"); part 1 touch input BUILT on branch worktree-agent-ad372ebb7ff1a6339 (3500306: tap, drag, long press = right click, double tap, two-finger pan, pinch zoom, second finger = fine), all checks pass, no real phone tried; part 2 phone screen layout BUILT on branch worktree-agent-a0f6dfceb15b633f1 (tab bar, one window at a time, sticky Shift / Ctrl / Alt, Copy / Paste / Dup, 40 px targets), all checks pass, no real phone tried; to merge after the tidy pass -> archive/notes/open-list-details.md
 - 68 Fullscreen button: merged; Jon to look -> archive/notes/open-list-details.md
 - 74 Compact button, sequencer and playlist: merged; Jon to look -> archive/notes/open-list-details.md
 
