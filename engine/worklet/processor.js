@@ -235,6 +235,8 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     this.trackR = new Float32Array(this.block);
     this.spare = new Float32Array(128);
     this.seqer = new Sequencer(sampleRate, o.defs.limits.swingMaxSteps);
+    // Item 109: an export plays to its end and stops; only live play goes back to bar 1 by itself.
+    this.seqer.songWraps = !o.offline;
 
     // Item 57 C: this player's metronome and count-in (never in the song, off in offline renders).
     this.click = new Click(sampleRate, o.numbers.click);
@@ -475,10 +477,10 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     const q = this.seqer;
     if (!this.clickOn || !q.playing || !(q.sps > 0)) return;
     const base = q.mode === 'pattern' && q.pat !== '' ? q.patAt : 0;
-    const loop = this.session.loop;
-    if (q.wrapAt >= 0 && loop) {
-      this.beatsIn(q.blockStep, loop.endStep, 0, base);
-      this.beatsIn(loop.startStep, q.pos, q.wrapAt, base);
+    // Item 109: the stretch the song went round in (the loop region, or the whole song).
+    if (q.wrapAt >= 0 && q.loopB > q.loopA) {
+      this.beatsIn(q.blockStep, q.loopB, 0, base);
+      this.beatsIn(q.loopA, q.pos, q.wrapAt, base);
     } else this.beatsIn(q.blockStep, q.pos, 0, base);
   }
 
@@ -514,9 +516,8 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     if (this.countHeld) now = this.countHeld.fromStep - (this.countEnd - this.seqEndFrame) * sps;
     else if (q.playing) {
       now = q.pos;
-      const loop = this.session.loop;
-      // The song loop goes round at the start of the next block.
-      if (q.mode === 'song' && loop && loop.on && now >= loop.endStep) now = loop.startStep + (now - loop.endStep);
+      // The song goes round (its loop region, or the whole song: item 109) at the start of the next block.
+      if (q.mode === 'song' && q.loopB > q.loopA && now >= q.loopB) now = q.loopA + (now - q.loopB);
     }
     if (!Number.isFinite(now)) return NaN;
     // `heard` is a frame of the audio context's clock; this.frames counts from this thread's start.

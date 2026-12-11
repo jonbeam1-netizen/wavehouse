@@ -1223,7 +1223,7 @@ export class Engine {
       processorOptions: {
         defs, song, session: begin && begin.session ? JSON.parse(JSON.stringify(begin.session)) : createSession(),
         position: begin ? begin.position : undefined, numbers: data.tuning.engine, tables, sub, sounds, events, watch: this.watched,
-        stems: stems || [],
+        stems: stems || [], offline: true,
       },
     });
     /** @type {Meter[]} */

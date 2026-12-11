@@ -58,7 +58,7 @@
 //               proportion, note ends too.
 // A note's start is in ticks and is placed to the sample wherever it is: on a step, on a 32nd or a
 // triplet, or shifted a few ticks off the grid.
-import { TICKS_PER_STEP, swingPosition, repeatHitLength, placementSpans, placementSilent } from '../../song/song.js';
+import { TICKS_PER_STEP, STEPS_PER_BAR, swingPosition, repeatHitLength, placementSpans, placementSilent } from '../../song/song.js';
 import { DEFAULT_LIMITS, SWING_MAX_STEPS_CAP } from '../../song/defs.js';
 
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -332,6 +332,14 @@ export class Sequencer {
     /** the sample of the current block where a song loop went round to its start (-1: it did not);
         the metronome follows the music over the wrap (item 57) */
     this.wrapAt = -1;
+    /** item 109: the stretch Song mode went round in during the current block ([loopA, loopB) steps;
+        loopB 0: none): the loop region while the loop is on, else the whole song (FL's way) */
+    this.loopA = 0;
+    this.loopB = 0;
+    /** item 109: Song mode goes back to bar 1 after the last bar with blocks when the loop is off.
+        Only the live sound thread turns this on (engine/worklet/processor.js); offline renders (an
+        export plays to its end and stops) and the checks that drive a Sequencer leave it off */
+    this.songWraps = false;
     /** end every note at the start of the next block (stop, seek, new song) */
     this.flush = false;
     /** samples in the current block */
@@ -648,26 +656,51 @@ export class Sequencer {
       if (this.free > 1e6) this.free -= 1e6;
       return;
     }
-    const loop = session.loop;
+    // Item 109: Song mode goes round the loop region while the loop is on, else round the whole song
+    // (from bar 1 to the end of the last bar with blocks), as FL does.
+    this.songSpan(song, session);
+    const la = this.loopA;
+    const lb = this.loopB;
     let s0 = this.pos;
-    if (this.mode === 'song' && loop && loop.on && s0 >= loop.endStep) {
-      s0 = loop.startStep;
+    if (lb > la && s0 >= lb) {
+      s0 = la;
       for (let t = 0; t < list.length; t++) list[t].seq.releaseAll(0);
     }
     this.blockStep = s0;
     const end = s0 + frames * this.sps;
-    if (this.mode === 'song' && loop && loop.on && end > loop.endStep && s0 < loop.endStep) {
-      const wrapAt = (loop.endStep - s0) / this.sps;
+    if (lb > la && end > lb && s0 < lb) {
+      const wrapAt = (lb - s0) / this.sps;
       this.wrapAt = wrapAt;
-      this.window(song, list, entries, s0, loop.endStep, 0);
+      this.window(song, list, entries, s0, lb, 0);
       for (let t = 0; t < list.length; t++) list[t].seq.releaseAll(Math.min(frames - 1, Math.floor(wrapAt)));
-      const rest = end - loop.endStep;
-      this.window(song, list, entries, loop.startStep, loop.startStep + rest, wrapAt);
-      this.pos = loop.startStep + rest;
+      const rest = end - lb;
+      this.window(song, list, entries, la, la + rest, wrapAt);
+      this.pos = la + rest;
     } else {
       this.window(song, list, entries, s0, end, 0);
       this.pos = end;
     }
+  }
+
+  /**
+   * Item 109: the stretch Song mode goes round in (loopA, loopB): the loop region while the loop is
+   * on; else, when songWraps, bar 1 to the end of the last bar with blocks (none in an empty song);
+   * nothing in pattern mode.
+   * @param {Song} song
+   * @param {any} session
+   * @returns {void}
+   */
+  songSpan(song, session) {
+    this.loopA = 0;
+    this.loopB = 0;
+    if (this.mode !== 'song') return;
+    const loop = session.loop;
+    if (loop && loop.on) { this.loopA = loop.startStep; this.loopB = loop.endStep; return; }
+    if (!this.songWraps) return;
+    let last = 0;
+    const all = song.placements;
+    for (const id in all) { const p = all[id]; if (p.startStep + p.lengthSteps > last) last = p.startStep + p.lengthSteps; }
+    if (last > 0) this.loopB = Math.ceil(last / STEPS_PER_BAR) * STEPS_PER_BAR;
   }
 
   /**
