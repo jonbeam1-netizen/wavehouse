@@ -4,12 +4,12 @@ Read this first in a new session. The rules for this project are in CLAUDE.md.
 
 ## Status
 
-- **Version:** play-test 0.006 published 2026-11-30. Much built since, not published (Jon: "Dont worry about publishing yet").
-- **Last change:** items 69 to 76 merged on main (arpeggiator, Band Squash, Init saw, compact, ruler zoom, upright steps, overlap priority); every check passes.
-- **Next:** NO publish until every queued item is done (Jon, 2026-12-10, late: "Just keep going on phone mode and stuff then publish once every single thing is done"). Queue: restyle 84-89 (building, main), LFO tools 5a (built, worktree-agent-a3204876062308bfb), preset pack (worktree-agent-af4efe69e1bfdf138, merge), batch 4 mute on playlist tracks, batch 6 shortcut help + stems, item 90 real-click test, item 64 phone mode; then full check, bump to 0.007, publish. Going past 90 % weekly usage is fine (Jon, 2026-12-11); paid extra usage stays off. Final check before publish: a Fable reviewer at high effort checks everything (Jon, 2026-12-10). After the 0.007 publish, work on Wavehouse stops for the night (Jon, 2026-12-11: "when we publish we are done working on this project for tonight"; "so make sure everything is tidied up", then "no tidy up before publish? huh?": a TIDY PASS BEFORE the Fable check and publish (unused files and dead code to archive, docs and hints current, old-format notes cleaned, no debug leftovers, merged work copies removed); at the end stop every test server and headless Edge, clear the test locks, remove merged work copies (branches kept), HANDOFF and memory current, return summary; then shut the PC down (Jon, 2026-12-11: "after everything is done at the end shutdown my pc")).
-- **Open:** 78 items, numbers 1 to 78; most need Jon's eye or ear.
-- **Waiting on Jon:** looking at and hearing everything since 0.006; the choices in item 78's notes.
-- **Updated:** 2026-12-10.
+- **Version:** play-test 0.007 published 2026-12-11 (https://jonbeam1-netizen.github.io/wavehouse/).
+- **Last change:** 0.007: items 59 to 95 and 64 (phone mode); song format 15, net protocol 15 (every friend must reload); Fable final check passed with no code blocker.
+- **Next:** Jon tries 0.007 (see the publish log's "what to test"); then items 96 to 104 (after-publish list).
+- **Open:** 96 to 104 not started; most of 59 to 95 built and waiting for Jon's eye or ear.
+- **Waiting on Jon:** trying 0.007 on PC and phone; a room with a friend; the name check (item 1); item 103 (launch.json in the public repo).
+- **Updated:** 2026-12-11.
 
 ## Where we left off
 
@@ -128,6 +128,7 @@ Items 35 to 47. Jon said the program must work the FL way, quizzed the details, 
 | 0.004 | 2026-11-30 | The FL way (items 35 to 47): patterns hold every instrument, a pattern picker and list, the sequencer lists every instrument, free playlist lanes, empty blocks, click links between the windows, drag from the browser; a master and 16 mixer tracks with 10 effect slots and a mixer number on every instrument; a sampler and its window, built-in sounds, drum symbols and a drum piano roll for the kit; loading own sound files, sent to friends who agreed; a Settings screen; the synth window scales instead of cutting off. Song format 7: songs of 0.001 to 0.003 do not open. Friends must all be on 0.004. | 1. The links: pick a pattern in the top bar and in the list, place an empty pattern, click a block, click a row's note picture. 2. The sequencer: add instruments, fold the kit, drag a sound from the browser onto it. 3. The mixer: give instruments a number on their row and in their window, put effects in slots 3 and 8, drag a slot. Listen. 4. The sampler: drag the marks on the wave, loop, pitch, try the built-in sounds and presets. Listen. 5. Load a WAV with "From my PC...", drop one on a kit pad, try a file over 10 seconds. 6. Host a room, read the question; a friend joins and says no, then switches it on. 7. Save a song to a file and open it; export a WAV. 8. Make a synth window smaller. |
 | 0.005 | 2026-11-30 | Three of Jon's notes on 0.004 and the old songs: songs of 0.001 to 0.003 open again as converted copies, proven to sound the same (item 49); the synth and sampler are one picture that scales with its window, up as well as down, and the window keeps the panel's shape (item 50); nothing in the UI moves or resizes its neighbours when a value changes, with a new check page for it (item 51). No change to how songs are stored: 0.004 and 0.005 can share a room. | 1. Change the tempo across 99 and 100; drag synth knobs and mixer faders; pick tracks and patterns with short and long names: does anything still shift? 2. Resize a synth and a sampler window by an edge and a corner, press F: one picture, nothing stretched? Is the biggest size (2 times) right? 3. Open an old song from the Song menu: does it sound as you remember? 4. Are any names cut short where you do not want it (song name, pattern names)? |
 | 0.006 | 2026-11-30 | Items 53 to 58: mixer tracks route into other tracks with arrows, knobs and lines (song format 8, net 8); mixer strips the FL way; a drum kit starts folded; the left Tracks column is gone (the sequencer does its job); record, MIDI keyboard (Chrome and Edge), metronome and count-in, pitch bend and mod wheel as synth sources; a pan law (Old / Even loudness, song format 9) and per-note pan, release and slide in the piano roll's lane; automation: right click a knob > Automate, draw the line in the Automation window, clips on the playlist (song format 10, net protocol 10: every friend must reload). Old songs convert and sound the same. | 1. Mixer: pick a track, click arrows under other strips, drag the route knobs. 2. Record: Record on, Play, play keys (and a MIDI keyboard if you have one); metronome and count-in. 3. Piano roll lane: Pan, Release, Slide. 4. Automation: right click a filter cutoff > Automate, draw a line, play in Song mode. 5. Song > Settings > Pan law. 6. A room with a friend: everyone on 0.006 (Ctrl+F5). |
+| 0.007 | 2026-12-11 | Items 59 to 95 and 64: hover hint bar at the top left; restyle with grouped, outlined sections; more drums and a preset pack; LFO shape tools; FL-style piano roll and playlist mouse (playlist tool row: magnet snap menu, draw, paint, mute, slice, select, playback); playlist tracks with mute, name and colour, markers; shortcut help as a piano layout (F1); stem export; Browser sections fold; My sounds (saved presets); mixer strips slimmer; pattern length follows the notes (fixes the friend's empty-bars bug); phone mode (tabs, sticky Shift / Ctrl / Alt, Copy / Paste / Dup, touch, pinch); the host keeps its room if the join service drops. Song format 15, net protocol 15: old songs open as converted copies; every friend must reload (Ctrl+F5). | 1. Playlist: each tool in the new row, the magnet menu, Alt for no snap; zoom and Compact now in the title bar. 2. Piano roll and playlist mouse: does it feel like FL? 3. F1 help. 4. Browser folding, My sounds. 5. Export WAV with "each mixer track". 6. On your phone: open the link, the tabs at the bottom, Shift / Ctrl / Alt, Copy / Paste / Dup, mixer. 7. A room with a friend on 0.007. 8. Open an old song: does it sound as before? |
 
 ### What is in the game
 
@@ -186,7 +187,7 @@ Song core, then online play, then save and open (Opus, medium). Synth engine, ef
 
 ## Open list (every open item; details in the doc named)
 
-Next free item number: 104
+Next free item number: 105
 
 ### Starting questions (from the start prompt)
 
@@ -264,6 +265,7 @@ Next free item number: 104
 - 101 Phone looks: mixer empty band with only "Solo off"; drum panel header and "From my PC" cut; small snap / Song File menu rows and help x; PC-key wording on phone; More sheet count-in box (after publish) -> HANDOFF
 - 102 Online: finding 5 edge case (a third friend claims the code first, two rooms stay apart); real 2-PC room test (after publish) -> HANDOFF
 - 103 .claude/launch.json in the public repo shows the Windows user folder: move it out or ignore it (after publish; ask Jon) -> HANDOFF
+- 104 Hint bar is short at 1024x700 (165 px); the row is full (room by Online is kept for friends, item 51): later, maybe take room from the song name (final check; left as is for 0.007) -> HANDOFF
 - 79 Loop range on the playlist: merged 46249c9: drag either edge, drag inside moves it, drag outside draws a new one; Jon to look -> archive/notes/old-items-sort-2026-12-10.md
 
 ### Mixer and effects
