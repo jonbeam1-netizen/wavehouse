@@ -58,7 +58,7 @@ async function run(win, d, t) {
   const pid = song().patternOrder[0];
   d.windows.place('playlist', { x: 0, y: 0, w: 1200, h: 460 });
   d.act('tabSelect', { group: 'plTool', id: 'draw' });
-  d.act('paramChange', { target: { scope: 'pl', param: 'snap' }, value: 1, phase: 'end' });
+  d.act('plSnap', { id: 'beat' });
   await shown(d);
   Object.assign(ui().playlist, { zoomX: 8, scrollX: 0, scrollY: 0, rowH: 40, unzoom: null });
   d.act('viewChange', { view: 'playlist', dx: 0, dy: 0, zoom: 1, anchor: 0 });

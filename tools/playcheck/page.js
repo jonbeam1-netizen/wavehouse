@@ -83,6 +83,7 @@ import { checkItem92Playlist } from './item92playlist.js';
 const ONLY = new URLSearchParams(location.search).get('only') || '';
 import { checkItem92Roll } from './item92roll.js';
 import { checkFlTrack } from './fltrack.js';
+import { checkItem95 } from './item95.js';
 import { checkItem90And93 } from './item90.js';
 import { helpSections, helpActionKey } from '../../view/helpScreen.js';
 
@@ -206,6 +207,15 @@ async function main() {
   if (new URLSearchParams(location.search).get('only') === 'item90') {
     await until(() => d.engine().status === 'running', 8000);
     await checkItem90And93(win, d, { check, sleep, until, shown });
+    check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
+    frame.remove();
+    render();
+    return;
+  }
+  // ?only=item95: only the checks of item 95 (the playlist's tool row and snap menu).
+  if (ONLY === 'item95') {
+    await until(() => d.engine().status === 'running', 8000);
+    await checkItem95(win, d, { check, sleep, until, shown });
     check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
     frame.remove();
     render();
@@ -354,6 +364,7 @@ async function main() {
   await checkItem92Playlist(win, d, { check, sleep, until, shown });
   await checkItem92Roll(win, d, { check, sleep, until, shown, press });
   await checkFlTrack(win, d, { check, sleep, until, shown });
+  await checkItem95(win, d, { check, sleep, until, shown });
   await checkBatch6(win, d);
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
@@ -2378,8 +2389,8 @@ async function checkItem66(win, d) {
   d.store.request({ op: 'batch', edits: blocks().map((/** @type {any} */ p) => ({ op: 'placeRemove', placementId: p.id })) });
   d.windows.place('playlist', { x: 0, y: 0, w: 1200, h: 460 });
   d.act('tabSelect', { group: 'plTool', id: 'draw' });
-  // Snap to the beat (PL_SNAPS index 1).
-  d.act('paramChange', { target: { scope: 'pl', param: 'snap' }, value: 1, phase: 'end' });
+  // Snap to the beat (item 95: the magnet's menu).
+  d.act('plSnap', { id: 'beat' });
   d.act('playlistFit');
   await shown(d);
   ui().playlist.zoomX = 8;
@@ -2480,7 +2491,7 @@ async function checkItem66(win, d) {
   if (blocks().length > before) d.act('undo');
 
   // Alt while dragging: single steps instead of the snap (here Bar).
-  d.act('paramChange', { target: { scope: 'pl', param: 'snap' }, value: 0, phase: 'end' });
+  d.act('plSnap', { id: 'bar' });
   await shown(d);
   await dragPl(at(2, 66), at(2, 66 + 5), { altKey: true });
   const alt = Object.assign({}, song().placements['i66-c']);
@@ -2851,7 +2862,7 @@ async function checkBatch2(win, d) {
   const root = doc.getElementById('game');
   const pl = ui().playlist;
   // Beat snap (4 steps), 6 px a step, from the song's start; a loop over bars 2 and 3, off.
-  pl.snap = 4;
+  pl.snap = 'beat';
   pl.zoomX = 6;
   pl.scrollX = 0;
   d.act('viewChange', { view: 'playlist', dx: 0, dy: 0, zoom: 1, anchor: 0 });
@@ -3700,13 +3711,13 @@ async function checkBatch3(win, d) {
   d.act('menu', { id: 'settings' });
   await shown(d);
   const pick = (/** @type {string} */ key, /** @type {string} */ value) => { const b = vis('.topbar .prefs-pick[data-key="' + key + '"][data-value="' + value + '"]'); if (b) { b.scrollIntoView({ block: 'center' }); press(win, b); } return !!b; };
-  const got = [pick('rollSnap', '48'), pick('plSnap', '16'), pick('noteLen', '96'), pick('pcOctave', '1')];
+  const got = [pick('rollSnap', '48'), pick('plSnap', 'bar'), pick('noteLen', '96'), pick('pcOctave', '1')];
   await shown(d);
   const lit = vis('.topbar .prefs-pick[data-key="rollSnap"][data-value="48"]');
   const saved = JSON.parse(win.localStorage.getItem(SET_KEY) || '{}');
   check('batch 3: Settings: the piano roll snap, the playlist snap, the new note length and the PC piano\'s octave, clicked: lit, applied at once, kept on this PC',
-    got.every(Boolean) && ui().roll.snap === 48 && ui().playlist.snap === 16 && ui().roll.lastLength === 96 && ui().pcBase === 60 && !!lit && lit.classList.contains('is-on')
-    && saved.rollSnap === 48 && saved.plSnap === 16 && saved.noteLen === 96 && saved.pcOctave === 1,
+    got.every(Boolean) && ui().roll.snap === 48 && ui().playlist.snap === 'bar' && ui().roll.lastLength === 96 && ui().pcBase === 60 && !!lit && lit.classList.contains('is-on')
+    && saved.rollSnap === 48 && saved.plSnap === 'bar' && saved.noteLen === 96 && saved.pcOctave === 1,
     JSON.stringify({ got, snap: ui().roll.snap, pl: ui().playlist.snap, len: ui().roll.lastLength, base: ui().pcBase, saved: [saved.rollSnap, saved.plSnap, saved.noteLen, saved.pcOctave] }));
   d.act('cancel');
   d.act('trackSelect', { id: synth });
@@ -3724,7 +3735,7 @@ async function checkBatch3(win, d) {
 
   // ---- put back what was kept on this PC before.
   d.act('settingPick', { key: 'rollSnap', value: '24' });
-  d.act('settingPick', { key: 'plSnap', value: '4' });
+  d.act('settingPick', { key: 'plSnap', value: 'beat' });
   d.act('settingPick', { key: 'noteLen', value: '24' });
   if (kept.mine === null) win.localStorage.removeItem(MINE_KEY); else win.localStorage.setItem(MINE_KEY, kept.mine);
   if (kept.set === null) win.localStorage.removeItem(SET_KEY); else win.localStorage.setItem(SET_KEY, kept.set);

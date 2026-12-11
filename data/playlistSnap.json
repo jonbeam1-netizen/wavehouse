@@ -1,0 +1,28 @@
+{
+  "about": "Item 95: the playlist's snap menu (the magnet in its tool row), in the order it lists them; a \"sep\" entry is a line between groups. kind: main = follow the top bar's Snap button (on: the piano roll's snap, off: no snap); line = the nearest grid line drawn at the zoom; cell = the grid cell under the pointer at the zoom; none = no snap (single steps: blocks sit on whole 16th steps in the song); ticks = a fixed size in ticks (24 ticks to a 16th step, 96 to a beat, 384 to a bar); events = the start or end of another block; markers = a marker. A ticks size that is not a whole number of steps cannot be used yet: blocks sit on whole steps in the song (format 15), so those entries are shown but cannot be picked. label: its name in the menu; what it does is said in the hint bar (data/hints.json pl.snap.<id>). prefs: also offered in Settings as the snap the playlist starts with. lineGapPx: grid lines closer than this are not drawn (and Line / Cell use the lines that are). pullPx: how near (px) a block edge or a marker pulls with Events and Markers.",
+  "lineGapPx": 7,
+  "pullPx": 12,
+  "snaps": [
+    { "id": "main", "kind": "main", "label": "Main" },
+    { "sep": true },
+    { "id": "line", "prefs": true, "kind": "line", "label": "Line" },
+    { "id": "cell", "prefs": true, "kind": "cell", "label": "Cell" },
+    { "id": "none", "prefs": true, "kind": "none", "label": "(none)" },
+    { "sep": true },
+    { "id": "step6", "kind": "ticks", "ticks": 4, "label": "1/6 step" },
+    { "id": "step4", "kind": "ticks", "ticks": 6, "label": "1/4 step" },
+    { "id": "step3", "kind": "ticks", "ticks": 8, "label": "1/3 step" },
+    { "id": "step2", "kind": "ticks", "ticks": 12, "label": "1/2 step" },
+    { "id": "step", "prefs": true, "kind": "ticks", "ticks": 24, "label": "Step" },
+    { "sep": true },
+    { "id": "beat6", "kind": "ticks", "ticks": 16, "label": "1/6 beat" },
+    { "id": "beat4", "kind": "ticks", "ticks": 24, "label": "1/4 beat" },
+    { "id": "beat3", "kind": "ticks", "ticks": 32, "label": "1/3 beat" },
+    { "id": "beat2", "prefs": true, "kind": "ticks", "ticks": 48, "label": "1/2 beat" },
+    { "id": "beat", "prefs": true, "kind": "ticks", "ticks": 96, "label": "Beat" },
+    { "id": "bar", "prefs": true, "kind": "ticks", "ticks": 384, "label": "Bar" },
+    { "sep": true },
+    { "id": "events", "kind": "events", "label": "Events" },
+    { "id": "markers", "kind": "markers", "label": "Markers" }
+  ]
+}

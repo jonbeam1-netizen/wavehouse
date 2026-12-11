@@ -8,7 +8,7 @@
 //                         the length of the last note touched, as before)
 // A pick also applies at once, so what Settings shows is what the screens do now.
 
-import { SNAPS, PL_SNAPS, NOTE_LENGTHS } from './uiState.js';
+import { SNAPS, PL_SNAP_CHOICES, NOTE_LENGTHS, plSnapId } from './uiState.js';
 import * as A from './input/actions.js';
 
 /**
@@ -26,7 +26,7 @@ import * as A from './input/actions.js';
  * @returns {import('./uiState.js').Prefs}
  */
 export function prefsOf(s) {
-  return { pcOctave: s.pcOctave || 0, rollSnap: s.rollSnap || 24, plSnap: s.plSnap || 4, noteLen: s.noteLen || 24 };
+  return { pcOctave: s.pcOctave || 0, rollSnap: s.rollSnap || 24, plSnap: plSnapId(s.plSnap), noteLen: s.noteLen || 24 };
 }
 
 /**
@@ -40,6 +40,8 @@ export function applyPrefs(ui, s) {
   ui.roll.snap = ui.prefs.rollSnap;
   ui.roll.lastLength = ui.prefs.noteLen;
   ui.playlist.snap = ui.prefs.plSnap;
+  // Item 95: the playlist's "Main" snap follows the top bar's Snap button.
+  ui.recSnap = !!s.recSnap;
 }
 
 /**
@@ -89,13 +91,16 @@ export function createPrefsActions(deps) {
         keep();
         redraw('roll');
         return true;
-      case 'plSnap':
-        if (!PL_SNAPS.some((s) => s.id === v)) return true;
-        settings.plSnap = v;
-        ui.playlist.snap = v;
+      case 'plSnap': {
+        // Item 95: snap ids are words ('beat'), not numbers.
+        const id = String(a.value);
+        if (!PL_SNAP_CHOICES.some((s) => s.id === id)) return true;
+        settings.plSnap = id;
+        ui.playlist.snap = id;
         keep();
         redraw('playlist');
         return true;
+      }
       case 'noteLen':
         if (!NOTE_LENGTHS.some((s) => s.id === v)) return true;
         settings.noteLen = v;

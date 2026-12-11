@@ -16,8 +16,88 @@
 
 /* ---- The head of the pane. It wraps to a second line in a narrow pane. ---- */
 .pane-playlist .pane-tools { flex-wrap: wrap; row-gap: 0.2rem; }
-.pl-tool-tabs .tab { font-size: var(--fs-xs); }
-.pl-snap-box .choice-name { min-width: 0; font-size: var(--fs-xs); }
+
+/* Item 95: the tool row: the magnet (the snap and its menu), then one square button per mouse tool,
+   each with its own line symbol (view/toolIcons.js). The tool in use is lit; nothing changes size. */
+.pl-tool-row { display: flex; align-items: center; gap: 0.3rem; flex: none; }
+.pl-tools { display: flex; align-items: center; gap: var(--pl-tool-gap); flex: none; }
+.pl-tool {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  height: var(--pl-tool-size);
+  min-width: var(--pl-tool-size);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-1);
+  background: none;
+  color: var(--pl-tool-ink);
+  cursor: pointer;
+}
+.pl-tool:hover { background: var(--pl-tool-hover); color: var(--pl-tool-ink-hover); }
+.pl-tool:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pl-tool.is-on { background: var(--pl-tool-bg-on); border-color: var(--pl-tool-line-on); color: var(--pl-tool-ink-on); }
+.tool-icon {
+  flex: none;
+  width: var(--pl-tool-icon);
+  height: var(--pl-tool-icon);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--tool-icon-w);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The magnet: its symbol, the snap's name in a box as wide as the longest name, a small caret. */
+.pl-snap { position: relative; flex: none; }
+.pl-snap-btn { padding: 0 0.3rem 0 0.2rem; }
+.pl-snap.is-open .pl-snap-btn { color: var(--pl-tool-ink-on); border-color: var(--pl-tool-line-on); }
+.pl-snap-name { display: inline-grid; font-size: var(--fs-xs); color: var(--pl-snap-name); white-space: nowrap; text-align: left; }
+.pl-snap-name > * { grid-area: 1 / 1; }
+.pl-snap-name-ghost { visibility: hidden; }
+.pl-snap-btn .choice-caret { margin-left: 0.05rem; }
+
+/* Its menu: a list with a round mark before each choice (filled: the snap in force), lines between
+   the groups; the choices finer than blocks can sit are shown faint and cannot be picked. */
+.pl-snap-pop[hidden] { display: none; }
+.pl-snap-list {
+  position: absolute;
+  top: calc(100% + 0.2rem);
+  left: 0;
+  z-index: 41;
+  display: grid;
+  min-width: 9rem;
+  padding: 0.25rem;
+  background: var(--bg-panel-head);
+  border: 1px solid var(--line-3);
+  border-radius: var(--r-3);
+  box-shadow: var(--shadow-pop);
+}
+.pl-snap-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 1.45rem;
+  padding: 0 0.6rem 0 0.4rem;
+  border: 0;
+  border-radius: var(--r-1);
+  background: none;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pl-snap-item:hover { background: var(--bg-hover); color: var(--text-1); }
+.pl-snap-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pl-snap-dot { flex: none; width: 0.55rem; height: 0.55rem; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--pl-snap-dot-off); }
+.pl-snap-item.is-current { color: var(--pl-tool-ink-on); }
+.pl-snap-item.is-current .pl-snap-dot { background: var(--pl-snap-dot); box-shadow: none; }
+.pl-snap-item.is-fine { color: var(--pl-snap-fine); cursor: default; }
+.pl-snap-item.is-fine:hover { background: none; color: var(--pl-snap-fine); }
+.pl-snap-sep { height: 1px; margin: 0.2rem 0.3rem; background: var(--pl-snap-sep); }
 .pl-head-btn { height: 1.5rem; white-space: nowrap; }
 /* "Block", "3 blocks", "12 blocks": one width, so + Marker and Loop stay put (item 51). */
 .pl-block-btn { width: var(--pl-block-btn-w); }

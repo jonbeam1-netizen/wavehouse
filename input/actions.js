@@ -293,6 +293,15 @@ export const ACTION_ZOOM_AREA = 'zoomArea';
  * none, zoom out to the whole song (playlist) or pattern (piano roll), and the next one goes back. { view }
  */
 export const ACTION_UNZOOM = 'unzoom';
+/** Item 95: the playlist's magnet button: open or close its snap menu. */
+export const ACTION_PL_SNAP_MENU = 'plSnapMenu';
+/** Item 95: a pick in the playlist's snap menu. { id } (an id of data/playlistSnap.json) */
+export const ACTION_PL_SNAP = 'plSnap';
+/**
+ * Item 95, the Playback tool: the song plays from a step while the button is held, and stops when it
+ * is let go (the play start goes back to where it was). { step } to start, { step: -1 } to stop.
+ */
+export const ACTION_PL_AUDITION = 'plAudition';
 /** Cut a block in two at a song step (the Split tool). { id, step } */
 export const ACTION_PLACE_SPLIT = 'placeSplit';
 /** Open a block's pattern in the piano roll (a double-click). { id } */

@@ -614,6 +614,21 @@
       "text": "Click to mute this block or unmute it. Drag across blocks to do the same to each.",
       "how": "Right click: remove · Ctrl+drag: pick · Double right-click on a lane: this tool"
     },
+    "pl.grid.playTool": {
+      "name": "Playback tool",
+      "text": "Press and hold to hear the song from here; drag to listen along. Let go to stop.",
+      "how": "Hold: play · Drag: play from the pointer · Right click: remove · Ctrl+drag: pick"
+    },
+    "pl.grid.sliceTool": {
+      "name": "Slice tool",
+      "text": "Click a block to cut it here. Drag up or down to cut every block the line crosses.",
+      "how": "Drag: straight cut · Shift+drag: slanted cut · Alt: single steps · Right click: remove"
+    },
+    "pl.grid.paintTool": {
+      "name": "Paint tool",
+      "text": "Press and drag along the lane to paint copies of the pattern back to back.",
+      "how": "Drag: paint · Right-drag: rub out · Ctrl+drag: pick"
+    },
     "pl.grid.auto": {
       "name": "Automation block",
       "text": "A knob moving by itself here. Double-click to edit its line.",
@@ -681,23 +696,106 @@
     },
     "tabSelect:plTool:draw": {
       "name": "Draw tool",
-      "text": "Click a lane to place the pattern. Click a block to place its pattern and length next.",
-      "how": "Shift+drag a block: copy"
+      "text": "Click a lane to place the pattern; drag to move it. Click a block to place its pattern and length next.",
+      "how": "Shift+drag: paint a run · Shift+drag a block: copy · No key (P plays the piano)"
     },
-    "tabSelect:plTool:select": {
-      "name": "Select tool",
-      "text": "Drag a box over blocks to pick them. Click empty space to let go.",
-      "how": "Ctrl+drag with any tool"
-    },
-    "tabSelect:plTool:split": {
-      "name": "Split tool",
-      "text": "Click a block to cut it in two where you click.",
-      "how": "Ctrl+E: cut at the play start"
+    "tabSelect:plTool:paint": {
+      "name": "Paint tool",
+      "text": "Press and drag along a lane to paint copies of the pattern back to back.",
+      "how": "Drag: paint · Right-drag: rub out · No key (B plays the piano)"
     },
     "tabSelect:plTool:mute": {
       "name": "Mute tool",
       "text": "Click a block to mute it or unmute it; drag across blocks to do the same to each. A muted block is grey and silent.",
-      "how": "Double right-click on a lane · Right Alt+click: mute the picked · Alt+M / Alt+Shift+M"
+      "how": "Double right-click a lane · Right Alt+click · Alt+M · No key (T plays the piano)"
+    },
+    "tabSelect:plTool:slice": {
+      "name": "Slice tool",
+      "text": "Click a block to cut it there. Drag up or down for a cut line: every block it crosses is cut.",
+      "how": "Shift+drag: slanted cut · Ctrl+E: at the play start · No key (C plays the piano)"
+    },
+    "tabSelect:plTool:select": {
+      "name": "Select tool",
+      "text": "Drag a box over blocks to pick them. Click empty space to let go.",
+      "how": "Shift+drag: add · Ctrl+drag: any tool · No key (E plays the piano)"
+    },
+    "tabSelect:plTool:play": {
+      "name": "Playback tool",
+      "text": "Press and hold on the lanes to hear the song from there; drag to listen along. Let go to stop.",
+      "how": "Hold: play · Drag: scrub · No key (Y plays the piano)"
+    },
+    "pl.snapMenu": {
+      "name": "Snap",
+      "text": "What blocks, the loop, markers and the play start land on. Click for the list.",
+      "how": "Click: the list · Alt while dragging: single steps"
+    },
+    "pl.snap.main": {
+      "name": "Snap: Main",
+      "text": "Follows the top bar's Snap button: on, the piano roll's snap; off, no snap."
+    },
+    "pl.snap.line": {
+      "name": "Snap: Line",
+      "text": "Clicks and drags land on the nearest grid line drawn at this zoom."
+    },
+    "pl.snap.cell": {
+      "name": "Snap: Cell",
+      "text": "A click lands at the start of the grid cell it is in; drags go a cell at a time."
+    },
+    "pl.snap.none": {
+      "name": "Snap: none",
+      "text": "No snap: single 16th steps, the finest place a block can sit."
+    },
+    "pl.snap.step6": {
+      "name": "Snap: 1/6 step",
+      "text": "Not yet: blocks sit on whole 16th steps in the song, so finer places cannot be used."
+    },
+    "pl.snap.step4": {
+      "name": "Snap: 1/4 step",
+      "text": "Not yet: blocks sit on whole 16th steps in the song, so finer places cannot be used."
+    },
+    "pl.snap.step3": {
+      "name": "Snap: 1/3 step",
+      "text": "Not yet: blocks sit on whole 16th steps in the song, so finer places cannot be used."
+    },
+    "pl.snap.step2": {
+      "name": "Snap: 1/2 step",
+      "text": "Not yet: blocks sit on whole 16th steps in the song, so finer places cannot be used."
+    },
+    "pl.snap.step": {
+      "name": "Snap: Step",
+      "text": "Every 16th step."
+    },
+    "pl.snap.beat6": {
+      "name": "Snap: 1/6 beat",
+      "text": "Not yet: a sixth of a beat falls between 16th steps, where blocks cannot sit yet."
+    },
+    "pl.snap.beat4": {
+      "name": "Snap: 1/4 beat",
+      "text": "A quarter of a beat: every 16th step."
+    },
+    "pl.snap.beat3": {
+      "name": "Snap: 1/3 beat",
+      "text": "Not yet: a third of a beat falls between 16th steps, where blocks cannot sit yet."
+    },
+    "pl.snap.beat2": {
+      "name": "Snap: 1/2 beat",
+      "text": "Half a beat: every second 16th step."
+    },
+    "pl.snap.beat": {
+      "name": "Snap: Beat",
+      "text": "Every beat (four 16th steps)."
+    },
+    "pl.snap.bar": {
+      "name": "Snap: Bar",
+      "text": "Every bar (sixteen 16th steps)."
+    },
+    "pl.snap.events": {
+      "name": "Snap: Events",
+      "text": "A block lands on the start or end of another block when near it; else single steps."
+    },
+    "pl.snap.markers": {
+      "name": "Snap: Markers",
+      "text": "Blocks, the loop and the play start land on a marker when near it; else single steps."
     },
     "tabSelect:rollTool:draw": {
       "name": "Draw tool",

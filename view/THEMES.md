@@ -361,6 +361,23 @@ block menu) draws its line in that colour instead.
 
 The grid of the window uses the playlist's lines (`pl-bar-line`, `pl-beat-line`, `pl-step-line`).
 
+## The playlist's tool row (item 95)
+
+The Playlist's head starts with its tool row: the magnet (the snap; a click opens its menu) with
+the name of the snap in force, then one square button per mouse tool (Draw, Paint, Mute, Slice,
+Select, Playback). The symbols are our own line art (`view/toolIcons.js`), drawn in the button's
+colour; the tool in use is lit.
+
+| Value | What it is |
+|---|---|
+| `pl-tool-size`, `pl-tool-gap` | A button's height (and a tool button's width), and the room between two tool buttons. |
+| `pl-tool-icon`, `tool-icon-w` | A symbol's size, and the thickness of its lines (in its own 20 x 20 grid). |
+| `pl-tool-ink`, `pl-tool-ink-hover`, `pl-tool-hover` | A symbol, a symbol under the pointer, and the button under the pointer. |
+| `pl-tool-ink-on`, `pl-tool-bg-on`, `pl-tool-line-on` | The tool in use (and the magnet while its menu is open): its symbol, its button, its edge. |
+| `pl-snap-name` | The name of the snap in force beside the magnet. |
+| `pl-snap-dot`, `pl-snap-dot-off`, `pl-snap-sep` | In the menu: the round mark of the snap in force, the empty mark of the others, the line between groups. |
+| `pl-snap-fine` | A snap in the menu that cannot be picked yet (finer than the whole 16th steps blocks sit on). |
+
 ## The hint bar and the top bar's bands (item 59)
 
 The hint bar sits at the top left, in the top bar's second row: for whatever is under the pointer it

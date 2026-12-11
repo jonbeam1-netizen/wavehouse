@@ -33,7 +33,14 @@
 // laid down again wherever the clip starts again, with a shade under it. Blocks of the clip the
 // Automation window shows have the bright line along the top.
 //
-// The play marker, the outline and grips round the block pointed at, the cut line of the Split
+// Item 95, the tool row (FL's order, our own symbols, view/toolIcons.js): the magnet (its menu
+// picks the snap, data/playlistSnap.json: Main, Line, Cell, (none), step and beat sizes, Bar,
+// Events, Markers; the name of the snap in force beside it), then Draw, Paint, Mute, Slice, Select
+// and Playback. Each button's name, what it does and its mouse moves are in data/hints.json
+// ("tabSelect:plTool:<id>", "pl.snapMenu", "pl.snap.<id>"), shown in the hint bar on hover. The
+// row is built so a piano roll row can be made the same way later (one button per tool).
+//
+// The play marker, the outline and grips round the block pointed at, the cut line of the Slice
 // tool and the picture of the block a click would paint are thin layers over the canvas, moved
 // without repainting the blocks. Every colour and size comes from the theme (--pl-* in
 // data/themes/default.json).
@@ -42,9 +49,10 @@ import * as W from './widgets/index.js';
 import { drawPatternPicture, blockPatternChoices, patternName, patternToken, patternTint } from './patterns.js';
 import { STEPS_PER_BAR, TICKS_PER_STEP, placementOffset, placementQuiet, laneMuted, placementSilent, laneInfo, laneLabel } from '../song/song.js';
 import { sortedPoints, autoShape } from '../song/auto.js';
-import { PL_SNAPS, PL_TOOLS, PL_ZOOM, brushLength } from '../uiState.js';
+import { PL_SNAPS, PL_TOOLS, PL_ZOOM, PL_GRID, brushLength, plSnapRule, plGridStep } from '../uiState.js';
+import { toolIcon } from './toolIcons.js';
 import {
-  ACTION_LOOP_TOGGLE, ACTION_PLACE_MENU, ACTION_MARKER_ADD, ACTION_PLAYLIST_FIT, ACTION_COMPACT_TOGGLE, ACTION_FOLLOW_TOGGLE, ACTION_LANE_MUTE, ACTION_LANE_MOVE,
+  ACTION_TAB_SELECT, ACTION_PL_SNAP_MENU, ACTION_PL_SNAP, ACTION_CANCEL, ACTION_LOOP_TOGGLE, ACTION_PLACE_MENU, ACTION_MARKER_ADD, ACTION_PLAYLIST_FIT, ACTION_COMPACT_TOGGLE, ACTION_FOLLOW_TOGGLE, ACTION_LANE_MUTE, ACTION_LANE_MOVE,
   ACTION_LANE_PICK, ACTION_LANE_MENU, ACTION_LANE_RENAME,
 } from '../input/actions.js';
 import { createPresenceLayer } from './presence.js';
@@ -74,8 +82,6 @@ const NARROW = 22;
 const OUTSIDE = 6;
 /** The narrowest a block is drawn, however short it is. */
 const MIN_BLOCK_W = 3;
-/** Lines closer together than this (px) are left out. */
-const MIN_LINE_GAP = 7;
 /** The least room (px) a bar number needs. */
 const MIN_NUMBER_GAP = 30;
 /**
@@ -120,22 +126,105 @@ function placeText(step) {
 }
 
 /**
+ * Item 95: the tool row: the magnet with its snap menu, then one button per mouse tool, each with
+ * its own symbol (view/toolIcons.js). Every button is a plain button with a data-action, so the
+ * input layer needs nothing new; the hint bar finds its words by the action (data/hints.json).
+ * Nothing in it changes size: the snap's name sits in a box as wide as its longest name.
+ * @returns {{el: HTMLElement, update: (tool: string, snap: string, open: boolean) => void}}
+ */
+function createToolRow() {
+  const row = W.el('div', 'pl-tool-row');
+  row.setAttribute('role', 'toolbar');
+  row.setAttribute('aria-label', 'Playlist tools');
+
+  // The magnet: its menu picks the snap. The name of the snap in force sits beside the symbol.
+  const snap = W.el('div', 'pl-snap');
+  const magnet = /** @type {HTMLButtonElement} */ (W.el('button', 'pl-tool pl-snap-btn'));
+  magnet.type = 'button';
+  magnet.dataset.action = ACTION_PL_SNAP_MENU;
+  magnet.dataset.hint = 'pl.snapMenu';
+  magnet.setAttribute('aria-label', 'Snap');
+  magnet.setAttribute('aria-haspopup', 'menu');
+  const nameStack = W.el('span', 'pl-snap-name');
+  const nameText = W.el('span', 'pl-snap-name-text');
+  nameStack.append(nameText);
+  // Every name lies, unseen, in the same place as the one shown: the longest sets the width.
+  for (const q of PL_SNAPS) if (!q.sep) { const g = W.el('span', 'pl-snap-name-ghost', q.label); g.setAttribute('aria-hidden', 'true'); nameStack.append(g); }
+  magnet.append(toolIcon('snap'), nameStack, W.el('span', 'choice-caret'));
+  const pop = W.el('div', 'pl-snap-pop');
+  pop.hidden = true;
+  const backdrop = W.el('div', 'choice-backdrop');
+  backdrop.dataset.action = ACTION_CANCEL;
+  const list = W.el('div', 'pl-snap-list');
+  list.setAttribute('role', 'menu');
+  /** @type {Map<string, HTMLElement>} */
+  const items = new Map();
+  for (const q of PL_SNAPS) {
+    if (q.sep) { list.append(W.el('div', 'pl-snap-sep')); continue; }
+    const item = /** @type {HTMLButtonElement} */ (W.el('button', 'pl-snap-item'));
+    item.type = 'button';
+    item.dataset.action = ACTION_PL_SNAP;
+    item.dataset.id = q.id;
+    item.dataset.hint = 'pl.snap.' + q.id;
+    item.setAttribute('role', 'menuitemradio');
+    // Too fine for where blocks can sit in the song (whole 16th steps): shown, not pickable.
+    if (q.fine) { item.classList.add('is-fine'); item.setAttribute('aria-disabled', 'true'); }
+    item.append(W.el('span', 'pl-snap-dot'), W.el('span', 'pl-snap-label', q.label));
+    items.set(q.id, item);
+    list.append(item);
+  }
+  pop.append(backdrop, list);
+  snap.append(magnet, pop);
+
+  const tools = W.el('div', 'pl-tools');
+  /** @type {Map<string, HTMLElement>} */
+  const buttons = new Map();
+  for (const t of PL_TOOLS) {
+    const b = /** @type {HTMLButtonElement} */ (W.el('button', 'pl-tool'));
+    b.type = 'button';
+    b.dataset.action = ACTION_TAB_SELECT;
+    b.dataset.group = 'plTool';
+    b.dataset.id = t.id;
+    b.setAttribute('aria-label', t.label);
+    b.append(toolIcon(t.id));
+    buttons.set(t.id, b);
+    tools.append(b);
+  }
+  row.append(snap, tools);
+
+  let shown = '';
+  return {
+    el: row,
+    update(tool, snapId, open) {
+      const key = tool + '|' + snapId + '|' + open;
+      if (key === shown) return;
+      shown = key;
+      for (const [id, b] of buttons) {
+        W.setClass(b, 'is-on', id === tool);
+        b.setAttribute('aria-pressed', id === tool ? 'true' : 'false');
+      }
+      const cur = PL_SNAPS.find((q) => !q.sep && q.id === snapId);
+      W.setText(nameText, cur ? cur.label : '');
+      for (const [id, item] of items) {
+        W.setClass(item, 'is-current', id === snapId);
+        item.setAttribute('aria-checked', id === snapId ? 'true' : 'false');
+      }
+      pop.hidden = !open;
+      W.setClass(snap, 'is-open', open);
+      magnet.setAttribute('aria-expanded', open ? 'true' : 'false');
+    },
+  };
+}
+
+/**
  * @param {{defs: Defs, screen?: Object<string, string>}} ctx   screen: words of the screens (data/hints.json "screen")
  */
 export function createPlaylistPane(ctx) {
   const pads = ctx.defs.drums.pads.length;
   const lanes = Math.max(1, ctx.defs.limits.maxLanes || 1);
 
-  // ---- head tools: the tool, snap, the block menu, markers, the loop, zoom ----
-  const toolTabs = W.createTabs({ group: 'plTool', tabs: PL_TOOLS, look: 'segment' });
-  toolTabs.el.classList.add('pl-tool-tabs');
-  const snapCaption = W.el('span', 'bar-caption', 'Snap');
-  const snapBox = W.createChoice({
-    def: { id: 'snap', name: 'Snap', kind: 'choice', min: 0, max: PL_SNAPS.length - 1, choices: PL_SNAPS.map((s) => s.label) },
-    scope: 'pl', list: true, width: '4.1rem',
-  });
-  snapBox.el.classList.add('pl-snap-box');
-  snapBox.el.dataset.hint = 'Snap: what blocks, the loop and the play start land on: bars, beats or single steps. Hold Alt while dragging for single steps.';
+  // ---- head tools: the snap and the mouse tools, the block menu, markers, the loop, zoom ----
+  const toolRow = createToolRow();
   const blockBtn = button('pill-btn pl-head-btn pl-block-btn', 'Block', ACTION_PLACE_MENU, 'The picked blocks: name, colour, which pattern they play, a copy of their own, split, loop, duplicate');
   const markerBtn = button('pill-btn pl-head-btn', '+ Marker', ACTION_MARKER_ADD, 'Add a marker at the play start (or Alt+T). Click a marker to play from it, drag it to move it, double-click it to name it, right click removes it.');
   // The same switch as the top bar's Loop (batch 2): its words are in data/hints.json ("loopToggle").
@@ -162,7 +251,7 @@ export function createPlaylistPane(ctx) {
   zooms.append(W.el('span', 'pl-zoom-mark', '↔'), zoomX.el, W.el('span', 'pl-zoom-mark', '↕'), zoomY.el, fitBtn);
   // Item 74: Compact (the same switch as the Sequencer's): its words are in data/hints.json.
   const compactBtn = button('pill-btn pl-head-btn compact-btn', 'Compact', ACTION_COMPACT_TOGGLE);
-  const tools = [toolTabs.el, snapCaption, snapBox.el, blockBtn, markerBtn, loopBtn, followBtn, spacer, zooms, compactBtn];
+  const tools = [toolRow.el, blockBtn, markerBtn, loopBtn, followBtn, spacer, zooms, compactBtn];
 
   // ---- body ----
   const body = W.el('div', 'playlist');
@@ -247,11 +336,7 @@ export function createPlaylistPane(ctx) {
    * @returns {number}
    */
   function stride(gap) {
-    let s = 1;
-    if (s * geo.zoomX < gap) s = BEAT;
-    if (s * geo.zoomX < gap) s = STEPS_PER_BAR;
-    while (s * geo.zoomX < gap) s *= 2;
-    return s;
+    return plGridStep(geo.zoomX, gap);
   }
 
   /**
@@ -338,13 +423,13 @@ export function createPlaylistPane(ctx) {
     }
     if (rowsBottom > rulerH) {
       // Every other bar a shade lighter (every other group of bars when zoomed far out).
-      const group = Math.max(STEPS_PER_BAR, stride(MIN_LINE_GAP * 2));
+      const group = Math.max(STEPS_PER_BAR, stride(PL_GRID.lineGapPx * 2));
       c.fillStyle = W.token('--pl-bar-alt');
       for (let s = Math.floor(firstStep / (group * 2)) * group * 2 + group; s < lastStep; s += group * 2) {
         c.fillRect(xOf(s), rulerH, group * geo.zoomX, rowsBottom - rulerH);
       }
       // Lines: steps and beats when there is room, bars, and a stronger line every fourth bar.
-      const every = stride(MIN_LINE_GAP);
+      const every = stride(PL_GRID.lineGapPx);
       for (let s = Math.ceil(firstStep / every) * every; s <= lastStep; s += every) {
         const x = Math.round(xOf(s));
         if (s % (STEPS_PER_BAR * 4) === 0) c.fillStyle = W.token('--pl-bar4-line');
@@ -720,7 +805,7 @@ export function createPlaylistPane(ctx) {
     }
     // Ticks and numbers.
     const size = W.tokenPx('--pl-ruler-font', 11);
-    const tick = stride(MIN_LINE_GAP);
+    const tick = stride(PL_GRID.lineGapPx);
     const numbered = Math.max(STEPS_PER_BAR, stride(MIN_NUMBER_GAP));
     c.textBaseline = 'middle';
     c.textAlign = 'left';
@@ -785,16 +870,22 @@ export function createPlaylistPane(ctx) {
     const { song, ui } = view;
     const pl = ui.playlist;
     const step = Math.max(0, geo.scrollX + x / geo.zoomX);
+    // Item 95: the snap in force (the magnet's menu), and what Events and Markers pull to.
+    const rule = plSnapRule(pl, ui);
     /** @type {import('../input/surfaces/playlist.js').PlaylistHit} */
     const base = {
-      part: 'none', lane: -1, step, x, y, zoomX: geo.zoomX, rowH: geo.rowH, snap: pl.snap, tool: pl.tool,
+      part: 'none', lane: -1, step, x, y, zoomX: geo.zoomX, rowH: geo.rowH, snap: rule.unit, snapMode: rule.mode, snapPull: PL_GRID.pullPx,
+      markerSteps: Object.values(song.markers || {}).map((m) => m.step), tool: pl.tool,
       blocks, placements: song.placements, picked: pl.picked, fresh: pl.fresh,
     };
     if (y < geo.rulerH) {
       // The newest flag is drawn on top, so look from the end.
       for (let i = flags.length - 1; i >= 0; i--) {
         const f = flags[i];
-        if (x >= f.x - 4 && x <= f.x + f.w + 1 && y <= f.h) return Object.assign(base, { part: /** @type {'marker'} */ ('marker'), markerId: f.id });
+        if (x >= f.x - 4 && x <= f.x + f.w + 1 && y <= f.h) {
+          const m = song.markers ? song.markers[f.id] : null;
+          return Object.assign(base, { part: /** @type {'marker'} */ ('marker'), markerId: f.id, markerStep: m ? m.step : undefined });
+        }
       }
       // Item 79: the loop region's ends are grabbed a few px either side of them; inside it, the
       // whole region is moved (a narrow region keeps a third of itself for each end).
@@ -835,7 +926,7 @@ export function createPlaylistPane(ctx) {
 
   /**
    * The layers that follow the pointer: the outline and grips of the block pointed at, the cut
-   * line of the Split tool, the picture of the block a click would paint, the cursor and the
+   * line of the Slice tool, the picture of the block a click would paint, the cursor and the
    * place read-out.
    * @param {UiState} ui
    * @returns {void}
@@ -846,7 +937,7 @@ export function createPlaylistPane(ctx) {
     const song = view ? view.song : null;
     const b = hv && hv.id ? blocks.find((q) => q.id === hv.id) : null;
     const onBlock = !!b && !!hv && hv.part.startsWith('block');
-    const splitting = onBlock && pl.tool === 'split';
+    const splitting = onBlock && pl.tool === 'slice';
     over.style.top = geo.rulerH + 'px';
     glow.hidden = !onBlock || splitting;
     if (b && onBlock && !splitting) {
@@ -858,7 +949,7 @@ export function createPlaylistPane(ctx) {
       // A narrow block has no room for grips: its ends are grabbed just outside it.
       W.setClass(glow, 'is-narrow', b.w < NARROW);
     }
-    // The Split tool: a line where the cut would be, when it is inside the block.
+    // The Slice tool: a line where the cut would be, when it is inside the block.
     const p = b && song ? song.placements[b.id] : null;
     const cutOk = splitting && !!p && !!hv && hv.step > p.startStep && hv.step < p.startStep + p.lengthSteps;
     cutLine.hidden = !cutOk;
@@ -871,7 +962,7 @@ export function createPlaylistPane(ctx) {
     let painting = false;
     // Item 92: not while the knife is out, nor where a block now lies (a paint run went over it).
     const covered = !!song && !!hv && Object.values(song.placements).some((q) => q.lane === hv.lane && q.startStep <= hv.step && hv.step < q.startStep + q.lengthSteps);
-    if (song && hv && hv.part === 'row' && pl.tool === 'draw' && !pl.picked.size && !pl.knife && !covered) {
+    if (song && hv && hv.part === 'row' && (pl.tool === 'draw' || pl.tool === 'paint') && !pl.picked.size && !pl.knife && !covered) {
       // Item 58: the Draw tool puts down an automation clip when one of its blocks was pressed last.
       const auto = ui.paintAuto && song.autos ? song.autos[ui.paintAuto] : null;
       const pat = auto ? { id: auto.id, lengthSteps: auto.lengthSteps, color: auto.color, name: auto.name, parts: {} } : song.patterns[ui.patternId];
@@ -901,6 +992,9 @@ export function createPlaylistPane(ctx) {
     let cursor = '';
     if (hv) {
       if (pl.tool === 'mute' && hv.part.startsWith('block')) cursor = 'pointer';
+      // Item 95: the Playback tool plays from anywhere on the lanes; the Slice tool cuts anywhere.
+      else if (pl.tool === 'play' && (hv.part === 'row' || hv.part.startsWith('block'))) cursor = 'pointer';
+      else if (pl.tool === 'slice' && hv.part === 'row') cursor = 'crosshair';
       else if (hv.part === 'blockStart' || hv.part === 'blockEnd') cursor = splitting ? 'crosshair' : 'ew-resize';
       else if (hv.part === 'block') cursor = splitting ? 'crosshair' : 'grab';
       else if (hv.part === 'loopStart' || hv.part === 'loopEnd') cursor = 'ew-resize';
@@ -1023,8 +1117,7 @@ export function createPlaylistPane(ctx) {
       main.style.gridTemplateRows = geo.rulerH + 'px minmax(0, 1fr)';
       patterns.update(song, ui);
       drawNames(song);
-      toolTabs.update({ selected: pl.tool });
-      snapBox.update({ value: Math.max(0, PL_SNAPS.findIndex((s) => s.id === pl.snap)), open: ui.openChoice === 'pl|snap' });
+      toolRow.update(pl.tool, pl.snap, ui.openChoice === 'pl|snap');
       zoomX.update({ value: pl.zoomX });
       zoomY.update({ value: pl.rowH });
       W.setClass(loopBtn, 'is-on', session.loop.on);

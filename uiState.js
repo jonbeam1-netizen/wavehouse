@@ -29,6 +29,8 @@ import { createWinState } from './windows.js';
  * @property {number} envTab                 which envelope shows (0 based)
  * @property {number} lfoTab                 which LFO shows (0 based)
  * @property {string} openChoice             'scope|param' of the drop list that is open, or ''
+ * @property {boolean} recSnap                item 95: the top bar's Snap button is on (settings.recSnap; the
+ *                                            playlist's "Main" snap follows it)
  * @property {boolean} presetOpen            the preset list of the instrument window is open
  * @property {string} presetTag              preset kind filter, '' for all (shared by both lists)
  * @property {string} presetGenre            item 81: preset style filter (a preset pack's id), '' for all
@@ -256,9 +258,11 @@ import { createWinState } from './windows.js';
  * @property {number} scrollX    the first step shown (may be a fraction)
  * @property {number} scrollY    the first lane shown (0 = "Track 1")
  * @property {Set<string>} picked   the picked blocks (placement ids)
- * @property {number} snap      what blocks, the loop and the play start snap to, in steps (a PL_SNAPS id).
- *                               Alt while dragging snaps to single steps instead
- * @property {'draw'|'select'|'split'|'mute'} tool   what a press does (a PL_TOOLS id)
+ * @property {string} snap      what blocks, the loop and the play start snap to (a PL_SNAPS id; item 95:
+ *                               plSnapRule says what it means). Alt while dragging snaps to single steps instead
+ * @property {'draw'|'paint'|'mute'|'slice'|'select'|'play'} tool   what a press does (a PL_TOOLS id)
+ * @property {{fromStep: number}|null} audition   item 95: the Playback tool is held down; fromStep:
+ *                               the song's play start before it (put back when it is let go)
  * @property {{part: string, id: string, markerId: string, lane: number, step: number}|null} hover
  *                               what is under the pointer (lane: the lane there, -1 for none; step: the snapped step there)
  * @property {number} lane       the lane whose name was last clicked (F2 renames it when the pointer is not over a lane)
@@ -333,7 +337,7 @@ export function soloSong(song, ui) {
  * @typedef {Object} Prefs
  * @property {number} pcOctave    the PC piano's octave shift (data/keymap.json octaveMin..octaveMax)
  * @property {number} rollSnap    the piano roll's snap a visit starts with (ticks, an id of SNAPS)
- * @property {number} plSnap      the playlist's snap a visit starts with (steps, an id of PL_SNAPS)
+ * @property {string} plSnap      the playlist's snap a visit starts with (an id of PL_SNAPS)
  * @property {number} noteLen     the length a new note in the piano roll gets at first (ticks, NOTE_LENGTHS)
  */
 
@@ -353,6 +357,7 @@ export function createUiState() {
     envTab: 0,
     lfoTab: 0,
     openChoice: '',
+    recSnap: false,
     presetOpen: false,
     presetTag: '',
     presetGenre: '',
@@ -378,7 +383,7 @@ export function createUiState() {
     fullscreen: false,
     browserQuery: { kits: '', samplers: '', bank: '', mine: '' },
     mine: { count: 0, version: 0, ask: null, renaming: '', confirm: '', gone: null, note: null },
-    prefs: { pcOctave: 0, rollSnap: 24, plSnap: 4, noteLen: 24 },
+    prefs: { pcOctave: 0, rollSnap: 24, plSnap: 'beat', noteLen: 24 },
     previewOn: true,
     previewId: '',
     pcKeys: [],
@@ -399,7 +404,7 @@ export function createUiState() {
     },
     playlist: {
       zoomX: PL_ZOOM.zoomX.start, rowH: PL_ZOOM.rowH.start, scrollX: 0, scrollY: 0, picked: new Set(),
-      snap: 4, tool: 'draw', hover: null, box: null, fresh: [], clip: null, pasteAt: null,
+      snap: 'beat', tool: 'draw', audition: null, hover: null, box: null, fresh: [], clip: null, pasteAt: null,
       brush: { patternId: '', lengthSteps: 0 }, ghost: null, knife: null, lane: 0, unzoom: null,
     },
     seqKitOpen: new Set(),
@@ -521,21 +526,126 @@ export const ARP_DIRS = [
 ];
 
 /**
- * What the playlist can snap to, in steps. Blocks sit on whole 16th steps in the song, so "Step"
- * is the finest there is (there is no finer "off").
+ * Item 95: what the playlist can snap to (the magnet's menu, FL's list), in menu order, from
+ * data/playlistSnap.json (setPlSnaps fills it once the data is in). A "sep" entry is a line between
+ * groups. kind: 'main' follows the top bar's Snap button, 'line' / 'cell' the grid drawn at the
+ * zoom, 'none' single steps, 'ticks' a fixed size, 'events' the ends of other blocks, 'markers' the
+ * markers. Blocks sit on whole 16th steps in the song (format 15), so a ticks size that is not a
+ * whole number of steps is listed but cannot be picked (fine: true).
+ * @typedef {Object} PlSnap
+ * @property {string} id
+ * @property {string} kind
+ * @property {string} label
+ * @property {number} steps    the size in steps ('ticks' only; 0 otherwise)
+ * @property {boolean} fine    finer than blocks can sit: shown, not pickable
+ * @property {boolean} prefs   also offered in Settings
+ * @property {boolean} sep     a line between groups (no other field counts)
  */
-export const PL_SNAPS = [
-  { id: 16, label: 'Bar' },
-  { id: 4, label: 'Beat' },
-  { id: 1, label: 'Step' },
-];
+/** @type {PlSnap[]} */
+export const PL_SNAPS = [];
+/** The pickable snaps of PL_SNAPS (no lines, nothing too fine). @type {PlSnap[]} */
+export const PL_SNAP_CHOICES = [];
+/** Grid lines closer than this (px) are not drawn; Line and Cell snap to the lines that are. */
+export const PL_GRID = { lineGapPx: 7, pullPx: 12 };
 
-/** The playlist's tools: what a press does. */
+/** Ticks in a 16th step (song.js TICKS_PER_STEP; written here so this file needs no song import). */
+const TICKS_A_STEP = 24;
+/** Steps in a beat and in a bar (4/4). */
+const STEPS_A_BEAT = 4;
+const STEPS_A_BAR = 16;
+
+/**
+ * Fills PL_SNAPS from data/playlistSnap.json (dataLoader.js, once).
+ * @param {any} raw
+ * @returns {void}
+ */
+export function setPlSnaps(raw) {
+  const list = raw && Array.isArray(raw.snaps) ? raw.snaps : [];
+  PL_SNAPS.length = 0;
+  PL_SNAP_CHOICES.length = 0;
+  for (const e of list) {
+    if (!e || typeof e !== 'object') continue;
+    if (e.sep) { PL_SNAPS.push({ id: '', kind: '', label: '', steps: 0, fine: false, prefs: false, sep: true }); continue; }
+    if (typeof e.id !== 'string' || !e.id) continue;
+    const ticks = Number(e.ticks) || 0;
+    const steps = e.kind === 'ticks' ? ticks / TICKS_A_STEP : 0;
+    const fine = e.kind === 'ticks' && !(steps >= 1 && Number.isInteger(steps));
+    const s = { id: e.id, kind: String(e.kind || ''), label: String(e.label || e.id), steps, fine, prefs: !!e.prefs, sep: false };
+    PL_SNAPS.push(s);
+    if (!fine) PL_SNAP_CHOICES.push(s);
+  }
+  if (raw && Number(raw.lineGapPx) > 0) PL_GRID.lineGapPx = Number(raw.lineGapPx);
+  if (raw && Number(raw.pullPx) > 0) PL_GRID.pullPx = Number(raw.pullPx);
+}
+
+/**
+ * The steps between two grid lines the playlist draws at a zoom: single steps, beats, bars, then
+ * twice as many bars at a time, the first that leaves at least `gap` px between lines.
+ * @param {number} zoomX   px per step
+ * @param {number} [gap]   px (PL_GRID.lineGapPx when left out)
+ * @returns {number}
+ */
+export function plGridStep(zoomX, gap) {
+  const g = gap === undefined ? PL_GRID.lineGapPx : gap;
+  if (!(zoomX > 0)) return STEPS_A_BAR;
+  let s = 1;
+  if (s * zoomX < g) s = STEPS_A_BEAT;
+  if (s * zoomX < g) s = STEPS_A_BAR;
+  while (s * zoomX < g) s *= 2;
+  return s;
+}
+
+/**
+ * Item 95: what the playlist's snap means right now.
+ *   unit  steps a drag or click lands on (1 = single steps, the finest a block can sit on)
+ *   mode  'grid' (a click lands in the cell it is in, a drag on the nearest line), 'line' (both on
+ *         the nearest line), 'events' (the start or end of another block when near, else single
+ *         steps), 'markers' (a marker when near, else single steps)
+ * Main follows the top bar's Snap button: on, the piano roll's snap (a size that is not whole steps
+ * gives single steps); off, no snap. Line and Cell use the grid drawn at the zoom.
+ * @param {{snap: string, zoomX: number}} pl
+ * @param {{recSnap?: boolean, roll?: {snap: number}}} ui
+ * @returns {{unit: number, mode: 'grid'|'line'|'events'|'markers'}}
+ */
+export function plSnapRule(pl, ui) {
+  const s = PL_SNAPS.find((q) => !q.sep && q.id === pl.snap);
+  const kind = s ? s.kind : 'ticks';
+  if (kind === 'main') {
+    const t = ui && ui.recSnap && ui.roll ? Number(ui.roll.snap) || 0 : 0;
+    const steps = t / TICKS_A_STEP;
+    return { unit: steps >= 1 && Number.isInteger(steps) ? steps : 1, mode: 'grid' };
+  }
+  if (kind === 'line' || kind === 'cell') return { unit: plGridStep(pl.zoomX), mode: kind === 'line' ? 'line' : 'grid' };
+  if (kind === 'events' || kind === 'markers') return { unit: 1, mode: /** @type {'events'|'markers'} */ (kind) };
+  if (!s) return { unit: STEPS_A_BEAT, mode: 'grid' };
+  if (kind === 'none' || s.fine) return { unit: 1, mode: 'grid' };
+  return { unit: Math.max(1, s.steps), mode: 'grid' };
+}
+
+/**
+ * A saved or old snap value as a snap id: ids stay; the numbers older versions kept (16, 4, 1
+ * steps) become 'bar', 'beat', 'step'. Anything else, or a snap too fine to pick, is 'beat'.
+ * @param {any} v
+ * @returns {string}
+ */
+export function plSnapId(v) {
+  /** @type {Object<number, string>} */
+  const old = { 16: 'bar', 4: 'beat', 1: 'step' };
+  const id = typeof v === 'number' ? old[v] || '' : typeof v === 'string' ? v : '';
+  return PL_SNAP_CHOICES.some((s) => s.id === id) ? id : 'beat';
+}
+
+/**
+ * The playlist's tools (item 95, FL's order): what a press on the lanes does. Their icons are in
+ * view/toolIcons.js, their words in data/hints.json ("tabSelect:plTool:<id>").
+ */
 export const PL_TOOLS = [
   { id: 'draw', label: 'Draw' },
-  { id: 'select', label: 'Select' },
-  { id: 'split', label: 'Split' },
+  { id: 'paint', label: 'Paint' },
   { id: 'mute', label: 'Mute' },
+  { id: 'slice', label: 'Slice' },
+  { id: 'select', label: 'Select' },
+  { id: 'play', label: 'Playback' },
 ];
 
 /** The playlist's zoom limits: CSS px per step, and CSS px per lane. */

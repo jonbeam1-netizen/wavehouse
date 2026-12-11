@@ -151,7 +151,7 @@ export function createPlaylistMenu(screen) {
     patternNote,
     W.el('div', 'menu-rule'),
     button('menu-item', 'Open in the piano roll', ACTION_PLACE_TOOL, { tool: 'open' }, 'Show this block’s pattern in the piano roll (also: double-click the block)'),
-    button('menu-item', 'Split at the play start', ACTION_PLACE_TOOL, { tool: 'split' }, 'Cut the picked blocks in two where the play start is (Ctrl+E). The Split tool cuts anywhere with a click.'),
+    button('menu-item', 'Split at the play start', ACTION_PLACE_TOOL, { tool: 'split' }, 'Cut the picked blocks in two where the play start is (Ctrl+E). The Slice tool cuts anywhere with a click.'),
     button('menu-item', 'Loop these', ACTION_PLACE_TOOL, { tool: 'loop' }, 'Put the loop round the picked blocks and switch it on (Ctrl+Shift+L)'),
     button('menu-item', 'Duplicate', ACTION_PLACE_TOOL, { tool: 'duplicate' }, 'Copy the picked blocks to right after themselves (Ctrl+D or Ctrl+B)'),
     button('menu-item', 'Remove', ACTION_PLACE_TOOL, { tool: 'remove' }, 'Take the picked blocks out of the song (Delete, or right click a block)'),
