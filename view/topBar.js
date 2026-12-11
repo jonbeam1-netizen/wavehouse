@@ -8,7 +8,8 @@
 // Item 57: Record beside Play and Stop (armed: notes you play while the music plays go into the
 // picked pattern), then this player's own metronome, count-in (Off, 1 bar, 2 bars; only when
 // recording) and "snap while recording". During a count-in the song position counts up to the
-// start from below zero ("-01.1.1").
+// start from below zero ("-01.1.1"). Item 105: on a PC the count-in and the snap sit in a small menu
+// (the ▾ beside Record, ui.menu 'rec'), not in the bar; the phone's More sheet keeps its buttons.
 // Stage 4: the Song menu has "Settings…" (view/dialogs.js createSettingsPanel), and the question
 // "take sounds friends load?" (createAgreeDialog) opens over the workspace when a room is hosted or
 // joined from the Online panel while it is not answered.
@@ -155,6 +156,43 @@ export function createTopBar(ctx) {
   const snapBtn = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn rec-snap', 'Snap'));
   snapBtn.type = 'button';
   snapBtn.dataset.action = ACTION_REC_SNAP_TOGGLE;
+  // Item 105: the recording menu (PC): a small ▾ beside Record opens the count-in and the snap. The
+  // ▾ is lit while either is on, so a count-in waiting to happen is never hidden.
+  const recMore = /** @type {HTMLButtonElement} */ (W.el('button', 'tbtn rec-more'));
+  recMore.type = 'button';
+  recMore.dataset.action = ACTION_MENU;
+  recMore.dataset.id = 'rec';
+  recMore.dataset.hint = 'recMenu';
+  recMore.setAttribute('aria-label', 'Recording: count-in and snap');
+  recMore.setAttribute('aria-haspopup', 'menu');
+  recMore.append(W.el('span', 'choice-caret'));
+  const recPop = W.el('div', 'menu-pop rec-pop');
+  recPop.hidden = true;
+  const recBackdrop = W.el('div', 'choice-backdrop');
+  recBackdrop.dataset.action = ACTION_CANCEL;
+  const recSheet = W.el('div', 'menu-sheet rec-sheet');
+  /** @type {HTMLButtonElement[]} */
+  const countItems = COUNT_WORDS.map((word, bars) => {
+    const b = /** @type {HTMLButtonElement} */ (W.el('button', 'menu-item layout-item rec-item'));
+    b.type = 'button';
+    b.dataset.action = ACTION_COUNT_IN_STEP;
+    b.dataset.bars = String(bars);
+    b.dataset.hint = 'countInStep';
+    b.setAttribute('role', 'menuitemradio');
+    b.append(W.el('span', 'layout-tick'), W.el('span', 'layout-name', bars === 0 ? 'Off' : word));
+    return b;
+  });
+  const snapItem = /** @type {HTMLButtonElement} */ (W.el('button', 'menu-item layout-item rec-item'));
+  snapItem.type = 'button';
+  snapItem.dataset.action = ACTION_REC_SNAP_TOGGLE;
+  snapItem.dataset.from = 'menu';
+  snapItem.dataset.hint = 'recSnapToggle';
+  snapItem.setAttribute('role', 'menuitemcheckbox');
+  snapItem.append(W.el('span', 'layout-tick'), W.el('span', 'layout-name', 'Snap while recording'));
+  recSheet.append(W.el('p', 'menu-title', 'Count-in'), ...countItems, W.el('div', 'menu-rule'), snapItem);
+  recPop.append(recBackdrop, recSheet);
+  const recWrap = W.el('span', 'rec-wrap');
+  recWrap.append(recMore, recPop);
 
   // What Space plays: the picked pattern on a loop, or the playlist.
   const mode = W.createTabs({ group: 'playMode', tabs: [{ id: 'pattern', label: 'Pattern' }, { id: 'song', label: 'Song' }], look: 'segment' });
@@ -353,7 +391,7 @@ export function createTopBar(ctx) {
   }
   if (!ctx.phone) row1.append(
     brand, songBox,
-    W.group('topbar-cluster cl-transport', [W.group('topbar-group', [play, stop, loopBtn, rec]), div(), W.group('topbar-group rec-group', [metro, countBtn, snapBtn])]),
+    W.group('topbar-cluster cl-transport', [W.group('topbar-group', [play, stop, loopBtn, rec, recWrap]), div(), W.group('topbar-group rec-group', [metro])]),
     W.group('topbar-cluster cl-pattern', [mode.el, div(), patterns.el]),
     pos,
     W.group('topbar-cluster topbar-group tempo-group', [tempo.el, tapBtn]),
@@ -471,6 +509,15 @@ export function createTopBar(ctx) {
       W.setClass(countBtn, 'is-on', bars > 0);
       W.setClass(snapBtn, 'is-on', !!s.recSnap);
       snapBtn.setAttribute('aria-pressed', s.recSnap ? 'true' : 'false');
+      // Item 105: the recording menu.
+      const recOpen = ui.menu === /** @type {any} */ ('rec');
+      recPop.hidden = !recOpen;
+      W.setClass(recMore, 'is-open', recOpen);
+      W.setClass(recMore, 'is-lit', bars > 0 || !!s.recSnap);
+      recMore.setAttribute('aria-expanded', recOpen ? 'true' : 'false');
+      countItems.forEach((b, i) => { W.setClass(b, 'is-current', i === bars); b.setAttribute('aria-checked', i === bars ? 'true' : 'false'); });
+      W.setClass(snapItem, 'is-current', !!s.recSnap);
+      snapItem.setAttribute('aria-checked', s.recSnap ? 'true' : 'false');
       mode.update({ selected: ui.playMode });
       patterns.update(song, ui);
       // The selected tab is what Play starts next; a dot marks what is playing now (the room's music).

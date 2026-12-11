@@ -1967,21 +1967,21 @@ async function checkItem57(win, d) {
   click('.topbar .metro-btn');
   await shown(d);
   check('the metronome button switches the click on (lit) and keeps it in this player\u2019s settings', !!metro && metro.classList.contains('is-lit') && settingsNow().metronome === true && !wasMetro, JSON.stringify({ was: wasMetro, now: settingsNow().metronome }));
-  // The count-in starts from 1 bar, Snap from off.
-  for (let i = 0; i < 3 && settingsNow().countIn !== 1; i++) { click('.topbar .count-btn'); await shown(d); }
-  if (settingsNow().recSnap) { click('.topbar .rec-snap'); await shown(d); }
+  // Item 105: the count-in and Snap sit in the recording menu (the ▾ by Record). The count-in starts
+  // from 1 bar, Snap from off.
+  /** @param {string} sel @returns {Promise<void>} */
+  const fromRecMenu = async (sel) => { click('.topbar .rec-more'); await shown(d); click('.topbar .rec-pop ' + sel); await shown(d); };
+  if (settingsNow().countIn !== 1) await fromRecMenu('[data-bars="1"]');
+  if (settingsNow().recSnap) await fromRecMenu('[data-action="recSnapToggle"]');
   const words = [];
-  for (let i = 0; i < 3; i++) {
-    click('.topbar .count-btn');
-    await shown(d);
-    words.push((shownEl('.topbar .count-value') || {}).textContent);
+  for (const bars of ['2', '0', '1']) {
+    await fromRecMenu('[data-bars="' + bars + '"]');
+    words.push(settingsNow().countIn + (ui().menu === '' ? '' : ' (menu still open)'));
   }
-  // From 1 bar (the default): 2 bars, Off, 1 bar.
-  check('the count-in button goes round: 2 bars, Off, 1 bar (each kept in the settings)', words.join('|') === '2 bars|Off|1 bar' && settingsNow().countIn === 1, words.join('|') + ' / ' + settingsNow().countIn);
-  click('.topbar .rec-snap');
-  await shown(d);
-  check('Snap (while recording) switches on and is kept in the settings', settingsNow().recSnap === true && !!shownEl('.topbar .rec-snap.is-on'), String(settingsNow().recSnap));
-  click('.topbar .rec-snap');
+  check('item 105: the recording menu by Record picks the count-in: 2 bars, Off, 1 bar (each kept in the settings, the menu closes)', words.join('|') === '2|0|1' && !!shownEl('.topbar .rec-more.is-lit'), words.join('|'));
+  await fromRecMenu('[data-action="recSnapToggle"]');
+  check('Snap (while recording) switches on from the recording menu and is kept in the settings', settingsNow().recSnap === true && ui().menu === '', String(settingsNow().recSnap));
+  await fromRecMenu('[data-action="recSnapToggle"]');
 
   // Play with Record on: one bar of count-in (the bar read-out below zero), then the music, the clicks.
   const c0 = d.meter().clicks || 0;
@@ -2071,7 +2071,7 @@ async function checkItem57(win, d) {
   // Back as it was: Record off, metronome off (this browser keeps settings), nothing playing.
   click('.topbar .rec-btn');
   if (settingsNow().metronome) click('.topbar .metro-btn');
-  if (settingsNow().recSnap) click('.topbar .rec-snap');
+  if (settingsNow().recSnap) d.act('recSnapToggle');
   await shown(d);
   check('Record and the metronome off again; this player\u2019s MIDI choice is back to none', !ui().recArmed && !settingsNow().metronome && settingsNow().midiInput === '', JSON.stringify(settingsNow()));
 }

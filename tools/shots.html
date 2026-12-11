@@ -267,6 +267,8 @@ const VIEWS = {
   'seq-pattern2': [...START, { layout: 'default' }, { song: true }, { pattern: 2 }, { only: 'sequencer' }],
   'seq-folded': [...START, { layout: 'default' }, { song: true }, { only: 'sequencer' }],
   'seq-open': [...START, { layout: 'default' }, { song: true }, { fold: 'drums' }, { only: 'sequencer' }],
+  // Item 108: the lane under the steps showing Pitch (the picked row's hits, some pitched up and down).
+  'seq-lane-pitch': [...START, { layout: 'default' }, { song: true }, { fold: 'drums' }, { pick: 'drums' }, { only: 'sequencer' }, { act: ['tabSelect', { group: 'seqLane', id: 'pitch' }] }, { semis: true, wait: 6000 }],
   // Item 67: the sequencer while it plays (the play column), the game muted by the address.
   'seq-playing': [...START, { layout: 'default' }, { song: true }, { fold: 'drums' }, { only: 'sequencer' }, { act: ['playToggle'], wait: 1400 }],
   'seq-menu': [...START, { layout: 'default' }, { song: true }, { only: 'sequencer' }, { seqMenu: 'synth' }],
@@ -292,6 +294,8 @@ const VIEWS = {
   'pattern-list': [...START, { layout: 'default' }, { song: true }, { only: 'playlist' }, { act: ['playlistFit'] }, { patMenu: 'list' }],
   // The piano roll on the melody, with the other instruments of the pattern as ghosts.
   'pianoroll-ghosts': [...START, { layout: 'default' }, { song: true }, { pick: 'synth' }, { only: 'pianoroll' }],
+  // Item 110: the piano roll's tool row (the playlist's icons), the Mute tool on, two notes muted.
+  'roll-tools': [...START, { layout: 'default' }, { song: true }, { pick: 'synth' }, { only: 'pianoroll' }, { act: ['tabSelect', { group: 'rollTool', id: 'mute' }] }, { muteNotes: 2, wait: 6000 }],
   'pianoroll-drums': [...START, { layout: 'default' }, { song: true }, { pick: 'drums' }, { only: 'pianoroll' }],
   // Item 92: the note properties box (a double-click on a note) on the melody's first note; and
   // for two picked notes (no key and times then).
@@ -425,6 +429,8 @@ const VIEWS = {
   // Item 57: Record on (armed), the metronome on, snap while recording on; Song > Settings with two
   // MIDI keyboards plugged in (stand-ins). (A count-in needs the sound running: see the steady check's T6.)
   'rec-bar': [...START, { layout: 'default' }, { beat: true }, { act: ['recToggle'] }, { act: ['metronomeToggle'] }, { act: ['recSnapToggle'] }],
+  // Item 105: the recording menu by Record open (count-in 1 bar, snap on).
+  'rec-menu': [...START, { layout: 'default' }, { beat: true }, { act: ['countInStep', { bars: '1' }] }, { act: ['recSnapToggle'] }, { act: ['menu', { id: 'rec' }], wait: 6000 }],
   'settings-midi': [...START, { layout: 'default' }, { beat: true }, { midiFake: ['Keystation 49 MK3', 'Studio Pad 25'] }, { wait: 300 }, { act: ['menu', { id: 'settings' }] }],
   // Item 58: the piano roll on the melody with its lane on each tab, the notes given pans, releases
   // and slides; the lane on a kit (release and slide do nothing there); Song > Settings with the pan
@@ -855,6 +861,26 @@ async function run() {
     }
     else if (step.layout) debug.windows.layout(step.layout);
     else if (step.inst) debug.windows.instrument(firstTrack(debug, step.inst));
+    // Item 108: every hit of the first kit pitched -12, -5, 0, +3, +7, +12 in turn (row by row).
+    else if (step.semis) {
+      const song = debug.store.song;
+      const tid = song.trackOrder.find((id) => song.tracks[id].kind === 'drums');
+      const pat = song.patterns[debug.ui().patternId];
+      const part = pat && tid ? pat.parts[tid] : null;
+      const kick = part ? Object.values(part.notes) : [];
+      kick.sort((x, y) => x.pitch - y.pitch || x.start - y.start);
+      const steps = [-12, -5, 0, 3, 7, 12];
+      kick.forEach((n, i) => debug.store.request({ op: 'noteSet', patternId: pat.id, trackId: tid, noteId: n.id, changes: { semis: steps[i % steps.length] } }));
+    }
+    // Item 110: the first notes of the picked instrument in the picked pattern muted.
+    else if (step.muteNotes) {
+      const song = debug.store.song;
+      const u = debug.ui();
+      const pat = song.patterns[u.patternId];
+      const part = pat ? pat.parts[u.selectedTrack] : null;
+      const notes = part ? Object.values(part.notes).sort((x, y) => x.start - y.start).slice(0, step.muteNotes) : [];
+      for (const n of notes) debug.store.request({ op: 'noteSet', patternId: pat.id, trackId: u.selectedTrack, noteId: n.id, changes: { mute: true } });
+    }
     else if (step.drumList) debug.act('choiceOpen', { target: { scope: firstTrack(debug, 'drums'), param: step.drumList + '.type' } });
     else if (step.pick) debug.act('trackSelect', { id: firstTrack(debug, step.pick) });
     // Batch 3: "Save as my preset" for the selected instrument, under that name.

@@ -117,6 +117,10 @@
       "name": "Count-in",
       "text": "Clicks before recording starts: off, one bar or two. Click for the next."
     },
+    "recMenu": {
+      "name": "Recording",
+      "text": "Count-in (off, one bar or two) and snap while recording. Lit while either is on."
+    },
     "recSnapToggle": {
       "name": "Snap while recording",
       "text": "On: recorded notes land on the piano roll's grid. Off: true timing."
@@ -811,10 +815,25 @@
       "name": "Paint tool",
       "text": "Press and drag over empty space to lay notes one after another."
     },
+    "tabSelect:rollTool:mute": {
+      "name": "Mute tool",
+      "text": "Click a note to mute it or unmute it; drag across notes to do the same to each. A muted note is grey and silent.",
+      "how": "Click a picked note: all picked · Ctrl+drag: pick"
+    },
+    "tabSelect:rollTool:slice": {
+      "name": "Slice tool",
+      "text": "Click a note to cut it in two there. Drag a line: every note it crosses is cut.",
+      "how": "Alt: off the snap · Right-hold+drag: slice with any tool"
+    },
     "tabSelect:rollTool:select": {
       "name": "Select tool",
       "text": "Drag a box over notes to pick them. Click empty space to let go.",
       "how": "Ctrl+drag with any tool"
+    },
+    "tabSelect:rollTool:play": {
+      "name": "Playback tool",
+      "text": "Press and hold on the roll to hear the row under the pointer; drag up or down to run over the rows.",
+      "how": "Hold: hear · Drag: other rows"
     },
     "seq.len": {
       "name": "Pattern length",

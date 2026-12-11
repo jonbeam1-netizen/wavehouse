@@ -434,7 +434,9 @@ export function setup(c) {
  * @returns {void}
  */
 function countInTo(c, bars) {
-  const now = ['Off', '1 bar', '2 bars'].indexOf((c.q('.topbar .count-value') || {}).textContent || 'Off');
+  // Item 105: the count-in sits in the recording menu by Record; its lit item says where it is now.
+  const cur = /** @type {HTMLElement|null} */ (c.doc.querySelector('.topbar .rec-item.is-current[data-bars]'));
+  const now = cur ? Number(cur.dataset.bars) : 0;
   const steps = ((bars - Math.max(0, now)) % 3 + 3) % 3;
   for (let i = 0; i < steps; i++) c.d.act('countInStep');
 }
@@ -551,8 +553,9 @@ export const CASES = [
 
   // ------------------------------------------------------------------ item 57: record, metronome, count-in, MIDI
   {
-    item: 'T5', name: 'top bar: the count-in button goes round Off, 1 bar, 2 bars (the button keeps its size, nothing beside it moves)',
-    subject: (c) => c.q('.topbar .count-value'),
+    item: 'T5', name: 'top bar: the count-in goes round Off, 1 bar, 2 bars (item 105: the ▾ by Record lights, keeps its size, nothing beside it moves)',
+    subject: (c) => c.q('.topbar .rec-more'),
+    text: (c) => { const cur = /** @type {HTMLElement|null} */ (c.doc.querySelector('.topbar .rec-item.is-current[data-bars]')); return (cur ? cur.dataset.bars + ' bars' : '?') + (c.q('.topbar .rec-more.is-lit') ? ' lit' : ''); },
     around: (c) => [...barKids(c), ...all(c.q('.topbar'), '.tbtn, .pill-btn, .view-toggle')],
     states: [0, 1, 2, 0].map(() => (/** @type {Ctx} */ c) => { c.d.act('countInStep'); }),
     after: (c) => { c.d.act('countInStep'); },

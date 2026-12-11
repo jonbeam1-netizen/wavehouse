@@ -203,16 +203,20 @@ export function createRecorder(deps) {
         redraw('top');
         return true;
       case A.ACTION_COUNT_IN_STEP: {
-        // Off, 1 bar, 2 bars, round again ({ dir: '-1' } goes the other way).
+        // Off, 1 bar, 2 bars, round again ({ dir: '-1' } goes the other way). Item 105: the
+        // recording menu names the bars ({ bars: '0'|'1'|'2' }) and closes.
         const back = !!a && a.dir === '-1';
         const now = settings.countIn === 1 || settings.countIn === 2 ? settings.countIn : 0;
-        settings.countIn = /** @type {0|1|2} */ ((now + (back ? 2 : 1)) % 3);
+        const want = a && a.bars !== undefined ? Number(a.bars) : NaN;
+        settings.countIn = /** @type {0|1|2} */ (want === 0 || want === 1 || want === 2 ? want : (now + (back ? 2 : 1)) % 3);
+        if (a && a.bars !== undefined && ui.menu === /** @type {any} */ ('rec')) ui.menu = '';
         deps.saveSettings(settings);
         redraw('top');
         return true;
       }
       case A.ACTION_REC_SNAP_TOGGLE:
         settings.recSnap = !settings.recSnap;
+        if (a && a.from === 'menu' && ui.menu === /** @type {any} */ ('rec')) ui.menu = '';
         // Item 95: the playlist's "Main" snap follows this button.
         ui.recSnap = settings.recSnap;
         deps.saveSettings(settings);
