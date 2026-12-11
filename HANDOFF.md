@@ -186,7 +186,7 @@ Song core, then online play, then save and open (Opus, medium). Synth engine, ef
 
 ## Open list (every open item; details in the doc named)
 
-Next free item number: 79
+Next free item number: 80
 
 ### Starting questions (from the start prompt)
 
@@ -251,6 +251,7 @@ Next free item number: 79
 - 36 Playlist refusing a click: done -> archive/notes/old-items-sort-2026-12-10.md
 - 66 Playlist clicks like FL: merged; Jon to look -> archive/notes/open-list-details.md
 - 73 Overlap: top lane plays, no red note: merged; Jon to look -> archive/notes/open-list-details.md
+- 79 Loop range on the playlist: go, in batch 2 (Jon, 2026-12-10: "Picking the section to loop on the playlist is annoying. I should be able to drag the edge of each side or click and drag on an unselected part.") -> archive/notes/old-items-sort-2026-12-10.md
 
 ### Mixer and effects
 
