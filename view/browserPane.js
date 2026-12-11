@@ -58,7 +58,7 @@ export function createBrowserPane(ctx) {
   ownBox.append(ownHead, own.el);
   takesFile(ownBox, 'browser-song', 'song', '-1');
   const synthHead = W.el('p', 'browser-caption', 'Synth sounds');
-  const list = createSoundList({ presets: defs.presets.synth, layout: 'column', preview: true, words });
+  const list = createSoundList({ presets: defs.presets.synth, layout: 'column', preview: true, words, genres: defs.presets.genres });
   const drumsHead = W.el('p', 'browser-caption', 'Drum kits');
   const kits = createSoundList({ presets: defs.presets.drums || [], layout: 'column', kinds: false, preview: true, queryKey: 'kits', words });
   const smpHead = W.el('p', 'browser-caption', 'Sampler presets');

@@ -232,6 +232,8 @@ export const DEFAULTS = Object.freeze({
  * @property {Object<string, string>} [padNames]   drum kits: names for pads, by pad id
  * @property {Object<string, SoundRef>} [padSounds] drum kits: pads that play a bank sound, by pad id
  * @property {SoundRef} [sound]                     samplers: the sound the preset is built on
+ * @property {string} [genre]                       item 81: the style of the preset pack it came from (a Defs.presets.genres id)
+ * @property {string} [genreName]                   item 81: that style's name as shown ("Lo-fi")
  */
 
 /**
@@ -275,7 +277,8 @@ export const DEFAULTS = Object.freeze({
  *           masterLimiter: the master's safety limiter switch and ceiling knob (mixer track 0's
  *           `limiter` and `ceiling`, item 62)
  * @property {Limits} limits
- * @property {{ synth: Preset[], drums: Preset[], sampler: Preset[] }} presets
+ * @property {{ synth: Preset[], drums: Preset[], sampler: Preset[], genres: {id: string, name: string}[] }} presets
+ *           genres: the styles of the preset packs (item 81, data/presetPacks/), in their order
  * @property {ArpDefs} arp   the arpeggiator (item 69, data/arp.json)
  */
 

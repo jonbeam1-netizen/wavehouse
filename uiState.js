@@ -31,6 +31,7 @@ import { createWinState } from './windows.js';
  * @property {string} openChoice             'scope|param' of the drop list that is open, or ''
  * @property {boolean} presetOpen            the preset list of the instrument window is open
  * @property {string} presetTag              preset kind filter, '' for all (shared by both lists)
+ * @property {string} presetGenre            item 81: preset style filter (a preset pack's id), '' for all
  * @property {Object<string, PatchName>} patch   by track id
  * @property {{tracks: Set<string>, mixer: Set<number>}} solo   item 78: what this player has soloed (instruments
  *                                           by id, numbered mixer tracks). Solo is each player's own: never in
@@ -305,6 +306,7 @@ export function createUiState() {
     openChoice: '',
     presetOpen: false,
     presetTag: '',
+    presetGenre: '',
     patch: {},
     solo: { tracks: new Set(), mixer: new Set() },
     selectedMod: '',

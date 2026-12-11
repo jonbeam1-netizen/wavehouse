@@ -26,7 +26,9 @@ export const FAV_TAG = '*fav';
 
 /**
  * The presets a kind filter shows, in file order; with `ui`, also narrowed by the search text
- * and, for the Favourites kind, to this player's favourites.
+ * and, for the Favourites kind, to this player's favourites. Item 81: with `ui`, also narrowed to
+ * the style picked (ui.presetGenre, a preset pack) when the list has sounds with a style, and the
+ * search text finds a sound by its name, its kind or its style ("trap bass").
  * @param {Preset[]} presets
  * @param {string} tag   '' for all
  * @param {UiState} [ui]
@@ -38,11 +40,20 @@ export function presetsForTag(presets, tag, ui, queryKey) {
   const su = ui && ui.synthUi ? ui.synthUi : null;
   const own = ui && queryKey && ui.browserQuery ? /** @type {any} */ (ui.browserQuery)[queryKey] : undefined;
   const typed = typeof own === 'string' ? own : su && su.query ? su.query : '';
-  const query = typed.trim().toLowerCase();
+  const words = typed.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const favs = su ? su.favourites || [] : [];
+  // The style filter only narrows a list that has styles (the synth sounds), and never a list
+  // with its own search box.
+  const genre = ui && !queryKey && ui.presetGenre && presets.some((p) => p.genre) ? ui.presetGenre : '';
   return presets.filter((p) => {
     if (tag === FAV_TAG) { if (!favs.includes(p.id)) return false; } else if (tag && p.tag !== tag) return false;
-    return !query || p.name.toLowerCase().includes(query);
+    if (genre && p.genre !== genre) return false;
+    if (!words.length) return true;
+    // Name, kind and style; the style both as its id and as its name, with and without signs
+    // ("lofi", "lo-fi", "dnb", "drum bass").
+    const style = p.genre ? p.genre + ' ' + (p.genreName || '') + ' ' + (p.genreName || '').replace(/[^A-Za-z0-9 ]/g, '') : '';
+    const text = (p.name + ' ' + p.tag + ' ' + style).toLowerCase();
+    return words.every((w) => text.includes(w));
   });
 }
 
@@ -76,7 +87,7 @@ function queryOf(ui, queryKey) {
 
 /**
  * @param {{presets: Preset[], layout: 'grid'|'column', kinds?: boolean, search?: boolean, bank?: boolean,
- *          preview?: boolean, queryKey?: string, words?: Object<string, any>}} opts
+ *          preview?: boolean, queryKey?: string, words?: Object<string, any>, genres?: {id: string, name: string}[]}} opts
  *        grid: sounds in columns (the instrument's preset list); column: one per line (the Browser).
  *        kinds: show the filter by kind (default true; off for the drum kits, which are one kind)
  *        search: show the search box (default: the same as kinds, or true with a queryKey)
@@ -85,6 +96,8 @@ function queryOf(ui, queryKey) {
  *                 button loads it
  *        queryKey: the Browser's own search box this list reads ('kits', 'samplers', 'bank')
  *        words: data/hints.json "screen"
+ *        genres: item 81: the styles of the preset packs (Defs.presets.genres). With any, a second
+ *                row of filters shows under the kinds: All styles, then one per style
  * @returns {{el: HTMLElement, update: (ui: UiState, currentId: string) => number}}   update says how many show
  */
 export function createSoundList(opts) {
@@ -96,6 +109,11 @@ export function createSoundList(opts) {
   const tabs = W.createTabs({ group: 'presetTag', tabs: [{ id: '', label: 'All' }, { id: FAV_TAG, label: '★ Favourites' }, ...tags.map((t) => ({ id: t, label: t }))] });
   tabs.el.classList.add('sound-kinds');
   tabs.el.hidden = !withKinds;
+  // Item 81: the styles (the preset packs), a second row that narrows together with the kinds.
+  const genres = withKinds && opts.genres ? opts.genres.filter((g) => presets.some((p) => p.genre === g.id)) : [];
+  const styles = W.createTabs({ group: 'presetGenre', tabs: [{ id: '', label: 'All styles' }, ...genres.map((g) => ({ id: g.id, label: g.name }))] });
+  styles.el.classList.add('sound-kinds', 'sound-styles');
+  styles.el.hidden = genres.length === 0;
   const search = createSearchBox(opts.queryKey, opts.words);
   search.hidden = !withSearch;
   const none = W.el('p', 'empty-note');
@@ -141,7 +159,7 @@ export function createSoundList(opts) {
     byId.set(p.id, { cell, load: b, fav });
     items.append(cell);
   }
-  root.append(search, tabs.el, items, none);
+  root.append(search, tabs.el, styles.el, items, none);
 
   return {
     el: root,
@@ -149,6 +167,7 @@ export function createSoundList(opts) {
       const su = ui.synthUi || { query: '', favourites: [] };
       const favs = su.favourites || [];
       if (withKinds) tabs.update({ selected: ui.presetTag });
+      if (genres.length) styles.update({ selected: ui.presetGenre || '' });
       // The box keeps what is being typed; it is only set from outside when it differs (cleared).
       const typed = queryOf(ui, opts.queryKey);
       if (withSearch && document.activeElement !== search && search.value !== typed) search.value = typed;
