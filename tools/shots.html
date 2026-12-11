@@ -214,6 +214,8 @@ const VIEWS = {
   'batch3-sampler': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { beat: true }, { inst: 'sampler' }, { wait: 300 }],
   'batch3-seqmenu': [...START, { layout: 'default' }, { beat: true }, { seqMenu: 'synth' }],
   'batch3-settings': [...START, { layout: 'default' }, { beat: true }, { act: ['settingPick', { key: 'rollSnap', value: '48' }] }, { act: ['menu', { id: 'settings' }], wait: 400 }, { scrollTo: '.prefs-setting', wait: 300 }],
+  'batch6-help-playlist': [...START, { layout: 'default' }, { act: ['menu', { id: 'help' }], wait: 400 }, { scrollTo: '.help-sec-playlist', wait: 300 }],
+  'batch6-help-playlist-mouse': [...START, { layout: 'default' }, { act: ['menu', { id: 'help' }], wait: 400 }, { scrollTo: '.help-sec-playlist .help-row[data-source^="hint:pl."]', wait: 300 }],
   'batch1-browser': [...START, { layout: 'default' }, { beat: true }, { act: ['browserSearch', { id: 'bank', value: 'hat' }] }, { act: ['browserSearch', { id: 'kits', value: 'ti' }] }, { act: ['soundPreview', { id: 'rubber-sub' }], wait: 300 }],
   'batch1-browser-kits': [...START, { layout: 'default' }, { beat: true }, { act: ['browserSearch', { id: 'bank', value: 'hat' }] }, { act: ['browserSearch', { id: 'kits', value: 'ti' }] }, { act: ['soundPreview', { id: 'tight-circuit' }] }, { scrollTo: '.browser-pane .sound-search[data-id="kits"]', wait: 300 }],
   'batch1-keys': [...START, { layout: 'default' }, { song: true }, { pick: 'synth' }, { show: 'pianoroll' }, { show: 'keys' }],
