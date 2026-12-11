@@ -271,6 +271,8 @@ const VIEWS = {
   'seq-playing': [...START, { layout: 'default' }, { song: true }, { fold: 'drums' }, { only: 'sequencer' }, { act: ['playToggle'], wait: 1400 }],
   'seq-menu': [...START, { layout: 'default' }, { song: true }, { only: 'sequencer' }, { seqMenu: 'synth' }],
   // Item 114: the sequencer's own pattern picker with its list open.
+  // Item 111: the sequencer's grid with its drop list open.
+  'seq-grid-open': [...START, { layout: 'default' }, { song: true }, { only: 'sequencer' }, { act: ['choiceOpen', { target: { scope: 'seq', param: 'grid' } }], wait: 300 }],
   'seq-patterns-open': [...START, { layout: 'default' }, { song: true }, { only: 'sequencer' }, { act: ['menu', { id: 'patterns-seq' }], wait: 300 }],
   // A sound held over the sequencer: over an instrument (it would get the sound), over the last line (a new one).
   'seq-drop-onto': [...START, { layout: 'default' }, { song: true }, { only: 'sequencer' }, { drag: ['rubber-sub', 'synth'] }],

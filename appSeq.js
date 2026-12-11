@@ -562,8 +562,18 @@ export function createSeqActions(deps) {
         return false;
       case A.ACTION_PARAM_CHANGE:
         if (!a.target || a.target.scope !== 'seq') return false;
+        // Item 111: a pick from the grid's drop list closes it.
+        if (a.via === 'list') ui.openChoice = '';
         seqNumber(a.target.param, a.value, a.gesture);
         return true;
+      case A.ACTION_CHOICE_OPEN: {
+        // Item 111: the grid's drop list (the row menu's steppers have none).
+        if (!a.target || a.target.scope !== 'seq') return false;
+        const key = a.target.scope + '|' + a.target.param;
+        ui.openChoice = ui.openChoice === key ? '' : key;
+        redraw('seq');
+        return true;
+      }
       default: return false;
     }
   }

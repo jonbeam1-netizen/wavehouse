@@ -276,7 +276,8 @@ export function createSequencerPane(ctx) {
   const gridCaption = W.el('span', 'bar-caption', 'Grid');
   const gridBox = W.createChoice({
     def: { id: 'grid', name: 'Grid', kind: 'choice', min: 0, max: SEQ_GRIDS.length - 1, choices: SEQ_GRIDS.map((g) => g.label) },
-    scope: 'seq', list: false, width: '3.9rem',
+    // Item 111: the arrows step it; a click on the value drops the list of every grid.
+    scope: 'seq', list: true, width: '3.9rem',
   });
   gridBox.el.classList.add('seq-grid-box');
   gridBox.el.dataset.hint = 'How fine the steps are shown and painted: 16ths, 32nds or triplets (T). The notes stay where they are; a note between the shown steps is drawn later in its cell.';
@@ -1253,7 +1254,7 @@ export function createSequencerPane(ctx) {
       W.setClass(compactBtn, 'is-on', !!ui.compact);
       compactBtn.setAttribute('aria-pressed', ui.compact ? 'true' : 'false');
       layout(song, ui);
-      gridBox.update({ value: Math.max(0, SEQ_GRIDS.findIndex((g) => g.id === grid)) });
+      gridBox.update({ value: Math.max(0, SEQ_GRIDS.findIndex((g) => g.id === grid)), open: ui.openChoice === 'seq|grid' });
       swing.update({ value: song.swing || 0, active: ui.activeKey === 'song|swing' });
       drawNames(song, ui);
       namesW = names.getBoundingClientRect().width;
