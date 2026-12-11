@@ -288,10 +288,13 @@ export function createTopBar(ctx) {
     const wide = W.tokenNumber('--topbar-band-wide', 116);
     const mid = W.tokenNumber('--topbar-band-mid', 95);
     const tight = W.tokenNumber('--topbar-band-tight', 80);
-    const key = room.w + 'x' + room.h + '@' + rem + ':' + wide + ':' + mid + ':' + tight;
+    const snug = W.tokenNumber('--topbar-band-snug', 100);
+    const key = room.w + 'x' + room.h + '@' + rem + ':' + wide + ':' + mid + ':' + tight + ':' + snug;
     if (key === bandRoom) return;
     bandRoom = key;
     const free = (bar.clientWidth || room.w) / rem;
+    // Snug: the low end of the middle band, where the count-in's caption makes room for Tap tempo.
+    W.setClass(bar, 'is-snug', free < snug && free >= mid);
     const now = free >= wide ? 'wide' : free >= mid ? 'mid' : free >= tight ? 'narrow' : 'tight';
     if (now === band) return;
     band = now;
