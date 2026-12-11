@@ -129,6 +129,10 @@ export class SynthTrack {
 
     this.lfoTables = [];
     for (let l = 0; l < this.S.lfo.length; l++) this.lfoTables.push(new Float32Array(n.lfoTableSize + 1));
+    /** the drawn curves (song format 13) as lookup tables, the same way as the LFO shapes */
+    this.curveTables = [];
+    for (let c = 0; c < this.S.srcCurve.length; c++) this.curveTables.push(new Float32Array(n.lfoTableSize + 1));
+    for (let c = 0; c < this.S.srcCurve.length; c++) this.setCurve(c, undefined);
     this.lfoFree = new Float64Array(this.S.lfo.length);
     // LFOs set to "Shared": one phase and one value for every note of the track.
     this.lfoShared = new Uint8Array(this.S.lfo.length);
@@ -182,6 +186,7 @@ export class SynthTrack {
     }
     this.setMods(track.mods || []);
     for (let l = 0; l < this.S.lfo.length; l++) this.setLfo(l, track.lfos ? track.lfos[l] : undefined);
+    for (let c = 0; c < this.curveTables.length; c++) this.setCurve(c, track.curves ? track.curves[c] : undefined);
     this.afterParams();
   }
 
@@ -350,26 +355,18 @@ export class SynthTrack {
    * @returns {void}
    */
   setLfo(index, shape) {
-    const table = this.lfoTables[index];
-    if (!table) return;
-    const size = table.length - 1;
-    const pts = shape && Array.isArray(shape.points) && shape.points.length > 0
-      ? shape.points : [{ x: 0, y: 0, curve: 0 }, { x: 0.5, y: 1, curve: 0 }, { x: 1, y: 0, curve: 0 }];
-    let seg = 0;
-    for (let j = 0; j <= size; j++) {
-      const x = j / size;
-      let y;
-      if (x <= pts[0].x) y = pts[0].y;
-      else {
-        while (seg < pts.length - 2 && x > pts[seg + 1].x) seg++;
-        const a = pts[seg];
-        const b = pts[Math.min(pts.length - 1, seg + 1)];
-        const span = b.x - a.x;
-        const t = span > 0 ? (x - a.x) / span : 1;
-        y = x >= b.x && seg + 1 >= pts.length - 1 ? b.y : a.y + (b.y - a.y) * shapeCurve(t, a.curve || 0);
-      }
-      table[j] = Number.isFinite(y) ? Math.max(0, Math.min(1, y)) : 0;
-    }
+    drawShape(this.lfoTables[index], shape, [{ x: 0, y: 0, curve: 0 }, { x: 0.5, y: 1, curve: 0 }, { x: 1, y: 0, curve: 0 }]);
+  }
+
+  /**
+   * Draws a drawn curve (song format 13: velocity or note) into its lookup table. Left out: a
+   * straight line from 0 to 1.
+   * @param {number} index
+   * @param {LfoShape|undefined} shape
+   * @returns {void}
+   */
+  setCurve(index, shape) {
+    drawShape(this.curveTables[index], shape, [{ x: 0, y: 0, curve: 0 }, { x: 1, y: 1, curve: 0 }]);
   }
 
   /**
@@ -688,5 +685,35 @@ export class SynthTrack {
       if (v.active) sounding++;
     }
     return sounding;
+  }
+}
+
+/**
+ * Draws a shape of points (an LFO shape or a drawn curve) into a lookup table, the same curve maths
+ * the screens draw.
+ * @param {Float32Array|undefined} table
+ * @param {LfoShape|undefined} shape
+ * @param {{x: number, y: number, curve: number}[]} fallback   used when the shape has no points
+ * @returns {void}
+ */
+function drawShape(table, shape, fallback) {
+  if (!table) return;
+  const size = table.length - 1;
+  const pts = shape && Array.isArray(shape.points) && shape.points.length > 0
+    ? shape.points : fallback;
+  let seg = 0;
+  for (let j = 0; j <= size; j++) {
+    const x = j / size;
+    let y;
+    if (x <= pts[0].x) y = pts[0].y;
+    else {
+      while (seg < pts.length - 2 && x > pts[seg + 1].x) seg++;
+      const a = pts[seg];
+      const b = pts[Math.min(pts.length - 1, seg + 1)];
+      const span = b.x - a.x;
+      const t = span > 0 ? (x - a.x) / span : 1;
+      y = x >= b.x && seg + 1 >= pts.length - 1 ? b.y : a.y + (b.y - a.y) * shapeCurve(t, a.curve || 0);
+    }
+    table[j] = Number.isFinite(y) ? Math.max(0, Math.min(1, y)) : 0;
   }
 }

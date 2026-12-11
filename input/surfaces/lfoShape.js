@@ -22,7 +22,8 @@ import { ACTION_LFO_SHAPE_CHANGE, ACTION_SURFACE_HOVER } from '../actions.js';
  * What the LFO editor's hit(x, y) returns.
  * @typedef {Object} LfoHit
  * @property {string} scope        whose LFO (a track id)
- * @property {number} index        which LFO (0 based)
+ * @property {number} index        which LFO (0 based), or which drawn curve when `curve` is true
+ * @property {boolean} [curve]      a drawn velocity or note curve (song format 13), not an LFO
  * @property {LfoShape} shape      the shape as drawn now (read only)
  * @property {'point'|'segment'|'empty'} part
  * @property {number} at           point index, or the index of the point that starts the segment
@@ -56,7 +57,7 @@ function cloneShape(shape) {
  */
 function emitShape(ctx, hit, shape, phase, gesture) {
   ctx.emit(ACTION_LFO_SHAPE_CHANGE, {
-    target: { scope: hit.scope, index: hit.index },
+    target: hit.curve ? { scope: hit.scope, index: hit.index, curve: true } : { scope: hit.scope, index: hit.index },
     shape: cloneShape(shape),
     phase,
     gesture,
@@ -176,12 +177,12 @@ export const lfoShapeHandler = {
 
   hover(ctx, hit, surfaceName) {
     const h = /** @type {LfoHit|null} */ (hit);
-    const key = h ? h.part + ':' + h.at : '';
+    const key = h ? (h.curve ? 'c' : 'l') + h.index + ':' + h.part + ':' + h.at : '';
     if (key === ctx.state.hoverKey) return;
     ctx.state.hoverKey = key;
     ctx.emit(ACTION_SURFACE_HOVER, {
       surface: surfaceName,
-      target: h ? { scope: h.scope, index: h.index, part: h.part, at: h.at } : null,
+      target: h ? { scope: h.scope, index: h.index, curve: !!h.curve, part: h.part, at: h.at } : null,
     });
   },
 };

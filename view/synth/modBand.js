@@ -6,7 +6,11 @@
 //   LFOs       a tab per LFO and per random source (handles on the tabs), the shape editor with
 //              its settings beside it, the speed and start knobs under it
 //   Note       the sources a played note brings: velocity, the key, two random values per note, and
-//              a MIDI keyboard's pitch bend and mod wheel (item 57; its Bend range is under Voicing)
+//              a MIDI keyboard's pitch bend and mod wheel (item 57; its Bend range is under Voicing).
+//              Velocity and Note each have a small picture of their drawn curve beside them (song
+//              format 13, batch 5b): a click opens that curve in the LFO zone's place, where it is
+//              drawn like an LFO shape and its own source, "Velocity (curve)" or "Note (curve)", has
+//              its handle
 //   Voicing    how notes are played: poly or mono, how many voices, which envelope is the volume
 //
 // Every source has the same handle (a grip in the modulation colour): press it, drag up onto a
@@ -24,6 +28,7 @@ import { lfoValueAt } from '../../input/paramMath.js';
 import { createLfoClock } from './lfoPlayhead.js';
 import {
   ACTION_CANCEL, ACTION_LFO_MENU, ACTION_LFO_SHAPE_LOAD, ACTION_LFO_SHAPE_SAVE, ACTION_LFO_SHAPE_DROP, ACTION_BAND_TAB,
+  ACTION_CURVE_RESET,
 } from '../../input/actions.js';
 
 /** @typedef {import('../widgets/dom.js').ParamDef} ParamDef */
@@ -230,7 +235,7 @@ export function createModBand(b) {
     const srcIndex = sources.findIndex((s) => s.id === g.id);
     /** @param {Track} t @param {UiState} ui */
     const draw = (t, ui) => {
-      const h = ui.lfoHover && ui.lfoHover.index === i ? ui.lfoHover : null;
+      const h = ui.lfoHover && !ui.lfoHover.curve && ui.lfoHover.index === i ? ui.lfoHover : null;
       editor.update({ shape: t.lfos[i] || { points: [] }, hover: h, phase });
     };
     b.lfoUpdaters.push(draw);
@@ -302,6 +307,65 @@ export function createModBand(b) {
     lfoZone.body.append(page);
   });
 
+  // ------------------------------------------------------------------ the drawn curves (format 13)
+  // A page each in the LFO zone, after the LFOs and random sources, with no tab of its own: the
+  // small picture beside Velocity and Note in the Note zone opens it (a band tab button, so a folded
+  // band opens the LFO zone over the page the same way).
+  const curveDefs = defs.synth.curves || [];
+  const curveFirst = lfoPages.length;
+  /** @type {{draw: (t: Track) => void, btn: HTMLButtonElement}[]} the Note zone's buttons, by curve */
+  const curveButtons = [];
+  curveDefs.forEach((c, k) => {
+    const page = W.el('div', 'lfo-page curve-page');
+    const editor = W.createLfoEditor({ scope: '', index: k, gridX: c.input === 'note' ? 8 : 4, gridY: 4 });
+    editor.el.dataset.hint = 'curve.' + c.id;
+    /** @param {Track} t @param {UiState} ui */
+    const draw = (t, ui) => {
+      const h = ui.lfoHover && ui.lfoHover.curve && ui.lfoHover.index === k ? ui.lfoHover : null;
+      editor.update({ shape: (t.curves && t.curves[k]) || { points: [] }, hover: h, phase: null });
+    };
+    b.lfoUpdaters.push(draw);
+    b.all.push(draw);
+    b.surfaces.push({ name: 'lfoShape', element: editor.canvas, hit: (x, y) => Object.assign(editor.hit(x, y), { scope: b.state.scope, curve: true }) });
+    const name = W.el('p', 'curve-name', c.name);
+    const src = sources.find((x) => x.id === c.source);
+    const h = src ? b.handle(c.source, c.short || src.name) : null;
+    const reset = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn curve-reset', c.reset || 'Straight'));
+    reset.type = 'button';
+    reset.dataset.action = ACTION_CURVE_RESET;
+    reset.dataset.index = String(k);
+    const side = row('lfo-side curve-side', [name, h, reset]);
+    const top = W.el('div', 'lfo-top');
+    top.append(side, editor.el);
+    const axis = W.el('div', 'mz-row curve-axis');
+    axis.append(W.el('span', 'curve-low', c.low || ''), W.el('span', 'curve-across', c.across || ''), W.el('span', 'curve-high', c.high || ''));
+    page.append(top, axis);
+    lfoPages.push(page);
+    lfoZone.body.append(page);
+    // The Note zone's button: a small picture of this curve.
+    const btn = /** @type {HTMLButtonElement} */ (W.el('button', 'icon-btn note-curve-btn'));
+    btn.type = 'button';
+    btn.dataset.action = ACTION_BAND_TAB;
+    btn.dataset.zone = 'lfo';
+    btn.dataset.id = String(curveFirst + k);
+    btn.dataset.hint = 'curve.open|' + c.name;
+    btn.setAttribute('aria-label', c.name);
+    tabButtons.push(btn);
+    let key = '';
+    curveButtons[k] = {
+      btn,
+      draw: (t) => {
+        const shape = (t.curves && t.curves[k]) || { points: [] };
+        const next = JSON.stringify(shape.points);
+        if (next === key) return;
+        key = next;
+        btn.replaceChildren(shapeIcon(shape));
+      },
+    };
+    b.lfoUpdaters.push((t) => curveButtons[k].draw(t));
+    b.all.push((t) => curveButtons[k].draw(t));
+  });
+
   // ------------------------------------------------------------------ what a note brings
   const noteZone = zone('note');
   noteZone.head.append(title('note', 'Note', 'What every played note brings along: how hard it was hit, which key, two random values of its own, and a MIDI keyboard’s pitch bend and mod wheel.'));
@@ -309,10 +373,17 @@ export function createModBand(b) {
   for (const id of NOTE_SOURCES) {
     const src = sources.find((s) => s.id === id);
     const h = src ? b.handle(id, src.name) : null;
-    if (h) noteList.append(h);
+    if (!h) continue;
+    // Velocity and Note: their drawn curve's button beside the handle (format 13).
+    const k = curveDefs.findIndex((c) => c.input === id);
+    if (k >= 0 && curveButtons[k]) {
+      const pair = W.el('div', 'note-src-row');
+      pair.append(h, curveButtons[k].btn);
+      noteList.append(pair);
+    } else noteList.append(h);
   }
   // A source the Defs gained later, that no zone shows, still gets its handle here.
-  const shown = new Set([...NOTE_SOURCES, ...envGroups.map((g) => g.id), ...lfoGroups.map((g) => g.id), ...rndGroups.map((g) => g.id)]);
+  const shown = new Set([...NOTE_SOURCES, ...envGroups.map((g) => g.id), ...lfoGroups.map((g) => g.id), ...rndGroups.map((g) => g.id), ...curveDefs.map((c) => c.source)]);
   for (const s of sources) {
     if (shown.has(s.id) || /^macro\d+$/.test(s.id)) continue;
     const h = b.handle(s.id, s.name);
@@ -464,6 +535,7 @@ export function createModBand(b) {
       lfoPages.forEach((p, i) => { p.hidden = i !== lfoTab; });
       envTabs.forEach((x, i) => W.setClass(x.el, 'is-selected', i === envTab));
       lfoTabs.forEach((x, i) => W.setClass(x.el, 'is-selected', i === lfoTab));
+      curveButtons.forEach((x, k) => W.setClass(x.btn, 'is-selected', curveFirst + k === lfoTab));
       // Kept in its place on the other envelopes, so the tabs never move under the pointer (item 51).
       W.setClass(volumeTag, 'is-unseen', envTab !== Math.round(t.params['voice.ampEnv'] || 0));
       for (const z of zones) W.setClass(z.el, 'is-open', su.bandZone === z.el.dataset.zone);

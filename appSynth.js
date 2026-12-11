@@ -16,7 +16,7 @@
 // this player's (favourites, own LFO shapes, the list order, A / B) never goes into the song:
 // favourites and own shapes are kept in the one settings save entry (save.js).
 
-import { copyPlain } from './song/song.js';
+import { copyPlain, defaultCurve } from './song/song.js';
 import { toNorm, fromNorm, snapValue } from './input/paramMath.js';
 import { parseTyped } from './input/paramText.js';
 import { paramInfo } from './view/synth/paramInfo.js';
@@ -313,20 +313,21 @@ export function createSynthActions(deps) {
    */
   function snapshot(t) {
     const meta = ui.patch[t.id] || { id: '', name: 'Init', changed: false };
-    return { params: copyPlain(t.params), mods: copyPlain(t.mods), lfos: copyPlain(t.lfos), meta: { id: meta.id, name: meta.name, changed: meta.changed } };
+    return { params: copyPlain(t.params), mods: copyPlain(t.mods), lfos: copyPlain(t.lfos), curves: copyPlain(t.curves || []), meta: { id: meta.id, name: meta.name, changed: meta.changed } };
   }
 
   /**
    * Item 78: the edits that turn this synth's patch into another one, naming only what differs (each
-   * knob, each LFO shape, each modulation), so a friend's turn of another knob at the same moment is
+   * knob, each LFO shape, each drawn curve, each modulation), so a friend's turn of another knob at the same moment is
    * never undone by it. One batch: one change on the network, one undo step.
    * @param {Track} t
    * @param {Object<string, any>} params
    * @param {any[]} mods
    * @param {any[]} lfos
+   * @param {any[]} [curves]  the drawn curves (song format 13); left out = as they are
    * @returns {Edit[]}
    */
-  function patchEdits(t, params, mods, lfos) {
+  function patchEdits(t, params, mods, lfos, curves) {
     const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a) === JSON.stringify(b);
     /** @type {Edit[]} */
     const edits = [];
@@ -335,6 +336,10 @@ export function createSynthActions(deps) {
     }
     for (let i = 0; i < lfos.length && i < t.lfos.length; i++) {
       if (!same(t.lfos[i], lfos[i])) edits.push({ op: 'lfoSet', trackId: t.id, index: i, shape: copyPlain(lfos[i]) });
+    }
+    const own = t.curves || [];
+    for (let i = 0; curves && i < curves.length && i < own.length; i++) {
+      if (!same(own[i], curves[i])) edits.push({ op: 'curveSet', trackId: t.id, index: i, shape: copyPlain(curves[i]) });
     }
     const want = new Set(mods.map((m) => m.id));
     for (const m of t.mods) if (!want.has(m.id)) edits.push({ op: 'modRemove', trackId: t.id, modId: m.id });
@@ -366,7 +371,7 @@ export function createSynthActions(deps) {
     const mine = snapshot(t);
     const other = state.other;
     if (other) {
-      const edits = patchEdits(t, other.params, other.mods, other.lfos);
+      const edits = patchEdits(t, other.params, other.mods, other.lfos, other.curves);
       // The name goes back too (format 12: in the song, for everyone).
       const name = { id: other.meta.id || '', name: other.meta.name || '' };
       if (!t.preset || t.preset.id !== name.id || t.preset.name !== name.name) edits.push({ op: 'trackSet', trackId: t.id, key: 'preset', value: name });
@@ -851,6 +856,15 @@ export function createSynthActions(deps) {
         return true;
       }
       case A.ACTION_LFO_SHAPE_LOAD: shapeLoad(action); return true;
+      case A.ACTION_CURVE_RESET: {
+        // Batch 5b: a drawn curve back to its starting shape (one undo step).
+        const t = synth();
+        const index = Number(action.index);
+        if (t && Array.isArray(t.curves) && index >= 0 && index < t.curves.length) {
+          store.request({ op: 'curveSet', trackId: t.id, index, shape: defaultCurve(defs, index) });
+        }
+        return true;
+      }
       case A.ACTION_LFO_SHAPE_SAVE: shapeSave(action); return true;
       case A.ACTION_LFO_SHAPE_DROP:
         su.myShapes = su.myShapes.filter((s) => s.id !== action.shape);

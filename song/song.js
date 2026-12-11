@@ -62,12 +62,17 @@ import { soloPaths } from './routes.js';
  *     screens say "Sound"). Solo is no longer part of the song: each player solos for themselves
  *     (mute still counts for everyone). The `solo` fields stay in the song and in the edits (the
  *     sound thread reads them) but the game never sets them in the shared song. Songs of format 11
- *     are converted: every preset '' and every solo off (they sound the same, unless a solo was on). */
-export const FORMAT = 12;
+ *     are converted: every preset '' and every solo off (they sound the same, unless a solo was on).
+ * 13: batch 5b. Every synth got `curves`: one drawn curve per entry of Defs.synth.curves
+ *     (data/synthParams.json: the velocity curve and the note curve), the same shape as an LFO's.
+ *     They shape the mod sources "Velocity (curve)" and "Note (curve)"; nothing else reads them.
+ *     Drums and samplers have `curves: []`. Songs of format 12 are converted: every synth gets the
+ *     data's straight lines (they sound the same: no route of an older song uses those sources). */
+export const FORMAT = 13;
 
-/** The oldest song format cleanSong opens. Older songs (formats 1 to 11) are converted first by
+/** The oldest song format cleanSong opens. Older songs (formats 1 to 12) are converted first by
  *  song/convert.js when the game opens them (openAnySong in validate.js). */
-export const OLDEST_FORMAT = 12;
+export const OLDEST_FORMAT = 13;
 
 /** The instrument kinds. 'synth' and 'sampler' play keys (pitch 0..127); 'drums' plays pads. */
 export const TRACK_KINDS = Object.freeze(['synth', 'drums', 'sampler']);
@@ -229,6 +234,7 @@ export const DEFAULTS = Object.freeze({
  * @property {Object<string, number>} params
  * @property {Mod[]} [mods]
  * @property {LfoShape[]} [lfos]
+ * @property {LfoShape[]} [curves]                  synth: its drawn velocity and note curves (format 13)
  * @property {Object<string, string>} [padNames]   drum kits: names for pads, by pad id
  * @property {Object<string, SoundRef>} [padSounds] drum kits: pads that play a bank sound, by pad id
  * @property {SoundRef} [sound]                     samplers: the sound the preset is built on
@@ -263,9 +269,25 @@ export const DEFAULTS = Object.freeze({
  */
 
 /**
+ * A drawn curve of the synth (format 13, data/synthParams.json "curves"): what it shapes and the
+ * mod source that gives the shaped value.
+ * @typedef {Object} CurveDef
+ * @property {string} id       'vel' or 'note'
+ * @property {string} name     shown over its editor
+ * @property {string} source   the mod source id it feeds ('velc', 'notec')
+ * @property {string} input    what goes in across: 'vel' (0..1) or 'note' (0..127 as 0..1)
+ * @property {LfoPoint[]} points  its starting shape
+ * @property {string} short    the name on its handle beside the editor
+ * @property {string} low      words under its editor: at the left, across, at the right
+ * @property {string} across
+ * @property {string} high
+ * @property {string} reset    the words of its button that makes it straight again
+ */
+
+/**
  * @typedef {Object} Defs
  * @property {{ params: ParamDef[], byId: Object<string, ParamDef>, sources: IdName[], wavetables: IdName[],
- *              lfoCount: number, macroCount: number, maxMods: number }} synth
+ *              lfoCount: number, macroCount: number, maxMods: number, curves: CurveDef[] }} synth
  * @property {{ pads: IdName[], types: DrumType[], families: {name: string, items: number[]}[], params: ParamDef[], byId: Object<string, ParamDef> }} drums
  *           types: every drum a pad can play (a pad's "type" param is an index into it: the pads' own
  *           drums first, then the extra types of item 61); families: the types by family (indexes)
@@ -482,6 +504,8 @@ export const DEFAULTS = Object.freeze({
  * @property {Object<string, number>} params   every param of its kind, always complete
  * @property {Mod[]} mods                      synth only
  * @property {LfoShape[]} lfos                 synth only, Defs.synth.lfoCount of them
+ * @property {LfoShape[]} curves               synth only (format 13): one per Defs.synth.curves (the
+ *                                              velocity curve, the note curve); [] on other kinds
  * @property {Object<string, string>} padNames  drums only: names the player gave pads, by pad id;
  *                                              a pad not in it shows the name of its drum type
  * @property {SoundRef|null} sound               sampler only: the sound it plays (null = none, silence);
@@ -1385,6 +1409,22 @@ export function anyMixerSolo(song) {
 }
 
 /**
+ * A drawn curve's starting shape (format 13): the data's own (Defs.synth.curves), else a straight
+ * line from 0 to 1.
+ * @param {Defs} defs
+ * @param {number} index
+ * @returns {LfoShape}
+ */
+export function defaultCurve(defs, index) {
+  const list = defs && defs.synth && defs.synth.curves ? defs.synth.curves : [];
+  const c = list[index];
+  if (c && Array.isArray(c.points) && c.points.length >= 2) {
+    return { points: c.points.map((p) => ({ x: p.x, y: p.y, curve: p.curve || 0 })) };
+  }
+  return { points: [{ x: 0, y: 0, curve: 0 }, { x: 1, y: 1, curve: 0 }] };
+}
+
+/**
  * A new track with every param at its default. Not added to any song: send it in a trackAdd edit.
  * A new sampler plays the data's default built-in sound.
  * @param {Defs} defs
@@ -1396,8 +1436,10 @@ export function anyMixerSolo(song) {
  */
 export function createTrack(defs, kind, id, name, color) {
   const lfos = [];
+  const curves = [];
   if (kind === 'synth') {
     for (let i = 0; i < defs.synth.lfoCount; i++) lfos.push(defaultLfoShape());
+    for (let i = 0; i < (defs.synth.curves || []).length; i++) curves.push(defaultCurve(defs, i));
   }
   return {
     id,
@@ -1413,6 +1455,7 @@ export function createTrack(defs, kind, id, name, color) {
     params: defaultParams(paramDefsFor(defs, kind)),
     mods: [],
     lfos,
+    curves,
     padNames: {},
     sound: kind === 'sampler' ? defaultSoundRef(defs) : null,
     padSounds: {},

@@ -14,6 +14,8 @@
 // Recorded again for song format 11: the arpeggiator of an instrument (arpSet), undone once.
 // Recorded again for song format 12 (item 78): patternFit after a note past a pattern's end, noteAdd
 // and placeAdd with ifFree, the name of an instrument's sound (trackSet preset, one undone).
+// Recorded again for song format 13 (batch 5b): a synth's drawn velocity curve (curveSet, one undone),
+// a route from its source, and a whole patch with a curve (patchLoad curves).
 
 import { createSong, createTrack, createPattern, createEffect, createSlotEffect } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
@@ -342,6 +344,11 @@ export function makeRecording() {
   add({ op: 'placeAdd', placement: { id: 'l-14', patternId: 'p-7', lane: 2, startStep: 400, lengthSteps: 16 }, ifFree: true });
   add({ op: 'trackSet', trackId: 't-1', key: 'preset', value: { id: 'bass-round', name: 'Round bass' } });
   add(add({ op: 'trackSet', trackId: 't-1', key: 'preset', value: { id: '', name: 'Random' } }));
+  // Batch 5b (song format 13): the drawn velocity curve of two synths, a route from it, one undone.
+  add({ op: 'curveSet', trackId: 't-1', index: 0, shape: { points: [{ x: 0, y: 0.2, curve: -0.4 }, { x: 0.6, y: 0.7, curve: 0.3 }, { x: 1, y: 1, curve: 0 }] } });
+  add(add({ op: 'curveSet', trackId: 't-1', index: 0, shape: { points: [{ x: 0, y: 1, curve: 0 }, { x: 1, y: 0, curve: 0 }] } }));
+  add({ op: 'modAdd', trackId: 't-1', mod: { id: 'm-c1', source: 'velc', target: 'filter1.cutoff', amount: 0.45 } });
+  add({ op: 'curveSet', trackId: 't-3', index: 0, shape: { points: [{ x: 0, y: 0.5, curve: 0 }, { x: 1, y: 0.9, curve: 0.6 }] } });
   add({ op: 'songSet', key: 'bpm', value: 140.5 });
   add({ op: 'songSet', key: 'swing', value: 0.65 });
 

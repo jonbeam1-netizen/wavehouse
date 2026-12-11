@@ -22,7 +22,9 @@
     "octaveDown": ["Minus", "NumpadSubtract"],
     "octaveUp": ["Equal", "NumpadAdd"],
     "octaveMin": -3,
-    "octaveMax": 4
+    "octaveMax": 4,
+    "sustain": ["Backquote"],
+    "_aboutSustain": "Batch 5b: held down, these keys work as the sustain pedal (a MIDI keyboard's own pedal works too): a key let go keeps sounding until the pedal lifts. Backquote is the key left of 1."
   },
   "shortcuts": [
     { "code": "Space", "action": "playToggle" },

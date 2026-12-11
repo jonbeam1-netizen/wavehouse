@@ -220,6 +220,12 @@ function addTrack(song, id, t, defs, links) {
       const shape = lfos[index];
       if (isObj(shape)) applyEdit(song, { op: OP.lfoSet, trackId: id, index, shape: { points: listOf(shape.points) } }, defs);
     }
+    // The drawn curves (format 13), one by one: a bad one keeps its straight line.
+    const curves = listOf(t.curves);
+    for (let index = 0; index < Math.min(curves.length, (defs.synth.curves || []).length); index++) {
+      const shape = curves[index];
+      if (isObj(shape)) applyEdit(song, { op: OP.curveSet, trackId: id, index, shape: { points: listOf(shape.points) } }, defs);
+    }
   }
   // The arpeggiator (format 11), setting by setting: a bad one keeps its default, the rest stay.
   if ((t.kind === 'synth' || t.kind === 'sampler') && isObj(t.arp) && defs.arp) {

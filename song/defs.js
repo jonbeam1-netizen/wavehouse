@@ -258,6 +258,7 @@ function presetList(value, kind) {
     };
     if (Array.isArray(item.mods)) preset.mods = copyPlain(item.mods);
     if (Array.isArray(item.lfos)) preset.lfos = copyPlain(item.lfos);
+    if (Array.isArray(item.curves)) preset.curves = copyPlain(item.curves);
     if (item.padNames && typeof item.padNames === 'object') preset.padNames = copyPlain(item.padNames);
     if (item.padSounds && typeof item.padSounds === 'object') preset.padSounds = copyPlain(item.padSounds);
     if (item.sound && typeof item.sound === 'object') preset.sound = copyPlain(item.sound);
@@ -306,6 +307,31 @@ function shapeList(value) {
     const id = idOf(item.id);
     if (id === null) continue;
     out.push({ id, name: typeof item.name === 'string' ? item.name : id, points: copyPlain(item.points) });
+  }
+  return out;
+}
+
+/**
+ * The synth's drawn curves (data/synthParams.json "curves"): { id, name, source, input, points }.
+ * An entry without an id, a source or at least two points is skipped.
+ * @param {any} value
+ * @returns {import('./song.js').CurveDef[]}
+ */
+function curveList(value) {
+  const out = [];
+  for (const item of listOf(value)) {
+    if (!item || typeof item !== 'object' || !Array.isArray(item.points) || item.points.length < 2) continue;
+    const id = idOf(item.id);
+    const source = idOf(item.source);
+    if (id === null || source === null) continue;
+    out.push({
+      id, name: typeof item.name === 'string' ? item.name : id, source,
+      input: item.input === 'note' ? 'note' : 'vel',
+      short: typeof item.short === 'string' ? item.short : '',
+      low: typeof item.low === 'string' ? item.low : '', across: typeof item.across === 'string' ? item.across : '',
+      high: typeof item.high === 'string' ? item.high : '', reset: typeof item.reset === 'string' ? item.reset : '',
+      points: item.points.map((/** @type {any} */ p) => ({ x: Number(p.x) || 0, y: Number(p.y) || 0, curve: Number(p.curve) || 0 })),
+    });
   }
   return out;
 }
@@ -477,6 +503,8 @@ export function buildDefs(raw) {
       // The built-in LFO shapes (data/lfoShapes.json) and the randomize ranges (data/randomize.json).
       lfoShapes,
       randomize: copyPlain(rz),
+      // The drawn curves (song format 13, batch 5b): velocity and note, each feeding its mod source.
+      curves: curveList(sp.curves),
     },
     // The sampler's params (data/samplerParams.json), the synth filter type each of its filter
     // choices plays, and the built-in sound a new sampler starts with.

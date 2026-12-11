@@ -155,6 +155,10 @@
     "src.env": {"text": "An envelope: a shape every note follows, rising when the key goes down and fading when it is let go. Drag its handle onto a knob."},
     "src.lfo": {"text": "An LFO: a slow wave that moves a knob up and down, again and again (wobble, vibrato). Drag its handle onto a knob."},
     "src.rnd": {"text": "A random source: moves a knob to new random places, in steps or smoothly. Drag its handle onto a knob."},
+    "curve.open": {"text": "Opens this source's drawn curve. Its own source, the (curve) one, moves knobs through the curve you draw."},
+    "curve.vel": {"name": "Velocity curve", "text": "How hard a key is hit (soft at the left, hard at the right) becomes this height. Drag points; double-click adds one."},
+    "curve.note": {"name": "Note curve", "text": "Which key is played (lowest at the left, highest at the right) becomes this height. Drag points; double-click adds one."},
+    "curveReset": {"text": "Puts this curve back to a straight line (one undo step)."},
     "toggleMute": {
       "name": "Mute",
       "text": "Mutes your own speakers. The song itself does not change."

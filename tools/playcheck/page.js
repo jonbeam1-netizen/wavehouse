@@ -177,7 +177,7 @@ async function main() {
   d.act('newSong');
   await sleep(600);
   const song = () => d.song();
-  check('a new song is song format 12 with a first, empty pattern, no loaded sounds, no automation clips, and the master plus 16 mixer tracks', song().format === 12 && song().patternOrder.length === 1
+  check('a new song is song format 13 with a first, empty pattern, no loaded sounds, no automation clips, and the master plus 16 mixer tracks', song().format === 13 && song().patternOrder.length === 1
     && !!song().autos && Object.keys(song().autos).length === 0
     && !!song().sounds && Object.keys(song().sounds).length === 0 && Object.keys(song().patterns[song().patternOrder[0]].parts).length === 0
     && song().mixer.length === 17 && song().trackOrder.every((/** @type {string} */ t) => song().tracks[t].mixer === 0),
@@ -286,6 +286,7 @@ async function main() {
   await checkBatch2(win, d);
   await checkItem83(win, d);
   await checkItem80(win, d);
+  await checkSustain(win, d);
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
@@ -2898,6 +2899,31 @@ async function checkItem80(win, d) {
   check('item 80: its hint says "Clone this pattern: a copy with every instrument\'s notes"', hint.includes('Clone this pattern: a copy with every instrument\'s notes'), hint.slice(0, 200));
   d.act('undo');
   await shown(d);
+}
+
+/**
+ * Batch 5b, item 24 A: the sustain pedal on the PC key (data/keymap.json piano.sustain, the key left
+ * of 1). Real key presses on the page: with the pedal down a key let go keeps sounding (no noteOff
+ * leaves the input layer) until the pedal comes up; a key played again while held is ended first.
+ * @param {any} win    the game's window
+ * @param {any} d      its GAME.debug
+ * @returns {Promise<void>}
+ */
+async function checkSustain(win, d) {
+  const key = (/** @type {string} */ type, /** @type {string} */ code) => win.dispatchEvent(new win.KeyboardEvent(type, { code, key: code === 'Backquote' ? '`' : code.slice(-1).toLowerCase(), bubbles: true, cancelable: true }));
+  const names = (/** @type {number} */ n) => d.lastActions(n).map((/** @type {any} */ a) => a.type + (a.type === 'sustain' ? ':' + a.down : ''));
+  key('keydown', 'Backquote');
+  await sleep(30);
+  key('keydown', 'KeyX');
+  await sleep(30);
+  key('keyup', 'KeyX');
+  await sleep(60);
+  const held = names(2);
+  key('keyup', 'Backquote');
+  await sleep(60);
+  const after = names(2);
+  check('batch 5b (24 A): with the sustain key (the key left of 1) down, a key let go keeps sounding; the noteOff comes when the pedal comes up',
+    held.join() === 'sustain:true,noteOn' && after.join() === 'noteOff,sustain:false', JSON.stringify({ held, after }));
 }
 
 /**

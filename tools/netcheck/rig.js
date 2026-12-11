@@ -13,10 +13,18 @@ import { createRoom } from '../../net/room.js';
 import { MSG } from '../../net/protocol.js';
 import { fixtureRaw } from '../songcheck/fixtureDefs.js';
 
-/** The song-check fixture with room for bigger bursts. */
-export const netDefs = buildDefs(Object.assign(JSON.parse(JSON.stringify(fixtureRaw)), {
-  limits: { maxTracks: 16, maxPatterns: 64, maxNotesPerPattern: 4096, maxEffects: 4, bpmMin: 40, bpmMax: 240 },
-}));
+/**
+ * The song-check fixture with room for bigger bursts, and both drawn curves of the real data
+ * (song format 13: the fixture itself has only the velocity curve).
+ * @returns {any}
+ */
+function netRaw() {
+  const raw = JSON.parse(JSON.stringify(fixtureRaw));
+  raw.synthParams.sources.push({ id: 'notec', name: 'Note (curve)' });
+  raw.synthParams.curves.push({ id: 'note', name: 'Note curve', source: 'notec', input: 'note', points: [{ x: 0, y: 0, curve: 0 }, { x: 1, y: 1, curve: 0 }] });
+  return Object.assign(raw, { limits: { maxTracks: 16, maxPatterns: 64, maxNotesPerPattern: 4096, maxEffects: 4, bpmMin: 40, bpmMax: 240 } });
+}
+export const netDefs = buildDefs(netRaw());
 
 /** The version every player runs in the checks. */
 export const VERSION = 'check-1';

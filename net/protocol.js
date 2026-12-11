@@ -75,8 +75,13 @@ import { hashValue } from '../song/hash.js';
  *     the `ifFree` field of noteAdd / placeAdd (song/edits.js); `play` carries who pressed it
  *     (`by`, filled in by the host); every track carries `preset` (the name of its sound), and solo
  *     is no longer part of the song (each player's own). A player on protocol 11 or older is
- *     refused on hello. */
-export const PROTOCOL = 12;
+ *     refused on hello.
+ * 13: song format 13 (batch 5b). New op curveSet { trackId, index, shape } (a drag of a drawn
+ *     curve is thinned like an LFO shape); every synth in trackAdd / trackRestore / patchLoad and in
+ *     the song of welcome / song carries `curves`. The new synth knobs (Key track, Pos spread) are
+ *     ordinary params. A player on protocol 12 or older is refused on hello (it would refuse the
+ *     curves and hear routes from the new sources as nothing). */
+export const PROTOCOL = 13;
 
 /** PeerJS 1.5.4 refuses (silently, with only an 'error' event) one JSON message of this many UTF-8 bytes
  *  or more. net/transport.js sends long messages in pieces under it; net/loopback.js refuses like PeerJS. */
