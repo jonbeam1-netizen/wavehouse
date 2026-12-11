@@ -136,9 +136,10 @@
  * @property {() => {lid: number, edit: Edit}[]} pendingList   the waiting edits, oldest first (copies)
  * @property {() => Song} confirmedSong   a copy of the song without the waiting edits (protocol 12 catchup)
  * @property {(lids: number[]) => void} forget   these waiting edits reached the host: they wait no more
+ * @property {(gesture: string) => boolean} forgetStep   the newest step, of a gesture that ended where it started, is no undo step
  */
 
-import { applyEdit, OP } from './edits.js';
+import { applyEdit, OP, undoOrder } from './edits.js';
 import { copyPlain } from './song.js';
 import { hashSong } from './hash.js';
 
@@ -210,6 +211,7 @@ export function knobKey(edit) {
  * one block (placeSet), one marker (markerSet), one automation point (autoPointSet: it sets tick,
  * value and tension outright and never depends on its old value or on the other points), one LFO
  * shape (lfoSet) or drawn curve (curveSet, format 13), and a batch made only of these (a group of notes or blocks dragged together).
+ * Never a patternFit, nor a batch that holds one (a note drag that fits its pattern): every step of it is sent.
  * `key`: two edits with the same key set the very same values (the newer replaces the older).
  * `things`: what they touch. Two thin edits whose things do not meet give the same song in either
  * order (none of them can make another one fit or not fit). Null for every other edit.
@@ -230,8 +232,11 @@ export function thinInfo(edit) {
     case OP.autoPointSet: thing = 'point|' + edit.autoId + '|' + edit.pointId; break;
     case OP.lfoSet: thing = 'lfo|' + edit.trackId + '|' + edit.index; break;
     case OP.curveSet: thing = 'curve|' + edit.trackId + '|' + edit.index; break;
-    // The length of a pattern, worked out on its notes (item 78): a drag of notes sends it along.
-    case OP.patternFit: return typeof edit.patternId === 'string' ? { key: 'patternFit|' + edit.patternId, things: ['fit|' + edit.patternId] } : null;
+    // The length of a pattern, worked out on its notes (item 78), is never thin, and neither is a drag
+    // step that carries one (Fable review, finding 2): what a fit does to the blocks depends on the
+    // length before it, so a step left out (thinned, or merged into the next) or two steps in another
+    // order can leave a friend's blocks another length.
+    case OP.patternFit: return null;
     case OP.batch: {
       if (!Array.isArray(edit.edits) || edit.edits.length === 0) return null;
       /** @type {string[]} */
@@ -252,6 +257,18 @@ export function thinInfo(edit) {
   if (edit.op !== OP.lfoSet && edit.op !== OP.curveSet && (typeof edit.changes !== 'object' || edit.changes === null || Object.keys(edit.changes).length === 0)) return null;
   const key = targetKey(edit);
   return key === null ? null : { key, things: [thing] };
+}
+
+/**
+ * True when an edit is a patternFit or a batch (at any depth) holding one.
+ * @param {Edit} edit
+ * @returns {boolean}
+ */
+export function holdsFit(edit) {
+  if (!edit || typeof edit !== 'object') return false;
+  if (edit.op === OP.patternFit) return true;
+  if (edit.op === OP.batch && Array.isArray(edit.edits)) return edit.edits.some((e) => holdsFit(e));
+  return false;
 }
 
 /**
@@ -637,6 +654,10 @@ export function createStore(options) {
     // A group of notes or blocks dragged together (a batch of single-thing edits) counts as one value too.
     let key = targetKey(edit);
     if (key === null && edit.op === OP.batch) { const t = thinInfo(edit); if (t !== null) key = t.key; }
+    // A step that fits a pattern is never folded into the gesture's first step (Fable review, finding
+    // 1): what a fit does to the blocks depends on the length before it, so only each step's own undo
+    // is exact (a block stopped short by the next block on its lane in a later step kept its length).
+    if (holdsFit(edit)) key = null;
     const top = undoStack.length > 0 ? undoStack[undoStack.length - 1] : null;
     /** @type {Slot|null} */
     let slot = null;
@@ -678,11 +699,8 @@ export function createStore(options) {
       // What takes this step back: newest first, its pattern fits last (newest first too), as a
       // batch's own undo does (song/edits.js). A fit is worked out on the notes, so it must come
       // after them; else a redo of "add a note past the end, then drag it back in" stays a bar too
-      // long (item 93).
-      /** @param {Edit} x @returns {boolean} */
-      const isFit = (x) => x.op === OP.patternFit;
-      const backs = run.backs.slice().reverse();
-      const back = oneEdit(backs.filter((x) => !isFit(x)).concat(backs.filter(isFit)));
+      // long (item 93). The fit of a pattern this step adds again is left out (undoOrder).
+      const back = oneEdit(undoOrder(run.backs));
       const slot = makeSlot(back);
       if (kind === 'undo') redoStack.push(slot);
       else pushUndo({ undos: [slot], gesture: null, lastKey: null });
@@ -1037,5 +1055,22 @@ export function createStore(options) {
     pendingList: () => pending.map((p) => ({ lid: p.lid, edit: copyPlain(p.edit) })),
     confirmedSong,
     forget,
+    forgetStep,
   };
+
+  /**
+   * Take the newest undo step off the stack when it is still open and was asked with this gesture:
+   * for a gesture that ended where it started (its edits took back what they did, such as a Shift-drag
+   * copy let go in place: Fable review, finding 9), so no undo step is left that changes nothing. The
+   * song is not touched and the edits already went to friends as usual.
+   * @param {string} gesture
+   * @returns {boolean} true when a step was taken off
+   */
+  function forgetStep(gesture) {
+    const top = undoStack.length > 0 ? undoStack[undoStack.length - 1] : null;
+    if (top === null || typeof gesture !== 'string' || gesture === '' || top.gesture !== gesture || openGesture !== gesture) return false;
+    undoStack.pop();
+    openGesture = null;
+    return true;
+  }
 }

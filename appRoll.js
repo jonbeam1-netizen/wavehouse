@@ -486,6 +486,8 @@ export function createRollActions(deps) {
       const now = shown();
       const gone = Object.values(c.map).filter((id) => !!now && !!now.notes[id]);
       if (now && gone.length) send(gone.map((id) => ({ op: 'noteRemove', patternId: now.id, trackId: now.trackId, noteId: id })), a.gesture);
+      // The copies came and went in this one gesture: no undo step that changes nothing is left (Fable review, finding 9).
+      store.forgetStep(a.gesture);
       if (c.picked) ui.roll.sel = new Set(Object.keys(c.map));
       copying = null;
       redraw('roll');

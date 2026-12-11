@@ -188,6 +188,9 @@ export function createRoom(o) {
   /** @type {Player[]} */ let lastPlayers = [];
   let myOldId = '';            // a host by takeover: its id as a friend (its tag; never handed to another)
   let landing = false;         // an old host joining the room of the friend who took its code over
+  let asking = false;          // a host that kept its room while someone else holds its code: asking for it back (finding 5)
+  let giving = 0;              // a host by takeover giving the code back to the room's host: tries to get in so far (0 = not)
+  let tookFrom = '';           // a host by takeover: the id of the room it was a friend in
   /** Its own recent edits, put on that room's song (alone: made while no friend was there). */
   /** @type {{edit: Edit, alone: boolean}[]} */ let landingEdits = [];
 
@@ -643,6 +646,13 @@ export function createRoom(o) {
    */
   function onPeerJoin(guestId, info) {
     if (role !== 'host') return;
+    const ask = /** @type {any} */ (info || {});
+    if (typeof ask.reclaim === 'string') {
+      // Not a player: the host of a room asking for its code back (finding 5). Given back only by a host
+      // by takeover, to the host of the very room it took the code over from.
+      if (myOldId !== '' && tookFrom !== '' && ask.reclaim === tookFrom && !landing) giveCodeBack();
+      return;
+    }
     let entry = known.get(guestId);
     const name = cleanName(/** @type {any} */ (info).name, T.nameMaxLength, '');
     if (!entry) {
@@ -843,6 +853,7 @@ export function createRoom(o) {
       roomReason = again ? 'resynced' : '';
       landing = false;
       landingEdits = [];
+      giving = 0;
       hostTries = 0;
       linked = true;
       wasLinked = true;
@@ -978,9 +989,20 @@ export function createRoom(o) {
     // An old host whose code someone else holds now (a friend took the room over while it was away):
     // it lands in that room as a friend, with its own recent edits.
     // (After the transport is done with this status: never start over inside its own handler.)
-    if (role === 'host' && t.reason === 'codeBusy' && hadFriends && !landing) { landing = true; setTimeout(landAsFriend, 0); return; }
+    // Fable review, finding 5 (Jon: option A): with friends still connected it keeps its room and its
+    // friends instead, and asks whoever holds the code for it back (a friend of this room who took it
+    // over gives it back and comes in again; see onPeerJoin). The transport keeps trying the code.
+    if (role === 'host' && t.reason === 'codeBusy' && hadFriends && !landing) {
+      if (peerOf.size > 0) { askForCode(); emitStatus(); return; }
+      landing = true; setTimeout(landAsFriend, 0); return;
+    }
     // An old host trying to land that found no room on the code: it hosts the code again (a few times).
-    if (role === 'guest' && landing && t.phase === 'failed') { setTimeout(hostAgain, 0); return; }
+    // A host by takeover giving the code back tries to get in a few more times first (the room's host
+    // takes the code a moment after it was let go).
+    if (role === 'guest' && landing && t.phase === 'failed') {
+      if (giving > 0 && giving < numOr(T.takeoverTries, 6)) { giving += 1; setTimeout(joinCodeAgain, numOr(T.reconnectDelayMs, 2000)); return; }
+      setTimeout(hostAgain, 0); return;
+    }
     if (role === 'guest' && linked && !t.link) {
       linked = false;
       // The waiting edits stay waiting (item 78): sent again when back in. Held knob values were never sent.
@@ -1037,6 +1059,7 @@ export function createRoom(o) {
   /** The claim got the code: host the room with this PC's copy of the song. @returns {void} */
   function tookOver() {
     stopClaiming();
+    tookFrom = myRoom;
     myOldId = me;
     const mine = lastPlayers.find((p) => p.id === me);
     // Own waiting edits are the room's song now; the tag stays this player's own (ids stay unique: the
@@ -1076,6 +1099,38 @@ export function createRoom(o) {
     emitStatus();
   }
 
+  /**
+   * Host that kept its room while someone else holds its code (finding 5): ask the holder for it back,
+   * once at a time. When the holder let go, the code is tried again at once.
+   * @returns {void}
+   */
+  function askForCode() {
+    if (asking || typeof transport.askBack !== 'function') return;
+    asking = transport.askBack({ name: myName, reclaim: roomId }, (gave) => {
+      asking = false;
+      if (gave && role === 'host') transport.retryCode();
+    });
+  }
+
+  /**
+   * Host by takeover: the host of the room it came from is back with friends and asks for the code
+   * (finding 5): let it go and join that room again, with this PC's own edits made meanwhile (as an
+   * old host lands: landAsFriend).
+   * @returns {void}
+   */
+  function giveCodeBack() {
+    landing = true;
+    setTimeout(() => { landAsFriend(); if (role === 'guest' && landing) giving = 1; }, 0);
+  }
+
+  /** Host by takeover giving the code back: one more try to get into the room's host. @returns {void} */
+  function joinCodeAgain() {
+    if (role !== 'guest' || !landing || giving === 0) return;
+    const code = transport.status().code;
+    if (!code) { setTimeout(hostAgain, 0); return; }
+    transport.join(code, { name: myName }).catch(() => { /* the status says */ });
+  }
+
   /** Old host: its code is held by someone else now; join it as a friend. @returns {void} */
   function landAsFriend() {
     landing = false;
@@ -1105,6 +1160,7 @@ export function createRoom(o) {
     const keepTries = hostTries;
     landing = false;
     landingEdits = [];
+    giving = 0;
     api.host(code).catch(() => { /* the status says */ });
     hostTries = keepTries;
     hadFriends = true;
@@ -1567,6 +1623,9 @@ export function createRoom(o) {
     stopClaiming();
     lastPlayers = [];
     myOldId = '';
+    tookFrom = '';
+    asking = false;
+    giving = 0;
     landing = false;
     landingEdits = [];
     checkedSeq = -1;

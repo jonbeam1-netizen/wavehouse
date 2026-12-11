@@ -3,7 +3,7 @@
 
 import {
   songToFileText, songFromFileText, songFileName, makeDownload, readFile, openLibrary, createAutosave,
-  FILE_KIND, FILE_EXT, LIBRARY_DB, collectSounds, soundsFromFile,
+  FILE_KIND, FILE_EXT, LIBRARY_DB, collectSounds, soundsFromFile, distinctNames,
 } from '../../songFiles.js';
 import { openShelf, shelveSound, soundStates, SOUND_TEXT } from '../../soundShelf.js';
 import { entryForPcm, pcmBytes, toBase64, fromBase64, canonicalFromChannels, pcmToChannels, bytesMatch } from '../../engine/sounds/pcm.js';
@@ -231,6 +231,12 @@ export async function runFilesChecks(onResult) {
       if (got !== want) return JSON.stringify(input) + ' gave ' + got;
     }
     return true;
+  });
+  await check('stem file names never meet (Fable review, finding 8): "Bass", "bass", "Bass (2)" give three different names, case ignored', () => {
+    const got = distinctNames(['Bass', 'bass', 'Bass (2)', 'Lead', 'Bass']);
+    const low = got.map((n) => n.toLowerCase());
+    ok(new Set(low).size === got.length, 'the same name twice: ' + got.join(' | '));
+    return got[0] === 'Bass' && got[3] === 'Lead' || got.join(' | ');
   });
   await check('makeDownload gives a name and a blob that opens again', async () => {
     const s = sampleSong('Down load');

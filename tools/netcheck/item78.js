@@ -160,6 +160,91 @@ export async function runItem78Checks(timing, check, extra) {
     return true;
   });
 
+  await check('Fable review finding 2: a fast note drag over two bar lines (the pattern grows twice; a stretched block is as long as the pattern only in between, so it follows only the second time), by a friend and by the host: both PCs end on the same song at once, no song resend needed', async () => {
+    for (const who of ['friend', 'host']) {
+      const loop2 = createLoopback({ delayMs: 40, jitterMs: 0, seed: 2 });
+      const s = startSong();
+      if (applyEdit(/** @type {any} */ (s), { op: 'placeAdd', placement: { id: 'LS', patternId: 'P1', lane: 3, startStep: 0, lengthSteps: 32 } }, netDefs) === null) throw new Error('start edit refused');
+      const h2 = makePlayer(loop2, 'h', timing, { song: s, name: 'Host' });
+      const a2 = makePlayer(loop2, 'a', timing, { name: 'Ana' });
+      const two = [h2, a2];
+      try {
+        await h2.room.host();
+        await waitFor(() => h2.room.status().phase === 'open', 2000, 'open');
+        await a2.room.join(h2.room.status().code);
+        await waitFor(() => a2.room.status().link, 4000, 'in');
+        await settle(loop2, two);
+        const asked = () => (a2.transport.traffic().sentByType.needSong || { count: 0 }).count;
+        const asked0 = asked();
+        const p = who === 'friend' ? a2 : h2;
+        // What the piano roll sends per drag step (appPatterns.js send): the note, then the fit. Three steps
+        // within one send gap: the first goes at once; the second (bar 2) and the third (bar 3) would be thinned to one.
+        for (const start of [200, 400, 800]) {
+          ok(p.store.request({ op: 'batch', edits: [{ op: 'noteSet', patternId: 'P1', trackId: 'T1', noteId: 'N0', changes: { start } }, { op: 'patternFit', patternId: 'P1' }] }, { gesture: 'drag' }), 'step ' + start);
+        }
+        await settle(loop2, two);
+        const lens = two.map((x) => x.label + ' P1 ' + x.store.song.patterns.P1.lengthSteps + ' LS ' + x.store.song.placements.LS.lengthSteps).join(', ');
+        const eq = allEqual(h2, two);
+        if (eq !== true) return who + ' drags: ' + eq + ' (' + lens + ')';
+        if (asked() !== asked0) return who + ' drags: the friend had to ask for the whole song (' + lens + ')';
+        if (h2.store.song.placements.LS.lengthSteps !== 48) return who + ' drags: ' + lens;
+      } finally {
+        for (const x of two) { x.room.leave(); x.transport.dispose(); }
+      }
+    }
+    return true;
+  });
+
+  await check('Fable review finding 5 (Jon: option A): the host loses the join-code service while one friend is cut off and takes the code over; another friend stays connected. Back, the host keeps its room and that friend (never reset, never a friend itself); the friend who took the code gives it back and comes in again with its own edit; every PC ends the same', async () => {
+    const loop5 = createLoopback({ delayMs: 40, jitterMs: 10, seed: 55 });
+    const h5 = makePlayer(loop5, 'h', timing, { song: startSong(), name: 'Host' });
+    const a5 = makePlayer(loop5, 'a', timing, { name: 'Ana' });
+    const b5 = makePlayer(loop5, 'b', timing, { name: 'Bo' });
+    const three = [h5, a5, b5];
+    /** @type {string[]} */
+    const hostRoles = [];
+    let bOut = 0;
+    try {
+      await h5.room.host();
+      await waitFor(() => h5.room.status().phase === 'open', 2000, 'open');
+      const code = h5.room.status().code;
+      await a5.room.join(code);
+      await waitFor(() => a5.room.status().link, 4000, 'Ana in');
+      await b5.room.join(code);
+      await waitFor(() => b5.room.status().link, 4000, 'Bo in');
+      await settle(loop5, three);
+      const onH = h5.room.onStatus;
+      h5.room.onStatus = (s) => { if (hostRoles[hostRoles.length - 1] !== s.role) hostRoles.push(s.role); if (onH) onH(s); };
+      const onB = b5.room.onStatus;
+      b5.room.onStatus = (s) => { if (!s.link) bOut += 1; if (onB) onB(s); };
+      // The host's PC loses the service (its code is let go) and Ana's links break: Ana takes the code over.
+      loop5.service('h', false);
+      loop5.cut('a');
+      await waitFor(() => a5.room.status().role === 'host', 6000, 'Ana takes the code over');
+      // Meanwhile everyone edits: Ana in her own room, the host and Bo in theirs.
+      ok(a5.store.request({ op: 'noteAdd', patternId: 'P2', trackId: 'T2', note: { id: a5.store.newId(), start: 24, length: 6, pitch: 36 } }), 'Ana edit');
+      ok(h5.store.request({ op: 'songSet', key: 'bpm', value: 131 }), 'host edit');
+      ok(b5.store.request({ op: 'songSet', key: 'name', value: 'Bo was here' }), 'Bo edit');
+      // Back: the host finds its code held by Ana.
+      loop5.restore('a');
+      loop5.service('h', true);
+      await waitFor(() => a5.room.status().role === 'guest' && a5.room.status().link && h5.room.status().role === 'host' && h5.room.status().server, 15000,
+        'Ana back in the host\'s room (Ana ' + a5.room.status().role + ', host ' + h5.room.status().role + ' ' + h5.room.status().reason + ')');
+      await settle(loop5, three);
+      const eq = allEqual(h5, three);
+      if (eq !== true) return eq;
+      const s = h5.store.song;
+      const anaNote = Object.values(/** @type {any} */ (s).patterns.P2.parts.T2 ? s.patterns.P2.parts.T2.notes : {}).some((n) => /** @type {any} */ (n).start === 24);
+      if (s.bpm !== 131 || s.name !== 'Bo was here' || !anaNote) return 'edits: bpm ' + s.bpm + ', name ' + s.name + ', Ana\'s note ' + anaNote;
+      if (hostRoles.some((r) => r !== 'host')) return 'the host was not host all along: ' + hostRoles.join(' > ');
+      if (bOut > 0) return 'Bo lost the room ' + bOut + ' time(s)';
+      if (h5.room.status().players.length !== 3) return 'players ' + h5.room.status().players.map((p) => p.name).join(', ');
+      return true;
+    } finally {
+      for (const x of three) { x.room.leave(); x.transport.dispose(); }
+    }
+  });
+
   const loop = createLoopback({ delayMs: 40, jitterMs: 40, seed: 7878 });
   const host = makePlayer(loop, 'h', timing, { song: startSong(), name: 'Host' });
   const a = makePlayer(loop, 'a', timing, { name: 'Ana' });

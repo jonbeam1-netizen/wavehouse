@@ -8,14 +8,15 @@
 // points with equal x; the screens and the sound thread both draw the later one from there on).
 
 import { clamp, lfoValueAt } from './paramMath.js';
+import { MAX_LFO_POINTS } from '../song/song.js';
 
 /**
  * @typedef {{x: number, y: number, curve: number}} Pt
  * @typedef {{points: Pt[]}} Shape
  */
 
-/** The most points a shape may have (song/song.js MAX_LFO_POINTS). */
-export const SHAPE_MAX_POINTS = 64;
+/** The most points a shape may have: the song's own limit (song/song.js MAX_LFO_POINTS), never a second copy of it. */
+export const SHAPE_MAX_POINTS = MAX_LFO_POINTS;
 
 /** The tools a pointer can draw with. 'point' is the editor as it was before batch 5a. */
 export const SHAPE_TOOLS = ['point', 'step', 'rampUp', 'rampDown'];

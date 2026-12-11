@@ -19,7 +19,7 @@ import { createSession } from './song/session.js';
 import { applyEdit } from './song/edits.js';
 import { REFUSAL_TEXT } from './song/validate.js';
 import { CONVERT_TEXT, convertedNote } from './song/convert.js';
-import { makeDownload, readFile, collectSounds, soundsFromFile } from './songFiles.js';
+import { makeDownload, readFile, collectSounds, soundsFromFile, distinctNames } from './songFiles.js';
 import { saveLastSongId, savePlayerName } from './save.js';
 import { createTransport } from './net/transport.js';
 import { createRoom } from './net/room.js';
@@ -382,21 +382,18 @@ export function createSongActions(deps) {
     const silentPeak = typeof cfg.silentPeak === 'number' ? cfg.silentPeak : 0.00001;
     const maxRenderBytes = typeof cfg.renderMB === 'number' ? cfg.renderMB * 1e6 : undefined;
     const r = await engine.renderStems(defs, song, Object.assign({}, options, { silentPeak, maxRenderBytes }));
-    /** @type {Object<string, number>} */
-    const used = {};
-    for (const st of r.stems) {
-      if (!st.blob) continue;
+    const kept = r.stems.filter((st) => !!st.blob);
+    const names = distinctNames(kept.map((st) => {
       let name = '';
       if (st.tap.kind === 'track') { const t = song.tracks[st.tap.id || '']; name = t ? t.name : 'Instrument'; }
       else { const k = st.tap.mixer || 0; const mt = song.mixer[k]; name = (mt && mt.name) || 'Mixer track ' + k; }
-      name = safeFileName(name, 40) || 'Track';
-      const key = name.toLowerCase();
-      used[key] = (used[key] || 0) + 1;
-      if (used[key] > 1) name += ' (' + used[key] + ')';
-      const file = base + ' - ' + name + '.wav';
+      return safeFileName(name, 40) || 'Track';
+    }));
+    kept.forEach((st, i) => {
+      const file = base + ' - ' + names[i] + '.wav';
       stemBlobs.push({ name: file, blob: st.blob });
       ui.stemFiles.push({ name: file, seconds: st.seconds });
-    }
+    });
     if (stemBlobs.length === 0) { ui.exporting = 'Every mixer track was silent: nothing to save.'; redraw('top'); return; }
     ui.exporting = 'stems';
     redraw('top');

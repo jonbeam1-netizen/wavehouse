@@ -205,5 +205,20 @@
       [530, 1840, 2480],
       [270, 2290, 3010]
     ]
+  },
+  "input": {
+    "pianoRoll": {
+      "about": "Fable review 2026-12-11 (rule 6): how the piano roll's mouse feels (input/surfaces/pianoRoll.js). wheelX, wheelY: how much of the wheel's pixels become scrolling sideways and up or down (a mouse notch is about 100 px). zoomPerNotch: Ctrl + wheel zooms in or out this much per notch (1.15 = 15%). wheelNotchPx: wheel pixels counted as one notch (zoom, and one value step or nudge; a smaller turn still counts as one). dragPx: pixels the pointer moves before a press becomes a drag. resizePx: the same for grabbing a note's end (sooner). eraseStepPx: a right-drag tests a point every so many pixels, so a fast drag skips no note. holdMs: a right press on empty space held this long before it moves draws a slice line. rowZoomPerPx: middle-drag on the keys, row height per pixel. wheelJoinMs: wheel turns this close together on the same notes are one undo step.",
+      "wheelX": 0.3,
+      "wheelY": 0.4,
+      "zoomPerNotch": 1.15,
+      "wheelNotchPx": 100,
+      "dragPx": 3,
+      "resizePx": 2,
+      "eraseStepPx": 4,
+      "holdMs": 350,
+      "rowZoomPerPx": 0.01,
+      "wheelJoinMs": 700
+    }
   }
 }

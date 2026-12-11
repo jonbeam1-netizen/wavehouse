@@ -190,6 +190,26 @@ export function songFileName(name) {
 }
 
 /**
+ * The names of a set of files saved together (the stems, appSongs.js), made different from each
+ * other the way a file system compares them (case ignored): a name already used gets " (2)",
+ * " (3)" and so on, the first that is free.
+ * @param {string[]} names  already safe for a file
+ * @returns {string[]}
+ */
+export function distinctNames(names) {
+  /** @type {Set<string>} every name given so far, in lower case */
+  const taken = new Set();
+  return names.map((n) => {
+    let name = n;
+    // Fable review, finding 8: counting each name was not enough ("Bass", "Bass", "Bass (2)" gave
+    // "Bass (2)" twice); the next free number is looked for among every name given.
+    for (let k = 2; taken.has(name.toLowerCase()); k++) name = n + ' (' + k + ')';
+    taken.add(name.toLowerCase());
+    return name;
+  });
+}
+
+/**
  * What the "save as file" button needs: a file name and the file's contents.
  * @param {Song} song
  * @param {string} playtest
