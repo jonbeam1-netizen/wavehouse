@@ -208,4 +208,3 @@ export function flatShape(y) {
   const v = clamp(y, 0, 1);
   return { points: [{ x: 0, y: v, curve: 0 }, { x: 1, y: v, curve: 0 }] };
 }
-
