@@ -363,7 +363,7 @@ export function createSongActions(deps) {
     redraw('top');
   }
 
-  /** @type {{name: string, wav: () => Blob}[]} batch 6: the stems of the last stem export (ui.stemFiles names them) */
+  /** @type {{name: string, blob: Blob}[]} batch 6: the stems of the last stem export (ui.stemFiles names them) */
   let stemBlobs = [];
 
   /**
@@ -379,12 +379,13 @@ export function createSongActions(deps) {
    */
   async function exportStems(song, options, base) {
     const cfg = /** @type {any} */ (deps.filesConfig || {}).stems || {};
-    const STEM_SILENT = typeof cfg.silentPeak === 'number' ? cfg.silentPeak : 0.00001;
-    const r = await engine.renderStems(defs, song, options);
+    const silentPeak = typeof cfg.silentPeak === 'number' ? cfg.silentPeak : 0.00001;
+    const maxRenderBytes = typeof cfg.renderMB === 'number' ? cfg.renderMB * 1e6 : undefined;
+    const r = await engine.renderStems(defs, song, Object.assign({}, options, { silentPeak, maxRenderBytes }));
     /** @type {Object<string, number>} */
     const used = {};
     for (const st of r.stems) {
-      if (st.peak < STEM_SILENT) continue;
+      if (!st.blob) continue;
       let name = '';
       if (st.tap.kind === 'track') { const t = song.tracks[st.tap.id || '']; name = t ? t.name : 'Instrument'; }
       else { const k = st.tap.mixer || 0; const mt = song.mixer[k]; name = (mt && mt.name) || 'Mixer track ' + k; }
@@ -393,8 +394,8 @@ export function createSongActions(deps) {
       used[key] = (used[key] || 0) + 1;
       if (used[key] > 1) name += ' (' + used[key] + ')';
       const file = base + ' - ' + name + '.wav';
-      stemBlobs.push({ name: file, wav: st.wav });
-      ui.stemFiles.push({ name: file, seconds: st.channels[0].length / r.rate });
+      stemBlobs.push({ name: file, blob: st.blob });
+      ui.stemFiles.push({ name: file, seconds: st.seconds });
     }
     if (stemBlobs.length === 0) { ui.exporting = 'Every mixer track was silent: nothing to save.'; redraw('top'); return; }
     ui.exporting = 'stems';
@@ -411,7 +412,7 @@ export function createSongActions(deps) {
     const cfg = /** @type {any} */ (deps.filesConfig || {}).stems || {};
     const STEM_GAP_MS = typeof cfg.gapMs === 'number' ? cfg.gapMs : 400;
     const list = which >= 0 ? stemBlobs.slice(which, which + 1) : stemBlobs.slice();
-    list.forEach((s, i) => setTimeout(() => startDownload(s.name, s.wav()), i * STEM_GAP_MS));
+    list.forEach((s, i) => setTimeout(() => startDownload(s.name, s.blob), i * STEM_GAP_MS));
   }
 
   /**

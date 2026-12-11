@@ -1577,6 +1577,8 @@ export const CASES = [
     around: (c) => [...all(c.q('.help-card'), '.help-head, .help-title, .help-search, .help-close, .help-body, .help-foot')],
     states: ['solo', 'zzqx', ''].map((v) => (/** @type {Ctx} */ c) => { c.d.act('helpSearch', { value: v }); }),
     after: async (c) => { c.d.act('cancel'); await c.size(1920, 1080); },
+    // The card keeps its size on purpose (the list inside it narrows).
+    sameWidthOk: true,
   },
   // Batch 6 (item 23 L): Export WAV switched between one file and each mixer track (the choices under it stay put).
   {

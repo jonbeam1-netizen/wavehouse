@@ -3760,6 +3760,7 @@ async function checkBatch6(win, d) {
   const visibleSecs = () => [...doc.querySelectorAll('.help-sec')].filter((e) => /** @type {HTMLElement} */ (e).offsetParent !== null).map((e) => /** @type {HTMLElement} */ (e).dataset.help);
   const q1 = visibleRows();
   const s1 = visibleSecs();
+  const subs1 = [...doc.querySelectorAll('.help-sub')].filter((e) => /** @type {HTMLElement} */ (e).offsetParent !== null).map((e) => e.textContent);
   const r1 = card.getBoundingClientRect();
   typeIn('ctrl shift');
   await shown(d);
@@ -3771,9 +3772,9 @@ async function checkBatch6(win, d) {
   const none = /** @type {HTMLElement|null} */ (doc.querySelector('.help-none'));
   const noneShown = !!none && !none.hidden && /zzqx/.test(none.textContent || '') && visibleRows().length === 0;
   check('batch 6: the search narrows the list ("quantize": only the piano roll\'s Ctrl+Q; "ctrl shift": only shortcuts with both; nonsense: a note), and the card keeps its size',
-    JSON.stringify(q1) === '["action:rollQuantize"]' && JSON.stringify(s1) === '["pianoroll"]' && q2.length >= 5 && q2.includes('action:redo') && q2.includes('action:patternClone') && !q2.includes('action:undo') && noneShown &&
+    JSON.stringify(q1) === '["action:rollQuantize"]' && JSON.stringify(s1) === '["pianoroll"]' && JSON.stringify(subs1) === '["Keys"]' && q2.length >= 5 && q2.includes('action:redo') && q2.includes('action:patternClone') && !q2.includes('action:undo') && noneShown &&
     r1.width === r0.width && r1.height === r0.height,
-    JSON.stringify({ q1, s1, q2: q2.length, noneShown, r0: [r0.width, r0.height], r1: [r1.width, r1.height] }));
+    JSON.stringify({ q1, s1, subs1, q2: q2.length, noneShown, r0: [r0.width, r0.height], r1: [r1.width, r1.height] }));
 
   // Escape in the search box closes it (and nothing else happens: no note plays, nothing is undone).
   const hash0 = d.hash();

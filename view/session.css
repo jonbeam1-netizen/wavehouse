@@ -274,7 +274,7 @@
 .agree-card.help-card {
   width: min(100%, var(--help-w));
   height: min(calc(100vh - 2rem), var(--help-h));
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 0.5rem;
   padding: 0.8rem 0.9rem 0.6rem;
   overflow: hidden;
@@ -303,7 +303,7 @@
   border: 1px solid var(--browser-sec-line);
   border-radius: var(--r-2);
 }
-.help-sec[hidden], .help-row[hidden], .help-none[hidden] { display: none; }
+.help-sec[hidden], .help-row[hidden], .help-sub[hidden], .help-none[hidden] { display: none; }
 .help-sec-head {
   display: flex;
   flex-direction: column;
@@ -343,5 +343,5 @@
 .help-row-mouse { flex-direction: column; gap: 0.05rem; }
 .help-name { color: var(--help-name-text); font-weight: 600; }
 .help-how { color: var(--browser-row-text); }
-.help-none { margin: 0; text-align: center; font-size: var(--fs-sm); color: var(--text-2); }
+.help-none { margin: 1rem 0; text-align: center; font-size: var(--fs-sm); color: var(--text-2); }
 .help-foot { margin: 0; font-size: var(--fs-2xs); color: var(--text-3); }

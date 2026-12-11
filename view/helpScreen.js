@@ -229,13 +229,15 @@ export function createHelpScreen(ctx) {
   const body = W.el('div', 'help-body');
   const cols = W.el('div', 'help-cols');
   body.append(cols);
+  // "Nothing matches" sits inside the list's box, so the box keeps its size (nothing jumps).
   const none = W.el('p', 'help-none');
   none.hidden = true;
-  card.append(head, body, none, foot);
+  body.append(none);
+  card.append(head, body, foot);
   el.append(backdrop, card);
 
   const built = helpSections(ctx.keymap, ctx.hints);
-  /** @type {{sec: HTMLElement, rows: {el: HTMLElement, text: string}[]}[]} */
+  /** @type {{sec: HTMLElement, rows: {el: HTMLElement, text: string, sub: HTMLElement}[]}[]} */
   const shown = [];
   for (const s of built.sections) {
     if (s.rows.length === 0) continue;
@@ -244,7 +246,7 @@ export function createHelpScreen(ctx) {
     const cap = W.el('div', 'help-sec-head');
     cap.append(W.el('span', 'help-sec-name', s.name), W.el('span', 'help-sec-caption', s.caption));
     sec.append(cap);
-    /** @type {{el: HTMLElement, text: string}[]} */
+    /** @type {{el: HTMLElement, text: string, sub: HTMLElement}[]} */
     const rows = [];
     for (const kind of /** @type {('key'|'mouse')[]} */ (['key', 'mouse'])) {
       const list = s.rows.filter((r) => r.kind === kind);
@@ -265,7 +267,7 @@ export function createHelpScreen(ctx) {
           row.append(W.el('span', 'help-name', r.name), W.el('span', 'help-how', r.text));
         }
         sec.append(row);
-        rows.push({ el: row, text: haystack(s, r) });
+        rows.push({ el: row, text: haystack(s, r), sub });
       });
     }
     cols.append(sec);
@@ -294,11 +296,15 @@ export function createHelpScreen(ctx) {
       let any = 0;
       for (const s of shown) {
         let n = 0;
+        /** @type {Set<HTMLElement>} */
+        const subsOn = new Set();
         for (const r of s.rows) {
           const hit = words.every((w) => r.text.includes(w));
           r.el.hidden = !hit;
-          if (hit) n++;
+          if (hit) { n++; subsOn.add(r.sub); }
         }
+        // A "Keys" or "Mouse" caption shows only while a line under it does.
+        for (const r of s.rows) r.sub.hidden = !subsOn.has(r.sub);
         s.sec.hidden = n === 0;
         any += n;
       }
