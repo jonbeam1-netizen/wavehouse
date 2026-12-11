@@ -360,7 +360,7 @@ export function createTransport(o) {
   function beat() {
     if (closing) return;
     const t = now();
-    const late = t - lastBeat > T.keepaliveMs * 3;
+    const late = t - lastBeat > T.keepaliveMs * (typeof T.lateBeats === 'number' ? T.lateBeats : 3);
     lastBeat = t;
     if (late) {
       // This beat itself ran very late (a frozen or hidden tab): the silence may be ours, not theirs.
@@ -508,7 +508,7 @@ export function createTransport(o) {
     /** @param {string} reason */
     const refuse = (reason) => {
       rawSend(c, make.refuse(reason, o.version));
-      later(600, () => { try { c.close(); } catch (e) { /* fine */ } });
+      later(typeof T.refuseCloseMs === 'number' ? T.refuseCloseMs : 600, () => { try { c.close(); } catch (e) { /* fine */ } });
     };
     c.on('data', (/** @type {any} */ d) => {
       if (closing) return;
@@ -886,7 +886,7 @@ export function createTransport(o) {
         for (const c of conns) try { c.close(); } catch (e) { /* fine */ }
         if (p) try { p.destroy(); } catch (e) { /* fine */ }
         for (const k of kept) try { k.destroy(); } catch (e) { /* fine */ }
-      }, quiet ? 0 : 300);
+      }, quiet ? 0 : (typeof T.byeCloseMs === 'number' ? T.byeCloseMs : 300));
       Object.assign(st, { role: 'none', phase: 'closed', link: false, server: false, reason: '', peers: 0 });
       emit();
     },

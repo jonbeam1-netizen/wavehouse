@@ -58,5 +58,17 @@
   "soundRetryMs": 1000,
   "_aboutSoundRetry": "A sound that did not arrive whole (cut off, or wrong) is asked for again after this long, at most soundTries times in a row.",
   "soundTries": 3,
-  "_aboutSoundTries": "After this many failed tries in a row a sound is marked as not arriving (the player can switch the setting off and on to try again)."
+  "_aboutSoundTries": "After this many failed tries in a row a sound is marked as not arriving (the player can switch the setting off and on to try again).",
+  "resyncTries": 3,
+  "_aboutResync": "Friend: the whole song came this many times in a row and the next check still did not match: it stops asking and says it is out of step.",
+  "knobForgetMs": 2000,
+  "_aboutKnobForget": "A knob not moved for this long is forgotten by the knob send limit (knobSendPerSec), so its list stays short.",
+  "ownKeepExtraMs": 2000,
+  "_aboutOwnKeep": "With friends in, this player's own edits are kept timeoutMs plus this long (to be put on a new room if the host is lost meanwhile).",
+  "lateBeats": 3,
+  "_aboutLateBeats": "A keepalive beat that comes this many keepaliveMs late (a frozen or hidden tab) judges no one: everyone gets a fresh timeout.",
+  "refuseCloseMs": 600,
+  "_aboutRefuseClose": "Host: a connection told no (room full, other version) is closed this long after, so the answer arrives first.",
+  "byeCloseMs": 300,
+  "_aboutByeClose": "Leaving: the connections close this long after the goodbye is sent, so it can leave first."
 }

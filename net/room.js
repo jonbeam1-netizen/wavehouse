@@ -160,8 +160,8 @@ export function createRoom(o) {
   const presenceGapMs = 1000 / T.presencePerSec;
   // A clock that only goes forward (also inside a worker).
   const now = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
-  /** Resyncs in a row whose next check still did not match; at RESYNC_GIVE_UP the friend stops asking. */
-  const RESYNC_GIVE_UP = 3;
+  /** Resyncs in a row whose next check still did not match; at this many the friend stops asking (data/net.json resyncTries). */
+  const RESYNC_GIVE_UP = numOr(T.resyncTries, 3);
 
   /** @type {'none'|'host'|'guest'} */
   let role = 'none';
@@ -413,7 +413,7 @@ export function createRoom(o) {
     const due = Array.from(held.entries()).filter((e) => e[1].due <= t).sort((a, b) => a[1].order - b[1].order);
     for (const [key, h] of due) { held.delete(key); sendOut(h.edit, h.lid); lastSent.set(key, t); }
     // Forget knobs not moved for a while, so the list stays short.
-    for (const [key, at] of Array.from(lastSent.entries())) if (t - at > 2000 && !held.has(key)) lastSent.delete(key);
+    for (const [key, at] of Array.from(lastSent.entries())) if (t - at > numOr(T.knobForgetMs, 2000) && !held.has(key)) lastSent.delete(key);
     scheduleHeld();
   }
 
@@ -577,7 +577,7 @@ export function createRoom(o) {
   function recordOwn(edit) {
     const t = now();
     if (peerOf.size > 0) {
-      const keepMs = numOr(T.timeoutMs, 6000) + 2000;
+      const keepMs = numOr(T.timeoutMs, 6000) + numOr(T.ownKeepExtraMs, 2000);
       ownLog = ownLog.filter((x) => t - x.at <= keepMs);
     }
     ownLog.push({ edit: copyPlain(edit), at: t });
@@ -1305,7 +1305,7 @@ export function createRoom(o) {
     pumpLast = t;
     // Credit for what may be sent now; a pause does not save up more than a quarter second.
     pumpCredit = Math.min(pumpCredit + (rate * dt) / 1000, rate / 4);
-    const maxBacklog = numOr(T.soundMaxBacklogBytes, 65536);
+    const maxBacklog = numOr(T.soundMaxBacklogBytes, 24576);
     let moved = true;
     while (pumpCredit > 0 && moved && outgoing.length > 0) {
       moved = false;

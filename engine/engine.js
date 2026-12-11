@@ -45,11 +45,12 @@ import { mixerRoutes } from '../song/routes.js';
  * @property {any} tuning      data/tuning.json
  */
 
-/** Seconds the master volume takes to glide to a new value (so mute never clicks). */
-const VOLUME_GLIDE = 0.015;
-
-/** Item 26: the most keys kept while the sound thread starts (more are dropped). */
-const MAX_WAITING_NOTES = 64;
+/** The values used when data/tuning.json engine has no such key (it is not loaded yet, or a check
+ *  hands in its own). masterGlideMs: the master volume glides this long to a new value (so mute
+ *  never clicks); waitingNotesMax: item 26, the most keys kept while the sound thread starts (more
+ *  are dropped); lateOffsGiveUpMs: keys let go before their instrument was heard are sent anyway
+ *  after this long. */
+const TUNE_FALLBACK = Object.freeze({ masterGlideMs: 15, waitingNotesMax: 64, lateOffsGiveUpMs: 3000 });
 
 /** Sample rate of offline renders (checks, and later the WAV export). */
 const OFFLINE_RATE = 48000;
@@ -745,7 +746,7 @@ export class Engine {
     if (offs.length === 0 && this.earlyKeys.size === 0) return;
     this.lateOffs = offs;
     // Should the instrument never be heard (silent, or a stalled sound thread), they go anyway.
-    setTimeout(() => this.letLateOffsGo(null), 3000);
+    setTimeout(() => this.letLateOffsGo(null), this.tune('lateOffsGiveUpMs'));
   }
 
   /**
@@ -894,7 +895,7 @@ export class Engine {
   noteOn(trackId, pitch, vel, tag) {
     if (!this.node) {
       // Item 26: still starting: kept and played the moment the sound thread is up.
-      if (this.state.status !== 'starting' || this.waitingNotes.length >= MAX_WAITING_NOTES) return;
+      if (this.state.status !== 'starting' || this.waitingNotes.length >= this.tune('waitingNotesMax')) return;
       this.waitingNotes.push({ type: MSG_NOTE_ON, trackId, pitch, vel, tag: typeof tag === 'number' ? tag : undefined });
     } else {
       // Item 26: the same key pressed again while its quick tap is still held back: that release first.
@@ -922,7 +923,7 @@ export class Engine {
    */
   noteOff(trackId, pitch, tag) {
     if (!this.node) {
-      if (this.state.status === 'starting' && this.waitingNotes.length < MAX_WAITING_NOTES) this.waitingNotes.push({ type: MSG_NOTE_OFF, trackId, pitch, tag: typeof tag === 'number' ? tag : undefined });
+      if (this.state.status === 'starting' && this.waitingNotes.length < this.tune('waitingNotesMax')) this.waitingNotes.push({ type: MSG_NOTE_OFF, trackId, pitch, tag: typeof tag === 'number' ? tag : undefined });
       return;
     }
     // Item 26: a key played from the waiting list, let go before its instrument was heard: held
@@ -1022,6 +1023,16 @@ export class Engine {
     if (this.node) this.node.port.postMessage({ type: MSG_PREVIEW_STOP });
   }
 
+  /**
+   * A number of data/tuning.json engine, or its fallback (TUNE_FALLBACK) while that is not loaded.
+   * @param {'masterGlideMs'|'waitingNotesMax'|'lateOffsGiveUpMs'} key
+   * @returns {number}
+   */
+  tune(key) {
+    const n = this.data && this.data.tuning && this.data.tuning.engine ? this.data.tuning.engine[key] : undefined;
+    return typeof n === 'number' && Number.isFinite(n) ? n : TUNE_FALLBACK[key];
+  }
+
   /** @returns {number} the master volume the speakers should get right now */
   targetGain() {
     return this.state.muted ? 0 : this.state.volume;
@@ -1030,7 +1041,7 @@ export class Engine {
   /** @returns {void} */
   applyGain() {
     if (this.context && this.master) {
-      this.master.gain.setTargetAtTime(this.targetGain(), this.context.currentTime, VOLUME_GLIDE);
+      this.master.gain.setTargetAtTime(this.targetGain(), this.context.currentTime, this.tune('masterGlideMs') / 1000);
     }
   }
 
