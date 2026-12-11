@@ -3065,13 +3065,13 @@ async function checkBatch5a(win, d) {
   check('batch 5a (28 H): a press on the Step tool picks it (lit, and the editor draws whole steps)',
     su().shapeTool === 'step' && tool('step').classList.contains('is-on') && !tool('point').classList.contains('is-on') && page.querySelector('.lfo-editor').classList.contains('is-paint'),
     JSON.stringify({ tool: su().shapeTool }));
-  const gridText = () => { const el = page.querySelector('.shape-grid .choice-name-text'); return el ? el.textContent.trim() : ''; };
+  const gridText = () => { const el = page.querySelector('.shape-steps .choice-name-text'); return el ? el.textContent.trim() : ''; };
   const steps0 = gridText();
-  const nextBtn = page.querySelector('.shape-grid .choice-step[data-choice-step="1"]');
+  const nextBtn = page.querySelector('.shape-steps .choice-step[data-choice-step="1"]');
   if (nextBtn) press(win, nextBtn);
   await shown(d);
   const steps1 = gridText();
-  const prevBtn = page.querySelector('.shape-grid .choice-step[data-choice-step="-1"]');
+  const prevBtn = page.querySelector('.shape-steps .choice-step[data-choice-step="-1"]');
   if (prevBtn) press(win, prevBtn);
   await shown(d);
   check('batch 5a (28 H): the Steps box shows the grid\'s step count (8 to start) and its arrows change it (12, then 8 again)',
@@ -3155,7 +3155,7 @@ async function checkBatch5a(win, d) {
   check('batch 5a (28 H): Clear leaves a level line at the LFO\'s rest (the middle: it swings both ways)',
     lfo().points.length === 2 && lfo().points.every((/** @type {any} */ p) => p.y === 0.5), JSON.stringify(lfo()));
   const hintStep = d.hints && d.hints.about ? JSON.stringify(d.hints.about(tool('step'))) : '';
-  const hintGrid = d.hints && d.hints.about ? JSON.stringify(d.hints.about(page.querySelector('.shape-grid'))) : '';
+  const hintGrid = d.hints && d.hints.about ? JSON.stringify(d.hints.about(page.querySelector('.shape-steps'))) : '';
   check('batch 5a (28 H): the hint bar names the tools and the Steps box', /Step tool/.test(hintStep) && /steps/i.test(hintGrid), hintStep.slice(0, 120) + ' / ' + hintGrid.slice(0, 120));
 
   // ---- the velocity curve's page: the same strip, on the curve

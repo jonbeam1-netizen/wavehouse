@@ -807,7 +807,7 @@ export const CASES = [
   {
     item: 'S11', name: 'batch 5a: the LFO drawing strip: Steps 2, 8, 32, another tool, Snap on (nothing in the strip or the editor moves)',
     prep: (c) => { c.d.act('bandTab', { zone: 'lfo', id: '0' }); },
-    subject: (c) => c.q('.mz-lfo .lfo-page:not([hidden]) .shape-grid'),
+    subject: (c) => c.q('.mz-lfo .lfo-page:not([hidden]) .shape-steps'),
     text: (c) => { const su = c.d.ui().synthUi; return su.shapeTool + ' ' + (su.shapeGrid.l0 || 8) + (su.shapeSnap ? ' snap' : ''); },
     around: (c) => [...all(inst(c), '.mz-lfo .lfo-page:not([hidden]) .shape-tools > *, .mz-lfo .lfo-page:not([hidden]) .shape-tool, .mz-lfo .lfo-page:not([hidden]) .shape-do, .mz-lfo .lfo-page:not([hidden]) .lfo-editor')],
     states: [

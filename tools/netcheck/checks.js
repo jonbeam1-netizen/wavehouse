@@ -282,7 +282,10 @@ export async function runNetChecks(timing, onResult) {
   await check('batch 5a: a route\'s switch travels: one friend adds a route, another switches it off (its depth kept) while the first turns its depth; every PC ends the same; undo is each friend\'s own', async () => {
     const syn = host.store.song.trackOrder.find((t) => host.store.song.tracks[t].kind === 'synth');
     if (!syn) return 'no synth in the room\'s song';
-    ok(g1.store.request({ op: 'modAdd', trackId: syn, mod: { id: 'g1-sw', source: 'lfo2', target: 'osc1.pos', amount: 0.3 } }), 'route');
+    const mods0 = host.store.song.tracks[syn].mods;
+    if (!g1.store.request({ op: 'modAdd', trackId: syn, mod: { id: 'g1-sw', source: 'lfo2', target: 'osc1.level', amount: 0.3 } })) {
+      return 'the route was refused: ' + mods0.length + ' routes on the synth, ids ' + mods0.map((/** @type {any} */ x) => x.id).join(',').slice(0, 200);
+    }
     await settle(loop, everyone);
     ok(g2.store.request({ op: 'modSet', trackId: syn, modId: 'g1-sw', key: 'on', value: false }), 'off');
     ok(g1.store.request({ op: 'modSet', trackId: syn, modId: 'g1-sw', key: 'amount', value: 0.6 }), 'depth');

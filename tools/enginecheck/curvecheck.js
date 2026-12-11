@@ -173,7 +173,7 @@ export async function checkCurves(engine, data, record, say) {
   {
     const G5 = 'Route switch and drawn stairs (batch 5a)';
     const lfoFast = { 'lfo1.rate': 6, 'lfo1.sync': 0 };
-    const route = (/** @type {boolean} */ on) => [{ id: 'r5', source: 'lfo1', target: 'filter1.cutoff', amount: 0.6, on }];
+    const route = (/** @type {boolean} */ on) => [{ id: 'r5', source: 'lfo1', target: 'osc1.level', amount: -0.6, on }];
     const none = await R(song(defs, lfoFast, []), note(57, 0.8));
     const offR = await R(song(defs, lfoFast, route(false)), note(57, 0.8));
     const onR = await R(song(defs, lfoFast, route(true)), note(57, 0.8));

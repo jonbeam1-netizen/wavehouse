@@ -266,7 +266,7 @@ export function createModBand(b) {
     });
     grid.el.classList.add('shape-grid-choice');
     // The step count, with its word before it (the grid's steps across one cycle or one curve).
-    const gridBox = W.el('span', 'shape-grid');
+    const gridBox = W.el('span', 'shape-steps');
     gridBox.dataset.hint = 'shape.grid';
     gridBox.append(W.el('span', 'bar-caption', 'Steps'), grid.el);
     const snap = /** @type {HTMLButtonElement} */ (W.el('button', 'toggle toggle-pill shape-snap'));
