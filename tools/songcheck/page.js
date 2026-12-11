@@ -181,7 +181,15 @@ async function main() {
     } catch (e) {
       song14 = null;
     }
-    results.push(...runConvertChecks(realDefs, song7, song8, song9, song10, song11, song12, song13, song14));
+    // Per-step pitch and note mute (song format 16): the recorded format 15 song.
+    let song15 = null;
+    try {
+      const res = await fetch(new URL('../oldsongs/song15.json', import.meta.url), { cache: 'no-store' });
+      if (res.ok) song15 = await res.json();
+    } catch (e) {
+      song15 = null;
+    }
+    results.push(...runConvertChecks(realDefs, song7, song8, song9, song10, song11, song12, song13, song14, song15));
     // Item 57: recording what you play.
     results.push(...runRecordChecks(realDefs));
     // Item 58: automation (song format 10).

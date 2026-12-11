@@ -237,7 +237,7 @@ export class Arp {
     this.takeQueue(-1);
     for (let i = 0; i < this.hCount; i++) out.add(0, true, this.hPitch[i], this.hVel[i], this.hPan[i], this.hRel[i], 0);
     for (let i = 0; i < ev.count; i++) {
-      out.add(ev.offset[i], ev.on[i] === 1, ev.pitch[i], ev.vel[i], ev.pan[i], ev.rel[i], ev.slide[i]);
+      out.add(ev.offset[i], ev.on[i] === 1, ev.pitch[i], ev.vel[i], ev.pan[i], ev.rel[i], ev.slide[i], ev.semis[i]);
       if (ev.on[i]) this.hold(ev.pitch[i], ev.vel[i], ev.pan[i], ev.rel[i], FROM_SEQ);
       else this.release(ev.pitch[i], FROM_SEQ);
     }

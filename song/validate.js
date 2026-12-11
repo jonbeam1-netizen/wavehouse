@@ -257,7 +257,7 @@ function goodPart(p, defs, kind) {
     const n = p.notes[key];
     if (!isObj(n)) continue;
     // The key is the note's id in a valid song; a note whose id field differs is taken by its key.
-    const note = cleanNote(Object.assign(pick(n, { start: 'number', length: 'number', pitch: 'number', vel: 'number', chance: 'number', repeat: 'number', pan: 'number', release: 'number', slide: 'number' }), { id: key }), defs, kind);
+    const note = cleanNote(Object.assign(pick(n, { start: 'number', length: 'number', pitch: 'number', vel: 'number', chance: 'number', repeat: 'number', pan: 'number', release: 'number', slide: 'number', semis: 'number', mute: 'boolean' }), { id: key }), defs, kind);
     if (note === null) continue;
     notes[key] = note;
     count += 1;

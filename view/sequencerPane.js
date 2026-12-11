@@ -292,7 +292,7 @@ export function createSequencerPane(ctx) {
   hiddenHint.dataset.hint = 'These notes sit after the end of the pattern (or of their row). They are kept in the song, but not shown and not played. Change a note of the pattern (it then grows to hold them) or make the row longer to get them back.';
   // The hint is also the room between the tools and the Lane button: it is always there (empty when
   // no note is hidden), so its words never move anything (item 51).
-  const laneBtn = button('pill-btn seq-lane-btn', 'Lane', ACTION_SEQ_LANE_TOGGLE, 'Show or hide the lane under the steps (velocity, chance, repeat, shift)');
+  const laneBtn = button('pill-btn seq-lane-btn', 'Lane', ACTION_SEQ_LANE_TOGGLE, 'Show or hide the lane under the steps (velocity, pitch)');
   // Item 74: Compact (the same switch as the Playlist's): its words are in data/hints.json.
   const compactBtn = button('pill-btn compact-btn', 'Compact', ACTION_COMPACT_TOGGLE);
   // Item 91: the tools in shaded clusters, as in the top bar: how long the pattern is, how its time
@@ -649,6 +649,8 @@ export function createSequencerPane(ctx) {
     let x = cx + look.gapX + late;
     let sw = cellW - look.gapX * 2 - late;
     if (sw < MIN_HIT) { sw = MIN_HIT; x = cx + cellW - look.gapX - MIN_HIT; }
+    // Item 110: a note muted in the piano roll is drawn grey here too (kept, never played).
+    if (n.mute) color = W.token('--roll-note-muted');
     c.fillStyle = color;
     c.globalAlpha = strength * look.onBase;
     box(c, x, y, sw, sh, look.radius);

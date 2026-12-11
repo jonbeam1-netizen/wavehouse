@@ -1242,7 +1242,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       const i = ev.next;
       const o = Math.max(cur, ev.offset[i]);
       if (o > cur) { inst.render(tL, tR, o - cur, cur - at); cur = o; }
-      if (ev.on[i]) inst.noteOn(ev.pitch[i], ev.vel[i], ev.pan[i], ev.rel[i], ev.slide[i]); else inst.noteOff(ev.pitch[i]);
+      if (ev.on[i]) inst.noteOn(ev.pitch[i], ev.vel[i], ev.pan[i], ev.rel[i], ev.slide[i], ev.semis[i]); else inst.noteOff(ev.pitch[i]);
       ev.next++;
     }
     if (cur < at + n) inst.render(tL, tR, at + n - cur, cur - at);

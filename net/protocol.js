@@ -89,8 +89,11 @@ import { hashValue } from '../song/hash.js';
  *     (FL's mute tool), laneSet may set a lane's `name` and `color`; every block in the song of
  *     welcome / song carries `muted`, and lanes may carry a name and a colour. Inserting, deleting,
  *     cloning and moving lanes travel as batches of those edits. No new message. A player on
- *     protocol 14 or older is refused on hello (it would refuse the new keys and play muted blocks). */
-export const PROTOCOL = 15;
+ *     protocol 14 or older is refused on hello (it would refuse the new keys and play muted blocks).
+ * 16: song format 16 (items 108 and 110). noteAdd / noteSet carry a note's `semis` (per-step pitch)
+ *     and `mute`; every note in the song of welcome / song carries both. No new message. A player
+ *     on protocol 15 or older is refused on hello (it would refuse the new keys and play muted notes). */
+export const PROTOCOL = 16;
 
 /** PeerJS 1.5.4 refuses (silently, with only an 'error' event) one JSON message of this many UTF-8 bytes
  *  or more. net/transport.js sends long messages in pieces under it; net/loopback.js refuses like PeerJS. */

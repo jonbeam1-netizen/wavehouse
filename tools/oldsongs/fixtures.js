@@ -283,4 +283,8 @@ export const RENDERS = [
   // opened by the format 14 code, then lanes 2 and 6 muted). Rendered by the engine of commit d082b48,
   // the last before song format 15 (block mute, lane names and colours).
   { id: 'f14-blocks', fixture: 'file:song14.json', engine: 'd082b48', seconds: 9, stopAt: 8.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
+  // Format 15 (play-test 0.007), kept as a file: tools/oldsongs/song15.json (song14.json opened by the
+  // format 15 code, then block c1 muted). Rendered by the engine of commit 73ee4c4, the last before
+  // song format 16 (per-step pitch and note mute).
+  { id: 'f15-notes', fixture: 'file:song15.json', engine: '73ee4c4', seconds: 9, stopAt: 8.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
 ];

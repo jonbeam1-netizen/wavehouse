@@ -78,12 +78,17 @@ import { soloPaths } from './routes.js';
  *     patterns and automation clips alike, and counts as not there in item 73's rule), and a lane
  *     in song.lanes may now also hold its own `name` ('' = "Track N") and `color` (-1 = none,
  *     0..11). Songs of format 14 are converted: every block `muted: false`, lanes as they were
- *     (they sound the same). */
-export const FORMAT = 15;
+ *     (they sound the same).
+ * 16: per-step pitch and note mute (items 108 and 110). Every note got `semis` (whole, -24..24, 0 =
+ *     none: it plays that many semitones up or down; a synth or sampler note plays pitch + semis, a
+ *     drum hit tunes its pad by it; the sequencer's Pitch lane draws it) and `mute` (a boolean: a
+ *     muted note is kept, drawn grey and never played; the piano roll's Mute tool). Songs of format
+ *     15 are converted: every note `semis: 0, mute: false` (they sound the same). */
+export const FORMAT = 16;
 
-/** The oldest song format cleanSong opens. Older songs (formats 1 to 14) are converted first by
+/** The oldest song format cleanSong opens. Older songs (formats 1 to 15) are converted first by
  *  song/convert.js when the game opens them (openAnySong in validate.js). */
-export const OLDEST_FORMAT = 15;
+export const OLDEST_FORMAT = 16;
 
 /** The instrument kinds. 'synth' and 'sampler' play keys (pitch 0..127); 'drums' plays pads. */
 export const TRACK_KINDS = Object.freeze(['synth', 'drums', 'sampler']);
@@ -158,6 +163,8 @@ export const RANGES = Object.freeze({
   release: Object.freeze({ min: 0.25, max: 4 }),
   /** a note's slide from the note before it, in ms (song format 9; 0 = no slide) */
   slide: Object.freeze({ min: 0, max: 1000 }),
+  /** a note's own pitch offset in semitones (song format 16; whole; 0 = none) */
+  semis: Object.freeze({ min: -24, max: 24 }),
   masterVolume: Object.freeze({ min: 0, max: 1.5 }),
   volume: Object.freeze({ min: 0, max: 1.5 }),
   pan: Object.freeze({ min: -1, max: 1 }),
@@ -182,6 +189,9 @@ export const DEFAULTS = Object.freeze({
   notePan: 0,
   noteRelease: 1,
   noteSlide: 0,
+  /** song format 16: a note plays at its own pitch, and plays */
+  noteSemis: 0,
+  noteMute: false,
   /** song format 9: a new song keeps the loudness even when a sound is panned */
   panLaw: 'even',
   /** what a song converted from format 8 or older keeps: the balance it was made with */
@@ -448,6 +458,8 @@ export const DEFAULTS = Object.freeze({
  * @property {number} release  0.25..4, its release time times the instrument's own (1 = the same; format 9)
  * @property {number} slide    0..1000 ms: it starts at the pitch of the note before it on its instrument and
  *                             glides to its own in that time (0 = no slide; synth and sampler; format 9)
+ * @property {number} semis    -24..24 whole: it plays that many semitones up or down (0 = none; format 16)
+ * @property {boolean} mute    a muted note is kept but never played (format 16)
  */
 
 /**
@@ -679,7 +691,8 @@ export function panGainRight(pan, even) {
  * The per-note values of song format 9 (pan, release, slide) and the older chance and repeat of a
  * note, for copying a note's values onto a new one (paste, chop). Missing ones get their defaults.
  * @param {Partial<Note>} n
- * @returns {{chance: number, repeat: number, pan: number, release: number, slide: number}}
+ * Song format 16: semis and mute too.
+ * @returns {{chance: number, repeat: number, pan: number, release: number, slide: number, semis: number, mute: boolean}}
  */
 export function noteValues(n) {
   return {
@@ -688,6 +701,8 @@ export function noteValues(n) {
     pan: isNumber(n.pan) ? /** @type {number} */ (n.pan) : DEFAULTS.notePan,
     release: isNumber(n.release) ? /** @type {number} */ (n.release) : DEFAULTS.noteRelease,
     slide: isNumber(n.slide) ? /** @type {number} */ (n.slide) : DEFAULTS.noteSlide,
+    semis: isNumber(n.semis) ? /** @type {number} */ (n.semis) : DEFAULTS.noteSemis,
+    mute: typeof n.mute === 'boolean' ? n.mute : DEFAULTS.noteMute,
   };
 }
 

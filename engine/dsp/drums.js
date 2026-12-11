@@ -336,6 +336,8 @@ export class DrumTrack {
     this.panEven = false;
     /** the pan of the note being hit (song format 9), added to its pad's pan */
     this.notePan = 0;
+    /** song format 16: the hit's own tuning in semitones (the sequencer's Pitch lane), on top of the pad's */
+    this.noteSemis = 0;
     this.numbers = numbers;
     this.dn = numbers.drums;
     this.map = makeParamMap(drumDefs.params);
@@ -444,10 +446,14 @@ export class DrumTrack {
    * @param {number} vel
    * @param {number} [pan]   the note's own pan, -1..1, on top of the pad's (song format 9; left out = 0).
    *                         A hit has no release and no slide: a note's release and slide do nothing here.
+   * @param {number} [rel]   unused (a hit has no release)
+   * @param {number} [slide] unused (a hit does not slide)
+   * @param {number} [semis] the hit's own tuning in semitones, on top of the pad's (song format 16; left out = 0)
    * @returns {void}
    */
-  noteOn(pitch, vel, pan) {
+  noteOn(pitch, vel, pan, rel, slide, semis) {
     this.notePan = pan === undefined ? 0 : pan;
+    this.noteSemis = semis === undefined || !Number.isFinite(semis) ? 0 : semis;
     const pad = pitch - 36;
     if (pad < 0 || pad >= this.pads.length) return;
     // A pad that plays a sound from the bank.
@@ -521,7 +527,7 @@ export class DrumTrack {
     const S = this.padSlots[pad];
     const K = this.kitSlots;
     const soft = vel - 1;
-    const st = this.get(S.tune, 0) + this.get(K.tune, 0) + this.get(S.velPitch, 0) * soft * this.dn.velPitchSt;
+    const st = this.get(S.tune, 0) + this.get(K.tune, 0) + this.get(S.velPitch, 0) * soft * this.dn.velPitchSt + this.noteSemis;
     let step = (sound.rate / this.sr) * Math.pow(2, st / 12);
     if (step > this.maxStep) step = this.maxStep;
     const k = levelFor(step, sound.levels.length);
@@ -643,8 +649,8 @@ export class DrumTrack {
     const color = this.get(S.color, 0.5);
     const velPitch = this.get(S.velPitch, 0);
     const pitchMul = velPitch !== 0
-      ? Math.pow(2, (this.get(S.tune, 0) + this.get(K.tune, 0) + velPitch * soft * this.dn.velPitchSt) / 12)
-      : Math.pow(2, (this.get(S.tune, 0) + this.get(K.tune, 0)) / 12);
+      ? Math.pow(2, (this.get(S.tune, 0) + this.get(K.tune, 0) + velPitch * soft * this.dn.velPitchSt + this.noteSemis) / 12)
+      : Math.pow(2, (this.get(S.tune, 0) + this.get(K.tune, 0) + this.noteSemis) / 12);
     const velDecay = this.get(S.velDecay, 0);
     let dm = this.get(S.decay, 1) * this.get(K.decay, 1);
     if (velDecay !== 0) dm *= Math.max(0.1, 1 + velDecay * soft * this.dn.velDecayRange);

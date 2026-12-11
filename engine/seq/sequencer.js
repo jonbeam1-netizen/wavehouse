@@ -49,6 +49,9 @@
 //   pan, release, slide   (song format 9) travel with the note's start to the instrument, which
 //               plays them (a note's own pan on top of its instrument's, its release time scaled,
 //               a slide from the note before). A note's end carries the defaults (0, 1, 0).
+//   semis, mute (song format 16) a muted note never plays. A synth or sampler note plays at
+//               pitch + semis (that is the pitch it is held and ended by); a drum hit keeps its pad
+//               and carries semis to the kit, which tunes that hit by it.
 //   swing       per track: the song's amount times the track's share times the most the data allows
 //               (limits.swingMaxSteps). It moves where things land, last of all (song.js
 //               swingPosition): on 16ths stay, off 16ths are late, positions in between move in
@@ -106,6 +109,8 @@ export class EventList {
     this.pan = new Float64Array(size);
     this.rel = new Float64Array(size);
     this.slide = new Float64Array(size);
+    /** song format 16: a drum hit's own tuning in semitones (0 for everything else) */
+    this.semis = new Float64Array(size);
     this.count = 0;
     /** how far the track has got through the list while making the block */
     this.next = 0;
@@ -120,16 +125,17 @@ export class EventList {
    * @param {number} [pan]     the note's own pan (left out = 0)
    * @param {number} [rel]     its release scale (left out = 1)
    * @param {number} [slide]   its slide in ms (left out = 0)
+   * @param {number} [semis]   a drum hit's own tuning (left out = 0)
    * @returns {void}
    */
-  add(offset, on, pitch, vel, pan, rel, slide) {
+  add(offset, on, pitch, vel, pan, rel, slide, semis) {
     if (this.count >= this.offset.length) return;
     let i = this.count++;
     while (i > 0 && this.offset[i - 1] > offset) {
       this.shift(i);
       i--;
     }
-    this.put(i, offset, on, pitch, vel, pan, rel, slide);
+    this.put(i, offset, on, pitch, vel, pan, rel, slide, semis);
   }
 
   /**
@@ -148,7 +154,7 @@ export class EventList {
       this.shift(i);
       i--;
     }
-    this.put(i, offset, on, pitch, vel, 0, 1, 0);
+    this.put(i, offset, on, pitch, vel, 0, 1, 0, 0);
   }
 
   /**
@@ -164,6 +170,7 @@ export class EventList {
     this.pan[i] = this.pan[i - 1];
     this.rel[i] = this.rel[i - 1];
     this.slide[i] = this.slide[i - 1];
+    this.semis[i] = this.semis[i - 1];
   }
 
   /**
@@ -176,9 +183,10 @@ export class EventList {
    * @param {number|undefined} pan
    * @param {number|undefined} rel
    * @param {number|undefined} slide
+   * @param {number|undefined} [semis]
    * @returns {void}
    */
-  put(i, offset, on, pitch, vel, pan, rel, slide) {
+  put(i, offset, on, pitch, vel, pan, rel, slide, semis) {
     this.offset[i] = offset;
     this.pitch[i] = pitch;
     this.vel[i] = vel;
@@ -186,6 +194,7 @@ export class EventList {
     this.pan[i] = pan === undefined ? 0 : pan;
     this.rel[i] = rel === undefined ? 1 : rel;
     this.slide[i] = slide === undefined ? 0 : slide;
+    this.semis[i] = semis === undefined ? 0 : semis;
   }
 }
 
@@ -336,6 +345,7 @@ export class Sequencer {
     this.catchPan = new Float64Array(most);
     this.catchRel = new Float64Array(most);
     this.catchSlide = new Float64Array(most);
+    this.catchSemis = new Float64Array(most);
     /** @type {string[]} */
     this.catchNote = new Array(most).fill('');
     this.catchBase = new Float64Array(most);
@@ -373,6 +383,20 @@ export class Sequencer {
     const pattern = song.patterns[patternId];
     const part = pattern ? pattern.parts[trackId] : undefined;
     return part ? part.notes[noteId] : undefined;
+  }
+
+  /**
+   * Song format 16: the pitch a note is played, held and ended at. A synth or sampler note plays
+   * semis up or down (within 0..127); a drum hit keeps its pad (the kit tunes it, see scan).
+   * @param {boolean} drums
+   * @param {import('../../song/song.js').Note} note
+   * @returns {number}
+   */
+  playedPitch(drums, note) {
+    const semis = note.semis || 0;
+    if (drums || semis === 0) return note.pitch;
+    const p = note.pitch + semis;
+    return p < 0 ? 0 : p > 127 ? 127 : p;
   }
 
   /**
@@ -553,7 +577,7 @@ export class Sequencer {
     // ...then the new pattern's missing notes start.
     for (let c = 0; c < found; c++) {
       if (this.catchKept[c]) continue;
-      s.events.add(at, true, this.catchPitch[c], this.catchVel[c], this.catchPan[c], this.catchRel[c], this.catchSlide[c]);
+      s.events.add(at, true, this.catchPitch[c], this.catchVel[c], this.catchPan[c], this.catchRel[c], this.catchSlide[c], this.catchSemis[c]);
       s.hold(this.catchPitch[c], this.catchNote[c], patternId, this.catchBase[c], this.catchCut[c],
         this.catchSeg[c], this.catchSegs[c], this.blockNo, at);
     }
@@ -797,11 +821,17 @@ export class Sequencer {
     const s = e.seq;
     const notes = part.notes;
     const rows = part.rowSteps;
+    const track = song.tracks[e.id];
+    const drums = !!track && track.kind === 'drums';
     for (let k = k0; k <= k1; k++) {
       const base = start + k * len;
       const passEnd = base + len;
       for (const nid in notes) {
         const note = notes[nid];
+        // Song format 16: a muted note never plays.
+        if (note.mute) continue;
+        const pitch = this.playedPitch(drums, note);
+        const tune = drums ? note.semis || 0 : 0;
         const local = note.start / TICKS_PER_STEP;
         // The row's own loop length, when it has one that is shorter than the pattern.
         let row = len;
@@ -844,7 +874,8 @@ export class Sequencer {
             if (collect) {
               const c = this.catchCount;
               if (c >= this.catchPitch.length) return;
-              this.catchPitch[c] = note.pitch;
+              this.catchPitch[c] = pitch;
+              this.catchSemis[c] = tune;
               this.catchVel[c] = note.vel;
               this.catchPan[c] = note.pan || 0;
               this.catchRel[c] = note.release > 0 ? note.release : 1;
@@ -859,8 +890,8 @@ export class Sequencer {
               this.catchCount = c + 1;
             } else {
               const offset = Math.min(this.frames - 1, Math.max(0, Math.floor(off + (t - a) / this.sps)));
-              s.events.add(offset, true, note.pitch, note.vel, note.pan || 0, note.release > 0 ? note.release : 1, note.slide || 0);
-              s.hold(note.pitch, nid, patternId, rowBase, cut, seg, segs, this.blockNo, offset);
+              s.events.add(offset, true, pitch, note.vel, note.pan || 0, note.release > 0 ? note.release : 1, note.slide || 0, tune);
+              s.hold(pitch, nid, patternId, rowBase, cut, seg, segs, this.blockNo, offset);
             }
           }
         }
@@ -880,12 +911,15 @@ export class Sequencer {
    */
   endNotes(song, e, a, b, off, swing) {
     const s = e.seq;
+    const track = song.tracks[e.id];
+    const drums = !!track && track.kind === 'drums';
     let w = 0;
     for (let i = 0; i < s.hCount; i++) {
       const note = this.noteOf(song, e.id, s.hPat[i], s.hNote[i]);
-      // A note that is gone (or its part, or its pattern), or whose pitch was changed, ends now.
+      // A note that is gone (or its part, or its pattern), whose pitch was changed, or that was
+      // muted (song format 16), ends now.
       let end = -Infinity;
-      if (note && note.pitch === s.hPitch[i]) {
+      if (note && !note.mute && this.playedPitch(drums, note) === s.hPitch[i]) {
         const length = repeatHitLength(note.length, s.hSegs[i], s.hSeg[i]);
         end = swingPosition(this.heldStart(s, i, note) + length / TICKS_PER_STEP, swing);
       }

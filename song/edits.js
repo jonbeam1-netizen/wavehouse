@@ -198,12 +198,14 @@
 //                again). Kept in pattern.parts[trackId].rowSteps[pitch]; a part in patternAdd /
 //                patternRestore / trackRestore may carry rowSteps too (left out = none).
 //                                                                  -> rowSet (old steps, 0 = none)
-// noteAdd        patternId, trackId, note {id, start, length, pitch, vel?, chance?, repeat?, pan?, release?, slide?}
+// noteAdd        patternId, trackId, note {id, start, length, pitch, vel?, chance?, repeat?, pan?, release?, slide?, semis?, mute?}
 //                (maxNotesPerPattern: per instrument in one pattern)
 //                start 0.., length 1.. (ticks), pitch 0..127 (drum tracks: 36..36+pads-1), vel 0..1,
 //                chance 0..1 (left out = 1, always plays), repeat 1..4 whole (left out = 1).
 //                Song format 9: pan -1..1 (left out = 0, the middle), release 0.25..4 (left out =
 //                1, the instrument's own release), slide 0..1000 ms (left out = 0, no slide).
+//                Song format 16: semis -24..24 whole (left out = 0: plays at its own pitch; a drum
+//                hit tunes its pad), mute a boolean (left out = false; a muted note never plays).
 //                ifFree? (item 78): { from, to, how: 'starts'|'covers' } (ticks, from < to). The
 //                edit is refused when another note of the same pitch in that part starts in
 //                [from, to) ('starts': a step of the step grid) or covers part of it ('covers':
@@ -211,7 +213,7 @@
 //                spot at once never stack two notes.
 //                                                                  -> noteRemove
 // noteRemove     patternId, trackId, noteId                        -> noteAdd
-// noteSet        patternId, trackId, noteId, changes {start?, length?, pitch?, vel?, chance?, repeat?, pan?, release?, slide?}
+// noteSet        patternId, trackId, noteId, changes {start?, length?, pitch?, vel?, chance?, repeat?, pan?, release?, slide?, semis?, mute?}
 //                (at least one)                                    -> noteSet (old values)
 // placeAdd       placement {id, patternId, lane, startStep, lengthSteps?, offsetSteps?, name?, color?, muted?}
 //                (MAX_PLACEMENTS) Any pattern, also an empty one, on any lane. lane: whole,
@@ -1019,7 +1021,11 @@ function normNote(n, range) {
   const slide = normNum(n.slide, RANGES.slide.min, RANGES.slide.max, DEFAULTS.noteSlide);
   if (start === null || length === null || pitch === null || vel === null || chance === null || repeat === null) return null;
   if (pan === null || release === null || slide === null) return null;
-  return { id: n.id, start, length, pitch, vel, chance, repeat, pan, release, slide };
+  // Song format 16: a note left without them plays at its own pitch, and plays.
+  const semis = normInt(n.semis, RANGES.semis.min, RANGES.semis.max, DEFAULTS.noteSemis);
+  const mute = normBool(n.mute, DEFAULTS.noteMute);
+  if (semis === null || mute === null) return null;
+  return { id: n.id, start, length, pitch, vel, chance, repeat, pan, release, slide, semis, mute };
 }
 
 /**
@@ -2216,6 +2222,8 @@ function noteSet(song, e, defs) {
     else if (key === 'pan') value = normNum(v, RANGES.notePan.min, RANGES.notePan.max, undefined);
     else if (key === 'release') value = normNum(v, RANGES.release.min, RANGES.release.max, undefined);
     else if (key === 'slide') value = normNum(v, RANGES.slide.min, RANGES.slide.max, undefined);
+    else if (key === 'semis') value = normInt(v, RANGES.semis.min, RANGES.semis.max, undefined);
+    else if (key === 'mute') value = /** @type {any} */ (normBool(v, undefined));
     if (value === null) return null;
     clean[key] = value;
   }

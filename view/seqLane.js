@@ -1,6 +1,6 @@
 // The lane under the sequencer's grid: one bar per step that has a hit, for the picked row. It
-// shows one per-step value at a time, chosen with the tabs in its head: velocity, chance, repeat
-// or shift. LANES below is where each value gets its name, how it is read from a note, how a
+// shows one per-step value at a time, chosen with the tabs in its head: velocity or pitch (item
+// 108; chance, repeat and shift stay in the song and in this table, only their tabs went). LANES below is where each value gets its name, how it is read from a note, how a
 // drawn height is written back, and how it reads as text; one more entry is one more lane. The
 // piano roll's lane (view/rollLane.js) uses the same table and also offers pan, release and slide
 // (song format 9).
@@ -55,6 +55,9 @@ const MID_SNAP = 0.03;
 /** The release lane: the middle is 1x, the top the longest (RANGES.release.max), the bottom the shortest. */
 const REL_OCTAVES = Math.log2(RANGES.release.max) - Math.log2(RANGES.release.min);
 
+/** Item 108: semitones from the Pitch lane's middle line to its top (and to its bottom). */
+const PITCH_LANE_SEMIS = 12;
+
 /** Slides shorter than this (ms) are drawn as no slide. */
 const SLIDE_MIN_MS = 5;
 
@@ -91,6 +94,20 @@ export const LANES = {
     read: (note, grid) => (note.start % grid) / grid,
     write: (note, height, grid) => ({ start: Math.floor(note.start / grid) * grid + Math.min(grid - 1, Math.max(0, Math.round(height * grid))) }),
     text: (height) => '+' + percent(height),
+  },
+  // Item 108, song format 16: how many semitones each hit plays up or down, FL's per-step pitch. The
+  // middle line is the note as it is; the lane reaches an octave each way (the song keeps up to 2).
+  pitch: {
+    label: 'Pitch',
+    hint: 'How many semitones each hit plays up or down: the middle line is as it is, the top an octave up, the bottom an octave down.',
+    blocks: 0,
+    mid: 0.5,
+    read: (note) => unit(0.5 + (typeof note.semis === 'number' ? note.semis : 0) / (2 * PITCH_LANE_SEMIS)),
+    write: (note, height) => ({ semis: Math.round((unit(height) - 0.5) * 2 * PITCH_LANE_SEMIS) }),
+    text: (height) => {
+      const st = Math.round((unit(height) - 0.5) * 2 * PITCH_LANE_SEMIS);
+      return st === 0 ? '0 st' : (st > 0 ? '+' : '−') + Math.abs(st) + ' st';
+    },
   },
   // Song format 9: values the piano roll's lane offers too.
   pan: {
@@ -135,7 +152,7 @@ export const LANES = {
 };
 
 /** The lanes in the order of their tabs. */
-export const LANE_ORDER = ['vel', 'chance', 'repeat', 'shift'];
+export const LANE_ORDER = ['vel', 'pitch'];
 
 /**
  * What the lane shows.
@@ -221,6 +238,9 @@ export function createSeqLane() {
     c.fillStyle = W.token('--seq-lane-guide');
     const lines = kind.blocks || 2;
     for (let i = 0; i < lines; i++) c.fillRect(0, sp.top + Math.round((sp.height * i) / lines), gridW, 1);
+    // Item 108: a value that swings both ways (Pitch) has a brighter middle line; its bars grow from it.
+    const midY = kind.mid !== undefined ? sp.top + sp.height - Math.round(sp.height * kind.mid) : -1;
+    if (midY >= 0) { c.fillStyle = W.token('--roll-lane-mid'); c.fillRect(0, midY, gridW, 1); }
     const barW = W.tokenPx('--seq-bar-line-w', 2);
     c.fillStyle = W.token('--seq-bar-line');
     for (let t = BAR_TICKS; t < s.ticks; t += BAR_TICKS) c.fillRect(t * s.ppt - Math.floor(barW / 2), 0, barW, h);
@@ -233,8 +253,10 @@ export function createSeqLane() {
     for (const [step, value] of s.values) {
       const x = step * cell + gap;
       const bw = Math.max(2, cell - gap * 2);
-      const bh = Math.max(2, Math.round(sp.height * value));
-      const y = sp.top + sp.height - bh;
+      const vy = sp.top + sp.height - Math.max(2, Math.round(sp.height * value));
+      const from = midY >= 0 ? midY : sp.top + sp.height;
+      const y = Math.min(vy, from);
+      const bh = Math.max(2, Math.abs(from - vy));
       const dim = s.quiet || step * s.grid >= s.own ? quiet : 1;
       const hot = step === hoverStep;
       c.globalAlpha = dim * (hot ? 1 : body);
@@ -249,10 +271,10 @@ export function createSeqLane() {
           if (cut > y) c.fillRect(x, cut, bw, 1);
         }
       }
-      // A bright cap marks the exact height.
+      // A bright cap marks the exact height (for a bar below the middle line: at its foot).
       c.globalAlpha = dim;
       c.fillStyle = hot ? W.token('--text-1') : color;
-      c.fillRect(x, y, bw, 2);
+      c.fillRect(x, midY >= 0 && vy > midY ? y + bh - 2 : y, bw, 2);
     }
     c.globalAlpha = 1;
   }

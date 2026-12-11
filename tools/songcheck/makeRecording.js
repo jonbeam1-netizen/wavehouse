@@ -18,6 +18,8 @@
 // a route from its source, and a whole patch with a curve (patchLoad curves). Recorded again inside
 // format 13 for batch 5a: a route's own on / off switch (modSet on).
 // Recorded again for song format 14 (batch 4): playlist lanes muted and unmuted (laneSet, one undone).
+// Recorded again for song format 16 (items 108 and 110): notes' per-step pitch (noteSet semis, one
+// undone) and note mute (noteAdd with semis and mute, noteSet mute on and off).
 // Recorded again for song format 15 (the last FL playlist bits): blocks muted and unmuted (placeSet
 // muted, one undone, a muted copy put in), lanes named and coloured (laneSet name / color), and a lane
 // inserted the way the playlist does it (one batch of placeSet lane and laneSet).
@@ -127,6 +129,14 @@ export function makeRecording() {
   add({ op: 'noteSet', patternId: 'p-1', trackId: 't-2', noteId: 'n-1', changes: { chance: 0.25 } });
   add({ op: 'noteSet', patternId: 'p-1', trackId: 't-1', noteId: 'n-1', changes: { chance: 0.8, repeat: 2 } });
   add({ op: 'noteSet', patternId: 'p-1', trackId: 't-2', noteId: 'n-5', changes: { repeat: 4, start: 101 } });
+  // Song format 16 (items 108 and 110): a drum hit and a bass note pitched by the sequencer's Pitch
+  // lane, one put back by its undo; a note added already pitched and muted; a note muted and unmuted.
+  add({ op: 'noteSet', patternId: 'p-1', trackId: 't-2', noteId: 'n-4', changes: { semis: -5 } });
+  add({ op: 'noteSet', patternId: 'p-1', trackId: 't-1', noteId: 'n-2', changes: { semis: 12 } });
+  add(add({ op: 'noteSet', patternId: 'p-1', trackId: 't-1', noteId: 'n-2', changes: { semis: 7 } }));
+  add({ op: 'noteAdd', patternId: 'p-3', trackId: 't-1', note: { id: 'n-20', start: 48, length: 12, pitch: 52, vel: 0.6, semis: 3, mute: true } });
+  add({ op: 'noteSet', patternId: 'p-3', trackId: 't-1', noteId: 'n-9', changes: { mute: true } });
+  add({ op: 'noteSet', patternId: 'p-3', trackId: 't-1', noteId: 'n-20', changes: { mute: false } });
   add({ op: 'noteRemove', patternId: 'p-1', trackId: 't-2', noteId: 'n-6' });
   // The pad's only note in the pattern goes: its part goes with it. Then it gets one again.
   add({ op: 'noteRemove', patternId: 'p-1', trackId: 't-3', noteId: 'n-7' });

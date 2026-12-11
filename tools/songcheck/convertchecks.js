@@ -118,13 +118,48 @@ function asFormat13(song) {
 }
 
 /**
+ * A song of format 15 (play-test 0.007, before per-step pitch and note mute) made from today's: no
+ * `semis` and no `mute` on any note.
+ * @param {any} song   a song of today's format
+ * @returns {any}
+ */
+function asFormat15(song) {
+  const raw = clone(song);
+  raw.format = 15;
+  for (const p of Object.values(raw.patterns || {})) {
+    for (const part of Object.values(/** @type {any} */ (p).parts || {})) {
+      for (const n of Object.values(/** @type {any} */ (part).notes || {})) { delete n.semis; delete n.mute; }
+    }
+  }
+  return raw;
+}
+
+/**
+ * A converted song's notes without the values format 16 added, when those are the defaults (semis 0,
+ * mute false); a note with anything else keeps them, so a compare then fails. Changed in place.
+ * @param {any} song
+ * @returns {any}
+ */
+function withoutNoteSemis(song) {
+  for (const p of Object.values(song.patterns || {})) {
+    for (const part of Object.values(/** @type {any} */ (p).parts || {})) {
+      for (const n of Object.values(/** @type {any} */ (part).notes || {})) {
+        if (n.semis === 0) delete n.semis;
+        if (n.mute === false) delete n.mute;
+      }
+    }
+  }
+  return song;
+}
+
+/**
  * A song of format 14 (batch 4, before block mute and lane names) made from today's: no `muted` on
  * any block, and a lane holds only its mute.
  * @param {any} song   a song of today's format
  * @returns {any}
  */
 function asFormat14(song) {
-  const raw = clone(song);
+  const raw = asFormat15(song);
   raw.format = 14;
   for (const p of Object.values(raw.placements || {})) delete /** @type {any} */ (p).muted;
   /** @type {Object<string, any>} */
@@ -206,6 +241,8 @@ function withoutNoteDefaults(patterns) {
     for (const part of Object.values(/** @type {any} */ (p).parts)) {
       for (const n of Object.values(/** @type {any} */ (part).notes)) {
         if (n.pan === 0 && n.release === 1 && n.slide === 0) { delete n.pan; delete n.release; delete n.slide; }
+        // Song format 16: plays at its own pitch, and plays.
+        if (n.semis === 0 && n.mute === false) { delete n.semis; delete n.mute; }
       }
     }
   }
@@ -230,9 +267,11 @@ function withoutNoteDefaults(patterns) {
  *                       pattern over each other, whose sound before format 14 is recorded)
  * @param {any} [song14] tools/oldsongs/song14.json (a format 14 song with two muted lanes, whose sound
  *                       before format 15 is recorded)
+ * @param {any} [song15] tools/oldsongs/song15.json (a format 15 song with a muted block, whose sound
+ *                       before format 16 is recorded)
  * @returns {CheckResult[]}
  */
-export function runConvertChecks(defs, song7, song8, song9, song10, song11, song12, song13, song14) {
+export function runConvertChecks(defs, song7, song8, song9, song10, song11, song12, song13, song14, song15) {
   /** @type {CheckResult[]} */
   const list = [];
   /**
@@ -627,6 +666,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     same.name = raw.name;
     delete same.lanes;
     for (const p of Object.values(/** @type {Object<string, any>} */ (same.placements || {}))) delete p.muted;
+    withoutNoteSemis(same);
     same.tracks = withoutNewKnobs(withoutArpDefaults(same.tracks, defs), raw);
     const notes = Object.values(s.patterns).flatMap((/** @type {any} */ p) => Object.values(p.parts).flatMap((/** @type {any} */ part) => Object.values(part.notes)));
     return s.format === FORMAT && o.converted.from === 9 && JSON.stringify(s.autos) === '{}' && s.panLaw === 'even' && hashSong(same) === hashSong(raw) &&
@@ -672,6 +712,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     same.name = raw.name;
     delete same.lanes;
     for (const p of Object.values(/** @type {Object<string, any>} */ (same.placements || {}))) delete p.muted;
+    withoutNoteSemis(same);
     same.tracks = withoutNewKnobs(withoutArpDefaults(same.tracks, defs), raw);
     const arpsOff = Object.values(s.tracks).every((/** @type {any} */ t) => t.arp && t.arp.mode === 0);
     return raw.format === 10 && s.format === FORMAT && o.converted.from === 10 && arpsOff && Object.keys(s.autos).length > 0 && hashSong(same) === hashSong(raw) || 'something changed';
@@ -721,6 +762,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     same.name = raw.name;
     delete same.lanes;
     for (const p of Object.values(/** @type {Object<string, any>} */ (same.placements || {}))) delete p.muted;
+    withoutNoteSemis(same);
     for (const id of Object.keys(same.tracks)) { delete same.tracks[id].preset; same.tracks[id].solo = raw.tracks[id].solo; }
     withoutNewKnobs(same.tracks, raw);
     same.mixer.forEach((/** @type {any} */ m, /** @type {number} */ n) => { m.solo = raw.mixer[n].solo; });
@@ -771,6 +813,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     same.name = raw.name;
     delete same.lanes;
     for (const p of Object.values(/** @type {Object<string, any>} */ (same.placements || {}))) delete p.muted;
+    withoutNoteSemis(same);
     for (const id of Object.keys(same.tracks)) delete same.tracks[id].curves;
     // Batch 5a (inside format 13): every converted route is on, as it always sounded.
     const allOn = Object.values(s.tracks).every((/** @type {any} */ t) => t.mods.every((/** @type {any} */ m) => m.on === true));
@@ -819,6 +862,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     delete same.lanes;
     let played = true;
     for (const p of Object.values(/** @type {Object<string, any>} */ (same.placements))) { if (p.muted !== false) played = false; delete p.muted; }
+    withoutNoteSemis(same);
     // Batch 5a: a route left without `on` opens switched on (`on: true`); the file had none.
     let allOn = true;
     for (const t of Object.values(/** @type {Object<string, any>} */ (same.tracks))) {
@@ -842,6 +886,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     const back = clone(out);
     back.format = 14;
     for (const p of Object.values(/** @type {Object<string, any>} */ (back.placements))) delete p.muted;
+    withoutNoteSemis(back);
     return out.format === 15 && conv.from === 14 && out.placements.b1.muted === false && out.placements.b2.muted === false &&
       JSON.stringify(out.lanes) === '{"5":{"muted":true}}' && JSON.stringify(raw) === before && JSON.stringify(back) === before &&
       hashSong(/** @type {any} */ (cleanSong(clone(conv.raw), defs))) === hashSong(s) || JSON.stringify(out.placements);
@@ -873,8 +918,27 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     same.name = raw.name;
     let played = true;
     for (const p of Object.values(/** @type {Object<string, any>} */ (same.placements))) { if (p.muted !== false) played = false; delete p.muted; }
+    withoutNoteSemis(same);
     return raw.format === 14 && s.format === FORMAT && o.converted.from === 14 && JSON.stringify(s.lanes) === '{"2":{"muted":true},"6":{"muted":true}}' && played &&
       hashSong(same) === hashSong(raw) || 'something changed: ' + JSON.stringify(s.lanes);
+  });
+  check('the recorded format 15 song (tools/oldsongs/song15.json: song14.json with block c1 muted) converts and keeps everything: every note plays at its own pitch, the muted block stays muted', () => {
+    if (!song15) return 'tools/oldsongs/song15.json could not be read';
+    const raw = clone(song15);
+    const o = openAnySong(raw, defs);
+    const s = /** @type {any} */ (o.song);
+    if (!s || !o.converted) return 'did not open converted: ' + o.reason;
+    let plain = 0;
+    let notes = 0;
+    for (const p of Object.values(/** @type {Object<string, any>} */ (s.patterns))) {
+      for (const part of Object.values(/** @type {Object<string, any>} */ (p.parts))) {
+        for (const n of Object.values(/** @type {Object<string, any>} */ (part.notes))) { notes++; if (n.semis === 0 && n.mute === false) plain++; }
+      }
+    }
+    const same = asFormat15(s);
+    same.name = raw.name;
+    return raw.format === 15 && s.format === FORMAT && o.converted.from === 15 && notes > 0 && plain === notes && s.placements.c1.muted === true &&
+      hashSong(same) === hashSong(raw) || 'something changed: ' + plain + ' of ' + notes + ' notes plain';
   });
   check('a song of today\'s format is not converted (openAnySong opens it as it is)', () => {
     const s = createSong(defs);

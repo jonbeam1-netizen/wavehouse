@@ -22,6 +22,7 @@ import { checkSharedPatterns } from './sharedseq.js';
  * @property {boolean} on
  * @property {number} pitch
  * @property {number} vel
+ * @property {number} [semis]  a drum hit's own tuning (song format 16)
  */
 
 /**
@@ -76,7 +77,7 @@ export function runSequencer(defs, song, steps, blocks, rate) {
     for (const entry of list) {
       const ev = entry.seq.events;
       for (let i = 0; i < ev.count; i++) {
-        events.push({ track: entry.id, sample: b * BLOCK + ev.offset[i], on: ev.on[i] === 1, pitch: ev.pitch[i], vel: ev.vel[i] });
+        events.push({ track: entry.id, sample: b * BLOCK + ev.offset[i], on: ev.on[i] === 1, pitch: ev.pitch[i], vel: ev.vel[i], semis: ev.semis[i] });
       }
     }
   }
@@ -243,6 +244,19 @@ export function checkSeqFeatures(record, defs) {
       record(g, name, false, 'threw: ' + (err instanceof Error ? err.message : String(err)));
     }
   };
+
+  // ---- song format 16: per-step pitch (item 108) and note mute (item 110)
+  check('Per-step pitch and mute: a kit hit keeps its pad and carries its semis; a synth note plays and ends at pitch + semis; a muted note never plays', () => {
+    const song = withEdits(defs, twoTrackSong(defs, 4, 4), [
+      hit('a', 0, 36, { semis: -5 }), hit('b', 24, 37), hit('c', 48, 36, { mute: true }),
+      key('d', 0, 12, 60, { semis: 7 }), key('e', 48, 12, 62, { semis: 3, mute: true }),
+      place('pk', 4), place('ps', 4),
+    ]);
+    const r = runSequencer(defs, song, [PLAY_SONG], blocksFor(4));
+    const kit = r.events.filter((e) => e.track === 'kit' && e.on).map((e) => e.pitch + '/' + e.semis).join(' ');
+    const syn = r.events.filter((e) => e.track === 'syn').map((e) => (e.on ? 'on ' : 'off ') + e.pitch + '/' + e.semis).join(' ');
+    return { ok: kit === '36/-5 37/0' && syn === 'on 67/0 off 67/0', text: 'kit: ' + kit + '; synth: ' + syn };
+  });
 
   // ---- off-grid starts and finer steps (no format change: a start is in ticks)
   check('Starts off the grid land on their sample: tiny shifts, 1/32 steps, triplets', () => {

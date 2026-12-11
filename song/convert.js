@@ -1,5 +1,5 @@
 // convertSong(raw, defs): brings a song saved by an older play-test up to today's song format, as
-// plain data, one small step per format number (1 -> 2 -> ... -> 14 -> 15). Plain data in,
+// plain data, one small step per format number (1 -> 2 -> ... -> 15 -> 16). Plain data in,
 // plain data out: no DOM, no audio, no clock. It never changes `raw`. The result is NOT trusted yet:
 // the open path puts it through cleanSong (song/validate.js) like any other song.
 //
@@ -87,6 +87,10 @@
 //           the song sounds the same bit for bit (proven on a recorded format 14 song with two
 //           muted lanes: tools/oldsongs/song14.json, engine-check group "convert"; song-check
 //           group 13).
+//   15 -> 16 per-step pitch and note mute (items 108 and 110). Every note gets `semis: 0` and
+//           `mute: false`: it plays at its own pitch and plays, so the song sounds the same bit for
+//           bit (proven on a recorded format 15 song with a muted block: tools/oldsongs/song15.json,
+//           engine-check group "convert"; song-check group 13).
 //
 // convertSong gives { raw, from, report } or null when the song is not shaped like a song of its
 // format at all. songFiles.js decides what the player is told (CONVERT_TEXT, convertedNote).
@@ -117,7 +121,7 @@ import { FORMAT, RANGES, DEFAULTS, MAX_ID_LENGTH, MAX_NAME_LENGTH, MAX_PATTERN_S
  *  6 were never published: 2 was a build before 0.002, and 4 to 6 builds that still said 0.003).
  *  A song file and a song in the library say which play-test wrote them (their header's
  *  `playtest`); playtestLabel prefers that: 0.002 saved format 3 too. */
-export const FORMAT_PLAYTEST = Object.freeze({ 1: '0.001', 2: '0.002', 3: '0.003', 4: '0.003', 5: '0.003', 6: '0.003', 7: '0.004', 8: '0.005', 9: '0.005', 10: '0.006', 11: '0.006', 12: '0.006', 13: '0.006', 14: '0.006' });
+export const FORMAT_PLAYTEST = Object.freeze({ 1: '0.001', 2: '0.002', 3: '0.003', 4: '0.003', 5: '0.003', 6: '0.003', 7: '0.004', 8: '0.005', 9: '0.005', 10: '0.006', 11: '0.006', 12: '0.006', 13: '0.006', 14: '0.006', 15: '0.007' });
 
 /** Plain words for the screens. */
 export const CONVERT_TEXT = Object.freeze({
@@ -613,10 +617,39 @@ function fourteenToFifteen(raw) {
 }
 
 /**
+ * 15 -> 16 (items 108 and 110): every note plays at its own pitch (semis: 0) and plays (mute: false).
+ * @param {any} raw
+ * @returns {any}
+ */
+function fifteenToSixteen(raw) {
+  /** @type {any} */
+  const patterns = {};
+  for (const pid of keysOf(raw.patterns)) {
+    const p = raw.patterns[pid];
+    if (!isObj(p) || !isObj(p.parts)) { patterns[pid] = p; continue; }
+    /** @type {any} */
+    const parts = {};
+    for (const tid of keysOf(p.parts)) {
+      const part = p.parts[tid];
+      if (!isObj(part) || !isObj(part.notes)) { parts[tid] = part; continue; }
+      /** @type {any} */
+      const notes = {};
+      for (const nid of keysOf(part.notes)) {
+        const n = part.notes[nid];
+        notes[nid] = isObj(n) ? Object.assign({}, n, { semis: DEFAULTS.noteSemis, mute: DEFAULTS.noteMute }) : n;
+      }
+      parts[tid] = Object.assign({}, part, { notes });
+    }
+    patterns[pid] = Object.assign({}, p, { parts });
+  }
+  return Object.assign({}, raw, { format: 16, patterns: isObj(raw.patterns) ? patterns : raw.patterns });
+}
+
+/**
  * The steps by the format they start from.
  * @type {Object<number, (raw: any, defs: Defs, report: ConvertReport) => any>}
  */
-export const CONVERT_STEPS = Object.freeze({ 1: oneToTwo, 2: twoToThree, 3: threeToFour, 4: fourToFive, 5: fiveToSix, 6: sixToSeven, 7: sevenToEight, 8: eightToNine, 9: nineToTen, 10: tenToEleven, 11: elevenToTwelve, 12: twelveToThirteen, 13: thirteenToFourteen, 14: fourteenToFifteen });
+export const CONVERT_STEPS = Object.freeze({ 1: oneToTwo, 2: twoToThree, 3: threeToFour, 4: fourToFive, 5: fiveToSix, 6: sixToSeven, 7: sevenToEight, 8: eightToNine, 9: nineToTen, 10: tenToEleven, 11: elevenToTwelve, 12: twelveToThirteen, 13: thirteenToFourteen, 14: fourteenToFifteen, 15: fifteenToSixteen });
 
 /**
  * The format number a raw song says it has (1 when it is left out), or -1 when it is not usable.
