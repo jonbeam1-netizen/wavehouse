@@ -191,14 +191,14 @@ Next free item number: 79
 ### Starting questions (from the start prompt)
 
 - 1 Name check: parked by Jon -> archive/notes/open-list-details.md
-- 2 How many friends in one room (default 4): open, needs Jon -> archive/notes/open-list-details.md
-- 3 How players see each other: open, needs Jon -> archive/notes/open-list-details.md
-- 4 Devices: PC first, phone later: open, needs Jon -> archive/notes/open-list-details.md
-- 5 One deep synth for bass, lead, keys, pads: open, needs Jon -> archive/notes/open-list-details.md
-- 6 Drums: own machine or from the synth: open, needs Jon -> archive/notes/open-list-details.md
-- 7 What gets built first: open, needs Jon -> archive/notes/open-list-details.md
-- 8 How songs are saved; host leaving: open, needs Jon -> archive/notes/open-list-details.md
-- 9 What a late joiner gets: open, needs Jon -> archive/notes/open-list-details.md
+- 2 How many friends in one room (default 4): built: up to 4 (host + 3 friends) (Jon, 2026-12-10: "already in"); Jon to confirm -> archive/notes/open-list-details.md
+- 3 How players see each other: built: colour and name, pointer, picked instrument, new notes flash (Jon, 2026-12-10: "already in"); Jon to confirm -> archive/notes/open-list-details.md
+- 4 Devices: PC first, phone later: built: PC first, touch not shut out (phone is 64) (Jon, 2026-12-10: "already in"); Jon to confirm -> archive/notes/open-list-details.md
+- 5 One deep synth for bass, lead, keys, pads: built: one deep synth covers bass, lead, keys, pads (Jon, 2026-12-10: "already in"); Jon to confirm -> archive/notes/open-list-details.md
+- 6 Drums: own machine or from the synth: built: own drum machine with kits (Jon, 2026-12-10: "already in"); Jon to confirm -> archive/notes/open-list-details.md
+- 7 What gets built first: done: synth first, then the rest (Jon, 2026-12-10: "already in"); Jon to confirm -> archive/notes/open-list-details.md
+- 8 How songs are saved; host leaving: built: Song File menu saves and opens; host leaving is in 78 (Jon, 2026-12-10: "already in"); Jon to confirm -> archive/notes/open-list-details.md
+- 9 What a late joiner gets: built: a late joiner gets the whole song (Jon, 2026-12-10: "already in"); Jon to confirm -> archive/notes/open-list-details.md
 - 10 Undo with several people: building in 78 -> archive/notes/open-list-details.md
 
 ### Research and suggestions
