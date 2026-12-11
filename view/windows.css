@@ -126,6 +126,9 @@ body.is-working { overflow: hidden; }
   border-radius: calc(var(--win-radius) - 1px) calc(var(--win-radius) - 1px) 0 0;
   touch-action: none;
   user-select: none;
+  /* One line always: what does not fit is cut, the bar never grows (nothing under it moves). */
+  flex-wrap: nowrap;
+  overflow: hidden;
 }
 
 .win.is-front .win-bar { background: var(--win-bar-bg-front); box-shadow: inset 0 var(--win-front-line-w) 0 var(--win-front-line); }
@@ -162,8 +165,8 @@ body.is-working { overflow: hidden; }
    short with … instead, so the tools stay where they are when it changes (item 51). */
 .win-bar-tools { flex: 1 0 auto; min-width: 0; padding-left: 0.3rem; overflow: hidden; }
 /* A window's tools at the right of its title bar (the playlist's zoom and Compact): they keep their
-   size; in a very narrow window they are cut at the left before they could cover the title. */
-.win-bar-end { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 0.3rem; overflow: hidden; }
+   size and never wrap; a long subtitle (the song's name) gives way first, cut short with … */
+.win-bar-end { flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: 0.3rem; }
 
 /* The window buttons. */
 .win-btns { flex: none; display: flex; align-items: center; gap: 1px; margin-left: auto; }

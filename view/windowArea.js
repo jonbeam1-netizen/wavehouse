@@ -177,7 +177,7 @@ export function createWindowArea() {
           // A few of the window's tools at the right of its title bar, before its buttons (the
           // playlist's zoom and Compact, so its tool row fits one line).
           if (pane.barTools && pane.barTools.length) {
-            const end = W.el('div', 'win-bar-end pane-tools');
+            const end = W.el('div', 'win-bar-end');
             end.append(...pane.barTools);
             bar.append(end);
           }
