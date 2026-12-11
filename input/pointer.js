@@ -176,6 +176,9 @@ export function startPointer(deps) {
       const h = s ? SURFACE_HANDLERS[s.surface.name] : null;
       if (s && h && h.pan) {
         ev.preventDefault();
+        s.ctx.mods = { shift: ev.shiftKey, ctrl: ev.ctrlKey || ev.metaKey, alt: ev.altKey };
+        // Item 92: a surface may want to know where the middle drag began (the piano roll's keys).
+        if (h.panPress) h.panPress(s.ctx, hitAt(s, ev));
         capture(s.surface.element, ev.pointerId);
         active = { kind: 'pan', s, pointerId: ev.pointerId, lastX: ev.clientX, lastY: ev.clientY };
       }
@@ -215,11 +218,10 @@ export function startPointer(deps) {
       if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
       s.ctx.fine = ev.shiftKey; s.ctx.mods = { shift: ev.shiftKey, ctrl: ev.ctrlKey || ev.metaKey, alt: ev.altKey };
       const hit = hitAt(s, ev);
-      // Only surfaces that give a double-click its own meaning look for one.
-      if (h.doublePress && isDoublePress(s.surface.element, ev, cfg)) {
-        h.doublePress(s.ctx, hit);
-        return;
-      }
+      // Only surfaces that give a double-click its own meaning look for one. A handler that gives
+      // false back did not want this one (item 92: the piano roll's double-click means something
+      // only on a note): it goes on as a plain press.
+      if (h.doublePress && isDoublePress(s.surface.element, ev, cfg) && h.doublePress(s.ctx, hit) !== false) return;
       if (h.press) h.press(s.ctx, hit);
       capture(s.surface.element, ev.pointerId);
       active = { kind: 'surface', s, pointerId: ev.pointerId };

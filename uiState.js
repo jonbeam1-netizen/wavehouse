@@ -85,6 +85,9 @@ import { createWinState } from './windows.js';
  * @property {number} patternFrom            where in the pattern Play starts in Pattern mode, in 16th steps (the piano roll's ruler sets it)
  * @property {'roll'|'playlist'|'mod'|'seq'|''} focus   where Delete, copy and paste act (the last place clicked)
  * @property {any} rollMenu                 the open menu of the piano roll (view/rollMenu.js says what is in it), or null
+ * @property {{id: string, ids: string[], before: Object<string, any>, patternId: string, trackId: string}|null} noteProps
+ *                                           item 92: the note properties box (a double-click on a note): the note
+ *                                           clicked, the notes it sets, their values when it opened (for Reset)
  * @property {any} plMenu                   the open menu of the playlist (view/playlistMenu.js), or null
  * @property {RollView} roll
  * @property {PlaylistView} playlist
@@ -217,6 +220,10 @@ import { createWinState } from './windows.js';
  * @property {number} snap       ticks to snap to (1 = off)
  * @property {Set<string>} sel   selected note ids
  * @property {number} lastLength the length (ticks) new notes get: the last note touched
+ * @property {number} lastVel    item 92: the velocity new notes get (the last note touched)
+ * @property {number} lastPan    item 92: the pan new notes get (-1..1)
+ * @property {number} lastRelease item 92: the release new notes get (times the instrument's own)
+ * @property {{x0: number, y0: number, x1: number, y1: number}|null} slice   item 92: the slice line being drawn (canvas px)
  * @property {{x0: number, y0: number, x1: number, y1: number}|null} box   the selection box being drawn
  * @property {'draw'|'paint'|'select'} tool   what a press on empty space does (a ROLL_TOOLS id)
  * @property {number} key        the key note of the scale, 0..11 (C = 0). The scale is this player's own
@@ -368,11 +375,13 @@ export function createUiState() {
     patternFrom: 0,
     focus: '',
     rollMenu: null,
+    noteProps: null,
     plMenu: null,
     roll: {
       zoomX: 22, rowH: 14, scrollX: 0, scrollY: 72, fit: null, drumTop: 0, snap: 24, sel: new Set(), lastLength: 24, box: null,
       tool: 'draw', key: 0, scale: '', scaleSnap: false, chord: '', ghosts: true, laneOpen: true, lane: 'vel',
       hover: null, laneHover: '', fresh: [], strum: 1, arp: { dir: 0, octaves: 1 },
+      lastVel: 0.8, lastPan: 0, lastRelease: 1, slice: null,
     },
     playlist: {
       zoomX: PL_ZOOM.zoomX.start, rowH: PL_ZOOM.rowH.start, scrollX: 0, scrollY: 0, picked: new Set(),
@@ -610,7 +619,7 @@ export function dropHiddenFocus(ui) {
  * @returns {boolean} true when something was open
  */
 export function closePopovers(ui) {
-  const any = ui.openChoice !== '' || ui.presetOpen || ui.menu !== '' || ui.fxAddOpen !== '' || ui.renamingSong || ui.seqMenu !== null || ui.rollMenu !== null || ui.plMenu !== null || ui.patMenu !== null;
+  const any = ui.openChoice !== '' || ui.presetOpen || ui.menu !== '' || ui.fxAddOpen !== '' || ui.renamingSong || ui.seqMenu !== null || ui.rollMenu !== null || ui.noteProps !== null || ui.plMenu !== null || ui.patMenu !== null;
   ui.patMenu = null;
   ui.openChoice = '';
   ui.presetOpen = false;
@@ -628,6 +637,7 @@ export function closePopovers(ui) {
   ui.routePop = null;
   ui.seqMenu = null;
   ui.rollMenu = null;
+  ui.noteProps = null;
   ui.plMenu = null;
   ui.renamingSong = false;
   ui.confirmRemove = '';

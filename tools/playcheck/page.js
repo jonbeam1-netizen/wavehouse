@@ -64,6 +64,8 @@
 //     reason shown; Settings' own defaults clicked (snaps, new note length, the PC piano's octave, kept)
 //   - item 60 (checkItem60): the hint bar says in plain words what a synth part (oscillator, filter,
 //     routes) and a modulation source (envelope, LFO, random) is
+//   - item 92 (item92roll.js): the piano roll's mouse the FL way, every gesture with real pointer,
+//     modifier-key and wheel events (that file's header lists them). ?only=item92 runs only those
 // Before a click on a canvas (or a look at the screen) that must show what just changed, it waits
 // until the game has drawn every change (GAME.debug.drawn), not a fixed time: a hidden browser
 // window draws only about once a second.
@@ -71,6 +73,7 @@
 // Results show on the page and on window.GAME.debug.playCheck.
 
 import { SAVE_VERSION } from '../../version.js';
+import { checkItem92Roll } from './item92roll.js';
 
 /**
  * @typedef {Object} Result
@@ -195,6 +198,14 @@ async function main() {
   check('the new song has a drum and a synth instrument', !!drums && !!synth);
   const running = await until(() => d.engine().status === 'running', 8000);
   check('the sound engine runs (silently)', running, 'engine status: ' + d.engine().status + ', audio: ' + d.audioState());
+  // ?only=item92: only the piano roll's FL mouse checks (a quick run while working on them).
+  if (new URLSearchParams(location.search).get('only') === 'item92') {
+    await checkItem92Roll(win, d, { check, sleep, until, shown, press });
+    check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
+    frame.remove();
+    render();
+    return;
+  }
 
   // An empty pattern on the playlist, then the song: nothing may break, nothing sounds.
   d.act('placePaint', { lane: 0, step: 0, gesture: 'pc-empty' });
@@ -296,6 +307,7 @@ async function main() {
   await checkItem80(win, d);
   await checkBatch3(win, d);
   await checkSustain(win, d);
+  await checkItem92Roll(win, d, { check, sleep, until, shown, press });
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();

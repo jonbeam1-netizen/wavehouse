@@ -15,7 +15,7 @@ import { RANGES, DEFAULTS } from '../song/song.js';
 /** @typedef {import('../song/song.js').Note} Note */
 
 /** The lowest velocity the lane gives a hit, so a hit never turns silent by accident. */
-const MIN_VEL = 0.02;
+export const MIN_VEL = 0.02;
 
 /**
  * A per-step value the lane can show. Heights are 0..1 everywhere outside this table.

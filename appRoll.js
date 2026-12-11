@@ -12,10 +12,17 @@
 //
 // The key, the scale, the chord, the tool, the snap and the zoom are this player's own
 // (uiState.roll): they are not in the song and not sent to friends.
+//
+// Item 92 (the FL mouse): the last note touched (pressed, its properties set, its value wheeled)
+// gives new notes their length, velocity, pan and release (uiState.roll.lastLength, lastVel,
+// lastPan, lastRelease: this player's own). Shift-drag copies (rollCopy), Alt + wheel steps the
+// lane's value (valueStep), Shift + Alt + wheel nudges (wheelNudge), the slice line cuts notes
+// (slice), a double-click opens the note properties box (uiState.noteProps; its values are
+// paramChange with scope 'note'). Each is one undo step, sent to friends as plain note edits.
 
-import { TICKS_PER_STEP, STEPS_PER_BAR, MAX_PATTERN_STEPS, playsKeys, noteValues } from './song/song.js';
+import { TICKS_PER_STEP, STEPS_PER_BAR, MAX_PATTERN_STEPS, RANGES, DEFAULTS, playsKeys, noteValues } from './song/song.js';
 import { patternAt, rollTopRow } from './view/patterns.js';
-import { LANES } from './view/seqLane.js';
+import { LANES, MIN_VEL } from './view/seqLane.js';
 import { SNAPS, ROLL_TOOLS, ROLL_ZOOM, ROLL_MIN_NOTE, STRUM_AMOUNTS, ARP_DIRS, followPage } from './uiState.js';
 import { rollViewport } from './view/pianoRollPane.js';
 import { music, scaleById, chordById, nearestInScale, scaleShift } from './musicData.js';
@@ -29,10 +36,15 @@ import * as A from './input/actions.js';
 /** @typedef {import('./song/song.js').Defs} Defs */
 /** @typedef {import('./uiState.js').UiState} UiState */
 
-/** Velocity of a new note. */
-const NEW_VEL = 0.8;
 /** The lanes the piano roll offers (view/seqLane.js LANES says how each value is read and written). */
 const ROLL_LANES = ['vel', 'chance', 'repeat', 'pan', 'release', 'slide'];
+/**
+ * Item 92: one wheel step of Alt + wheel over a note, per lane: [a step, a small step (Ctrl + Alt)].
+ * Release steps are in octaves of its time (it is a times-value); repeat moves by whole hits.
+ */
+const WHEEL_STEP = { vel: [0.04, 0.01], chance: [0.04, 0.01], pan: [0.04, 0.01], release: [1 / 8, 1 / 32], repeat: [1, 1], slide: [40, 10] };
+/** The note properties box's values (scope 'note'), and the lanes the box and the wheel share. */
+const PROP_VALUES = ['vel', 'pan', 'release', 'chance', 'repeat', 'slide'];
 
 /**
  * @typedef {Object} RollDeps
@@ -65,6 +77,33 @@ function clamp(v, lo, hi) {
 }
 
 /**
+ * A per-note value made tidy for the song: inside its range, rounded the way the lane rounds it.
+ * @param {string} key   vel, pan, release, chance, repeat or slide
+ * @param {number} v
+ * @returns {number}
+ */
+function tidyValue(key, v) {
+  switch (key) {
+    case 'vel': return Math.round(clamp(v, MIN_VEL, 1) * 1000) / 1000;
+    case 'pan': return Math.round(clamp(v, RANGES.notePan.min, RANGES.notePan.max) * 100) / 100;
+    case 'release': { const r = Math.round(clamp(v, RANGES.release.min, RANGES.release.max) * 100) / 100; return Math.abs(r - 1) < 0.005 ? 1 : r; }
+    case 'chance': return Math.round(clamp(v, RANGES.chance.min, RANGES.chance.max) * 100) / 100;
+    case 'repeat': return Math.round(clamp(v, RANGES.repeat.min, RANGES.repeat.max));
+    case 'slide': return Math.round(clamp(v, RANGES.slide.min, RANGES.slide.max));
+    default: return v;
+  }
+}
+
+/**
+ * The values of a note the note properties box shows (and Reset puts back).
+ * @param {Note} n
+ * @returns {{vel: number, pan: number, release: number, chance: number, repeat: number, slide: number, start: number, length: number, pitch: number}}
+ */
+function propsOf(n) {
+  return Object.assign({ vel: n.vel, start: n.start, length: n.length, pitch: n.pitch }, noteValues(n));
+}
+
+/**
  * @param {RollDeps} deps
  */
 export function createRollActions(deps) {
@@ -77,6 +116,23 @@ export function createRollActions(deps) {
   /** The Paint drag in progress: its gesture, how far apart its notes are, the last cell it filled. */
   /** @type {{gesture: string, stride: number, last: number|null}|null} */
   let painting = null;
+  /** Item 92: the copies a Shift-drag in progress made (original id -> copy id), by its gesture. */
+  /** @type {{gesture: string, map: Object<string, string>, picked: boolean}|null} */
+  let copying = null;
+
+  /**
+   * Item 92: a note touched (pressed, its properties set, its value wheeled) is what new notes are
+   * made like: its length, velocity, pan and release. This player's own, not in the song.
+   * @param {Note} n
+   * @returns {void}
+   */
+  function remember(n) {
+    const v = noteValues(n);
+    ui.roll.lastLength = n.length;
+    ui.roll.lastVel = n.vel;
+    ui.roll.lastPan = v.pan;
+    ui.roll.lastRelease = v.release;
+  }
 
   /** @returns {boolean} the piano roll shows and the player is working in it (keys act on its notes) */
   function active() {
@@ -152,20 +208,27 @@ export function createRollActions(deps) {
     /** @type {string[]} */
     const ids = [];
     let taken = '';
+    // Item 92: the last note touched says the velocity, pan and release (a value at its default is
+    // left out, as before).
+    const vel = tidyValue('vel', ui.roll.lastVel);
+    /** @type {Object<string, number>} */
+    const more = {};
+    if (ui.roll.lastPan !== DEFAULTS.notePan) more.pan = tidyValue('pan', ui.roll.lastPan);
+    if (ui.roll.lastRelease !== DEFAULTS.noteRelease && playsKeys(t.kind)) more.release = tidyValue('release', ui.roll.lastRelease);
     for (const pitch of pitches) {
       const busy = there.find((n) => n.pitch === pitch && n.start < (strict ? at + length : at + 1) && n.start + n.length > at);
       if (busy) { if (pitch === root) taken = busy.id; continue; }
       const id = store.newId();
       ids.push(id);
       // Item 78: the same test again where the change is applied (a friend's note there at the same moment).
-      edits.push({ op: 'noteAdd', patternId: pat.id, trackId: pat.trackId, note: { id, start: at, length, pitch, vel: NEW_VEL }, ifFree: { from: at, to: strict ? at + length : at + 1, how: 'covers' } });
+      edits.push({ op: 'noteAdd', patternId: pat.id, trackId: pat.trackId, note: Object.assign({ id, start: at, length, pitch, vel }, more), ifFree: { from: at, to: strict ? at + length : at + 1, how: 'covers' } });
     }
     if (!ids.length) return { ids, taken };
     if (!send(edits, gesture)) {
       deps.say('This pattern cannot take more notes.', true);
       return { ids: [], taken: '' };
     }
-    for (const e of edits) if (e.op === 'noteAdd') audition(t.id, e.note.pitch, NEW_VEL);
+    for (const e of edits) if (e.op === 'noteAdd') audition(t.id, e.note.pitch, vel);
     if (pat.isNew) launchIfPlaying(t.id, pat.id);
     return { ids, taken };
   }
@@ -283,6 +346,8 @@ export function createRollActions(deps) {
     }
     ui.roll.lastLength = Math.max(Math.min(min, origin[0].length), origin[0].length + a.dLength);
     ui.focus = 'roll';
+    // Item 92: a note drawn with Shift + drag is let go.
+    if (a.phase === 'end' && ui.roll.fresh.length) { ui.roll.fresh = []; redraw('roll'); }
   }
 
   /**
@@ -364,6 +429,265 @@ export function createRollActions(deps) {
       if (Object.keys(changes).length) edits.push({ op: 'noteSet', patternId: p.id, trackId: p.trackId, noteId: n.id, changes });
     }
     send(edits, a.gesture);
+  }
+
+  // ---------------------------------------------------------------- item 92: the FL mouse
+
+  /**
+   * A press on a note: it is heard and it is the last note touched (the Draw and Paint tools do
+   * not pick it; input/surfaces/pianoRoll.js picks with the Select tool).
+   * @param {any} a  rollGrab { id }
+   * @returns {void}
+   */
+  function grab(a) {
+    const t = selected();
+    const p = shown();
+    const n = p ? p.notes[a.id] : null;
+    ui.focus = 'roll';
+    if (!t || !n) return;
+    remember(n);
+    audition(t.id, n.pitch, n.vel);
+  }
+
+  /**
+   * Shift + drag on notes: at the start, a copy of each note where it is (one undo step with the
+   * move that follows); then the copies move as a drag moves notes. The originals stay. Copies of
+   * picked notes are the picked ones afterwards (so the next Shift-drag copies them on). Let go
+   * where they started, or Escape: the copies go again.
+   * @param {any} a  rollCopy { origin, dStart, dPitch, phase, gesture }
+   * @returns {void}
+   */
+  function rollCopy(a) {
+    const t = selected();
+    const p = shown();
+    ui.focus = 'roll';
+    if (!t || !p) { copying = null; return; }
+    if (!copying || copying.gesture !== a.gesture) {
+      if (a.phase === 'cancel') return;
+      const origin = a.origin.filter((/** @type {any} */ o) => p.notes[o.id]);
+      if (!origin.length) return;
+      /** @type {Edit[]} */
+      const edits = [];
+      /** @type {Object<string, string>} */
+      const map = {};
+      for (const o of origin) {
+        const n = p.notes[o.id];
+        const id = store.newId();
+        map[o.id] = id;
+        edits.push({ op: 'noteAdd', patternId: p.id, trackId: p.trackId, note: /** @type {any} */ (Object.assign({ id, start: o.start, length: o.length, pitch: o.pitch, vel: n.vel }, noteValues(n))) });
+      }
+      if (!send(edits, a.gesture)) { deps.say('This pattern cannot take more notes.', true); return; }
+      const picked = origin.every((/** @type {any} */ o) => ui.roll.sel.has(o.id));
+      copying = { gesture: a.gesture, map, picked };
+      if (picked) ui.roll.sel = new Set(Object.values(map));
+    }
+    const c = copying;
+    if (a.phase === 'cancel' || (a.phase === 'end' && !a.dStart && !a.dPitch)) {
+      const now = shown();
+      const gone = Object.values(c.map).filter((id) => !!now && !!now.notes[id]);
+      if (now && gone.length) send(gone.map((id) => ({ op: 'noteRemove', patternId: now.id, trackId: now.trackId, noteId: id })), a.gesture);
+      if (c.picked) ui.roll.sel = new Set(Object.keys(c.map));
+      copying = null;
+      redraw('roll');
+      return;
+    }
+    const moved = a.origin.filter((/** @type {any} */ o) => c.map[o.id]).map((/** @type {any} */ o) => Object.assign({}, o, { id: c.map[o.id] }));
+    rollMove({ origin: moved, dStart: a.dStart, dPitch: a.dPitch, phase: a.phase, gesture: a.gesture });
+    if (a.phase === 'end') copying = null;
+    redraw('roll');
+  }
+
+  /**
+   * The lane a wheel step changes: the one the lane shows (velocity on a kit for values only keys have).
+   * @param {Track} t
+   * @returns {string}
+   */
+  function wheelLane(t) {
+    const lane = ROLL_LANES.includes(ui.roll.lane) ? ui.roll.lane : 'vel';
+    return LANES[lane] && LANES[lane].keysOnly && !playsKeys(t.kind) ? 'vel' : lane;
+  }
+
+  /**
+   * Alt + wheel over a note: the lane's value of the notes a step up or down (Ctrl + Alt: a small
+   * step). A run of turns is one undo step (the input layer keeps the gesture).
+   * @param {any} a  rollValueStep { ids, steps, fine, gesture }
+   * @returns {void}
+   */
+  function valueStep(a) {
+    const t = selected();
+    const p = shown();
+    ui.focus = 'roll';
+    if (!t || !p || !Array.isArray(a.ids)) return;
+    const lane = wheelLane(t);
+    const step = (WHEEL_STEP[/** @type {keyof typeof WHEEL_STEP} */ (lane)] || WHEEL_STEP.vel)[a.fine ? 1 : 0] * (Number(a.steps) || 0);
+    /** @type {Edit[]} */
+    const edits = [];
+    for (const id of a.ids) {
+      const n = p.notes[id];
+      if (!n) continue;
+      const v = propsOf(n);
+      const now = /** @type {any} */ (v)[lane];
+      const next = tidyValue(lane, lane === 'release' ? now * Math.pow(2, step) : now + step);
+      if (next !== now) edits.push({ op: 'noteSet', patternId: p.id, trackId: p.trackId, noteId: id, changes: { [lane]: next } });
+    }
+    if (edits.length) send(edits, a.gesture);
+    const first = shown();
+    const n = first && a.ids.length ? first.notes[a.ids[0]] : null;
+    if (n) remember(n);
+    redraw('roll');
+  }
+
+  /**
+   * Shift + Alt + wheel: the notes nudged in time by the grid (a run of turns is one undo step).
+   * @param {any} a  rollWheelNudge { ids, steps, gesture }
+   * @returns {void}
+   */
+  function wheelNudge(a) {
+    const p = shown();
+    ui.focus = 'roll';
+    if (!p || !Array.isArray(a.ids)) return;
+    const origin = a.ids.filter((/** @type {string} */ id) => p.notes[id]).map((/** @type {string} */ id) => {
+      const n = p.notes[id];
+      return { id, start: n.start, pitch: n.pitch, length: n.length };
+    });
+    if (!origin.length) return;
+    rollMove({ origin, dStart: (Number(a.steps) || 0) * grid(), dPitch: 0, phase: 'key', gesture: a.gesture });
+    redraw('roll');
+  }
+
+  /**
+   * The slice line: shown while it is drawn; let go, every note it crossed is cut in two where it
+   * crossed (one undo step). The second half keeps all the note's values; a picked note's halves
+   * are both picked.
+   * @param {any} a  rollSlice { phase, line, cuts, gesture }
+   * @returns {void}
+   */
+  function slice(a) {
+    ui.focus = 'roll';
+    if (a.phase === 'move') { ui.roll.slice = a.line || null; redraw('rollHover'); return; }
+    ui.roll.slice = null;
+    const p = shown();
+    if (a.phase !== 'end' || !p || !Array.isArray(a.cuts)) { redraw('rollHover'); return; }
+    /** @type {Edit[]} */
+    const edits = [];
+    /** @type {string[]} */
+    const picked = [];
+    const done = new Set();
+    for (const c of a.cuts) {
+      const n = p.notes[c.id];
+      const at = Math.round(Number(c.tick));
+      if (!n || done.has(c.id) || !(at > n.start && at < n.start + n.length)) continue;
+      done.add(c.id);
+      const id = store.newId();
+      edits.push({ op: 'noteSet', patternId: p.id, trackId: p.trackId, noteId: n.id, changes: { length: at - n.start } });
+      edits.push({ op: 'noteAdd', patternId: p.id, trackId: p.trackId, note: /** @type {any} */ (Object.assign({ id, start: at, length: n.start + n.length - at, pitch: n.pitch, vel: n.vel }, noteValues(n))) });
+      if (ui.roll.sel.has(n.id)) picked.push(id);
+    }
+    if (edits.length) {
+      if (send(edits, a.gesture)) for (const id of picked) ui.roll.sel.add(id);
+      else deps.say('This pattern cannot take more notes.', true);
+    }
+    redraw('roll');
+  }
+
+  /**
+   * A double-click on a note: the note properties box, for that note, or for every picked note
+   * when it is one of them (then without its place, length and key, as in FL).
+   * @param {any} a  rollProps { id }
+   * @returns {void}
+   */
+  function openProps(a) {
+    const t = selected();
+    const p = shown();
+    const n = p ? p.notes[a.id] : null;
+    if (!t || !p || !n) return;
+    const ids = ui.roll.sel.has(n.id) ? [...ui.roll.sel].filter((id) => !!p.notes[id]) : [n.id];
+    /** @type {Object<string, any>} */
+    const before = {};
+    for (const id of ids) before[id] = propsOf(p.notes[id]);
+    ui.rollMenu = null;
+    ui.openChoice = '';
+    ui.noteProps = { id: n.id, ids, before, patternId: p.id, trackId: p.trackId };
+    remember(n);
+    ui.focus = 'roll';
+    redraw('roll');
+  }
+
+  /** @returns {Pattern|null} the pattern the box's notes are in, while it shows them */
+  function propsPattern() {
+    const np = ui.noteProps;
+    const p = shown();
+    return np && p && p.id === np.patternId && p.trackId === np.trackId && p.notes[np.id] ? p : null;
+  }
+
+  /**
+   * A value of the note properties box changed (scope 'note'): on its notes, as one undo step per
+   * drag or typed value.
+   * @param {string} param   vel, pan, release, chance, repeat, slide; pitch, start, length (steps)
+   * @param {number} value
+   * @param {string} [gesture]
+   * @returns {void}
+   */
+  function propsChange(param, value, gesture) {
+    const np = ui.noteProps;
+    const p = propsPattern();
+    const t = selected();
+    ui.focus = 'roll';
+    if (!np || !p || !t) return;
+    /** @type {Edit[]} */
+    const edits = [];
+    const v = Number(value);
+    if (!Number.isFinite(v)) return;
+    if (PROP_VALUES.includes(param)) {
+      const next = tidyValue(param, v);
+      for (const id of np.ids) {
+        const n = p.notes[id];
+        if (n && /** @type {any} */ (propsOf(n))[param] !== next) edits.push({ op: 'noteSet', patternId: p.id, trackId: p.trackId, noteId: id, changes: { [param]: next } });
+      }
+    } else if (np.ids.length === 1) {
+      const n = p.notes[np.id];
+      /** @type {Object<string, number>} */
+      let changes = {};
+      const last = MAX_PATTERN_STEPS * TICKS_PER_STEP;
+      // The box's key knob is called 'root' (so it reads as a note name).
+      if (param === 'pitch' || param === 'root') { const r = pitchRange(t); changes = { pitch: clamp(Math.round(v), r.lo, r.hi) }; }
+      else if (param === 'start') changes = { start: clamp(Math.round(v * TICKS_PER_STEP), 0, last - n.length) };
+      else if (param === 'length') changes = { length: clamp(Math.round(v * TICKS_PER_STEP), ROLL_MIN_NOTE, last - n.start) };
+      const real = Object.keys(changes).filter((k) => /** @type {any} */ (n)[k] !== changes[k]);
+      if (real.length) edits.push({ op: 'noteSet', patternId: p.id, trackId: p.trackId, noteId: n.id, changes });
+      if (changes.pitch !== undefined && real.length) audition(t.id, changes.pitch, n.vel);
+    }
+    if (edits.length) send(edits, gesture);
+    const now = propsPattern();
+    if (now) remember(now.notes[np.id]);
+    redraw('roll');
+  }
+
+  /**
+   * The box's Reset: its notes get back the values they had when it opened (one undo step).
+   * @returns {void}
+   */
+  function propsReset() {
+    const np = ui.noteProps;
+    const p = propsPattern();
+    if (!np || !p) return;
+    /** @type {Edit[]} */
+    const edits = [];
+    for (const id of np.ids) {
+      const n = p.notes[id];
+      const b = np.before[id];
+      if (!n || !b) continue;
+      const now = /** @type {any} */ (propsOf(n));
+      /** @type {Object<string, number>} */
+      const changes = {};
+      for (const k of Object.keys(b)) if (now[k] !== b[k]) changes[k] = b[k];
+      if (Object.keys(changes).length) edits.push({ op: 'noteSet', patternId: p.id, trackId: p.trackId, noteId: id, changes });
+    }
+    if (edits.length) send(edits);
+    const n = p.notes[np.id];
+    if (n) remember(n);
+    ui.focus = 'roll';
+    redraw('roll');
   }
 
   // ---------------------------------------------------------------- copy, paste, the arrow keys
@@ -628,6 +952,13 @@ export function createRollActions(deps) {
       case A.ACTION_ROLL_RESIZE: rollResize(a); return true;
       case A.ACTION_ROLL_RESIZE_START: rollResizeStart(a); return true;
       case A.ACTION_ROLL_REMOVE: removeNotes(a.ids, a.gesture); ui.focus = 'roll'; return true;
+      case A.ACTION_ROLL_GRAB: grab(a); return true;
+      case A.ACTION_ROLL_COPY: rollCopy(a); return true;
+      case A.ACTION_ROLL_VALUE_STEP: valueStep(a); return true;
+      case A.ACTION_ROLL_WHEEL_NUDGE: wheelNudge(a); return true;
+      case A.ACTION_ROLL_SLICE: slice(a); return true;
+      case A.ACTION_ROLL_PROPS: openProps(a); return true;
+      case A.ACTION_ROLL_PROPS_RESET: propsReset(); return true;
       case A.ACTION_ROLL_LANE_SET: laneSet(a); return true;
       // The old name of the lane's action, kept for anything that still sends it.
       case A.ACTION_VEL_SET: laneSet({ lane: 'vel', values: (a.changes || []).map((/** @type {any} */ c) => ({ id: c.id, value: c.vel })), gesture: a.gesture }); return true;
@@ -637,6 +968,7 @@ export function createRollActions(deps) {
       case A.ACTION_ROLL_MENU: {
         const page = a.page === 'scale' || a.page === 'chord' ? a.page : 'tools';
         ui.rollMenu = ui.rollMenu && ui.rollMenu.page === page ? null : { page };
+        ui.noteProps = null;
         ui.openChoice = '';
         redraw('roll');
         return true;
@@ -658,6 +990,8 @@ export function createRollActions(deps) {
         if (a.surface === 'rollLane') { ui.roll.laneHover = a.target ? String(a.target.id) : ''; redraw('rollHover'); return true; }
         return false;
       case A.ACTION_PARAM_CHANGE:
+        // Item 92: the note properties box.
+        if (a.target && a.target.scope === 'note') { propsChange(String(a.target.param), a.value, a.gesture); return true; }
         if (!a.target || a.target.scope !== 'roll') return false;
         if (a.via === 'list') ui.openChoice = '';
         rollNumber(a.target.param, a.value);
@@ -721,6 +1055,8 @@ export function createRollActions(deps) {
     const p = shown();
     for (const id of [...ui.roll.sel]) if (!p || !p.notes[id]) ui.roll.sel.delete(id);
     if (ui.roll.fresh.length) ui.roll.fresh = ui.roll.fresh.filter((id) => !!p && !!p.notes[id]);
+    // Item 92: the note properties box closes when its note is gone (an undo, a friend rubbed it out).
+    if (ui.noteProps && !propsPattern()) ui.noteProps = null;
   }
 
   /**
