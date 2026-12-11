@@ -157,7 +157,7 @@ export function createTopBar(ctx) {
   snapBtn.type = 'button';
   snapBtn.dataset.action = ACTION_REC_SNAP_TOGGLE;
   // Item 105: the recording menu (PC): a small ▾ beside Record opens the count-in and the snap. The
-  // ▾ is lit while either is on, so a count-in waiting to happen is never hidden.
+  // ▾ is lit while Snap is on (the count-in, 1 bar from the start, shows itself when it counts).
   const recMore = /** @type {HTMLButtonElement} */ (W.el('button', 'tbtn rec-more'));
   recMore.type = 'button';
   recMore.dataset.action = ACTION_MENU;
@@ -513,7 +513,7 @@ export function createTopBar(ctx) {
       const recOpen = ui.menu === /** @type {any} */ ('rec');
       recPop.hidden = !recOpen;
       W.setClass(recMore, 'is-open', recOpen);
-      W.setClass(recMore, 'is-lit', bars > 0 || !!s.recSnap);
+      W.setClass(recMore, 'is-lit', !!s.recSnap);
       recMore.setAttribute('aria-expanded', recOpen ? 'true' : 'false');
       countItems.forEach((b, i) => { W.setClass(b, 'is-current', i === bars); b.setAttribute('aria-checked', i === bars ? 'true' : 'false'); });
       W.setClass(snapItem, 'is-current', !!s.recSnap);

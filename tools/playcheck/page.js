@@ -246,7 +246,7 @@ async function main() {
   d.act('newSong');
   await sleep(600);
   const song = () => d.song();
-  check('a new song is song format 15 (no lane muted) with a first, empty pattern, no loaded sounds, no automation clips, and the master plus 16 mixer tracks', song().format === 15 && JSON.stringify(song().lanes) === '{}' && song().patternOrder.length === 1
+  check('a new song is song format 16 (no lane muted) with a first, empty pattern, no loaded sounds, no automation clips, and the master plus 16 mixer tracks', song().format === 16 && JSON.stringify(song().lanes) === '{}' && song().patternOrder.length === 1
     && !!song().autos && Object.keys(song().autos).length === 0
     && !!song().sounds && Object.keys(song().sounds).length === 0 && Object.keys(song().patterns[song().patternOrder[0]].parts).length === 0
     && song().mixer.length === 17 && song().trackOrder.every((/** @type {string} */ t) => song().tracks[t].mixer === 0),
@@ -1978,9 +1978,9 @@ async function checkItem57(win, d) {
     await fromRecMenu('[data-bars="' + bars + '"]');
     words.push(settingsNow().countIn + (ui().menu === '' ? '' : ' (menu still open)'));
   }
-  check('item 105: the recording menu by Record picks the count-in: 2 bars, Off, 1 bar (each kept in the settings, the menu closes)', words.join('|') === '2|0|1' && !!shownEl('.topbar .rec-more.is-lit'), words.join('|'));
+  check('item 105: the recording menu by Record picks the count-in: 2 bars, Off, 1 bar (each kept in the settings, the menu closes)', words.join('|') === '2|0|1', words.join('|'));
   await fromRecMenu('[data-action="recSnapToggle"]');
-  check('Snap (while recording) switches on from the recording menu and is kept in the settings', settingsNow().recSnap === true && ui().menu === '', String(settingsNow().recSnap));
+  check('Snap (while recording) switches on from the recording menu (the ▾ lights) and is kept in the settings', settingsNow().recSnap === true && ui().menu === '' && !!shownEl('.topbar .rec-more.is-lit'), String(settingsNow().recSnap));
   await fromRecMenu('[data-action="recSnapToggle"]');
 
   // Play with Record on: one bar of count-in (the bar read-out below zero), then the music, the clicks.

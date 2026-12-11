@@ -119,7 +119,7 @@
     },
     "recMenu": {
       "name": "Recording",
-      "text": "Count-in (off, one bar or two) and snap while recording. Lit while either is on."
+      "text": "Count-in (off, one bar or two) and snap while recording. Lit while Snap is on."
     },
     "recSnapToggle": {
       "name": "Snap while recording",
