@@ -188,7 +188,7 @@ Song core, then online play, then save and open (Opus, medium). Synth engine, ef
 
 ## Open list (every open item; details in the doc named)
 
-Next free item number: 123
+Next free item number: 125
 
 ### Starting questions (from the start prompt)
 
@@ -302,7 +302,9 @@ Next free item number: 123
 - 61 More drum sounds and kits: merged; Jon to hear -> archive/notes/open-list-details.md
 - 69 Arpeggiator: merged; Jon to hear -> archive/notes/open-list-details.md
 - 72 Init sound is a bare saw: merged; Jon to hear -> archive/notes/open-list-details.md
-- 122 A new song's synth still starts on the Kite Pluck, not the basic saw of 72: a new song (and + Synth) must start on the bare saw init sound (Jon, 2026-12-11; manager fixing) -> HANDOFF
+- 122 A new song's synth still starts on the Kite Pluck, not the basic saw of 72: a new song (and + Synth) must start on the bare saw init sound (Jon, 2026-12-11; FIXED 00ba4da, not published) -> HANDOFF
+- 123 Snares sound bad; make better ones, and a more realistic drum kit; Jon asks about free realistic samples (licence question: asked Jon) (Jon, 2026-12-11; waiting on Jon) -> HANDOFF
+- 124 Instrument window title (the name at the top, e.g. a drum kit window): click it to rename, change colour and the like, right there (FL-style) (Jon, 2026-12-11, picture; listed) -> HANDOFF
 
 ### Songs, files and playing together
 
