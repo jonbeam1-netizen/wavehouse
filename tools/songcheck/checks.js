@@ -526,6 +526,15 @@ const OP_CASES = [
     return { op: 'patchLoad', trackId: 'A', params: { 'osc1.level': 0.3 }, mods: [], lfos: [], preset: { id: 'pad-2', name: 'Glass pad' } }; },
     expect: (s) => s.tracks.A.preset.name === 'Glass pad' && s.tracks.A.params['osc1.level'] === 0.3 },
   { name: 'patternFit with a floor (an undo\'s): at least that long', make: () => ({ op: 'patternFit', patternId: 'P1', floor: 48 }), expect: (s) => s.patterns.P1.lengthSteps === 48 },
+  { name: 'patternFit (item 93) after a note past the end: a block as long as the pattern grows only up to the next block on its lane; the undo names it, so it gets its length back', make: (s) => {
+    must(s, { op: 'placeRemove', placementId: 'L1' });
+    must(s, { op: 'placeAdd', placement: { id: 'L4', patternId: 'P1', lane: 0, startStep: 8, lengthSteps: 16 } });
+    return { op: 'batch', edits: [{ op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'n9', start: 400, length: 24, pitch: 62 } }, { op: 'patternFit', patternId: 'P1' }] }; },
+    expect: (s) => s.patterns.P1.lengthSteps === 32 && s.placements.L4.lengthSteps === 24 },
+  { name: 'patternFit with blocks (item 93, an undo\'s): a block that is `from` long is made `to` long; one that is not is left as it is', make: (s) => {
+    must(s, { op: 'placeAdd', placement: { id: 'L4', patternId: 'P1', lane: 6, startStep: 0, lengthSteps: 24 } });
+    return { op: 'patternFit', patternId: 'P1', blocks: { L4: [24, 16], L1: [20, 4] } }; },
+    expect: (s) => s.patterns.P1.lengthSteps === 16 && s.placements.L4.lengthSteps === 16 && s.placements.L1.lengthSteps === 32 },
   { name: 'noteAdd ifFree (item 78): the spot is free, the note goes in', make: () => ({ op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'n3', start: 96, length: 12, pitch: 60 }, ifFree: { from: 96, to: 120, how: 'starts' } }),
     expect: (s) => !!s.patterns.P1.parts.A.notes.n3 },
   { name: 'placeAdd ifFree (item 78): the stretch of the lane is free, the block goes in', make: () => ({ op: 'placeAdd', placement: { id: 'L4', patternId: 'P3', lane: 2, startStep: 128, lengthSteps: 16 }, ifFree: true }),
@@ -1014,6 +1023,10 @@ const BAD_CASES = [
   { name: 'patternFit unknown pattern', edit: { op: 'patternFit', patternId: 'P9' } },
   { name: 'patternFit floor 0', edit: { op: 'patternFit', patternId: 'P1', floor: 0 } },
   { name: 'patternFit floor as text', edit: { op: 'patternFit', patternId: 'P1', floor: '16' } },
+  { name: 'patternFit blocks not an object (item 93)', edit: { op: 'patternFit', patternId: 'P1', blocks: [['L1', 32, 16]] } },
+  { name: 'patternFit blocks with one number', edit: { op: 'patternFit', patternId: 'P1', blocks: { L1: [32] } } },
+  { name: 'patternFit blocks with a length of 0', edit: { op: 'patternFit', patternId: 'P1', blocks: { L1: [32, 0] } } },
+  { name: 'patternFit blocks with a length as text', edit: { op: 'patternFit', patternId: 'P1', blocks: { L1: ['32', 16] } } },
   { name: 'noteAdd ifFree: a note of that pitch starts on that step (item 78)', edit: { op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'n8', start: 6, length: 6, pitch: 60 }, ifFree: { from: 0, to: 24, how: 'starts' } } },
   { name: 'noteAdd ifFree: a note of that pitch covers that place (item 78)', edit: { op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'n8', start: 50, length: 6, pitch: 64 }, ifFree: { from: 50, to: 51, how: 'covers' } } },
   { name: 'noteAdd ifFree of an unknown kind', edit: { op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'n8', start: 300, length: 6, pitch: 70 }, ifFree: { from: 300, to: 301, how: 'near' } } },
@@ -2925,6 +2938,82 @@ export function runChecks(recorded) {
     ok(t.preset.name === 'Random', 'name ' + t.preset.name);
     return same(d);
   });
+
+  r.group = '8f. Item 93: a note added past the end and dragged on in one gesture; undo and redo are exact';
+  {
+    // What the app sends for a drag step (appPatterns.js send): the note edits, then a fit.
+    const fit = { op: 'patternFit', patternId: 'P1' };
+    const add = (/** @type {number} */ start) => ({ op: 'batch', edits: [{ op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'g1-90', start, length: 24, pitch: 62 } }, fit] });
+    const mv = (/** @type {number} */ start) => ({ op: 'batch', edits: [{ op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'g1-90', changes: { start, pitch: 62 } }, fit] });
+    const rs = (/** @type {number} */ length) => ({ op: 'batch', edits: [{ op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'g1-90', changes: { length } }, fit] });
+    const pitchOnly = { op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'g1-90', changes: { pitch: 65 } };
+    /**
+     * A song with P1 one bar long, its block LA as long (lane 5), and with `next` a block of P3 8
+     * steps behind it on that lane (LA can only grow up to it).
+     * @param {boolean} next
+     * @returns {any}
+     */
+    const lanes = (next) => {
+      const s = makeBase();
+      must(s, { op: OP.placeAdd, placement: { id: 'LA', patternId: 'P1', lane: 5, startStep: 0, lengthSteps: 16 } });
+      if (next) must(s, { op: OP.placeAdd, placement: { id: 'LB', patternId: 'P3', lane: 5, startStep: 24, lengthSteps: 8 } });
+      return s;
+    };
+    /** @type {Array<[string, number, any[]]>} name, the length after, the drag steps */
+    const cases = [
+      ['added in bar 2, dragged on into bar 3', 48, [add(400), mv(450), mv(800)]],
+      ['added in bar 2, its end dragged into bar 3', 48, [add(400), rs(48), rs(500)]],
+      ['added in bar 1, dragged into bar 2', 32, [add(200), mv(400), mv(450)]],
+      ['added in bar 2, dragged back into bar 1 (the fit shrinks it again)', 16, [add(400), mv(200)]],
+      ['added in bar 1, its end dragged past bar 3', 48, [add(300), rs(200), rs(800)]],
+      ['added in bar 2, dragged into bar 3, then its end into bar 4', 64, [add(400), mv(800), rs(400)]],
+      ['added in bar 2, its pitch alone changed (no fit), then dragged into bar 3', 48, [add(400), pitchOnly, mv(800)]],
+    ];
+    for (const next of [false, true]) {
+      for (const [name, want, steps] of cases) {
+        r.check(name + (next ? ', with a block 8 steps behind its block' : '') + ': one undo gives back the song before (hash), redo the song after', () => {
+          const st = createStore({ song: lanes(next), defs, playerTag: 'g1' });
+          const before = hashSong(st.song);
+          for (const e of steps) ok(st.request(clone(e), { gesture: 'g93' }), 'refused ' + JSON.stringify(e));
+          ok(st.song.patterns.P1.lengthSteps === want, 'length ' + st.song.patterns.P1.lengthSteps);
+          const after = hashSong(st.song);
+          ok(st.undo(), 'undo did nothing');
+          ok(st.song.patterns.P1.lengthSteps === 16 && hashSong(st.song) === before, 'after undo: length ' + st.song.patterns.P1.lengthSteps + ', LA ' + st.song.placements.LA.lengthSteps);
+          ok(st.redo(), 'redo did nothing');
+          ok(hashSong(st.song) === after, 'after redo: length ' + st.song.patterns.P1.lengthSteps + ', LA ' + st.song.placements.LA.lengthSteps);
+          ok(st.undo() && hashSong(st.song) === before, 'second undo not exact');
+          return true;
+        });
+      }
+    }
+    r.check('a block stopped short by the next block on its lane gets its length back with the fit\'s undo (one edit, no gesture)', () => {
+      const st = createStore({ song: lanes(true), defs, playerTag: 'g1' });
+      const before = hashSong(st.song);
+      const was = clone(st.song);
+      ok(st.request(add(400)), 'refused');
+      ok(st.song.patterns.P1.lengthSteps === 32 && st.song.placements.LA.lengthSteps === 24 && st.song.placements.LB.lengthSteps === 8, 'LA ' + st.song.placements.LA.lengthSteps);
+      st.undo();
+      ok(st.song.placements.LA.lengthSteps === 16, 'LA ' + st.song.placements.LA.lengthSteps);
+      return hashSong(st.song) === before || 'hash differs: ' + diff(was, st.song, 'song');
+    });
+    r.check('a friend sees the same: my gesture, its undo and its redo reach the host, both songs are the same as mine at every step', () => {
+      const d = duo();
+      must(d.G.song, { op: OP.placeAdd, placement: { id: 'LA', patternId: 'P1', lane: 5, startStep: 0, lengthSteps: 16 } });
+      must(d.H.song, { op: OP.placeAdd, placement: { id: 'LA', patternId: 'P1', lane: 5, startStep: 0, lengthSteps: 16 } });
+      must(d.G.song, { op: OP.placeAdd, placement: { id: 'LB', patternId: 'P3', lane: 5, startStep: 24, lengthSteps: 8 } });
+      must(d.H.song, { op: OP.placeAdd, placement: { id: 'LB', patternId: 'P3', lane: 5, startStep: 24, lengthSteps: 8 } });
+      const before = hashSong(d.H.song);
+      for (const e of [add(400), mv(450), mv(800), rs(200)]) d.G.request(clone(e), { gesture: 'g93' });
+      d.flush();
+      const after = hashSong(d.H.song);
+      ok(hashSong(d.G.song) === after && d.H.song.patterns.P1.lengthSteps === 48, 'after the gesture: ' + d.H.song.patterns.P1.lengthSteps);
+      d.G.undo(); d.flush();
+      ok(hashSong(d.H.song) === before && hashSong(d.G.song) === before, 'after undo: host ' + d.H.song.patterns.P1.lengthSteps + ' LA ' + d.H.song.placements.LA.lengthSteps);
+      d.G.redo(); d.flush();
+      ok(hashSong(d.H.song) === after && hashSong(d.G.song) === after, 'after redo');
+      return same(d);
+    });
+  }
 
   // ---- 9. cleanSong (opening songs from files, the browser, a host)
   r.group = '9. cleanSong';

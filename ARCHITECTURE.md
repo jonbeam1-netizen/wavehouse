@@ -137,7 +137,7 @@ A part is only kept while it holds something: the first note (or row length) of 
 | `patternRemove` | patternId | also removes its blocks; undo is `patternRestore` |
 | `patternRestore` | pattern, index, placements[] | a part of an instrument that is gone by now is left out |
 | `patternSet` | patternId, key: `name`, `color`, `lengthSteps`; value | rename, recolour, resize |
-| `patternFit` | patternId, floor? | item 78: the pattern takes the length its notes need (whole bars), worked out when applied on every PC; blocks as long as it follow up to the next block on their lane. Its undo is a `patternFit` with `floor` = the old length (at least that long) |
+| `patternFit` | patternId, floor?, blocks? | item 78: the pattern takes the length its notes need (whole bars), worked out when applied on every PC; blocks as long as it follow up to the next block on their lane. Its undo is a `patternFit` with `floor` = the old length (at least that long), plus `blocks` {id: [from, to]} (item 93) for the blocks the length alone would mislead: one stopped at the next block, one that did not follow but is as long as the pattern afterwards. A batch's undo lists its fits last, newest first |
 | `patternMove` | patternId, index | reorder |
 | `patternDup` | patternId, newId, name?, index? | a copy with every part; lands right after its source; blocks are not copied |
 | `rowSet` | patternId, trackId, pitch, steps | steps 0 clears it |

@@ -174,8 +174,15 @@
 //                (or of a row's own loop length), whole bars, at least one bar, at least `floor`
 //                steps when given. Blocks that were as long as the pattern (not trimmed from the
 //                left) follow the new length, up to the next block on their lane. A batch's undo
-//                lists the undos of its patternFit parts last, so the length is fitted after the
-//                notes are back.                                  -> patternFit (floor: the old length)
+//                lists the undos of its patternFit parts last (newest first, item 93), so the
+//                length is fitted after the notes are back.
+//                blocks? (item 93, only in an undo): {placementId: [from, to]}: a block of the
+//                pattern that is `from` steps long now is made `to` long first and then left out of
+//                the following (from = to: it just stays). A fit's undo names the blocks the
+//                length alone would mislead: one it stopped at the next block on its lane (it no
+//                longer matches the pattern's length), and one that did not follow but is as long
+//                as the pattern is afterwards.
+//                                                                  -> patternFit (floor: the old length, blocks?)
 // patternMove    patternId, index (its new place in song.patternOrder)
 //                                                                  -> patternMove (old index)
 // patternDup     patternId (the one to copy), newId, name?, index?   (maxPatterns)
@@ -2027,22 +2034,67 @@ function patternFit(song, e) {
     if (!isNumber(e.floor) || !Number.isInteger(e.floor) || e.floor < 1 || e.floor > MAX_PATTERN_STEPS) return null;
     floor = e.floor;
   }
+  /** @type {Array<[string, number, number]>} */
+  const told = [];
+  if (e.blocks !== undefined) {
+    if (!isObj(e.blocks)) return null;
+    const ids = Object.keys(e.blocks);
+    if (ids.length > MAX_PLACEMENTS) return null;
+    for (const id of ids) {
+      const v = e.blocks[id];
+      if (!isId(id) || !Array.isArray(v) || v.length !== 2) return null;
+      for (const x of v) if (!isNumber(x) || !Number.isInteger(x) || x < 1 || x > MAX_SONG_STEPS) return null;
+      told.push([id, v[0], v[1]]);
+    }
+  }
   const pattern = song.patterns[e.patternId];
   const old = pattern.lengthSteps;
   const want = Math.min(MAX_PATTERN_STEPS, Math.max(contentSteps(pattern), floor));
+  /** @type {Object<string, number[]>} the blocks the undo has to name (see below) */
+  const backBlocks = {};
+  let anyBack = false;
+  // Item 93: an undo's own blocks first: each that is still as long as this fit left it gets the
+  // length it had before (when nobody changed it since) and does not follow the pattern this time.
+  /** @type {Set<string>} */
+  const done = new Set();
+  for (const [id, from, to] of told) {
+    const pl = has(song.placements, id) ? song.placements[id] : null;
+    if (!pl || pl.patternId !== pattern.id || pl.lengthSteps !== from) continue;
+    pl.lengthSteps = to;
+    backBlocks[id] = [to, from];
+    anyBack = true;
+    done.add(id);
+  }
   if (want !== old) {
+    /** @type {Set<string>} */
+    const followed = new Set();
     // Blocks that were as long as the pattern follow it (up to the next block on their lane).
     for (const pl of Object.values(song.placements)) {
-      if (pl.patternId !== pattern.id || pl.lengthSteps !== old || (pl.offsetSteps || 0) !== 0) continue;
+      if (done.has(pl.id) || pl.patternId !== pattern.id || pl.lengthSteps !== old || (pl.offsetSteps || 0) !== 0) continue;
       let room = MAX_SONG_STEPS - pl.startStep;
       for (const q of Object.values(song.placements)) {
         if (q.id !== pl.id && q.lane === pl.lane && q.startStep >= pl.startStep + pl.lengthSteps) room = Math.min(room, q.startStep - pl.startStep);
       }
-      pl.lengthSteps = Math.max(1, Math.min(want, room));
+      const len = Math.max(1, Math.min(want, room));
+      // Item 93: stopped short by the next block, it no longer matches the pattern's length, so the
+      // fit that undoes this one could not tell it followed: the undo names it.
+      if (len !== want && len !== pl.lengthSteps) { backBlocks[pl.id] = [len, pl.lengthSteps]; anyBack = true; }
+      pl.lengthSteps = len;
+      followed.add(pl.id);
+    }
+    // Item 93: a block that did not follow but happens to be as long as the pattern is now would be
+    // taken for one that follows by the fit that undoes this one: the undo names it too (to stay).
+    for (const pl of Object.values(song.placements)) {
+      if (done.has(pl.id) || followed.has(pl.id) || pl.patternId !== pattern.id || pl.lengthSteps !== want || (pl.offsetSteps || 0) !== 0) continue;
+      backBlocks[pl.id] = [want, want];
+      anyBack = true;
     }
     pattern.lengthSteps = want;
   }
-  return { op: OP.patternFit, patternId: pattern.id, floor: old };
+  /** @type {Edit} */
+  const back = { op: OP.patternFit, patternId: pattern.id, floor: old };
+  if (anyBack) back.blocks = backBlocks;
+  return back;
 }
 
 /**
@@ -2611,7 +2663,10 @@ function batch(song, e, defs) {
     undos.push(undo);
   }
   // Item 78: the patterns are fitted after everything else is back (a fit is worked out on the notes).
-  const fits = undos.filter((u) => u.op === OP.patternFit);
+  // Item 93: the fits newest first too, like the rest. A batch can hold several fits of one pattern
+  // (an undo or redo of a whole gesture: add a note past the end, then drag it); the last fit applied
+  // decides the length, so it must be the undo of the first one (its floor is the length before).
+  const fits = undos.filter((u) => u.op === OP.patternFit).reverse();
   const rest = undos.filter((u) => u.op !== OP.patternFit).reverse();
   return { op: OP.batch, edits: fits.length ? rest.concat(fits) : rest };
 }
