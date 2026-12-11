@@ -203,17 +203,17 @@ Next free item number: 87
 
 ### Research and suggestions
 
-- 11 Serum 2 screenshots: mostly done; drawn velocity / note curves in batch 5b -> archive/notes/old-items-sort-2026-12-10.md
+- 11 Serum 2 screenshots: drawn velocity / note curves merged 70ab6fe (format 13); Jon to hear -> archive/notes/old-items-sort-2026-12-10.md
 - 14 Sequencer suggestions A to L: done -> archive/notes/old-items-sort-2026-12-10.md
 - 16 Piano roll research: done -> archive/notes/old-items-sort-2026-12-10.md
 - 17 Playlist and clips research: mostly done; mute on playlist tracks in batch 4 (after 78) -> archive/notes/old-items-sort-2026-12-10.md
 - 18 Mixer and effects research: done -> archive/notes/old-items-sort-2026-12-10.md
 - 21 Keep researching DAWs: in work -> archive/notes/open-list-details.md
-- 22 Customizability research: partly; Follow merged 46249c9 (on by default); presets and Settings in batch 3 -> archive/notes/old-items-sort-2026-12-10.md
+- 22 Customizability research: Follow (batch 2), My sounds + Settings defaults (batch 3, e83b4f7) merged; Jon to look -> archive/notes/old-items-sort-2026-12-10.md
 - 23 Whole-program workflow research: preview, search, Ctrl+S, Tap, Loop switch merged (Jon to look); shortcut help and stems (batch 6) left -> archive/notes/old-items-sort-2026-12-10.md
-- 24 Synth and drum machine research: mostly done; sustain pedal in batch 5b -> archive/notes/old-items-sort-2026-12-10.md
+- 24 Synth and drum machine research: sustain pedal merged 70ab6fe (MIDI CC 64 or the key left of 1); Jon to try -> archive/notes/old-items-sort-2026-12-10.md
 - 27 Jon's seven Serum 2 screenshots: research done; layout pass is 30 -> archive/notes/open-list-details.md
-- 28 Serum 2 research, second pass: partly; LFO tools, route on/off (5a), curves, key tracking, unison spread (5b) -> archive/notes/old-items-sort-2026-12-10.md
+- 28 Serum 2 research, second pass: curves, key track, pos spread merged 70ab6fe; LFO tools and route on/off building (5a) -> archive/notes/old-items-sort-2026-12-10.md
 
 ### Layout and windows
 
