@@ -1,4 +1,5 @@
-# HANDOFF: Wavehouse
+#- 121 Bottom INSTRUMENTS strip: a close button (x) on each shrunk instrument bar (Jon, 2026-12-11, picture; given to the round 2 builder) -> HANDOFF
+ HANDOFF: Wavehouse
 
 Read this first in a new session. The rules for this project are in CLAUDE.md.
 
@@ -187,7 +188,7 @@ Song core, then online play, then save and open (Opus, medium). Synth engine, ef
 
 ## Open list (every open item; details in the doc named)
 
-Next free item number: 121
+Next free item number: 122
 
 ### Starting questions (from the start prompt)
 
