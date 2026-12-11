@@ -203,17 +203,17 @@ Next free item number: 79
 
 ### Research and suggestions
 
-- 11 Serum 2 screenshots: mix, effects, matrix: part built; suggestions need Jon -> archive/notes/open-list-details.md
+- 11 Serum 2 screenshots: go, manager picks (Jon, 2026-12-10: "Yes, what you think is best"); being sorted -> archive/notes/open-list-details.md
 - 14 Sequencer suggestions A to L: suggested; see 15 -> archive/notes/open-list-details.md
-- 16 Piano roll research: suggested, needs Jon -> archive/notes/open-list-details.md
-- 17 Playlist and clips research: suggested, needs Jon -> archive/notes/open-list-details.md
-- 18 Mixer and effects research: suggested, needs Jon -> archive/notes/open-list-details.md
+- 16 Piano roll research: go, manager picks (Jon, 2026-12-10: "Yes, what you think is best"); being sorted -> archive/notes/open-list-details.md
+- 17 Playlist and clips research: go, manager picks (Jon, 2026-12-10: "Yes, what you think is best"); being sorted -> archive/notes/open-list-details.md
+- 18 Mixer and effects research: go, manager picks (Jon, 2026-12-10: "Yes, what you think is best"); being sorted -> archive/notes/open-list-details.md
 - 21 Keep researching DAWs: in work -> archive/notes/open-list-details.md
-- 22 Customizability research: suggested, needs Jon -> archive/notes/open-list-details.md
-- 23 Whole-program workflow research: suggested, needs Jon -> archive/notes/open-list-details.md
-- 24 Synth and drum machine research: some held, needs Jon -> archive/notes/open-list-details.md
+- 22 Customizability research: go, manager picks (Jon, 2026-12-10: "Yes, what you think is best"); being sorted -> archive/notes/open-list-details.md
+- 23 Whole-program workflow research: go, manager picks (Jon, 2026-12-10: "Yes, what you think is best"); being sorted -> archive/notes/open-list-details.md
+- 24 Synth and drum machine research: go, manager picks (Jon, 2026-12-10: "Yes, what you think is best"); being sorted -> archive/notes/open-list-details.md
 - 27 Jon's seven Serum 2 screenshots: research done; layout pass is 30 -> archive/notes/open-list-details.md
-- 28 Serum 2 research, second pass: suggested, needs Jon -> archive/notes/open-list-details.md
+- 28 Serum 2 research, second pass: go, manager picks (Jon, 2026-12-10: "Yes, what you think is best"); being sorted -> archive/notes/open-list-details.md
 
 ### Layout and windows
 
