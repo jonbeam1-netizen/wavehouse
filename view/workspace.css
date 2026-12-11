@@ -177,6 +177,10 @@
 .browser-pane .sound-cell:has(> .sound-item.is-current) { background: var(--browser-row-current); }
 .browser-pane .sound-item.is-current { background: none; color: var(--browser-row-current-mark); }
 .browser-pane .sound-tag { color: var(--browser-tag); }
+/* A narrow Browser gives the whole line to the name (the preset packs' names are longer); the
+   kind is still in the kind filter above and in the hint. */
+.browser-pane .sound-items { container-type: inline-size; container-name: blist; }
+@container blist (max-width: 15rem) { .browser-pane .sound-tag { display: none; } }
 .browser-pane .mine-tools { background: var(--browser-row-hover); }
 .browser-pane .browser-sub {
   display: flex;

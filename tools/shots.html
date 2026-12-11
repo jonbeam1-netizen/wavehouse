@@ -220,6 +220,9 @@ const VIEWS = {
   'item81-styles': [...START, { layout: 'default' }, { beat: true }, { act: ['tabSelect', { group: 'presetGenre', id: 'trap' }] }],
   'item81-styles-kind': [...START, { layout: 'default' }, { beat: true }, { act: ['tabSelect', { group: 'presetGenre', id: 'house' }] }, { act: ['tabSelect', { group: 'presetTag', id: 'bass' }] }],
   'item81-styles-synth': [...SYNTH, { act: ['tabSelect', { group: 'presetGenre', id: 'lofi' }] }, { act: ['presetOpen'] }],
+  // The Browser's synth sounds scrolled into view, with a style picked (the restyle of item 84 with item 81).
+  'item81-browser-trap': [...START, { layout: 'default' }, { beat: true }, { act: ['tabSelect', { group: 'presetGenre', id: 'trap' }] }, { scrollTo: '.browser-pane .sound-styles', wait: 300 }],
+  'item81-browser-house-bass': [...START, { layout: 'default' }, { beat: true }, { act: ['tabSelect', { group: 'presetGenre', id: 'house' }] }, { act: ['tabSelect', { group: 'presetTag', id: 'bass' }] }, { scrollTo: '.browser-pane .sound-styles', wait: 300 }],
   // One window alone, as large as it gets.
   sequencer: [...START, { layout: 'default' }, { beat: true }, { only: 'sequencer' }],
   pianoroll: [...START, { layout: 'default' }, { only: 'pianoroll' }],
