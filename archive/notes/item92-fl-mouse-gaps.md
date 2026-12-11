@@ -19,3 +19,5 @@ Playlist:
 4. Optional right-drag slice; track header actions later.
 Keep (Jon's earlier decisions): both-end resize (19), wheel over ruler zooms (75), ruler drag = loop range (79), click empty with selection = deselect (66).
 Open for Jon: double-click on playlist ruler (marker now vs FL clear selection); Alt+wheel over note = velocity; right-drag slice now or later.
+
+Jon, 2026-12-10: "Anything that FL does, do it." So: double-click on the playlist ruler clears the loop range (FL); Alt+wheel over a note = velocity; right-drag slice now; build every optional FL item listed. Still keep his explicit earlier asks (19 both-end resize, 75 wheel over ruler zooms, 79 ruler drag sets the loop) since they do not remove an FL way of working.
