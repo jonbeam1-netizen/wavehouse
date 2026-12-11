@@ -186,7 +186,7 @@ Song core, then online play, then save and open (Opus, medium). Synth engine, ef
 
 ## Open list (every open item; details in the doc named)
 
-Next free item number: 94
+Next free item number: 95
 
 ### Starting questions (from the start prompt)
 
@@ -254,6 +254,7 @@ Next free item number: 94
 - 90 Pattern keeps playing empty bars after notes are removed: bug report (Jon, 2026-12-10: "My friend clicked on the pianoroll for the sequencer a few bars then clicked them away and it keeps going all the way through those bars that arent there anymore"); seen on published 0.006, which had no auto length; item 66 (unpublished) should shrink it; to prove with a real-click play check (paint in the piano roll, right-click them away, pattern back to 1 bar); FIXED with 93 on branch worktree-agent-a4f89beb892d646f9 (ca66ac0, 3166ffc): same cause, the undo / redo order of pattern length fits; real-click check passes; to merge after the FL track builder -> patternFit.js
 - 92 Piano roll and playlist mouse handling the same as FL Studio (piano roll part BUILT on branch worktree-agent-a85193e489d5a929e 6a74347, all 8 gap items, all checks pass; playlist part BUILT on branch worktree-agent-a3f62d496be85d383 (5435135, includes batch 4), all checks pass; both MERGED on main (19eec4a, d082b48), full check running; left: Ctrl+right-drag zoom to area (no format change, to build), per-block mute and track names/colours/menu (need a format change; ask Jon)) (clicks, drags, right-drag delete, Shift / Ctrl / Alt modifiers, resizing, slicing, selecting, wheel): go; first a gap list against FL's public manual, then build; after the restyle, playlist part after batch 4 merges (Jon, 2026-12-10: "make the piano roll and playlist mechanically work the same as FL Studio's. Like mouse-wise"; "keep working on this all night") -> HANDOFF
 - 93 Undo bug: a note added past the pattern end and then moved / resized in one gesture (also a plain Draw-drag); after undo the pattern stays one bar too long; likely the order of patternFit undo steps in song/store.js; found by the item 92 builder; to fix with item 90; FIXED (see 90), all checks pass on branch -> patternFit.js
+- 94 Browser: long empty-state texts become hover hints, and every section collapses on its caption: go (Jon, 2026-12-10, picture of This song's sounds / My sounds: "these need to be a hover message or something they take waaay too much room, or have both tabs collapsable"; manager picked both), with item 91 -> HANDOFF
 - 79 Loop range on the playlist: merged 46249c9: drag either edge, drag inside moves it, drag outside draws a new one; Jon to look -> archive/notes/old-items-sort-2026-12-10.md
 
 ### Mixer and effects
