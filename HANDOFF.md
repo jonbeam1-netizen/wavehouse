@@ -290,7 +290,7 @@ Next free item number: 84
 - 80 Clone pattern button by the pattern picker: mock-up sent (A: button after "+", B: as now); waits for Jon's pick -> reference/shots/clone/clone-a-b.png
 - 81 Preset pack, 80 to 120 sounds: go (Jon, 2026-12-10: "Yes. Make them good and unique/distinct to the genre but good sounding") -> archive/notes/old-items-sort-2026-12-10.md
 - 82 New song starts blank: decided (Jon, 2026-12-10: "No, keep blank with one synth instrument and drums like we have"); no starter song -> HANDOFF Decisions
-- 83 Instrument kind shown on the sequencer name buttons: asked Jon A/B/C (Jon, 2026-12-10, photo of 0.006: "Where it says kite pluck and punchbox it should better show what type of instrument it is with an icon or something") -> HANDOFF
+- 83 Instrument kind shown on the sequencer name buttons: go A, an icon left of the name (also browser and Instruments bar), with batch 2 (Jon, 2026-12-10, photo of 0.006: "Where it says kite pluck and punchbox it should better show what type of instrument it is with an icon or something") -> HANDOFF
 
 ### Standing instructions
 
