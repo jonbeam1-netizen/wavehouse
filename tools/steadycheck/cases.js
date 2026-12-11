@@ -1260,6 +1260,8 @@ export const CASES = [
       redrawAll(c);
     }),
     after: (c) => { c.d.ui().openChoice = ''; c.d.ui().playlist.snap = 'beat'; c.d.act('tabSelect', { group: 'plTool', id: 'draw' }); redrawAll(c); },
+    // The magnet keeps one width whatever snap it names (its names are stacked), so its width never changes.
+    sameWidthOk: true,
   },
 
   // ------------------------------------------------------------------ the whole desk at once
