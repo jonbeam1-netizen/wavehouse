@@ -186,7 +186,7 @@ Song core, then online play, then save and open (Opus, medium). Synth engine, ef
 
 ## Open list (every open item; details in the doc named)
 
-Next free item number: 91
+Next free item number: 92
 
 ### Starting questions (from the start prompt)
 
@@ -299,6 +299,7 @@ Next free item number: 91
 - 87 Tempo box editing the FL way: go A (Jon, 2026-12-10: "Adjusting the BPM makes no sense right now"; picked A: drag whole part 1 BPM, decimals fine, wheel ±1, double-click types), with the look builder -> HANDOFF
 - 88 Mixer look: master its own shade, strips alternate two greys like the sequencer: go (Jon, 2026-12-10: "Have our mixer look better, the master be its own shade or color and the other mixer tracks should be like our sequencer switching off different grey every other track"), with the look builder -> HANDOFF
 - 89 Mixer strips slimmer but readable: go (Jon, 2026-12-10, photo of the mixer: "Can we make these even slimmer skinnier? But visible"; then: "Not because I want more to fit on screen, I just want more screen space in general for everything"), with item 88 -> HANDOFF
+- 91 Whole UI makes sense at a glance: busy areas grouped and connected with outlines, lines and shades (sequencer, piano roll, playlist, synth window, effects, dialogs), same language as the restyle 84-89: go, after the restyle and before phone mode (Jon, 2026-12-10: "The UI throughout needs to make sense if it's busy then design it in a way to outline and connect things with visual marks/lines/shades") -> HANDOFF
 
 ### Standing instructions
 
