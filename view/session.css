@@ -166,8 +166,11 @@
 .settings-panel > .setting-group + * { margin-top: -0.3rem; }
 .menu-sheet > .setting-group + * { margin-top: -2px; }
 
-.lib-list { display: grid; gap: 1px; max-height: 18rem; overflow: auto; min-width: 20rem; }
-.lib-row { display: flex; align-items: center; gap: 0.3rem; border-radius: var(--r-1); }
+/* One column as wide as the list: a long name is cut short with …, so the rows never scroll sideways
+   and each row's × stays in view. */
+.lib-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; max-height: 18rem; overflow-x: hidden; overflow-y: auto; min-width: 20rem; }
+.lib-row { display: flex; align-items: center; gap: 0.3rem; min-width: 0; border-radius: var(--r-1); }
+.lib-row > :not(.lib-open) { flex: none; }
 .lib-row.is-current { box-shadow: inset 2px 0 0 var(--accent); }
 
 .lib-open {
