@@ -14,6 +14,11 @@
 // It cannot drag a real browser's edge: the frame is resized instead, which the game sees as the
 // same resize. It proves where things are, not how they look. Results show on the page and on
 // window.GAME.debug.resizeCheck. ?only=W1,F runs only the walks whose code starts so.
+//
+// P (item 64, phone mode): the game with ?phone=1 in a frame of a phone's size, turned on its side
+// and back, and made a tablet's size, on three tabs: phone mode stays on, the tab's window stays
+// alone and maximised over the whole desk, the phone bar sits at the foot of the screen, the page
+// never scrolls, and turned back every part is where it was.
 
 /**
  * @typedef {Object} Result
@@ -412,9 +417,79 @@ async function main() {
     }
   }
 
-  check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
+  if (want('P')) await phoneWalk();
+
+  check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   render(true);
+}
+
+/**
+ * Item 64: phone mode turned round. A frame of its own, started with ?phone=1.
+ * @returns {Promise<void>}
+ */
+async function phoneWalk() {
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'width:390px;height:844px;border:0;position:absolute;left:-4000px;top:0';
+  frame.src = '../index.html?mute=1&phone=1';
+  document.body.appendChild(frame);
+  await new Promise((r) => frame.addEventListener('load', r, { once: true }));
+  const fwin = /** @type {any} */ (frame.contentWindow);
+  fwin.addEventListener('error', (/** @type {any} */ e) => errors.push('P error: ' + (e.message || e)));
+  const started = await until(() => !!(fwin.GAME && fwin.GAME.debug && fwin.GAME.debug.act), 15000);
+  check('P the game starts in phone mode (?phone=1)', started && fwin.GAME.debug.info().phone === true);
+  if (!started) { frame.remove(); return; }
+  const d = fwin.GAME.debug;
+  const doc = /** @type {Document} */ (fwin.document);
+  const settle = async () => {
+    await until(() => d.drawn(), 6000);
+    await Promise.race([new Promise((r) => fwin.requestAnimationFrame(() => r(undefined))), sleep(1500)]);
+    await until(() => d.drawn(), 6000);
+  };
+  const size = async (/** @type {number} */ fw, /** @type {number} */ fh) => {
+    frame.style.width = fw + 'px';
+    frame.style.height = fh + 'px';
+    await until(() => fwin.innerWidth === fw && fwin.innerHeight === fh, 3000);
+    await sleep(60);
+    fwin.dispatchEvent(new fwin.Event('resize'));
+    await settle();
+    await sleep(60);
+    await settle();
+  };
+  /** @param {string} sel @returns {string} */
+  const box = (sel) => { const el = doc.querySelector(sel); if (!el) return 'none'; const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((v) => Math.round(v)).join(','); };
+  d.act('newSong');
+  await until(() => d.ui().screen === 'work', 5000);
+  await settle();
+  for (const tab of ['sequencer', 'pianoroll', 'instrument']) {
+    await size(390, 844);
+    d.act('phoneTab', { id: tab });
+    await settle();
+    const start = { top: box('.topbar'), bar: box('.phone-bar'), desk: box('.desk') };
+    for (const [fw, fh] of [[844, 390], [768, 1024], [390, 844]]) {
+      await size(fw, fh);
+      const list = d.windows.list().filter((/** @type {any} */ x) => x.shown);
+      const one = list.length === 1 ? list[0] : null;
+      const D = doc.querySelector('.desk');
+      const F = one ? doc.querySelector('.win[data-win="' + one.id + '"]') : null;
+      const dr = D ? D.getBoundingClientRect() : null;
+      const fr = F ? F.getBoundingClientRect() : null;
+      const B = doc.querySelector('.phone-bar');
+      const br = B ? B.getBoundingClientRect() : null;
+      const de = doc.documentElement;
+      const bad = [];
+      if (d.info().phone !== true) bad.push('phone mode went off');
+      if (!one || !(tab === 'instrument' ? one.id.startsWith('instrument') : one.id === tab)) bad.push('shown: ' + list.map((/** @type {any} */ x) => x.id).join(','));
+      else if (!one.max) bad.push(one.id + ' is not maximised');
+      if (!dr || !fr || Math.abs(fr.width - dr.width) > 1.5 || Math.abs(fr.height - dr.height) > 1.5 || Math.abs(fr.left - dr.left) > 1.5 || Math.abs(fr.top - dr.top) > 1.5) bad.push('the window does not fill the desk: ' + box('.win:not([hidden])') + ' on ' + box('.desk'));
+      if (!br || Math.abs(br.bottom - fh) > 1.5 || Math.abs(br.width - fw) > 1.5) bad.push('the phone bar is not along the foot: ' + box('.phone-bar'));
+      if (de.scrollWidth > de.clientWidth || de.scrollHeight > de.clientHeight || fwin.scrollX || fwin.scrollY) bad.push('the page scrolls ' + de.scrollWidth + 'x' + de.scrollHeight);
+      const back = fw === 390;
+      if (back && (box('.topbar') !== start.top || box('.phone-bar') !== start.bar || box('.desk') !== start.desk)) bad.push('not back where it was: ' + box('.topbar') + ' / ' + box('.phone-bar') + ' / ' + box('.desk') + ' (was ' + start.top + ' / ' + start.bar + ' / ' + start.desk + ')');
+      check('P phone mode, the ' + tab + ' tab, ' + (back ? 'turned back to ' : 'at ') + fw + ' x ' + fh, bad.length === 0, bad.join('; '));
+    }
+  }
+  frame.remove();
 }
 
 main();
