@@ -41,6 +41,7 @@ import { createLayoutMenu } from './layoutMenu.js';
 import { createPatternPicker } from './patternList.js';
 import { instWindowOf, frontWindow } from '../windows.js';
 import { createHintBar } from './hintBar.js';
+import { createTempoBox } from './tempoBox.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Defs} Defs */
@@ -199,7 +200,8 @@ export function createTopBar(ctx) {
 
   const limits = ctx.defs.limits;
   const bpmDef = { id: 'bpm', name: 'Tempo', kind: /** @type {'number'} */ ('number'), min: limits.bpmMin, max: limits.bpmMax, default: 120, curve: 'lin', unit: '', step: 0.01 };
-  const tempo = W.createNumberBox({ def: bpmDef, scope: 'song', unit: 'BPM', digits: 2 });
+  // Item 87: the tempo the FL way: the whole BPM and the hundredths are two drag zones (view/tempoBox.js).
+  const tempo = createTempoBox({ def: bpmDef, scope: 'song', unit: 'BPM' });
   // Batch 1 (item 23 D): Tap tempo, right of the tempo (appTap.js). While tapping it is lit and the
   // tempo box shows the tapped tempo; the song's tempo is set once, when the tapping stops. Its word
   // never changes, so nothing beside it moves.

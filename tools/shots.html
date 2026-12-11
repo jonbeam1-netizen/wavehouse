@@ -202,6 +202,8 @@ const VIEWS = {
   // Browser scrolled to its Drum kits and to its Built-in sounds.
   'look84': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { beat: true }, { pick: 'synth' },
     { mineSave: 'Night Bass' }, { mineSave: 'Glass Lead' }, { pick: 'sampler' }, { mineSave: 'Air Hold' }, { act: ['mineNoteClose'] }, { act: ['soundPreview', { id: 'MINE0' }] }, { act: ['songSeek', { step: 150 }], wait: 400 }],
+  // Item 87: the tempo's field to type in, open (as after a double-click on the tempo).
+  'look87-typing': [...START, { layout: 'default' }, { beat: true }, { focusEl: '.topbar .tempo-input', wait: 300 }],
   'look84-kits': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { beat: true }, { pick: 'synth' },
     { mineSave: 'Night Bass' }, { mineSave: 'Glass Lead' }, { pick: 'sampler' }, { mineSave: 'Air Hold' }, { act: ['mineNoteClose'] }, { act: ['soundPreview', { id: 'MINE0' }] }, { browserTo: 'Drum kits', wait: 400 }],
   'look84-bank': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { beat: true }, { pick: 'synth' },

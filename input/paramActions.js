@@ -14,6 +14,9 @@ import { toNorm, fromNorm, snapValue, rangeOf, defaultOf } from './paramMath.js'
  *           one-shot change (click, list, typed, reset); mods: the keys held during a click
  * @property {(info: ControlInfo, normSteps: number, via: string, wrap?: boolean) => void} nudge
  *           move by normSteps of the knob's travel (a stepped control moves by whole steps, sign only)
+ * @property {(info: ControlInfo, amount: number, via: string) => void} stepBy
+ *           item 87: move by an amount in the value's own units (the tempo's 1 BPM or 0.01), quick
+ *           repeats joined into one undo step like nudge
  * @property {(info: ControlInfo) => void} reset   back to the default
  */
 
@@ -88,6 +91,13 @@ export function createParamActions(emit, newGesture, joinMs) {
       } else {
         v = snapValue(fromNorm(toNorm(base, def) + normSteps, def), def);
       }
+      remember(info, v, via, gesture);
+      if (v !== base) send(info, v, 'end', gesture, via);
+    },
+    stepBy(info, amount, via) {
+      // Item 87: by an amount in the value's own units (the tempo: 1 BPM, 0.01), joined like nudge.
+      const { gesture, base } = joined(info, via);
+      const v = snapValue(base + amount, info.def);
       remember(info, v, via, gesture);
       if (v !== base) send(info, v, 'end', gesture, via);
     },

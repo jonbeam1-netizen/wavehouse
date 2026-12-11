@@ -452,6 +452,23 @@ export const CASES = [
     after: (c) => { drag(c, 'song', 'bpm', 120); letGo(c, 'song', 'bpm'); },
     sameWidthOk: true,
   },
+  // Item 87: the tempo's two drag zones and its field to type in (a double-click): the whole part
+  // and the hundredths change, the field shows and goes; nothing beside them moves, at 1920 and 1366.
+  ...[1920, 1366].map((w) => /** @type {Case} */ ({
+    item: 'T12', name: 'top bar at ' + w + ' px: the tempo at 40.00, 239.99, typed in (the field shows), then left (nothing beside it moves)',
+    prep: async (c) => { await c.size(w, w === 1920 ? 1080 : 768); },
+    subject: (c) => c.q('.topbar .tempo-field'),
+    text: (c) => { const z = c.q('.topbar .tempo-whole'); const f = c.q('.topbar .tempo-frac'); return (z ? z.textContent : '') + '.' + (f ? f.textContent : '') + (c.doc.activeElement === c.q('.topbar .tempo-input') ? ' typing' : ''); },
+    around: (c) => [...barKids(c), ...all(c.q('.topbar'), '.tbtn, .pill-btn, .numbox, .tempo-zone, .tempo-input, .numbox-unit')],
+    states: [
+      (c) => { drag(c, 'song', 'bpm', 40); letGo(c, 'song', 'bpm'); },
+      (c) => { drag(c, 'song', 'bpm', 239.99); letGo(c, 'song', 'bpm'); },
+      (c) => { const i = /** @type {HTMLInputElement|null} */ (c.q('.topbar .tempo-input')); if (i) { i.focus(); i.select(); } },
+      (c) => { const i = /** @type {HTMLInputElement|null} */ (c.q('.topbar .tempo-input')); if (i) i.blur(); },
+    ],
+    after: async (c) => { drag(c, 'song', 'bpm', 120); letGo(c, 'song', 'bpm'); await c.size(1920, 1080); },
+    sameWidthOk: true,
+  })),
   ...[1920, 1366].map((w) => /** @type {Case} */ ({
     item: 'H1', name: 'hint bar at ' + w + ' px: nothing, a short hint, a very long one, a knob with its value, nothing (nothing beside it moves)',
     prep: async (c) => { await c.size(w, w === 1920 ? 1080 : 768); },

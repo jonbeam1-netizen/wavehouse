@@ -33,6 +33,8 @@ import { SURFACE_HANDLERS } from './surfaces.js';
  * @property {number} doublePressMs    two presses closer than this are a double-click
  * @property {number} dragStartPixels  the pointer must move this far before a press becomes a drag
  * @property {number} gestureJoinMs    quick repeats closer than this share one undo step
+ * @property {number} [stepPixels]     item 87: pixels of drag per step of a control that drags in
+ *                                     steady steps (data-drag-step: the tempo's whole BPM and hundredths)
  */
 
 /**
@@ -281,6 +283,14 @@ export function startPointer(deps) {
       params.reset(info);
       return;
     }
+    // Item 87: a part of a number box that drags in steps (the tempo's whole BPM, its hundredths):
+    // a double-click types a value in the box's field; a single click does nothing.
+    if (kind === 'number' && el.dataset.typeIn && isDoublePress(el, ev, cfg)) {
+      const box = el.closest('.numbox');
+      const field = box ? box.querySelector('input') : null;
+      if (field instanceof HTMLInputElement) { field.focus({ preventScroll: true }); field.select(); }
+      return;
+    }
     if (kind !== 'number' && isDoublePress(el, ev, cfg)) {
       // What a double-click does is the player's choice: back to the default, or type a value.
       const prefs = deps.prefs ? deps.prefs() : null;
@@ -295,6 +305,8 @@ export function startPointer(deps) {
       norm: toNorm(info.value, info.def), startValue: info.value, lastValue: info.value,
       x0: ev.clientX, y0: ev.clientY, lastX: ev.clientX, lastY: ev.clientY,
       moved: false, gesture: '', pixels: travelPixels(info, cfg),
+      // Item 87: steady steps (data-drag-step per stepPixels of drag) instead of a knob's travel.
+      dragStep: Number(el.dataset.dragStep) || 0, stepPx: Math.max(1, cfg.stepPixels || 6), acc: 0,
     };
   }, { signal });
 
@@ -391,8 +403,15 @@ export function startPointer(deps) {
     a.lastX = ev.clientX;
     a.lastY = ev.clientY;
     // Shift is read on every move, so pressing it mid-drag slows down from where the knob is.
-    a.norm = Math.min(1, Math.max(0, a.norm + (delta / a.pixels) * (ev.shiftKey ? cfg.fineFactor : 1)));
-    const value = snapValue(fromNorm(a.norm, a.info.def), a.info.def);
+    let value;
+    if (a.dragStep) {
+      // Item 87: one step (1 BPM, or 0.01 on the hundredths) per stepPixels, whatever the value.
+      a.acc += delta * (ev.shiftKey ? cfg.fineFactor : 1);
+      value = snapValue(a.startValue + Math.trunc(a.acc / a.stepPx) * a.dragStep, a.info.def);
+    } else {
+      a.norm = Math.min(1, Math.max(0, a.norm + (delta / a.pixels) * (ev.shiftKey ? cfg.fineFactor : 1)));
+      value = snapValue(fromNorm(a.norm, a.info.def), a.info.def);
+    }
     if (!a.moved) {
       a.moved = true;
       a.gesture = newGesture();
@@ -595,9 +614,10 @@ export function startPointer(deps) {
       // Escape mid-drag sends the value back to where it started, inside the same undo step.
       const value = how === 'cancel' ? a.startValue : a.lastValue;
       params.send(a.info, value, 'end', a.gesture, 'drag');
-    } else if (how === 'up' && a.info.control === 'number') {
-      // A click on a number box without dragging starts typing in it.
-      const input = /** @type {HTMLInputElement} */ (a.info.el);
+    } else if (how === 'up' && a.info.control === 'number' && a.info.el instanceof HTMLInputElement) {
+      // A click on a number box without dragging starts typing in it (not on a stepped part of
+      // one, item 87: that types on a double-click).
+      const input = a.info.el;
       input.focus({ preventScroll: true });
       if (typeof input.select === 'function') input.select();
     }
@@ -700,6 +720,16 @@ export function startPointer(deps) {
       const steps = Math.trunc(rest);
       wheelRest.set(el, rest - steps);
       for (let i = 0; i < Math.abs(steps); i++) params.nudge(info, Math.sign(steps), 'wheel');
+      return;
+    }
+    if (el instanceof HTMLElement && el.dataset.wheelStep) {
+      // Item 87: whole steps a notch (1 BPM on the tempo's whole part, 0.01 on its hundredths or
+      // with Shift), trackpad ticks added up until they make one.
+      const rest = (wheelRest.get(el) || 0) + notches;
+      const steps = Math.trunc(rest);
+      wheelRest.set(el, rest - steps);
+      const per = Number(ev.shiftKey && el.dataset.wheelFine ? el.dataset.wheelFine : el.dataset.wheelStep) || 0;
+      if (steps && per) params.stepBy(info, steps * per, 'wheel');
       return;
     }
     params.nudge(info, notches * cfg.wheelStep * (ev.shiftKey ? cfg.fineFactor : 1), 'wheel');

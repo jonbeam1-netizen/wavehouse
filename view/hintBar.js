@@ -298,7 +298,8 @@ export function createHintBar(ctx) {
     }
     const kind = seen.control || (info ? (info.def.kind === 'number' ? 'knob' : info.def.kind) : '');
     const scopeKind = target.scope.split(':')[0];
-    const moves = H.how[scopeKind + '.' + kind] || H.how[kind] || '';
+    // A control's own hint may name its own mouse moves (item 87: the tempo's two drag zones).
+    const moves = (own && own.how) || H.how[scopeKind + '.' + kind] || H.how[kind] || '';
     return { name: n, value: v, how: moves, text: sentence, idle: false };
   }
 

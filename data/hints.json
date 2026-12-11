@@ -45,6 +45,21 @@
       "name": "Time",
       "text": "Where the music is in minutes and seconds, from the start of the song (00:00.0)."
     },
+    "top.tempo.whole": {
+      "name": "Tempo",
+      "text": "How fast the song plays. Drag the whole number for 1 BPM steps, the decimals for 0.01.",
+      "how": "Drag up or down: 1 BPM · Wheel: 1 · Shift+wheel: 0.01 · Double-click: type · Ctrl+click: 120"
+    },
+    "top.tempo.frac": {
+      "name": "Tempo",
+      "text": "The tempo's decimals: drag up or down for 0.01 BPM steps, to fine-tune.",
+      "how": "Drag up or down: 0.01 BPM · Wheel: 0.01 · Double-click: type · Ctrl+click: 120"
+    },
+    "top.tempo.type": {
+      "name": "Tempo",
+      "text": "Type a tempo (40 to 240). Enter keeps it, Escape puts the old one back.",
+      "how": "Enter: keep · Escape: undo"
+    },
     "top.load": {
       "name": "Voices and load",
       "text": "Notes sounding now, and how busy the sound engine is (100% = one core full)."

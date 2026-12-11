@@ -884,6 +884,8 @@
   /* Top bar look (items 85, 86) */
   --topbar-bpm-fs-narrow: 1.2rem;
   --topbar-bpm-line: rgba(232, 178, 74, 0.32);
+  /* Top bar look (items 85, 86) */
+  --topbar-bpm-zone-hover: rgba(232, 178, 74, 0.14);
 }
 
 /* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560
@@ -1077,7 +1079,7 @@ button { font: inherit; color: inherit; }
 .topbar.is-tight .topbar-row-2 .cl-out > .readout, .topbar.is-tight .readout-caption { display: none; }
 /* Item 85: in a narrow bar the tempo's digits are a little smaller, and in a very small one the thin
    lines inside the clusters go. */
-.topbar.is-narrow .tempo-group .numbox-input { font-size: var(--topbar-bpm-fs-narrow); }
+.topbar.is-narrow .tempo-field { font-size: var(--topbar-bpm-fs-narrow); }
 .topbar.is-tight .topbar-cluster-div { display: none; }
 .topbar.is-tight .hint-bar { min-width: var(--hint-bar-w-tight); flex-basis: var(--hint-bar-w-tight); }
 .topbar.is-tight { --pat-picker-w: var(--pat-picker-w-tight); }
@@ -1257,7 +1259,15 @@ button { font: inherit; color: inherit; }
    small quiet "BPM". */
 .topbar:not(.is-mid) .readout-fixed-time { min-width: 6ch; }
 /* The tempo's box is as wide as "240.00" in its own digits (not the field's default character room). */
-.tempo-group .numbox-input { width: 5.5ch; font-size: var(--topbar-bpm-fs); font-weight: 700; letter-spacing: -0.01em; color: var(--topbar-bpm-text); }
+.tempo-field { position: relative; display: inline-flex; align-items: baseline; justify-content: flex-end; width: 5.5ch; line-height: 1.15; font-size: var(--topbar-bpm-fs); font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; color: var(--topbar-bpm-text); }
+/* Item 87: the whole BPM and the hundredths are two drag zones, lit under the pointer. */
+.tempo-zone { border-radius: var(--r-1); cursor: ns-resize; touch-action: none; }
+.tempo-whole { min-width: 3ch; text-align: right; }
+.tempo-zone:hover { background: var(--topbar-bpm-zone-hover); }
+/* The field to type in lies over the zones, seen only while it has the keyboard (a double-click). */
+.tempo-group .tempo-input { position: absolute; inset: 0; box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; font: inherit; letter-spacing: inherit; color: inherit; text-align: right; background: transparent; opacity: 0; pointer-events: none; }
+.tempo-box:focus-within .tempo-input { opacity: 1; pointer-events: auto; cursor: text; }
+.tempo-box:focus-within .tempo-zone, .tempo-box:focus-within .tempo-dot { visibility: hidden; }
 /* Jon: "Make the BPM more standout": the accent digits and a quiet accent edge (hover and focus keep theirs). */
 :where(.tempo-group) .numbox { border-color: var(--topbar-bpm-line); }
 .tempo-group .numbox-unit { font-size: var(--fs-2xs); font-weight: 650; letter-spacing: var(--track); color: var(--topbar-unit-text); }

@@ -520,6 +520,86 @@ async function checkBatch1(win, d) {
     check('item 86: after the stop the time is back at the play start (00:00)', back === start, back);
   }
 
+  // ---- Item 87: the tempo the FL way, with the real pointer and wheel: the whole BPM and the
+  // hundredths are two drag zones (6 px a step, data/keymap.json drag.stepPixels).
+  {
+    const wholeZ = /** @type {HTMLElement|null} */ (doc.querySelector('.topbar .tempo-whole'));
+    const fracZ = /** @type {HTMLElement|null} */ (doc.querySelector('.topbar .tempo-frac'));
+    const field = /** @type {HTMLInputElement|null} */ (doc.querySelector('.topbar .tempo-input'));
+    const bpm = () => song().bpm;
+    const near = (/** @type {number} */ a, /** @type {number} */ b) => Math.abs(a - b) < 1e-6;
+    d.store.request({ op: 'songSet', key: 'bpm', value: 120 });
+    await shown(d);
+    const up30 = async (/** @type {HTMLElement} */ z) => { const r = z.getBoundingClientRect(); await drag(win, z, r.left + r.width / 2, r.top + r.height / 2 - 30); await shown(d); };
+    const wheel = async (/** @type {HTMLElement} */ z, /** @type {number} */ dy, /** @type {boolean} */ shift) => {
+      const r = z.getBoundingClientRect();
+      z.dispatchEvent(new win.WheelEvent('wheel', { deltaY: dy, deltaX: 0, deltaMode: 0, shiftKey: shift, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true }));
+      await sleep(80);
+    };
+    const both = !!wholeZ && !!fracZ && !!field && wholeZ.textContent === '120' && fracZ.textContent === '00';
+    check('item 87: the tempo shows its whole BPM and its hundredths as two parts ("120" and "00")', both, JSON.stringify({ w: wholeZ && wholeZ.textContent, f: fracZ && fracZ.textContent }));
+    if (both && wholeZ && fracZ && field) {
+      await up30(wholeZ);
+      const afterWhole = bpm();
+      check('item 87: dragging the whole number up 30 px adds 5 BPM (1 BPM per 6 px), the hundredths stay', near(afterWhole, 125), String(afterWhole));
+      d.store.undo();
+      await shown(d);
+      check('item 87: that whole drag is one undo step', near(bpm(), 120), String(bpm()));
+      await up30(fracZ);
+      check('item 87: dragging the hundredths up 30 px adds 0.05 BPM', near(bpm(), 120.05), String(bpm()));
+      d.store.undo();
+      await shown(d);
+      await wheel(wholeZ, -100, false);
+      await wheel(wholeZ, -100, false);
+      check('item 87: two wheel notches up over the whole number add 2 BPM', near(bpm(), 122), String(bpm()));
+      await sleep(700);
+      await wheel(wholeZ, -100, true);
+      check('item 87: Shift + wheel over the whole number adds 0.01 BPM', near(bpm(), 122.01), String(bpm()));
+      await sleep(700);
+      await wheel(fracZ, 100, false);
+      await wheel(fracZ, 100, false);
+      check('item 87: two wheel notches down over the hundredths take 0.02 BPM off', near(bpm(), 121.99), String(bpm()));
+      // A single click does not type; a double-click does.
+      press(win, wholeZ);
+      await sleep(400);
+      await shown(d);
+      const oneClick = doc.activeElement === field;
+      press(win, wholeZ);
+      await sleep(60);
+      press(win, wholeZ);
+      await sleep(80);
+      await shown(d);
+      const typing = doc.activeElement === field && win.getComputedStyle(field).opacity === '1';
+      check('item 87: a single click on the tempo does not type, a double-click opens the field to type in', !oneClick && typing, JSON.stringify({ oneClick, typing }));
+      // Typed text: the browser sends "change" when the field loses the keyboard (Enter blurs it); a
+      // value set from script does not, so the check sends it as the browser would.
+      field.value = '98.5';
+      field.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+      field.dispatchEvent(new win.Event('change', { bubbles: true }));
+      await sleep(80);
+      await shown(d);
+      check('item 87: typing 98.5 and Enter sets the tempo to 98.5', near(bpm(), 98.5) && doc.activeElement !== field, String(bpm()));
+      press(win, fracZ);
+      await sleep(60);
+      press(win, fracZ);
+      await sleep(80);
+      field.value = '200';
+      field.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+      await sleep(80);
+      await shown(d);
+      check('item 87: typing 200 and Escape leaves the tempo as it was (the field shows it again)', near(bpm(), 98.5) && doc.activeElement !== field && field.value === '98.50', String(bpm()) + ' ' + field.value);
+      await sleep(400);
+      const r = wholeZ.getBoundingClientRect();
+      const at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, buttons: 1, ctrlKey: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: true, cancelable: true };
+      wholeZ.dispatchEvent(new win.PointerEvent('pointerdown', at));
+      wholeZ.dispatchEvent(new win.PointerEvent('pointerup', Object.assign({}, at, { buttons: 0 })));
+      await sleep(80);
+      check('item 87: Ctrl + click on the tempo goes back to 120', near(bpm(), 120), String(bpm()));
+    }
+    d.store.request({ op: 'songSet', key: 'bpm', value: 120 });
+    await shown(d);
+  }
+
   // ---- 23 D: Tap tempo with the real pointer: 4 presses 400 ms apart = 150 BPM, set when they stop.
   const tapBtn = /** @type {HTMLElement|null} */ (doc.querySelector('.topbar .tap-btn'));
   const bpm0 = song().bpm;

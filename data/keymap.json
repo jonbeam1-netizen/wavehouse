@@ -82,6 +82,7 @@
     "choicePixels": 14,
     "doublePressMs": 320,
     "dragStartPixels": 3,
-    "gestureJoinMs": 600
+    "gestureJoinMs": 600,
+    "stepPixels": 6
   }
 }
