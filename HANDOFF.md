@@ -222,10 +222,10 @@ Next free item number: 79
 - 30 Synth panel layout pass: in work -> archive/notes/open-list-details.md
 - 31 Skins like Jon's Serum skins: idea, parked -> archive/notes/open-list-details.md
 - 32 Floating windows: built, published 0.003 -> archive/notes/open-list-details.md
-- 33 Switch FL mode / Ableton mode: needs Jon -> archive/notes/open-list-details.md
+- 33 Switch FL mode / Ableton mode: NOT NOW (Jon, 2026-12-10: "just focus on FL, not Ableton stuff") -> archive/notes/open-list-details.md
 - 34 Floating first, FL first: published 0.003 -> archive/notes/open-list-details.md
 - 35 Synth window made small: built; Jon to look -> archive/notes/open-list-details.md
-- 37 More like FL, less Ableton: needs Jon -> archive/notes/open-list-details.md
+- 37 More like FL, less Ableton: go (Jon, 2026-12-10: "just focus on FL"); being sorted -> archive/notes/open-list-details.md
 - 56 Left Tracks column removed: built; Jon to look -> archive/notes/open-list-details.md
 - 59 Hint bar at the top left: merged; Jon to look -> archive/notes/open-list-details.md
 - 60 Clearer look for beginners: merged; Jon to look -> archive/notes/open-list-details.md
