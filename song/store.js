@@ -136,6 +136,7 @@
  * @property {() => {lid: number, edit: Edit}[]} pendingList   the waiting edits, oldest first (copies)
  * @property {() => Song} confirmedSong   a copy of the song without the waiting edits (protocol 12 catchup)
  * @property {(lids: number[]) => void} forget   these waiting edits reached the host: they wait no more
+ * @property {(gesture: string) => boolean} forgetStep   the newest step, of a gesture that ended where it started, is no undo step
  */
 
 import { applyEdit, OP, undoOrder } from './edits.js';
@@ -1054,5 +1055,22 @@ export function createStore(options) {
     pendingList: () => pending.map((p) => ({ lid: p.lid, edit: copyPlain(p.edit) })),
     confirmedSong,
     forget,
+    forgetStep,
   };
+
+  /**
+   * Take the newest undo step off the stack when it is still open and was asked with this gesture:
+   * for a gesture that ended where it started (its edits took back what they did, such as a Shift-drag
+   * copy let go in place: Fable review, finding 9), so no undo step is left that changes nothing. The
+   * song is not touched and the edits already went to friends as usual.
+   * @param {string} gesture
+   * @returns {boolean} true when a step was taken off
+   */
+  function forgetStep(gesture) {
+    const top = undoStack.length > 0 ? undoStack[undoStack.length - 1] : null;
+    if (top === null || typeof gesture !== 'string' || gesture === '' || top.gesture !== gesture || openGesture !== gesture) return false;
+    undoStack.pop();
+    openGesture = null;
+    return true;
+  }
 }

@@ -12,6 +12,7 @@ import {
 } from '../../song/song.js';
 import { buildDefs, DEFAULT_LIMITS } from '../../song/defs.js';
 import { applyEdit, OP, cleanSoundEntry } from '../../song/edits.js';
+import * as EDITS from '../../song/edits.js';
 import {
   routeOf, routeRefusal, canRoute, routeReaches, routeFeeders, reachesMaster, mixerOrder, soloPaths, routeOpen, soloLetsIn, mixerRoutes, ROUTE_TEXT,
 } from '../../song/routes.js';
@@ -3111,6 +3112,33 @@ export function runChecks(recorded) {
       ok(st.song.name === 'Friend' && !!st.song.patterns['g1-1'] && st.song.patterns['g1-1'].lengthSteps === 32, 'song');
       ok(st.undo() && st.song.patternOrder.length === 0 && st.song.name === 'Friend', 'undo');
       return h1 !== '';
+    });
+    r.check('finding 9: a Shift-drag copy let go where it started (copies added, then taken out, in one gesture) leaves no undo step: the next undo takes back the change before it', () => {
+      const st = createStore({ song: makeBase(), defs, playerTag: 'g1' });
+      const h0 = hashSong(st.song);
+      ok(st.request({ op: 'songSet', key: 'name', value: 'Before' }), 'name');
+      const h1 = hashSong(st.song);
+      ok(st.request({ op: 'batch', edits: [{ op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'g1-50', start: 0, length: 24, pitch: 60 } }, fit] }, { gesture: 'copy' }), 'copy');
+      ok(st.request({ op: 'batch', edits: [{ op: 'noteRemove', patternId: 'P1', trackId: 'A', noteId: 'g1-50' }, fit] }, { gesture: 'copy' }), 'back');
+      ok(hashSong(st.song) === h1, 'the copy did not go');
+      const f = /** @type {any} */ (st).forgetStep;
+      ok(typeof f === 'function' && f('other') === false && f('copy') === true, 'the step was not taken off');
+      ok(st.undo() && hashSong(st.song) === h0, 'the undo after it did not take back the name');
+      return !st.canUndo() || 'more undo steps';
+    });
+    r.check('finding 9: removing a lane of a full playlist (more than MAX_BATCH edits) is one edit that applies (batchOf), and its undo is exact', () => {
+      const s = makeBase();
+      for (let i = 0; i < MAX_PLACEMENTS - 3; i++) must(s, { op: OP.placeAdd, placement: { id: 'Z' + i, patternId: 'P2', lane: 3, startStep: i * 2, lengthSteps: 2 } });
+      const h0 = hashSong(s);
+      const list = Object.keys(s.placements).filter((id) => s.placements[id].lane === 3).map((id) => ({ op: 'placeRemove', placementId: id }));
+      for (let lane = 0; lane < 4; lane++) list.push({ op: 'laneSet', lane, key: 'name', value: 'Lane ' + lane });
+      ok(list.length > 4096, 'only ' + list.length);
+      const b = /** @type {any} */ (EDITS).batchOf;
+      ok(typeof b === 'function', 'no batchOf');
+      const u = applyEdit(s, b(list), defs);
+      ok(u !== null && Object.keys(s.placements).length === 3, 'refused or not all removed');
+      ok(applyEdit(s, u, defs) !== null && hashSong(s) === h0, 'undo not exact');
+      return true;
     });
   }
 

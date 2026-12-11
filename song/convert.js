@@ -5,7 +5,9 @@
 //
 // Which play-test saved which format: 0.001 = format 1, 0.002 = format 2, 0.003 = format 3,
 // 0.004 and 0.005 = format 7. Formats 4, 5 and 6 were only ever on the test server between 0.003
-// and 0.004; formats 8 and 9 only on test builds after 0.005 (they still said 0.005).
+// and 0.004; formats 8 and 9 only on test builds after 0.005 (they still said 0.005). 0.006 = format
+// 10; formats 11 to 14 only on test builds after 0.006 (they still said 0.006, so FORMAT_PLAYTEST
+// names 0.006 for them, as the title screen of the build that saved them did).
 //
 // The steps (each also says why the song sounds the same afterwards):
 //   1 -> 2  swing used to be how late the off 16ths are, in steps (0..0.75). It is now an amount
@@ -64,6 +66,12 @@
 //           their defaults: Direction Off. An arp that is off passes every note through untouched,
 //           so the song sounds the same bit for bit (proven on a recorded format 10 song:
 //           tools/oldsongs/song10.json, with automation, engine-check group "convert").
+//   11 -> 12 two players and more (item 78). Every instrument gets `preset: { id: '', name: '' }`
+//           (the name of its sound is not known; the screens show none), and every solo, of the
+//           instruments and of the mixer tracks, is switched off: solo is each player's own now
+//           and never in the song. Notes, knobs, routes and blocks are untouched, so the song
+//           sounds the same bit for bit unless it was saved with something soloed: then
+//           everything that solo silenced is heard again (solo it again to hear it as before).
 //   12 -> 13 the drawn curves (batch 5b). Every synth gets `curves`: the data's starting shapes
 //           (straight lines) for the sources "Velocity (curve)" and "Note (curve)"; drums and
 //           samplers get `curves: []`. No route of an older song can use those sources (they did

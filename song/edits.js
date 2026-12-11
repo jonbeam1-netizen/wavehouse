@@ -2722,3 +2722,20 @@ export function applyEdit(song, edit, defs) {
 export function makeBatch(edits) {
   return { op: OP.batch, edits };
 }
+
+/**
+ * One edit from a list of any length up to MAX_BATCH_TOTAL: the edit itself when there is one, a batch
+ * when it fits in one (MAX_BATCH), else batches of MAX_BATCH inside one batch (Fable review, finding
+ * 9: a change of more than MAX_BATCH edits, such as removing a lane of a full playlist, was refused
+ * as a whole). Still all or nothing.
+ * @param {Edit[]} edits  at least one
+ * @returns {Edit}
+ */
+export function batchOf(edits) {
+  if (edits.length === 1) return edits[0];
+  if (edits.length <= MAX_BATCH) return { op: OP.batch, edits };
+  /** @type {Edit[]} */
+  const chunks = [];
+  for (let i = 0; i < edits.length; i += MAX_BATCH) chunks.push({ op: OP.batch, edits: edits.slice(i, i + MAX_BATCH) });
+  return { op: OP.batch, edits: chunks };
+}
