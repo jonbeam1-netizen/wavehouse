@@ -62,6 +62,10 @@
 //     the question off; one and all saved to a file and that file imported again (names get a number);
 //     a file that is not presets, and one with a broken preset in it, are refused or cut, with the
 //     reason shown; Settings' own defaults clicked (snaps, new note length, the PC piano's octave, kept)
+//   - items 90 and 93 (item90.js): notes drawn across 4 bars and taken away again (piano roll Paint +
+//     right-drag, Draw + right-clicks, step sequencer clicks): the pattern and its block are 1 bar
+//     again and the engine loops 1 bar; a Draw press past the end dragged on, then undo / redo are
+//     exact (that file's header lists them). ?only=item90 runs only those
 //   - item 60 (checkItem60): the hint bar says in plain words what a synth part (oscillator, filter,
 //     routes) and a modulation source (envelope, LFO, random) is
 // Before a click on a canvas (or a look at the screen) that must show what just changed, it waits
@@ -71,6 +75,7 @@
 // Results show on the page and on window.GAME.debug.playCheck.
 
 import { SAVE_VERSION } from '../../version.js';
+import { checkItem90And93 } from './item90.js';
 
 /**
  * @typedef {Object} Result
@@ -181,6 +186,15 @@ async function main() {
   if (!results[0].pass) { render(); return; }
   const d = win.GAME.debug;
   check('it starts muted from the address', d.info().mutedByAddress === true);
+  // ?only=item90: only the checks of items 90 and 93 (a quick run while working on them).
+  if (new URLSearchParams(location.search).get('only') === 'item90') {
+    await until(() => d.engine().status === 'running', 8000);
+    await checkItem90And93(win, d, { check, sleep, until, shown });
+    check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
+    frame.remove();
+    render();
+    return;
+  }
 
   d.act('newSong');
   await sleep(600);
@@ -283,6 +297,7 @@ async function main() {
   await checkItem58(win, d);
   await checkItem58Auto(win, d);
   await checkItem66(win, d);
+  await checkItem90And93(win, d, { check, sleep, until, shown });
   await checkItem68(win, d);
   await checkItem60(win, d);
   await checkItem74(win, d);
