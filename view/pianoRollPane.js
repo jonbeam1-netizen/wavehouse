@@ -31,6 +31,7 @@
 // the note a press would draw are thin layers over the canvas, moved without repainting the
 // notes. Every colour and size comes from the theme (--roll-* in data/themes/default.json).
 
+import { createEditButtons } from './phoneBar.js';
 import * as W from './widgets/index.js';
 import { patternAt, lengthAt, noteName, rollTopRow, patternName, patternTint, BEAT_TICKS, BAR_TICKS } from './patterns.js';
 import { TICKS_PER_STEP, DRUM_BASE_PITCH, playsKeys } from '../song/song.js';
@@ -119,7 +120,7 @@ function box(c, x, y, w, h, r) {
 export const rollViewport = { w: 0, keysW: 0 };
 
 /**
- * @param {{defs: Defs, screen?: Object<string, any>}} ctx   screen: data/hints.json "screen" (the note properties box's words)
+ * @param {{defs: Defs, screen?: Object<string, any>, phone?: boolean}} ctx   screen: data/hints.json "screen" (the note properties box's words); phone: item 64, phone mode
  */
 export function createPianoRollPane(ctx) {
   const pads = ctx.defs.drums.pads;
@@ -175,6 +176,8 @@ export function createPianoRollPane(ctx) {
   // which notes (scale and chord), what shows and the tools menu, the zooms, the lane.
   const tools = [title, W.toolCluster([toolTabs.el, snapBox.el]), W.toolCluster([scaleBtn, chordBtn]),
     W.toolCluster([ghostBtn, toolsBtn, followBtn]), W.toolCluster([zooms, laneBtn])];
+  // Item 64: on a phone, Copy, Paste and Duplicate as buttons (there are no Ctrl keys).
+  if (ctx.phone) tools.splice(2, 0, createEditButtons(ctx.screen, 'tool-cluster'));
 
   // ---- body ----
   const body = W.el('div', 'roll');

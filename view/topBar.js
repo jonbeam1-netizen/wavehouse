@@ -29,6 +29,14 @@
 // very small window), also the Voices / Load readout and the position's caption, and the hint bar
 // and the pattern picker get narrower. The bands' limits are theme values (topbar-band-wide,
 // topbar-band-mid, topbar-band-tight).
+//
+// Item 64, phone mode (ctx.phone): the same parts, laid out for a phone. One bar of essentials:
+// play and stop, Pattern / Song, the pattern picker, the position, the tempo, undo and redo, the
+// sticky Shift / Ctrl / Alt (a tap latches the key until it is tapped again; input/sticky.js) and a
+// "More" button. More opens a sheet with the rest: the name and play-test number, the song and its
+// Song File menu, loop, record, metronome, count-in, snap, Tap, Online, your volume and fullscreen.
+// The hint bar is left out (a finger does not hover). Two rows on a narrow screen, one on a wide one
+// (view/phone.css); the bands above are not used.
 
 import * as W from './widgets/index.js';
 import { STEPS_PER_BAR } from '../song/song.js';
@@ -108,7 +116,7 @@ const FULL_IN = 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4';
 const FULL_OUT = 'M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4';
 
 /**
- * @param {{defs: Defs, name: string, playtest: string, date: string, windows: any, hints?: any, keymap?: any}} ctx
+ * @param {{defs: Defs, name: string, playtest: string, date: string, windows: any, hints?: any, keymap?: any, phone?: boolean}} ctx
  *        windows: data/layouts.json (the windows there are, their names and keys, the built-in layouts)
  *        hints: data/hints.json (the hint bar's words)
  *        keymap: data/keymap.json (batch 6: the shortcut help screen)
@@ -287,16 +295,70 @@ export function createTopBar(ctx) {
   const div = () => W.el('span', 'topbar-cluster-div');
   songBox.classList.add('topbar-cluster', 'cl-song');
   pos.classList.add('topbar-cluster', 'cl-pos');
+  /** @type {ReturnType<typeof createHelpScreen>|null} the help screen, made early in phone mode */
+  let phoneHelp = null;
   const row1 = W.el('div', 'topbar-row topbar-row-1');
-  row1.append(
+  const row2 = W.el('div', 'topbar-row topbar-row-2');
+  // Item 64: the phone's sticky keys and More (made in either mode, shown only in phone mode).
+  const phoneWords = (/** @type {string} */ key, /** @type {string} */ dflt) => (typeof screenWords[key] === 'string' ? screenWords[key] : dflt);
+  /** @type {Map<string, HTMLButtonElement>} */
+  const stickyBtns = new Map();
+  const stickyGroup = W.el('div', 'topbar-cluster sticky-group');
+  stickyGroup.setAttribute('role', 'group');
+  stickyGroup.setAttribute('aria-label', phoneWords('phone.keys', 'Sticky keys'));
+  for (const k of ['shift', 'ctrl', 'alt']) {
+    const b = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn sticky-btn', phoneWords('phone.key.' + k, k)));
+    b.type = 'button';
+    b.dataset.sticky = k;
+    b.setAttribute('aria-pressed', 'false');
+    stickyBtns.set(k, b);
+    stickyGroup.append(b);
+  }
+  const moreBtn = iconButton(ACTION_MENU, phoneWords('phone.more', 'More'), 'M2.5 4h11v1.6h-11zM2.5 7.2h11v1.6h-11zM2.5 10.4h11V12h-11z');
+  moreBtn.dataset.id = 'more';
+  moreBtn.classList.add('more-btn');
+  const moreBackdrop = W.el('div', 'choice-backdrop more-backdrop');
+  moreBackdrop.dataset.action = ACTION_CANCEL;
+  const moreSheet = W.el('div', 'more-sheet');
+  moreSheet.hidden = true;
+  if (ctx.phone) {
+    bar.classList.add('is-phone');
+    // Row 1: the transport, what Play starts, the position, More. Row 2: the pattern and the tempo.
+    // Row 3: the sticky keys, undo and redo. On a wide screen the three rows make one (view/phone.css).
+    const row3 = W.el('div', 'topbar-row topbar-row-3');
+    row1.append(
+      W.group('topbar-cluster cl-transport', [W.group('topbar-group', [play, stop])]),
+      W.group('topbar-cluster cl-mode', [mode.el]),
+      pos,
+      moreBtn,
+    );
+    row2.append(
+      W.group('topbar-cluster cl-pattern', [patterns.el]),
+      W.group('topbar-cluster topbar-group tempo-group', [tempo.el]),
+    );
+    row3.append(
+      stickyGroup,
+      W.group('topbar-cluster topbar-group cl-undo', [undo, redo]),
+    );
+    // The sheet: everything else, in the order of the PC's bar.
+    moreSheet.append(
+      W.group('more-row more-head', [brand, songBox]),
+      W.group('more-row', [W.group('topbar-cluster topbar-group', [loopBtn, rec]), W.group('topbar-cluster topbar-group rec-group', [metro, countBtn, snapBtn]), W.group('topbar-cluster topbar-group', [tapBtn])]),
+      W.group('more-row', [onlineBox, engineNote]),
+      W.group('more-row', [W.group('topbar-cluster cl-out', [load, W.group('topbar-group out-group', [volume.el, mute]), W.group('topbar-group full-group', [full])])]),
+    );
+    const help = createHelpScreen({ keymap: ctx.keymap || null, hints: ctx.hints || null });
+    phoneHelp = help;
+    bar.append(row1, row2, row3, moreBackdrop, moreSheet, agree.el, mineAsk.el, help.el);
+  }
+  if (!ctx.phone) row1.append(
     brand, songBox,
     W.group('topbar-cluster cl-transport', [W.group('topbar-group', [play, stop, loopBtn, rec]), div(), W.group('topbar-group rec-group', [metro, countBtn, snapBtn])]),
     W.group('topbar-cluster cl-pattern', [mode.el, div(), patterns.el]),
     pos,
     W.group('topbar-cluster topbar-group tempo-group', [tempo.el, tapBtn]),
   );
-  const row2 = W.el('div', 'topbar-row topbar-row-2');
-  row2.append(
+  if (!ctx.phone) row2.append(
     hintBar.el,
     // The window buttons and the Layout menu stay together.
     W.group('topbar-cluster cl-windows', [winGroup, div(), W.group('topbar-group', [undo, redo])]),
@@ -310,8 +372,8 @@ export function createTopBar(ctx) {
       W.group('topbar-group full-group', [full])]),
   );
   // Batch 6: the shortcut help screen (F1, Song File ▸ Shortcuts…).
-  const help = createHelpScreen({ keymap: ctx.keymap || null, hints: ctx.hints || null });
-  bar.append(row1, row2, agree.el, mineAsk.el, help.el);
+  const help = phoneHelp || createHelpScreen({ keymap: ctx.keymap || null, hints: ctx.hints || null });
+  if (!ctx.phone) bar.append(row1, row2, agree.el, mineAsk.el, help.el);
   let band = '';
   let bandRoom = '';
   let tenthsShown = true;
@@ -323,6 +385,8 @@ export function createTopBar(ctx) {
    * @returns {void}
    */
   function placeBand(room) {
+    // Item 64: the phone's bar has its own arrangement (view/phone.css), with tenths of a second.
+    if (ctx.phone) return;
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     // The least room (in rem) for each band: theme values (data/themes/default.json, "Top bar bands").
     const wide = W.tokenNumber('--topbar-band-wide', 116);
@@ -382,6 +446,16 @@ export function createTopBar(ctx) {
     update(song, ui, s) {
       placeBand(ui.room);
       W.setClass(winsBtn, 'is-on', ui.menu === /** @type {any} */ ('windows'));
+      // Item 64: the More sheet stays open under the Song File menu and the Online panel opened from it.
+      const sheet = ctx.phone && (ui.menu === 'more' || ui.menu === 'song' || ui.menu === 'open' || ui.menu === 'export' || ui.menu === 'settings' || ui.menu === 'online');
+      moreSheet.hidden = !sheet;
+      W.setClass(moreBtn, 'is-on', !!sheet);
+      W.setClass(bar, 'is-more', !!sheet);
+      for (const [k, b] of stickyBtns) {
+        const on = !!ui.sticky && !!(/** @type {any} */ (ui.sticky))[k];
+        W.setClass(b, 'is-on', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
       W.setClass(winGroup, 'is-open', ui.menu === /** @type {any} */ ('windows'));
       W.setClass(play, 'is-on', s.playing);
       // Record: armed (the dot lit), recording (armed while the music plays: the button lit).

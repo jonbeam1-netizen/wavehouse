@@ -20,6 +20,14 @@
 //
 // uiState.panes and uiState.instOpen are copies of what the manager says, kept here after every
 // change, for the code that only asks "does that window show?".
+//
+// Item 64, phone mode (ui.phone, decided once at start): one window at a time, maximised, picked
+// with the phone bar's tabs (phoneTab { id }: sequencer, pianoroll, playlist, mixer, instrument,
+// browser). Every way a window opens (its keys, a link such as a block's pattern in the piano roll,
+// a name in the sequencer opening its instrument, the Automation window from a clip) becomes a tab
+// change, and phoneFit() then hides every other window and maximises that one. The Browser tab
+// shows the sound browser over the desk (view/phone.css), so the desk never changes size. Nothing
+// of phone mode is saved: the layouts kept for the PC stay as they were.
 
 import * as A from './input/actions.js';
 import { closePopovers, dropHiddenFocus } from './uiState.js';
@@ -46,6 +54,9 @@ import { sizeClass } from './windows.js';
  */
 const FOCUS = { playlist: 'playlist', pianoroll: 'roll', sequencer: 'seq' };
 
+/** Item 64: the phone bar's tabs, in order. A window with no tab of its own (automation, keys) may show too. */
+export const PHONE_TABS = ['sequencer', 'pianoroll', 'playlist', 'mixer', 'instrument', 'browser'];
+
 /**
  * @param {WindowDeps} deps
  */
@@ -68,6 +79,52 @@ export function createWindowActions(deps) {
     return s.layouts;
   }
 
+  /**
+   * Item 64, phone mode: the window of the tab on show alone, maximised and in front; every other
+   * window hidden (an instrument window shrinks to its bar). The Instrument tab shows the picked
+   * track's instrument (opened when it is not). Nothing happens outside phone mode.
+   * @returns {void}
+   */
+  function phoneFit() {
+    if (!ui.phone) return;
+    const tab = ui.phoneTab;
+    ui.browserOpen = tab === 'browser';
+    let want = '';
+    if (tab === 'instrument') {
+      const t = ui.selectedTrack;
+      if (store.song.tracks[t]) {
+        want = wm.inst.winOf(t) || '';
+        if (!want) { wm.inst.open(t); want = wm.inst.winOf(t) || ''; }
+      }
+    } else if (tab !== 'browser' && wm.get(tab) && !wm.inst.isInst(tab)) want = tab;
+    for (const w of wm.list()) {
+      if (!w.shown || w.id === want) continue;
+      if (wm.inst.isInst(w.id)) wm.inst.shrink(w.id); else wm.hide(w.id);
+    }
+    if (want) {
+      if (!wm.isShown(want)) wm.show(want);
+      if (!ui.win.wins[want].max) wm.maximise(want, true);
+      wm.front(want);
+      focusOn(want);
+    }
+  }
+
+  /**
+   * Item 64: shows a tab of the phone bar (or a window with no tab of its own, such as the
+   * Automation window), the way phone mode shows everything: alone and full screen.
+   * @param {string} id
+   * @returns {void}
+   */
+  function phoneTab(id) {
+    if (!PHONE_TABS.includes(id) && !(wm.get(id) && !wm.inst.isInst(id))) return;
+    if (id === ui.phoneTab && id !== 'instrument') { phoneFit(); sync(); redraw('top'); return; }
+    ui.phoneTab = id;
+    closePopovers(ui);
+    phoneFit();
+    readDesk();
+    changed(true);
+  }
+
   /** Keeps the copies in the uiState in step with the manager. @returns {void} */
   function sync() {
     ui.panes = wm.list().filter((w) => w.shown).map((w) => w.id);
@@ -79,6 +136,8 @@ export function createWindowActions(deps) {
   /** Writes the layout as it is now into the settings (for this size class), at once. @returns {void} */
   function flush() {
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
+    // Item 64: phone mode keeps no layout (the PC's layouts stay as they were).
+    if (ui.phone) return;
     if (ui.screen !== 'work' || !(ui.win.area.w > 0)) return;
     const l = saved();
     l.current[ui.win.cls] = wm.snapshot(ui.browserOpen);
@@ -98,6 +157,7 @@ export function createWindowActions(deps) {
    * @returns {void}
    */
   function changed(all) {
+    phoneFit();
     sync();
     redraw(all ? 'all' : 'layout');
     redraw('top');
@@ -171,6 +231,8 @@ export function createWindowActions(deps) {
   function openInstrument(trackId) {
     if (!store.song.tracks[trackId]) return;
     if (trackId !== ui.selectedTrack) deps.select(trackId);
+    // Item 64: on a phone the instrument is a tab.
+    if (ui.phone) { phoneTab('instrument'); return; }
     if (!wm.inst.open(trackId)) deps.say('Every instrument window is pinned. Let one go (its pin) to open another.', false);
     changed(true);
   }
@@ -181,6 +243,8 @@ export function createWindowActions(deps) {
    * @returns {void}
    */
   function toggle(id) {
+    // Item 64: on a phone a window's keys or button go to its tab.
+    if (ui.phone) { phoneTab(id); return; }
     if (id === 'browser') {
       ui.browserOpen = !ui.browserOpen;
       readDesk();
@@ -215,11 +279,14 @@ export function createWindowActions(deps) {
      */
     show(id) {
       if (!wm.get(id)) return;
+      // Item 64: on a phone the window becomes the one on show.
+      if (ui.phone) { phoneTab(wm.inst.isInst(id) ? 'instrument' : id); return; }
       wm.show(id);
       changed(true);
     },
     toggle,
     openInstrument,
+    phoneTab,
     /**
      * A song was opened or started: the workspace shows, with the layout this PC was left in.
      * @returns {void}
@@ -232,6 +299,7 @@ export function createWindowActions(deps) {
       ui.win.cls = sizeClass(config, ui.room);
       wm.inst.reset();
       restore();
+      phoneFit();
       sync();
     },
     /**
@@ -245,6 +313,7 @@ export function createWindowActions(deps) {
       // A layout may have shown the instrument window before any track was picked.
       if (first && wm.isShown(first) && !wm.inst.trackOf(first) && trackId) wm.inst.adopt(trackId);
       else if (!wm.inst.picked(trackId)) { sync(); return; }
+      phoneFit();
       sync();
       redraw('layout');
       redraw('top');
@@ -282,6 +351,7 @@ export function createWindowActions(deps) {
       // A layout that waited for the desk's size may just have shown the instrument window.
       const first = wm.inst.ids()[0];
       if (first && wm.isShown(first) && !wm.inst.trackOf(first)) wm.inst.adopt(ui.selectedTrack);
+      phoneFit();
       sync();
       return true;
     },
@@ -293,6 +363,7 @@ export function createWindowActions(deps) {
     handle(type, a) {
       switch (type) {
         case A.ACTION_PANE_TOGGLE: toggle(String(a.id || '')); return true;
+        case A.ACTION_PHONE_TAB: phoneTab(String(a.id || '')); return true;
         case A.ACTION_WIN_FRONT: {
           const id = String(a.id || '');
           // An instrument window is its track: a press in it picks that track.

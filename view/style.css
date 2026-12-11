@@ -16,6 +16,7 @@
 @import url('./ownsounds.css');
 @import url('./auto.css');
 @import url('./mine.css');
+@import url('./phone.css');
 
 /* ---- Theme values ----
    A copy of data/themes/default.json, which is where the look lives (view/THEMES.md). The game
@@ -983,6 +984,31 @@
   --browser-fold-pad-l: 0.35rem;
   --browser-fold-pad-r: 0.35rem;
   --browser-fold-track: 0.04em;
+  --phone-touch: 40px;
+  --phone-fs-min: 12px;
+  --phone-row-h: 44px;
+  --phone-gap: 6px;
+  --phone-pad: 6px;
+  --phone-tab-h: 54px;
+  --phone-tab-h-low: 42px;
+  --phone-tab-fs: 12px;
+  --phone-tab-icon: 20px;
+  --phone-tab-icon-w: 1.5;
+  --phone-bar-bg: var(--bg-panel);
+  --phone-bar-line: var(--line-2);
+  --phone-tab-ink: var(--text-2);
+  --phone-tab-ink-on: var(--accent);
+  --phone-tab-bg-on: var(--bg-raised);
+  --phone-tab-mark-w: 3px;
+  --phone-sheet-bg: var(--bg-panel-head);
+  --phone-sheet-shadow: 0 0.8rem 1.6rem rgba(0, 0, 0, 0.6);
+  --phone-sticky-on-bg: var(--accent);
+  --phone-sticky-on-ink: var(--accent-ink);
+  --phone-knob: 2.6rem;
+  --phone-seq-cell-w: 30px;
+  --phone-seq-knob: 1.9rem;
+  --phone-seq-names-w: 21.8rem;
+  --phone-seq-names-w-narrow: 11.5rem;
 }
 
 /* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560

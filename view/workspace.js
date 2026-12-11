@@ -21,6 +21,10 @@
 //   - The tray. Its height never changes, so the desk under the windows never changes size when
 //     an instrument is shrunk or opened.
 //
+// Item 64, phone mode (ctx.phone): the same parts, one window at a time, full screen, with the phone
+// bar (view/phoneBar.js) along the foot to pick it; the sound browser shows over the desk on its own
+// tab, the tray is left out (the Instrument tab shows the picked track's). view/phone.css.
+//
 // The keyboard: there is one piano strip. It sits in the foot of the picked track's instrument
 // window; with the Keyboard window open it sits there instead. Never two keyboards.
 
@@ -40,6 +44,7 @@ import { createAutoPane } from './autoPane.js';
 import { createControlMenus } from './synth/controlMenu.js';
 import { clipTickAt } from './autoView.js';
 import { soundEntry, dropOutcome } from './soundBank.js';
+import { createPhoneBar } from './phoneBar.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Defs} Defs */
@@ -52,7 +57,7 @@ const PIANO_LOW = 24;
 const PIANO_HIGH = 96;
 
 /**
- * @param {{defs: Defs, lfoSyncBeats: number[], name: string, playtest: string, date: string, windows: any, hints?: any, keymap?: any}} ctx
+ * @param {{defs: Defs, lfoSyncBeats: number[], name: string, playtest: string, date: string, windows: any, hints?: any, keymap?: any, phone?: boolean}} ctx
  *        windows: data/layouts.json (the windows there are, their names and keys)
  *        hints: data/hints.json (the hint bar's words, item 59)
  *        keymap: data/keymap.json (batch 6: the shortcut help screen)
@@ -69,8 +74,8 @@ export function createWorkspace(ctx) {
   const browser = createBrowserPane({ defs, screen });
   const area = createWindowArea();
   const seq = createSequencerPane({ defs, screen });
-  const roll = createPianoRollPane({ defs, screen });
-  const playlist = createPlaylistPane({ defs, screen });
+  const roll = createPianoRollPane({ defs, screen, phone: !!ctx.phone });
+  const playlist = createPlaylistPane({ defs, screen, phone: !!ctx.phone });
   const mixer = createMixerPane({ defs });
   // Item 58: the Automation window, and the control menu of the controls outside the instrument
   // windows (the mixer's, the sequencer's), whose "Automate" makes an automation clip.
@@ -124,7 +129,7 @@ export function createWorkspace(ctx) {
   function instPanel(winId) {
     let p = instPanels.get(winId);
     if (p) return p;
-    p = createInstrumentPanel({ defs, lfoSyncBeats: ctx.lfoSyncBeats, tuning: /** @type {any} */ (ctx).tuning, layouts: config, screen });
+    p = createInstrumentPanel({ defs, lfoSyncBeats: ctx.lfoSyncBeats, tuning: /** @type {any} */ (ctx).tuning, layouts: config, screen, phone: !!ctx.phone });
     p.setWin(winId);
     const base = defOf(instIds[0]);
     area.add(Object.assign({}, base, { id: winId }), { el: p.el, ownBar: true });
@@ -152,7 +157,10 @@ export function createWorkspace(ctx) {
   const toast = W.el('div', 'toast');
   toast.setAttribute('role', 'status');
   toast.hidden = true;
-  root.append(top.el, body, ghost, soundGhost, toast, deskMenus.el);
+  // Item 64: the phone bar, in phone mode only.
+  const phoneBar = ctx.phone ? createPhoneBar({ screen }) : null;
+  if (phoneBar) root.classList.add('is-phone');
+  root.append(top.el, body, ...(phoneBar ? [phoneBar.el] : []), ghost, soundGhost, toast, deskMenus.el);
 
   /**
    * @param {UiState} ui
@@ -390,6 +398,9 @@ export function createWorkspace(ctx) {
     if (shownSong && shown(ui, 'sequencer')) seq.touch(shownSong, ui);
   }
 
+  /** Item 64: the screen size phone mode's sizes were last read at. */
+  let phoneRoom = '';
+
   /** The song the workspace last drew (the pictures that follow the pointer need its names). */
   /** @type {Song|null} */
   let shownSong = null;
@@ -436,6 +447,9 @@ export function createWorkspace(ctx) {
      */
     update(song, ui, status, session) {
       shownSong = song;
+      // Item 64: some of phone mode's sizes depend on the screen's width (view/phone.css): turned
+      // round, they are read afresh.
+      if (phoneBar && ui.room.w + 'x' + ui.room.h !== phoneRoom) { phoneRoom = ui.room.w + 'x' + ui.room.h; W.clearTokens(); }
       layout(song, ui, session, true);
       if (shown(ui, 'sequencer')) seq.update(song, ui);
       if (shown(ui, 'pianoroll')) roll.update(song, ui);
@@ -445,6 +459,7 @@ export function createWorkspace(ctx) {
       drawToast(ui);
       drawPresence(ui);
       top.update(song, ui, status);
+      if (phoneBar) phoneBar.update(ui);
       if (ui.browserOpen) browser.update(song, ui);
       inst.update(song, ui);
       drawPiano(ui);
@@ -455,7 +470,7 @@ export function createWorkspace(ctx) {
     /** The hint bar itself, for GAME.debug.hints and the check pages. */
     hintBar: top.hintBar,
     /** @param {Song} song @param {UiState} ui @param {BarStatus} status */
-    top(song, ui, status) { top.update(song, ui, status); drawTitles(song, ui); },
+    top(song, ui, status) { top.update(song, ui, status); if (phoneBar) phoneBar.update(ui); drawTitles(song, ui); },
     /** @param {Song} song @param {UiState} ui */
     tracks(song, ui) {
       tray.update(song, ui);

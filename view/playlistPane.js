@@ -45,6 +45,7 @@
 // without repainting the blocks. Every colour and size comes from the theme (--pl-* in
 // data/themes/default.json).
 
+import { createEditButtons } from './phoneBar.js';
 import * as W from './widgets/index.js';
 import { drawPatternPicture, blockPatternChoices, patternName, patternToken, patternTint } from './patterns.js';
 import { STEPS_PER_BAR, TICKS_PER_STEP, placementOffset, placementQuiet, laneMuted, placementSilent, laneInfo, laneLabel } from '../song/song.js';
@@ -217,7 +218,7 @@ function createToolRow() {
 }
 
 /**
- * @param {{defs: Defs, screen?: Object<string, string>}} ctx   screen: words of the screens (data/hints.json "screen")
+ * @param {{defs: Defs, screen?: Object<string, string>, phone?: boolean}} ctx   screen: words of the screens (data/hints.json "screen"); phone: item 64, phone mode
  */
 export function createPlaylistPane(ctx) {
   const pads = ctx.defs.drums.pads.length;
@@ -263,6 +264,8 @@ export function createPlaylistPane(ctx) {
     cluster('pl-cluster-zoom', [zooms]),
     cluster('pl-cluster-view', [compactBtn]),
   ];
+  // Item 64: on a phone, Copy, Paste and Duplicate as buttons (there are no Ctrl keys).
+  if (ctx.phone) tools.splice(2, 0, createEditButtons(ctx.screen, 'pl-cluster pl-cluster-clip'));
 
   // ---- body ----
   const body = W.el('div', 'playlist');

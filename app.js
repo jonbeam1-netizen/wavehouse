@@ -779,6 +779,11 @@ export function createApp(deps) {
         redraw('title');
         redraw('top');
         return;
+      // Item 64: the phone bar's sticky keys, as the input layer latched them (only lit here).
+      case A.ACTION_STICKY_MODS:
+        ui.sticky = { shift: !!action.shift, ctrl: !!action.ctrl, alt: !!action.alt };
+        redraw('top');
+        return;
       // Item 74: one Compact switch for the Sequencer and the Playlist, kept on this PC.
       case A.ACTION_COMPACT_TOGGLE:
         ui.compact = !ui.compact;

@@ -1,0 +1,245 @@
+/* Item 64, phone mode part 2: the looks of phone mode (ui.phone; the page's root and the workspace
+   carry .is-phone). One window at a time, full screen, the phone bar of tabs at the foot, the top bar
+   down to its essentials with a More sheet, bigger targets for a finger (--phone-touch) and no text
+   under --phone-fs-min. Nothing here applies to the PC's layout. Theme group "Phone (item 64)". */
+
+/* ---- the frame of the screen ---- */
+.ws.is-phone {
+  height: 100vh;
+  height: 100dvh;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  /* The two smallest text sizes are raised, so nothing is under the least readable size. */
+  --fs-2xs: var(--phone-fs-min);
+  --fs-xs: var(--phone-fs-min);
+  /* The top bar's own captions follow. */
+  --hint-bar-fs-top: var(--phone-fs-min);
+  --hint-bar-fs-text: var(--phone-fs-min);
+  --seq-ruler-font: var(--phone-fs-min);
+}
+
+/* The desk always has the whole width: the sound browser shows over it on its own tab, never
+   beside it, so switching tabs never changes the desk's size. The tray is left out (the Instrument
+   tab shows the picked track's instrument). */
+.ws.is-phone .ws-main,
+.ws.is-phone .ws-main.has-side { grid-template-columns: minmax(0, 1fr); position: relative; }
+.ws.is-phone .ws-side { position: absolute; inset: 0; z-index: 35; border-right: 0; }
+.ws.is-phone .ws-side[hidden] { display: none; }
+.ws.is-phone .tray { display: none; }
+.ws.is-phone .desk { grid-column: 1; grid-row: 1; }
+
+/* A window is the whole screen: no title bar buttons, no edges to drag. */
+.ws.is-phone .win-btns,
+.ws.is-phone .win-edge,
+.ws.is-phone .inst-win-tools { display: none; }
+.ws.is-phone .win { border-radius: 0; }
+
+/* ---- the top bar ---- */
+.topbar.is-phone {
+  position: relative;
+  flex-direction: column;
+  gap: var(--phone-gap);
+  padding: var(--phone-pad);
+}
+.topbar.is-phone .topbar-row {
+  height: var(--phone-row-h);
+  gap: var(--phone-gap);
+  justify-content: space-between;
+}
+.topbar.is-phone .topbar-cluster { min-height: var(--phone-touch); }
+.topbar.is-phone .tbtn { width: var(--phone-touch); height: var(--phone-touch); }
+.topbar.is-phone .pill-btn { min-height: var(--phone-touch); min-width: var(--phone-touch); }
+.topbar.is-phone .tabs-segment { height: var(--phone-touch); }
+.topbar.is-phone .more-btn { margin-left: auto; }
+.topbar.is-phone .cl-pattern { flex: 1 1 auto; min-width: 0; }
+.topbar.is-phone .cl-pattern > * { flex: 1 1 auto; min-width: 0; }
+.topbar.is-phone .cl-undo { margin-left: auto; }
+/* The position: the bar only (the time is in the More sheet's place of the PC's bar: left out). */
+.topbar.is-phone .pos-sep,
+.topbar.is-phone .pos-time,
+.topbar.is-phone .cl-pos .readout-caption { display: none; }
+.topbar-row-3 { display: none; }
+.topbar.is-phone .topbar-row-3 { display: flex; }
+
+/* A wide screen (a phone on its side, a big tablet): the three rows make one. More goes last. */
+@media (min-width: 800px) {
+  .topbar.is-phone { flex-direction: row; align-items: center; }
+  .topbar.is-phone .topbar-row { display: contents; }
+  .topbar.is-phone .cl-pattern { flex: 0 1 var(--pat-picker-w); }
+  .topbar.is-phone .tempo-group { order: 1; }
+  .topbar.is-phone .sticky-group { order: 2; margin-left: auto; }
+  .topbar.is-phone .cl-undo { order: 3; margin-left: 0; }
+  .topbar.is-phone .more-btn { order: 9; margin-left: 0; }
+  .topbar.is-phone .tempo-unit { display: none; }
+}
+
+/* The sticky Shift / Ctrl / Alt: lit while latched. */
+.sticky-group { display: none; }
+.topbar.is-phone .sticky-group { display: inline-flex; align-items: center; gap: 2px; }
+.topbar.is-phone .sticky-btn { padding: 0 0.5rem; }
+.topbar.is-phone .sticky-btn.is-on { background: var(--phone-sticky-on-bg); color: var(--phone-sticky-on-ink); border-color: var(--phone-sticky-on-bg); }
+.more-btn, .more-sheet, .more-backdrop { display: none; }
+.topbar.is-phone .more-btn { display: inline-grid; }
+
+/* The More sheet: everything else, under the bar, over the window. */
+.topbar.is-phone .more-sheet:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--phone-gap);
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 70;
+  padding: var(--phone-pad);
+  background: var(--phone-sheet-bg);
+  border-bottom: 1px solid var(--line-2);
+  box-shadow: var(--phone-sheet-shadow);
+}
+.topbar.is-phone.is-more .more-backdrop { display: block; z-index: 65; }
+.more-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--phone-gap); }
+
+/* ---- the phone bar: the tabs at the foot ---- */
+.phone-bar {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  height: var(--phone-tab-h);
+  background: var(--phone-bar-bg);
+  border-top: 1px solid var(--phone-bar-line);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.phone-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: var(--phone-touch);
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--phone-tab-ink);
+  font: inherit;
+  font-size: var(--phone-tab-fs);
+  cursor: pointer;
+}
+.phone-tab.is-on { color: var(--phone-tab-ink-on); background: var(--phone-tab-bg-on); box-shadow: inset 0 var(--phone-tab-mark-w) 0 var(--phone-tab-ink-on); }
+.phone-tab-icon { width: var(--phone-tab-icon); height: var(--phone-tab-icon); flex: none; fill: none; stroke: currentColor; stroke-width: var(--phone-tab-icon-w); stroke-linejoin: round; stroke-linecap: round; }
+.phone-tab-name { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* A low screen (a phone on its side): the bar is lower, the symbol beside the name. */
+@media (max-height: 500px) {
+  .phone-bar { height: var(--phone-tab-h-low); }
+  .phone-tab { flex-direction: row; gap: 6px; }
+}
+
+/* ---- the sequencer: steps a finger can hit ----
+   The sizes the sequencer reads (view/sequencerPane.js reads them from the page's root, where the
+   theme puts them, so they are put there too, over the theme's). Its names column stays put while
+   the steps scroll sideways under it (two fingers, or a drag on the ruler). */
+html.is-phone {
+  --seq-cell-w: var(--phone-seq-cell-w) !important;
+  --seq-cell-min-w: var(--phone-seq-cell-w) !important;
+  --seq-row-track-h: var(--phone-touch) !important;
+  --seq-row-pad-h: var(--phone-touch) !important;
+  --seq-row-new-h: var(--phone-touch) !important;
+  --seq-knob: var(--phone-seq-knob) !important;
+  --seq-names-w: var(--phone-seq-names-w) !important;
+  --seq-names-w-compact: var(--phone-seq-names-w) !important;
+}
+/* A narrow screen (a phone held upright): the names column is short of the solo, the knobs and the
+   mixer number (they show with the phone on its side, and in the line's menu and the Mixer). */
+@media (max-width: 599px) {
+  html.is-phone {
+    --seq-names-w: var(--phone-seq-names-w-narrow) !important;
+    --seq-names-w-compact: var(--phone-seq-names-w-narrow) !important;
+  }
+  .ws.is-phone .seq-ctl .seq-knob,
+  .ws.is-phone .seq-ctl .seq-mix-slot,
+  .ws.is-phone .seq-ctl [data-param='solo'] { display: none; }
+  .ws.is-phone .seq { --seq-ctl-w: calc(var(--seq-fold-w) + 0.95rem + 2 * var(--seq-light-gap) + 2 * var(--seq-ctl-gap)); }
+}
+
+/* ---- the windows' own tool rows: Copy, Paste, Duplicate; bigger targets ---- */
+.ws.is-phone .pane-tools { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.ws.is-phone .pane-tools > * { flex-shrink: 0; }
+.ws.is-phone .pane-tools::-webkit-scrollbar { display: none; }
+.ws.is-phone .pane-tools .pill-btn,
+.ws.is-phone .pane-tools .tbtn,
+.ws.is-phone .pane-tools .icon-btn { min-height: var(--phone-touch); min-width: var(--phone-touch); }
+.phone-edit { display: inline-flex; align-items: center; gap: 2px; }
+
+/* The window's title bar says nothing the tab does not: left out (the mixer keeps its tools there). */
+.ws.is-phone .win:not(.pane-mixer) > .win-bar { display: none; }
+.ws.is-phone .pane-mixer > .win-bar .win-mark,
+.ws.is-phone .pane-mixer > .win-bar .win-title,
+.ws.is-phone .pane-mixer > .win-bar .win-sub { display: none; }
+.ws.is-phone .pane-mixer > .win-bar { min-height: var(--phone-touch); }
+
+/* On a tall screen the tool rows wrap, so every tool is in view; on a low one they scroll sideways. */
+@media (min-height: 501px) {
+  .ws.is-phone .pane-tools { flex-wrap: wrap; overflow: visible; row-gap: 4px; height: auto; }
+}
+
+/* The pattern picker's own buttons, the playlist's tools, the sequencer's add buttons and lane tabs. */
+.topbar.is-phone .pat-picker-box { height: var(--phone-touch); }
+.topbar.is-phone .pat-picker-step,
+.topbar.is-phone .pat-add,
+.topbar.is-phone .pat-picker .icon-btn { min-width: 32px; min-height: var(--phone-touch); }
+.topbar.is-phone .pat-picker-name { width: auto; flex: 1 1 auto; }
+.topbar.is-phone .pat-picker { flex: 1 1 auto; min-width: 0; }
+.topbar.is-phone .pat-picker-box { flex: 1 1 auto; min-width: 0; }
+.ws.is-phone { --pl-tool-size: var(--phone-touch); }
+.ws.is-phone .pl-tool { min-width: var(--phone-touch); }
+.ws.is-phone .seq-new-btn { height: calc(var(--phone-touch) - 6px); padding: 0 0.3rem; }
+.ws.is-phone .seq-lane-tabs .tab { height: 1.8rem; }
+.ws.is-phone .pat-add,
+.ws.is-phone .pat-more { min-width: 32px; min-height: 32px; }
+@media (max-width: 599px) {
+  .ws.is-phone .seq-new-count { display: none; }
+  .ws.is-phone .seq-name-new { gap: 0.2rem; padding: 0 0.2rem; }
+}
+
+/* The synth and the sampler: the whole panel at its own size or larger (never smaller: phoneFloor
+   in data/layouts.json), scrolling both ways inside the window on a small screen. */
+.ws.is-phone .inst-window.is-fixed { overflow: auto; align-items: safe center; justify-content: safe center; }
+
+/* The sequencer's last line on a phone held upright: the add buttons in two rows of a finger's height. */
+@media (max-width: 599px) {
+  html.is-phone { --seq-row-new-h: calc(2 * var(--phone-touch) + 6px) !important; }
+  .ws.is-phone .seq-name-new { flex-wrap: wrap; align-content: center; row-gap: 4px; }
+}
+.ws.is-phone .seq-lane-tabs { gap: 0 0.3rem; }
+.ws.is-phone .seq-lane-tabs .tab { letter-spacing: 0; }
+
+/* Tool rows: every cluster and tab a finger's height. */
+.ws.is-phone .pane-tools .tool-cluster,
+.ws.is-phone .pane-tools .pl-cluster { min-height: var(--phone-touch); height: auto; }
+.ws.is-phone .pane-tools .tabs-segment,
+.ws.is-phone .pane-tools .tabs-segment .tab,
+.ws.is-phone .pane-tools .tabs-line .tab,
+.ws.is-phone .pane-tools .roll-head-btn { height: var(--phone-touch); }
+.ws.is-phone .pane-tools .choice,
+.ws.is-phone .pane-tools .choice-box { min-height: var(--phone-touch); }
+
+/* The More sheet's clusters keep their own width. */
+.more-row > .topbar-cluster { flex: none; }
+
+/* The Browser on its tab: no hide button (it is a tab), its sounds a finger's height. */
+.ws.is-phone .browser-pane .pane-head .icon-btn[data-action='paneToggle'] { display: none; }
+.ws.is-phone .browser-pane .sound-item { min-height: calc(var(--phone-touch) - 6px); }
+.ws.is-phone .browser-pane .sound-fav,
+.ws.is-phone .browser-pane .sound-load { min-width: calc(var(--phone-touch) - 6px); min-height: calc(var(--phone-touch) - 6px); }
+.more-sheet .count-btn { flex: none; width: auto; }
+
+/* The pattern picker's + and clone: a finger's size. On a wide screen there is no room for them in
+   the one row: the picker's list has "+ New pattern" and the pattern's menu Duplicate. */
+.topbar.is-phone .pat-picker-add { min-width: 36px; min-height: var(--phone-touch); }
+@media (min-width: 800px) {
+  .topbar.is-phone .cl-pattern,
+  .topbar.is-phone .cl-pattern > *,
+  .topbar.is-phone .pat-picker,
+  .topbar.is-phone .pat-picker-box { flex: none; }
+  .topbar.is-phone .pat-picker-name { width: var(--pat-picker-w-tight); flex: none; }
+  .topbar.is-phone .pat-picker-add { display: none; }
+}
