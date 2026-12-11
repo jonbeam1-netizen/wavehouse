@@ -99,6 +99,8 @@ import { ACTION_WIN_CLOSE, ACTION_WIN_MAX, ACTION_WIN_SHRINK, ACTION_WIN_PIN, AC
  *                                small, the floor is higher
  * @property {number} maxScale    the largest scale (a very large window draws it no larger: the
  *                                window's background shows round it)
+ * @property {number} [phoneFloor] item 64: the floor in phone mode (1: text never drawn smaller than
+ *                                it is; a phone's screen then folds the panel and it scrolls)
  */
 
 /**
@@ -130,6 +132,7 @@ function scalesFrom(layouts) {
         floor: typeof k.floor === 'number' ? k.floor : 1,
         minRootPx: typeof k.minRootPx === 'number' ? k.minRootPx : 0,
         maxScale: typeof k.maxScale === 'number' ? k.maxScale : 1,
+        phoneFloor: typeof k.phoneFloor === 'number' ? k.phoneFloor : undefined,
       };
     } else if (base && !(k && Array.isArray(k.min))) out[kind] = base;
   }
@@ -154,7 +157,7 @@ const FOLD_SLACK = 0.05;
 const FLOOR_SLACK = 0.004;
 
 /**
- * @param {{defs: Defs, lfoSyncBeats: number[], tuning?: any, layouts?: any, screen?: Object<string, any>}} ctx
+ * @param {{defs: Defs, lfoSyncBeats: number[], tuning?: any, layouts?: any, screen?: Object<string, any>, phone?: boolean}} ctx
  *        layouts: data/layouts.json (the design sizes, floors and largest scales of the kinds);
  *        screen: data/hints.json "screen" (batch 3: the preset bar's "Save preset")
  */
@@ -330,10 +333,17 @@ export function createInstrumentPanel(ctx) {
     if (sc) {
       const floor = Math.min(1, Math.max(sc.floor, sc.minRootPx / rem));
       const room = Math.floor(Math.min(pw / (sc.designW * rem), ph / (sc.designH * rem)) * 10000) / 10000;
-      // Below the floor (the desk itself is too small): the last resort, at the floor. A window at
-      // its smallest size is at the floor but for rounding (FLOOR_SLACK): that is still the picture.
-      fixed = room >= floor - FLOOR_SLACK;
-      next = fixed ? Math.min(room, Math.max(1, sc.maxScale)) : floor;
+      if (ctx.phone && typeof sc.phoneFloor === 'number') {
+        // Item 64, phone mode: always the one picture, never drawn under the kind's phoneFloor (so
+        // the words stay readable); on a screen too small for it the window scrolls (view/phone.css).
+        fixed = true;
+        next = Math.min(Math.max(room, sc.phoneFloor), Math.max(1, sc.maxScale));
+      } else {
+        // Below the floor (the desk itself is too small): the last resort, at the floor. A window at
+        // its smallest size is at the floor but for rounding (FLOOR_SLACK): that is still the picture.
+        fixed = room >= floor - FLOOR_SLACK;
+        next = fixed ? Math.min(room, Math.max(1, sc.maxScale)) : floor;
+      }
     }
     const key = fixed && sc ? sc.designW + 'x' + sc.designH : '';
     if (key !== fixedKey) {

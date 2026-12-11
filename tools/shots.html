@@ -160,6 +160,17 @@ const SYNTH = [...START, { layout: 'default' }, { inst: 'synth' }, { wait: 300 }
 const FLOAT = [...START, { layout: 'default' }, { beat: true }, { inst: 'synth' }, { wait: 300 }];
 /** @type {Object<string, Object[]>} */
 const VIEWS = {
+  // Item 64, phone mode: add &phone=1 (the game then starts in phone mode) and a phone's size
+  // (&w=390&h=844, or 844 x 390 on its side). A small song, then one tab of the phone bar.
+  'phone-seq': [...START, { song: true }, { act: ['phoneTab', { id: 'sequencer' }] }, { wait: 300 }],
+  'phone-roll': [...START, { song: true }, { act: ['phoneTab', { id: 'pianoroll' }] }, { wait: 300 }],
+  'phone-playlist': [...START, { song: true }, { act: ['phoneTab', { id: 'playlist' }] }, { wait: 300 }],
+  'phone-mixer': [...START, { song: true }, { act: ['phoneTab', { id: 'mixer' }] }, { wait: 300 }],
+  'phone-inst': [...START, { song: true }, { pick: 'synth' }, { act: ['phoneTab', { id: 'instrument' }] }, { wait: 400 }],
+  'phone-drums': [...START, { song: true }, { pick: 'drums' }, { act: ['phoneTab', { id: 'instrument' }] }, { wait: 400 }],
+  'phone-browser': [...START, { song: true }, { act: ['phoneTab', { id: 'browser' }] }, { wait: 300 }],
+  'phone-more': [...START, { song: true }, { act: ['phoneTab', { id: 'sequencer' }] }, { act: ['menu', { id: 'more' }] }, { wait: 300 }],
+  'phone-sticky': [...START, { song: true }, { act: ['phoneTab', { id: 'pianoroll' }] }, { click: 'Ctrl' }, { wait: 300 }],
   title: [],
   // The floating windows: the tidy default, and each built-in layout.
   workspace: [...START, { layout: 'default' }, { beat: true }],
@@ -755,6 +766,11 @@ async function run() {
   const frame = /** @type {HTMLIFrameElement} */ (document.getElementById('game'));
   const query = new URLSearchParams(location.search);
   const name = query.get('view') || 'workspace';
+  // Item 64: &phone=1 starts the game in phone mode.
+  if (query.get('phone') === '1' && !frame.src.includes('phone=1')) {
+    frame.src = '../index.html?mute=1&phone=1';
+    await new Promise((r) => frame.addEventListener('load', r, { once: true }));
+  }
   // A fixed size for the game, when asked for.
   const fw = Number(query.get('w'));
   const fh = Number(query.get('h'));

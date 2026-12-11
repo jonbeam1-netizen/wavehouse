@@ -858,3 +858,16 @@ export const ACTION_ROLL_SLICE = 'rollSlice';
 export const ACTION_ROLL_PROPS = 'rollProps';
 /** The note properties box's Reset: the values the notes had when it opened (one undo step). */
 export const ACTION_ROLL_PROPS_RESET = 'rollPropsReset';
+
+// ---- Item 64, phone mode part 2 (appWindows.js, app.js).
+
+/**
+ * A tab of the phone bar: that window alone, full screen. { id: 'sequencer'|'pianoroll'|'playlist'|
+ * 'mixer'|'instrument'|'browser' }
+ */
+export const ACTION_PHONE_TAB = 'phoneTab';
+/**
+ * One of the phone bar's sticky Shift / Ctrl / Alt buttons was tapped: the input layer latches it
+ * (input/sticky.js) and reports what is latched now. { shift, ctrl, alt }
+ */
+export const ACTION_STICKY_MODS = 'stickyMods';

@@ -469,6 +469,27 @@ in the settings save on this PC (`browserFolded`), never in the song.
 | `browser-fold-track` | The letter spacing of the name on the band (a touch tighter, so "This song's sounds" fits beside its arrow). In a very narrow Browser the name ends in "…"; the arrow and the count never go. |
 | `browser-fold-count` | The count after the name of This song's sounds and My sounds ("My sounds · 3"); nothing when the section is empty. |
 
+## Phone mode (item 64)
+
+Phone mode (`view/phone.css`, on a small touch screen or with `?phone=1`) shows one window at a time
+with the phone bar of tabs at the foot. Its values are in the group "Phone (item 64)".
+
+| Value | What it is |
+|---|---|
+| `phone-touch` | The least height and width of anything a finger taps (buttons, tabs, the sequencer's rows). |
+| `phone-fs-min` | The smallest text: the two smallest text sizes are raised to it. |
+| `phone-row-h`, `phone-gap`, `phone-pad` | A row of the phone's top bar; the room between and round its parts and the More sheet's. |
+| `phone-tab-h`, `phone-tab-h-low` | The phone bar's height on a tall screen (symbol over name) and a low one (symbol beside name). |
+| `phone-tab-fs`, `phone-tab-icon`, `phone-tab-icon-w` | A tab's name size, its symbol's size and line width. |
+| `phone-bar-bg`, `phone-bar-line` | The phone bar and the line along its top. |
+| `phone-tab-ink`, `phone-tab-ink-on`, `phone-tab-bg-on`, `phone-tab-mark-w` | A tab; the tab on show, its background and its accent line. |
+| `phone-sheet-bg`, `phone-sheet-shadow` | The More sheet under the top bar. |
+| `phone-sticky-on-bg`, `phone-sticky-on-ink` | A sticky Shift / Ctrl / Alt while it is latched. |
+| `phone-knob`, `phone-seq-knob` | Knobs in phone mode; a knob on a sequencer line. |
+| `phone-seq-cell-w`, `phone-seq-names-w`, `phone-seq-names-w-narrow` | A sequencer step's width; its names column on a wide screen and on a phone held upright. |
+| `phone-seq-new-h-narrow` | The sequencer's last line (the add buttons in two rows) on a phone held upright. |
+| `phone-mx-strips-h`, `phone-mx-fader-share`, `phone-mx-unused-alpha` | The mixer's strips: their height, the fader's share of it, and how strong a strip nothing plays into is drawn. |
+
 ## Groups at a glance (item 91)
 
 Busy screens are grouped by colour, in the Browser's language of item 84: each box keeps its

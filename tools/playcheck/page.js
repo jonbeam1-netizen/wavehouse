@@ -70,6 +70,9 @@
 //     routes) and a modulation source (envelope, LFO, random) is
 //   - item 92 (item92roll.js): the piano roll's mouse the FL way, every gesture with real pointer,
 //     modifier-key and wheel events (that file's header lists them). ?only=item92 runs only those
+//   - item 64 (phone mode, part 2, playcheck/phone.js): the game with ?phone=1 in frames of 390 x 844,
+//     844 x 390 and 768 x 1024: the tabs, nothing moving, no sideways scroll, everything reachable,
+//     targets and text sizes, the sticky Ctrl and the Copy / Paste / Dup buttons. ?only=phone runs only those
 // Before a click on a canvas (or a look at the screen) that must show what just changed, it waits
 // until the game has drawn every change (GAME.debug.drawn), not a fixed time: a hidden browser
 // window draws only about once a second.
@@ -86,6 +89,7 @@ import { checkFlTrack } from './fltrack.js';
 import { checkItem95 } from './item95.js';
 import { checkItem90And93 } from './item90.js';
 import { checkTouch } from './touch.js';
+import { checkPhone } from './phone.js';
 import { helpSections, helpActionKey } from '../../view/helpScreen.js';
 import { checkItem94 } from './item94.js';
 
@@ -198,6 +202,14 @@ async function main() {
   if (!results[0].pass) { render(); return; }
   const d = win.GAME.debug;
   check('it starts muted from the address', d.info().mutedByAddress === true);
+  // ?only=phone: only the item 64 phone mode checks (their own frames).
+  if (ONLY === 'phone') {
+    check('the PC game is not in phone mode (no ?phone=1, a mouse)', d.info().phone === false && !win.document.querySelector('.phone-bar'));
+    frame.remove();
+    await checkPhone({ check, sleep, until });
+    render();
+    return;
+  }
   if (ONLY === 'fltrack') {
     await checkFlTrack(win, d, { check, sleep, until, shown });
     check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
@@ -378,6 +390,9 @@ async function main() {
   await checkItem95(win, d, { check, sleep, until, shown });
   await checkBatch6(win, d);
   await checkTouch(win, d, { check, sleep, until, shown });
+  // Item 64, phone mode part 2: in frames of their own.
+  check('the PC game is not in phone mode (no ?phone=1, a mouse)', d.info().phone === false && !win.document.querySelector('.phone-bar'));
+  await checkPhone({ check, sleep, until });
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();

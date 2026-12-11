@@ -23,6 +23,12 @@ import { createWinState } from './windows.js';
  * @property {boolean} browserOpen           the column at the left (the sound browser) is shown
  * @property {boolean} instOpen              the picked track's instrument window is shown (a copy, like `panes`)
  * @property {{w: number, h: number}} room   the browser window's size, for the size class of the layouts (main.js keeps it)
+ * @property {boolean} phone                 item 64: phone mode (one window at a time, full screen, the phone bar at
+ *                                           the foot); decided once at start (input/device.js phoneMode)
+ * @property {string} phoneTab               item 64: the phone bar's tab on show: 'sequencer', 'pianoroll',
+ *                                           'playlist', 'mixer', 'instrument' or 'browser' (appWindows.js keeps it)
+ * @property {{shift: boolean, ctrl: boolean, alt: boolean}} sticky   item 64: the phone bar's latched keys, as the
+ *                                           input layer last reported them (for lighting the buttons only)
  * @property {string} layoutDraft            the name typed for "save current as" in the Layout menu
  * @property {string} layoutRenaming         the own layout whose name is being typed, or ''
  * @property {string[]} ownLayouts           the names of this player's own layouts (a copy of the settings, for the menu)
@@ -142,7 +148,7 @@ import { createWinState } from './windows.js';
  * @property {{chain: string, id: string, page: 'main'|'copyTo'}|null} fxMenu   the open menu of an effect in a rack
  * @property {{type: string, name: string, on: boolean, params: Object<string, number>, link: string}|null} fxClip   the copied effect
  * @property {{chain: string, id: string, at: number}|null} fxFocus   the effect last asked to be shown in the rack (at: when, ms)
- * @property {''|'song'|'open'|'export'|'online'|'settings'|'windows'|'help'} menu   the top bar menu or dialog that is open ('windows': the Windows menu of a narrow top bar, item 59; 'help': the shortcut help screen, batch 6)
+ * @property {''|'song'|'open'|'export'|'online'|'settings'|'windows'|'help'|'more'} menu   the top bar menu or dialog that is open ('more': the phone top bar's menu, item 64) ('windows': the Windows menu of a narrow top bar, item 59; 'help': the shortcut help screen, batch 6)
  * @property {string} helpQuery            batch 6: the text in the shortcut help screen's search box
  * @property {{list: any[], available: boolean, loading: boolean}} library   songs saved in this browser
  * @property {string} confirmRemove        the library song asked about ("remove for good?"), or ''
@@ -353,6 +359,9 @@ export function createUiState() {
     browserOpen: true,
     instOpen: false,
     room: { w: 1280, h: 760 },
+    phone: false,
+    phoneTab: 'sequencer',
+    sticky: { shift: false, ctrl: false, alt: false },
     layoutDraft: '',
     layoutRenaming: '',
     ownLayouts: [],

@@ -15,6 +15,7 @@ import { createStore } from './song/store.js';
 import { createSessionStore } from './song/sessionStore.js';
 import { Engine } from './engine/engine.js';
 import { startInput } from './input/input.js';
+import { phoneMode } from './input/device.js';
 import { createTitleScreen } from './view/titleScreen.js';
 import { createWorkspace } from './view/workspace.js';
 import { createUiState, SNAPS, soloSong } from './uiState.js';
@@ -172,6 +173,10 @@ async function boot() {
   // The floating windows: the manager keeps where each one is in ui.win (windows.js); the
   // workspace draws them. The size class of the browser window picks which remembered layout is used.
   ui.room = { w: window.innerWidth, h: window.innerHeight };
+  // Item 64: phone mode, decided once (a small touch screen, or ?phone=1): one window at a time with
+  // the phone bar at the foot. The page's root carries the mark, so view/phone.css can follow it.
+  ui.phone = phoneMode(window, layoutsConfig.phone);
+  document.documentElement.classList.toggle('is-phone', ui.phone);
   // An instrument window takes the smallest and preferred size of the kind of instrument it shows.
   const windows = createWindowManager({ config: layoutsConfig, state: ui.win, kindOf: (id) => (store.song.tracks[id] ? store.song.tracks[id].kind : '') });
   ui.win.cls = sizeClass(layoutsConfig, ui.room);
@@ -180,7 +185,7 @@ async function boot() {
     defs, lfoSyncBeats: (data.tuning.engine && data.tuning.engine.lfoSyncBeats) || [],
     tuning: data.tuning.engine,
     name: GAME_NAME, playtest: PLAYTEST, date: PLAYTEST_DATE,
-    windows: layoutsConfig, hints: hintsFile, keymap: keymapFile,
+    windows: layoutsConfig, hints: hintsFile, keymap: keymapFile, phone: ui.phone,
   });
   workspace.el.hidden = true;
   root.append(workspace.el);
@@ -527,7 +532,9 @@ async function boot() {
   /** @type {any} */ (window).GAME = {
     debug: {
       /** @returns {Object} everything worth knowing at a glance */
-      info: () => ({ game: GAME_NAME, playtest: PLAYTEST, date: PLAYTEST_DATE, mutedByAddress, engine: engine.info(), screen: ui.screen, tracks: store.song.trackOrder.length }),
+      info: () => ({ game: GAME_NAME, playtest: PLAYTEST, date: PLAYTEST_DATE, mutedByAddress, engine: engine.info(), screen: ui.screen, tracks: store.song.trackOrder.length, phone: ui.phone }),
+      /** Item 64: the phone bar's latched Shift / Ctrl / Alt, as the input layer holds them. */
+      sticky: () => Object.assign({}, input.sticky.on),
       /**
        * The hint bar (item 59, view/hintBar.js). hints.now() is what it says now; hints.about(el)
        * what it would say with the pointer over that element; hints.audit() every control, button
