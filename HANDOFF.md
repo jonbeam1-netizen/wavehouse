@@ -6,7 +6,7 @@ Read this first in a new session. The rules for this project are in CLAUDE.md.
 
 - **Version:** play-test 0.006 published 2026-11-30. Much built since, not published (Jon: "Dont worry about publishing yet").
 - **Last change:** items 69 to 76 merged on main (arpeggiator, Band Squash, Init saw, compact, ruler zoom, upright steps, overlap priority); every check passes.
-- **Next:** item 78 multiplayer fixes (building in a work copy), then item 64 phone and item 77 picks.
+- **Next:** publish 0.007 once the restyle (84-89) and LFO tools (5a) builders finish, the preset pack is merged and all checks pass (Jon, 2026-12-10: "Yea publish when you can then continue working"); then item 64 phone, batches 4 and 6, publish again.
 - **Open:** 78 items, numbers 1 to 78; most need Jon's eye or ear.
 - **Waiting on Jon:** looking at and hearing everything since 0.006; the choices in item 78's notes.
 - **Updated:** 2026-12-10.
