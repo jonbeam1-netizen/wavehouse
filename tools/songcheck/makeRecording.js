@@ -12,6 +12,8 @@
 // Recorded again for song format 9: the pan law (songSet panLaw) and a note's pan, release and slide.
 // Recorded again for song format 10: automation clips, their points and their blocks.
 // Recorded again for song format 11: the arpeggiator of an instrument (arpSet), undone once.
+// Recorded again for song format 12 (item 78): patternFit after a note past a pattern's end, noteAdd
+// and placeAdd with ifFree, the name of an instrument's sound (trackSet preset, one undone).
 
 import { createSong, createTrack, createPattern, createEffect, createSlotEffect } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
@@ -329,6 +331,17 @@ export function makeRecording() {
   add({ op: 'patternAdd', pattern: createPattern('p-7', 'Fill', 8), index: 2 });
   add({ op: 'placeAdd', placement: { id: 'l-10', patternId: 'p-7', lane: 2, startStep: 200 } });
   add({ op: 'patternMove', patternId: 'p-7', index: 99 });
+
+  // Item 78 (song format 12): a note past the end of "Fill" and the fit in one change (the pattern
+  // and its block grow to two bars), a block put in only where its stretch of the lane is free, the
+  // name of the bass's sound (and one name given and undone).
+  add({ op: 'batch', edits: [
+    { op: 'noteAdd', patternId: 'p-7', trackId: 't-1', note: { id: 'n-90', start: 400, length: 24, pitch: 40 }, ifFree: { from: 400, to: 424, how: 'starts' } },
+    { op: 'patternFit', patternId: 'p-7' },
+  ] });
+  add({ op: 'placeAdd', placement: { id: 'l-14', patternId: 'p-7', lane: 2, startStep: 400, lengthSteps: 16 }, ifFree: true });
+  add({ op: 'trackSet', trackId: 't-1', key: 'preset', value: { id: 'bass-round', name: 'Round bass' } });
+  add(add({ op: 'trackSet', trackId: 't-1', key: 'preset', value: { id: '', name: 'Random' } }));
   add({ op: 'songSet', key: 'bpm', value: 140.5 });
   add({ op: 'songSet', key: 'swing', value: 0.65 });
 

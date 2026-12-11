@@ -50,7 +50,7 @@ Defs {
 
 Files: `data/synthParams.json`, `data/drumParams.json`, `data/samplerParams.json`, `data/sounds.json`, `data/effectParams.json`, `data/limits.json`, `data/wavetables.json`, `data/presets.json` (the engine owner writes these). Values in the song are always in real units (Hz, ms, 0 to 1), never knob positions.
 
-## The song (format 11, the FL way: patterns, the mixer, the sampler, players' own sounds, mixer routes, the pan law and more values per note, automation, the arpeggiator)
+## The song (format 12, the FL way: patterns, the mixer, the sampler, players' own sounds, mixer routes, the pan law and more values per note, automation, the arpeggiator, the sound's name)
 
 A pattern is one thing for the whole song and holds every instrument. The playlist has free lanes: any pattern can sit on any lane. `song/README.md` says the same in more words; the header of `song/edits.js` is the full reference for the edits.
 
@@ -78,7 +78,9 @@ Track     { id, name, kind: 'synth'|'drums'|'sampler', color (0..11), volume (0.
             sound: SoundRef|null,          // sampler only (null on the others): the sound it plays
             padSounds: {[padId]: SoundRef}, // drums only ({} on the others): pads that play a bank sound
             effects: Effect[],             // its own effects (the synth's Effects page, the drum rack); it owns no patterns
-            arp: Arp }                     // format 11: the arpeggiator (synth and sampler; a kit keeps the defaults)
+            arp: Arp,                      // format 11: the arpeggiator (synth and sampler; a kit keeps the defaults)
+            preset: { id, name } }         // format 12: the name of its sound ('' = shown as "Sound"); solo is always
+                                           // false in the song since format 12: each player's own solo is ui.solo
 Arp       { mode, time, gate, range, repeat, slide, chord }   // numbers of data/arp.json; mode 0 = Off; choices stored as indexes
 SoundRef  { kind: 'builtin', id }          // a sound of data/sounds.json; the next stage adds kind 'file'
 Pattern   { id, name ('' = shown as "Pattern N" by its place in patternOrder), color (-1 = default, else 0..11),
@@ -109,11 +111,11 @@ A part is only kept while it holds something: the first note (or row length) of 
 | `trackAdd` | track (complete), index | undo is `trackRemove` |
 | `trackRemove` | trackId | takes the instrument's part out of every pattern (patterns and blocks stay); undo is `trackRestore` (one step) |
 | `trackRestore` | track, index, parts: {[patternId]: Part} | a part of a pattern that is gone by now is left out |
-| `trackSet` | trackId, key: `name`, `color`, `volume`, `pan`, `mute`, `solo`, `swing`, `mixer`, `sound`; value | `mixer` must be a mixer track that is there (not clamped); `sound` (samplers only): a SoundRef of a known sound, or null |
+| `trackSet` | trackId, key: `name`, `color`, `volume`, `pan`, `mute`, `solo`, `swing`, `mixer`, `sound`, `preset`; value | `mixer` must be a mixer track that is there (not clamped); `sound` (samplers only): a SoundRef of a known sound, or null; `preset` (format 12): `{ id, name }`, the name of the sound. `solo` is still an edit, but since item 78 the app never sends it: the sound thread gets this player's solos as engine-only edits (main.js `soloToEngine`) |
 | `trackMove` | trackId, index | |
 | `paramSet` | trackId, param, value | clamped to the ParamDef (synth, drum or sampler param of the track's kind) |
 | `arpSet` | trackId, key, value | format 11: one setting of the instrument's arpeggiator (`Defs.arp.byId[key]`), clamped; refused on a kit |
-| `patchLoad` | trackId, params, mods, lfos, padNames, padSounds, sound | a whole patch at once; a sampler keeps its sound when `sound` is left out |
+| `patchLoad` | trackId, params, mods, lfos, padNames, padSounds, sound, preset? | a whole patch at once; a sampler keeps its sound when `sound` is left out; `preset` (format 12) names it, left out = the name stays |
 | `modAdd` / `modRemove` / `modSet` | trackId, mod / modId / modId, key, value | |
 | `padName` | trackId, pad, name | |
 | `padSound` | trackId, pad, sound (SoundRef or null) | a kit pad plays a bank sound / its drum again (song format 6) |
@@ -132,13 +134,14 @@ A part is only kept while it holds something: the first note (or row length) of 
 | `patternRemove` | patternId | also removes its blocks; undo is `patternRestore` |
 | `patternRestore` | pattern, index, placements[] | a part of an instrument that is gone by now is left out |
 | `patternSet` | patternId, key: `name`, `color`, `lengthSteps`; value | rename, recolour, resize |
+| `patternFit` | patternId, floor? | item 78: the pattern takes the length its notes need (whole bars), worked out when applied on every PC; blocks as long as it follow up to the next block on their lane. Its undo is a `patternFit` with `floor` = the old length (at least that long) |
 | `patternMove` | patternId, index | reorder |
 | `patternDup` | patternId, newId, name?, index? | a copy with every part; lands right after its source; blocks are not copied |
 | `rowSet` | patternId, trackId, pitch, steps | steps 0 clears it |
-| `noteAdd` | patternId, trackId, note | |
+| `noteAdd` | patternId, trackId, note, ifFree? | item 78: `ifFree { from, to, how: 'starts'|'covers' }` refuses the add when a note of that pitch starts in (or covers) that stretch by then |
 | `noteRemove` | patternId, trackId, noteId | |
 | `noteSet` | patternId, trackId, noteId, changes: {start?, length?, pitch?, vel?, chance?, repeat?, pan?, release?, slide?} | format 9: pan, release, slide (clamped) |
-| `placeAdd` | placement {id, patternId, lane, startStep, lengthSteps?, offsetSteps?, name?, color?} | `lane` is required (clamped to the lanes there are) |
+| `placeAdd` | placement {id, patternId, lane, startStep, lengthSteps?, offsetSteps?, name?, color?}, ifFree? | `lane` is required (clamped to the lanes there are); item 78: `ifFree: true` refuses the add when a block overlaps it on its lane by then |
 | `placeRemove` | placementId | |
 | `placeSet` | placementId, changes: {startStep?, lengthSteps?, offsetSteps?, patternId?, lane?, name?, color?} | `lane`: move the block to another lane; `patternId`: any pattern |
 | `markerAdd` / `markerRemove` / `markerSet` | marker / markerId / markerId, changes | |

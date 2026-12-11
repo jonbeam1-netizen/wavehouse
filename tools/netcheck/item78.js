@@ -6,6 +6,11 @@
 //   others land in its room, the old host lands there too when it is back, with its own edits;
 // - an own change that no longer fits is said (room.onLost);
 // - two friends deleting the last two patterns at once: the host adds an empty one.
+// Stage 2 (net protocol 12):
+// - the sender of an edit hears a small ack, the others the edit;
+// - a friend back after a blip gets only what it missed (catchup), or the whole song when it was
+//   away for longer than the host keeps (welcome);
+// - who pressed Play is in the session (session.by), filled in by the host for a friend's Play.
 
 import { createLoopback } from '../../net/loopback.js';
 import { hashSong } from '../../song/hash.js';
@@ -75,7 +80,8 @@ export async function dragScenario(timing, ms) {
     const recv0 = a.transport.onMessage;
     a.transport.onMessage = (from, msg) => {
       const m = /** @type {any} */ (msg);
-      if (m.type === 'ord' && m.from === a.room.status().me && sentAt.has(m.lid)) { rtts.push(Date.now() - /** @type {number} */ (sentAt.get(m.lid))); sentAt.delete(m.lid); }
+      // Net protocol 12: the sender hears a small ack for its own edit (before: the whole edit back as an ord).
+      if ((m.type === 'ack' || (m.type === 'ord' && m.from === a.room.status().me)) && sentAt.has(m.lid)) { rtts.push(Date.now() - /** @type {number} */ (sentAt.get(m.lid))); sentAt.delete(m.lid); }
       if (recv0) recv0(from, msg);
     };
     for (const p of all) p.transport.resetTraffic();
@@ -181,6 +187,17 @@ export async function runItem78Checks(timing, check, extra) {
     ok(p.store.request({ op: 'noteAdd', patternId: notePattern, trackId: 'T2', note: { id, start: (noteN * 6) % 96, length: 6, pitch: 36 + (noteN % 2) } }), 'note ' + p.label);
     return id;
   };
+  // What Bo hears when it gets back in (net protocol 12: catchup, or the whole song in a welcome).
+  /** @type {{type: string, bytes: number, missed: number}[]} */
+  const backIn = [];
+  const recvB = b.transport.onMessage;
+  b.transport.onMessage = (from, msg) => {
+    const m = /** @type {any} */ (msg);
+    if (m.type === 'catchup' || m.type === 'welcome') backIn.push({ type: m.type, bytes: JSON.stringify(m).length, missed: Array.isArray(m.missed) ? m.missed.length : -1 });
+    if (recvB) recvB(from, msg);
+  };
+  const songBytes = () => JSON.stringify(host.store.song).length;
+
   /**
    * The ids of these notes the given song lacks.
    * @param {any} song
@@ -194,6 +211,7 @@ export async function runItem78Checks(timing, check, extra) {
       /** @type {string[]} */
       const ids = [];
       const t0 = Date.now();
+      backIn.length = 0;
       loop.stall('b', true);
       let k = 0;
       while (Date.now() - t0 < blip) {
@@ -211,11 +229,82 @@ export async function runItem78Checks(timing, check, extra) {
       const gone = missing(host.store.song, ids);
       if (gone.length) return gone.length + ' of ' + ids.length + ' notes missing on the host';
       const st = b.room.status();
-      extra.push({ name: 'item 78: ' + (blip / 1000) + ' s blip', notesMade: ids.length, reason: st.reason, dropped: st.dropped, back: st.back });
+      const got = backIn[backIn.length - 1];
+      extra.push({ name: 'item 78: ' + (blip / 1000) + ' s blip', notesMade: ids.length, reason: st.reason, dropped: st.dropped, back: st.back,
+        backIn: got ? got.type + ' of ' + got.bytes + ' bytes (' + got.missed + ' missed changes); the whole song is ' + songBytes() + ' bytes' : 'nothing' });
       if (host.store.song.tracks.T3.params['osc1.level'] !== last) return 'the knob ended at ' + host.store.song.tracks.T3.params['osc1.level'] + ', not ' + last;
+      if (!got || (st.reason !== 'linkBack' && got.type !== 'catchup')) return 'back in with ' + JSON.stringify(backIn);
       return st.dropped === 0 || 'dropped ' + st.dropped;
     });
   }
+
+  await check('item 78 (net protocol 12): a friend away longer than the host keeps changes gets the whole song again, and nothing is lost', async () => {
+    const keep = T.missedKeepMax;
+    T.missedKeepMax = 5;
+    try {
+      backIn.length = 0;
+      /** @type {string[]} */
+      const ids = [];
+      loop.stall('b', true);
+      const t0 = Date.now();
+      while (Date.now() - t0 < 3000) {
+        ids.push(note(b));
+        note(a);
+        await sleep(150);
+      }
+      loop.stall('b', false);
+      await waitFor(() => b.room.status().link, 8000, 'b back');
+      await settle(loop, all);
+      const eq = allEqual(host, all);
+      if (eq !== true) return eq;
+      const gone = missing(host.store.song, ids);
+      if (gone.length) return gone.length + ' of ' + ids.length + ' notes missing on the host';
+      const got = backIn[backIn.length - 1];
+      extra.push({ name: 'item 78: away too long (host keeps 5 changes)', backIn: got ? got.type + ' of ' + got.bytes + ' bytes' : 'nothing', dropped: b.room.status().dropped });
+      return (!!got && got.type === 'welcome' && b.room.status().dropped === 0) || 'back in with ' + JSON.stringify(backIn) + ', dropped ' + b.room.status().dropped;
+    } finally {
+      T.missedKeepMax = keep;
+    }
+  });
+
+  await check('item 78 (net protocol 12): the sender of an edit hears a small ack, the other friends hear the edit', async () => {
+    await settle(loop, all);
+    /** @type {Object<string, string[]>} */
+    const heard = { a: [], b: [] };
+    let ackBytes = 0;
+    let ordBytes = 0;
+    for (const p of [a, b]) {
+      const r0 = p.transport.onMessage;
+      p.transport.onMessage = (from, msg) => {
+        const m = /** @type {any} */ (msg);
+        if (m.type === 'ack' || m.type === 'ord') {
+          heard[p.label].push(m.type);
+          if (m.type === 'ack') ackBytes = JSON.stringify(m).length; else ordBytes = JSON.stringify(m).length;
+        }
+        if (r0) r0(from, msg);
+      };
+      p.unhook = () => { p.transport.onMessage = r0; };
+    }
+    ok(a.store.request({ op: 'noteAdd', patternId: notePattern, trackId: 'T2', note: { id: a.store.newId(), start: 90, length: 6, pitch: 40, vel: 0.5 } }), 'note');
+    await settle(loop, all);
+    for (const p of [a, b]) /** @type {any} */ (p).unhook();
+    extra.push({ name: 'item 78: an edit\'s answer to its sender', ackBytes, ordBytesToOthers: ordBytes });
+    const eq = allEqual(host, all);
+    if (eq !== true) return eq;
+    return (heard.a.join() === 'ack' && heard.b.join() === 'ord' && ackBytes > 0 && ackBytes < 60 && a.store.pendingCount() === 0) ||
+      JSON.stringify(heard) + ', ack ' + ackBytes + ' bytes, waiting ' + a.store.pendingCount();
+  });
+
+  await check('item 78: who pressed Play is in the session for everyone (session.by); the host fills it in for a friend', async () => {
+    const me = c.room.status().me;
+    ok(c.ss.request({ op: 'play', mode: 'pattern' }), 'play');
+    await settle(loop, all);
+    const by = all.map((p) => p.ss.session.by);
+    ok(host.ss.request({ op: 'stop' }), 'stop');
+    await settle(loop, all);
+    const after = all.map((p) => p.ss.session.by);
+    return (by.every((x) => x === me) && after.every((x) => x === '')) || 'by ' + by.join() + ' (me ' + me + '), after stop ' + after.join();
+  });
 
   await check('item 78: an own change that no longer fits (a friend removed the note first) is taken back and said (room.onLost)', async () => {
     ok(host.store.request({ op: 'noteAdd', patternId: 'P1', trackId: 'T1', note: { id: 'X1', start: 0, length: 6, pitch: 62 } }), 'add');

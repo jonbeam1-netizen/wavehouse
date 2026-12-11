@@ -74,6 +74,7 @@ export function nextPatternColor(song) {
  * @property {(text: string, error?: boolean) => void} say   a short note to the player
  * @property {() => void} [beforePlay]   right before Play starts the music from a stop (item 57: the
  *           count-in, when recording is armed)
+ * @property {() => ({me: string, ids: string[]}|null)} [roomIds]   in a room: this player's id and everyone's
  */
 
 /**
@@ -129,7 +130,26 @@ export function createPatternActions(deps) {
   function launchIfPlaying(trackId, patternId) {
     void trackId;
     const s = sessionStore.session;
-    if (s.playing && s.mode === 'pattern' && ui.playMode === 'pattern' && s.patternId !== patternId) sessionStore.request({ op: 'pick', patternId, atStep: ui.patternStart });
+    if (s.playing && s.mode === 'pattern' && ui.playMode === 'pattern' && s.patternId !== patternId && steering()) sessionStore.request({ op: 'pick', patternId, atStep: ui.patternStart });
+  }
+
+  /**
+   * Item 78: in pattern mode, only the player who pressed Play switches what plays; the others pick
+   * patterns to look at and edit without changing the music. Alone, or when that player is no longer
+   * in the room, anyone steers.
+   * @returns {boolean}
+   */
+  function steering() {
+    const r = deps.roomIds ? deps.roomIds() : null;
+    if (!r) return true;
+    const by = sessionStore.session.by;
+    return by === r.me || !r.ids.includes(by);
+  }
+
+  /** Who presses Play now (the session keeps it): this player's id in a room, '' alone. @returns {string} */
+  function myId() {
+    const r = deps.roomIds ? deps.roomIds() : null;
+    return r ? r.me : '';
   }
 
   /**
@@ -226,11 +246,11 @@ export function createPatternActions(deps) {
       launchAll(at);
       // Said again right before it starts: while nothing plays, every session change clears it.
       ui.playingMode = ui.playMode;
-      sessionStore.request({ op: 'play', mode: 'pattern', fromStep: playStart });
+      sessionStore.request({ op: 'play', mode: 'pattern', fromStep: playStart, by: myId() });
       // A running pattern keeps its own time, so this only puts the song's play start back.
       if (playStart !== start) sessionStore.request({ op: 'seek', step: start });
     } else {
-      sessionStore.request({ op: 'play', mode: 'song', fromStep: s.fromStep });
+      sessionStore.request({ op: 'play', mode: 'song', fromStep: s.fromStep, by: myId() });
     }
     redraw('top');
   }
@@ -246,7 +266,7 @@ export function createPatternActions(deps) {
     const from = Math.max(0, Math.min(len - 1, Math.round(step) || 0));
     ui.patternFrom = from;
     const s = sessionStore.session;
-    if (s.playing && s.mode === 'pattern' && ui.playMode === 'pattern') {
+    if (s.playing && s.mode === 'pattern' && ui.playMode === 'pattern' && steering()) {
       let at = Math.ceil(deps.position()) - from;
       while (at < 0) at += len;
       ui.patternStart = at;
@@ -281,7 +301,7 @@ export function createPatternActions(deps) {
     // The piano roll follows the picked pattern: its notes come into view.
     roll.centre();
     const s = sessionStore.session;
-    if (s.playing && s.mode === 'pattern' && ui.playMode === 'pattern') {
+    if (s.playing && s.mode === 'pattern' && ui.playMode === 'pattern' && steering()) {
       const at = nextBarStep(Math.ceil(deps.position()));
       ui.patternStart = at;
       launchAll(at);

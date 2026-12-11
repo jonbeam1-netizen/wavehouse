@@ -150,7 +150,14 @@ async function main() {
     } catch (err) {
       song10 = null;
     }
-    results.push(...runConvertChecks(realDefs, song7, song8, song9, song10));
+    let song11 = null;
+    try {
+      const res = await fetch(new URL('../oldsongs/song11.json', import.meta.url), { cache: 'no-store' });
+      if (res.ok) song11 = await res.json();
+    } catch (e) {
+      song11 = null;
+    }
+    results.push(...runConvertChecks(realDefs, song7, song8, song9, song10, song11));
     // Item 57: recording what you play.
     results.push(...runRecordChecks(realDefs));
     // Item 58: automation (song format 10).

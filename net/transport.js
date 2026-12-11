@@ -755,6 +755,13 @@ export function createTransport(o) {
   Object.assign(api, {
     host,
     join,
+    /**
+     * Friend: what the next hello says about this player (protocol 12: the room and how far it got,
+     * so a rejoin can get only what it missed). Kept for every try to get back in.
+     * @param {Object} info
+     * @returns {void}
+     */
+    setJoinInfo(info) { if (info && typeof info === 'object') joinInfo = info; },
     /** @param {string} to @param {Object} msg */
     send(to, msg) {
       if (st.role === 'guest') return st.link ? rawSend(conn, msg) : false;

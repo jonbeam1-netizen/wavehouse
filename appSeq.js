@@ -192,7 +192,9 @@ export function createSeqActions(deps) {
       const pat = deps.patternFor(t.id, edits);
       const start = cell * g;
       const length = stepLength(t);
-      edits.push({ op: 'noteAdd', patternId: pat.id, trackId: pat.trackId, note: { id: store.newId(), start, length, pitch, vel: NEW_VEL } });
+      // Item 78: checked again where the change is applied, so a friend's step on the same spot at
+      // the same moment never stacks a second note.
+      edits.push({ op: 'noteAdd', patternId: pat.id, trackId: pat.trackId, note: { id: store.newId(), start, length, pitch, vel: NEW_VEL }, ifFree: { from: start, to: start + g, how: 'starts' } });
       // A step past the pattern's own end makes it longer (whole bars) in the same change, so the
       // step sounds: deps.send fits the pattern to what is in it (item 66, patternFit.js).
       if (deps.send(edits, a.gesture)) {

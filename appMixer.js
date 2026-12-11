@@ -9,7 +9,7 @@
 //   Faders    A strip's fader and pan have the scope 'mix:<n>' (app.js turns them into mixSet).
 //   Light     A strip's light is its mute and solo. A click mutes or unmutes the mixer track. A
 //             right click (or Ctrl + click) solos it alone among the mixer tracks (the others go
-//             off; one undo step), the same on a soloed one takes it out; Shift with it adds it to
+//             off), the same on a soloed one takes it out; Shift with it adds it to
 //             the solos or takes out one. The master's light only mutes (it has no solo).
 //   Slots     A click on an empty slot opens the list of effect types to put there; a click on a
 //             full slot shows its controls (uiState.mixerSlot). A slot's menu: replace (the list
@@ -35,7 +35,7 @@
 //             then goes nowhere). A route that would close a loop is never offered (routeRefusal):
 //             its arrow is dimmed and does nothing. The knob is a control with the scope
 //             'route:<from>:<to>' (routeEdit turns it into a mixRouteSet; one undo step per drag).
-//   Solo off  takes every instrument and every mixer track out of solo, as one undo step.
+//   Solo off  takes every instrument and every mixer track out of solo (solo is each player's own since item 78: never in the song, never sent, never undone).
 //   Keys      Shift+M mutes the picked instrument, Shift+S solos it alone, Alt+Shift+S adds it to
 //             the solos, Shift+U is "Solo off" (data/keymap.json).
 //   Effects   (an instrument's own, 'fx:<trackId>:<fxId>'; the synth's Effects page and the drum
@@ -261,18 +261,24 @@ export function createMixerActions(deps) {
    * @returns {void}
    */
   function soloPress(trackId, add) {
+    // Item 78: solo is this player's own (ui.solo): never in the song, never sent, never undone.
     const song = store.song;
-    const t = song.tracks[trackId];
-    if (!t) return;
-    if (add || t.solo) {
-      store.request({ op: 'trackSet', trackId, key: 'solo', value: !t.solo });
-      return;
+    if (!song.tracks[trackId]) return;
+    const solos = ui.solo.tracks;
+    if (add || solos.has(trackId)) {
+      if (solos.has(trackId)) solos.delete(trackId); else solos.add(trackId);
+    } else {
+      solos.clear();
+      solos.add(trackId);
     }
-    /** @type {Object[]} */
-    const edits = [];
-    for (const id of song.trackOrder) if (id !== trackId && song.tracks[id].solo) edits.push({ op: 'trackSet', trackId: id, key: 'solo', value: false });
-    edits.push({ op: 'trackSet', trackId, key: 'solo', value: true });
-    store.request(edits.length === 1 ? edits[0] : { op: 'batch', edits });
+    soloChanged();
+  }
+
+  /** The solos changed: the sound thread and the screens hear of it (main.js 'solo'). @returns {void} */
+  function soloChanged() {
+    redraw('solo');
+    redraw('seq');
+    redraw('mixer');
   }
 
   /**
@@ -286,24 +292,22 @@ export function createMixerActions(deps) {
     const mixer = store.song.mixer;
     const mt = mixer[n];
     if (!mt || n === 0) return;
-    if (add || mt.solo) {
-      store.request({ op: 'mixSet', mixer: n, key: 'solo', value: !mt.solo });
-      return;
+    const solos = ui.solo.mixer;
+    if (add || solos.has(n)) {
+      if (solos.has(n)) solos.delete(n); else solos.add(n);
+    } else {
+      solos.clear();
+      solos.add(n);
     }
-    /** @type {Object[]} */
-    const edits = [];
-    for (let i = 1; i < mixer.length; i++) if (i !== n && mixer[i].solo) edits.push({ op: 'mixSet', mixer: i, key: 'solo', value: false });
-    edits.push({ op: 'mixSet', mixer: n, key: 'solo', value: true });
-    store.request(edits.length === 1 ? edits[0] : { op: 'batch', edits });
+    soloChanged();
   }
 
-  /** Takes every instrument and every mixer track out of solo, as one undo step. @returns {void} */
+  /** Takes every instrument and every mixer track out of solo (this player's own solos). @returns {void} */
   function soloClear() {
-    const song = store.song;
-    /** @type {Object[]} */
-    const edits = song.trackOrder.filter((id) => song.tracks[id].solo).map((id) => ({ op: 'trackSet', trackId: id, key: 'solo', value: false }));
-    for (let i = 1; i < song.mixer.length; i++) if (song.mixer[i].solo) edits.push({ op: 'mixSet', mixer: i, key: 'solo', value: false });
-    if (edits.length) store.request(edits.length === 1 ? edits[0] : { op: 'batch', edits });
+    if (ui.solo.tracks.size === 0 && ui.solo.mixer.size === 0) return;
+    ui.solo.tracks.clear();
+    ui.solo.mixer.clear();
+    soloChanged();
   }
 
   // ---------------------------------------------------------------- strips and slots

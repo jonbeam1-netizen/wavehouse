@@ -36,10 +36,12 @@ import { resolveSessionOp } from '../song/session.js';
 import { hashSong, hashValue } from '../song/hash.js';
 import { copyPlain } from '../song/song.js';
 import { cleanSong, cleanSession } from '../song/validate.js';
+import { applyEdit } from '../song/edits.js';
 
 /** @typedef {import('../song/store.js').Store} Store */
 /** @typedef {import('../song/sessionStore.js').SessionStore} SessionStore */
 /** @typedef {import('../song/song.js').Edit} Edit */
+/** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('./transport.js').Transport} Transport */
 /** @typedef {import('./transport.js').TransportStatus} TransportStatus */
 
@@ -205,6 +207,17 @@ export function createRoom(o) {
   /** @type {{edit: Edit, at: number}[]} */ let ownLog = [];
   let hostTries = 0;           // an old host going back and forth between its code and joining it
   let aloneSince = Infinity;   // host: since when no friend is in the room (Infinity: friends are here)
+  let roomId = '';             // host: this room's id (new for every room opened or taken over; protocol 12)
+  /** Host: the newest stream messages (ord and sord, as sent), so a friend coming back gets only what it missed. */
+  /** @type {any[]} */ let recent = [];
+  /** Host: how many edit messages each player of this room sent (so a friend coming back knows which arrived). */
+  /** @type {Map<string, number>} */ const gotFrom = new Map();
+
+  // Guest, protocol 12: which of my edits reached the host.
+  let myRoom = '';             // the room id of the last welcome
+  /** My edit messages in the order they went out, from the oldest the host may not have seen yet. */
+  /** @type {number[]} */ let sentLog = [];
+  let sentBase = 0;            // how many were sent before sentLog[0] (all of those reached the host)
 
   // Knob thinning (knob values and single-thing drags, thinInfo).
   /** @type {Map<string, {edit: Edit, lid: number, order: number, due: number, things: string[]}>} */
@@ -354,7 +367,30 @@ export function createRoom(o) {
    */
   function sendOut(edit, lid) {
     if (role === 'host') order(edit, me, 0);
-    else if (role === 'guest' && linked) transport.send('host', make.edit(lid, edit));
+    else if (role === 'guest' && linked) sendEdit(lid, edit);
+  }
+
+  /**
+   * Guest: one edit to the host, remembered in the order it went out (protocol 12, `got`).
+   * @param {number} lid
+   * @param {Edit} edit
+   * @returns {void}
+   */
+  function sendEdit(lid, edit) {
+    if (transport.send('host', make.edit(lid, edit))) sentLog.push(lid);
+  }
+
+  /**
+   * Guest: the host has seen my edit `lid` (ordered or refused): it and everything sent before it
+   * arrived (one connection keeps the order).
+   * @param {number} lid
+   * @returns {void}
+   */
+  function seenByHost(lid) {
+    const i = sentLog.indexOf(lid);
+    if (i < 0) return;
+    sentLog.splice(0, i + 1);
+    sentBase += i + 1;
   }
 
   /** Send every waiting knob value now, oldest first. @returns {void} */
@@ -489,9 +525,30 @@ export function createRoom(o) {
    */
   function order(edit, from, lid) {
     seq += 1;
-    transport.broadcast(make.ord(seq, from, lid, edit));
+    const msg = make.ord(seq, from, lid, edit);
+    // The sender gets a small ack instead of its own edit back (protocol 12); the others the edit.
+    const sender = from !== me && lid > 0 ? peerOf.get(from) : undefined;
+    transport.broadcast(msg, sender);
+    if (sender !== undefined) transport.send(sender, make.ack(seq, lid));
+    keepRecent(msg);
     if (log) log.entries.push({ kind: 'edit', seq, from, edit: copyPlain(edit) });
     keepOnePattern();
+  }
+
+  /**
+   * Host: keep a stream message for friends coming back (at most missedKeepMax of them).
+   * @param {any} msg
+   * @returns {void}
+   */
+  function keepRecent(msg) {
+    recent.push(msg);
+    const max = numOr(T.missedKeepMax, 2000);
+    if (recent.length > max) recent.splice(0, recent.length - max);
+  }
+
+  /** A new room id. @returns {string} */
+  function newRoomId() {
+    return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
   }
 
   /**
@@ -532,7 +589,9 @@ export function createRoom(o) {
    */
   function orderOp(op, from) {
     seq += 1;
-    transport.broadcast(make.sord(seq, from, op));
+    const msg = make.sord(seq, from, op);
+    transport.broadcast(msg);
+    keepRecent(msg);
     if (log) log.entries.push({ kind: 'op', seq, from, op: copyPlain(op) });
   }
 
@@ -555,11 +614,25 @@ export function createRoom(o) {
    * Host: everything needed to join, for one friend.
    * @param {string} guestId
    * @param {string} playerId
+   * @param {Object} [info]  what the hello said (a friend coming back names its room and place in the stream)
    * @returns {void}
    */
-  function sendWelcome(guestId, playerId) {
+  function sendWelcome(guestId, playerId, info) {
     flushHeld();
-    transport.send(guestId, make.welcome(playerId, players, store.song, sessionStore.session, seq, position()));
+    // How many of this player's edits this host has had in this room. A player it has not had in this
+    // room yet starts counting here (its next edits are counted from 0).
+    if (!gotFrom.has(playerId)) gotFrom.set(playerId, 0);
+    const got = /** @type {number} */ (gotFrom.get(playerId));
+    const i = /** @type {any} */ (info || {});
+    // Coming back to this very room with a place in the stream this host still has: only what it missed.
+    const from = typeof i.seq === 'number' && Number.isInteger(i.seq) ? i.seq : -1;
+    const covered = from === seq || (recent.length > 0 && recent[0].seq <= from + 1);
+    if (i.room === roomId && roomId !== '' && got >= 0 && from >= 0 && from <= seq && covered) {
+      const missed = recent.filter((m) => m.seq > from);
+      transport.send(guestId, make.catchup(playerId, players, sessionStore.session, seq, position(), missed, hashSong(store.song), roomId, got));
+      return;
+    }
+    transport.send(guestId, make.welcome(playerId, players, store.song, sessionStore.session, seq, position(), roomId, got));
   }
 
   /**
@@ -595,7 +668,7 @@ export function createRoom(o) {
     forgetFriendSounds(entry.id, guestId);
     peerOf.set(entry.id, guestId);
     roomReason = '';
-    sendWelcome(guestId, entry.id);
+    sendWelcome(guestId, entry.id, info);
     sendPlayers(guestId);
     emitStatus();
   }
@@ -644,6 +717,7 @@ export function createRoom(o) {
     const pid = playerOf(guestId);
     if (pid === '') return;
     if (msg.type === MSG.edit) {
+      gotFrom.set(pid, (gotFrom.get(pid) || 0) + 1);
       // The host's own held values were applied here before this edit, so they must be ordered first:
       // all of them before an edit that is not a knob or drag step; only those on the same things
       // before one that is (the others give the same song in either order; item 78).
@@ -655,7 +729,9 @@ export function createRoom(o) {
     } else if (msg.type === MSG.sop) {
       flushHeld();
       // Filled in on the host before it is applied and sent on, so every PC applies the very same op.
-      const op = resolveSessionOp(sessionStore.session, msg.op);
+      let op = resolveSessionOp(sessionStore.session, msg.op);
+      // Who pressed Play is the one who sent it (item 78: in pattern mode only they switch patterns).
+      if (op && typeof op === 'object' && op.op === 'play') op = Object.assign({}, op, { by: pid });
       if (sessionStore.applyRemote(op, { from: pid })) orderOp(op, pid);
     } else if (msg.type === MSG.presence) {
       if (JSON.stringify(msg.p).length > T.presenceMaxBytes) return;
@@ -678,12 +754,13 @@ export function createRoom(o) {
    * @param {any} msg
    * @param {boolean} keep
    * @param {Edit[]} [extra]
+   * @param {Song} [ready]  the song, already made here (a catchup: this PC's song with what it missed)
    * @returns {import('../song/store.js').RebaseResult|null} null when the song (or session) was not
    *          usable; nothing was changed then
    */
-  function takeSong(msg, keep, extra) {
+  function takeSong(msg, keep, extra, ready) {
     // Never load a bad song, not even from a host: it goes through the same checks as a song file.
-    const song = cleanSong(msg.song, o.defs);
+    const song = ready || cleanSong(msg.song, o.defs);
     const session = cleanSession(msg.session);
     if (song === null || session === null) return null;
     /** @type {import('../song/store.js').RebaseResult} */
@@ -717,17 +794,34 @@ export function createRoom(o) {
    * @returns {void}
    */
   function guestMessage(msg) {
-    if (msg.type === MSG.welcome) {
+    if (msg.type === MSG.welcome || msg.type === MSG.catchup) {
       const again = wasLinked || landing;
       me = msg.you;
       // Ids: switch to the tag the host handed out, so no two players make the same id.
       // (takeSong then moves the id counter past every id with this tag in the host's song.)
       store.setPlayerTag(me);
+      // Protocol 12: the host says how many of my edit messages it got. Those reached it (each was put in
+      // the order or refused), so they are no longer waiting; the others go on its song again.
+      // A catchup: this PC's song as the host confirmed it (before anything is let go below), with what it
+      // missed on top.
+      /** @type {Song|undefined} */
+      let ready;
+      let offTrack = false;
+      if (msg.type === MSG.catchup) {
+        const caught = catchUp(msg);
+        ready = caught.song;
+        offTrack = !caught.same;
+      }
+      const exact = again && msg.got >= 0 && msg.room === myRoom;
+      if (exact) {
+        const reached = Math.max(0, Math.min(sentLog.length, msg.got - sentBase));
+        store.forget(sentLog.slice(0, reached));
+      }
       // Back in (item 78): this player's waiting edits (sent but not confirmed, made while away, held at
       // the loss) go on the host's song again, and are sent again. An old host landing in the room of the
       // friend who took over brings its own recent edits the same way.
       const extra = landingEdits.map((x) => x.edit);
-      const res = takeSong(msg, again, extra);
+      const res = takeSong(msg, again, extra, ready);
       if (res === null) {
         // The host's song did not pass the checks: do not join with it.
         api.leave();
@@ -735,10 +829,14 @@ export function createRoom(o) {
         emitStatus();
         return;
       }
-      // Counted as lost: the edits the host never got that no longer fit its song. (An edit sent before the
-      // loss that does not fit any more most likely reached the host already: an added note is there.)
+      myRoom = msg.room;
+      sentLog = [];
+      sentBase = msg.got >= 0 ? msg.got : 0;
+      // Counted as lost: the edits the host never got that no longer fit its song. Exactly known since
+      // protocol 12; without it (a room taken over), an edit sent before the loss that does not fit any
+      // more most likely reached the host already (an added note is there), so only unsent ones count.
       let lostNow = 0;
-      for (const lid of res.dropped) if (unsent.has(lid)) lostNow += 1;
+      for (const lid of res.dropped) if (exact || unsent.has(lid)) lostNow += 1;
       for (const i of res.extraDropped || []) if (landingEdits[i] && landingEdits[i].alone) lostNow += 1;
       dropped = lostNow;
       backAgain = res.kept.length;
@@ -753,18 +851,34 @@ export function createRoom(o) {
       stopClaiming();
       resyncs = 0;
       outOfStep = false;
-      for (const p of store.pendingList()) transport.send('host', make.edit(p.lid, p.edit));
+      for (const p of store.pendingList()) sendEdit(p.lid, p.edit);
       // Sounds after the song: say whether I take them, what I hold, then ask for what I lack.
       guestSoundsStart();
       emitStatus();
+      // A catchup that did not end on the host's fingerprint: the whole song after all.
+      if (offTrack) askForSong();
       return;
     }
     if (!linked) return;
+    if (msg.type === MSG.ack) {
+      // Mine, in the true order (protocol 12): the edit itself is the one waiting here.
+      if (msg.seq !== seq + 1) { askForSong(); return; }
+      seq = msg.seq;
+      seenByHost(msg.lid);
+      const mine = store.pendingList().find((p) => p.lid === msg.lid);
+      if (!mine) { askForSong(); return; }
+      const before = store.lostCount();
+      store.applyRemote(copyPlain(mine.edit), { from: me, mine: true, lid: msg.lid });
+      if (store.lostCount() > before) safeCall(api.onLost, [store.lostCount() - before]);
+      if (touchesSounds(mine.edit)) { dropGoneIncoming(); refreshWants(); }
+      return;
+    }
     if (msg.type === MSG.ord) {
       if (msg.seq !== seq + 1) { askForSong(); return; }
       seq = msg.seq;
       const before = store.lostCount();
       if (msg.from === me) {
+        seenByHost(msg.lid);
         store.applyRemote(msg.edit, { from: me, mine: true, lid: msg.lid });
       } else {
         store.applyRemote(msg.edit, { from: msg.from });
@@ -778,6 +892,7 @@ export function createRoom(o) {
       seq = msg.seq;
       sessionStore.applyRemote(msg.op, { from: msg.from, local: msg.from === me });
     } else if (msg.type === MSG.refused) {
+      seenByHost(msg.lid);
       const before = store.lostCount();
       store.refuse(msg.lid);
       if (store.lostCount() > before) safeCall(api.onLost, [store.lostCount() - before]);
@@ -816,6 +931,24 @@ export function createRoom(o) {
     } else {
       guestSoundMessage(msg);
     }
+  }
+
+  /**
+   * Guest coming back to the same room (protocol 12): the song as the host confirmed it up to where
+   * this PC was, with the edits it missed on top, in their order. `same`: it ends on the host's
+   * fingerprint (else the whole song is asked for after all).
+   * @param {any} msg   a catchup
+   * @returns {{song: Song, same: boolean}}
+   */
+  function catchUp(msg) {
+    const song = store.confirmedSong();
+    let same = true;
+    for (const m of msg.missed) {
+      if (!m || m.type !== MSG.ord) continue; // the session comes whole in the catchup
+      if (!m.edit || typeof m.edit !== 'object' || applyEdit(song, copyPlain(m.edit), o.defs) === null) same = false;
+    }
+    if (same && hashSong(song) !== msg.hash) same = false;
+    return { song, same };
   }
 
   /** Guest: something does not match; ask the host for the whole song (once until it comes). @returns {void} */
@@ -857,6 +990,8 @@ export function createRoom(o) {
       if (heldTimer) { clearTimeout(heldTimer); heldTimer = 0; }
       sessionStore.setForward(false);
       lastPlayers = players.map((p) => Object.assign({}, p));
+      // The next hello (each try to get back in) names this room and how far this PC got (protocol 12).
+      if (typeof transport.setJoinInfo === 'function') transport.setJoinInfo({ name: myName, room: myRoom, seq });
       scheduleClaim();
       waitingSong = false;
       // A sound half here when the host was lost is dropped: it is asked for again after the next welcome.
@@ -927,6 +1062,10 @@ export function createRoom(o) {
     hadFriends = false;
     ownLog = [];
     checkedSeq = -1;
+    // Another room now (its stream goes on from this PC's song): friends coming back get the whole song.
+    roomId = newRoomId();
+    recent = [];
+    gotFrom.clear();
     if (o.keepLog) log = { start: copyPlain(store.song), startSession: copyPlain(sessionStore.session), entries: [] };
     if (checkTimer) clearInterval(checkTimer);
     checkTimer = setInterval(sendCheck, T.checkEveryMs);
@@ -1435,6 +1574,12 @@ export function createRoom(o) {
     hadFriends = false;
     ownLog = [];
     aloneSince = Infinity;
+    roomId = '';
+    recent = [];
+    gotFrom.clear();
+    myRoom = '';
+    sentLog = [];
+    sentBase = 0;
     store.setOnline(false);
     sessionStore.setForward(false);
     friendAccepts.clear();
@@ -1476,6 +1621,7 @@ export function createRoom(o) {
       role = 'host';
       me = HOST_ID;
       store.setPlayerTag(HOST_ID);
+      roomId = newRoomId();
       players = [{ id: HOST_ID, name: myName, color: 0, host: true, sounds: !!SS && myAccept }];
       if (o.keepLog) log = { start: copyPlain(store.song), startSession: copyPlain(sessionStore.session), entries: [] };
       checkTimer = setInterval(sendCheck, T.checkEveryMs);

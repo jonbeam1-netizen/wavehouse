@@ -74,6 +74,15 @@ function solos(song) {
 }
 
 /**
+ * This player's own soloed tracks (item 78), in the song's order.
+ * @param {any} ui
+ * @returns {string}
+ */
+function mine(ui) {
+  return ['a', 'b', 'c', 'd', 'e'].filter((id) => ui.solo.tracks.has(id)).join('');
+}
+
+/**
  * @param {Defs} defs   built from the game's data files
  * @returns {CheckResult[]}
  */
@@ -206,42 +215,41 @@ export function runMixChecks(defs) {
     return (gone && back && clean !== null && hashSong(clean) === h0) || 'gone ' + gone + ', back ' + back;
   });
 
-  // ---- solo and mute
-  check('a click on S solos that track alone; a click on the lit S takes it out', () => {
-    const { store, act } = rig(defs);
+  // ---- solo and mute (item 78: solo is this player's own, ui.solo; never in the song, never undone)
+  check('a click on S solos that track alone; a click on the lit S takes it out (this player only: the song keeps every solo off)', () => {
+    const { store, ui, act } = rig(defs);
+    const h0 = hashSong(store.song);
     if (!act(A.ACTION_PARAM_CHANGE, soloClick('a', false, false))) return 'the solo click was not handled';
-    if (solos(store.song) !== 'a') return 'after a: ' + solos(store.song);
+    if (mine(ui) !== 'a') return 'after a: ' + mine(ui);
     act(A.ACTION_PARAM_CHANGE, soloClick('c', false, false));
-    if (solos(store.song) !== 'c') return 'after c: ' + solos(store.song);
+    if (mine(ui) !== 'c') return 'after c: ' + mine(ui);
+    if (solos(store.song) !== '' || hashSong(store.song) !== h0 || store.canUndo()) return 'the song changed: ' + solos(store.song);
     act(A.ACTION_PARAM_CHANGE, soloClick('c', true, false));
-    return solos(store.song) === '' || 'after c again: ' + solos(store.song);
+    return mine(ui) === '' || 'after c again: ' + mine(ui);
   });
   check('Ctrl + click on S adds a track to the solos, and takes one out, leaving the others', () => {
-    const { store, act } = rig(defs);
+    const { ui, act } = rig(defs);
     act(A.ACTION_PARAM_CHANGE, soloClick('a', false, false));
     act(A.ACTION_PARAM_CHANGE, soloClick('b', false, true));
     act(A.ACTION_PARAM_CHANGE, soloClick('c', false, true));
-    if (solos(store.song) !== 'abc') return 'after adding: ' + solos(store.song);
+    if (mine(ui) !== 'abc') return 'after adding: ' + mine(ui);
     act(A.ACTION_PARAM_CHANGE, soloClick('b', true, true));
-    return solos(store.song) === 'ac' || 'after taking b out: ' + solos(store.song);
+    return mine(ui) === 'ac' || 'after taking b out: ' + mine(ui);
   });
-  check('soloing one track alone while two others are soloed is one undo step', () => {
-    const { store, act } = rig(defs);
+  check('soloing one track alone while two others are soloed leaves only it; nothing goes in the undo list', () => {
+    const { store, ui, act } = rig(defs);
     act(A.ACTION_PARAM_CHANGE, soloClick('a', false, false));
     act(A.ACTION_PARAM_CHANGE, soloClick('b', false, true));
     act(A.ACTION_PARAM_CHANGE, soloClick('c', false, false));
-    const alone = solos(store.song) === 'c';
-    store.undo();
-    return (alone && solos(store.song) === 'ab') || 'alone ' + alone + ', after undo ' + solos(store.song);
+    return (mine(ui) === 'c' && !store.canUndo()) || 'solos ' + mine(ui) + ', undo ' + store.canUndo();
   });
-  check('"Solo off" clears every solo in one undo step', () => {
-    const { store, act } = rig(defs);
+  check('"Solo off" clears every solo of this player (tracks and mixer tracks), nothing to undo', () => {
+    const { store, ui, act } = rig(defs);
     act(A.ACTION_PARAM_CHANGE, soloClick('a', false, false));
     act(A.ACTION_PARAM_CHANGE, soloClick('c', false, true));
+    act(A.ACTION_STRIP_SOLO, { mixer: '2', mods: { ctrl: false, shift: false, alt: false } });
     act(A.ACTION_SOLO_CLEAR);
-    const none = solos(store.song) === '';
-    store.undo();
-    return (none && solos(store.song) === 'ac') || 'none ' + none + ', after undo ' + solos(store.song);
+    return (mine(ui) === '' && ui.solo.mixer.size === 0 && !store.canUndo()) || 'solos ' + mine(ui) + ', mixer ' + Array.from(ui.solo.mixer).join();
   });
   check('other clicks on a control are not taken by the mixer (they go on to app.js)', () => {
     const { act } = rig(defs);
@@ -258,9 +266,9 @@ export function runMixChecks(defs) {
     act(A.ACTION_SOLO_PICKED);
     ui.selectedTrack = 'c';
     act(A.ACTION_SOLO_ADD_PICKED);
-    if (solos(store.song) !== 'bc') return 'after add: ' + solos(store.song);
+    if (mine(ui) !== 'bc') return 'after add: ' + mine(ui);
     act(A.ACTION_SOLO_PICKED);
-    return (solos(store.song) === 'b' && !store.song.tracks.b.mute) || 'after solo on a lit one: ' + solos(store.song);
+    return (mine(ui) === 'b' && !store.song.tracks.b.mute && solos(store.song) === '') || 'after solo on a lit one: ' + mine(ui);
   });
 
   // ---- strips
@@ -290,15 +298,15 @@ export function runMixChecks(defs) {
     act(A.ACTION_PARAM_CHANGE, { target: { scope: 'mix:2', param: 'solo' }, value: 1, phase: 'end', gesture: 'g', via: 'click', mods: { ctrl: false, shift: false, alt: false } });
     act(A.ACTION_PARAM_CHANGE, { target: { scope: 'mix:5', param: 'solo' }, value: 1, phase: 'end', gesture: 'g', via: 'click', mods: { ctrl: true, shift: false, alt: false } });
     act(A.ACTION_PARAM_CHANGE, soloClick('a', false, false));
-    const both = store.song.mixer[2].solo && store.song.mixer[5].solo && store.song.tracks.a.solo;
+    const both = ui.solo.mixer.has(2) && ui.solo.mixer.has(5) && ui.solo.tracks.has('a') && !store.song.mixer.some((m) => m.solo);
     act(A.ACTION_SOLO_CLEAR);
-    const none = !store.song.mixer.some((m) => m.solo) && solos(store.song) === '';
+    const none = ui.solo.mixer.size === 0 && mine(ui) === '';
     return (passedOn && both && none) || 'passed on ' + passedOn + ', both ' + both + ', none ' + none;
   });
   check('a strip\'s light: a click mutes and unmutes; a right click (or Ctrl + click) solos alone and takes it out again; Shift adds to the solos; the master\'s light only mutes', () => {
-    const { store, act } = rig(defs);
+    const { store, ui, act } = rig(defs);
     const plain = { ctrl: false, shift: false, alt: false };
-    const mixSolos = () => store.song.mixer.map((m, i) => (m.solo ? String(i) : '')).join('');
+    const mixSolos = () => store.song.mixer.map((m, i) => (ui.solo.mixer.has(i) ? String(i) : '')).join('');
     act(A.ACTION_STRIP_LIGHT, { mixer: '3', mods: plain });
     if (!store.song.mixer[3].mute) return 'a click did not mute';
     act(A.ACTION_STRIP_LIGHT, { mixer: '3', mods: plain });
@@ -311,11 +319,9 @@ export function runMixChecks(defs) {
     if (mixSolos() !== '257') return 'Shift did not add to the solos: ' + mixSolos();
     act(A.ACTION_STRIP_SOLO, { mixer: '5', mods: plain });
     if (mixSolos() !== '27') return 'a right click on a soloed one did not take it out: ' + mixSolos();
-    store.undo();
-    if (mixSolos() !== '257') return 'one undo did not bring it back: ' + mixSolos();
     act(A.ACTION_STRIP_SOLO, { mixer: '0', mods: plain });
     act(A.ACTION_STRIP_LIGHT, { mixer: '0', mods: { ctrl: true, shift: false, alt: false } });
-    return (store.song.mixer[0].mute && !store.song.mixer[0].solo && mixSolos() === '257') || 'master: mute ' + store.song.mixer[0].mute + ', solos ' + mixSolos();
+    return (store.song.mixer[0].mute && !ui.solo.mixer.has(0) && mixSolos() === '27' && !store.song.mixer.some((m) => m.solo)) || 'master: mute ' + store.song.mixer[0].mute + ', solos ' + mixSolos();
   });
   check('Escape (closePopovers) closes a strip\'s menu, its name field, an effect\'s menu, a slot\'s list and the mixer number\'s menu', () => {
     const { ui, act } = rig(defs);

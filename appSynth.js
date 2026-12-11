@@ -366,7 +366,11 @@ export function createSynthActions(deps) {
     const mine = snapshot(t);
     const other = state.other;
     if (other) {
-      if (!requestPatch(patchEdits(t, other.params, other.mods, other.lfos))) return;
+      const edits = patchEdits(t, other.params, other.mods, other.lfos);
+      // The name goes back too (format 12: in the song, for everyone).
+      const name = { id: other.meta.id || '', name: other.meta.name || '' };
+      if (!t.preset || t.preset.id !== name.id || t.preset.name !== name.name) edits.push({ op: 'trackSet', trackId: t.id, key: 'preset', value: name });
+      if (!requestPatch(edits)) return;
       ui.patch[t.id] = other.meta;
     }
     su.ab[t.id] = { side: state.side === 'a' ? 'b' : 'a', other: mine };
@@ -380,7 +384,9 @@ export function createSynthActions(deps) {
     const t = synth();
     if (!t) return;
     const params = randomPatch(defs.synth.params, t.params, defs.synth.randomize, Math.random);
-    if (!requestPatch(patchEdits(t, params, t.mods, t.lfos))) return;
+    const edits = patchEdits(t, params, t.mods, t.lfos);
+    if (edits.length) edits.push({ op: 'trackSet', trackId: t.id, key: 'preset', value: { id: '', name: 'Random' } });
+    if (!requestPatch(edits)) return;
     ui.patch[t.id] = { id: '', name: 'Random', changed: false };
     if (deps.ensureTables) deps.ensureTables();
     redraw('inst');

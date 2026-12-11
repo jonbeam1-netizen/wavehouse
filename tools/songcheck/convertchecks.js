@@ -71,9 +71,22 @@ function asFormat9(song) {
  * @returns {any}
  */
 function asFormat10(song) {
-  const raw = clone(song);
+  const raw = asFormat11(song);
   raw.format = 10;
   for (const t of Object.values(raw.tracks)) delete /** @type {any} */ (t).arp;
+  return raw;
+}
+
+/**
+ * A song of format 11 (builds after play-test 0.006, before item 78) made from today's: no `preset` on any
+ * track (the name of an instrument's sound was not in the song).
+ * @param {any} song   a song of today's format
+ * @returns {any}
+ */
+function asFormat11(song) {
+  const raw = clone(song);
+  raw.format = 11;
+  for (const t of Object.values(raw.tracks)) delete /** @type {any} */ (t).preset;
   return raw;
 }
 
@@ -88,6 +101,8 @@ function withoutArpDefaults(tracks, defs) {
   const out = clone(tracks);
   const plain = JSON.stringify(defaultArp(defs));
   for (const t of Object.values(out)) if (JSON.stringify(/** @type {any} */ (t).arp) === plain) delete /** @type {any} */ (t).arp;
+  // Format 12 (item 78): the sound's name comes in empty from an older song.
+  for (const t of Object.values(out)) if (JSON.stringify(/** @type {any} */ (t).preset) === '{"id":"","name":""}') delete /** @type {any} */ (t).preset;
   return out;
 }
 
@@ -134,7 +149,7 @@ function withoutNoteDefaults(patterns) {
  *                       format 11 is recorded)
  * @returns {CheckResult[]}
  */
-export function runConvertChecks(defs, song7, song8, song9, song10) {
+export function runConvertChecks(defs, song7, song8, song9, song10, song11) {
   /** @type {CheckResult[]} */
   const list = [];
   /**
@@ -573,6 +588,54 @@ export function runConvertChecks(defs, song7, song8, song9, song10) {
     same.tracks = withoutArpDefaults(same.tracks, defs);
     const arpsOff = Object.values(s.tracks).every((/** @type {any} */ t) => t.arp && t.arp.mode === 0);
     return raw.format === 10 && s.format === FORMAT && o.converted.from === 10 && arpsOff && Object.keys(s.autos).length > 0 && hashSong(same) === hashSong(raw) || 'something changed';
+  });
+  // ---- format 11 -> 12 (item 78: the sound's name in the song; solo is each player's own)
+  check('format 11 -> 12: every instrument gets an empty sound name; every solo (instruments and mixer tracks) comes in off; nothing else changes; raw is left alone', () => {
+    const s = createSong(defs);
+    applyEdit(s, { op: 'trackAdd', track: createTrack(defs, 'synth', 'a', 'A', 2) }, defs);
+    applyEdit(s, { op: 'trackAdd', track: createTrack(defs, 'drums', 'k', 'K', 3) }, defs);
+    applyEdit(s, { op: 'trackAdd', track: createTrack(defs, 'sampler', 'm', 'M', 4) }, defs);
+    const raw = asFormat11(s);
+    raw.tracks.a.solo = true;
+    raw.mixer[2].solo = true;
+    const before = JSON.stringify(raw);
+    const out = /** @type {any} */ (CONVERT_STEPS)[11](clone(raw), defs, { clips: 0, sharedPatterns: 0, ownPatterns: 0, followers: 0 });
+    const conv = convertSong(raw, defs);
+    if (!conv || !out) return 'not converted';
+    const back = clone(out);
+    back.format = 11;
+    for (const t of Object.values(back.tracks)) delete /** @type {any} */ (t).preset;
+    back.tracks.a.solo = true;
+    back.mixer[2].solo = true;
+    return out.format === 12 && conv.from === 11 && Object.values(out.tracks).every((/** @type {any} */ t) => JSON.stringify(t.preset) === '{"id":"","name":""}' && t.solo === false) &&
+      out.mixer.every((/** @type {any} */ m) => m.solo === false) && JSON.stringify(raw) === before && JSON.stringify(back) === before || JSON.stringify(Object.keys(out));
+  });
+  check('format 11 opens converted as a new copy, named after play-test 0.006 (format 11 was never published past it), and comes out the same song as today\'s (hash for hash)', () => {
+    const s = createSong(defs);
+    applyEdit(s, { op: 'songSet', key: 'name', value: 'Names later' }, defs);
+    applyEdit(s, { op: 'trackAdd', track: createTrack(defs, 'synth', 'a', 'A', 2) }, defs);
+    applyEdit(s, { op: 'arpSet', trackId: 'a', key: 'mode', value: 2 }, defs);
+    const o = openAnySong(asFormat11(s), defs);
+    if (!o.song || !o.converted) return 'did not open converted: ' + o.reason;
+    applyEdit(s, { op: 'songSet', key: 'name', value: 'Names later (from 0.006)' }, defs);
+    return o.converted.from === 11 && o.song.name === 'Names later (from 0.006)' && hashSong(o.song) === hashSong(s) && songRefusal(asFormat11(s)) === 'old' || o.song.name;
+  });
+  check('the recorded format 11 song (tools/oldsongs/song11.json: song10.json with arps on and two solos) converts and keeps everything, every solo off, every sound name empty', () => {
+    if (!song11) return 'tools/oldsongs/song11.json could not be read';
+    const raw = clone(song11);
+    const o = openAnySong(raw, defs);
+    const s = /** @type {any} */ (o.song);
+    if (!s || !o.converted) return 'did not open converted: ' + o.reason;
+    const hadSolo = Object.values(raw.tracks).some((/** @type {any} */ t) => t.solo) && raw.mixer.some((/** @type {any} */ m) => m.solo);
+    const soloOff = Object.values(s.tracks).every((/** @type {any} */ t) => !t.solo) && s.mixer.every((/** @type {any} */ m) => !m.solo);
+    const arpsOn = Object.values(s.tracks).some((/** @type {any} */ t) => t.arp && t.arp.mode !== 0);
+    const same = clone(s);
+    same.format = 11;
+    same.name = raw.name;
+    for (const id of Object.keys(same.tracks)) { delete same.tracks[id].preset; same.tracks[id].solo = raw.tracks[id].solo; }
+    same.mixer.forEach((/** @type {any} */ m, /** @type {number} */ n) => { m.solo = raw.mixer[n].solo; });
+    return raw.format === 11 && s.format === FORMAT && o.converted.from === 11 && hadSolo && soloOff && arpsOn &&
+      Object.values(s.tracks).every((/** @type {any} */ t) => JSON.stringify(t.preset) === '{"id":"","name":""}') && hashSong(same) === hashSong(raw) || 'something changed';
   });
   check('a song of today\'s format is not converted (openAnySong opens it as it is)', () => {
     const s = createSong(defs);

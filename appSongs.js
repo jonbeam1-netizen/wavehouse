@@ -24,7 +24,7 @@ import { saveLastSongId, savePlayerName } from './save.js';
 import { createTransport } from './net/transport.js';
 import { createRoom } from './net/room.js';
 import { cleanCode, isCode, versionTag } from './net/protocol.js';
-import { closePopovers } from './uiState.js';
+import { closePopovers, patchOf } from './uiState.js';
 import { startDownload } from './view/download.js';
 import { roomWords } from './view/dialogs.js';
 import { word } from './view/words.js';
@@ -160,8 +160,11 @@ export function createSongActions(deps) {
     ui.onlineNote = null;
     ui.pattern = 0;
     ui.patternId = song.patternOrder[0] || '';
+    // The names of the instruments' sounds are in the song (format 12); solos are this player's own
+    // and start off for every song opened.
     ui.patch = {};
-    for (const tid of song.trackOrder) if (song.tracks[tid].kind === 'synth') ui.patch[tid] = { id: '', name: 'Sound', changed: false };
+    for (const tid of song.trackOrder) ui.patch[tid] = patchOf(song.tracks[tid]);
+    ui.solo = { tracks: new Set(), mixer: new Set() };
     ui.held.clear();
     ui.presence.clear();
     freshLayout();
@@ -185,9 +188,10 @@ export function createSongActions(deps) {
     const name = preset ? preset.name : (kind === 'synth' ? 'Synth 1' : 'Drums 1');
     applyEdit(song, { op: 'trackAdd', track: createTrack(defs, kind, id, name, color) }, defs);
     if (preset) {
+      const named = { id: preset.id, name: preset.name };
       const edit = kind === 'synth'
-        ? { op: 'patchLoad', trackId: id, params: copyPlain(preset.params), mods: copyPlain(preset.mods || []), lfos: copyPlain(preset.lfos || []) }
-        : { op: 'patchLoad', trackId: id, params: copyPlain(preset.params) };
+        ? { op: 'patchLoad', trackId: id, params: copyPlain(preset.params), mods: copyPlain(preset.mods || []), lfos: copyPlain(preset.lfos || []), preset: named }
+        : { op: 'patchLoad', trackId: id, params: copyPlain(preset.params), preset: named };
       applyEdit(song, edit, defs);
     }
     return { id, name, preset };

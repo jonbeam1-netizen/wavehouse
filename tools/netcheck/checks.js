@@ -164,9 +164,10 @@ export async function runNetChecks(timing, onResult) {
     return s.reason === 'full' && host.room.status().players.length === 4 || JSON.stringify(s);
   });
 
-  await check('this play-test speaks net protocol 11 and song format 11 (hello and accept carry the protocol; the song carries routes, its pan law, its automation clips and every instrument\'s arp)', () => {
-    return PROTOCOL === 11 && FORMAT === 11 && make.hello('v', 'g', {}).protocol === 11 && make.accept('v').protocol === 11
-      && host.store.song.format === 11 && g1.store.song.format === 11 && Array.isArray(g1.store.song.mixer) && !('master' in g1.store.song)
+  await check('this play-test speaks net protocol 12 and song format 12 (hello and accept carry the protocol; the song carries routes, its pan law, its automation clips, every instrument\'s arp and the name of its sound)', () => {
+    return PROTOCOL === 12 && FORMAT === 12 && make.hello('v', 'g', {}).protocol === 12 && make.accept('v').protocol === 12
+      && host.store.song.format === 12 && g1.store.song.format === 12
+      && g1.store.song.trackOrder.every((/** @type {string} */ id) => !!g1.store.song.tracks[id].preset) && Array.isArray(g1.store.song.mixer) && !('master' in g1.store.song)
       && !!g1.store.song.autos && typeof g1.store.song.autos === 'object'
       && g1.store.song.trackOrder.every((/** @type {string} */ id) => !!g1.store.song.tracks[id].arp)
       && g1.store.song.panLaw === host.store.song.panLaw && (g1.store.song.panLaw === 'even' || g1.store.song.panLaw === 'old')

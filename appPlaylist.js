@@ -284,7 +284,8 @@ export function createPlaylistActions(deps) {
       return;
     }
     const id = store.newId();
-    if (send([{ op: 'placeAdd', placement: { id, patternId: p.id, lane, startStep: step, lengthSteps: length } }], a.gesture)) ui.playlist.fresh = [id];
+    // Item 78: checked again where the change is applied (a friend's block there at the same moment).
+    if (send([{ op: 'placeAdd', placement: { id, patternId: p.id, lane, startStep: step, lengthSteps: length }, ifFree: true }], a.gesture)) ui.playlist.fresh = [id];
   }
 
   /**

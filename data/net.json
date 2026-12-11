@@ -43,6 +43,8 @@
   "_aboutTakeoverTries": "A host that comes back while a friend holds its code joins that room; when it finds no room there it hosts the code again. After this many tries back and forth it stops and says so.",
   "awayKeepMax": 3000,
   "_aboutAwayKeep": "At most this many of the host's own edits are kept while it is alone, to be put on a friend's room if it lands there.",
+  "missedKeepMax": 2000,
+  "_aboutMissed": "Host: the last this-many changes it sent out are kept, so a friend back after a blip gets only what it missed (net protocol 12). A friend away for longer than that gets the whole song again.",
   "nameMaxLength": 20,
   "_aboutName": "Player names are cut to this many characters.",
   "soundChunkBytes": 11000,

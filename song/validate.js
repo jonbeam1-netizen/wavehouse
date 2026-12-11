@@ -228,6 +228,8 @@ function addTrack(song, id, t, defs, links) {
       if (typeof v === 'number') applyEdit(song, { op: OP.arpSet, trackId: id, key: def.id, value: v }, defs);
     }
   }
+  // The name of its sound (format 12): one that is not shaped like one is left out (not known).
+  if (isObj(t.preset)) applyEdit(song, { op: OP.trackSet, trackId: id, key: 'preset', value: pick(t.preset, { id: 'string', name: 'string' }) }, defs);
   addEffects(song, id, t.effects, defs, links);
   return true;
 }
@@ -467,7 +469,7 @@ export function cleanSession(raw) {
     if (!isObj(raw)) return null;
     const s = createSession();
     if (raw.mode === 'song' || raw.playing === true) {
-      applySession(s, { op: 'play', mode: raw.mode === 'song' ? 'song' : 'pattern', fromStep: raw.fromStep });
+      applySession(s, { op: 'play', mode: raw.mode === 'song' ? 'song' : 'pattern', fromStep: raw.fromStep, by: raw.by });
       if (raw.playing !== true) s.playing = false;
     }
     applySession(s, { op: 'seek', step: raw.fromStep });

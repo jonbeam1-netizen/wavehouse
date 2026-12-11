@@ -77,7 +77,7 @@
 /**
  * @typedef {Object} RebaseResult  what rebaseOnto() did with this player's waiting edits
  * @property {number[]} kept     local numbers of the waiting edits that still fit, oldest first
- * @property {number[]} dropped  local numbers of those that no longer fit (gone from the song)
+ * @property {number[]} dropped  local numbers of those that no longer fit (gone from the song; not the extra ones)
  * @property {number[]} extraDropped  places in `extra` of those of it that no longer fit
  */
 
@@ -134,6 +134,8 @@
  * @property {() => number} lostCount                       own edits taken back so far (refused by the host, or no longer fitting under a friend's)
  * @property {(next: Song, extra?: Edit[]) => RebaseResult} rebaseOnto  a song from the host under this player's waiting edits (rejoin, resend)
  * @property {() => {lid: number, edit: Edit}[]} pendingList   the waiting edits, oldest first (copies)
+ * @property {() => Song} confirmedSong   a copy of the song without the waiting edits (protocol 12 catchup)
+ * @property {(lids: number[]) => void} forget   these waiting edits reached the host: they wait no more
  */
 
 import { applyEdit, OP } from './edits.js';
@@ -163,6 +165,7 @@ export function targetKey(edit) {
     case OP.mixFxParam: return 'mixFxParam|' + edit.fxId + '|' + edit.param;
     case OP.mixRouteSet: return 'mixRouteSet|' + edit.mixer + '|' + edit.to;
     case OP.patternSet: return 'patternSet|' + edit.patternId + '|' + edit.key;
+    case OP.patternFit: return 'patternFit|' + edit.patternId;
     case OP.rowSet: return 'rowSet|' + edit.patternId + '|' + edit.trackId + '|' + edit.pitch;
     case OP.lfoSet: return 'lfoSet|' + edit.trackId + '|' + edit.index;
     case OP.padSound: return 'padSound|' + edit.trackId + '|' + edit.pad;
@@ -224,6 +227,8 @@ export function thinInfo(edit) {
     case OP.markerSet: thing = 'marker|' + edit.markerId; break;
     case OP.autoPointSet: thing = 'point|' + edit.autoId + '|' + edit.pointId; break;
     case OP.lfoSet: thing = 'lfo|' + edit.trackId + '|' + edit.index; break;
+    // The length of a pattern, worked out on its notes (item 78): a drag of notes sends it along.
+    case OP.patternFit: return typeof edit.patternId === 'string' ? { key: 'patternFit|' + edit.patternId, things: ['fit|' + edit.patternId] } : null;
     case OP.batch: {
       if (!Array.isArray(edit.edits) || edit.edits.length === 0) return null;
       /** @type {string[]} */
@@ -508,7 +513,7 @@ export function createStore(options) {
       for (const key of Object.keys(x.params)) {
         if (a.params[key] !== n.params[key]) { x.params[key] = n.params[key]; partly = true; } else left += 1;
       }
-      for (const field of ['mods', 'padNames', 'padSounds', 'sound']) {
+      for (const field of ['mods', 'padNames', 'padSounds', 'sound', 'preset']) {
         if (x[field] === undefined) continue;
         if (!same(a[field], n[field])) { x[field] = copyPlain(n[field]); partly = true; } else left += 1;
       }
@@ -534,10 +539,21 @@ export function createStore(options) {
    */
   function runPart(edit, after, run) {
     if (edit.op === OP.batch && Array.isArray(edit.edits)) {
+      // A batch's own undo lists its parts' undos newest first, so part j matches after's part n-1-j;
+      // its patternFit parts come last in both and are left out of that count (a fit is worked out
+      // on the notes as they are: it is always done, never "changed by a friend").
+      /** @param {any} x @returns {boolean} */
+      const isFit = (x) => !!x && x.op === OP.patternFit;
       const subs = edit.edits;
-      // A batch's own undo lists its parts' undos newest first, so part j matches after's part n-1-j.
-      const afterSubs = after && after.op === OP.batch && Array.isArray(after.edits) && after.edits.length === subs.length ? after.edits : null;
-      for (let j = 0; j < subs.length; j++) runPart(subs[j], afterSubs ? afterSubs[subs.length - 1 - j] : null, run);
+      const plain = subs.filter((x) => !isFit(x));
+      const afterPlain = after && after.op === OP.batch && Array.isArray(after.edits) ? after.edits.filter((x) => !isFit(x)) : null;
+      const afterSubs = afterPlain && afterPlain.length === plain.length ? afterPlain : null;
+      let k = 0;
+      for (const sub of subs) {
+        if (isFit(sub)) { runPart(sub, null, run); continue; }
+        runPart(sub, afterSubs ? afterSubs[plain.length - 1 - k] : null, run);
+        k += 1;
+      }
       return;
     }
     /** @type {Edit|null} */
@@ -844,6 +860,34 @@ export function createStore(options) {
    * and put on again silently (the song ends up exactly as it was, so listeners need not know).
    * @returns {string}
    */
+  /**
+   * A copy of the song as the host confirmed it: without this player's waiting edits (protocol 12:
+   * a friend coming back puts what it missed on this, then its waiting edits again).
+   * @returns {Song}
+   */
+  function confirmedSong() {
+    if (pending.length === 0) return copyPlain(song);
+    for (let i = pending.length - 1; i >= 0; i--) applyEdit(song, copyPlain(pending[i].undo), defs);
+    const out = copyPlain(song);
+    for (const p of pending) {
+      const u = applyEdit(song, copyPlain(p.edit), defs);
+      if (u !== null) setUndo(p, u);
+    }
+    return out;
+  }
+
+  /**
+   * These waiting edits reached the host (protocol 12: it said how many it got): they wait no more.
+   * The song is not touched: rebaseOnto follows with the host's song, which has them (or refused them).
+   * @param {number[]} lids
+   * @returns {void}
+   */
+  function forget(lids) {
+    if (lids.length === 0) return;
+    const gone = new Set(lids);
+    pending = pending.filter((p) => !gone.has(p.lid));
+  }
+
   function confirmedHash() {
     if (pending.length === 0) return hashSong(song);
     for (let i = pending.length - 1; i >= 0; i--) applyEdit(song, copyPlain(pending[i].undo), defs);
@@ -904,7 +948,7 @@ export function createStore(options) {
       const e = more[i];
       lidCounter += 1;
       const u = applyEdit(song, copyPlain(e), defs);
-      if (u === null) { res.dropped.push(lidCounter); res.extraDropped.push(i); continue; }
+      if (u === null) { res.extraDropped.push(i); continue; }
       keep.push({ lid: lidCounter, edit: copyPlain(e), undo: u, slot: null });
       res.kept.push(lidCounter);
     }
@@ -980,5 +1024,7 @@ export function createStore(options) {
     lostCount: () => lost,
     rebaseOnto,
     pendingList: () => pending.map((p) => ({ lid: p.lid, edit: copyPlain(p.edit) })),
+    confirmedSong,
+    forget,
   };
 }
