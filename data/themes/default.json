@@ -482,7 +482,7 @@
     {"name": "knob-arc-r", "value": "17.4", "about": "Radius of a knob's value arc, in 48ths of the knob's width.", "group": "Knob shape"},
     {"name": "knob-ring-r", "value": "21.6", "about": "Radius of a knob's modulation ring, in 48ths of the knob's width.", "group": "Knob shape"},
     {"name": "pl-names-w", "value": "4.9rem", "about": "Width of the lane names column (\"Track 1\", \"Track 2\"...) while Compact is off (item 74; pl-names-w-compact while it is on).", "group": "Playlist sizes"},
-    {"name": "pl-names-w-compact", "value": "4.3rem", "about": "Item 74: the lane names column while Compact is on. pl-names-w is its width while Compact is off.", "group": "Playlist sizes"},
+    {"name": "pl-names-w-compact", "value": "4.7rem", "about": "Item 74: the lane names column while Compact is on. pl-names-w is its width while Compact is off.", "group": "Playlist sizes"},
     {"name": "pl-ruler-h", "value": "2.35rem", "about": "Height of the ruler (markers above, bar numbers below).", "group": "Playlist sizes"},
     {"name": "pl-ruler-font", "value": "0.917rem", "about": "Size of the bar numbers.", "group": "Playlist sizes"},
     {"name": "pl-marker-font", "value": "0.833rem", "about": "Size of a marker's name.", "group": "Playlist sizes"},
