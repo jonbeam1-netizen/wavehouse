@@ -294,7 +294,7 @@ Next free item number: 87
 
 - 84 Browser look: clearer shading per section, easier on the eyes, more organized: go, after batch 3 (Jon, 2026-12-10: "Make the browser visually easy to follow, give it some better color/shading or different shades to make it easier on the eyes and look more organized, same with the top bar on the top of the screen. Make the BPM and have a timestamp starting at 0:00") -> HANDOFF
 - 85 Top bar look: the same shading treatment: go, after batch 3 -> HANDOFF
-- 86 Time readout from 0:00 next to the bar position; "Make the BPM ..." asked Jon what he means -> HANDOFF
+- 86 Time readout from 00:00 (Jon, 2026-12-10: "Make it 00:00 ... just in case it's a long song") next to the bar position, building; "Make the BPM ..." asked Jon what he means -> HANDOFF
 
 ### Standing instructions
 
