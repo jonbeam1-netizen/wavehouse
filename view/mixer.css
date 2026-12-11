@@ -55,6 +55,10 @@
   cursor: pointer;
 }
 
+/* Item 88: every second numbered strip a lighter grey, as the sequencer's lines take turns (the
+   master is child 1, so strip 2 is child 3). Before the hover and picked rules, so they win. */
+.mx-strip:where(:not(.mx-master):nth-child(odd)) { background: var(--mx-strip-bg-alt); }
+
 .mx-strip:hover { background: var(--mx-strip-hover-bg); border-color: var(--mx-strip-hover-line); border-top-color: var(--strip-color, var(--line-2)); }
 
 /* The picked strip: lifted, ringed, its number filled with its colour. */
@@ -74,6 +78,11 @@
 /* The master stays in view at the left however far the strips are scrolled: the others pass under it. */
 .mx-master { position: sticky; left: 0; z-index: 2; width: var(--mx-master-w); margin-right: var(--mx-master-gap); box-shadow: var(--mx-master-gap) 0 0 var(--bg-panel); }
 .mx-master.is-picked { box-shadow: 0 0 0 1px var(--mx-strip-picked-line), var(--mx-master-gap) 0 0 var(--bg-panel); }
+/* Item 88: the master in its own shade (a dark steel blue, its colour bar the same blue), so it never
+   reads as one of the numbered strips. Picked, it keeps the picked ring. */
+.mx-strip.mx-master { background: var(--mx-master-bg); border-color: var(--mx-master-line); border-top-color: var(--strip-color, var(--mx-master-color)); }
+.mx-strip.mx-master:hover { background: var(--mx-master-hover-bg); }
+.mx-strip.mx-master.is-picked { background: var(--mx-master-picked-bg); border-color: var(--mx-strip-picked-line); }
 
 /* ---- The number, and the menu button over its right end ---- */
 .mx-top { position: relative; flex: none; display: flex; align-items: center; justify-content: center; height: var(--mx-head-h); min-width: 0; }
@@ -96,7 +105,7 @@
 .mx-strip.is-picked .mx-num { color: var(--ink-on-bright); background: var(--strip-color); }
 
 /* The menu button shows only while the strip is pointed at or its menu is open. */
-.mx-more { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 0.8rem; height: 1.1rem; padding: 0; font-size: var(--fs-2xs); opacity: 0; background: var(--mx-strip-hover-bg); }
+.mx-more { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: var(--mx-more-w); height: 1.1rem; padding: 0; font-size: var(--fs-2xs); opacity: 0; background: var(--mx-strip-hover-bg); }
 .mx-strip:hover .mx-more, .mx-more:focus-visible { opacity: 1; }
 .mx-strip.is-picked .mx-more { background: var(--mx-strip-picked-bg); }
 .mx-more.is-on { opacity: 1; color: var(--accent); border-color: var(--accent-dim); }

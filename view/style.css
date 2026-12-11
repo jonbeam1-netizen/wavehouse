@@ -247,12 +247,12 @@
   --kind-icon-sampler: var(--seq-sampler-icon);
 
   /* Mixer sizes */
-  --mx-strip-w: 2.9rem;
-  --mx-master-w: 3.5rem;
+  --mx-strip-w: 2.3rem;
+  --mx-master-w: 3.3rem;
   --mx-master-gap: 0.4rem;
-  --mx-strip-gap: 3px;
-  --mx-pad: 0.35rem;
-  --mx-strip-pad: 0.25rem 0.15rem 0.3rem;
+  --mx-strip-gap: 2px;
+  --mx-pad: 0.25rem;
+  --mx-strip-pad: 0.25rem 0.1rem 0.3rem;
   --mx-row-gap: 0.25rem;
   --mx-row-gap-short: 0.1rem;
   --mx-col-gap: 0.35rem;
@@ -260,7 +260,7 @@
   --mx-head-h: 1.4rem;
   --mx-readout-h: 1.1rem;
   --mx-meter-bar-w: 0.22rem;
-  --mx-cap-w: 1.9rem;
+  --mx-cap-w: 1.6rem;
   --mx-button-h: 1.35rem;
   --mx-limit-h: 2.7rem;
   --mx-limit-w: 1rem;
@@ -279,9 +279,9 @@
   --mx-fader-share: 1.25;
   --mx-light-hit: 1.35rem;
   --mx-light-size: 0.8rem;
-  --mx-pan-knob: 2.15rem;
+  --mx-pan-knob: 1.95rem;
   --mx-cap-h: 1.2rem;
-  --mx-big-w: 4.3rem;
+  --mx-big-w: 4rem;
   --mx-big-bar-w: 0.42rem;
   --mx-big-scale-w: 1.15rem;
   --mx-route-knob: 1.5rem;
@@ -296,13 +296,13 @@
   --mx-route-edge-w: 4.5;
 
   /* Mixer colours */
-  --mx-strip-bg: var(--bg-panel-head);
+  --mx-strip-bg: #18191c;
   --mx-strip-line: var(--line-1);
-  --mx-strip-hover-bg: #202226;
+  --mx-strip-hover-bg: #2b2d33;
   --mx-strip-hover-line: var(--line-3);
-  --mx-strip-picked-bg: var(--bg-raised);
+  --mx-strip-picked-bg: #2c2d31;
   --mx-strip-picked-line: var(--accent);
-  --mx-master-color: var(--text-2);
+  --mx-master-color: #7f97bd;
   --mx-num-wash: 22%;
   --mx-name-quiet: var(--text-3);
   --mx-quiet-alpha: 0.45;
@@ -886,6 +886,13 @@
   --topbar-bpm-line: rgba(232, 178, 74, 0.32);
   /* Top bar look (items 85, 86) */
   --topbar-bpm-zone-hover: rgba(232, 178, 74, 0.14);
+  /* Mixer look (items 88, 89) */
+  --mx-strip-bg-alt: #25272c;
+  --mx-master-bg: #1b2130;
+  --mx-master-line: #2e3a50;
+  --mx-master-hover-bg: #232b3b;
+  --mx-master-picked-bg: #263046;
+  --mx-more-w: 0.7rem;
 }
 
 /* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560
