@@ -111,6 +111,49 @@
 .menu-sheet .tabs { margin: 0.15rem 0.2rem; }
 .export-go { min-height: 2.2rem; margin: 0.35rem 0.2rem 0; }
 
+/* Item 91: a dialog's sections (Export, Settings) in the grouping language: a shaded box with a
+   caption band and a thin stripe at its left. */
+.dlg-sec {
+  display: grid;
+  gap: 2px;
+  margin: 0.15rem 0 0.2rem;
+  padding-bottom: 0.25rem;
+  background: var(--grp-sec-bg);
+  border: 1px solid var(--grp-sec-line);
+  border-radius: var(--r-2);
+}
+.dlg-sec-head, .menu-settings .setting-group {
+  display: flex;
+  align-items: center;
+  min-height: var(--grp-dlg-head-h);
+  margin: 0 0 0.15rem;
+  padding: 0 0.5rem 0 calc(0.5rem + var(--grp-stripe-w));
+  font-size: var(--fs-2xs);
+  font-weight: 650;
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--browser-head-text);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--grp-dlg) var(--grp-wash), transparent) 0, transparent var(--grp-wash-reach)),
+    var(--grp-head-bg);
+  border-bottom: 1px solid var(--grp-sec-line);
+  border-radius: calc(var(--r-2) - 1px) calc(var(--r-2) - 1px) 0 0;
+  box-shadow: inset var(--grp-stripe-w) 0 0 var(--grp-dlg);
+}
+/* Settings: each group's caption is the band, and the setting under it is the box (pulled up over
+   the gap of the list it sits in: 0.3rem in the player's settings, 2px in the sheet). */
+.menu-settings .setting-group { margin: 0.35rem 0 0; border: 1px solid var(--grp-sec-line); }
+.menu-settings .setting-group + * {
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+  background: var(--grp-sec-bg);
+  border: 1px solid var(--grp-sec-line);
+  border-top: 0;
+  border-radius: 0 0 var(--r-2) var(--r-2);
+}
+.settings-panel > .setting-group + * { margin-top: -0.3rem; }
+.menu-sheet > .setting-group + * { margin-top: -2px; }
+
 .lib-list { display: grid; gap: 1px; max-height: 18rem; overflow: auto; min-width: 20rem; }
 .lib-row { display: flex; align-items: center; gap: 0.3rem; border-radius: var(--r-1); }
 .lib-row.is-current { box-shadow: inset 2px 0 0 var(--accent); }

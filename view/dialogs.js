@@ -139,7 +139,12 @@ export function createSongMenu(words) {
   const rate = W.createTabs({ group: 'wavRate', tabs: [{ id: '44100', label: '44.1 kHz' }, { id: '48000', label: '48 kHz' }], look: 'segment' });
   const go = button('button button-main export-go', 'Export', ACTION_EXPORT_WAV);
   const expState = W.el('p', 'menu-note');
-  exp.sheet.append(W.el('p', 'menu-title', 'Export WAV'), range.el, repeat.el, bits.el, rate.el, go, expState);
+  // Item 91: the choices in two shaded sections, what is exported and the file's format.
+  const expWhat = W.el('div', 'dlg-sec');
+  expWhat.append(W.el('p', 'dlg-sec-head', 'What to export'), range.el, repeat.el);
+  const expFile = W.el('div', 'dlg-sec');
+  expFile.append(W.el('p', 'dlg-sec-head', 'File'), bits.el, rate.el);
+  exp.sheet.append(W.el('p', 'menu-title', 'Export WAV'), expWhat, expFile, go, expState);
 
   // Settings (this player's own, kept on this PC; not part of the song), then the song's own
   // settings (item 58: the pan law), which everyone in the room shares.
