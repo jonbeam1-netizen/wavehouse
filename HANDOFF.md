@@ -210,7 +210,7 @@ Next free item number: 80
 - 18 Mixer and effects research: done -> archive/notes/old-items-sort-2026-12-10.md
 - 21 Keep researching DAWs: in work -> archive/notes/open-list-details.md
 - 22 Customizability research: partly; presets and Settings in batch 3, follow in batch 2 -> archive/notes/old-items-sort-2026-12-10.md
-- 23 Whole-program workflow research: partly; preview, search, Ctrl+S, tap tempo (batch 1), loop (2), shortcut help and stems (6) -> archive/notes/old-items-sort-2026-12-10.md
+- 23 Whole-program workflow research: preview on click, search, Ctrl+S, Tap tempo merged 0d9e666 (Jon to hear); loop (batch 2), shortcut help and stems (batch 6) left -> archive/notes/old-items-sort-2026-12-10.md
 - 24 Synth and drum machine research: mostly done; sustain pedal in batch 5b -> archive/notes/old-items-sort-2026-12-10.md
 - 27 Jon's seven Serum 2 screenshots: research done; layout pass is 30 -> archive/notes/open-list-details.md
 - 28 Serum 2 research, second pass: partly; LFO tools, route on/off (5a), curves, key tracking, unison spread (5b) -> archive/notes/old-items-sort-2026-12-10.md
@@ -238,7 +238,7 @@ Next free item number: 80
 
 - 13 Sequencer one pane at a time: done (13e Undo then Redo click: checked in batch 1) -> archive/notes/old-items-sort-2026-12-10.md
 - 15 Sequencer A to L, "do everything": done (theme picker waits for 31) -> archive/notes/old-items-sort-2026-12-10.md
-- 26 Play notes with the PC keyboard: partly; PC key letters and first-key fix in batch 1 -> archive/notes/old-items-sort-2026-12-10.md
+- 26 Play notes with the PC keyboard: PC key letters, first key not lost: merged 0d9e666; Jon to look -> archive/notes/old-items-sort-2026-12-10.md
 - 38 Sequencer like FL: done -> archive/notes/old-items-sort-2026-12-10.md
 - 55 Kit starts folded, bigger fold arrow: built; Jon to look -> archive/notes/open-list-details.md
 - 67 Sequencer steps: rectangles, two tones: merged; Jon to look -> archive/notes/open-list-details.md
@@ -283,7 +283,7 @@ Next free item number: 80
 - 51 Top bar at 40 and 130 BPM: published 0.005 -> archive/notes/open-list-details.md
 - 57 Record, MIDI keyboard, metronome: built; Jon to look -> archive/notes/open-list-details.md
 - 58 Automation, pan law, note values: built; Jon to look -> archive/notes/open-list-details.md
-- 78 2-4 players: Fable reviews and fixes: building -> archive/notes/item78-*.md
+- 78 2-4 players: merged 2c6b52d (song format 12, net 12): rejoin keeps edits, host takeover, safe undo, ack, catch-up, no stacked notes, preset names shared, own solo, Play-presser steers Pattern mode; traffic about a third; only tested on one PC; Jon to look -> archive/notes/item78-*.md
 
 ### Standing instructions
 
