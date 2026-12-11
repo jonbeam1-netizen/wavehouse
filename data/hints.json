@@ -380,9 +380,13 @@
       "name": "Favourites",
       "text": "Shows only the sounds you starred."
     },
+    "tabSelect:presetGenre": {
+      "name": "Styles",
+      "text": "Shows only the sounds made for this style of music. It narrows together with the kinds above: Trap and bass shows the trap basses."
+    },
     "browser.search": {
       "name": "Search",
-      "text": "Type to find a sound by its name."
+      "text": "Type to find a sound by its name. Synth sounds are also found by their kind or style: trap bass."
     },
     "browser.sound": {
       "text": "Click to hear it. Double-click it, or click its arrow, to load it.",

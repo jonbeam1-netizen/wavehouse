@@ -239,9 +239,11 @@ function idNameList(value) {
  * (a patchLoad edit checks and clamps them when one is loaded).
  * @param {any} value
  * @param {string} kind
+ * @param {string} [genre]   the style of a preset pack (item 81): every preset of the list gets it
+ * @param {string} [genreName]   that style's name as shown ("Lo-fi"), so a search finds it
  * @returns {Preset[]}
  */
-function presetList(value, kind) {
+function presetList(value, kind, genre, genreName) {
   /** @type {Preset[]} */
   const out = [];
   for (const item of listOf(value)) {
@@ -262,9 +264,32 @@ function presetList(value, kind) {
     if (item.padNames && typeof item.padNames === 'object') preset.padNames = copyPlain(item.padNames);
     if (item.padSounds && typeof item.padSounds === 'object') preset.padSounds = copyPlain(item.padSounds);
     if (item.sound && typeof item.sound === 'object') preset.sound = copyPlain(item.sound);
+    if (genre) { preset.genre = genre; preset.genreName = genreName || genre; }
     out.push(preset);
   }
   return out;
+}
+
+/**
+ * The preset packs by style (item 81, data/presetPacks/): each pack is one style ("genre") with
+ * its own synth sounds. A pack without a usable id, or with an id already taken, is left out.
+ * @param {any} value   the parsed pack files, in the order of data/presetPacks/index.json
+ * @returns {{genres: {id: string, name: string}[], synth: Preset[]}}
+ */
+function presetPacks(value) {
+  /** @type {{id: string, name: string}[]} */
+  const genres = [];
+  /** @type {Preset[]} */
+  const synth = [];
+  for (const pack of listOf(value)) {
+    if (!pack || typeof pack !== 'object') continue;
+    const id = idOf(pack.id);
+    if (id === null || genres.some((g) => g.id === id)) continue;
+    const name = typeof pack.name === 'string' && pack.name !== '' ? pack.name : id;
+    genres.push({ id, name });
+    for (const p of presetList(pack.synth, 'synth', id, name)) synth.push(p);
+  }
+  return { genres, synth };
 }
 
 /**
@@ -385,7 +410,8 @@ function drawGrid(v) {
 
 /**
  * Build the Defs object from the parsed data files.
- * @param {any} raw  { synthParams, drumParams, samplerParams, sounds, effectParams, limits, wavetables, presets, lfoShapes, randomize }
+ * @param {any} raw  { synthParams, drumParams, samplerParams, sounds, effectParams, limits, wavetables, presets, lfoShapes, randomize,
+ *                   presetPacks (item 81: the parsed files of data/presetPacks/, a list) }
  * @returns {Defs}
  */
 export function buildDefs(raw) {
@@ -401,6 +427,8 @@ export function buildDefs(raw) {
   const smp = r.samplerParams && typeof r.samplerParams === 'object' ? r.samplerParams : {};
   const snd = r.sounds && typeof r.sounds === 'object' ? r.sounds : {};
   const lfoShapes = shapeList(ls.shapes);
+  const ownSynth = presetList(pr.synth, 'synth');
+  const packs = presetPacks(r.presetPacks);
 
   // Sampler. A choice param with "choices": "lfoShapes" offers the built-in LFO shapes by name.
   /** @type {ParamDef[]} */
@@ -540,7 +568,9 @@ export function buildDefs(raw) {
     drums: { pads, types: drumTypes, families, params: drumParams, byId: drumById, labels: dp.padLabels && typeof dp.padLabels === 'object' ? copyPlain(dp.padLabels) : {} },
     effects: { types, masterLimiter },
     limits,
-    presets: { synth: presetList(pr.synth, 'synth'), drums: presetList(pr.drums, 'drums'), sampler: presetList(pr.sampler, 'sampler') },
+    // synth: the sounds of data/presets.json, then the preset packs by style (item 81,
+    // data/presetPacks/; a pack sound whose id is already taken is left out). genres: the styles.
+    presets: { synth: ownSynth.concat(packs.synth.filter((p) => !ownSynth.some((q) => q.id === p.id))), drums: presetList(pr.drums, 'drums'), sampler: presetList(pr.sampler, 'sampler'), genres: packs.genres },
     // The arpeggiator of synths and samplers (item 69, data/arp.json; its Chord choices from data/chords.json).
     arp: buildArpDefs(r.arp, r.chords),
   };

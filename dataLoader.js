@@ -29,6 +29,9 @@ const FILES = {
   arp: 'arp.json',
 };
 
+/** The folder (inside data/) of the preset packs by style (item 81). */
+const PACKS = 'presetPacks/';
+
 /**
  * @typedef {Object} LoadedData
  * @property {Defs} defs
@@ -54,6 +57,11 @@ export async function loadData() {
   /** @type {Object<string, any>} */
   const raw = {};
   names.forEach((name, i) => { raw[name] = parsed[i]; });
+  // The preset packs by style (item 81): data/presetPacks/index.json names the files, each file is
+  // one style's sounds. buildDefs adds them after the sounds of presets.json.
+  const index = await fetchJson(PACKS + 'index.json');
+  const packFiles = Array.isArray(index.packs) ? index.packs.filter((/** @type {any} */ f) => typeof f === 'string') : [];
+  raw.presetPacks = await Promise.all(packFiles.map((/** @type {string} */ f) => fetchJson(PACKS + f)));
   setMusic(raw.scales, raw.chords);
   return {
     defs: buildDefs(raw),

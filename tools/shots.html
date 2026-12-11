@@ -215,6 +215,11 @@ const VIEWS = {
   'batch1-browser': [...START, { layout: 'default' }, { beat: true }, { act: ['browserSearch', { id: 'bank', value: 'hat' }] }, { act: ['browserSearch', { id: 'kits', value: 'ti' }] }, { act: ['soundPreview', { id: 'rubber-sub' }], wait: 300 }],
   'batch1-browser-kits': [...START, { layout: 'default' }, { beat: true }, { act: ['browserSearch', { id: 'bank', value: 'hat' }] }, { act: ['browserSearch', { id: 'kits', value: 'ti' }] }, { act: ['soundPreview', { id: 'tight-circuit' }] }, { scrollTo: '.browser-pane .sound-search[data-id="kits"]', wait: 300 }],
   'batch1-keys': [...START, { layout: 'default' }, { song: true }, { pick: 'synth' }, { show: 'pianoroll' }, { show: 'keys' }],
+  // Item 81: the styles row of the Browser's synth sounds (one style; one style and one kind; a
+  // search by style and kind), and the same row in the synth window's own preset list.
+  'item81-styles': [...START, { layout: 'default' }, { beat: true }, { act: ['tabSelect', { group: 'presetGenre', id: 'trap' }] }],
+  'item81-styles-kind': [...START, { layout: 'default' }, { beat: true }, { act: ['tabSelect', { group: 'presetGenre', id: 'house' }] }, { act: ['tabSelect', { group: 'presetTag', id: 'bass' }] }],
+  'item81-styles-synth': [...SYNTH, { act: ['tabSelect', { group: 'presetGenre', id: 'lofi' }] }, { act: ['presetOpen'] }],
   // One window alone, as large as it gets.
   sequencer: [...START, { layout: 'default' }, { beat: true }, { only: 'sequencer' }],
   pianoroll: [...START, { layout: 'default' }, { only: 'pianoroll' }],

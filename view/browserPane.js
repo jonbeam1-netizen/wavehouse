@@ -66,7 +66,7 @@ export function createBrowserPane(ctx) {
   const mine = createMyPresetsList({ words });
   const synthHead = W.el('p', 'browser-caption', 'Synth sounds');
   synthHead.prepend(kindIcon('synth', 'browser-kind-icon'));
-  const list = createSoundList({ presets: defs.presets.synth, layout: 'column', preview: true, words });
+  const list = createSoundList({ presets: defs.presets.synth, layout: 'column', preview: true, words, genres: defs.presets.genres });
   const drumsHead = W.el('p', 'browser-caption', 'Drum kits');
   drumsHead.prepend(kindIcon('drums', 'browser-kind-icon'));
   const kits = createSoundList({ presets: defs.presets.drums || [], layout: 'column', kinds: false, preview: true, queryKey: 'kits', words });

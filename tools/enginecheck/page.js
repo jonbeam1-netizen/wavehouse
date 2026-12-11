@@ -30,6 +30,7 @@ import { checkNewEffects } from './newfxcheck.js';
 import { checkSquash } from './squashcheck.js';
 import { checkArp, renderArpDemos } from './arpcheck.js';
 import { checkCurves } from './curvecheck.js';
+import { checkPacks } from './packcheck.js';
 
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -57,7 +58,7 @@ const TRACK = 't1';
  *   pan law and a note's pan, release and slide), auto (song format 10: automation), newfx (the
  *   effects of item 62 and the master limiter's switch and ceiling), squash (Band Squash, item 71),
  *   curves (song format 13: drawn velocity and note curves, Key track, Pos spread),
- *   wav, session, quality.
+ *   packs (the preset packs by style, item 81), wav, session, quality.
  * @type {string[]}
  */
 const ONLY = (new URLSearchParams(location.search).get('only') || '').split(',').map((s) => s.trim()).filter((s) => s !== '');
@@ -358,7 +359,9 @@ async function checkTables(engine, raw) {
 async function checkPresets(engine, defs) {
   const g = 'Presets';
   await checkInitSaw(engine, defs);
+  // Item 81: the sounds of the preset packs are checked once, in their own group (packcheck.js).
   for (const preset of defs.presets.synth) {
+    if (preset.genre) continue;
     status = 'Preset ' + preset.name + '…';
     draw();
     // The envelope that shapes the volume (envelope 1 unless the preset picks another).
@@ -1450,6 +1453,7 @@ async function checkQuality(engine, defs) {
   status = 'Loudness…';
   draw();
   for (const p of defs.presets.synth) {
+    if (p.genre) continue;   // item 81: the preset packs have their own group (packcheck.js), the same rule
     const m = await QA.presetLoudness(engine, defs, p);
     const target = /** @type {any} */ (T)[p.tag];
     record(g, p.name + ' (' + p.tag + ') near ' + target + ' LUFS', Math.abs(m.single - target) <= T.window && m.peak < -1,
@@ -1494,6 +1498,7 @@ async function checkQuality(engine, defs) {
   const clicky = [];
   let worstStart = 0, worstEnd = 0;
   for (const p of defs.presets.synth) {
+    if (p.genre) continue;   // item 81: see packcheck.js
     const c = await QA.presetClicks(engine, defs, p);
     worstStart = Math.max(worstStart, c.start);
     worstEnd = Math.max(worstEnd, c.end);
@@ -1585,6 +1590,8 @@ async function run() {
       await checkTables(engine, data.raw);
     }
     if (want('presets')) await checkPresets(engine, defs);
+    // Item 81: the preset packs by style (data/presetPacks/). Their demos for the ear: tools/preset-demos.html.
+    if (want('packs')) await checkPacks(engine, data, record, say);
     if (want('edits')) await checkEdits(engine, defs);
     if (want('voices')) await checkVoices(engine, defs);
     if (want('mono')) await checkMono(engine, defs);

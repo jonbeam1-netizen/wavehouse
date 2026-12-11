@@ -35,9 +35,9 @@ function button(cls, text, action, title) {
 }
 
 /**
- * @param {{presets: Preset[], kinds?: boolean, extras?: boolean, words?: Object<string, any>}} ctx
+ * @param {{presets: Preset[], kinds?: boolean, extras?: boolean, words?: Object<string, any>, genres?: {id: string, name: string}[]}} ctx
  *        kinds: the list's filter by kind (default on); extras: A / B and Random (default on);
- *        words: data/hints.json "screen"
+ *        words: data/hints.json "screen"; genres: item 81: the styles of the preset packs, for the list's style filter
  * @returns {{el: HTMLElement, update: (ui: UiState, trackId: string) => void}}
  */
 export function createPresetBrowser(ctx) {
@@ -71,7 +71,7 @@ export function createPresetBrowser(ctx) {
   const backdrop = W.el('div', 'choice-backdrop');
   backdrop.dataset.action = ACTION_CANCEL;
   const sheet = W.el('div', 'preset-sheet');
-  const list = createSoundList({ presets: ctx.presets, layout: 'grid', kinds: ctx.kinds !== false, search: ctx.kinds !== false });
+  const list = createSoundList({ presets: ctx.presets, layout: 'grid', kinds: ctx.kinds !== false, search: ctx.kinds !== false, genres: ctx.genres });
   sheet.append(list.el);
   pop.append(backdrop, sheet);
   root.append(W.el('span', 'bar-caption', 'Preset'), box, init, ab, random, mine, pop);

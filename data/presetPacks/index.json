@@ -1,0 +1,11 @@
+{
+  "about": "The preset packs by style (item 81). Each file named here is one style of music with its own synth sounds: { id, name, synth: [presets] }, the presets written exactly like those of data/presets.json (they get their file's id as 'genre'). dataLoader.js reads the files in this order and the Browser shows one filter per style. Every sound here uses the first four macros the same way: Macro 1 = Tone (brighter), Macro 2 = Movement (wobble, vibrato, sweep), Macro 3 = Space (longer tail, wider), Macro 4 = Grit (drive, fold, dust). The mod wheel and velocity are routed where it is musical. To add a style, add a file and name it here.",
+  "packs": [
+    "trap.json",
+    "house.json",
+    "lofi.json",
+    "techno.json",
+    "dnb.json",
+    "cinematic.json"
+  ]
+}

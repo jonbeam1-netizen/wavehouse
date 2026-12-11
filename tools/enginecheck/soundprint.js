@@ -262,6 +262,8 @@ export function makeSoundprints(data) {
   /** @type {Object<string, Print>} */
   const drums = {};
   for (const preset of data.defs.presets.synth) {
+    // Item 81: the preset packs were made after the recording: nothing to compare, so not rendered.
+    if (preset.genre) continue;
     const r = renderSynth(bench, preset, SYNTH_NOTES, SYNTH_SECONDS);
     synth[preset.id] = printOf(r.L, r.R);
   }
@@ -283,6 +285,7 @@ export function makeRepeatPrints(data) {
   /** @type {Object<string, Print>} */
   const out = {};
   for (const preset of data.defs.presets.synth) {
+    if (preset.genre) continue;
     const r = renderSynth(bench, preset, REPEAT_NOTES, REPEAT_SECONDS);
     out[preset.id] = printOf(r.L, r.R);
   }

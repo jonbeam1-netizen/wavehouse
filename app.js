@@ -841,6 +841,8 @@ export function createApp(deps) {
           redraw('inst');
         }
         else if (action.group === 'presetTag') { ui.presetTag = action.id || ''; redraw('header'); redraw('browser'); }
+        // Item 81: the style filter of the synth sounds (a preset pack: trap, house...).
+        else if (action.group === 'presetGenre') { ui.presetGenre = action.id || ''; redraw('header'); redraw('browser'); }
         // Item 58: the song's pan law (Song ▸ Settings). A named edit, so friends get it and undo takes it back.
         else if (action.group === 'panLaw') {
           if ((action.id === 'old' || action.id === 'even') && store.song.panLaw !== action.id) store.request({ op: 'songSet', key: 'panLaw', value: action.id });

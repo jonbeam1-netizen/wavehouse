@@ -211,7 +211,7 @@ export function createInstrumentPanel(ctx) {
     smpBar.append(btn);
   }
 
-  const presets = createPresetBrowser({ presets: defs.presets.synth, words: ctx.screen });
+  const presets = createPresetBrowser({ presets: defs.presets.synth, words: ctx.screen, genres: defs.presets.genres });
   // The sampler's presets: the same bar with its own list (no kinds: there are few), no A / B or Random.
   const smpPresets = createPresetBrowser({ presets: defs.presets.sampler || [], kinds: false, extras: false, words: ctx.screen });
 
