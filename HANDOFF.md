@@ -186,7 +186,7 @@ Song core, then online play, then save and open (Opus, medium). Synth engine, ef
 
 ## Open list (every open item; details in the doc named)
 
-Next free item number: 95
+Next free item number: 96
 
 ### Starting questions (from the start prompt)
 
@@ -255,6 +255,7 @@ Next free item number: 95
 - 92 Piano roll and playlist mouse handling the same as FL Studio (piano roll part BUILT on branch worktree-agent-a85193e489d5a929e 6a74347, all 8 gap items, all checks pass; playlist part BUILT on branch worktree-agent-a3f62d496be85d383 (5435135, includes batch 4), all checks pass; both MERGED on main (19eec4a, d082b48), full check running; then block mute, Mute tool, track names / colours / right-click menu, Ctrl+right-drag zoom BUILT and merged (9b37bed, b7a6e5f; song format 15 / protocol 15), all checks pass; per-lane height skipped) (clicks, drags, right-drag delete, Shift / Ctrl / Alt modifiers, resizing, slicing, selecting, wheel): go; first a gap list against FL's public manual, then build; after the restyle, playlist part after batch 4 merges (Jon, 2026-12-10: "make the piano roll and playlist mechanically work the same as FL Studio's. Like mouse-wise"; "keep working on this all night") -> HANDOFF
 - 93 Undo bug: a note added past the pattern end and then moved / resized in one gesture (also a plain Draw-drag); after undo the pattern stays one bar too long; likely the order of patternFit undo steps in song/store.js; found by the item 92 builder; to fix with item 90; FIXED (see 90), all checks pass on branch -> patternFit.js
 - 94 Browser: every section collapses on its caption (no hover; the texts stay inside): go (Jon, 2026-12-10, picture of This song's sounds / My sounds: "these need to be a hover message or something they take waaay too much room, or have both tabs collapsable"; then "no hover", "collapse"; then "collapse these as tabs by default, make it clear they are collapsed tabs": This song's sounds and My sounds start collapsed, arrow + tab look + item count), with item 91 -> HANDOFF
+- 95 Playlist tool row the FL way: every FL playlist mouse tool (snap magnet, draw, paint, delete, mute, slip, slice, select, zoom, playback) as an icon button, our own icons drawn in the same spirit (not copied), each tool's name and what it does in the hint bar on hover: go (Jon, 2026-12-10, picture of FL's playlist toolbar: "they have different mouse tools... research and look them up we need these and icons like theirs, when you hover over it, it tells you in the tooltip window top left what they are called and what they do") -> HANDOFF
 - 79 Loop range on the playlist: merged 46249c9: drag either edge, drag inside moves it, drag outside draws a new one; Jon to look -> archive/notes/old-items-sort-2026-12-10.md
 
 ### Mixer and effects
