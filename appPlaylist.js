@@ -9,7 +9,15 @@
 // empty space puts the picked pattern there, an empty one too. A press on a block makes its
 // pattern the picked one everywhere (appPatterns.js pickPattern).
 // The song changes only through edits that exist (placeAdd, placeRemove, placeSet, patternDup,
-// markerAdd, markerRemove, markerSet, laneSet: a lane's mute, batch 4); the play start and the loop go through the session store.
+// markerAdd, markerRemove, markerSet, laneSet: a lane's mute, batch 4, its name and colour, format 15);
+// the play start and the loop go through the session store.
+//
+// Song format 15, the last FL playlist bits: a block can be muted (placeSet muted: the Mute tool,
+// Right Alt + click, Alt+M / Alt+Shift+M, the lane menu's "Mute all clips"); a lane has a name and a
+// colour of its own and a menu (FL's track menu: rename, colour, mute or unmute its clips, insert
+// one, delete, clone, move up or down). Inserting, deleting, cloning and moving lanes are one batch
+// of placeSet (lane), placeAdd, placeRemove and laneSet edits: one undo step, shared with friends.
+// Ctrl + right-drag zooms to an area; Ctrl + right click zooms back (ui.playlist.unzoom).
 // One drag is one gesture and one tool use is one batch, so each is one undo step.
 //
 // Item 66, the FL way of clicking: a press on a block (Draw tool) picks its pattern and its length
@@ -36,7 +44,7 @@
 // clip with it (one undo step): a clip lives only on the playlist. "Own copy" gives a clip's
 // block a copy of its clip.
 
-import { STEPS_PER_BAR, MAX_SONG_STEPS, TRACK_COLORS, placementOffset, blockClip, clipLengthSteps, isAutoClip } from './song/song.js';
+import { STEPS_PER_BAR, MAX_SONG_STEPS, TRACK_COLORS, MAX_NAME_LENGTH, placementOffset, blockClip, clipLengthSteps, isAutoClip, laneInfo, laneLabel } from './song/song.js';
 import { blockPatternChoices } from './view/patterns.js';
 import { playlistViewport } from './view/playlistPane.js';
 import { PL_SNAPS, PL_TOOLS, PL_ZOOM, brushLength, followPage } from './uiState.js';
@@ -340,16 +348,76 @@ export function createPlaylistActions(deps) {
     if (!send(edits, a.gesture)) redraw('playlist');
   }
 
+  /**
+   * The edits that put every lane where `to` says: its blocks, and what it holds of its own (mute,
+   * name, colour). to(lane) is the lane's new number, or -1 when it goes (its blocks are removed).
+   * A lane that nothing moves to ends at a new lane's start values. `more` adds blocks or own data
+   * after the move (a clone).
+   * @param {(lane: number) => number} to
+   * @param {Map<number, {muted: boolean, name: string, color: number}>} [own]   more own data, by new lane
+   * @returns {Edit[]}
+   */
+  function relane(to, own) {
+    const song = store.song;
+    /** @type {Edit[]} */
+    const edits = [];
+    for (const p of Object.values(song.placements)) {
+      const n = to(p.lane);
+      if (n < 0) edits.push({ op: 'placeRemove', placementId: p.id });
+      else if (n !== p.lane) edits.push({ op: 'placeSet', placementId: p.id, changes: { lane: n } });
+    }
+    /** @type {Map<number, {muted: boolean, name: string, color: number}>} */
+    const want = new Map();
+    for (let i = 0; i < lanes; i++) {
+      const n = to(i);
+      if (n >= 0 && n < lanes) want.set(n, laneInfo(song, i));
+    }
+    if (own) for (const [n, info] of own) want.set(n, info);
+    const blank = { muted: false, name: '', color: -1 };
+    for (let i = 0; i < lanes; i++) {
+      const now = laneInfo(song, i);
+      const next = want.get(i) || blank;
+      for (const key of /** @type {('muted'|'name'|'color')[]} */ (['muted', 'name', 'color'])) {
+        if (now[key] !== next[key]) edits.push({ op: 'laneSet', lane: i, key, value: next[key] });
+      }
+    }
+    return edits;
+  }
+
+  /**
+   * True when a lane has nothing at all: no block and nothing of its own.
+   * @param {number} lane
+   * @returns {boolean}
+   */
+  function laneEmpty(lane) {
+    const info = laneInfo(store.song, lane);
+    if (info.muted || info.name || info.color >= 0) return false;
+    return !Object.values(store.song.placements).some((p) => p.lane === lane);
+  }
+
+  /**
+   * Sends a lane change as one undo step.
+   * @param {Edit[]} edits
+   * @returns {boolean}
+   */
+  function sendLanes(edits) {
+    if (!edits.length) return false;
+    const ok = store.request(edits.length === 1 ? edits[0] : { op: 'batch', edits });
+    if (!ok) deps.say('That did not fit in this song.', true);
+    redraw('playlist');
+    return !!ok;
+  }
+
   /** Item 92: the lane a Shift + wheel over the names is moving, followed while the wheel turns on. */
   let laneFollow = { row: -1, lane: -1, at: -Infinity };
   /** How long after a notch the next one still moves the same lane (ms). */
   const LANE_FOLLOW_MS = 800;
 
   /**
-   * Item 92: Shift + wheel over a lane's name moves the lane up or down: its blocks and its mute
-   * trade places with the next lane's (FL's reorder of tracks). A lane is only its number, so the
-   * names stay and what is on them moves; while the wheel turns on over the same name, the lane
-   * that moved goes on moving. One notch, one undo step; friends get the edits as usual.
+   * Item 92: Shift + wheel over a lane's name moves the lane up or down: its blocks, its mute, and
+   * (song format 15) its name and colour trade places with the next lane's (FL's reorder of tracks).
+   * While the wheel turns on over the same name, the lane that moved goes on moving. One notch, one
+   * undo step; friends get the edits as usual.
    * @param {any} a  laneMove { lane, dir }
    * @returns {void}
    */
@@ -362,18 +430,138 @@ export function createPlaylistActions(deps) {
     const other = lane + dir;
     ui.focus = 'playlist';
     if (other < 0 || other >= lanes) { laneFollow = { row, lane, at: t }; return; }
-    /** @type {Edit[]} */
-    const edits = [];
-    for (const p of Object.values(store.song.placements)) {
-      if (p.lane === lane) edits.push({ op: 'placeSet', placementId: p.id, changes: { lane: other } });
-      else if (p.lane === other) edits.push({ op: 'placeSet', placementId: p.id, changes: { lane } });
-    }
-    const mA = !!(store.song.lanes && store.song.lanes[lane] && store.song.lanes[lane].muted);
-    const mB = !!(store.song.lanes && store.song.lanes[other] && store.song.lanes[other].muted);
-    if (mA !== mB) edits.push({ op: 'laneSet', lane, key: 'muted', value: mB }, { op: 'laneSet', lane: other, key: 'muted', value: mA });
     laneFollow = { row, lane: other, at: t };
+    const edits = relane((x) => (x === lane ? other : x === other ? lane : x));
     if (!edits.length) return;
     if (!store.request(edits.length === 1 ? edits[0] : { op: 'batch', edits })) redraw('playlist');
+  }
+
+  /**
+   * One item of a lane's menu (FL's track menu).
+   * @param {any} a  laneTool { lane, tool }
+   * @returns {void}
+   */
+  function laneTool(a) {
+    const lane = Math.round(Number(a.lane));
+    if (!(lane >= 0 && lane < lanes)) return;
+    ui.focus = 'playlist';
+    const last = lanes - 1;
+    const label = laneLabel(store.song, lane);
+    let close = true;
+    switch (a.tool) {
+      case 'muteClips':
+      case 'unmuteClips': {
+        const value = a.tool === 'muteClips';
+        const edits = Object.values(store.song.placements).filter((p) => p.lane === lane && (p.muted === true) !== value)
+          .map((p) => ({ op: 'placeSet', placementId: p.id, changes: { muted: value } }));
+        if (edits.length) sendLanes(edits);
+        else deps.say(label + ': ' + (value ? 'no block to mute.' : 'no muted block.'));
+        close = false;
+        break;
+      }
+      case 'insert':
+        if (!laneEmpty(last)) { deps.say('The last track (' + laneLabel(store.song, last) + ') is in use, so there is no room to insert one.', true); break; }
+        sendLanes(relane((x) => (x >= lane ? x + 1 : x)));
+        break;
+      case 'delete':
+        sendLanes(relane((x) => (x === lane ? -1 : x > lane ? x - 1 : x)));
+        break;
+      case 'clone': {
+        if (lane >= last || !laneEmpty(last)) { deps.say('The last track (' + laneLabel(store.song, last) + ') is in use, so there is no room for a clone.', true); break; }
+        const edits = relane((x) => (x > lane ? x + 1 : x), new Map([[lane + 1, laneInfo(store.song, lane)]]));
+        for (const p of Object.values(store.song.placements)) {
+          if (p.lane !== lane) continue;
+          edits.push({
+            op: 'placeAdd',
+            placement: {
+              id: store.newId(), patternId: p.patternId, lane: lane + 1, startStep: p.startStep, lengthSteps: p.lengthSteps,
+              offsetSteps: placementOffset(p), name: p.name || '', color: typeof p.color === 'number' ? p.color : -1, muted: p.muted === true,
+            },
+          });
+        }
+        sendLanes(edits);
+        break;
+      }
+      case 'up':
+      case 'down': {
+        const other = lane + (a.tool === 'up' ? -1 : 1);
+        if (other < 0 || other > last) break;
+        if (sendLanes(relane((x) => (x === lane ? other : x === other ? lane : x))) && ui.plMenu && ui.plMenu.kind === 'lane') {
+          // The menu goes with its lane.
+          ui.plMenu = { kind: 'lane', lane: other };
+        }
+        close = false;
+        break;
+      }
+      default: return;
+    }
+    if (close) ui.plMenu = null;
+    redraw('playlist');
+  }
+
+  /**
+   * Mutes or unmutes blocks (song format 15). One gesture is one undo step.
+   * @param {string[]} ids
+   * @param {boolean} value
+   * @param {string} [gesture]
+   * @returns {void}
+   */
+  function muteBlocks(ids, value, gesture) {
+    ui.focus = 'playlist';
+    const edits = ids.map((id) => store.song.placements[id]).filter((p) => p && (p.muted === true) !== value)
+      .map((p) => ({ op: 'placeSet', placementId: p.id, changes: { muted: value } }));
+    if (!edits.length) return;
+    if (!send(edits, gesture)) redraw('playlist');
+  }
+
+  /** @returns {{zoomX: number, rowH: number, scrollX: number, scrollY: number}} the view as it is now */
+  function viewNow() {
+    const pl = ui.playlist;
+    return { zoomX: pl.zoomX, rowH: pl.rowH, scrollX: pl.scrollX, scrollY: pl.scrollY };
+  }
+
+  /**
+   * FL's Ctrl + right-drag: zoom to the area dragged over (steps and lanes). The view before is kept
+   * for the next Ctrl + right click (the first one, when several zooms follow each other).
+   * @param {any} a  zoomArea { view: 'playlist', fromStep, toStep, laneA, laneB }
+   * @returns {void}
+   */
+  function zoomArea(a) {
+    const pl = ui.playlist;
+    if (!pl.unzoom) pl.unzoom = viewNow();
+    const from = Math.max(0, Number(a.fromStep) || 0);
+    const to = Math.max(from + 1, Number(a.toStep) || 0);
+    const width = Math.max(120, playlistViewport.w - playlistViewport.namesW);
+    pl.zoomX = width / (to - from);
+    pl.scrollX = from;
+    const laneA = clamp(Math.round(Number(a.laneA) || 0), 0, lanes - 1);
+    const laneB = clamp(Math.round(Number(a.laneB) || 0), laneA, lanes - 1);
+    const rowsH = Math.max(PL_ZOOM.rowH.min, playlistViewport.h - (playlistViewport.rulerH || 0));
+    pl.rowH = rowsH / (laneB - laneA + 1);
+    pl.scrollY = laneA;
+    ui.followHeld.playlist = true;
+    ui.focus = 'playlist';
+    keepInRange();
+    redraw('playlist');
+  }
+
+  /**
+   * FL's Ctrl + right click: back to the view before the last zoom to an area; with none, the whole
+   * song shows (fit), and the next one comes back.
+   * @returns {void}
+   */
+  function unzoom() {
+    const pl = ui.playlist;
+    ui.focus = 'playlist';
+    if (pl.unzoom) {
+      Object.assign(pl, pl.unzoom);
+      pl.unzoom = null;
+      keepInRange();
+      redraw('playlist');
+      return;
+    }
+    pl.unzoom = viewNow();
+    fit();
   }
 
   /**
@@ -585,7 +773,7 @@ export function createPlaylistActions(deps) {
         op: 'placeAdd',
         placement: {
           id, patternId: p.patternId, lane: o.lane + to.dLane, startStep: o.startStep + to.d, lengthSteps: o.lengthSteps,
-          offsetSteps: placementOffset(p), name: p.name || '', color: typeof p.color === 'number' ? p.color : -1,
+          offsetSteps: placementOffset(p), name: p.name || '', color: typeof p.color === 'number' ? p.color : -1, muted: p.muted === true,
         },
       });
     }
@@ -639,7 +827,7 @@ export function createPlaylistActions(deps) {
         op: 'placeAdd',
         placement: {
           id: store.newId(), patternId: p.patternId, lane: p.lane, startStep: p.startStep + c, lengthSteps: p.lengthSteps - c,
-          offsetSteps: (placementOffset(p) + c) % len, name: p.name || '', color: typeof p.color === 'number' ? p.color : -1,
+          offsetSteps: (placementOffset(p) + c) % len, name: p.name || '', color: typeof p.color === 'number' ? p.color : -1, muted: p.muted === true,
         },
       },
     ];
@@ -669,7 +857,7 @@ export function createPlaylistActions(deps) {
     ui.playlist.clip = {
       blocks: list.map((p) => ({
         lane: p.lane, patternId: p.patternId, at: p.startStep - first, lengthSteps: p.lengthSteps,
-        offsetSteps: placementOffset(p), name: p.name || '', color: typeof p.color === 'number' ? p.color : -1,
+        offsetSteps: placementOffset(p), name: p.name || '', color: typeof p.color === 'number' ? p.color : -1, muted: p.muted === true,
       })),
       span: end - first,
     };
@@ -703,7 +891,7 @@ export function createPlaylistActions(deps) {
       room.push({ a: start, b: start + b.lengthSteps });
       const id = store.newId();
       made.push(id);
-      edits.push({ op: 'placeAdd', placement: { id, patternId: b.patternId, lane: b.lane, startStep: start, lengthSteps: b.lengthSteps, offsetSteps: b.offsetSteps, name: b.name, color: b.color } });
+      edits.push({ op: 'placeAdd', placement: { id, patternId: b.patternId, lane: b.lane, startStep: start, lengthSteps: b.lengthSteps, offsetSteps: b.offsetSteps, name: b.name, color: b.color, muted: b.muted === true } });
     }
     ui.focus = 'playlist';
     if (left) deps.say(what + ': ' + left + (left === 1 ? ' block was' : ' blocks were') + ' left out (no room there, or the pattern is gone).', !edits.length);
@@ -935,6 +1123,70 @@ export function createPlaylistActions(deps) {
       case A.ACTION_PLACE_KNIFE: pl.knife = a.knife || null; redraw('playlist'); return true;
       case A.ACTION_PLACE_SLICE: placeSlice(a); return true;
       case A.ACTION_LANE_MOVE: laneMove(a); return true;
+      case A.ACTION_PLACE_MUTE: {
+        const ids = Array.isArray(a.ids) ? a.ids : [];
+        const value = a.value === 'toggle' ? !ids.every((/** @type {string} */ id) => store.song.placements[id] && store.song.placements[id].muted === true) : a.value === true;
+        muteBlocks(ids, value, a.gesture);
+        return true;
+      }
+      case A.ACTION_PLACE_MUTE_PICKED: {
+        if (!active()) return false;
+        const list = pickedOrSay(a.value === false ? 'Unmute' : 'Mute');
+        if (list.length) muteBlocks(list.map((p) => p.id), a.value !== false);
+        return true;
+      }
+      case A.ACTION_LANE_PICK: {
+        const lane = Math.round(Number(a.lane));
+        if (lane >= 0 && lane < lanes) pl.lane = lane;
+        ui.focus = 'playlist';
+        return true;
+      }
+      case A.ACTION_LANE_MENU: {
+        const lane = Math.round(Number(a.lane));
+        if (!(lane >= 0 && lane < lanes)) return true;
+        pl.lane = lane;
+        ui.plMenu = ui.plMenu && ui.plMenu.kind === 'lane' && ui.plMenu.lane === lane ? null : { kind: 'lane', lane };
+        ui.openChoice = '';
+        ui.focus = 'playlist';
+        redraw('playlist');
+        return true;
+      }
+      case A.ACTION_LANE_RENAME: {
+        // A double-click on a lane's name names that lane; F2 (no lane given) the lane under the
+        // pointer on the timeline, else the one whose name was clicked last, while the playlist is
+        // where the player works.
+        let lane = a.lane === undefined ? NaN : Math.round(Number(a.lane));
+        if (!Number.isFinite(lane)) {
+          if (!active()) return false;
+          lane = pl.hover && pl.hover.lane >= 0 ? pl.hover.lane : pl.lane;
+        }
+        if (!(lane >= 0 && lane < lanes)) return true;
+        pl.lane = lane;
+        ui.plMenu = { kind: 'lane', lane, naming: true };
+        ui.openChoice = '';
+        ui.focus = 'playlist';
+        // The lane is brought into view, so its menu can sit under its name.
+        if (lane < pl.scrollY || lane >= pl.scrollY + Math.max(1, playlistViewport.rows)) { pl.scrollY = lane; keepInRange(); }
+        redraw('playlist');
+        return true;
+      }
+      case A.ACTION_LANE_NAME: {
+        const lane = Math.round(Number(a.lane));
+        if (!(lane >= 0 && lane < lanes)) return true;
+        const name = String(a.value === undefined ? '' : a.value).trim().slice(0, MAX_NAME_LENGTH);
+        if (laneInfo(store.song, lane).name !== name) store.request({ op: 'laneSet', lane, key: 'name', value: name });
+        return true;
+      }
+      case A.ACTION_LANE_COLOR: {
+        const lane = Math.round(Number(a.lane));
+        const color = clamp(Math.round(Number(a.color)), -1, TRACK_COLORS - 1);
+        if (lane >= 0 && lane < lanes && laneInfo(store.song, lane).color !== color) store.request({ op: 'laneSet', lane, key: 'color', value: color });
+        redraw('playlist');
+        return true;
+      }
+      case A.ACTION_LANE_TOOL: laneTool(a); return true;
+      case A.ACTION_ZOOM_AREA: if (a.view !== 'playlist') return false; zoomArea(a); return true;
+      case A.ACTION_UNZOOM: if (a.view !== 'playlist') return false; unzoom(); return true;
       case A.ACTION_PLACE_SPLIT: {
         const p = store.song.placements[a.id];
         ui.focus = 'playlist';
@@ -1006,8 +1258,7 @@ export function createPlaylistActions(deps) {
         // room (laneSet is a song edit: shared, one undo step). Any click toggles; no solo.
         const lane = Number(a.lane);
         if (!Number.isInteger(lane)) return true;
-        const muted = !!(store.song.lanes && store.song.lanes[lane] && store.song.lanes[lane].muted);
-        store.request({ op: 'laneSet', lane, key: 'muted', value: !muted });
+        store.request({ op: 'laneSet', lane, key: 'muted', value: !laneInfo(store.song, lane).muted });
         ui.focus = 'playlist';
         redraw('playlist');
         return true;

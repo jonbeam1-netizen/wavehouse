@@ -30,6 +30,8 @@
     { overlap: true }              item 73: pattern 1 again over itself (after { song: true }): on
                                    lane 4 wholly under two of its blocks (quiet all through), on lane 3
                                    half under one (quiet, then playing)
+    { fltrack: true }              song format 15 (after { song: true }): lanes 1 to 3 named, lanes 1, 2 and 4
+                                   coloured, the second block of lane 2 muted
     { pattern: 2 }                 picks a pattern by its number (from 1)
     { fold: 'drums' }              opens (or folds again) the first track of that kind in the sequencer
                                    (a drum kit starts folded to one line)
@@ -254,6 +256,11 @@ const VIEWS = {
   // Batch 4 (item 17 E): the small song with item 73's overlaps, lane 1 ("Track 1") muted by its light:
   // its blocks dimmed, its light dark, its name dim; the blocks of pattern 1 lower down no longer hatched.
   'batch4-lane-mute': [...START, { layout: 'default' }, { song: true }, { overlap: true }, { only: 'playlist' }, { act: ['playlistFit'] }, { act: ['laneMute', { lane: '0' }], wait: 300 }],
+  // Song format 15 (FL's track header): named and coloured lanes, a muted block, the Mute tool picked;
+  // the same with a lane's menu open (a right-click on its name), and with the name being typed.
+  'fltrack-header': [...START, { layout: 'default' }, { song: true }, { overlap: true }, { fltrack: true }, { only: 'playlist' }, { act: ['playlistFit'] }, { act: ['tabSelect', { group: 'plTool', id: 'mute' }], wait: 300 }],
+  'fltrack-menu': [...START, { layout: 'default' }, { song: true }, { overlap: true }, { fltrack: true }, { only: 'playlist' }, { act: ['playlistFit'] }, { act: ['laneMenu', { lane: '1' }], wait: 300 }],
+  'fltrack-rename': [...START, { layout: 'default' }, { song: true }, { overlap: true }, { fltrack: true }, { only: 'playlist' }, { act: ['playlistFit'] }, { act: ['laneRename', { lane: '2' }], wait: 300 }],
   'pattern-list': [...START, { layout: 'default' }, { song: true }, { only: 'playlist' }, { act: ['playlistFit'] }, { patMenu: 'list' }],
   // The piano roll on the melody, with the other instruments of the pattern as ghosts.
   'pianoroll-ghosts': [...START, { layout: 'default' }, { song: true }, { pick: 'synth' }, { only: 'pianoroll' }],
@@ -789,6 +796,16 @@ async function run() {
       const ids = part ? Object.values(part.notes).sort((a, b) => a.start - b.start).slice(0, step.noteProps).map((n) => n.id) : [];
       if (ids.length > 1) debug.act('rollSelect', { ids, add: false });
       if (ids.length) debug.act('rollProps', { id: ids[0] });
+    }
+    else if (step.fltrack) {
+      // Song format 15: lane names and colours, one block muted (the second on lane 2, by its start).
+      const names = ['Beat', 'Bass', 'Keys'];
+      names.forEach((n, i) => debug.act('laneName', { lane: String(i), value: n }));
+      [[0, 2], [1, 7], [3, 10]].forEach(([lane, color]) => debug.act('laneColor', { lane: String(lane), color: String(color) }));
+      const lane1 = Object.values(debug.song().placements).filter((p) => p.lane === 1).sort((x, y) => x.startStep - y.startStep);
+      const b = lane1[1] || lane1[0];
+      if (b) debug.act('placeMute', { ids: [b.id], value: true });
+      debug.act('placeSelect', { ids: [] });
     }
     else if (step.pattern) debug.act('patternSelect', { n: String(step.pattern - 1) });
     else if (step.fold) debug.act('seqFold', { id: firstTrack(debug, step.fold) });

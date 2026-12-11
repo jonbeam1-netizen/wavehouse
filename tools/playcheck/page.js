@@ -78,6 +78,7 @@ import { checkItem92Playlist } from './item92playlist.js';
 /** ?only=item92pl runs only the playlist part of item 92 (after the start checks), for quick work on it. */
 const ONLY = new URLSearchParams(location.search).get('only') || '';
 import { checkItem92Roll } from './item92roll.js';
+import { checkFlTrack } from './fltrack.js';
 
 /**
  * @typedef {Object} Result
@@ -188,6 +189,13 @@ async function main() {
   if (!results[0].pass) { render(); return; }
   const d = win.GAME.debug;
   check('it starts muted from the address', d.info().mutedByAddress === true);
+  if (ONLY === 'fltrack') {
+    await checkFlTrack(win, d, { check, sleep, until, shown });
+    check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
+    frame.remove();
+    render();
+    return;
+  }
   if (ONLY === 'item92pl') {
     await checkItem92Playlist(win, d, { check, sleep, until, shown });
     check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
@@ -199,7 +207,7 @@ async function main() {
   d.act('newSong');
   await sleep(600);
   const song = () => d.song();
-  check('a new song is song format 14 (no lane muted) with a first, empty pattern, no loaded sounds, no automation clips, and the master plus 16 mixer tracks', song().format === 14 && JSON.stringify(song().lanes) === '{}' && song().patternOrder.length === 1
+  check('a new song is song format 15 (no lane muted) with a first, empty pattern, no loaded sounds, no automation clips, and the master plus 16 mixer tracks', song().format === 15 && JSON.stringify(song().lanes) === '{}' && song().patternOrder.length === 1
     && !!song().autos && Object.keys(song().autos).length === 0
     && !!song().sounds && Object.keys(song().sounds).length === 0 && Object.keys(song().patterns[song().patternOrder[0]].parts).length === 0
     && song().mixer.length === 17 && song().trackOrder.every((/** @type {string} */ t) => song().tracks[t].mixer === 0),
@@ -322,6 +330,7 @@ async function main() {
   await checkBatch5a(win, d);
   await checkItem92Playlist(win, d, { check, sleep, until, shown });
   await checkItem92Roll(win, d, { check, sleep, until, shown, press });
+  await checkFlTrack(win, d, { check, sleep, until, shown });
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();

@@ -374,20 +374,26 @@ function rebuild(raw, defs) {
     if (placements >= MAX_PLACEMENTS) break;
     const pl = raw.placements[id];
     if (!isObj(pl)) continue;
-    // A bad offset, name or colour is left out (the block then gets the default), and a block
-    // without a usable lane goes on the first one, so none of these can lose the block.
-    const clean = Object.assign({ lane: 0 }, pick(pl, { patternId: 'string', lane: 'number', startStep: 'number', lengthSteps: 'number', offsetSteps: 'number', name: 'string', color: 'number' }), { id });
+    // A bad offset, name, colour or mute is left out (the block then gets the default), and a
+    // block without a usable lane goes on the first one, so none of these can lose the block.
+    const clean = Object.assign({ lane: 0 }, pick(pl, { patternId: 'string', lane: 'number', startStep: 'number', lengthSteps: 'number', offsetSteps: 'number', name: 'string', color: 'number', muted: 'boolean' }), { id });
     if (applyEdit(song, { op: OP.placeAdd, placement: clean }, defs) !== null) placements += 1;
   }
 
-  // The playlist lanes (song format 14), one by one: a bad one is left as a new lane (not muted).
+  // The playlist lanes (song format 14; names and colours from 15), one by one and key by key: a
+  // bad value is left at a new lane's (not muted, no name, no colour).
   if (isObj(raw.lanes)) {
     let lanes = 0;
     for (const key of keysOf(raw.lanes)) {
       if (lanes >= limits.maxLanes) break;
       const lane = raw.lanes[key];
       if (!isObj(lane) || !/^(0|[1-9]\d{0,3})$/.test(key)) continue;
-      if (applyEdit(song, { op: OP.laneSet, lane: Number(key), key: 'muted', value: own(lane, 'muted') }, defs) !== null) lanes += 1;
+      let took = false;
+      for (const k of ['muted', 'name', 'color']) {
+        if (own(lane, k) === undefined) continue;
+        if (applyEdit(song, { op: OP.laneSet, lane: Number(key), key: k, value: own(lane, k) }, defs) !== null) took = true;
+      }
+      if (took) lanes += 1;
     }
   }
 

@@ -4,6 +4,10 @@
 //            the pattern of their own, and the tools (split, loop, duplicate, open, remove).
 //            It sits under the Block button in the head of the pane.
 //   marker   a marker's name, "play from here" and "remove". It sits under the marker's flag.
+//   lane     a playlist lane (song format 15, FL's track menu): its name, its colour, mute or
+//            unmute all its blocks, insert one, delete, clone, move up or down. It sits under the
+//            lane's name; opened to rename (a double-click on the name, F2), the name is ready to
+//            type over. Its words are in data/hints.json "screen" (lane.*).
 // A new block tool is one more button below (and one more case in appPlaylist.js `tool`).
 // It only draws from the uiState; appPlaylist.js does the work.
 
@@ -11,6 +15,7 @@ import * as W from './widgets/index.js';
 import { TRACK_COLORS } from '../song/song.js';
 import {
   ACTION_CANCEL, ACTION_PLACE_TOOL, ACTION_PLACE_NAME, ACTION_PLACE_COLOR, ACTION_MARKER_NAME, ACTION_MARKER_REMOVE, ACTION_SONG_SEEK,
+  ACTION_LANE_NAME, ACTION_LANE_COLOR, ACTION_LANE_TOOL,
 } from '../input/actions.js';
 
 /** @typedef {import('../uiState.js').UiState} UiState */
@@ -31,10 +36,26 @@ import {
 /**
  * What the pane tells the menu.
  * @typedef {Object} PlaylistMenuInfo
- * @property {'block'|'marker'} kind
+ * @property {'block'|'marker'|'lane'} kind
  * @property {{left: number, top: number, bottom: number}} anchor   what the menu sits under (screen px)
  * @property {BlockInfo} [block]
  * @property {{id: string, name: string, place: string}} [marker]
+ * @property {LaneMenuInfo} [lane]
+ */
+
+/**
+ * What the pane tells the menu about a lane (song format 15).
+ * @typedef {Object} LaneMenuInfo
+ * @property {number} lane      0 = "Track 1"
+ * @property {number} number    lane + 1
+ * @property {string} name      its own name ('' when it has none)
+ * @property {string} label     what it is called on screen ("Track 3" without a name of its own)
+ * @property {number} color     its own colour 0..11, -1 for none
+ * @property {number} blocks    how many blocks sit on it
+ * @property {number} muted     how many of them are muted
+ * @property {boolean} first    it is the top lane (no Move up)
+ * @property {boolean} last     it is the last lane (no Move down, no Clone)
+ * @property {boolean} naming   opened to rename it: the name is ready to type over
  */
 
 /**
@@ -85,9 +106,13 @@ function textField(action, label) {
 }
 
 /**
+ * @param {Object<string, any>} [screen]   data/hints.json "screen": the lane menu's words
  * @returns {{el: HTMLElement, update: (ui: UiState, info: PlaylistMenuInfo|null) => void}}
  */
-export function createPlaylistMenu() {
+export function createPlaylistMenu(screen) {
+  const words = screen || {};
+  /** @param {string} key @param {string} fallback @returns {string} */
+  const word = (key, fallback) => (typeof words[key] === 'string' ? words[key] : fallback);
   const root = W.el('div', 'pl-menu-pop');
   root.hidden = true;
   const backdrop = W.el('div', 'choice-backdrop');
@@ -139,7 +164,49 @@ export function createPlaylistMenu() {
   const markerRemove = button('menu-item', 'Remove', ACTION_MARKER_REMOVE, {}, 'Take this marker away (also: right click it)');
   markerPage.append(line('Name', [markerField]), W.el('div', 'menu-rule'), playFrom, markerRemove);
 
-  sheet.append(title, blockPage, markerPage);
+  // ---- a lane (song format 15, FL's track menu) ----
+  const lanePage = W.el('div', 'pl-menu-page');
+  const laneField = textField(ACTION_LANE_NAME, word('lane.nameLabel', 'Name of the lane'));
+  laneField.dataset.hint = word('lane.nameHint', 'A name of its own for the lane. Empty: it is called by its number.');
+  const laneSwatches = W.el('div', 'pl-swatches');
+  /** @type {HTMLButtonElement[]} */
+  const laneSwatchButtons = [];
+  const laneNone = button('pl-swatch pl-swatch-none', '', ACTION_LANE_COLOR, { color: '-1' }, word('lane.noColor', 'No colour'));
+  laneSwatchButtons.push(laneNone);
+  for (let i = 0; i < TRACK_COLORS; i++) {
+    const b = button('pl-swatch', '', ACTION_LANE_COLOR, { color: String(i) }, word('lane.color', 'Colour') + ' ' + (i + 1));
+    b.style.setProperty('--swatch', 'var(--track-' + i + ')');
+    laneSwatchButtons.push(b);
+  }
+  laneSwatches.append(...laneSwatchButtons);
+  /**
+   * @param {string} tool
+   * @param {string} key
+   * @param {string} text
+   * @param {string} hint
+   * @returns {HTMLButtonElement}
+   */
+  const laneItem = (tool, key, text, hint) => button('menu-item', word('lane.' + key, text), ACTION_LANE_TOOL, { tool }, word('lane.' + key + 'Hint', hint));
+  const muteClips = laneItem('muteClips', 'muteClips', 'Mute all clips', 'Mute every block on this lane (the lane’s light stays as it is)');
+  const unmuteClips = laneItem('unmuteClips', 'unmuteClips', 'Unmute all clips', 'Unmute every muted block on this lane');
+  const insertOne = laneItem('insert', 'insert', 'Insert one', 'A new empty lane here; this lane and the ones under it move down one');
+  const deleteOne = laneItem('delete', 'delete', 'Delete', 'Take this lane out with its blocks; the lanes under it move up one');
+  const cloneOne = laneItem('clone', 'clone', 'Clone', 'A copy of this lane, its blocks, name and colour, right under it');
+  const moveUp = laneItem('up', 'up', 'Move up', 'Trade places with the lane above (also Shift + wheel over the name)');
+  const moveDown = laneItem('down', 'down', 'Move down', 'Trade places with the lane below (also Shift + wheel over the name)');
+  const laneNote = W.el('p', 'menu-note');
+  lanePage.append(
+    line(word('lane.name', 'Name'), [laneField]),
+    line(word('lane.colorCaption', 'Colour'), [laneSwatches]),
+    W.el('div', 'menu-rule'),
+    muteClips, unmuteClips,
+    W.el('div', 'menu-rule'),
+    insertOne, deleteOne, cloneOne,
+    W.el('div', 'menu-rule'),
+    moveUp, moveDown, laneNote,
+  );
+
+  sheet.append(title, blockPage, markerPage, lanePage);
   /** The open menu (uiState.plMenu) the sheet was last placed and filled for. */
   /** @type {any} */
   let placedFor = null;
@@ -153,6 +220,7 @@ export function createPlaylistMenu() {
       const fresh = placedFor !== m;
       blockPage.hidden = info.kind !== 'block';
       markerPage.hidden = info.kind !== 'marker';
+      lanePage.hidden = info.kind !== 'lane';
       if (info.kind === 'block' && info.block) {
         const b = info.block;
         W.setText(title, b.count === 1 ? 'Block · ' + (b.name || b.label) : b.count + ' picked blocks');
@@ -184,9 +252,23 @@ export function createPlaylistMenu() {
         markerField.dataset.id = k.id;
         playFrom.dataset.marker = k.id;
         markerRemove.dataset.id = k.id;
+      } else if (info.kind === 'lane' && info.lane) {
+        const l = info.lane;
+        W.setText(title, word('lane.title', 'Track') + ' ' + l.number + (l.name ? ' · ' + l.name : ''));
+        if (fresh || document.activeElement !== laneField) { laneField.value = l.name; laneField.defaultValue = l.name; }
+        laneField.placeholder = 'Track ' + l.number;
+        for (const el of [laneField, ...laneSwatchButtons, muteClips, unmuteClips, insertOne, deleteOne, cloneOne, moveUp, moveDown]) el.dataset.lane = String(l.lane);
+        laneSwatchButtons.forEach((b, i) => W.setClass(b, 'is-current', l.color === i - 1));
+        muteClips.disabled = l.blocks === 0 || l.muted === l.blocks;
+        unmuteClips.disabled = l.muted === 0;
+        cloneOne.disabled = l.last;
+        moveUp.disabled = l.first;
+        moveDown.disabled = l.last;
+        W.setText(laneNote, l.blocks === 0 ? word('lane.empty', 'No blocks on this lane.')
+          : (l.blocks === 1 ? word('lane.countOne', '1 block, {m} muted.') : word('lane.count', '{n} blocks, {m} muted.')).replace('{n}', String(l.blocks)).replace('{m}', String(l.muted)));
       }
-      // A marker's menu is opened to name it: the name is ready to be typed over.
-      const naming = fresh && info.kind === 'marker';
+      // A marker's menu is opened to name it, a lane's to rename it: the name is ready to be typed over.
+      const naming = fresh && (info.kind === 'marker' || (info.kind === 'lane' && !!info.lane && info.lane.naming));
       // Under what it belongs to; above it when there is no room below. Placed once when it
       // opens, so it stays put under the pointer while its controls are used.
       if (fresh) {
@@ -198,7 +280,11 @@ export function createPlaylistMenu() {
         sheet.style.left = Math.max(4, Math.min(window.innerWidth - box.width - 4, info.anchor.left)) + 'px';
         sheet.style.top = top + 'px';
       }
-      if (naming) { markerField.focus(); markerField.select(); }
+      if (naming) {
+        const f = info.kind === 'lane' ? laneField : markerField;
+        f.focus();
+        f.select();
+      }
     },
   };
 }

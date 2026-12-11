@@ -279,4 +279,8 @@ export const RENDERS = [
   // two blocks under blocks of the same pattern on higher lanes, item 73). Rendered by the engine of
   // commit 0a2ceee, the last before song format 14 (lane mute).
   { id: 'f13-lanes', fixture: 'file:song13.json', engine: '0a2ceee', seconds: 9, stopAt: 8.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
+  // Format 14 (the builds after 0.006, batch 4), kept as a file: tools/oldsongs/song14.json (song13.json
+  // opened by the format 14 code, then lanes 2 and 6 muted). Rendered by the engine of commit d082b48,
+  // the last before song format 15 (block mute, lane names and colours).
+  { id: 'f14-blocks', fixture: 'file:song14.json', engine: 'd082b48', seconds: 9, stopAt: 8.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
 ];

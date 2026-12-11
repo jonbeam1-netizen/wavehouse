@@ -33,6 +33,18 @@
 //   right-click and hold on empty space, then drag   a knife: let go and every block the line
 //                                    crosses is cut there (snapped; Alt: single steps; one undo step)
 //   Shift + Alt + wheel over a block nudge it (the picked blocks when it is one of them) by the snap
+// Muting blocks (song format 15, FL's mute tool; a muted block is grey and does not play):
+//   Mute tool, click a block         mute it, or unmute it; keep the button down and drag: every block
+//                                    the pointer passes gets the same (one undo step). Ctrl + drag still
+//                                    draws a box, a right click still removes
+//   double right-click empty space   picks the Mute tool (FL)
+//   Right Alt + click a block        mute the picked blocks (or this one), or unmute them when it is muted
+//                                    (FL's "mute selected"); Alt+M and Alt+Shift+M do it from the keys
+// Zooming (FL):
+//   Ctrl + right-drag                zoom to the area dragged over
+//   Ctrl + right click (no drag)     back to the view before that zoom; with none, the whole song shows,
+//                                    and the next Ctrl + right click goes back
+//   Ctrl + Shift + right click a block   zoom to that block
 // On the ruler (item 79, the FL way):
 //   click                            set where Song mode starts playing (snapped), also on the loop
 //   drag along it outside the loop   draw a new loop region (snapped)
@@ -58,7 +70,8 @@ import {
   ACTION_SONG_SEEK, ACTION_LOOP_SET, ACTION_PLACE_PAINT, ACTION_PLACE_PICK, ACTION_PLACE_SELECT, ACTION_PLACE_BOX, ACTION_PLACE_MOVE, ACTION_PLACE_COPY,
   ACTION_PLACE_RESIZE, ACTION_PLACE_REMOVE, ACTION_PLACE_SPLIT, ACTION_PLACE_OPEN, ACTION_MARKER_MOVE,
   ACTION_MARKER_REMOVE, ACTION_MARKER_MENU, ACTION_VIEW_CHANGE, ACTION_SURFACE_HOVER,
-  ACTION_PLACE_PAINT_RUN, ACTION_PLACE_KNIFE, ACTION_PLACE_SLICE,
+  ACTION_PLACE_PAINT_RUN, ACTION_PLACE_KNIFE, ACTION_PLACE_SLICE, ACTION_PLACE_MUTE, ACTION_TAB_SELECT,
+  ACTION_ZOOM_AREA, ACTION_UNZOOM,
 } from '../actions.js';
 import { pointerAt } from './pianoRoll.js';
 import { idsOnStroke, crossings } from '../pathHit.js';
@@ -77,9 +90,9 @@ import { idsOnStroke, crossings } from '../pathHit.js';
  * @property {number} zoomX            CSS px per step
  * @property {number} rowH             CSS px per lane
  * @property {number} snap             steps the snap choice snaps to
- * @property {'draw'|'select'|'split'} tool
+ * @property {'draw'|'select'|'split'|'mute'} tool
  * @property {{id: string, x: number, y: number, w: number, h: number}[]} blocks   the blocks on screen
- * @property {Object<string, {startStep: number, lengthSteps: number, offsetSteps?: number, lane: number}>} placements   every block of the song
+ * @property {Object<string, {startStep: number, lengthSteps: number, offsetSteps?: number, lane: number, muted?: boolean}>} placements   every block of the song
  * @property {Set<string>} picked      the picked blocks
  * @property {string[]} fresh          the blocks the press in progress has just painted
  * @property {{on: boolean, startStep: number, endStep: number}} [loop]   the loop region (on the ruler)
@@ -232,6 +245,23 @@ function dragLanes(d, h) {
   return d.rowH > 0 ? Math.round((h.y - d.y0) / d.rowH) : 0;
 }
 
+/**
+ * The Mute tool touched blocks: the first one decides whether the drag mutes or unmutes (the other
+ * way from how it is), and every block touched after it gets the same, once.
+ * @param {SurfaceContext} ctx
+ * @param {any} d   the mute drag
+ * @param {PlaylistHit} h
+ * @param {string[]} ids
+ * @returns {void}
+ */
+function muteTouch(ctx, d, h, ids) {
+  const fresh = ids.filter((id) => !d.done.has(id) && h.placements[id]);
+  if (!fresh.length) return;
+  if (d.value === null) d.value = h.placements[fresh[0]].muted !== true;
+  for (const id of fresh) d.done.add(id);
+  ctx.emit(ACTION_PLACE_MUTE, { ids: fresh, value: d.value, gesture: d.gesture });
+}
+
 /** @type {import('../surfaces.js').SurfaceHandler} */
 export const playlistHandler = {
   press(ctx, hit) {
@@ -250,6 +280,22 @@ export const playlistHandler = {
     }
     if (h.part === 'marker') {
       ctx.state.drag = { kind: 'marker', id: h.markerId, x0: h.x, snap: h.snap, moved: false, gesture: '', last: -1 };
+      return;
+    }
+    // FL's "mute selected": Right Alt + click on a block mutes the picked blocks (this one alone when
+    // it is not among them), or unmutes them when the clicked one is muted. One undo step.
+    if (ctx.mods.altR) {
+      const id = h.placementId;
+      const own = id ? h.placements[id] : null;
+      if (id && own) ctx.emit(ACTION_PLACE_MUTE, { ids: h.picked.has(id) ? [...h.picked] : [id], value: own.muted !== true, gesture: ctx.newGesture() });
+      return;
+    }
+    // The Mute tool (song format 15): a click mutes or unmutes a block; a drag gives every block the
+    // pointer passes the same (the first block touched decides which). Ctrl keeps the box.
+    if (h.tool === 'mute' && !add) {
+      const d = { kind: 'mute', x: h.x, y: h.y, x0: h.x, y0: h.y, value: /** @type {boolean|null} */ (null), done: new Set(), gesture: ctx.newGesture(), moved: false };
+      ctx.state.drag = d;
+      if (h.placementId) muteTouch(ctx, d, h, [h.placementId]);
       return;
     }
     if (h.part === 'row') {
@@ -326,6 +372,14 @@ export const playlistHandler = {
     const h = /** @type {PlaylistHit|null} */ (hit);
     const d = ctx.state.drag;
     if (!d || !h) return;
+    if (d.kind === 'mute') {
+      // Every block on the path since the last move, however fast the hand went.
+      const ids = idsOnStroke(d.x, d.y, h.x, h.y, h.blocks);
+      d.x = h.x;
+      d.y = h.y;
+      muteTouch(ctx, d, h, ids);
+      return;
+    }
     if (!d.moved && Math.abs(h.x - d.x0) < DRAG_PX && ((d.kind !== 'box' && d.kind !== 'move' && d.kind !== 'copy') || Math.abs(h.y - d.y0) < DRAG_PX)) return;
     const first = !d.moved;
     d.moved = true;
@@ -380,7 +434,7 @@ export const playlistHandler = {
   release(ctx) {
     const d = ctx.state.drag;
     ctx.state.drag = null;
-    if (!d) return;
+    if (!d || d.kind === 'mute') return;
     if (d.kind === 'ruler') {
       if (d.moved && d.loop) ctx.emit(ACTION_LOOP_SET, { startStep: d.loop.a, endStep: d.loop.b, phase: 'end' });
       else ctx.emit(ACTION_SONG_SEEK, { step: floorTo(d.step0, unit(ctx, d.snap)) });
@@ -415,6 +469,7 @@ export const playlistHandler = {
     const rub = ctx.state.rub;
     ctx.state.rub = null;
     if (rub && rub.mode === 'knife') ctx.emit(ACTION_PLACE_KNIFE, { knife: null });
+    if (rub && rub.mode === 'zoom' && rub.moved) ctx.emit(ACTION_PLACE_BOX, { box: null });
     const d = ctx.state.drag;
     ctx.state.drag = null;
     if (!d) return;
@@ -452,6 +507,18 @@ export const playlistHandler = {
 
   secondaryPress(ctx, hit) {
     const h = /** @type {PlaylistHit|null} */ (hit);
+    // FL's zoom: Ctrl + right-drag zooms to the area; Ctrl + right click without a drag zooms back
+    // out; Ctrl + Shift + right click on a block zooms to that block.
+    if (ctx.mods.ctrl && h) {
+      if (ctx.mods.shift && h.placementId && h.placements[h.placementId]) {
+        const p = h.placements[h.placementId];
+        ctx.state.rub = null;
+        ctx.emit(ACTION_ZOOM_AREA, { view: 'playlist', fromStep: p.startStep, toStep: p.startStep + p.lengthSteps, laneA: p.lane, laneB: p.lane });
+        return;
+      }
+      ctx.state.rub = { mode: 'zoom', x0: h.x, y0: h.y, step0: h.step, lane0: Math.max(0, h.lane), last: h, moved: false, gesture: '', gone: new Set() };
+      return;
+    }
     // One right-drag is one undo step, however many blocks it rubs out or cuts.
     // mode: 'rub' rubs out what the path crosses; 'wait' (pressed on empty space) becomes a knife
     // when the button was held still for HOLD_MS before the drag, else it rubs out (item 92).
@@ -470,6 +537,13 @@ export const playlistHandler = {
     const h = /** @type {PlaylistHit|null} */ (hit);
     const rub = ctx.state.rub;
     if (!h || !rub) return;
+    if (rub.mode === 'zoom') {
+      rub.last = h;
+      if (!rub.moved && Math.hypot(h.x - rub.x0, h.y - rub.y0) < DRAG_PX) return;
+      rub.moved = true;
+      ctx.emit(ACTION_PLACE_BOX, { box: { x0: Math.min(rub.x0, h.x), y0: Math.min(rub.y0, h.y), x1: Math.max(rub.x0, h.x), y1: Math.max(rub.y0, h.y) } });
+      return;
+    }
     if (rub.mode === 'wait') {
       if (Math.hypot(h.x - rub.x0, h.y - rub.y0) < DRAG_PX) return;
       rub.mode = now() - rub.t0 >= HOLD_MS ? 'knife' : 'rub';
@@ -505,9 +579,30 @@ export const playlistHandler = {
   secondaryRelease(ctx) {
     const rub = ctx.state.rub;
     ctx.state.rub = null;
+    if (rub && rub.mode === 'zoom') {
+      if (!rub.moved) { ctx.emit(ACTION_UNZOOM, { view: 'playlist' }); return; }
+      ctx.emit(ACTION_PLACE_BOX, { box: null });
+      const h = /** @type {PlaylistHit} */ (rub.last);
+      const lane1 = h.lane >= 0 ? h.lane : rub.lane0;
+      ctx.emit(ACTION_ZOOM_AREA, {
+        view: 'playlist', fromStep: Math.max(0, Math.min(rub.step0, h.step)), toStep: Math.max(rub.step0, h.step),
+        laneA: Math.min(rub.lane0, lane1), laneB: Math.max(rub.lane0, lane1),
+      });
+      return;
+    }
     if (!rub || rub.mode !== 'knife') return;
     ctx.emit(ACTION_PLACE_KNIFE, { knife: null });
     if (rub.cuts.length) ctx.emit(ACTION_PLACE_SLICE, { cuts: rub.cuts, gesture: rub.gesture });
+  },
+
+  secondaryDouble(ctx, hit) {
+    const h = /** @type {PlaylistHit|null} */ (hit);
+    // FL: a double right-click on empty space picks the Mute tool. On a block the second right
+    // press is a plain one (it removes what is there now).
+    if (!h || h.part !== 'row' || ctx.mods.ctrl) return false;
+    ctx.state.rub = null;
+    ctx.emit(ACTION_TAB_SELECT, { group: 'plTool', id: 'mute' });
+    return true;
   },
 
   hover(ctx, hit) {

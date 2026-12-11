@@ -10,7 +10,7 @@ import {
 } from './messages.js';
 import { readyFromPcm } from './sounds/pcm.js';
 import { applySession, createSession } from '../song/session.js';
-import { soundKey, laneMuted } from '../song/song.js';
+import { soundKey, placementSilent } from '../song/song.js';
 import { encodeWav } from './wav.js';
 
 /** @typedef {import('./messages.js').Meter} Meter */
@@ -1042,7 +1042,7 @@ export class Engine {
    * @param {Defs} defs
    * @param {Song} song
    * @param {{fromStep?: number, toStep?: number, tailSeconds?: number, sampleRate?: number, bits?: number}} [options]
-   *   toStep left out: the end of the last placement that plays (one on a muted lane does not). tailSeconds: extra time for echoes and
+   *   toStep left out: the end of the last placement that plays (a muted one, or one on a muted lane, does not). tailSeconds: extra time for echoes and
    *   releases to ring out (default 2). sampleRate 44100 or 48000 (default 48000). bits 16 or 24 (default 16).
    * @returns {Promise<Blob>}
    */
@@ -1054,7 +1054,7 @@ export class Engine {
       to = 0;
       for (const id of Object.keys(song.placements || {})) {
         const pl = song.placements[id];
-        if (laneMuted(song, pl.lane)) continue;
+        if (placementSilent(song, pl)) continue;
         to = Math.max(to, pl.startStep + pl.lengthSteps);
       }
       if (to <= from) to = from + 16;

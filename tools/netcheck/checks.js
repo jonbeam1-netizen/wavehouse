@@ -164,9 +164,10 @@ export async function runNetChecks(timing, onResult) {
     return s.reason === 'full' && host.room.status().players.length === 4 || JSON.stringify(s);
   });
 
-  await check('this play-test speaks net protocol 14 and song format 14 (hello and accept carry the protocol; the song carries routes, its pan law, its automation clips, every instrument\'s arp, the name of its sound, every synth\'s drawn curves and the lanes\' mutes)', () => {
-    return PROTOCOL === 14 && FORMAT === 14 && make.hello('v', 'g', {}).protocol === 14 && make.accept('v').protocol === 14
-      && host.store.song.format === 14 && g1.store.song.format === 14 && !!g1.store.song.lanes && typeof g1.store.song.lanes === 'object'
+  await check('this play-test speaks net protocol 15 and song format 15 (hello and accept carry the protocol; the song carries routes, its pan law, its automation clips, every instrument\'s arp, the name of its sound, every synth\'s drawn curves, the lanes\' mutes, names and colours, and every block\'s mute)', () => {
+    return PROTOCOL === 15 && FORMAT === 15 && make.hello('v', 'g', {}).protocol === 15 && make.accept('v').protocol === 15
+      && host.store.song.format === 15 && g1.store.song.format === 15
+      && Object.values(g1.store.song.placements).every((/** @type {any} */ p) => typeof p.muted === 'boolean') && !!g1.store.song.lanes && typeof g1.store.song.lanes === 'object'
       && g1.store.song.trackOrder.every((/** @type {string} */ id) => Array.isArray(g1.store.song.tracks[id].curves) && g1.store.song.tracks[id].curves.length === (g1.store.song.tracks[id].kind === 'synth' ? 2 : 0))
       && g1.store.song.trackOrder.every((/** @type {string} */ id) => !!g1.store.song.tracks[id].preset) && Array.isArray(g1.store.song.mixer) && !('master' in g1.store.song)
       && !!g1.store.song.autos && typeof g1.store.song.autos === 'object'
@@ -251,12 +252,12 @@ export async function runNetChecks(timing, onResult) {
     return s.reason === 'version' && host.room.status().players.length === 4 || JSON.stringify(s);
   });
 
-  await check('a player on net protocol 13 (the builds before lane mute) is refused like another version, even with the same play-test number', async () => {
-    const old = makePlayer(loop, 'old13', timing);
-    // Its hello says protocol 13: every hello sent while it joins is changed on its way out.
+  await check('a player on net protocol 14 (the builds before block mute and lane names) is refused like another version, even with the same play-test number', async () => {
+    const old = makePlayer(loop, 'old14', timing);
+    // Its hello says protocol 14: every hello sent while it joins is changed on its way out.
     const realStringify = JSON.stringify;
     /** @type {any} */ (JSON).stringify = function (/** @type {any} */ v, /** @type {any[]} */ ...rest) {
-      if (v && typeof v === 'object' && v.type === 'hello') v = Object.assign({}, v, { protocol: 13 });
+      if (v && typeof v === 'object' && v.type === 'hello') v = Object.assign({}, v, { protocol: 14 });
       return realStringify.call(JSON, v, ...rest);
     };
     try {
@@ -289,6 +290,47 @@ export async function runNetChecks(timing, onResult) {
     const back = [host, g1, g2, g3].every((p) => JSON.stringify(p.store.song.lanes) === start);
     const sameEnd = [g1, g2, g3].every((p) => hashSong(p.store.song) === hashSong(host.store.song));
     return same && lanes === want && afterUndo === '{"0":{"muted":true}}' && back && sameEnd || JSON.stringify({ same, lanes, afterUndo, back, sameEnd, start });
+  });
+
+  await check('block mute, lane names and colours, and a lane inserted travel (format 15): a friend puts a block in, another mutes it, the host names and colours a lane, a friend inserts a lane above it (one batch); every PC ends the same; undo is each player\'s own and comes back to every PC', async () => {
+    let pid = host.store.song.patternOrder[0];
+    if (!pid) {
+      ok(host.store.request({ op: 'patternAdd', pattern: { id: 'pmute', name: 'Mute me', lengthSteps: 16 } }), 'pattern');
+      await settle(loop, everyone);
+      pid = 'pmute';
+    }
+    const start = hashSong(host.store.song);
+    ok(g1.store.request({ op: 'placeAdd', placement: { id: 'bm1', patternId: pid, lane: 4, startStep: 512 } }), 'g1 block');
+    await settle(loop, everyone);
+    ok(g2.store.request({ op: 'placeSet', placementId: 'bm1', changes: { muted: true } }), 'g2 mute');
+    ok(host.store.request({ op: 'laneSet', lane: 4, key: 'name', value: 'Hats' }), 'host name');
+    ok(host.store.request({ op: 'laneSet', lane: 4, key: 'color', value: 6 }), 'host colour');
+    await settle(loop, everyone);
+    const mid = [host, g1, g2, g3].every((p) => p.store.song.placements.bm1 && p.store.song.placements.bm1.muted === true && JSON.stringify(p.store.song.lanes[4]) === '{"name":"Hats","color":6}');
+    // A lane inserted above lane 4, the way the playlist does it: every block from lane 4 down and
+    // every lane's own data move down one, in one batch.
+    /** @type {any[]} */
+    const edits = [];
+    for (const [id, p] of Object.entries(g3.store.song.placements)) if (/** @type {any} */ (p).lane >= 4 && /** @type {any} */ (p).lane < 31) edits.push({ op: 'placeSet', placementId: id, changes: { lane: /** @type {any} */ (p).lane + 1 } });
+    edits.push({ op: 'laneSet', lane: 4, key: 'name', value: '' }, { op: 'laneSet', lane: 4, key: 'color', value: -1 }, { op: 'laneSet', lane: 5, key: 'name', value: 'Hats' }, { op: 'laneSet', lane: 5, key: 'color', value: 6 });
+    ok(g3.store.request({ op: 'batch', edits }), 'g3 insert');
+    await settle(loop, everyone);
+    const h = hashSong(host.store.song);
+    const same = [g1, g2, g3].every((p) => hashSong(p.store.song) === h);
+    const moved = g1.store.song.placements.bm1.lane === 5 && JSON.stringify(g2.store.song.lanes[5]) === '{"name":"Hats","color":6}' && !g2.store.song.lanes[4];
+    g2.store.undo();
+    await settle(loop, everyone);
+    const unmuted = [host, g1, g2, g3].every((p) => p.store.song.placements.bm1.muted === false);
+    // One after the other (undos of edits on the same lane, sent at once, would land in any order).
+    g3.store.undo();
+    await settle(loop, everyone);
+    host.store.undo();
+    host.store.undo();
+    await settle(loop, everyone);
+    g1.store.undo();
+    await settle(loop, everyone);
+    const back = [host, g1, g2, g3].every((p) => hashSong(p.store.song) === start);
+    return mid && same && moved && unmuted && back || JSON.stringify({ mid, same, moved, unmuted, back });
   });
 
   await check('drawn curves travel (format 13): a friend drags a synth\'s velocity curve (every step thinned like an LFO shape), another draws its note curve and routes "Velocity (curve)"; every PC ends the same, undo is the friend\'s own', async () => {

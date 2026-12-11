@@ -898,6 +898,69 @@ export function createRollActions(deps) {
     redraw('roll');
   }
 
+  /** @returns {{zoomX: number, rowH: number, scrollX: number, scrollY: number, drumTop: number}} the view as it is now */
+  function viewNow() {
+    const r = ui.roll;
+    const t = selected();
+    keepInRange();
+    return { zoomX: r.zoomX, rowH: r.rowH, scrollX: r.scrollX, scrollY: t && t.kind !== 'drums' ? rollTopRow(r, false, pads, areaH) : r.scrollY, drumTop: r.drumTop };
+  }
+
+  /**
+   * FL's Ctrl + right-drag: zoom to the area dragged over (steps and pitches). The view before is
+   * kept for the next Ctrl + right click (the first one, when several zooms follow each other).
+   * @param {any} a  zoomArea { view: 'roll', fromStep, toStep, pitchA, pitchB }
+   * @returns {void}
+   */
+  function zoomArea(a) {
+    const r = ui.roll;
+    const t = selected();
+    const drums = !!t && t.kind === 'drums';
+    if (!r.unzoom) r.unzoom = viewNow();
+    r.fit = null;
+    const from = Math.max(0, Number(a.fromStep) || 0);
+    const to = Math.max(from + 0.25, Number(a.toStep) || 0);
+    const w = Math.max(40, rollViewport.w - rollViewport.keysW);
+    r.zoomX = clamp(w / (to - from), ROLL_ZOOM.zoomX.min, ROLL_ZOOM.zoomX.max);
+    r.scrollX = from;
+    const lo = Math.round(Math.min(Number(a.pitchA), Number(a.pitchB)));
+    const hi = Math.round(Math.max(Number(a.pitchA), Number(a.pitchB)));
+    if (Number.isFinite(lo) && Number.isFinite(hi)) {
+      r.rowH = clamp(areaH / (hi - lo + 1), ROLL_ZOOM.rowH.min, ROLL_ZOOM.rowH.max);
+      if (drums) r.drumTop = lo - 36; else r.scrollY = hi;
+    }
+    ui.followHeld.roll = true;
+    ui.focus = 'roll';
+    keepInRange();
+    redraw('roll');
+  }
+
+  /**
+   * FL's Ctrl + right click: back to the view before the last zoom to an area; with none, zoom out
+   * so the whole pattern shows (and the next one comes back).
+   * @returns {void}
+   */
+  function unzoom() {
+    const r = ui.roll;
+    const back = r.unzoom;
+    ui.focus = 'roll';
+    if (back) {
+      r.unzoom = null;
+      r.fit = null;
+      Object.assign(r, back);
+    } else {
+      r.unzoom = viewNow();
+      const t = selected();
+      const p = t ? patternAt(store.song, t.id, ui.pattern) : null;
+      const steps = Math.max(STEPS_PER_BAR, p ? p.lengthSteps : STEPS_PER_BAR);
+      r.zoomX = clamp(Math.max(40, rollViewport.w - rollViewport.keysW) / steps, ROLL_ZOOM.zoomX.min, ROLL_ZOOM.zoomX.max);
+      r.scrollX = 0;
+      centre();
+    }
+    keepInRange();
+    redraw('roll');
+  }
+
   /**
    * A number of the piano roll's own was changed (scope 'roll'): the snap, the zoom faders, the
    * key and scale, the numbers of its menus. None of them is in the song.
@@ -948,6 +1011,8 @@ export function createRollActions(deps) {
       case A.ACTION_ROLL_PAINT: paint(a); return true;
       case A.ACTION_ROLL_SELECT: rollSelect(a); return true;
       case A.ACTION_ROLL_BOX: ui.roll.box = a.box; ui.focus = 'roll'; redraw('roll'); return true;
+      case A.ACTION_ZOOM_AREA: if (a.view !== 'roll') return false; zoomArea(a); return true;
+      case A.ACTION_UNZOOM: if (a.view !== 'roll') return false; unzoom(); return true;
       case A.ACTION_ROLL_MOVE: rollMove(a); return true;
       case A.ACTION_ROLL_RESIZE: rollResize(a); return true;
       case A.ACTION_ROLL_RESIZE_START: rollResizeStart(a); return true;

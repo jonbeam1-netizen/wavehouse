@@ -120,6 +120,7 @@ A pattern is shown in several places, always with the same looks. Its values are
 | The picked pattern's name in a window's head | `pat-chip-bg` | In the sequencer and the piano roll. |
 | Blocks of the picked pattern on the playlist | `pl-block-current`, `pl-block-current-w` | A bright line along their top. |
 | Two blocks of one pattern over each other | `pl-block-quiet-wash`, `pl-block-quiet-hatch`, `pl-block-quiet-hatch-gap`, `pl-block-quiet-edge` | Item 73, top plays first: the part of the lower block that is quiet (the higher lane plays it) is dimmed and hatched. `pl-block-twice` and `pl-block-twice-ink` (the old "2x" mark) are no longer used. |
+| A muted block, a lane's own colour (song format 15) | `pl-block-muted-gray`, `pl-block-muted-bright`, `pl-lane-tint`, `pl-lane-strip-w` | A block muted with the Mute tool is drawn grey (a canvas filter: how grey, how bright). A lane with a colour of its own shows it as a strip down the left of its name and a tint behind the name. |
 | A block of an empty pattern | `pl-block-empty-text` | |
 | The playlist's lanes | `pl-row`, `pl-row-alt`, `pl-lane-line`, `pl-lane-text`, `pl-names-w`, `pl-names-w-compact` | A lane has no colour of its own: lanes are free. |
 

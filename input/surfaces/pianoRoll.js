@@ -44,6 +44,9 @@
 //                              Ctrl + Alt: in small steps
 //   Shift + Alt + wheel        nudge the note under the pointer (or the picked notes) in time by the grid
 //   Escape during a drag       puts everything back (inside the same undo step)
+//   Ctrl + right-drag          zoom to the area dragged over (FL)
+//   Ctrl + right click         back to the view before that zoom; with none, the whole pattern shows,
+//                              and the next Ctrl + right click goes back
 //
 // The view's hit(x, y) returns a RollHit (below). Moves and resizes are sent relative to where
 // the notes were when the drag began (origin), so the app can make each move one exact edit. One
@@ -54,7 +57,7 @@ import {
   ACTION_ROLL_RESIZE_START, ACTION_ROLL_REMOVE, ACTION_ROLL_PAINT, ACTION_ROLL_PLAY_FROM,
   ACTION_NOTE_ON, ACTION_NOTE_OFF, ACTION_VIEW_CHANGE, ACTION_POINTER_AT, ACTION_SURFACE_HOVER,
   ACTION_ROLL_GRAB, ACTION_ROLL_COPY, ACTION_ROLL_VALUE_STEP, ACTION_ROLL_WHEEL_NUDGE, ACTION_ROLL_SLICE,
-  ACTION_ROLL_PROPS,
+  ACTION_ROLL_PROPS, ACTION_ZOOM_AREA, ACTION_UNZOOM,
 } from '../actions.js';
 
 /**
@@ -498,6 +501,8 @@ export const pianoRollHandler = {
   },
 
   cancel(ctx) {
+    const z = ctx.state.erase;
+    if (z && z.mode === 'zoom') { ctx.state.erase = null; if (z.moved) ctx.emit(ACTION_ROLL_BOX, { box: null }); }
     const d = ctx.state.drag;
     ctx.state.drag = null;
     if (!d) return;
@@ -524,6 +529,11 @@ export const pianoRollHandler = {
   secondaryPress(ctx, hit) {
     const h = /** @type {RollHit|null} */ (hit);
     ctx.state.erase = null;
+    // FL's zoom: Ctrl + right-drag zooms to the area, Ctrl + right click zooms back out.
+    if (ctx.mods.ctrl && h && h.part !== 'none' && h.part !== 'key') {
+      ctx.state.erase = { mode: 'zoom', x0: h.x, y0: h.y, tick0: h.tick, pitch0: h.pitch, last: h, moved: false, gone: new Set() };
+      return;
+    }
     if (!h || h.part === 'none' || h.part === 'key' || h.part === 'ruler') return;
     // On a note: rub out at once. On empty space: wait for the first move: a quick drag rubs out
     // along the way, a press held still first draws a slice line.
@@ -536,6 +546,13 @@ export const pianoRollHandler = {
     const h = /** @type {RollHit|null} */ (hit);
     const e = ctx.state.erase;
     if (!e || !h) return;
+    if (e.mode === 'zoom') {
+      e.last = h;
+      if (!e.moved && Math.hypot(h.x - e.x0, h.y - e.y0) < DRAG_PX) return;
+      e.moved = true;
+      ctx.emit(ACTION_ROLL_BOX, { box: { x0: Math.min(e.x0, h.x), y0: Math.min(e.y0, h.y), x1: Math.max(e.x0, h.x), y1: Math.max(e.y0, h.y) } });
+      return;
+    }
     if (e.mode === 'wait') {
       if (Math.hypot(h.x - e.x0, h.y - e.y0) < DRAG_PX) return;
       e.mode = performance.now() - e.t0 >= HOLD_MS ? 'slice' : 'erase';
@@ -562,6 +579,16 @@ export const pianoRollHandler = {
   secondaryRelease(ctx) {
     const e = ctx.state.erase;
     ctx.state.erase = null;
+    if (e && e.mode === 'zoom') {
+      if (!e.moved) { ctx.emit(ACTION_UNZOOM, { view: 'roll' }); return; }
+      ctx.emit(ACTION_ROLL_BOX, { box: null });
+      const h = /** @type {RollHit} */ (e.last);
+      ctx.emit(ACTION_ZOOM_AREA, {
+        view: 'roll', fromStep: Math.max(0, Math.min(e.tick0, h.tick) / TPS), toStep: Math.max(e.tick0, h.tick) / TPS,
+        pitchA: Math.min(e.pitch0, h.pitch), pitchB: Math.max(e.pitch0, h.pitch),
+      });
+      return;
+    }
     if (!e || e.mode !== 'slice') return;
     const h = /** @type {RollHit} */ (e.last);
     const line = { x0: e.x0, y0: e.y0, x1: h.x, y1: h.y };

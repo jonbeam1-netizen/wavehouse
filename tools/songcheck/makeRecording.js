@@ -18,6 +18,9 @@
 // a route from its source, and a whole patch with a curve (patchLoad curves). Recorded again inside
 // format 13 for batch 5a: a route's own on / off switch (modSet on).
 // Recorded again for song format 14 (batch 4): playlist lanes muted and unmuted (laneSet, one undone).
+// Recorded again for song format 15 (the last FL playlist bits): blocks muted and unmuted (placeSet
+// muted, one undone, a muted copy put in), lanes named and coloured (laneSet name / color), and a lane
+// inserted the way the playlist does it (one batch of placeSet lane and laneSet).
 
 import { createSong, createTrack, createPattern, createEffect, createSlotEffect } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
@@ -361,6 +364,26 @@ export function makeRecording() {
   add({ op: 'laneSet', lane: 3, key: 'muted', value: true });
   add({ op: 'laneSet', lane: 3, key: 'muted', value: false });
   add({ op: 'laneSet', lane: 1, key: 'muted', value: true });
+  // Song format 15: blocks muted (one undone, one unmuted again, a muted copy), lanes named and
+  // coloured, a lane inserted above lane 1 as one batch (its blocks and own data move down).
+  add({ op: 'placeSet', placementId: 'l-14', changes: { muted: true } });
+  add(add({ op: 'placeSet', placementId: 'l-10', changes: { muted: true } }));
+  add({ op: 'placeAdd', placement: { id: 'l-15', patternId: 'p-7', lane: 2, startStep: 432, lengthSteps: 16, muted: true } });
+  add({ op: 'laneSet', lane: 0, key: 'name', value: 'Beats' });
+  add({ op: 'laneSet', lane: 0, key: 'color', value: 3 });
+  add(add({ op: 'laneSet', lane: 2, key: 'color', value: 9 }));
+  add({ op: 'laneSet', lane: 1, key: 'name', value: 'Bass' });
+  {
+    /** @type {Object[]} */
+    const shift = [];
+    for (const id of Object.keys(song.placements)) {
+      const p = song.placements[id];
+      if (p.lane >= 1 && p.lane < 3) shift.push({ op: 'placeSet', placementId: id, changes: { lane: p.lane + 1 } });
+    }
+    shift.push({ op: 'laneSet', lane: 1, key: 'name', value: '' }, { op: 'laneSet', lane: 2, key: 'name', value: 'Bass' });
+    shift.push({ op: 'laneSet', lane: 1, key: 'muted', value: false }, { op: 'laneSet', lane: 3, key: 'muted', value: true });
+    add({ op: 'batch', edits: shift });
+  }
   add({ op: 'songSet', key: 'bpm', value: 140.5 });
   add({ op: 'songSet', key: 'swing', value: 0.65 });
 
