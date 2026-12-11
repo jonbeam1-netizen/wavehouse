@@ -20,6 +20,11 @@
 }
 
 .drum-icon.icon-sound { stroke: var(--drum-icon-sound); }
+/* Item 83: the symbol of an instrument's kind (a synth, a drum kit, a sampler; drumIcons.js kindIcon):
+   before its name in the sequencer, the Browser's captions and the Instruments bar. */
+.drum-icon.kind-synth { stroke: var(--kind-icon-synth); }
+.drum-icon.kind-drums { stroke: var(--kind-icon-drums); }
+.drum-icon.kind-sampler { stroke: var(--kind-icon-sampler); }
 
 /* ================================================================ the sampler window */
 .sampler-panel { position: relative; flex: 1 1 0; min-height: 0; min-width: 0; display: flex; flex-direction: column; padding: var(--synwin-gap); }
@@ -187,9 +192,7 @@
 .pad-groups.is-on-sound .pad-character { opacity: var(--synth-dim); }
 
 /* The sequencer: a sampler's symbol before its name, a drum's before each pad row's name. */
-.seq-kind-icon { width: 1rem; height: 1rem; margin-right: 0.3rem; vertical-align: -0.2rem; stroke: var(--seq-sampler-icon); }
-.seq-kind-mark { display: inline-grid; place-items: center; }
-.seq-kind-mark .seq-kind-icon { width: 1.05rem; height: 1.05rem; margin: 0; }
+.seq-kind-icon { width: 1rem; height: 1rem; margin-right: 0.3rem; vertical-align: -0.2rem; }
 .seq-drum-icon { margin-right: 0.35rem; vertical-align: -0.25rem; }
 .seq-name-row.has-sound .seq-pad-name { color: var(--drum-icon-sound); }
 

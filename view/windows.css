@@ -287,6 +287,8 @@ body.is-working { overflow: hidden; }
 .tray-bar:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 .tray-bar.is-picked { border-color: var(--traybar-line-picked); }
 .tray-bar.is-muted .tray-bar-name { color: var(--traybar-sub); }
+/* Item 83: the symbol of its kind before the name. */
+.tray-bar-icon { width: var(--traybar-icon-size); height: var(--traybar-icon-size); }
 .tray-bar-name { flex: 0 1 auto; min-width: 0; font-size: var(--fs-xs); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tray-bar-sub { flex: 1 1 0; min-width: 0; font-size: var(--fs-2xs); color: var(--traybar-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 .tray-bar .meter-h { flex: none; width: var(--traybar-meter-w); height: 0.3rem; }

@@ -284,6 +284,7 @@ async function main() {
   await checkItem26();
   await checkItem78(win, d);
   await checkBatch2(win, d);
+  await checkItem83(win, d);
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
@@ -2779,6 +2780,74 @@ async function checkBatch2(win, d) {
   d.store.request({ op: 'songSet', key: 'bpm', value: bpm0 });
   d.sessionStore.request({ op: 'loopSet', on: false, startStep: 0, endStep: 64 });
   for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+}
+
+/**
+ * Item 83: every instrument's line in the sequencer starts its name with the symbol of its kind (a
+ * wave for a synth, a pad for a drum kit, a wave between marks for a sampler), left of the name; the
+ * name still reads in a 900 x 560 window with Compact on and off. The Browser's instrument captions
+ * and the bars of the Instruments bar carry the same symbols.
+ * @param {any} win
+ * @param {any} d
+ * @returns {Promise<void>}
+ */
+async function checkItem83(win, d) {
+  const doc = win.document;
+  const frame = /** @type {HTMLElement} */ (win.frameElement);
+  const size0 = [frame.style.width, frame.style.height];
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+  d.act('cancel');
+  d.act('newSong');
+  await sleep(600);
+  d.act('trackAdd', { kind: 'sampler' });
+  await sleep(300);
+  if (!d.ui().browserOpen) d.act('paneToggle', { id: 'browser' });
+  const compact0 = d.ui().compact;
+  for (const [w, h] of [[1400, 800], [900, 560]]) {
+    frame.style.width = w + 'px';
+    frame.style.height = h + 'px';
+    await sleep(400);
+    d.windows.layout('default');
+    d.windows.show('sequencer');
+    d.windows.front('sequencer');
+    await shown(d);
+    for (const on of [true, false]) {
+      if (d.ui().compact !== on) d.act('compactToggle');
+      await shown(d);
+      await sleep(150);
+      const song = d.song();
+      const lines = song.trackOrder.map((/** @type {string} */ id) => {
+        const btn = doc.querySelector('.pane-sequencer .seq-track-name[data-id="' + id + '"]');
+        const icon = btn ? btn.querySelector('.kind-icon') : null;
+        const text = btn ? btn.querySelector('.seq-track-name-text') : null;
+        const ir = icon ? icon.getBoundingClientRect() : null;
+        const tr = text ? text.getBoundingClientRect() : null;
+        return {
+          kind: song.tracks[id].kind, ok: !!icon && icon.classList.contains('kind-' + song.tracks[id].kind),
+          left: !!ir && !!tr && ir.right <= tr.left + 0.5, size: ir ? Math.round(ir.width) : 0,
+          // The name keeps room for a few letters, and the symbol stays on its line.
+          room: tr ? Math.round(tr.width) : 0, inLine: !!ir && !!tr && ir.top < tr.bottom && ir.bottom > tr.top,
+        };
+      });
+      const kinds = new Set(lines.map((l) => l.kind));
+      check('item 83: at ' + w + ' x ' + h + ' with Compact ' + (on ? 'on' : 'off') + ', every instrument\'s line shows the symbol of its kind just left of its name (synth, drums, sampler), readable',
+        kinds.size === 3 && lines.every((l) => l.ok && l.left && l.inLine && l.size >= 11 && l.room >= 40), JSON.stringify(lines));
+    }
+  }
+  if (d.ui().compact !== compact0) d.act('compactToggle');
+  frame.style.width = size0[0];
+  frame.style.height = size0[1];
+  await sleep(400);
+  d.windows.layout('default');
+  await shown(d);
+  const caps = [...doc.querySelectorAll('.browser-pane .browser-caption')].filter((c) => c.querySelector('.kind-icon'));
+  const capKinds = caps.map((c) => (c.querySelector('.kind-icon').getAttribute('class') || '').replace(/.*kind-(synth|drums|sampler).*/, '$1')).join(',');
+  check('item 83: the Browser\'s Synth sounds, Drum kits and Sampler presets captions start with the same symbols', capKinds === 'synth,drums,sampler', capKinds);
+  const bars = [...doc.querySelectorAll('.tray-bar')];
+  const song = d.song();
+  const barsOk = bars.length > 0 && bars.every((b) => { const id = /** @type {HTMLElement} */ (b).dataset.id || ''; const i = b.querySelector('.kind-icon'); return !!song.tracks[id] && !!i && i.classList.contains('kind-' + song.tracks[id].kind) && b.firstElementChild === i; });
+  check('item 83: each bar of the Instruments bar starts with the symbol of its instrument\'s kind', barsOk, String(bars.length) + ' bars');
+  if (d.ui().browserOpen) d.act('paneToggle', { id: 'browser' });
 }
 
 /**

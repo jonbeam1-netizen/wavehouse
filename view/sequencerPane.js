@@ -69,7 +69,7 @@ import {
   addRowPitch, patternName, patternTint, BEAT_TICKS, BAR_TICKS,
 } from './patterns.js';
 import { TICKS_PER_STEP, DRUM_BASE_PITCH, RANGES, DEFAULTS, hasRowLength, playsKeys } from '../song/song.js';
-import { iconSvg, padIcon } from './drumIcons.js';
+import { iconSvg, padIcon, kindIcon } from './drumIcons.js';
 import { padName, dropOutcome, padSoundOf } from './soundBank.js';
 import { soundMark, trackMark, createMark, takesFile } from './ownSounds.js';
 import { PATTERN_LENGTHS, SEQ_GRIDS, euclidSpan } from '../uiState.js';
@@ -923,12 +923,6 @@ export function createSequencerPane(ctx) {
         const fold = button('icon-btn seq-fold', ti.open ? '▾' : '▸', ACTION_SEQ_FOLD, ti.open ? (t.kind === 'drums' ? 'Fold the kit to one line' : 'Fold the step rows') : 'Open the kit: a row for every drum');
         fold.dataset.id = t.id;
         ctl.append(fold);
-      } else if (t.kind === 'sampler') {
-        // A sampler carries its symbol where a kit has its arrow: told apart from a synth at a glance.
-        const mark = W.el('span', 'seq-fold-space seq-kind-mark');
-        mark.dataset.hint = t.name + ' is a sampler: one sound, played across the keys';
-        mark.append(iconSvg('sampler', 'seq-kind-icon'));
-        ctl.append(mark);
       } else ctl.append(W.el('span', 'seq-fold-space'));
       const scope = 'track:' + t.id;
       const mute = W.createToggle({ def: MUTE, scope, look: 'square', tone: 'mute', label: 'Mute' });
@@ -956,9 +950,10 @@ export function createSequencerPane(ctx) {
       // Friends on this instrument: dots at the right end of the name.
       const friends = W.el('span', 'seq-friends');
       name.append(meter.el, friends);
-      // A sampler's line carries its symbol before the name, so it is told from a synth at a glance.
-      // An opened sampler shows its arrow there: then the symbol goes before its name.
-      if (t.kind === 'sampler' && ti.open) name.prepend(iconSvg('sampler', 'seq-kind-icon'));
+      // Item 83: every line carries the symbol of its kind just before its name (a wave for a synth, a
+      // pad for a drum kit, a wave between marks for a sampler), so the kinds are told apart at a
+      // glance. (A sampler's symbol used to sit in the arrow's place; it moved here.)
+      name.prepend(kindIcon(t.kind, 'seq-kind-icon'));
       W.setClass(row, 'is-sampler', t.kind === 'sampler');
       ctl.append(mute.el, solo.el, volume.el, pan.el, mixSlot);
       row.append(ctl, name);

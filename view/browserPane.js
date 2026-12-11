@@ -21,6 +21,7 @@ import { createSoundList, createSearchBox } from './soundList.js';
 import { BANK } from './soundBank.js';
 import { createSongSoundList, takesFile } from './ownSounds.js';
 import { ACTION_PANE_TOGGLE } from '../input/actions.js';
+import { kindIcon } from './drumIcons.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Defs} Defs */
@@ -57,11 +58,15 @@ export function createBrowserPane(ctx) {
   const ownBox = W.el('div', 'browser-own');
   ownBox.append(ownHead, own.el);
   takesFile(ownBox, 'browser-song', 'song', '-1');
+  // Item 83: each instrument list's caption starts with the symbol of its kind (as on the sequencer's lines).
   const synthHead = W.el('p', 'browser-caption', 'Synth sounds');
+  synthHead.prepend(kindIcon('synth', 'browser-kind-icon'));
   const list = createSoundList({ presets: defs.presets.synth, layout: 'column', preview: true, words });
   const drumsHead = W.el('p', 'browser-caption', 'Drum kits');
+  drumsHead.prepend(kindIcon('drums', 'browser-kind-icon'));
   const kits = createSoundList({ presets: defs.presets.drums || [], layout: 'column', kinds: false, preview: true, queryKey: 'kits', words });
   const smpHead = W.el('p', 'browser-caption', 'Sampler presets');
+  smpHead.prepend(kindIcon('sampler', 'browser-kind-icon'));
   const samplers = createSoundList({ presets: defs.presets.sampler || [], layout: 'column', kinds: false, preview: true, queryKey: 'samplers', words });
   // The sound bank's own sounds, by group, as presets of the list (their tag is their group).
   const bankHead = W.el('p', 'browser-caption', 'Built-in sounds');

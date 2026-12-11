@@ -6,6 +6,7 @@
 
 import * as W from './widgets/index.js';
 import { ACTION_INST_BAR } from '../input/actions.js';
+import { kindIcon } from './drumIcons.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../uiState.js').UiState} UiState */
@@ -22,24 +23,26 @@ export function createInstTray(ctx) {
   const empty = W.el('span', 'tray-empty');
   root.append(cap, bars, empty);
 
-  /** @type {Map<string, {el: HTMLButtonElement, name: HTMLElement, sub: HTMLElement, meter: ReturnType<typeof W.createMeter>}>} */
+  /** @type {Map<string, {el: HTMLButtonElement, icon: Element, kind: string, name: HTMLElement, sub: HTMLElement, meter: ReturnType<typeof W.createMeter>}>} */
   const made = new Map();
   let lastMeter = 0;
 
   /**
    * @param {string} id
-   * @returns {{el: HTMLButtonElement, name: HTMLElement, sub: HTMLElement, meter: ReturnType<typeof W.createMeter>}}
+   * @returns {{el: HTMLButtonElement, icon: Element, kind: string, name: HTMLElement, sub: HTMLElement, meter: ReturnType<typeof W.createMeter>}}
    */
   function makeBar(id) {
     const el = /** @type {HTMLButtonElement} */ (W.el('button', 'tray-bar'));
     el.type = 'button';
     el.dataset.action = ACTION_INST_BAR;
     el.dataset.id = id;
+    // Item 83: the symbol of the instrument's kind before its name (set by update).
+    const icon = kindIcon('synth', 'tray-bar-icon');
     const name = W.el('span', 'tray-bar-name');
     const sub = W.el('span', 'tray-bar-sub');
     const meter = W.createMeter({ channels: 1, orient: 'h' });
-    el.append(name, sub, meter.el);
-    return { el, name, sub, meter };
+    el.append(icon, name, sub, meter.el);
+    return { el, icon, kind: 'synth', name, sub, meter };
   }
 
   return {
@@ -54,6 +57,12 @@ export function createInstTray(ctx) {
         if (bars.children[i] !== b.el) bars.insertBefore(b.el, bars.children[i] || null);
         const patch = ui.patch[id];
         const sound = patch && patch.name ? patch.name : (t.kind === 'synth' ? 'Synth' : t.kind === 'sampler' ? 'Sampler' : 'Drum kit');
+        if (b.kind !== t.kind) {
+          const icon = kindIcon(t.kind, 'tray-bar-icon');
+          b.icon.replaceWith(icon);
+          b.icon = icon;
+          b.kind = t.kind;
+        }
         W.setText(b.name, t.name);
         // A sound named like its track says nothing twice.
         W.setText(b.sub, sound === t.name ? (t.kind === 'synth' ? 'Synth' : t.kind === 'sampler' ? 'Sampler' : 'Drums') : sound);

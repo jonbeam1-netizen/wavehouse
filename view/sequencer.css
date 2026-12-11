@@ -134,8 +134,9 @@
 }
 
 /* The text is cut short with "..." on its own, so the level line and the friends' dots never push it. */
-.seq-track-name { position: relative; }
-.seq-track-name-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Item 83: the symbol of its kind and the text sit in one row (the symbol never shrinks). */
+.seq-track-name { position: relative; display: flex; align-items: center; }
+.seq-track-name-text { display: block; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Lit while the instrument's window is open. */
 .seq-track-name.is-open { color: var(--seq-name-open); }
 .seq-name-track.is-muted .seq-track-name.is-open { color: color-mix(in srgb, var(--seq-name-open) 55%, var(--text-3)); }

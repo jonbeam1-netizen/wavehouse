@@ -67,6 +67,8 @@
   gap: 0.4rem;
 }
 
+/* Item 83: an instrument list's caption starts with the symbol of its kind. */
+.browser-kind-icon { width: var(--browser-kind-icon-size); height: var(--browser-kind-icon-size); margin-right: 0.35em; vertical-align: -0.2em; }
 .browser-caption {
   margin: 0.3rem 0 0;
   font-size: var(--fs-2xs);

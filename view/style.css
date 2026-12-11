@@ -241,6 +241,9 @@
   --seq-lane-guide: var(--display-grid-strong);
   --seq-lane-bar-alpha: 0.55;
   --seq-sampler-icon: var(--smp-loop);
+  --kind-icon-synth: #8fb4e3;
+  --kind-icon-drums: #e3a877;
+  --kind-icon-sampler: var(--seq-sampler-icon);
 
   /* Mixer sizes */
   --mx-strip-w: 2.9rem;
@@ -703,6 +706,8 @@
   --traybar-sub: var(--text-3);
   --traybar-stripe-w: 4px;
   --traybar-meter-w: 2.6rem;
+  --traybar-icon-size: 0.95rem;
+  --browser-kind-icon-size: 1.05rem;
 
   /* Drum symbols */
   --drum-icon: var(--text-2);
