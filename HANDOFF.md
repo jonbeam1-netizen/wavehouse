@@ -206,7 +206,7 @@ Next free item number: 94
 - 11 Serum 2 screenshots: drawn velocity / note curves merged 70ab6fe (format 13); Jon to hear -> archive/notes/old-items-sort-2026-12-10.md
 - 14 Sequencer suggestions A to L: done -> archive/notes/old-items-sort-2026-12-10.md
 - 16 Piano roll research: done -> archive/notes/old-items-sort-2026-12-10.md
-- 17 Playlist and clips research: mostly done; mute on playlist tracks BUILT (batch 4, branch worktree-agent-acbf76c8bddd782c2, format 14 / protocol 14, all checks pass on branch), merging with the preset pack -> archive/notes/old-items-sort-2026-12-10.md
+- 17 Playlist and clips research: mostly done; mute on playlist tracks MERGED (5739bb7, format 14 / protocol 14), all checks pass on main; Jon to try -> archive/notes/old-items-sort-2026-12-10.md
 - 18 Mixer and effects research: done -> archive/notes/old-items-sort-2026-12-10.md
 - 21 Keep researching DAWs: in work -> archive/notes/open-list-details.md
 - 22 Customizability research: Follow (batch 2), My sounds + Settings defaults (batch 3, e83b4f7) merged; Jon to look -> archive/notes/old-items-sort-2026-12-10.md
@@ -252,7 +252,7 @@ Next free item number: 94
 - 66 Playlist clicks like FL: merged; Jon to look -> archive/notes/open-list-details.md
 - 73 Overlap: top lane plays, no red note: merged; Jon to look -> archive/notes/open-list-details.md
 - 90 Pattern keeps playing empty bars after notes are removed: bug report (Jon, 2026-12-10: "My friend clicked on the pianoroll for the sequencer a few bars then clicked them away and it keeps going all the way through those bars that arent there anymore"); seen on published 0.006, which had no auto length; item 66 (unpublished) should shrink it; to prove with a real-click play check (paint in the piano roll, right-click them away, pattern back to 1 bar) -> patternFit.js
-- 92 Piano roll and playlist mouse handling the same as FL Studio (piano roll part BUILT on branch worktree-agent-a85193e489d5a929e 6a74347, all 8 gap items, all checks pass; playlist part BUILT on branch worktree-agent-a3f62d496be85d383 (5435135, includes batch 4), all checks pass; both to merge after the preset/batch 4 merge check; left: Ctrl+right-drag zoom to area (no format change, to build), per-block mute and track names/colours/menu (need a format change; ask Jon)) (clicks, drags, right-drag delete, Shift / Ctrl / Alt modifiers, resizing, slicing, selecting, wheel): go; first a gap list against FL's public manual, then build; after the restyle, playlist part after batch 4 merges (Jon, 2026-12-10: "make the piano roll and playlist mechanically work the same as FL Studio's. Like mouse-wise"; "keep working on this all night") -> HANDOFF
+- 92 Piano roll and playlist mouse handling the same as FL Studio (piano roll part BUILT on branch worktree-agent-a85193e489d5a929e 6a74347, all 8 gap items, all checks pass; playlist part BUILT on branch worktree-agent-a3f62d496be85d383 (5435135, includes batch 4), all checks pass; both MERGED on main (19eec4a, d082b48), full check running; left: Ctrl+right-drag zoom to area (no format change, to build), per-block mute and track names/colours/menu (need a format change; ask Jon)) (clicks, drags, right-drag delete, Shift / Ctrl / Alt modifiers, resizing, slicing, selecting, wheel): go; first a gap list against FL's public manual, then build; after the restyle, playlist part after batch 4 merges (Jon, 2026-12-10: "make the piano roll and playlist mechanically work the same as FL Studio's. Like mouse-wise"; "keep working on this all night") -> HANDOFF
 - 93 Undo bug: a note added past the pattern end and then moved / resized in one gesture (also a plain Draw-drag); after undo the pattern stays one bar too long; likely the order of patternFit undo steps in song/store.js; found by the item 92 builder; to fix with item 90 -> patternFit.js
 - 79 Loop range on the playlist: merged 46249c9: drag either edge, drag inside moves it, drag outside draws a new one; Jon to look -> archive/notes/old-items-sort-2026-12-10.md
 
@@ -291,7 +291,7 @@ Next free item number: 94
 ### Added 2026-12-10, later
 
 - 80 Clone pattern button by the pattern picker: merged cadc8a9 (A, Ctrl+Shift+C); Jon to look -> reference/shots/clone/clone-a-b.png
-- 81 Preset pack, 80 to 120 sounds: built on branch worktree-agent-af4efe69e1bfdf138, 118 presets in 6 styles (trap, house, lo-fi, techno, DnB, cinematic), merge after the look builder; 6 demos sent; Jon to hear; gaps: presets carry no effects (dry), macros not nameable; existing "Reese Tunnel" name leans on a genre term -> archive/notes/old-items-sort-2026-12-10.md
+- 81 Preset pack, 80 to 120 sounds: MERGED on main (d07dfae, b2217e0), all checks pass, 118 presets in 6 styles (trap, house, lo-fi, techno, DnB, cinematic), merge after the look builder; 6 demos sent; Jon to hear; gaps: presets carry no effects (dry), macros not nameable; existing "Reese Tunnel" name leans on a genre term -> archive/notes/old-items-sort-2026-12-10.md
 - 82 New song starts blank: decided (Jon, 2026-12-10: "No, keep blank with one synth instrument and drums like we have"); no starter song -> HANDOFF Decisions
 - 83 Instrument kind shown on the sequencer name buttons: merged 0f466ef: wave / drum pad / waveform icons; Jon to look -> HANDOFF
 
