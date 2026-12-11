@@ -251,7 +251,18 @@ export function createPlaylistPane(ctx) {
   zooms.append(W.el('span', 'pl-zoom-mark', '↔'), zoomX.el, W.el('span', 'pl-zoom-mark', '↕'), zoomY.el, fitBtn);
   // Item 74: Compact (the same switch as the Sequencer's): its words are in data/hints.json.
   const compactBtn = button('pill-btn pl-head-btn compact-btn', 'Compact', ACTION_COMPACT_TOGGLE);
-  const tools = [toolRow.el, blockBtn, markerBtn, loopBtn, followBtn, spacer, zooms, compactBtn];
+  // Item 91: what belongs together sits in a shaded cluster (the other windows' look): the tools
+  // and the snap | Block, Marker, Loop | Follow | the zooms and Fit | Compact.
+  /** @param {string} cls @param {HTMLElement[]} kids @returns {HTMLElement} */
+  const cluster = (cls, kids) => { const c = W.el('span', 'pl-cluster ' + cls); c.append(...kids); return c; };
+  const tools = [
+    cluster('pl-cluster-tools', [toolRow.el]),
+    cluster('pl-cluster-edit', [blockBtn, markerBtn, loopBtn]),
+    cluster('pl-cluster-follow', [followBtn]),
+    spacer,
+    cluster('pl-cluster-zoom', [zooms]),
+    cluster('pl-cluster-view', [compactBtn]),
+  ];
 
   // ---- body ----
   const body = W.el('div', 'playlist');
@@ -788,6 +799,11 @@ export function createPlaylistPane(ctx) {
     const lastStep = geo.scrollX + w / geo.zoomX;
     c.fillStyle = W.token('--pl-ruler-bg');
     c.fillRect(0, 0, w, rulerH);
+    // Item 91: the marker lane, the upper part where the flags sit, is a band of its own.
+    c.fillStyle = W.token('--pl-marker-band');
+    c.fillRect(0, 0, w, bandY);
+    c.fillStyle = W.token('--pl-marker-band-line');
+    c.fillRect(0, bandY - 1, w, 1);
     // The loop region: a band in the lower part, with a solid cap at each end.
     const loop = session.loop;
     if (loop.endStep > loop.startStep) {
@@ -813,7 +829,12 @@ export function createPlaylistPane(ctx) {
       const x = Math.round(xOf(s));
       const bar = s % STEPS_PER_BAR === 0;
       c.fillStyle = W.token('--pl-ruler-tick');
-      if (bar) c.fillRect(x, bandY, 1, rulerH - bandY);
+      // Item 91: every fourth bar a stronger line, the ruler's whole height.
+      if (s % (STEPS_PER_BAR * 4) === 0) {
+        c.fillStyle = W.token('--pl-ruler-bar4');
+        c.fillRect(x, 0, 1, rulerH);
+        c.fillStyle = W.token('--pl-ruler-tick');
+      } else if (bar) c.fillRect(x, bandY, 1, rulerH - bandY);
       else if (s % BEAT === 0) c.fillRect(x, rulerH - 5, 1, 5);
       else c.fillRect(x, rulerH - 3, 1, 3);
       if (bar && s % numbered === 0) {

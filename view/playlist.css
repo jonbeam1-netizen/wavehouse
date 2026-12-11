@@ -19,6 +19,22 @@
 
 /* Item 95: the tool row: the magnet (the snap and its menu), then one square button per mouse tool,
    each with its own line symbol (view/toolIcons.js). The tool in use is lit; nothing changes size. */
+/* Item 91: what belongs together in the head sits in a shaded cluster (the other windows' look);
+   a cluster is as tall as the head's inside, so the head keeps its height, and wraps as one piece. */
+.pl-cluster {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  height: var(--pl-cluster-h);
+  box-sizing: border-box;
+  padding: 0 var(--pl-cluster-pad);
+  background: var(--pl-cluster-bg);
+  border-radius: var(--r-2);
+  box-shadow: inset 0 0 0 1px var(--pl-cluster-line), inset 0 1px 0 var(--topbar-cluster-top);
+}
+.pl-cluster .pl-head-btn { height: var(--pl-cluster-btn-h); }
+
 .pl-tool-row { display: flex; align-items: center; gap: 0.3rem; flex: none; }
 .pl-tools { display: flex; align-items: center; gap: var(--pl-tool-gap); flex: none; }
 .pl-tool {
@@ -153,12 +169,14 @@
   cursor: default;
 }
 
-.pl-name.is-alt { background: var(--pl-row-alt); }
-.pl-name.is-colored {
-  background: color-mix(in srgb, var(--lane-color) var(--pl-lane-tint), var(--pl-row));
+/* Item 91: the names take turns in two greys, the sequencer's and the mixer's way. */
+.pl-names .pl-name { background: var(--pl-name-bg); }
+.pl-names .pl-name.is-alt { background: var(--pl-name-bg-alt); }
+.pl-names .pl-name.is-colored {
+  background: color-mix(in srgb, var(--lane-color) var(--pl-lane-tint), var(--pl-name-bg));
   box-shadow: inset var(--pl-lane-strip-w) 0 0 var(--lane-color);
 }
-.pl-name.is-colored.is-alt { background: color-mix(in srgb, var(--lane-color) var(--pl-lane-tint), var(--pl-row-alt)); }
+.pl-names .pl-name.is-colored.is-alt { background: color-mix(in srgb, var(--lane-color) var(--pl-lane-tint), var(--pl-name-bg-alt)); }
 .pl-name.is-named .pl-name-text { color: var(--text-1); }
 /* "No colour" in a lane's menu: a slash through an empty swatch. */
 .pl-swatch-none { margin-right: 0.3rem; background: linear-gradient(135deg, var(--bg-inset) 0 46%, var(--line-3) 46% 54%, var(--bg-inset) 54% 100%); }
