@@ -1083,18 +1083,6 @@ function normPart(p, defs, kind) {
 }
 
 /**
- * A clean copy of one instrument's part for a track of this kind, or null (the same check
- * patternAdd uses). For song/validate.js.
- * @param {any} part
- * @param {Defs} defs
- * @param {'synth'|'drums'} kind
- * @returns {Part|null}
- */
-export function cleanPart(part, defs, kind) {
-  return normPart(part, defs, kind);
-}
-
-/**
  * A whole pattern with its parts. Every part must be of a track in the song; a part with nothing
  * in it is left out. With `lenient`, a part of a track that is not in the song is left out
  * instead of making the pattern invalid (patternRestore: the instrument was removed meanwhile).
@@ -2712,15 +2700,6 @@ const HANDLERS = {
 export function applyEdit(song, edit, defs) {
   if (!isObj(edit) || typeof edit.op !== 'string' || !has(HANDLERS, edit.op)) return null;
   return HANDLERS[edit.op](song, edit, defs);
-}
-
-/**
- * Wrap several edits as one batch edit (all or nothing).
- * @param {Edit[]} edits
- * @returns {Edit}
- */
-export function makeBatch(edits) {
-  return { op: OP.batch, edits };
 }
 
 /**

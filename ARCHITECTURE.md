@@ -477,7 +477,7 @@ Everything here defaults to "off, as it was": a song, preset or kit without thes
 | `Mod` | `way` | `''`, `'one'`, `'two'` | `''` | `''` = as the source gives it; one way = only one way from the knob; two ways = both |
 | `Track` | `padNames` | `{ [padId]: name }` | `{}` | drums: names the player gave pads. A pad not in it shows the name of the drum it plays |
 
-Edits: `modAdd` takes the three fields; `modSet` takes the keys `curve`, `via`, `way`; `padName { trackId, pad, name }` (`''` clears, undo is `padName` with the old name); `patchLoad` on a drum track takes `padNames` (a kit's own, left out = none). `cleanSong` carries all of them. Helpers in `song/song.js`: `padTypeOf(track, defs, index)`, `padLabel(track, defs, index)`.
+Edits: `modAdd` takes the three fields; `modSet` takes the keys `curve`, `via`, `way`; `padName { trackId, pad, name }` (`''` clears, undo is `padName` with the old name); `patchLoad` on a drum track takes `padNames` (a kit's own, left out = none). `cleanSong` carries all of them. Helpers in `song/song.js`: `padTypeOf(track, defs, index)`, `padTypeName(track, defs, index)`.
 
 **Defs.** `ParamDef.hint` (a plain explanation, the control's tooltip). `Defs.synth.filterExtraNames` (what a filter's extra knob is called per type), `Defs.synth.lfoShapes` (`data/lfoShapes.json`), `Defs.synth.randomize` (`data/randomize.json`), `Defs.drums.labels` (what tone, snap, color and sweep are called on each drum, `data/drumParams.json` `padLabels`). A drum pad param may say `"choices": "pads"`, `"padDefault": "index"` or `"padDefaults": { padId: n }`. A kit preset may carry `padNames`.
 

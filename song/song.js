@@ -701,15 +701,6 @@ export function patternLengthTicks(pattern) {
 }
 
 /**
- * Convert steps to ticks.
- * @param {number} steps
- * @returns {number}
- */
-export function stepsToTicks(steps) {
-  return steps * TICKS_PER_STEP;
-}
-
-/**
  * The swing a track really plays with, 0..1: the song's amount times the track's share.
  * 0 for a track that is not in the song.
  * @param {Song} song
@@ -1222,15 +1213,6 @@ export function pitchRange(defs, kind) {
 }
 
 /**
- * Pad index of a drum note pitch (may be out of range).
- * @param {number} pitch
- * @returns {number}
- */
-export function padIndexOf(pitch) {
-  return pitch - DRUM_BASE_PITCH;
-}
-
-/**
  * The drum type a pad of a drum track plays: an index into Defs.drums.types (each pad can be set
  * to play any drum: the pads' own, then the extra types). A track without that param plays the
  * pad's own drum.
@@ -1266,22 +1248,6 @@ export function drumTypesOf(defs) {
 export function padTypeName(track, defs, index) {
   const type = drumTypesOf(defs)[padTypeOf(track, defs, index)];
   return type ? type.name : '';
-}
-
-/**
- * The name a pad of a drum track shows: the one the player gave it, else the name of the drum
- * type it plays.
- * @param {Track} track
- * @param {Defs} defs
- * @param {number} index   pad index
- * @returns {string}
- */
-export function padLabel(track, defs, index) {
-  const pad = defs.drums.pads[index];
-  if (!pad) return '';
-  const own = track && track.padNames ? track.padNames[pad.id] : undefined;
-  if (typeof own === 'string' && own !== '') return own;
-  return padTypeName(track, defs, index);
 }
 
 /**
