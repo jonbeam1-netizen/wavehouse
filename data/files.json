@@ -11,5 +11,7 @@
   "maxFileBytes": 50000000,
   "_aboutMaxFile": "A song file bigger than this is not opened. Loaded sounds travel inside the file as text (about a third bigger than their samples), so a song with the most sounds allowed (32 MB of samples) needs about 43 MB.",
   "myPresets": { "maxCount": 200, "maxNameLength": 40, "maxStoreBytes": 2000000, "maxFileBytes": 4000000 },
-  "_aboutMyPresets": "Batch 3: the player's own presets (My sounds, myPresets.js): how many, the longest name, the most text the storage entry may hold, and the biggest presets file read."
+  "_aboutMyPresets": "Batch 3: the player's own presets (My sounds, myPresets.js): how many, the longest name, the most text the storage entry may hold, and the biggest presets file read.",
+  "stems": { "silentPeak": 0.00001, "gapMs": 400 },
+  "_aboutStems": "Batch 6, Export WAV as each mixer track on its own (appSongs.js): a stem whose loudest sample stays under silentPeak (0.00001 is -100 dB) is left out; the files are saved one after another, gapMs apart, so the browser takes them all."
 }

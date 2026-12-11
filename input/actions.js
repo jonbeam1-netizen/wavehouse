@@ -309,6 +309,8 @@ export const ACTION_SAVE_FILE = 'saveFile';
 export const ACTION_OPEN_FILE = 'openFile';
 /** Export the song as a WAV file (the choices are in the export dialog). */
 export const ACTION_EXPORT_WAV = 'exportWav';
+/** Batch 6: save a stem made by the last stem export again. { id } its place in the list, or 'all' */
+export const ACTION_STEM_SAVE = 'stemSave';
 /** The typed player name. { value } */
 export const ACTION_PLAYER_NAME = 'playerName';
 /** The typed join code. { value } */

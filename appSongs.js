@@ -42,6 +42,16 @@ const START_KIT = 'punch-box';
 const MESSAGE_MS = 6000;
 
 /** Plain words for each reason a song could not be opened (songFiles.js OpenResult.error). */
+/**
+ * A name made safe for a file: no characters a file system refuses, spaces tidied, at most `max` letters.
+ * @param {string} name
+ * @param {number} max
+ * @returns {string}
+ */
+export function safeFileName(name, max) {
+  return String(name || '').replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim();
+}
+
 const OPEN_WORDS = {
   notAFile: 'That file is not a Wavehouse song.',
   newer: 'That song was made with a newer Wavehouse. Open it with the newest page.',
@@ -334,17 +344,74 @@ export function createSongActions(deps) {
       job = { song: copyPlain(store.song), options: loop ? { fromStep: s.loop.startStep, toStep: s.loop.endStep, bits, sampleRate } : { bits, sampleRate }, label: loop ? ' (loop)' : '' };
     }
     ui.exporting = 'working';
+    ui.stemFiles = [];
+    stemBlobs = [];
     redraw('top');
     try {
       const song = job.song;
+      const base = safeFileName(store.song.name || 'song', 60) || 'song';
+      if (ui.tabs.wavSplit === 'stems') {
+        await exportStems(song, job.options, base + job.label);
+        return;
+      }
       const blob = await engine.renderWav(defs, song, job.options);
-      const base = (store.song.name || 'song').replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'song';
       startDownload(base + job.label + '.wav', blob);
       ui.exporting = 'done';
     } catch (err) {
       ui.exporting = 'The export did not work: ' + (err instanceof Error ? err.message : String(err));
     }
     redraw('top');
+  }
+
+  /** @type {{name: string, wav: () => Blob}[]} batch 6: the stems of the last stem export (ui.stemFiles names them) */
+  let stemBlobs = [];
+
+  /**
+   * Batch 6: each mixer track as its own WAV, the FL way. A stem is what the place puts into the master after its
+   * own fader and pan (master effects, fader and limiter are left off, so the stems add up to the mix before the
+   * master); an instrument that plays straight into the master is a stem of its own. Silent ones are skipped.
+   * They are saved one after another, and each keeps a save button in the dialog (a browser may ask once
+   * whether this page may save several files, or save only the first).
+   * @param {Song} song
+   * @param {any} options
+   * @param {string} base   the song's file name with the range's label
+   * @returns {Promise<void>}
+   */
+  async function exportStems(song, options, base) {
+    const cfg = /** @type {any} */ (deps.filesConfig || {}).stems || {};
+    const STEM_SILENT = typeof cfg.silentPeak === 'number' ? cfg.silentPeak : 0.00001;
+    const r = await engine.renderStems(defs, song, options);
+    /** @type {Object<string, number>} */
+    const used = {};
+    for (const st of r.stems) {
+      if (st.peak < STEM_SILENT) continue;
+      let name = '';
+      if (st.tap.kind === 'track') { const t = song.tracks[st.tap.id || '']; name = t ? t.name : 'Instrument'; }
+      else { const k = st.tap.mixer || 0; const mt = song.mixer[k]; name = (mt && mt.name) || 'Mixer track ' + k; }
+      name = safeFileName(name, 40) || 'Track';
+      const key = name.toLowerCase();
+      used[key] = (used[key] || 0) + 1;
+      if (used[key] > 1) name += ' (' + used[key] + ')';
+      const file = base + ' - ' + name + '.wav';
+      stemBlobs.push({ name: file, wav: st.wav });
+      ui.stemFiles.push({ name: file, seconds: st.channels[0].length / r.rate });
+    }
+    if (stemBlobs.length === 0) { ui.exporting = 'Every mixer track was silent: nothing to save.'; redraw('top'); return; }
+    ui.exporting = 'stems';
+    redraw('top');
+    saveStems(-1);
+  }
+
+  /**
+   * Saves one stem of the last stem export, or all of them one after another (-1).
+   * @param {number} which
+   * @returns {void}
+   */
+  function saveStems(which) {
+    const cfg = /** @type {any} */ (deps.filesConfig || {}).stems || {};
+    const STEM_GAP_MS = typeof cfg.gapMs === 'number' ? cfg.gapMs : 400;
+    const list = which >= 0 ? stemBlobs.slice(which, which + 1) : stemBlobs.slice();
+    list.forEach((s, i) => setTimeout(() => startDownload(s.name, s.wav()), i * STEM_GAP_MS));
   }
 
   /**
@@ -590,6 +657,8 @@ export function createSongActions(deps) {
         ui.menu = ui.menu === id ? '' : /** @type {any} */ (id);
         if (id === 'export' && ui.exporting !== 'working') {
           ui.exporting = '';
+          ui.stemFiles = [];
+          stemBlobs = [];
           // With an empty playlist (friends who jam in Pattern mode), the pattern is the useful choice.
           const placed = Object.keys(store.song.placements).length > 0;
           if (!placed && (ui.tabs.wavRange || 'song') === 'song') ui.tabs.wavRange = 'pattern';
@@ -613,6 +682,7 @@ export function createSongActions(deps) {
       case A.ACTION_SAVE_FILE: saveFile(); return true;
       case A.ACTION_OPEN_FILE: openFile(a.file || null); return true;
       case A.ACTION_EXPORT_WAV: exportWav(); return true;
+      case A.ACTION_STEM_SAVE: saveStems(a.id === 'all' ? -1 : Number(a.id)); return true;
       case A.ACTION_PLAYER_NAME: {
         const name = String(a.value || '').replace(/\s+/g, ' ').trim().slice(0, 24);
         ui.playerName = name;

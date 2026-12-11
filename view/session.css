@@ -110,6 +110,16 @@
 .menu-note.is-error { color: var(--meter-clip); }
 .menu-sheet .tabs { margin: 0.15rem 0.2rem; }
 .export-go { min-height: 2.2rem; margin: 0.35rem 0.2rem 0; }
+/* Batch 6: the stems of the last stem export, each with its own save button. */
+.export-split-note { max-width: 24rem; }
+.export-split-note.is-unseen { visibility: hidden; }
+.stem-box { margin: 0.35rem 0.2rem 0.1rem; padding: 0.3rem; border-radius: var(--r-1); background: var(--bg-inset); display: grid; gap: 0.3rem; }
+.stem-box[hidden] { display: none; }
+.stem-list { display: grid; gap: 1px; max-height: 12rem; overflow: auto; }
+.stem-row { display: flex; align-items: center; gap: 0.5rem; padding: 0.15rem 0.3rem; }
+.stem-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
+.stem-len { font-size: var(--fs-xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.stem-all { justify-self: end; }
 
 .lib-list { display: grid; gap: 1px; max-height: 18rem; overflow: auto; min-width: 20rem; }
 .lib-row { display: flex; align-items: center; gap: 0.3rem; border-radius: var(--r-1); }
