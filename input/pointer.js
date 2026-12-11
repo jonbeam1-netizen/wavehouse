@@ -47,6 +47,7 @@ import { startTouch, installTouchStyle, isTextField, TOUCH } from './touch.js';
  * @property {() => string} newGesture
  * @property {ParamActions} params
  * @property {() => DragConfig|null} drag
+ * @property {import('./sticky.js').StickyMods} [sticky]   item 64: the phone bar's latched Shift / Ctrl / Alt
  * @property {() => {doubleClick?: string}} [prefs]   this player's own habits: doubleClick 'reset'
  *           (the default) or 'type' (a double-click on a knob or fader asks to type its value)
  */
@@ -64,6 +65,12 @@ import { startTouch, installTouchStyle, isTextField, TOUCH } from './touch.js';
  */
 export function startPointer(deps) {
   const { root, signal, emit, newGesture, params } = deps;
+  /**
+   * The keys of an event with the phone bar's latched ones added (item 64, input/sticky.js).
+   * @param {{shiftKey?: boolean, ctrlKey?: boolean, altKey?: boolean, metaKey?: boolean}} ev
+   * @returns {{shiftKey: boolean, ctrlKey: boolean, altKey: boolean, metaKey: boolean}}
+   */
+  const K = (ev) => (deps.sticky ? deps.sticky.keysOf(ev) : { shiftKey: !!ev.shiftKey, ctrlKey: !!ev.ctrlKey, altKey: !!ev.altKey, metaKey: !!ev.metaKey });
   /** @type {{surface: Surface, ctx: SurfaceContext}[]} */
   const surfaces = [];
   /** @type {any} the press in progress, or null */
@@ -87,7 +94,9 @@ export function startPointer(deps) {
    */
   function modsOf(ev) {
     const altR = altRight && ev.altKey;
-    return { shift: ev.shiftKey, ctrl: (ev.ctrlKey && !altR) || ev.metaKey, alt: ev.altKey, altR };
+    // Item 64: the phone bar's sticky keys count as held (a latched Alt is the left one).
+    const k = K(ev);
+    return { shift: k.shiftKey, ctrl: (k.ctrlKey && !altR) || k.metaKey, alt: k.altKey, altR };
   }
   /** The surface the pointer is over with no button down, for hover. */
   let hovered = /** @type {{surface: Surface, ctx: SurfaceContext}|null} */ (null);
@@ -223,7 +232,7 @@ export function startPointer(deps) {
     if (button === 2) {
       if (s) {
         const h = SURFACE_HANDLERS[s.surface.name];
-        s.ctx.fine = ev.shiftKey; s.ctx.mods = modsOf(ev);
+        s.ctx.fine = K(ev).shiftKey; s.ctx.mods = modsOf(ev);
         // A second right press soon after the first, in the same place: a handler with
         // secondaryDouble may take it (false given back: it goes on as a plain right press).
         if (h && h.secondaryDouble) {
@@ -266,7 +275,7 @@ export function startPointer(deps) {
     if (edge instanceof HTMLElement && inWin instanceof HTMLElement && root.contains(edge)) {
       ev.preventDefault();
       capture(edge, ev.pointerId);
-      active = { kind: 'win', type: ACTION_WIN_RESIZE, id: inWin.dataset.win || '', edge: edge.dataset.winEdge || '', x0: ev.clientX, y0: ev.clientY, moved: false, free: ev.altKey, pointerId: ev.pointerId };
+      active = { kind: 'win', type: ACTION_WIN_RESIZE, id: inWin.dataset.win || '', edge: edge.dataset.winEdge || '', x0: ev.clientX, y0: ev.clientY, moved: false, free: K(ev).altKey, pointerId: ev.pointerId };
       return;
     }
     const grip = part ? part.closest('[data-win-move]') : null;
@@ -277,7 +286,7 @@ export function startPointer(deps) {
         if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
         if (isDoublePress(grip, ev, cfg)) { emit(ACTION_WIN_MAX, { id: inWin.dataset.win || '' }); return; }
         capture(grip, ev.pointerId);
-        active = { kind: 'win', type: ACTION_WIN_MOVE, id: inWin.dataset.win || '', edge: '', x0: ev.clientX, y0: ev.clientY, moved: false, free: ev.altKey, pointerId: ev.pointerId };
+        active = { kind: 'win', type: ACTION_WIN_MOVE, id: inWin.dataset.win || '', edge: '', x0: ev.clientX, y0: ev.clientY, moved: false, free: K(ev).altKey, pointerId: ev.pointerId };
         return;
       }
     }
@@ -288,7 +297,7 @@ export function startPointer(deps) {
       ev.preventDefault();
       // A knob keeps the focus after a click; working on a surface hands the arrow keys back to it.
       if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
-      s.ctx.fine = ev.shiftKey; s.ctx.mods = modsOf(ev);
+      s.ctx.fine = K(ev).shiftKey; s.ctx.mods = modsOf(ev);
       const hit = hitAt(s, ev);
       // Only surfaces that give a double-click its own meaning look for one. A handler that gives
       // false back did not want this one (item 92: the piano roll's double-click means something
@@ -338,7 +347,7 @@ export function startPointer(deps) {
     ev.preventDefault();
     // Alt + click on a control that names an action of its own for it (data-alt-action): that
     // action, with the control's data-* fields (a mixer number box: show its strip in the mixer).
-    if (ev.altKey && el instanceof HTMLElement && el.dataset.altAction) {
+    if (K(ev).altKey && el instanceof HTMLElement && el.dataset.altAction) {
       /** @type {Object<string, string>} */
       const fields = {};
       for (const [k, v] of Object.entries(el.dataset)) if (k !== 'altAction' && k !== 'context' && v !== undefined) fields[k] = v;
@@ -347,13 +356,13 @@ export function startPointer(deps) {
     }
     // Alt + drag on a knob or fader that has a modulation route sets that route's depth: the
     // control carries a part of its own for it (the knob's ring; scope 'mod:<trackId>').
-    if (ev.altKey && kind !== 'number' && el instanceof HTMLElement) {
+    if (K(ev).altKey && kind !== 'number' && el instanceof HTMLElement) {
       const ring = el.querySelector('[data-control][data-scope^="mod:"]');
       if (ring) el = /** @type {HTMLElement} */ (ring);
     }
     const info = readControl(el);
     // Ctrl + click: back to the default.
-    if (ev.ctrlKey || ev.metaKey) {
+    if (K(ev).ctrlKey || K(ev).metaKey) {
       params.reset(info);
       return;
     }
@@ -407,7 +416,7 @@ export function startPointer(deps) {
 
     if (active.kind === 'surface') {
       const h = SURFACE_HANDLERS[active.s.surface.name];
-      active.s.ctx.fine = ev.shiftKey; active.s.ctx.mods = modsOf(ev);
+      active.s.ctx.fine = K(ev).shiftKey; active.s.ctx.mods = modsOf(ev);
       const fn = h ? (active.secondary ? h.secondaryMove : h.move) : null;
       if (fn) fn(active.s.ctx, hitAt(active.s, ev));
       return;
@@ -419,7 +428,7 @@ export function startPointer(deps) {
       const a = active;
       const dx = ev.clientX - a.x0;
       const dy = ev.clientY - a.y0;
-      a.free = ev.altKey;
+      a.free = K(ev).altKey;
       if (!a.moved) {
         if (Math.hypot(dx, dy) < startPixels(ev, cfg)) return;
         a.moved = true;
@@ -439,7 +448,7 @@ export function startPointer(deps) {
       active.over = indexAt(ev.clientX, ev.clientY, active.group);
       // Not over a place in its own list: perhaps over a zone that takes it (an effect over a mixer strip).
       active.zone = active.over === null ? itemZoneAt(ev.clientX, ev.clientY, active.group) : null;
-      active.copy = ev.ctrlKey || ev.metaKey;
+      active.copy = K(ev).ctrlKey || K(ev).metaKey;
       active.lastX = ev.clientX;
       active.lastY = ev.clientY;
       emit(ACTION_ITEM_DRAG, { group: active.group, id: active.id, phase: 'move', x: ev.clientX, y: ev.clientY, over: active.over, zone: active.zone, copy: active.copy });
@@ -479,7 +488,7 @@ export function startPointer(deps) {
     a.lastY = ev.clientY;
     // Shift is read on every move, so pressing it mid-drag slows down from where the knob is. On a
     // touch screen a second finger held down does the same (item 64).
-    const fine = ev.shiftKey || (ev.pointerType === 'touch' && touch.fine());
+    const fine = K(ev).shiftKey || (ev.pointerType === 'touch' && touch.fine());
     let value;
     if (a.dragStep) {
       // Item 87: one step (1 BPM, or 0.01 on the hundredths) per stepPixels, whatever the value.
@@ -753,7 +762,7 @@ export function startPointer(deps) {
         if (key !== 'context' && key !== 'action' && key !== 'dblaction' && key !== 'change') fields[key] = value;
       }
       // The keys held go with it (a mixer strip's light: Shift + right click adds to the solos).
-      fields.mods = { ctrl: ev.ctrlKey || ev.metaKey, shift: ev.shiftKey, alt: ev.altKey };
+      fields.mods = { ctrl: K(ev).ctrlKey || K(ev).metaKey, shift: K(ev).shiftKey, alt: K(ev).altKey };
       emit(/** @type {string} */ (named.dataset.context), fields);
       return true;
     }
@@ -785,7 +794,7 @@ export function startPointer(deps) {
       if (h && h.wheel) {
         ev.preventDefault();
         const lineScale = ev.deltaMode === 1 ? 33 : ev.deltaMode === 2 ? 300 : 1;
-        ws.ctx.fine = ev.shiftKey; ws.ctx.mods = modsOf(ev);
+        ws.ctx.fine = K(ev).shiftKey; ws.ctx.mods = modsOf(ev);
         h.wheel(ws.ctx, hitAt(ws, ev), { dx: ev.deltaX * lineScale, dy: ev.deltaY * lineScale, ctrl: ev.ctrlKey || ev.metaKey, shift: ev.shiftKey, alt: ev.altKey });
         return;
       }

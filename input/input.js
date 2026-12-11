@@ -48,6 +48,10 @@
 //   compactToggle  {}   data-action click of the Compact button in the Sequencer's or the Playlist's
 //                  head (item 74)
 //   octaveChange   { octave, base }
+//   phoneTab       { id }   data-action click of a tab of the phone bar (item 64: phone mode)
+//   stickyMods     { shift, ctrl, alt }   a tap on a [data-sticky] button of the phone bar latched or let go
+//                  that key (input/sticky.js). While latched, every pointer press, drag, click and wheel
+//                  carries it as if the key were held (the mods of actions, a surface's mods, Shift = fine)
 //   playToggle, undo, redo, deleteSelection, cancel        {} (shortcuts; see data/keymap.json)
 //   choiceOpen, tabSelect                                  data-action clicks the widgets use
 //   any data-dblaction double-click  { type: <the data-dblaction value>, ...data-* } sent after the
@@ -266,7 +270,8 @@ import { startKeyboard } from './keyboard.js';
 import { startFileDrop } from './fileDrop.js';
 import { startMidi } from './midi.js';
 import { createSustain } from './sustain.js';
-import { ACTION_FULLSCREEN_STATE } from './actions.js';
+import { ACTION_FULLSCREEN_STATE, ACTION_STICKY_MODS } from './actions.js';
+import { createSticky } from './sticky.js';
 
 /** @typedef {import('./keyboard.js').Keymap} Keymap */
 /** @typedef {import('./surfaces.js').Surface} Surface */
@@ -279,6 +284,7 @@ import { ACTION_FULLSCREEN_STATE } from './actions.js';
  * @property {() => {offset: number, label: string}[]} pcKeys   batch 1: the PC piano keys' letters (data/keymap.json)
  * @property {import('./midi.js').MidiLayer} midi
  * @property {Promise<void>} ready
+ * @property {import('./sticky.js').StickyMods} sticky   item 64: the latched Shift / Ctrl / Alt (checks read it)
  * @property {() => void} stop
  */
 
@@ -319,8 +325,10 @@ export function startInput(root, onAction, options) {
   const newGesture = () => 'in' + (++gestureCount);
 
   const params = createParamActions(emit, newGesture, () => (keymap ? keymap.drag.gestureJoinMs : 600));
+  // Item 64: the phone bar's sticky Shift / Ctrl / Alt (input/sticky.js), added to every pointer event's keys.
+  const sticky = createSticky();
   const pointer = startPointer({
-    root, signal, emit, newGesture, params, drag: () => (keymap ? keymap.drag : null),
+    root, signal, emit, newGesture, params, sticky, drag: () => (keymap ? keymap.drag : null),
     prefs: options && options.prefs ? options.prefs : undefined,
   });
   const keys = startKeyboard({ root, signal, emit, params, pointer, keymap: () => keymap, pedal });
@@ -333,16 +341,23 @@ export function startInput(root, onAction, options) {
   root.addEventListener('click', (event) => {
     const node = event.target instanceof Element ? event.target : null;
     if (!node) return;
+    // Item 64: a sticky Shift / Ctrl / Alt button of the phone bar latches its key (or lets it go).
+    const stickyBtn = node.closest('[data-sticky]');
+    if (stickyBtn instanceof HTMLElement && root.contains(stickyBtn)) {
+      if (sticky.toggle(stickyBtn.dataset.sticky || '')) onAction(ACTION_STICKY_MODS, Object.assign({ type: ACTION_STICKY_MODS }, sticky.on));
+      return;
+    }
+    const keysHeld = sticky.keysOf(event);
     const control = findControl(node, root);
     if (control && control.dataset.control === 'toggle') {
       const info = readControl(control);
       // The keys held go with it: Ctrl + click on a solo button adds that track to the solos.
-      params.once(info, info.value >= 0.5 ? 0 : 1, 'click', { ctrl: event.ctrlKey || event.metaKey, shift: event.shiftKey, alt: event.altKey });
+      params.once(info, info.value >= 0.5 ? 0 : 1, 'click', { ctrl: keysHeld.ctrlKey || keysHeld.metaKey, shift: keysHeld.shiftKey, alt: keysHeld.altKey });
       return;
     }
     if (control && control.dataset.control === 'choice') {
       // Ctrl + click anywhere on a choice: back to its default (as on a knob).
-      if (event.ctrlKey || event.metaKey) { params.reset(readControl(control)); return; }
+      if (keysHeld.ctrlKey || keysHeld.metaKey) { params.reset(readControl(control)); return; }
       const stepper = node.closest('[data-choice-step]');
       if (stepper instanceof HTMLElement) {
         params.nudge(readControl(control), Number(stepper.dataset.choiceStep) || 1, 'click', true);
@@ -361,7 +376,7 @@ export function startInput(root, onAction, options) {
     if (!name) return;
     const action = actionFrom(name, target, 'action');
     // The keys held go with it (a mixer strip's light: Ctrl + click solos instead of muting).
-    action.mods = { ctrl: event.ctrlKey || event.metaKey, shift: event.shiftKey, alt: event.altKey };
+    action.mods = { ctrl: keysHeld.ctrlKey || keysHeld.metaKey, shift: keysHeld.shiftKey, alt: keysHeld.altKey };
     onAction(name, action);
     // A second click on the same element soon after the first is also a double-click.
     const now = performance.now();
@@ -468,6 +483,7 @@ export function startInput(root, onAction, options) {
     pcKeys: keys.labels,
     midi,
     ready,
+    sticky,
     stop() {
       keys.releaseAll();
       stopper.abort();
