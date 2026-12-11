@@ -569,6 +569,26 @@
 .slot-edit-body .fx-body { padding: 0; }
 .slot-close { flex: none; width: 1.2rem; height: 1.2rem; }
 
+/* Item 91: the insert side in the grouping language. The column has its own shade; the picked
+   track's head is a caption band with a stripe in the track's colour (the colour of its strip and
+   number), and the picked slot's controls have a band with the effects' stripe, so the slot list
+   and what it opens read as one group. */
+.slot-side { background: var(--mx-side-bg); }
+.slot-head, .slot-edit-head {
+  position: relative;
+  min-height: var(--mx-side-head-h);
+  margin: -0.4rem -0.45rem 0;
+  padding: 0 0.45rem 0 calc(0.45rem + var(--grp-stripe-w));
+  border-bottom: 1px solid var(--grp-sec-line);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--side-grp) var(--grp-wash), transparent) 0, transparent var(--grp-wash-reach)),
+    var(--grp-head-bg);
+  box-shadow: inset var(--grp-stripe-w) 0 0 var(--side-grp);
+}
+.slot-head { --side-grp: var(--strip-color, var(--grp-voice)); }
+.slot-edit-head { --side-grp: var(--grp-fx); }
+.slot-edit.is-off .slot-edit-head { --side-grp: var(--grp-off); }
+
 /* A wide mixer: the controls beside the slot column, each scrolling on its own. */
 @container mixer (min-width: 60rem) {
   .slot-side.has-edit { flex-direction: row; width: auto; overflow: hidden; }
