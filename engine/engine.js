@@ -413,6 +413,13 @@ export class Engine {
     this.waitingNotes = [];
     /** @type {any[]|null} item 26: key releases held until the sound thread's first meter */
     this.lateOffs = null;
+    /**
+     * Item 26: the keys played from waitingNotes ("trackId pitch") whose instrument has not been
+     * heard yet. A key let go in that time (after the sound thread was made, before its first
+     * sound) is held in lateOffs too, so a quick tap is not cut before it sounds.
+     * @type {Set<string>}
+     */
+    this.earlyKeys = new Set();
     /** @type {SoundMaker|null} makes the built-in sounds (made with the defs on the first start or render) */
     this.sounds = null;
     /** @type {Defs|null} */
@@ -685,10 +692,10 @@ export class Engine {
     for (const m of list) {
       const msg = Object.assign({}, m);
       if (msg.tag === undefined) delete msg.tag;
-      if (m.type === MSG_NOTE_ON) node.port.postMessage(msg);
+      if (m.type === MSG_NOTE_ON) { node.port.postMessage(msg); this.earlyKeys.add(m.trackId + ' ' + m.pitch); }
       else offs.push(msg);
     }
-    if (offs.length === 0) return;
+    if (offs.length === 0 && this.earlyKeys.size === 0) return;
     this.lateOffs = offs;
     // Should the instrument never be heard (silent, or a stalled sound thread), they go anyway.
     setTimeout(() => this.letLateOffsGo(null), 3000);
@@ -703,10 +710,12 @@ export class Engine {
   letLateOffsGo(levels) {
     const all = this.lateOffs;
     if (!all) return;
-    const offs = levels ? all.filter((m) => (levels[m.trackId] || 0) > 0.0001) : all;
-    if (offs.length === 0) return;
+    const heard = (/** @type {string} */ trackId) => !levels || (levels[trackId] || 0) > 0.0001;
+    for (const k of [...this.earlyKeys]) if (heard(k.slice(0, k.lastIndexOf(' ')))) this.earlyKeys.delete(k);
+    const offs = all.filter((m) => heard(m.trackId));
     const rest = all.filter((m) => !offs.includes(m));
-    this.lateOffs = rest.length > 0 ? rest : null;
+    this.lateOffs = rest.length > 0 || this.earlyKeys.size > 0 ? rest : null;
+    if (offs.length === 0) return;
     const numbers = this.data && this.data.tuning ? this.data.tuning.engine : null;
     const late = numbers && Number.isFinite(numbers.lateKeyMs) ? Math.max(0, numbers.lateKeyMs) : 150;
     setTimeout(() => { if (this.node) for (const msg of offs) this.node.port.postMessage(msg); }, late);
@@ -840,8 +849,18 @@ export class Engine {
       // Item 26: still starting: kept and played the moment the sound thread is up.
       if (this.state.status !== 'starting' || this.waitingNotes.length >= MAX_WAITING_NOTES) return;
       this.waitingNotes.push({ type: MSG_NOTE_ON, trackId, pitch, vel, tag: typeof tag === 'number' ? tag : undefined });
-    } else if (typeof tag === 'number') this.node.port.postMessage({ type: MSG_NOTE_ON, trackId, pitch, vel, tag, heard: this.heardFrame() });
-    else this.node.port.postMessage({ type: MSG_NOTE_ON, trackId, pitch, vel });
+    } else {
+      // Item 26: the same key pressed again while its quick tap is still held back: that release first.
+      const held = this.lateOffs ? this.lateOffs.filter((m) => m.trackId === trackId && m.pitch === pitch) : [];
+      if (held.length > 0 && this.lateOffs) {
+        const all = this.lateOffs;
+        this.lateOffs = all.filter((m) => !held.includes(m));
+        for (const msg of held) this.node.port.postMessage(msg);
+      }
+      this.earlyKeys.delete(trackId + ' ' + pitch);
+      if (typeof tag === 'number') this.node.port.postMessage({ type: MSG_NOTE_ON, trackId, pitch, vel, tag, heard: this.heardFrame() });
+      else this.node.port.postMessage({ type: MSG_NOTE_ON, trackId, pitch, vel });
+    }
     if (this.state.notesStarted === this.state.notesFinished) this.state.lastNotePeak = 0;
     this.state.notesStarted++;
     this.lastNoteAt = performance.now();
@@ -857,6 +876,16 @@ export class Engine {
   noteOff(trackId, pitch, tag) {
     if (!this.node) {
       if (this.state.status === 'starting' && this.waitingNotes.length < MAX_WAITING_NOTES) this.waitingNotes.push({ type: MSG_NOTE_OFF, trackId, pitch, tag: typeof tag === 'number' ? tag : undefined });
+      return;
+    }
+    // Item 26: a key played from the waiting list, let go before its instrument was heard: held
+    // like the releases that waited, so it still sounds as a short note.
+    if (this.lateOffs && this.earlyKeys.has(trackId + ' ' + pitch)) {
+      this.earlyKeys.delete(trackId + ' ' + pitch);
+      /** @type {any} */
+      const msg = { type: MSG_NOTE_OFF, trackId, pitch };
+      if (typeof tag === 'number') { msg.tag = tag; msg.heard = this.heardFrame(); }
+      this.lateOffs.push(msg);
       return;
     }
     if (typeof tag === 'number') this.node.port.postMessage({ type: MSG_NOTE_OFF, trackId, pitch, tag, heard: this.heardFrame() });
@@ -921,6 +950,8 @@ export class Engine {
   /** Every sounding note fades out quickly. @returns {void} */
   allNotesOff() {
     this.waitingNotes = [];
+    this.lateOffs = null;
+    this.earlyKeys.clear();
     if (this.node) this.node.port.postMessage({ type: MSG_ALL_OFF });
   }
 
