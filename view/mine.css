@@ -9,24 +9,36 @@
 .mine-item { align-items: center; }
 .mine-item .sound-name { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
 .mine-kind { flex: none; width: var(--browser-kind-icon-size); height: var(--browser-kind-icon-size); }
+.mine-cell { position: relative; }
+.mine-tools {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: stretch;
+  padding-left: 0.3rem;
+  border-radius: var(--r-1);
+  background: var(--bg-hover);
+  opacity: 0;
+  pointer-events: none;
+}
+.mine-cell:hover .mine-tools, .mine-tools:focus-within { opacity: 1; pointer-events: auto; }
+.mine-tools .sound-load { opacity: 0.85; }
 .mine-ren, .mine-exp, .mine-rm {
   flex: none;
   display: grid;
   place-items: center;
   width: 1.5rem;
-  height: auto;
   padding: 0;
   border: 0;
   background: none;
-  color: var(--text-3);
-  opacity: var(--fav-off);
+  color: var(--text-2);
   cursor: pointer;
 }
 .mine-exp-icon.drum-icon { width: 0.85rem; height: 0.85rem; stroke: currentColor; }
-.sound-cell:hover .mine-ren, .sound-cell:hover .mine-exp, .sound-cell:hover .mine-rm,
-.mine-ren:focus-visible, .mine-exp:focus-visible, .mine-rm:focus-visible { opacity: 0.85; }
-.mine-ren:hover, .mine-exp:hover { color: var(--accent); opacity: 1; }
-.mine-rm:hover { color: var(--own-refused); opacity: 1; }
+.mine-ren:hover, .mine-exp:hover { color: var(--accent); }
+.mine-rm:hover { color: var(--own-refused); }
 /* A line being renamed or waiting for a yes to its delete: the name on its own line, the rest under it. */
 .mine-cell.is-busy { flex-wrap: wrap; align-items: center; gap: 0.25rem; padding-bottom: 0.25rem; }
 .mine-cell.is-busy .sound-item { flex: 1 0 100%; }

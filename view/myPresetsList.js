@@ -132,7 +132,11 @@ export function createMyPresetsList(ctx) {
       const rm = button('icon-btn mine-rm', '×', ACTION_MINE_DELETE, 'mine.delete|' + p.name);
       rm.dataset.id = p.id;
       rm.setAttribute('aria-label', say('deleteLabel', 'Delete') + ' ' + p.name);
-      tools.push(load, ren, exp, rm);
+      // The tools lie over the line's right end and show while the pointer is on the line (or one of
+      // them has the keys), so the name has the whole line and nothing moves when they show.
+      const box = W.el('span', 'mine-tools');
+      box.append(load, ren, exp, rm);
+      tools.push(box);
     }
     if (ui.mine.confirm === p.id || ui.mine.renaming === p.id) {
       // The name stays readable above the question or the field.

@@ -191,12 +191,14 @@ const VIEWS = {
   // ⋯ menu of a synth with "Save as my preset…"; Settings' own defaults (items 22 A, C).
   'batch3-mine': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { beat: true }, { pick: 'synth' },
     { mineSave: 'Night Bass' }, { mineSave: 'Glass Lead' }, { pick: 'sampler' }, { mineSave: 'Air Hold' }, { act: ['mineNoteClose'] }, { act: ['soundPreview', { id: 'MINE0' }], wait: 300 }],
+  'batch3-mine-hover': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { beat: true }, { pick: 'synth' },
+    { mineSave: 'Night Bass' }, { mineSave: 'Glass Lead' }, { pick: 'sampler' }, { mineSave: 'Air Hold' }, { act: ['mineNoteClose'] }, { focusEl: '.browser-mine .mine-ren', wait: 300 }],
   'batch3-mine-delete': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { beat: true }, { pick: 'synth' },
     { mineSave: 'Night Bass' }, { mineSave: 'Glass Lead' }, { pick: 'sampler' }, { mineSave: 'Air Hold' }, { act: ['mineDelete', { id: 'MINE1' }], wait: 300 }],
   'batch3-ask': [...START, { layout: 'default' }, { beat: true }, { inst: 'synth' }, { wait: 300 }, { click: 'Save preset' }, { wait: 300 }],
   'batch3-sampler': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { beat: true }, { inst: 'sampler' }, { wait: 300 }],
   'batch3-seqmenu': [...START, { layout: 'default' }, { beat: true }, { seqMenu: 'synth' }],
-  'batch3-settings': [...START, { layout: 'default' }, { beat: true }, { act: ['settingPick', { key: 'rollSnap', value: '48' }] }, { act: ['menu', { id: 'settings' }] }, { scrollTo: '.prefs-setting', wait: 300 }],
+  'batch3-settings': [...START, { layout: 'default' }, { beat: true }, { act: ['settingPick', { key: 'rollSnap', value: '48' }] }, { act: ['menu', { id: 'settings' }], wait: 400 }, { scrollTo: '.prefs-setting', wait: 300 }],
   'batch1-browser': [...START, { layout: 'default' }, { beat: true }, { act: ['browserSearch', { id: 'bank', value: 'hat' }] }, { act: ['browserSearch', { id: 'kits', value: 'ti' }] }, { act: ['soundPreview', { id: 'rubber-sub' }], wait: 300 }],
   'batch1-browser-kits': [...START, { layout: 'default' }, { beat: true }, { act: ['browserSearch', { id: 'bank', value: 'hat' }] }, { act: ['browserSearch', { id: 'kits', value: 'ti' }] }, { act: ['soundPreview', { id: 'tight-circuit' }] }, { scrollTo: '.browser-pane .sound-search[data-id="kits"]', wait: 300 }],
   'batch1-keys': [...START, { layout: 'default' }, { song: true }, { pick: 'synth' }, { show: 'pianoroll' }, { show: 'keys' }],
@@ -719,6 +721,8 @@ async function run() {
       if (typeof f.id === 'string' && /^MINE\d+$/.test(f.id)) { const p = mine[Number(f.id.slice(4))]; f.id = p ? (step.act[0] === 'soundPreview' ? 'mine:' + p.id : p.id) : ''; }
       debug.act(step.act[0], f);
     }
+    // Batch 3: the keys on an element (the picture shows what it looks like then; CSS :hover cannot be made).
+    else if (step.focusEl) { const el = frame.contentDocument.querySelector(step.focusEl); if (el) el.focus(); }
     else if (step.hover) {
       // [selector, nth, fx, fy]: the pointer goes over the nth element that matches, at that place
       // in its box (the input layer hears it as a real pointer would).
