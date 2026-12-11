@@ -906,13 +906,22 @@
   --grp-fx: #8fc49a;
   --grp-list: #c99aa3;
   --grp-off: var(--line-3);
-  --grp-cluster-bg: #1d1e22;
+  --grp-cluster-bg: #232429;
   --grp-cluster-line: #2a2c32;
   --grp-cluster-pad: 0.3rem;
   --grp-sec-bg: #1a1b1f;
   --grp-sec-line: #2a2c32;
   --grp-head-bg: #202226;
   --grp-edge: 26%;
+  --grp-cluster-h: 1.7rem;
+  --mx-side-bg: #151619;
+  --mx-side-head-h: 2rem;
+  --grp-dlg: #c99a52;
+  --grp-dlg-head-h: 1.6rem;
+  --sound-styles-gap: 0.35rem;
+  --sound-styles-line: var(--line-1);
+  --preset-sheet-w: 44rem;
+  --preset-cell-min-w: 12.5rem;
 }
 
 /* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560

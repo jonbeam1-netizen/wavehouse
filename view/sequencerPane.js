@@ -292,7 +292,10 @@ export function createSequencerPane(ctx) {
   const laneBtn = button('pill-btn seq-lane-btn', 'Lane', ACTION_SEQ_LANE_TOGGLE, 'Show or hide the lane under the steps (velocity, chance, repeat, shift)');
   // Item 74: Compact (the same switch as the Playlist's): its words are in data/hints.json.
   const compactBtn = button('pill-btn compact-btn', 'Compact', ACTION_COMPACT_TOGGLE);
-  const tools = [chip, lenCaption, lenAuto, showCaption, lengths.el, gridCaption, gridBox.el, swingCaption, swing.el, hiddenHint, laneBtn, compactBtn];
+  // Item 91: the tools in shaded clusters, as in the top bar: how long the pattern is, how its time
+  // is cut (grid and swing), and the view switches.
+  const tools = [chip, W.toolCluster([lenCaption, lenAuto, showCaption, lengths.el]), W.toolCluster([gridCaption, gridBox.el, swingCaption, swing.el]),
+    hiddenHint, W.toolCluster([laneBtn, compactBtn], 'tool-cluster-end')];
 
   // ---- body ----
   const body = W.el('div', 'seq');

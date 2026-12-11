@@ -799,12 +799,21 @@
     {"name": "grp-fx", "value": "#8fc49a", "about": "Item 91: the colour of the effects (the chain and the rack, in the instrument window and the mixer).", "group": "Grouping (item 91)"},
     {"name": "grp-list", "value": "#c99aa3", "about": "Item 91: the colour of lists to pick from (the drum kits list).", "group": "Grouping (item 91)"},
     {"name": "grp-off", "value": "var(--line-3)", "about": "Item 91: a group's stripe while it is switched off (a grey: the block itself is drawn faint).", "group": "Grouping (item 91)"},
-    {"name": "grp-cluster-bg", "value": "#1d1e22", "about": "Item 91: a shaded cluster of controls in a window's tool row (sequencer, piano roll) and in the synth's foot (glide): its box, like the top bar's clusters.", "group": "Grouping (item 91)"},
+    {"name": "grp-cluster-bg", "value": "#232429", "about": "Item 91: a shaded cluster of controls in a window's tool row (sequencer, piano roll) and in the synth's foot (glide): its box, a touch lighter than the row, like the top bar's clusters.", "group": "Grouping (item 91)"},
     {"name": "grp-cluster-line", "value": "#2a2c32", "about": "Item 91: the edge of such a cluster.", "group": "Grouping (item 91)"},
     {"name": "grp-cluster-pad", "value": "0.3rem", "about": "Item 91: the room inside a cluster, left and right.", "group": "Grouping (item 91)"},
     {"name": "grp-sec-bg", "value": "#1a1b1f", "about": "Item 91: a section of a dialog (Settings, Export): its box.", "group": "Grouping (item 91)"},
     {"name": "grp-sec-line", "value": "#2a2c32", "about": "Item 91: the edge of a dialog's section.", "group": "Grouping (item 91)"},
     {"name": "grp-head-bg", "value": "#202226", "about": "Item 91: a dialog section's caption band.", "group": "Grouping (item 91)"},
-    {"name": "grp-edge", "value": "26%", "about": "Item 91: how much of its group's colour the edge of a block or zone takes (a percentage of the colour mixed into the plain edge; 0% for the plain edge), so each group is outlined in its colour.", "group": "Grouping (item 91)"}
+    {"name": "grp-edge", "value": "26%", "about": "Item 91: how much of its group's colour the edge of a block or zone takes (a percentage of the colour mixed into the plain edge; 0% for the plain edge), so each group is outlined in its colour.", "group": "Grouping (item 91)"},
+    {"name": "grp-cluster-h", "value": "1.7rem", "about": "Item 91: a tool cluster's height (the inside of a window's tool row, so the row keeps its height).", "group": "Grouping (item 91)"},
+    {"name": "mx-side-bg", "value": "#151619", "about": "Item 91: the mixer's insert side (the picked track's slots and the picked slot's controls): its own shade, a touch darker than the strips' ground.", "group": "Grouping (item 91)"},
+    {"name": "mx-side-head-h", "value": "2rem", "about": "Item 91: the height of the insert side's caption bands (the picked track; the picked slot).", "group": "Grouping (item 91)"},
+    {"name": "grp-dlg", "value": "#c99a52", "about": "Item 91: the stripe colour of a dialog's sections (Export, Settings): a quiet brass.", "group": "Grouping (item 91)"},
+    {"name": "grp-dlg-head-h", "value": "1.6rem", "about": "Item 91: the height of a dialog section's caption band.", "group": "Grouping (item 91)"},
+    {"name": "sound-styles-gap", "value": "0.35rem", "about": "Item 91: the room between the thin line over the styles row (All styles, Trap, ...) and the row, in the Browser and in an instrument's preset list.", "group": "Grouping (item 91)"},
+    {"name": "sound-styles-line", "value": "var(--line-1)", "about": "Item 91: the thin line that sets the styles row apart from the kinds row above it.", "group": "Grouping (item 91)"},
+    {"name": "preset-sheet-w", "value": "44rem", "about": "Item 91: the width of an instrument's preset list (it is never wider than 80 % of the window), room for three columns of whole names.", "group": "Grouping (item 91)"},
+    {"name": "preset-cell-min-w", "value": "12.5rem", "about": "Item 91: the least width of a column in an instrument's preset list, so a name and its kind both fit.", "group": "Grouping (item 91)"}
   ]
 }

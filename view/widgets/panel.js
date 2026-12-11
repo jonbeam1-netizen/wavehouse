@@ -35,6 +35,19 @@ export function createPanel(opts) {
 }
 
 /**
+ * Item 91: a shaded cluster of controls that belong together in a window's tool row (the top bar's
+ * clusters of item 85, in the windows' heads). Only a box: the controls inside are unchanged.
+ * @param {HTMLElement[]} children
+ * @param {string} [className]   extra classes
+ * @returns {HTMLElement}
+ */
+export function toolCluster(children, className) {
+  const c = el('span', 'tool-cluster' + (className ? ' ' + className : ''));
+  c.append(...children);
+  return c;
+}
+
+/**
  * A row or group of controls inside a panel body, with an optional small caption.
  * @param {string} className   'row' | 'grid' | 'stack' plus anything extra
  * @param {HTMLElement[]} children

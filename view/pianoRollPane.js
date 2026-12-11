@@ -171,7 +171,10 @@ export function createPianoRollPane(ctx) {
   // Batch 2 (item 22 H): follow the play marker (the same switch as the Playlist's); its words are in
   // data/hints.json ("followToggle").
   const followBtn = button('pill-btn roll-head-btn follow-btn', 'Follow', ACTION_FOLLOW_TOGGLE);
-  const tools = [title, toolTabs.el, snapBox.el, scaleBtn, chordBtn, ghostBtn, toolsBtn, followBtn, zooms, laneBtn];
+  // Item 91: the tools in shaded clusters, as in the top bar: how notes are drawn (tool and snap),
+  // which notes (scale and chord), what shows and the tools menu, the zooms, the lane.
+  const tools = [title, W.toolCluster([toolTabs.el, snapBox.el]), W.toolCluster([scaleBtn, chordBtn]),
+    W.toolCluster([ghostBtn, toolsBtn, followBtn]), W.toolCluster([zooms, laneBtn])];
 
   // ---- body ----
   const body = W.el('div', 'roll');
