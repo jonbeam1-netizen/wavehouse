@@ -30,10 +30,11 @@
 //   - between blocks and after the last one: the value the last block that ended before the step
 //     ended on (it holds there, as in FL Studio);
 //   - before the first block: no value from automation (the knob's own, manual value).
+//   - a block on a muted playlist lane (song format 14) counts as not there.
 // The sound thread writes such a value only when it changes, so between blocks (and on a flat stretch)
 // a knob turned by hand stays where it was turned until the line moves again (engine/worklet/processor.js).
 
-import { TICKS_PER_STEP, isNumber, clamp, paramDefFor, RANGES, DEFAULTS } from './song.js';
+import { TICKS_PER_STEP, isNumber, clamp, paramDefFor, RANGES, DEFAULTS, laneMuted } from './song.js';
 
 /** What an automation clip may move. */
 export const AUTO_KINDS = Object.freeze(['param', 'track', 'fx', 'mix', 'slot']);
@@ -327,6 +328,8 @@ export function autoLines(song) {
   for (const pid of Object.keys(song.placements || {})) {
     const pl = song.placements[pid];
     if (!pl || !has(autos, pl.patternId)) continue;
+    // A block on a muted lane (song format 14) moves nothing, as if it were not there.
+    if (laneMuted(song, pl.lane)) continue;
     const clip = autos[pl.patternId];
     const key = autoKey(clip.target);
     let line = byKey.get(key);

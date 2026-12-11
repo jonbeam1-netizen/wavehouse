@@ -22,6 +22,10 @@
 //              one on the highest lane plays (song.js placementOutranks / placementSpans); the
 //              lower one is quiet for that stretch only, and a note of it that started before
 //              the stretch is cut where the stretch begins. WAV export runs this same code.
+//              Lane mute (song format 14, song.js laneMuted): a block on a muted lane does not
+//              play and does not count in the rule above, so the block of the same pattern under
+//              it plays that stretch. A note already sounding when its lane is muted ends at its
+//              own end.
 // It reads the song live, so a note that is edited while it plays is picked up at once. Every
 // note it starts is remembered until it has been ended, so no note can get stuck: a removed note,
 // a removed pattern, a removed instrument, a stop, a seek, a loop wrap or a pattern switch all end
@@ -50,7 +54,7 @@
 //               proportion, note ends too.
 // A note's start is in ticks and is placed to the sample wherever it is: on a step, on a 32nd or a
 // triplet, or shifted a few ticks off the grid.
-import { TICKS_PER_STEP, swingPosition, repeatHitLength, placementSpans } from '../../song/song.js';
+import { TICKS_PER_STEP, swingPosition, repeatHitLength, placementSpans, laneMuted } from '../../song/song.js';
 import { DEFAULT_LIMITS, SWING_MAX_STEPS_CAP } from '../../song/defs.js';
 
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -681,22 +685,25 @@ export class Sequencer {
         }
       }
     } else {
-      // The blocks that reach this stretch.
+      // The blocks that reach this stretch. A block on a muted lane (song format 14) does not play.
       const act = this.act;
       let na = 0;
       for (const id in song.placements) {
         const pl = song.placements[id];
         if (pl.startStep + pl.lengthSteps <= a - LOOK_BACK || pl.startStep >= b) continue;
         if (!song.patterns[pl.patternId]) continue;
+        if (laneMuted(song, pl.lane)) continue;
         act[na++] = pl;
       }
       if (na > 0) {
         // Every block of their patterns, wherever it is (one higher up that starts later still cuts
-        // a long note short where it begins).
+        // a long note short where it begins). A block on a muted lane counts as not there: the
+        // block of the same pattern under it plays that stretch.
         const rivals = this.rivals;
         let nr = 0;
         for (const id in song.placements) {
           const q = song.placements[id];
+          if (laneMuted(song, q.lane)) continue;
           for (let i = 0; i < na; i++) if (act[i].patternId === q.patternId) { rivals[nr++] = q; break; }
         }
         const spans = this.spans;

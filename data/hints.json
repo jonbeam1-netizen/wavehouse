@@ -521,6 +521,21 @@
       "name": "Note values",
       "text": "Each note's velocity, pan and more. Drag a bar to set it, drag across for several."
     },
+    "pl.lane": {
+      "name": "Lane",
+      "text": "A lane of the playlist. Any pattern can sit on any lane.",
+      "how": "Click the light: mute or unmute the lane"
+    },
+    "pl.laneMute": {
+      "name": "Lane mute",
+      "text": "Lit: the blocks on this lane play. Click to mute the lane for everyone in the room.",
+      "how": "Click: mute · Ctrl+Z: undo"
+    },
+    "pl.laneMuted": {
+      "name": "Lane muted",
+      "text": "Muted: the blocks on this lane are silent, automation too. Click to hear them again.",
+      "how": "Click: unmute · Ctrl+Z: undo"
+    },
     "pl.grid": {
       "name": "Playlist",
       "text": "The song: blocks of patterns laid out in time, on lanes."

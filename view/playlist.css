@@ -60,7 +60,7 @@
 
 .pl-names { overflow: hidden; background: var(--bg-panel); border-right: 1px solid var(--line-2); }
 
-/* A lane's name: only its number ("Track 1"); a lane has no data of its own. */
+/* A lane's name: only its number ("Track 1"), after its light (batch 4: mute, song format 14). */
 .pl-name {
   display: flex;
   align-items: center;
@@ -73,6 +73,26 @@
 }
 
 .pl-name.is-alt { background: var(--pl-row-alt); }
+/* The lane's light: lit while its blocks play, dark while it is muted (the sequencer's light colours). */
+.pl-light {
+  flex: none;
+  width: 0.72rem;
+  height: 0.72rem;
+  max-height: calc(100% - 4px);
+  aspect-ratio: 1;
+  margin: 0 0.4rem 0 0;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--seq-light-edge);
+  background: var(--seq-light-on);
+  box-shadow: 0 0 0.3rem var(--seq-light-glow);
+  cursor: pointer;
+  font-size: 0;
+  color: transparent;
+}
+.pl-light:hover { filter: brightness(1.2); }
+.pl-light.is-on { background: var(--seq-light-off); border-color: var(--line-3); box-shadow: none; }
+.pl-name.is-muted .pl-name-text { color: var(--text-3); }
 .pl-name-text { flex: 1; min-width: 0; font-size: var(--fs-xs); font-weight: 550; color: var(--pl-lane-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .pl-area { position: relative; grid-column: 2; grid-row: 1 / span 2; min-width: 0; min-height: 0; overflow: hidden; }

@@ -164,9 +164,9 @@ export async function runNetChecks(timing, onResult) {
     return s.reason === 'full' && host.room.status().players.length === 4 || JSON.stringify(s);
   });
 
-  await check('this play-test speaks net protocol 13 and song format 13 (hello and accept carry the protocol; the song carries routes, its pan law, its automation clips, every instrument\'s arp, the name of its sound and every synth\'s drawn curves)', () => {
-    return PROTOCOL === 13 && FORMAT === 13 && make.hello('v', 'g', {}).protocol === 13 && make.accept('v').protocol === 13
-      && host.store.song.format === 13 && g1.store.song.format === 13
+  await check('this play-test speaks net protocol 14 and song format 14 (hello and accept carry the protocol; the song carries routes, its pan law, its automation clips, every instrument\'s arp, the name of its sound, every synth\'s drawn curves and the lanes\' mutes)', () => {
+    return PROTOCOL === 14 && FORMAT === 14 && make.hello('v', 'g', {}).protocol === 14 && make.accept('v').protocol === 14
+      && host.store.song.format === 14 && g1.store.song.format === 14 && !!g1.store.song.lanes && typeof g1.store.song.lanes === 'object'
       && g1.store.song.trackOrder.every((/** @type {string} */ id) => Array.isArray(g1.store.song.tracks[id].curves) && g1.store.song.tracks[id].curves.length === (g1.store.song.tracks[id].kind === 'synth' ? 2 : 0))
       && g1.store.song.trackOrder.every((/** @type {string} */ id) => !!g1.store.song.tracks[id].preset) && Array.isArray(g1.store.song.mixer) && !('master' in g1.store.song)
       && !!g1.store.song.autos && typeof g1.store.song.autos === 'object'
@@ -249,6 +249,46 @@ export async function runNetChecks(timing, onResult) {
     const s = old.room.status();
     old.transport.dispose();
     return s.reason === 'version' && host.room.status().players.length === 4 || JSON.stringify(s);
+  });
+
+  await check('a player on net protocol 13 (the builds before lane mute) is refused like another version, even with the same play-test number', async () => {
+    const old = makePlayer(loop, 'old13', timing);
+    // Its hello says protocol 13: every hello sent while it joins is changed on its way out.
+    const realStringify = JSON.stringify;
+    /** @type {any} */ (JSON).stringify = function (/** @type {any} */ v, /** @type {any[]} */ ...rest) {
+      if (v && typeof v === 'object' && v.type === 'hello') v = Object.assign({}, v, { protocol: 13 });
+      return realStringify.call(JSON, v, ...rest);
+    };
+    try {
+      await old.room.join(code);
+      await waitFor(() => old.transport.status().phase === 'failed', 3000, 'refuse');
+    } finally {
+      /** @type {any} */ (JSON).stringify = realStringify;
+    }
+    const s = old.room.status();
+    old.transport.dispose();
+    return s.reason === 'version' && host.room.status().players.length === 4 || JSON.stringify(s);
+  });
+
+  await check('lane mute travels (format 14): a friend mutes a playlist lane, another mutes and unmutes one, the host mutes one; every PC ends the same; undo is each player\'s own and comes back to every PC', async () => {
+    const start = JSON.stringify(host.store.song.lanes);
+    ok(g1.store.request({ op: 'laneSet', lane: 1, key: 'muted', value: true }), 'g1 mute');
+    ok(g2.store.request({ op: 'laneSet', lane: 2, key: 'muted', value: true }), 'g2 mute');
+    ok(g2.store.request({ op: 'laneSet', lane: 2, key: 'muted', value: false }), 'g2 unmute');
+    ok(host.store.request({ op: 'laneSet', lane: 0, key: 'muted', value: true }), 'host mute');
+    await settle(loop, everyone);
+    const h = hashSong(host.store.song);
+    const same = [g1, g2, g3].every((p) => hashSong(p.store.song) === h);
+    const lanes = JSON.stringify(g3.store.song.lanes);
+    const want = '{"0":{"muted":true},"1":{"muted":true}}';
+    g1.store.undo();
+    await settle(loop, everyone);
+    const afterUndo = JSON.stringify(g2.store.song.lanes);
+    host.store.undo();
+    await settle(loop, everyone);
+    const back = [host, g1, g2, g3].every((p) => JSON.stringify(p.store.song.lanes) === start);
+    const sameEnd = [g1, g2, g3].every((p) => hashSong(p.store.song) === hashSong(host.store.song));
+    return same && lanes === want && afterUndo === '{"0":{"muted":true}}' && back && sameEnd || JSON.stringify({ same, lanes, afterUndo, back, sameEnd, start });
   });
 
   await check('drawn curves travel (format 13): a friend drags a synth\'s velocity curve (every step thinned like an LFO shape), another draws its note curve and routes "Velocity (curve)"; every PC ends the same, undo is the friend\'s own', async () => {

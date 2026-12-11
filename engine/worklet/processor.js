@@ -68,12 +68,12 @@ const BAR_STEPS = 16;
 
 /** Edits that only change notes, patterns or placements: the sequencer reads those live. */
 const NOTE_OPS = new Set(['noteAdd', 'noteRemove', 'noteSet', 'patternAdd', 'patternRemove', 'patternRestore',
-  'patternSet', 'patternMove', 'patternDup', 'rowSet', 'placeAdd', 'placeRemove', 'placeSet',
+  'patternSet', 'patternMove', 'patternDup', 'rowSet', 'placeAdd', 'placeRemove', 'placeSet', 'laneSet',
   'autoAdd', 'autoRemove', 'autoRestore', 'autoSet', 'autoPointAdd', 'autoPointRemove', 'autoPointSet']);
 
 /** Edits after which the automation lines are worked out again (clips, their points and blocks). */
 const AUTO_OPS = new Set(['autoAdd', 'autoRemove', 'autoRestore', 'autoSet', 'autoPointAdd', 'autoPointRemove', 'autoPointSet',
-  'placeAdd', 'placeRemove', 'placeSet', 'patternRemove', 'patternRestore']);
+  'placeAdd', 'placeRemove', 'placeSet', 'laneSet', 'patternRemove', 'patternRestore']);
 
 /** An arpeggiator's time and chord lists when the Defs have none (item 69): 16ths, Auto. */
 const NO_ARP = Object.freeze({ times: [1], chords: [[]] });

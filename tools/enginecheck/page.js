@@ -30,6 +30,7 @@ import { checkNewEffects } from './newfxcheck.js';
 import { checkSquash } from './squashcheck.js';
 import { checkArp, renderArpDemos } from './arpcheck.js';
 import { checkCurves } from './curvecheck.js';
+import { checkLanes } from './lanecheck.js';
 
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -56,7 +57,8 @@ const TRACK = 't1';
  *   old engines' recorded sound), routes (mixer routes of song format 8), notes (song format 9: the
  *   pan law and a note's pan, release and slide), auto (song format 10: automation), newfx (the
  *   effects of item 62 and the master limiter's switch and ceiling), squash (Band Squash, item 71),
- *   curves (song format 13: drawn velocity and note curves, Key track, Pos spread),
+ *   curves (song format 13: drawn velocity and note curves, Key track, Pos spread), lanes (song
+ *   format 14: a muted playlist lane, in play, with item 73's overlaps, automation and the WAV export),
  *   wav, session, quality.
  * @type {string[]}
  */
@@ -1617,6 +1619,8 @@ async function run() {
     if (want('arp')) await checkArp(engine, data, record, say);
     // Batch 5b (song format 13): drawn velocity and note curves, Key track, Pos spread.
     if (want('curves')) await checkCurves(engine, data, record, say);
+    // Batch 4 (song format 14): a muted playlist lane.
+    if (want('lanes')) await checkLanes(engine, defs, record, say);
     if (want('live')) {
       say('Record, MIDI keyboard, metronome…');
       await checkLive(engine, data, record);

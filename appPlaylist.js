@@ -9,7 +9,7 @@
 // empty space puts the picked pattern there, an empty one too. A press on a block makes its
 // pattern the picked one everywhere (appPatterns.js pickPattern).
 // The song changes only through edits that exist (placeAdd, placeRemove, placeSet, patternDup,
-// markerAdd, markerRemove, markerSet); the play start and the loop go through the session store.
+// markerAdd, markerRemove, markerSet, laneSet: a lane's mute, batch 4); the play start and the loop go through the session store.
 // One drag is one gesture and one tool use is one batch, so each is one undo step.
 //
 // Item 66, the FL way of clicking: a press on a block (Draw tool) picks its pattern and its length
@@ -910,6 +910,17 @@ export function createPlaylistActions(deps) {
         ui.focus = 'playlist';
         redraw('playlist');
         return true;
+      case A.ACTION_LANE_MUTE: {
+        // Batch 4 (item 17 E): the light before a lane's name mutes or unmutes it, for the whole
+        // room (laneSet is a song edit: shared, one undo step). Any click toggles; no solo.
+        const lane = Number(a.lane);
+        if (!Number.isInteger(lane)) return true;
+        const muted = !!(store.song.lanes && store.song.lanes[lane] && store.song.lanes[lane].muted);
+        store.request({ op: 'laneSet', lane, key: 'muted', value: !muted });
+        ui.focus = 'playlist';
+        redraw('playlist');
+        return true;
+      }
       case A.ACTION_LOOP_TOGGLE: {
         const l = sessionStore.session.loop;
         sessionStore.request({ op: 'loopSet', on: !l.on, startStep: l.startStep, endStep: l.endStep });

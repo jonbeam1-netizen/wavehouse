@@ -274,4 +274,9 @@ export const RENDERS = [
   // rand 2, unison stacks and a second warp). Rendered by the engine of commit 2204579, the last
   // before song format 13 (the drawn velocity and note curves, Key track, Pos spread).
   { id: 'f12-curves', fixture: 'file:song12.json', engine: '2204579', seconds: 9, stopAt: 8.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
+  // Format 13 (the builds after 0.006, batch 5b), kept as a file: tools/oldsongs/song13.json (song12.json
+  // opened by the format 13 code, then given drawn velocity and note curves with routes from them, and
+  // two blocks under blocks of the same pattern on higher lanes, item 73). Rendered by the engine of
+  // commit 0a2ceee, the last before song format 14 (lane mute).
+  { id: 'f13-lanes', fixture: 'file:song13.json', engine: '0a2ceee', seconds: 9, stopAt: 8.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
 ];

@@ -1,7 +1,7 @@
 {
  "about": "Edit replay fixture for tools/song-check.html. Re-record only on purpose, when the song format changes.",
- "format": 13,
- "hash": "2a828805b112eb89",
+ "format": 14,
+ "hash": "80158b9c15da8fc8",
  "edits": [
   {
    "op": "songSet",
@@ -3268,6 +3268,42 @@
      }
     ]
    }
+  },
+  {
+   "op": "laneSet",
+   "lane": 2,
+   "key": "muted",
+   "value": true
+  },
+  {
+   "op": "laneSet",
+   "lane": 0,
+   "key": "muted",
+   "value": true
+  },
+  {
+   "op": "laneSet",
+   "lane": 0,
+   "key": "muted",
+   "value": false
+  },
+  {
+   "op": "laneSet",
+   "lane": 3,
+   "key": "muted",
+   "value": true
+  },
+  {
+   "op": "laneSet",
+   "lane": 3,
+   "key": "muted",
+   "value": false
+  },
+  {
+   "op": "laneSet",
+   "lane": 1,
+   "key": "muted",
+   "value": true
   },
   {
    "op": "songSet",

@@ -380,6 +380,17 @@ function rebuild(raw, defs) {
     if (applyEdit(song, { op: OP.placeAdd, placement: clean }, defs) !== null) placements += 1;
   }
 
+  // The playlist lanes (song format 14), one by one: a bad one is left as a new lane (not muted).
+  if (isObj(raw.lanes)) {
+    let lanes = 0;
+    for (const key of keysOf(raw.lanes)) {
+      if (lanes >= limits.maxLanes) break;
+      const lane = raw.lanes[key];
+      if (!isObj(lane) || !/^(0|[1-9]\d{0,3})$/.test(key)) continue;
+      if (applyEdit(song, { op: OP.laneSet, lane: Number(key), key: 'muted', value: own(lane, 'muted') }, defs) !== null) lanes += 1;
+    }
+  }
+
   // Markers: the first MAX_MARKERS good ones (a marker needs a step; a bad name is left out).
   let markers = 0;
   for (const id of keysOf(raw.markers)) {

@@ -80,8 +80,12 @@ import { hashValue } from '../song/hash.js';
  *     curve is thinned like an LFO shape); every synth in trackAdd / trackRestore / patchLoad and in
  *     the song of welcome / song carries `curves`. The new synth knobs (Key track, Pos spread) are
  *     ordinary params. A player on protocol 12 or older is refused on hello (it would refuse the
- *     curves and hear routes from the new sources as nothing). */
-export const PROTOCOL = 13;
+ *     curves and hear routes from the new sources as nothing).
+ * 14: song format 14 (batch 4, item 17 E). New op laneSet { lane, key: 'muted', value }: a playlist
+ *     lane's mute is part of the song, shared by the room and undone like any edit; the song of
+ *     welcome / song carries `lanes`. A player on protocol 13 or older is refused on hello (it would
+ *     refuse the mute and play a muted lane's blocks). */
+export const PROTOCOL = 14;
 
 /** PeerJS 1.5.4 refuses (silently, with only an 'error' event) one JSON message of this many UTF-8 bytes
  *  or more. net/transport.js sends long messages in pieces under it; net/loopback.js refuses like PeerJS. */
