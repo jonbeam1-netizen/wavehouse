@@ -381,8 +381,46 @@ never jump when the browser window is resized. What fits is picked by the room t
 |---|---|
 | `topbar-band-wide` | The window buttons fold into a "Windows" menu. |
 | `topbar-band-mid` | The song's name and menu move to the second row; the game's name, the count-in's caption, the Voices / Load captions and the master meter are left out (the play-test number stays). |
-| `topbar-band-snug` | The low end of the middle band: the count-in's caption and the position's caption ("Bar") are left out and the pattern picker narrows (`pat-picker-w-snug`), so Tap tempo, the Loop switch and Clone fit. |
-| `topbar-band-tight` | A very small window: also the Voices / Load readout and the position's caption go, and the hint bar (`hint-bar-w-tight`) and the pattern picker (`pat-picker-w-tight`) get narrower. |
+| `topbar-band-snug` | The low end of the middle band: the count-in's caption, the position's caption ("Bar") and the game's name are left out and the pattern picker and the song's name narrow (`pat-picker-w-snug`, `song-name-w-snug`, the name also in the narrow band), so Tap tempo, the Loop switch, Clone and the time (item 86) fit. |
+| `topbar-band-tight` | A very small window: also the Voices / Load readout, the position's caption and the thin lines inside the clusters go, the tempo's digits are the plain size (from the narrow band on), and the hint bar (`hint-bar-w-tight`) and the pattern picker (`pat-picker-w-tight`) get narrower. |
+
+### The top bar's look (items 85, 86)
+
+The controls of the top bar sit in shaded clusters (`view/topBar.js`, `.topbar-cluster`): the song;
+the transport with loop and record, then the metronome, count-in and snap; Pattern / Song with the
+pattern picker; the position and the time (one sunken box); the tempo with Tap; then, on the second
+row, the windows with undo and redo (Online beside them); the load, the meter, your volume and fullscreen.
+
+| Value | What it is |
+|---|---|
+| `topbar-bg`, `topbar-line`, `topbar-shadow` | The bar's background (any CSS background), the line under it and the shade under that. |
+| `topbar-cluster-bg`, `topbar-cluster-line`, `topbar-cluster-top` | A cluster's box, its edge and the faint light along its top. |
+| `topbar-cluster-h`, `topbar-cluster-pad`, `topbar-cluster-gap` | A cluster's height (the row's), the room inside it left and right, and between its parts. |
+| `topbar-cluster-div` | The thin line between the parts of one cluster (and between the bar and the time). |
+| `topbar-btn-bg`, `topbar-btn-line`, `topbar-btn-text` | A button inside a cluster: its face, its edge (none: the box is the edge), its picture or word. Lit and hover looks are the shared ones. |
+| `topbar-readout-bg`, `topbar-readout-line` | The sunken boxes: position and time, tempo, voices and load. |
+| `topbar-pos-text`, `topbar-time-text` | The bar position's digits and the time's (item 86: "00:00", minutes and seconds; tenths too, "00:00.0", in the wide band). |
+| `topbar-bpm-text`, `topbar-bpm-fs`, `topbar-bpm-fs-narrow`, `topbar-bpm-line` | The tempo (Jon: "Make the BPM more standout"): its digits in the accent, their size (the biggest of the bar, in the same box height; a little smaller in the narrow and tight bands), and its box's quiet accent edge. |
+| `topbar-unit-text` | The small captions in those boxes ("BAR", "BPM"). |
+
+## The Browser's sections (item 84)
+
+The Browser (`view/browserPane.js`) is six sections on a darker column: This song's sounds, My
+sounds, Synth sounds, Drum kits, Sampler presets, Built-in sounds. Each is a box whose caption is a
+band with a thin stripe in the section's colour. The look is only the Browser's: the same lists in
+an instrument's preset list keep theirs.
+
+| Value | What it is |
+|---|---|
+| `browser-bg`, `browser-sec-gap` | The column behind the sections, and the room between two sections. |
+| `browser-sec-bg`, `browser-sec-line` | A section's box and its edge. |
+| `browser-head-bg`, `browser-head-line`, `browser-head-text`, `browser-head-h` | The caption band: its ground, the line under it, its words, its height. |
+| `browser-stripe-w` | The width of the stripe at the left of the caption band. |
+| `browser-sec-own`, `browser-sec-mine`, `browser-sec-synth`, `browser-sec-kits`, `browser-sec-smp`, `browser-sec-bank` | Each section's stripe colour. Synth, kits and sampler take the kind colours of item 83 (`kind-icon-*`). |
+| `browser-row-text`, `browser-row-alt` | A sound's name, and every second line a touch lighter (counted over the lines a search leaves). |
+| `browser-row-hover`, `browser-row-hover-text` | The line under the pointer and its name. |
+| `browser-row-current`, `browser-row-current-mark` | The line of the sound the selected instrument uses, and its name. A sound being heard keeps the shared bar at its left. |
+| `browser-tag`, `browser-sub-text`, `browser-sub-line`, `browser-help-text` | A sound's tag, the group captions inside Built-in sounds and the line after them, the help sentence at the end. |
 
 ## Values that hold still (item 51)
 

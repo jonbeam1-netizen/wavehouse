@@ -154,9 +154,12 @@ export function createSoundList(opts) {
       if (withSearch && document.activeElement !== search && search.value !== typed) search.value = typed;
       const filtered = withSearch || !!opts.queryKey;
       const shown = new Set(presetsForTag(presets, withKinds ? ui.presetTag : '', filtered ? ui : undefined, opts.queryKey).map((p) => p.id));
+      // Item 84: every second line that shows is a touch lighter (counted over the lines a search left).
+      let nth = 0;
       for (const p of presets) {
         const it = /** @type {{cell: HTMLElement, load: HTMLElement, fav: HTMLElement}} */ (byId.get(p.id));
         it.cell.hidden = !shown.has(p.id);
+        W.setClass(it.cell, 'is-alt', shown.has(p.id) && nth++ % 2 === 1);
         const isFav = favs.includes(p.id);
         W.setClass(it.load, 'is-current', p.id === currentId);
         W.setClass(it.load, 'is-dragged', !!ui.soundDrag && ui.soundDrag.sound === p.id);

@@ -91,9 +91,30 @@ export function createBrowserPane(ctx) {
   const bankNone = W.el('p', 'empty-note', say('browser.noMatch', 'No sound with that name here.'));
   bankNone.hidden = true;
   const hint = W.el('p', 'empty-note browser-hint', say('browser.help', 'Click a sound to hear it. Double-click it, or click the arrow beside it, to load it on the selected instrument. Drag it onto an instrument in the sequencer to change its sound, or onto the sequencer’s last line for a new instrument.'));
-  body.append(ownBox, mine.el, synthHead, list.el, drumsHead, kits.el, smpHead, samplers.el, bankHead, bankSearch);
-  for (const b of banks) body.append(b.cap, b.l.el);
-  body.append(bankNone, hint);
+  // Item 84: each list is a section of its own: a shaded box whose caption is a band with a thin
+  // stripe in its kind's colour (theme values browser-sec-*), so the column reads as six blocks.
+  ownBox.classList.add('browser-section', 'browser-sec-own');
+  mine.el.classList.add('browser-section', 'browser-sec-mine');
+  /**
+   * @param {string} kind
+   * @param {HTMLElement[]} parts
+   * @returns {HTMLElement}
+   */
+  const section = (kind, parts) => {
+    const sec = W.el('section', 'browser-section browser-sec-' + kind);
+    sec.append(...parts);
+    return sec;
+  };
+  /** @type {HTMLElement[]} */
+  const bankParts = [bankHead, bankSearch];
+  for (const b of banks) bankParts.push(b.cap, b.l.el);
+  bankParts.push(bankNone);
+  body.append(ownBox, mine.el,
+    section('synth', [synthHead, list.el]),
+    section('kits', [drumsHead, kits.el]),
+    section('smp', [smpHead, samplers.el]),
+    section('bank', bankParts),
+    hint);
   root.append(head, body);
 
   return {

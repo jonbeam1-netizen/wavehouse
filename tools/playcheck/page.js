@@ -482,6 +482,44 @@ async function checkBatch1(win, d) {
   check('batch 1: Ctrl+S works while a search box has the keyboard too', inField && downloads.length >= 2, JSON.stringify({ inField, downloads }));
   d.act('cancel');
 
+  // ---- Item 86: the time beside the bar position (00:00 at the start, tenths in a wide bar, from the sound clock).
+  {
+    const timeEl = () => /** @type {HTMLElement|null} */ (doc.querySelector('.topbar .pos-time .readout-value'));
+    const timeNow = () => ((timeEl() || {}).textContent || '');
+    const secs = (/** @type {string} */ t) => { const m = /^(\d+):(\d\d)(?:\.(\d))?$/.exec(t); return m ? Number(m[1]) * 60 + Number(m[2]) + Number(m[3] || 0) / 10 : NaN; };
+    if (d.sessionStore.session.playing) d.act('stop');
+    d.store.request({ op: 'songSet', key: 'bpm', value: 120 });
+    d.act('songSeek', { step: 0 });
+    await sleep(300);
+    await shown(d);
+    const start = timeNow();
+    const inBox = !!timeEl() && !!timeEl().closest('.cl-pos') && !!doc.querySelector('.topbar .cl-pos .readout-fixed-7');
+    check('item 86: the time reads 00:00 at the start (00:00.0 in a wide bar), in the same box as the bar position', /^00:00(\.0)?$/.test(start) && inBox, JSON.stringify({ start, inBox }));
+    d.act('songSeek', { step: 150 });
+    await sleep(300);
+    await shown(d);
+    const at10 = timeNow();
+    check('item 86: with the play start at bar 10 (step 150, 120 BPM) the time reads 00:18 (00:18.7 in a wide bar) while stopped', /^00:18(\.7)?$/.test(at10) && at10.length === start.length, at10);
+    d.act('songSeek', { step: 0 });
+    d.sessionStore.request({ op: 'play', mode: 'song', fromStep: 0 });
+    await until(() => d.meter() && d.meter().playing, 3000);
+    // Whole seconds outside the wide band: waits long enough for each reading to have moved on.
+    await sleep(1300);
+    await shown(d);
+    const t1 = timeNow();
+    await sleep(1300);
+    await shown(d);
+    const t2 = timeNow();
+    const stepSecs = d.meter() ? (d.meter().step * 15) / 120 : NaN;
+    check('item 86: while the song plays the time goes on (and agrees with the sound clock\'s position)', secs(t1) > 0 && secs(t2) > secs(t1) && Math.abs(secs(t2) - stepSecs) < 1.1, JSON.stringify({ t1, t2, stepSecs }));
+    d.act('stop');
+    await until(() => !d.sessionStore.session.playing, 2000);
+    await sleep(300);
+    await shown(d);
+    const back = timeNow();
+    check('item 86: after the stop the time is back at the play start (00:00)', back === start, back);
+  }
+
   // ---- 23 D: Tap tempo with the real pointer: 4 presses 400 ms apart = 150 BPM, set when they stop.
   const tapBtn = /** @type {HTMLElement|null} */ (doc.querySelector('.topbar .tap-btn'));
   const bpm0 = song().bpm;

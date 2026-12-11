@@ -592,6 +592,25 @@ export const CASES = [
     after: async (c) => { await c.size(1920, 1080); },
     sameWidthOk: true,
   })),
+  // Item 86: the time beside the bar position: 00:00 at the start, the play start moved to bar 10
+  // (00:18 at 120 BPM), to bar 301 (10:00) and to the song's very end at 40 BPM (1000 bars: 100:00),
+  // then playing from the start and stopped again; at the widest band (with tenths: 00:00.0) and the snug one.
+  ...[1920, 1366].map((w) => /** @type {Case} */ ({
+    item: 'T11', name: 'top bar at ' + w + ' px: the time read-out at 00:00, 00:18, 10:00, 100:00, while playing and after the stop (nothing beside it moves)',
+    prep: async (c) => { await c.size(w, w === 1920 ? 1080 : 768); c.d.store.request({ op: 'songSet', key: 'bpm', value: 120 }); },
+    subject: (c) => c.q('.topbar .pos-time .readout-value'),
+    around: (c) => [...barKids(c), ...all(c.q('.topbar'), '.tbtn, .pill-btn, .numbox, .pos-part, .readout-value')],
+    states: [
+      async (c) => { c.d.act('songSeek', { step: 0 }); await c.sleep(300); },
+      async (c) => { c.d.act('songSeek', { step: 150 }); await c.sleep(300); },
+      async (c) => { c.d.act('songSeek', { step: 4800 }); await c.sleep(300); },
+      async (c) => { c.d.store.request({ op: 'songSet', key: 'bpm', value: 40 }); c.d.act('songSeek', { step: 1000 * 16 }); await c.sleep(300); },
+      async (c) => { c.d.store.request({ op: 'songSet', key: 'bpm', value: 120 }); c.d.act('songSeek', { step: 0 }); c.d.sessionStore.request({ op: 'play', mode: 'song', fromStep: 0 }); await c.sleep(1300); },
+      async (c) => { c.d.sessionStore.request({ op: 'stop' }); await c.sleep(300); },
+    ],
+    after: async (c) => { c.d.act('songSeek', { step: 0 }); await c.size(1920, 1080); },
+    sameWidthOk: true,
+  })),
   // Batch 1 (item 23 G): a sound clicked in the browser is heard and lit, then goes out (nothing moves).
   {
     item: 'B1', name: 'browser: a synth sound clicked is lit while it is heard, then goes out (nothing beside it moves)',

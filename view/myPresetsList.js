@@ -167,6 +167,8 @@ export function createMyPresetsList(ctx) {
       for (const [id, r] of rows) {
         const show = !q || r.name.includes(q);
         r.cell.hidden = !show;
+        // Item 84: every second line that shows is a touch lighter.
+        W.setClass(r.cell, 'is-alt', show && shown % 2 === 1);
         if (show) shown++;
         W.setClass(r.item, 'is-current', MINE + id === currentId);
         W.setClass(r.item, 'is-previewing', ui.previewId === MINE + id);

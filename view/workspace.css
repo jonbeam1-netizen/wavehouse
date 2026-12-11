@@ -131,6 +131,65 @@
 
 .sound-ghost.is-over { border-color: var(--accent); color: var(--accent); }
 
+/* ---- Item 84: the Browser in sections ----
+   Each list is a box of its own on a darker column; its caption is a band with a thin stripe in
+   the section's colour (theme values browser-sec-*); every second line is a touch lighter; names
+   and tags are soft, not pure white. Only the Browser: the same lists elsewhere keep their look. */
+.browser-pane .browser-body { background: var(--browser-bg); gap: var(--browser-sec-gap); padding: 0.45rem 0.3rem 0.8rem; }
+.browser-body > .browser-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0 0.2rem 0.3rem;
+  background: var(--browser-sec-bg);
+  border: 1px solid var(--browser-sec-line);
+  border-radius: var(--r-2);
+}
+.browser-sec-own { --sec-color: var(--browser-sec-own); }
+.browser-sec-mine { --sec-color: var(--browser-sec-mine); }
+.browser-sec-synth { --sec-color: var(--browser-sec-synth); }
+.browser-sec-kits { --sec-color: var(--browser-sec-kits); }
+.browser-sec-smp { --sec-color: var(--browser-sec-smp); }
+.browser-sec-bank { --sec-color: var(--browser-sec-bank); }
+.browser-section > .browser-caption {
+  display: flex;
+  align-items: center;
+  height: var(--browser-head-h);
+  margin: 0 -0.2rem 0.05rem;
+  padding: 0 0.5rem;
+  background: var(--browser-head-bg);
+  border-bottom: 1px solid var(--browser-head-line);
+  border-radius: var(--r-2) var(--r-2) 0 0;
+  box-shadow: inset var(--browser-stripe-w) 0 0 var(--sec-color, var(--line-3));
+  color: var(--browser-head-text);
+  font-size: var(--fs-2xs);
+  font-weight: 650;
+  white-space: nowrap;
+}
+.browser-section > .browser-caption .browser-kind-icon { flex: none; vertical-align: 0; }
+.browser-pane .sound-cell { border-radius: var(--r-1); }
+.browser-pane .sound-cell.is-alt { background: var(--browser-row-alt); }
+.browser-pane .sound-cell:hover { background: var(--browser-row-hover); }
+.browser-pane .sound-item { color: var(--browser-row-text); }
+.browser-pane .sound-item:hover { background: none; color: var(--browser-row-hover-text); }
+.browser-pane .sound-cell:has(> .sound-item.is-current) { background: var(--browser-row-current); }
+.browser-pane .sound-item.is-current { background: none; color: var(--browser-row-current-mark); }
+.browser-pane .sound-tag { color: var(--browser-tag); }
+.browser-pane .mine-tools { background: var(--browser-row-hover); }
+.browser-pane .browser-sub {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0;
+  padding: 0 0.3rem;
+  color: var(--browser-sub-text);
+}
+.browser-pane .browser-sub::after { content: ''; flex: 1; height: 1px; background: var(--browser-sub-line); }
+.browser-pane .browser-sub[hidden] { display: none; }
+.browser-pane .browser-hint { margin-top: 0; padding: 0 0.35rem; color: var(--browser-help-text); }
+
 /* ---- Show / hide toggles in the top bar ---- */
 .view-toggles {
   display: flex;

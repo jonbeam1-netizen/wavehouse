@@ -826,12 +826,64 @@
   /* Top bar bands (item 59) */
   --topbar-band-wide: 116;
   --topbar-band-mid: 95.5;
-  --topbar-band-snug: 105;
-  --topbar-band-tight: 80;
+  --topbar-band-snug: 107;
+  --topbar-band-tight: 81;
   --hint-bar-w-tight: 9rem;
   --pat-picker-w-tight: 6rem;
   --pat-picker-w-snug: 7.5rem;
   --topbar-row-h: 2.3rem;
+  /* Browser sections (item 84) */
+  --browser-bg: #121316;
+  --browser-sec-bg: #17181b;
+  --browser-sec-line: #222428;
+  --browser-sec-gap: 0.5rem;
+  --browser-head-bg: #1f2125;
+  --browser-head-line: #282a2f;
+  --browser-head-text: #bcb7ac;
+  --browser-head-h: 1.75rem;
+  --browser-stripe-w: 3px;
+  --browser-sec-own: #d4949c;
+  --browser-sec-mine: #cfa45a;
+  --browser-sec-synth: var(--kind-icon-synth);
+  --browser-sec-kits: var(--kind-icon-drums);
+  --browser-sec-smp: var(--kind-icon-sampler);
+  --browser-sec-bank: #93c49c;
+  --browser-row-text: #b4afa5;
+  --browser-row-alt: rgba(255, 255, 255, 0.04);
+  --browser-row-hover: #2a2c31;
+  --browser-row-hover-text: #ece8df;
+  --browser-row-current: rgba(232, 178, 74, 0.12);
+  --browser-row-current-mark: var(--accent);
+  --browser-tag: #69655e;
+  --browser-sub-text: #8f8b82;
+  --browser-sub-line: #24262b;
+  --browser-help-text: #6f6b64;
+  /* Top bar look (items 85, 86) */
+  --topbar-bg: linear-gradient(180deg, #1c1d21 0%, #17181b 100%);
+  --topbar-line: #2b2d33;
+  --topbar-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+  --topbar-cluster-bg: #212226;
+  --topbar-cluster-line: #2c2e34;
+  --topbar-cluster-top: rgba(255, 255, 255, 0.035);
+  --topbar-cluster-pad: 0.15rem;
+  --topbar-cluster-gap: 0.25rem;
+  --topbar-cluster-h: 2.3rem;
+  --topbar-cluster-div: #33353c;
+  --topbar-btn-bg: #2a2c31;
+  --topbar-btn-line: transparent;
+  --topbar-btn-text: #b7b2a7;
+  --topbar-readout-bg: #0e0f11;
+  --topbar-readout-line: #26282d;
+  --topbar-pos-text: #ece8df;
+  --topbar-time-text: #cdc8bd;
+  --topbar-bpm-text: var(--accent-bright);
+  --topbar-bpm-fs: 1.4rem;
+  --topbar-unit-text: #7d7a72;
+  /* Top bar look (items 85, 86) */
+  --song-name-w-snug: 6.5rem;
+  /* Top bar look (items 85, 86) */
+  --topbar-bpm-fs-narrow: 1.2rem;
+  --topbar-bpm-line: rgba(232, 178, 74, 0.32);
 }
 
 /* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560
@@ -1013,12 +1065,20 @@ button { font: inherit; color: inherit; }
 .topbar.is-mid .wins-pop .view-toggle-side { margin-right: 0; }
 /* Snug (the low end of mid, batch 1: room for Tap tempo; batch 2: and the Loop switch and Clone):
    the count-in's caption and the position's caption ("Bar") go, the pattern picker gets narrower. */
-.topbar.is-snug .count-caption, .topbar.is-snug .topbar-row-1 .readout-caption { display: none; }
-.topbar.is-snug { --pat-picker-w: var(--pat-picker-w-snug); }
-.topbar.is-narrow .brand-name, .topbar.is-narrow .count-caption, .topbar.is-narrow .topbar-row-2 .readout-caption, .topbar.is-narrow .topbar-row-2 > .meter { display: none; }
+.topbar.is-snug .count-caption, .topbar.is-snug .topbar-row-1 .readout-caption, .topbar.is-snug .brand-name { display: none; }
+/* Item 85: in snug the game's name goes too (the play-test number stays) and the song's name is
+   narrower (in the narrow band too, where it sits on the second row), so the position's time
+   (item 86) fits at 1366 px. */
+.topbar.is-snug { --pat-picker-w: var(--pat-picker-w-snug); --song-name-w: var(--song-name-w-snug); }
+.topbar.is-narrow { --song-name-w: var(--song-name-w-snug); }
+.topbar.is-narrow .brand-name, .topbar.is-narrow .count-caption, .topbar.is-narrow .topbar-row-2 .readout-caption, .topbar.is-narrow .topbar-row-2 .cl-out > .meter { display: none; }
 /* Tight (a very small window): also the Voices / Load readout and the position's caption go, and
    the hint bar and the pattern picker get narrower. */
-.topbar.is-tight .topbar-row-2 > .readout, .topbar.is-tight .readout-caption { display: none; }
+.topbar.is-tight .topbar-row-2 .cl-out > .readout, .topbar.is-tight .readout-caption { display: none; }
+/* Item 85: in a narrow bar the tempo's digits are a little smaller, and in a very small one the thin
+   lines inside the clusters go. */
+.topbar.is-narrow .tempo-group .numbox-input { font-size: var(--topbar-bpm-fs-narrow); }
+.topbar.is-tight .topbar-cluster-div { display: none; }
 .topbar.is-tight .hint-bar { min-width: var(--hint-bar-w-tight); flex-basis: var(--hint-bar-w-tight); }
 .topbar.is-tight { --pat-picker-w: var(--pat-picker-w-tight); }
 
@@ -1154,6 +1214,53 @@ button { font: inherit; color: inherit; }
   letter-spacing: var(--track);
   text-transform: uppercase;
 }
+
+/* ---- Items 85 and 86: the top bar in shaded clusters ----
+   Each group of controls is a box of its own (theme values topbar-*), with a thin line between its
+   parts; the buttons inside lose their own edge (the box is the edge) and are a touch smaller than
+   the row, so every cluster is exactly one row high. The position and the time share one sunken
+   box; the tempo's digits are bigger within the same height. Only colours and edges change between
+   states, never a size, so nothing moves (tools/steady-check.html). */
+.topbar { background: var(--topbar-bg); border-bottom-color: var(--topbar-line); box-shadow: var(--topbar-shadow); }
+.topbar-cluster {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--topbar-cluster-gap);
+  height: var(--topbar-cluster-h);
+  box-sizing: border-box;
+  padding: 0 var(--topbar-cluster-pad);
+  background: var(--topbar-cluster-bg);
+  border: 1px solid var(--topbar-cluster-line);
+  border-radius: var(--r-3);
+  box-shadow: inset 0 1px 0 var(--topbar-cluster-top);
+}
+.topbar-cluster-div { flex: none; width: 1px; align-self: stretch; margin: 0.45rem 0.05rem; background: var(--topbar-cluster-div); }
+.topbar-cluster > .topbar-group { gap: var(--topbar-cluster-gap); }
+:where(.topbar-cluster) .tbtn { width: 1.9rem; height: 1.8rem; background: var(--topbar-btn-bg); border-color: var(--topbar-btn-line); color: var(--topbar-btn-text); }
+:where(.topbar-cluster) .pill-btn { background: var(--topbar-btn-bg); border-color: var(--topbar-btn-line); color: var(--topbar-btn-text); }
+:where(.topbar-cluster) .numbox { height: 1.8rem; background: var(--topbar-readout-bg); border-color: var(--topbar-readout-line); }
+:where(.topbar-cluster) .readout { height: 1.8rem; line-height: 1.8rem; background: var(--topbar-readout-bg); border-color: var(--topbar-readout-line); }
+.topbar .readout-caption { color: var(--topbar-unit-text); }
+/* The song's cluster: a little room at the left of its name. */
+.topbar .cl-song { padding-left: 0.15rem; }
+/* The position and the time (item 86): one sunken box, the bar, a thin line, the time. */
+.topbar .readout.cl-pos { height: var(--topbar-cluster-h); line-height: normal; align-items: center; gap: 0.4rem; padding: 0 0.55rem; background: var(--topbar-readout-bg); border-color: var(--topbar-cluster-line); }
+.pos-part { display: inline-flex; align-items: baseline; gap: 0.35rem; }
+.cl-pos .readout-fixed-7 { color: var(--topbar-pos-text); }
+.pos-sep { flex: none; width: 1px; height: 1.1rem; background: var(--topbar-cluster-div); }
+/* Wide bar: "00:00.0" (tenths); any other band: "00:00". Each keeps the room of its longest form
+   ("100:00" at the very end of the longest song), right-aligned, so it never grows while it counts;
+   only a new window size (a new band) changes it. */
+.readout-fixed-time { display: inline-block; min-width: 5.5ch; text-align: right; color: var(--topbar-time-text); }
+/* The tempo (Jon: "Make the BPM more standout"): the biggest digits of the bar, in the accent, a
+   small quiet "BPM". */
+.topbar:not(.is-mid) .readout-fixed-time { min-width: 6ch; }
+/* The tempo's box is as wide as "240.00" in its own digits (not the field's default character room). */
+.tempo-group .numbox-input { width: 5.5ch; font-size: var(--topbar-bpm-fs); font-weight: 700; letter-spacing: -0.01em; color: var(--topbar-bpm-text); }
+/* Jon: "Make the BPM more standout": the accent digits and a quiet accent edge (hover and focus keep theirs). */
+:where(.tempo-group) .numbox { border-color: var(--topbar-bpm-line); }
+.tempo-group .numbox-unit { font-size: var(--fs-2xs); font-weight: 650; letter-spacing: var(--track); color: var(--topbar-unit-text); }
 
 /* Player badges: a coloured initial per friend in the room. */
 .players { display: flex; gap: 0.25rem; }

@@ -197,6 +197,15 @@ const VIEWS = {
     { mineSave: 'Night Bass' }, { mineSave: 'Glass Lead' }, { pick: 'sampler' }, { mineSave: 'Air Hold' }, { act: ['mineNoteClose'] }, { focusEl: '.browser-mine .mine-ren', wait: 300 }],
   'batch3-mine-delete': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { beat: true }, { pick: 'synth' },
     { mineSave: 'Night Bass' }, { mineSave: 'Glass Lead' }, { pick: 'sampler' }, { mineSave: 'Air Hold' }, { act: ['mineDelete', { id: 'MINE1' }], wait: 300 }],
+  // Items 84 to 86: the Browser's sections and the top bar's clusters, with My sounds filled and the
+  // play start moved to bar 10 (the position and the time read 010.2.3 and 00:18.7 at 120 BPM); the
+  // Browser scrolled to its Drum kits and to its Built-in sounds.
+  'look84': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { beat: true }, { pick: 'synth' },
+    { mineSave: 'Night Bass' }, { mineSave: 'Glass Lead' }, { pick: 'sampler' }, { mineSave: 'Air Hold' }, { act: ['mineNoteClose'] }, { act: ['soundPreview', { id: 'MINE0' }] }, { act: ['songSeek', { step: 150 }], wait: 400 }],
+  'look84-kits': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { beat: true }, { pick: 'synth' },
+    { mineSave: 'Night Bass' }, { mineSave: 'Glass Lead' }, { pick: 'sampler' }, { mineSave: 'Air Hold' }, { act: ['mineNoteClose'] }, { act: ['soundPreview', { id: 'MINE0' }] }, { browserTo: 'Drum kits', wait: 400 }],
+  'look84-bank': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { beat: true }, { pick: 'synth' },
+    { mineSave: 'Night Bass' }, { mineSave: 'Glass Lead' }, { pick: 'sampler' }, { mineSave: 'Air Hold' }, { act: ['mineNoteClose'] }, { act: ['soundPreview', { id: 'MINE0' }] }, { browserTo: 'Built-in sounds', wait: 400 }],
   'batch3-ask': [...START, { layout: 'default' }, { beat: true }, { inst: 'synth' }, { wait: 300 }, { click: 'Save preset' }, { wait: 300 }],
   'batch3-sampler': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { beat: true }, { inst: 'sampler' }, { wait: 300 }],
   'batch3-seqmenu': [...START, { layout: 'default' }, { beat: true }, { seqMenu: 'synth' }],
@@ -916,7 +925,7 @@ async function run() {
       const id = firstTrack(debug, step.soundMenu === 'pad' ? 'drums' : 'sampler');
       debug.act('soundMenu', { track: id, pad: step.soundMenu === 'pad' ? String(debug.ui().pad[id] || 0) : '-1' });
     } else if (step.browserTo) {
-      const cap = [...frame.contentDocument.querySelectorAll('.browser-caption')].find((el) => (el.textContent || '') === step.browserTo);
+      const cap = [...frame.contentDocument.querySelectorAll('.browser-caption')].find((el) => (el.textContent || '').trim().startsWith(step.browserTo));
       if (cap) /** @type {any} */ (cap).scrollIntoView({ block: 'start' });
     } else if (step.padDrag) {
       const kit = firstTrack(debug, 'drums');

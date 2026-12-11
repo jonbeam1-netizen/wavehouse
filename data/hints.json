@@ -41,6 +41,10 @@
       "name": "Position",
       "text": "Where the music is: bar . beat . step."
     },
+    "top.time": {
+      "name": "Time",
+      "text": "Where the music is in minutes and seconds, from the start of the song (00:00.0)."
+    },
     "top.load": {
       "name": "Voices and load",
       "text": "Notes sounding now, and how busy the sound engine is (100% = one core full)."

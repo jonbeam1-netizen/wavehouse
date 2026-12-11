@@ -515,7 +515,7 @@ export function createWorkspace(ctx) {
      * @returns {void}
      */
     meter(m, song, ui, now, fromStep) {
-      top.meter(m, now, fromStep);
+      top.meter(m, now, fromStep, song.bpm);
       tray.meter(m.tracks || {}, now);
       if (shown(ui, 'sequencer')) seq.meter(m.tracks || {}, now);
       const sources = Array.isArray(m.sources) ? m.sources : [];

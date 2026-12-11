@@ -184,10 +184,18 @@ export function createTopBar(ctx) {
   // Batch 3 (item 22 L): "Save as my preset" asks for a name.
   const mineAsk = createMineAskDialog(ctx.hints && ctx.hints.screen ? ctx.hints.screen : {});
 
-  const pos = W.el('div', 'readout');
+  // Item 86: the time from the start of the song (mm:ss.t), beside the bar, in the same box. Both
+  // follow the sound clock (the engine's meter), never the frame rate.
+  const pos = W.el('div', 'readout pos-readout');
   const posText = W.el('span', 'readout-value readout-fixed-7', '001.1.1');
-  pos.append(W.el('span', 'readout-caption', 'Bar'), posText);
-  pos.dataset.hint = 'top.pos';
+  const barPart = W.el('span', 'pos-part');
+  barPart.append(W.el('span', 'readout-caption', 'Bar'), posText);
+  barPart.dataset.hint = 'top.pos';
+  const timeText = W.el('span', 'readout-value readout-fixed-time', '00:00');
+  const timePart = W.el('span', 'pos-part pos-time');
+  timePart.append(timeText);
+  timePart.dataset.hint = 'top.time';
+  pos.append(barPart, W.el('span', 'pos-sep'), timePart);
 
   const limits = ctx.defs.limits;
   const bpmDef = { id: 'bpm', name: 'Tempo', kind: /** @type {'number'} */ ('number'), min: limits.bpmMin, max: limits.bpmMax, default: 120, curve: 'lin', unit: '', step: 0.01 };
@@ -267,24 +275,41 @@ export function createTopBar(ctx) {
 
 
   // Two rows (item 59): the hint bar starts the second, under the name.
+  // Item 85: the controls sit in shaded clusters, each a box of its own (theme values topbar-cluster-*),
+  // with a thin line between the parts of a cluster: the song; the transport with loop and record,
+  // then the metronome, count-in and snap; what Play starts with the pattern picker; the position and
+  // the time; the tempo with Tap. Second row: the hint bar; the windows with undo and redo (Online beside them);
+  // the load, the meter, your volume and fullscreen.
+  const div = () => W.el('span', 'topbar-cluster-div');
+  songBox.classList.add('topbar-cluster', 'cl-song');
+  pos.classList.add('topbar-cluster', 'cl-pos');
   const row1 = W.el('div', 'topbar-row topbar-row-1');
   row1.append(
-    brand, songBox, W.el('span', 'topbar-sep'),
-    W.group('topbar-group', [play, stop, loopBtn, rec]), W.group('topbar-group rec-group', [metro, countBtn, snapBtn]), mode.el, patterns.el, pos, W.group('topbar-group tempo-group', [tempo.el, tapBtn]),
+    brand, songBox,
+    W.group('topbar-cluster cl-transport', [W.group('topbar-group', [play, stop, loopBtn, rec]), div(), W.group('topbar-group rec-group', [metro, countBtn, snapBtn])]),
+    W.group('topbar-cluster cl-pattern', [mode.el, div(), patterns.el]),
+    pos,
+    W.group('topbar-cluster topbar-group tempo-group', [tempo.el, tapBtn]),
   );
   const row2 = W.el('div', 'topbar-row topbar-row-2');
   row2.append(
     hintBar.el,
     // The window buttons and the Layout menu stay together.
-    winGroup,
+    W.group('topbar-cluster cl-windows', [winGroup, div(), W.group('topbar-group', [undo, redo])]),
+    // Online stays outside the clusters: its room for the players' chips is empty until a room is
+    // hosted or joined (a box round it would show that empty room).
+    onlineBox,
     W.el('span', 'topbar-spacer'),
-    W.group('topbar-group', [undo, redo]), onlineBox, engineNote, load, meter.el,
-    W.group('topbar-group out-group', [volume.el, mute]),
-    W.group('topbar-group full-group', [full]),
+    engineNote,
+    W.group('topbar-cluster cl-out', [load, meter.el, div(),
+      W.group('topbar-group out-group', [volume.el, mute]), div(),
+      W.group('topbar-group full-group', [full])]),
   );
   bar.append(row1, row2, agree.el, mineAsk.el);
   let band = '';
   let bandRoom = '';
+  let tenthsShown = true;
+  let lastTenths = -1;
 
   /**
    * Picks the band for the room the bar has now. Only a new browser window size can change it.
@@ -296,8 +321,8 @@ export function createTopBar(ctx) {
     // The least room (in rem) for each band: theme values (data/themes/default.json, "Top bar bands").
     const wide = W.tokenNumber('--topbar-band-wide', 116);
     const mid = W.tokenNumber('--topbar-band-mid', 95.5);
-    const tight = W.tokenNumber('--topbar-band-tight', 80);
-    const snug = W.tokenNumber('--topbar-band-snug', 105);
+    const tight = W.tokenNumber('--topbar-band-tight', 81);
+    const snug = W.tokenNumber('--topbar-band-snug', 107);
     const key = room.w + 'x' + room.h + '@' + rem + ':' + wide + ':' + mid + ':' + tight + ':' + snug;
     if (key === bandRoom) return;
     bandRoom = key;
@@ -307,17 +332,38 @@ export function createTopBar(ctx) {
     const now = free >= wide ? 'wide' : free >= mid ? 'mid' : free >= tight ? 'narrow' : 'tight';
     if (now === band) return;
     band = now;
+    // Item 86: tenths of a second only where the bar is wide (they fit there); the time is written
+    // again in its new form at the next meter.
+    tenthsShown = band === 'wide';
+    lastTenths = -1;
     W.setClass(bar, 'is-mid', band !== 'wide');
     W.setClass(bar, 'is-narrow', band === 'narrow' || band === 'tight');
     W.setClass(bar, 'is-tight', band === 'tight');
     // Narrow: the song's name, its mark and menu go to the second row, after the hint bar.
-    if (band === 'narrow' || band === 'tight') { if (songBox.parentElement !== row2) row2.insertBefore(songBox, winGroup); }
+    if (band === 'narrow' || band === 'tight') { if (songBox.parentElement !== row2) row2.insertBefore(songBox, row2.children[1] || null); }
     else if (songBox.parentElement !== row1) row1.insertBefore(songBox, row1.children[1] || null);
   }
   let wasRenaming = false;
   let chipsKey = '';
 
   let lastStep = -1;
+
+  /**
+   * Item 86: the time shown for a song position: "mm:ss" (two minute digits from the start, Jon:
+   * "00:00, just in case it's a long song"), with tenths ("mm:ss.t") where the bar is wide. From 100
+   * minutes on (only the very end of a 1000-bar song at 40 BPM, the longest there is) "100:00"
+   * without tenths. The box keeps the room of the longest form (view/style.css), so it never grows.
+   * @param {number} tenths  tenths of a second from the start
+   * @returns {string}
+   */
+  function timeWords(tenths) {
+    const t = Math.max(0, Math.floor(tenths));
+    const secs = Math.floor(t / 10);
+    const min = Math.floor(secs / 60);
+    const ss = String(secs % 60).padStart(2, '0');
+    if (min >= 100) return min + ':' + ss;
+    return String(min).padStart(2, '0') + ':' + ss + (tenthsShown ? '.' + (t % 10) : '');
+  }
 
   return {
     el: bar,
@@ -442,14 +488,23 @@ export function createTopBar(ctx) {
      * @param {import('../engine/messages.js').Meter} m
      * @param {number} now
      * @param {number} fromStep   where play starts (shown while stopped)
+     * @param {number} [bpm]       the song's tempo, for the time (item 86)
      * @returns {void}
      */
-    meter(m, now, fromStep) {
+    meter(m, now, fromStep, bpm) {
       meter.update({ peaks: m.master, now });
       W.setText(voicesText, String(m.voices));
       W.setText(loadText, Math.round(m.load * 100) + '%');
       // The sound thread keeps time even when stopped; the position
       // shown is the song's only while playing.
+      // Item 86: the time at the same place, from the song's tempo (one step is a sixteenth: 15 / bpm
+      // seconds). While stopped it is the play start's; during a count-in it waits at the start.
+      const at = Math.max(0, m.playing ? (m.step || 0) : (fromStep || 0));
+      const tenths = Math.floor((at * 150) / Math.max(1, bpm || 120) + 1e-6);
+      if (tenths !== lastTenths) {
+        lastTenths = tenths;
+        W.setText(timeText, timeWords(tenths));
+      }
       // A count-in counts up to the start from below zero ("-01.1.1"): the same width as a bar number.
       if (m.countIn > 0 && !m.playing) {
         const left = -Math.ceil(m.countIn - 1e-6);
