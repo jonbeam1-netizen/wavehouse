@@ -37,8 +37,8 @@ export const TOOL_ICONS = Object.freeze({
   ],
   // A knife, point up: the blade with its straight back and curved edge, and the handle below.
   slice: [
-    'M9 12.5V3c3 1.6 4.5 4.6 4.5 9.5z',
-    'M9.8 12.5v5M12.2 12.5v5M9.8 17.5h2.4',
+    'M7.5 12V2.5c4 1.8 6 5 6 9.5z',
+    'M8.5 12v5.5h3.5V12',
   ],
   // A selection box drawn in dashes, a pointer arrow at its corner.
   select: [

@@ -554,7 +554,7 @@
     {"name": "pl-snap-name", "value": "var(--text-1)", "about": "Item 95: the name of the snap in force beside the magnet.", "group": "Playlist tool row (item 95)"},
     {"name": "pl-snap-dot", "value": "var(--accent)", "about": "Item 95: the round mark before the snap in force in the magnet's menu.", "group": "Playlist tool row (item 95)"},
     {"name": "pl-snap-dot-off", "value": "var(--line-3)", "about": "Item 95: the empty round mark before every other snap in the menu.", "group": "Playlist tool row (item 95)"},
-    {"name": "pl-snap-fine", "value": "var(--text-3)", "about": "Item 95: a snap in the menu that cannot be picked yet (finer than where blocks can sit in the song).", "group": "Playlist tool row (item 95)"},
+    {"name": "pl-snap-fine", "value": "#5f5d58", "about": "Item 95: a snap in the menu that cannot be picked yet (finer than where blocks can sit in the song).", "group": "Playlist tool row (item 95)"},
     {"name": "pl-snap-sep", "value": "var(--line-2)", "about": "Item 95: the line between groups in the magnet's menu.", "group": "Playlist tool row (item 95)"},
     {"name": "pl-start", "value": "var(--accent)", "about": "The play start mark in the ruler.", "group": "Playlist colours"},
     {"name": "pl-start-line", "value": "rgba(232, 178, 74, 0.3)", "about": "The play start's line down the rows.", "group": "Playlist colours"},

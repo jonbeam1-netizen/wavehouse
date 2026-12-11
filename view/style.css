@@ -637,7 +637,7 @@
   --pl-snap-name: var(--text-1);
   --pl-snap-dot: var(--accent);
   --pl-snap-dot-off: var(--line-3);
-  --pl-snap-fine: var(--text-3);
+  --pl-snap-fine: #5f5d58;
   --pl-snap-sep: var(--line-2);
   --pl-start: var(--accent);
   --pl-start-line: rgba(232, 178, 74, 0.3);
