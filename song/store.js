@@ -210,6 +210,7 @@ export function knobKey(edit) {
  * one block (placeSet), one marker (markerSet), one automation point (autoPointSet: it sets tick,
  * value and tension outright and never depends on its old value or on the other points), one LFO
  * shape (lfoSet) or drawn curve (curveSet, format 13), and a batch made only of these (a group of notes or blocks dragged together).
+ * Never a patternFit, nor a batch that holds one (a note drag that fits its pattern): every step of it is sent.
  * `key`: two edits with the same key set the very same values (the newer replaces the older).
  * `things`: what they touch. Two thin edits whose things do not meet give the same song in either
  * order (none of them can make another one fit or not fit). Null for every other edit.
@@ -230,8 +231,11 @@ export function thinInfo(edit) {
     case OP.autoPointSet: thing = 'point|' + edit.autoId + '|' + edit.pointId; break;
     case OP.lfoSet: thing = 'lfo|' + edit.trackId + '|' + edit.index; break;
     case OP.curveSet: thing = 'curve|' + edit.trackId + '|' + edit.index; break;
-    // The length of a pattern, worked out on its notes (item 78): a drag of notes sends it along.
-    case OP.patternFit: return typeof edit.patternId === 'string' ? { key: 'patternFit|' + edit.patternId, things: ['fit|' + edit.patternId] } : null;
+    // The length of a pattern, worked out on its notes (item 78), is never thin, and neither is a drag
+    // step that carries one (Fable review, finding 2): what a fit does to the blocks depends on the
+    // length before it, so a step left out (thinned, or merged into the next) or two steps in another
+    // order can leave a friend's blocks another length.
+    case OP.patternFit: return null;
     case OP.batch: {
       if (!Array.isArray(edit.edits) || edit.edits.length === 0) return null;
       /** @type {string[]} */

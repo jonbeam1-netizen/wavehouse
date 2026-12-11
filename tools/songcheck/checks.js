@@ -3039,6 +3039,11 @@ export function runChecks(recorded) {
       ok(st.undo() && hashSong(st.song) === before, 'second undo: LA ' + st.song.placements.LA.lengthSteps);
       return true;
     });
+    r.check('finding 2: a fit, and a drag step that carries one, are never thin (every step is sent, none merged, none reordered); a drag without one still is', () => {
+      ok(thinInfo(fit) === null, 'a fit is thin');
+      ok(thinInfo(mv(400)) === null, 'a drag step with a fit is thin');
+      return thinInfo({ op: 'batch', edits: [{ op: 'noteSet', patternId: 'P1', trackId: 'A', noteId: 'n2', changes: { start: 400 } }] }) !== null || 'a plain note drag is no longer thin';
+    });
     r.check('finding 1: the same drag with a friend (two stores): both songs are the same after the gesture, its undo and its redo', () => {
       const d = duo();
       for (const st of [d.G, d.H]) {
