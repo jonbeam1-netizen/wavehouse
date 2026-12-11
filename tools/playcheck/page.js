@@ -71,6 +71,10 @@
 // Results show on the page and on window.GAME.debug.playCheck.
 
 import { SAVE_VERSION } from '../../version.js';
+import { checkItem92Playlist } from './item92playlist.js';
+
+/** ?only=item92pl runs only the playlist part of item 92 (after the start checks), for quick work on it. */
+const ONLY = new URLSearchParams(location.search).get('only') || '';
 
 /**
  * @typedef {Object} Result
@@ -181,6 +185,13 @@ async function main() {
   if (!results[0].pass) { render(); return; }
   const d = win.GAME.debug;
   check('it starts muted from the address', d.info().mutedByAddress === true);
+  if (ONLY === 'item92pl') {
+    await checkItem92Playlist(win, d, { check, sleep, until, shown });
+    check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
+    frame.remove();
+    render();
+    return;
+  }
 
   d.act('newSong');
   await sleep(600);
@@ -298,6 +309,7 @@ async function main() {
   await checkBatch4(win, d);
   await checkSustain(win, d);
   await checkBatch5a(win, d);
+  await checkItem92Playlist(win, d, { check, sleep, until, shown });
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();

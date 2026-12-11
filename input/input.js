@@ -135,7 +135,14 @@
 //                    gesture }         blocks dragged in time and up or down to other lanes
 //   placeResize    { origin, edge: 'start'|'end', dStep, unit, phase, gesture, grab }   an edge dragged
 //                  (the start edge trims the block from the left; unit: the grid step in use)
-//   placeRemove    { ids, gesture? }   right click, or a right-drag rubbing out along the way
+//   placeRemove    { ids, gesture? }   right click, or a right-drag rubbing out along the way (item 92: every
+//                                      block the path crosses, however fast)
+//   placePaintRun  { lane, anchor, from, to, gesture }   item 92: Shift + drag on empty space, Draw tool:
+//                                      a run of the brush along the lane
+//   placeKnife     { knife | null }, placeSlice { cuts, gesture }   item 92: right-click and hold on empty
+//                                      space, then drag: a knife; let go and the blocks it crossed are cut
+//   placeMove      also from Shift + Alt + wheel over a block (item 92: a nudge by the snap)
+//   laneMove       { lane, dir }       item 92: Shift + wheel over a lane's name (data-wheel-action)
 //   placeSelect    { ids, add?, toggle? }, placeBox { box | null }   picking blocks, the box being drawn
 //   placeSplit     { id, step }        the Split tool cut a block
 //   placeOpen      { id }              a double-click on a block: its pattern in the piano roll (an automation
@@ -148,7 +155,8 @@
 //   songSeek       { step } or { marker }   a click on the ruler, or on a marker
 //   loopSet        { startStep, endStep, phase, on? }   a drag on the ruler: a new loop region, one
 //                  of its ends, or the whole region moved (item 79); on: false only from Escape
-//   markerAdd      { step }            a double-click on the ruler
+//   markerAdd      { step? }           the + Marker button or Alt+T (at the play start); item 92: a double-
+//                                      click on the ruler now switches the loop off (loopSet on: false)
 //   markerMove     { id, step, phase, gesture }, markerMenu { id }, markerRemove { id }
 //   surfaceHover   also { surface: 'playlist', target: {part, id, markerId, lane, step} | null }
 //   The patterns (view/patternList.js; all data-action clicks and data-context right clicks):

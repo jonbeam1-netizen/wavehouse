@@ -678,6 +678,8 @@ export function startPointer(deps) {
   /** @type {Element|null} */
   let turning = null;
   let lastTurnAt = -Infinity;
+  /** Item 92: wheel pixels short of a whole notch, per data-wheel-action. @type {Map<string, number>} */
+  const wheelActionRest = new Map();
 
   root.addEventListener('wheel', (ev) => {
     const cfg = deps.drag();
@@ -694,6 +696,26 @@ export function startPointer(deps) {
         h.wheel(ws.ctx, hitAt(ws, ev), { dx: ev.deltaX * lineScale, dy: ev.deltaY * lineScale, ctrl: ev.ctrlKey || ev.metaKey, shift: ev.shiftKey, alt: ev.altKey });
         return;
       }
+    }
+    // Item 92: an element with data-wheel-action turns the wheel into that action, one a notch,
+    // { ...its data fields, dir: 1 down / -1 up }; data-wheel-shift="1": only while Shift is held
+    // (the playlist's lane names: Shift + wheel moves a lane). Trackpad ticks are added up.
+    const wheeled = ev.target instanceof Element ? ev.target.closest('[data-wheel-action]') : null;
+    if (wheeled instanceof HTMLElement && root.contains(wheeled) && (wheeled.dataset.wheelShift !== '1' || ev.shiftKey)) {
+      ev.preventDefault();
+      const lineScale = ev.deltaMode === 1 ? 33 : ev.deltaMode === 2 ? 300 : 1;
+      const raw = (Math.abs(ev.deltaY) >= Math.abs(ev.deltaX) ? ev.deltaY : ev.deltaX) * lineScale;
+      const action = wheeled.dataset.wheelAction || '';
+      const rest = (wheelActionRest.get(action) || 0) + raw / 100;
+      const steps = Math.trunc(rest);
+      wheelActionRest.set(action, rest - steps);
+      /** @type {Object<string, any>} */
+      const fields = {};
+      for (const [key, value] of Object.entries(wheeled.dataset)) {
+        if (key !== 'wheelAction' && key !== 'wheelShift' && key !== 'hint' && key !== 'action') fields[key] = value;
+      }
+      for (let i = 0; i < Math.abs(steps); i++) emit(action, Object.assign({}, fields, { dir: Math.sign(steps) }));
+      return;
     }
     const el = findControl(ev.target, root);
     const kind = el ? el.dataset.control : '';

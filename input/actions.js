@@ -235,6 +235,25 @@ export const ACTION_PLACE_RESIZE = 'placeResize';
 export const ACTION_PLACE_COPY = 'placeCopy';
 /** Remove blocks. { ids, gesture? } */
 export const ACTION_PLACE_REMOVE = 'placeRemove';
+/**
+ * Item 92 (playlist): Shift + drag on empty space with the Draw tool paints a run of blocks along
+ * the lane, back to back, as long as the brush (FL's paint drag). Every slot of the brush's length,
+ * counted from anchor, that the stretch [from, to] touches gets a block when it is free.
+ * { lane, anchor, from, to, gesture }
+ */
+export const ACTION_PLACE_PAINT_RUN = 'placePaintRun';
+/**
+ * Item 92 (playlist): the knife of a right-click-and-hold drag, while it is drawn (null when it is
+ * let go). { knife: {x0, y0, x1, y1, cuts: [{id, step}]} | null } (canvas px; cuts: where each block is cut)
+ */
+export const ACTION_PLACE_KNIFE = 'placeKnife';
+/** Item 92 (playlist): cut blocks where the knife crossed them, one undo step. { cuts: [{id, step}], gesture } */
+export const ACTION_PLACE_SLICE = 'placeSlice';
+/**
+ * Item 92 (playlist): Shift + wheel over a lane's name moves the lane up or down (its blocks and its
+ * mute trade places with the next lane's; FL's reorder of tracks). { lane, dir: -1|1 }
+ */
+export const ACTION_LANE_MOVE = 'laneMove';
 /** Cut a block in two at a song step (the Split tool). { id, step } */
 export const ACTION_PLACE_SPLIT = 'placeSplit';
 /** Open a block's pattern in the piano roll (a double-click). { id } */

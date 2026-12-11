@@ -41,7 +41,7 @@ import { drawPatternPicture, blockPatternChoices, patternName, patternToken, pat
 import { STEPS_PER_BAR, TICKS_PER_STEP, placementOffset, placementQuiet, laneMuted } from '../song/song.js';
 import { sortedPoints, autoShape } from '../song/auto.js';
 import { PL_SNAPS, PL_TOOLS, PL_ZOOM, brushLength } from '../uiState.js';
-import { ACTION_LOOP_TOGGLE, ACTION_PLACE_MENU, ACTION_MARKER_ADD, ACTION_PLAYLIST_FIT, ACTION_COMPACT_TOGGLE, ACTION_FOLLOW_TOGGLE, ACTION_LANE_MUTE } from '../input/actions.js';
+import { ACTION_LOOP_TOGGLE, ACTION_PLACE_MENU, ACTION_MARKER_ADD, ACTION_PLAYLIST_FIT, ACTION_COMPACT_TOGGLE, ACTION_FOLLOW_TOGGLE, ACTION_LANE_MUTE, ACTION_LANE_MOVE } from '../input/actions.js';
 import { createPresenceLayer } from './presence.js';
 import { createPlaylistMenu } from './playlistMenu.js';
 import { createPatternList } from './patternList.js';
@@ -132,7 +132,7 @@ export function createPlaylistPane(ctx) {
   snapBox.el.classList.add('pl-snap-box');
   snapBox.el.dataset.hint = 'Snap: what blocks, the loop and the play start land on: bars, beats or single steps. Hold Alt while dragging for single steps.';
   const blockBtn = button('pill-btn pl-head-btn pl-block-btn', 'Block', ACTION_PLACE_MENU, 'The picked blocks: name, colour, which pattern they play, a copy of their own, split, loop, duplicate');
-  const markerBtn = button('pill-btn pl-head-btn', '+ Marker', ACTION_MARKER_ADD, 'Add a marker at the play start (or double-click the ruler). Click a marker to play from it, drag it to move it, double-click it to name it, right click removes it.');
+  const markerBtn = button('pill-btn pl-head-btn', '+ Marker', ACTION_MARKER_ADD, 'Add a marker at the play start (or Alt+T). Click a marker to play from it, drag it to move it, double-click it to name it, right click removes it.');
   // The same switch as the top bar's Loop (batch 2): its words are in data/hints.json ("loopToggle").
   const loopBtn = button('pill-btn pl-head-btn', 'Loop', ACTION_LOOP_TOGGLE);
   // Batch 2 (item 22 H): follow the play marker (the same switch as the Piano roll's); its words are
@@ -442,6 +442,29 @@ export function createPlaylistPane(ctx) {
       c.setLineDash([4, 3]);
       c.lineWidth = 1;
       c.strokeRect(Math.round(b.x0) + 0.5, Math.round(b.y0) + 0.5, Math.round(b.x1 - b.x0), Math.round(b.y1 - b.y0));
+      c.setLineDash([]);
+    }
+    // Item 92: the knife of a right-click-and-hold drag, and a cut line on each block where it
+    // would be cut when the button is let go.
+    if (pl.knife) {
+      const k = pl.knife;
+      c.strokeStyle = W.token('--pl-cut-line');
+      c.lineWidth = 2;
+      for (const cutAt of k.cuts) {
+        const r = blocks.find((q) => q.id === cutAt.id);
+        if (!r) continue;
+        const x = Math.round(xOf(cutAt.step));
+        c.beginPath();
+        c.moveTo(x, r.y);
+        c.lineTo(x, r.y + r.h);
+        c.stroke();
+      }
+      c.lineWidth = 1;
+      c.setLineDash([4, 3]);
+      c.beginPath();
+      c.moveTo(k.x0, k.y0);
+      c.lineTo(k.x1, k.y1);
+      c.stroke();
       c.setLineDash([]);
     }
     c.restore();
@@ -835,7 +858,9 @@ export function createPlaylistPane(ctx) {
     // The Draw tool over empty space: the block a click would paint (nothing while blocks are
     // picked, because a click then only lets go of them).
     let painting = false;
-    if (song && hv && hv.part === 'row' && pl.tool === 'draw' && !pl.picked.size) {
+    // Item 92: not while the knife is out, nor where a block now lies (a paint run went over it).
+    const covered = !!song && !!hv && Object.values(song.placements).some((q) => q.lane === hv.lane && q.startStep <= hv.step && hv.step < q.startStep + q.lengthSteps);
+    if (song && hv && hv.part === 'row' && pl.tool === 'draw' && !pl.picked.size && !pl.knife && !covered) {
       // Item 58: the Draw tool puts down an automation clip when one of its blocks was pressed last.
       const auto = ui.paintAuto && song.autos ? song.autos[ui.paintAuto] : null;
       const pat = auto ? { id: auto.id, lengthSteps: auto.lengthSteps, color: auto.color, name: auto.name, parts: {} } : song.patterns[ui.patternId];
@@ -897,6 +922,10 @@ export function createPlaylistPane(ctx) {
       const row = W.el('div', 'pl-name');
       row.style.height = geo.rowH + 'px';
       row.dataset.hint = 'pl.lane|Track ' + (i + 1);
+      // Item 92: Shift + wheel over the name moves the lane up or down (input/pointer.js).
+      row.dataset.wheelAction = ACTION_LANE_MOVE;
+      row.dataset.wheelShift = '1';
+      row.dataset.lane = String(i);
       W.setClass(row, 'is-alt', i % 2 === 1);
       W.setClass(row, 'is-muted', off);
       const light = button('pl-light', '', ACTION_LANE_MUTE);
