@@ -1470,6 +1470,38 @@ export const CASES = [
     after: (c) => { c.d.ui().ownSounds.sending = []; c.d.ui().online = null; c.d.act('menu', { id: 'online' }); },
   },
 
+  // ------------------------------------------------------------------ batch 3: My sounds, Settings
+  {
+    item: 'B3a', name: '"Save as my preset": a name My sounds already has is typed ("Save" turns "Replace", the line under the field says so; Cancel and the field stay put)',
+    prep: (c) => {
+      const mine = c.d.defs().mine;
+      if (mine && !mine.some((/** @type {any} */ p) => p.id === 'steady1')) mine.push({ id: 'steady1', name: 'Steady Bass', kind: 'synth', tag: '', params: {}, mods: [], lfos: [], sound: null, savedAt: '' });
+      c.d.act('mineAsk', { id: trackOf(c, 'synth') });
+    },
+    subject: (c) => c.q('.mine-ask-save'),
+    around: (c) => [c.q('.mine-ask-cancel'), c.q('.mine-ask-name'), c.q('.mine-ask-pop .agree-foot')].filter(Boolean),
+    states: ['Fresh name', 'steady bass', 'Fresh name'].map((name) => (/** @type {Ctx} */ c) => {
+      const f = /** @type {HTMLInputElement|null} */ (c.q('.mine-ask-name'));
+      if (f) { f.value = name; f.dispatchEvent(new c.win.Event('input', { bubbles: true })); }
+    }),
+    after: (c) => {
+      c.d.act('cancel');
+      const mine = c.d.defs().mine;
+      const i = mine ? mine.findIndex((/** @type {any} */ p) => p.id === 'steady1') : -1;
+      if (i >= 0) mine.splice(i, 1);
+    },
+  },
+  {
+    item: 'B3b', name: 'Settings: the piano roll snap picked (the lit button moves; the buttons and the rows under them stay put)',
+    prep: (c) => { if (c.d.ui().menu !== 'settings') c.d.act('menu', { id: 'settings' }); },
+    subject: (c) => c.q('.prefs-pick[data-key="rollSnap"].is-on'),
+    text: (c) => String(c.d.ui().prefs.rollSnap),
+    around: (c) => [...all(c.q('.prefs-setting'), '.prefs-pick, .prefs-name')],
+    states: ['96', '8', '24'].map((v) => (/** @type {Ctx} */ c) => { c.d.act('settingPick', { key: 'rollSnap', value: v }); }),
+    after: (c) => { c.d.act('menu', { id: 'settings' }); },
+    sameWidthOk: true,
+  },
+
   // ------------------------------------------------------------------ the title screen
   {
     item: 'X1', name: 'title screen: the sound switch "Sound on" / "Muted" (a title screen as a player not muted by the address sees it)',

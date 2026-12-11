@@ -54,6 +54,14 @@
 //   - item 68 (checkItem68): the top bar's fullscreen button, pressed with the real pointer, asks the
 //     browser (a check page's frame may not fill the screen: then the game says so, no error); the
 //     page going into and out of fullscreen lights the button and changes its words; its hint
+//   - batch 3 (checkBatch3): "Save preset" in a synth window's preset bar asks for a name (Enter
+//     keeps it), the sampler's ⋯ menu in the sequencer does too (Save clicked); both show under My sounds
+//     in the Browser with their kind's symbol, kept in their own storage entry; a click hears one, its
+//     arrow loads it (the whole patch, one undo step, its name in the song); the same name asks to
+//     replace; rename (Enter), search, delete asks first (Keep, then Delete), Bring back; Escape calls
+//     the question off; one and all saved to a file and that file imported again (names get a number);
+//     a file that is not presets, and one with a broken preset in it, are refused or cut, with the
+//     reason shown; Settings' own defaults clicked (snaps, new note length, the PC piano's octave, kept)
 //   - item 60 (checkItem60): the hint bar says in plain words what a synth part (oscillator, filter,
 //     routes) and a modulation source (envelope, LFO, random) is
 // Before a click on a canvas (or a look at the screen) that must show what just changed, it waits
@@ -286,6 +294,7 @@ async function main() {
   await checkBatch2(win, d);
   await checkItem83(win, d);
   await checkItem80(win, d);
+  await checkBatch3(win, d);
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
@@ -2958,3 +2967,243 @@ async function checkItem78(win, d) {
  * @returns {void}
  */
 function ok(cond, msg) { if (!cond) throw new Error(msg); }
+
+/**
+ * Batch 3 (items 22 L, A, C), with the real pointer and keys. What was kept on this PC before (My
+ * sounds, the settings) is put back at the end.
+ * @param {any} win
+ * @param {any} d
+ * @returns {Promise<void>}
+ */
+async function checkBatch3(win, d) {
+  const doc = win.document;
+  const song = () => d.song();
+  const ui = () => d.ui();
+  const MINE_KEY = 'wavehouse.mine.v1';
+  const SET_KEY = 'wavehouse.v' + SAVE_VERSION;
+  const kept = { mine: win.localStorage.getItem(MINE_KEY), set: win.localStorage.getItem(SET_KEY) };
+  win.localStorage.removeItem(MINE_KEY);
+  d.mine.reload();
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+  d.act('cancel');
+  if (d.sessionStore.session.playing) d.act('playToggle');
+  d.act('newSong');
+  await sleep(600);
+  if (!ui().browserOpen) d.act('paneToggle', { id: 'browser' });
+  const synth = song().trackOrder.find((/** @type {string} */ t) => song().tracks[t].kind === 'synth');
+  d.act('trackSelect', { id: synth });
+  d.windows.instrument(synth);
+  await shown(d);
+  /** @param {string} sel @returns {HTMLElement|null} the first one on show */
+  const vis = (sel) => /** @type {HTMLElement|null} */ ([...doc.querySelectorAll(sel)].find((e) => e.getClientRects().length > 0) || null);
+  /** @param {HTMLInputElement} f @param {string} text */
+  const typeInto = (f, text) => { f.focus(); f.value = text; f.dispatchEvent(new win.Event('input', { bubbles: true })); };
+  /** @param {EventTarget} t @param {string} code @param {string} key */
+  const keyDown = (t, code, key) => t.dispatchEvent(new win.KeyboardEvent('keydown', { code, key, bubbles: true, cancelable: true }));
+  const list = () => d.mine.list();
+  const stored = () => { try { return JSON.parse(win.localStorage.getItem(MINE_KEY) || 'null'); } catch (e) { return null; } };
+  const askOpen = () => { const p = doc.querySelector('.mine-ask-pop'); return !!p && !p.hidden; };
+
+  // ---- "Save preset" in the synth window: the question, a name typed, Enter.
+  d.act('paramChange', { target: { scope: synth, param: 'filter1.cutoff' }, value: 2345, phase: 'end', gesture: 'b3-cut' });
+  await shown(d);
+  const bar = vis('.preset-bar .preset-mine');
+  if (bar) press(win, bar);
+  await shown(d);
+  const field = /** @type {HTMLInputElement|null} */ (doc.querySelector('.mine-ask-name'));
+  await until(() => !!field && doc.activeElement === field, 1000);
+  check('batch 3: "Save preset" in the synth window\'s preset bar asks for a name, starting with the sound\'s name, the field has the keys',
+    !!bar && askOpen() && !!field && doc.activeElement === field && field.value.length > 0, JSON.stringify({ bar: !!bar, open: askOpen(), value: field && field.value }));
+  const hash0 = d.hash();
+  if (field) { typeInto(field, 'Check Bass'); keyDown(field, 'Enter', 'Enter'); }
+  await shown(d);
+  const p1 = list()[0];
+  const st1 = stored();
+  check('batch 3: Enter keeps it in My sounds (its own storage entry, every param), the question closes, the instrument is named after it in the song',
+    list().length === 1 && !!p1 && p1.name === 'Check Bass' && p1.kind === 'synth' && p1.params['filter1.cutoff'] === song().tracks[synth].params['filter1.cutoff'] && !askOpen()
+    && !!st1 && st1.presets.length === 1 && song().tracks[synth].preset.id === 'mine:' + (p1 && p1.id) && song().tracks[synth].preset.name === 'Check Bass' && d.hash() !== hash0,
+    JSON.stringify({ n: list().length, p: p1 && [p1.name, p1.kind], open: askOpen(), preset: song().tracks[synth].preset }));
+  const item1 = vis('.browser-mine .mine-item');
+  check('batch 3: it shows under My sounds in the Browser, with the symbol of its kind and its name', !!item1 && !!item1.querySelector('.kind-synth') && /Check Bass/.test(item1.textContent || ''),
+    item1 ? item1.innerHTML.slice(0, 160) : 'none');
+  const hintSave = bar && d.hints ? JSON.stringify(d.hints.about(bar)) : '';
+  check('batch 3: the hint bar says what "Save preset" does', /My sounds/.test(hintSave), hintSave.slice(0, 160));
+
+  // ---- the sampler: its ⋯ menu in the sequencer, the Save button clicked.
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+  d.act('trackAdd', { kind: 'sampler' });
+  const smp = ui().selectedTrack;
+  d.windows.show('sequencer');
+  d.act('seqMenu', { track: smp, pitch: '-1' });
+  await shown(d);
+  const menuBtn = vis('.seq-menu .seq-menu-mine');
+  if (menuBtn) press(win, menuBtn);
+  await shown(d);
+  const f2 = /** @type {HTMLInputElement|null} */ (doc.querySelector('.mine-ask-name'));
+  if (f2) typeInto(f2, 'Check Air');
+  const saveBtn = vis('.mine-ask-save');
+  if (saveBtn) press(win, saveBtn);
+  await shown(d);
+  const p2 = list().find((/** @type {any} */ p) => p.kind === 'sampler');
+  check('batch 3: a sampler\'s ⋯ menu in the sequencer has "Save as my preset…"; Save clicked keeps it (as a sampler, with its built-in sound)',
+    !!menuBtn && !!p2 && p2.name === 'Check Air' && !!p2.sound && p2.sound.kind === 'builtin' && list().length === 2 && !askOpen(),
+    JSON.stringify({ menu: !!menuBtn, n: list().length, p2: p2 && [p2.name, p2.sound] }));
+  const smpItem = vis('.browser-mine .mine-item[data-id="mine:' + (p2 && p2.id) + '"]');
+  check('batch 3: the sampler one shows with the sampler\'s symbol', !!smpItem && !!smpItem.querySelector('.kind-sampler'));
+
+  // ---- the same name again: it says so and the button says Replace; Escape calls it off.
+  d.act('trackSelect', { id: synth });
+  d.act('mineAsk', { id: synth });
+  await shown(d);
+  const f3 = /** @type {HTMLInputElement|null} */ (doc.querySelector('.mine-ask-name'));
+  if (f3) typeInto(f3, 'check bass');
+  await shown(d);
+  const taken = doc.querySelector('.mine-ask-taken');
+  const replaceSaid = !!taken && taken.classList.contains('is-on') && /Replace/.test((vis('.mine-ask-save') || {}).textContent || '');
+  if (f3) keyDown(f3, 'Escape', 'Escape');
+  await shown(d);
+  check('batch 3: a name My sounds already has (any case) is said, the button says Replace; Escape calls the question off, nothing kept',
+    replaceSaid && !askOpen() && list().length === 2, JSON.stringify({ replaceSaid, open: askOpen(), n: list().length }));
+  d.act('mineAsk', { id: synth });
+  await shown(d);
+  const f4 = /** @type {HTMLInputElement|null} */ (doc.querySelector('.mine-ask-name'));
+  if (f4) { typeInto(f4, 'Check Bass'); keyDown(f4, 'Enter', 'Enter'); }
+  await shown(d);
+  check('batch 3: saved under a name it has replaces that one (still two)', list().length === 2 && list()[0].name === 'Check Bass' && list()[0].id === (p1 && p1.id));
+
+  // ---- a click hears it, its arrow loads it (the whole patch, one undo step).
+  d.act('presetLoad', { id: d.defs().presets.synth[2].id });
+  await shown(d);
+  const loaded0 = d.hash();
+  const c0 = d.meter().previews || 0;
+  const it = vis('.browser-mine .mine-item[data-id="mine:' + (p1 && p1.id) + '"]');
+  if (it) { it.scrollIntoView({ block: 'center' }); press(win, it); }
+  const heard = await until(() => (d.meter().previews || 0) > c0, 4000);
+  check('batch 3: a click on one of My sounds plays it (a preview), the song stays the same', !!it && heard && d.hash() === loaded0 && d.outputPeakNow() === 0,
+    JSON.stringify({ it: !!it, heard, same: d.hash() === loaded0 }));
+  const loadBtn = it && it.parentElement ? /** @type {HTMLElement|null} */ (it.parentElement.querySelector('.sound-load')) : null;
+  if (loadBtn) press(win, loadBtn);
+  await shown(d);
+  const t = song().tracks[synth];
+  const same = !!p1 && Object.keys(p1.params).every((k) => t.params[k] === list()[0].params[k]) && JSON.stringify(t.mods) === JSON.stringify(list()[0].mods);
+  check('batch 3: its arrow loads it on the synth: every param, its routes, its name in the song (what a friend gets in the edit)',
+    !!loadBtn && same && t.preset.name === 'Check Bass' && ui().patch[synth].id === 'mine:' + (p1 && p1.id), JSON.stringify({ load: !!loadBtn, same, preset: t.preset }));
+  d.act('undo');
+  await shown(d);
+  check('batch 3: one undo takes that load back', d.hash() === loaded0);
+
+  // ---- rename (Enter), search.
+  const ren = vis('.browser-mine .mine-ren');
+  if (ren) press(win, ren);
+  await shown(d);
+  const rf = /** @type {HTMLInputElement|null} */ (vis('.browser-mine .mine-rename'));
+  if (rf) {
+    typeInto(rf, 'Deep Check');
+    // The field reports its name when it loses focus. A page without focus (a hidden browser
+    // window) gets no focus events at all, so here the check sends the one the browser would.
+    if (!doc.hasFocus()) rf.dispatchEvent(new win.FocusEvent('focusout', { bubbles: true }));
+    keyDown(rf, 'Enter', 'Enter');
+  }
+  await shown(d);
+  check('batch 3: rename: the pencil, a new name, Enter (kept on this PC)', !!rf && list()[0].name === 'Deep Check' && !!stored() && stored().presets[0].name === 'Deep Check',
+    JSON.stringify({ rf: !!rf, name: list()[0].name }));
+  const sb = /** @type {HTMLInputElement|null} */ (vis('.browser-mine .sound-search'));
+  if (sb) typeInto(sb, 'air');
+  await shown(d);
+  const showing = [...doc.querySelectorAll('.browser-mine .mine-cell')].filter((c) => c.getClientRects().length > 0).length;
+  if (sb) { typeInto(sb, ''); sb.blur(); }
+  await shown(d);
+  check('batch 3: My sounds\' search box narrows the list', !!sb && showing === 1, String(showing));
+
+  // ---- delete: it asks; Keep keeps; Delete deletes; Bring back.
+  const rm = vis('.browser-mine .mine-rm');
+  if (rm) press(win, rm);
+  await shown(d);
+  const keep = vis('.browser-mine .mine-keep');
+  const asked = !!keep && list().length === 2;
+  if (keep) press(win, keep);
+  await shown(d);
+  const kept1 = list().length === 2 && !vis('.browser-mine .mine-keep');
+  const rm2 = vis('.browser-mine .mine-rm');
+  if (rm2) press(win, rm2);
+  await shown(d);
+  const yes = vis('.browser-mine .mine-yes');
+  if (yes) press(win, yes);
+  await shown(d);
+  const deleted = list().length === 1 && !!stored() && stored().presets.length === 1;
+  const back = vis('.browser-mine .mine-back');
+  if (back) press(win, back);
+  await shown(d);
+  check('batch 3: delete asks first ("Keep" keeps it), "Delete" deletes it (also from this PC), "Bring back" puts it back',
+    asked && kept1 && deleted && !!back && list().length === 2 && list()[0].name === 'Deep Check', JSON.stringify({ asked, kept1, deleted, back: !!back, n: list().length }));
+
+  // ---- export one and all (the downloads caught here), import them again.
+  /** @type {{name: string, href: string}[]} */
+  const downloads = [];
+  const realClick = win.HTMLAnchorElement.prototype.click;
+  win.HTMLAnchorElement.prototype.click = function () { if (this.download) downloads.push({ name: this.download, href: this.href }); else realClick.call(this); };
+  const exp = vis('.browser-mine .mine-exp');
+  if (exp) press(win, exp);
+  const all = vis('.browser-mine .mine-all');
+  if (all) press(win, all);
+  await until(() => downloads.length >= 2, 3000);
+  win.HTMLAnchorElement.prototype.click = realClick;
+  const texts = await Promise.all(downloads.map((x) => win.fetch(x.href).then((/** @type {any} */ r) => r.text()).catch(() => '')));
+  const one = texts[0] ? JSON.parse(texts[0]) : null;
+  const both = texts[1] ? JSON.parse(texts[1]) : null;
+  check('batch 3: one preset and all of them saved to files (.whpreset.json, named after it / "My sounds")',
+    downloads.length === 2 && /^Deep Check\.whpreset\.json$/.test(downloads[0].name) && /^My sounds\.whpreset\.json$/.test(downloads[1].name)
+    && !!one && one.kind === 'wavehouse-presets' && one.presets.length === 1 && !!both && both.presets.length === 2, JSON.stringify(downloads.map((x) => x.name)));
+  const imp = /** @type {HTMLInputElement|null} */ (doc.querySelector('.browser-mine .mine-import input[type=file]'));
+  if (imp && texts[1]) pickFile(win, imp, new win.File([texts[1]], 'My sounds.whpreset.json', { type: 'application/json' }));
+  await until(() => list().length === 4, 3000);
+  const names = list().map((/** @type {any} */ p) => p.name);
+  check('batch 3: that file imported again adds both, names taken get a number, the note says so',
+    list().length === 4 && names.includes('Deep Check 2') && names.includes('Check Air 2') && /Added 2/.test(ui().mine.note ? ui().mine.note.text : ''), JSON.stringify({ names, note: ui().mine.note }));
+  if (imp) pickFile(win, imp, new win.File(['hello, not presets'], 'bad.json', { type: 'application/json' }));
+  await until(() => !!ui().mine.note && ui().mine.note.error, 3000);
+  await shown(d);
+  const noteEl = vis('.browser-mine .mine-note');
+  check('batch 3: a file that is not presets is refused, the reason shows under My sounds, nothing added',
+    list().length === 4 && !!noteEl && noteEl.classList.contains('is-error') && /not a presets file/.test(noteEl.textContent || ''), noteEl ? noteEl.textContent || '' : 'no note');
+  const mixed = { kind: 'wavehouse-presets', format: 1, presets: [one.presets[0], { name: 'Evil', kind: 'synth', params: { 'filter1.cutoff': 'a lot' } }, { name: 'Evil 2', kind: 'synth', params: {}, mods: [{ id: 'x', source: 'nowhere', target: 'filter1.cutoff', amount: 9 }] }] };
+  if (imp) pickFile(win, imp, new win.File([JSON.stringify(mixed)], 'mixed.whpreset.json', { type: 'application/json' }));
+  await until(() => list().length === 5, 3000);
+  check('batch 3: a file with broken presets in it: the good one is added, the broken ones are left out and counted',
+    list().length === 5 && !list().some((/** @type {any} */ p) => /^Evil/.test(p.name)) && /2 did not pass/.test(ui().mine.note ? ui().mine.note.text : ''), JSON.stringify({ n: list().length, note: ui().mine.note }));
+
+  // ---- Settings: the snaps, the new note length, the PC piano's octave (kept on this PC).
+  d.act('menu', { id: 'settings' });
+  await shown(d);
+  const pick = (/** @type {string} */ key, /** @type {string} */ value) => { const b = vis('.topbar .prefs-pick[data-key="' + key + '"][data-value="' + value + '"]'); if (b) { b.scrollIntoView({ block: 'center' }); press(win, b); } return !!b; };
+  const got = [pick('rollSnap', '48'), pick('plSnap', '16'), pick('noteLen', '96'), pick('pcOctave', '1')];
+  await shown(d);
+  const lit = vis('.topbar .prefs-pick[data-key="rollSnap"][data-value="48"]');
+  const saved = JSON.parse(win.localStorage.getItem(SET_KEY) || '{}');
+  check('batch 3: Settings: the piano roll snap, the playlist snap, the new note length and the PC piano\'s octave, clicked: lit, applied at once, kept on this PC',
+    got.every(Boolean) && ui().roll.snap === 48 && ui().playlist.snap === 16 && ui().roll.lastLength === 96 && ui().pcBase === 60 && !!lit && lit.classList.contains('is-on')
+    && saved.rollSnap === 48 && saved.plSnap === 16 && saved.noteLen === 96 && saved.pcOctave === 1,
+    JSON.stringify({ got, snap: ui().roll.snap, pl: ui().playlist.snap, len: ui().roll.lastLength, base: ui().pcBase, saved: [saved.rollSnap, saved.plSnap, saved.noteLen, saved.pcOctave] }));
+  d.act('cancel');
+  d.act('trackSelect', { id: synth });
+  const nBefore = Object.keys((song().patterns[ui().patternId].parts[synth] || { notes: {} }).notes).length;
+  d.act('rollAdd', { pitch: 60, start: 0, gesture: 'b3-note' });
+  await shown(d);
+  const notes = Object.values((song().patterns[ui().patternId].parts[synth] || { notes: {} }).notes);
+  check('batch 3: a new note in the piano roll gets the length from Settings (1/4)', notes.length === nBefore + 1 && notes.some((/** @type {any} */ n) => n.length === 96),
+    JSON.stringify(notes.map((/** @type {any} */ n) => n.length)));
+  keyDown(win, 'Minus', '-');
+  await shown(d);
+  const saved2 = JSON.parse(win.localStorage.getItem(SET_KEY) || '{}');
+  check('batch 3: the - key moves the PC piano an octave down, and that is kept too', ui().pcBase === 48 && saved2.pcOctave === 0, JSON.stringify({ base: ui().pcBase, saved: saved2.pcOctave }));
+  check('batch 3: the speakers stay silent (muted)', d.outputPeakNow() === 0, String(d.outputPeakNow()));
+
+  // ---- put back what was kept on this PC before.
+  d.act('settingPick', { key: 'rollSnap', value: '24' });
+  d.act('settingPick', { key: 'plSnap', value: '4' });
+  d.act('settingPick', { key: 'noteLen', value: '24' });
+  if (kept.mine === null) win.localStorage.removeItem(MINE_KEY); else win.localStorage.setItem(MINE_KEY, kept.mine);
+  if (kept.set === null) win.localStorage.removeItem(SET_KEY); else win.localStorage.setItem(SET_KEY, kept.set);
+  d.mine.reload();
+  d.act('cancel');
+}

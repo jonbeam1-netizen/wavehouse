@@ -15,6 +15,10 @@ import { REFUSAL_TEXT } from '../../song/validate.js';
 import { CONVERT_TEXT, convertedNote } from '../../song/convert.js';
 import { createStore } from '../../song/store.js';
 import { fixtureDefs as defs } from '../songcheck/fixtureDefs.js';
+import {
+  cleanPreset, presetFromTrack, mineToText, mineFromText, readPresetFile, loadMine, saveMine, freeMineName,
+  mineFileName, MINE_KEY, MINE_FILE_EXT,
+} from '../../myPresets.js';
 
 /** The database the checks use (never the real one). */
 export const CHECK_DB = 'wavehouse-songs-check';
@@ -706,6 +710,105 @@ export async function runFilesChecks(onResult) {
     const hangs = await openLibrary({ indexedDB: { open() { return {}; } }, config: { openTimeoutMs: 150 } });
     const ms = Date.now() - t0;
     return throws.available === false && hangs.available === false && ms < 2000 || ms;
+  });
+
+  // ---- batch 3 (item 22 L): the player's own presets (myPresets.js). Never trusted: every preset,
+  // from storage or from a file, passes the song's own rules or is left out.
+  await check('batch 3: an instrument saved as my preset keeps every param, its routes and LFO shapes; its file text reads back the same', () => {
+    const s = createSong(defs);
+    ok(applyEdit(s, { op: 'trackAdd', track: createTrack(defs, 'synth', 'S', 'Lead', 1) }, defs) !== null, 'trackAdd');
+    ok(applyEdit(s, { op: 'paramSet', trackId: 'S', param: 'filter1.cutoff', value: 1234 }, defs) !== null, 'paramSet');
+    s.tracks.S.mods = [{ id: 'm1', source: 'lfo1', target: 'filter1.cutoff', amount: 0.5, curve: 0, via: '', way: '' }];
+    const made = presetFromTrack(s.tracks.S, '  My  Lead\n ', defs, { id: 'abc1', tag: 'lead', now: Date.UTC(2026, 11, 10) });
+    ok(!!made.preset && !made.soundLeft, 'made');
+    const p = /** @type {any} */ (made.preset);
+    ok(p.name === 'My Lead' && p.kind === 'synth' && p.tag === 'lead' && p.id === 'abc1' && p.savedAt === '2026-12-10T00:00:00.000Z', JSON.stringify([p.name, p.tag, p.id, p.savedAt]));
+    ok(JSON.stringify(Object.keys(p.params).sort()) === JSON.stringify(Object.keys(s.tracks.S.params).sort()) && p.params['filter1.cutoff'] === 1234, 'params');
+    ok(p.mods.length === 1 && p.mods[0].target === 'filter1.cutoff' && p.lfos.length === s.tracks.S.lfos.length, 'mods/lfos');
+    const text = mineToText([p], true);
+    const back = mineFromText(text, defs);
+    return back.error === '' && back.refused === 0 && JSON.stringify(back.presets[0]) === JSON.stringify(p) || JSON.stringify(back).slice(0, 300);
+  });
+  await check('batch 3: a sampler preset keeps a built-in sound; a sound file loaded into a song stays there (the preset keeps the settings)', () => {
+    const t = createTrack(defs, 'sampler', 'M', 'Smp', 0);
+    t.sound = { kind: 'builtin', id: 'thud' };
+    const a = presetFromTrack(t, 'Thud one', defs);
+    t.sound = { kind: 'file', id: 'f1' };
+    const b = presetFromTrack(t, 'File one', defs);
+    return !!a.preset && !!a.preset.sound && a.preset.sound.id === 'thud' && !a.soundLeft && !!b.preset && b.preset.sound === null && b.soundLeft
+      && a.preset.mods.length === 0 || JSON.stringify([a, b]).slice(0, 300);
+  });
+  await check('batch 3: what the song would refuse is refused (bad kind, a text where a number goes, a route from nowhere, a sampler with routes, a sound file, no name)', () => {
+    const good = { name: 'Ok', kind: 'synth', params: { 'osc1.level': 0.5 } };
+    const bad = [
+      null, 'text', [], { name: 'X', kind: 'drums', params: {} }, { name: 'X', kind: 'synth', params: { 'osc1.level': 'loud' } },
+      { name: 'X', kind: 'synth', params: {}, mods: [{ id: 'm', source: 'nowhere', target: 'osc1.level', amount: 1 }] },
+      { name: 'X', kind: 'sampler', params: {}, mods: [{ id: 'm', source: 'lfo1', target: 'x', amount: 1 }] },
+      { name: 'X', kind: 'sampler', params: {}, sound: { kind: 'file', id: 'f1' } },
+      { name: 'X', kind: 'sampler', params: {}, sound: { kind: 'builtin', id: 'not-a-sound' } },
+      { name: '   ', kind: 'synth', params: {} }, { kind: 'synth', params: {} }, { name: 'X', kind: 'synth', params: [1, 2] },
+      { name: 'X', kind: 'synth', params: {}, lfos: 'up' },
+    ];
+    const refused = bad.map((b) => cleanPreset(b, defs) === null);
+    return !!cleanPreset(good, defs) && refused.every(Boolean) || JSON.stringify(refused);
+  });
+  await check('batch 3: params out of range are brought into range, unknown ones left out, missing ones get their default; long names are cut', () => {
+    const p = cleanPreset({ name: 'N'.repeat(90), kind: 'synth', params: { 'osc1.level': 7, 'no.such.param': 3, __proto__: { x: 1 } } }, defs);
+    ok(!!p, 'kept');
+    const q = /** @type {any} */ (p);
+    return q.params['osc1.level'] === 1 && !('no.such.param' in q.params) && q.params['amp.attack'] === 5 && q.name.length === 40 || JSON.stringify(q).slice(0, 300);
+  });
+  await check('batch 3: a presets file that is not one is refused with its reason (broken, not presets, newer, empty); a mixed one keeps the good and counts the rest', () => {
+    const one = /** @type {any} */ (cleanPreset({ name: 'A', kind: 'synth', params: {} }, defs));
+    const r1 = mineFromText('{not json', defs);
+    const r2 = mineFromText(JSON.stringify({ kind: 'wavehouse-song', format: 12 }), defs);
+    const r3 = mineFromText(JSON.stringify({ kind: 'wavehouse-presets', format: 99, presets: [one] }), defs);
+    const r4 = mineFromText(JSON.stringify({ kind: 'wavehouse-presets', format: 1, presets: [] }), defs);
+    const r5 = mineFromText(JSON.stringify({ kind: 'wavehouse-presets', format: 1, presets: [one, { name: 'B', kind: 'synth', params: { 'osc1.level': 'x' } }, Object.assign({}, one, { name: 'C' }), 5] }), defs);
+    const r6 = mineFromText(JSON.stringify(Object.assign({}, one, { id: 'Bad Id!' })), defs);
+    const errs = [r1.error, r2.error, r3.error, r4.error].join();
+    return errs === 'broken,notPresets,newer,empty' && r5.error === '' && r5.presets.length === 2 && r5.refused === 2 && r5.presets[0].id !== r5.presets[1].id
+      && r6.presets.length === 1 && /^[a-z0-9]+$/.test(r6.presets[0].id) || JSON.stringify({ errs, r5: [r5.presets.length, r5.refused], r6: r6.presets.map((p) => p.id) });
+  });
+  await check('batch 3: a picked file too big, or not a file, is refused before it is read', async () => {
+    let read = false;
+    const big = await readPresetFile({ size: 9e9, text: async () => { read = true; return '{}'; } }, defs);
+    const none = await readPresetFile(null, defs);
+    const throws = await readPresetFile({ size: 10, text: async () => { throw new Error('io'); } }, defs);
+    const good = await readPresetFile({ size: 100, text: async () => mineToText([/** @type {any} */ (cleanPreset({ name: 'A', kind: 'synth', params: {} }, defs))], true) }, defs);
+    return big.error === 'tooBig' && !read && none.error === 'notAFile' && throws.error === 'broken' && good.error === '' && good.presets.length === 1
+      || JSON.stringify([big.error, read, none.error, throws.error, good.error]);
+  });
+  await check('batch 3: kept in its own storage entry and read back; a broken entry, a blocked or full storage fall back quietly', () => {
+    /** @type {Object<string, string>} */
+    const box = {};
+    const store = { getItem: (/** @type {string} */ k) => (k in box ? box[k] : null), setItem: (/** @type {string} */ k, /** @type {string} */ v) => { box[k] = v; } };
+    const a = /** @type {any} */ (cleanPreset({ id: 'aa1', name: 'A', kind: 'synth', params: {} }, defs));
+    const b = /** @type {any} */ (cleanPreset({ id: 'bb2', name: 'B', kind: 'sampler', params: {}, sound: { kind: 'builtin', id: 'tone' } }, defs));
+    ok(saveMine([a, b], store) === '' && MINE_KEY === 'wavehouse.mine.v1' && typeof box[MINE_KEY] === 'string', 'save');
+    const back = loadMine(defs, store);
+    ok(back.length === 2 && back[0].id === 'aa1' && back[1].sound && back[1].sound.id === 'tone', 'load');
+    box[MINE_KEY] = '{broken';
+    const broken = loadMine(defs, store);
+    const blocked = saveMine([a], { setItem() { throw new Error('QuotaExceededError'); } });
+    const tooBig = saveMine([a, b], store, { myPresets: { maxStoreBytes: 100 } });
+    const none = loadMine(defs, { getItem() { throw new Error('SecurityError'); } });
+    return broken.length === 0 && blocked === 'blocked' && tooBig === 'tooBig' && none.length === 0 || JSON.stringify([broken.length, blocked, tooBig, none.length]);
+  });
+  await check('batch 3: loading one into a song is a normal preset load: a friend\'s PC without it takes the edit (the whole patch and its name)', () => {
+    const p = /** @type {any} */ (cleanPreset({ id: 'abc1', name: 'Friend Bass', kind: 'synth', params: { 'osc1.level': 0.3 } }, defs));
+    const friend = createSong(defs);
+    ok(applyEdit(friend, { op: 'trackAdd', track: createTrack(defs, 'synth', 'S', 'Lead', 1) }, defs) !== null, 'trackAdd');
+    const edit = { op: 'patchLoad', trackId: 'S', params: p.params, mods: p.mods, lfos: p.lfos, preset: { id: 'mine:' + p.id, name: p.name } };
+    const undo = applyEdit(friend, JSON.parse(JSON.stringify(edit)), defs);
+    const t = friend.tracks.S;
+    return undo !== null && t.params['osc1.level'] === 0.3 && t.preset.id === 'mine:abc1' && t.preset.name === 'Friend Bass' || JSON.stringify(t.preset);
+  });
+  await check('batch 3: a taken name gets a number (per kind); a file name has only safe letters', () => {
+    const list = /** @type {any[]} */ ([{ id: 'a', name: 'Bass', kind: 'synth' }, { id: 'b', name: 'Bass 2', kind: 'synth' }, { id: 'c', name: 'Pad', kind: 'sampler' }]);
+    return freeMineName(list, 'bass', 'synth') === 'bass 3' && freeMineName(list, 'Bass', 'sampler') === 'Bass' && freeMineName(list, 'Bass', 'synth', 'a') === 'Bass'
+      && mineFileName('My <Bass>/1') === 'My Bass1' + MINE_FILE_EXT && mineFileName('???') === 'My sounds' + MINE_FILE_EXT
+      || JSON.stringify([freeMineName(list, 'bass', 'synth'), mineFileName('My <Bass>/1')]);
   });
 
   // ---- tidy up

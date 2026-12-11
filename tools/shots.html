@@ -186,6 +186,17 @@ const VIEWS = {
   // Item 83: the symbol of each instrument's kind before its name (sequencer, Browser, Instruments bar).
   'item83-seq': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { beat: true }, { only: 'sequencer' }],
   'item83-desk': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { beat: true }, { act: ['paneToggle', { id: 'browser' }], wait: 300 }],
+  // Batch 3 (item 22 L): My sounds in the Browser with three presets of the player's own (two synths,
+  // a sampler), one being heard; the delete question on one; the "Save as my preset" question; the
+  // ⋯ menu of a synth with "Save as my preset…"; Settings' own defaults (items 22 A, C).
+  'batch3-mine': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { beat: true }, { pick: 'synth' },
+    { mineSave: 'Night Bass' }, { mineSave: 'Glass Lead' }, { pick: 'sampler' }, { mineSave: 'Air Hold' }, { act: ['mineNoteClose'] }, { act: ['soundPreview', { id: 'MINE0' }], wait: 300 }],
+  'batch3-mine-delete': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { beat: true }, { pick: 'synth' },
+    { mineSave: 'Night Bass' }, { mineSave: 'Glass Lead' }, { pick: 'sampler' }, { mineSave: 'Air Hold' }, { act: ['mineDelete', { id: 'MINE1' }], wait: 300 }],
+  'batch3-ask': [...START, { layout: 'default' }, { beat: true }, { inst: 'synth' }, { wait: 300 }, { click: 'Save preset' }, { wait: 300 }],
+  'batch3-sampler': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { beat: true }, { inst: 'sampler' }, { wait: 300 }],
+  'batch3-seqmenu': [...START, { layout: 'default' }, { beat: true }, { seqMenu: 'synth' }],
+  'batch3-settings': [...START, { layout: 'default' }, { beat: true }, { act: ['settingPick', { key: 'rollSnap', value: '48' }] }, { act: ['menu', { id: 'settings' }] }, { scrollTo: '.prefs-setting', wait: 300 }],
   'batch1-browser': [...START, { layout: 'default' }, { beat: true }, { act: ['browserSearch', { id: 'bank', value: 'hat' }] }, { act: ['browserSearch', { id: 'kits', value: 'ti' }] }, { act: ['soundPreview', { id: 'rubber-sub' }], wait: 300 }],
   'batch1-browser-kits': [...START, { layout: 'default' }, { beat: true }, { act: ['browserSearch', { id: 'bank', value: 'hat' }] }, { act: ['browserSearch', { id: 'kits', value: 'ti' }] }, { act: ['soundPreview', { id: 'tight-circuit' }] }, { scrollTo: '.browser-pane .sound-search[data-id="kits"]', wait: 300 }],
   'batch1-keys': [...START, { layout: 'default' }, { song: true }, { pick: 'synth' }, { show: 'pianoroll' }, { show: 'keys' }],
@@ -701,7 +712,13 @@ async function run() {
   const compact = query.get('compact');
   if ((compact === '0' && debug.ui().compact) || (compact === '1' && !debug.ui().compact)) debug.act('compactToggle');
   for (const step of steps) {
-    if (step.act) debug.act(step.act[0], step.act[1] || {});
+    if (step.act) {
+      // Batch 3: an id "MINE<n>" names the n-th preset of My sounds ("mine:<its id>").
+      const f = Object.assign({}, step.act[1] || {});
+      const mine = debug.defs().mine || [];
+      if (typeof f.id === 'string' && /^MINE\d+$/.test(f.id)) { const p = mine[Number(f.id.slice(4))]; f.id = p ? (step.act[0] === 'soundPreview' ? 'mine:' + p.id : p.id) : ''; }
+      debug.act(step.act[0], f);
+    }
     else if (step.hover) {
       // [selector, nth, fx, fy]: the pointer goes over the nth element that matches, at that place
       // in its box (the input layer hears it as a real pointer would).
@@ -737,6 +754,8 @@ async function run() {
     else if (step.inst) debug.windows.instrument(firstTrack(debug, step.inst));
     else if (step.drumList) debug.act('choiceOpen', { target: { scope: firstTrack(debug, 'drums'), param: step.drumList + '.type' } });
     else if (step.pick) debug.act('trackSelect', { id: firstTrack(debug, step.pick) });
+    // Batch 3: "Save as my preset" for the selected instrument, under that name.
+    else if (step.mineSave) { debug.act('mineAsk', { id: debug.ui().selectedTrack }); debug.act('mineSave', { value: step.mineSave }); }
     else if (step.knobDrag) debug.act('paramChange', { target: { scope: firstTrack(debug, 'synth'), param: step.knobDrag[0] }, value: step.knobDrag[1], phase: 'move', gesture: 'shot-knob' });
     else if (step.resizeTo) {
       const rw = step.resizeTo[0] || Number(query.get('rw'));
