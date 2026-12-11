@@ -165,7 +165,15 @@ async function main() {
     } catch (e) {
       song12 = null;
     }
-    results.push(...runConvertChecks(realDefs, song7, song8, song9, song10, song11, song12));
+    // Batch 4, lane mute: the recorded format 13 song.
+    let song13 = null;
+    try {
+      const res = await fetch(new URL('../oldsongs/song13.json', import.meta.url), { cache: 'no-store' });
+      if (res.ok) song13 = await res.json();
+    } catch (e) {
+      song13 = null;
+    }
+    results.push(...runConvertChecks(realDefs, song7, song8, song9, song10, song11, song12, song13));
     // Item 57: recording what you play.
     results.push(...runRecordChecks(realDefs));
     // Item 58: automation (song format 10).

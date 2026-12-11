@@ -18,13 +18,13 @@ The song itself as plain data, and the only code that changes it.
 | `defs.js` | Turns the data files into one `Defs` object |
 | `hash.js` | The song's fingerprint |
 
-## How a song is put together (format 13, the FL way)
+## How a song is put together (format 14, the FL way)
 
 - **Instruments** are `song.tracks` (kind `synth`, `drums` or `sampler`), in the order of `song.trackOrder`. An instrument has its sound, its own effects, volume, pan, mute, solo, its share of the swing, and `mixer`: the number of the mixer track it plays into (0 = the master). It owns no patterns.
 - **A pattern is one thing for the whole song and holds every instrument.** `song.patterns`, in the order of `song.patternOrder`. A pattern has an id, a name (`''` shows as "Pattern N" by its place in the list), a colour (`-1` = the default), a length in steps, and `parts`: per instrument (by track id) its `notes` and its `rowSteps` (a loop length per row).
   - An instrument that has nothing in a pattern has no part there. The first note makes the part, removing the last one takes it away again.
   - **A pattern may be empty**, can be made empty, and an empty pattern can be put on the playlist.
-- **The playlist has free lanes.** A block (`song.placements`) names a pattern and a `lane` (0 up to `limits.maxLanes - 1`, 32 in `data/limits.json`). Any pattern can sit on any lane. A block plays every instrument that has notes in its pattern. Lanes have no data of their own (no name, no mute). A block keeps its start, length, offset into the pattern, its own name and its own colour (`-1` = the pattern's colour).
+- **The playlist has free lanes.** A block (`song.placements`) names a pattern and a `lane` (0 up to `limits.maxLanes - 1`, 32 in `data/limits.json`). Any pattern can sit on any lane. A block plays every instrument that has notes in its pattern. A lane's own data is in `song.lanes` (format 14): only its mute so far, and only for lanes that are muted (see "Format 14" below). A block keeps its start, length, offset into the pattern, its own name and its own colour (`-1` = the pattern's colour).
 - Markers are as before. The master volume and the master effects moved into the mixer (below).
 
 ## The sampler and sounds (format 6)
@@ -180,6 +180,7 @@ Every synth and sampler has an arp, the FL way with our own names: it plays the 
 | A block | `placeAdd { placement: { id, patternId, lane, startStep, lengthSteps?, offsetSteps?, name?, color? } }`, `placeRemove { placementId }` |
 | Move, stretch, trim, rename, recolour a block, give it another pattern | `placeSet { placementId, changes: { startStep?, lengthSteps?, offsetSteps?, patternId?, name?, color? } }` |
 | Move a block to another lane | `placeSet { placementId, changes: { lane } }` |
+| Mute or unmute a playlist lane (format 14) | `laneSet { lane, key: 'muted', value }` -> `laneSet` (old value) |
 | Delete an instrument | `trackRemove { trackId }`: its part leaves every pattern; the patterns and the blocks stay. One undo step brings all of it back |
 
 Several edits that belong together go in one `batch` (all or nothing, one undo step).
@@ -197,6 +198,7 @@ Several edits that belong together go in one `batch` (all or nothing, one undo s
   - Format 7 to 8 (play-tests 0.004 and 0.005): every numbered mixer track gets one route, into the master at 1, the master none. That is where every mixer track went before, so the song sounds the same bit for bit. Proof: `tools/oldsongs/song7.json` (a format 7 song with mixer tracks, slots, pans, faders and a muted mixer track), rendered by the engine before routes (`recorded.json`, `f7-mixer`), engine-check group `convert`.
   - Format 8 to 9 (the builds after 0.005; item 58): the song gets `panLaw: 'old'` (the balance it was made with), every note `pan: 0`, `release: 1`, `slide: 0`. So the song sounds the same bit for bit. Proof: `tools/oldsongs/song8.json` (a format 8 song with instrument, mixer track, master, drum pad, oscillator and sampler pans, pan modulation and a route), rendered by the engine of commit 4054bc8, before format 9 (`recorded.json`, `f8-pan`), engine-check group `convert`; song-check group 13; files-check.
   - Format 9 to 10 (the builds after 0.005; item 58, automation): the song gets an empty table of automation clips (`autos: {}`). Nothing moves by itself, so the song sounds the same bit for bit. Proof: `tools/oldsongs/song9.json` (song8.json opened by the format 9 code, then given the even pan law and notes with their own pan, release and slide), rendered by the engine of commit e9a8439, before format 10 (`recorded.json`, `f9-notes`), engine-check group `convert`; song-check group 13; files-check.
+  - Format 13 to 14 (the builds after 0.006; batch 4, item 17 E): the song gets `lanes: {}` (no lane muted). Every block plays as before, so the song sounds the same bit for bit. Proof: `tools/oldsongs/song13.json` (song12.json opened by the format 13 code, then given drawn curves with routes from them, and two blocks under blocks of the same pattern on higher lanes), rendered by the engine of commit 0a2ceee, before format 14 (`recorded.json`, `f13-lanes`), engine-check group `convert`; song-check group 13.
   - Format 11 to 12 (the builds after 0.006; item 78): every instrument gets `preset: { id: '', name: '' }` (the name of its sound, which the song did not keep before; the screen shows "Sound"), and every solo (instruments and mixer tracks) comes in off, because solo is now each player's own and never in the song. Proof: `tools/oldsongs/song11.json` (song10.json with arps switched on and two solos), song-check group 13.
   - Format 10 to 11 (play-test 0.006 and after; item 69, the arpeggiator): every instrument gets its arp, Off, every setting at its start value. An arp that is Off lets every note through as it is, so the song sounds the same bit for bit. Proof: `tools/oldsongs/song10.json` (song9.json opened by the format 10 code, then given four automation clips), rendered by the engine of commit c29edba, before format 11 (`recorded.json`, `f10-auto`), engine-check group `convert`; song-check group 13.
 
@@ -224,3 +226,11 @@ Two things the windows do that the song does not ask for:
 - A synth track has `curves`: one shape per entry of `data/synthParams.json` `curves` (0 the velocity curve, 1 the note curve), in the LFO shape format. Drums and samplers have `[]`.
 - Edit `curveSet` (trackId, index, shape), like `lfoSet`; `patchLoad` takes `curves` (left out = straight lines).
 - `song/convert.js` 12 -> 13 gives every synth straight lines, which sound exactly like before (the new sources `velc` and `notec` are not routed in an old song). Recorded proof: `tools/oldsongs/song12.json`, print f12-curves.
+
+## Format 14 (batch 4, item 17 E): lane mute
+
+- `song.lanes` holds what a playlist lane has of its own, keyed by the lane's number as text (`"0"` is "Track 1"): `{ muted: true }`. Only a muted lane is listed; unmuting takes the entry out, so a mute and its undo give back the exact same song (`laneMuted(song, lane)` in `song.js` reads it).
+- Edit `laneSet { lane, key: 'muted', value }`: the lane a whole number 0 to `limits.maxLanes - 1` (anything else is refused, not clamped), the value a boolean. One click is one undo step; it travels to friends like any edit (net protocol 14). `cleanSong` keeps the mutes of a format 14 song.
+- What a muted lane does: its blocks do not play, in Song mode and in a WAV export (`engine/seq/sequencer.js`); automation clips on it move nothing (`autoLines` in `auto.js`); and in item 73's "top plays first" rule they count as not there, so a block of the same pattern on a lower lane plays the stretch the muted block would have played. A note already sounding when its lane is muted rings to its own end. The WAV export's song end leaves out muted blocks. Pattern mode is not touched (it plays one pattern, not the playlist).
+- Mute only, no solo (the manager's pick for batch 4). The playlist draws a muted lane's light dark, its name dim and its blocks dimmed (`view/playlistPane.js`).
+- `tools/songcheck/recorded.json` was recorded again for format 14 (238 edits: lanes muted and unmuted, one undone).

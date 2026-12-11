@@ -248,6 +248,9 @@ const VIEWS = {
   'playlist-song': [...START, { layout: 'default' }, { song: true }, { only: 'playlist' }, { act: ['playlistFit'] }],
   // Item 73: pattern 1 over itself on lower lanes; their quiet parts dimmed and hatched.
   'playlist-overlap': [...START, { layout: 'default' }, { song: true }, { overlap: true }, { only: 'playlist' }, { act: ['playlistFit'] }],
+  // Batch 4 (item 17 E): the small song with item 73's overlaps, lane 1 ("Track 1") muted by its light:
+  // its blocks dimmed, its light dark, its name dim; the blocks of pattern 1 lower down no longer hatched.
+  'batch4-lane-mute': [...START, { layout: 'default' }, { song: true }, { overlap: true }, { only: 'playlist' }, { act: ['playlistFit'] }, { act: ['laneMute', { lane: '0' }], wait: 300 }],
   'pattern-list': [...START, { layout: 'default' }, { song: true }, { only: 'playlist' }, { act: ['playlistFit'] }, { patMenu: 'list' }],
   // The piano roll on the melody, with the other instruments of the pattern as ghosts.
   'pianoroll-ghosts': [...START, { layout: 'default' }, { song: true }, { pick: 'synth' }, { only: 'pianoroll' }],

@@ -647,6 +647,14 @@ const OP_CASES = [
     must(s, { op: 'placeSet', placementId: 'L2', changes: { offsetSteps: 4, name: 'Half', color: 11, lengthSteps: 8, lane: 2 } });
     return { op: 'trackRemove', trackId: 'B' };
   }, expect: (s) => !s.tracks.B && s.placements.L2.offsetSteps === 4 && s.placements.L2.name === 'Half' && s.placements.L2.lane === 2 && Object.keys(s.placements).length === 3 },
+  { name: 'laneSet muted (song format 14): a lane muted', make: () => ({ op: 'laneSet', lane: 2, key: 'muted', value: true }),
+    expect: (s) => JSON.stringify(s.lanes) === '{"2":{"muted":true}}' && s.placements.L1.lane === 0 },
+  { name: 'laneSet muted false: the lane is taken out of song.lanes (an unmuted lane holds nothing)', make: (s) => { must(s, { op: 'laneSet', lane: 3, key: 'muted', value: true }); must(s, { op: 'laneSet', lane: 0, key: 'muted', value: true }); return { op: 'laneSet', lane: 3, key: 'muted', value: false }; },
+    expect: (s) => JSON.stringify(s.lanes) === '{"0":{"muted":true}}' },
+  { name: 'laneSet in a batch with blocks (mute and move in one undo step)', make: () => ({ op: 'batch', edits: [
+    { op: 'laneSet', lane: 3, key: 'muted', value: true },
+    { op: 'placeSet', placementId: 'L1', changes: { lane: 3 } },
+  ] }), expect: (s) => s.lanes[3].muted === true && s.placements.L1.lane === 3 },
   { name: 'markerAdd', make: () => ({ op: 'markerAdd', marker: { id: 'M1', step: 64, name: 'Verse' } }),
     expect: (s) => s.markers.M1.step === 64 && s.markers.M1.name === 'Verse' },
   { name: 'markerAdd (name left out)', make: () => ({ op: 'markerAdd', marker: { id: 'M2', step: 16.4 } }),
@@ -1082,6 +1090,15 @@ const BAD_CASES = [
   { name: 'placeAdd offsetSteps as text', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 'P1', lane: 0, startStep: 0, offsetSteps: 'x' } } },
   { name: 'placeAdd name not text', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 'P1', lane: 0, startStep: 0, name: 7 } } },
   { name: 'placeAdd color as text', edit: { op: 'placeAdd', placement: { id: 'L9', patternId: 'P1', lane: 0, startStep: 0, color: 'x' } } },
+  { name: 'laneSet no lane', edit: { op: 'laneSet', key: 'muted', value: true } },
+  { name: 'laneSet lane past the last (refused, not clamped)', edit: { op: 'laneSet', lane: 4, key: 'muted', value: true } },
+  { name: 'laneSet lane below 0', edit: { op: 'laneSet', lane: -1, key: 'muted', value: true } },
+  { name: 'laneSet lane a fraction', edit: { op: 'laneSet', lane: 1.5, key: 'muted', value: true } },
+  { name: 'laneSet lane as text', edit: { op: 'laneSet', lane: '1', key: 'muted', value: true } },
+  { name: 'laneSet lane NaN', edit: { op: 'laneSet', lane: NaN, key: 'muted', value: true } },
+  { name: 'laneSet unknown key', edit: { op: 'laneSet', lane: 1, key: 'name', value: 'Drums' } },
+  { name: 'laneSet muted not a boolean', edit: { op: 'laneSet', lane: 1, key: 'muted', value: 1 } },
+  { name: 'laneSet muted left out', edit: { op: 'laneSet', lane: 1, key: 'muted' } },
   { name: 'markerAdd no marker', edit: { op: 'markerAdd' } },
   { name: 'markerAdd no id', edit: { op: 'markerAdd', marker: { step: 4 } } },
   { name: 'markerAdd no step', edit: { op: 'markerAdd', marker: { id: 'M9', name: 'x' } } },
@@ -1136,12 +1153,12 @@ export function runChecks(recorded) {
     buildDefs(raw);
     return JSON.stringify(raw) === before;
   });
-  r.check('createSong is the current format (13) and empty, with the even-loudness pan law and no automation', () => {
+  r.check('createSong is the current format (14) and empty, with the even-loudness pan law, no automation and no lane muted', () => {
     const s = createSong(defs);
-    return FORMAT === 13 && OLDEST_FORMAT === 13 && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
+    return FORMAT === 14 && OLDEST_FORMAT === 14 && JSON.stringify(s.lanes) === '{}' && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
       s.panLaw === 'even' && JSON.stringify(s.autos) === '{}' &&
       JSON.stringify(s.markers) === '{}' && JSON.stringify(s.placements) === '{}' && JSON.stringify(s.patterns) === '{}' && JSON.stringify(s.sounds) === '{}' &&
-      JSON.stringify(Object.keys(s)) === '["format","name","bpm","swing","panLaw","trackOrder","tracks","patternOrder","patterns","placements","markers","mixer","sounds","autos"]';
+      JSON.stringify(Object.keys(s)) === '["format","name","bpm","swing","panLaw","trackOrder","tracks","patternOrder","patterns","placements","markers","mixer","sounds","autos","lanes"]';
   });
   r.check('the limits for players\' own sounds: from the file when given, else 10 s, 2 MB, 32 sounds and 32 MB a song', () => {
     const l = defs.limits;
@@ -1580,7 +1597,7 @@ export function runChecks(recorded) {
 
   // ---- 3. Replay
   r.group = '3. Edit replay';
-  r.check('recorded.json loaded: song format 13, at least 100 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 100 && /** @type {any} */ (recorded).format === FORMAT ||
+  r.check('recorded.json loaded: song format 14, at least 100 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 100 && /** @type {any} */ (recorded).format === FORMAT ||
     'recorded.json missing, too short, or not of format ' + FORMAT);
   r.check('replay from an empty song gives the recorded hash (through openEditList)', () => {
     ok(recorded !== null, 'no recording');
@@ -3345,12 +3362,16 @@ export function runChecks(recorded) {
       points: { u3: { id: 'u3', tick: 1, value: 1, tension: 1 } } } });
     must(s, { op: 'placeAdd', placement: { id: 'L4', patternId: 'A1', lane: 1, startStep: 9, lengthSteps: 40, offsetSteps: 5, name: 'Swell', color: 2 } });
     must(s, { op: 'placeAdd', placement: { id: 'L5', patternId: 'A2', lane: 0, startStep: 3, lengthSteps: 2, offsetSteps: 1, name: 'G', color: 8 } });
+    // Lane mute (song format 14): two lanes muted, one with a clip's block on it.
+    must(s, { op: 'laneSet', lane: 1, key: 'muted', value: true });
+    must(s, { op: 'laneSet', lane: 3, key: 'muted', value: true });
     return s;
   };
   r.check('the full song builds, and every object in it has exactly the fields the song format lists', () => {
     const s = fullSong();
     const keys = (/** @type {any} */ o) => Object.keys(o).join();
-    ok(keys(s) === 'format,name,bpm,swing,panLaw,trackOrder,tracks,patternOrder,patterns,placements,markers,mixer,sounds,autos', 'song: ' + keys(s));
+    ok(keys(s) === 'format,name,bpm,swing,panLaw,trackOrder,tracks,patternOrder,patterns,placements,markers,mixer,sounds,autos,lanes', 'song: ' + keys(s));
+    ok(keys(s.lanes) === '1,3' && keys(s.lanes[1]) === 'muted' && s.lanes[1].muted === true, 'lanes (format 14): ' + JSON.stringify(s.lanes));
     ok(keys(s.autos.A1) === 'id,name,color,lengthSteps,target,points' && keys(s.autos.A1.target) === 'kind,id,sub,param' && keys(s.autos.A1.points.u1) === 'id,tick,value,tension', 'clip: ' + keys(s.autos.A1));
     ok(keys(s.sounds[F1.id]) === 'name,rate,channels,frames,bytes,hash' && Object.keys(s.sounds).length === 2, 'sound entry: ' + keys(s.sounds[F1.id]));
     ok(keys(s.tracks.D.padSounds.kick) === 'kind,id', 'file sound ref');
@@ -3581,6 +3602,8 @@ export function runChecks(recorded) {
       { op: 'markerSet', markerId: 'M1', changes: { step: 0 } },
       { op: 'markerRemove', markerId: 'M2' },
       { op: 'markerAdd', marker: { id: 'M9', step: 9 } },
+      { op: 'laneSet', lane: 1, key: 'muted', value: false },
+      { op: 'laneSet', lane: 2, key: 'muted', value: true },
       { op: 'autoPointSet', autoId: 'A1', pointId: 'u1', changes: { value: 0.5 } },
       { op: 'autoPointRemove', autoId: 'A1', pointId: 'u2' },
       { op: 'autoPointAdd', autoId: 'A1', point: { id: 'u9', tick: 30, value: 0.1 } },
@@ -4072,9 +4095,9 @@ export function runChecks(recorded) {
     return l.offsetSteps === 0 && l.name === '' && l.color === -1 && DEFAULTS.placementOffset === 0 && DEFAULTS.placementName === '' &&
       DEFAULTS.placementColor === -1 && JSON.stringify(Object.keys(l)) === '["id","patternId","lane","startStep","lengthSteps","offsetSteps","name","color"]';
   });
-  r.check('lanes: whole numbers 0..maxLanes-1 from the data; a lane holds no data of its own', () => {
+  r.check('lanes: whole numbers 0..maxLanes-1 from the data; a lane holds only its mute (song format 14), and nothing while it is not muted', () => {
     const s = makeBase();
-    ok(!('lanes' in s) && !('laneOrder' in s), 'the song keeps something about lanes');
+    ok(JSON.stringify(s.lanes) === '{}' && !('laneOrder' in s), 'the song keeps something about lanes: ' + JSON.stringify(s.lanes));
     for (const [lane, want] of [[0, 0], [3, 3], [4, 3], [2.5, 3], [2.4, 2], [-0.4, 0], [-1, 0], [1e9, 3]]) {
       must(s, { op: 'placeSet', placementId: 'L1', changes: { lane } });
       ok(s.placements.L1.lane === want, 'lane ' + lane + ' became ' + s.placements.L1.lane);

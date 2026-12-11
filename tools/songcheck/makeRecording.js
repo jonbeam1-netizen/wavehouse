@@ -17,6 +17,7 @@
 // Recorded again for song format 13 (batch 5b): a synth's drawn velocity curve (curveSet, one undone),
 // a route from its source, and a whole patch with a curve (patchLoad curves). Recorded again inside
 // format 13 for batch 5a: a route's own on / off switch (modSet on).
+// Recorded again for song format 14 (batch 4): playlist lanes muted and unmuted (laneSet, one undone).
 
 import { createSong, createTrack, createPattern, createEffect, createSlotEffect } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
@@ -354,6 +355,12 @@ export function makeRecording() {
   add(add({ op: 'curveSet', trackId: 't-1', index: 0, shape: { points: [{ x: 0, y: 1, curve: 0 }, { x: 1, y: 0, curve: 0 }] } }));
   add({ op: 'modAdd', trackId: 't-1', mod: { id: 'm-c1', source: 'velc', target: 'filter1.cutoff', amount: 0.45 } });
   add({ op: 'curveSet', trackId: 't-3', index: 0, shape: { points: [{ x: 0, y: 0.5, curve: 0 }, { x: 1, y: 0.9, curve: 0.6 }] } });
+  // Batch 4 (song format 14): two playlist lanes muted, one muted and undone, one muted and unmuted.
+  add({ op: 'laneSet', lane: 2, key: 'muted', value: true });
+  add(add({ op: 'laneSet', lane: 0, key: 'muted', value: true }));
+  add({ op: 'laneSet', lane: 3, key: 'muted', value: true });
+  add({ op: 'laneSet', lane: 3, key: 'muted', value: false });
+  add({ op: 'laneSet', lane: 1, key: 'muted', value: true });
   add({ op: 'songSet', key: 'bpm', value: 140.5 });
   add({ op: 'songSet', key: 'swing', value: 0.65 });
 

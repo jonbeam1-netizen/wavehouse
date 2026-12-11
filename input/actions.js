@@ -180,6 +180,11 @@ export const ACTION_COMPACT_TOGGLE = 'compactToggle';
  * kept on this PC (Settings). {}
  */
 export const ACTION_FOLLOW_TOGGLE = 'followToggle';
+/**
+ * Batch 4 (item 17 E): mute or unmute a playlist lane ("Track N"), the FL way: the light before its
+ * name. Part of the song (laneSet), so it is shared with friends and undone like an edit. { lane }
+ */
+export const ACTION_LANE_MUTE = 'laneMute';
 /** Open the piano roll on an instrument inside the picked pattern. { trackId } */
 export const ACTION_ROLL_OPEN = 'rollOpen';
 /** Add a note in the piano roll. { pitch, start (ticks) } */

@@ -1062,6 +1062,11 @@ export function createApp(deps) {
         redraw('panes');
         redraw('auto');
         return;
+      case 'laneSet':
+        // Batch 4: a lane muted or unmuted (its light, its blocks dimmed; automation on it stops).
+        redraw('playlist');
+        redraw('auto');
+        return;
       case 'batch':
         // Each part says what it changed (a group drag no longer redraws everything).
         if (Array.isArray(edit.edits) && edit.edits.length > 0) { for (const e of edit.edits) if (e && typeof e === 'object') redrawFor(e); return; }

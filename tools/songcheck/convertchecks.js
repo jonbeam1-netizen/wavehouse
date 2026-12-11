@@ -105,13 +105,26 @@ function withoutCurves(song) {
 }
 
 /**
+ * A song of format 13 (batch 5b, before batch 4) made from today's: no `lanes` (a playlist lane had
+ * no data of its own, so nothing could be muted).
+ * @param {any} song   a song of today's format
+ * @returns {any}
+ */
+function asFormat13(song) {
+  const raw = clone(song);
+  raw.format = 13;
+  delete raw.lanes;
+  return raw;
+}
+
+/**
  * A song of format 12 (builds after item 78, before batch 5b) made from today's: no `curves` on any
  * track (the drawn velocity and note curves were not in the song).
  * @param {any} song   a song of today's format
  * @returns {any}
  */
 function asFormat12(song) {
-  const raw = clone(song);
+  const raw = asFormat13(song);
   raw.format = 12;
   for (const t of Object.values(raw.tracks)) delete /** @type {any} */ (t).curves;
   return raw;
@@ -196,9 +209,11 @@ function withoutNoteDefaults(patterns) {
  * @param {any} [song11] tools/oldsongs/song11.json (a format 11 song with arps on and two solos)
  * @param {any} [song12] tools/oldsongs/song12.json (a format 12 song with routes from Velocity and Note
  *                       and unison stacks, whose sound before format 13 is recorded)
+ * @param {any} [song13] tools/oldsongs/song13.json (a format 13 song with drawn curves and blocks of one
+ *                       pattern over each other, whose sound before format 14 is recorded)
  * @returns {CheckResult[]}
  */
-export function runConvertChecks(defs, song7, song8, song9, song10, song11, song12) {
+export function runConvertChecks(defs, song7, song8, song9, song10, song11, song12, song13) {
   /** @type {CheckResult[]} */
   const list = [];
   /**
@@ -591,6 +606,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     delete same.autos;
     same.format = 9;
     same.name = raw.name;
+    delete same.lanes;
     same.tracks = withoutNewKnobs(withoutArpDefaults(same.tracks, defs), raw);
     const notes = Object.values(s.patterns).flatMap((/** @type {any} */ p) => Object.values(p.parts).flatMap((/** @type {any} */ part) => Object.values(part.notes)));
     return s.format === FORMAT && o.converted.from === 9 && JSON.stringify(s.autos) === '{}' && s.panLaw === 'even' && hashSong(same) === hashSong(raw) &&
@@ -634,6 +650,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     const same = clone(s);
     same.format = 10;
     same.name = raw.name;
+    delete same.lanes;
     same.tracks = withoutNewKnobs(withoutArpDefaults(same.tracks, defs), raw);
     const arpsOff = Object.values(s.tracks).every((/** @type {any} */ t) => t.arp && t.arp.mode === 0);
     return raw.format === 10 && s.format === FORMAT && o.converted.from === 10 && arpsOff && Object.keys(s.autos).length > 0 && hashSong(same) === hashSong(raw) || 'something changed';
@@ -681,6 +698,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     const same = clone(s);
     same.format = 11;
     same.name = raw.name;
+    delete same.lanes;
     for (const id of Object.keys(same.tracks)) { delete same.tracks[id].preset; same.tracks[id].solo = raw.tracks[id].solo; }
     withoutNewKnobs(same.tracks, raw);
     same.mixer.forEach((/** @type {any} */ m, /** @type {number} */ n) => { m.solo = raw.mixer[n].solo; });
@@ -729,12 +747,65 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     const same = clone(s);
     same.format = 12;
     same.name = raw.name;
+    delete same.lanes;
     for (const id of Object.keys(same.tracks)) delete same.tracks[id].curves;
     // Batch 5a (inside format 13): every converted route is on, as it always sounded.
     const allOn = Object.values(s.tracks).every((/** @type {any} */ t) => t.mods.every((/** @type {any} */ m) => m.on === true));
     for (const id of Object.keys(same.tracks)) for (const m of same.tracks[id].mods) delete m.on;
     withoutNewKnobs(same.tracks, raw);
     return raw.format === 12 && s.format === FORMAT && o.converted.from === 12 && curvesOk && routes && allOn && hashSong(same) === hashSong(raw) || 'something changed';
+  });
+  check('format 13 -> 14 gives the song `lanes: {}` (no lane muted: every block plays as before) and changes nothing else', () => {
+    const s = createSong(defs);
+    applyEdit(s, { op: 'trackAdd', track: createTrack(defs, 'synth', 'a', 'A', 2) }, defs);
+    applyEdit(s, { op: 'patternAdd', pattern: createPattern('p', 'P', 16, 0) }, defs);
+    applyEdit(s, { op: 'placeAdd', placement: { id: 'b1', patternId: 'p', lane: 3, startStep: 0 } }, defs);
+    const raw = asFormat13(s);
+    const before = JSON.stringify(raw);
+    const out = /** @type {any} */ (CONVERT_STEPS)[13](clone(raw), defs, { clips: 0, sharedPatterns: 0, ownPatterns: 0, followers: 0 });
+    const conv = convertSong(raw, defs);
+    if (!conv || !out) return 'not converted';
+    const back = clone(out);
+    back.format = 13;
+    delete back.lanes;
+    return out.format === 14 && conv.from === 13 && JSON.stringify(out.lanes) === '{}' && JSON.stringify(raw) === before && JSON.stringify(back) === before &&
+      hashSong(/** @type {any} */ (cleanSong(clone(conv.raw), defs))) === hashSong(s) || JSON.stringify(out.lanes);
+  });
+  check('format 13 opens converted as a new copy, named after play-test 0.006, and comes out the same song as today\'s (hash for hash); a song of format 14 keeps its muted lanes', () => {
+    const s = createSong(defs);
+    applyEdit(s, { op: 'songSet', key: 'name', value: 'Lanes later' }, defs);
+    const o = openAnySong(asFormat13(s), defs);
+    if (!o.song || !o.converted) return 'did not open converted: ' + o.reason;
+    applyEdit(s, { op: 'songSet', key: 'name', value: 'Lanes later (from 0.006)' }, defs);
+    const m = createSong(defs);
+    applyEdit(m, { op: 'laneSet', lane: 2, key: 'muted', value: true }, defs);
+    applyEdit(m, { op: 'laneSet', lane: 31, key: 'muted', value: true }, defs);
+    const kept = openAnySong(clone(m), defs);
+    return o.converted.from === 13 && o.song.name === 'Lanes later (from 0.006)' && hashSong(o.song) === hashSong(s) && songRefusal(asFormat13(s)) === 'old' &&
+      !!kept.song && kept.converted === null && JSON.stringify(kept.song.lanes) === '{"2":{"muted":true},"31":{"muted":true}}' || JSON.stringify([o.song.name, kept.song && kept.song.lanes]);
+  });
+  check('the recorded format 13 song (tools/oldsongs/song13.json: song12.json with drawn curves and blocks of one pattern over each other) converts and keeps everything, no lane muted', () => {
+    if (!song13) return 'tools/oldsongs/song13.json could not be read';
+    const raw = clone(song13);
+    const o = openAnySong(raw, defs);
+    const s = /** @type {any} */ (o.song);
+    if (!s || !o.converted) return 'did not open converted: ' + o.reason;
+    const same = clone(s);
+    same.format = 13;
+    same.name = raw.name;
+    delete same.lanes;
+    // song13.json was recorded before batch 5a gave a route its own switch (left out = on): the
+    // opened song carries `on: true` on every route, which is the same song.
+    let routesOn = true;
+    for (const t of Object.values(same.tracks)) {
+      for (const m of t.mods || []) {
+        if (m.on !== true) routesOn = false;
+        delete m.on;
+      }
+    }
+    if (!routesOn) return 'a route came out switched off';
+    const overlaps = !!s.placements.o1 && !!s.placements.o2;
+    return raw.format === 13 && s.format === FORMAT && o.converted.from === 13 && JSON.stringify(s.lanes) === '{}' && overlaps && hashSong(same) === hashSong(raw) || 'something changed';
   });
   check('a song of today\'s format is not converted (openAnySong opens it as it is)', () => {
     const s = createSong(defs);
