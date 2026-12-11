@@ -424,6 +424,18 @@ an instrument's preset list keep theirs.
 | `browser-row-current`, `browser-row-current-mark` | The line of the sound the selected instrument uses, and its name. A sound being heard keeps the shared bar at its left. |
 | `browser-tag`, `browser-sub-text`, `browser-sub-line`, `browser-help-text` | A sound's tag, the group captions inside Built-in sounds and the line after them, the help sentence at the end. |
 
+Item 94: every caption band is a tab. A click on it folds the section to the band, and the next
+click opens it again. This song's sounds and My sounds start folded. What the player picks is kept
+in the settings save on this PC (`browserFolded`), never in the song.
+
+| Value | What it is |
+|---|---|
+| `browser-head-hover` | The caption band under the pointer. |
+| `browser-fold-mark`, `browser-fold-mark-size`, `browser-fold-mark-w` | The arrow at the left of the band (▾ open, ▸ folded; folded or under the pointer it takes the section's colour), its size, and the room kept for it so the name never moves. |
+| `browser-fold-pad-l`, `browser-fold-pad-r` | The room before the arrow and after the name on the band. |
+| `browser-fold-track` | The letter spacing of the name on the band (a touch tighter, so "This song's sounds" fits beside its arrow). In a very narrow Browser the name ends in "…"; the arrow and the count never go. |
+| `browser-fold-count` | The count after the name of This song's sounds and My sounds ("My sounds · 3"); nothing when the section is empty. |
+
 ## Groups at a glance (item 91)
 
 Busy screens are grouped by colour, in the Browser's language of item 84: each box keeps its

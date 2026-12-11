@@ -208,6 +208,10 @@ const VIEWS = {
     { mineSave: 'Night Bass' }, { mineSave: 'Glass Lead' }, { pick: 'sampler' }, { mineSave: 'Air Hold' }, { act: ['mineNoteClose'] }, { act: ['soundPreview', { id: 'MINE0' }] }, { browserTo: 'Drum kits', wait: 400 }],
   'look84-bank': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { beat: true }, { pick: 'synth' },
     { mineSave: 'Night Bass' }, { mineSave: 'Glass Lead' }, { pick: 'sampler' }, { mineSave: 'Air Hold' }, { act: ['mineNoteClose'] }, { act: ['soundPreview', { id: 'MINE0' }] }, { browserTo: 'Built-in sounds', wait: 400 }],
+  // Item 94: the Browser as look84 (This song's sounds and My sounds folded, as a new player has
+  // them), and with My sounds opened by its caption.
+  'item94-open': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { beat: true }, { pick: 'synth' },
+    { mineSave: 'Night Bass' }, { mineSave: 'Glass Lead' }, { pick: 'sampler' }, { mineSave: 'Air Hold' }, { act: ['mineNoteClose'] }, { act: ['soundPreview', { id: 'MINE0' }] }, { act: ['browserFold', { id: 'mine' }], wait: 400 }],
   // Item 91: the export dialog, and the synth window with routes from every source (the band and the
   // oscillators at their busiest), for the before / after pictures of the UI's grouping.
   'item91-export': [...START, { layout: 'default' }, { beat: true }, { act: ['menu', { id: 'export' }], wait: 300 }],
@@ -983,7 +987,7 @@ async function run() {
       const id = firstTrack(debug, step.soundMenu === 'pad' ? 'drums' : 'sampler');
       debug.act('soundMenu', { track: id, pad: step.soundMenu === 'pad' ? String(debug.ui().pad[id] || 0) : '-1' });
     } else if (step.browserTo) {
-      const cap = [...frame.contentDocument.querySelectorAll('.browser-caption')].find((el) => (el.textContent || '').trim().startsWith(step.browserTo));
+      const cap = [...frame.contentDocument.querySelectorAll('.browser-caption')].find((el) => (el.textContent || '').replace(/^[\s▸▾]+/, '').startsWith(step.browserTo));
       if (cap) /** @type {any} */ (cap).scrollIntoView({ block: 'start' });
     } else if (step.padDrag) {
       const kit = firstTrack(debug, 'drums');

@@ -922,6 +922,14 @@
   --sound-styles-line: var(--line-1);
   --preset-sheet-w: 44rem;
   --preset-cell-min-w: 12.5rem;
+  --browser-head-hover: #272a2f;
+  --browser-fold-mark: #b3ada2;
+  --browser-fold-mark-w: 0.9rem;
+  --browser-fold-count: #8f8b82;
+  --browser-fold-mark-size: 1.333rem;
+  --browser-fold-pad-l: 0.35rem;
+  --browser-fold-pad-r: 0.35rem;
+  --browser-fold-track: 0.04em;
 }
 
 /* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560

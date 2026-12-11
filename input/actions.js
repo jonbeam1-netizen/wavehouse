@@ -736,6 +736,11 @@ export const ACTION_AUTO_TOOL = 'autoTool';
 export const ACTION_SOUND_PREVIEW = 'soundPreview';
 /** The text typed in one of the Browser's search boxes. { id: 'kits' | 'samplers' | 'bank', value } */
 export const ACTION_BROWSER_SEARCH = 'browserSearch';
+/**
+ * Item 94: fold a Browser section to its caption, or open it again (a click on its caption band).
+ * Kept on this PC (Settings), never in the song. { id: 'own'|'mine'|'synth'|'kits'|'smp'|'bank' }
+ */
+export const ACTION_BROWSER_FOLD = 'browserFold';
 /** Settings: a click on a sound in the Browser plays it, or not (this player's own). */
 export const ACTION_PREVIEW_TOGGLE = 'previewToggle';
 /**

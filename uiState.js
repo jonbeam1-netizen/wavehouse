@@ -68,6 +68,8 @@ import { createWinState } from './windows.js';
  * @property {{kits: string, samplers: string, bank: string, mine: string}} browserQuery   batch 1: what is typed in the
  *                                           Browser's search boxes of the drum kits, the sampler presets and the
  *                                           built-in sounds (the synth sounds' box is synthUi.query); batch 3: "My sounds"
+ * @property {string[]} browserFolded       item 94: the Browser's sections folded to their caption ('own', 'mine',
+ *                                           'synth', 'kits', 'smp', 'bank'); this player's own, kept on this PC
  * @property {MineUi} mine                   batch 3 (item 22 L): the player's own presets on screen (appMine.js)
  * @property {Prefs} prefs                   batch 3 (item 22 A, C): this player's own defaults (Settings; kept on this PC)
  * @property {boolean} previewOn             batch 1: a click on a sound in the Browser plays it (Settings; kept on this PC)
@@ -367,6 +369,7 @@ export function createUiState() {
     seqShow: 16,
     fullscreen: false,
     browserQuery: { kits: '', samplers: '', bank: '', mine: '' },
+    browserFolded: ['own', 'mine'],
     mine: { count: 0, version: 0, ask: null, renaming: '', confirm: '', gone: null, note: null },
     prefs: { pcOctave: 0, rollSnap: 24, plSnap: 4, noteLen: 24 },
     previewOn: true,

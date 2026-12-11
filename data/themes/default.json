@@ -814,6 +814,14 @@
     {"name": "sound-styles-gap", "value": "0.35rem", "about": "Item 91: the room between the thin line over the styles row (All styles, Trap, ...) and the row, in the Browser and in an instrument's preset list.", "group": "Grouping (item 91)"},
     {"name": "sound-styles-line", "value": "var(--line-1)", "about": "Item 91: the thin line that sets the styles row apart from the kinds row above it.", "group": "Grouping (item 91)"},
     {"name": "preset-sheet-w", "value": "44rem", "about": "Item 91: the width of an instrument's preset list (it is never wider than 80 % of the window), room for three columns of whole names.", "group": "Grouping (item 91)"},
-    {"name": "preset-cell-min-w", "value": "12.5rem", "about": "Item 91: the least width of a column in an instrument's preset list, so a name and its kind both fit.", "group": "Grouping (item 91)"}
+    {"name": "preset-cell-min-w", "value": "12.5rem", "about": "Item 91: the least width of a column in an instrument's preset list, so a name and its kind both fit.", "group": "Grouping (item 91)"},
+    {"name": "browser-head-hover", "value": "#272a2f", "about": "Item 94: a Browser section's caption band under the pointer (the band is a tab that folds the section and opens it again).", "group": "Browser sections (item 84)"},
+    {"name": "browser-fold-mark", "value": "#b3ada2", "about": "Item 94: the arrow at the left of a Browser section's caption (▾ open); folded (▸), or under the pointer, it takes the section's colour.", "group": "Browser sections (item 84)"},
+    {"name": "browser-fold-mark-w", "value": "0.9rem", "about": "Item 94: the room kept for that arrow, so the name never moves when it turns.", "group": "Browser sections (item 84)"},
+    {"name": "browser-fold-count", "value": "#8f8b82", "about": "Item 94: the count after the name of This song's sounds and My sounds (\"My sounds · 3\"), so a folded section says it holds something.", "group": "Browser sections (item 84)"},
+    {"name": "browser-fold-mark-size", "value": "1.333rem", "about": "Item 94: the size of that arrow (big enough to read as a tab that opens).", "group": "Browser sections (item 84)"},
+    {"name": "browser-fold-pad-l", "value": "0.35rem", "about": "Item 94: the room before the arrow on a Browser section's caption band (after its stripe).", "group": "Browser sections (item 84)"},
+    {"name": "browser-fold-pad-r", "value": "0.35rem", "about": "Item 94: the room after the name (or count) on a Browser section's caption band.", "group": "Browser sections (item 84)"},
+    {"name": "browser-fold-track", "value": "0.04em", "about": "Item 94: the letter spacing of a Browser section's caption name (a touch tighter than elsewhere, so \"This song's sounds\" and its count fit beside the arrow).", "group": "Browser sections (item 84)"}
   ]
 }

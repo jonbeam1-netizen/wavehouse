@@ -134,6 +134,8 @@ async function boot() {
   ui.previewOn = settings.preview !== false;
   // Batch 2 (item 22 H): follow the play marker, this player's own, kept on this PC.
   ui.follow = settings.follow !== false;
+  // Item 94: the Browser's folded sections, this player's own, kept on this PC.
+  ui.browserFolded = settings.browserFolded.slice();
   // Batch 3 (items 22 A, C): the snaps and the new note length this player starts with.
   applyPrefs(ui, settings);
   const autosave = createAutosave({

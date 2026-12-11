@@ -172,6 +172,20 @@
   white-space: nowrap;
 }
 .browser-section > .browser-caption .browser-kind-icon { flex: none; vertical-align: 0; }
+/* Item 94: a section's caption band is a tab that folds the section to the band and opens it
+   again: the whole band is the button, with an arrow (▸ closed, ▾ open) in a box of its own width
+   and the count of This song's sounds and My sounds after the name, so nothing moves. Folded: only
+   the band shows, its lower corners round. */
+.browser-section > .browser-fold-cap { padding: 0 var(--browser-fold-pad-r) 0 var(--browser-fold-pad-l); cursor: pointer; user-select: none; }
+.browser-section > .browser-fold-cap:hover { background: var(--browser-head-hover); color: var(--browser-row-hover-text); }
+.browser-fold-mark { flex: none; align-self: stretch; display: flex; align-items: center; justify-content: center; width: var(--browser-fold-mark-w); margin-right: 0.15rem; line-height: 1; color: var(--browser-fold-mark); font-size: var(--browser-fold-mark-size); }
+.browser-section.is-folded > .browser-caption .browser-fold-mark,
+.browser-fold-cap:hover .browser-fold-mark { color: var(--sec-color, var(--browser-fold-mark)); }
+.browser-fold-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; letter-spacing: var(--browser-fold-track); }
+.browser-fold-count { flex: none; margin-left: 0.4em; color: var(--browser-fold-count); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.browser-body > .browser-section.is-folded { padding-bottom: 0; }
+.browser-body > .browser-section.is-folded > :not(.browser-caption) { display: none; }
+.browser-section.is-folded > .browser-caption { margin-bottom: 0; border-bottom-color: transparent; border-radius: var(--r-2); }
 .browser-pane .sound-cell { border-radius: var(--r-1); }
 .browser-pane .sound-cell.is-alt { background: var(--browser-row-alt); }
 .browser-pane .sound-cell:hover { background: var(--browser-row-hover); }

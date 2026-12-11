@@ -1363,7 +1363,14 @@ export const CASES = [
   })),
   {
     item: 'B1', name: 'the browser column: the count of loaded sounds grows to two lines (the "Load from my PC…" button stays put)',
-    prep: async (c) => { if (!c.d.ui().browserOpen) c.d.act('paneToggle', { id: 'browser' }); await c.settle(); },
+    prep: async (c) => {
+      if (!c.d.ui().browserOpen) c.d.act('paneToggle', { id: 'browser' });
+      // Item 94: This song's sounds starts folded; open it for this case and fold it back after.
+      c.keep.ownFolded = c.d.ui().browserFolded.includes('own');
+      if (c.keep.ownFolded) c.d.act('browserFold', { id: 'own' });
+      await c.settle();
+    },
+    after: (c) => { if (c.keep.ownFolded && !c.d.ui().browserFolded.includes('own')) c.d.act('browserFold', { id: 'own' }); },
     subject: (c) => c.q('.own-list-browser .own-use'),
     around: (c) => [c.q('.own-list-browser .own-load'), ...all(c.q('.side'), '.own-empty, .pill-btn').slice(0, 8)],
     states: [[0, 0], [12, 14.5e6], [3, 2e6]].map(([count, bytes]) => (/** @type {Ctx} */ c) => { Object.assign(c.d.ui().ownSounds.use, { count, bytes }); redrawAll(c); }),

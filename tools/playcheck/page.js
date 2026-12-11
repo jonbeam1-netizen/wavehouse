@@ -78,6 +78,7 @@ import { checkItem92Playlist } from './item92playlist.js';
 /** ?only=item92pl runs only the playlist part of item 92 (after the start checks), for quick work on it. */
 const ONLY = new URLSearchParams(location.search).get('only') || '';
 import { checkItem92Roll } from './item92roll.js';
+import { checkItem94 } from './item94.js';
 
 /**
  * @typedef {Object} Result
@@ -316,6 +317,7 @@ async function main() {
   await checkBatch2(win, d);
   await checkItem83(win, d);
   await checkItem80(win, d);
+  await checkItem94(win, d, { check, shown, press });
   await checkBatch3(win, d);
   await checkBatch4(win, d);
   await checkSustain(win, d);
@@ -3473,6 +3475,9 @@ async function checkBatch3(win, d) {
   const MINE_KEY = 'wavehouse.mine.v1';
   const SET_KEY = 'wavehouse.v' + SAVE_VERSION;
   const kept = { mine: win.localStorage.getItem(MINE_KEY), set: win.localStorage.getItem(SET_KEY) };
+  // Item 94: My sounds starts folded; this check works in its list, so it opens it (and folds it back).
+  const mineFolded = (ui().browserFolded || []).includes('mine');
+  if (mineFolded) d.act('browserFold', { id: 'mine' });
   win.localStorage.removeItem(MINE_KEY);
   d.mine.reload();
   for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
@@ -3693,6 +3698,7 @@ async function checkBatch3(win, d) {
   d.act('settingPick', { key: 'rollSnap', value: '24' });
   d.act('settingPick', { key: 'plSnap', value: '4' });
   d.act('settingPick', { key: 'noteLen', value: '24' });
+  if (mineFolded && !ui().browserFolded.includes('mine')) d.act('browserFold', { id: 'mine' });
   if (kept.mine === null) win.localStorage.removeItem(MINE_KEY); else win.localStorage.setItem(MINE_KEY, kept.mine);
   if (kept.set === null) win.localStorage.removeItem(SET_KEY); else win.localStorage.setItem(SET_KEY, kept.set);
   d.mine.reload();

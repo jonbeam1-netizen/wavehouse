@@ -408,7 +408,12 @@
     },
     "mine.caption": {
       "name": "My sounds",
-      "text": "Your own presets, kept on this PC. Save one from an instrument’s preset bar."
+      "text": "Your own presets, kept on this PC. Save one from an instrument’s preset bar.",
+      "how": "Click: open or close this section"
+    },
+    "browser.fold": {
+      "text": "A section of the Browser. Click its caption to close it to this one line, or to open it again. Kept on this PC.",
+      "how": "Click: open or close this section"
     },
     "mine.sound": {
       "text": "One of your own presets. Click to hear it. Double-click it, or click its arrow, to load it.",
