@@ -22,6 +22,12 @@
 //   Select tool drag           a box: the notes in it become the picked ones (Shift: added to them);
 //                              a press without a drag lets go of the picked notes
 //   Ctrl + drag (any tool)     the same box; Ctrl + Shift + drag adds to the picked notes
+// Item 110, the tools the playlist has too (on notes or empty space, Ctrl still boxes):
+//   Mute tool   click a note   mute it, or unmute it (a picked note: all the picked ones); drag on
+//                              across notes: each one passed gets the same (song format 16)
+//   Slice tool  click a note   cut it in two there (on the snap; Alt: anywhere); drag: a slice line,
+//                              every note it crosses is cut where it crosses
+//   Playback    press and hold hear the row under the pointer; drag up or down to run over the rows
 //   right-drag                 rub out every note the drag passes
 //   right press held still,    a slice line: every note it crosses is cut in two there (on the snap;
 //     then dragged             Alt: anywhere)
@@ -57,7 +63,7 @@ import {
   ACTION_ROLL_RESIZE_START, ACTION_ROLL_REMOVE, ACTION_ROLL_PAINT, ACTION_ROLL_PLAY_FROM,
   ACTION_NOTE_ON, ACTION_NOTE_OFF, ACTION_VIEW_CHANGE, ACTION_POINTER_AT, ACTION_SURFACE_HOVER,
   ACTION_ROLL_GRAB, ACTION_ROLL_COPY, ACTION_ROLL_VALUE_STEP, ACTION_ROLL_WHEEL_NUDGE, ACTION_ROLL_SLICE,
-  ACTION_ROLL_PROPS, ACTION_ZOOM_AREA, ACTION_UNZOOM,
+  ACTION_ROLL_PROPS, ACTION_ZOOM_AREA, ACTION_UNZOOM, ACTION_ROLL_MUTE,
 } from '../actions.js';
 import { TICKS_PER_STEP } from '../../song/song.js';
 
@@ -75,9 +81,9 @@ import { TICKS_PER_STEP } from '../../song/song.js';
  * @property {number} areaH            CSS px of the note rows on screen (for keeping the scroll in range)
  * @property {number} rowsAbove        how many rows (with fractions) lie between the top row and the pointer
  * @property {number} top              CSS px from the canvas top to the first row (the ruler's height)
- * @property {'draw'|'paint'|'select'} tool
+ * @property {'draw'|'paint'|'mute'|'slice'|'select'|'play'} tool
  * @property {{id: string, x: number, y: number, w: number, h: number}[]} rects   the notes on screen
- * @property {Object<string, {start: number, length: number, pitch: number}>} notes
+ * @property {Object<string, {start: number, length: number, pitch: number, mute?: boolean}>} notes
  * @property {Set<string>} sel         the picked notes
  * @property {string[]} fresh          the notes the press in progress has just drawn
  */
@@ -214,6 +220,22 @@ function sliceCuts(h, line, free) {
 }
 
 /**
+ * Item 110: the Mute tool reaches notes: the first one met decides mute or unmute for the whole drag.
+ * @param {SurfaceContext} ctx
+ * @param {RollHit} h
+ * @param {any} d      the mute drag
+ * @param {string[]} ids
+ * @returns {void}
+ */
+function muteFrom(ctx, h, d, ids) {
+  const fresh = ids.filter((id) => !d.done.has(id) && h.notes[id]);
+  if (!fresh.length) return;
+  if (d.mute === null) d.mute = !h.notes[fresh[0]].mute;
+  for (const id of fresh) d.done.add(id);
+  ctx.emit(ACTION_ROLL_MUTE, { ids: fresh, mute: d.mute, gesture: d.gesture });
+}
+
+/**
  * Rounds a tick distance to the snap.
  * @param {number} ticks
  * @param {number} snap
@@ -333,6 +355,26 @@ export const pianoRollHandler = {
       ctx.state.drag = { kind: 'ruler', x0: h.x, lastX: h.x, tick: h.tick, snap: h.snap, moved: false, span: ctrl, add: shift, ids: [] };
       return;
     }
+    // Item 110: the playlist's other tools, on notes and empty space alike (Ctrl still boxes).
+    if (!ctrl && (h.part === 'empty' || onNote(h))) {
+      if (h.tool === 'play') {
+        // Hear the row under the pointer, as the keys at the side do.
+        ctx.state.drag = { kind: 'key', pitch: h.pitch };
+        ctx.emit(ACTION_NOTE_ON, { pitch: h.pitch, vel: 0.8, via: 'pointer', exact: true });
+        return;
+      }
+      if (h.tool === 'slice') {
+        ctx.state.drag = { kind: 'sliceTool', x0: h.x, y0: h.y, last: h, moved: false, gesture: ctx.newGesture() };
+        return;
+      }
+      if (h.tool === 'mute') {
+        // The first note met says which way: a muted one unmutes, a playing one mutes.
+        const d = { kind: 'mute', mute: /** @type {boolean|null} */ (null), done: new Set(), x: h.x, y: h.y, gesture: ctx.newGesture() };
+        ctx.state.drag = d;
+        if (onNote(h)) muteFrom(ctx, h, d, notesFor(h));
+        return;
+      }
+    }
     if (h.part === 'empty') {
       if (ctrl || h.tool === 'select') {
         // A box to pick notes. Shift (Ctrl + Shift) keeps the ones already picked.
@@ -431,6 +473,28 @@ export const pianoRollHandler = {
       ctx.emit(ACTION_ROLL_PAINT, { pitch: h.pitch, tick: h.tick, phase: 'move', gesture: d.gesture });
       return;
     }
+    if (d.kind === 'sliceTool') {
+      d.last = h;
+      if (!d.moved && Math.hypot(h.x - d.x0, h.y - d.y0) < N.dragPx) return;
+      d.moved = true;
+      ctx.emit(ACTION_ROLL_SLICE, { phase: 'move', line: { x0: d.x0, y0: d.y0, x1: h.x, y1: h.y } });
+      return;
+    }
+    if (d.kind === 'mute') {
+      // Every note the pointer passed since the last move, not only the one it is on now.
+      const dist = Math.hypot(h.x - d.x, h.y - d.y);
+      const n = Math.max(1, Math.ceil(dist / N.eraseStepPx));
+      /** @type {string[]} */
+      const ids = [];
+      for (let i = 1; i <= n; i++) {
+        const id = noteAt(h.rects, d.x + ((h.x - d.x) * i) / n, d.y + ((h.y - d.y) * i) / n);
+        if (id && !d.done.has(id)) ids.push(id);
+      }
+      d.x = h.x;
+      d.y = h.y;
+      if (ids.length) muteFrom(ctx, h, d, ids);
+      return;
+    }
     const resize = d.kind === 'resizeEnd' || d.kind === 'resizeStart' || d.kind === 'drawLen';
     const slack = resize ? N.resizePx : N.dragPx;
     if (!d.moved && Math.abs(h.x - d.x0) < slack && (resize || Math.abs(h.y - d.y0) < slack)) return;
@@ -501,6 +565,14 @@ export const pianoRollHandler = {
       return;
     }
     if (d.kind === 'paint') { ctx.emit(ACTION_ROLL_PAINT, { pitch: -1, tick: 0, phase: 'end', gesture: d.gesture }); return; }
+    if (d.kind === 'mute') return;
+    if (d.kind === 'sliceTool') {
+      // A click cuts the note under the pointer there; a drag cuts every note the line crosses.
+      const h = /** @type {RollHit} */ (d.last);
+      const line = d.moved ? { x0: d.x0, y0: d.y0, x1: h.x, y1: h.y } : { x0: d.x0, y0: d.y0, x1: d.x0, y1: d.y0 };
+      ctx.emit(ACTION_ROLL_SLICE, { phase: 'end', cuts: sliceCuts(h, line, ctx.mods.alt), gesture: d.gesture });
+      return;
+    }
     if (d.kind === 'box') {
       if (d.moved) {
         ctx.emit(ACTION_ROLL_SELECT, { ids: d.ids, add: d.add });
@@ -524,6 +596,7 @@ export const pianoRollHandler = {
     if (d.kind === 'key') ctx.emit(ACTION_NOTE_OFF, { pitch: d.pitch, via: 'pointer', exact: true });
     if ((d.kind === 'box' || (d.kind === 'ruler' && d.span)) && d.moved) ctx.emit(ACTION_ROLL_BOX, { box: null });
     if (d.kind === 'paint') ctx.emit(ACTION_ROLL_PAINT, { pitch: -1, tick: 0, phase: 'end', gesture: d.gesture });
+    if (d.kind === 'sliceTool') ctx.emit(ACTION_ROLL_SLICE, { phase: 'cancel' });
     // Escape mid-drag puts the notes back where they were, inside the same undo step (copies go).
     if (d.kind === 'copy' && d.moved) ctx.emit(ACTION_ROLL_COPY, { origin: d.origin, dStart: 0, dPitch: 0, phase: 'cancel', gesture: d.gesture });
     else if (d.moved && d.origin && d.origin.length && (d.kind === 'move' || d.kind === 'resizeEnd' || d.kind === 'resizeStart' || d.kind === 'drawLen')) sendDrag(ctx, d, 'end', 0, 0);

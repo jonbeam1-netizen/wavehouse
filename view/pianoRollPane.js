@@ -44,6 +44,7 @@ import { music, scaleById, chordById, inScale, nearestInScale } from '../musicDa
 import { LANES } from './seqLane.js';
 import { createPresenceLayer } from './presence.js';
 import { createRollLane, ROLL_LANE_ORDER } from './rollLane.js';
+import { createToolButtons } from './toolIcons.js';
 import { createRollMenu } from './rollMenu.js';
 import { createNoteProps } from './noteProps.js';
 import { ACTION_ROLL_MENU, ACTION_ROLL_GHOSTS, ACTION_ROLL_LANE_TOGGLE, ACTION_FOLLOW_TOGGLE } from '../input/actions.js';
@@ -138,7 +139,8 @@ export function createPianoRollPane(ctx) {
   chip.dataset.hint = 'The picked pattern. Pick another in the top bar, in the playlist’s pattern list, or by clicking a block on the playlist.';
   const title = W.el('div', 'roll-title');
   title.append(instSlot, chip);
-  const toolTabs = W.createTabs({ group: 'rollTool', tabs: ROLL_TOOLS, look: 'segment' });
+  // Item 110: the playlist's tool buttons (same symbols, same order), group 'rollTool'.
+  const toolTabs = createToolButtons(ROLL_TOOLS, 'rollTool');
   toolTabs.el.classList.add('roll-tool-tabs');
   const snapBox = W.createChoice({
     def: { id: 'snap', name: 'Snap', kind: 'choice', min: 0, max: SNAPS.length - 1, choices: SNAPS.map((s) => s.label) },
@@ -445,6 +447,7 @@ export function createPianoRollPane(ctx) {
         hitOnBase: W.tokenNumber('--roll-hit-on-base', 0.42), hitLit: W.token('--roll-hit-lit-edge'), hitLen: W.tokenNumber('--roll-hit-length-alpha', 0.22),
       };
       const fresh = new Set(ui.roll.fresh);
+      const mutedColor = W.token('--roll-note-muted');
       const notes = Object.values(p.notes);
       const lit = (/** @type {Note} */ n) => ui.roll.sel.has(n.id) || fresh.has(n.id);
       for (const pass of [false, true]) {
@@ -454,7 +457,8 @@ export function createPianoRollPane(ctx) {
           const y = yOf(note.pitch);
           const nw = Math.max(MIN_NOTE_W, note.length * ppt - 1);
           if (x + nw < keysW || x > w || y + rowH < rulerH || y > h) continue;
-          drawNote(c, note, x, y + gap, nw, rowH - gap * 2, color, pass, look, radius, ppt, font, drums);
+          // Item 110: a muted note is drawn grey (it is kept, never played).
+          drawNote(c, note, x, y + gap, nw, rowH - gap * 2, note.mute ? mutedColor : color, pass, look, radius, ppt, font, drums);
           // A friend just added this note: a ring in their colour for a moment.
           const fl = ui.noteFlash.get(note.id);
           if (fl && performance.now() - fl.at < 1200) {
@@ -961,7 +965,7 @@ export function createPianoRollPane(ctx) {
       W.setClass(noteGlow, 'is-narrow', r.w < NARROW);
     }
     // What a press would draw: the note (or the chord), on the grid, at the length new notes get.
-    const drawing = !!hv && !!view && hv.part === 'empty' && ui.roll.tool !== 'select' && ui.roll.sel.size === 0 && !ui.roll.box;
+    const drawing = !!hv && !!view && hv.part === 'empty' && (ui.roll.tool === 'draw' || ui.roll.tool === 'paint') && ui.roll.sel.size === 0 && !ui.roll.box;
     /** @type {number[]} */
     let pitches = [];
     if (drawing && hv && view) {
@@ -1020,7 +1024,7 @@ export function createPianoRollPane(ctx) {
       const t = song.tracks[ui.selectedTrack];
       const r = ui.roll;
       snapBox.update({ value: Math.max(0, SNAPS.findIndex((s) => Number(s.id) === r.snap)), open: ui.openChoice === 'roll|snap' });
-      toolTabs.update({ selected: r.tool });
+      toolTabs.update(r.tool);
       zoomX.update({ value: r.zoomX });
       zoomY.update({ value: r.rowH });
       W.setClass(laneBtn, 'is-on', r.laneOpen);

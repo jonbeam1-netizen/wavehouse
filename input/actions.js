@@ -851,6 +851,11 @@ export const ACTION_ROLL_WHEEL_NUDGE = 'rollWheelNudge';
  * drawn (canvas px), then the cuts. { phase: 'move'|'end'|'cancel', line?: {x0, y0, x1, y1}, cuts?: [{id, tick}], gesture? }
  */
 export const ACTION_ROLL_SLICE = 'rollSlice';
+/**
+ * Item 110: the piano roll's Mute tool: these notes muted or unmuted (song format 16). One drag across
+ * notes is one undo step. { ids: string[], mute: boolean, gesture }
+ */
+export const ACTION_ROLL_MUTE = 'rollMute';
 /** Open the note properties box (a double-click on a note). { id } */
 export const ACTION_ROLL_PROPS = 'rollProps';
 /** The note properties box's Reset: the values the notes had when it opened (one undo step). */

@@ -51,9 +51,9 @@ import { drawPatternPicture, blockPatternChoices, patternName, patternToken, pat
 import { STEPS_PER_BAR, TICKS_PER_STEP, placementOffset, placementQuiet, laneMuted, placementSilent, laneInfo, laneLabel } from '../song/song.js';
 import { sortedPoints, autoShape } from '../song/auto.js';
 import { PL_SNAPS, PL_TOOLS, PL_ZOOM, PL_GRID, brushLength, plSnapRule, plGridStep } from '../uiState.js';
-import { toolIcon } from './toolIcons.js';
+import { toolIcon, createToolButtons } from './toolIcons.js';
 import {
-  ACTION_TAB_SELECT, ACTION_PL_SNAP_MENU, ACTION_PL_SNAP, ACTION_CANCEL, ACTION_LOOP_TOGGLE, ACTION_PLACE_MENU, ACTION_MARKER_ADD, ACTION_PLAYLIST_FIT, ACTION_COMPACT_TOGGLE, ACTION_FOLLOW_TOGGLE, ACTION_LANE_MUTE, ACTION_LANE_MOVE,
+  ACTION_PL_SNAP_MENU, ACTION_PL_SNAP, ACTION_CANCEL, ACTION_LOOP_TOGGLE, ACTION_PLACE_MENU, ACTION_MARKER_ADD, ACTION_PLAYLIST_FIT, ACTION_COMPACT_TOGGLE, ACTION_FOLLOW_TOGGLE, ACTION_LANE_MUTE, ACTION_LANE_MOVE,
   ACTION_LANE_PICK, ACTION_LANE_MENU, ACTION_LANE_RENAME,
 } from '../input/actions.js';
 import { createPresenceLayer } from './presence.js';
@@ -177,21 +177,9 @@ function createToolRow() {
   pop.append(backdrop, list);
   snap.append(magnet, pop);
 
-  const tools = W.el('div', 'pl-tools');
-  /** @type {Map<string, HTMLElement>} */
-  const buttons = new Map();
-  for (const t of PL_TOOLS) {
-    const b = /** @type {HTMLButtonElement} */ (W.el('button', 'pl-tool'));
-    b.type = 'button';
-    b.dataset.action = ACTION_TAB_SELECT;
-    b.dataset.group = 'plTool';
-    b.dataset.id = t.id;
-    b.setAttribute('aria-label', t.label);
-    b.append(toolIcon(t.id));
-    buttons.set(t.id, b);
-    tools.append(b);
-  }
-  row.append(snap, tools);
+  // Item 110: the tool buttons are shared with the piano roll (view/toolIcons.js).
+  const tools = createToolButtons(PL_TOOLS, 'plTool');
+  row.append(snap, tools.el);
 
   let shown = '';
   return {
@@ -200,10 +188,7 @@ function createToolRow() {
       const key = tool + '|' + snapId + '|' + open;
       if (key === shown) return;
       shown = key;
-      for (const [id, b] of buttons) {
-        W.setClass(b, 'is-on', id === tool);
-        b.setAttribute('aria-pressed', id === tool ? 'true' : 'false');
-      }
+      tools.update(tool);
       const cur = PL_SNAPS.find((q) => !q.sep && q.id === snapId);
       W.setText(nameText, cur ? cur.label : '');
       for (const [id, item] of items) {

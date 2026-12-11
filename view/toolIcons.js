@@ -7,7 +7,8 @@
 // theme's colours and line width (.tool-icon in view/playlist.css; --tool-icon-w). Nothing is
 // filled, so a symbol reads on any background, and the lit tool only changes its colour.
 
-import { svg } from './widgets/dom.js';
+import { svg, el, setClass } from './widgets/dom.js';
+import { ACTION_TAB_SELECT } from '../input/actions.js';
 
 /** The symbols, by tool id (and 'snap'): SVG path text on a 20 x 20 grid. */
 export const TOOL_ICONS = Object.freeze({
@@ -63,4 +64,42 @@ export function toolIcon(name) {
   const icon = svg('svg', { class: 'tool-icon icon-' + name, viewBox: '0 0 20 20', 'aria-hidden': 'true' });
   for (const d of paths) icon.append(svg('path', { d }));
   return icon;
+}
+
+/**
+ * Item 110: the row of mouse tool buttons, one per tool with its symbol, shared by the playlist and
+ * the piano roll (the same symbols, the same order). Each button is a plain tabSelect button of its
+ * group ("plTool", "rollTool"), so the input layer needs nothing new; the hint bar finds its words by
+ * the action ("tabSelect:<group>:<id>" in data/hints.json). Nothing in it changes size.
+ * @param {{id: string, label: string}[]} tools
+ * @param {string} group
+ * @returns {{el: HTMLElement, update: (tool: string) => void}}
+ */
+export function createToolButtons(tools, group) {
+  const row = el('div', 'pl-tools');
+  /** @type {Map<string, HTMLElement>} */
+  const buttons = new Map();
+  for (const t of tools) {
+    const b = /** @type {HTMLButtonElement} */ (el('button', 'pl-tool'));
+    b.type = 'button';
+    b.dataset.action = ACTION_TAB_SELECT;
+    b.dataset.group = group;
+    b.dataset.id = t.id;
+    b.setAttribute('aria-label', t.label);
+    b.append(toolIcon(t.id));
+    buttons.set(t.id, b);
+    row.append(b);
+  }
+  let shown = '';
+  return {
+    el: row,
+    update(tool) {
+      if (tool === shown) return;
+      shown = tool;
+      for (const [id, b] of buttons) {
+        setClass(b, 'is-on', id === tool);
+        b.setAttribute('aria-pressed', id === tool ? 'true' : 'false');
+      }
+    },
+  };
 }

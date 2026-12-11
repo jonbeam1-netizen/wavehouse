@@ -558,6 +558,27 @@ export function createRollActions(deps) {
   }
 
   /**
+   * Item 110: the Mute tool: notes muted or unmuted (song format 16; a muted note is kept, never
+   * played). Each drag is one undo step.
+   * @param {any} a  rollMute { ids, mute, gesture }
+   * @returns {void}
+   */
+  function muteNotes(a) {
+    ui.focus = 'roll';
+    const p = shown();
+    if (!p || !Array.isArray(a.ids)) return;
+    const mute = a.mute === true;
+    /** @type {Edit[]} */
+    const edits = [];
+    for (const id of a.ids) {
+      const n = p.notes[String(id)];
+      if (n && n.mute !== mute) edits.push({ op: 'noteSet', patternId: p.id, trackId: p.trackId, noteId: n.id, changes: { mute } });
+    }
+    if (edits.length) send(edits, a.gesture);
+    redraw('roll');
+  }
+
+  /**
    * The slice line: shown while it is drawn; let go, every note it crossed is cut in two where it
    * crossed (one undo step). The second half keeps all the note's values; a picked note's halves
    * are both picked.
@@ -1024,6 +1045,7 @@ export function createRollActions(deps) {
       case A.ACTION_ROLL_VALUE_STEP: valueStep(a); return true;
       case A.ACTION_ROLL_WHEEL_NUDGE: wheelNudge(a); return true;
       case A.ACTION_ROLL_SLICE: slice(a); return true;
+      case A.ACTION_ROLL_MUTE: muteNotes(a); return true;
       case A.ACTION_ROLL_PROPS: openProps(a); return true;
       case A.ACTION_ROLL_PROPS_RESET: propsReset(); return true;
       case A.ACTION_ROLL_LANE_SET: laneSet(a); return true;

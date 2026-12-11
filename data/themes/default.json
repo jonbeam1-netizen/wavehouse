@@ -368,6 +368,7 @@
     {"name": "roll-hit-on-base", "value": "var(--seq-step-on-base)", "about": "How strong the kit colour is in the unfilled part of a drum hit in the drum piano roll (0 to 1); the filled part shows the velocity, as in the sequencer.", "group": "Piano roll colours"},
     {"name": "roll-hit-lit-edge", "value": "var(--seq-step-lit-edge)", "about": "The bright edge along the top of a drum hit in the drum piano roll.", "group": "Piano roll colours"},
     {"name": "roll-hit-length-alpha", "value": "0.22", "about": "How strong the faint bar behind a drum hit is (the note's length, which a drum does not use; 0 to 1).", "group": "Piano roll colours"},
+    {"name": "roll-note-muted", "value": "#5a5e66", "about": "Item 110: the colour of a muted note (the Mute tool): kept, grey, never played.", "group": "Piano roll colours"},
     {"name": "roll-note-base", "value": "#0c0d0f", "about": "The dark base under a note's colour (a soft note is dimmer, not see-through).", "group": "Piano roll colours"},
     {"name": "roll-note-vel-min", "value": "0.42", "about": "How strong the colour of the softest note is (0 to 1). The loudest is 1.", "group": "Piano roll colours"},
     {"name": "roll-note-edge", "value": "rgba(0, 0, 0, 0.5)", "about": "A note's dark edge.", "group": "Piano roll colours"},

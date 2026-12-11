@@ -148,7 +148,7 @@ import { createWinState } from './windows.js';
  * @property {{chain: string, id: string, page: 'main'|'copyTo'}|null} fxMenu   the open menu of an effect in a rack
  * @property {{type: string, name: string, on: boolean, params: Object<string, number>, link: string}|null} fxClip   the copied effect
  * @property {{chain: string, id: string, at: number}|null} fxFocus   the effect last asked to be shown in the rack (at: when, ms)
- * @property {''|'song'|'open'|'export'|'online'|'settings'|'windows'|'help'|'more'} menu   the top bar menu or dialog that is open ('more': the phone top bar's menu, item 64) ('windows': the Windows menu of a narrow top bar, item 59; 'help': the shortcut help screen, batch 6)
+ * @property {''|'song'|'open'|'export'|'online'|'settings'|'windows'|'help'|'more'|'rec'} menu   the top bar menu or dialog that is open ('more': the phone top bar's menu, item 64) ('windows': the Windows menu of a narrow top bar, item 59; 'help': the shortcut help screen, batch 6)
  * @property {string} helpQuery            batch 6: the text in the shortcut help screen's search box
  * @property {{list: any[], available: boolean, loading: boolean}} library   songs saved in this browser
  * @property {string} confirmRemove        the library song asked about ("remove for good?"), or ''
@@ -511,9 +511,14 @@ export const NOTE_LENGTHS = [
 
 /** What a press on empty space does in the piano roll. */
 export const ROLL_TOOLS = [
+  // Item 110: the same tools, in the same order, as the playlist's (PL_TOOLS): Mute mutes notes,
+  // Slice cuts a note in two, Playback hears the row under the pointer.
   { id: 'draw', label: 'Draw' },
   { id: 'paint', label: 'Paint' },
+  { id: 'mute', label: 'Mute' },
+  { id: 'slice', label: 'Slice' },
   { id: 'select', label: 'Select' },
+  { id: 'play', label: 'Playback' },
 ];
 
 /** How far the piano roll zooms: CSS px per 16th step, and CSS px per note row. */
