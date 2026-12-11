@@ -446,8 +446,15 @@ moves: the stripe and tint lie over the band. The groups (CSS variable `--grp` o
 | `grp-stripe-w` | The stripe's width. |
 | `grp-wash`, `grp-wash-reach` | How strongly the band takes the colour at its left (a percentage), and how far along it the tint fades out. |
 | `grp-edge` | How much of the colour the box's edge takes (a percentage). |
-| `grp-cluster-bg`, `grp-cluster-line`, `grp-cluster-pad` | A shaded cluster of controls (the synth's glide in its foot; the tool rows of the sequencer and piano roll): its box, its edge, the room inside it. |
-| `grp-sec-bg`, `grp-sec-line`, `grp-head-bg` | A section of a dialog (Settings, Export): its box, its edge, its caption band. |
+| `grp-cluster-bg`, `grp-cluster-line`, `grp-cluster-pad`, `grp-cluster-h` | A shaded cluster of controls (`.tool-cluster`, `W.toolCluster`): the tool rows of the sequencer (pattern length; grid and swing; Lane and Compact) and the piano roll (tool and snap; scale and chord; ghosts, tools and follow; zooms and lane), and the synth's glide in its foot. Its box, its edge, the room inside it, its height (the tool row's inside, so the row keeps its height). |
+| `grp-sec-bg`, `grp-sec-line`, `grp-head-bg`, `grp-dlg`, `grp-dlg-head-h` | A section of a dialog (Export: "What to export", "File"; Settings: each group): its box, its edge, its caption band, the band's stripe colour and height. |
+| `mx-side-bg`, `mx-side-head-h` | The mixer's insert side: its own shade, and the height of its caption bands. The picked track's band has a stripe in the track's colour; the picked slot's band the effects' stripe. |
+| `sound-styles-gap`, `sound-styles-line` | The thin line that sets the styles row (All styles, Trap, ...) apart from the kinds row, and the room under it. |
+| `preset-sheet-w`, `preset-cell-min-w` | An instrument's preset list: its width and the least width of a column, so a whole name fits beside its kind. |
+
+The Browser's search boxes say what they find (`data/hints.json`): the synth sounds' box "Name,
+kind or style" (`browser.searchHolder`), the other lists "Name or kind" (`browser.searchHolderKind`),
+My sounds "Search by name" (`browser.searchHolderName`).
 
 ## Values that hold still (item 51)
 
