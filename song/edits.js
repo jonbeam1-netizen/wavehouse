@@ -175,7 +175,8 @@
 //                steps when given. Blocks that were as long as the pattern (not trimmed from the
 //                left) follow the new length, up to the next block on their lane. A batch's undo
 //                lists the undos of its patternFit parts last (newest first, item 93), so the
-//                length is fitted after the notes are back.
+//                length is fitted after the notes are back; it leaves out the fit of a pattern
+//                the same batch added (undoOrder; the undo removes that pattern anyway).
 //                blocks? (item 93, only in an undo): {placementId: [from, to]}: a block of the
 //                pattern that is `from` steps long now is made `to` long first and then left out of
 //                the following (from = to: it just stays). A fit's undo names the blocks the
@@ -2646,6 +2647,27 @@ function autoPointSet(song, e) {
   return { op: OP.autoPointSet, autoId: clip.id, pointId: p.id, changes: old };
 }
 
+/**
+ * The edits that take back a run of edits, from their undos in the order the edits were applied:
+ * newest first, the pattern fits last.
+ * Item 78: the patterns are fitted after everything else is back (a fit is worked out on the notes).
+ * Item 93: the fits newest first too, like the rest. A run can hold several fits of one pattern (an
+ * undo or redo of a whole gesture: add a note past the end, then drag it); the last fit applied
+ * decides the length, so it must be the undo of the first one (its floor is the length before).
+ * Fable review, finding 3: the fit of a pattern the same run added (its undo removes the pattern) is
+ * left out: the pattern is gone by then, so that fit could not apply and has nothing to give back.
+ * @param {Edit[]} undos  in the order their edits were applied
+ * @returns {Edit[]}
+ */
+export function undoOrder(undos) {
+  /** @type {Set<string>} */
+  const added = new Set();
+  for (const u of undos) if (u.op === OP.patternRemove) added.add(u.patternId);
+  const fits = undos.filter((u) => u.op === OP.patternFit && !added.has(u.patternId)).reverse();
+  const rest = undos.filter((u) => u.op !== OP.patternFit).reverse();
+  return fits.length ? rest.concat(fits) : rest;
+}
+
 /** @type {Handler} */
 function batch(song, e, defs) {
   if (!Array.isArray(e.edits) || e.edits.length === 0 || e.edits.length > MAX_BATCH) return null;
@@ -2655,20 +2677,15 @@ function batch(song, e, defs) {
   for (const edit of e.edits) {
     const undo = applyEdit(song, edit, defs);
     if (undo === null) {
-      // All or nothing: put back what this batch already changed, newest first.
-      // Each undo is exact, so the song ends up as it was before the batch.
-      for (let i = undos.length - 1; i >= 0; i--) applyEdit(song, undos[i], defs);
+      // All or nothing: put back what this batch already changed, in the order its own undo would
+      // (newest first, the fits last: Fable review, finding 4). Each undo is exact, so the song ends
+      // up as it was before the batch.
+      for (const back of undoOrder(undos)) applyEdit(song, back, defs);
       return null;
     }
     undos.push(undo);
   }
-  // Item 78: the patterns are fitted after everything else is back (a fit is worked out on the notes).
-  // Item 93: the fits newest first too, like the rest. A batch can hold several fits of one pattern
-  // (an undo or redo of a whole gesture: add a note past the end, then drag it); the last fit applied
-  // decides the length, so it must be the undo of the first one (its floor is the length before).
-  const fits = undos.filter((u) => u.op === OP.patternFit).reverse();
-  const rest = undos.filter((u) => u.op !== OP.patternFit).reverse();
-  return { op: OP.batch, edits: fits.length ? rest.concat(fits) : rest };
+  return { op: OP.batch, edits: undoOrder(undos) };
 }
 
 /** @type {Object<string, Handler>} */

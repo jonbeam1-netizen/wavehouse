@@ -138,7 +138,7 @@
  * @property {(lids: number[]) => void} forget   these waiting edits reached the host: they wait no more
  */
 
-import { applyEdit, OP } from './edits.js';
+import { applyEdit, OP, undoOrder } from './edits.js';
 import { copyPlain } from './song.js';
 import { hashSong } from './hash.js';
 
@@ -698,11 +698,8 @@ export function createStore(options) {
       // What takes this step back: newest first, its pattern fits last (newest first too), as a
       // batch's own undo does (song/edits.js). A fit is worked out on the notes, so it must come
       // after them; else a redo of "add a note past the end, then drag it back in" stays a bar too
-      // long (item 93).
-      /** @param {Edit} x @returns {boolean} */
-      const isFit = (x) => x.op === OP.patternFit;
-      const backs = run.backs.slice().reverse();
-      const back = oneEdit(backs.filter((x) => !isFit(x)).concat(backs.filter(isFit)));
+      // long (item 93). The fit of a pattern this step adds again is left out (undoOrder).
+      const back = oneEdit(undoOrder(run.backs));
       const slot = makeSlot(back);
       if (kind === 'undo') redoStack.push(slot);
       else pushUndo({ undos: [slot], gesture: null, lastKey: null });
