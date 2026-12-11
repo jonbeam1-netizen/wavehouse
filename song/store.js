@@ -78,6 +78,7 @@
  * @typedef {Object} RebaseResult  what rebaseOnto() did with this player's waiting edits
  * @property {number[]} kept     local numbers of the waiting edits that still fit, oldest first
  * @property {number[]} dropped  local numbers of those that no longer fit (gone from the song)
+ * @property {number[]} extraDropped  places in `extra` of those of it that no longer fit
  */
 
 /**
@@ -855,15 +856,17 @@ export function createStore(options) {
   }
 
   /**
-   * Guest mode on or off. Turning it off (or on again) lets go of the waiting edits: they stay
-   * in the song, they are just no longer waiting for the host.
+   * Guest mode on or off. Turning it off lets go of the waiting edits: they stay in the song, they
+   * are just no longer waiting for the host. Turning it on keeps them (a rejoin puts them on the
+   * host's song with rebaseOnto).
    * @param {boolean} on
    * @returns {number} how many waiting edits were let go
    */
   function setOnline(on) {
+    online = on === true;
+    if (online) return 0;
     const dropped = pending.length;
     pending = [];
-    online = on === true;
     return dropped;
   }
 
@@ -882,7 +885,7 @@ export function createStore(options) {
     song = next;
     openGesture = null;
     /** @type {RebaseResult} */
-    const res = { kept: [], dropped: [] };
+    const res = { kept: [], dropped: [], extraDropped: [] };
     /** @type {PendingEdit[]} */
     const keep = [];
     for (const p of pending) {
@@ -896,10 +899,12 @@ export function createStore(options) {
       keep.push(p);
       res.kept.push(p.lid);
     }
-    for (const e of extra || []) {
+    const more = extra || [];
+    for (let i = 0; i < more.length; i++) {
+      const e = more[i];
       lidCounter += 1;
       const u = applyEdit(song, copyPlain(e), defs);
-      if (u === null) { res.dropped.push(lidCounter); continue; }
+      if (u === null) { res.dropped.push(lidCounter); res.extraDropped.push(i); continue; }
       keep.push({ lid: lidCounter, edit: copyPlain(e), undo: u, slot: null });
       res.kept.push(lidCounter);
     }

@@ -9,5 +9,6 @@ export function netCheckTiming(raw) {
   return Object.assign({}, raw, {
     keepaliveMs: 200, timeoutMs: 1500, friendAliveMs: 800, helloTimeoutMs: 2000, connectTimeoutMs: 1500,
     reconnectDelayMs: 300, serverRetryMs: 300, checkEveryMs: 400, maxMessageBytes: 3000,
+    takeoverDelayMs: 100, takeoverStepMs: 1500, takeoverRetryMs: 200, codeBusyRetryMs: 300,
   });
 }

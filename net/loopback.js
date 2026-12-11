@@ -7,6 +7,10 @@
 // peer.destroy(); connections with events 'open', 'data', 'close' and send(), close().
 // Messages travel as JSON text (a copy, as over the wire), in order per direction, after a delay with
 // jitter (a seeded random, so a run can be repeated). A link can be cut and restored.
+// Item 78: each label (player) can also have its own extra delay and its own bandwidth, its links can
+// stall (nothing arrives, nothing is lost, as on a frozen network; what waits arrives in order when
+// it moves again), and it can lose the join-code service (its id is let go, as when the service times
+// a dead PC out: another PC may then take that id, and this one gets 'unavailable-id' on reconnect).
 
 import { createTransport, utf8Bytes } from './transport.js';
 import { PEER_JSON_LIMIT } from './protocol.js';
@@ -78,6 +82,12 @@ class Events {
  *           many bytes a second (0 = no limit, the default); what waits shows as the end's
  *           dataChannel.bufferedAmount, as on a real connection
  * @property {(label: string) => any} peerClass   the fake PeerJS class itself (for checks of the loopback)
+ * @property {(label: string, o: {delayMs?: number, bandwidth?: number}) => void} setLink  this label's own
+ *           extra one-way delay (added to every message to or from it) and bandwidth (bytes a second each
+ *           way on each of its links; 0 = only the shared one)
+ * @property {(label: string, on: boolean) => void} stall   its links stop moving (true) or move again (false)
+ * @property {(label: string, on: boolean) => void} service  false: the service loses it (its ids are let go,
+ *           'disconnected'; reconnect and new peers fail until true again)
  */
 
 /**
@@ -103,6 +113,39 @@ export function createLoopback(options) {
   let tooBig = 0;
   /** bytes a second per direction of a link, 0 = no limit */
   let bandwidth = 0;
+  /** @type {Map<string, {delayMs: number, bandwidth: number}>} per label */
+  const links = new Map();
+  /** @type {Set<string>} labels whose links stall */
+  const stalled = new Set();
+  /** @type {Set<string>} labels the service has lost */
+  const noService = new Set();
+
+  /**
+   * The bandwidth of a link between two labels: the smallest one set (0 = none set).
+   * @param {string} a
+   * @param {string} b
+   * @returns {number}
+   */
+  function bandwidthOf(a, b) {
+    let bw = bandwidth;
+    for (const l of [a, b]) {
+      const x = links.get(l);
+      if (x && x.bandwidth > 0) bw = bw > 0 ? Math.min(bw, x.bandwidth) : x.bandwidth;
+    }
+    return bw;
+  }
+
+  /**
+   * Extra delay on a link between two labels.
+   * @param {string} a
+   * @param {string} b
+   * @returns {number}
+   */
+  function extraDelay(a, b) {
+    let d = 0;
+    for (const l of [a, b]) { const x = links.get(l); if (x) d += x.delayMs; }
+    return d;
+  }
 
   /**
    * Count one message of this type as on its way (n = 1) or as no longer on its way (n = -1).
@@ -149,8 +192,9 @@ export function createLoopback(options) {
       const end = this;
       this.dataChannel = {
         get bufferedAmount() {
-          if (bandwidth <= 0) return 0;
-          return Math.max(0, Math.round(((end.wireFree - Date.now()) * bandwidth) / 1000));
+          const bw = end.other ? bandwidthOf(end.owner.label, end.other.owner.label) : bandwidth;
+          if (bw <= 0) return 0;
+          return Math.max(0, Math.round(((end.wireFree - Date.now()) * bw) / 1000));
         },
       };
       /** @type {{t: number, text: string, type: string}[]} messages on their way to the other end, in order */
@@ -180,11 +224,12 @@ export function createLoopback(options) {
       }
       // With a bandwidth, a message first waits for the wire (behind what was sent before it).
       let leaves = Date.now();
-      if (bandwidth > 0) {
-        this.wireFree = Math.max(Date.now(), this.wireFree) + (utf8Bytes(text) * 1000) / bandwidth;
+      const bw = bandwidthOf(this.owner.label, other.owner.label);
+      if (bw > 0) {
+        this.wireFree = Math.max(Date.now(), this.wireFree) + (utf8Bytes(text) * 1000) / bw;
         leaves = this.wireFree;
       }
-      const t = Math.max(leaves + tripMs(), this.lastDeliver);
+      const t = Math.max(leaves + tripMs() + extraDelay(this.owner.label, other.owner.label), this.lastDeliver);
       this.lastDeliver = t;
       const type = data && typeof data.type === 'string' ? data.type : '?';
       this.queue.push({ t, text, type });
@@ -202,6 +247,12 @@ export function createLoopback(options) {
     pump() {
       this.pumpTimer = 0;
       const nowMs = Date.now();
+      const other0 = this.other;
+      if (other0 && (stalled.has(this.owner.label) || stalled.has(other0.owner.label))) {
+        // A stalled link: nothing arrives yet; look again a little later.
+        if (this.queue.length > 0) this.pumpTimer = setTimeout(() => this.pump(), 20);
+        return;
+      }
       while (this.queue.length > 0 && this.queue[0].t <= nowMs) {
         const item = /** @type {{t: number, text: string, type: string}} */ (this.queue.shift());
         fly(item.type, -1);
@@ -257,6 +308,11 @@ export function createLoopback(options) {
         this.destroyed = false;
         this.disconnected = false;
         this.id = typeof idOrOpts === 'string' ? idOrOpts : 'loop-' + (++autoId);
+        if (noService.has(label)) {
+          this.disconnected = true;
+          setTimeout(() => this.emit('error', { type: 'network' }), 0);
+          return;
+        }
         if (registry.has(this.id)) {
           setTimeout(() => this.emit('error', { type: 'unavailable-id' }), 0);
           return;
@@ -274,6 +330,7 @@ export function createLoopback(options) {
         const a = new End(this, targetId);
         setTimeout(() => {
           if (this.destroyed || a.closed) return;
+          if (noService.has(label) || this.disconnected) { ends.delete(a); this.emit('error', { type: 'network' }); return; }
           const target = registry.get(targetId);
           if (!target || target.destroyed) { ends.delete(a); this.emit('error', { type: 'peer-unavailable' }); return; }
           if (isCut(this.label, target.label)) { a.close(); return; }
@@ -292,8 +349,20 @@ export function createLoopback(options) {
         return a;
       }
 
-      /** @returns {void} */
-      reconnect() { /* the loopback never loses the service */ }
+      /** Get back in touch with the service (after service(label, false)). @returns {void} */
+      reconnect() {
+        if (this.destroyed) return;
+        setTimeout(() => {
+          if (this.destroyed) return;
+          if (noService.has(label)) { this.emit('error', { type: 'network' }); return; }
+          const holder = registry.get(this.id);
+          if (holder && holder !== this) { this.emit('error', { type: 'unavailable-id' }); return; }
+          registry.set(this.id, this);
+          const was = this.disconnected;
+          this.disconnected = false;
+          if (was) this.emit('open', this.id);
+        }, 0);
+      }
 
       /** Close every connection of this peer and give up its id. @returns {void} */
       destroy() {
@@ -307,7 +376,7 @@ export function createLoopback(options) {
 
   return {
     createTransport(o, label) {
-      return createTransport(Object.assign({}, o, { Peer: peerClassFor(label) }));
+      return createTransport(Object.assign({ countTraffic: true }, o, { Peer: peerClassFor(label) }));
     },
     cut(label) {
       cutLabels.add(label);
@@ -318,6 +387,27 @@ export function createLoopback(options) {
     restore(label) { cutLabels.delete(label); },
     setDelay(d, j) { delayMs = d; jitterMs = j; },
     setBandwidth(b) { bandwidth = Math.max(0, b || 0); },
+    setLink(label, lo) {
+      const x = links.get(label) || { delayMs: 0, bandwidth: 0 };
+      if (lo && typeof lo.delayMs === 'number') x.delayMs = Math.max(0, lo.delayMs);
+      if (lo && typeof lo.bandwidth === 'number') x.bandwidth = Math.max(0, lo.bandwidth);
+      links.set(label, x);
+    },
+    stall(label, on) {
+      if (on) { stalled.add(label); return; }
+      stalled.delete(label);
+      for (const e of Array.from(ends)) if (e.queue.length > 0 && !e.pumpTimer) e.schedulePump();
+    },
+    service(label, on) {
+      if (on) { noService.delete(label); return; }
+      noService.add(label);
+      for (const [id, peer] of Array.from(registry.entries())) {
+        if (peer.label !== label) continue;
+        registry.delete(id);
+        peer.disconnected = true;
+        setTimeout(() => { if (!peer.destroyed) peer.emit('disconnected'); }, 0);
+      }
+    },
     inFlight: () => inFlight,
     inFlightByType: () => Object.fromEntries(flying),
     tooBig: () => tooBig,

@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "about": "Words shown to players about playing together and about undo (item 78). Read by view/words.js. {n} is a number, {name} a player's name, {mine} and {theirs} play-test numbers. Keep each line short and plain.",
+  "room": {
+    "unreachable": "The join-code service cannot be reached. Check the internet connection and try again.",
+    "notFound": "No room with that code. Check the code with your friend.",
+    "full": "That room is full.",
+    "cannotConnect": "The room was found, but your PCs could not connect to each other. Try again, or try another network.",
+    "taken": "That code is in use by someone else. Host again for a new code.",
+    "noPeerJs": "The online-play library could not be loaded.",
+    "hostLost": "The host cannot be reached right now. Trying to get back in; if the host stays away, a friend takes the room over on the same code. Keep playing: your changes are kept and sent when you are back.",
+    "hostLeft": "The host left. A friend takes the room over on the same code; you will be back in a moment. Keep playing: your changes are kept.",
+    "outOfStep": "Your copy of the song keeps differing from the host’s. Leave the room and join again (the button below does both).",
+    "badSong": "The host’s song could not be opened here, so you did not join.",
+    "codeBusy": "Opening the code again: the service still holds it. Trying…",
+    "playerLeft": "A player left the room.",
+    "playerLost": "A player lost the connection.",
+    "tookOver": "The host is gone, so you host the room now, on the same code. Your friends come back in by themselves.",
+    "codeLost": "Your room’s code is held by another PC and there is no room on it. You keep the song; host again for a new code.",
+    "resynced": "Back in the room.",
+    "resyncedBack": "Back in the room. {n} of your changes went to the others.",
+    "resyncedLost": " {n} of your changes no longer fitted (a friend changed or removed the same thing) and were dropped.",
+    "versionSameNumber": "You both have play-test {mine}, but the sound files differ (one of you has an old copy of the page). Both reload the page, then try again.",
+    "versionDiffer": "The versions differ: you have play-test {mine}, the other side has {theirs}. Both need the same page.",
+    "versionOther": "another one",
+    "hostOpen": "Your room is open. Give your friends the code.",
+    "hostOpening": "Opening a room…",
+    "guestIn": "In the room.",
+    "guestJoining": "Joining…",
+    "serviceDown": " The join-code service is down right now: the room keeps working, but nobody new can join until it is back."
+  },
+  "notes": {
+    "lost": "A change of yours was taken back: a friend changed or removed the same thing first.",
+    "lostMany": "{n} changes of yours were taken back: a friend changed or removed the same things first.",
+    "undoFriend": "Undo left out what a friend has changed since.",
+    "undoGone": "Undo left out what is no longer there (a friend removed it).",
+    "undoNothing": "Nothing to undo there: a friend changed or removed it since.",
+    "redoFriend": "Redo left out what a friend has changed since.",
+    "redoGone": "Redo left out what is no longer there (a friend removed it).",
+    "redoNothing": "Nothing to redo there: a friend changed or removed it since."
+  }
+}

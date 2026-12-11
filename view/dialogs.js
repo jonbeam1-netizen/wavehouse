@@ -24,6 +24,7 @@ import {
   ACTION_SOUNDS_ACCEPT, ACTION_SOUNDS_AGREE, ACTION_MIDI_PICK,
 } from '../input/actions.js';
 import { iconSvg } from './drumIcons.js';
+import { word, hasWord } from './words.js';
 
 /** @typedef {import('../uiState.js').UiState} UiState */
 
@@ -183,27 +184,9 @@ export function createSongMenu() {
   };
 }
 
-/** Plain words for every way joining or a room can go wrong or change. */
-const REASONS = {
-  unreachable: 'The join-code service cannot be reached. Check the internet connection and try again.',
-  notFound: 'No room with that code. Check the code with your friend.',
-  full: 'That room is full.',
-  version: '',
-  cannotConnect: 'The room was found, but your PCs could not connect to each other. Try again, or try another network.',
-  taken: 'That code is in use by someone else. Host again for a new code.',
-  noPeerJs: 'The online-play library could not be loaded.',
-  hostLost: 'The host cannot be reached right now. Still trying… You can keep playing; the song is yours too.',
-  outOfStep: 'Your copy of the song keeps differing from the host’s. Leave the room and join again (the button below does both).',
-  hostLeft: 'The host closed the room. You keep the song.',
-  resynced: '',
-  badSong: 'The host’s song could not be opened here, so you did not join.',
-  codeBusy: 'Opening the code again: the service still holds it. Trying…',
-  playerLeft: 'A player left the room.',
-  playerLost: 'A player lost the connection.',
-};
-
 /**
- * A room status in plain words.
+ * A room status in plain words (data/words.json "room", item 78). A room whose join-code service is
+ * down says so after its usual line: the room keeps working, nobody new can join.
  * @param {any} s  RoomStatus
  * @param {string} myVersion
  * @returns {string}
@@ -214,15 +197,21 @@ export function roomWords(s, myVersion) {
     // A version is "play-test#data fingerprint"; players only see the play-test number.
     const mine = String(myVersion || '').split('#')[0];
     const theirs = String(s.otherVersion || '').split('#')[0];
-    if (theirs && theirs === mine) return 'You both have play-test ' + mine + ', but the sound files differ (one of you has an old copy of the page). Both reload the page, then try again.';
-    return 'The versions differ: you have play-test ' + mine + ', the other side has ' + (theirs || 'another one') + '. Both need the same page.';
+    if (theirs && theirs === mine) return word('room', 'versionSameNumber', { mine });
+    return word('room', 'versionDiffer', { mine, theirs: theirs || word('room', 'versionOther') });
   }
-  if (s.reason === 'resynced') return 'Back in the room. You got the whole song again' + (s.dropped ? '; ' + s.dropped + ' of your changes made while away did not reach the host and were dropped.' : '.');
-  const r = /** @type {any} */ (REASONS)[s.reason];
-  if (r) return r;
-  if (s.role === 'host') return s.phase === 'open' ? 'Your room is open. Give your friends the code.' : 'Opening a room…';
-  if (s.role === 'guest') return s.link ? 'In the room.' : 'Joining…';
-  return '';
+  let text = '';
+  if (s.reason === 'resynced') {
+    text = s.back ? word('room', 'resyncedBack', { n: s.back }) : word('room', 'resynced');
+    if (s.dropped) text += word('room', 'resyncedLost', { n: s.dropped });
+  } else if (s.reason && hasWord('room', s.reason)) {
+    text = word('room', s.reason);
+  } else if (s.role === 'host') text = word('room', s.phase === 'open' ? 'hostOpen' : 'hostOpening');
+  else if (s.role === 'guest') text = word('room', s.link ? 'guestIn' : 'guestJoining');
+  // In a room that works, but out of touch with the join-code service: say what that means.
+  const inRoom = (s.role === 'host' && s.phase === 'open') || (s.role === 'guest' && s.link);
+  if (inRoom && s.server === false) text += word('room', 'serviceDown');
+  return text;
 }
 
 /**
@@ -510,7 +499,7 @@ export function createOnlinePanel(ctx) {
       // In a room: what it is doing. Outside: the last thing online play had to say (a failed try).
       const note = ui.onlineNote;
       W.setText(words, inRoom ? roomWords(s, ctx.version) : note ? note.text : '');
-      W.setClass(words, 'is-error', inRoom ? ['unreachable', 'notFound', 'full', 'version', 'cannotConnect', 'taken', 'noPeerJs', 'badSong', 'outOfStep'].includes(s.reason) : !!note && note.error);
+      W.setClass(words, 'is-error', inRoom ? ['unreachable', 'notFound', 'full', 'version', 'cannotConnect', 'taken', 'noPeerJs', 'badSong', 'outOfStep', 'codeLost'].includes(s.reason) : !!note && note.error);
     },
   };
 }

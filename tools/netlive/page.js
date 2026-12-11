@@ -45,7 +45,7 @@ async function main() {
   const version = versionTag('live-2', defs);
   const store = createStore({ song: asHost ? bigSong(defs, 0.15) : createSong(defs), defs, playerTag: 'p' });
   const ss = createSessionStore();
-  const transport = createTransport({ version, timing });
+  const transport = createTransport({ version, timing, countTraffic: true });
   const started = performance.now();
   // The host's play head: from step 48, 8 steps a second.
   const getPosition = () => (ss.session.playing ? ss.session.fromStep + (performance.now() - started) / 125 : ss.session.fromStep);

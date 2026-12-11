@@ -21,6 +21,7 @@ import { createWindowManager, sizeClass } from './windows.js';
 import { createApp } from './app.js';
 import { openLibrary, createAutosave, FILES_DEFAULTS } from './songFiles.js';
 import { roomWords } from './view/dialogs.js';
+import { setWords } from './view/words.js';
 import { createThemes } from './view/theme.js';
 import { openShelf } from './soundShelf.js'; // stage 4a
 
@@ -105,7 +106,10 @@ async function boot() {
   // The hint bar's words (item 59). Without the file the bar stays empty; nothing else needs it.
   /** @type {any} */ let hintsFile = null;
   try {
-    [data, netTiming, filesConfig, layoutsConfig, hintsFile] = await Promise.all([loadData(), fetchData('net.json'), fetchData('files.json'), fetchData('layouts.json'), fetchData('hints.json')]);
+    let wordsFile = null;
+    [data, netTiming, filesConfig, layoutsConfig, hintsFile, wordsFile] = await Promise.all([loadData(), fetchData('net.json'), fetchData('files.json'), fetchData('layouts.json'), fetchData('hints.json'), fetchData('words.json')]);
+    // Item 78: the room's words and the notes about undo live in data/words.json.
+    setWords(wordsFile);
     if (!layoutsConfig) throw new Error('data/layouts.json could not be read');
   } catch (err) {
     title.update({ mutedByAddress, engine: offInfo, ready: false, error: err instanceof Error ? err.message : String(err) });
@@ -392,7 +396,7 @@ async function boot() {
   app.windows.setMeasure((u) => workspace.deskSize(u));
   workspace.onDesk((area) => { if (app.windows.deskResized(area)) redraw('all'); });
   // The layout is kept a moment after every change; leaving the page keeps it at once.
-  window.addEventListener('pagehide', () => { app.windows.flush(); });
+  window.addEventListener('pagehide', () => { app.windows.flush(); app.goodbye(); });
   store.subscribe((edit, meta) => {
     if (!edit || meta.replace) engine.replaceSong(store.song);
     else engine.applyEdit(edit);

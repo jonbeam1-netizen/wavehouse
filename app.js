@@ -19,6 +19,7 @@ import { createAutoActions } from './appAuto.js';
 import { soundEntry, dropOutcome } from './view/soundBank.js';
 import { DRUM_BASE_PITCH } from './song/song.js';
 import * as A from './input/actions.js';
+import { word } from './view/words.js';
 
 /** @typedef {import('./song/song.js').Song} Song */
 /** @typedef {import('./song/song.js').Track} Track */
@@ -738,8 +739,8 @@ export function createApp(deps) {
         redraw('seq');
         redraw('playlist');
         return;
-      case A.ACTION_UNDO: store.undo(); return;
-      case A.ACTION_REDO: store.redo(); return;
+      case A.ACTION_UNDO: store.undo(); stepNote(); return;
+      case A.ACTION_REDO: store.redo(); stepNote(); return;
       case A.ACTION_CANCEL:
         closePopovers(ui);
         redraw('all');
@@ -885,6 +886,18 @@ export function createApp(deps) {
     }
   }
 
+  /**
+   * Item 78: after an undo or redo that left something out (a friend changed or removed it since), a
+   * short note says so. Nothing is said when the whole step was done.
+   * @returns {void}
+   */
+  function stepNote() {
+    const r = store.lastReport();
+    if (!r || (r.friend === 0 && r.gone === 0)) return;
+    const key = r.done === 0 ? 'Nothing' : r.friend > 0 ? 'Friend' : 'Gone';
+    if (songs) songs.say(word('notes', r.kind + key), false);
+  }
+
   // ---------------------------------------------------------------- after every song change
 
   /**
@@ -958,11 +971,22 @@ export function createApp(deps) {
       case 'mixRouteSet': case 'mixRouteRemove': case 'mixRouteOnly':
         redraw('mixer');
         return;
-      case 'noteAdd': case 'noteRemove': case 'noteSet': case 'rowSet': case 'patternAdd': case 'patternRemove':
+      case 'noteAdd': case 'noteRemove': case 'noteSet': case 'rowSet':
+        // Item 78: notes of another pattern than the one picked here do not show in the sequencer or
+        // the piano roll; the playlist draws every pattern's notes in its blocks.
+        if (edit.patternId === ui.patternId) { redraw('seq'); redraw('roll'); }
+        redraw('playlist');
+        return;
+      case 'patternAdd': case 'patternRemove':
       case 'patternRestore': case 'patternSet': case 'patternMove': case 'patternDup':
       case 'placeAdd': case 'placeRemove': case 'placeSet':
         redraw('panes');
         redraw('auto');
+        return;
+      case 'batch':
+        // Each part says what it changed (a group drag no longer redraws everything).
+        if (Array.isArray(edit.edits) && edit.edits.length > 0) { for (const e of edit.edits) if (e && typeof e === 'object') redrawFor(e); return; }
+        redraw('all');
         return;
       case 'autoAdd': case 'autoRemove': case 'autoRestore': case 'autoSet':
       case 'autoPointAdd': case 'autoPointRemove': case 'autoPointSet':
@@ -984,8 +1008,12 @@ export function createApp(deps) {
   function afterEdit(edit, meta) {
     redraw('top');
     if (!edit || meta.replace) {
-      ui.roll.sel.clear();
-      ui.playlist.picked.clear();
+      // Back in the room (item 78): the song is the host's with this player's own edits on it again,
+      // so what was picked stays picked (the screens leave out what is gone).
+      if (!meta.rejoin) {
+        ui.roll.sel.clear();
+        ui.playlist.picked.clear();
+      }
       askSettle();
       redraw('all');
       return;
@@ -1058,5 +1086,16 @@ export function createApp(deps) {
   }
 
   const songActions = songs;
-  return { handle, afterEdit, ensureTables, select, say: songActions.say, room: songActions.room, windows: wins, sounds: ownSounds, setMidi, recorder: rec, autos };
+  /**
+   * Item 78: the page is going away (the tab closes, reloads or navigates): say goodbye to the room at
+   * once, so the others do not wait for the timeout (a friend leaving frees its place; a host leaving
+   * hands the room to a friend).
+   * @returns {void}
+   */
+  function goodbye() {
+    const r = songActions.room();
+    if (r && r.status().role !== 'none') r.leave();
+  }
+
+  return { handle, afterEdit, ensureTables, select, say: songActions.say, room: songActions.room, windows: wins, sounds: ownSounds, setMidi, recorder: rec, autos, goodbye };
 }

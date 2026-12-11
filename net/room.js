@@ -11,21 +11,27 @@
 //   friend its tag in the welcome ('g1', 'g2', ...; a friend coming back gets the same one), and the
 //   friend's store switches to it with store.setPlayerTag(tag). Two players never share a tag, and
 //   setPlayerTag starts the counter after every id with that tag already in the song.
-// - Knob drags are thinned out: per knob (track and param) at most knobSendPerSec values a second go
-//   out; a value that waits is replaced by a newer one; the last one always goes out. The local song
-//   and screen never wait. Before anything else is sent, the waiting knob values go first.
-// - Now and then the host sends a fingerprint of the song and session ('check'); a friend whose
+// - Knob drags and single-thing drags (one note, block, point, marker, LFO shape, or a group of notes
+//   or blocks moved together; store.js thinInfo) are thinned out: per key at most knobSendPerSec values a
+//   second go out; a value that waits is replaced by a newer one; the last one always goes out. The
+//   local song and screen never wait. Before anything else is sent, the waiting values on the same
+//   things go first (all of them before an edit that is not thin).
+// - Now and then the host sends a fingerprint of the song and session ('check'), only when something
+//   was ordered since the last one (and every checkIdleEvery-th time anyway); a friend whose
 //   fingerprint differs asks for the whole song ('needSong').
-// - A friend who loses the host keeps the song and plays solo (the stores go back to solo
-//   behaviour); the transport keeps trying. When it gets back in, the friend gets the whole song
-//   again; its edits the host never got are dropped (status.reason 'resynced', status.dropped).
+// - A friend who loses the host keeps the song and plays solo; its own edits keep waiting (item 78).
+//   When it gets back in it gets the whole song again, its waiting edits go on it again and are sent
+//   again; only those that no longer fit are lost (status.reason 'resynced', status.dropped).
+// - The host gone (lost, or bye): the first friend of the players list takes the same code over and
+//   hosts the room with its copy; the others land back in (see "the host gone" below).
 // - Players' own sounds (song format 7; net/README.md "Sounds"): the song's table travels in edits
 //   like everything else, the samples as their own messages, in pieces, through the host, only to
 //   players who take sounds from friends (Player.sounds). See "players' own sounds" below.
 
 import { HOST_ID, MSG, make, cleanName, isCode, cleanCode } from './protocol.js';
 import { toBase64, fromBase64 } from '../engine/sounds/pcm.js';
-import { knobKey, reportLater } from '../song/store.js';
+import { thinInfo, thingsApart, reportLater } from '../song/store.js';
+import { createPattern, STEPS_PER_BAR } from '../song/song.js';
 import { resolveSessionOp } from '../song/session.js';
 import { hashSong, hashValue } from '../song/hash.js';
 import { copyPlain } from '../song/song.js';
@@ -65,14 +71,18 @@ import { cleanSong, cleanSession } from '../song/validate.js';
  * @property {boolean} link        guest: in the room right now (welcomed, host reachable). host: the code is open
  * @property {boolean} server      in touch with the join-code service
  * @property {string} reason       '' or: failed 'unreachable' | 'notFound' | 'full' | 'version' | 'cannotConnect' | 'taken' | 'noPeerJs';
- *                                 guest 'hostLost' (keeps trying) | 'hostLeft' | 'resynced' (got the whole song again) |
+ *                                 guest 'hostLost' (keeps trying) | 'hostLeft' (keeps trying: a friend takes the code over) |
+ *                                 'resynced' (got the whole song again) | 'tookOver' (this player hosts the room now, same code) |
+ *                                 'codeLost' (an old host that could neither get its code back nor land in the room on it) |
  *                                 'badSong' (the host's song did not pass song/validate.js: not joined) |
  *                                 'outOfStep' (the whole song came 3 times and still differs: stopped asking);
  *                                 host 'codeBusy' | 'playerLeft' | 'playerLost'
  * @property {string} otherVersion with reason 'version': the other side's version
  * @property {Player[]} players
  * @property {string} me           this player's id ('' when not in a room)
- * @property {number} dropped      guest: how many of this player's edits were dropped at the last resync
+ * @property {number} dropped      guest: how many of this player's edits made away from the host no longer fitted
+ *                                 its song when back in (item 78: the others were put on it and sent)
+ * @property {number} back         guest: how many of this player's own edits went on the host's song again when back in
  * @property {number} seq          the last stream number applied
  * @property {number} waiting      guest: own edits not yet confirmed by the host
  * @property {number} netErrors    connection errors so far (a message the connection refused); should stay 0
@@ -119,6 +129,8 @@ import { cleanSong, cleanSession } from '../song/validate.js';
  * @property {(p: Object) => void} setPresence
  * @property {((playerId: string, p: Object) => void)|null} onPresence
  * @property {((playerId: string, n: {trackId: string, patternId: string, noteId: string}) => void)|null} onNoteFlash
+ * @property {((n: number) => void)|null} onLost   own edits taken back just now: refused by the host, or no
+ *           longer fitting under a friend's edit that reached the host first (item 78; a short note)
  * @property {(() => void)|null} onSounds          a sound piece came or went, a sound arrived, or a transfer was dropped
  * @property {(on: boolean) => void} setAcceptSounds
  * @property {() => void} soundsChanged
@@ -161,11 +173,21 @@ export function createRoom(o) {
   // Guest.
   let linked = false;          // welcomed and the host reachable
   let wasLinked = false;       // welcomed at least once in this join
-  let unsentAtLoss = 0;        // knob values still held (never sent) when the host was lost
   let resyncs = 0;             // whole songs asked for since the last matching check
   let outOfStep = false;       // gave up asking: the songs keep differing
-  let offlineEdits = 0;        // edits made while the host was lost
   let waitingSong = false;     // asked for the whole song, not here yet
+  /** Local numbers of own waiting edits the host never got (made while away, or held at the loss). */
+  /** @type {Set<number>} */ const unsent = new Set();
+  /** While away: the newest waiting edit of each drag key (thinInfo), so a drag keeps one value. */
+  /** @type {Map<string, number>} */ const offlineThin = new Map();
+  let backAgain = 0;           // the last time back in: own edits that came back with the song
+  /** @type {any} */ let claimTimer = 0;   // first friend: when to start taking over the code
+  /** The players of the room as it was when the host was lost (a takeover keeps their names and colours). */
+  /** @type {Player[]} */ let lastPlayers = [];
+  let myOldId = '';            // a host by takeover: its id as a friend (its tag; never handed to another)
+  let landing = false;         // an old host joining the room of the friend who took its code over
+  /** Its own recent edits, put on that room's song (alone: made while no friend was there). */
+  /** @type {{edit: Edit, alone: boolean}[]} */ let landingEdits = [];
 
   // Host.
   /** @type {Map<string, {id: string, color: number, name: string}>} transport guestId -> player */
@@ -176,9 +198,16 @@ export function createRoom(o) {
   /** @type {any} */ let checkTimer = 0;
   /** @type {{ start: any, entries: Object[] }|null} */
   let log = null;
+  let checkedSeq = -1;         // the seq of the last fingerprint sent
+  let idleChecks = 0;          // check times skipped since (nothing changed)
+  let hadFriends = false;      // a friend was in this room at some point
+  /** The host's own recent edits (and all of them while alone): re-applied if it lands in someone else's room. */
+  /** @type {{edit: Edit, at: number}[]} */ let ownLog = [];
+  let hostTries = 0;           // an old host going back and forth between its code and joining it
+  let aloneSince = Infinity;   // host: since when no friend is in the room (Infinity: friends are here)
 
-  // Knob thinning.
-  /** @type {Map<string, {edit: Edit, lid: number, order: number, due: number}>} */
+  // Knob thinning (knob values and single-thing drags, thinInfo).
+  /** @type {Map<string, {edit: Edit, lid: number, order: number, due: number, things: string[]}>} */
   const held = new Map();
   /** @type {Map<string, number>} */
   const lastSent = new Map();
@@ -220,7 +249,7 @@ export function createRoom(o) {
   /** @type {any} */ let soundRetryTimer = 0;
 
   /** @type {Room} */
-  const api = /** @type {any} */ ({ onStatus: null, onPresence: null, onNoteFlash: null, onSounds: null });
+  const api = /** @type {any} */ ({ onStatus: null, onPresence: null, onNoteFlash: null, onSounds: null, onLost: null });
 
   // ---------------------------------------------------------------- status
 
@@ -238,6 +267,7 @@ export function createRoom(o) {
       players: players.map((p) => Object.assign({}, p)),
       me,
       dropped,
+      back: backAgain,
       seq,
       waiting: store.pendingCount(),
       netErrors: t.sendErrors || 0,
@@ -357,13 +387,33 @@ export function createRoom(o) {
   }
 
   /**
-   * A knob edit: send now, or hold it until its knob may send again (a newer value replaces it).
-   * @param {string} key
+   * Send now the held values that touch any of these things (a knob, a note, a block, a point...),
+   * oldest first: something about to be sent touches them too, and must come after them.
+   * @param {string[]} things
+   * @param {string} [exceptKey]  this key's held value stays (the caller replaces it)
+   * @returns {void}
+   */
+  function flushThings(things, exceptKey) {
+    if (held.size === 0) return;
+    const list = Array.from(held.entries())
+      .filter(([key, h]) => key !== exceptKey && h.things.some((x) => things.indexOf(x) >= 0))
+      .sort((a, b) => a[1].order - b[1].order);
+    const t = now();
+    for (const [key, h] of list) { held.delete(key); sendOut(h.edit, h.lid); lastSent.set(key, t); }
+  }
+
+  /**
+   * A knob edit or a single-thing drag step (thinInfo): send now, or hold it until its key may send
+   * again (a newer one with the same key replaces it).
+   * @param {{key: string, things: string[]}} thin
    * @param {Edit} edit
    * @param {number} lid
    * @returns {void}
    */
-  function knob(key, edit, lid) {
+  function knob(thin, edit, lid) {
+    const key = thin.key;
+    // Another kind of step on the same thing (a note dragged, then resized) goes after the held one.
+    flushThings(thin.things, key);
     const h = held.get(key);
     if (h) {
       // The host has no waiting edits, so replacing is always fine there; a guest asks its store.
@@ -383,7 +433,7 @@ export function createRoom(o) {
       lastSent.set(key, now());
       return;
     }
-    held.set(key, { edit, lid, order: ++heldOrder, due: last + knobGapMs });
+    held.set(key, { edit, lid, order: ++heldOrder, due: last + knobGapMs, things: thin.things });
     scheduleHeld();
   }
 
@@ -395,9 +445,20 @@ export function createRoom(o) {
    */
   function onLocalEdit(edit, info) {
     if (role === 'none') return;
-    if (role === 'guest' && !linked) { offlineEdits += 1; return; }
-    const key = knobKey(edit);
-    if (key !== null) { knob(key, edit, info.lid); return; }
+    const thin = thinInfo(edit);
+    if (role === 'guest' && !linked) {
+      // Away from the host: kept as a waiting edit, sent when back in (item 78). A drag while away
+      // keeps only its newest value, as the thinning would.
+      unsent.add(info.lid);
+      if (thin !== null) {
+        const before = offlineThin.get(thin.key);
+        if (before !== undefined && store.dropMerged(before, info.lid)) unsent.delete(before);
+        offlineThin.set(thin.key, info.lid);
+      } else offlineThin.clear();
+      return;
+    }
+    if (role === 'host') recordOwn(edit);
+    if (thin !== null) { knob(thin, edit, info.lid); return; }
     flushHeld();
     sendOut(edit, info.lid);
   }
@@ -430,6 +491,37 @@ export function createRoom(o) {
     seq += 1;
     transport.broadcast(make.ord(seq, from, lid, edit));
     if (log) log.entries.push({ kind: 'edit', seq, from, edit: copyPlain(edit) });
+    keepOnePattern();
+  }
+
+  /**
+   * Host: a song keeps a pattern to work in (item 78). Each screen keeps it for its own deletes, but
+   * two friends deleting the last two at once can still empty the list: the host then adds an empty
+   * one, in the order like any edit (nobody's undo step).
+   * @returns {void}
+   */
+  function keepOnePattern() {
+    const s = /** @type {any} */ (store.song);
+    if (role !== 'host' || !Array.isArray(s.patternOrder) || s.patternOrder.length > 0) return;
+    const fresh = { op: 'patternAdd', pattern: createPattern(store.newId(), '', STEPS_PER_BAR) };
+    if (store.applyRemote(fresh, { from: me })) order(fresh, me, 0);
+  }
+
+  /**
+   * Host: remember an own edit for a while (all of them while alone), so if this PC lands in another
+   * player's room on the same code (it lost its code to a friend who took over), what that player may
+   * not have got is put on their song again.
+   * @param {Edit} edit
+   * @returns {void}
+   */
+  function recordOwn(edit) {
+    const t = now();
+    if (peerOf.size > 0) {
+      const keepMs = numOr(T.timeoutMs, 6000) + 2000;
+      ownLog = ownLog.filter((x) => t - x.at <= keepMs);
+    }
+    ownLog.push({ edit: copyPlain(edit), at: t });
+    if (ownLog.length > numOr(T.awayKeepMax, 3000)) ownLog.shift();
   }
 
   /**
@@ -444,10 +536,18 @@ export function createRoom(o) {
     if (log) log.entries.push({ kind: 'op', seq, from, op: copyPlain(op) });
   }
 
-  /** Host: send the fingerprints. @returns {void} */
-  function sendCheck() {
+  /**
+   * Host: send the fingerprints. Skipped while nothing was ordered since the last one (item 78): the
+   * friends' songs cannot have moved then. Every checkIdleEvery-th time it goes out anyway.
+   * @param {boolean} [force]
+   * @returns {void}
+   */
+  function sendCheck(force) {
     if (role !== 'host' || peerOf.size === 0) return;
     flushHeld(); // the song must match seq: nothing applied here may still be waiting to go out
+    if (force !== true && seq === checkedSeq && ++idleChecks < numOr(T.checkIdleEvery, 10)) return;
+    idleChecks = 0;
+    checkedSeq = seq;
     transport.broadcast(make.check(seq, hashSong(store.song), hashValue(sessionStore.session)));
   }
 
@@ -471,12 +571,23 @@ export function createRoom(o) {
   function onPeerJoin(guestId, info) {
     if (role !== 'host') return;
     let entry = known.get(guestId);
+    const name = cleanName(/** @type {any} */ (info).name, T.nameMaxLength, '');
     if (!entry) {
-      guestCounter += 1;
-      entry = { id: 'g' + guestCounter, color: -1, name: '' };
+      // After a takeover: a player of the room as it was, coming back, gets their id and colour again
+      // (by name; the old host gets a friend's id, never 'h').
+      const old = lastPlayers.find((p) => p.id !== HOST_ID && p.id !== myOldId && name !== '' && p.name === name &&
+        !Array.from(known.values()).some((k) => k.id === p.id));
+      if (old) entry = { id: old.id, color: old.color, name: '' };
+      else {
+        guestCounter += 1;
+        entry = { id: 'g' + guestCounter, color: -1, name: '' };
+      }
       known.set(guestId, entry);
     }
-    entry.name = cleanName(/** @type {any} */ (info).name, T.nameMaxLength, 'Friend ' + entry.id.slice(1));
+    hadFriends = true;
+    aloneSince = Infinity;
+    hostTries = 0;
+    entry.name = name !== '' ? name : 'Friend ' + entry.id.slice(1);
     players = players.filter((p) => p.id !== entry.id);
     if (entry.color < 0 || players.some((p) => p.color === entry.color)) entry.color = freeColor();
     // Whether they take sounds: as they last said (they say it again right after the welcome).
@@ -493,15 +604,18 @@ export function createRoom(o) {
    * Host: a friend left or was lost.
    * @param {string} guestId
    * @param {'left'|'lost'} why
+   * @param {number} [heard]  when the friend was last heard from (the transport's clock)
    * @returns {void}
    */
-  function onPeerLeave(guestId, why) {
+  function onPeerLeave(guestId, why, heard) {
     if (role !== 'host') return;
     const entry = known.get(guestId);
     if (!entry) return;
     peerOf.delete(entry.id);
     players = players.filter((p) => p.id !== entry.id);
     roomReason = why === 'left' ? 'playerLeft' : 'playerLost';
+    // Alone since the last friend was last heard from (a lost link was dead since then, at the most).
+    if (peerOf.size === 0) aloneSince = why === 'lost' && typeof heard === 'number' && heard > 0 ? Math.min(now(), heard) : now();
     // Anything half sent to or from them is dropped (no half sound is ever kept); a sound the host was
     // getting from them is asked of another friend who has it.
     forgetFriendSounds(entry.id, guestId);
@@ -530,7 +644,11 @@ export function createRoom(o) {
     const pid = playerOf(guestId);
     if (pid === '') return;
     if (msg.type === MSG.edit) {
-      flushHeld();
+      // The host's own held values were applied here before this edit, so they must be ordered first:
+      // all of them before an edit that is not a knob or drag step; only those on the same things
+      // before one that is (the others give the same song in either order; item 78).
+      const thin = thinInfo(msg.edit);
+      if (thin === null) flushHeld(); else flushThings(thin.things);
       if (!store.applyRemote(msg.edit, { from: pid })) { transport.send(guestId, make.refused(msg.lid)); return; }
       order(msg.edit, pid, msg.lid);
       flashNotes(pid, msg.edit);
@@ -555,19 +673,31 @@ export function createRoom(o) {
 
   /**
    * Guest: take over the host's whole song and session (welcome or resend).
+   * keep: this player's waiting edits go on the host's song again (rejoin and resend; item 78), with
+   * `extra` after them; otherwise (a first join) the song simply replaces this one.
    * @param {any} msg
-   * @param {number} droppedNow  own edits that did not make it
-   * @returns {boolean} false when the song (or session) was not usable; nothing was changed then
+   * @param {boolean} keep
+   * @param {Edit[]} [extra]
+   * @returns {import('../song/store.js').RebaseResult|null} null when the song (or session) was not
+   *          usable; nothing was changed then
    */
-  function takeSong(msg, droppedNow) {
+  function takeSong(msg, keep, extra) {
     // Never load a bad song, not even from a host: it goes through the same checks as a song file.
     const song = cleanSong(msg.song, o.defs);
     const session = cleanSession(msg.session);
-    if (song === null || session === null) return false;
-    store.setOnline(false);
-    store.replace(song);
-    store.setOnline(true);
+    if (song === null || session === null) return null;
+    /** @type {import('../song/store.js').RebaseResult} */
+    let res = { kept: [], dropped: [], extraDropped: [] };
+    if (keep) {
+      store.setOnline(true);
+      res = store.rebaseOnto(song, extra);
+    } else {
+      store.setOnline(false);
+      store.replace(song);
+      store.setOnline(true);
+    }
     held.clear();
+    offlineThin.clear();
     if (heldTimer) { clearTimeout(heldTimer); heldTimer = 0; }
     // Start where the host is now, so clips line up on the same song step.
     // The session stays exactly the host's (it is part of the fingerprint). Where the host's play head
@@ -578,8 +708,7 @@ export function createRoom(o) {
     players = cleanPlayers(msg.players);
     seq = msg.seq;
     waitingSong = false;
-    dropped = droppedNow;
-    return true;
+    return res;
   }
 
   /**
@@ -589,27 +718,42 @@ export function createRoom(o) {
    */
   function guestMessage(msg) {
     if (msg.type === MSG.welcome) {
-      // Dropped = edits that were never sent: knob values still held at the loss, and edits made while lost.
-      // (Edits sent before the loss are in the host's song if they arrived.)
-      const droppedNow = wasLinked ? unsentAtLoss + offlineEdits : 0;
+      const again = wasLinked || landing;
       me = msg.you;
       // Ids: switch to the tag the host handed out, so no two players make the same id.
-      // (replace() inside takeSong then moves the id counter past every id with this tag in the host's song.)
+      // (takeSong then moves the id counter past every id with this tag in the host's song.)
       store.setPlayerTag(me);
-      if (!takeSong(msg, droppedNow)) {
+      // Back in (item 78): this player's waiting edits (sent but not confirmed, made while away, held at
+      // the loss) go on the host's song again, and are sent again. An old host landing in the room of the
+      // friend who took over brings its own recent edits the same way.
+      const extra = landingEdits.map((x) => x.edit);
+      const res = takeSong(msg, again, extra);
+      if (res === null) {
         // The host's song did not pass the checks: do not join with it.
         api.leave();
         roomReason = 'badSong';
         emitStatus();
         return;
       }
-      roomReason = wasLinked ? 'resynced' : '';
+      // Counted as lost: the edits the host never got that no longer fit its song. (An edit sent before the
+      // loss that does not fit any more most likely reached the host already: an added note is there.)
+      let lostNow = 0;
+      for (const lid of res.dropped) if (unsent.has(lid)) lostNow += 1;
+      for (const i of res.extraDropped || []) if (landingEdits[i] && landingEdits[i].alone) lostNow += 1;
+      dropped = lostNow;
+      backAgain = res.kept.length;
+      roomReason = again ? 'resynced' : '';
+      landing = false;
+      landingEdits = [];
+      hostTries = 0;
       linked = true;
       wasLinked = true;
-      unsentAtLoss = 0;
-      offlineEdits = 0;
+      unsent.clear();
+      offlineThin.clear();
+      stopClaiming();
       resyncs = 0;
       outOfStep = false;
+      for (const p of store.pendingList()) transport.send('host', make.edit(p.lid, p.edit));
       // Sounds after the song: say whether I take them, what I hold, then ask for what I lack.
       guestSoundsStart();
       emitStatus();
@@ -619,19 +763,24 @@ export function createRoom(o) {
     if (msg.type === MSG.ord) {
       if (msg.seq !== seq + 1) { askForSong(); return; }
       seq = msg.seq;
+      const before = store.lostCount();
       if (msg.from === me) {
         store.applyRemote(msg.edit, { from: me, mine: true, lid: msg.lid });
       } else {
         store.applyRemote(msg.edit, { from: msg.from });
         flashNotes(msg.from, msg.edit);
       }
+      // Own waiting edits that no longer fit under this one were taken back: say so (item 78).
+      if (store.lostCount() > before) safeCall(api.onLost, [store.lostCount() - before]);
       if (touchesSounds(msg.edit)) { dropGoneIncoming(); refreshWants(); }
     } else if (msg.type === MSG.sord) {
       if (msg.seq !== seq + 1) { askForSong(); return; }
       seq = msg.seq;
       sessionStore.applyRemote(msg.op, { from: msg.from, local: msg.from === me });
     } else if (msg.type === MSG.refused) {
+      const before = store.lostCount();
       store.refuse(msg.lid);
+      if (store.lostCount() > before) safeCall(api.onLost, [store.lostCount() - before]);
     } else if (msg.type === MSG.players) {
       const sharedBefore = hostAccepts();
       players = cleanPlayers(msg.players);
@@ -654,7 +803,12 @@ export function createRoom(o) {
       // Knob values not sent yet go out first: the host applies them after this song, so nothing is lost
       // (and edits already sent come back in the stream after it). Nothing is dropped by a resend.
       flushHeld();
-      if (!takeSong(msg, 0)) { waitingSong = false; return; }
+      // Own edits not confirmed yet were sent after the host made this song: they go on it again here, and
+      // come back confirmed in the stream after it (item 78; before, they were let go).
+      const res = takeSong(msg, true);
+      if (res === null) { waitingSong = false; return; }
+      dropped = 0;
+      backAgain = res.kept.length;
       roomReason = 'resynced';
       dropGoneIncoming();
       refreshWants();
@@ -686,14 +840,24 @@ export function createRoom(o) {
    * @returns {void}
    */
   function onTransportStatus(t) {
+    // The claim got the code: this player hosts the room now (item 78).
+    if (role === 'guest' && t.role === 'host') { tookOver(); return; }
+    // An old host whose code someone else holds now (a friend took the room over while it was away):
+    // it lands in that room as a friend, with its own recent edits.
+    // (After the transport is done with this status: never start over inside its own handler.)
+    if (role === 'host' && t.reason === 'codeBusy' && hadFriends && !landing) { landing = true; setTimeout(landAsFriend, 0); return; }
+    // An old host trying to land that found no room on the code: it hosts the code again (a few times).
+    if (role === 'guest' && landing && t.phase === 'failed') { setTimeout(hostAgain, 0); return; }
     if (role === 'guest' && linked && !t.link) {
       linked = false;
-      unsentAtLoss = held.size;
-      store.setOnline(false);
-      offlineEdits = 0;
+      // The waiting edits stay waiting (item 78): sent again when back in. Held knob values were never sent.
+      for (const h of held.values()) unsent.add(h.lid);
       held.clear();
+      offlineThin.clear();
       if (heldTimer) { clearTimeout(heldTimer); heldTimer = 0; }
       sessionStore.setForward(false);
+      lastPlayers = players.map((p) => Object.assign({}, p));
+      scheduleClaim();
       waitingSong = false;
       // A sound half here when the host was lost is dropped: it is asked for again after the next welcome.
       incoming.clear();
@@ -703,6 +867,116 @@ export function createRoom(o) {
       haveSent.clear();
       safeCall(api.onSounds, []);
     }
+    emitStatus();
+  }
+
+  // ---------------------------------------------------------------- the host gone: a friend takes over (item 78)
+  //
+  // When the host is lost (or says bye), the room carries on on the same code. The friends of the room,
+  // in the order of the players list, each start trying to take the code over: the first at once
+  // (takeoverDelayMs), the next takeoverStepMs later, and so on, while all of them keep trying to get
+  // back in. The service holds a code for one PC only, so exactly one gets it: that one hosts the room
+  // with its own copy of the song, and the others' tries land in its room; their waiting edits go on
+  // its song (see the welcome). A host whose link came back while a friend held its code lands in that
+  // room as a friend too, with its own recent edits; if nobody holds the code it hosts it again.
+
+  /** Friend that lost the host: when to start trying to take the code over. @returns {void} */
+  function scheduleClaim() {
+    stopClaiming();
+    const friends = lastPlayers.filter((p) => !p.host);
+    const rank = friends.findIndex((p) => p.id === me);
+    if (rank < 0) return;
+    const wait = numOr(T.takeoverDelayMs, 500) + rank * numOr(T.takeoverStepMs, 8000);
+    claimTimer = setTimeout(() => {
+      claimTimer = 0;
+      if (role === 'guest' && !linked && typeof transport.claim === 'function') transport.claim();
+    }, wait);
+  }
+
+  /** @returns {void} */
+  function stopClaiming() {
+    if (claimTimer) { clearTimeout(claimTimer); claimTimer = 0; }
+    if (typeof transport.stopClaim === 'function') transport.stopClaim();
+  }
+
+  /** The claim got the code: host the room with this PC's copy of the song. @returns {void} */
+  function tookOver() {
+    stopClaiming();
+    myOldId = me;
+    const mine = lastPlayers.find((p) => p.id === me);
+    // Own waiting edits are the room's song now; the tag stays this player's own (ids stay unique: the
+    // old host's 'h-' ids may still come back with it).
+    store.setOnline(false);
+    sessionStore.setForward(false);
+    role = 'host';
+    me = HOST_ID;
+    known.clear();
+    peerOf.clear();
+    guestCounter = 0;
+    for (const p of lastPlayers) {
+      const n = /^g([0-9]+)$/.exec(p.id);
+      if (n) guestCounter = Math.max(guestCounter, Number(n[1]));
+    }
+    players = [{ id: HOST_ID, name: myName, color: mine ? mine.color : 0, host: true, sounds: !!SS && myAccept }];
+    linked = false;
+    wasLinked = false;
+    waitingSong = false;
+    unsent.clear();
+    offlineThin.clear();
+    held.clear();
+    hadFriends = false;
+    ownLog = [];
+    checkedSeq = -1;
+    if (o.keepLog) log = { start: copyPlain(store.song), startSession: copyPlain(sessionStore.session), entries: [] };
+    if (checkTimer) clearInterval(checkTimer);
+    checkTimer = setInterval(sendCheck, T.checkEveryMs);
+    // Sounds: start over as a host (friends say again what they hold when they come back).
+    friendAccepts.clear(); friendHas.clear(); wantsOf.clear(); fetching.clear();
+    incoming.clear(); outgoing = []; preparing.clear(); asked.clear(); haveSent.clear();
+    roomReason = 'tookOver';
+    emitStatus();
+  }
+
+  /** Old host: its code is held by someone else now; join it as a friend. @returns {void} */
+  function landAsFriend() {
+    landing = false;
+    const code = transport.status().code;
+    if (role !== 'host' || !code) return;
+    hostTries += 1;
+    if (hostTries > numOr(T.takeoverTries, 6)) { giveUpCode(); return; }
+    const since = aloneSince;
+    const edits = ownLog.map((x) => ({ edit: x.edit, alone: x.at > since }));
+    const keepTries = hostTries;
+    // Leave the host's side quietly (nobody is there to hear a bye), keep the song.
+    resetRoom();
+    hostTries = keepTries;
+    role = 'guest';
+    landing = true;
+    landingEdits = edits;
+    emitStatus();
+    transport.join(code, { name: myName }).catch(() => { /* the status says */ });
+  }
+
+  /** Old host: no room on its code after all: host it again, with the song as it is. @returns {void} */
+  function hostAgain() {
+    if (!landing) return;
+    const code = transport.status().code;
+    hostTries += 1;
+    if (hostTries > numOr(T.takeoverTries, 6) || !code) { giveUpCode(); return; }
+    const keepTries = hostTries;
+    landing = false;
+    landingEdits = [];
+    api.host(code).catch(() => { /* the status says */ });
+    hostTries = keepTries;
+    hadFriends = true;
+  }
+
+  /** The code went back and forth too often: stop, keep the song, say so. @returns {void} */
+  function giveUpCode() {
+    transport.close(true);
+    role = 'none';
+    resetRoom();
+    roomReason = 'codeLost';
     emitStatus();
   }
 
@@ -1143,13 +1417,24 @@ export function createRoom(o) {
     dropped = 0;
     linked = false;
     wasLinked = false;
-    unsentAtLoss = 0;
     resyncs = 0;
     outOfStep = false;
-    offlineEdits = 0;
     waitingSong = false;
     guestCounter = 0;
     log = null;
+    unsent.clear();
+    offlineThin.clear();
+    backAgain = 0;
+    stopClaiming();
+    lastPlayers = [];
+    myOldId = '';
+    landing = false;
+    landingEdits = [];
+    checkedSeq = -1;
+    idleChecks = 0;
+    hadFriends = false;
+    ownLog = [];
+    aloneSince = Infinity;
     store.setOnline(false);
     sessionStore.setForward(false);
     friendAccepts.clear();
@@ -1218,6 +1503,7 @@ export function createRoom(o) {
       transport.close(false);
       role = 'none';
       resetRoom();
+      hostTries = 0;
       emitStatus();
     },
 
@@ -1307,8 +1593,8 @@ export function createRoom(o) {
       log: () => (log ? copyPlain(log) : null),
       held: () => held.size,
       seq: () => seq,
-      /** Send the fingerprints now (host). */
-      check: () => sendCheck(),
+      /** Send the fingerprints now (host), changed or not. */
+      check: () => sendCheck(true),
     },
   });
   return api;

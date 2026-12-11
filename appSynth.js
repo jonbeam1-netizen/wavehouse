@@ -26,6 +26,7 @@ import * as A from './input/actions.js';
 /** @typedef {import('./song/song.js').Defs} Defs */
 /** @typedef {import('./song/song.js').ParamDef} ParamDef */
 /** @typedef {import('./song/store.js').Store} Store */
+/** @typedef {import('./song/song.js').Edit} Edit */
 /** @typedef {import('./uiState.js').UiState} UiState */
 
 /** The most favourites and own LFO shapes kept. */
@@ -315,6 +316,48 @@ export function createSynthActions(deps) {
     return { params: copyPlain(t.params), mods: copyPlain(t.mods), lfos: copyPlain(t.lfos), meta: { id: meta.id, name: meta.name, changed: meta.changed } };
   }
 
+  /**
+   * Item 78: the edits that turn this synth's patch into another one, naming only what differs (each
+   * knob, each LFO shape, each modulation), so a friend's turn of another knob at the same moment is
+   * never undone by it. One batch: one change on the network, one undo step.
+   * @param {Track} t
+   * @param {Object<string, any>} params
+   * @param {any[]} mods
+   * @param {any[]} lfos
+   * @returns {Edit[]}
+   */
+  function patchEdits(t, params, mods, lfos) {
+    const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a) === JSON.stringify(b);
+    /** @type {Edit[]} */
+    const edits = [];
+    for (const key of Object.keys(params)) {
+      if (!same(t.params[key], params[key])) edits.push({ op: 'paramSet', trackId: t.id, param: key, value: params[key] });
+    }
+    for (let i = 0; i < lfos.length && i < t.lfos.length; i++) {
+      if (!same(t.lfos[i], lfos[i])) edits.push({ op: 'lfoSet', trackId: t.id, index: i, shape: copyPlain(lfos[i]) });
+    }
+    const want = new Set(mods.map((m) => m.id));
+    for (const m of t.mods) if (!want.has(m.id)) edits.push({ op: 'modRemove', trackId: t.id, modId: m.id });
+    mods.forEach((m, i) => {
+      const now = t.mods.find((x) => x.id === m.id);
+      if (!now) { edits.push({ op: 'modAdd', trackId: t.id, mod: copyPlain(m), index: i }); return; }
+      for (const key of ['source', 'target', 'amount', 'curve', 'via', 'way']) {
+        if (m[key] !== undefined && !same(/** @type {any} */ (now)[key], m[key])) edits.push({ op: 'modSet', trackId: t.id, modId: m.id, key, value: m[key] });
+      }
+    });
+    return edits;
+  }
+
+  /**
+   * Ask for the edits of patchEdits as one change (nothing when the patch is the same already).
+   * @param {Edit[]} edits
+   * @returns {boolean} false when it was refused
+   */
+  function requestPatch(edits) {
+    if (edits.length === 0) return true;
+    return store.request(edits.length === 1 ? edits[0] : { op: 'batch', edits });
+  }
+
   /** A / B: keep what sounds now as this side, bring the other side back. @returns {void} */
   function flipAB() {
     const t = synth();
@@ -323,7 +366,7 @@ export function createSynthActions(deps) {
     const mine = snapshot(t);
     const other = state.other;
     if (other) {
-      if (!store.request({ op: 'patchLoad', trackId: t.id, params: other.params, mods: other.mods, lfos: other.lfos })) return;
+      if (!requestPatch(patchEdits(t, other.params, other.mods, other.lfos))) return;
       ui.patch[t.id] = other.meta;
     }
     su.ab[t.id] = { side: state.side === 'a' ? 'b' : 'a', other: mine };
@@ -337,7 +380,7 @@ export function createSynthActions(deps) {
     const t = synth();
     if (!t) return;
     const params = randomPatch(defs.synth.params, t.params, defs.synth.randomize, Math.random);
-    if (!store.request({ op: 'patchLoad', trackId: t.id, params, mods: copyPlain(t.mods), lfos: copyPlain(t.lfos) })) return;
+    if (!requestPatch(patchEdits(t, params, t.mods, t.lfos))) return;
     ui.patch[t.id] = { id: '', name: 'Random', changed: false };
     if (deps.ensureTables) deps.ensureTables();
     redraw('inst');

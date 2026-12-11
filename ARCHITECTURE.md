@@ -292,7 +292,7 @@ Player { id, name, color (0..11), host: boolean }
 - Up to `maxPlayers` (data/net.json, 4). Versions (play-test number and protocol) are compared on hello; a different one is refused with a clear reason.
 - A late joiner gets the whole song, the session, the players and the host's song position, then the stream.
 - The host sends a song hash now and then; a friend whose hash differs asks for the whole song again.
-- The host drops: every friend keeps the song and keeps trying to reach the host. Any player can leave and host the song again under a new code.
+- The host drops or leaves: every friend keeps the song and keeps trying to reach the host; the first friend of the players list takes the same code over and hosts its copy (item 78, `net/README.md`). Any player can still leave and host the song again under a new code.
 - Knob drags are sent at a capped rate; the last value of a drag always goes out.
 - Numbers (timeouts, rates, max players) live in `data/net.json`.
 
@@ -300,7 +300,7 @@ As built (the header of each `net/` file is the full reference):
 - `createRoom` also takes `getPosition()` (the host's song step, sent in the welcome) and `keepLog` (checks only).
 - Tags: the host is `h`, friends get `g1`, `g2`, ... in the welcome, and their store switches to it (`store.setPlayerTag`), so two players can never make the same id.
 - A friend's session ops apply when they come back from the host (play reacts one round trip late on a friend's PC).
-- Status reasons: failures `unreachable`, `notFound`, `full`, `version`, `cannotConnect`, `taken`, `noPeerJs`; friend `hostLost`, `hostLeft`, `resynced`; host `codeBusy`, `playerLeft`, `playerLost`.
+- Status reasons: failures `unreachable`, `notFound`, `full`, `version`, `cannotConnect`, `taken`, `noPeerJs`; friend `hostLost`, `hostLeft`, `resynced`; host `codeBusy`, `playerLeft`, `playerLost`, `tookOver` (a friend that took the room over); `codeLost` (an old host that gave up its code after going back and forth). The words for them are in `data/words.json` "room".
 - Store meta may carry `rebase: true` (a take-back or put-back) or `from: playerId`. An edit of `null` means the whole song was replaced.
 - A long message (a whole song) travels in pieces (`part`).
 

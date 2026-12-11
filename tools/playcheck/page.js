@@ -279,6 +279,7 @@ async function main() {
   await checkItem74(win, d);
   await checkItem75(win, d);
   await checkItem69And72(win, d);
+  await checkItem78(win, d);
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
@@ -2308,3 +2309,60 @@ async function checkItem75(win, d) {
   check('item 75: the zoom fader\'s hint says the wheel over the ruler zooms too', /wheel over the ruler/.test(hint), hint.slice(0, 200));
   for (const x of d.windows.list()) if (x.shown) d.windows.hide(x.id);
 }
+
+/**
+ * Item 78: Random and A/B send only the knobs they change (no whole-patch edit, so a friend's turn of
+ * another knob at the same moment stays), still as one change and one undo step.
+ * @param {any} win    the game's window
+ * @param {any} d      its GAME.debug
+ * @returns {Promise<void>}
+ */
+async function checkItem78(win, d) {
+  const song = () => d.song();
+  d.act('cancel');
+  if (d.sessionStore.session.playing) d.act('playToggle');
+  d.act('newSong');
+  await sleep(600);
+  const synth = song().trackOrder.find((/** @type {string} */ t) => song().tracks[t].kind === 'synth');
+  d.act('trackSelect', { id: synth });
+  await shown(d);
+  /** @type {any[]} */
+  const sent = [];
+  const off = d.store.subscribe((/** @type {any} */ e, /** @type {any} */ m) => { if (e && m && m.local && !m.undo) sent.push(e); });
+  const before = d.hash();
+  const params0 = JSON.stringify(song().tracks[synth].params);
+  d.act('patchRandom');
+  await shown(d);
+  const one = sent.length === 1 ? sent[0] : null;
+  const parts = one ? (one.op === 'batch' ? one.edits : [one]) : [];
+  const changed = Object.keys(song().tracks[synth].params).filter((k) => JSON.stringify(song().tracks[synth].params[k]) !== JSON.stringify(JSON.parse(params0)[k]));
+  check('item 78: Random sends one change made of single knob edits (no whole-patch edit), one per knob it moved',
+    !!one && parts.length > 0 && parts.every((/** @type {any} */ x) => x.op === 'paramSet') && parts.length === changed.length,
+    JSON.stringify({ count: sent.length, op: one && one.op, parts: parts.length, changed: changed.length }));
+  d.act('undo');
+  await shown(d);
+  check('item 78: one undo takes the whole Random back', d.hash() === before);
+  // A/B: the first press keeps this sound as A and starts B from it; a knob turned on B; back to A.
+  sent.length = 0;
+  d.act('patchAB');
+  await shown(d);
+  const p = song().tracks[synth].params;
+  const key = Object.keys(p).find((k) => typeof p[k] === 'number' && k.indexOf('cutoff') >= 0) || Object.keys(p).find((k) => typeof p[k] === 'number');
+  const was = p[key];
+  ok(d.store.request({ op: 'paramSet', trackId: synth, param: key, value: was === 0 ? 0.5 : was / 2 }), 'turn');
+  sent.length = 0;
+  d.act('patchAB');
+  await shown(d);
+  check('item 78: A/B back to A sends only the knob that differs',
+    sent.length === 1 && sent[0].op === 'paramSet' && sent[0].param === key && song().tracks[synth].params[key] === was,
+    JSON.stringify(sent).slice(0, 300));
+  off();
+}
+
+/**
+ * Throws when a condition is false.
+ * @param {any} cond
+ * @param {string} msg
+ * @returns {void}
+ */
+function ok(cond, msg) { if (!cond) throw new Error(msg); }

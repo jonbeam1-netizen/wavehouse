@@ -38,7 +38,7 @@ A sound file a player loads becomes an entry of the song's table (`song.sounds[i
 
 **The path.** Everything goes through the host, as edits do: the friend who loads a file sends its samples to the host only (when the host asks), the host checks and keeps them, and sends them to every friend who asks for them. A friend asks for every sound of the song's table it lacks after the welcome (a late joiner gets the whole song first, then the sounds), when a `soundAdd` arrives, when it switches the setting on, and when the host starts sharing.
 
-**Edits stay live.** Pieces are handed out by one pump (`soundTickMs`, 20 ms) at most `soundBytesPerSec` (1.5 MB/s, all friends together) and never onto a connection that still holds `soundMaxBacklogBytes` (64 KB) waiting to leave (RTCDataChannel's `bufferedAmount`, `transport.backlog(to)`). Edits are sent at once, between the pieces, so an edit waits at most behind that backlog. Measured in the net check (1 MB/s links, 30 to 50 ms each way): a friend's edit round trip went from about 105 ms to at most about 185 ms while a 1.92 MB sound moved.
+**Edits stay live.** Pieces are handed out by one pump (`soundTickMs`, 20 ms) at most `soundBytesPerSec` (1.5 MB/s, all friends together) and never onto a connection that still holds `soundMaxBacklogBytes` (24 KB since item 78; it was 64 KB) waiting to leave (RTCDataChannel's `bufferedAmount`, `transport.backlog(to)`). Edits are sent at once, between the pieces, so an edit waits at most behind that backlog. Measured in the net check (1 MB/s links, 30 to 50 ms each way): a friend's edit round trip went from about 105 ms to at most about 185 ms while a 1.92 MB sound moved.
 
 **Every sound is checked before it is kept or played.** A piece is taken only for a sound the PC asked for, from the player it asked; for a sound in its song's table; with `total` equal to the table's `bytes` (so within the song's limits: a peer cannot make a PC keep more than `limits.maxSoundsTotalBytes`); in order, without going past `total`. Anything else drops the transfer (`room.soundStatus().problems`: 'unknown', 'size', 'order', 'length'). A complete sound goes to `SoundSide.receive`, which checks its SHA-256 against the table and the id ('hash'). A dropped sound is asked for again after `soundRetryMs`, at most `soundTries` (3) times in a row; a friend who sent a wrong one ('size' or 'hash') is not asked for it again.
 
@@ -89,8 +89,19 @@ The host holds the true copy of the song and the true order. Every edit goes to 
 | Both turn the same mixer fader, pan or slot knob | The one the host got last wins, on every PC (as for every knob). |
 | Play, stop, and which pattern loops (`pick`) | For the whole room, in the host's order. Which pattern each player has picked on their own screen is their own and is not sent as song data. |
 
-Undo is per player: it undoes that player's own last step, not a friend's.
+Undo is per player: it undoes that player's own last step, not a friend's. Since item 78 it never puts back an old value over a friend's newer change: each part of the step (each knob, each note, each block) whose thing a friend changed or removed since is left out, the rest is undone, and a short note says so (`store.lastReport()`, words in `data/words.json` "notes"). A step that has nothing left to undo is used up: the next undo never falls through to an older step without saying so.
 
-If the host drops, every friend keeps the song as it stood and can go on alone or host it again under a new code (as before).
+**Item 78: what happens when a link goes away**
+
+| Event | What happens |
+|---|---|
+| A friend's link stalls or drops (a blip) | The friend keeps editing alone. Its waiting edits (sent but not confirmed, and everything made while away; a drag keeps only its newest value) stay waiting. Back in, the host's song comes in the welcome and every waiting edit is put on it again and sent; only the ones that no longer fit are dropped and counted (`status.dropped`, said in the room line); `status.back` counts the ones that went on again. |
+| A change of mine the host refuses, or that no longer fits after a friend's | It is taken back and a short note says so (`room.onLost(n)`; a newer note replaces the one on show). |
+| The host's tab closes | The page says goodbye (`pagehide`), so nobody waits for the timeout. |
+| The host leaves or is lost | The room goes on on the same code: the friends, in the order of the players list, try to take the code over (the first after `takeoverDelayMs`, the next `takeoverStepMs` later); the PeerJS service gives a code to one PC only, so exactly one gets it (`reason 'tookOver'`) and hosts its copy of the song; the others' tries to get back in land in its room, with their waiting edits, ids and colours kept (matched by name). |
+| The old host comes back while a friend holds its code | It lands in that room as a friend (`codeBusy` then a join), with its own edits made while it was alone. If nobody holds the code it hosts it again. After `takeoverTries` turns back and forth it stops (`reason 'codeLost'`) and keeps its song. |
+| The join-code service is down | A running room keeps working (players are linked directly); the room line adds that new players cannot join right now. |
+
+Not proven: all of this runs on the in-page loopback (`net/loopback.js`, now with per-link delay, bandwidth, stalls and service loss). Real separate networks, NATs and the real PeerJS service's timing when a code is let go have not been tried with item 78.
 
 Checked in `tools/net-check.html` (1 host and 3 friends in one page) and in `tools/song-check.html` group 8c.

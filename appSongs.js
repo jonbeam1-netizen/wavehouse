@@ -27,6 +27,7 @@ import { cleanCode, isCode, versionTag } from './net/protocol.js';
 import { closePopovers } from './uiState.js';
 import { startDownload } from './view/download.js';
 import { roomWords } from './view/dialogs.js';
+import { word } from './view/words.js';
 import { PATTERN_COLOR_ORDER } from './appPatterns.js';
 import * as A from './input/actions.js';
 
@@ -397,6 +398,8 @@ export function createSongActions(deps) {
     room.onStatus = onRoomStatus;
     room.onPresence = onPresence;
     room.onNoteFlash = onNoteFlash;
+    // Item 78: own changes taken back (refused by the host, or no longer fitting): one short note.
+    room.onLost = (n) => { if (ui.screen === 'work') say(n === 1 ? word('notes', 'lost') : word('notes', 'lostMany', { n }), false); };
     // stage 4b: a piece came or went, a sound arrived, a transfer was dropped.
     room.onSounds = () => { if (deps.soundsMoved) deps.soundsMoved(); };
     return room;
@@ -427,7 +430,7 @@ export function createSongActions(deps) {
     // a note in the workspace (unless the Online panel, which says it too, is open).
     if (s.reason && (!before || before.reason !== s.reason)) {
       const w = roomWords(s, deps.version);
-      const bad = FAILED.includes(s.reason) || s.reason === 'hostLost' || s.reason === 'outOfStep';
+      const bad = FAILED.includes(s.reason) || s.reason === 'hostLost' || s.reason === 'outOfStep' || s.reason === 'codeLost';
       if (w) {
         ui.onlineNote = { text: w, error: bad };
         if (ui.screen === 'work' && ui.menu !== 'online') say(w, bad);
@@ -438,10 +441,11 @@ export function createSongActions(deps) {
       netErrorsTold = s.netErrors;
       if (ui.screen === 'work') say('A message to the room did not get through (' + s.netErrors + ' so far). If things look different from your friends, leave and join again.');
     }
-    // A failed try, or a host who closed the room: it was said above; leave too, so nothing shows a
-    // room that is not there, and New song, Continue, Host and Join simply work again.
-    const failed = s.phase === 'failed' || (s.role === 'guest' && s.reason === 'hostLeft');
-    if (failed && s.role !== 'none') setTimeout(() => { const now = room ? room.status() : null; if (now && now.role !== 'none' && (now.phase === 'failed' || now.reason === 'hostLeft')) leave(); }, 0);
+    // A failed try: it was said above; leave too, so nothing shows a room that is not there, and New
+    // song, Continue, Host and Join simply work again. (A host who left is no longer an end: a friend
+    // takes the room over on the same code, item 78.)
+    const failed = s.phase === 'failed';
+    if (failed && s.role !== 'none') setTimeout(() => { const now = room ? room.status() : null; if (now && now.role !== 'none' && now.phase === 'failed') leave(); }, 0);
     redraw('top');
     redraw('title');
     redraw('tracks');
