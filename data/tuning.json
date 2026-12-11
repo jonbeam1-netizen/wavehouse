@@ -222,6 +222,31 @@
       "holdMs": 350,
       "rowZoomPerPx": 0.01,
       "wheelJoinMs": 700
+    },
+    "playlist": {
+      "about": "Tidy pass 2026-12-11 (rule 6): how the playlist's mouse feels (input/surfaces/playlist.js). dragPx: pixels the pointer moves before a press becomes a drag. wheelX: how much of the wheel's pixels become scrolling sideways; wheelY: the same up or down, in lanes per pixel (a mouse notch is about 100 px). zoomPerPx: Ctrl + wheel zoom per wheel pixel (the zoom doubles about every 350 px). holdMs: a right press on empty space held still this long before it moves is the knife, else it rubs out. nudgePx: wheel pixels that make one nudge of the picked blocks.",
+      "dragPx": 3,
+      "wheelX": 0.5,
+      "wheelY": 0.012,
+      "zoomPerPx": 0.002,
+      "holdMs": 350,
+      "nudgePx": 100
     }
+  },
+  "feel": {
+    "about": "Tidy pass 2026-12-11 (rule 6): feel numbers of the screens and the app files (read through feel.js). plFitMinBars: the bars a fitted playlist always shows at least. plFitAir: air after the song's end when the playlist is fitted, as a share of its length. laneFollowMs: how long after a Shift + wheel notch over a lane's name the next one still moves the same lane. auditionMs: how long a note heard on a click in the pattern windows sounds. messageMs: how long a message at the foot stays. soundTickMs: while sounds travel to friends, the Browser's lists are drawn again at most this often. soundNoteMs: how long a note about a loaded or refused sound file stays. drumFlashMs: how long a drum pad lights when it plays. fxGrHoldMs: how long a compressor's gain-reduction reading holds its deepest value. mixLimitHoldMs: how long the master's limiter light stays on after it worked. seqSlideMinMs: a sequencer step's slide shorter than this counts as Off. meterHoldMs: how long a meter's peak line holds before it falls. meterClipMs: how long a meter's clip light stays on.",
+    "plFitMinBars": 4,
+    "plFitAir": 0.06,
+    "laneFollowMs": 800,
+    "auditionMs": 180,
+    "messageMs": 6000,
+    "soundTickMs": 120,
+    "soundNoteMs": 9000,
+    "drumFlashMs": 160,
+    "fxGrHoldMs": 900,
+    "mixLimitHoldMs": 1200,
+    "seqSlideMinMs": 5,
+    "meterHoldMs": 1200,
+    "meterClipMs": 1500
   }
 }

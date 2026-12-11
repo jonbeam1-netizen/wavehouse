@@ -56,6 +56,7 @@ import { playlistViewport } from './view/playlistPane.js';
 import { PL_SNAPS, PL_SNAP_CHOICES, PL_TOOLS, PL_ZOOM, brushLength, followPage, plSnapRule } from './uiState.js';
 import * as A from './input/actions.js';
 import { batchOf } from './song/edits.js';
+import { feel } from './feel.js';
 
 /** @typedef {import('./song/song.js').Edit} Edit */
 /** @typedef {import('./song/song.js').Defs} Defs */
@@ -230,8 +231,8 @@ export function createPlaylistActions(deps) {
   /** Zooms and scrolls so the whole song shows, from its first bar. @returns {void} */
   function fit() {
     const width = Math.max(120, playlistViewport.w - playlistViewport.namesW);
-    const steps = Math.max(FIT_MIN_BARS * STEPS_PER_BAR, songEnd());
-    ui.playlist.zoomX = width / (steps * (1 + FIT_AIR));
+    const steps = Math.max(feel('plFitMinBars', FIT_MIN_BARS) * STEPS_PER_BAR, songEnd());
+    ui.playlist.zoomX = width / (steps * (1 + feel('plFitAir', FIT_AIR)));
     ui.playlist.scrollX = 0;
     ui.playlist.scrollY = 0;
     keepInRange();
@@ -433,7 +434,7 @@ export function createPlaylistActions(deps) {
     const dir = Number(a.dir) > 0 ? 1 : -1;
     if (!(row >= 0 && row < lanes)) return;
     const t = performance.now();
-    const lane = laneFollow.row === row && t - laneFollow.at < LANE_FOLLOW_MS ? laneFollow.lane : row;
+    const lane = laneFollow.row === row && t - laneFollow.at < feel('laneFollowMs', LANE_FOLLOW_MS) ? laneFollow.lane : row;
     const other = lane + dir;
     ui.focus = 'playlist';
     if (other < 0 || other >= lanes) { laneFollow = { row, lane, at: t }; return; }

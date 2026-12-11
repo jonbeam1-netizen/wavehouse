@@ -30,6 +30,7 @@ import { iconSvg, setIcon, padIcon } from './drumIcons.js';
 import { padName, padSoundOf } from './soundBank.js';
 import { soundMark, fixOf, createMark, fileButton, takesFile, createNoteLine, noteFor } from './ownSounds.js';
 import { ACTION_PAD_PLAY, ACTION_PAD_TOOL, ACTION_PAD_RENAME, ACTION_SOUND_MENU, ACTION_SOUND_PICK } from '../input/actions.js';
+import { feel } from '../feel.js';
 
 /** @typedef {import('../song/song.js').Track} Track */
 /** @typedef {import('../song/song.js').Defs} Defs */
@@ -370,7 +371,7 @@ export function createDrumPanel(ctx) {
         lastTick = ticks;
       } else lastTick = -1;
       const flash = ui.padFlash[t.id] || {};
-      padButtons.forEach((p, i) => W.setClass(p.b, 'is-hit', now - Math.max(flash[i] || -1e9, seen[i] || -1e9) < FLASH_MS));
+      padButtons.forEach((p, i) => W.setClass(p.b, 'is-hit', now - Math.max(flash[i] || -1e9, seen[i] || -1e9) < feel('drumFlashMs', FLASH_MS)));
     },
   };
 }

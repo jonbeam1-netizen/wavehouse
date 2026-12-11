@@ -29,6 +29,7 @@ import { createRollActions } from './appRoll.js';
 import { createPlaylistActions } from './appPlaylist.js';
 import { fitEdits } from './patternFit.js';
 import * as A from './input/actions.js';
+import { feel } from './feel.js';
 
 /** @typedef {import('./song/song.js').Song} Song */
 /** @typedef {import('./song/song.js').Track} Track */
@@ -181,7 +182,7 @@ export function createPatternActions(deps) {
   function audition(trackId, pitch, vel) {
     if (engine.info().status !== 'running') return;
     engine.noteOn(trackId, pitch, vel);
-    setTimeout(() => engine.noteOff(trackId, pitch), AUDITION_MS);
+    setTimeout(() => engine.noteOff(trackId, pitch), feel('auditionMs', AUDITION_MS));
     const t = store.song.tracks[trackId];
     if (t && t.kind === 'drums') deps.flashPad(trackId, pitch, vel);
   }

@@ -24,6 +24,7 @@ import { soundUsers, soundLabel } from './song/song.js';
 import { decodeSoundFile, shelveSound, soundStates, inUseText, SOUND_TEXT } from './soundShelf.js';
 import { saveAcceptSounds } from './save.js';
 import * as A from './input/actions.js';
+import { feel } from './feel.js';
 
 /** @typedef {import('./song/song.js').Song} Song */
 /** @typedef {import('./soundShelf.js').Shelf} Shelf */
@@ -184,7 +185,7 @@ export function createSoundActions(deps) {
   function tick() {
     if (tickAsked) return;
     tickAsked = true;
-    setTimeout(() => { tickAsked = false; refresh(); }, SOUND_TICK_MS);
+    setTimeout(() => { tickAsked = false; refresh(); }, feel('soundTickMs', SOUND_TICK_MS));
   }
 
   /**
@@ -224,7 +225,7 @@ export function createSoundActions(deps) {
     const trackId = place.startsWith('smp:') ? place.slice(4) : place.startsWith('pad:') ? place.slice(4, place.lastIndexOf(':')) : '';
     const seen = trackId ? !!deps.shows && deps.shows(trackId) : ui.browserOpen && place === 'song';
     if (!seen && deps.say) deps.say(text, error);
-    if (!error) setTimeout(() => { if (ui.ownSounds.note && ui.ownSounds.note.at === at) { ui.ownSounds.note = null; redrawPlaces(); } }, NOTE_MS);
+    if (!error) setTimeout(() => { if (ui.ownSounds.note && ui.ownSounds.note.at === at) { ui.ownSounds.note = null; redrawPlaces(); } }, feel('soundNoteMs', NOTE_MS));
     redrawPlaces();
   }
 

@@ -10,6 +10,7 @@
 import * as W from './widgets/index.js';
 import { BEAT_TICKS, BAR_TICKS } from './patterns.js';
 import { RANGES, DEFAULTS } from '../song/song.js';
+import { feel } from '../feel.js';
 
 /** @typedef {import('../song/song.js').Track} Track */
 /** @typedef {import('../song/song.js').Note} Note */
@@ -124,11 +125,11 @@ export const LANES = {
     read: (note) => unit(Math.sqrt((typeof note.slide === 'number' ? note.slide : DEFAULTS.noteSlide) / RANGES.slide.max)),
     write: (note, height) => {
       const ms = Math.round(RANGES.slide.max * unit(height) * unit(height));
-      return { slide: ms < SLIDE_MIN_MS ? 0 : ms };
+      return { slide: ms < feel('seqSlideMinMs', SLIDE_MIN_MS) ? 0 : ms };
     },
     text: (height) => {
       const ms = Math.round(RANGES.slide.max * unit(height) * unit(height));
-      return ms < SLIDE_MIN_MS ? 'Off' : ms + ' ms';
+      return ms < feel('seqSlideMinMs', SLIDE_MIN_MS) ? 'Off' : ms + ' ms';
     },
   },
 };

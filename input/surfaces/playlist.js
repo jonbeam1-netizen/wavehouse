@@ -118,17 +118,34 @@ import { idsOnStroke, crossings } from '../pathHit.js';
 
 /** @typedef {import('../surfaces.js').SurfaceContext} SurfaceContext */
 
-/** Pixels the pointer must move before a press becomes a drag. */
-const DRAG_PX = 3;
-/** How much of the wheel's pixels become scrolling (a notch is about 100 px). */
-const WHEEL_X = 0.5;
-const WHEEL_Y = 0.012;
-/** How fast the wheel zooms: the zoom doubles about every 350 px of wheel. */
-const ZOOM_PER_PX = 0.002;
-/** Item 92: how long the right button must be held still on empty space before a drag is a knife (ms). */
-const HOLD_MS = 350;
-/** Pixels of wheel that make one nudge (a notch is about 100 px). */
-const NUDGE_PX = 100;
+/**
+ * How the playlist's mouse feels: data/tuning.json "input" > "playlist" (rule 6; its "about" says what
+ * each number does). The game hands them over at the start (setPlaylistTuning, from startInput); these
+ * are used only by a page that does not (a check or tool page).
+ *   dragPx     pixels the pointer must move before a press becomes a drag
+ *   wheelX, wheelY   how much of the wheel's pixels become scrolling (a notch is about 100 px)
+ *   zoomPerPx  how fast the wheel zooms: the zoom doubles about every 350 px of wheel
+ *   holdMs     item 92: how long the right button must be held still on empty space before a drag is a knife
+ *   nudgePx    pixels of wheel that make one nudge
+ */
+const PL_DEFAULTS = Object.freeze({ dragPx: 3, wheelX: 0.5, wheelY: 0.012, zoomPerPx: 0.002, holdMs: 350, nudgePx: 100 });
+/** @type {typeof PL_DEFAULTS} */
+let N = PL_DEFAULTS;
+
+/**
+ * The feel numbers of the playlist's mouse (data/tuning.json "input" > "playlist"); a number left out
+ * (or not a positive number) keeps its default.
+ * @param {any} t
+ * @returns {void}
+ */
+export function setPlaylistTuning(t) {
+  /** @type {any} */
+  const next = Object.assign({}, PL_DEFAULTS);
+  if (t && typeof t === 'object') {
+    for (const k of Object.keys(PL_DEFAULTS)) if (typeof t[k] === 'number' && Number.isFinite(t[k]) && t[k] > 0) next[k] = t[k];
+  }
+  N = Object.freeze(next);
+}
 
 /** @returns {number} now, in ms (the pointer's own clock; nothing here times sound) */
 function now() {
@@ -519,7 +536,7 @@ export const playlistHandler = {
       return;
     }
     if (d.kind === 'slice') {
-      if (!d.moved && Math.hypot(h.x - d.x0, h.y - d.y0) < DRAG_PX) return;
+      if (!d.moved && Math.hypot(h.x - d.x0, h.y - d.y0) < N.dragPx) return;
       if (!d.moved) d.gesture = ctx.newGesture();
       d.moved = true;
       /** @type {{id: string, step: number}[]} */
@@ -549,7 +566,7 @@ export const playlistHandler = {
       ctx.emit(ACTION_PLACE_KNIFE, { knife: { x0: d.slant ? d.x0 : d.xs, y0: d.y0, x1, y1: h.y, cuts } });
       return;
     }
-    if (!d.moved && Math.abs(h.x - d.x0) < DRAG_PX && ((d.kind !== 'box' && d.kind !== 'move' && d.kind !== 'copy') || Math.abs(h.y - d.y0) < DRAG_PX)) return;
+    if (!d.moved && Math.abs(h.x - d.x0) < N.dragPx && ((d.kind !== 'box' && d.kind !== 'move' && d.kind !== 'copy') || Math.abs(h.y - d.y0) < N.dragPx)) return;
     const first = !d.moved;
     d.moved = true;
     const phase = first ? 'start' : 'move';
@@ -703,7 +720,7 @@ export const playlistHandler = {
     }
     // One right-drag is one undo step, however many blocks it rubs out or cuts.
     // mode: 'rub' rubs out what the path crosses; 'wait' (pressed on empty space) becomes a knife
-    // when the button was held still for HOLD_MS before the drag, else it rubs out (item 92).
+    // when the button was held still for holdMs (N.holdMs) before the drag, else it rubs out (item 92).
     ctx.state.rub = { gesture: ctx.newGesture(), gone: new Set(), mode: 'rub', x0: h ? h.x : 0, y0: h ? h.y : 0, x: h ? h.x : 0, y: h ? h.y : 0, t0: now(), cuts: [] };
     if (!h) return;
     if (h.part === 'marker' && h.markerId) { ctx.emit(ACTION_MARKER_REMOVE, { id: h.markerId }); return; }
@@ -721,14 +738,14 @@ export const playlistHandler = {
     if (!h || !rub) return;
     if (rub.mode === 'zoom') {
       rub.last = h;
-      if (!rub.moved && Math.hypot(h.x - rub.x0, h.y - rub.y0) < DRAG_PX) return;
+      if (!rub.moved && Math.hypot(h.x - rub.x0, h.y - rub.y0) < N.dragPx) return;
       rub.moved = true;
       ctx.emit(ACTION_PLACE_BOX, { box: { x0: Math.min(rub.x0, h.x), y0: Math.min(rub.y0, h.y), x1: Math.max(rub.x0, h.x), y1: Math.max(rub.y0, h.y) } });
       return;
     }
     if (rub.mode === 'wait') {
-      if (Math.hypot(h.x - rub.x0, h.y - rub.y0) < DRAG_PX) return;
-      rub.mode = now() - rub.t0 >= HOLD_MS ? 'knife' : 'rub';
+      if (Math.hypot(h.x - rub.x0, h.y - rub.y0) < N.dragPx) return;
+      rub.mode = now() - rub.t0 >= N.holdMs ? 'knife' : 'rub';
     }
     if (rub.mode === 'knife') {
       // Each block the line from the press to the pointer crosses is cut where the line crosses
@@ -801,7 +818,7 @@ export const playlistHandler = {
     // Item 92: Shift + Alt over a block nudges it (the picked blocks when it is among them) by the
     // snap, a notch a time, later when the wheel turns up; each notch is one undo step, like an arrow key.
     if (w.shift && w.alt && !w.ctrl && h.placementId) {
-      const rest = (ctx.state.nudgeRest || 0) + -turn / NUDGE_PX;
+      const rest = (ctx.state.nudgeRest || 0) + -turn / N.nudgePx;
       const notches = Math.trunc(rest);
       ctx.state.nudgeRest = rest - notches;
       const id = h.placementId;
@@ -812,19 +829,19 @@ export const playlistHandler = {
     }
     ctx.state.nudgeRest = 0;
     if (w.alt || (w.ctrl && w.shift)) {
-      ctx.emit(ACTION_VIEW_CHANGE, { view: 'playlist', dx: 0, dy: 0, zoom: 1, anchor: 0, zoomY: Math.exp(-turn * ZOOM_PER_PX) });
+      ctx.emit(ACTION_VIEW_CHANGE, { view: 'playlist', dx: 0, dy: 0, zoom: 1, anchor: 0, zoomY: Math.exp(-turn * N.zoomPerPx) });
       return;
     }
     // Ctrl, or the wheel over the ruler and its markers (item 75, no key needed): zoom in time
     // round the pointer.
     if (w.ctrl || onRuler(h) || h.part === 'marker') {
-      ctx.emit(ACTION_VIEW_CHANGE, { view: 'playlist', dx: 0, dy: 0, zoom: Math.exp(-turn * ZOOM_PER_PX), anchor: h.step });
+      ctx.emit(ACTION_VIEW_CHANGE, { view: 'playlist', dx: 0, dy: 0, zoom: Math.exp(-turn * N.zoomPerPx), anchor: h.step });
       return;
     }
     const sideways = w.shift ? turn : w.dx;
     const upDown = w.shift ? 0 : w.dy;
     // A wheel notch (about 100 px) moves about a lane, or half a notch's width sideways.
-    ctx.emit(ACTION_VIEW_CHANGE, { view: 'playlist', dx: (sideways / h.zoomX) * WHEEL_X, dy: upDown * WHEEL_Y, zoom: 1, anchor: 0 });
+    ctx.emit(ACTION_VIEW_CHANGE, { view: 'playlist', dx: (sideways / h.zoomX) * N.wheelX, dy: upDown * N.wheelY, zoom: 1, anchor: 0 });
   },
 
   // Item 64: a pinch zooms round the point between the fingers: in time with their sideways spread,

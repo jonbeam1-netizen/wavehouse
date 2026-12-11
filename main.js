@@ -26,6 +26,7 @@ import { roomWords } from './view/dialogs.js';
 import { setWords } from './view/words.js';
 import { createThemes } from './view/theme.js';
 import { openShelf } from './soundShelf.js'; // stage 4a
+import { setFeel } from './feel.js';
 
 /**
  * The name of a grid in ticks ("1/16"), as the piano roll's snap list calls it.
@@ -114,6 +115,8 @@ async function boot() {
     [data, netTiming, filesConfig, layoutsConfig, hintsFile, wordsFile, keymapFile] = await Promise.all([loadData(), fetchData('net.json'), fetchData('files.json'), fetchData('layouts.json'), fetchData('hints.json'), fetchData('words.json'), fetchData('keymap.json')]);
     // Item 78: the room's words and the notes about undo live in data/words.json.
     setWords(wordsFile);
+    // The feel numbers of the screens and the app files (data/tuning.json "feel", rule 6).
+    setFeel(data.tuning.feel);
     if (!layoutsConfig) throw new Error('data/layouts.json could not be read');
   } catch (err) {
     title.update({ mutedByAddress, engine: offInfo, ready: false, error: err instanceof Error ? err.message : String(err) });

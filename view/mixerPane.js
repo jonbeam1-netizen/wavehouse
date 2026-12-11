@@ -61,6 +61,7 @@ import {
   ACTION_STRIP_ROUTE_ADD, ACTION_STRIP_ROUTE_ONLY, ACTION_STRIP_ROUTE_REMOVE, ACTION_STRIP_ROUTE_MENU,
   ACTION_STRIP_ROUTE_KNOB, ACTION_STRIPS_SCROLL,
 } from '../input/actions.js';
+import { feel } from '../feel.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Defs} Defs */
@@ -403,10 +404,10 @@ function makeStrip(n, defs) {
     meter(left, right, now) { meter.update({ peaks: [left, right], now }); },
     limit(gain, now) {
       if (gain < 0.999) {
-        if (now - limitAt > LIMIT_HOLD_MS || gain < limitLow) limitLow = gain;
+        if (now - limitAt > feel('mixLimitHoldMs', LIMIT_HOLD_MS) || gain < limitLow) limitLow = gain;
         limitAt = now;
       }
-      const on = now - limitAt < LIMIT_HOLD_MS;
+      const on = now - limitAt < feel('mixLimitHoldMs', LIMIT_HOLD_MS);
       W.setClass(limit, 'is-on', on);
       // The word while it rests, how many dB it turns down while it works.
       const text = on ? '−' + reductionDb(limitLow).toFixed(1) : '';

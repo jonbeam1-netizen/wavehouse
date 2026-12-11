@@ -27,6 +27,7 @@ import { eqShape, eqCurveDb, eqFreqPos, eqPosFreq, reductionDb } from '../input/
 import {
   ACTION_FX_ADD_OPEN, ACTION_FX_ADD, ACTION_FX_REMOVE, ACTION_FX_MENU, ACTION_FX_MENU_PAGE, ACTION_FX_TOOL, ACTION_CANCEL,
 } from '../input/actions.js';
+import { feel } from '../feel.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Defs} Defs */
@@ -241,7 +242,7 @@ function createGrMeter(type) {
       last = now;
       // Up at once, back down at a steady pace, so short dips can be seen.
       shown = db >= shown ? db : Math.max(db, shown - GR_FALL_DB * dt);
-      if (db >= held || now - heldAt > GR_HOLD_MS) { held = db; heldAt = now; }
+      if (db >= held || now - heldAt > feel('fxGrHoldMs', GR_HOLD_MS)) { held = db; heldAt = now; }
       fill.style.setProperty('--level', Math.min(1, shown / GR_RANGE_DB).toFixed(4));
       const t = (held > 0.05 ? '−' : '') + held.toFixed(1) + ' dB';
       if (t !== text) { text = t; W.setText(value, t); }

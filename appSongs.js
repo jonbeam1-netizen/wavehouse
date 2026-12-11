@@ -30,6 +30,7 @@ import { roomWords } from './view/dialogs.js';
 import { word } from './view/words.js';
 import { PATTERN_COLOR_ORDER } from './appPatterns.js';
 import * as A from './input/actions.js';
+import { feel } from './feel.js';
 
 /** @typedef {import('./song/song.js').Song} Song */
 /** @typedef {import('./uiState.js').UiState} UiState */
@@ -106,7 +107,7 @@ export function createSongActions(deps) {
     const at = performance.now();
     ui.message = { text, error: !!error, at };
     redraw('toast');
-    setTimeout(() => { if (ui.message && ui.message.at === at) { ui.message = null; redraw('toast'); } }, MESSAGE_MS);
+    setTimeout(() => { if (ui.message && ui.message.at === at) { ui.message = null; redraw('toast'); } }, feel('messageMs', MESSAGE_MS));
   }
 
   /** @returns {boolean} true while this player is in a room (hosting or joined; not a failed try) */

@@ -272,6 +272,7 @@ import { startMidi } from './midi.js';
 import { createSustain } from './sustain.js';
 import { ACTION_FULLSCREEN_STATE, ACTION_STICKY_MODS } from './actions.js';
 import { setRollTuning } from './surfaces/pianoRoll.js';
+import { setPlaylistTuning } from './surfaces/playlist.js';
 import { createSticky } from './sticky.js';
 
 /** @typedef {import('./keyboard.js').Keymap} Keymap */
@@ -303,6 +304,7 @@ export function startInput(root, onAction, options) {
   const stopper = new AbortController();
   const signal = stopper.signal;
   setRollTuning(options && options.tuning ? options.tuning.pianoRoll : null);
+  setPlaylistTuning(options && options.tuning ? options.tuning.playlist : null);
   /** @type {Keymap|null} */
   let keymap = options && options.keymap ? options.keymap : null;
 

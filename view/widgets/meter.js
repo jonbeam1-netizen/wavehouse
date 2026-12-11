@@ -4,6 +4,7 @@
 // only passes the newest peak (about 30 a second, from engine.onMeter).
 
 import { el } from './dom.js';
+import { feel } from '../../feel.js';
 
 /** dB at the bottom of the scale; how long the hold line waits, and how fast it then falls. */
 const FLOOR_DB = -60;
@@ -59,13 +60,13 @@ export function createMeter(opts) {
         const pos = meterPos(peak);
         if (peak >= 1) clipAt = now;
         if (pos >= c.holdPos) { c.holdPos = pos; c.holdAt = now; }
-        else if (now - c.holdAt > HOLD_MS) c.holdPos = Math.max(pos, c.holdPos - (FALL_DB_PER_S / -FLOOR_DB) * dt);
+        else if (now - c.holdAt > feel('meterHoldMs', HOLD_MS)) c.holdPos = Math.max(pos, c.holdPos - (FALL_DB_PER_S / -FLOOR_DB) * dt);
         // The cover hides the unlit part of the coloured bar, so the colours stay put on the scale.
         c.cover.style.setProperty('--level', pos.toFixed(4));
         c.hold.style.setProperty('--level', c.holdPos.toFixed(4));
         c.hold.classList.toggle('is-shown', c.holdPos > 0.01);
       });
-      clip.classList.toggle('is-on', now - clipAt < CLIP_MS);
+      clip.classList.toggle('is-on', now - clipAt < feel('meterClipMs', CLIP_MS));
     },
   };
 }
