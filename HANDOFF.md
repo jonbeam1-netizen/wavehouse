@@ -288,7 +288,7 @@ Next free item number: 87
 ### Added 2026-12-10, later
 
 - 80 Clone pattern button by the pattern picker: merged cadc8a9 (A, Ctrl+Shift+C); Jon to look -> reference/shots/clone/clone-a-b.png
-- 81 Preset pack, 80 to 120 sounds: go (Jon, 2026-12-10: "Yes. Make them good and unique/distinct to the genre but good sounding") -> archive/notes/old-items-sort-2026-12-10.md
+- 81 Preset pack, 80 to 120 sounds: built on branch worktree-agent-af4efe69e1bfdf138, 118 presets in 6 styles (trap, house, lo-fi, techno, DnB, cinematic), merge after the look builder; 6 demos sent; Jon to hear; gaps: presets carry no effects (dry), macros not nameable; existing "Reese Tunnel" name leans on a genre term -> archive/notes/old-items-sort-2026-12-10.md
 - 82 New song starts blank: decided (Jon, 2026-12-10: "No, keep blank with one synth instrument and drums like we have"); no starter song -> HANDOFF Decisions
 - 83 Instrument kind shown on the sequencer name buttons: merged 0f466ef: wave / drum pad / waveform icons; Jon to look -> HANDOFF
 
