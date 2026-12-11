@@ -55,6 +55,7 @@ import { blockPatternChoices } from './view/patterns.js';
 import { playlistViewport } from './view/playlistPane.js';
 import { PL_SNAPS, PL_SNAP_CHOICES, PL_TOOLS, PL_ZOOM, brushLength, followPage, plSnapRule } from './uiState.js';
 import * as A from './input/actions.js';
+import { batchOf } from './song/edits.js';
 
 /** @typedef {import('./song/song.js').Edit} Edit */
 /** @typedef {import('./song/song.js').Defs} Defs */
@@ -407,7 +408,8 @@ export function createPlaylistActions(deps) {
    */
   function sendLanes(edits) {
     if (!edits.length) return false;
-    const ok = store.request(edits.length === 1 ? edits[0] : { op: 'batch', edits });
+    // batchOf: more than one batch's worth (a lane removed from a full playlist) goes as batches in one batch.
+    const ok = store.request(batchOf(edits));
     if (!ok) deps.say('That did not fit in this song.', true);
     redraw('playlist');
     return !!ok;
