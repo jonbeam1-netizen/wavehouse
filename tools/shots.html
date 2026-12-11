@@ -176,6 +176,11 @@ const VIEWS = {
   'resize-mix-inst': [...START, { layout: 'mix' }, { beat: true }, { inst: 'synth' }, { wait: 300 }, { pin: true }, { inst: 'drums' }, { wait: 300 }, { resizeTo: [0, 0] }],
   'resize-default': [...START, { layout: 'default' }, { beat: true }, { resizeTo: [0, 0] }],
   'layout-menu': [...START, { layout: 'default' }, { beat: true }, { click: 'Layout ▾' }],
+  // Batch 1: the Browser with words in its search boxes and a sound being heard (lit); the PC keys'
+  // letters on the Keyboard window's strip and on the piano roll's keys.
+  'batch1-browser': [...START, { layout: 'default' }, { beat: true }, { act: ['browserSearch', { id: 'bank', value: 'hat' }] }, { act: ['browserSearch', { id: 'kits', value: 'ti' }] }, { act: ['soundPreview', { id: 'rubber-sub' }], wait: 300 }],
+  'batch1-browser-kits': [...START, { layout: 'default' }, { beat: true }, { act: ['browserSearch', { id: 'bank', value: 'hat' }] }, { act: ['browserSearch', { id: 'kits', value: 'ti' }] }, { act: ['soundPreview', { id: 'tight-circuit' }] }, { scrollTo: '.browser-pane .sound-search[data-id="kits"]', wait: 300 }],
+  'batch1-keys': [...START, { layout: 'default' }, { song: true }, { pick: 'synth' }, { show: 'pianoroll' }, { show: 'keys' }],
   // One window alone, as large as it gets.
   sequencer: [...START, { layout: 'default' }, { beat: true }, { only: 'sequencer' }],
   pianoroll: [...START, { layout: 'default' }, { only: 'pianoroll' }],
@@ -934,6 +939,8 @@ async function run() {
       debug.act('waveView', { scope: firstTrack(debug, 'sampler'), zoom: step.waveZoom[0], at: step.waveZoom[1] });
     }
     else if (step.more) for (const b of frame.contentDocument.querySelectorAll('.win:not([hidden]) .blk-fold')) /** @type {any} */ (b).click();
+    else if (step.scrollTo) { const el = frame.contentDocument.querySelector(step.scrollTo); if (el) el.scrollIntoView({ block: 'start' }); }
+    else if (step.show) { debug.windows.show(step.show); if (debug.windows.front) debug.windows.front(step.show); }
     else if (step.only) {
       for (const w of debug.windows.list()) if (w.shown && w.id !== step.only) debug.windows.hide(w.id);
       debug.windows.show(step.only);

@@ -550,6 +550,36 @@ export const CASES = [
     after: (c) => { c.d.act('fullscreenState', { on: false }); },
     sameWidthOk: true,
   },
+  // Batch 1 (item 23 D): Tap tempo. Taps light the button and the tempo box shows the tapped tempo;
+  // after the pause the song's tempo is set (one edit; undone after).
+  ...[1920, 1366].map((w) => /** @type {Case} */ ({
+    item: 'T8', name: 'top bar at ' + w + ' px: Tap tempo tapped (lit, the tapped tempo shows), then the pause sets the tempo (nothing beside it moves)',
+    prep: async (c) => { await c.size(w, w === 1920 ? 1080 : 768); },
+    subject: (c) => c.q('.topbar .tap-btn'),
+    text: (c) => { const i = /** @type {HTMLInputElement|null} */ (c.q('.topbar .numbox-input')); return (c.q('.topbar .tap-btn.is-on') ? 'tapping ' : 'set ') + (i ? i.value : ''); },
+    around: (c) => [...barKids(c), ...all(c.q('.topbar'), '.tbtn, .pill-btn, .view-toggle, .numbox')],
+    states: [
+      (c) => { c.keep.bpm0 = c.d.song().bpm; c.d.act('tapTempo'); },
+      async (c) => { await c.sleep(300); c.d.act('tapTempo'); },
+      async (c) => { await c.sleep(300); c.d.act('tapTempo'); },
+      async (c) => { await c.sleep(2400); },
+    ],
+    after: async (c) => { if (c.d.song().bpm !== c.keep.bpm0) c.d.store.undo(); await c.size(1920, 1080); },
+    sameWidthOk: true,
+  })),
+  // Batch 1 (item 23 G): a sound clicked in the browser is heard and lit, then goes out (nothing moves).
+  {
+    item: 'B1', name: 'browser: a synth sound clicked is lit while it is heard, then goes out (nothing beside it moves)',
+    prep: async (c) => { await c.size(1920, 1080); if (!c.d.ui().browserOpen) c.d.act('paneToggle', { id: 'browser' }); },
+    subject: (c) => c.q('.browser-pane .sound-list .sound-item'),
+    text: (c) => (c.q('.browser-pane .sound-item.is-previewing') ? 'heard' : 'quiet'),
+    around: (c) => all(c.q('.browser-pane'), '.sound-cell, .browser-caption, .sound-search').slice(0, 24),
+    states: [
+      (c) => { const b = c.q('.browser-pane .sound-list .sound-item'); if (b) c.d.act('soundPreview', { id: b.dataset.id }); },
+      async (c) => { await c.sleep(1800); },
+    ],
+    sameWidthOk: true,
+  },
   {
     item: 'T5', name: 'top bar: Record off, on, recording (the music plays), the metronome and Snap switched (nothing moves)',
     subject: (c) => c.q('.topbar .rec-btn'),

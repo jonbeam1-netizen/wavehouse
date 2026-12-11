@@ -280,10 +280,273 @@ async function main() {
   await checkItem74(win, d);
   await checkItem75(win, d);
   await checkItem69And72(win, d);
+  await checkBatch1(win, d);
+  await checkItem26();
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
   render();
+}
+
+/**
+ * A hand's press on a button: pointer down, mouse down, pointer up, mouse up, then the click the
+ * browser makes of them, all at the button's middle.
+ * @param {any} win
+ * @param {Element} el
+ * @returns {void}
+ */
+function press(win, el) {
+  const r = el.getBoundingClientRect();
+  const at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, bubbles: true, cancelable: true, view: win };
+  const p = Object.assign({ pointerId: 1, pointerType: 'mouse', isPrimary: true }, at);
+  el.dispatchEvent(new win.PointerEvent('pointerdown', Object.assign({ buttons: 1 }, p)));
+  el.dispatchEvent(new win.MouseEvent('mousedown', Object.assign({ buttons: 1 }, at)));
+  el.dispatchEvent(new win.PointerEvent('pointerup', Object.assign({ buttons: 0 }, p)));
+  el.dispatchEvent(new win.MouseEvent('mouseup', Object.assign({ buttons: 0 }, at)));
+  el.dispatchEvent(new win.MouseEvent('click', Object.assign({ detail: 1 }, at)));
+}
+
+/**
+ * Batch 1 (items 23 G, 23 D, 26, Ctrl+S, 13 e), driven with the real pointer and keys:
+ *   - a click on a sound in the Browser plays it (the sound thread's preview count and its level move,
+ *     the speakers stay silent), lights it and changes nothing in the song; a click on another cuts it;
+ *     it goes quiet by itself; a double-click and the load button load as before; Settings' switch
+ *     turns it off (a click then plays nothing) and on again;
+ *   - every Browser list has a search box that narrows it (kits, sampler presets, built-in sounds);
+ *   - the PC keys' letters come from the key map (Z on the lowest note, Q an octave up);
+ *   - Ctrl+S saves the song (the download is caught here), and the browser's own save box is held back,
+ *     also while a text field has the keyboard;
+ *   - Tap tempo: four presses of Tap set the tempo once the tapping stops (one undo step); Shift+T taps;
+ *   - item 13 e: a press on Undo straight after an edit, then on Redo at once, both work.
+ * @param {any} win
+ * @param {any} d
+ * @returns {Promise<void>}
+ */
+async function checkBatch1(win, d) {
+  const doc = win.document;
+  const song = () => d.song();
+  const ui = () => d.ui();
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+  d.act('cancel');
+  if (d.sessionStore.session.playing) d.act('playToggle');
+  await until(() => !d.meter().playing, 3000);
+  d.act('newSong');
+  await sleep(600);
+  if (!ui().browserOpen) d.act('paneToggle', { id: 'browser' });
+  await shown(d);
+  const synth = song().trackOrder.find((/** @type {string} */ t) => song().tracks[t].kind === 'synth');
+  const drums = song().trackOrder.find((/** @type {string} */ t) => song().tracks[t].kind === 'drums');
+  d.act('trackSelect', { id: synth });
+  await shown(d);
+  const item = (/** @type {string} */ id) => /** @type {HTMLElement|null} */ (doc.querySelector('.browser-pane .sound-item[data-id="' + id + '"]'));
+  const presets = d.defs().presets;
+  const synthId = (presets.synth.find((/** @type {any} */ p) => p.id !== 'init' && p.tag === 'bass') || presets.synth[1]).id;
+  const kitId = presets.drums[presets.drums.length - 1].id;
+  const bankId = 'bank:' + d.defs().sounds.list[0].id;
+
+  // ---- 23 G: a click plays it, and nothing else.
+  const hash0 = d.hash();
+  const count0 = d.meter().previews || 0;
+  const el1 = item(synthId);
+  if (el1) { el1.scrollIntoView({ block: 'center' }); press(win, el1); }
+  let peak = 0;
+  const heard = await until(() => { const m = d.meter(); peak = Math.max(peak, m.previewPeak || 0); return (m.previews || 0) > count0 && peak > 0.0005; }, 5000);
+  await shown(d);
+  check('batch 1: a click on a synth sound in the Browser plays it (the preview count and level move), the speakers stay silent (muted)',
+    !!el1 && heard && d.outputPeakNow() === 0, JSON.stringify({ el: !!el1, previews: d.meter().previews, peak, out: d.outputPeakNow() }));
+  check('batch 1: the clicked sound is lit while it is heard, and the click changed nothing in the song (no load, no undo step)',
+    !!el1 && el1.classList.contains('is-previewing') && d.hash() === hash0 && ui().patch[synth] && ui().patch[synth].id !== synthId, JSON.stringify({ lit: el1 && el1.className, same: d.hash() === hash0 }));
+  const kitEl = item(kitId);
+  if (kitEl) { kitEl.scrollIntoView({ block: 'center' }); press(win, kitEl); }
+  const second = await until(() => (d.meter().previews || 0) > count0 + 1, 3000);
+  await shown(d);
+  check('batch 1: a click on a drum kit plays it at once (a second preview), the first goes out', second && !!el1 && !el1.classList.contains('is-previewing') && !!kitEl && kitEl.classList.contains('is-previewing'),
+    JSON.stringify({ second, previews: d.meter().previews }));
+  const bankEl = item(bankId);
+  if (bankEl) { bankEl.scrollIntoView({ block: 'center' }); press(win, bankEl); }
+  peak = 0;
+  const bankHeard = await until(() => { const m = d.meter(); peak = Math.max(peak, m.previewPeak || 0); return (m.previews || 0) > count0 + 2 && peak > 0.0005; }, 5000);
+  check('batch 1: a click on a built-in sound plays it too', bankHeard, JSON.stringify({ previews: d.meter().previews, peak }));
+  // Cut by itself: quiet after about 1.5 s (data/tuning.json preview.maxMs) and the light goes out.
+  await sleep(2200);
+  let after = 0;
+  await until(() => { after = d.meter().previewPeak || 0; return true; }, 10);
+  await sleep(300);
+  after = Math.max(after, d.meter().previewPeak || 0);
+  await shown(d);
+  check('batch 1: a preview is cut by itself (quiet about 1.5 s on) and its light goes out', after < 0.0002 && !doc.querySelector('.browser-pane .is-previewing'), 'level ' + after.toFixed(5));
+  check('batch 1: three previews later the song is still the same', d.hash() === hash0);
+
+  // Double-click loads (the two clicks also preview; the second click is the load).
+  if (el1) { press(win, el1); press(win, el1); }
+  await shown(d);
+  check('batch 1: a double-click on a synth sound loads it on the selected synth (one undo step)', !!ui().patch[synth] && ui().patch[synth].id === synthId && d.hash() !== hash0,
+    JSON.stringify(ui().patch[synth]));
+  d.act('undo');
+  await shown(d);
+  check('batch 1: one undo takes that load back', d.hash() === hash0);
+  // The load button.
+  d.act('trackSelect', { id: drums });
+  await shown(d);
+  const loadBtn = /** @type {HTMLElement|null} */ (kitEl && kitEl.parentElement ? kitEl.parentElement.querySelector('.sound-load') : null);
+  if (loadBtn) press(win, loadBtn);
+  await shown(d);
+  check('batch 1: the load button beside a drum kit loads it on the selected kit', !!loadBtn && !!ui().patch[drums] && ui().patch[drums].id === kitId, JSON.stringify(ui().patch[drums]));
+  const hint = loadBtn && d.hints ? JSON.stringify(d.hints.about(loadBtn)) : '';
+  const hint2 = el1 && d.hints ? JSON.stringify(d.hints.about(el1)) : '';
+  check('batch 1: the hint bar says a click hears a sound and a double-click loads it; the load button says it loads', /hear/i.test(hint2) && /Double-click/i.test(hint2) && /Loads it/i.test(hint), hint2.slice(0, 160) + ' / ' + hint.slice(0, 120));
+  d.act('undo');
+
+  // Settings: the switch off (a click plays nothing), then on again.
+  d.act('menu', { id: 'settings' });
+  await shown(d);
+  const sw = /** @type {HTMLElement|null} */ ([...doc.querySelectorAll('.topbar .preview-setting .setting-switch')].find((e) => /** @type {any} */ (e).getClientRects().length > 0) || null);
+  if (sw) press(win, sw);
+  await shown(d);
+  const offOk = ui().previewOn === false && !!sw && !sw.classList.contains('is-on');
+  d.act('cancel');
+  await shown(d);
+  const c1 = d.meter().previews || 0;
+  if (el1) press(win, el1);
+  await sleep(600);
+  check('batch 1: Settings, "Hear a sound when you click it" switched off with the real pointer: a click on a sound then plays nothing', offOk && (d.meter().previews || 0) === c1,
+    JSON.stringify({ sw: !!sw, on: ui().previewOn, previews: d.meter().previews, c1 }));
+  d.act('previewToggle');
+  check('batch 1: switched on again (kept in the settings of this PC)', ui().previewOn === true);
+
+  // ---- Search boxes on every Browser list.
+  const boxes = [...doc.querySelectorAll('.browser-pane .sound-search')].filter((e) => !/** @type {any} */ (e).hidden);
+  check('batch 1: the Browser has a search box for the synth sounds, the drum kits, the sampler presets and the built-in sounds', boxes.length === 4, boxes.length + ' boxes');
+  /** @param {HTMLInputElement} box @param {string} text @returns {Promise<void>} */
+  const type = async (box, text) => { box.focus(); box.value = text; box.dispatchEvent(new win.Event('input', { bubbles: true })); await shown(d); };
+  const visible = (/** @type {string} */ sel) => [...doc.querySelectorAll(sel)].filter((e) => /** @type {any} */ (e).getClientRects().length > 0);
+  const kitBox = /** @type {any} */ (doc.querySelector('.browser-pane .sound-search[data-id="kits"]'));
+  const kitName = presets.drums[presets.drums.length - 1].name;
+  const kitWord = kitName.slice(0, 5).trim().toLowerCase();
+  if (kitBox) await type(kitBox, kitName.slice(0, 5));
+  const kitsShown = kitBox ? visible('.browser-pane .sound-item[data-id]').filter((e) => presets.drums.some((/** @type {any} */ p) => p.id === /** @type {any} */ (e).dataset.id)) : [];
+  check('batch 1: typing in the drum kits\' search box narrows that list to the kits with that name', !!kitBox && kitsShown.length >= 1 && kitsShown.length < presets.drums.length && kitsShown.every((e) => /** @type {any} */ (e).textContent.toLowerCase().includes(kitWord)),
+    kitsShown.length + ' of ' + presets.drums.length);
+  if (kitBox) await type(kitBox, '');
+  const smpBox = /** @type {any} */ (doc.querySelector('.browser-pane .sound-search[data-id="samplers"]'));
+  if (smpBox) await type(smpBox, 'zzqx');
+  const smpNone = smpBox ? visible('.browser-pane .sound-list .empty-note').some((e) => /No sound with that name/.test(/** @type {any} */ (e).textContent)) : false;
+  check('batch 1: a search with no match in the sampler presets says so', smpNone);
+  if (smpBox) await type(smpBox, '');
+  const bankBox = /** @type {any} */ (doc.querySelector('.browser-pane .sound-search[data-id="bank"]'));
+  const oneShot = d.defs().sounds.list[d.defs().sounds.list.length - 1];
+  if (bankBox) await type(bankBox, oneShot.name);
+  const bankShown = visible('.browser-pane .sound-item[data-id^="bank:"]');
+  check('batch 1: the built-in sounds\' search box finds a sound by its name across both groups', !!bankBox && bankShown.length >= 1 && bankShown.length < d.defs().sounds.list.length && bankShown.some((e) => /** @type {any} */ (e).dataset.id === 'bank:' + oneShot.id),
+    bankShown.length + ' shown');
+  if (bankBox) await type(bankBox, '');
+  bankBox && bankBox.blur();
+  check('batch 1: cleared, every list shows all its sounds again', visible('.browser-pane .sound-item[data-id^="bank:"]').length === d.defs().sounds.list.length);
+
+  // ---- 23 D: PC key letters.
+  const pk = ui().pcKeys || [];
+  const at = (/** @type {number} */ o) => (pk.find((/** @type {any} */ k) => k.offset === o) || {}).label;
+  check('batch 1: the piano strips get the PC keys\' letters from the key map (Z on the lowest note, S on the next, Q an octave up)', pk.length >= 29 && at(0) === 'Z' && at(1) === 'S' && at(12) === 'Q' && at(28) === 'P', JSON.stringify(pk.slice(0, 14)));
+
+  // ---- Ctrl+S.
+  /** @type {string[]} */
+  const downloads = [];
+  const realClick = win.HTMLAnchorElement.prototype.click;
+  win.HTMLAnchorElement.prototype.click = function () { if (this.download) downloads.push(this.download); else realClick.call(this); };
+  const ctrlS = (/** @type {EventTarget} */ target) => {
+    const ev = new win.KeyboardEvent('keydown', { code: 'KeyS', key: 's', ctrlKey: true, bubbles: true, cancelable: true });
+    target.dispatchEvent(ev);
+    return ev.defaultPrevented;
+  };
+  const held = ctrlS(win);
+  await until(() => downloads.length >= 1, 4000);
+  const inField = kitBox ? (kitBox.focus(), ctrlS(kitBox)) : false;
+  await until(() => downloads.length >= 2, 4000);
+  if (kitBox) kitBox.blur();
+  win.HTMLAnchorElement.prototype.click = realClick;
+  check('batch 1: Ctrl+S saves the song to a file (the Song menu\'s Save) and holds back the browser\'s own save box', held && downloads.length >= 1 && /\.json$/i.test(downloads[0] || ''), JSON.stringify({ held, downloads }));
+  check('batch 1: Ctrl+S works while a search box has the keyboard too', inField && downloads.length >= 2, JSON.stringify({ inField, downloads }));
+  d.act('cancel');
+
+  // ---- 23 D: Tap tempo with the real pointer: 4 presses 400 ms apart = 150 BPM, set when they stop.
+  const tapBtn = /** @type {HTMLElement|null} */ (doc.querySelector('.topbar .tap-btn'));
+  const bpm0 = song().bpm;
+  const rect0 = tapBtn ? JSON.stringify(tapBtn.getBoundingClientRect()) : '';
+  const row1 = doc.querySelector('.topbar-row-1');
+  const fits = !!tapBtn && !!row1 && tapBtn.getBoundingClientRect().right <= row1.getBoundingClientRect().right + 0.5 && row1.scrollWidth <= row1.clientWidth;
+  check('batch 1: Tap sits right of the tempo, wholly inside the top bar\'s first row (nothing cut off)', fits && !!tapBtn && !!tapBtn.closest('.tempo-group'),
+    JSON.stringify({ tap: tapBtn && Math.round(tapBtn.getBoundingClientRect().right), row: row1 && [row1.scrollWidth, row1.clientWidth], bar: doc.querySelector('.topbar').className }));
+  for (let i = 0; i < 4; i++) { if (tapBtn) press(win, tapBtn); if (i < 3) await sleep(400); }
+  await shown(d);
+  const tapped = ui().tap.bpm;
+  const box = /** @type {HTMLInputElement|null} */ (doc.querySelector('.topbar .numbox-input'));
+  const showsTap = !!box && Math.abs(parseFloat(box.value) - tapped) < 0.01;
+  check('batch 1: four presses of Tap 400 ms apart show about 150 BPM in the tempo box, the button is lit, the song\'s tempo is not set yet', !!tapBtn && Math.abs(tapped - 150) <= 6 && showsTap && tapBtn.classList.contains('is-on') && song().bpm === bpm0,
+    JSON.stringify({ tapped, box: box && box.value, bpm: song().bpm }));
+  const set = await until(() => song().bpm !== bpm0, 3500);
+  await shown(d);
+  check('batch 1: after the pause the tempo is set to the tapped tempo, the button goes out, nothing beside it moved', set && Math.abs(song().bpm - tapped) < 0.01 && !!tapBtn && !tapBtn.classList.contains('is-on') && JSON.stringify(tapBtn.getBoundingClientRect()) === rect0,
+    JSON.stringify({ bpm: song().bpm, tapped }));
+  d.act('undo');
+  check('batch 1: one undo takes the tapped tempo back (it was one edit)', song().bpm === bpm0, String(song().bpm));
+  const kd = (/** @type {string} */ code, /** @type {boolean} */ shift) => win.dispatchEvent(new win.KeyboardEvent('keydown', { code, key: shift ? code.slice(-1) : code.slice(-1).toLowerCase(), shiftKey: shift, bubbles: true, cancelable: true }));
+  kd('KeyT', true);
+  check('batch 1: Shift+T taps too', ui().tap.count === 1, JSON.stringify(ui().tap));
+  win.dispatchEvent(new win.KeyboardEvent('keyup', { code: 'KeyT', key: 'T', shiftKey: true, bubbles: true }));
+  await until(() => ui().tap.count === 0, 3500);
+  check('batch 1: a single tap sets nothing', song().bpm === bpm0);
+
+  // ---- 13 e: Undo then Redo pressed at once with the real pointer.
+  d.store.request({ op: 'songSet', key: 'bpm', value: 133 });
+  await shown(d);
+  const undoBtn = /** @type {HTMLElement|null} */ (doc.querySelector('.topbar .tbtn[data-action="undo"]'));
+  const redoBtn = /** @type {HTMLElement|null} */ (doc.querySelector('.topbar .tbtn[data-action="redo"]'));
+  if (undoBtn) press(win, undoBtn);
+  const undone = song().bpm === bpm0;
+  if (redoBtn) press(win, redoBtn);
+  const redone = song().bpm === 133;
+  await shown(d);
+  if (undoBtn) press(win, undoBtn);
+  await shown(d);
+  if (redoBtn) press(win, redoBtn);
+  await shown(d);
+  check('item 13 e: a press on Undo, then at once on Redo (before the screen was drawn again), both work; again after a draw', undone && redone && song().bpm === 133,
+    JSON.stringify({ undone, redone, bpm: song().bpm }));
+  d.act('undo');
+}
+
+/**
+ * Item 26: a PC key pressed while the sound engine is still starting (right after New song in a
+ * fresh page) is not lost: it is played the moment the engine is up. Its own frame, so the engine
+ * starts from nothing.
+ * @returns {Promise<void>}
+ */
+async function checkItem26() {
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'width:1400px;height:800px;border:0;position:absolute;left:-3000px;top:0';
+  frame.src = '../index.html?mute=1';
+  document.body.appendChild(frame);
+  await new Promise((r) => frame.addEventListener('load', r, { once: true }));
+  const win = /** @type {any} */ (frame.contentWindow);
+  win.addEventListener('error', (/** @type {any} */ e) => errors.push('item 26 frame error: ' + (e.message || e)));
+  const ok = await until(() => !!(win.GAME && win.GAME.debug && win.GAME.debug.act), 15000);
+  if (!ok) { check('item 26: a second game page starts', false); frame.remove(); return; }
+  const d = win.GAME.debug;
+  // The key map is in (the input layer hands the piano's letters over then).
+  await until(() => (d.ui().pcKeys || []).length > 0, 5000);
+  await sleep(300);
+  d.act('newSong');
+  const status = d.engine().status;
+  const key = (/** @type {string} */ type) => win.dispatchEvent(new win.KeyboardEvent(type, { code: 'KeyZ', key: 'z', bubbles: true, cancelable: true }));
+  key('keydown');
+  await sleep(60);
+  key('keyup');
+  const t = d.ui().selectedTrack;
+  let peak = 0;
+  await until(() => { const m = d.meter(); if (m && m.tracks) peak = Math.max(peak, m.tracks[t] || 0); return peak > 0.0005; }, 8000);
+  check('item 26: a PC key pressed while the sound engine was still starting (right after New song) is played once it is up, not lost', status === 'starting' && peak > 0.0005,
+    JSON.stringify({ status, peak, now: d.engine().status, t, kind: (d.song().tracks[t] || {}).kind, started: d.engine().notesStarted, meter: d.meter() && { v: d.meter().voices, tr: d.meter().tracks, m: d.meter().master }, acts: d.lastActions(6).map((/** @type {any} */ a) => a.type), oct: d.ui().octave }));
+  frame.remove();
 }
 
 /**
