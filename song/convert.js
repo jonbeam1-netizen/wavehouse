@@ -1,5 +1,5 @@
 // convertSong(raw, defs): brings a song saved by an older play-test up to today's song format, as
-// plain data, one small step per format number (1 -> 2 -> ... -> 10 -> 11). Plain data in,
+// plain data, one small step per format number (1 -> 2 -> ... -> 11 -> 12). Plain data in,
 // plain data out: no DOM, no audio, no clock. It never changes `raw`. The result is NOT trusted yet:
 // the open path puts it through cleanSong (song/validate.js) like any other song.
 //
@@ -94,7 +94,7 @@ import { FORMAT, RANGES, DEFAULTS, MAX_ID_LENGTH, MAX_NAME_LENGTH, MAX_PATTERN_S
  *  6 were never published: 2 was a build before 0.002, and 4 to 6 builds that still said 0.003).
  *  A song file and a song in the library say which play-test wrote them (their header's
  *  `playtest`); playtestLabel prefers that: 0.002 saved format 3 too. */
-export const FORMAT_PLAYTEST = Object.freeze({ 1: '0.001', 2: '0.002', 3: '0.003', 4: '0.003', 5: '0.003', 6: '0.003', 7: '0.004', 8: '0.005', 9: '0.005', 10: '0.006' });
+export const FORMAT_PLAYTEST = Object.freeze({ 1: '0.001', 2: '0.002', 3: '0.003', 4: '0.003', 5: '0.003', 6: '0.003', 7: '0.004', 8: '0.005', 9: '0.005', 10: '0.006', 11: '0.006' });
 
 /** Plain words for the screens. */
 export const CONVERT_TEXT = Object.freeze({
@@ -525,10 +525,27 @@ function tenToEleven(raw, defs) {
 }
 
 /**
+ * 11 -> 12 (item 78): every instrument's sound name not known (`preset` ''), every solo off (solo is
+ * each player's own now, never in the song).
+ * @param {any} raw
+ * @returns {any}
+ */
+function elevenToTwelve(raw) {
+  /** @type {any} */
+  const tracks = {};
+  for (const id of keysOf(raw.tracks)) {
+    const t = raw.tracks[id];
+    tracks[id] = isObj(t) ? Object.assign({}, t, { preset: { id: '', name: '' }, solo: false }) : t;
+  }
+  const mixer = Array.isArray(raw.mixer) ? raw.mixer.map((/** @type {any} */ m) => (isObj(m) ? Object.assign({}, m, { solo: false }) : m)) : raw.mixer;
+  return Object.assign({}, raw, { format: 12, tracks, mixer });
+}
+
+/**
  * The steps by the format they start from.
  * @type {Object<number, (raw: any, defs: Defs, report: ConvertReport) => any>}
  */
-export const CONVERT_STEPS = Object.freeze({ 1: oneToTwo, 2: twoToThree, 3: threeToFour, 4: fourToFive, 5: fiveToSix, 6: sixToSeven, 7: sevenToEight, 8: eightToNine, 9: nineToTen, 10: tenToEleven });
+export const CONVERT_STEPS = Object.freeze({ 1: oneToTwo, 2: twoToThree, 3: threeToFour, 4: fourToFive, 5: fiveToSix, 6: sixToSeven, 7: sevenToEight, 8: eightToNine, 9: nineToTen, 10: tenToEleven, 11: elevenToTwelve });
 
 /**
  * The format number a raw song says it has (1 when it is left out), or -1 when it is not usable.

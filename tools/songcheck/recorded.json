@@ -1,7 +1,7 @@
 {
  "about": "Edit replay fixture for tools/song-check.html. Re-record only on purpose, when the song format changes.",
- "format": 11,
- "hash": "2c09d82b03c619bf",
+ "format": 12,
+ "hash": "83eefd32cc86df76",
  "edits": [
   {
    "op": "songSet",
@@ -98,6 +98,10 @@
      "repeat": 1,
      "slide": 0,
      "chord": 0
+    },
+    "preset": {
+     "id": "",
+     "name": ""
     }
    },
    "index": 0
@@ -136,6 +140,10 @@
      "repeat": 1,
      "slide": 0,
      "chord": 0
+    },
+    "preset": {
+     "id": "",
+     "name": ""
     }
    },
    "index": 1
@@ -214,6 +222,10 @@
      "repeat": 1,
      "slide": 0,
      "chord": 0
+    },
+    "preset": {
+     "id": "",
+     "name": ""
     }
    },
    "index": 0
@@ -1379,6 +1391,10 @@
      "repeat": 1,
      "slide": 0,
      "chord": 0
+    },
+    "preset": {
+     "id": "",
+     "name": ""
     }
    }
   },
@@ -1480,6 +1496,10 @@
        "repeat": 1,
        "slide": 0,
        "chord": 0
+      },
+      "preset": {
+       "id": "",
+       "name": ""
       }
      },
      "index": 2,
@@ -1592,6 +1612,10 @@
      "repeat": 1,
      "slide": 0,
      "chord": 0
+    },
+    "preset": {
+     "id": "",
+     "name": ""
     }
    },
    "index": 1,
@@ -1818,6 +1842,10 @@
      "repeat": 1,
      "slide": 0,
      "chord": 0
+    },
+    "preset": {
+     "id": "",
+     "name": ""
     }
    },
    "index": 0,
@@ -2123,6 +2151,10 @@
      "repeat": 1,
      "slide": 0,
      "chord": 0
+    },
+    "preset": {
+     "id": "",
+     "name": ""
     }
    },
    "index": 1,
@@ -2455,6 +2487,10 @@
      "repeat": 1,
      "slide": 0,
      "chord": 0
+    },
+    "preset": {
+     "id": "",
+     "name": ""
     }
    }
   },
@@ -2572,6 +2608,10 @@
      "repeat": 1,
      "slide": 0,
      "chord": 0
+    },
+    "preset": {
+     "id": "",
+     "name": ""
     }
    },
    "index": 3,
@@ -2999,6 +3039,69 @@
    "op": "patternMove",
    "patternId": "p-7",
    "index": 99
+  },
+  {
+   "op": "batch",
+   "edits": [
+    {
+     "op": "noteAdd",
+     "patternId": "p-7",
+     "trackId": "t-1",
+     "note": {
+      "id": "n-90",
+      "start": 400,
+      "length": 24,
+      "pitch": 40
+     },
+     "ifFree": {
+      "from": 400,
+      "to": 424,
+      "how": "starts"
+     }
+    },
+    {
+     "op": "patternFit",
+     "patternId": "p-7"
+    }
+   ]
+  },
+  {
+   "op": "placeAdd",
+   "placement": {
+    "id": "l-14",
+    "patternId": "p-7",
+    "lane": 2,
+    "startStep": 400,
+    "lengthSteps": 16
+   },
+   "ifFree": true
+  },
+  {
+   "op": "trackSet",
+   "trackId": "t-1",
+   "key": "preset",
+   "value": {
+    "id": "bass-round",
+    "name": "Round bass"
+   }
+  },
+  {
+   "op": "trackSet",
+   "trackId": "t-1",
+   "key": "preset",
+   "value": {
+    "id": "",
+    "name": "Random"
+   }
+  },
+  {
+   "op": "trackSet",
+   "trackId": "t-1",
+   "key": "preset",
+   "value": {
+    "id": "bass-round",
+    "name": "Round bass"
+   }
   },
   {
    "op": "songSet",

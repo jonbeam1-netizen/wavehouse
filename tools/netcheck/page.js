@@ -55,7 +55,7 @@ async function main() {
   /** @type {{ results: any[], traffic: Object[], extra: Object[] }} */
   const out = await new Promise((resolve) => {
     // In a worker, so a hidden tab does not slow the timers down (see worker.js).
-    const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+    const worker = new Worker(new URL('./worker.js' + location.search, import.meta.url), { type: 'module' });
     worker.onmessage = (ev) => {
       const m = ev.data;
       if (m.kind === 'result') show(m.result);

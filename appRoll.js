@@ -156,7 +156,8 @@ export function createRollActions(deps) {
       if (busy) { if (pitch === root) taken = busy.id; continue; }
       const id = store.newId();
       ids.push(id);
-      edits.push({ op: 'noteAdd', patternId: pat.id, trackId: pat.trackId, note: { id, start: at, length, pitch, vel: NEW_VEL } });
+      // Item 78: the same test again where the change is applied (a friend's note there at the same moment).
+      edits.push({ op: 'noteAdd', patternId: pat.id, trackId: pat.trackId, note: { id, start: at, length, pitch, vel: NEW_VEL }, ifFree: { from: at, to: strict ? at + length : at + 1, how: 'covers' } });
     }
     if (!ids.length) return { ids, taken };
     if (!send(edits, gesture)) {

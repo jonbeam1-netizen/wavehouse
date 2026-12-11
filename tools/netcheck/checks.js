@@ -9,6 +9,7 @@ import { routeReaches } from '../../song/routes.js';
 import { makePlayer, startSong, waitFor, settle, sleep, allEqual, replayHostLog, clone, netDefs } from './rig.js';
 import { runMoreChecks } from './more.js';
 import { runSoundChecks } from './soundchecks.js';
+import { runItem78Checks } from './item78.js';
 
 /**
  * @typedef {Object} NetResult
@@ -93,6 +94,14 @@ export async function runNetChecks(timing, onResult) {
     return pass;
   };
 
+  // ?only=78 runs only the item 78 checks (quicker while working on them).
+  const only = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('only') : null;
+  if (only === '78') {
+    const extra78 = [];
+    await runItem78Checks(timing, check, extra78);
+    return { results, traffic: [], extra: extra78 };
+  }
+
   const rnd = seeded(7);
   const loop = createLoopback({ delayMs: 40, jitterMs: 40, seed: 3 });
   const host = makePlayer(loop, 'h', timing, { song: startSong(), name: 'Host' });
@@ -155,9 +164,10 @@ export async function runNetChecks(timing, onResult) {
     return s.reason === 'full' && host.room.status().players.length === 4 || JSON.stringify(s);
   });
 
-  await check('this play-test speaks net protocol 11 and song format 11 (hello and accept carry the protocol; the song carries routes, its pan law, its automation clips and every instrument\'s arp)', () => {
-    return PROTOCOL === 11 && FORMAT === 11 && make.hello('v', 'g', {}).protocol === 11 && make.accept('v').protocol === 11
-      && host.store.song.format === 11 && g1.store.song.format === 11 && Array.isArray(g1.store.song.mixer) && !('master' in g1.store.song)
+  await check('this play-test speaks net protocol 12 and song format 12 (hello and accept carry the protocol; the song carries routes, its pan law, its automation clips, every instrument\'s arp and the name of its sound)', () => {
+    return PROTOCOL === 12 && FORMAT === 12 && make.hello('v', 'g', {}).protocol === 12 && make.accept('v').protocol === 12
+      && host.store.song.format === 12 && g1.store.song.format === 12
+      && g1.store.song.trackOrder.every((/** @type {string} */ id) => !!g1.store.song.tracks[id].preset) && Array.isArray(g1.store.song.mixer) && !('master' in g1.store.song)
       && !!g1.store.song.autos && typeof g1.store.song.autos === 'object'
       && g1.store.song.trackOrder.every((/** @type {string} */ id) => !!g1.store.song.tracks[id].arp)
       && g1.store.song.panLaw === host.store.song.panLaw && (g1.store.song.panLaw === 'even' || g1.store.song.panLaw === 'old')
@@ -659,7 +669,7 @@ export async function runNetChecks(timing, onResult) {
       JSON.stringify(m[4].routes) === '[]' && JSON.stringify(m[0].routes) === '[]' || JSON.stringify(m.slice(0, 5).map((x) => x.routes));
   });
 
-  await check('a cut link: the friend keeps editing alone, comes back, gets the song again (its edits dropped, said in the status)', async () => {
+  await check('a cut link: the friend keeps editing alone, comes back, gets the song again, and its edits made while away go to everyone (item 78; none lost)', async () => {
     const burst = Promise.all([
       spread(rnd, 20, 900, () => { host.store.request({ op: 'noteAdd', patternId: 'P2', trackId: 'T2', note: { id: host.store.newId(), start: Math.floor(rnd() * 380), length: 6, pitch: 37 } }); }),
       spread(rnd, 20, 900, () => { g1.store.request({ op: 'noteAdd', patternId: 'P1', trackId: 'T1', note: { id: g1.store.newId(), start: Math.floor(rnd() * 380), length: 6, pitch: 55 } }); }),
@@ -677,14 +687,16 @@ export async function runNetChecks(timing, onResult) {
     if (eq !== true) return eq;
     const back = g1.room.status();
     if (lost.link || lost.phase === 'failed') return 'while lost: ' + JSON.stringify(lost);
-    return back.dropped > 0 || 'dropped ' + back.dropped;
+    const mine = Object.keys(host.store.song.patterns.P1.parts.T1.notes).filter((id) => id.indexOf(g1.store.playerTag() + '-') === 0).length;
+    if (mine < 20) return 'the host has ' + mine + ' of g1\'s 20 notes';
+    return back.dropped === 0 && back.back > 0 || 'dropped ' + back.dropped + ', back ' + back.back;
   });
 
   await check('the host drops: friends keep the song, play solo, keep trying; back in when it returns', async () => {
     loop.cut('h');
     await waitFor(() => [g1, g2, g4].every((g) => g.room.status().reason === 'hostLost'), 4000, 'friends see the loss');
     const st = g2.room.status();
-    const soloOk = g2.store.request({ op: 'songSet', key: 'name', value: 'solo edit' }) && g2.store.pendingCount() === 0 && g2.store.song.name === 'solo edit';
+    const soloOk = g2.store.request({ op: 'songSet', key: 'name', value: 'solo edit' }) && g2.store.pendingCount() === 1 && g2.store.song.name === 'solo edit';
     const sessOk = g2.ss.request({ op: 'seek', step: 3 }) && g2.ss.session.fromStep === 3;
     await sleep(300);
     loop.restore('h');
@@ -693,19 +705,35 @@ export async function runNetChecks(timing, onResult) {
     const eq = allEqual(host, everyone);
     if (eq !== true) return eq;
     if (st.phase === 'failed') return 'friend gave up';
+    if (host.room.status().role !== 'host') return 'the host is no longer the host (the code was kept: nobody could take it)';
+    if (host.store.song.name !== 'solo edit') return 'the edit made while away did not reach the host';
     return soloOk && sessOk || 'solo editing did not work while the host was lost';
   });
 
-  await check('the host leaves on purpose: friends hear bye, keep the song, stop trying', async () => {
+  await check('the host leaves on purpose: the first friend takes the room over on the same code, the others land back in, with the same ids and colours (item 78)', async () => {
     const before = hashSong(host.store.song);
+    const list = host.room.status().players.filter((p) => !p.host);
+    const colours = JSON.stringify(list.map((p) => [p.name, p.id, p.color]));
+    // The first friend in the list takes over (the list's order follows who came in last).
+    const first = [g1, g2, g4].find((g) => g.room.status().me === list[0].id);
+    if (!first) return 'no first friend';
+    const rest = [g1, g2, g4].filter((g) => g !== first);
     host.room.leave();
-    await waitFor(() => [g1, g2, g4].every((g) => g.room.status().reason === 'hostLeft'), 3000, 'bye');
-    await sleep(timing.reconnectDelayMs * 2);
-    for (const g of [g1, g2, g4]) {
-      if (hashSong(g.store.song) !== before) return g.label + ' song changed';
-      if (g.room.status().link) return g.label + ' still linked';
-    }
-    return g1.store.request({ op: 'songSet', key: 'bpm', value: 111 }) && g1.store.pendingCount() === 0 || 'solo after bye';
+    await waitFor(() => first.room.status().role === 'host' && first.room.status().reason === 'tookOver', 4000, first.label + ' takes over');
+    if (first.room.status().code !== code) return 'another code: ' + first.room.status().code;
+    await waitFor(() => rest.every((g) => g.room.status().link), 6000, 'the others land in');
+    await settle(loop, [g1, g2, g4]);
+    const eq = allEqual(first, [g1, g2, g4]);
+    if (eq !== true) return eq;
+    if (hashSong(first.store.song) !== before) return 'the song changed';
+    // Everyone but the one who took over keeps their id and colour.
+    const now = JSON.stringify(first.room.status().players.filter((p) => p.id !== 'h').map((p) => [p.name, p.id, p.color]).sort());
+    const want = JSON.stringify(JSON.parse(colours).filter((p) => p[1] !== list[0].id).sort());
+    if (now !== want) return 'players ' + now + ' (were ' + colours + ')';
+    // The room goes on: an edit by a friend reaches everyone.
+    ok(rest[0].store.request({ op: 'songSet', key: 'bpm', value: 111 }), 'edit');
+    await settle(loop, [g1, g2, g4]);
+    return [g1, g2, g4].every((g) => g.store.song.bpm === 111) || 'the edit did not travel';
   });
 
   await check('any player can host the song again under a new code; ids stay unique', async () => {
@@ -732,6 +760,9 @@ export async function runNetChecks(timing, onResult) {
 
   // Players' own sounds (song format 7, net protocol 7).
   await runSoundChecks(timing, check, extra);
+
+  // Item 78: dragging together, blips, the host gone and taken over, notes said, the last pattern.
+  await runItem78Checks(timing, check, extra);
 
   return { results, traffic, extra };
 }

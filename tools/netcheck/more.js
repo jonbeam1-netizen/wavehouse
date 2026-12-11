@@ -189,12 +189,16 @@ export async function runMoreChecks(timing, check, extra) {
     return c.ss.session.fromStep === 32 && c.ss.session.playing === true || JSON.stringify(c.ss.session);
   });
 
-  await check('...and no friend asks for the song again while it keeps playing (several checks pass)', async () => {
+  await check('...and no friend asks for the song again while it keeps playing; while nothing changes the fingerprint is skipped (item 78), then a change sends one again', async () => {
     for (const p of all) p.transport.resetTraffic();
     await sleep(timing.checkEveryMs * 5);
     const resends = all.reduce((n, p) => n + ((p.transport.traffic().sentByType.needSong || { count: 0 }).count), 0);
-    const checks = (host.transport.traffic().sentByType.check || { count: 0 }).count;
-    if (checks < 3) return 'only ' + checks + ' checks were sent';
+    const idle = (host.transport.traffic().sentByType.check || { count: 0 }).count;
+    if (idle > 1) return idle + ' checks were sent while nothing changed';
+    ok(host.store.request({ op: 'songSet', key: 'swing', value: 0.05 }), 'edit');
+    await sleep(timing.checkEveryMs * 2.5);
+    const after = (host.transport.traffic().sentByType.check || { count: 0 }).count;
+    if (after <= idle) return 'no check after a change';
     return resends === 0 || resends + ' resends';
   });
 
@@ -245,12 +249,19 @@ export async function runMoreChecks(timing, check, extra) {
     const real = c.store.confirmedHash;
     c.store.confirmedHash = () => 'never-the-same';
     let asked = 0;
-    await waitFor(() => c.room.status().reason === 'outOfStep', 8000, 'outOfStep');
-    c.transport.resetTraffic();
-    await sleep(timing.checkEveryMs * 4);
-    asked = (c.transport.traffic().sentByType.needSong || { count: 0 }).count;
-    c.store.confirmedHash = real;
-    await waitFor(() => c.room.status().reason !== 'outOfStep', 4000, 'back in step');
+    // Nothing changes in the song meanwhile, so the host would skip most fingerprints (item 78): send them.
+    const tick = setInterval(() => host.room.debug.check(), timing.checkEveryMs);
+    try {
+      await waitFor(() => c.room.status().reason === 'outOfStep', 8000, 'outOfStep');
+      c.transport.resetTraffic();
+      await sleep(timing.checkEveryMs * 4);
+      asked = (c.transport.traffic().sentByType.needSong || { count: 0 }).count;
+      c.store.confirmedHash = real;
+      await waitFor(() => c.room.status().reason !== 'outOfStep', 4000, 'back in step');
+    } finally {
+      clearInterval(tick);
+      c.store.confirmedHash = real;
+    }
     return asked === 0 || 'still asked ' + asked + ' times';
   });
 

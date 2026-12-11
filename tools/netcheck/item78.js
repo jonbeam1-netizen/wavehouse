@@ -1,0 +1,415 @@
+// Net checks for item 78 (the two reviews: network, shared editing). 1 host + 3 friends on the loopback:
+// - four players dragging for 10 s (a knob, one note, one automation point, a group of notes), with the
+//   numbers printed: messages and bytes a second, take-back steps, waiting edits, round trip;
+// - link blips of 3 s and 8 s (the link stalls) while a friend keeps editing: nothing is lost;
+// - the host cut for 20 s (links and the join-code service): the first friend takes the code over, the
+//   others land in its room, the old host lands there too when it is back, with its own edits;
+// - an own change that no longer fits is said (room.onLost);
+// - two friends deleting the last two patterns at once: the host adds an empty one.
+// Stage 2 (net protocol 12):
+// - the sender of an edit hears a small ack, the others the edit;
+// - a friend back after a blip gets only what it missed (catchup), or the whole song when it was
+//   away for longer than the host keeps (welcome);
+// - who pressed Play is in the session (session.by), filled in by the host for a friend's Play.
+
+import { createLoopback } from '../../net/loopback.js';
+import { hashSong } from '../../song/hash.js';
+import { makePlayer, startSong, waitFor, settle, sleep, allEqual, netDefs } from './rig.js';
+import { applyEdit } from '../../song/edits.js';
+
+/**
+ * Throws when a condition is false.
+ * @param {any} cond
+ * @param {string} msg
+ * @returns {void}
+ */
+function ok(cond, msg) { if (!cond) throw new Error(msg); }
+
+/**
+ * The start song for the drag test: startSong() plus three notes of T3 in P1 (a group) and an
+ * automation clip AU1 with two points.
+ * @returns {Object}
+ */
+export function dragSong() {
+  const s = startSong();
+  /** @param {Object} e */
+  const must = (e) => { if (applyEdit(/** @type {any} */ (s), e, netDefs) === null) throw new Error('start edit refused ' + JSON.stringify(e)); };
+  for (let i = 1; i <= 3; i++) must({ op: 'noteAdd', patternId: 'P1', trackId: 'T3', note: { id: 'N' + i, start: i * 24, length: 12, pitch: 60 + i, vel: 0.8 } });
+  must({ op: 'autoAdd', auto: { id: 'AU1', name: 'Cut', lengthSteps: 16, target: { kind: 'param', id: 'T1', sub: '', param: 'filter1.cutoff' },
+    points: { ap1: { id: 'ap1', tick: 0, value: 0.2 }, ap2: { id: 'ap2', tick: 384, value: 0.8 } } } });
+  return s;
+}
+
+/**
+ * Four players drag at once for `ms` (60 steps a second each). Measures what crosses the network.
+ * Uses only what every version of the room has, so the same scenario can be measured on older code.
+ * @param {Object} timing
+ * @param {number} ms
+ * @returns {Promise<Object>}  the numbers, and `equal` (true or why not)
+ */
+export async function dragScenario(timing, ms) {
+  const loop = createLoopback({ delayMs: 40, jitterMs: 40, seed: 78 });
+  const host = makePlayer(loop, 'h', timing, { song: dragSong(), name: 'Host' });
+  const a = makePlayer(loop, 'a', timing, { name: 'Ana' });
+  const b = makePlayer(loop, 'b', timing, { name: 'Bo' });
+  const c = makePlayer(loop, 'c', timing, { name: 'Cy' });
+  const all = [host, a, b, c];
+  try {
+    await host.room.host();
+    await waitFor(() => host.room.status().phase === 'open', 2000, 'open');
+    const code = host.room.status().code;
+    for (const g of [a, b, c]) await g.room.join(code);
+    await waitFor(() => [a, b, c].every((g) => g.room.status().link), 4000, 'in');
+    await settle(loop, all);
+    // Take-backs: every put-back or take-back of a waiting edit a friend's listeners hear. Ana also sends
+    // an edit that is not a drag now and then (the round-trip marker); Bo and Cy only drag.
+    /** @type {Object<string, number>} */
+    const takeBacks = { Ana: 0, Bo: 0, Cy: 0 };
+    for (const [g, n] of /** @type {[any, string][]} */ ([[a, 'Ana'], [b, 'Bo'], [c, 'Cy']])) g.store.subscribe((e, m) => { if (m && m.rebase) takeBacks[n] += 1; });
+    // Round trip of Ana's marker edits (an edit that is not a drag), every 500 ms.
+    /** @type {Map<number, number>} */
+    const sentAt = new Map();
+    /** @type {number[]} */
+    const rtts = [];
+    const send0 = a.transport.send;
+    a.transport.send = (to, msg) => {
+      const m = /** @type {any} */ (msg);
+      if (m.type === 'edit' && m.edit && m.edit.op === 'songSet' && m.edit.key === 'name') sentAt.set(m.lid, Date.now());
+      return send0(to, msg);
+    };
+    const recv0 = a.transport.onMessage;
+    a.transport.onMessage = (from, msg) => {
+      const m = /** @type {any} */ (msg);
+      // Net protocol 12: the sender hears a small ack for its own edit (before: the whole edit back as an ord).
+      if ((m.type === 'ack' || (m.type === 'ord' && m.from === a.room.status().me)) && sentAt.has(m.lid)) { rtts.push(Date.now() - /** @type {number} */ (sentAt.get(m.lid))); sentAt.delete(m.lid); }
+      if (recv0) recv0(from, msg);
+    };
+    for (const p of all) p.transport.resetTraffic();
+    let waitingMax = 0;
+    const t0 = Date.now();
+    let step = 0;
+    await new Promise((resolve) => {
+      const timer = setInterval(() => {
+        const t = Date.now() - t0;
+        if (t >= ms) { clearInterval(timer); resolve(null); return; }
+        step += 1;
+        const w = Math.sin(step / 20);
+        host.store.request({ op: 'paramSet', trackId: 'T1', param: 'filter1.cutoff', value: Math.round(2000 + 1500 * w) }, { gesture: 'h-knob' });
+        a.store.request({ op: 'noteSet', patternId: 'P1', trackId: 'T1', noteId: 'N0', changes: { start: (step * 6) % 360, pitch: 55 + (step % 12) } }, { gesture: 'a-note' });
+        b.store.request({ op: 'autoPointSet', autoId: 'AU1', pointId: 'ap1', changes: { tick: (step * 4) % 300, value: Math.round(500 + 400 * w) / 1000 } }, { gesture: 'b-point' });
+        const d = (step * 3) % 240;
+        c.store.request({ op: 'batch', edits: [1, 2, 3].map((i) => ({ op: 'noteSet', patternId: 'P1', trackId: 'T3', noteId: 'N' + i, changes: { start: i * 24 + d } })) }, { gesture: 'c-group' });
+        if (step % 30 === 0) a.store.request({ op: 'songSet', key: 'name', value: 'rt' + step });
+        for (const g of [a, b, c]) waitingMax = Math.max(waitingMax, g.store.pendingCount());
+      }, 1000 / 60);
+    });
+    const dragMs = Date.now() - t0;
+    // The counts cover the drag itself; then everything settles.
+    let messages = 0;
+    let bytes = 0;
+    /** @type {Object<string, number>} */
+    const byType = {};
+    let friendEdits = 0;
+    for (const p of all) {
+      const tr = p.transport.traffic();
+      messages += tr.sent.count;
+      bytes += tr.sent.bytes;
+      for (const k of Object.keys(tr.sentByType)) byType[k] = (byType[k] || 0) + tr.sentByType[k].count;
+      if (p !== host) friendEdits += (tr.sentByType.edit || { count: 0 }).count;
+    }
+    const hostBytes = host.transport.traffic().sent.bytes;
+    await settle(loop, all);
+    const sec = dragMs / 1000;
+    return {
+      seconds: Math.round(sec * 10) / 10,
+      steps: step * 4,
+      messagesPerSec: Math.round(messages / sec),
+      bytesPerSec: Math.round(bytes / sec),
+      hostBytesPerSec: Math.round(hostBytes / sec),
+      friendEditsPerSec: Math.round(friendEdits / sec),
+      byType,
+      takeBacks,
+      waitingMax,
+      roundTripMs: { count: rtts.length, average: rtts.length ? Math.round(rtts.reduce((x, y) => x + y, 0) / rtts.length) : -1, max: rtts.length ? Math.max(...rtts) : -1 },
+      equal: allEqual(host, all),
+    };
+  } finally {
+    for (const p of all) { p.room.leave(); p.transport.dispose(); }
+  }
+}
+
+/**
+ * Run the item 78 checks.
+ * @param {Object} timing
+ * @param {(name: string, fn: () => any) => Promise<boolean>} check
+ * @param {Object[]} extra
+ * @returns {Promise<void>}
+ */
+export async function runItem78Checks(timing, check, extra) {
+  const T = /** @type {any} */ (timing);
+
+  await check('item 78: four players drag for 10 s (a knob, one note, one automation point, a group of three notes): every step is thinned to 25 a second, nothing is taken back needlessly, every PC ends the same', async () => {
+    const r = /** @type {any} */ (await dragScenario(timing, 10000));
+    extra.push(Object.assign({ name: 'item 78: four players dragging for 10 s (loopback 40 ms + up to 40 ms each way)' }, r));
+    if (r.equal !== true) return r.equal;
+    if (r.messagesPerSec > 450) return 'messages a second ' + r.messagesPerSec;
+    if (r.friendEditsPerSec > 3 * 25 + 5) return 'friend edit messages a second ' + r.friendEditsPerSec;
+    if (r.takeBacks.Bo + r.takeBacks.Cy > 400) return 'take-back steps ' + JSON.stringify(r.takeBacks);
+    if (r.waitingMax > 12) return 'waiting edits up to ' + r.waitingMax;
+    if (r.roundTripMs.count < 10 || r.roundTripMs.max > 600) return 'round trip ' + JSON.stringify(r.roundTripMs);
+    return true;
+  });
+
+  const loop = createLoopback({ delayMs: 40, jitterMs: 40, seed: 7878 });
+  const host = makePlayer(loop, 'h', timing, { song: startSong(), name: 'Host' });
+  const a = makePlayer(loop, 'a', timing, { name: 'Ana' });
+  const b = makePlayer(loop, 'b', timing, { name: 'Bo' });
+  const c = makePlayer(loop, 'c', timing, { name: 'Cy' });
+  const all = [host, a, b, c];
+  let lostA = 0;
+  a.room.onLost = (n) => { lostA += n; };
+  await host.room.host();
+  await waitFor(() => host.room.status().phase === 'open', 2000, 'open');
+  const code = host.room.status().code;
+  for (const g of [a, b, c]) await g.room.join(code);
+  await waitFor(() => [a, b, c].every((g) => g.room.status().link), 4000, 'in');
+  await settle(loop, all);
+  let noteN = 0;
+  let notePattern = 'P2';
+  /**
+   * A new note by this player (in notePattern on the drums), its id.
+   * @param {any} p
+   * @returns {string}
+   */
+  const note = (p) => {
+    const id = p.store.newId();
+    noteN += 1;
+    ok(p.store.request({ op: 'noteAdd', patternId: notePattern, trackId: 'T2', note: { id, start: (noteN * 6) % 96, length: 6, pitch: 36 + (noteN % 2) } }), 'note ' + p.label);
+    return id;
+  };
+  // What Bo hears when it gets back in (net protocol 12: catchup, or the whole song in a welcome).
+  /** @type {{type: string, bytes: number, missed: number}[]} */
+  const backIn = [];
+  const recvB = b.transport.onMessage;
+  b.transport.onMessage = (from, msg) => {
+    const m = /** @type {any} */ (msg);
+    if (m.type === 'catchup' || m.type === 'welcome') backIn.push({ type: m.type, bytes: JSON.stringify(m).length, missed: Array.isArray(m.missed) ? m.missed.length : -1 });
+    if (recvB) recvB(from, msg);
+  };
+  const songBytes = () => JSON.stringify(host.store.song).length;
+
+  /**
+   * The ids of these notes the given song lacks.
+   * @param {any} song
+   * @param {string[]} ids
+   * @returns {string[]}
+   */
+  const missing = (song, ids) => ids.filter((id) => { const pt = song.patterns[notePattern]; return !pt || !pt.parts.T2 || !pt.parts.T2.notes[id]; });
+
+  for (const blip of [3000, 8000]) {
+    await check('item 78: a ' + (blip / 1000) + ' s link blip while a friend keeps editing (and dragging a knob): back in, every change made reaches everyone, none lost', async () => {
+      /** @type {string[]} */
+      const ids = [];
+      const t0 = Date.now();
+      backIn.length = 0;
+      loop.stall('b', true);
+      let k = 0;
+      while (Date.now() - t0 < blip) {
+        ids.push(note(b));
+        for (let i = 0; i < 5; i++) b.store.request({ op: 'paramSet', trackId: 'T3', param: 'osc1.level', value: (k++ % 100) / 100 }, { gesture: 'b-blip' + blip });
+        if (k % 20 === 0) note(a);
+        await sleep(100);
+      }
+      const last = (k - 1) % 100 / 100;
+      loop.stall('b', false);
+      await waitFor(() => b.room.status().link, 8000, 'b back');
+      await settle(loop, all);
+      const eq = allEqual(host, all);
+      if (eq !== true) return eq;
+      const gone = missing(host.store.song, ids);
+      if (gone.length) return gone.length + ' of ' + ids.length + ' notes missing on the host';
+      const st = b.room.status();
+      const got = backIn[backIn.length - 1];
+      extra.push({ name: 'item 78: ' + (blip / 1000) + ' s blip', notesMade: ids.length, reason: st.reason, dropped: st.dropped, back: st.back,
+        backIn: got ? got.type + ' of ' + got.bytes + ' bytes (' + got.missed + ' missed changes); the whole song is ' + songBytes() + ' bytes' : 'nothing' });
+      if (host.store.song.tracks.T3.params['osc1.level'] !== last) return 'the knob ended at ' + host.store.song.tracks.T3.params['osc1.level'] + ', not ' + last;
+      if (!got || (st.reason !== 'linkBack' && got.type !== 'catchup')) return 'back in with ' + JSON.stringify(backIn);
+      return st.dropped === 0 || 'dropped ' + st.dropped;
+    });
+  }
+
+  await check('item 78 (net protocol 12): a friend away longer than the host keeps changes gets the whole song again, and nothing is lost', async () => {
+    const keep = T.missedKeepMax;
+    T.missedKeepMax = 5;
+    try {
+      backIn.length = 0;
+      /** @type {string[]} */
+      const ids = [];
+      loop.stall('b', true);
+      const t0 = Date.now();
+      while (Date.now() - t0 < 3000) {
+        ids.push(note(b));
+        note(a);
+        await sleep(150);
+      }
+      loop.stall('b', false);
+      await waitFor(() => b.room.status().link, 8000, 'b back');
+      await settle(loop, all);
+      const eq = allEqual(host, all);
+      if (eq !== true) return eq;
+      const gone = missing(host.store.song, ids);
+      if (gone.length) return gone.length + ' of ' + ids.length + ' notes missing on the host';
+      const got = backIn[backIn.length - 1];
+      extra.push({ name: 'item 78: away too long (host keeps 5 changes)', backIn: got ? got.type + ' of ' + got.bytes + ' bytes' : 'nothing', dropped: b.room.status().dropped });
+      return (!!got && got.type === 'welcome' && b.room.status().dropped === 0) || 'back in with ' + JSON.stringify(backIn) + ', dropped ' + b.room.status().dropped;
+    } finally {
+      T.missedKeepMax = keep;
+    }
+  });
+
+  await check('item 78 (net protocol 12): the sender of an edit hears a small ack, the other friends hear the edit', async () => {
+    await settle(loop, all);
+    /** @type {Object<string, string[]>} */
+    const heard = { a: [], b: [] };
+    let ackBytes = 0;
+    let ordBytes = 0;
+    for (const p of [a, b]) {
+      const r0 = p.transport.onMessage;
+      p.transport.onMessage = (from, msg) => {
+        const m = /** @type {any} */ (msg);
+        if (m.type === 'ack' || m.type === 'ord') {
+          heard[p.label].push(m.type);
+          if (m.type === 'ack') ackBytes = JSON.stringify(m).length; else ordBytes = JSON.stringify(m).length;
+        }
+        if (r0) r0(from, msg);
+      };
+      p.unhook = () => { p.transport.onMessage = r0; };
+    }
+    ok(a.store.request({ op: 'noteAdd', patternId: notePattern, trackId: 'T2', note: { id: a.store.newId(), start: 90, length: 6, pitch: 40, vel: 0.5 } }), 'note');
+    await settle(loop, all);
+    for (const p of [a, b]) /** @type {any} */ (p).unhook();
+    extra.push({ name: 'item 78: an edit\'s answer to its sender', ackBytes, ordBytesToOthers: ordBytes });
+    const eq = allEqual(host, all);
+    if (eq !== true) return eq;
+    return (heard.a.join() === 'ack' && heard.b.join() === 'ord' && ackBytes > 0 && ackBytes < 60 && a.store.pendingCount() === 0) ||
+      JSON.stringify(heard) + ', ack ' + ackBytes + ' bytes, waiting ' + a.store.pendingCount();
+  });
+
+  await check('item 78: who pressed Play is in the session for everyone (session.by); the host fills it in for a friend', async () => {
+    const me = c.room.status().me;
+    ok(c.ss.request({ op: 'play', mode: 'pattern' }), 'play');
+    await settle(loop, all);
+    const by = all.map((p) => p.ss.session.by);
+    ok(host.ss.request({ op: 'stop' }), 'stop');
+    await settle(loop, all);
+    const after = all.map((p) => p.ss.session.by);
+    return (by.every((x) => x === me) && after.every((x) => x === '')) || 'by ' + by.join() + ' (me ' + me + '), after stop ' + after.join();
+  });
+
+  await check('item 78: an own change that no longer fits (a friend removed the note first) is taken back and said (room.onLost)', async () => {
+    ok(host.store.request({ op: 'noteAdd', patternId: 'P1', trackId: 'T1', note: { id: 'X1', start: 0, length: 6, pitch: 62 } }), 'add');
+    await settle(loop, all);
+    lostA = 0;
+    loop.setLink('a', { delayMs: 250 });
+    ok(b.store.request({ op: 'noteRemove', patternId: 'P1', trackId: 'T1', noteId: 'X1' }), 'remove');
+    await sleep(30);
+    ok(a.store.request({ op: 'noteSet', patternId: 'P1', trackId: 'T1', noteId: 'X1', changes: { pitch: 64 } }), 'change');
+    await settle(loop, all);
+    loop.setLink('a', { delayMs: 0 });
+    const eq = allEqual(host, all);
+    if (eq !== true) return eq;
+    return lostA === 1 || 'onLost said ' + lostA;
+  });
+
+  await check('item 78: two friends delete the last two patterns at once: the host adds an empty one, every PC ends with it', async () => {
+    const order = host.store.song.patternOrder.slice();
+    for (const id of order.slice(2)) ok(host.store.request({ op: 'patternRemove', patternId: id }), 'remove ' + id);
+    await settle(loop, all);
+    const [x, y] = host.store.song.patternOrder;
+    loop.setLink('a', { delayMs: 120 });
+    ok(a.store.request({ op: 'patternRemove', patternId: x }), 'a');
+    ok(b.store.request({ op: 'patternRemove', patternId: y }), 'b');
+    await settle(loop, all);
+    loop.setLink('a', { delayMs: 0 });
+    const eq = allEqual(host, all);
+    if (eq !== true) return eq;
+    const list = host.store.song.patternOrder;
+    return list.length === 1 && list[0] !== x && list[0] !== y || 'patterns ' + list.join();
+  });
+
+  await check('item 78: the host cut for 20 s (links and the join-code service): the first friend takes the code over, the others land in, edits made meanwhile reach everyone; the old host lands in too, with its own', async () => {
+    /** @type {string[]} */
+    const friendIds = [];
+    /** @type {string[]} */
+    const hostIds = [];
+    notePattern = host.store.song.patternOrder[0];
+    const t0 = Date.now();
+    loop.cut('h');
+    loop.service('h', false);
+    let tookAt = -1;
+    let allInAt = -1;
+    while (Date.now() - t0 < 20000) {
+      for (const g of [a, b, c]) friendIds.push(note(g));
+      if (hostIds.length < 6) hostIds.push(note(host));
+      if (tookAt < 0 && a.room.status().role === 'host') tookAt = Date.now() - t0;
+      if (allInAt < 0 && tookAt >= 0 && b.room.status().link && c.room.status().link) allInAt = Date.now() - t0;
+      await sleep(400);
+    }
+    /** @type {string[]} */
+    const trail = [];
+    let lastT = '';
+    const ts0 = host.transport.onStatus;
+    host.transport.onStatus = (t) => {
+      trail.push((Date.now() - t0) + ' T ' + t.role + '/' + t.phase + '/' + t.reason + '/' + (t.server ? 's' : '-') + '/' + (t.link ? 'L' : '-'));
+      if (ts0) ts0(t);
+    };
+    const watch = setInterval(() => {
+      const t = host.transport.status();
+      const r = host.room.status();
+      const k = r.role + '/' + r.phase + '/' + r.reason + ' t:' + t.role + '/' + t.phase + '/' + t.reason + '/' + (t.server ? 's' : '-');
+      if (k !== lastT) { trail.push((Date.now() - t0) + ' ' + k); lastT = k; }
+    }, 20);
+    /** @type {string[]} */
+    const rebases = [];
+    const rb0 = host.store.rebaseOnto;
+    host.store.rebaseOnto = (next, more) => {
+      const r = rb0(next, more);
+      rebases.push('extra ' + (more ? more.length : 0) + ' dropped ' + JSON.stringify(r.extraDropped.map((i) => more && more[i])).slice(0, 600) + ' pend-dropped ' + r.dropped.length);
+      return r;
+    };
+    loop.restore('h');
+    loop.service('h', true);
+    try {
+      await waitFor(() => host.room.status().role === 'guest' && host.room.status().link, 15000, 'the old host lands in');
+    } catch (err) {
+      clearInterval(watch);
+      host.transport.onStatus = ts0;
+      const s = host.room.status();
+      return 'the old host did not land in: room ' + JSON.stringify({ role: s.role, phase: s.phase, link: s.link, reason: s.reason, server: s.server }) +
+        ' trail ' + trail.slice(0, 60).join(' | ') + ' took over at ' + tookAt + ' others in at ' + allInAt + ' a: ' + JSON.stringify({ role: a.room.status().role, reason: a.room.status().reason });
+    }
+    clearInterval(watch);
+    host.transport.onStatus = ts0;
+    const backAt = Date.now() - t0;
+    await settle(loop, all);
+    const eq = allEqual(a, all);
+    extra.push({ name: 'item 78: host cut 20 s', tookOverMs: tookAt, othersInMs: allInAt, oldHostInMs: backAt, newHost: a.room.status().role,
+      players: a.room.status().players.map((p) => p.name + ':' + p.id), oldHostDropped: host.room.status().dropped, oldHostBack: host.room.status().back });
+    if (eq !== true) return eq;
+    if (tookAt < 0 || allInAt < 0) return 'takeover ' + tookAt + ' / others in ' + allInAt;
+    if (a.room.status().code !== code) return 'the code changed';
+    const goneF = missing(a.store.song, friendIds);
+    const goneH = missing(a.store.song, hostIds);
+    if (goneF.length || goneH.length) return 'missing: ' + goneF.length + ' friend notes, ' + goneH.length + ' of the old host\'s';
+    host.store.rebaseOnto = rb0;
+    return host.room.status().dropped === 0 || 'old host dropped ' + host.room.status().dropped + ': ' + rebases.join(' || ') + ' trail ' + trail.join(' | ');
+  });
+
+  await check('item 78: after the takeover the room works as before: an edit by the old host (now a friend) reaches everyone', async () => {
+    ok(host.store.request({ op: 'songSet', key: 'bpm', value: 133 }), 'edit');
+    await settle(loop, all);
+    return all.every((p) => p.store.song.bpm === 133) && hashSong(host.store.song) === hashSong(a.store.song) || 'not everywhere';
+  });
+
+  for (const p of all) { p.room.leave(); p.transport.dispose(); }
+}

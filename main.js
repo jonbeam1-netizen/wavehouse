@@ -16,11 +16,12 @@ import { Engine } from './engine/engine.js';
 import { startInput } from './input/input.js';
 import { createTitleScreen } from './view/titleScreen.js';
 import { createWorkspace } from './view/workspace.js';
-import { createUiState, SNAPS } from './uiState.js';
+import { createUiState, SNAPS, soloSong } from './uiState.js';
 import { createWindowManager, sizeClass } from './windows.js';
 import { createApp } from './app.js';
 import { openLibrary, createAutosave, FILES_DEFAULTS } from './songFiles.js';
 import { roomWords } from './view/dialogs.js';
+import { setWords } from './view/words.js';
 import { createThemes } from './view/theme.js';
 import { openShelf } from './soundShelf.js'; // stage 4a
 
@@ -105,7 +106,10 @@ async function boot() {
   // The hint bar's words (item 59). Without the file the bar stays empty; nothing else needs it.
   /** @type {any} */ let hintsFile = null;
   try {
-    [data, netTiming, filesConfig, layoutsConfig, hintsFile] = await Promise.all([loadData(), fetchData('net.json'), fetchData('files.json'), fetchData('layouts.json'), fetchData('hints.json')]);
+    let wordsFile = null;
+    [data, netTiming, filesConfig, layoutsConfig, hintsFile, wordsFile] = await Promise.all([loadData(), fetchData('net.json'), fetchData('files.json'), fetchData('layouts.json'), fetchData('hints.json'), fetchData('words.json')]);
+    // Item 78: the room's words and the notes about undo live in data/words.json.
+    setWords(wordsFile);
     if (!layoutsConfig) throw new Error('data/layouts.json could not be read');
   } catch (err) {
     title.update({ mutedByAddress, engine: offInfo, ready: false, error: err instanceof Error ? err.message : String(err) });
@@ -182,6 +186,8 @@ async function boot() {
    * @returns {void}
    */
   function redraw(kind, arg) {
+    // Item 78: this player's solos changed: the sound thread hears them at once.
+    if (kind === 'solo') { soloToEngine(); return; }
     if (kind === 'param' && arg) dirty.params.add(arg);
     else if (kind === 'row' && arg) dirty.rows.add(arg);
     else dirty.kinds.add(kind);
@@ -233,7 +239,7 @@ async function boot() {
     const k = dirty.kinds;
     // Item 58: the knobs and faders automation moves show where it holds them (a copy that shares
     // everything else with the song; the song itself is never changed by it).
-    const song = shownSong(store.song, ui.autoShown);
+    const song = shownSong(soloSong(store.song, ui), ui.autoShown);
     if (ui.room.w !== window.innerWidth || ui.room.h !== window.innerHeight) {
       ui.room = { w: window.innerWidth, h: window.innerHeight };
       // The size class follows the browser window only outside the workspace; in it a live resize
@@ -358,7 +364,17 @@ async function boot() {
       else redraw('mixer');
     }
   }
-  engine.onChange = () => { redraw('title'); redraw('top'); };
+  /** What this player's solos last sent to the sound thread (item 78). */
+  let soloSent = { tracks: new Set(), mixer: new Set() };
+  let engineWas = '';
+  engine.onChange = () => {
+    redraw('title');
+    redraw('top');
+    // Item 78: the sound thread just started from the song (every solo off): this player's solos go on.
+    const now = engine.state.status;
+    if (now === 'running' && engineWas !== 'running') { soloSent = { tracks: new Set(), mixer: new Set() }; soloToEngine(); }
+    engineWas = now;
+  };
 
   /**
    * @param {number} now
@@ -393,12 +409,44 @@ async function boot() {
   app.windows.setMeasure((u) => workspace.deskSize(u));
   workspace.onDesk((area) => { if (app.windows.deskResized(area)) redraw('all'); });
   // The layout is kept a moment after every change; leaving the page keeps it at once.
-  window.addEventListener('pagehide', () => { app.windows.flush(); });
+  window.addEventListener('pagehide', () => { app.windows.flush(); app.goodbye(); });
   store.subscribe((edit, meta) => {
     if (!edit || meta.replace) engine.replaceSong(store.song);
     else engine.applyEdit(edit);
     app.afterEdit(edit, meta);
+    // The sound thread's copy of the song got the song's solos (all off) back: this player's go on again.
+    if (!edit || meta.replace || bringsTracks(edit)) soloToEngine();
   });
+
+  /**
+   * Item 78: solo is each player's own, never in the song. The sound thread still reads it from its
+   * copy of the song: this player's solos are put there (and only there) as solo edits, never through
+   * the store, so they are never sent, saved or undone. Exporting a WAV renders the song: no solos.
+   * @returns {void}
+   */
+  function soloToEngine() {
+    const song = store.song;
+    for (const id of song.trackOrder) {
+      const on = ui.solo.tracks.has(id);
+      if (on || soloSent.tracks.has(id)) engine.applyEdit({ op: 'trackSet', trackId: id, key: 'solo', value: on });
+    }
+    for (let n = 1; n < song.mixer.length; n++) {
+      const on = ui.solo.mixer.has(n);
+      if (on || soloSent.mixer.has(n)) engine.applyEdit({ op: 'mixSet', mixer: n, key: 'solo', value: on });
+    }
+    soloSent = { tracks: new Set(ui.solo.tracks), mixer: new Set(ui.solo.mixer) };
+  }
+
+  /**
+   * Whether an edit brings an instrument into the song (its solo starts off in the sound thread's copy).
+   * @param {any} edit
+   * @returns {boolean}
+   */
+  function bringsTracks(edit) {
+    if (!edit) return false;
+    if (edit.op === 'trackAdd' || edit.op === 'trackRestore') return true;
+    return edit.op === 'batch' && Array.isArray(edit.edits) && edit.edits.some(bringsTracks);
+  }
   // Play, stop, launch, seek and loop reach the engine only through the session store.
   /** The host's play position that came with the last whole session (a join), or undefined. */
   /** @type {number|undefined} */
@@ -466,11 +514,11 @@ async function boot() {
        * and hinted element on screen with what it says (those it says nothing about first).
        */
       hints: {
-        now: () => workspace.hintBar.resolve(shownSong(store.song, ui.autoShown), ui),
+        now: () => workspace.hintBar.resolve(shownSong(soloSong(store.song, ui), ui.autoShown), ui),
         /** @param {Element} el */
-        about: (el) => workspace.hintBar.resolve(shownSong(store.song, ui.autoShown), ui, workspace.hintBar.hoverOf(el)),
+        about: (el) => workspace.hintBar.resolve(shownSong(soloSong(store.song, ui), ui.autoShown), ui, workspace.hintBar.hoverOf(el)),
         /** @param {Element} [root] */
-        audit: (root) => workspace.hintBar.audit(shownSong(store.song, ui.autoShown), ui, root),
+        audit: (root) => workspace.hintBar.audit(shownSong(soloSong(store.song, ui), ui.autoShown), ui, root),
         file: () => workspace.hintBar.file,
       },
       /** @returns {number} loudest sample going to the speakers right now (0 when muted) */

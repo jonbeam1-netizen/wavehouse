@@ -4,7 +4,7 @@
 // play, stop, pick, seek and loop only through the session store.
 
 import { createTrack, copyPlain, TRACK_COLORS, RANGES } from './song/song.js';
-import { closePopovers } from './uiState.js';
+import { closePopovers, patchOf } from './uiState.js';
 import { createWindowActions } from './appWindows.js';
 import { instWindowOf } from './windows.js';
 import { presetsForTag } from './view/soundList.js';
@@ -21,6 +21,7 @@ import { createTapTempo } from './appTap.js';
 import { soundEntry, dropOutcome } from './view/soundBank.js';
 import { DRUM_BASE_PITCH } from './song/song.js';
 import * as A from './input/actions.js';
+import { word } from './view/words.js';
 
 /** @typedef {import('./song/song.js').Song} Song */
 /** @typedef {import('./song/song.js').Track} Track */
@@ -219,9 +220,11 @@ export function createApp(deps) {
     const track = createTrack(defs, kind, id, full, color);
     // Item 72: a new synth starts from Init (data/presets.json "init": one plain saw, nothing else).
     if (kind === 'synth') Object.assign(track.params, initPatch().params);
+    // Item 78: the name of its sound is in the song (format 12), the same for everyone.
+    if (kind === 'synth') track.preset = { id: 'init', name: 'Init' };
+    if (kind === 'sampler') track.preset = { id: 'smp-init', name: 'Init Sampler' };
     if (!store.request({ op: 'trackAdd', track }, { gesture })) return false;
-    if (kind === 'synth') ui.patch[id] = { id: 'init', name: 'Init', changed: false };
-    if (kind === 'sampler') ui.patch[id] = { id: 'smp-init', name: 'Init Sampler', changed: false };
+    ui.patch[id] = patchOf(store.song.tracks[id]);
     select(id);
     return true;
   }
@@ -318,8 +321,8 @@ export function createApp(deps) {
     }
     if ((e.kind === 'bank' || e.kind === 'file') && e.sound) {
       const t = selected();
-      if (t) store.request({ op: 'trackSet', trackId: t.id, key: 'sound', value: e.sound }, { gesture });
-      if (t) ui.patch[t.id] = { id: '', name: 'Init Sampler', changed: true };
+      if (t) store.request({ op: 'batch', edits: [{ op: 'trackSet', trackId: t.id, key: 'sound', value: e.sound }, { op: 'trackSet', trackId: t.id, key: 'preset', value: { id: '', name: 'Init Sampler' } }] }, { gesture });
+      if (t) touchPatch(t.id);
       ensureTables();
       return;
     }
@@ -360,10 +363,12 @@ export function createApp(deps) {
    */
   function patchEdit(t, preset) {
     const p = /** @type {any} */ (preset);
-    if (t.kind === 'synth') return { op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), mods: copyPlain(preset.mods || []), lfos: copyPlain(preset.lfos || []) };
+    // Item 78: the preset's name goes with it into the song (format 12), so every player sees it.
+    const named = { preset: { id: typeof p.id === 'string' ? p.id : '', name: typeof p.name === 'string' ? p.name : '' } };
+    if (t.kind === 'synth') return Object.assign({ op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), mods: copyPlain(preset.mods || []), lfos: copyPlain(preset.lfos || []) }, named);
     // A sampler preset brings its sound (one without a sound keeps the sampler's own).
-    if (t.kind === 'sampler') return p.sound ? { op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), sound: copyPlain(p.sound) } : { op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params) };
-    return { op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), padNames: copyPlain(p.padNames || {}), padSounds: copyPlain(p.padSounds || {}) };
+    if (t.kind === 'sampler') return Object.assign(p.sound ? { op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), sound: copyPlain(p.sound) } : { op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params) }, named);
+    return Object.assign({ op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), padNames: copyPlain(p.padNames || {}), padSounds: copyPlain(p.padSounds || {}) }, named);
   }
 
   /**
@@ -501,6 +506,18 @@ export function createApp(deps) {
       const re = mix.routeEdit(scope, param, value);
       if (re) store.request(re, { gesture: a.gesture });
       else redraw('mixer');
+      return;
+    }
+
+    // Item 78: a solo switched any other way than a click (a key, a drag over the switches) is this
+    // player's own too: never in the song.
+    if (param === 'solo' && (scope.startsWith('track:') || scope.startsWith('mix:'))) {
+      const on = value >= 0.5;
+      if (scope.startsWith('track:')) { if (on) ui.solo.tracks.add(scope.slice(6)); else ui.solo.tracks.delete(scope.slice(6)); }
+      else if (Number(scope.slice(4)) > 0) { if (on) ui.solo.mixer.add(Number(scope.slice(4))); else ui.solo.mixer.delete(Number(scope.slice(4))); }
+      redraw('solo');
+      redraw('seq');
+      redraw('mixer');
       return;
     }
 
@@ -658,6 +675,11 @@ export function createApp(deps) {
     showWindow: (id) => wins.show(id),
     say: (text, error) => { if (songs) songs.say(text, error); },
     beforePlay: () => rec.beforePlay(),
+    roomIds: () => {
+      const r = songs ? songs.room() : null;
+      const st = r ? r.status() : null;
+      return st && st.role !== 'none' && st.me ? { me: st.me, ids: st.players.map((p) => p.id) } : null;
+    },
   });
   // Item 58: automation clips ("Automate" on a control's menu, the Automation window).
   // Batch 1: the Browser's preview and search boxes (appBrowser.js), and Tap tempo (appTap.js).
@@ -751,8 +773,8 @@ export function createApp(deps) {
         redraw('seq');
         redraw('playlist');
         return;
-      case A.ACTION_UNDO: store.undo(); return;
-      case A.ACTION_REDO: store.redo(); return;
+      case A.ACTION_UNDO: store.undo(); stepNote(); return;
+      case A.ACTION_REDO: store.redo(); stepNote(); return;
       case A.ACTION_CANCEL:
         closePopovers(ui);
         redraw('all');
@@ -899,7 +921,36 @@ export function createApp(deps) {
     }
   }
 
+  /**
+   * Item 78: after an undo or redo that left something out (a friend changed or removed it since), a
+   * short note says so. Nothing is said when the whole step was done.
+   * @returns {void}
+   */
+  function stepNote() {
+    const r = store.lastReport();
+    if (!r || (r.friend === 0 && r.gone === 0)) return;
+    const key = r.done === 0 ? 'Nothing' : r.friend > 0 ? 'Friend' : 'Gone';
+    if (songs) songs.say(word('notes', r.kind + key), false);
+  }
+
   // ---------------------------------------------------------------- after every song change
+
+  /**
+   * Item 78: an edit that names an instrument's sound (patchLoad with its preset, trackSet preset, a
+   * new or restored instrument): its name as the song now holds it, not changed.
+   * @param {Edit} edit
+   * @returns {void}
+   */
+  function presetsSeen(edit) {
+    const e = /** @type {any} */ (edit);
+    if (!e) return;
+    if (e.op === 'batch' && Array.isArray(e.edits)) { for (const x of e.edits) presetsSeen(x); return; }
+    let id = '';
+    if ((e.op === 'patchLoad' && e.preset) || (e.op === 'trackSet' && e.key === 'preset')) id = e.trackId;
+    else if ((e.op === 'trackAdd' || e.op === 'trackRestore') && e.track) id = e.track.id;
+    else if (e.op === 'trackRemove') { ui.solo.tracks.delete(e.trackId); return; }
+    if (id && store.song.tracks[id]) ui.patch[id] = patchOf(store.song.tracks[id]);
+  }
 
   /**
    * Marks the patch of a synth track as changed since it was loaded.
@@ -972,11 +1023,22 @@ export function createApp(deps) {
       case 'mixRouteSet': case 'mixRouteRemove': case 'mixRouteOnly':
         redraw('mixer');
         return;
-      case 'noteAdd': case 'noteRemove': case 'noteSet': case 'rowSet': case 'patternAdd': case 'patternRemove':
-      case 'patternRestore': case 'patternSet': case 'patternMove': case 'patternDup':
+      case 'noteAdd': case 'noteRemove': case 'noteSet': case 'rowSet':
+        // Item 78: notes of another pattern than the one picked here do not show in the sequencer or
+        // the piano roll; the playlist draws every pattern's notes in its blocks.
+        if (edit.patternId === ui.patternId) { redraw('seq'); redraw('roll'); }
+        redraw('playlist');
+        return;
+      case 'patternAdd': case 'patternRemove':
+      case 'patternRestore': case 'patternSet': case 'patternFit': case 'patternMove': case 'patternDup':
       case 'placeAdd': case 'placeRemove': case 'placeSet':
         redraw('panes');
         redraw('auto');
+        return;
+      case 'batch':
+        // Each part says what it changed (a group drag no longer redraws everything).
+        if (Array.isArray(edit.edits) && edit.edits.length > 0) { for (const e of edit.edits) if (e && typeof e === 'object') redrawFor(e); return; }
+        redraw('all');
         return;
       case 'autoAdd': case 'autoRemove': case 'autoRestore': case 'autoSet':
       case 'autoPointAdd': case 'autoPointRemove': case 'autoPointSet':
@@ -998,12 +1060,27 @@ export function createApp(deps) {
   function afterEdit(edit, meta) {
     redraw('top');
     if (!edit || meta.replace) {
-      ui.roll.sel.clear();
-      ui.playlist.picked.clear();
+      // Back in the room (item 78): the song is the host's with this player's own edits on it again,
+      // so what was picked stays picked (the screens leave out what is gone).
+      if (!meta.rejoin) {
+        ui.roll.sel.clear();
+        ui.playlist.picked.clear();
+      }
+      // The names of the instruments' sounds come with the song (format 12); a name already shown
+      // here keeps whether it was changed.
+      for (const id of store.song.trackOrder) {
+        const now = patchOf(store.song.tracks[id]);
+        const was = ui.patch[id];
+        ui.patch[id] = was && was.id === now.id && was.name === now.name ? was : now;
+      }
+      // Solos of instruments that are gone are let go.
+      for (const id of Array.from(ui.solo.tracks)) if (!store.song.tracks[id]) ui.solo.tracks.delete(id);
       askSettle();
       redraw('all');
       return;
     }
+    // Item 78: a sound's name given (by anyone): the name the song now holds, not changed.
+    presetsSeen(edit);
     // An undone patch load leaves a patch nobody named: call it changed.
     if (edit.op === 'patchLoad' && meta.undo) touchPatch(edit.trackId);
     // The same for a sound dropped on an instrument's row (a batch: the patch, and the new name).
@@ -1072,5 +1149,16 @@ export function createApp(deps) {
   }
 
   const songActions = songs;
-  return { handle, afterEdit, ensureTables, select, say: songActions.say, room: songActions.room, windows: wins, sounds: ownSounds, setMidi, recorder: rec, autos, browser: browserActs, tap: tapTempo };
+  /**
+   * Item 78: the page is going away (the tab closes, reloads or navigates): say goodbye to the room at
+   * once, so the others do not wait for the timeout (a friend leaving frees its place; a host leaving
+   * hands the room to a friend).
+   * @returns {void}
+   */
+  function goodbye() {
+    const r = songActions.room();
+    if (r && r.status().role !== 'none') r.leave();
+  }
+
+  return { handle, afterEdit, ensureTables, select, say: songActions.say, room: songActions.room, windows: wins, sounds: ownSounds, setMidi, recorder: rec, autos, browser: browserActs, tap: tapTempo, goodbye };
 }

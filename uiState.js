@@ -4,8 +4,8 @@
 import { createWinState } from './windows.js';
 
 /**
- * The name of the patch on a track as far as this player knows (the song does not keep preset
- * names), and whether it was changed since it was loaded.
+ * The name of the patch on a track (since song format 12 the song keeps it: track.preset, the same
+ * for everyone in a room), and whether it was changed since it was loaded (this player's own view).
  * @typedef {Object} PatchName
  * @property {string} id       preset id, '' when unknown
  * @property {string} name
@@ -32,6 +32,9 @@ import { createWinState } from './windows.js';
  * @property {boolean} presetOpen            the preset list of the instrument window is open
  * @property {string} presetTag              preset kind filter, '' for all (shared by both lists)
  * @property {Object<string, PatchName>} patch   by track id
+ * @property {{tracks: Set<string>, mixer: Set<number>}} solo   item 78: what this player has soloed (instruments
+ *                                           by id, numbered mixer tracks). Solo is each player's own: never in
+ *                                           the song, never sent; the sound thread gets it (main.js)
  * @property {string} selectedMod            mod route id (of the selected track), or ''
  * @property {string} activeKey              'scope|param' of the control being dragged, or ''
  * @property {any} modDrag                   the modDrag action in progress, or null
@@ -255,6 +258,35 @@ import { createWinState } from './windows.js';
  * @property {number} span   steps from the first block's start to the last block's end
  */
 
+/**
+ * The patch name a track shows (format 12: from the song), not changed.
+ * @param {any} track
+ * @returns {PatchName}
+ */
+export function patchOf(track) {
+  const p = track && track.preset ? track.preset : { id: '', name: '' };
+  return { id: p.id || '', name: p.name || 'Sound', changed: false };
+}
+
+/**
+ * Item 78: the song as this player hears it: its own solos on (a copy sharing everything else; the
+ * song itself is never changed). The same song back when nothing is soloed.
+ * @param {import('./song/song.js').Song} song
+ * @param {UiState} ui
+ * @returns {import('./song/song.js').Song}
+ */
+export function soloSong(song, ui) {
+  const s = ui.solo;
+  if (!s || (s.tracks.size === 0 && s.mixer.size === 0)) return song;
+  const out = Object.assign({}, song);
+  if (s.tracks.size > 0) {
+    out.tracks = Object.assign({}, song.tracks);
+    for (const id of s.tracks) if (song.tracks[id]) out.tracks[id] = Object.assign({}, song.tracks[id], { solo: true });
+  }
+  if (s.mixer.size > 0) out.mixer = song.mixer.map((m, n) => (n > 0 && s.mixer.has(n) ? Object.assign({}, m, { solo: true }) : m));
+  return out;
+}
+
 /** @returns {UiState} */
 export function createUiState() {
   return {
@@ -274,6 +306,7 @@ export function createUiState() {
     presetOpen: false,
     presetTag: '',
     patch: {},
+    solo: { tracks: new Set(), mixer: new Set() },
     selectedMod: '',
     activeKey: '',
     modDrag: null,

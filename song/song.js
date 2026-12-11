@@ -56,12 +56,18 @@ import { soloPaths } from './routes.js';
  *     per param of Defs.arp (data/arp.json: Direction, Time, Gate, Range, Repeat, Slide, Chord;
  *     choices by their place in the list). Direction 0 = Off. Synths and samplers play it; a drum
  *     kit keeps it at its defaults (the arpSet edit refuses a kit). Songs of format 10 are
- *     converted (every instrument's arp Off: they sound the same). */
-export const FORMAT = 11;
+ *     converted (every instrument's arp Off: they sound the same).
+ * 12: item 78. Every instrument got `preset` { id, name }: the sound it was given last (a preset,
+ *     Random, a dropped sound), so every player in a room sees the same name ('' = not known: the
+ *     screens say "Sound"). Solo is no longer part of the song: each player solos for themselves
+ *     (mute still counts for everyone). The `solo` fields stay in the song and in the edits (the
+ *     sound thread reads them) but the game never sets them in the shared song. Songs of format 11
+ *     are converted: every preset '' and every solo off (they sound the same, unless a solo was on). */
+export const FORMAT = 12;
 
-/** The oldest song format cleanSong opens. Older songs (formats 1 to 10) are converted first by
+/** The oldest song format cleanSong opens. Older songs (formats 1 to 11) are converted first by
  *  song/convert.js when the game opens them (openAnySong in validate.js). */
-export const OLDEST_FORMAT = 11;
+export const OLDEST_FORMAT = 12;
 
 /** The instrument kinds. 'synth' and 'sampler' play keys (pitch 0..127); 'drums' plays pads. */
 export const TRACK_KINDS = Object.freeze(['synth', 'drums', 'sampler']);
@@ -485,6 +491,8 @@ export const DEFAULTS = Object.freeze({
  * @property {Effect[]} effects
  * @property {Object<string, number>} arp       the arpeggiator (format 11): one number per param of
  *                                              Defs.arp, always complete; mode 0 = Off. A kit keeps the defaults
+ * @property {{id: string, name: string}} preset   the sound it was given last (format 12): a preset's id and
+ *                                              name, or '' when not known
  */
 
 /**
@@ -1410,6 +1418,7 @@ export function createTrack(defs, kind, id, name, color) {
     padSounds: {},
     effects: [],
     arp: defaultArp(defs),
+    preset: { id: '', name: '' },
   };
 }
 

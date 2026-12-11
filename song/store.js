@@ -5,8 +5,12 @@
 //   - hand this player's edits to the net layer (onLocalEdit) so friends get them.
 //
 // Undo only undoes this player's own edits. Edits from friends (applyRemote) never go on the
-// undo stacks. If an undo step no longer fits the song (a friend removed the thing), that step
-// is skipped quietly and the next older one is tried.
+// undo stacks. Undo (and redo) never overwrites a friend's newer change and never falls through
+// to an older step (item 78): each part of the step is checked on its own. A part whose value a
+// friend changed since (the song no longer holds what this player's step left there) is left
+// alone, and so is a part that no longer fits (a friend removed the thing); the rest is undone.
+// When no part is left the step is used up and nothing changes. lastReport() says what happened,
+// so the screens can say it in a short note.
 //
 // ONLINE, AS A GUEST (setOnline(true); the room does this). The host holds the true order.
 //   - This player's edits still apply at once, and also wait in `pending` ("not yet confirmed"),
@@ -31,6 +35,8 @@
  * @property {boolean} [redo]    true when the change is a redo
  * @property {boolean} [replace] true when the whole song was replaced (edit is null)
  * @property {boolean} [rebase]  true for a take-back or put-back of a waiting edit (online guest)
+ * @property {boolean} [rejoin]  with replace: the host's song under this player's waiting edits (rebaseOnto);
+ *                               the player's undo, redo and picks stay
  * @property {string} [from]     the player whose edit this is (edits from the host's stream)
  */
 
@@ -55,6 +61,24 @@
  *   the host's order puts a friend's edit underneath and the undo has to be worked out again, the stack
  *   gets the new one too. edit null = that edit never happened (dropped), so there is nothing to undo.
  * @property {Edit|null} edit
+ * @property {Edit|null} after  what this player's step left in the song, written as the edit that
+ *   brings it back after `edit` (worked out by trying `edit` and putting it straight back). At undo
+ *   time the song is compared with it: a part that differs was changed by a friend since.
+ */
+
+/**
+ * @typedef {Object} StepReport  what the last undo or redo did (lastReport())
+ * @property {'undo'|'redo'} kind
+ * @property {number} done    parts undone (or redone)
+ * @property {number} friend  parts left alone (wholly or partly) because a friend changed them since
+ * @property {number} gone    parts left out because they no longer fit (a friend removed the thing)
+ */
+
+/**
+ * @typedef {Object} RebaseResult  what rebaseOnto() did with this player's waiting edits
+ * @property {number[]} kept     local numbers of the waiting edits that still fit, oldest first
+ * @property {number[]} dropped  local numbers of those that no longer fit (gone from the song; not the extra ones)
+ * @property {number[]} extraDropped  places in `extra` of those of it that no longer fit
  */
 
 /**
@@ -106,6 +130,12 @@
  * @property {(oldLid: number, newLid: number) => boolean} dropMerged  a knob value superseded before it was sent
  * @property {() => number} pendingCount
  * @property {() => string} confirmedHash                   hash of the song without the waiting edits
+ * @property {() => StepReport|null} lastReport            what the last undo or redo did
+ * @property {() => number} lostCount                       own edits taken back so far (refused by the host, or no longer fitting under a friend's)
+ * @property {(next: Song, extra?: Edit[]) => RebaseResult} rebaseOnto  a song from the host under this player's waiting edits (rejoin, resend)
+ * @property {() => {lid: number, edit: Edit}[]} pendingList   the waiting edits, oldest first (copies)
+ * @property {() => Song} confirmedSong   a copy of the song without the waiting edits (protocol 12 catchup)
+ * @property {(lids: number[]) => void} forget   these waiting edits reached the host: they wait no more
  */
 
 import { applyEdit, OP } from './edits.js';
@@ -135,6 +165,7 @@ export function targetKey(edit) {
     case OP.mixFxParam: return 'mixFxParam|' + edit.fxId + '|' + edit.param;
     case OP.mixRouteSet: return 'mixRouteSet|' + edit.mixer + '|' + edit.to;
     case OP.patternSet: return 'patternSet|' + edit.patternId + '|' + edit.key;
+    case OP.patternFit: return 'patternFit|' + edit.patternId;
     case OP.rowSet: return 'rowSet|' + edit.patternId + '|' + edit.trackId + '|' + edit.pitch;
     case OP.lfoSet: return 'lfoSet|' + edit.trackId + '|' + edit.index;
     case OP.padSound: return 'padSound|' + edit.trackId + '|' + edit.pad;
@@ -169,6 +200,92 @@ export function knobKey(edit) {
   // A route's amount knob being turned: the last one also makes the route when it is not there yet.
   if (edit.op === OP.mixRouteSet) return targetKey(edit);
   return null;
+}
+
+/**
+ * What a drag step changes, when a later step of the same kind fully replaces it (item 78): the
+ * knob edits of knobKey, and the single-thing drags that set absolute values: one note (noteSet),
+ * one block (placeSet), one marker (markerSet), one automation point (autoPointSet: it sets tick,
+ * value and tension outright and never depends on its old value or on the other points), one LFO
+ * shape (lfoSet), and a batch made only of these (a group of notes or blocks dragged together).
+ * `key`: two edits with the same key set the very same values (the newer replaces the older).
+ * `things`: what they touch. Two thin edits whose things do not meet give the same song in either
+ * order (none of them can make another one fit or not fit). Null for every other edit.
+ * @param {Edit} edit
+ * @returns {{key: string, things: string[]}|null}
+ */
+export function thinInfo(edit) {
+  if (!edit || typeof edit !== 'object') return null;
+  const k = knobKey(edit);
+  // Whether a route fits depends on every other route (no loops), so all route edits touch 'routes'.
+  if (k !== null) return { key: k, things: [edit.op === OP.mixRouteSet ? 'routes' : k] };
+  /** @type {string} */
+  let thing = '';
+  switch (edit.op) {
+    case OP.noteSet: thing = 'note|' + edit.patternId + '|' + edit.trackId + '|' + edit.noteId; break;
+    case OP.placeSet: thing = 'place|' + edit.placementId; break;
+    case OP.markerSet: thing = 'marker|' + edit.markerId; break;
+    case OP.autoPointSet: thing = 'point|' + edit.autoId + '|' + edit.pointId; break;
+    case OP.lfoSet: thing = 'lfo|' + edit.trackId + '|' + edit.index; break;
+    // The length of a pattern, worked out on its notes (item 78): a drag of notes sends it along.
+    case OP.patternFit: return typeof edit.patternId === 'string' ? { key: 'patternFit|' + edit.patternId, things: ['fit|' + edit.patternId] } : null;
+    case OP.batch: {
+      if (!Array.isArray(edit.edits) || edit.edits.length === 0) return null;
+      /** @type {string[]} */
+      const keys = [];
+      /** @type {string[]} */
+      const things = [];
+      for (const e of edit.edits) {
+        if (!e || typeof e !== 'object' || e.op === OP.batch) return null; // one level only
+        const t = thinInfo(e);
+        if (t === null) return null;
+        keys.push(t.key);
+        for (const x of t.things) things.push(x);
+      }
+      return { key: 'batch[' + keys.join('&') + ']', things };
+    }
+    default: return null;
+  }
+  if (edit.op !== OP.lfoSet && (typeof edit.changes !== 'object' || edit.changes === null || Object.keys(edit.changes).length === 0)) return null;
+  const key = targetKey(edit);
+  return key === null ? null : { key, things: [thing] };
+}
+
+/**
+ * True when two plain values are the same, whatever the order of the keys of their objects (lists
+ * keep their order).
+ * @param {any} a
+ * @param {any} b
+ * @param {boolean} [noIndex]  leave out the top-level key `index`
+ * @returns {boolean}
+ */
+export function sameValue(a, b, noIndex) {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a)) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!sameValue(a[i], b[i])) return false;
+    return true;
+  }
+  const ka = Object.keys(a).filter((k) => a[k] !== undefined && !(noIndex && k === 'index'));
+  const kb = Object.keys(b).filter((k) => b[k] !== undefined && !(noIndex && k === 'index'));
+  if (ka.length !== kb.length) return false;
+  for (const k of ka) {
+    if (!Object.prototype.hasOwnProperty.call(b, k) || !sameValue(a[k], b[k])) return false;
+  }
+  return true;
+}
+
+/**
+ * True when two thin edits touch nothing in common (see thinInfo).
+ * @param {{things: string[]}} a
+ * @param {{things: string[]}} b
+ * @returns {boolean}
+ */
+export function thingsApart(a, b) {
+  for (const x of a.things) if (b.things.indexOf(x) >= 0) return false;
+  return true;
 }
 
 /**
@@ -277,6 +394,33 @@ export function createStore(options) {
   let lidCounter = 0;
   /** @type {PendingEdit[]} oldest first */
   let pending = [];
+  /** Own edits taken back so far (refused, or no longer fitting under a friend's edit). */
+  let lost = 0;
+  /** @type {StepReport|null} */
+  let lastStep = null;
+
+  /**
+   * What the song holds now where `back` would act, written as the edit that brings it back after
+   * `back`: `back` is tried and put straight back (each undo is exact), so the song ends as it was and
+   * nobody is told. Null when `back` does not fit now.
+   * @param {Edit} back
+   * @returns {Edit|null}
+   */
+  function stateFor(back) {
+    const r = applyEdit(song, copyPlain(back), defs);
+    if (r === null) return null;
+    applyEdit(song, copyPlain(r), defs);
+    return r;
+  }
+
+  /**
+   * A new stack slot for an undo (or redo) edit that was just worked out, with what the song holds now.
+   * @param {Edit} back
+   * @returns {Slot}
+   */
+  function makeSlot(back) {
+    return { edit: copyPlain(back), after: stateFor(back) };
+  }
 
   /**
    * Tell every listener, in the order they subscribed. A listener that throws never stops the store
@@ -333,17 +477,129 @@ export function createStore(options) {
   }
 
   /**
-   * The one edit that undoes a whole step (null when every edit in it was dropped).
-   * @param {UndoEntry} entry
-   * @returns {Edit|null}
+   * @typedef {Object} StepRun
+   * @property {Edit[]} applied   the parts applied, in order
+   * @property {Edit[]} backs     what takes each back, in the same order
+   * @property {number} friend
+   * @property {number} gone
    */
-  function stepEdit(entry) {
+
+  /**
+   * Leave out of an undo part what a friend changed since this player's step: `after` is what the
+   * step left, `now` what the song holds (both written as the same kind of edit). Edits with
+   * `changes` (a note, a block, a marker, a point) and a patch load are checked value by value and
+   * keep what still matches; any other edit is all or nothing.
+   * @param {Edit} e      the undo part (a copy; changed in place)
+   * @param {Edit} after
+   * @param {Edit} now
+   * @returns {{edit: Edit|null, partly: boolean}}  edit null = a friend changed all of it
+   */
+  function leaveFriends(e, after, now) {
+    const same = sameValue;
+    if (after.op !== now.op) return { edit: null, partly: false };
+    const a = /** @type {any} */ (after);
+    const n = /** @type {any} */ (now);
+    const x = /** @type {any} */ (e);
+    if (x.changes && typeof x.changes === 'object' && a.changes && n.changes) {
+      let partly = false;
+      for (const key of Object.keys(x.changes)) {
+        if (!same(a.changes[key], n.changes[key])) { delete x.changes[key]; partly = true; }
+      }
+      return { edit: Object.keys(x.changes).length > 0 ? e : null, partly };
+    }
+    if (x.op === OP.patchLoad && x.params && a.params && n.params) {
+      let partly = false;
+      let left = 0;
+      for (const key of Object.keys(x.params)) {
+        if (a.params[key] !== n.params[key]) { x.params[key] = n.params[key]; partly = true; } else left += 1;
+      }
+      for (const field of ['mods', 'padNames', 'padSounds', 'sound', 'preset']) {
+        if (x[field] === undefined) continue;
+        if (!same(a[field], n[field])) { x[field] = copyPlain(n[field]); partly = true; } else left += 1;
+      }
+      if (Array.isArray(x.lfos) && Array.isArray(a.lfos) && Array.isArray(n.lfos)) {
+        for (let i = 0; i < x.lfos.length; i++) {
+          if (!same(a.lfos[i], n.lfos[i])) { x.lfos[i] = copyPlain(n.lfos[i]); partly = true; } else left += 1;
+        }
+      }
+      return { edit: left > 0 ? e : null, partly };
+    }
+    // A place in a list (index) is left out: friends adding or removing other things move it without
+    // touching this one.
+    return sameValue(after, now, true) ? { edit: e, partly: false } : { edit: null, partly: false };
+  }
+
+  /**
+   * Apply one part of an undo (or redo) step: the parts of a batch one by one, each checked against
+   * what the step left (`after`) so a friend's newer change is never overwritten.
+   * @param {Edit} edit
+   * @param {Edit|null} after
+   * @param {StepRun} run
+   * @returns {void}
+   */
+  function runPart(edit, after, run) {
+    if (edit.op === OP.batch && Array.isArray(edit.edits)) {
+      // A batch's own undo lists its parts' undos newest first, so part j matches after's part n-1-j;
+      // its patternFit parts come last in both and are left out of that count (a fit is worked out
+      // on the notes as they are: it is always done, never "changed by a friend").
+      /** @param {any} x @returns {boolean} */
+      const isFit = (x) => !!x && x.op === OP.patternFit;
+      const subs = edit.edits;
+      const plain = subs.filter((x) => !isFit(x));
+      const afterPlain = after && after.op === OP.batch && Array.isArray(after.edits) ? after.edits.filter((x) => !isFit(x)) : null;
+      const afterSubs = afterPlain && afterPlain.length === plain.length ? afterPlain : null;
+      let k = 0;
+      for (const sub of subs) {
+        if (isFit(sub)) { runPart(sub, null, run); continue; }
+        runPart(sub, afterSubs ? afterSubs[plain.length - 1 - k] : null, run);
+        k += 1;
+      }
+      return;
+    }
+    /** @type {Edit|null} */
+    let e = copyPlain(edit);
+    if (after) {
+      const now = stateFor(/** @type {Edit} */ (e));
+      if (now === null) { run.gone += 1; return; }
+      const left = leaveFriends(/** @type {Edit} */ (e), after, now);
+      if (left.partly || left.edit === null) run.friend += 1;
+      e = left.edit;
+      if (e === null) return;
+    }
+    const back = applyEdit(song, copyPlain(e), defs);
+    if (back === null) { run.gone += 1; return; }
+    run.applied.push(e);
+    run.backs.push(back);
+  }
+
+  /**
+   * Run a whole step (its slots newest first), part by part.
+   * @param {Slot[]} slots  oldest first
+   * @returns {StepRun}
+   */
+  function runStep(slots) {
+    /** @type {StepRun} */
+    const run = { applied: [], backs: [], friend: 0, gone: 0 };
+    for (let i = slots.length - 1; i >= 0; i--) {
+      const slot = slots[i];
+      if (slot.edit !== null) runPart(slot.edit, slot.after || null, run);
+    }
+    return run;
+  }
+
+  /**
+   * One edit from a list (a batch when there are several).
+   * @param {Edit[]} list
+   * @returns {Edit}
+   */
+  function oneEdit(list) {
+    if (list.length === 1) return list[0];
+    // A batch holds at most MAX_BATCH edits: a longer list goes in batches inside one batch.
+    if (list.length <= 4000) return { op: OP.batch, edits: list };
     /** @type {Edit[]} */
-    const edits = [];
-    for (const slot of entry.undos) if (slot.edit !== null) edits.push(slot.edit);
-    if (edits.length === 0) return null;
-    if (edits.length === 1) return edits[0];
-    return { op: OP.batch, edits: edits.reverse() };
+    const chunks = [];
+    for (let i = 0; i < list.length; i += 4000) chunks.push({ op: OP.batch, edits: list.slice(i, i + 4000) });
+    return { op: OP.batch, edits: chunks };
   }
 
   /**
@@ -374,16 +630,23 @@ export function createStore(options) {
     const undo = applyEdit(song, edit, defs);
     if (undo === null) return false;
     redoStack.length = 0;
-    const key = targetKey(edit);
+    // A group of notes or blocks dragged together (a batch of single-thing edits) counts as one value too.
+    let key = targetKey(edit);
+    if (key === null && edit.op === OP.batch) { const t = thinInfo(edit); if (t !== null) key = t.key; }
     const top = undoStack.length > 0 ? undoStack[undoStack.length - 1] : null;
     /** @type {Slot|null} */
     let slot = null;
     if (gesture !== null && openGesture === gesture && top !== null && top.gesture === gesture) {
       // Same gesture as the step on top: grow that step instead of making a new one.
-      if (key === null || top.lastKey !== key) { slot = { edit: copyPlain(undo) }; top.undos.push(slot); }
+      if (key === null || top.lastKey !== key) { slot = makeSlot(undo); top.undos.push(slot); }
+      else {
+        // The slot that covers this value now has to compare with the newest value.
+        const cover = top.undos[top.undos.length - 1];
+        if (cover.edit !== null) cover.after = stateFor(cover.edit);
+      }
       top.lastKey = key;
     } else {
-      slot = { edit: copyPlain(undo) };
+      slot = makeSlot(undo);
       pushUndo({ undos: [slot], gesture, lastKey: key });
     }
     openGesture = gesture;
@@ -391,40 +654,38 @@ export function createStore(options) {
     return true;
   }
 
-  /** @returns {boolean} true when something was undone */
-  function undo() {
+  /**
+   * Undo or redo: the newest step that ever happened (a step whose every edit was dropped never
+   * happened and is passed over), part by part; never an older step after it.
+   * @param {'undo'|'redo'} kind
+   * @returns {boolean} true when something changed
+   */
+  function step(kind) {
     openGesture = null;
-    while (undoStack.length > 0) {
-      const entry = /** @type {UndoEntry} */ (undoStack.pop());
-      const edit = stepEdit(entry);
-      if (edit === null) continue; // every edit of this step was dropped: nothing to undo
-      const redoEdit = applyEdit(song, copyPlain(edit), defs);
-      if (redoEdit === null) continue; // no longer fits the song: skip this step quietly
-      /** @type {Slot} */
-      const slot = { edit: copyPlain(redoEdit) };
-      redoStack.push(slot);
-      announceLocal(edit, redoEdit, slot, { local: true, undo: true });
+    lastStep = null;
+    while (kind === 'undo' ? undoStack.length > 0 : redoStack.length > 0) {
+      /** @type {Slot[]} */
+      const slots = kind === 'undo' ? /** @type {UndoEntry} */ (undoStack.pop()).undos : [/** @type {Slot} */ (redoStack.pop())];
+      if (slots.every((s) => s.edit === null)) continue; // it never happened: nothing to take back
+      const run = runStep(slots);
+      lastStep = { kind, done: run.applied.length, friend: run.friend, gone: run.gone };
+      if (run.applied.length === 0) return false; // used up: nothing of it fits or is still ours
+      const edit = oneEdit(run.applied);
+      const back = oneEdit(run.backs.slice().reverse());
+      const slot = makeSlot(back);
+      if (kind === 'undo') redoStack.push(slot);
+      else pushUndo({ undos: [slot], gesture: null, lastKey: null });
+      announceLocal(edit, back, slot, kind === 'undo' ? { local: true, undo: true } : { local: true, undo: false, redo: true });
       return true;
     }
     return false;
   }
 
+  /** @returns {boolean} true when something was undone */
+  function undo() { return step('undo'); }
+
   /** @returns {boolean} true when something was redone */
-  function redo() {
-    openGesture = null;
-    while (redoStack.length > 0) {
-      const edit = /** @type {Slot} */ (redoStack.pop()).edit;
-      if (edit === null) continue;
-      const undoEdit = applyEdit(song, copyPlain(edit), defs);
-      if (undoEdit === null) continue;
-      /** @type {Slot} */
-      const slot = { edit: copyPlain(undoEdit) };
-      pushUndo({ undos: [slot], gesture: null, lastKey: null });
-      announceLocal(edit, undoEdit, slot, { local: true, undo: false, redo: true });
-      return true;
-    }
-    return false;
-  }
+  function redo() { return step('redo'); }
 
   /**
    * Put something under the waiting edits: take them back (newest first), run `between` on the
@@ -448,6 +709,7 @@ export function createStore(options) {
       if (u === null) {
         // No longer fits after the host's edit: dropped (the host will refuse it too). Nothing to undo then.
         if (p.slot) p.slot.edit = null;
+        lost += 1;
         continue;
       }
       setUndo(p, u);
@@ -474,11 +736,27 @@ export function createStore(options) {
    * @returns {boolean}
    */
   function commutesToFront(at) {
-    const key = knobKey(pending[at].edit);
-    if (key === null) return false;
+    const me = thinInfo(pending[at].edit);
+    if (me === null) return false;
     for (let i = 0; i < at; i++) {
-      const k = knobKey(pending[i].edit);
-      if (k === null || k === key) return false;
+      const t = thinInfo(pending[i].edit);
+      if (t === null || !thingsApart(t, me)) return false;
+    }
+    return true;
+  }
+
+  /**
+   * True when a friend's edit touches nothing any waiting edit touches, all of them being thin edits
+   * (knob values, single-thing drags): then it may go under them without taking them back (item 78).
+   * @param {Edit} edit
+   * @returns {boolean}
+   */
+  function apartFromPending(edit) {
+    const theirs = thinInfo(edit);
+    if (theirs === null) return false;
+    for (const p of pending) {
+      const t = thinInfo(p.edit);
+      if (t === null || !thingsApart(t, theirs)) return false;
     }
     return true;
   }
@@ -512,6 +790,13 @@ export function createStore(options) {
       pending.splice(at, 1);
       return true;
     }
+    if (at < 0 && apartFromPending(edit)) {
+      // A friend's knob value or single-thing drag, on things none of ours touches: the order makes no
+      // difference, so it goes on top without taking ours back and putting them on again.
+      if (applyEdit(song, edit, defs) === null) return false;
+      notify(copyPlain(edit), outMeta);
+      return true;
+    }
     let ok = false;
     rebase(() => {
       if (at > 0) pending.splice(at, 1); // ours, but others of ours came back refused first
@@ -536,6 +821,7 @@ export function createStore(options) {
         const slot = pending[i].slot;
         if (slot) slot.edit = null; // refused: it never happened, so there is nothing to undo
         pending.splice(i, 1);
+        lost += 1;
       }
     });
     return true;
@@ -554,11 +840,12 @@ export function createStore(options) {
     const a = pendingIndex(oldLid);
     const b = pendingIndex(newLid);
     if (a < 0 || b <= a) return false;
-    const key = knobKey(pending[a].edit);
-    if (key === null || knobKey(pending[b].edit) !== key) return false;
+    const old = thinInfo(pending[a].edit);
+    const next = thinInfo(pending[b].edit);
+    if (old === null || next === null || next.key !== old.key) return false;
     for (let i = a + 1; i < b; i++) {
-      const k = knobKey(pending[i].edit);
-      if (k === null || k === key) return false;
+      const t = thinInfo(pending[i].edit);
+      if (t === null || !thingsApart(t, old)) return false;
     }
     pending[b].undo = pending[a].undo;
     // The old value's slot now undoes both; the new edit's own slot (if any) still sets the old value,
@@ -573,6 +860,34 @@ export function createStore(options) {
    * and put on again silently (the song ends up exactly as it was, so listeners need not know).
    * @returns {string}
    */
+  /**
+   * A copy of the song as the host confirmed it: without this player's waiting edits (protocol 12:
+   * a friend coming back puts what it missed on this, then its waiting edits again).
+   * @returns {Song}
+   */
+  function confirmedSong() {
+    if (pending.length === 0) return copyPlain(song);
+    for (let i = pending.length - 1; i >= 0; i--) applyEdit(song, copyPlain(pending[i].undo), defs);
+    const out = copyPlain(song);
+    for (const p of pending) {
+      const u = applyEdit(song, copyPlain(p.edit), defs);
+      if (u !== null) setUndo(p, u);
+    }
+    return out;
+  }
+
+  /**
+   * These waiting edits reached the host (protocol 12: it said how many it got): they wait no more.
+   * The song is not touched: rebaseOnto follows with the host's song, which has them (or refused them).
+   * @param {number[]} lids
+   * @returns {void}
+   */
+  function forget(lids) {
+    if (lids.length === 0) return;
+    const gone = new Set(lids);
+    pending = pending.filter((p) => !gone.has(p.lid));
+  }
+
   function confirmedHash() {
     if (pending.length === 0) return hashSong(song);
     for (let i = pending.length - 1; i >= 0; i--) applyEdit(song, copyPlain(pending[i].undo), defs);
@@ -585,16 +900,62 @@ export function createStore(options) {
   }
 
   /**
-   * Guest mode on or off. Turning it off (or on again) lets go of the waiting edits: they stay
-   * in the song, they are just no longer waiting for the host.
+   * Guest mode on or off. Turning it off lets go of the waiting edits: they stay in the song, they
+   * are just no longer waiting for the host. Turning it on keeps them (a rejoin puts them on the
+   * host's song with rebaseOnto).
    * @param {boolean} on
    * @returns {number} how many waiting edits were let go
    */
   function setOnline(on) {
+    online = on === true;
+    if (online) return 0;
     const dropped = pending.length;
     pending = [];
-    online = on === true;
     return dropped;
+  }
+
+  /**
+   * A song from the host (back in the room after a lost link, or a resend) goes UNDER this player's
+   * waiting edits (item 78): the waiting edits, and then `extra` (edits made here that the host
+   * never got, such as an old host's while it was alone), are put on it again in order; any that no
+   * longer fits is dropped (and its undo slot emptied). Undo and redo stay: every part of them is
+   * checked against the song when it is used, so nothing a friend did is overwritten. Listeners hear
+   * one whole-song change (meta.replace and meta.rejoin).
+   * @param {Song} next
+   * @param {Edit[]} [extra]  become waiting edits too (new local numbers), after the waiting ones
+   * @returns {RebaseResult}
+   */
+  function rebaseOnto(next, extra) {
+    song = next;
+    openGesture = null;
+    /** @type {RebaseResult} */
+    const res = { kept: [], dropped: [], extraDropped: [] };
+    /** @type {PendingEdit[]} */
+    const keep = [];
+    for (const p of pending) {
+      const u = applyEdit(song, copyPlain(p.edit), defs);
+      if (u === null) {
+        if (p.slot) p.slot.edit = null;
+        res.dropped.push(p.lid);
+        continue;
+      }
+      setUndo(p, u);
+      keep.push(p);
+      res.kept.push(p.lid);
+    }
+    const more = extra || [];
+    for (let i = 0; i < more.length; i++) {
+      const e = more[i];
+      lidCounter += 1;
+      const u = applyEdit(song, copyPlain(e), defs);
+      if (u === null) { res.extraDropped.push(i); continue; }
+      keep.push({ lid: lidCounter, edit: copyPlain(e), undo: u, slot: null });
+      res.kept.push(lidCounter);
+    }
+    pending = online ? keep : [];
+    counter = Math.max(counter, highestCounter(song, playerTag));
+    notify(null, { local: true, undo: false, replace: true, rejoin: true });
+    return res;
   }
 
   /**
@@ -608,6 +969,7 @@ export function createStore(options) {
     redoStack.length = 0;
     pending = [];
     openGesture = null;
+    lastStep = null;
     counter = Math.max(counter, highestCounter(song, playerTag));
     notify(null, { local: true, undo: false, replace: true });
   }
@@ -658,5 +1020,11 @@ export function createStore(options) {
     dropMerged,
     pendingCount: () => pending.length,
     confirmedHash,
+    lastReport: () => (lastStep ? Object.assign({}, lastStep) : null),
+    lostCount: () => lost,
+    rebaseOnto,
+    pendingList: () => pending.map((p) => ({ lid: p.lid, edit: copyPlain(p.edit) })),
+    confirmedSong,
+    forget,
   };
 }

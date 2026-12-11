@@ -43,7 +43,8 @@
 //                is a file sound no longer in song.sounds (the sampler comes back with no sound,
 //                the pad plays its drum).
 //                                                                  -> trackRemove
-// trackSet       trackId, key: 'name'|'color'|'volume'|'pan'|'mute'|'solo'|'swing'|'mixer'|'sound', value
+// trackSet       trackId, key: 'name'|'color'|'volume'|'pan'|'mute'|'solo'|'swing'|'mixer'|'sound'|'preset', value
+//                preset (format 12): { id, name } of the sound it was given (text, cut to fit).
 //                color 0..11, volume 0..1.5, pan -1..1, mute and solo are booleans, swing 0..1
 //                (how much of the song's swing this track takes; a track left out of it = 1).
 //                mixer: the mixer track the instrument plays into, a whole number 0 (the master)
@@ -61,7 +62,7 @@
 //                chord), value. Song format 11, item 69: the instrument's arpeggiator. Clamped to
 //                the ParamDef (choices by index). A drum kit has no arpeggiator: invalid there.
 //                A preset (patchLoad) never touches it.               -> arpSet (old value)
-// patchLoad      trackId, params?, mods?, lfos?, padNames?, padSounds?, sound?
+// patchLoad      trackId, params?, mods?, lfos?, padNames?, padSounds?, sound?, preset? (format 12: its name)
 //                A whole patch at once (loading a preset). Missing params get their defaults.
 //                Synth: mods left out = none, lfos left out = default shapes (a short list is
 //                filled up with defaults, extra shapes are dropped). Drums (loading a kit):
@@ -163,6 +164,14 @@
 //                                                                  -> patternRemove
 // patternSet     patternId, key: 'name'|'color'|'lengthSteps', value   (rename, recolour, resize)
 //                                                                  -> patternSet (old value)
+// patternFit     patternId, floor? (item 78, net protocol 12)   the pattern takes the length of what is
+//                in it, worked out when the edit is applied (so on every PC on the same notes, and a
+//                friend's note added at the same moment is never cut off): the end of its last note
+//                (or of a row's own loop length), whole bars, at least one bar, at least `floor`
+//                steps when given. Blocks that were as long as the pattern (not trimmed from the
+//                left) follow the new length, up to the next block on their lane. A batch's undo
+//                lists the undos of its patternFit parts last, so the length is fitted after the
+//                notes are back.                                  -> patternFit (floor: the old length)
 // patternMove    patternId, index (its new place in song.patternOrder)
 //                                                                  -> patternMove (old index)
 // patternDup     patternId (the one to copy), newId, name?, index?   (maxPatterns)
@@ -183,6 +192,11 @@
 //                chance 0..1 (left out = 1, always plays), repeat 1..4 whole (left out = 1).
 //                Song format 9: pan -1..1 (left out = 0, the middle), release 0.25..4 (left out =
 //                1, the instrument's own release), slide 0..1000 ms (left out = 0, no slide).
+//                ifFree? (item 78): { from, to, how: 'starts'|'covers' } (ticks, from < to). The
+//                edit is refused when another note of the same pitch in that part starts in
+//                [from, to) ('starts': a step of the step grid) or covers part of it ('covers':
+//                the piano roll), checked when it is applied, so two friends clicking the same
+//                spot at once never stack two notes.
 //                                                                  -> noteRemove
 // noteRemove     patternId, trackId, noteId                        -> noteAdd
 // noteSet        patternId, trackId, noteId, changes {start?, length?, pitch?, vel?, chance?, repeat?, pan?, release?, slide?}
@@ -194,7 +208,10 @@
 //                pattern the block starts playing from; name (cut to 64, left out = '') and
 //                color (whole, -1..11, left out = -1: the pattern's colour) are the block's own.
 //                A placement inside patternRestore may carry the same fields. The edits never
-//                check that two blocks on one lane do not overlap: that is the screens' job.
+//                check that two blocks on one lane do not overlap (that is the screens' job),
+//                unless the edit says ifFree: true (item 78): then it is refused when another
+//                block on the lane overlaps it, checked when it is applied (two friends placing
+//                on one spot at once).
 //                                                                  -> placeRemove
 // placeRemove    placementId                                       -> placeAdd
 // placeSet       placementId, changes {startStep?, lengthSteps?, offsetSteps?, patternId?, lane?, name?, color?}
@@ -266,7 +283,7 @@
 
 import {
   SOUND_ID_LENGTH, SOUND_MIN_RATE, SOUND_MAX_RATE, soundUsers, soundsTotalBytes,
-  TICKS_PER_STEP, TRACK_COLORS, MAX_PATTERN_STEPS, MAX_SONG_STEPS, MAX_PLACEMENTS, MAX_MARKERS,
+  TICKS_PER_STEP, STEPS_PER_BAR, TRACK_COLORS, MAX_PATTERN_STEPS, MAX_SONG_STEPS, MAX_PLACEMENTS, MAX_MARKERS,
   MAX_LFO_POINTS, MAX_BATCH, MAX_NAME_LENGTH, MAX_ID_LENGTH, RANGES, DEFAULTS, PAN_LAWS,
   clamp, isNumber, clampParam, copyPlain, paramDefsFor, paramDefFor, pitchRange, defaultLfoShape, isTrackKind,
   playsKeys, defaultArp,
@@ -308,6 +325,7 @@ export const OP = Object.freeze({
   patternRemove: 'patternRemove',
   patternRestore: 'patternRestore',
   patternSet: 'patternSet',
+  patternFit: 'patternFit',
   patternMove: 'patternMove',
   patternDup: 'patternDup',
   rowSet: 'rowSet',
@@ -1142,7 +1160,22 @@ function normTrack(t, defs, song) {
   // The arpeggiator (format 11; left out = Off). A kit has none: it always keeps the defaults.
   const arp = playsKeys(kind) ? normArp(t.arp, defs) : defaultArp(defs);
   if (arp === null) return null;
-  return { id: t.id, name, kind, color, volume, pan, mute, solo, swing, mixer, params, mods, lfos, padNames, sound, padSounds, effects, arp };
+  // The sound it was given last (format 12; left out = not known).
+  const preset = t.preset === undefined ? { id: '', name: '' } : normPreset(t.preset);
+  if (preset === null) return null;
+  return { id: t.id, name, kind, color, volume, pan, mute, solo, swing, mixer, params, mods, lfos, padNames, sound, padSounds, effects, arp, preset };
+}
+
+/**
+ * The name of the sound an instrument was given (format 12): { id, name }, both text (cut to fit).
+ * Null when it is not shaped like one.
+ * @param {any} raw
+ * @returns {{id: string, name: string}|null}
+ */
+function normPreset(raw) {
+  if (!isObj(raw) || typeof raw.id !== 'string' || typeof raw.name !== 'string') return null;
+  if (raw.id !== '' && !isId(raw.id)) return null;
+  return { id: raw.id, name: raw.name.slice(0, MAX_NAME_LENGTH) };
 }
 
 /**
@@ -1308,6 +1341,13 @@ function withoutGoneSounds(t, song) {
 function trackSet(song, e, defs) {
   const track = getTrack(song, e.trackId);
   if (track === null) return null;
+  if (e.key === 'preset') {
+    const p = normPreset(e.value);
+    if (p === null) return null;
+    const was = track.preset ? copyPlain(track.preset) : { id: '', name: '' };
+    track.preset = p;
+    return { op: OP.trackSet, trackId: track.id, key: 'preset', value: was };
+  }
   if (e.key === 'sound') {
     // A sampler's sound: a SoundRef or null (copied in, the old one copied out for the undo).
     if (track.kind !== 'sampler') return null;
@@ -1413,6 +1453,15 @@ function patchLoad(song, e, defs) {
   };
   if (track.kind === 'drums') undo.padSounds = copyPlain(track.padSounds || {});
   if (track.kind === 'sampler') undo.sound = track.sound === undefined ? null : copyPlain(track.sound);
+  // Its name (format 12; left out = the name stays).
+  /** @type {{id: string, name: string}|null} */
+  let preset = null;
+  if (e.preset !== undefined) {
+    preset = normPreset(e.preset);
+    if (preset === null) return null;
+    undo.preset = track.preset ? copyPlain(track.preset) : { id: '', name: '' };
+  }
+  if (preset !== null) track.preset = preset;
   track.params = params;
   track.mods = mods;
   track.lfos = lfos;
@@ -1880,6 +1929,73 @@ function patternRemove(song, e) {
   return restore;
 }
 
+/**
+ * How long a pattern is by what is in it: the end of its last note (or of a row's own loop length),
+ * whole bars, at least one bar (item 66, as patternFit.js worked it out before item 78).
+ * @param {any} pattern
+ * @returns {number} steps
+ */
+export function contentSteps(pattern) {
+  let end = 0;
+  const parts = pattern && isObj(pattern.parts) ? pattern.parts : {};
+  for (const tid of Object.keys(parts)) {
+    const part = parts[tid] || {};
+    for (const n of Object.values(part.notes || {})) {
+      const note = /** @type {any} */ (n);
+      end = Math.max(end, (Number(note.start) || 0) + (Number(note.length) || 1));
+    }
+    for (const v of Object.values(part.rowSteps || {})) end = Math.max(end, (Number(v) || 0) * TICKS_PER_STEP);
+  }
+  const barTicks = STEPS_PER_BAR * TICKS_PER_STEP;
+  const bars = Math.max(1, Math.ceil(end / barTicks));
+  return Math.min(MAX_PATTERN_STEPS, bars * STEPS_PER_BAR);
+}
+
+/** @type {Handler} */
+function patternFit(song, e) {
+  if (!isId(e.patternId) || !has(song.patterns, e.patternId)) return null;
+  let floor = 0;
+  if (e.floor !== undefined) {
+    if (!isNumber(e.floor) || !Number.isInteger(e.floor) || e.floor < 1 || e.floor > MAX_PATTERN_STEPS) return null;
+    floor = e.floor;
+  }
+  const pattern = song.patterns[e.patternId];
+  const old = pattern.lengthSteps;
+  const want = Math.min(MAX_PATTERN_STEPS, Math.max(contentSteps(pattern), floor));
+  if (want !== old) {
+    // Blocks that were as long as the pattern follow it (up to the next block on their lane).
+    for (const pl of Object.values(song.placements)) {
+      if (pl.patternId !== pattern.id || pl.lengthSteps !== old || (pl.offsetSteps || 0) !== 0) continue;
+      let room = MAX_SONG_STEPS - pl.startStep;
+      for (const q of Object.values(song.placements)) {
+        if (q.id !== pl.id && q.lane === pl.lane && q.startStep >= pl.startStep + pl.lengthSteps) room = Math.min(room, q.startStep - pl.startStep);
+      }
+      pl.lengthSteps = Math.max(1, Math.min(want, room));
+    }
+    pattern.lengthSteps = want;
+  }
+  return { op: OP.patternFit, patternId: pattern.id, floor: old };
+}
+
+/**
+ * Item 78: whether a noteAdd's or placeAdd's spot is taken (its ifFree, checked when applied).
+ * @param {any} part   the instrument's part in the pattern (or null)
+ * @param {any} note   the clean note
+ * @param {any} want   the edit's ifFree
+ * @returns {boolean|null} true taken, false free, null when ifFree is not usable
+ */
+function noteSpotTaken(part, note, want) {
+  if (!isObj(want) || !isNumber(want.from) || !isNumber(want.to) || want.to <= want.from) return null;
+  if (want.how !== 'starts' && want.how !== 'covers') return null;
+  if (part === null) return false;
+  for (const n of Object.values(part.notes)) {
+    const o = /** @type {any} */ (n);
+    if (o.pitch !== note.pitch) continue;
+    if (want.how === 'starts' ? o.start >= want.from && o.start < want.to : o.start < want.to && o.start + o.length > want.from) return true;
+  }
+  return false;
+}
+
 /** @type {Handler} */
 function patternSet(song, e) {
   const pattern = getPattern(song, e.patternId);
@@ -1954,6 +2070,7 @@ function noteAdd(song, e, defs) {
     if (has(at.part.notes, note.id)) return null;
     if (Object.keys(at.part.notes).length >= defs.limits.maxNotesPerPattern) return null;
   }
+  if (e.ifFree !== undefined && noteSpotTaken(at.part, note, e.ifFree) !== false) return null;
   ensurePart(at.pattern, at.track.id).notes[note.id] = note;
   return { op: OP.noteRemove, patternId: at.pattern.id, trackId: at.track.id, noteId: note.id };
 }
@@ -2010,6 +2127,12 @@ function placeAdd(song, e, defs) {
   const pl = normPlacement(e.placement, isId(pid) && has(autoTable(song), pid) ? autoTable(song) : song.patterns, defs);
   if (pl === null || has(song.placements, pl.id)) return null;
   if (Object.keys(song.placements).length >= MAX_PLACEMENTS) return null;
+  if (e.ifFree !== undefined) {
+    if (e.ifFree !== true) return null;
+    for (const q of Object.values(song.placements)) {
+      if (q.lane === pl.lane && q.startStep < pl.startStep + pl.lengthSteps && q.startStep + q.lengthSteps > pl.startStep) return null;
+    }
+  }
   song.placements[pl.id] = pl;
   return { op: OP.placeRemove, placementId: pl.id };
 }
@@ -2386,8 +2509,10 @@ function batch(song, e, defs) {
     }
     undos.push(undo);
   }
-  undos.reverse();
-  return { op: OP.batch, edits: undos };
+  // Item 78: the patterns are fitted after everything else is back (a fit is worked out on the notes).
+  const fits = undos.filter((u) => u.op === OP.patternFit);
+  const rest = undos.filter((u) => u.op !== OP.patternFit).reverse();
+  return { op: OP.batch, edits: fits.length ? rest.concat(fits) : rest };
 }
 
 /** @type {Object<string, Handler>} */
@@ -2396,7 +2521,7 @@ const HANDLERS = {
   modAdd, modRemove, modSet, padName, padSound, lfoSet, fxAdd, fxRemove, fxMove, fxSet,
   mixSet, mixFxPut, mixFxRemove, mixFxMove, mixFxSet, mixFxParam,
   mixRouteSet, mixRouteRemove, mixRouteOnly,
-  patternAdd, patternRemove, patternRestore, patternSet, patternMove, patternDup,
+  patternAdd, patternRemove, patternRestore, patternSet, patternFit, patternMove, patternDup,
   rowSet, noteAdd, noteRemove, noteSet,
   placeAdd, placeRemove, placeSet, markerAdd, markerRemove, markerSet,
   soundAdd, soundRemove, soundSet,

@@ -10,7 +10,9 @@
 // player's own (uiState.js), never in here: the session only holds what the room hears.
 //
 // THE OPS
-//   play     mode: 'pattern'|'song', fromStep (whole number, 0 or more)   starts playing
+//   play     mode: 'pattern'|'song', fromStep (whole number, 0 or more), by (who pressed it: a
+//            player id, '' alone; in a room the host fills it in)   starts playing. In pattern mode
+//            only that player's pattern picks switch what plays (item 78): the others browse freely.
 //   stop     (no fields)            stops playing and forgets the pattern that was playing
 //   pick     patternId, atStep      the pattern that pattern mode plays, and the song step its
 //            first pass starts on. While it plays: an atStep still to come switches there (the
@@ -31,6 +33,7 @@
  * @property {string} patternId    the pattern that pattern mode plays ('' none)
  * @property {number} patternAt    the song step that pattern's first pass starts on
  * @property {{ on: boolean, startStep: number, endStep: number }} loop
+ * @property {string} by           who pressed Play ('' alone, or nobody known)
  */
 
 /**
@@ -79,6 +82,7 @@ export function createSession() {
     patternId: '',
     patternAt: 0,
     loop: { on: false, startStep: 0, endStep: 4 * STEPS_PER_BAR },
+    by: '',
   };
 }
 
@@ -112,12 +116,14 @@ export function applySession(session, op) {
     session.playing = true;
     session.mode = op.mode;
     session.fromStep = from;
+    session.by = typeof op.by === 'string' && op.by.length <= MAX_ID_LENGTH ? op.by : '';
     return true;
   }
   if (op.op === SESSION_OP.stop) {
     session.playing = false;
     session.patternId = '';
     session.patternAt = 0;
+    session.by = '';
     return true;
   }
   if (op.op === SESSION_OP.pick) {

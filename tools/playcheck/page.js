@@ -177,7 +177,7 @@ async function main() {
   d.act('newSong');
   await sleep(600);
   const song = () => d.song();
-  check('a new song is song format 11 with a first, empty pattern, no loaded sounds, no automation clips, and the master plus 16 mixer tracks', song().format === 11 && song().patternOrder.length === 1
+  check('a new song is song format 12 with a first, empty pattern, no loaded sounds, no automation clips, and the master plus 16 mixer tracks', song().format === 12 && song().patternOrder.length === 1
     && !!song().autos && Object.keys(song().autos).length === 0
     && !!song().sounds && Object.keys(song().sounds).length === 0 && Object.keys(song().patterns[song().patternOrder[0]].parts).length === 0
     && song().mixer.length === 17 && song().trackOrder.every((/** @type {string} */ t) => song().tracks[t].mixer === 0),
@@ -282,6 +282,7 @@ async function main() {
   await checkItem69And72(win, d);
   await checkBatch1(win, d);
   await checkItem26();
+  await checkItem78(win, d);
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
@@ -629,11 +630,12 @@ async function checkSeqJobs(win, d) {
   await settle();
   press(soloOf());
   await settle();
-  const soloed = song().tracks[kit].solo === true && lineOf(synth).classList.contains('is-quiet');
+  // Item 78: solo is this player's own (ui.solo): the song keeps it off, the screen shows it.
+  const soloed = ui().solo.tracks.has(kit) && song().tracks[kit].solo === false && lineOf(synth).classList.contains('is-quiet');
   press(soloOf());
   await settle();
-  check('an instrument\'s light mutes it and lights again; S solos it (the others go quiet) and lets go again',
-    muted && soloed && !song().tracks[kit].mute && !song().tracks[kit].solo, JSON.stringify({ muted, soloed }));
+  check('an instrument\'s light mutes it and lights again; S solos it for this player only (the others go quiet, the song keeps solo off) and lets go again',
+    muted && soloed && !song().tracks[kit].mute && !ui().solo.tracks.has(kit) && !lineOf(synth).classList.contains('is-quiet'), JSON.stringify({ muted, soloed }));
 
   // The volume knob turns with a drag; one undo takes it back.
   const vol0 = song().tracks[kit].volume;
@@ -1092,7 +1094,8 @@ async function checkMixer(win, d, ids) {
   press(lightOf(11), { ctrlKey: true, shiftKey: true });
   await sleep(150);
   await shown(d);
-  const solos = song().mixer.map((/** @type {any} */ m, /** @type {number} */ i) => (m.solo ? i : -1)).filter((/** @type {number} */ i) => i > 0).join(',');
+  // Item 78: mixer solos are this player's own too (ui.solo.mixer); the song keeps them off.
+  const solos = Array.from(d.ui().solo.mixer).sort((/** @type {number} */ x, /** @type {number} */ y) => x - y).join(',') + (song().mixer.some((/** @type {any} */ m) => m.solo) ? ' (in the song!)' : '');
   const looks = [9, 10, 12].map((n) => lightOf(n).className).join(' | ');
   const lightsOk = /is-quiet/.test(lightOf(9).className) && /is-solo/.test(lightOf(10).className) && /is-quiet/.test(lightOf(12).className);
   d.act('soloClear');
@@ -2600,3 +2603,62 @@ async function checkItem75(win, d) {
   check('item 75: the zoom fader\'s hint says the wheel over the ruler zooms too', /wheel over the ruler/.test(hint), hint.slice(0, 200));
   for (const x of d.windows.list()) if (x.shown) d.windows.hide(x.id);
 }
+
+/**
+ * Item 78: Random and A/B send only the knobs they change (no whole-patch edit, so a friend's turn of
+ * another knob at the same moment stays), still as one change and one undo step.
+ * @param {any} win    the game's window
+ * @param {any} d      its GAME.debug
+ * @returns {Promise<void>}
+ */
+async function checkItem78(win, d) {
+  const song = () => d.song();
+  d.act('cancel');
+  if (d.sessionStore.session.playing) d.act('playToggle');
+  d.act('newSong');
+  await sleep(600);
+  const synth = song().trackOrder.find((/** @type {string} */ t) => song().tracks[t].kind === 'synth');
+  d.act('trackSelect', { id: synth });
+  await shown(d);
+  /** @type {any[]} */
+  const sent = [];
+  const off = d.store.subscribe((/** @type {any} */ e, /** @type {any} */ m) => { if (e && m && m.local && !m.undo) sent.push(e); });
+  const before = d.hash();
+  const params0 = JSON.stringify(song().tracks[synth].params);
+  d.act('patchRandom');
+  await shown(d);
+  const one = sent.length === 1 ? sent[0] : null;
+  const parts = one ? (one.op === 'batch' ? one.edits : [one]) : [];
+  const changed = Object.keys(song().tracks[synth].params).filter((k) => JSON.stringify(song().tracks[synth].params[k]) !== JSON.stringify(JSON.parse(params0)[k]));
+  check('item 78: Random sends one change made of single knob edits (no whole-patch edit), one per knob it moved, and its name (format 12)',
+    !!one && parts.length > 0 && parts.filter((/** @type {any} */ x) => x.op === 'paramSet').length === changed.length && parts.every((/** @type {any} */ x) => x.op === 'paramSet' || (x.op === 'trackSet' && x.key === 'preset')),
+    JSON.stringify({ count: sent.length, op: one && one.op, parts: parts.length, changed: changed.length }));
+  d.act('undo');
+  await shown(d);
+  check('item 78: one undo takes the whole Random back', d.hash() === before);
+  // A/B: the first press keeps this sound as A and starts B from it; a knob turned on B; back to A.
+  sent.length = 0;
+  d.act('patchAB');
+  await shown(d);
+  const p = song().tracks[synth].params;
+  const key = Object.keys(p).find((k) => typeof p[k] === 'number' && k.indexOf('cutoff') >= 0) || Object.keys(p).find((k) => typeof p[k] === 'number');
+  const was = p[key];
+  ok(d.store.request({ op: 'paramSet', trackId: synth, param: key, value: was === 0 ? 0.5 : was / 2 }), 'turn');
+  sent.length = 0;
+  d.act('patchAB');
+  await shown(d);
+  const abParts = sent.length === 1 ? (sent[0].op === 'batch' ? sent[0].edits : [sent[0]]) : [];
+  check('item 78: A/B back to A sends only the knob that differs (and the sound\'s name, which is in the song since format 12)',
+    abParts.filter((/** @type {any} */ x) => x.op === 'paramSet').length === 1 && abParts.some((/** @type {any} */ x) => x.op === 'paramSet' && x.param === key) &&
+    abParts.every((/** @type {any} */ x) => x.op === 'paramSet' || (x.op === 'trackSet' && x.key === 'preset')) && song().tracks[synth].params[key] === was,
+    JSON.stringify(sent).slice(0, 300));
+  off();
+}
+
+/**
+ * Throws when a condition is false.
+ * @param {any} cond
+ * @param {string} msg
+ * @returns {void}
+ */
+function ok(cond, msg) { if (!cond) throw new Error(msg); }
