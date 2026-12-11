@@ -217,6 +217,7 @@ const VIEWS = {
   // Item 91: the export dialog, and the synth window with routes from every source (the band and the
   // oscillators at their busiest), for the before / after pictures of the UI's grouping.
   'item91-export': [...START, { layout: 'default' }, { beat: true }, { act: ['menu', { id: 'export' }], wait: 300 }],
+  'batch6-export-stems': [...START, { layout: 'default' }, { beat: true }, { act: ['tabSelect', { group: 'wavSplit', id: 'stems' }] }, { act: ['menu', { id: 'export' }], wait: 300 }],
   'item91-synth-full': [...SYNTH, { routes: true }, { more: true }, { wait: 300 }],
   'item91-synth-fx': [...SYNTH, { act: ['fxAdd', { chain: 'FIRST:synth', kind: 'eq' }] }, { act: ['fxAdd', { chain: 'FIRST:synth', kind: 'delay' }] }, { act: ['fxAdd', { chain: 'FIRST:synth', kind: 'reverb' }] }, { click: 'Effects' }, { wait: 300 }],
   'item91-drums-fx': [...START, { layout: 'default' }, { act: ['fxAdd', { chain: 'FIRST:drums', kind: 'eq' }] }, { act: ['fxAdd', { chain: 'FIRST:drums', kind: 'reverb' }] }, { inst: 'drums' }, { wait: 300 }, { act: ['synthMax'] }],
