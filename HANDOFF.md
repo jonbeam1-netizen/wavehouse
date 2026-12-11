@@ -203,29 +203,29 @@ Next free item number: 79
 
 ### Research and suggestions
 
-- 11 Serum 2 screenshots: go, manager picks (Jon, 2026-12-10: "Yes, what you think is best"); being sorted -> archive/notes/open-list-details.md
-- 14 Sequencer suggestions A to L: suggested; see 15 -> archive/notes/open-list-details.md
-- 16 Piano roll research: go, manager picks (Jon, 2026-12-10: "Yes, what you think is best"); being sorted -> archive/notes/open-list-details.md
-- 17 Playlist and clips research: go, manager picks (Jon, 2026-12-10: "Yes, what you think is best"); being sorted -> archive/notes/open-list-details.md
-- 18 Mixer and effects research: go, manager picks (Jon, 2026-12-10: "Yes, what you think is best"); being sorted -> archive/notes/open-list-details.md
+- 11 Serum 2 screenshots: mostly done; drawn velocity / note curves in batch 5b -> archive/notes/old-items-sort-2026-12-10.md
+- 14 Sequencer suggestions A to L: done -> archive/notes/old-items-sort-2026-12-10.md
+- 16 Piano roll research: done -> archive/notes/old-items-sort-2026-12-10.md
+- 17 Playlist and clips research: mostly done; mute on playlist tracks in batch 4 (after 78) -> archive/notes/old-items-sort-2026-12-10.md
+- 18 Mixer and effects research: done -> archive/notes/old-items-sort-2026-12-10.md
 - 21 Keep researching DAWs: in work -> archive/notes/open-list-details.md
-- 22 Customizability research: go, manager picks (Jon, 2026-12-10: "Yes, what you think is best"); being sorted -> archive/notes/open-list-details.md
-- 23 Whole-program workflow research: go, manager picks (Jon, 2026-12-10: "Yes, what you think is best"); being sorted -> archive/notes/open-list-details.md
-- 24 Synth and drum machine research: go, manager picks (Jon, 2026-12-10: "Yes, what you think is best"); being sorted -> archive/notes/open-list-details.md
+- 22 Customizability research: partly; presets and Settings in batch 3, follow in batch 2 -> archive/notes/old-items-sort-2026-12-10.md
+- 23 Whole-program workflow research: partly; preview, search, Ctrl+S, tap tempo (batch 1), loop (2), shortcut help and stems (6) -> archive/notes/old-items-sort-2026-12-10.md
+- 24 Synth and drum machine research: mostly done; sustain pedal in batch 5b -> archive/notes/old-items-sort-2026-12-10.md
 - 27 Jon's seven Serum 2 screenshots: research done; layout pass is 30 -> archive/notes/open-list-details.md
-- 28 Serum 2 research, second pass: go, manager picks (Jon, 2026-12-10: "Yes, what you think is best"); being sorted -> archive/notes/open-list-details.md
+- 28 Serum 2 research, second pass: partly; LFO tools, route on/off (5a), curves, key tracking, unison spread (5b) -> archive/notes/old-items-sort-2026-12-10.md
 
 ### Layout and windows
 
 - 12 Layout like Jon's FL desk: built; Jon to look -> archive/notes/open-list-details.md
 - 29 Synth panel layout plan: plan; see 30 -> archive/notes/open-list-details.md
-- 30 Synth panel layout pass: in work -> archive/notes/open-list-details.md
+- 30 Synth panel layout pass: done -> archive/notes/old-items-sort-2026-12-10.md
 - 31 Skins like Jon's Serum skins: idea, parked -> archive/notes/open-list-details.md
 - 32 Floating windows: built, published 0.003 -> archive/notes/open-list-details.md
 - 33 Switch FL mode / Ableton mode: NOT NOW (Jon, 2026-12-10: "just focus on FL, not Ableton stuff") -> archive/notes/open-list-details.md
 - 34 Floating first, FL first: published 0.003 -> archive/notes/open-list-details.md
 - 35 Synth window made small: built; Jon to look -> archive/notes/open-list-details.md
-- 37 More like FL, less Ableton: go (Jon, 2026-12-10: "just focus on FL"); being sorted -> archive/notes/open-list-details.md
+- 37 More like FL, less Ableton: done: clip grid archived; FL only (Jon, 2026-12-10) -> archive/notes/old-items-sort-2026-12-10.md
 - 56 Left Tracks column removed: built; Jon to look -> archive/notes/open-list-details.md
 - 59 Hint bar at the top left: merged; Jon to look -> archive/notes/open-list-details.md
 - 60 Clearer look for beginners: merged; Jon to look -> archive/notes/open-list-details.md
@@ -236,10 +236,10 @@ Next free item number: 79
 
 ### Sequencer and piano roll
 
-- 13 Sequencer one pane at a time: bugs open, needs Jon's go -> archive/notes/open-list-details.md
-- 15 Sequencer A to L, "do everything": in work -> archive/notes/open-list-details.md
-- 26 Play notes with the PC keyboard: works; two wishes need Jon -> archive/notes/open-list-details.md
-- 38 Sequencer like FL: needs Jon's go -> archive/notes/open-list-details.md
+- 13 Sequencer one pane at a time: done (13e Undo then Redo click: checked in batch 1) -> archive/notes/old-items-sort-2026-12-10.md
+- 15 Sequencer A to L, "do everything": done (theme picker waits for 31) -> archive/notes/old-items-sort-2026-12-10.md
+- 26 Play notes with the PC keyboard: partly; PC key letters and first-key fix in batch 1 -> archive/notes/old-items-sort-2026-12-10.md
+- 38 Sequencer like FL: done -> archive/notes/old-items-sort-2026-12-10.md
 - 55 Kit starts folded, bigger fold arrow: built; Jon to look -> archive/notes/open-list-details.md
 - 67 Sequencer steps: rectangles, two tones: merged; Jon to look -> archive/notes/open-list-details.md
 - 75 Wheel over the ruler zooms: merged; Jon to look -> archive/notes/open-list-details.md
@@ -247,14 +247,14 @@ Next free item number: 79
 
 ### Playlist
 
-- 19 Playlist after 0.001: needs Jon's go -> archive/notes/open-list-details.md
-- 36 Playlist refusing a click: needs Jon's go -> archive/notes/open-list-details.md
+- 19 Playlist after 0.001: done -> archive/notes/old-items-sort-2026-12-10.md
+- 36 Playlist refusing a click: done -> archive/notes/old-items-sort-2026-12-10.md
 - 66 Playlist clicks like FL: merged; Jon to look -> archive/notes/open-list-details.md
 - 73 Overlap: top lane plays, no red note: merged; Jon to look -> archive/notes/open-list-details.md
 
 ### Mixer and effects
 
-- 39 Mixer number on rows: needs Jon's go -> archive/notes/open-list-details.md
+- 39 Mixer number on rows: done -> archive/notes/old-items-sort-2026-12-10.md
 - 52 Mixer (old): replaced by 54 -> archive/notes/open-list-details.md
 - 53 FL mixer: 53a done, 53b built: built; Jon to look -> archive/notes/open-list-details.md
 - 54 Mixer strip the FL way: built; Jon to look -> archive/notes/open-list-details.md
@@ -271,8 +271,8 @@ Next free item number: 79
 
 ### Songs, files and playing together
 
-- 41 Title screen before joining a room: waits for stage 4 -> archive/notes/open-list-details.md
-- 42 Drag from the browser: needs Jon's go -> archive/notes/open-list-details.md
+- 41 Title screen before joining a room: done -> archive/notes/old-items-sort-2026-12-10.md
+- 42 Drag from the browser: done -> archive/notes/old-items-sort-2026-12-10.md
 - 43 FL rebuild stage 1: done; Jon to look -> archive/notes/open-list-details.md
 - 45 FL rebuild stage 2: done; Jon to look -> archive/notes/open-list-details.md
 - 47 FL rebuild stage 4, own sounds: published 0.004 -> archive/notes/open-list-details.md
