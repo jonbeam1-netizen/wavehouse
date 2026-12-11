@@ -186,7 +186,7 @@ Song core, then online play, then save and open (Opus, medium). Synth engine, ef
 
 ## Open list (every open item; details in the doc named)
 
-Next free item number: 97
+Next free item number: 104
 
 ### Starting questions (from the start prompt)
 
@@ -257,6 +257,13 @@ Next free item number: 97
 - 94 Browser: every section collapses on its caption (no hover; the texts stay inside): go (Jon, 2026-12-10, picture of This song's sounds / My sounds: "these need to be a hover message or something they take waaay too much room, or have both tabs collapsable"; then "no hover", "collapse"; then "collapse these as tabs by default, make it clear they are collapsed tabs": This song's sounds and My sounds start collapsed, arrow + tab look + item count), with item 91; MERGED with 91 -> HANDOFF
 - 95 Playlist tool row the FL way: every FL playlist mouse tool (snap magnet, draw, paint, mute, slice, select, playback; NO delete tool (Jon: "we can right click anyway"), NO zoom tool (Jon: "no zoom tool either we dont need it"), NO slip tool: Jon, "dont care for this one the (slip tool) dont do that one") as an icon button, our own icons drawn in the same spirit (not copied), each tool's name and what it does in the hint bar on hover: go (Jon, 2026-12-10, picture of FL's playlist toolbar: "they have different mouse tools... research and look them up we need these and icons like theirs, when you hover over it, it tells you in the tooltip window top left what they are called and what they do"); snap menu like FL's (Jon's picture, 2026-12-11): Main, Line, Cell, (none), 1/6 step, 1/4 step, 1/3 step, 1/2 step, Step, 1/6 beat, 1/4 beat, 1/3 beat, 1/2 beat, Beat, Bar, Events, Markers; BUILT on branch worktree-agent-a63a278168ea716ec with the playlist half of 91 (8d75de0..0f922b9), all checks pass, no format change; triplet / part-step snaps shown greyed (blocks sit on whole steps; making them work needs a format change); to merge after the 91 merge on main -> HANDOFF
 - 96 Triplet and part-step snaps in the playlist (1/6, 1/4, 1/3, 1/2 step; 1/6, 1/3 beat): blocks at finer positions, a save-format change: AFTER the 0.007 publish (Jon, 2026-12-11: "After publish") -> HANDOFF
+- 97 Hint titles cut mid-word at 40 chars (30 controls; view/hintBar.js:417); Layout menu descriptions cut; Browser caption cut with a count (final check, after publish) -> HANDOFF
+- 98 Synth: "Vel sense" on the Note block edge; LFO Clear / Flip / Invert / Mirror clipped at 1366 (after publish) -> HANDOFF
+- 99 Arrange layout at 1366: sequencer and piano roll cramped with the lane open (after publish) -> HANDOFF
+- 100 Dup / paste can put a note exactly on top of another (after publish) -> HANDOFF
+- 101 Phone looks: mixer empty band with only "Solo off"; drum panel header and "From my PC" cut; small snap / Song File menu rows and help x; PC-key wording on phone; More sheet count-in box (after publish) -> HANDOFF
+- 102 Online: finding 5 edge case (a third friend claims the code first, two rooms stay apart); real 2-PC room test (after publish) -> HANDOFF
+- 103 .claude/launch.json in the public repo shows the Windows user folder: move it out or ignore it (after publish; ask Jon) -> HANDOFF
 - 79 Loop range on the playlist: merged 46249c9: drag either edge, drag inside moves it, drag outside draws a new one; Jon to look -> archive/notes/old-items-sort-2026-12-10.md
 
 ### Mixer and effects
