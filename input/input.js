@@ -267,6 +267,7 @@ import { startFileDrop } from './fileDrop.js';
 import { startMidi } from './midi.js';
 import { createSustain } from './sustain.js';
 import { ACTION_FULLSCREEN_STATE } from './actions.js';
+import { setRollTuning } from './surfaces/pianoRoll.js';
 
 /** @typedef {import('./keyboard.js').Keymap} Keymap */
 /** @typedef {import('./surfaces.js').Surface} Surface */
@@ -287,13 +288,15 @@ import { ACTION_FULLSCREEN_STATE } from './actions.js';
  * @param {HTMLElement} root   the element the whole game is drawn in (controls outside it are ignored;
  *                             the keyboard is heard on the whole window)
  * @param {(type: string, action: Object) => void} onAction
- * @param {{keymap?: Keymap, prefs?: () => {doubleClick?: string}}} [options]  pass the key map to skip
- *        loading data/keymap.json; prefs: this player's own habits (what a double-click on a knob does)
+ * @param {{keymap?: Keymap, prefs?: () => {doubleClick?: string}, tuning?: any}} [options]  pass the key map to skip
+ *        loading data/keymap.json; prefs: this player's own habits (what a double-click on a knob does);
+ *        tuning: data/tuning.json "input" (how the piano roll's mouse feels; left out = its defaults)
  * @returns {InputHandle}
  */
 export function startInput(root, onAction, options) {
   const stopper = new AbortController();
   const signal = stopper.signal;
+  setRollTuning(options && options.tuning ? options.tuning.pianoRoll : null);
   /** @type {Keymap|null} */
   let keymap = options && options.keymap ? options.keymap : null;
 

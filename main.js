@@ -500,7 +500,7 @@ async function boot() {
     // The picked blocks of the playlist show whether the keys act on them (the pane the player
     // works in), so it is drawn again when that changes.
     if (ui.focus !== focus && (focus === 'playlist' || ui.focus === 'playlist')) redraw('playlist');
-  }, { prefs: () => /** @type {any} */ (settings) });
+  }, { prefs: () => /** @type {any} */ (settings), tuning: data.tuning.input });
   for (const s of workspace.surfaces) input.registerSurface(s);
   // Item 57 B: the MIDI keyboard picked in Settings plays (asked of the browser only when one was picked).
   app.setMidi(input.midi);

@@ -59,6 +59,7 @@ import {
   ACTION_ROLL_GRAB, ACTION_ROLL_COPY, ACTION_ROLL_VALUE_STEP, ACTION_ROLL_WHEEL_NUDGE, ACTION_ROLL_SLICE,
   ACTION_ROLL_PROPS, ACTION_ZOOM_AREA, ACTION_UNZOOM,
 } from '../actions.js';
+import { TICKS_PER_STEP } from '../../song/song.js';
 
 /**
  * @typedef {Object} RollHit
@@ -83,27 +84,41 @@ import {
 
 /** @typedef {import('../surfaces.js').SurfaceContext} SurfaceContext */
 
-/** Ticks in one step. */
-const TPS = 24;
-/** How much of the wheel's pixels become scrolling (a notch is about 100 px). */
-const WHEEL_X = 0.3;
-const WHEEL_Y = 0.4;
-/** Zoom per wheel pixel: one notch (about 100 px) is 15% in or out; a trackpad's small steps add up the same. */
-const ZOOM_PER_PX = Math.log(1.15) / 100;
-/** Pixels the pointer must move before a press becomes a drag. */
-const DRAG_PX = 3;
-/** A resize starts sooner: grabbing an end already says what is wanted. */
-const RESIZE_PX = 2;
-/** A right-drag tests a point every so many pixels, so a fast drag skips no note. */
-const ERASE_STEP = 4;
-/** A right press on empty space held this long (ms) before it moves draws a slice line (FL's "click and hold"). */
-const HOLD_MS = 350;
-/** Middle-drag on the keys: row height per pixel (a 100 px drag is about 2.7 times taller). */
-const ROW_ZOOM_PER_PX = 0.01;
-/** Wheel turns this close together (ms) on the same notes are one undo step. */
-const WHEEL_JOIN_MS = 700;
-/** Wheel pixels for one value step or nudge (a mouse notch is about 100 px; a smaller one still counts as one). */
-const WHEEL_NOTCH = 100;
+/** Ticks in one step (the song's own number). */
+const TPS = TICKS_PER_STEP;
+
+/**
+ * How the piano roll's mouse feels: data/tuning.json "input" > "pianoRoll" (rule 6; its "about" says
+ * what each number does). The game hands them over at the start (setRollTuning, from startInput);
+ * these are used only by a page that does not (a check or tool page).
+ */
+const ROLL_DEFAULTS = Object.freeze({
+  wheelX: 0.3, wheelY: 0.4, zoomPerNotch: 1.15, wheelNotchPx: 100, dragPx: 3, resizePx: 2,
+  eraseStepPx: 4, holdMs: 350, rowZoomPerPx: 0.01, wheelJoinMs: 700,
+});
+/** @type {typeof ROLL_DEFAULTS} */
+let N = ROLL_DEFAULTS;
+
+/**
+ * The feel numbers of the piano roll's mouse (data/tuning.json "input" > "pianoRoll"); a number left
+ * out (or not a positive number) keeps its default.
+ * @param {any} t
+ * @returns {void}
+ */
+export function setRollTuning(t) {
+  /** @type {any} */
+  const next = Object.assign({}, ROLL_DEFAULTS);
+  if (t && typeof t === 'object') {
+    for (const k of Object.keys(ROLL_DEFAULTS)) if (typeof t[k] === 'number' && Number.isFinite(t[k]) && t[k] > 0) next[k] = t[k];
+  }
+  N = Object.freeze(next);
+}
+
+/**
+ * Zoom per wheel pixel: one notch is zoomPerNotch in or out; a trackpad's small steps add up the same.
+ * @returns {number}
+ */
+function zoomPerPx() { return Math.log(N.zoomPerNotch) / N.wheelNotchPx; }
 
 /**
  * @param {RollHit} h
@@ -134,8 +149,8 @@ function notesFor(h) {
  */
 function wheelSteps(ctx, key, turn) {
   const rest = ctx.state.wheelRest || (ctx.state.wheelRest = {});
-  if (Math.abs(turn) >= WHEEL_NOTCH / 2) { rest[key] = 0; return -Math.sign(turn); }
-  rest[key] = (rest[key] || 0) - turn / WHEEL_NOTCH;
+  if (Math.abs(turn) >= N.wheelNotchPx / 2) { rest[key] = 0; return -Math.sign(turn); }
+  rest[key] = (rest[key] || 0) - turn / N.wheelNotchPx;
   const steps = Math.trunc(rest[key]);
   rest[key] -= steps;
   return steps;
@@ -150,7 +165,7 @@ function wheelSteps(ctx, key, turn) {
 function wheelGesture(ctx, key) {
   const now = performance.now();
   const g = ctx.state.wheelG;
-  if (g && g.key === key && now - g.at < WHEEL_JOIN_MS) { g.at = now; return g.gesture; }
+  if (g && g.key === key && now - g.at < N.wheelJoinMs) { g.at = now; return g.gesture; }
   ctx.state.wheelG = { key, at: now, gesture: ctx.newGesture() };
   return ctx.state.wheelG.gesture;
 }
@@ -381,7 +396,7 @@ export const pianoRollHandler = {
     const d = ctx.state.drag;
     if (!d || !h) return;
     if (d.kind === 'ruler') {
-      if (!d.moved && Math.abs(h.x - d.x0) < DRAG_PX) return;
+      if (!d.moved && Math.abs(h.x - d.x0) < N.dragPx) return;
       d.moved = true;
       if (d.span) {
         // The span, on the snap (Alt: anywhere): the notes that start inside it.
@@ -417,7 +432,7 @@ export const pianoRollHandler = {
       return;
     }
     const resize = d.kind === 'resizeEnd' || d.kind === 'resizeStart' || d.kind === 'drawLen';
-    const slack = resize ? RESIZE_PX : DRAG_PX;
+    const slack = resize ? N.resizePx : N.dragPx;
     if (!d.moved && Math.abs(h.x - d.x0) < slack && (resize || Math.abs(h.y - d.y0) < slack)) return;
     const first = !d.moved;
     d.moved = true;
@@ -548,14 +563,14 @@ export const pianoRollHandler = {
     if (!e || !h) return;
     if (e.mode === 'zoom') {
       e.last = h;
-      if (!e.moved && Math.hypot(h.x - e.x0, h.y - e.y0) < DRAG_PX) return;
+      if (!e.moved && Math.hypot(h.x - e.x0, h.y - e.y0) < N.dragPx) return;
       e.moved = true;
       ctx.emit(ACTION_ROLL_BOX, { box: { x0: Math.min(e.x0, h.x), y0: Math.min(e.y0, h.y), x1: Math.max(e.x0, h.x), y1: Math.max(e.y0, h.y) } });
       return;
     }
     if (e.mode === 'wait') {
-      if (Math.hypot(h.x - e.x0, h.y - e.y0) < DRAG_PX) return;
-      e.mode = performance.now() - e.t0 >= HOLD_MS ? 'slice' : 'erase';
+      if (Math.hypot(h.x - e.x0, h.y - e.y0) < N.dragPx) return;
+      e.mode = performance.now() - e.t0 >= N.holdMs ? 'slice' : 'erase';
     }
     if (e.mode === 'slice') {
       e.last = h;
@@ -564,7 +579,7 @@ export const pianoRollHandler = {
     }
     // Every note the pointer passed since the last move, not only the one it is on now.
     const dist = Math.hypot(h.x - e.x, h.y - e.y);
-    const n = Math.max(1, Math.ceil(dist / ERASE_STEP));
+    const n = Math.max(1, Math.ceil(dist / N.eraseStepPx));
     /** @type {string[]} */
     const ids = [];
     for (let i = 1; i <= n; i++) {
@@ -625,18 +640,18 @@ export const pianoRollHandler = {
       return;
     }
     if (w.alt || (w.ctrl && w.shift)) {
-      view(ctx, h, { zoomY: Math.exp(-turn * ZOOM_PER_PX) });
+      view(ctx, h, { zoomY: Math.exp(-turn * zoomPerPx()) });
       return;
     }
     // Ctrl, or the wheel over the ruler (item 75, no key needed): zoom in time round the pointer.
     if (w.ctrl || h.part === 'ruler') {
-      view(ctx, h, { zoom: Math.exp(-turn * ZOOM_PER_PX), anchor: h.tick / TPS });
+      view(ctx, h, { zoom: Math.exp(-turn * zoomPerPx()), anchor: h.tick / TPS });
       return;
     }
     const sideways = w.shift ? turn : w.dx;
     const upDown = w.shift ? 0 : w.dy;
     // A wheel notch (about 100 px) moves about three rows, or a beat and a half sideways.
-    view(ctx, h, { dx: (sideways / h.zoomX) * WHEEL_X, dy: (-upDown / h.rowH) * WHEEL_Y });
+    view(ctx, h, { dx: (sideways / h.zoomX) * N.wheelX, dy: (-upDown / h.rowH) * N.wheelY });
   },
 
   panPress(ctx, hit) {
@@ -650,7 +665,7 @@ export const pianoRollHandler = {
     if (!h) return;
     const k = ctx.state.panKeys;
     if (k) {
-      if (d.dy) view(ctx, h, { zoomY: Math.exp(d.dy * ROW_ZOOM_PER_PX), anchorPitch: k.pitch, rowsAbove: k.px / h.rowH });
+      if (d.dy) view(ctx, h, { zoomY: Math.exp(d.dy * N.rowZoomPerPx), anchorPitch: k.pitch, rowsAbove: k.px / h.rowH });
       return;
     }
     // The notes follow the hand.
