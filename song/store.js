@@ -168,6 +168,7 @@ export function targetKey(edit) {
     case OP.patternFit: return 'patternFit|' + edit.patternId;
     case OP.rowSet: return 'rowSet|' + edit.patternId + '|' + edit.trackId + '|' + edit.pitch;
     case OP.lfoSet: return 'lfoSet|' + edit.trackId + '|' + edit.index;
+    case OP.curveSet: return 'curveSet|' + edit.trackId + '|' + edit.index;
     case OP.padSound: return 'padSound|' + edit.trackId + '|' + edit.pad;
     case OP.soundSet: return 'soundSet|' + edit.id + '|' + edit.key;
     case OP.noteSet: return 'noteSet|' + edit.patternId + '|' + edit.trackId + '|' + edit.noteId + '|' + Object.keys(edit.changes).sort().join(',');
@@ -207,7 +208,7 @@ export function knobKey(edit) {
  * knob edits of knobKey, and the single-thing drags that set absolute values: one note (noteSet),
  * one block (placeSet), one marker (markerSet), one automation point (autoPointSet: it sets tick,
  * value and tension outright and never depends on its old value or on the other points), one LFO
- * shape (lfoSet), and a batch made only of these (a group of notes or blocks dragged together).
+ * shape (lfoSet) or drawn curve (curveSet, format 13), and a batch made only of these (a group of notes or blocks dragged together).
  * `key`: two edits with the same key set the very same values (the newer replaces the older).
  * `things`: what they touch. Two thin edits whose things do not meet give the same song in either
  * order (none of them can make another one fit or not fit). Null for every other edit.
@@ -227,6 +228,7 @@ export function thinInfo(edit) {
     case OP.markerSet: thing = 'marker|' + edit.markerId; break;
     case OP.autoPointSet: thing = 'point|' + edit.autoId + '|' + edit.pointId; break;
     case OP.lfoSet: thing = 'lfo|' + edit.trackId + '|' + edit.index; break;
+    case OP.curveSet: thing = 'curve|' + edit.trackId + '|' + edit.index; break;
     // The length of a pattern, worked out on its notes (item 78): a drag of notes sends it along.
     case OP.patternFit: return typeof edit.patternId === 'string' ? { key: 'patternFit|' + edit.patternId, things: ['fit|' + edit.patternId] } : null;
     case OP.batch: {
@@ -246,7 +248,7 @@ export function thinInfo(edit) {
     }
     default: return null;
   }
-  if (edit.op !== OP.lfoSet && (typeof edit.changes !== 'object' || edit.changes === null || Object.keys(edit.changes).length === 0)) return null;
+  if (edit.op !== OP.lfoSet && edit.op !== OP.curveSet && (typeof edit.changes !== 'object' || edit.changes === null || Object.keys(edit.changes).length === 0)) return null;
   const key = targetKey(edit);
   return key === null ? null : { key, things: [thing] };
 }
@@ -517,9 +519,10 @@ export function createStore(options) {
         if (x[field] === undefined) continue;
         if (!same(a[field], n[field])) { x[field] = copyPlain(n[field]); partly = true; } else left += 1;
       }
-      if (Array.isArray(x.lfos) && Array.isArray(a.lfos) && Array.isArray(n.lfos)) {
-        for (let i = 0; i < x.lfos.length; i++) {
-          if (!same(a.lfos[i], n.lfos[i])) { x.lfos[i] = copyPlain(n.lfos[i]); partly = true; } else left += 1;
+      for (const field of ['lfos', 'curves']) {
+        if (!Array.isArray(x[field]) || !Array.isArray(a[field]) || !Array.isArray(n[field])) continue;
+        for (let i = 0; i < x[field].length; i++) {
+          if (!same(a[field][i], n[field][i])) { x[field][i] = copyPlain(n[field][i]); partly = true; } else left += 1;
         }
       }
       return { edit: left > 0 ? e : null, partly };

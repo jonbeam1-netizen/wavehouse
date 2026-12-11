@@ -151,9 +151,10 @@ async function measureQuick(unison) {
  * as the stand-in measure uses oscillator copies, rendered into memory (silent). The sound thread
  * times its own work; the first second is left out (warming up).
  * @param {number} unison
+ * @param {Object<string, number>} [extra]  params set on top of the heavy patch (batch 5b: Pos spread)
  * @returns {Promise<RealResult>}
  */
-async function measureReal(unison) {
+async function measureReal(unison, extra) {
   if (!gameData) gameData = await loadData();
   const defs = gameData.defs;
   const rc = cfg.real;
@@ -162,7 +163,7 @@ async function measureReal(unison) {
   const song = createSong(defs);
   /** @type {import('../../engine/messages.js').TimedEvent[]} */
   const events = [];
-  const params = { ...rc.params, 'osc1.unison': unison, 'osc2.unison': unison, 'osc3.unison': unison };
+  const params = { ...rc.params, 'osc1.unison': unison, 'osc2.unison': unison, 'osc3.unison': unison, ...(extra || {}) };
   for (let t = 0; t * perTrack < voices; t++) {
     const id = 'real' + t;
     applyEdit(song, { op: 'trackAdd', track: createTrack(defs, 'synth', id, id, t % 12), index: t }, defs);
@@ -635,6 +636,8 @@ async function boot() {
         extras: () => extras,
         /** @returns {Promise<any>} the sampler's cost (silent) */
         measureSampler: async () => { await runSampler(); return samplerCost; },
+        /** batch 5b: the real synth at one unison, with params of its own on top (silent) */
+        measureReal: (/** @type {number} */ unison, /** @type {Object<string, number>} */ extra) => measureReal(unison, extra),
       },
     },
   };

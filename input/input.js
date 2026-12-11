@@ -30,7 +30,8 @@
 //                  (click, wheel tick, arrow key, reset, typed value) send only 'end'; quick
 //                  repeats on the same control (wheel, held arrow) share one gesture, so the store
 //                  can make them one undo step. Escape during a drag sends 'end' with the old value.
-//   lfoShapeChange { target: {scope, index}, shape: LfoShape (complete), phase, gesture }
+//   lfoShapeChange { target: {scope, index, curve?}, shape: LfoShape (complete), phase, gesture }
+//                  curve: true for a synth's drawn velocity or note curve (song format 13)
 //   surfaceHover   { surface, target: {scope, index, part, at} | null }     for highlighting
 //   modDrag        { source, phase: 'start'|'move'|'end', x, y (screen px), over: {scope, param} | null }
 //   modAssign      { source, target: {scope, param} }     a chip was dropped on a knob with data-mod="1"
@@ -38,6 +39,9 @@
 //                  From the PC keys (no via), a click on the piano strip surface (via 'pointer'),
 //                  or a MIDI keyboard (via 'midi', with the key's own velocity; input/midi.js)
 //   pitchBend      { value: -1..1 }, modWheel { value: 0..1 }   a MIDI keyboard's wheels
+//   sustain        { down }   the sustain pedal (batch 5b): a MIDI keyboard's pedal (controller 64) or
+//                  the PC key of data/keymap.json "piano.sustain" (` , left of 1). While it is down a
+//                  released key's noteOff is held back and sent when it lifts (input/sustain.js)
 //   midiStatus     { state, devices, choice }   how MIDI stands (input/midi.js says the states)
 //   recToggle, metronomeToggle, countInStep { dir? }, recSnapToggle, midiPick { id }   data-action
 //                  clicks of the buttons by the transport and of Settings (item 57)
@@ -253,6 +257,7 @@ import { startPointer } from './pointer.js';
 import { startKeyboard } from './keyboard.js';
 import { startFileDrop } from './fileDrop.js';
 import { startMidi } from './midi.js';
+import { createSustain } from './sustain.js';
 import { ACTION_FULLSCREEN_STATE } from './actions.js';
 
 /** @typedef {import('./keyboard.js').Keymap} Keymap */
@@ -289,7 +294,17 @@ export function startInput(root, onAction, options) {
    * @param {Object} fields
    * @returns {void}
    */
-  const emit = (type, fields) => onAction(type, Object.assign({ type }, fields));
+  const send = (type, fields) => onAction(type, Object.assign({ type }, fields));
+  // The sustain pedal (batch 5b) sits between every device and the game: while it is down a
+  // released key's noteOff waits (input/sustain.js).
+  const sustain = createSustain(send);
+  /**
+   * @param {string} type
+   * @param {Object} fields
+   * @returns {void}
+   */
+  const emit = (type, fields) => { if (sustain.pass(type, fields)) send(type, fields); };
+  const pedal = (/** @type {string} */ source, /** @type {boolean} */ down) => sustain.pedal(source, down);
 
   let gestureCount = 0;
   /** @returns {string} a string that is the same for one whole gesture and new for the next */
@@ -300,9 +315,9 @@ export function startInput(root, onAction, options) {
     root, signal, emit, newGesture, params, drag: () => (keymap ? keymap.drag : null),
     prefs: options && options.prefs ? options.prefs : undefined,
   });
-  const keys = startKeyboard({ root, signal, emit, params, pointer, keymap: () => keymap });
+  const keys = startKeyboard({ root, signal, emit, params, pointer, keymap: () => keymap, pedal });
   startFileDrop({ root, signal, emit });
-  const midi = startMidi({ emit, signal });
+  const midi = startMidi({ emit, signal, pedal });
 
   // Clicks: toggles, choice arrows and list items become paramChange; anything else with a
   // data-action is reported by name. Buttons work with the mouse and with the keyboard (Tab, then

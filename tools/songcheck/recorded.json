@@ -1,7 +1,7 @@
 {
  "about": "Edit replay fixture for tools/song-check.html. Re-record only on purpose, when the song format changes.",
- "format": 12,
- "hash": "83eefd32cc86df76",
+ "format": 13,
+ "hash": "2a828805b112eb89",
  "edits": [
   {
    "op": "songSet",
@@ -86,6 +86,22 @@
       ]
      }
     ],
+    "curves": [
+     {
+      "points": [
+       {
+        "x": 0,
+        "y": 0,
+        "curve": 0
+       },
+       {
+        "x": 1,
+        "y": 1,
+        "curve": 0
+       }
+      ]
+     }
+    ],
     "padNames": {},
     "sound": null,
     "padSounds": {},
@@ -128,6 +144,7 @@
     },
     "mods": [],
     "lfos": [],
+    "curves": [],
     "padNames": {},
     "sound": null,
     "padSounds": {},
@@ -205,6 +222,22 @@
        {
         "x": 1,
         "y": 0,
+        "curve": 0
+       }
+      ]
+     }
+    ],
+    "curves": [
+     {
+      "points": [
+       {
+        "x": 0,
+        "y": 0,
+        "curve": 0
+       },
+       {
+        "x": 1,
+        "y": 1,
         "curve": 0
        }
       ]
@@ -1379,6 +1412,7 @@
     },
     "mods": [],
     "lfos": [],
+    "curves": [],
     "padNames": {},
     "sound": null,
     "padSounds": {},
@@ -1479,6 +1513,22 @@
          {
           "x": 1,
           "y": 0,
+          "curve": 0
+         }
+        ]
+       }
+      ],
+      "curves": [
+       {
+        "points": [
+         {
+          "x": 0,
+          "y": 0,
+          "curve": 0
+         },
+         {
+          "x": 1,
+          "y": 1,
           "curve": 0
          }
         ]
@@ -1598,6 +1648,7 @@
     },
     "mods": [],
     "lfos": [],
+    "curves": [],
     "padNames": {
      "snare": "Snap"
     },
@@ -1813,6 +1864,22 @@
        {
         "x": 1,
         "y": 0,
+        "curve": 0
+       }
+      ]
+     }
+    ],
+    "curves": [
+     {
+      "points": [
+       {
+        "x": 0,
+        "y": 0,
+        "curve": 0
+       },
+       {
+        "x": 1,
+        "y": 1,
         "curve": 0
        }
       ]
@@ -2137,6 +2204,7 @@
     },
     "mods": [],
     "lfos": [],
+    "curves": [],
     "padNames": {
      "snare": "Snap"
     },
@@ -2472,6 +2540,7 @@
     },
     "mods": [],
     "lfos": [],
+    "curves": [],
     "padNames": {},
     "sound": {
      "kind": "builtin",
@@ -2593,6 +2662,7 @@
     },
     "mods": [],
     "lfos": [],
+    "curves": [],
     "padNames": {},
     "sound": {
      "kind": "builtin",
@@ -3101,6 +3171,102 @@
    "value": {
     "id": "bass-round",
     "name": "Round bass"
+   }
+  },
+  {
+   "op": "curveSet",
+   "trackId": "t-1",
+   "index": 0,
+   "shape": {
+    "points": [
+     {
+      "x": 0,
+      "y": 0.2,
+      "curve": -0.4
+     },
+     {
+      "x": 0.6,
+      "y": 0.7,
+      "curve": 0.3
+     },
+     {
+      "x": 1,
+      "y": 1,
+      "curve": 0
+     }
+    ]
+   }
+  },
+  {
+   "op": "curveSet",
+   "trackId": "t-1",
+   "index": 0,
+   "shape": {
+    "points": [
+     {
+      "x": 0,
+      "y": 1,
+      "curve": 0
+     },
+     {
+      "x": 1,
+      "y": 0,
+      "curve": 0
+     }
+    ]
+   }
+  },
+  {
+   "op": "curveSet",
+   "trackId": "t-1",
+   "index": 0,
+   "shape": {
+    "points": [
+     {
+      "x": 0,
+      "y": 0.2,
+      "curve": -0.4
+     },
+     {
+      "x": 0.6,
+      "y": 0.7,
+      "curve": 0.3
+     },
+     {
+      "x": 1,
+      "y": 1,
+      "curve": 0
+     }
+    ]
+   }
+  },
+  {
+   "op": "modAdd",
+   "trackId": "t-1",
+   "mod": {
+    "id": "m-c1",
+    "source": "velc",
+    "target": "filter1.cutoff",
+    "amount": 0.45
+   }
+  },
+  {
+   "op": "curveSet",
+   "trackId": "t-3",
+   "index": 0,
+   "shape": {
+    "points": [
+     {
+      "x": 0,
+      "y": 0.5,
+      "curve": 0
+     },
+     {
+      "x": 1,
+      "y": 0.9,
+      "curve": 0.6
+     }
+    ]
    }
   },
   {

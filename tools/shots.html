@@ -132,6 +132,8 @@
                                    ['synth', param] a knob of the first synth (in its window), ['mix:1',
                                    'volume'] a mixer fader, ['track:drums', 'pan'] a sequencer knob
     Item 69, the arpeggiator:
+    { curves: 'synth' }            batch 5b: the first synth's velocity and note curves bent, a route
+                                   from "Velocity (curve)", osc 1 with Key track off and Pos spread up
     { arp: 'synth' | 'sampler' }   the first track of that kind gets an arp that is on: Up-down, 1/16 T,
                                    gate 70 %, 2 octaves, each note twice, a little slide, Chord Minor 7
     { wait: ms }
@@ -245,6 +247,10 @@ const VIEWS = {
   'synth-setup': [...SYNTH, { click: 'Setup' }],
   // Item 69: the Arp part of the Setup page, switched on; and the sampler's, on its Effects page.
   'synth-arp': [...SYNTH, { arp: 'synth' }, { click: 'Setup' }],
+  // Batch 5b: the velocity curve open in the LFO zone (bent), and the oscillators' second faces with
+  // Pos spread and Key track.
+  'synth-curve': [...SYNTH, { curves: 'synth' }, { act: ['bandTab', { zone: 'lfo', id: 8 }] }, { wait: 300 }],
+  'synth-curve-more': [...SYNTH, { curves: 'synth' }, { more: true }, { act: ['bandTab', { zone: 'lfo', id: 9 }] }, { wait: 300 }],
   drums: [...START, { layout: 'default' }, { inst: 'drums' }, { wait: 300 }, { act: ['synthMax'] }],
   // A synth window that is not maximised, at a given size: the size from the address (iw, ih),
   // the smallest it can be made (data/layouts.json, "min"), the size of the window in item 35
@@ -850,6 +856,19 @@ async function run() {
       });
     }
     else if (step.autos) paintAutos(debug);
+    else if (step.curves) {
+      // Batch 5b: the first synth's drawn curves bent, Key track off and Pos spread up on osc 1, and
+      // a route from "Velocity (curve)" so its handle shows a count.
+      const t = debug.song().trackOrder.map((id) => debug.song().tracks[id]).find((x) => x.kind === step.curves);
+      if (t) {
+        debug.store.request({ op: 'curveSet', trackId: t.id, index: 0, shape: { points: [{ x: 0, y: 0.15, curve: -0.6 }, { x: 0.55, y: 0.8, curve: 0.3 }, { x: 1, y: 1, curve: 0 }] } });
+        debug.store.request({ op: 'curveSet', trackId: t.id, index: 1, shape: { points: [{ x: 0, y: 1, curve: 0.4 }, { x: 1, y: 0.2, curve: 0 }] } });
+        debug.store.request({ op: 'modAdd', trackId: t.id, mod: { id: 'shot-velc', source: 'velc', target: 'filter1.cutoff', amount: 0.4 } });
+        debug.store.request({ op: 'paramSet', trackId: t.id, param: 'osc1.keytrack', value: 0 });
+        debug.store.request({ op: 'paramSet', trackId: t.id, param: 'osc1.unison', value: 5 });
+        debug.store.request({ op: 'paramSet', trackId: t.id, param: 'osc1.posSpread', value: 0.6 });
+      }
+    }
     else if (step.arp) {
       // Item 69: an arp that is on, every setting off its start value.
       const t = debug.song().trackOrder.map((id) => debug.song().tracks[id]).find((x) => x.kind === step.arp);

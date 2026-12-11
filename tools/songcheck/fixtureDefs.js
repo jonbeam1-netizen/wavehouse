@@ -15,6 +15,11 @@ export const fixtureRaw = {
       { id: 'lfo1', name: 'LFO 1' },
       { id: 'lfo2', name: 'LFO 2' },
       { id: 'macro1', name: 'Macro 1' },
+      { id: 'velc', name: 'Velocity (curve)' },
+    ],
+    // Song format 13 (batch 5b): one drawn curve (the real data has two, velocity and note).
+    curves: [
+      { id: 'vel', name: 'Velocity curve', source: 'velc', input: 'vel', points: [{ x: 0, y: 0, curve: 0 }, { x: 1, y: 1, curve: 0 }] },
     ],
     params: [
       { id: 'osc1.level', name: 'Osc 1 level', group: 'osc1', kind: 'number', min: 0, max: 1, default: 0.8, curve: 'lin', unit: '%', mod: true },

@@ -387,6 +387,8 @@ export const ACTION_LFO_SHAPE_LOAD = 'lfoShapeLoad';
 export const ACTION_LFO_SHAPE_SAVE = 'lfoShapeSave';
 /** Remove one of the player's own shapes. { shape } */
 export const ACTION_LFO_SHAPE_DROP = 'lfoShapeDrop';
+/** Batch 5b: a synth's drawn velocity or note curve back to its starting shape (a straight line). { index } */
+export const ACTION_CURVE_RESET = 'curveReset';
 /** The text typed in a sound list's search box, as it is typed. { value } */
 export const ACTION_PRESET_SEARCH = 'presetSearch';
 /** Mark a sound as a favourite, or take the mark away. { id } */
@@ -673,6 +675,8 @@ export const ACTION_MIDI_STATUS = 'midiStatus';
 export const ACTION_PITCH_BEND = 'pitchBend';
 /** A MIDI keyboard's mod wheel moved. { value: 0..1 } */
 export const ACTION_MOD_WHEEL = 'modWheel';
+/** Batch 5b: the sustain pedal went down or lifted (a MIDI keyboard's pedal or the PC key; input/sustain.js). { down } */
+export const ACTION_SUSTAIN = 'sustain';
 
 // ---- Item 58: automation (song format 10).
 

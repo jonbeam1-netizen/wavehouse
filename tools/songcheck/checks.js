@@ -339,6 +339,10 @@ const OP_CASES = [
     expect: (s) => s.tracks.B.padNames.kick === 'Boom' && Object.keys(s.tracks.B.padNames).length === 1 },
   { name: 'lfoSet', make: () => ({ op: 'lfoSet', trackId: 'A', index: 1, shape: { points: [{ x: 0.1, y: 0 }, { x: 0.5, y: 0.5, curve: 0.5 }, { x: 0.9, y: 1 }] } }),
     expect: (s) => s.tracks.A.lfos[1].points[0].x === 0 && s.tracks.A.lfos[1].points[2].x === 1 },
+  { name: 'curveSet (format 13): the drawn velocity curve, ends put at 0 and 1', make: () => ({ op: 'curveSet', trackId: 'A', index: 0, shape: { points: [{ x: 0.2, y: 0.1 }, { x: 0.5, y: 0.7, curve: -0.5 }, { x: 0.8, y: 0.9 }] } }),
+    expect: (s) => s.tracks.A.curves.length === 1 && s.tracks.A.curves[0].points[0].x === 0 && s.tracks.A.curves[0].points[2].x === 1 && s.tracks.A.curves[0].points[1].curve === -0.5 },
+  { name: 'patchLoad synth with a curve (format 13); left out = the straight line', make: () => ({ op: 'patchLoad', trackId: 'A', params: {}, curves: [{ points: [{ x: 0, y: 1 }, { x: 1, y: 0.5 }] }] }),
+    expect: (s) => s.tracks.A.curves.length === 1 && s.tracks.A.curves[0].points[1].y === 0.5 },
   { name: 'fxAdd track', make: () => ({ op: 'fxAdd', trackId: 'B', fx: createEffect(defs, 'delay', 'f3') }), expect: (s) => s.tracks.B.effects.length === 1 },
   { name: 'mixFxPut into an empty master slot', make: () => ({ op: 'mixFxPut', mixer: 0, slot: 3, effect: createSlotEffect(defs, 'delay', 'mf2') }),
     expect: (s) => s.mixer[0].slots[3].id === 'mf2' && s.mixer[0].slots[0].id === 'mf1' && s.mixer[0].slots[1] === null },
@@ -821,6 +825,12 @@ const BAD_CASES = [
   { name: 'lfoSet x going back', edit: { op: 'lfoSet', trackId: 'A', index: 0, shape: { points: [{ x: 0, y: 0 }, { x: 0.6, y: 1 }, { x: 0.4, y: 0 }, { x: 1, y: 0 }] } } },
   { name: 'lfoSet y missing', edit: { op: 'lfoSet', trackId: 'A', index: 0, shape: { points: [{ x: 0 }, { x: 1, y: 1 }] } } },
   { name: 'lfoSet on drums', edit: { op: 'lfoSet', trackId: 'B', index: 0, shape: { points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] } } },
+  { name: 'curveSet index out of range', edit: { op: 'curveSet', trackId: 'A', index: 1, shape: { points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] } } },
+  { name: 'curveSet one point', edit: { op: 'curveSet', trackId: 'A', index: 0, shape: { points: [{ x: 0, y: 0 }] } } },
+  { name: 'curveSet y not a number', edit: { op: 'curveSet', trackId: 'A', index: 0, shape: { points: [{ x: 0, y: 0 }, { x: 1, y: 'high' }] } } },
+  { name: 'curveSet on drums', edit: { op: 'curveSet', trackId: 'B', index: 0, shape: { points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] } } },
+  { name: 'patchLoad drums with curves', edit: { op: 'patchLoad', trackId: 'B', params: {}, curves: [{ points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] }] } },
+  { name: 'patchLoad synth with a bad curve', edit: { op: 'patchLoad', trackId: 'A', params: {}, curves: [{ points: [{ x: 0, y: 0 }] }] } },
   { name: 'fxAdd unknown type', edit: { op: 'fxAdd', trackId: 'B', fx: { id: 'f9', type: 'chorus', on: true, params: {} } } },
   { name: 'fxAdd over maxEffects', edit: { op: 'fxAdd', trackId: 'A', fx: createEffect(defs, 'delay', 'f9') } },
   { name: 'fxAdd id taken in chain', edit: { op: 'fxAdd', trackId: 'B', fx: createEffect(defs, 'delay', 'f3') }, prep: (s) => must(s, { op: 'fxAdd', trackId: 'B', fx: createEffect(defs, 'delay', 'f3') }) },
@@ -1119,9 +1129,9 @@ export function runChecks(recorded) {
     buildDefs(raw);
     return JSON.stringify(raw) === before;
   });
-  r.check('createSong is the current format (12) and empty, with the even-loudness pan law and no automation', () => {
+  r.check('createSong is the current format (13) and empty, with the even-loudness pan law and no automation', () => {
     const s = createSong(defs);
-    return FORMAT === 12 && OLDEST_FORMAT === 12 && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
+    return FORMAT === 13 && OLDEST_FORMAT === 13 && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
       s.panLaw === 'even' && JSON.stringify(s.autos) === '{}' &&
       JSON.stringify(s.markers) === '{}' && JSON.stringify(s.placements) === '{}' && JSON.stringify(s.patterns) === '{}' && JSON.stringify(s.sounds) === '{}' &&
       JSON.stringify(Object.keys(s)) === '["format","name","bpm","swing","panLaw","trackOrder","tracks","patternOrder","patterns","placements","markers","mixer","sounds","autos"]';
@@ -1227,8 +1237,8 @@ export function runChecks(recorded) {
     const kit = createTrack(defs, 'drums', 'z', 'Z', 0);
     return Object.keys(t.params).length === 4 && JSON.stringify(t.sound) === '{"kind":"builtin","id":"tone"}' && t.mods.length === 0 && t.lfos.length === 0 &&
       JSON.stringify(t.padSounds) === '{}' && syn.sound === null && kit.sound === null && JSON.stringify(kit.padSounds) === '{}' &&
-      JSON.stringify(Object.keys(t)) === '["id","name","kind","color","volume","pan","mute","solo","swing","mixer","params","mods","lfos","padNames","sound","padSounds","effects","arp","preset"]' &&
-      JSON.stringify(t.preset) === '{"id":"","name":""}';
+      JSON.stringify(Object.keys(t)) === '["id","name","kind","color","volume","pan","mute","solo","swing","mixer","params","mods","lfos","curves","padNames","sound","padSounds","effects","arp","preset"]' &&
+      JSON.stringify(t.preset) === '{"id":"","name":""}' && t.curves.length === 0 && kit.curves.length === 0 && syn.curves.length === defs.synth.curves.length;
   });
   r.check('the arpeggiator (format 11): every instrument starts with its arp Off and every setting at its default; Defs.arp from the data, or the built-in fallback', () => {
     const t = createTrack(defs, 'synth', 'y', 'Y', 0);
@@ -1563,7 +1573,7 @@ export function runChecks(recorded) {
 
   // ---- 3. Replay
   r.group = '3. Edit replay';
-  r.check('recorded.json loaded: song format 12, at least 100 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 100 && /** @type {any} */ (recorded).format === FORMAT ||
+  r.check('recorded.json loaded: song format 13, at least 100 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 100 && /** @type {any} */ (recorded).format === FORMAT ||
     'recorded.json missing, too short, or not of format ' + FORMAT);
   r.check('replay from an empty song gives the recorded hash (through openEditList)', () => {
     ok(recorded !== null, 'no recording');
@@ -3044,6 +3054,14 @@ export function runChecks(recorded) {
     const s = cleanAfter((raw) => { raw.tracks.A.mods.push({ id: 'm9', source: 'moon', target: 'osc1.level', amount: 1 }, { id: 'm8', source: 'env2', target: 'osc1.level', amount: 9 }); });
     return s.tracks.A.mods.map((m) => m.id + ':' + m.amount).join() === 'm1:0.5,m8:1' || JSON.stringify(s.tracks.A.mods);
   });
+  r.check('a broken drawn curve falls back to the straight line; a missing one is filled in (format 13)', () => {
+    const bad = cleanAfter((raw) => { raw.tracks.A.curves = [{ points: [{ x: 0.5, y: 0.3 }] }]; });
+    const gone = cleanAfter((raw) => { delete raw.tracks.A.curves; });
+    const kept = cleanAfter((raw) => { raw.tracks.A.curves = [{ points: [{ x: 0, y: 0.9, curve: 0.25 }, { x: 1, y: 0.1, curve: 0 }] }]; });
+    const straight = JSON.stringify({ points: [{ x: 0, y: 0, curve: 0 }, { x: 1, y: 1, curve: 0 }] });
+    return JSON.stringify(bad.tracks.A.curves[0]) === straight && JSON.stringify(gone.tracks.A.curves[0]) === straight && gone.tracks.A.curves.length === 1 &&
+      kept.tracks.A.curves[0].points[0].y === 0.9 && kept.tracks.A.curves[0].points[0].curve === 0.25 || JSON.stringify([bad.tracks.A.curves, gone.tracks.A.curves, kept.tracks.A.curves]);
+  });
   r.check('a broken LFO shape falls back to the default; missing LFOs are filled in', () => {
     const s = cleanAfter((raw) => { raw.tracks.A.lfos = [{ points: [{ x: 0.5, y: 0 }] }]; });
     return s.tracks.A.lfos.length === 2 && s.tracks.A.lfos[0].points.length === 3 && s.tracks.A.lfos[1].points[1].y === 1;
@@ -3262,6 +3280,8 @@ export function runChecks(recorded) {
         { points: [{ x: 0, y: 1, curve: 0.5 }, { x: 0.3, y: 0.2, curve: -1 }, { x: 1, y: 0.7, curve: 0.25 }] },
         { points: [{ x: 0, y: 0.4, curve: -0.5 }, { x: 1, y: 0.9, curve: 1 }] },
       ],
+      // Song format 13: the drawn velocity curve, not the straight line it starts as.
+      curves: [{ points: [{ x: 0, y: 0.3, curve: 0.5 }, { x: 0.4, y: 0.6, curve: -0.3 }, { x: 1, y: 0.8, curve: 0.2 }] }],
       effects: [{ id: 'sf1', type: 'delay', on: false, params: { time: 250, mix: 0.6, sync: 1 }, link: '' }],
       arp: { mode: 4, time: 3, gate: 0.85, range: 3, repeat: 2, slide: 0.35, chord: 2 }, preset: { id: 'lead-1', name: 'Bright lead' } } });
     must(s, { op: 'trackAdd', index: 0, track: { id: 'D', name: 'Kit', kind: 'drums', color: 9, volume: 0.4, pan: 0.8, mute: true, solo: true, swing: 0.25, mixer: 4, preset: { id: 'kit-1', name: 'Punch' },
@@ -3330,12 +3350,14 @@ export function runChecks(recorded) {
     ok(s.mixer.every((mt) => keys(mt) === 'name,color,volume,pan,mute,solo,slots,routes' && mt.slots.length === defs.limits.mixerSlots), 'mixer: ' + keys(s.mixer[0]));
     ok(keys(s.mixer[1].routes[0]) === 'to,amount' && JSON.stringify(s.mixer[1].routes) === '[{"to":0,"amount":0.4},{"to":2,"amount":0.7}]', 'route: ' + JSON.stringify(s.mixer[1].routes));
     ok(keys(s.mixer[0].slots[3]) === 'id,type,on,mix,params,link' && keys(s.mixer[2].slots[3]) === 'id,type,on,mix,params,link', 'slot effect: ' + keys(s.mixer[0].slots[3]));
-    ok(keys(s.tracks.S) === 'id,name,kind,color,volume,pan,mute,solo,swing,mixer,params,mods,lfos,padNames,sound,padSounds,effects,arp,preset' && keys(s.tracks.D) === keys(s.tracks.S) && keys(s.tracks.P) === keys(s.tracks.S), 'track: ' + keys(s.tracks.S));
+    ok(keys(s.tracks.S) === 'id,name,kind,color,volume,pan,mute,solo,swing,mixer,params,mods,lfos,curves,padNames,sound,padSounds,effects,arp,preset' && keys(s.tracks.D) === keys(s.tracks.S) && keys(s.tracks.P) === keys(s.tracks.S), 'track: ' + keys(s.tracks.S));
     ok(keys(s.tracks.S.arp) === 'mode,time,gate,range,repeat,slide,chord' && keys(s.tracks.D.arp) === keys(s.tracks.S.arp), 'arp: ' + keys(s.tracks.S.arp));
     ok(keys(s.tracks.S.preset) === 'id,name' && keys(s.tracks.D.preset) === 'id,name', 'preset: ' + keys(s.tracks.S.preset));
     ok(keys(s.tracks.P.sound) === 'kind,id' && keys(s.tracks.D.padSounds.snare) === 'kind,id', 'sound ref: ' + keys(s.tracks.P.sound));
     ok(keys(s.tracks.S.mods[0]) === 'id,source,target,amount,curve,via,way', 'mod: ' + keys(s.tracks.S.mods[0]));
     ok(keys(s.tracks.S.lfos[0]) === 'points' && keys(s.tracks.S.lfos[0].points[0]) === 'x,y,curve', 'lfo');
+    ok(s.tracks.S.curves.length === 1 && keys(s.tracks.S.curves[0]) === 'points' && keys(s.tracks.S.curves[0].points[0]) === 'x,y,curve' &&
+      s.tracks.D.curves.length === 0 && s.tracks.P.curves.length === 0, 'curves (format 13)');
     ok(keys(s.tracks.S.effects[0]) === 'id,type,on,params,link' && keys(s.tracks.D.effects[1]) === 'id,type,on,params,link', 'effect: ' + keys(s.tracks.S.effects[0]));
     ok(keys(s.patterns.PA) === 'id,name,color,lengthSteps,parts' && keys(s.patterns.PB) === keys(s.patterns.PA), 'pattern: ' + keys(s.patterns.PA));
     ok(keys(s.patterns.PA.parts.S) === 'notes,rowSteps', 'part: ' + keys(s.patterns.PA.parts.S));
@@ -3368,7 +3390,7 @@ export function runChecks(recorded) {
       for (const key of Object.keys(t)) {
         if (key === 'id' || key === 'kind') continue;
         // Fields another kind of instrument has no use for (always empty there).
-        if (t.kind !== 'synth' && (key === 'mods' || key === 'lfos')) continue;
+        if (t.kind !== 'synth' && (key === 'mods' || key === 'lfos' || key === 'curves')) continue;
         if (t.kind !== 'drums' && (key === 'padNames' || key === 'padSounds')) continue;
         if (t.kind !== 'sampler' && key === 'sound') continue;
         if (t.kind === 'drums' && key === 'arp') continue; // a kit has no arpeggiator (format 11)
@@ -3380,6 +3402,7 @@ export function runChecks(recorded) {
     }
     for (const m of s.tracks.S.mods) ok(m.amount !== 0 && m.curve !== 0 && m.via !== '' && m.way !== '', 'mod ' + m.id);
     ok(s.tracks.S.lfos.every((l) => l.points.every((p) => p.curve !== 0)), 'an LFO point with curve 0');
+    ok(s.tracks.S.curves.every((l) => l.points.every((p) => p.curve !== 0)), 'a curve point with curve 0');
     ok(Object.keys(s.tracks.D.padNames).length === defs.drums.pads.length, 'a pad without a name');
     const pa = s.patterns.PA;
     ok(pa.name !== '' && pa.color !== -1 && pa.lengthSteps !== 16 && Object.keys(pa.parts).length === 2, 'pattern PA');
@@ -3516,6 +3539,7 @@ export function runChecks(recorded) {
       { op: 'paramSet', trackId: 'P', param: 'loop.mode', value: 0 },
       { op: 'patchLoad', trackId: 'P', params: { 'play.start': 0.25 }, sound: null },
       { op: 'lfoSet', trackId: 'S', index: 1, shape: { points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] } },
+      { op: 'curveSet', trackId: 'S', index: 0, shape: { points: [{ x: 0, y: 1 }, { x: 1, y: 0 }] } },
       { op: 'patchLoad', trackId: 'D', params: { 'kick.tune': -5 }, padNames: { snare: 'Snap' } },
       { op: 'fxSet', trackId: 'D', fxId: 'df1', key: 'link', value: '' },
       { op: 'fxMove', trackId: 'D', fxId: 'df2', index: 0 },

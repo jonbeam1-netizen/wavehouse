@@ -6,14 +6,16 @@
 //   noteOff    { pitch, via: 'midi' }            (also a note-on with velocity 0, as keyboards send)
 //   pitchBend  { value: -1..1 }                  (0 = the wheel in the middle)
 //   modWheel   { value: 0..1 }                   (controller 1)
+//   the sustain pedal (controller 64, batch 5b): handed to input/sustain.js through deps.pedal
+//              ('midi', down: value 64 or more); it holds back the noteOffs while it is down
 //   midiStatus { state, devices: {id, name}[], choice }   whenever how MIDI stands changes:
 //              'off' (nothing asked), 'asking' (the browser is asked), 'on', 'unavailable' (this
 //              browser has no Web MIDI), 'denied' (the browser or the player said no)
 //
 // Web MIDI is asked for only when the player picks a keyboard in Settings (use()), never at start
 // unless a keyboard was picked before: the browser may show a question the first time. Every
-// channel plays (a keyboard on any channel works). Other messages (the sustain pedal, aftertouch,
-// other controllers) are left alone for now.
+// channel plays (a keyboard on any channel works). Other messages (aftertouch, other controllers)
+// are left alone for now.
 //
 //   const midi = startMidi({ emit, signal })
 //   midi.use(choice)     '' = none (lets go of every MIDI note), 'all' = every keyboard plugged in,
@@ -44,7 +46,7 @@ import { ACTION_NOTE_ON, ACTION_NOTE_OFF, ACTION_PITCH_BEND, ACTION_MOD_WHEEL, A
 const NAME_MAX = 60;
 
 /**
- * @param {{emit: (type: string, fields: Object) => void, signal: AbortSignal}} deps
+ * @param {{emit: (type: string, fields: Object) => void, signal: AbortSignal, pedal?: (source: string, down: boolean) => void}} deps
  * @returns {MidiLayer}
  */
 export function startMidi(deps) {
@@ -79,6 +81,8 @@ export function startMidi(deps) {
   function releaseAll() {
     for (const pitch of held) emit(ACTION_NOTE_OFF, { pitch, via: 'midi' });
     held.clear();
+    // The pedal lifts too (after the keys: nothing is left held by it).
+    if (deps.pedal) deps.pedal('midi', false);
   }
 
   /**
@@ -102,6 +106,8 @@ export function startMidi(deps) {
       emit(ACTION_PITCH_BEND, { value: raw < 0 ? raw / 8192 : raw / 8191 });
     } else if (kind === 0xb0 && a === 1) {
       emit(ACTION_MOD_WHEEL, { value: b / 127 });
+    } else if (kind === 0xb0 && a === 64) {
+      if (deps.pedal) deps.pedal('midi', b >= 64);
     }
   }
 

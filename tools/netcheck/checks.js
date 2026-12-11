@@ -164,9 +164,10 @@ export async function runNetChecks(timing, onResult) {
     return s.reason === 'full' && host.room.status().players.length === 4 || JSON.stringify(s);
   });
 
-  await check('this play-test speaks net protocol 12 and song format 12 (hello and accept carry the protocol; the song carries routes, its pan law, its automation clips, every instrument\'s arp and the name of its sound)', () => {
-    return PROTOCOL === 12 && FORMAT === 12 && make.hello('v', 'g', {}).protocol === 12 && make.accept('v').protocol === 12
-      && host.store.song.format === 12 && g1.store.song.format === 12
+  await check('this play-test speaks net protocol 13 and song format 13 (hello and accept carry the protocol; the song carries routes, its pan law, its automation clips, every instrument\'s arp, the name of its sound and every synth\'s drawn curves)', () => {
+    return PROTOCOL === 13 && FORMAT === 13 && make.hello('v', 'g', {}).protocol === 13 && make.accept('v').protocol === 13
+      && host.store.song.format === 13 && g1.store.song.format === 13
+      && g1.store.song.trackOrder.every((/** @type {string} */ id) => Array.isArray(g1.store.song.tracks[id].curves) && g1.store.song.tracks[id].curves.length === (g1.store.song.tracks[id].kind === 'synth' ? 2 : 0))
       && g1.store.song.trackOrder.every((/** @type {string} */ id) => !!g1.store.song.tracks[id].preset) && Array.isArray(g1.store.song.mixer) && !('master' in g1.store.song)
       && !!g1.store.song.autos && typeof g1.store.song.autos === 'object'
       && g1.store.song.trackOrder.every((/** @type {string} */ id) => !!g1.store.song.tracks[id].arp)
@@ -229,6 +230,53 @@ export async function runNetChecks(timing, onResult) {
     const s = old.room.status();
     old.transport.dispose();
     return s.reason === 'version' && host.room.status().players.length === 4 || JSON.stringify(s);
+  });
+
+  await check('a player on net protocol 12 (the builds before the drawn velocity and note curves) is refused like another version, even with the same play-test number', async () => {
+    const old = makePlayer(loop, 'old12', timing);
+    // Its hello says protocol 12: every hello sent while it joins is changed on its way out.
+    const realStringify = JSON.stringify;
+    /** @type {any} */ (JSON).stringify = function (/** @type {any} */ v, /** @type {any[]} */ ...rest) {
+      if (v && typeof v === 'object' && v.type === 'hello') v = Object.assign({}, v, { protocol: 12 });
+      return realStringify.call(JSON, v, ...rest);
+    };
+    try {
+      await old.room.join(code);
+      await waitFor(() => old.transport.status().phase === 'failed', 3000, 'refuse');
+    } finally {
+      /** @type {any} */ (JSON).stringify = realStringify;
+    }
+    const s = old.room.status();
+    old.transport.dispose();
+    return s.reason === 'version' && host.room.status().players.length === 4 || JSON.stringify(s);
+  });
+
+  await check('drawn curves travel (format 13): a friend drags a synth\'s velocity curve (every step thinned like an LFO shape), another draws its note curve and routes "Velocity (curve)"; every PC ends the same, undo is the friend\'s own', async () => {
+    const syn = host.store.song.trackOrder.find((t) => host.store.song.tracks[t].kind === 'synth');
+    if (!syn) return 'no synth in the room\'s song';
+    const start = JSON.stringify(host.store.song.tracks[syn].curves);
+    for (let v = 0; v < 6; v++) {
+      ok(g1.store.request({ op: 'curveSet', trackId: syn, index: 0, shape: { points: [{ x: 0, y: 0, curve: 0.1 * v }, { x: 0.5, y: 0.2 + v / 20, curve: 0 }, { x: 1, y: 1, curve: 0 }] } }, { gesture: 'g1-curve' }), 'vel ' + v);
+    }
+    ok(g2.store.request({ op: 'curveSet', trackId: syn, index: 1, shape: { points: [{ x: 0, y: 1, curve: 0 }, { x: 1, y: 0, curve: -0.5 }] } }), 'note');
+    ok(g2.store.request({ op: 'modAdd', trackId: syn, mod: { id: 'g2-velc', source: 'velc', target: 'filter1.cutoff', amount: 0.3 } }), 'route');
+    await settle(loop, everyone);
+    const h = hashSong(host.store.song);
+    const same = [g1, g2, g3].every((p) => hashSong(p.store.song) === h);
+    const c = host.store.song.tracks[syn].curves;
+    const dragged = c[0].points.length === 3 && Math.abs(c[0].points[1].y - 0.45) < 1e-9 && Math.abs(c[0].points[0].curve - 0.5) < 1e-9;
+    const drawn = c[1].points.length === 2 && c[1].points[0].y === 1;
+    const routed = host.store.song.tracks[syn].mods.some((/** @type {any} */ m) => m.source === 'velc');
+    g1.store.undo();
+    await settle(loop, everyone);
+    const backVel = JSON.stringify(host.store.song.tracks[syn].curves[0]) === JSON.stringify(JSON.parse(start)[0]);
+    const keptNote = host.store.song.tracks[syn].curves[1].points[0].y === 1;
+    g2.store.undo();
+    g2.store.undo();
+    await settle(loop, everyone);
+    const back = JSON.stringify(host.store.song.tracks[syn].curves) === start && !host.store.song.tracks[syn].mods.some((/** @type {any} */ m) => m.source === 'velc');
+    const sameEnd = [g1, g2, g3].every((p) => hashSong(p.store.song) === hashSong(host.store.song));
+    return same && dragged && drawn && routed && backVel && keptNote && back && sameEnd || JSON.stringify({ same, dragged, drawn, routed, backVel, keptNote, back, sameEnd });
   });
 
   await check('arp edits travel: a friend switches an instrument\'s arp on and drags its gate, another picks a chord; every PC ends the same, undo is the friend\'s own', async () => {

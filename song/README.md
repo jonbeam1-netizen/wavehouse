@@ -18,7 +18,7 @@ The song itself as plain data, and the only code that changes it.
 | `defs.js` | Turns the data files into one `Defs` object |
 | `hash.js` | The song's fingerprint |
 
-## How a song is put together (format 12, the FL way)
+## How a song is put together (format 13, the FL way)
 
 - **Instruments** are `song.tracks` (kind `synth`, `drums` or `sampler`), in the order of `song.trackOrder`. An instrument has its sound, its own effects, volume, pan, mute, solo, its share of the swing, and `mixer`: the number of the mixer track it plays into (0 = the master). It owns no patterns.
 - **A pattern is one thing for the whole song and holds every instrument.** `song.patterns`, in the order of `song.patternOrder`. A pattern has an id, a name (`''` shows as "Pattern N" by its place in the list), a colour (`-1` = the default), a length in steps, and `parts`: per instrument (by track id) its `notes` and its `rowSteps` (a loop length per row).
@@ -218,3 +218,9 @@ Two things the windows do that the song does not ask for:
 
 - **The same pattern twice over the same stretch** (on two lanes) is allowed, by the edits and by every playlist tool (item 73). It does not play twice: where blocks of one pattern lie over each other in time, only the block on the highest lane plays that stretch (`placementSpans` in `song.js`, "top plays first"), and the playlist dims and hatches the quiet part of the lower block. Blocks of different patterns always all play.
 - **A song keeps at least one pattern.** Deleting the last one is a batch of `patternRemove` and `patternAdd` (a fresh, empty one), so it is one undo step.
+
+## Format 13 (batch 5b): the drawn velocity and note curves
+
+- A synth track has `curves`: one shape per entry of `data/synthParams.json` `curves` (0 the velocity curve, 1 the note curve), in the LFO shape format. Drums and samplers have `[]`.
+- Edit `curveSet` (trackId, index, shape), like `lfoSet`; `patchLoad` takes `curves` (left out = straight lines).
+- `song/convert.js` 12 -> 13 gives every synth straight lines, which sound exactly like before (the new sources `velc` and `notec` are not routed in an old song). Recorded proof: `tools/oldsongs/song12.json`, print f12-curves.
