@@ -9,5 +9,7 @@
   "openTimeoutMs": 3000,
   "_aboutOpen": "If the browser's song storage does not answer within this time, songs are not saved in this browser for this visit.",
   "maxFileBytes": 50000000,
-  "_aboutMaxFile": "A song file bigger than this is not opened. Loaded sounds travel inside the file as text (about a third bigger than their samples), so a song with the most sounds allowed (32 MB of samples) needs about 43 MB."
+  "_aboutMaxFile": "A song file bigger than this is not opened. Loaded sounds travel inside the file as text (about a third bigger than their samples), so a song with the most sounds allowed (32 MB of samples) needs about 43 MB.",
+  "myPresets": { "maxCount": 200, "maxNameLength": 40, "maxStoreBytes": 2000000, "maxFileBytes": 4000000 },
+  "_aboutMyPresets": "Batch 3: the player's own presets (My sounds, myPresets.js): how many, the longest name, the most text the storage entry may hold, and the biggest presets file read."
 }

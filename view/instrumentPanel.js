@@ -154,8 +154,9 @@ const FOLD_SLACK = 0.05;
 const FLOOR_SLACK = 0.004;
 
 /**
- * @param {{defs: Defs, lfoSyncBeats: number[], tuning?: any, layouts?: any}} ctx
- *        layouts: data/layouts.json (the design sizes, floors and largest scales of the kinds)
+ * @param {{defs: Defs, lfoSyncBeats: number[], tuning?: any, layouts?: any, screen?: Object<string, any>}} ctx
+ *        layouts: data/layouts.json (the design sizes, floors and largest scales of the kinds);
+ *        screen: data/hints.json "screen" (batch 3: the preset bar's "Save preset")
  */
 export function createInstrumentPanel(ctx) {
   const defs = ctx.defs;
@@ -210,9 +211,9 @@ export function createInstrumentPanel(ctx) {
     smpBar.append(btn);
   }
 
-  const presets = createPresetBrowser({ presets: defs.presets.synth });
+  const presets = createPresetBrowser({ presets: defs.presets.synth, words: ctx.screen });
   // The sampler's presets: the same bar with its own list (no kinds: there are few), no A / B or Random.
-  const smpPresets = createPresetBrowser({ presets: defs.presets.sampler || [], kinds: false, extras: false });
+  const smpPresets = createPresetBrowser({ presets: defs.presets.sampler || [], kinds: false, extras: false, words: ctx.screen });
 
   const undo = /** @type {HTMLButtonElement} */ (W.el('button', 'icon-btn inst-undo', '↶'));
   const redo = /** @type {HTMLButtonElement} */ (W.el('button', 'icon-btn inst-redo', '↷'));

@@ -18,6 +18,8 @@ import { createRecorder } from './appRecord.js';
 import { createAutoActions } from './appAuto.js';
 import { createBrowserActions } from './appBrowser.js';
 import { createTapTempo } from './appTap.js';
+import { createMineActions } from './appMine.js';
+import { createPrefsActions } from './appPrefs.js';
 import { soundEntry, dropOutcome } from './view/soundBank.js';
 import { DRUM_BASE_PITCH } from './song/song.js';
 import * as A from './input/actions.js';
@@ -61,6 +63,7 @@ import { word } from './view/words.js';
  * @property {ReturnType<typeof import('./windows.js').createWindowManager>} windows   the window manager
  * @property {import('./soundShelf.js').Shelf} [sounds]   players' own sounds on this PC (stage 4a); the
  *           sound actions of appSounds.js are made here when it is given (app.sounds)
+ * @property {Object<string, any>} [words]   data/hints.json "screen" (batch 3: My sounds' sentences)
  */
 
 /** Actions the keyboard's shortcuts send (ignored while a menu or dialog is open). */
@@ -110,7 +113,8 @@ export function createApp(deps) {
     const su = /** @type {any} */ (ui).synthUi;
     if (su && (su.ctlMenu || su.blockMenu)) return true;
     return ui.menu !== '' || ui.fxAddOpen !== '' || ui.openChoice !== '' || ui.presetOpen || ui.seqMenu !== null || ui.rollMenu !== null || ui.plMenu !== null || ui.patMenu !== null
-      || ui.slotPop !== null || ui.routeMenu !== null || ui.routePop !== null || ui.stripMenu >= 0 || ui.soundMenu !== null || ui.agree !== null || ui.titleSettings;
+      || ui.slotPop !== null || ui.routeMenu !== null || ui.routePop !== null || ui.stripMenu >= 0 || ui.soundMenu !== null || ui.agree !== null || ui.titleSettings
+      || ui.mine.ask !== null || ui.mine.renaming !== '';
   }
 
   /**
@@ -685,6 +689,14 @@ export function createApp(deps) {
   // Batch 1: the Browser's preview and search boxes (appBrowser.js), and Tap tempo (appTap.js).
   const browserActs = createBrowserActions({ defs, store, engine, ui, settings, saveSettings: deps.saveSettings, redraw, patchEdit: (t, p) => patchEdit(t, p) });
   const tapTempo = createTapTempo({ defs, store, engine, ui, redraw });
+  // Batch 3: My sounds, the player's own presets (appMine.js), and Settings' own defaults (appPrefs.js).
+  const mine = createMineActions({
+    defs, store, ui, redraw, filesConfig: deps.filesConfig, words: deps.words,
+    say: (text, error) => { if (songs) songs.say(text, error); },
+  });
+  /** @type {((n: number) => {octave: number, base: number})|null} the input layer's setOctave (setPiano) */
+  let pianoOctave = null;
+  const prefs = createPrefsActions({ ui, settings, saveSettings: deps.saveSettings, redraw, piano: () => pianoOctave });
 
   const autos = createAutoActions({
     defs, store, sessionStore, ui, redraw, position: deps.position,
@@ -739,6 +751,8 @@ export function createApp(deps) {
     if (type === A.ACTION_SAVE_FILE && action.via === 'key' && ui.screen !== 'work') return;
     if (browserActs.handle(type, action)) return;
     if (tapTempo.handle(type, action)) return;
+    if (mine.handle(type, action)) return;
+    if (prefs.handle(type, action)) return;
     // Item 57: the record button, the metronome, the count-in, snap while recording.
     if (rec.handle(type, action)) return;
     // Item 58: automation clips and the Automation window (appAuto.js).
@@ -1157,6 +1171,20 @@ export function createApp(deps) {
     if (settings.midiInput) midi.use(settings.midiInput);
   }
 
+  /**
+   * Batch 3 (item 22 A): the input layer's piano octave, handed over by main.js once the key map
+   * is read; the octave kept in Settings is put on it then.
+   * @param {(n: number) => {octave: number, base: number}} setOctave
+   * @returns {void}
+   */
+  function setPiano(setOctave) {
+    pianoOctave = setOctave;
+    const got = setOctave(settings.pcOctave || 0);
+    ui.pcBase = got.base;
+    redraw('piano');
+    redraw('roll');
+  }
+
   const songActions = songs;
   let followWasPlaying = false;
   /**
@@ -1182,5 +1210,5 @@ export function createApp(deps) {
     if (r && r.status().role !== 'none') r.leave();
   }
 
-  return { handle, afterEdit, ensureTables, select, say: songActions.say, room: songActions.room, windows: wins, sounds: ownSounds, setMidi, recorder: rec, autos, browser: browserActs, tap: tapTempo, goodbye, follow };
+  return { handle, afterEdit, ensureTables, select, say: songActions.say, room: songActions.room, windows: wins, sounds: ownSounds, setMidi, setPiano, mine, recorder: rec, autos, browser: browserActs, tap: tapTempo, goodbye, follow };
 }

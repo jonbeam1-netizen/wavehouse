@@ -363,6 +363,76 @@
     "browser.loadBank": {
       "text": "Gives it to the selected sampler (or the picked pad of a kit)."
     },
+    "mine.caption": {
+      "name": "My sounds",
+      "text": "Your own presets, kept on this PC. Save one from an instrument’s preset bar."
+    },
+    "mine.sound": {
+      "text": "One of your own presets. Click to hear it. Double-click it, or click its arrow, to load it.",
+      "how": "Click: hear · Double-click: load · Drag: onto an instrument"
+    },
+    "mine.load": {
+      "text": "Loads it on the selected instrument. Friends in your room get the whole sound."
+    },
+    "mine.rename": {
+      "text": "Give this preset of yours another name (on this PC only)."
+    },
+    "mine.export": {
+      "text": "Saves this preset to a file, to keep or to give to a friend."
+    },
+    "mine.delete": {
+      "text": "Takes this preset out of My sounds. It asks first."
+    },
+    "mine.deleteYes": {
+      "text": "Deletes it from My sounds. “Bring back” undoes it."
+    },
+    "mine.keep": {
+      "name": "Keep",
+      "text": "Keeps it: nothing is deleted."
+    },
+    "mine.bringBack": {
+      "name": "Bring back",
+      "text": "Puts the preset you deleted last back in My sounds."
+    },
+    "mine.noteClose": {
+      "text": "Closes this note."
+    },
+    "mine.exportAll": {
+      "name": "Save all to a file",
+      "text": "Saves every preset of My sounds into one file."
+    },
+    "mine.import": {
+      "name": "Import",
+      "text": "Adds the presets of a file (made with “Save to a file”) to My sounds. Each is checked first."
+    },
+    "mine.saveBar": {
+      "name": "Save preset",
+      "text": "Keeps this sound as it is now in My sounds, on this PC. It asks for a name."
+    },
+    "mine.saveMenu": {
+      "name": "Save as my preset",
+      "text": "Keeps this instrument’s sound in My sounds, on this PC. It asks for a name."
+    },
+    "mine.askSave": {
+      "name": "Save",
+      "text": "Keeps the sound under this name in My sounds (Enter does it too)."
+    },
+    "settings.pcOctave": {
+      "name": "PC piano",
+      "text": "The note the Z key plays. The - and = keys move it too."
+    },
+    "settings.rollSnap": {
+      "name": "Piano roll snap",
+      "text": "What the piano roll snaps to when the game starts. Picked now, it changes at once."
+    },
+    "settings.plSnap": {
+      "name": "Playlist snap",
+      "text": "What the playlist snaps to when the game starts. Picked now, it changes at once."
+    },
+    "settings.noteLen": {
+      "name": "New note length",
+      "text": "How long a new note in the piano roll is at first."
+    },
     "tapTempo": {
       "name": "Tap tempo",
       "text": "Tap with the beat: the tempo follows. Stop for 2 seconds to set it.",
@@ -709,6 +779,63 @@
     "settings.browser": "Browser",
     "settings.preview": "Hear a sound when you click it",
     "settings.previewOn": "On: a click on a sound in the Browser plays it, short and quiet. Double-click or drag to load it.",
-    "settings.previewOff": "Off: a click on a sound in the Browser does nothing. Double-click or drag to load it."
+    "settings.previewOff": "Off: a click on a sound in the Browser does nothing. Double-click or drag to load it.",
+    "mine.caption": "My sounds",
+    "mine.exportAll": "Save all to a file",
+    "mine.import": "Import…",
+    "mine.empty": "Nothing here yet. In an instrument’s preset bar (or its ⋯ menu in the sequencer), “Save preset” keeps its sound here, on this PC.",
+    "mine.bringBack": "Bring back",
+    "mine.noteClose": "Close this note",
+    "mine.deleteAsk": "Delete for good?",
+    "mine.delete": "Delete",
+    "mine.keep": "Keep",
+    "mine.renameField": "New name",
+    "mine.load": "Load",
+    "mine.rename": "Rename",
+    "mine.export": "Save to a file",
+    "mine.deleteLabel": "Delete",
+    "mine.saveBar": "Save preset",
+    "mine.saveMenu": "Save as my preset…",
+    "mine.askTitle": "Save as my preset",
+    "mine.askName": "Name",
+    "mine.askFoot": "Kept on this PC, in the Browser under My sounds. When you load it into a song, friends hear it too.",
+    "mine.askSave": "Save",
+    "mine.askReplace": "Replace",
+    "mine.askCancel": "Cancel",
+    "mine.askTaken": "My sounds already has a sound with this name: saving replaces it.",
+    "mine.kindSynth": "synth",
+    "mine.kindSampler": "sampler",
+    "mine.saved": "Saved to My sounds: “{name}”.",
+    "mine.replaced": "Replaced “{name}” in My sounds.",
+    "mine.soundLeft": "Its sound file stays in this song: the preset keeps the sampler’s settings.",
+    "mine.noName": "Type a name first.",
+    "mine.tooMany": "My sounds is full ({n} sounds). Delete some first.",
+    "mine.full": "My sounds is full (it may hold about 2 MB). Delete some first.",
+    "mine.blocked": "This browser does not let the game keep things (a private window?), so it is not kept.",
+    "mine.cannot": "This sound could not be kept.",
+    "mine.deleted": "Deleted “{name}” from My sounds.",
+    "mine.back": "“{name}” is back in My sounds.",
+    "mine.nothing": "Nothing in My sounds to save yet.",
+    "mine.allFile": "My sounds",
+    "mine.exported": "Saved to your downloads as “{file}”.",
+    "mine.importNotFile": "That is not a file.",
+    "mine.importTooBig": "That file is too big to be presets.",
+    "mine.importBroken": "That file could not be read: it is not a presets file of this game.",
+    "mine.importNotPresets": "That file is not a presets file of this game.",
+    "mine.importNewer": "That presets file is from a newer play-test. Update the game first.",
+    "mine.importEmpty": "That presets file has no sounds in it.",
+    "mine.importNone": "No sound in that file could be added.",
+    "mine.imported": "Added {n} to My sounds.",
+    "mine.importRefused": "{n} did not pass the checks and were left out.",
+    "mine.importFull": "{n} did not fit (My sounds is full).",
+    "settings.notes": "Notes and grids",
+    "settings.pcOctave": "PC piano starts at",
+    "settings.pcOctaveSay": "The note the Z key plays. The - and = keys move it an octave too; it is kept.",
+    "settings.rollSnap": "Piano roll snap",
+    "settings.rollSnapSay": "What the piano roll snaps to when the game starts.",
+    "settings.plSnap": "Playlist snap",
+    "settings.plSnapSay": "What the playlist snaps to when the game starts.",
+    "settings.noteLen": "New note length",
+    "settings.noteLenSay": "How long a new note in the piano roll is at first. After that it takes the length of the last note you touched."
   }
 }

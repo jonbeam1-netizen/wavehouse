@@ -6,6 +6,7 @@
 //            engine.applyEdit(edit), app.afterEdit(edit) -> redraw(kind) -> the views, once a frame
 import { GAME_NAME, PLAYTEST, PLAYTEST_DATE } from './version.js';
 import { loadSettings, saveSettings } from './save.js';
+import { applyPrefs } from './appPrefs.js';
 import { loadData } from './dataLoader.js';
 import { createSong } from './song/song.js';
 import { shownSong, autoKey } from './song/auto.js';
@@ -133,6 +134,8 @@ async function boot() {
   ui.previewOn = settings.preview !== false;
   // Batch 2 (item 22 H): follow the play marker, this player's own, kept on this PC.
   ui.follow = settings.follow !== false;
+  // Batch 3 (items 22 A, C): the snaps and the new note length this player starts with.
+  applyPrefs(ui, settings);
   const autosave = createAutosave({
     library, store, id: '', config: filesConfig,
     onStatus: (st) => {
@@ -408,6 +411,7 @@ async function boot() {
     sessionPosition: () => sessionPosition,
     windows,
     sounds: shelf, // stage 4a
+    words: hintsFile && hintsFile.screen ? hintsFile.screen : {}, // batch 3
   });
   // ---- stage 4a/4b: loading sounds, the setting "take sounds from friends", the engine's hook-up and
   // the screens' marks (appSounds.js, made by app.js with the shelf).
@@ -500,7 +504,11 @@ async function boot() {
   app.setMidi(input.midi);
   // An instrument window is built the first time it opens: its drawing surfaces come then.
   workspace.onSurface = (s) => { input.registerSurface(s); };
-  input.ready.then(() => { ui.pcBase = input.octave().base; ui.pcKeys = input.pcKeys(); redraw('piano'); redraw('roll'); });
+  input.ready.then(() => {
+    ui.pcKeys = input.pcKeys();
+    // Batch 3 (item 22 A): the octave kept in Settings goes on the PC piano.
+    app.setPiano(input.setOctave);
+  });
 
   // The browser window's size decides the size class of the layouts (windows.js). Reading the size
   // is not reading a device, so it lives here in the glue; every redraw checks it too.
@@ -529,6 +537,8 @@ async function boot() {
         audit: (root) => workspace.hintBar.audit(shownSong(soloSong(store.song, ui), ui.autoShown), ui, root),
         file: () => workspace.hintBar.file,
       },
+      /** Batch 3: My sounds (the player's own presets): the list, and read it again from storage. */
+      mine: { list: () => app.mine.list(), reload: () => app.mine.reload() },
       /** @returns {number} loudest sample going to the speakers right now (0 when muted) */
       outputPeakNow: () => engine.outputPeakNow(),
       /** @returns {import('./engine/engine.js').EngineInfo} */

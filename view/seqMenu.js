@@ -4,7 +4,8 @@
 // steps) with a small picture of the result.
 // One for an instrument (its own line): open its piano roll, the tools for its steps (while its
 // line shows steps), step rows for each key (a synth), its name, its colour, its share of the
-// song's swing, and remove.
+// song's swing, and remove. Batch 3 (item 22 L): a synth's or a sampler's "Save as my preset…"
+// (it asks for a name, then keeps the sound in My sounds on this PC; appMine.js).
 // A new row tool is one more line in the row page below.
 // It only draws from the uiState; appSeq.js does the work (the name, the colour and removing an
 // instrument are track actions that app.js does).
@@ -15,7 +16,7 @@ import { TRACK_COLORS } from '../song/song.js';
 import { EUCLID_SPANS, EUCLID_MAX, HUMANIZE_AMOUNTS, euclidSpan } from '../uiState.js';
 import {
   ACTION_CANCEL, ACTION_SEQ_ROW_TOOL, ACTION_SEQ_MENU_PAGE, ACTION_SEQ_MENU, ACTION_SEQ_FOLD, ACTION_ROLL_OPEN,
-  ACTION_TRACK_RENAME, ACTION_TRACK_COLOR, ACTION_TRACK_REMOVE,
+  ACTION_TRACK_RENAME, ACTION_TRACK_COLOR, ACTION_TRACK_REMOVE, ACTION_MINE_ASK,
 } from '../input/actions.js';
 
 /** @typedef {import('../uiState.js').UiState} UiState */
@@ -82,9 +83,10 @@ function stepper(id, name, choices) {
 }
 
 /**
+ * @param {Object<string, any>} [words]   data/hints.json "screen"
  * @returns {{el: HTMLElement, update: (ui: UiState, info: MenuInfo|null) => void}}
  */
-export function createSeqMenu() {
+export function createSeqMenu(words) {
   const root = W.el('div', 'seq-menu-pop');
   root.hidden = true;
   // A see-through cover behind the menu: a click anywhere else closes it.
@@ -151,6 +153,8 @@ export function createSeqMenu() {
   const openRoll = button('menu-item', 'Open the piano roll', ACTION_ROLL_OPEN, {}, 'Write this instrument’s notes for the picked pattern in the piano roll');
   const stepTools = button('menu-item', 'Step tools…', ACTION_SEQ_MENU, {}, 'Fill, even spread, shift, copy and paste, length, humanize and clear for the steps on this line');
   const keyRows = button('menu-item', 'Step rows for each key', ACTION_SEQ_FOLD, {}, 'Open this synth into a row of steps for every key it plays, with a line to add more keys');
+  const saveMine = button('menu-item seq-menu-mine', words && typeof words['mine.saveMenu'] === 'string' ? words['mine.saveMenu'] : 'Save as my preset…', ACTION_MINE_ASK, {}, '');
+  saveMine.dataset.hint = 'mine.saveMenu';
   const nameField = /** @type {HTMLInputElement} */ (W.el('input', 'name-field seq-menu-field'));
   nameField.type = 'text';
   nameField.maxLength = 64;
@@ -175,7 +179,7 @@ export function createSeqMenu() {
   swingLine.dataset.hint = 'How much of the song’s swing this instrument takes: 100% swings with the song, 0% plays straight.';
   const removeTrack = button('menu-item seq-menu-danger', 'Remove instrument', ACTION_TRACK_REMOVE, {}, 'Take this instrument out of the song, with its notes in every pattern. Undo brings it back.');
   trackPage.append(
-    openRoll, stepTools, keyRows,
+    openRoll, stepTools, keyRows, saveMine,
     W.el('div', 'menu-rule'),
     line('Name', [nameField]),
     line('Colour', [swatches]),
@@ -212,6 +216,8 @@ export function createSeqMenu() {
         stepTools.hidden = !info.lineSteps;
         keyRows.dataset.id = info.trackId;
         keyRows.hidden = !info.synth;
+        saveMine.dataset.id = info.trackId;
+        saveMine.hidden = info.kind !== 'synth' && info.kind !== 'sampler';
         W.setText(keyRows, info.open ? 'Fold the step rows' : 'Step rows for each key');
         nameField.dataset.id = info.trackId;
         // The typed name is left alone while it is being typed.

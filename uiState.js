@@ -64,9 +64,11 @@ import { createWinState } from './windows.js';
  * @property {Object<number, number>} patternLen   the length (steps) a pattern gets when a song with no pattern
  *                                           gets its first one, by pattern number
  * @property {boolean} fullscreen            item 68: the page fills the screen (the top bar's button shows it)
- * @property {{kits: string, samplers: string, bank: string}} browserQuery   batch 1: what is typed in the
+ * @property {{kits: string, samplers: string, bank: string, mine: string}} browserQuery   batch 1: what is typed in the
  *                                           Browser's search boxes of the drum kits, the sampler presets and the
- *                                           built-in sounds (the synth sounds' box is synthUi.query)
+ *                                           built-in sounds (the synth sounds' box is synthUi.query); batch 3: "My sounds"
+ * @property {MineUi} mine                   batch 3 (item 22 L): the player's own presets on screen (appMine.js)
+ * @property {Prefs} prefs                   batch 3 (item 22 A, C): this player's own defaults (Settings; kept on this PC)
  * @property {boolean} previewOn             batch 1: a click on a sound in the Browser plays it (Settings; kept on this PC)
  * @property {string} previewId              batch 1: the Browser's sound being heard now ('' = none), lit in its list
  * @property {{offset: number, label: string}[]} pcKeys   batch 1: the PC keys of the piano (data/keymap.json, from
@@ -293,6 +295,28 @@ export function soloSong(song, ui) {
   return out;
 }
 
+/**
+ * Batch 3 (item 22 L): "My sounds", the player's own presets, as the screens show them. The list
+ * itself is in defs.mine (appMine.js keeps it; myPresets.js stores it).
+ * @typedef {Object} MineUi
+ * @property {number} count       how many there are
+ * @property {number} version     goes up on every change of the list (the Browser draws it again)
+ * @property {{trackId: string, name: string}|null} ask   "Save as my preset" is asking for a name
+ * @property {string} renaming    the id being renamed in the Browser ('' = none)
+ * @property {string} confirm     the id whose delete waits for a yes ('' = none)
+ * @property {{preset: any, index: number}|null} gone   the one deleted last, for "Bring back"
+ * @property {{text: string, error: boolean}|null} note   what the last save, import or export did
+ */
+
+/**
+ * Batch 3 (items 22 A, C): this player's own defaults, from Settings (kept on this PC, save.js).
+ * @typedef {Object} Prefs
+ * @property {number} pcOctave    the PC piano's octave shift (data/keymap.json octaveMin..octaveMax)
+ * @property {number} rollSnap    the piano roll's snap a visit starts with (ticks, an id of SNAPS)
+ * @property {number} plSnap      the playlist's snap a visit starts with (steps, an id of PL_SNAPS)
+ * @property {number} noteLen     the length a new note in the piano roll gets at first (ticks, NOTE_LENGTHS)
+ */
+
 /** @returns {UiState} */
 export function createUiState() {
   return {
@@ -331,7 +355,9 @@ export function createUiState() {
     patternLen: {},
     seqShow: 16,
     fullscreen: false,
-    browserQuery: { kits: '', samplers: '', bank: '' },
+    browserQuery: { kits: '', samplers: '', bank: '', mine: '' },
+    mine: { count: 0, version: 0, ask: null, renaming: '', confirm: '', gone: null, note: null },
+    prefs: { pcOctave: 0, rollSnap: 24, plSnap: 4, noteLen: 24 },
     previewOn: true,
     previewId: '',
     pcKeys: [],
@@ -429,6 +455,16 @@ export const SNAPS = [
   { id: '16', label: '1/16 T' },
   { id: '8', label: '1/32 T' },
   { id: '1', label: 'Off' },
+];
+
+/** Batch 3 (item 22 C): the lengths a new note can start with (Settings), in ticks. */
+export const NOTE_LENGTHS = [
+  { id: 12, label: '1/32' },
+  { id: 24, label: '1/16' },
+  { id: 48, label: '1/8' },
+  { id: 96, label: '1/4' },
+  { id: 192, label: '1/2' },
+  { id: 384, label: '1 bar' },
 ];
 
 /** What a press on empty space does in the piano roll. */
@@ -608,5 +644,10 @@ export function closePopovers(ui) {
   ui.ownSounds.why = null;
   ui.agree = null;
   ui.titleSettings = false;
-  return any || anyMix || anySynth || anySound;
+  // Batch 3: "Save as my preset" asking for a name, a preset of My sounds being renamed or waiting
+  // for a yes to its delete.
+  const m = ui.mine;
+  const anyMine = !!m && (m.ask !== null || m.renaming !== '' || m.confirm !== '');
+  if (m) { m.ask = null; m.renaming = ''; m.confirm = ''; }
+  return any || anyMix || anySynth || anySound || anyMine;
 }

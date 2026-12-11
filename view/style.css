@@ -15,6 +15,7 @@
 @import url('./sampler.css');
 @import url('./ownsounds.css');
 @import url('./auto.css');
+@import url('./mine.css');
 
 /* ---- Theme values ----
    A copy of data/themes/default.json, which is where the look lives (view/THEMES.md). The game
@@ -762,6 +763,9 @@
   --own-refused-fill: rgba(240, 112, 79, 0.10);
   --setting-w: 26rem;
   --agree-w: 40rem;
+  --mine-ask-w: 28rem;
+  --settings-top: 3.6rem;
+  --mine-ask-btn-w: 6.5rem;
   --agree-backdrop: rgba(0, 0, 0, 0.62);
   --agree-yes-edge: var(--accent-dim);
 

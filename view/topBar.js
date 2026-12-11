@@ -36,7 +36,7 @@ import {
   ACTION_PLAY_TOGGLE, ACTION_STOP, ACTION_UNDO, ACTION_REDO, ACTION_TOGGLE_MUTE, ACTION_FULLSCREEN, ACTION_PANE_TOGGLE, ACTION_MENU, ACTION_SONG_RENAME_START, ACTION_SONG_RENAME,
   ACTION_REC_TOGGLE, ACTION_METRONOME_TOGGLE, ACTION_COUNT_IN_STEP, ACTION_REC_SNAP_TOGGLE, ACTION_CANCEL, ACTION_TAP_TEMPO, ACTION_LOOP_TOGGLE,
 } from '../input/actions.js';
-import { createSongMenu, createOnlinePanel, createAgreeDialog } from './dialogs.js';
+import { createSongMenu, createOnlinePanel, createAgreeDialog, createMineAskDialog } from './dialogs.js';
 import { createLayoutMenu } from './layoutMenu.js';
 import { createPatternPicker } from './patternList.js';
 import { instWindowOf, frontWindow } from '../windows.js';
@@ -181,6 +181,8 @@ export function createTopBar(ctx) {
   onlineBox.append(onlineBtn, roomChips, online.el);
   // Asked once, on the way into a room, while "take sounds from friends" is not answered.
   const agree = createAgreeDialog({ maxSeconds: ctx.defs.limits.maxSoundSeconds });
+  // Batch 3 (item 22 L): "Save as my preset" asks for a name.
+  const mineAsk = createMineAskDialog(ctx.hints && ctx.hints.screen ? ctx.hints.screen : {});
 
   const pos = W.el('div', 'readout');
   const posText = W.el('span', 'readout-value readout-fixed-7', '001.1.1');
@@ -280,7 +282,7 @@ export function createTopBar(ctx) {
     W.group('topbar-group out-group', [volume.el, mute]),
     W.group('topbar-group full-group', [full]),
   );
-  bar.append(row1, row2, agree.el);
+  bar.append(row1, row2, agree.el, mineAsk.el);
   let band = '';
   let bandRoom = '';
 
@@ -384,6 +386,7 @@ export function createTopBar(ctx) {
       }
       online.update(ui);
       agree.update(ui);
+      mineAsk.update(ui, song, /** @type {any} */ (ctx.defs).mine || []);
       // A window's button is lit while it shows, and marked when it is the one in front.
       const front = frontWindow(ui.win);
       for (const [id, b] of toggles) {

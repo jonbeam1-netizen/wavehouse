@@ -2,6 +2,7 @@
 // Songs are not stored here: they live in the song library (songFiles.js, IndexedDB). This entry only
 // remembers which library song was open last (lastSongId), so it can be opened again on the next visit.
 import { SAVE_VERSION } from './version.js';
+import { SNAPS, PL_SNAPS, NOTE_LENGTHS } from './uiState.js';
 
 const KEY = 'wavehouse.v' + SAVE_VERSION;
 
@@ -26,9 +27,26 @@ const KEY = 'wavehouse.v' + SAVE_VERSION;
  * @property {boolean} follow       batch 2 (item 22 H): while playing, the Playlist and the Piano roll
  *           turn the page when the play marker leaves the view
  * @property {boolean} preview      batch 1: a click on a sound in the Browser plays it (a short, quiet preview)
+ * @property {number} pcOctave      batch 3 (item 22 A): the PC piano's octave shift (0 = its lowest key plays
+ *           data/keymap.json piano.base); the - and = keys change it too, and it is kept
+ * @property {number} rollSnap      batch 3 (item 22 C): the piano roll's snap a visit starts with (ticks)
+ * @property {number} plSnap        batch 3 (item 22 C): the playlist's snap a visit starts with (steps)
+ * @property {number} noteLen       batch 3 (item 22 C): the length a new piano roll note gets at first (ticks)
  * @property {string} midiInput     item 57 B: which MIDI keyboard plays: '' = none (Web MIDI is not
  *           even asked for), 'all' = any keyboard that is plugged in, else one input's id
  */
+
+/** The PC piano's octave shift kept (the key map narrows it further: octaveMin..octaveMax). */
+const OCTAVE_MAX = 8;
+
+/** @param {any} v @returns {boolean} */
+const okOctave = (v) => Number.isInteger(v) && Math.abs(v) <= OCTAVE_MAX;
+/** @param {any} v @returns {boolean} */
+const okRollSnap = (v) => SNAPS.some((s) => Number(s.id) === v);
+/** @param {any} v @returns {boolean} */
+const okPlSnap = (v) => PL_SNAPS.some((s) => s.id === v);
+/** @param {any} v @returns {boolean} */
+const okNoteLen = (v) => NOTE_LENGTHS.some((s) => s.id === v);
 
 /** The longest MIDI input id kept (browsers give short ids; anything longer is not one). */
 const MIDI_ID_MAX = 200;
@@ -71,6 +89,7 @@ export function defaultSettings() {
   return {
     volume: 1, muted: false, lastSongId: '', playerName: '', favourites: [], lfoShapes: [], doubleClick: 'reset', blockRoutes: true, acceptSounds: '', layouts: cleanLayouts(null),
     metronome: false, countIn: 1, recSnap: false, midiInput: '', compact: true, preview: true, follow: true,
+    pcOctave: 0, rollSnap: 24, plSnap: 4, noteLen: 24,
   };
 }
 
@@ -98,6 +117,10 @@ export function loadSettings() {
       if (typeof raw.preview === 'boolean') s.preview = raw.preview;
       if (typeof raw.follow === 'boolean') s.follow = raw.follow;
       if (typeof raw.midiInput === 'string' && raw.midiInput.length <= MIDI_ID_MAX) s.midiInput = raw.midiInput;
+      if (okOctave(raw.pcOctave)) s.pcOctave = raw.pcOctave;
+      if (okRollSnap(raw.rollSnap)) s.rollSnap = raw.rollSnap;
+      if (okPlSnap(raw.plSnap)) s.plSnap = raw.plSnap;
+      if (okNoteLen(raw.noteLen)) s.noteLen = raw.noteLen;
       // This player's favourite sounds (ids) and own LFO shapes: small lists, checked lightly.
       if (Array.isArray(raw.favourites)) s.favourites = raw.favourites.filter((/** @type {any} */ x) => typeof x === 'string' && x.length <= 64).slice(0, 200);
       if (Array.isArray(raw.lfoShapes)) {
@@ -137,6 +160,10 @@ export function saveSettings(settings) {
     preview: typeof settings.preview === 'boolean' ? settings.preview : prev.preview,
     follow: typeof settings.follow === 'boolean' ? settings.follow : prev.follow,
     midiInput: typeof settings.midiInput === 'string' && settings.midiInput.length <= MIDI_ID_MAX ? settings.midiInput : prev.midiInput,
+    pcOctave: okOctave(settings.pcOctave) ? settings.pcOctave : prev.pcOctave,
+    rollSnap: okRollSnap(settings.rollSnap) ? settings.rollSnap : prev.rollSnap,
+    plSnap: okPlSnap(settings.plSnap) ? settings.plSnap : prev.plSnap,
+    noteLen: okNoteLen(settings.noteLen) ? settings.noteLen : prev.noteLen,
   };
   try {
     localStorage.setItem(KEY, JSON.stringify(next));

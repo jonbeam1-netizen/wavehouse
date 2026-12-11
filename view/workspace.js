@@ -123,7 +123,7 @@ export function createWorkspace(ctx) {
   function instPanel(winId) {
     let p = instPanels.get(winId);
     if (p) return p;
-    p = createInstrumentPanel({ defs, lfoSyncBeats: ctx.lfoSyncBeats, tuning: /** @type {any} */ (ctx).tuning, layouts: config });
+    p = createInstrumentPanel({ defs, lfoSyncBeats: ctx.lfoSyncBeats, tuning: /** @type {any} */ (ctx).tuning, layouts: config, screen });
     p.setWin(winId);
     const base = defOf(instIds[0]);
     area.add(Object.assign({}, base, { id: winId }), { el: p.el, ownBar: true });

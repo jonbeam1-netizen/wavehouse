@@ -24,7 +24,7 @@ import * as A from './input/actions.js';
 const PREVIEW_TRACK = '~preview';
 
 /** The Browser's search boxes besides the synth sounds' one. */
-const QUERY_KEYS = ['kits', 'samplers', 'bank'];
+const QUERY_KEYS = ['kits', 'samplers', 'bank', 'mine'];
 
 /** The longest search text kept. */
 const QUERY_MAX = 40;

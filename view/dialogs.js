@@ -13,6 +13,10 @@
 //   the Online panel     each player's choice as a small mark beside their name, whether this room
 //                        shares loaded sounds, and what is on its way ("Sending Kick 2 to Bo… 40%")
 //
+// Batch 3: createMineAskDialog, the name asked by "Save as my preset" (item 22 L); createPrefsSetting,
+// this player's own defaults in Settings: the PC piano's octave, the snaps and the new note length
+// (items 22 A, C). Their words are in data/hints.json "screen" (mine.*, settings.*).
+//
 // Item 58 (song format 9): createPanLawSetting, the song's "Pan law" in the Song menu's Settings,
 // under "This song" (it is part of the song: everyone in the room hears it, undo takes it back).
 
@@ -22,7 +26,10 @@ import {
   ACTION_LIBRARY_OPEN, ACTION_LIBRARY_REMOVE, ACTION_PLAYER_NAME, ACTION_JOIN_CODE, ACTION_HOST,
   ACTION_JOIN, ACTION_LEAVE, ACTION_COPY_CODE, ACTION_REJOIN,
   ACTION_SOUNDS_ACCEPT, ACTION_SOUNDS_AGREE, ACTION_MIDI_PICK, ACTION_PREVIEW_TOGGLE,
+  ACTION_MINE_NAME, ACTION_MINE_SAVE, ACTION_SETTING_PICK,
 } from '../input/actions.js';
+import { SNAPS, PL_SNAPS, NOTE_LENGTHS } from '../uiState.js';
+import { kindIcon } from './drumIcons.js';
 import { iconSvg } from './drumIcons.js';
 import { word, hasWord } from './words.js';
 
@@ -357,6 +364,136 @@ export function createPreviewSwitch(words) {
 }
 
 /**
+ * Batch 3 (items 22 A, C): this player's own defaults, each a row of small buttons (the picked one
+ * lit) and a line saying what it does. Kept on this PC (appPrefs.js), applied at once.
+ *   PC piano octave    the note the PC keyboard's lowest key (Z) plays: C0 to C7 (the - and = keys move it too)
+ *   Piano roll snap    the snap the piano roll starts with
+ *   Playlist snap      the snap the playlist starts with
+ *   New note length    the length a new note gets at first (then the last note touched, as before)
+ * @param {Object<string, any>} [words]
+ * @returns {{el: HTMLElement, update: (ui: UiState) => void}}
+ */
+export function createPrefsSetting(words) {
+  const say = (/** @type {string} */ key, /** @type {string} */ fallback) => (words && typeof words[key] === 'string' ? words[key] : fallback);
+  const el = W.el('div', 'setting-row prefs-setting');
+  /** @type {{key: string, buttons: HTMLButtonElement[], values: number[]}[]} */
+  const rows = [];
+  /**
+   * @param {string} key
+   * @param {string} name
+   * @param {string} about
+   * @param {{value: number, label: string}[]} choices
+   * @returns {void}
+   */
+  const row = (key, name, about, choices) => {
+    const line = W.el('div', 'prefs-line');
+    const cap = W.el('span', 'prefs-name', name);
+    const box = W.el('div', 'prefs-choices');
+    box.setAttribute('role', 'radiogroup');
+    box.setAttribute('aria-label', name);
+    const buttons = choices.map((c) => {
+      const b = button('pill-btn prefs-pick', c.label, ACTION_SETTING_PICK);
+      b.dataset.key = key;
+      b.dataset.value = String(c.value);
+      b.dataset.hint = 'settings.' + key + '|' + name + ': ' + c.label;
+      b.setAttribute('role', 'radio');
+      return b;
+    });
+    box.append(...buttons);
+    line.append(cap, box);
+    line.dataset.hint = 'settings.' + key;
+    el.append(line, W.el('p', 'setting-say prefs-say', about));
+    rows.push({ key, buttons, values: choices.map((c) => c.value) });
+  };
+  // The octave: the note the lowest PC key plays (C3 at 0, data/keymap.json piano.base 48).
+  const octaves = [-3, -2, -1, 0, 1, 2, 3, 4].map((o) => ({ value: o, label: 'C' + (3 + o) }));
+  row('pcOctave', say('settings.pcOctave', 'PC piano starts at'), say('settings.pcOctaveSay', 'The note the Z key plays. The - and = keys move it an octave too; it is kept.'), octaves);
+  row('rollSnap', say('settings.rollSnap', 'Piano roll snap'), say('settings.rollSnapSay', 'What the piano roll snaps to when the game starts.'), SNAPS.map((s) => ({ value: Number(s.id), label: s.label })));
+  row('plSnap', say('settings.plSnap', 'Playlist snap'), say('settings.plSnapSay', 'What the playlist snaps to when the game starts.'), PL_SNAPS.map((s) => ({ value: s.id, label: s.label })));
+  row('noteLen', say('settings.noteLen', 'New note length'), say('settings.noteLenSay', 'How long a new note in the piano roll is at first. After that it takes the length of the last note you touched.'), NOTE_LENGTHS.map((s) => ({ value: s.id, label: s.label })));
+  return {
+    el,
+    update(ui) {
+      const p = /** @type {any} */ (ui.prefs || {});
+      for (const r of rows) {
+        r.buttons.forEach((b, i) => {
+          const on = p[r.key] === r.values[i];
+          W.setClass(b, 'is-on', on);
+          b.setAttribute('aria-checked', on ? 'true' : 'false');
+        });
+      }
+    },
+  };
+}
+
+/**
+ * Batch 3 (item 22 L): "Save as my preset" asks for a name. The field starts with the sound's name;
+ * Enter or Save keeps it in My sounds (on this PC), Escape or Cancel calls it off. When My sounds
+ * already has a sound of that kind and name, it says so and the button says "Replace".
+ * @param {Object<string, any>} [words]   data/hints.json "screen"
+ * @returns {{el: HTMLElement, update: (ui: UiState, song: any, mine: any[]) => void}}
+ */
+export function createMineAskDialog(words) {
+  const say = (/** @type {string} */ key, /** @type {string} */ fallback) => (words && typeof words['mine.' + key] === 'string' ? words['mine.' + key] : fallback);
+  const el = W.el('div', 'agree-pop mine-ask-pop');
+  el.hidden = true;
+  const backdrop = W.el('div', 'agree-backdrop');
+  backdrop.dataset.action = ACTION_CANCEL;
+  const card = W.el('div', 'agree-card mine-ask-card');
+  card.setAttribute('role', 'dialog');
+  card.setAttribute('aria-modal', 'true');
+  card.setAttribute('aria-label', say('askTitle', 'Save as my preset'));
+  const title = W.el('p', 'agree-title', say('askTitle', 'Save as my preset'));
+  const what = W.el('p', 'mine-ask-what');
+  const icon = W.el('span', 'mine-ask-icon');
+  const whatText = W.el('span', 'mine-ask-text');
+  what.append(icon, whatText);
+  const name = /** @type {HTMLInputElement} */ (W.el('input', 'text-field mine-ask-name'));
+  name.type = 'text';
+  name.spellcheck = false;
+  name.autocomplete = 'off';
+  name.maxLength = 40;
+  name.dataset.live = ACTION_MINE_NAME;
+  name.dataset.change = ACTION_MINE_NAME;
+  name.dataset.enter = ACTION_MINE_SAVE;
+  name.setAttribute('aria-label', say('askName', 'Name'));
+  name.placeholder = say('askName', 'Name');
+  // Whether the name is taken: a line that keeps its room, so nothing under it moves.
+  const taken = W.el('p', 'mine-ask-taken');
+  const foot = W.el('p', 'agree-foot', say('askFoot', 'Kept on this PC, in the Browser under My sounds. When you load it into a song, friends hear it too.'));
+  const save = button('button button-main mine-ask-save', say('askSave', 'Save'), ACTION_MINE_SAVE);
+  save.dataset.hint = 'mine.askSave';
+  const cancel = button('button mine-ask-cancel', say('askCancel', 'Cancel'), ACTION_CANCEL);
+  const buttons = W.group('mine-ask-buttons', [save, cancel]);
+  card.append(title, what, name, taken, buttons, foot);
+  el.append(backdrop, card);
+  let shownFor = '';
+  return {
+    el,
+    update(ui, song, mine) {
+      const a = ui.mine ? ui.mine.ask : null;
+      el.hidden = !a;
+      if (!a) { shownFor = ''; return; }
+      const t = song && song.tracks ? song.tracks[a.trackId] : null;
+      const kind = t ? t.kind : 'synth';
+      if (shownFor !== a.trackId) {
+        shownFor = a.trackId;
+        icon.replaceChildren(kindIcon(kind, 'mine-ask-kind'));
+        name.value = a.name;
+        name.defaultValue = a.name;
+        queueMicrotask(() => { name.focus(); name.select(); });
+      }
+      W.setText(whatText, (t ? t.name : '') + ' · ' + (kind === 'sampler' ? say('kindSampler', 'sampler') : say('kindSynth', 'synth')));
+      const typed = (document.activeElement === name ? name.value : a.name).trim().toLowerCase();
+      const clash = !!typed && (mine || []).some((p) => p.kind === kind && p.name.toLowerCase() === typed);
+      W.setText(taken, clash ? say('askTaken', 'My sounds already has a sound with this name: saving replaces it.') : '');
+      W.setClass(taken, 'is-on', clash);
+      W.setText(save, clash ? say('askReplace', 'Replace') : say('askSave', 'Save'));
+    },
+  };
+}
+
+/**
  * This player's settings, as a list of rows (more can be added later). Kept on this PC, never in
  * the song.
  * @param {Object<string, any>} [words]   data/hints.json "screen"
@@ -367,10 +504,12 @@ export function createSettingsPanel(words) {
   const sw = createSoundsSwitch();
   const midi = createMidiSetting();
   const preview = createPreviewSwitch(words);
+  const prefs = createPrefsSetting(words);
   el.append(W.el('p', 'menu-title', 'Settings'), W.el('p', 'setting-group', 'Playing together'), sw.el,
     W.el('p', 'setting-group', 'MIDI keyboard'), midi.el,
-    W.el('p', 'setting-group', words && typeof words['settings.browser'] === 'string' ? words['settings.browser'] : 'Browser'), preview.el);
-  return { el, update: (ui) => { sw.update(ui); midi.update(ui); preview.update(ui); } };
+    W.el('p', 'setting-group', words && typeof words['settings.browser'] === 'string' ? words['settings.browser'] : 'Browser'), preview.el,
+    W.el('p', 'setting-group', words && typeof words['settings.notes'] === 'string' ? words['settings.notes'] : 'Notes and grids'), prefs.el);
+  return { el, update: (ui) => { sw.update(ui); midi.update(ui); preview.update(ui); prefs.update(ui); } };
 }
 
 /**

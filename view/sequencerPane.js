@@ -348,7 +348,7 @@ export function createSequencerPane(ctx) {
   gridWrap.append(sharp.canvas, hoverBox, marker, others.el, dropZones);
 
   const lane = createSeqLane();
-  const menu = createSeqMenu();
+  const menu = createSeqMenu(screen);
   // The menu of an instrument's mixer number box.
   const routeMenu = createRouteMenu();
   const mixers = ctx.defs.limits.mixerTracks;

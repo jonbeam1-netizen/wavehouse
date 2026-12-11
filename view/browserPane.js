@@ -15,6 +15,8 @@
 // sampler's line it is that sampler's sound, onto a kit's pad row that pad plays it, onto empty
 // space it is a new sampler. Its id here is "bank:<id>", so it never clashes with a preset's. A
 // loaded sound ("file:<id>") does exactly what a built-in sound does.
+// Batch 3 (item 22 L): "My sounds", the player's own presets (view/myPresetsList.js), after this
+// song's sounds: they act as built-in sounds do ("mine:<id>"), with rename, delete, export, import.
 
 import * as W from './widgets/index.js';
 import { createSoundList, createSearchBox } from './soundList.js';
@@ -22,6 +24,8 @@ import { BANK } from './soundBank.js';
 import { createSongSoundList, takesFile } from './ownSounds.js';
 import { ACTION_PANE_TOGGLE } from '../input/actions.js';
 import { kindIcon } from './drumIcons.js';
+import { createMyPresetsList } from './myPresetsList.js';
+import { MINE } from './soundBank.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Defs} Defs */
@@ -59,6 +63,7 @@ export function createBrowserPane(ctx) {
   ownBox.append(ownHead, own.el);
   takesFile(ownBox, 'browser-song', 'song', '-1');
   // Item 83: each instrument list's caption starts with the symbol of its kind (as on the sequencer's lines).
+  const mine = createMyPresetsList({ words });
   const synthHead = W.el('p', 'browser-caption', 'Synth sounds');
   synthHead.prepend(kindIcon('synth', 'browser-kind-icon'));
   const list = createSoundList({ presets: defs.presets.synth, layout: 'column', preview: true, words });
@@ -86,7 +91,7 @@ export function createBrowserPane(ctx) {
   const bankNone = W.el('p', 'empty-note', say('browser.noMatch', 'No sound with that name here.'));
   bankNone.hidden = true;
   const hint = W.el('p', 'empty-note browser-hint', say('browser.help', 'Click a sound to hear it. Double-click it, or click the arrow beside it, to load it on the selected instrument. Drag it onto an instrument in the sequencer to change its sound, or onto the sequencer’s last line for a new instrument.'));
-  body.append(ownBox, synthHead, list.el, drumsHead, kits.el, smpHead, samplers.el, bankHead, bankSearch);
+  body.append(ownBox, mine.el, synthHead, list.el, drumsHead, kits.el, smpHead, samplers.el, bankHead, bankSearch);
   for (const b of banks) body.append(b.cap, b.l.el);
   body.append(bankNone, hint);
   root.append(head, body);
@@ -112,6 +117,8 @@ export function createBrowserPane(ctx) {
       bankNone.hidden = any > 0;
       const typed = ui.browserQuery ? ui.browserQuery.bank : '';
       if (document.activeElement !== bankSearch && bankSearch.value !== typed) bankSearch.value = typed;
+      const mineList = /** @type {any} */ (defs).mine || [];
+      mine.update(ui, mineList, patch && patch.id.startsWith(MINE) ? patch.id : '');
       own.update(song, ui, { track: 'song', pad: '-1', current: t && t.kind === 'sampler' && t.sound && t.sound.kind === 'file' ? t.sound.id : '' });
       W.setClass(ownBox, 'is-file-over', ui.fileHover === 'browser-song');
     },

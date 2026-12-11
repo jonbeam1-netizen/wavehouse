@@ -1,0 +1,60 @@
+/* Batch 3: "My sounds" in the Browser (item 22 L), the "Save as my preset" question, and Settings'
+   own defaults (items 22 A, C). Only theme values (view/style.css, data/themes/default.json). */
+
+/* ---- My sounds, in the Browser ---- */
+.browser-mine { display: grid; gap: 0.3rem; padding-bottom: 0.4rem; margin-bottom: 0.2rem; border-bottom: 1px solid var(--line-1); }
+.mine-head { display: flex; align-items: center; gap: 0.3rem; flex-wrap: wrap; padding: 0 0.2rem; }
+.mine-head .pill-btn { white-space: nowrap; }
+.mine-items { display: grid; gap: 1px; }
+.mine-item { align-items: center; }
+.mine-item .sound-name { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
+.mine-kind { flex: none; width: var(--browser-kind-icon-size); height: var(--browser-kind-icon-size); }
+.mine-ren, .mine-exp, .mine-rm {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  opacity: var(--fav-off);
+  cursor: pointer;
+}
+.mine-exp-icon.drum-icon { width: 0.85rem; height: 0.85rem; stroke: currentColor; }
+.sound-cell:hover .mine-ren, .sound-cell:hover .mine-exp, .sound-cell:hover .mine-rm,
+.mine-ren:focus-visible, .mine-exp:focus-visible, .mine-rm:focus-visible { opacity: 0.85; }
+.mine-ren:hover, .mine-exp:hover { color: var(--accent); opacity: 1; }
+.mine-rm:hover { color: var(--own-refused); opacity: 1; }
+/* A line being renamed or waiting for a yes to its delete: the name on its own line, the rest under it. */
+.mine-cell.is-busy { flex-wrap: wrap; align-items: center; gap: 0.25rem; padding-bottom: 0.25rem; }
+.mine-cell.is-busy .sound-item { flex: 1 0 100%; }
+.mine-cell.is-confirm { background: var(--own-refused-fill); }
+.mine-ask { flex: 1 1 auto; padding-left: 0.45rem; font-size: var(--fs-xs); color: var(--text-1); }
+.mine-yes { color: var(--own-refused); border-color: var(--own-refused); }
+.mine-rename { margin-left: 0.3rem; }
+.mine-note { margin: 0 0.2rem; }
+.mine-back { flex: none; }
+.mine-empty { padding: 0.1rem 0.45rem; }
+
+/* ---- "Save as my preset": the name ---- */
+.mine-ask-card { gap: 0.6rem; width: min(100%, var(--mine-ask-w)); }
+.mine-ask-what { display: flex; align-items: center; gap: 0.4rem; margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
+.mine-ask-kind { width: 1.2rem; height: 1.2rem; }
+.mine-ask-name { width: 100%; height: 2rem; font-size: var(--fs-md); }
+/* It keeps its room whether it shows or not, so the buttons under it never move. */
+.mine-ask-taken { margin: 0; min-height: 2.8em; font-size: var(--fs-xs); line-height: 1.4; color: var(--own-coming); }
+.mine-ask-buttons { display: flex; gap: 0.5rem; }
+/* "Save" turns "Replace" when the name is taken: the button keeps one width, so Cancel never moves. */
+.mine-ask-save { min-width: var(--mine-ask-btn-w); justify-content: center; }
+
+/* ---- Settings: this player's own defaults ---- */
+.prefs-setting { gap: 0.15rem; }
+.prefs-line { display: grid; gap: 0.2rem; }
+.prefs-name { font-size: var(--fs-sm); color: var(--text-1); }
+.prefs-choices { display: flex; flex-wrap: wrap; gap: 2px; }
+.prefs-pick { min-width: 2.2rem; padding: 0 0.35rem; justify-content: center; }
+.prefs-say { min-height: 0; margin-bottom: 0.35rem; }
+/* The Settings sheet grew past a small screen: it scrolls inside itself, below the top bar. */
+.menu-settings .menu-sheet { max-height: calc(100vh - var(--settings-top)); overflow-y: auto; overscroll-behavior: contain; }

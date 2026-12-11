@@ -11,6 +11,7 @@
 //                               the first argument (main.js) keeps working.
 //   input.registerSurface({ name, element, hit(x, y) -> target })  returns an unregister function
 //   input.octave()              -> { octave, base }   the PC piano's octave shift and lowest note
+//   input.setOctave(n)          -> { octave, base }   batch 3: sets that shift (Settings, kept on this PC)
 //   input.midi                  a MIDI keyboard (input/midi.js, item 57 B): use(choice), status(),
 //                               setRequest(fn) for checks
 //   input.ready                 a Promise, settled once data/keymap.json is loaded (keys and drags
@@ -261,6 +262,7 @@ import { ACTION_FULLSCREEN_STATE } from './actions.js';
  * @typedef {Object} InputHandle
  * @property {(surface: Surface) => () => void} registerSurface
  * @property {() => {octave: number, base: number}} octave
+ * @property {(n: number) => {octave: number, base: number}} setOctave
  * @property {() => {offset: number, label: string}[]} pcKeys   batch 1: the PC piano keys' letters (data/keymap.json)
  * @property {import('./midi.js').MidiLayer} midi
  * @property {Promise<void>} ready
@@ -439,6 +441,7 @@ export function startInput(root, onAction, options) {
   return {
     registerSurface: pointer.registerSurface,
     octave: keys.octave,
+    setOctave: keys.setOctave,
     pcKeys: keys.labels,
     midi,
     ready,

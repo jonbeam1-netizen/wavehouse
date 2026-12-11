@@ -30,6 +30,8 @@ import { rangeOf } from './paramMath.js';
 /**
  * @typedef {Object} KeyboardLayer
  * @property {() => {octave: number, base: number}} octave   the piano's octave shift and lowest note
+ * @property {(n: number) => {octave: number, base: number}} setOctave   batch 3 (item 22 A): sets the octave
+ *           shift (Settings), kept inside the key map's octaveMin..octaveMax; held keys still let go right
  * @property {() => void} releaseAll                         note-off for every held key
  * @property {() => {offset: number, label: string}[]} labels   batch 1: the letter of each piano key, by its
  *                                                            semitones over the lowest note (for the on-screen piano)
@@ -238,6 +240,14 @@ export function startKeyboard(deps) {
 
   return {
     octave: () => ({ octave, base: base() }),
+    /** @param {number} n */
+    setOctave(n) {
+      const km = deps.keymap();
+      const lo = km ? km.piano.octaveMin : -3;
+      const hi = km ? km.piano.octaveMax : 4;
+      if (Number.isInteger(n)) octave = Math.min(hi, Math.max(lo, n));
+      return { octave, base: base() };
+    },
     releaseAll,
     labels() {
       const km = deps.keymap();

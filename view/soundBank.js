@@ -25,6 +25,13 @@ export const BANK = 'bank:';
 export const FILE = 'file:';
 
 /**
+ * Item 22 L: the id prefix of one of the player's own presets ("My sounds", myPresets.js). They are
+ * found in `defs.mine`, the list app.js keeps up to date (on this PC only; a friend without the
+ * preset gets its whole patch and name in the load edit, never this id's preset).
+ */
+export const MINE = 'mine:';
+
+/**
  * Something that can be picked or dragged.
  * @typedef {Object} SoundEntry
  * @property {'synth'|'drums'|'sampler'|'bank'|'file'} kind   a synth preset, a drum kit, a sampler preset, a bank
@@ -36,7 +43,7 @@ export const FILE = 'file:';
 
 /**
  * @param {Defs} defs
- * @param {string} id   a preset id, "bank:<id>" or "file:<id>"
+ * @param {string} id   a preset id, "bank:<id>", "file:<id>" or "mine:<id>"
  * @param {Song} [song]  the song, for a loaded sound ("file:<id>" must be in its table)
  * @returns {SoundEntry|null}
  */
@@ -47,6 +54,14 @@ export function soundEntry(defs, id, song) {
     const table = song && song.sounds ? song.sounds : {};
     if (!Object.prototype.hasOwnProperty.call(table, fid)) return null;
     return { kind: 'file', name: table[fid].name || 'Sound', sound: { kind: 'file', id: fid } };
+  }
+  if (id.startsWith(MINE)) {
+    const list = /** @type {any} */ (defs).mine;
+    const p = Array.isArray(list) ? list.find((/** @type {any} */ x) => MINE + x.id === id) : null;
+    if (!p) return null;
+    // As a preset it carries its own id ("mine:<id>"), so the song names it so.
+    const preset = Object.assign({}, p, { id });
+    return { kind: p.kind, name: p.name, preset, sound: p.kind === 'sampler' && p.sound ? { kind: 'builtin', id: p.sound.id } : null };
   }
   if (id.startsWith(BANK)) {
     const sid = id.slice(BANK.length);

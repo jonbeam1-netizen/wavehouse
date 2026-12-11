@@ -6,11 +6,14 @@
 //   Random  turns the knobs to random places inside safe ranges (data/randomize.json). One undo step.
 // The sampler's bar is the same with its own presets, without the kinds filter, A / B and Random
 // (opts kinds: false, extras: false).
+// Batch 3 (item 22 L): "Save preset" keeps the sound as it is now in My sounds, on this PC (it asks
+// for a name first; appMine.js). The words: data/hints.json "screen" mine.saveBar.
 
 import * as W from './widgets/index.js';
 import { createSoundList } from './soundList.js';
 import {
   ACTION_PRESET_OPEN, ACTION_PRESET_STEP, ACTION_PATCH_INIT, ACTION_CANCEL, ACTION_PATCH_AB, ACTION_PATCH_RANDOM,
+  ACTION_MINE_ASK,
 } from '../input/actions.js';
 
 /** @typedef {import('../song/song.js').Preset} Preset */
@@ -32,8 +35,9 @@ function button(cls, text, action, title) {
 }
 
 /**
- * @param {{presets: Preset[], kinds?: boolean, extras?: boolean}} ctx
- *        kinds: the list's filter by kind (default on); extras: A / B and Random (default on)
+ * @param {{presets: Preset[], kinds?: boolean, extras?: boolean, words?: Object<string, any>}} ctx
+ *        kinds: the list's filter by kind (default on); extras: A / B and Random (default on);
+ *        words: data/hints.json "screen"
  * @returns {{el: HTMLElement, update: (ui: UiState, trackId: string) => void}}
  */
 export function createPresetBrowser(ctx) {
@@ -56,6 +60,9 @@ export function createPresetBrowser(ctx) {
   const abB = W.el('span', 'ab-side', 'B');
   ab.append(abA, abB);
   const random = button('pill-btn', 'Random', ACTION_PATCH_RANDOM, 'Turn the knobs to random places inside safe ranges (routes and LFO shapes stay). One undo step.');
+  const w = ctx.words || {};
+  const mine = button('pill-btn preset-mine', typeof w['mine.saveBar'] === 'string' ? w['mine.saveBar'] : 'Save preset', ACTION_MINE_ASK);
+  mine.dataset.hint = 'mine.saveBar';
   const extras = ctx.extras !== false;
   ab.hidden = !extras;
   random.hidden = !extras;
@@ -67,12 +74,13 @@ export function createPresetBrowser(ctx) {
   const list = createSoundList({ presets: ctx.presets, layout: 'grid', kinds: ctx.kinds !== false, search: ctx.kinds !== false });
   sheet.append(list.el);
   pop.append(backdrop, sheet);
-  root.append(W.el('span', 'bar-caption', 'Preset'), box, init, ab, random, pop);
+  root.append(W.el('span', 'bar-caption', 'Preset'), box, init, ab, random, mine, pop);
 
   return {
     el: root,
     update(ui, trackId) {
       const patch = ui.patch[trackId] || { id: '', name: 'Init', changed: false };
+      mine.dataset.id = trackId;
       W.setText(nameText, patch.name);
       changed.hidden = !patch.changed;
       pop.hidden = !ui.presetOpen;

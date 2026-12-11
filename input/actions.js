@@ -709,3 +709,31 @@ export const ACTION_PREVIEW_TOGGLE = 'previewToggle';
  * pause ends the tapping and sets the song's tempo (one edit; data/tuning.json "tap").
  */
 export const ACTION_TAP_TEMPO = 'tapTempo';
+
+// ---- Batch 3: the player's own presets ("My sounds", item 22 L) and Settings (items 22 A, C).
+
+/** "Save as my preset": ask for a name for the instrument's sound. { id: trackId } */
+export const ACTION_MINE_ASK = 'mineAsk';
+/** The name being typed in that question. { value } */
+export const ACTION_MINE_NAME = 'mineName';
+/** Save it under the name typed (Enter in the field gives { value }; the Save button uses what is typed). */
+export const ACTION_MINE_SAVE = 'mineSave';
+/** Start typing a new name for a preset of My sounds. { id } */
+export const ACTION_MINE_RENAME_START = 'mineRenameStart';
+/** A new name for a preset of My sounds (Enter or leaving the field). { id, value } */
+export const ACTION_MINE_RENAME = 'mineRename';
+/** Delete a preset of My sounds: the first click asks, the second ("Delete") does it. { id, sure?: '1' } */
+export const ACTION_MINE_DELETE = 'mineDelete';
+/** Bring back the preset deleted last. */
+export const ACTION_MINE_BRING_BACK = 'mineBringBack';
+/** Save one preset of My sounds (id), or all of them (id ''), to a file. { id } */
+export const ACTION_MINE_EXPORT = 'mineExport';
+/** A preset file the player picked (a file picker with data-file). { file } */
+export const ACTION_MINE_IMPORT = 'mineImport';
+/** Close the note under My sounds. */
+export const ACTION_MINE_NOTE_CLOSE = 'mineNoteClose';
+/**
+ * Settings: one of this player's own defaults picked. { key: 'pcOctave' | 'rollSnap' | 'plSnap' |
+ * 'noteLen', value } (value as text; a number)
+ */
+export const ACTION_SETTING_PICK = 'settingPick';
