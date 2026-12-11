@@ -14,6 +14,7 @@
 import { TICKS_PER_STEP, DRUM_BASE_PITCH, hasRowLength, playsKeys, noteValues } from './song/song.js';
 import { patternAt, shownStepsAt, pickedRow, rowExtent, synthRows, noteName, addRowPitch } from './view/patterns.js';
 import { LANES } from './view/seqLane.js';
+import { seqViewport } from './view/sequencerPane.js';
 import { evenSpread } from './input/paramMath.js';
 import { HUMANIZE_AMOUNTS, SEQ_GRIDS, SEQ_DEFAULT_PITCH, euclidSpan } from './uiState.js';
 import * as A from './input/actions.js';
@@ -511,6 +512,15 @@ export function createSeqActions(deps) {
   function handle(type, a) {
     switch (type) {
       case A.ACTION_STEP_SET: stepSet(a); return true;
+      case A.ACTION_VIEW_CHANGE: {
+        // Item 112: the scroll strip (toStart) or Shift + wheel (dx), in px of the grid.
+        if (a.view !== 'seq') return false;
+        const to = typeof a.toStart === 'number' && isFinite(a.toStart) ? a.toStart : seqViewport.scrollX + (Number(a.dx) || 0);
+        ui.seqScrollX = Math.round(Math.max(0, Math.min(seqViewport.total - seqViewport.visible, to)));
+        ui.seqScrollAsk += 1;
+        redraw('seq');
+        return true;
+      }
       case A.ACTION_SEQ_MENU: {
         const t = store.song.tracks[a.track];
         if (!t) return true;

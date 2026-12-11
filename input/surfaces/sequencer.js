@@ -7,6 +7,8 @@
 //                                pattern again; Escape during the drag: back to what it was)
 //   press a folded track's note picture   open the piano roll on it
 // One whole drag is one undo step. The step under the pointer is reported for highlighting.
+//   Shift + wheel, or a sideways wheel   scroll through the bars (item 112, as the playlist); the
+//                                plain wheel scrolls the rows up and down as the page does
 //
 // A step past a row's own loop length is a ghost: a picture of the step that will play there. The
 // view's hit() already answers with the real step behind it, so painting on a ghost paints the
@@ -14,7 +16,7 @@
 //
 // The view's hit(x, y) returns a SeqHit (below) or null.
 
-import { ACTION_STEP_SET, ACTION_ROLL_OPEN, ACTION_SURFACE_HOVER, ACTION_SEQ_ROW_END } from '../actions.js';
+import { ACTION_STEP_SET, ACTION_ROLL_OPEN, ACTION_SURFACE_HOVER, ACTION_SEQ_ROW_END, ACTION_VIEW_CHANGE } from '../actions.js';
 import { pointerAt } from './pianoRoll.js';
 
 /**
@@ -141,6 +143,15 @@ export const sequencerHandler = {
     showHover(ctx, h);
     const onRow = h && h.trackId ? h : null;
     pointerAt(ctx, 'sequencer', onRow ? { step: (onRow.col + 0.5) * onRow.grid / TPS, row: -1, trackId: onRow.trackId, pad: onRow.pitch < 0 ? -1 : onRow.pitch - 36 } : null);
+  },
+
+  // Item 112: Shift + wheel (or a sideways wheel) scrolls through the bars, in px; the plain wheel is
+  // left to the page, which scrolls the rows.
+  wheel(ctx, hit, w) {
+    const sideways = w.shift ? (Math.abs(w.dy) > Math.abs(w.dx) ? w.dy : w.dx) : w.dx;
+    if (!sideways || w.ctrl || w.alt || (!w.shift && Math.abs(w.dx) <= Math.abs(w.dy))) return false;
+    ctx.emit(ACTION_VIEW_CHANGE, { view: 'seq', dx: sideways, dy: 0, zoom: 1, anchor: 0 });
+    return true;
   },
 
   cancel(ctx) {

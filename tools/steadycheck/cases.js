@@ -1341,6 +1341,22 @@ export const CASES = [
     after: (c) => { const l = c.keep.loop0; c.d.sessionStore.request({ op: 'loopSet', on: l.on, startStep: l.startStep, endStep: l.endStep }); },
     sameWidthOk: true,
   },
+  // ------------------------------------------------------------------ items 106, 107, 112: scroll strips
+  ...[['P6', 'playlist', 'playlist', '.pl-canvas'], ['Q9', 'sequencer', 'seq', '.seq-corner'], ['R6', 'pianoroll', 'roll', '.roll-canvas']].map(([item, pane, view, canvas]) => /** @type {Case} */ ({
+    item, name: 'the ' + pane + '\'s scroll strip (items 106, 107, 112): scrolled to the start, along, far, back to the start, and zoomed by the thumb\'s end (the strip, the ruler, the head and the grid stay put)',
+    prep: async (c) => { await front(c, pane); if (pane === 'sequencer') c.d.act('tabSelect', { group: 'patLen', id: '128' }); await c.settle(); },
+    subject: (c) => c.q('.pane-' + pane + ' .scroll-strip-thumb'),
+    text: (c) => { const t = /** @type {HTMLElement|null} */ (c.q('.pane-' + pane + ' .scroll-strip-thumb')); return t ? t.style.left + ' ' + t.style.width : ''; },
+    around: (c) => {
+      const strip = c.q('.pane-' + pane + ' .scroll-strip');
+      const tools = c.q('.pane-' + pane + ' .pane-tools');
+      return [strip, c.q('.pane-' + pane + ' ' + canvas), ...kids(tools)];
+    },
+    states: [0, 24, 400, 0].map((to) => (/** @type {Ctx} */ c) => { c.d.act('viewChange', { view, dx: 0, dy: 0, zoom: 1, anchor: 0, toStart: view === 'seq' ? to * 4 : to }); })
+      .concat(view === 'seq' ? [] : [(/** @type {Ctx} */ c) => { c.d.act('viewChange', { view, dx: 0, dy: 0, zoom: 1, anchor: 0, toStart: 0, toVisible: 32 }); }]),
+    after: (c) => { c.d.act('viewChange', { view, dx: 0, dy: 0, zoom: 1, anchor: 0, toStart: 0 }); },
+    sameWidthOk: true,
+  })),
   // ------------------------------------------------------------------ item 74: Compact
   {
     item: 'Q7', name: 'Compact on, off, on (item 74): the Sequencer\'s and the Playlist\'s heads stay put, the switch in both too',

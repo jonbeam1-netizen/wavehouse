@@ -792,11 +792,12 @@ export function startPointer(deps) {
     if (ws) {
       const h = SURFACE_HANDLERS[ws.surface.name];
       if (h && h.wheel) {
-        ev.preventDefault();
         const lineScale = ev.deltaMode === 1 ? 33 : ev.deltaMode === 2 ? 300 : 1;
         ws.ctx.fine = K(ev).shiftKey; ws.ctx.mods = modsOf(ev);
-        h.wheel(ws.ctx, hitAt(ws, ev), { dx: ev.deltaX * lineScale, dy: ev.deltaY * lineScale, ctrl: ev.ctrlKey || ev.metaKey, shift: ev.shiftKey, alt: ev.altKey });
-        return;
+        // Item 112: a handler that gives back false leaves this wheel to the page (the sequencer's
+        // plain up-down wheel scrolls its box as before).
+        const took = h.wheel(ws.ctx, hitAt(ws, ev), { dx: ev.deltaX * lineScale, dy: ev.deltaY * lineScale, ctrl: ev.ctrlKey || ev.metaKey, shift: ev.shiftKey, alt: ev.altKey });
+        if (took !== false) { ev.preventDefault(); return; }
       }
     }
     // Item 92: an element with data-wheel-action turns the wheel into that action, one a notch,

@@ -28,7 +28,9 @@
   --seq-menu-btn-w: var(--seq-menu-btn-w-compact);
 }
 /* The scrolling area is a size container, so the lane can give way in a short pane (cqh below). */
-.seq-scroll { flex: 1; min-height: 0; overflow: auto; container-type: size; }
+/* Item 112: no scroll bar at the bottom: the scroll strip above the ruler scrolls sideways (and
+   Shift + wheel); the rows still scroll up and down with the browser's bar at the right. */
+.seq-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; container-type: size; }
 
 /* As wide as the whole grid (never narrower than the pane), so the parts that stay put at the left
    have room to stay put however far the grid is scrolled. */

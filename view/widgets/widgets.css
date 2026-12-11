@@ -836,3 +836,39 @@
 
 .piano-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .piano-canvas.is-surface { cursor: pointer; touch-action: none; }
+
+/* ---- Scroll strip (items 106, 107, 112: view/widgets/scrollStrip.js) ----
+   A thin bar above the Playlist's, Sequencer's and Piano roll's rulers. The thumb is the part of the
+   time in view: drag it, click beside it to jump, drag its ends (Playlist, Piano roll) to zoom.
+   Only colours change under the pointer: nothing moves or changes size. */
+.scroll-strip {
+  position: relative;
+  flex: none;
+  height: var(--scroll-strip-h);
+  min-width: 0;
+  background: var(--scroll-strip-bg);
+  box-shadow: inset 0 -1px 0 var(--scroll-strip-line);
+  overflow: hidden;
+  touch-action: none;
+  cursor: pointer;
+}
+.scroll-strip:hover { background: var(--scroll-strip-track-hover); }
+.scroll-strip-thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  width: 100%;
+  min-width: var(--scroll-strip-min);
+  box-sizing: border-box;
+  border: 1px solid var(--scroll-strip-thumb-edge);
+  border-radius: 3px;
+  background: var(--scroll-strip-thumb);
+  cursor: grab;
+}
+.scroll-strip-thumb:hover { background: var(--scroll-strip-thumb-hover); }
+.scroll-strip.is-full .scroll-strip-thumb { opacity: 0.55; }
+.scroll-strip-end { position: absolute; top: 0; bottom: 0; width: var(--scroll-strip-grab); cursor: ew-resize; border-radius: 2px; }
+.scroll-strip-end-start { left: 0; }
+.scroll-strip-end-end { right: 0; }
+.scroll-strip-end:hover { background: var(--scroll-strip-end); }

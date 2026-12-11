@@ -85,6 +85,9 @@ const OUTSIDE = 6;
 const MIN_BLOCK_W = 3;
 /** The least room (px) a bar number needs. */
 const MIN_NUMBER_GAP = 30;
+/** Items 106, 107: bars of room the scroll strip keeps after the last block, and the least it stands for. */
+const STRIP_AIR_BARS = 4;
+const MIN_STRIP_BARS = 8;
 /**
  * @param {string} cls
  * @param {string} text
@@ -303,8 +306,13 @@ export function createPlaylistPane(ctx) {
   // Item 79: a bright bar on the end of the loop region under the pointer (it can be dragged).
   const loopGrip = W.el('div', 'pl-loop-grip');
   loopGrip.hidden = true;
-  area.append(sharp.canvas, over, loopGrip, head, others.el);
-  main.append(corner, names, area);
+  // Item 120: a light over the bar of the ruler under the pointer, or over the loop region.
+  const rulerGlow = W.el('div', 'pl-ruler-glow');
+  rulerGlow.hidden = true;
+  area.append(sharp.canvas, over, rulerGlow, loopGrip, head, others.el);
+  // Items 106, 107: the scroll strip above the ruler (drag through the song; its thumb's ends zoom).
+  const strip = W.createScrollStrip('playlist', { zoom: true });
+  main.append(corner, strip.el, names, area);
   body.append(side, main, menu.el);
 
   /** Works out the numbers the timeline is drawn with from the screens' state and the theme. @returns {void} */
@@ -798,13 +806,14 @@ export function createPlaylistPane(ctx) {
     c.fillRect(0, 0, w, bandY);
     c.fillStyle = W.token('--pl-marker-band-line');
     c.fillRect(0, bandY - 1, w, 1);
-    // The loop region: a band in the lower part, with a solid cap at each end.
+    // The loop region: a band in the lower part, with a solid cap at each end. Item 109: only while
+    // the loop is on (off, there is no region: the song plays through and goes round at its end).
     const loop = session.loop;
-    if (loop.endStep > loop.startStep) {
+    if (loop.on && loop.endStep > loop.startStep) {
       const a = xOf(loop.startStep);
       const b = xOf(loop.endStep);
       if (b > 0 && a < w) {
-        c.fillStyle = W.token(loop.on ? '--pl-loop' : '--pl-loop-off');
+        c.fillStyle = W.token('--pl-loop');
         c.globalAlpha = W.tokenNumber('--pl-loop-band', 0.3);
         c.fillRect(a, bandY, b - a, rulerH - bandY);
         c.globalAlpha = 1;
@@ -911,7 +920,8 @@ export function createPlaylistPane(ctx) {
       const inner = Math.min(grab, (b - a) / 3);
       /** @type {'ruler'|'loopStart'|'loopEnd'|'loop'} */
       let part = 'ruler';
-      if (loop.endStep > loop.startStep) {
+      // Item 109: the region is there to grab only while the loop is on (it is only drawn then).
+      if (loop.on && loop.endStep > loop.startStep) {
         if (x >= a - grab && x < a + inner) part = 'loopStart';
         else if (x > b - inner && x <= b + grab) part = 'loopEnd';
         else if (x >= a + inner && x <= b - inner) part = 'loop';
@@ -997,6 +1007,30 @@ export function createPlaylistPane(ctx) {
       }
     }
     preview.hidden = !painting;
+    // Item 120: the bar of the ruler under the pointer (a click plays from there), or the loop
+    // region (a drag moves it), lit. Only set when what is pointed at changes.
+    let gx = 0;
+    let gw = 0;
+    let gy = 0;
+    let loopLit = false;
+    if (hv && view && hv.part === 'ruler') {
+      const bar = Math.floor(hv.step / STEPS_PER_BAR) * STEPS_PER_BAR;
+      gx = xOf(bar);
+      gw = Math.max(6, STEPS_PER_BAR * geo.zoomX);
+    } else if (hv && view && hv.part === 'loop') {
+      const l = view.session.loop;
+      gx = xOf(l.startStep);
+      gw = (l.endStep - l.startStep) * geo.zoomX;
+      gy = Math.round(geo.rulerH * 0.46);
+      loopLit = true;
+    }
+    rulerGlow.hidden = gw <= 0;
+    if (gw > 0) {
+      rulerGlow.style.transform = 'translate(' + Math.round(gx) + 'px,' + gy + 'px)';
+      rulerGlow.style.width = Math.round(gw) + 'px';
+      rulerGlow.style.height = (geo.rulerH - gy) + 'px';
+      W.setClass(rulerGlow, 'is-loop', loopLit);
+    }
     // Item 79: the end of the loop region that a drag would move.
     const edge = hv && view && (hv.part === 'loopStart' || hv.part === 'loopEnd') ? (hv.part === 'loopStart' ? view.session.loop.startStep : view.session.loop.endStep) : -1;
     loopGrip.hidden = edge < 0;
@@ -1118,7 +1152,7 @@ export function createPlaylistPane(ctx) {
     tools,
     barTools,
     el: body,
-    surfaces: [{ name: 'playlist', element: sharp.canvas, hit }],
+    surfaces: [{ name: 'playlist', element: sharp.canvas, hit }, strip.surface],
     /**
      * @param {Song} song
      * @param {UiState} ui
@@ -1129,8 +1163,16 @@ export function createPlaylistPane(ctx) {
       view = { song, ui, session };
       measure();
       const pl = ui.playlist;
-      // The corner is exactly as tall as the ruler is drawn (whole px), so names and lanes line up.
-      main.style.gridTemplateRows = geo.rulerH + 'px minmax(0, 1fr)';
+      // The corner is exactly as tall as the strip and the ruler are drawn (whole px), so names and
+      // lanes line up.
+      main.style.gridTemplateRows = Math.round(W.tokenPx('--scroll-strip-h', 12)) + 'px ' + geo.rulerH + 'px minmax(0, 1fr)';
+      // Items 106, 107: the strip stands for the song and a few bars after its last block, and
+      // always holds what is in view.
+      const shownW = playlistViewport.w > 0 ? playlistViewport.w : area.clientWidth;
+      let end = 0;
+      for (const p of Object.values(song.placements)) end = Math.max(end, p.startStep + p.lengthSteps);
+      const visible = Math.max(1, shownW / geo.zoomX);
+      strip.update({ start: geo.scrollX, visible, total: Math.max(end + STRIP_AIR_BARS * STEPS_PER_BAR, MIN_STRIP_BARS * STEPS_PER_BAR) });
       patterns.update(song, ui);
       drawNames(song);
       toolRow.update(pl.tool, pl.snap, ui.openChoice === 'pl|snap');

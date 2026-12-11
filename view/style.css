@@ -104,6 +104,8 @@
 
   /* Washes and shadows */
   --hover-wash: rgba(255, 255, 255, 0.02);
+  --hover-ring: rgba(236, 232, 223, 0.32);
+  --hover-lift: rgba(255, 255, 255, 0.06);
   --shadow-window: 0 0 2rem rgba(0, 0, 0, 0.45);
   --shadow-pop: 0 0.6rem 1.6rem rgba(0, 0, 0, 0.55);
   --shadow-menu: 0 0.8rem 2rem rgba(0, 0, 0, 0.6);
@@ -402,6 +404,7 @@
   --roll-drum-row-min: 1.5rem;
   --roll-tab-icon: 1.05rem;
   --roll-ruler-h: 1.35rem;
+  --roll-ruler-hover: rgba(255, 255, 255, 0.07);
   --roll-ruler-font: 0.917rem;
   --roll-key-font: 0.917rem;
   --roll-lane-h: 4.2rem;
@@ -626,6 +629,17 @@
   --pl-loop-grip: var(--accent-bright);
   --pl-loop-grip-w: 4px;
   --pl-loop-grab: 6px;
+  --pl-loop-hover: rgba(247, 207, 122, 0.22);
+  --scroll-strip-h: 12px;
+  --scroll-strip-bg: var(--bg-inset);
+  --scroll-strip-line: var(--line-1);
+  --scroll-strip-thumb: #50545d;
+  --scroll-strip-thumb-hover: #6b707b;
+  --scroll-strip-thumb-edge: #626670;
+  --scroll-strip-track-hover: #17181b;
+  --scroll-strip-end: var(--accent);
+  --scroll-strip-min: 24px;
+  --scroll-strip-grab: 6px;
   --pl-tool-size: 1.4rem;
   --pl-tool-icon: 1.1rem;
   --tool-icon-w: 1.6;
@@ -1434,3 +1448,14 @@ button { font: inherit; color: inherit; }
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+/* ---- Item 120: the pointer is on it ----
+   Every button, list choice, number box and tab under the pointer gets a thin light ring just inside
+   its edge (an outline: it takes no room, so nothing moves or changes size). :where() keeps the rule
+   weak, so a focused control keeps its own focus ring. Knobs and faders light up on their own
+   (view/widgets/widgets.css); the canvases light what is under the pointer themselves. */
+:where(button, [role="button"], .choice-box, .numbox, .choice-item, .tab, .pat-row):hover:where(:not(:disabled)) {
+  outline: 1px solid var(--hover-ring);
+  outline-offset: -1px;
+}
+.tab:hover { background-image: linear-gradient(var(--hover-lift), var(--hover-lift)); }

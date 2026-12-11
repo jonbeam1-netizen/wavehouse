@@ -34,7 +34,7 @@
 import { createEditButtons } from './phoneBar.js';
 import * as W from './widgets/index.js';
 import { patternAt, lengthAt, noteName, rollTopRow, patternName, patternTint, BEAT_TICKS, BAR_TICKS } from './patterns.js';
-import { TICKS_PER_STEP, DRUM_BASE_PITCH, playsKeys } from '../song/song.js';
+import { TICKS_PER_STEP, STEPS_PER_BAR, DRUM_BASE_PITCH, playsKeys } from '../song/song.js';
 import { drawIcon, padIcon } from './drumIcons.js';
 import { soundMark } from './ownSounds.js';
 import { padSoundOf } from './soundBank.js';
@@ -221,11 +221,18 @@ export function createPianoRollPane(ctx) {
   const roll = W.createSharpCanvas('roll-canvas', (c, w, h) => drawRoll(c, w, h));
   const others = createPresenceLayer();
   roll.canvas.dataset.hint = 'roll.grid';
-  rollBox.append(roll.canvas, over, keyGlow, where, others.el);
+  // Item 120: the ruler lit while the pointer is on it (a drag there scrolls).
+  const rulerGlow = W.el('div', 'roll-ruler-glow');
+  rulerGlow.hidden = true;
+  rollBox.append(roll.canvas, over, keyGlow, rulerGlow, where, others.el);
   const lane = createRollLane();
   const menu = createRollMenu();
   const props = createNoteProps(ctx.screen || {});
-  body.append(rollBox, lane.el, head, empty, menu.el, props.el);
+  // Item 112 (the same as the Playlist's, items 106, 107): the scroll strip above the ruler, from
+  // the keys' right edge: drag through the pattern; its thumb's ends zoom.
+  const strip = W.createScrollStrip('roll', { zoom: true });
+  let stripLeft = -1;
+  body.append(strip.el, rollBox, lane.el, head, empty, menu.el, props.el);
 
   /**
    * Works out the numbers the roll is drawn with from the screens' state and the theme.
@@ -940,6 +947,8 @@ export function createPianoRollPane(ctx) {
     where.style.width = keysW + 'px';
     where.style.height = rulerH + 'px';
     const onRow = !!hv && hv.part !== 'ruler';
+    rulerGlow.hidden = !hv || hv.part !== 'ruler';
+    if (!rulerGlow.hidden) { rulerGlow.style.left = keysW + 'px'; rulerGlow.style.height = rulerH + 'px'; }
     const y = hv ? yOf(hv.pitch) : 0;
     rowGlow.hidden = !hv || !onRow || hv.part === 'key';
     keyGlow.hidden = !onRow;
@@ -1014,6 +1023,7 @@ export function createPianoRollPane(ctx) {
     surfaces: [
       { name: 'pianoRoll', element: roll.canvas, hit },
       lane.surface,
+      strip.surface,
     ],
     /**
      * @param {Song} song
@@ -1068,6 +1078,10 @@ export function createPianoRollPane(ctx) {
       const drums = t.kind === 'drums';
       view = { song, ui, trackId: t.id, drums, len: lengthAt(song, ui.pattern, ui.patternLen) };
       measure();
+      // The strip starts where the grid does, and stands for the pattern and a bar after it.
+      if (stripLeft !== geo.keysW) { stripLeft = geo.keysW; strip.el.style.marginLeft = geo.keysW + 'px'; }
+      const gridW = Math.max(1, (rollViewport.w > 0 ? rollViewport.w : rollBox.clientWidth) - geo.keysW);
+      strip.update({ start: geo.scrollX, visible: gridW / geo.zoomX, total: view.len + STEPS_PER_BAR });
       body.style.setProperty('--track-color', 'var(--track-' + t.color + ')');
 
       // The scale and chord buttons say what is chosen; a drum track has neither.

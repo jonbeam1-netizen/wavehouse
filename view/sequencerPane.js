@@ -245,6 +245,12 @@ function rollIcon() {
 /**
  * @param {{defs: Defs, screen?: Object<string, string|string[]>}} ctx   screen: words of the screens (data/hints.json "screen")
  */
+/**
+ * Item 112: what the sequencer's grid shows sideways, in px (written by the pane, read by appSeq.js
+ * for a wheel turn): scrollX the first px in view, visible how many px show, total the whole grid.
+ */
+export const seqViewport = { scrollX: 0, visible: 1, total: 1 };
+
 export function createSequencerPane(ctx) {
   const pads = ctx.defs.drums.pads;
   /** Words of the screens (data/hints.json "screen"), with the word used when the file has none. */
@@ -373,7 +379,29 @@ export function createSequencerPane(ctx) {
   bottom.append(lane.head, lane.wrap);
   inner.append(top, mid, bottom);
   scroll.append(inner);
-  body.append(scroll, menu.el, routeMenu.el);
+  // Item 112: the scroll strip above the ruler (the same as the Playlist's and the Piano roll's), in
+  // place of the browser's scroll bar at the bottom that nobody found. It starts where the grid does.
+  const strip = W.createScrollStrip('seq');
+  body.append(strip.el, scroll, menu.el, routeMenu.el);
+  let stripMargins = '';
+  /** The last scroll ask of uiState that was carried out (seqScrollAsk). */
+  let askDone = 0;
+  /** Shows where the grid is scrolled on the strip, and tells appSeq.js. @returns {void} */
+  function syncStrip() {
+    const bar = Math.max(0, scroll.offsetWidth - scroll.clientWidth);
+    const m = Math.round(namesW) + '|' + bar;
+    if (m !== stripMargins) {
+      stripMargins = m;
+      strip.el.style.marginLeft = Math.round(namesW) + 'px';
+      strip.el.style.marginRight = bar + 'px';
+    }
+    seqViewport.scrollX = scroll.scrollLeft;
+    seqViewport.visible = Math.max(1, scroll.clientWidth - namesW);
+    seqViewport.total = Math.max(seqViewport.visible, scroll.scrollWidth - namesW);
+    strip.update({ start: seqViewport.scrollX, visible: seqViewport.visible, total: seqViewport.total });
+  }
+  scroll.addEventListener('scroll', syncStrip, { passive: true });
+  new ResizeObserver(syncStrip).observe(scroll);
 
   /**
    * @param {Track} t
@@ -1235,7 +1263,7 @@ export function createSequencerPane(ctx) {
   return {
     tools,
     el: body,
-    surfaces: [{ name: 'sequencer', element: sharp.canvas, hit }, lane.surface],
+    surfaces: [{ name: 'sequencer', element: sharp.canvas, hit }, lane.surface, strip.surface],
     /**
      * @param {Song} song
      * @param {UiState} ui
@@ -1260,6 +1288,12 @@ export function createSequencerPane(ctx) {
       swing.update({ value: song.swing || 0, active: ui.activeKey === 'song|swing' });
       drawNames(song, ui);
       namesW = names.getBoundingClientRect().width;
+      // Item 112: a scroll strip drag or a sideways wheel asked for a place.
+      if (ui.seqScrollAsk !== askDone) {
+        askDone = ui.seqScrollAsk;
+        scroll.scrollLeft = ui.seqScrollX;
+      }
+      syncStrip();
 
       // Notes past the end of the pattern or of their row: a plain hint, so nothing is lost without a word.
       let hidden = 0;

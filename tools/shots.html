@@ -197,6 +197,16 @@ const VIEWS = {
   // the Loop switch lit in the top bar (item 23 E), Follow in the playlist's head (item 22 H).
   'batch2-loop': [...START, { layout: 'default' }, { song: true }, { only: 'playlist' }, { act: ['playlistFit'] }, { act: ['loopSet', { startStep: 16, endStep: 48, phase: 'end' }] },
     { act: ['surfaceHover', { surface: 'playlist', target: { part: 'loopEnd', id: '', markerId: '', lane: -1, step: 47 } }], wait: 300 }],
+  // Items 106, 107, 112: the scroll strips above the rulers, scrolled along (playlist, sequencer with
+  // an 8-bar grid, piano roll); item 109 / 120: the loop region on with the pointer on it (lit), and
+  // the bar of the ruler under the pointer lit.
+  'b106-playlist-scrolled': [...START, { layout: 'default' }, { song: true }, { only: 'playlist' }, { act: ['viewChange', { view: 'playlist', dx: 0, dy: 0, zoom: 1, anchor: 0, toStart: 40 }], wait: 300 }],
+  'b106-seq-scrolled': [...START, { layout: 'default' }, { song: true }, { only: 'sequencer' }, { act: ['tabSelect', { group: 'patLen', id: '128' }] }, { act: ['viewChange', { view: 'seq', dx: 0, dy: 0, zoom: 1, anchor: 0, toStart: 400 }], wait: 300 }],
+  'b106-roll-scrolled': [...START, { layout: 'default' }, { song: true }, { pick: 'synth' }, { only: 'pianoroll' }, { act: ['viewChange', { view: 'roll', dx: 0, dy: 0, zoom: 1, anchor: 0, toStart: 12 }], wait: 300 }],
+  'b109-loop-hover': [...START, { layout: 'default' }, { song: true }, { only: 'playlist' }, { act: ['loopSet', { startStep: 16, endStep: 48, phase: 'end' }] },
+    { act: ['surfaceHover', { surface: 'playlist', target: { part: 'loop', id: '', markerId: '', lane: -1, step: 30 } }], wait: 300 }],
+  'b120-ruler-hover': [...START, { layout: 'default' }, { song: true }, { only: 'playlist' },
+    { act: ['surfaceHover', { surface: 'playlist', target: { part: 'ruler', id: '', markerId: '', lane: -1, step: 70 } }], wait: 300 }],
   'batch2-loop-roll': [...START, { layout: 'default' }, { song: true }, { pick: 'synth' }, { only: 'pianoroll' }, { act: ['loopSet', { startStep: 16, endStep: 48, phase: 'end' }], wait: 300 }],
   // Item 83: the symbol of each instrument's kind before its name (sequencer, Browser, Instruments bar).
   'item83-seq': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { beat: true }, { only: 'sequencer' }],

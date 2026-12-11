@@ -137,12 +137,15 @@
 .pl-main {
   display: grid;
   grid-template-columns: var(--pl-names-w) minmax(0, 1fr);
-  grid-template-rows: var(--pl-ruler-h) minmax(0, 1fr);
+  /* Items 106, 107: the scroll strip, then the ruler, then the lanes. */
+  grid-template-rows: var(--scroll-strip-h) var(--pl-ruler-h) minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
 }
 
 .pl-corner {
+  grid-column: 1;
+  grid-row: 1 / span 2;
   display: flex;
   align-items: flex-end;
   justify-content: flex-end;
@@ -154,7 +157,8 @@
 
 .pl-where { font-size: var(--fs-2xs); color: var(--text-2); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
 
-.pl-names { overflow: hidden; background: var(--bg-panel); border-right: 1px solid var(--line-2); }
+.pl-main > .scroll-strip { grid-column: 2; grid-row: 1; }
+.pl-names { grid-column: 1; grid-row: 3; overflow: hidden; background: var(--bg-panel); border-right: 1px solid var(--line-2); }
 
 /* A lane's name: its own (song format 15) or its number ("Track 1"), after its light (batch 4: mute,
    song format 14). A lane with a colour of its own: a strip of it down the left, and a tint behind. */
@@ -203,7 +207,7 @@
 .pl-name.is-muted .pl-name-text { color: var(--text-3); }
 .pl-name-text { flex: 1; min-width: 0; font-size: var(--fs-xs); font-weight: 550; color: var(--pl-lane-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.pl-area { position: relative; grid-column: 2; grid-row: 1 / span 2; min-width: 0; min-height: 0; overflow: hidden; }
+.pl-area { position: relative; grid-column: 2; grid-row: 2 / span 2; min-width: 0; min-height: 0; overflow: hidden; }
 .pl-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 
 /* The play marker: a line over the ruler and the rows. */
@@ -232,6 +236,9 @@
 .pl-block-glow.is-end .pl-grip-end { opacity: 1; background: var(--accent-bright); }
 
 /* Item 79: the end of the loop region under the pointer, on the ruler: drag it to move that end. */
+/* Item 120: the bar of the ruler under the pointer, or the loop region, lit (nothing moves). */
+.pl-ruler-glow { position: absolute; left: 0; top: 0; z-index: 1; background: var(--pl-ruler-hover); pointer-events: none; will-change: transform; }
+.pl-ruler-glow.is-loop { background: var(--pl-loop-hover); }
 .pl-loop-grip { position: absolute; left: 0; top: 0; width: var(--pl-loop-grip-w); margin-left: calc(var(--pl-loop-grip-w) / -2); background: var(--pl-loop-grip); border-radius: 1px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45); pointer-events: none; will-change: transform; }
 
 /* Where the Split tool would cut. */

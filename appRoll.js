@@ -894,6 +894,18 @@ export function createRollActions(deps) {
     // The player takes over the scroll: from where the roll stands now.
     if (r.fit) { if (!drums) r.scrollY = rollTopRow(r, false, pads, areaH); r.fit = null; }
     keepInRange();
+    // Item 112: the scroll strip says where the view starts (toStart) and, from an end of its thumb,
+    // how many steps show (toVisible: the zoom).
+    if (typeof a.toStart === 'number' && isFinite(a.toStart)) {
+      if (typeof a.toVisible === 'number' && a.toVisible > 0) {
+        r.zoomX = clamp(Math.max(1, rollViewport.w - rollViewport.keysW) / a.toVisible, ROLL_ZOOM.zoomX.min, ROLL_ZOOM.zoomX.max);
+      }
+      r.scrollX = Math.max(0, a.toStart);
+      ui.followHeld.roll = true;
+      keepInRange();
+      redraw('roll');
+      return;
+    }
     if (a.zoom && a.zoom !== 1) {
       const z = clamp(r.zoomX * a.zoom, ROLL_ZOOM.zoomX.min, ROLL_ZOOM.zoomX.max);
       r.scrollX = Math.max(0, a.anchor - (a.anchor - r.scrollX) * (r.zoomX / z));

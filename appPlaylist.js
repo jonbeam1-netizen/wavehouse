@@ -181,6 +181,19 @@ export function createPlaylistActions(deps) {
    */
   function viewChange(a) {
     const pl = ui.playlist;
+    // Items 106, 107: the scroll strip says where the view starts (toStart), and, from an end of its
+    // thumb, how many steps show (toVisible: the zoom).
+    if (typeof a.toStart === 'number' && isFinite(a.toStart)) {
+      if (typeof a.toVisible === 'number' && a.toVisible > 0) {
+        const width = Math.max(1, playlistViewport.w);
+        pl.zoomX = clamp(width / a.toVisible, PL_ZOOM.zoomX.min, PL_ZOOM.zoomX.max);
+      }
+      pl.scrollX = Math.max(0, a.toStart);
+      ui.followHeld.playlist = true;
+      keepInRange();
+      redraw('playlist');
+      return;
+    }
     if (a.zoom && a.zoom !== 1) {
       const z = clamp(pl.zoomX * a.zoom, PL_ZOOM.zoomX.min, PL_ZOOM.zoomX.max);
       // The step under the pointer stays under the pointer.
@@ -1272,8 +1285,15 @@ export function createPlaylistActions(deps) {
         return true;
       }
       case A.ACTION_LOOP_TOGGLE: {
+        // Item 109: off = no loop region (the song plays through and goes back to bar 1 after its
+        // last bar). On = a region over the whole song (bar 1 to the end of its last bar with
+        // blocks; 4 bars in an empty song), shown on the ruler, to drag smaller.
         const l = sessionStore.session.loop;
-        sessionStore.request({ op: 'loopSet', on: !l.on, startStep: l.startStep, endStep: l.endStep });
+        if (l.on) sessionStore.request({ op: 'loopSet', on: false, startStep: l.startStep, endStep: l.endStep });
+        else {
+          const end = Math.ceil(songEnd() / STEPS_PER_BAR) * STEPS_PER_BAR;
+          sessionStore.request({ op: 'loopSet', on: true, startStep: 0, endStep: end > 0 ? end : 4 * STEPS_PER_BAR });
+        }
         redraw('playlist');
         return true;
       }

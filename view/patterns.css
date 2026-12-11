@@ -74,7 +74,8 @@
   align-items: center;
   gap: 0.3rem;
   flex: none;
-  height: var(--pl-ruler-h);
+  /* As tall as the playlist's scroll strip and ruler together (items 106, 107), so the lines meet. */
+  height: calc(var(--scroll-strip-h) + var(--pl-ruler-h));
   box-sizing: border-box;
   padding: 0 0.35rem 0 0.55rem;
   border-bottom: 1px solid var(--pl-pat-head-line);

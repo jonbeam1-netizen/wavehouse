@@ -42,6 +42,8 @@
 
 /* ---- The layers over the notes ---- */
 .roll-over { position: absolute; right: 0; bottom: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+/* Item 120: the ruler under the pointer, lit (nothing moves). */
+.roll-ruler-glow { position: absolute; top: 0; right: 0; z-index: 3; background: var(--roll-ruler-hover); pointer-events: none; }
 .roll-row-glow { position: absolute; left: 0; right: 0; top: 0; background: var(--roll-hover-row); will-change: transform; }
 
 /* The key (or pad name) of the row under the pointer, with its name on it. */

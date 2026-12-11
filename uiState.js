@@ -122,6 +122,10 @@ import { createWinState } from './windows.js';
  *                                           when the marker is on view again, or at the next Play
  * @property {string} seqLane                which per-step value the lane shows (a key of view/seqLane.js LANES)
  * @property {{step: number}|null} seqLaneHover   the cell under the pointer in the lane
+ * @property {number} seqScrollX             item 112: where a scroll strip or a sideways wheel asked the sequencer's
+ *                                          grid to be scrolled to (px from its left); the pane scrolls there
+ *                                          when seqScrollAsk changes (the pane's own page turns are its own)
+ * @property {number} seqScrollAsk           counts those asks
  * @property {number} seqGrid                the sequencer's grid: ticks per shown step (a SEQ_GRIDS id; 24 = 1/16).
  *                                         Only how the steps are shown and painted; never in the song
  * @property {Set<string>} seqOpen           synth tracks opened into step rows in the sequencer
@@ -432,6 +436,8 @@ export function createUiState() {
     followHeld: { playlist: false, roll: false },
     seqLane: 'vel',
     seqLaneHover: null,
+    seqScrollX: 0,
+    seqScrollAsk: 0,
     seqGrid: 24,
     seqOpen: new Set(),
     seqRows: {},

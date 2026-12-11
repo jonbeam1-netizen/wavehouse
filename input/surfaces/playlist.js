@@ -59,15 +59,21 @@
 //   Ctrl + right click (no drag)     back to the view before that zoom; with none, the whole song shows,
 //                                    and the next Ctrl + right click goes back
 //   Ctrl + Shift + right click a block   zoom to that block
-// On the ruler (item 79, the FL way):
-//   click                            set where Song mode starts playing (snapped), also on the loop
+// On the ruler (item 79, the FL way; item 109 made it simpler):
+//   click                            set where Song mode starts playing (snapped); a click outside
+//                                    the loop region also clears the loop (it switches off)
 //   drag along it outside the loop   draw a new loop region (snapped)
 //   drag the loop's left or right end   move that end (to the nearest grid line; the loop stays at
 //                                    least one grid step long)
 //   drag inside the loop             move the whole loop, its length kept (snapped)
 //   (every drag turns the loop on; Alt: single steps; Escape mid-drag puts it back)
+//   right click on the loop region   clear the loop (item 109)
 //   double-click                     clear the loop: it switches off (item 92, FL's "delete the time
 //                                    selection"); markers are added with the + Marker button or Alt+T
+//   The region only shows (and is only there to grab) while the loop is on. With the loop off, Song
+//   mode plays the whole song and goes back to bar 1 after its last bar (engine/seq/sequencer.js).
+// The Select tool (item 109, FL's time selection): a box dragged over the lanes also makes the time
+//   it spans the loop region (snapped), and turns the loop on.
 //   a marker: click plays from it, drag moves it, double-click opens its menu, right-click removes it
 // Everywhere:
 //   wheel                            scroll up and down; Shift + wheel sideways; Ctrl + wheel zooms
@@ -460,7 +466,7 @@ export const playlistHandler = {
       if (add || h.tool === 'select') {
         // A box to pick blocks with. Without a drag it only lets go of the picked ones. Ctrl + Shift
         // (and Shift with the Select tool) adds to the picked blocks.
-        ctx.state.drag = { kind: 'box', x0: h.x, y0: h.y, moved: false, add: ctx.mods.shift, ids: [] };
+        ctx.state.drag = { kind: 'box', x0: h.x, y0: h.y, moved: false, add: ctx.mods.shift, ids: [], time: h.tool === 'select', step0: h.step, step1: h.step, sp: snapOf(h) };
         return;
       }
       // A click "away" lets go of the picked blocks and does nothing else.
@@ -598,6 +604,7 @@ export const playlistHandler = {
       return;
     }
     if (d.kind === 'box') {
+      d.step1 = h.step;
       const box = { x0: Math.min(d.x0, h.x), y0: Math.min(d.y0, h.y), x1: Math.max(d.x0, h.x), y1: Math.max(d.y0, h.y) };
       d.ids = h.blocks.filter((r) => r.x < box.x1 && r.x + r.w > box.x0 && r.y < box.y1 && r.y + r.h > box.y0).map((r) => r.id);
       ctx.emit(ACTION_PLACE_BOX, { box });
@@ -631,7 +638,11 @@ export const playlistHandler = {
     }
     if (d.kind === 'ruler') {
       if (d.moved && d.loop) ctx.emit(ACTION_LOOP_SET, { startStep: d.loop.a, endStep: d.loop.b, phase: 'end' });
-      else ctx.emit(ACTION_SONG_SEEK, { step: land(ctx, d.sp, d.step0, 'floor') });
+      else {
+        ctx.emit(ACTION_SONG_SEEK, { step: land(ctx, d.sp, d.step0, 'floor') });
+        // Item 109: a click on the ruler outside the loop region clears the loop.
+        if (d.grab === 'draw' && d.orig.on) ctx.emit(ACTION_LOOP_SET, { startStep: d.orig.startStep, endStep: d.orig.endStep, on: false, phase: 'end' });
+      }
       return;
     }
     if (d.kind === 'marker') {
@@ -643,6 +654,14 @@ export const playlistHandler = {
       if (d.moved) {
         ctx.emit(ACTION_PLACE_SELECT, { ids: d.ids, add: d.add });
         ctx.emit(ACTION_PLACE_BOX, { box: null });
+        // Item 109, FL's time selection: the Select tool's box also sets the loop region to the time
+        // it spans (snapped outwards), and turns the loop on.
+        if (d.time) {
+          const u = unit(ctx, d.sp);
+          const a = land(ctx, d.sp, Math.min(d.step0, d.step1), 'floor');
+          const b = Math.max(a + u, Math.ceil(Math.max(d.step0, d.step1) / u) * u);
+          ctx.emit(ACTION_LOOP_SET, { startStep: a, endStep: b, phase: 'end' });
+        }
       } else if (!d.add) ctx.emit(ACTION_PLACE_SELECT, { ids: [] });
       return;
     }
@@ -706,6 +725,12 @@ export const playlistHandler = {
 
   secondaryPress(ctx, hit) {
     const h = /** @type {PlaylistHit|null} */ (hit);
+    // Item 109: a right click on the loop region (or one of its ends) clears the loop.
+    if (h && !ctx.mods.ctrl && h.loop && (h.part === 'loop' || h.part === 'loopStart' || h.part === 'loopEnd')) {
+      ctx.state.rub = null;
+      ctx.emit(ACTION_LOOP_SET, { startStep: h.loop.startStep, endStep: h.loop.endStep, on: false, phase: 'end' });
+      return;
+    }
     // FL's zoom: Ctrl + right-drag zooms to the area; Ctrl + right click without a drag zooms back
     // out; Ctrl + Shift + right click on a block zooms to that block.
     if (ctx.mods.ctrl && h) {
