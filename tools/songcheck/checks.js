@@ -261,6 +261,11 @@ const OP_CASES = [
   { name: 'modSet curve (clamped)', make: () => ({ op: 'modSet', trackId: 'A', modId: 'm1', key: 'curve', value: 3 }), expect: (s) => s.tracks.A.mods[0].curve === 1 },
   { name: 'modSet via', make: () => ({ op: 'modSet', trackId: 'A', modId: 'm1', key: 'via', value: 'macro1' }), expect: (s) => s.tracks.A.mods[0].via === 'macro1' },
   { name: 'modSet way', make: () => ({ op: 'modSet', trackId: 'A', modId: 'm1', key: 'way', value: 'two' }), expect: (s) => s.tracks.A.mods[0].way === 'two' },
+  { name: 'modSet on false (batch 5a): the route is off, its depth kept', make: () => ({ op: 'modSet', trackId: 'A', modId: 'm1', key: 'on', value: false }),
+    expect: (s) => s.tracks.A.mods[0].on === false && s.tracks.A.mods[0].amount === 0.5 },
+  { name: 'modAdd left without on is on (batch 5a); with on false it is off', make: (s) => { must(s, { op: 'modAdd', trackId: 'A', mod: { id: 'm3', source: 'env2', target: 'osc1.level', amount: 0.2 } });
+    return { op: 'modAdd', trackId: 'A', mod: { id: 'm2', source: 'lfo1', target: 'osc1.level', amount: 0.2, on: false } }; },
+    expect: (s) => s.tracks.A.mods.find((m) => m.id === 'm3').on === true && s.tracks.A.mods.find((m) => m.id === 'm2').on === false },
   { name: 'modAdd with curve, via and way', make: () => ({ op: 'modAdd', trackId: 'A', mod: { id: 'm2', source: 'env2', target: 'osc1.level', amount: 0.2, curve: -0.5, via: 'lfo1', way: 'one' } }),
     expect: (s) => { const m = s.tracks.A.mods[s.tracks.A.mods.length - 1]; return m.curve === -0.5 && m.via === 'lfo1' && m.way === 'one'; } },
   { name: 'modAdd without them gets the plain values', make: () => ({ op: 'modAdd', trackId: 'A', mod: { id: 'm2', source: 'env2', target: 'osc1.level', amount: 0.2 } }),
@@ -813,6 +818,8 @@ const BAD_CASES = [
   { name: 'modSet unknown key', edit: { op: 'modSet', trackId: 'A', modId: 'm1', key: 'id', value: 'm7' } },
   { name: 'modSet amount NaN', edit: { op: 'modSet', trackId: 'A', modId: 'm1', key: 'amount', value: NaN } },
   { name: 'modSet way unknown', edit: { op: 'modSet', trackId: 'A', modId: 'm1', key: 'way', value: 'three' } },
+  { name: 'modSet on not a boolean', edit: { op: 'modSet', trackId: 'A', modId: 'm1', key: 'on', value: 0 } },
+  { name: 'modAdd on not a boolean', edit: { op: 'modAdd', trackId: 'A', mod: { id: 'm9', source: 'lfo1', target: 'osc1.level', amount: 0.2, on: 'no' } } },
   { name: 'modSet via not a source', edit: { op: 'modSet', trackId: 'A', modId: 'm1', key: 'via', value: 'osc1.level' } },
   { name: 'modSet curve not a number', edit: { op: 'modSet', trackId: 'A', modId: 'm1', key: 'curve', value: 'up' } },
   { name: 'padName on a synth', edit: { op: 'padName', trackId: 'A', pad: 'kick', name: 'Boom' } },
@@ -3273,8 +3280,8 @@ export function runChecks(recorded) {
     must(s, { op: 'trackAdd', track: { id: 'S', name: 'Syn', kind: 'synth', color: 5, volume: 1.1, pan: -0.3, mute: true, solo: true, swing: 0.6, mixer: 2,
       params: paramsNotDefault(defs.synth.params),
       mods: [
-        { id: 'm1', source: 'lfo1', target: 'filter1.cutoff', amount: 0.5, curve: -0.4, via: 'macro1', way: 'two' },
-        { id: 'm2', source: 'env2', target: 'osc1.level', amount: -0.7, curve: 0.2, via: 'lfo2', way: 'one' },
+        { id: 'm1', source: 'lfo1', target: 'filter1.cutoff', amount: 0.5, curve: -0.4, via: 'macro1', way: 'two', on: false },
+        { id: 'm2', source: 'env2', target: 'osc1.level', amount: -0.7, curve: 0.2, via: 'lfo2', way: 'one', on: false },
       ],
       lfos: [
         { points: [{ x: 0, y: 1, curve: 0.5 }, { x: 0.3, y: 0.2, curve: -1 }, { x: 1, y: 0.7, curve: 0.25 }] },
@@ -3354,7 +3361,7 @@ export function runChecks(recorded) {
     ok(keys(s.tracks.S.arp) === 'mode,time,gate,range,repeat,slide,chord' && keys(s.tracks.D.arp) === keys(s.tracks.S.arp), 'arp: ' + keys(s.tracks.S.arp));
     ok(keys(s.tracks.S.preset) === 'id,name' && keys(s.tracks.D.preset) === 'id,name', 'preset: ' + keys(s.tracks.S.preset));
     ok(keys(s.tracks.P.sound) === 'kind,id' && keys(s.tracks.D.padSounds.snare) === 'kind,id', 'sound ref: ' + keys(s.tracks.P.sound));
-    ok(keys(s.tracks.S.mods[0]) === 'id,source,target,amount,curve,via,way', 'mod: ' + keys(s.tracks.S.mods[0]));
+    ok(keys(s.tracks.S.mods[0]) === 'id,source,target,amount,curve,via,way,on', 'mod: ' + keys(s.tracks.S.mods[0]));
     ok(keys(s.tracks.S.lfos[0]) === 'points' && keys(s.tracks.S.lfos[0].points[0]) === 'x,y,curve', 'lfo');
     ok(s.tracks.S.curves.length === 1 && keys(s.tracks.S.curves[0]) === 'points' && keys(s.tracks.S.curves[0].points[0]) === 'x,y,curve' &&
       s.tracks.D.curves.length === 0 && s.tracks.P.curves.length === 0, 'curves (format 13)');
@@ -3400,7 +3407,7 @@ export function runChecks(recorded) {
       for (const pid of Object.keys(t.params)) ok(t.params[pid] !== plain.params[pid] || plain.params[pid] === undefined, 'track ' + id + ' param ' + pid + ' is the default');
       for (const fx of t.effects) ok(fx.on === false && fx.link !== '' && fx.params.time !== 375 && fx.params.mix !== 0.25 && fx.params.sync === 1, 'effect ' + fx.id);
     }
-    for (const m of s.tracks.S.mods) ok(m.amount !== 0 && m.curve !== 0 && m.via !== '' && m.way !== '', 'mod ' + m.id);
+    for (const m of s.tracks.S.mods) ok(m.amount !== 0 && m.curve !== 0 && m.via !== '' && m.way !== '' && m.on === false, 'mod ' + m.id);
     ok(s.tracks.S.lfos.every((l) => l.points.every((p) => p.curve !== 0)), 'an LFO point with curve 0');
     ok(s.tracks.S.curves.every((l) => l.points.every((p) => p.curve !== 0)), 'a curve point with curve 0');
     ok(Object.keys(s.tracks.D.padNames).length === defs.drums.pads.length, 'a pad without a name');

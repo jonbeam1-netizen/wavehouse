@@ -366,6 +366,24 @@ function soundList(value) {
 }
 
 /**
+ * The shape editor's grid sizes and the size each page starts with (data/lfoShapes.json "draw").
+ * Anything missing or broken falls back to the sizes the editor drew before batch 5a.
+ * @param {any} v
+ * @returns {{grids: number[], lfoGrid: number, curveGrid: Object<string, number>}}
+ */
+function drawGrid(v) {
+  const d = v && typeof v === 'object' ? v : {};
+  const whole = (/** @type {any} */ n) => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 32;
+  const grids = Array.isArray(d.grids) ? d.grids.filter(whole) : [];
+  const list = grids.length ? grids : [2, 3, 4, 6, 8, 12, 16, 24, 32];
+  const pick = (/** @type {any} */ n, /** @type {number} */ dflt) => (list.includes(n) ? n : (list.includes(dflt) ? dflt : list[0]));
+  /** @type {Object<string, number>} */
+  const curveGrid = {};
+  if (d.curveGrid && typeof d.curveGrid === 'object') for (const k of Object.keys(d.curveGrid)) curveGrid[k] = pick(d.curveGrid[k], 8);
+  return { grids: list, lfoGrid: pick(d.lfoGrid, 8), curveGrid };
+}
+
+/**
  * Build the Defs object from the parsed data files.
  * @param {any} raw  { synthParams, drumParams, samplerParams, sounds, effectParams, limits, wavetables, presets, lfoShapes, randomize }
  * @returns {Defs}
@@ -502,6 +520,8 @@ export function buildDefs(raw) {
       filterExtraNames: sp.filterExtraNames && typeof sp.filterExtraNames === 'object' ? copyPlain(sp.filterExtraNames) : {},
       // The built-in LFO shapes (data/lfoShapes.json) and the randomize ranges (data/randomize.json).
       lfoShapes,
+      // The shape editor's drawing grid (data/lfoShapes.json "draw", batch 5a): only how a player draws.
+      shapeDraw: drawGrid(ls.draw),
       randomize: copyPlain(rz),
       // The drawn curves (song format 13, batch 5b): velocity and note, each feeding its mod source.
       curves: curveList(sp.curves),

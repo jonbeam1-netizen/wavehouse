@@ -9,6 +9,8 @@
 //   - Velocity (curve) and Note (curve): a flat curve makes every velocity (key) the same for the
 //     route; the straight line does not; a curve drawn while the note plays (curveSet) is heard at
 //     once and sounds exactly like the same curve loaded with the sound.
+//   Batch 5a (inside format 13): a route switched off sounds exactly like no route, also when it is
+//   switched off by an edit; an LFO drawn as stairs (jumps) plays.
 
 import { createSong, createTrack } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
@@ -164,5 +166,35 @@ export async function checkCurves(engine, data, record, say) {
     record(G, 'Note (curve) drawn flat (Key track off, so only the route could tell the keys apart): a low and a high key sound the same', diff(flatLow, flatHigh) === 0,
       'difference ' + diff(flatLow, flatHigh).toExponential(2));
     record(G, 'Note (curve) as the straight line: the low and the high key differ through the route', diff(lineLow, lineHigh) > 0.005, 'difference ' + diff(lineLow, lineHigh).toFixed(4));
+  }
+
+  // ---- Batch 5a: a route's own switch, and an LFO drawn as stairs
+  say('Batch 5a: the route switch and stairs…');
+  {
+    const G5 = 'Route switch and drawn stairs (batch 5a)';
+    const lfoFast = { 'lfo1.rate': 6, 'lfo1.sync': 0 };
+    const route = (/** @type {boolean} */ on) => [{ id: 'r5', source: 'lfo1', target: 'osc1.level', amount: -0.6, on }];
+    const none = await R(song(defs, lfoFast, []), note(57, 0.8));
+    const offR = await R(song(defs, lfoFast, route(false)), note(57, 0.8));
+    const onR = await R(song(defs, lfoFast, route(true)), note(57, 0.8));
+    record(G5, 'A route switched off sounds exactly like no route at all (bit for bit); switched on it is heard',
+      diff(none, offR) === 0 && diff(none, onR) > 0.002, 'off vs none ' + diff(none, offR).toExponential(2) + ', on vs none ' + diff(none, onR).toFixed(4));
+    // Switched off with the edit (modSet on), at the start: the same as the route loaded off.
+    const live = note(57, 0.8);
+    live.unshift({ time: 0, type: 'edit', edit: { op: 'modSet', trackId: T, modId: 'r5', key: 'on', value: false } });
+    const switched = await R(song(defs, lfoFast, route(true)), live);
+    record(G5, 'The switch as an edit (modSet on false) is heard at once: the same as the route loaded off', diff(switched, offR) === 0,
+      'difference ' + diff(switched, offR).toExponential(2));
+    // A stair: points two by two at the same x. The sound thread draws the jumps like the screens.
+    const stairs = { points: [{ x: 0, y: 0.1, curve: 0 }, { x: 0.25, y: 0.1, curve: 0 }, { x: 0.25, y: 0.9, curve: 0 }, { x: 0.5, y: 0.9, curve: 0 }, { x: 0.5, y: 0.4, curve: 0 }, { x: 0.75, y: 0.4, curve: 0 }, { x: 0.75, y: 0.7, curve: 0 }, { x: 1, y: 0.7, curve: 0 }] };
+    const withLfo = (/** @type {any} */ shape) => {
+      const s = song(defs, lfoFast, route(true));
+      if (applyEdit(s, { op: 'lfoSet', trackId: T, index: 0, shape }, defs) === null) throw new Error('lfoSet refused');
+      return s;
+    };
+    const st1 = await R(withLfo(stairs), note(57, 0.8));
+    const st2 = await R(withLfo(stairs), note(57, 0.8));
+    record(G5, 'An LFO drawn as stairs (jumps: two points at one x) is taken and plays the same twice, and differs from the plain LFO',
+      diff(st1, st2) === 0 && diff(st1, onR) > 0.002 && peak(st1) > 0.02, 'difference to the plain LFO ' + diff(st1, onR).toFixed(4));
   }
 }

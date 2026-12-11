@@ -296,6 +296,7 @@ async function main() {
   await checkItem80(win, d);
   await checkBatch3(win, d);
   await checkSustain(win, d);
+  await checkBatch5a(win, d);
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
@@ -3102,6 +3103,254 @@ async function checkItem78(win, d) {
     abParts.every((/** @type {any} */ x) => x.op === 'paramSet' || (x.op === 'trackSet' && x.key === 'preset')) && song().tracks[synth].params[key] === was,
     JSON.stringify(sent).slice(0, 300));
   off();
+}
+
+/**
+ * Batch 5a, with real pointer events on the synth window:
+ *   - item 28 H: the LFO editor's drawing strip: the Step tool draws stairs across the grid's steps
+ *     in one drag (one undo step, cells the pointer jumped over filled in), Ramp up and Ramp down draw
+ *     one ramp per step, the Steps box changes the grid, the Point tool with Snap puts a new point on
+ *     a grid line, Clear / Flip / Invert / Mirror are one undo step each; the drawn velocity curve's
+ *     page has the same strip and its tools change the curve, not the LFO;
+ *   - item 28 I: the On switch of a route row turns the route off and on (its depth kept), as one song
+ *     edit that is sent and undone; the control menu's switch does the same.
+ * @param {any} win    the game's window
+ * @param {any} d      its GAME.debug
+ * @returns {Promise<void>}
+ */
+async function checkBatch5a(win, d) {
+  const doc = win.document;
+  const song = () => d.song();
+  d.act('cancel');
+  if (d.sessionStore.session.playing) d.act('playToggle');
+  d.act('newSong');
+  await sleep(600);
+  const synth = song().trackOrder.find((/** @type {string} */ t) => song().tracks[t].kind === 'synth');
+  if (!synth) { check('batch 5a: a synth to draw on', false, 'none in the song'); return; }
+  d.act('trackSelect', { id: synth });
+  d.windows.instrument(synth);
+  d.act('synthMax');
+  await shown(d);
+  await sleep(300);
+  const su = () => d.ui().synthUi;
+  const t = () => song().tracks[synth];
+  /** @param {string} sel @returns {any} the first one that shows */
+  const shownEl = (sel) => [...doc.querySelectorAll(sel)].find((e) => /** @type {any} */ (e).getClientRects().length > 0) || null;
+  /** Opens a page of the LFO zone (a folded band opens the zone over the page). @param {number} id */
+  const lfoPage = async (id) => {
+    d.act('bandTab', { zone: 'lfo', id: String(id) });
+    await shown(d);
+    if (!shownEl('.mz-lfo .lfo-page:not([hidden]) .lfo-editor canvas')) { d.act('bandTab', { zone: 'lfo', id: String(id), fold: '1' }); await shown(d); }
+    await sleep(150);
+    return shownEl('.mz-lfo .lfo-page:not([hidden])');
+  };
+  const page = await lfoPage(0);
+  const canvas = page ? page.querySelector('.lfo-editor canvas') : null;
+  if (!page || !canvas) { check('batch 5a: the LFO page and its editor show', false, String(!!page)); return; }
+  /** Screen px of a spot of the editor's drawing (u across, v up), as the editor lays it out. */
+  const at = (/** @type {Element} */ cv, /** @type {number} */ u, /** @type {number} */ v) => {
+    const r = cv.getBoundingClientRect();
+    const k = r.width / (/** @type {any} */ (cv).offsetWidth || r.width);
+    const pad = 9 * k;
+    return { x: r.left + pad + u * (r.width - pad * 2), y: r.top + pad + (1 - v) * (r.height - pad * 2) };
+  };
+  /** A press and drag on the editor, from (u0, v0) to (u1, v1). */
+  const draw = async (/** @type {Element} */ cv, /** @type {number} */ u0, /** @type {number} */ v0, /** @type {number} */ u1, /** @type {number} */ v1) => {
+    const a = at(cv, u0, v0);
+    const b = at(cv, u1, v1);
+    await dragAt(win, cv, a.x, a.y, b.x, b.y);
+    await shown(d);
+  };
+  /** Two quick presses at one spot of the editor (a double-click). */
+  const doubleAt = async (/** @type {Element} */ cv, /** @type {number} */ u, /** @type {number} */ v) => {
+    const p = at(cv, u, v);
+    const root = doc.getElementById('game');
+    const ev = (/** @type {string} */ type, /** @type {number} */ buttons) => new win.PointerEvent(type, { clientX: p.x, clientY: p.y, button: 0, buttons, pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: true, cancelable: true });
+    for (let i = 0; i < 2; i++) {
+      cv.dispatchEvent(ev('pointerdown', 1));
+      root.dispatchEvent(ev('pointerup', 0));
+      await sleep(60);
+    }
+    await shown(d);
+  };
+  const lfo = () => t().lfos[0];
+  /** The LFO's height at x (the shape's own maths: equal x = a jump). */
+  const yAt = (/** @type {any} */ shape, /** @type {number} */ x) => {
+    const pts = shape.points;
+    if (x <= pts[0].x) return pts[0].y;
+    for (let i = 0; i < pts.length - 1; i++) if (x <= pts[i + 1].x) { const s = pts[i + 1].x - pts[i].x; const f = s > 0 ? (x - pts[i].x) / s : 1; return pts[i].y + (pts[i + 1].y - pts[i].y) * f; }
+    return pts[pts.length - 1].y;
+  };
+  /** @type {any[]} */
+  const sent = [];
+  const off = d.store.subscribe((/** @type {any} */ e, /** @type {any} */ m) => { if (e && m && m.local && !m.undo) sent.push(e); });
+
+  // ---- tools: Step draws stairs across the grid in one drag
+  const tool = (/** @type {string} */ name) => page.querySelector('.shape-tool[data-tool="' + name + '"]');
+  press(win, tool('step'));
+  await shown(d);
+  check('batch 5a (28 H): a press on the Step tool picks it (lit, and the editor draws whole steps)',
+    su().shapeTool === 'step' && tool('step').classList.contains('is-on') && !tool('point').classList.contains('is-on') && page.querySelector('.lfo-editor').classList.contains('is-paint'),
+    JSON.stringify({ tool: su().shapeTool }));
+  const gridText = () => { const el = page.querySelector('.shape-steps .choice-name-text'); return el ? el.textContent.trim() : ''; };
+  const steps0 = gridText();
+  const nextBtn = page.querySelector('.shape-steps .choice-step[data-choice-step="1"]');
+  if (nextBtn) press(win, nextBtn);
+  await shown(d);
+  const steps1 = gridText();
+  const prevBtn = page.querySelector('.shape-steps .choice-step[data-choice-step="-1"]');
+  if (prevBtn) press(win, prevBtn);
+  await shown(d);
+  check('batch 5a (28 H): the Steps box shows the grid\'s step count (8 to start) and its arrows change it (12, then 8 again)',
+    steps0 === '8' && steps1 === '12' && gridText() === '8' && su().shapeGrid.l0 === 8, JSON.stringify({ steps0, steps1, now: gridText(), grid: su().shapeGrid }));
+  const hash0 = d.hash();
+  sent.length = 0;
+  await draw(canvas, 0.03, 0.1, 0.97, 0.9);
+  const stairs = lfo();
+  const mids = [0, 1, 2, 3, 4, 5, 6, 7].map((c) => yAt(stairs, (c + 0.5) / 8));
+  const flat = [0, 1, 2, 3, 4, 5, 6, 7].every((c) => Math.abs(yAt(stairs, c / 8 + 0.01) - yAt(stairs, (c + 1) / 8 - 0.01)) < 1e-9);
+  const rising = mids.every((y, i) => i === 0 || y > mids[i - 1] + 0.02);
+  check('batch 5a (28 H): one drag of the Step tool from low left to high right draws 8 level steps, each higher than the last (the cells the pointer jumped over filled in)',
+    flat && rising && mids[0] < 0.25 && mids[7] > 0.75 && stairs.points.length === 16, JSON.stringify({ n: stairs.points.length, mids: mids.map((y) => y.toFixed(2)) }));
+  check('batch 5a (28 H): the drag is one lfoSet edit per move, all of one gesture (one undo step)', sent.length > 0 && sent.every((e) => e.op === 'lfoSet'), JSON.stringify(sent.map((e) => e.op)));
+  d.act('undo');
+  await shown(d);
+  check('batch 5a (28 H): one Undo takes the whole stair drag back', d.hash() === hash0);
+  d.act('redo');
+  await shown(d);
+
+  // ---- Ramp up and Ramp down: one ramp per grid step
+  press(win, tool('rampUp'));
+  await shown(d);
+  await draw(canvas, 2.5 / 8, 0.6, 2.5 / 8, 0.6);
+  const up = lfo();
+  press(win, tool('rampDown'));
+  await shown(d);
+  await draw(canvas, 5.5 / 8, 0.7, 5.5 / 8, 0.7);
+  const down = lfo();
+  const near = (/** @type {number} */ a, /** @type {number} */ b) => Math.abs(a - b) < 0.03;
+  check('batch 5a (28 H): a click with Ramp up makes its step rise from the bottom to the pointer\'s height; Ramp down falls from it to the bottom; the steps beside stay',
+    near(yAt(up, 2 / 8 + 0.001), 0) && near(yAt(up, 3 / 8 - 0.001), 0.6) && near(yAt(down, 5 / 8 + 0.001), 0.7) && near(yAt(down, 6 / 8 - 0.001), 0) &&
+    Math.abs(yAt(down, 1.5 / 8) - yAt(stairs, 1.5 / 8)) < 1e-9 && Math.abs(yAt(down, 4.5 / 8) - yAt(stairs, 4.5 / 8)) < 1e-9,
+    JSON.stringify({ up: [yAt(up, 0.251), yAt(up, 0.374)], down: [yAt(down, 0.626), yAt(down, 0.749)] }));
+
+  // ---- the Point tool with Snap: a new point lands on a grid line
+  press(win, tool('point'));
+  const snapBtn = page.querySelector('.shape-snap');
+  press(win, snapBtn);
+  // A plain level line, so no point stands on the grid line yet.
+  d.store.request({ op: 'lfoSet', trackId: synth, index: 0, shape: { points: [{ x: 0, y: 0.2, curve: 0 }, { x: 1, y: 0.2, curve: 0 }] } });
+  await shown(d);
+  const before = lfo().points.length;
+  await doubleAt(canvas, 0.355, 0.8);
+  const added = lfo().points.filter((/** @type {any} */ p) => Math.abs(p.x - 3 / 8) < 1e-9);
+  check('batch 5a (28 H): with Snap on, a double-click of the Point tool adds a point on the nearest grid line (3/8, not 0.355)',
+    su().shapeSnap === true && snapBtn.classList.contains('is-on') && lfo().points.length === before + 1 && added.length >= 1,
+    JSON.stringify({ snap: su().shapeSnap, n: [before, lfo().points.length], xs: lfo().points.map((/** @type {any} */ p) => p.x.toFixed(3)).join(' ') }));
+  press(win, snapBtn);
+  await shown(d);
+
+  // ---- helpers: Flip, Invert, Mirror, Clear, one undo step each
+  const helper = (/** @type {string} */ what) => page.querySelector('.shape-do[data-do="' + what + '"]');
+  d.store.request({ op: 'lfoSet', trackId: synth, index: 0, shape: { points: [{ x: 0, y: 0.1, curve: 0 }, { x: 0.3, y: 0.9, curve: 0 }, { x: 0.3, y: 0.5, curve: 0 }, { x: 0.7, y: 0.4, curve: 0 }, { x: 1, y: 0.6, curve: 0 }] } });
+  await shown(d);
+  const s0 = JSON.parse(JSON.stringify(lfo()));
+  press(win, helper('invert'));
+  await shown(d);
+  const inv = lfo();
+  check('batch 5a (28 H): Invert turns the shape upside down (each height h becomes 1 - h)',
+    inv.points.length === s0.points.length && inv.points.every((/** @type {any} */ p, /** @type {number} */ i) => p.x === s0.points[i].x && Math.abs(p.y - (1 - s0.points[i].y)) < 1e-12));
+  press(win, helper('flip'));
+  await shown(d);
+  const fl = lfo();
+  check('batch 5a (28 H): Flip turns it back to front (the height at x is the old one at 1 - x)',
+    [0.1, 0.33, 0.6, 0.9].every((x) => Math.abs(yAt(fl, x) - yAt(inv, 1 - x)) < 1e-9), [0.1, 0.33, 0.6, 0.9].map((x) => yAt(fl, x).toFixed(3) + '/' + yAt(inv, 1 - x).toFixed(3)).join(' '));
+  d.act('undo');
+  await shown(d);
+  d.act('undo');
+  await shown(d);
+  check('batch 5a (28 H): two Undos take Flip and Invert back, one each', JSON.stringify(lfo()) === JSON.stringify(s0));
+  d.store.request({ op: 'lfoSet', trackId: synth, index: 0, shape: { points: [{ x: 0, y: 0, curve: 0 }, { x: 1, y: 1, curve: 0.4 }] } });
+  await shown(d);
+  press(win, helper('mirror'));
+  await shown(d);
+  const mir = lfo();
+  check('batch 5a (28 H): Mirror on a rise gives a rise and a fall (the rise squeezed into the first half, back to front in the second)',
+    near(yAt(mir, 0), 0) && near(yAt(mir, 0.5), 1) && near(yAt(mir, 1), 0) && near(yAt(mir, 0.25), yAt(mir, 0.75)), mir.points.map((/** @type {any} */ p) => p.x + ':' + p.y).join(' '));
+  press(win, helper('clear'));
+  await shown(d);
+  check('batch 5a (28 H): Clear leaves a level line at the LFO\'s rest (the middle: it swings both ways)',
+    lfo().points.length === 2 && lfo().points.every((/** @type {any} */ p) => p.y === 0.5), JSON.stringify(lfo()));
+  const hintStep = d.hints && d.hints.about ? JSON.stringify(d.hints.about(tool('step'))) : '';
+  const hintGrid = d.hints && d.hints.about ? JSON.stringify(d.hints.about(page.querySelector('.shape-steps'))) : '';
+  check('batch 5a (28 H): the hint bar names the tools and the Steps box', /Step tool/.test(hintStep) && /steps/i.test(hintGrid), hintStep.slice(0, 120) + ' / ' + hintGrid.slice(0, 120));
+
+  // ---- the velocity curve's page: the same strip, on the curve
+  const pages = doc.querySelectorAll('.mz-lfo .lfo-page');
+  const curveAt = [...pages].findIndex((p) => p.classList.contains('curve-page'));
+  const cpage = curveAt >= 0 ? await lfoPage(curveAt) : null;
+  const ccanvas = cpage ? cpage.querySelector('.lfo-editor canvas') : null;
+  if (cpage && ccanvas) {
+    const lfoBefore = JSON.stringify(t().lfos);
+    const c0 = JSON.parse(JSON.stringify(t().curves[0]));
+    const rampUp = cpage.querySelector('.shape-tool[data-tool="rampUp"]');
+    press(win, rampUp);
+    await shown(d);
+    await draw(ccanvas, 0.1, 0.5, 0.1, 0.5);
+    const c1 = t().curves[0];
+    press(win, cpage.querySelector('.shape-do[data-do="invert"]'));
+    await shown(d);
+    const c2 = t().curves[0];
+    check('batch 5a (28 H): the velocity curve\'s page has the strip too (no Clear: it has Straight): Ramp up draws a ramp on its first step, Invert turns it over; the LFOs stay',
+      !cpage.querySelector('.shape-do[data-do="clear"]') && near(yAt(c1, 0.001), 0) && near(yAt(c1, 0.249), 0.5) && JSON.stringify(c1) !== JSON.stringify(c0) &&
+      c2.points.every((/** @type {any} */ p, /** @type {number} */ i) => Math.abs(p.y - (1 - c1.points[i].y)) < 1e-12) && JSON.stringify(t().lfos) === lfoBefore,
+      JSON.stringify({ c1: c1.points.length, a: yAt(c1, 0.001), b: yAt(c1, 0.249) }));
+  } else check('batch 5a (28 H): the velocity curve\'s page shows', false, String(curveAt));
+  press(win, doc.querySelector('.mz-lfo .shape-tool[data-tool="point"]') || tool('point'));
+  await lfoPage(0);
+
+  // ---- 28 I: a route's own On switch
+  ok(d.store.request({ op: 'modAdd', trackId: synth, mod: { id: 'b5a-r', source: 'lfo1', target: 'osc1.pos', amount: 0.4 } }), 'route');
+  d.act('tabSelect', { group: 'synthPage', id: 'routes' });
+  await shown(d);
+  let row = shownEl('.mod-row[data-id="b5a-r"]');
+  if (!row) {
+    const tab = [...doc.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Routes') && /** @type {any} */ (b).getClientRects().length > 0);
+    if (tab) press(win, tab);
+    await shown(d);
+    row = shownEl('.mod-row[data-id="b5a-r"]');
+  }
+  const onBtn = row ? row.querySelector('.mod-on') : null;
+  if (!row || !onBtn) { check('batch 5a (28 I): the route row and its On switch show', false, String(!!row)); off(); return; }
+  const m = () => t().mods.find((/** @type {any} */ x) => x.id === 'b5a-r');
+  const hash1 = d.hash();
+  sent.length = 0;
+  press(win, onBtn);
+  await shown(d);
+  check('batch 5a (28 I): a press on the route\'s On switch turns it off: one modSet on false is sent, its depth stays 40%, the row dims and the switch goes dark',
+    m().on === false && m().amount === 0.4 && sent.length === 1 && sent[0].op === 'modSet' && sent[0].key === 'on' && sent[0].value === false &&
+    row.classList.contains('is-route-off') && !onBtn.classList.contains('is-on'),
+    JSON.stringify({ mod: m(), sent }));
+  const hintOff = d.hints && d.hints.about ? JSON.stringify(d.hints.about(onBtn)) : '';
+  check('batch 5a (28 I): the hint bar says the route is off and moves nothing', /moves nothing/.test(hintOff), hintOff.slice(0, 160));
+  d.act('undo');
+  await shown(d);
+  check('batch 5a (28 I): one Undo switches it on again', m().on === true && d.hash() === hash1 && !row.classList.contains('is-route-off'));
+  press(win, onBtn);
+  await shown(d);
+  press(win, onBtn);
+  await shown(d);
+  check('batch 5a (28 I): pressed twice, it is on again with its depth', m().on === true && m().amount === 0.4 && d.hash() === hash1);
+  // The control menu of the target knob has the same switch.
+  d.act('controlMenu', { target: { scope: synth, param: 'osc1.pos' }, x: 200, y: 200 });
+  await shown(d);
+  const menuOn = shownEl('.ctl-route .toggle-power');
+  if (menuOn) { press(win, menuOn); await shown(d); }
+  check('batch 5a (28 I): the switch in the knob\'s control menu turns the same route off', !!menuOn && m().on === false, String(!!menuOn) + ' ' + JSON.stringify(m()));
+  d.act('cancel');
+  off();
+  for (const x of d.windows.list()) if (x.shown) d.windows.hide(x.id);
+  await shown(d);
 }
 
 /**

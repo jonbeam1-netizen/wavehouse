@@ -2,15 +2,23 @@
 // pointer and calls these functions; this file turns that into lfoShapeChange actions, each with a
 // complete LfoShape (ARCHITECTURE.md, "The song"). It never draws and never reads a device.
 //
+// With the Point tool (as before batch 5a):
 //   drag a point             move it (the first and last point only move up and down)
 //   drag a segment up/down   bend that segment's curve
 //   double-click empty space or a segment   add a point there
 //   double-click a point, or right-click it remove it (not the first or last point)
+//   Snap on: a point moved or added lands on the nearest grid line across.
+// With a drawing tool (batch 5a, item 28 H), press and drag across the grid's cells:
+//   Step        each cell the pointer passes becomes a level line at the pointer's height
+//   Ramp up     each cell becomes a line from the bottom up to the pointer's height
+//   Ramp down   each cell becomes a line from the pointer's height down to the bottom
+//   The whole drag is one undo step. Right-click a point still removes it.
 //
 // The view's hit(x, y) must return an LfoHit (below) or null. A shape's point i bends the segment
 // from point i to point i + 1 (input/paramMath.js, shapeCurve).
 
 import { clamp, lfoValueAt } from '../paramMath.js';
+import { paintCell, cellAt, snapX } from '../shapeTools.js';
 import { ACTION_LFO_SHAPE_CHANGE, ACTION_SURFACE_HOVER } from '../actions.js';
 
 /**
@@ -29,6 +37,9 @@ import { ACTION_LFO_SHAPE_CHANGE, ACTION_SURFACE_HOVER } from '../actions.js';
  * @property {number} at           point index, or the index of the point that starts the segment
  * @property {number} u            0..1 across, under the pointer (clamped)
  * @property {number} v            0..1 up, under the pointer (clamped)
+ * @property {string} [tool]       batch 5a: 'point' (left out), 'step', 'rampUp' or 'rampDown'
+ * @property {number} [grid]       batch 5a: grid cells across (left out = 8)
+ * @property {boolean} [snap]      batch 5a: the Point tool's points land on the grid's lines
  */
 
 /** @typedef {import('../surfaces.js').SurfaceContext} SurfaceContext */
@@ -45,6 +56,14 @@ const BEND_PER_HEIGHT = 2;
  */
 function cloneShape(shape) {
   return { points: shape.points.map((p) => ({ x: p.x, y: p.y, curve: p.curve || 0 })) };
+}
+
+/**
+ * @param {LfoHit} h
+ * @returns {boolean} a drawing tool (not the Point tool) is in the hand
+ */
+function painting(h) {
+  return h.tool === 'step' || h.tool === 'rampUp' || h.tool === 'rampDown';
 }
 
 /**
@@ -98,12 +117,50 @@ function removePoint(ctx, hit) {
   emitShape(ctx, hit, shape, 'end', ctx.newGesture());
 }
 
+/**
+ * A drawing tool paints the cells from the last one it painted to the one under the pointer, the
+ * heights in between taken on a straight line, so a quick sweep leaves no cell out.
+ * @param {any} drag
+ * @param {number} u
+ * @param {number} v
+ * @returns {void}
+ */
+function paintTo(drag, u, v) {
+  const grid = drag.grid;
+  const cell = cellAt(u, grid);
+  const from = drag.lastCell < 0 ? cell : drag.lastCell;
+  const fromV = drag.lastCell < 0 ? v : drag.lastV;
+  const dir = cell >= from ? 1 : -1;
+  const count = Math.abs(cell - from);
+  for (let k = 0; k <= count; k++) {
+    const c = from + dir * k;
+    // The cell painted last is painted again only when the pointer is still in it (a new height).
+    if (c === drag.lastCell && c !== cell) continue;
+    const h = count === 0 ? v : fromV + (v - fromV) * (k / count);
+    const next = paintCell(drag.shape, drag.tool, c, grid, h);
+    if (next) drag.shape = next;
+  }
+  drag.lastCell = cell;
+  drag.lastV = v;
+}
+
 /** @type {import('../surfaces.js').SurfaceHandler} */
 export const lfoShapeHandler = {
   press(ctx, hit) {
     const h = /** @type {LfoHit|null} */ (hit);
     ctx.state.drag = null;
-    if (!h || h.part === 'empty') return;
+    if (!h) return;
+    if (painting(h)) {
+      const drag = {
+        kind: 'paint', hit: h, shape: cloneShape(h.shape), start: cloneShape(h.shape), gesture: ctx.newGesture(), moved: true,
+        tool: /** @type {string} */ (h.tool), grid: Math.max(1, Math.round(h.grid || 8)), lastCell: -1, lastV: h.v,
+      };
+      ctx.state.drag = drag;
+      paintTo(drag, h.u, h.v);
+      emitShape(ctx, h, drag.shape, 'start', drag.gesture);
+      return;
+    }
+    if (h.part === 'empty') return;
     const shape = cloneShape(h.shape);
     if (h.part === 'point') {
       ctx.state.drag = { kind: 'point', hit: h, shape, start: cloneShape(h.shape), gesture: '', moved: false };
@@ -121,6 +178,11 @@ export const lfoShapeHandler = {
     const drag = ctx.state.drag;
     const h = /** @type {LfoHit|null} */ (hit);
     if (!drag || !h) return;
+    if (drag.kind === 'paint') {
+      paintTo(drag, h.u, h.v);
+      emitShape(ctx, drag.hit, drag.shape, 'move', drag.gesture);
+      return;
+    }
     const pts = drag.shape.points;
     const i = drag.hit.at;
     if (drag.kind === 'point') {
@@ -134,7 +196,14 @@ export const lfoShapeHandler = {
       p.y = clamp(startP.y + (v - drag.hit.v), 0, 1);
       if (i === 0) p.x = 0;
       else if (i === last) p.x = 1;
-      else p.x = clamp(startP.x + (u - drag.hit.u), pts[i - 1].x + MIN_GAP, pts[i + 1].x - MIN_GAP);
+      else {
+        // A point of a jump (two points at the same x, batch 5a) may stay on its partner's x.
+        const lo = pts[i - 1].x + Math.min(MIN_GAP, Math.max(0, startP.x - drag.start.points[i - 1].x));
+        const hi = pts[i + 1].x - Math.min(MIN_GAP, Math.max(0, drag.start.points[i + 1].x - startP.x));
+        let x = startP.x + (u - drag.hit.u);
+        if (drag.hit.snap && !ctx.fine) x = snapX(x, drag.hit.grid || 8);
+        p.x = clamp(x, lo, Math.max(lo, hi));
+      }
     } else {
       // Dragging up bends the line upward on screen. Which way that is in curve numbers depends on
       // whether the segment rises or falls (see shapeCurve).
@@ -165,9 +234,17 @@ export const lfoShapeHandler = {
     const h = /** @type {LfoHit|null} */ (hit);
     ctx.state.drag = null;
     if (!h) return;
+    // A drawing tool: a quick second click paints its cell once more (its own undo step).
+    if (painting(h)) {
+      const drag = { shape: cloneShape(h.shape), tool: /** @type {string} */ (h.tool), grid: Math.max(1, Math.round(h.grid || 8)), lastCell: -1, lastV: h.v };
+      paintTo(drag, h.u, h.v);
+      emitShape(ctx, h, drag.shape, 'end', ctx.newGesture());
+      return;
+    }
+    const u = h.snap ? snapX(h.u, h.grid || 8) : h.u;
     if (h.part === 'point') removePoint(ctx, h);
-    else if (h.part === 'segment') addPoint(ctx, h, h.u, lfoValueAt(h.shape, h.u));
-    else addPoint(ctx, h, h.u, h.v);
+    else if (h.part === 'segment') addPoint(ctx, h, u, lfoValueAt(h.shape, u));
+    else addPoint(ctx, h, u, h.v);
   },
 
   secondaryPress(ctx, hit) {
@@ -177,12 +254,14 @@ export const lfoShapeHandler = {
 
   hover(ctx, hit, surfaceName) {
     const h = /** @type {LfoHit|null} */ (hit);
-    const key = h ? (h.curve ? 'c' : 'l') + h.index + ':' + h.part + ':' + h.at : '';
+    // A drawing tool shows the cell under the pointer, so the key changes from cell to cell.
+    const cell = h && painting(h) ? cellAt(h.u, h.grid || 8) : -1;
+    const key = h ? (h.curve ? 'c' : 'l') + h.index + ':' + h.part + ':' + h.at + ':' + cell : '';
     if (key === ctx.state.hoverKey) return;
     ctx.state.hoverKey = key;
     ctx.emit(ACTION_SURFACE_HOVER, {
       surface: surfaceName,
-      target: h ? { scope: h.scope, index: h.index, curve: !!h.curve, part: h.part, at: h.at } : null,
+      target: h ? { scope: h.scope, index: h.index, curve: !!h.curve, part: h.part, at: h.at, cell } : null,
     });
   },
 };

@@ -1,5 +1,11 @@
 {
   "about": "Our own LFO shapes, offered in every LFO's shape list (Shapes in the LFO section). A shape is a list of points: x 0..1 across (not going down; the first is 0 and the last is 1), y 0..1 up, and curve -1..1 for the stretch from that point to the next (0 straight, above 0 starts slow, below 0 starts fast). Add a shape here and it shows in the list.",
+  "draw": {
+    "about": "The drawing tools of the shape editor (batch 5a): the grid sizes offered (steps across one LFO cycle or one curve), and the grid each page starts with. Only how this player draws: nothing here changes a sound.",
+    "grids": [2, 3, 4, 6, 8, 12, 16, 24, 32],
+    "lfoGrid": 8,
+    "curveGrid": {"vel": 4, "note": 8}
+  },
   "shapes": [
     {"id": "triangle", "name": "Triangle", "points": [{"x": 0, "y": 0, "curve": 0}, {"x": 0.5, "y": 1, "curve": 0}, {"x": 1, "y": 0, "curve": 0}]},
     {"id": "round", "name": "Round wave", "points": [{"x": 0, "y": 0.5, "curve": -0.28}, {"x": 0.25, "y": 1, "curve": 0.28}, {"x": 0.5, "y": 0.5, "curve": -0.28}, {"x": 0.75, "y": 0, "curve": 0.28}, {"x": 1, "y": 0.5, "curve": 0}]},

@@ -552,6 +552,9 @@
   --synwin-bg-routes: var(--bg-panel);
   --synwin-bg-setup: var(--bg-panel);
   --fader-mod: var(--mod);
+  --shape-cell: rgba(166, 139, 246, 0.14);
+  --shape-tool-on: var(--mod);
+  --shape-tool-bg: var(--mod-wash);
 
   /* Knob shape */
   --knob-cap-r: 12.4;

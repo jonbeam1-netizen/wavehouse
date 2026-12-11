@@ -182,18 +182,20 @@ export function createControlMenus(ctx) {
 
     if (m.page === 'main') {
       modWith.hidden = !(info && info.canMod);
-      const key = m.scope + '|' + m.param + '#' + routes.map((r) => r.id + r.source + r.amount).join('|');
+      const key = m.scope + '|' + m.param + '#' + routes.map((r) => r.id + r.source + r.amount + (r.on === false ? '-' : '+')).join('|');
       if (key !== routesKey) {
         routesKey = key;
         routesBox.replaceChildren(...routes.map((r) => {
-          const line = W.el('div', 'ctl-route' + (r.amount === 0 ? ' is-route-off' : ''));
-          const on = button('toggle toggle-power' + (r.amount !== 0 ? ' is-on' : ''), '', ACTION_CONTROL_DO, { do: 'modOff', id: r.id },
-            r.amount !== 0 ? 'Switch this route off (its depth is kept)' : 'Switch this route on again');
+          // Batch 5a (item 28 I): the route's own switch; a route that is off keeps its depth.
+          const isOn = r.on !== false;
+          const line = W.el('div', 'ctl-route' + (isOn ? '' : ' is-route-off'));
+          const on = button('toggle toggle-power' + (isOn ? ' is-on' : ''), '', ACTION_CONTROL_DO, { do: 'modOff', id: r.id },
+            isOn ? 'route.on' : 'route.off');
           const icon = W.svg('svg', { class: 'toggle-icon', viewBox: '0 0 16 16', 'aria-hidden': 'true' });
           icon.append(W.svg('path', { d: 'M5.2 4.4a5 5 0 1 0 5.6 0' }), W.svg('line', { x1: 8, y1: 2.6, x2: 8, y2: 7.6 }));
           on.append(icon);
           const remove = button('icon-btn', '×', ACTION_CONTROL_DO, { do: 'modRemove', id: r.id }, 'Remove this route');
-          line.append(on, W.el('span', 'ctl-route-name', sourceName(defs, r.source)), W.el('span', 'ctl-route-depth', r.amount === 0 ? 'off' : depthText(r.amount)), remove);
+          line.append(on, W.el('span', 'ctl-route-name', sourceName(defs, r.source)), W.el('span', 'ctl-route-depth', depthText(r.amount)), remove);
           return line;
         }));
       }

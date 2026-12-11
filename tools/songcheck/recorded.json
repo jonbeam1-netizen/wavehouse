@@ -1,7 +1,7 @@
 {
  "about": "Edit replay fixture for tools/song-check.html. Re-record only on purpose, when the song format changes.",
  "format": 13,
- "hash": "2a828805b112eb89",
+ "hash": "82195e5eb5c4a2ba",
  "edits": [
   {
    "op": "songSet",
@@ -426,6 +426,27 @@
    "op": "modRemove",
    "trackId": "t-1",
    "modId": "m-1"
+  },
+  {
+   "op": "modSet",
+   "trackId": "t-1",
+   "modId": "m-4",
+   "key": "on",
+   "value": false
+  },
+  {
+   "op": "modSet",
+   "trackId": "t-1",
+   "modId": "m-2",
+   "key": "on",
+   "value": false
+  },
+  {
+   "op": "modSet",
+   "trackId": "t-1",
+   "modId": "m-2",
+   "key": "on",
+   "value": true
   },
   {
    "op": "padName",
@@ -1475,7 +1496,8 @@
         "amount": 0.2,
         "curve": 0,
         "via": "",
-        "way": ""
+        "way": "",
+        "on": true
        }
       ],
       "lfos": [
@@ -1822,7 +1844,8 @@
       "amount": -0.3,
       "curve": 0,
       "via": "",
-      "way": "two"
+      "way": "two",
+      "on": true
      },
      {
       "id": "m-4",
@@ -1831,7 +1854,8 @@
       "amount": 0.1,
       "curve": -0.2,
       "via": "env2",
-      "way": "one"
+      "way": "one",
+      "on": false
      }
     ],
     "lfos": [

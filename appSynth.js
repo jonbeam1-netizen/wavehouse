@@ -19,6 +19,7 @@
 import { copyPlain, defaultCurve } from './song/song.js';
 import { toNorm, fromNorm, snapValue } from './input/paramMath.js';
 import { parseTyped } from './input/paramText.js';
+import { SHAPE_TOOLS, flipShape, invertShape, mirrorShape, flatShape } from './input/shapeTools.js';
 import { paramInfo } from './view/synth/paramInfo.js';
 import * as A from './input/actions.js';
 
@@ -57,8 +58,10 @@ const MAX_OWN_SHAPES = 24;
  * @property {boolean} blockRoutes       block copy, swap and init take the modulation routes along
  * @property {{value: number, kind: string, unit: string, name: string}|null} valueClip   the copied value
  * @property {{target: {scope: string, param: string}|null, source: string, hint: string, action: string, id: string, group: string, around: string, label: string, win: string}|null} hover   what the pointer is over (input/pointer.js hoverControl; the hint bar reads it)
- * @property {Object<string, number>} modOff   the depth a switched-off route had, by route id
  * @property {'reset'|'type'} doubleClick   what a double-click on a knob does (a copy of the saved setting)
+ * @property {string} shapeTool          batch 5a: the shape editor's tool ('point', 'step', 'rampUp', 'rampDown')
+ * @property {boolean} shapeSnap         batch 5a: the Point tool's points land on the grid
+ * @property {Object<string, number>} shapeGrid   batch 5a: grid cells across, by page ('l0' an LFO, 'c0' a drawn curve)
  * @property {boolean} canUndo
  * @property {boolean} canRedo
  */
@@ -85,7 +88,7 @@ const MAX_OWN_SHAPES = 24;
  * @property {string} kind       'osc' or 'filter'
  * @property {string} name       the block it came from ('osc1')
  * @property {Object<string, number>} params
- * @property {{source: string, leaf: string, amount: number, curve: number, via: string, way: string}[]} mods
+ * @property {{source: string, leaf: string, amount: number, curve: number, via: string, way: string, on: boolean}[]} mods
  */
 
 /** @returns {SynthUi} */
@@ -93,7 +96,8 @@ export function createSynthUi() {
   return {
     modSort: 0, modTarget: '', lfoMenu: -1, query: '', favourites: [], myShapes: [], ab: {}, padPick: '', padRename: -1, envHover: null,
     page: 'sound', oscTab: 0, filterTab: 0, bandZone: '', folds: {}, ctlMenu: null, blockMenu: null, blockClip: null,
-    blockRoutes: true, valueClip: null, hover: null, modOff: {}, doubleClick: 'reset', canUndo: false, canRedo: false,
+    blockRoutes: true, valueClip: null, hover: null, doubleClick: 'reset', shapeTool: 'point', shapeSnap: false, shapeGrid: {},
+    canUndo: false, canRedo: false,
   };
 }
 
@@ -250,6 +254,15 @@ export function createSynthActions(deps) {
     const param = a.target.param;
     if (scope === 'synthui') {
       if (param === 'modSort') su.modSort = Math.max(0, Math.min(2, Math.round(a.value)));
+      // Batch 5a: the shape editor's grid on one page ('shapeGrid.l0'), picked from the data's sizes.
+      if (String(param).startsWith('shapeGrid.')) {
+        const grids = defs.synth.shapeDraw.grids;
+        const n = grids[Math.max(0, Math.min(grids.length - 1, Math.round(a.value)))];
+        if (a.via === 'list') ui.openChoice = '';
+        su.shapeGrid[String(param).slice(10)] = n;
+        redraw('lfos');
+        return true;
+      }
       redraw('mods');
       return true;
     }
@@ -304,6 +317,30 @@ export function createSynthActions(deps) {
     redraw('lfos');
   }
 
+  /**
+   * Batch 5a: a helper on a whole LFO shape or drawn curve, one undo step: Clear (a level line at the
+   * LFO's rest: the middle when it swings both ways, the bottom when it only goes up), Flip (back to
+   * front), Invert (upside down), Mirror (the shape, then itself back to front).
+   * @param {any} action
+   * @returns {void}
+   */
+  function shapeDo(action) {
+    const t = synth();
+    if (!t) return;
+    const curve = action.curve === '1' || action.curve === true;
+    const list = curve ? t.curves : t.lfos;
+    const index = Number(action.index);
+    if (!Array.isArray(list) || !(index >= 0 && index < list.length) || !list[index]) return;
+    const shape = list[index];
+    let next = null;
+    if (action.do === 'flip') next = flipShape(shape);
+    else if (action.do === 'invert') next = invertShape(shape);
+    else if (action.do === 'mirror') next = mirrorShape(shape);
+    else if (action.do === 'clear' && !curve) next = flatShape(Math.round(t.params['lfo' + (index + 1) + '.polarity'] || 0) === 1 ? 0 : 0.5);
+    if (!next) return;
+    store.request({ op: curve ? 'curveSet' : 'lfoSet', trackId: t.id, index, shape: next });
+  }
+
   // ---------------------------------------------------------------- presets
 
   /**
@@ -346,7 +383,7 @@ export function createSynthActions(deps) {
     mods.forEach((m, i) => {
       const now = t.mods.find((x) => x.id === m.id);
       if (!now) { edits.push({ op: 'modAdd', trackId: t.id, mod: copyPlain(m), index: i }); return; }
-      for (const key of ['source', 'target', 'amount', 'curve', 'via', 'way']) {
+      for (const key of ['source', 'target', 'amount', 'curve', 'via', 'way', 'on']) {
         if (m[key] !== undefined && !same(/** @type {any} */ (now)[key], m[key])) edits.push({ op: 'modSet', trackId: t.id, modId: m.id, key, value: m[key] });
       }
     });
@@ -492,7 +529,8 @@ export function createSynthActions(deps) {
   }
 
   /**
-   * Switches a route off (depth 0, the old depth remembered on this PC) or on again.
+   * Switches a route off or on again (batch 5a, item 28 I): one song edit, so it is undone, sent to
+   * friends and saved. A route that is off keeps its depth and every other setting.
    * @param {Track} t
    * @param {string} modId
    * @returns {void}
@@ -500,14 +538,7 @@ export function createSynthActions(deps) {
   function modOnOff(t, modId) {
     const m = t.mods.find((x) => x.id === modId);
     if (!m) return;
-    if (m.amount !== 0) {
-      su.modOff[modId] = m.amount;
-      modSet(t.id, modId, 'amount', 0);
-    } else {
-      const back = su.modOff[modId] || 0.25;
-      delete su.modOff[modId];
-      modSet(t.id, modId, 'amount', back);
-    }
+    modSet(t.id, modId, 'on', m.on === false);
   }
 
   /**
@@ -637,7 +668,7 @@ export function createSynthActions(deps) {
     for (const { def, leaf } of blockParams(block)) params[leaf] = t.params[def.id];
     const mods = t.mods.filter((m) => m.target.startsWith(block + '.')).map((m) => ({
       source: m.source, leaf: m.target.slice(block.length + 1), amount: m.amount,
-      curve: /** @type {any} */ (m).curve || 0, via: /** @type {any} */ (m).via || '', way: /** @type {any} */ (m).way || '',
+      curve: /** @type {any} */ (m).curve || 0, via: /** @type {any} */ (m).via || '', way: /** @type {any} */ (m).way || '', on: m.on !== false,
     }));
     su.blockClip = { kind: blockKind(block), name: block, params, mods };
   }
@@ -663,7 +694,7 @@ export function createSynthActions(deps) {
       for (const m of clip.mods) {
         if (room <= 0 || !defs.synth.byId[block + '.' + m.leaf]) continue;
         room--;
-        edits.push({ op: 'modAdd', trackId: t.id, mod: { id: store.newId(), source: m.source, target: block + '.' + m.leaf, amount: m.amount, curve: m.curve, via: m.via, way: m.way } });
+        edits.push({ op: 'modAdd', trackId: t.id, mod: { id: store.newId(), source: m.source, target: block + '.' + m.leaf, amount: m.amount, curve: m.curve, via: m.via, way: m.way, on: m.on !== false } });
       }
     }
     blockEdit(t, edits);
@@ -865,6 +896,15 @@ export function createSynthActions(deps) {
         }
         return true;
       }
+      case A.ACTION_SHAPE_TOOL:
+        if (SHAPE_TOOLS.includes(String(action.tool))) su.shapeTool = String(action.tool);
+        redraw('lfos');
+        return true;
+      case A.ACTION_SHAPE_SNAP:
+        su.shapeSnap = !su.shapeSnap;
+        redraw('lfos');
+        return true;
+      case A.ACTION_SHAPE_DO: shapeDo(action); return true;
       case A.ACTION_LFO_SHAPE_SAVE: shapeSave(action); return true;
       case A.ACTION_LFO_SHAPE_DROP:
         su.myShapes = su.myShapes.filter((s) => s.id !== action.shape);

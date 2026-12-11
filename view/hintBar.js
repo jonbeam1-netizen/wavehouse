@@ -66,6 +66,15 @@ function depthText(amount) {
 }
 
 /**
+ * A route's depth as text, or "off" when the route is switched off (batch 5a; its depth is kept).
+ * @param {{amount: number, on?: boolean}} m
+ * @returns {string}
+ */
+function routeText(m) {
+  return m.on === false ? 'off' : depthText(m.amount);
+}
+
+/**
  * @param {any} raw   data/hints.json as read (or null when it could not be read)
  * @returns {HintsFile}
  */
@@ -250,7 +259,7 @@ export function createHintBar(ctx) {
    * @returns {string}
    */
   function routesOn(t, param) {
-    return t.mods.filter((m) => m.target === param).map((m) => sourceName(defs, m.source) + ' ' + depthText(m.amount)).join(', ');
+    return t.mods.filter((m) => m.target === param).map((m) => sourceName(defs, m.source) + ' ' + routeText(m)).join(', ');
   }
 
   /**
@@ -347,7 +356,7 @@ export function createHintBar(ctx) {
     if (h && h.source) {
       const t = ui.selectedTrack ? song.tracks[ui.selectedTrack] : null;
       const moved = t && t.kind === 'synth' ? t.mods.filter((m) => m.source === h.source) : [];
-      const list = moved.map((m) => { const d = defs.synth.byId[m.target]; return (d ? paramTitle(d) : m.target) + ' ' + depthText(m.amount); }).join(', ');
+      const list = moved.map((m) => { const d = defs.synth.byId[m.target]; return (d ? paramTitle(d) : m.target) + ' ' + routeText(m); }).join(', ');
       const e = entry('mod.source') || { name: '', text: '', how: '' };
       return {
         name: sourceName(defs, h.source), value: '', how: e.how,

@@ -77,7 +77,7 @@
 //                curve -1..1 (0), via: a second source id or '' (''), way: '' | 'one' | 'two' ('')
 //                                                                  -> modRemove
 // modRemove      trackId, modId                                    -> modAdd (same index)
-// modSet         trackId, modId, key: 'source'|'target'|'amount'|'curve'|'via'|'way', value
+// modSet         trackId, modId, key: 'source'|'target'|'amount'|'curve'|'via'|'way'|'on', value
 //                                                                  -> modSet (old value)
 // padName        trackId (a drum track), pad (a pad id), name ('' = the drum type's own name)
 //                                                                  -> padName (old name)
@@ -683,8 +683,10 @@ function normMod(m, defs) {
   const curve = normNum(m.curve, -1, 1, 0);
   const via = m.via === undefined || m.via === '' ? '' : (isSource(defs, m.via) ? m.via : null);
   const way = m.way === undefined ? '' : normWay(m.way);
-  if (amount === null || curve === null || via === null || way === null) return null;
-  return { id: m.id, source: m.source, target: m.target, amount, curve, via, way };
+  // Batch 5a (item 28 I): a route switched off keeps its settings and moves nothing.
+  const on = normBool(m.on, true);
+  if (amount === null || curve === null || via === null || way === null || on === null) return null;
+  return { id: m.id, source: m.source, target: m.target, amount, curve, via, way, on };
 }
 
 /**
@@ -1548,6 +1550,7 @@ function modSet(song, e, defs) {
   else if (e.key === 'curve') value = normNum(e.value, -1, 1, undefined);
   else if (e.key === 'via') value = e.value === '' || isSource(defs, e.value) ? e.value : null;
   else if (e.key === 'way') value = normWay(e.value);
+  else if (e.key === 'on') value = normBool(e.value, undefined);
   else return null;
   if (value === null) return null;
   const old = /** @type {any} */ (mod)[e.key];

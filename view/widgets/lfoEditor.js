@@ -16,6 +16,9 @@ import { clamp, lfoValueAt, shapeCurve } from '../../input/paramMath.js';
  * @property {{part: string, at: number}|null} [hover]   from surfaceHover actions
  * @property {number|null} [phase]                       0..1 where the LFO is now, null = hide
  * @property {boolean} [off]
+ * @property {number} [grid]      batch 5a: grid cells across (left out = the editor's own gridX)
+ * @property {string} [tool]      batch 5a: the tool in the hand ('point', 'step', 'rampUp', 'rampDown')
+ * @property {number} [cell]      batch 5a: the cell under the pointer while a drawing tool is in the hand (-1 = none)
  */
 
 /** Space around the drawing, and how near (px) the pointer must be to grab a point or a line. */
@@ -51,13 +54,23 @@ export function createLfoEditor(opts) {
     const f = frame(w, h);
     const pts = state.shape.points;
     const mod = token('--mod');
-    const hover = state.hover || null;
+    const paint = state.tool === 'step' || state.tool === 'rampUp' || state.tool === 'rampDown';
+    // A drawing tool has no use for the point and bend marks: it paints whole cells.
+    const hover = paint ? null : state.hover || null;
+    const cols = Math.max(1, Math.round(state.grid || gridX));
 
-    // Grid: beats across, quarter levels up, the middle line a little brighter.
+    // The cell a drawing tool would paint, under the grid lines.
+    if (paint && typeof state.cell === 'number' && state.cell >= 0 && state.cell < cols) {
+      const x0 = f.px(state.cell / cols);
+      ctx.fillStyle = token('--shape-cell');
+      ctx.fillRect(x0, PAD, f.px((state.cell + 1) / cols) - x0, h - PAD * 2);
+    }
+
+    // Grid: the chosen steps across (beats by default), quarter levels up, the middle line a little brighter.
     ctx.lineWidth = tokenNumber('--draw-grid-w', 1);
     ctx.strokeStyle = token('--display-grid');
     ctx.beginPath();
-    for (let i = 0; i <= gridX; i++) { const x = Math.round(f.px(i / gridX)) + 0.5; ctx.moveTo(x, PAD); ctx.lineTo(x, h - PAD); }
+    for (let i = 0; i <= cols; i++) { const x = Math.round(f.px(i / cols)) + 0.5; ctx.moveTo(x, PAD); ctx.lineTo(x, h - PAD); }
     for (let i = 0; i <= gridY; i++) { const y = Math.round(f.py(i / gridY)) + 0.5; ctx.moveTo(PAD, y); ctx.lineTo(w - PAD, y); }
     ctx.stroke();
     ctx.strokeStyle = token('--display-grid-strong');
@@ -130,8 +143,14 @@ export function createLfoEditor(opts) {
       ctx.fill();
     }
 
-    // The points. The hovered one is filled and larger.
+    // The points. The hovered one is filled and larger. While a drawing tool is in the hand they
+    // cannot be grabbed, so they are only small dots and a stair reads as a stair.
     const bg = token('--display-bg');
+    if (paint) {
+      ctx.fillStyle = mod;
+      for (const p of pts) { ctx.beginPath(); ctx.arc(f.px(p.x), f.py(p.y), 1.6, 0, Math.PI * 2); ctx.fill(); }
+      return;
+    }
     pts.forEach((p, i) => {
       const on = hover && hover.part === 'point' && hover.at === i;
       ctx.beginPath();
@@ -187,6 +206,11 @@ export function createLfoEditor(opts) {
     update(next) {
       state = next;
       root.classList.toggle('is-off', !!next.off);
+      const paint = next.tool === 'step' || next.tool === 'rampUp' || next.tool === 'rampDown';
+      root.classList.toggle('is-paint', paint);
+      // The hint bar says what a press does with the tool in the hand (data/hints.json).
+      const hint = paint ? 'shape.' + next.tool : 'lfo.shape';
+      if (sharp.canvas.dataset.hint !== hint) sharp.canvas.dataset.hint = hint;
       sharp.redraw();
     },
   };

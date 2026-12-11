@@ -353,6 +353,8 @@ export const DEFAULTS = Object.freeze({
  * @property {string} via      a second source id whose value scales this route, or '' for none
  * @property {''|'one'|'two'} way   '' = the way the source gives it; 'one' = only one way from the
  *                             knob's place; 'two' = both ways around it
+ * @property {boolean} on      false = switched off: kept with all its settings, but it moves nothing
+ *                             (batch 5a, item 28 I; left out = on, inside song format 13)
  */
 
 /**

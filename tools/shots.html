@@ -262,6 +262,12 @@ const VIEWS = {
   // Pos spread and Key track.
   'synth-curve': [...SYNTH, { curves: 'synth' }, { act: ['bandTab', { zone: 'lfo', id: 8 }] }, { wait: 300 }],
   'synth-curve-more': [...SYNTH, { curves: 'synth' }, { more: true }, { act: ['bandTab', { zone: 'lfo', id: 9 }] }, { wait: 300 }],
+  // Batch 5a: the LFO editor's drawing strip (Step tool, 16 steps, Snap, a hovered cell), its Point
+  // tool, the routes with one switched off, and the velocity curve's page with the same strip.
+  'batch5a-lfo': [...SYNTH, { drawTools: 'synth', cell: 9 }, { wait: 300 }],
+  'batch5a-lfo-point': [...SYNTH, { drawTools: 'synth', tool: 'point' }, { wait: 300 }],
+  'batch5a-routes': [...SYNTH, { drawTools: 'synth' }, { click: 'Routes' }, { wait: 300 }],
+  'batch5a-curve': [...SYNTH, { curves: 'synth' }, { drawTools: 'synth', tool: 'rampUp', snap: false }, { act: ['bandTab', { zone: 'lfo', id: 8 }] }, { wait: 300 }],
   drums: [...START, { layout: 'default' }, { inst: 'drums' }, { wait: 300 }, { act: ['synthMax'] }],
   // A synth window that is not maximised, at a given size: the size from the address (iw, ih),
   // the smallest it can be made (data/layouts.json, "min"), the size of the window in item 35
@@ -878,6 +884,24 @@ async function run() {
         debug.store.request({ op: 'paramSet', trackId: t.id, param: 'osc1.keytrack', value: 0 });
         debug.store.request({ op: 'paramSet', trackId: t.id, param: 'osc1.unison', value: 5 });
         debug.store.request({ op: 'paramSet', trackId: t.id, param: 'osc1.posSpread', value: 0.6 });
+      }
+    }
+    else if (step.drawTools) {
+      // Batch 5a: LFO 1 of the first synth drawn as stairs of 16 steps with the Step tool's maths,
+      // the Step tool in the hand, a grid of 16 and Snap on; two routes, the second switched off.
+      const t = debug.song().trackOrder.map((id) => debug.song().tracks[id]).find((x) => x.kind === step.drawTools);
+      if (t) {
+        const levels = [0.2, 0.45, 0.7, 0.95, 0.7, 0.45, 0.2, 0.5, 0.8, 0.6, 0.35, 0.1, 0.35, 0.6, 0.85, 0.5];
+        const points = [];
+        levels.forEach((y, i) => { if (i > 0) points.push({ x: i / 16, y: levels[i - 1], curve: 0 }); points.push({ x: i / 16, y, curve: 0 }); });
+        points.push({ x: 1, y: levels[15], curve: 0 });
+        debug.store.request({ op: 'lfoSet', trackId: t.id, index: 0, shape: { points } });
+        debug.store.request({ op: 'modAdd', trackId: t.id, mod: { id: 'shot-r1', source: 'lfo1', target: 'osc1.pos', amount: 0.35 } });
+        debug.store.request({ op: 'modAdd', trackId: t.id, mod: { id: 'shot-r2', source: 'lfo2', target: 'filter1.res', amount: -0.25, on: false } });
+        debug.act('shapeTool', { tool: step.tool || 'step' });
+        debug.act('paramChange', { target: { scope: 'synthui', param: 'shapeGrid.l0' }, value: debug.defs().synth.shapeDraw.grids.indexOf(16), phase: 'end' });
+        if (step.snap !== false) debug.act('shapeSnap', {});
+        if (step.cell !== undefined) debug.act('surfaceHover', { surface: 'lfoShape', target: { scope: t.id, index: 0, curve: false, part: 'empty', at: -1, cell: step.cell } });
       }
     }
     else if (step.arp) {

@@ -323,6 +323,8 @@ export class SynthTrack {
       const target = this.map.index[m.target];
       if (src < 0 || target === undefined || !this.map.canMod[target]) continue;
       if (!Number.isFinite(m.amount) || m.amount === 0) continue;
+      // Batch 5a (item 28 I): a route switched off is skipped, so it costs nothing and moves nothing.
+      if (m.on === false) continue;
       // The extras a route may have. Left out or at their plain value, the route is summed as always.
       const curve = Number.isFinite(m.curve) ? Math.max(-1, Math.min(1, m.curve)) : 0;
       const via = typeof m.via === 'string' && m.via !== '' ? this.S.sourceIds.indexOf(m.via) : -1;
