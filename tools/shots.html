@@ -208,6 +208,12 @@ const VIEWS = {
     { mineSave: 'Night Bass' }, { mineSave: 'Glass Lead' }, { pick: 'sampler' }, { mineSave: 'Air Hold' }, { act: ['mineNoteClose'] }, { act: ['soundPreview', { id: 'MINE0' }] }, { browserTo: 'Drum kits', wait: 400 }],
   'look84-bank': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { beat: true }, { pick: 'synth' },
     { mineSave: 'Night Bass' }, { mineSave: 'Glass Lead' }, { pick: 'sampler' }, { mineSave: 'Air Hold' }, { act: ['mineNoteClose'] }, { act: ['soundPreview', { id: 'MINE0' }] }, { browserTo: 'Built-in sounds', wait: 400 }],
+  // Item 91: the export dialog, and the synth window with routes from every source (the band and the
+  // oscillators at their busiest), for the before / after pictures of the UI's grouping.
+  'item91-export': [...START, { layout: 'default' }, { beat: true }, { act: ['menu', { id: 'export' }], wait: 300 }],
+  'item91-synth-full': [...SYNTH, { routes: true }, { more: true }, { wait: 300 }],
+  'item91-synth-fx': [...SYNTH, { act: ['fxAdd', { chain: 'FIRST:synth', kind: 'eq' }] }, { act: ['fxAdd', { chain: 'FIRST:synth', kind: 'delay' }] }, { act: ['fxAdd', { chain: 'FIRST:synth', kind: 'reverb' }] }, { click: 'Effects' }, { wait: 300 }],
+  'item91-drums-fx': [...START, { layout: 'default' }, { act: ['fxAdd', { chain: 'FIRST:drums', kind: 'eq' }] }, { act: ['fxAdd', { chain: 'FIRST:drums', kind: 'reverb' }] }, { inst: 'drums' }, { wait: 300 }, { act: ['synthMax'] }],
   'batch3-ask': [...START, { layout: 'default' }, { beat: true }, { inst: 'synth' }, { wait: 300 }, { click: 'Save preset' }, { wait: 300 }],
   'batch3-sampler': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { beat: true }, { inst: 'sampler' }, { wait: 300 }],
   'batch3-seqmenu': [...START, { layout: 'default' }, { beat: true }, { seqMenu: 'synth' }],
@@ -757,6 +763,8 @@ async function run() {
       const f = Object.assign({}, step.act[1] || {});
       const mine = debug.defs().mine || [];
       if (typeof f.id === 'string' && /^MINE\d+$/.test(f.id)) { const p = mine[Number(f.id.slice(4))]; f.id = p ? (step.act[0] === 'soundPreview' ? 'mine:' + p.id : p.id) : ''; }
+      // Item 91: a chain "FIRST:<kind>" is the first track of that kind (its own effects rack).
+      if (typeof f.chain === 'string' && f.chain.startsWith('FIRST:')) f.chain = firstTrack(debug, f.chain.slice(6));
       debug.act(step.act[0], f);
     }
     // Batch 3: the keys on an element (the picture shows what it looks like then; CSS :hover cannot be made).

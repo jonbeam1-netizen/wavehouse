@@ -424,6 +424,31 @@ an instrument's preset list keep theirs.
 | `browser-row-current`, `browser-row-current-mark` | The line of the sound the selected instrument uses, and its name. A sound being heard keeps the shared bar at its left. |
 | `browser-tag`, `browser-sub-text`, `browser-sub-line`, `browser-help-text` | A sound's tag, the group captions inside Built-in sounds and the line after them, the help sentence at the end. |
 
+## Groups at a glance (item 91)
+
+Busy screens are grouped by colour, in the Browser's language of item 84: each box keeps its
+caption band, and the band carries a thin stripe in its group's colour at its left with a faint
+tint of that colour fading along it; the box's edge takes a touch of the same colour. Nothing
+moves: the stripe and tint lie over the band. The groups (CSS variable `--grp` on the box):
+
+| Group | Where |
+|---|---|
+| `grp-sound` | What makes the sound: sub, oscillators, noise (Sound and Mix pages), the sampler's Sample, the drum panel's Pads and Pad. |
+| `grp-filter` | The filters (synth and sampler). |
+| `grp-mod` | What moves things: macros, envelopes, LFOs, note sources, the Routes page, the sampler's envelopes and LFO. The violet of the drag handles and of the rings a route draws on its knob, so a source and what it drives read as connected. |
+| `grp-voice` | How notes are played and leave: Voicing, Output, the Setup page, glide, the sampler's Pitch and Voices, the kit's own knobs. |
+| `grp-fx` | Effects: the chain and the rack on the Effects page (each effect's name row has the stripe too), the instrument window's effects section. |
+| `grp-list` | Lists to pick from (the drum kits). |
+| `grp-off` | The stripe of a block that is switched off. |
+
+| Value | What it is |
+|---|---|
+| `grp-stripe-w` | The stripe's width. |
+| `grp-wash`, `grp-wash-reach` | How strongly the band takes the colour at its left (a percentage), and how far along it the tint fades out. |
+| `grp-edge` | How much of the colour the box's edge takes (a percentage). |
+| `grp-cluster-bg`, `grp-cluster-line`, `grp-cluster-pad` | A shaded cluster of controls (the synth's glide in its foot; the tool rows of the sequencer and piano roll): its box, its edge, the room inside it. |
+| `grp-sec-bg`, `grp-sec-line`, `grp-head-bg` | A section of a dialog (Settings, Export): its box, its edge, its caption band. |
+
 ## Values that hold still (item 51)
 
 A value that changes while the player works (the tempo, a knob being dragged, a name, a count, a

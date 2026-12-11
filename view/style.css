@@ -896,6 +896,23 @@
   --mx-master-hover-bg: #232b3b;
   --mx-master-picked-bg: #263046;
   --mx-more-w: 0.7rem;
+  --grp-stripe-w: 3px;
+  --grp-wash: 16%;
+  --grp-wash-reach: 55%;
+  --grp-sound: #d6a855;
+  --grp-filter: #6fb3c0;
+  --grp-mod: var(--mod);
+  --grp-voice: #9aa1ab;
+  --grp-fx: #8fc49a;
+  --grp-list: #c99aa3;
+  --grp-off: var(--line-3);
+  --grp-cluster-bg: #1d1e22;
+  --grp-cluster-line: #2a2c32;
+  --grp-cluster-pad: 0.3rem;
+  --grp-sec-bg: #1a1b1f;
+  --grp-sec-line: #2a2c32;
+  --grp-head-bg: #202226;
+  --grp-edge: 26%;
 }
 
 /* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560

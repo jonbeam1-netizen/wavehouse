@@ -788,6 +788,23 @@
     {"name": "mx-master-line", "value": "#2e3a50", "about": "Item 88: the master strip's edge.", "group": "Mixer look (items 88, 89)"},
     {"name": "mx-master-hover-bg", "value": "#232b3b", "about": "Item 88: the master strip under the pointer.", "group": "Mixer look (items 88, 89)"},
     {"name": "mx-master-picked-bg", "value": "#263046", "about": "Item 88: the master strip picked (still ringed in mx-strip-picked-line).", "group": "Mixer look (items 88, 89)"},
-    {"name": "mx-more-w", "value": "0.7rem", "about": "Item 89: width of a strip's menu button (over the right end of its number; shows while pointed at).", "group": "Mixer look (items 88, 89)"}
+    {"name": "mx-more-w", "value": "0.7rem", "about": "Item 89: width of a strip's menu button (over the right end of its number; shows while pointed at).", "group": "Mixer look (items 88, 89)"},
+    {"name": "grp-stripe-w", "value": "3px", "about": "Item 91: the thin stripe in a group's colour at the left of a caption band (the synth's blocks and zones, the instrument panels, the dialogs' sections), the Browser's language of item 84.", "group": "Grouping (item 91)"},
+    {"name": "grp-wash", "value": "16%", "about": "Item 91: how strongly a caption band takes its group's colour at its left end (a percentage; 0% for none).", "group": "Grouping (item 91)"},
+    {"name": "grp-wash-reach", "value": "55%", "about": "Item 91: how far along the caption band that tint fades out (a percentage of its width).", "group": "Grouping (item 91)"},
+    {"name": "grp-sound", "value": "#d6a855", "about": "Item 91: the colour of the parts that make the sound (sub, oscillators, noise, the sampler's sample, the drum pads): a warm amber like their wave pictures.", "group": "Grouping (item 91)"},
+    {"name": "grp-filter", "value": "#6fb3c0", "about": "Item 91: the colour of the filters (a cool teal, beside the filter blocks' blue-grey ground).", "group": "Grouping (item 91)"},
+    {"name": "grp-mod", "value": "var(--mod)", "about": "Item 91: the colour of the modulation sources (macros, envelopes, LFOs, note sources, the routes): the same violet as their drag handles and the rings they draw on the knobs they move, so source and target read as connected.", "group": "Grouping (item 91)"},
+    {"name": "grp-voice", "value": "#9aa1ab", "about": "Item 91: the colour of the parts that shape how notes are played and leave (voicing, output, glide, the kit's own knobs, setup): a quiet steel.", "group": "Grouping (item 91)"},
+    {"name": "grp-fx", "value": "#8fc49a", "about": "Item 91: the colour of the effects (the chain and the rack, in the instrument window and the mixer).", "group": "Grouping (item 91)"},
+    {"name": "grp-list", "value": "#c99aa3", "about": "Item 91: the colour of lists to pick from (the drum kits list).", "group": "Grouping (item 91)"},
+    {"name": "grp-off", "value": "var(--line-3)", "about": "Item 91: a group's stripe while it is switched off (a grey: the block itself is drawn faint).", "group": "Grouping (item 91)"},
+    {"name": "grp-cluster-bg", "value": "#1d1e22", "about": "Item 91: a shaded cluster of controls in a window's tool row (sequencer, piano roll) and in the synth's foot (glide): its box, like the top bar's clusters.", "group": "Grouping (item 91)"},
+    {"name": "grp-cluster-line", "value": "#2a2c32", "about": "Item 91: the edge of such a cluster.", "group": "Grouping (item 91)"},
+    {"name": "grp-cluster-pad", "value": "0.3rem", "about": "Item 91: the room inside a cluster, left and right.", "group": "Grouping (item 91)"},
+    {"name": "grp-sec-bg", "value": "#1a1b1f", "about": "Item 91: a section of a dialog (Settings, Export): its box.", "group": "Grouping (item 91)"},
+    {"name": "grp-sec-line", "value": "#2a2c32", "about": "Item 91: the edge of a dialog's section.", "group": "Grouping (item 91)"},
+    {"name": "grp-head-bg", "value": "#202226", "about": "Item 91: a dialog section's caption band.", "group": "Grouping (item 91)"},
+    {"name": "grp-edge", "value": "26%", "about": "Item 91: how much of its group's colour the edge of a block or zone takes (a percentage of the colour mixed into the plain edge; 0% for the plain edge), so each group is outlined in its colour.", "group": "Grouping (item 91)"}
   ]
 }
