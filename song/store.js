@@ -675,7 +675,14 @@ export function createStore(options) {
       lastStep = { kind, done: run.applied.length, friend: run.friend, gone: run.gone };
       if (run.applied.length === 0) return false; // used up: nothing of it fits or is still ours
       const edit = oneEdit(run.applied);
-      const back = oneEdit(run.backs.slice().reverse());
+      // What takes this step back: newest first, its pattern fits last (newest first too), as a
+      // batch's own undo does (song/edits.js). A fit is worked out on the notes, so it must come
+      // after them; else a redo of "add a note past the end, then drag it back in" stays a bar too
+      // long (item 93).
+      /** @param {Edit} x @returns {boolean} */
+      const isFit = (x) => x.op === OP.patternFit;
+      const backs = run.backs.slice().reverse();
+      const back = oneEdit(backs.filter((x) => !isFit(x)).concat(backs.filter(isFit)));
       const slot = makeSlot(back);
       if (kind === 'undo') redoStack.push(slot);
       else pushUndo({ undos: [slot], gesture: null, lastKey: null });
