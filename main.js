@@ -106,9 +106,11 @@ async function boot() {
   /** @type {any} */ let layoutsConfig = null;
   // The hint bar's words (item 59). Without the file the bar stays empty; nothing else needs it.
   /** @type {any} */ let hintsFile = null;
+  // Batch 6: the key map for the shortcut help screen (the input layer reads its own copy).
+  /** @type {any} */ let keymapFile = null;
   try {
     let wordsFile = null;
-    [data, netTiming, filesConfig, layoutsConfig, hintsFile, wordsFile] = await Promise.all([loadData(), fetchData('net.json'), fetchData('files.json'), fetchData('layouts.json'), fetchData('hints.json'), fetchData('words.json')]);
+    [data, netTiming, filesConfig, layoutsConfig, hintsFile, wordsFile, keymapFile] = await Promise.all([loadData(), fetchData('net.json'), fetchData('files.json'), fetchData('layouts.json'), fetchData('hints.json'), fetchData('words.json'), fetchData('keymap.json')]);
     // Item 78: the room's words and the notes about undo live in data/words.json.
     setWords(wordsFile);
     if (!layoutsConfig) throw new Error('data/layouts.json could not be read');
@@ -176,7 +178,7 @@ async function boot() {
     defs, lfoSyncBeats: (data.tuning.engine && data.tuning.engine.lfoSyncBeats) || [],
     tuning: data.tuning.engine,
     name: GAME_NAME, playtest: PLAYTEST, date: PLAYTEST_DATE,
-    windows: layoutsConfig, hints: hintsFile,
+    windows: layoutsConfig, hints: hintsFile, keymap: keymapFile,
   });
   workspace.el.hidden = true;
   root.append(workspace.el);

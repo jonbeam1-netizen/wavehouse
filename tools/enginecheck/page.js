@@ -32,6 +32,7 @@ import { checkArp, renderArpDemos } from './arpcheck.js';
 import { checkCurves } from './curvecheck.js';
 import { checkPacks } from './packcheck.js';
 import { checkLanes } from './lanecheck.js';
+import { checkStems } from './stemcheck.js';
 
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -1628,6 +1629,8 @@ async function run() {
     if (want('curves')) await checkCurves(engine, data, record, say);
     // Batch 4 (song format 14): a muted playlist lane.
     if (want('lanes')) await checkLanes(engine, defs, record, say);
+    // Batch 6: Export WAV, each mixer track as its own file.
+    if (want('stems')) await checkStems(engine, defs, record, say);
     if (want('live')) {
       say('Record, MIDI keyboard, metronome…');
       await checkLive(engine, data, record);

@@ -349,7 +349,8 @@ export const ACTION_FX_ADD_OPEN = 'fxAddOpen';
 export const ACTION_FX_ADD = 'fxAdd';
 /** Remove an effect. { chain, id } */
 export const ACTION_FX_REMOVE = 'fxRemove';
-/** Open a menu or dialog of the top bar ('song', 'open', 'export', 'online', 'settings'), or close it. { id } */
+/** Open a menu or dialog of the top bar ('song', 'open', 'export', 'online', 'settings', 'help'), or close it. { id }
+ *  Batch 6: 'help' is the shortcut help screen (F1, data/keymap.json). */
 export const ACTION_MENU = 'menu';
 /** Start renaming the song (click on its name). */
 export const ACTION_SONG_RENAME_START = 'songRenameStart';
@@ -367,6 +368,10 @@ export const ACTION_SAVE_FILE = 'saveFile';
 export const ACTION_OPEN_FILE = 'openFile';
 /** Export the song as a WAV file (the choices are in the export dialog). */
 export const ACTION_EXPORT_WAV = 'exportWav';
+/** Batch 6: save a stem made by the last stem export again. { id } its place in the list, or 'all' */
+export const ACTION_STEM_SAVE = 'stemSave';
+/** Batch 6: the text typed in the shortcut help screen's search box. { value } */
+export const ACTION_HELP_SEARCH = 'helpSearch';
 /** The typed player name. { value } */
 export const ACTION_PLAYER_NAME = 'playerName';
 /** The typed join code. { value } */

@@ -12,6 +12,7 @@ import { readyFromPcm } from './sounds/pcm.js';
 import { applySession, createSession } from '../song/session.js';
 import { soundKey, placementSilent } from '../song/song.js';
 import { encodeWav } from './wav.js';
+import { mixerRoutes } from '../song/routes.js';
 
 /** @typedef {import('./messages.js').Meter} Meter */
 /** @typedef {import('./messages.js').TimedEvent} TimedEvent */
@@ -244,6 +245,52 @@ class SoundMaker {
       }
     });
   }
+}
+
+/**
+ * One stem of renderStems (batch 6).
+ * @typedef {Object} StemOut
+ * @property {import('./worklet/processor.js').StemTap} tap
+ * @property {number} peak                 its loudest sample (0: silent)
+ * @property {number} seconds
+ * @property {Blob|null} blob              its WAV, or null when it is under the silent peak
+ * @property {Float32Array[]} [channels]   left and right (keepChannels only)
+ */
+
+/**
+ * Batch 6: the places a stem render taps, in the mixer's order: every instrument that plays straight into the master
+ * (by the song's track order), then every numbered mixer track that some instrument reaches and that sends sound
+ * straight into the master. The engine's own rule for a track's mixer number is used (one out of range = the master).
+ * @param {Song} song
+ * @param {Defs} defs
+ * @returns {import('./worklet/processor.js').StemTap[]}
+ */
+export function stemTaps(song, defs) {
+  const count = Math.max(0, Math.round(defs.limits.mixerTracks || 0));
+  /** @type {import('./worklet/processor.js').StemTap[]} */
+  const taps = [];
+  /** @type {boolean[]} */
+  const fed = [];
+  for (let k = 0; k <= count; k++) fed.push(false);
+  /** @type {number[]} */
+  const todo = [];
+  for (const id of song.trackOrder || []) {
+    const t = song.tracks[id];
+    if (!t) continue;
+    const k = typeof t.mixer === 'number' && t.mixer >= 1 && t.mixer <= count ? t.mixer : 0;
+    if (k === 0) taps.push({ kind: 'track', id });
+    else if (!fed[k]) { fed[k] = true; todo.push(k); }
+  }
+  while (todo.length > 0) {
+    const k = /** @type {number} */ (todo.pop());
+    for (const r of mixerRoutes(song, k)) {
+      if (r.to >= 1 && r.to <= count && !fed[r.to]) { fed[r.to] = true; todo.push(r.to); }
+    }
+  }
+  for (let k = 1; k <= count; k++) {
+    if (fed[k] && mixerRoutes(song, k).some((r) => r.to === 0)) taps.push({ kind: 'bus', mixer: k });
+  }
+  return taps;
 }
 
 /**
@@ -1048,6 +1095,67 @@ export class Engine {
    */
   async renderWav(defs, song, options) {
     const o = options || {};
+    const plan = this.wavPlan(song, o);
+    const r = await this.renderOfflineDetailed(defs, song, plan.events, plan.seconds, plan.rate);
+    const channels = [r.buffer.getChannelData(0), r.buffer.getChannelData(1)];
+    return new Blob([encodeWav(channels, plan.rate, plan.bits)], { type: 'audio/wav' });
+  }
+
+  /**
+   * Batch 6: the song as stems, the way renderWav plays it: one stereo sound for every place that puts sound into
+   * the master, each after its own fader and pan and before the master's effects, fader and limiter. Those places
+   * are the instruments that play straight into the master and the numbered mixer tracks; sound a mixer track sends
+   * into another mixer track is in that other one's stem, so the stems add up to the master sum. Every render
+   * plays the whole mix (sidechain pumps and sends behave as in the full export) and taps as many places as fit in
+   * maxRenderBytes (each render holds every one of its channels for the whole song), from 1 to 15.
+   * @param {Defs} defs
+   * @param {Song} song
+   * @param {{fromStep?: number, toStep?: number, tailSeconds?: number, sampleRate?: number, bits?: number,
+   *   withSum?: boolean, keepChannels?: boolean, silentPeak?: number, maxRenderBytes?: number}} [options]
+   *   as renderWav; withSum: also hand back the whole master sum (kind 'sum', for checks); keepChannels: hand back
+   *   each stem's samples too (checks); silentPeak: a stem whose loudest sample is under it gets no WAV (default 0:
+   *   only a stem of pure silence); maxRenderBytes: the most one render may hold (default 400 MB)
+   * @returns {Promise<{rate: number, bits: number, renders: number, stems: StemOut[]}>}  every place that could
+   *   sound, in stemTaps' order
+   */
+  async renderStems(defs, song, options) {
+    const o = options || {};
+    const plan = this.wavPlan(song, o);
+    const taps = stemTaps(song, defs);
+    if (o.withSum) taps.push({ kind: 'sum' });
+    const frames = Math.max(128, Math.round(plan.seconds * plan.rate));
+    const budget = typeof o.maxRenderBytes === 'number' && o.maxRenderBytes > 0 ? o.maxRenderBytes : 400e6;
+    // A render holds 2 channels of the full mix and 2 a stem, 4 bytes a sample.
+    const per = Math.max(1, Math.min(15, Math.floor(budget / (frames * 8)) - 1));
+    const silent = typeof o.silentPeak === 'number' ? o.silentPeak : 0;
+    /** @type {StemOut[]} */
+    const stems = [];
+    let renders = 0;
+    for (let g = 0; g < taps.length; g += per) {
+      const group = taps.slice(g, g + per);
+      const r = await this.renderOfflineDetailed(defs, song, plan.events, plan.seconds, plan.rate, undefined, group);
+      renders++;
+      for (let i = 0; i < group.length; i++) {
+        const channels = [r.buffer.getChannelData(2 + 2 * i), r.buffer.getChannelData(3 + 2 * i)];
+        let peak = 0;
+        for (const ch of channels) for (let k = 0; k < ch.length; k++) { const a = Math.abs(ch[k]); if (a > peak) peak = a; }
+        stems.push({
+          tap: group[i], peak, seconds: channels[0].length / plan.rate,
+          blob: peak > 0 && peak >= silent ? new Blob([encodeWav(channels, plan.rate, plan.bits)], { type: 'audio/wav' }) : null,
+          channels: o.keepChannels ? [channels[0].slice(), channels[1].slice()] : undefined,
+        });
+      }
+    }
+    return { rate: plan.rate, bits: plan.bits, renders, stems };
+  }
+
+  /**
+   * What renderWav and renderStems play: the session ops, how long, the rate and bits.
+   * @param {Song} song
+   * @param {{fromStep?: number, toStep?: number, tailSeconds?: number, sampleRate?: number, bits?: number}} o
+   * @returns {{events: TimedEvent[], seconds: number, rate: number, bits: number}}
+   */
+  wavPlan(song, o) {
     const from = Math.max(0, Math.round(o.fromStep || 0));
     let to = o.toStep;
     if (typeof to !== 'number') {
@@ -1069,9 +1177,7 @@ export class Engine {
       { time: 0, type: 'session', op: { op: 'play', mode: 'song', fromStep: from } },
       { time: playSeconds, type: 'session', op: { op: 'stop' } },
     ];
-    const r = await this.renderOfflineDetailed(defs, song, events, playSeconds + tail, rate);
-    const channels = [r.buffer.getChannelData(0), r.buffer.getChannelData(1)];
-    return new Blob([encodeWav(channels, rate, bits)], { type: 'audio/wav' });
+    return { events, seconds: playSeconds + tail, rate, bits };
   }
 
   /**
@@ -1083,10 +1189,12 @@ export class Engine {
    * @param {number} [rate]
    * @param {{session?: any, position?: number}} [begin]  start the sound thread with this session
    *   (and position), the way start() does for a room that is already playing
+   * @param {import('./worklet/processor.js').StemTap[]} [stems]  batch 6: places to tap, each on its own
+   *   channel pair after the full mix (at most 15)
    * @returns {Promise<{buffer: AudioBuffer, meters: Meter[], problems: string[], notesAt: any[]}>}
    *   notesAt: the sound thread's answers to tagged notes (MSG_NOTE_AT), in order
    */
-  async renderOfflineDetailed(defs, song, events, seconds, rate, begin) {
+  async renderOfflineDetailed(defs, song, events, seconds, rate, begin, stems) {
     const data = await this.getData();
     const maker = /** @type {TableMaker} */ (this.tables);
     const wanted = tablesInSong(song, true);
@@ -1095,13 +1203,16 @@ export class Engine {
     for (const e of events) if (e.type === 'edit') soundsInEdit(e.edit, wantedSounds);
     const [tables, sub, sounds] = await Promise.all([maker.many(wanted), maker.sub(), this.soundsFor(defs, wantedSounds)]);
     const sr = rate || OFFLINE_RATE;
-    const context = new OfflineAudioContext(2, Math.max(128, Math.round(seconds * sr)), sr);
+    const outs = 2 + 2 * (stems ? stems.length : 0);
+    const context = new OfflineAudioContext(outs, Math.max(128, Math.round(seconds * sr)), sr);
+    if (outs > 2) { context.destination.channelCount = outs; context.destination.channelInterpretation = 'discrete'; }
     await context.audioWorklet.addModule(new URL('./worklet/processor.js', import.meta.url));
     const node = new AudioWorkletNode(context, PROCESSOR_NAME, {
-      numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
+      numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [outs], channelCount: outs, channelInterpretation: 'discrete',
       processorOptions: {
         defs, song, session: begin && begin.session ? JSON.parse(JSON.stringify(begin.session)) : createSession(),
         position: begin ? begin.position : undefined, numbers: data.tuning.engine, tables, sub, sounds, events, watch: this.watched,
+        stems: stems || [],
       },
     });
     /** @type {Meter[]} */

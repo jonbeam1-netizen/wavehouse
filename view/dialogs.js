@@ -26,7 +26,7 @@ import {
   ACTION_LIBRARY_OPEN, ACTION_LIBRARY_REMOVE, ACTION_PLAYER_NAME, ACTION_JOIN_CODE, ACTION_HOST,
   ACTION_JOIN, ACTION_LEAVE, ACTION_COPY_CODE, ACTION_REJOIN,
   ACTION_SOUNDS_ACCEPT, ACTION_SOUNDS_AGREE, ACTION_MIDI_PICK, ACTION_PREVIEW_TOGGLE,
-  ACTION_MINE_NAME, ACTION_MINE_SAVE, ACTION_SETTING_PICK,
+  ACTION_MINE_NAME, ACTION_MINE_SAVE, ACTION_SETTING_PICK, ACTION_STEM_SAVE,
 } from '../input/actions.js';
 import { SNAPS, PL_SNAPS, NOTE_LENGTHS } from '../uiState.js';
 import { kindIcon } from './drumIcons.js';
@@ -121,7 +121,11 @@ export function createSongMenu(words) {
   exportItem.dataset.id = 'export';
   const settingsItem = button('menu-item', 'Settings…', ACTION_MENU);
   settingsItem.dataset.id = 'settings';
-  menu.sheet.append(...items, fileRow, W.el('div', 'menu-rule'), exportItem, W.el('div', 'menu-rule'), settingsItem);
+  // Batch 6: the shortcut help screen (also F1).
+  const helpItem = button('menu-item menu-item-key', 'Shortcuts…', ACTION_MENU);
+  helpItem.dataset.id = 'help';
+  helpItem.append(W.el('span', 'menu-key', 'F1'));
+  menu.sheet.append(...items, fileRow, W.el('div', 'menu-rule'), exportItem, W.el('div', 'menu-rule'), settingsItem, helpItem);
 
   // Open from this browser.
   const open = popover('menu-open');
@@ -137,9 +141,19 @@ export function createSongMenu(words) {
   const repeat = W.createTabs({ group: 'wavRepeat', tabs: [{ id: '2', label: '2 times' }, { id: '4', label: '4 times' }, { id: '8', label: '8 times' }], look: 'segment' });
   const bits = W.createTabs({ group: 'wavBits', tabs: [{ id: '16', label: '16 bit' }, { id: '24', label: '24 bit' }], look: 'segment' });
   const rate = W.createTabs({ group: 'wavRate', tabs: [{ id: '44100', label: '44.1 kHz' }, { id: '48000', label: '48 kHz' }], look: 'segment' });
+  // Batch 6: the whole mix in one file, or each mixer track as its own file (stems, the FL way).
+  const split = W.createTabs({ group: 'wavSplit', tabs: [{ id: 'mix', label: 'One file (the mix)' }, { id: 'stems', label: 'Each mixer track as its own file' }], look: 'segment' });
+  const splitNote = W.el('p', 'menu-label export-split-note', 'Each track after its own fader, without the master’s effects. Silent tracks are left out.');
   const go = button('button button-main export-go', 'Export', ACTION_EXPORT_WAV);
   const expState = W.el('p', 'menu-note');
-  exp.sheet.append(W.el('p', 'menu-title', 'Export WAV'), range.el, repeat.el, bits.el, rate.el, go, expState);
+  // The stems made last: each with its own save button, and one to save them all again.
+  const stemBox = W.el('div', 'stem-box');
+  const stemList = W.el('div', 'stem-list');
+  const stemAll = button('pill-btn stem-all', 'Save all again', ACTION_STEM_SAVE, 'Save every file again, one after another');
+  stemAll.dataset.id = 'all';
+  stemBox.append(stemList, stemAll);
+  exp.sheet.append(W.el('p', 'menu-title', 'Export WAV'), split.el, splitNote, range.el, repeat.el, bits.el, rate.el, go, expState, stemBox);
+  let stemKey = '';
 
   // Settings (this player's own, kept on this PC; not part of the song), then the song's own
   // settings (item 58: the pan law), which everyone in the room shares.
@@ -187,8 +201,29 @@ export function createSongMenu(words) {
         repeat.update({ selected: ui.tabs.wavRepeat || '4' });
         bits.update({ selected: ui.tabs.wavBits || '16' });
         rate.update({ selected: ui.tabs.wavRate || '48000' });
+        const stems = ui.tabs.wavSplit === 'stems';
+        split.update({ selected: stems ? 'stems' : 'mix' });
+        W.setClass(splitNote, 'is-unseen', !stems);
+        W.setText(go, stems ? 'Export the files' : 'Export');
         go.disabled = ui.exporting === 'working';
-        W.setText(expState, ui.exporting === 'working' ? 'Working… (this does not disturb the sound)' : ui.exporting === 'done' ? 'Done: the file is in your downloads.' : ui.exporting);
+        const files = ui.stemFiles || [];
+        W.setText(expState, ui.exporting === 'working' ? 'Working… (this does not disturb the sound)' : ui.exporting === 'done' ? 'Done: the file is in your downloads.'
+          : ui.exporting === 'stems' ? files.length + (files.length === 1 ? ' file is' : ' files are') + ' on the way to your downloads. If the browser asks, let it save several files; or save each one here.' : ui.exporting);
+        stemBox.hidden = !(ui.exporting === 'stems' && files.length > 0);
+        const key = ui.exporting === 'stems' ? files.map((f) => f.name).join('|') : '';
+        if (key !== stemKey) {
+          stemKey = key;
+          stemList.replaceChildren(...(ui.exporting === 'stems' ? files : []).map((f, i) => {
+            const row = W.el('div', 'stem-row');
+            const name = f.name.replace(/\.wav$/, '');
+            const cut = name.lastIndexOf(' - ');
+            row.append(W.el('span', 'stem-name', cut >= 0 ? name.slice(cut + 3) : name), W.el('span', 'stem-len', f.seconds.toFixed(1) + ' s'));
+            const save = button('pill-btn stem-save', 'Save', ACTION_STEM_SAVE, 'Save ' + f.name);
+            save.dataset.id = String(i);
+            row.append(save);
+            return row;
+          }));
+        }
       }
     },
   };

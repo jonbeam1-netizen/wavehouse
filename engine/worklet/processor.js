@@ -139,6 +139,19 @@ function clockMs() {
  * @property {TimedEvent[]} [events]          offline renders only
  * @property {string} [watch]
  * @property {Object<string, any>} [sounds]   sounds for the bank at the start, by key (MSG_SOUND_ADD's sound)
+ * @property {StemTap[]} [stems]              offline stem renders only (batch 6): stem i is written to output
+ *   channels 2 + 2i and 3 + 2i, beside the full mix on channels 0 and 1
+ */
+
+/**
+ * One stem of a stem render (batch 6): what one place puts into the master sum, after its own fader and pan,
+ * before the master's effects, fader and limiter. Sound a mixer track sends into another mixer track is in that
+ * other track's stem, so the stems add up to the master sum exactly.
+ * @typedef {Object} StemTap
+ * @property {string} kind      'track': an instrument that plays straight into the master; 'bus': a numbered
+ *   mixer track; 'sum': the whole master sum before the master stage (for checks)
+ * @property {string} [id]      the track id ('track')
+ * @property {number} [mixer]   the mixer track number ('bus')
  */
 
 class WavehouseProcessor extends AudioWorkletProcessor {
@@ -198,6 +211,26 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     /** @type {TrackEntry[]} the order tracks are made in (removed ones fade out at the end) */
     this.list = [];
     this.dcCoef = 1 - (2 * Math.PI * o.numbers.dcBlockHz) / sampleRate;
+    // Batch 6, stem renders: which output channel pair each tapped place writes to (-1: none).
+    /** @type {Map<string, number>} */
+    this.stemTrack = new Map();
+    /** @type {number[]} by mixer number */
+    this.stemBus = [];
+    for (let k = 0; k <= mixCount; k++) this.stemBus.push(-1);
+    this.stemSum = -1;
+    this.stemCount = 0;
+    const stems = Array.isArray(o.stems) ? o.stems : [];
+    for (let i = 0; i < stems.length; i++) {
+      const st = stems[i];
+      const ch = 2 + 2 * i;
+      if (st.kind === 'track' && typeof st.id === 'string') this.stemTrack.set(st.id, ch);
+      else if (st.kind === 'bus' && typeof st.mixer === 'number' && st.mixer >= 1 && st.mixer <= mixCount) this.stemBus[st.mixer] = ch;
+      else if (st.kind === 'sum') this.stemSum = ch;
+    }
+    this.stemCount = stems.length;
+    /** the master sum of one small block before a tapped place added to it */
+    this.stemBeforeL = new Float32Array(this.block);
+    this.stemBeforeR = new Float32Array(this.block);
     this.trackL = new Float32Array(this.block);
     this.trackR = new Float32Array(this.block);
     this.spare = new Float32Array(128);
@@ -1258,6 +1291,8 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     if (typeof currentFrame === 'number') this.ctxFrame0 = currentFrame - this.frames;
     L.fill(0);
     R.fill(0);
+    if (out.length > 2) for (let ch = 2; ch < out.length; ch++) out[ch].fill(0);
+    const stemOn = this.stemCount > 0 && out.length > 2;
     const tL = this.trackL;
     const tR = this.trackR;
 
@@ -1309,8 +1344,12 @@ class WavehouseProcessor extends AudioWorkletProcessor {
           if (b > peak) peak = b;
         }
         entry.levelNow = peak;
-        if (entry.mixer === 0) strip.mix(tL, tR, n, L, R, at);
-        else {
+        if (entry.mixer === 0) {
+          const sc = stemOn ? this.stemTrack.get(entry.id) : undefined;
+          if (sc !== undefined) this.stemBefore(L, R, at, n);
+          strip.mix(tL, tR, n, L, R, at);
+          if (sc !== undefined) this.stemAfter(out, sc, L, R, at, n);
+        } else {
           // Into its mixer track's bus (cleared by the first instrument that feeds it).
           const bus = /** @type {MixBus} */ (buses[entry.mixer]);
           bus.feed(n);
@@ -1320,7 +1359,16 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       // The numbered mixer tracks, after every instrument, each after the tracks routed into it:
       // slots, fader, pan, then into the places it is routed to.
       const order = this.order;
-      for (let j = 0; j < order.length; j++) /** @type {MixBus} */ (buses[order[j]]).process(n, L, R, at, mctx, buses);
+      for (let j = 0; j < order.length; j++) {
+        const sc = stemOn ? this.stemBus[order[j]] : -1;
+        if (sc >= 0) this.stemBefore(L, R, at, n);
+        /** @type {MixBus} */ (buses[order[j]]).process(n, L, R, at, mctx, buses);
+        if (sc >= 0) this.stemAfter(out, sc, L, R, at, n);
+      }
+      if (stemOn && this.stemSum >= 0 && this.stemSum + 1 < out.length) {
+        out[this.stemSum].set(L.subarray(at, at + n), at);
+        out[this.stemSum + 1].set(R.subarray(at, at + n), at);
+      }
       // Levels for sidechain pumps: what each track (and mixer track) made in this small block, read in the next.
       for (let t = 0; t < this.list.length; t++) this.list[t].level = this.list[t].levelNow;
       for (let k = 1; k < buses.length; k++) { const b = /** @type {MixBus} */ (buses[k]); b.level = b.levelNow; }
@@ -1331,7 +1379,6 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     this.click.render(L, R, frames);
     // A route that waited for a turned-round one to fade out may now be mixed in its place.
     if (this.reorder && !this.anyRouteDying()) this.routesSet(false);
-    if (out.length > 2) for (let ch = 2; ch < out.length; ch++) out[ch].fill(0);
 
     this.frames += frames;
     const took = clockMs() - t0;
@@ -1340,6 +1387,38 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     this.sinceMeter += frames;
     if (this.sinceMeter >= this.meterFrames) this.sendMeter();
     return true;
+  }
+
+  /**
+   * Stem renders (batch 6): keeps the master sum of this small block before a tapped place adds to it.
+   * @param {Float32Array} L
+   * @param {Float32Array} R
+   * @param {number} at
+   * @param {number} n
+   * @returns {void}
+   */
+  stemBefore(L, R, at, n) {
+    this.stemBeforeL.set(L.subarray(at, at + n));
+    this.stemBeforeR.set(R.subarray(at, at + n));
+  }
+
+  /**
+   * Stem renders: what the tapped place added to the master sum goes into its own channel pair.
+   * @param {Float32Array[]} out
+   * @param {number} ch   the stem's left channel
+   * @param {Float32Array} L
+   * @param {Float32Array} R
+   * @param {number} at
+   * @param {number} n
+   * @returns {void}
+   */
+  stemAfter(out, ch, L, R, at, n) {
+    if (ch + 1 >= out.length) return;
+    const oL = out[ch], oR = out[ch + 1], bL = this.stemBeforeL, bR = this.stemBeforeR;
+    for (let i = 0; i < n; i++) {
+      oL[at + i] += L[at + i] - bL[i];
+      oR[at + i] += R[at + i] - bR[i];
+    }
   }
 
   /**

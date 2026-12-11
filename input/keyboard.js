@@ -107,6 +107,13 @@ export function startKeyboard(deps) {
    */
   function numberBoxKey(ev) {
     const el = ev.target;
+    // Batch 6: a field with data-escape sends that action on Escape (the help screen's search closes it).
+    if (el instanceof HTMLInputElement && el.dataset.escape && ev.key === 'Escape') {
+      ev.preventDefault();
+      el.blur();
+      emit(el.dataset.escape, {});
+      return;
+    }
     if (!(el instanceof HTMLInputElement) || (el.dataset.control !== 'number' && !el.dataset.change)) return;
     if (ev.key === 'Enter') {
       ev.preventDefault();

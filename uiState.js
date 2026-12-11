@@ -138,10 +138,13 @@ import { createWinState } from './windows.js';
  * @property {{chain: string, id: string, page: 'main'|'copyTo'}|null} fxMenu   the open menu of an effect in a rack
  * @property {{type: string, name: string, on: boolean, params: Object<string, number>, link: string}|null} fxClip   the copied effect
  * @property {{chain: string, id: string, at: number}|null} fxFocus   the effect last asked to be shown in the rack (at: when, ms)
- * @property {''|'song'|'open'|'export'|'online'|'settings'|'windows'} menu   the top bar menu or dialog that is open ('windows': the Windows menu of a narrow top bar, item 59)
+ * @property {''|'song'|'open'|'export'|'online'|'settings'|'windows'|'help'} menu   the top bar menu or dialog that is open ('windows': the Windows menu of a narrow top bar, item 59; 'help': the shortcut help screen, batch 6)
+ * @property {string} helpQuery            batch 6: the text in the shortcut help screen's search box
  * @property {{list: any[], available: boolean, loading: boolean}} library   songs saved in this browser
  * @property {string} confirmRemove        the library song asked about ("remove for good?"), or ''
- * @property {string} exporting            '' | 'working' | 'done' | a message saying what went wrong
+ * @property {string} exporting            '' | 'working' | 'done' | 'stems' | a message saying what went wrong
+ * @property {{name: string, seconds: number}[]} stemFiles   batch 6: the stems the last stem export made (the
+ *                                         sound itself is kept by appSongs.js), each with a save button in the dialog
  * @property {boolean} renamingSong        the song's name is being typed
  * @property {{available: boolean, dirty: boolean, lastSavedAt: number}} save   autosave, as last told
  * @property {string} songId               the library id the song is saved under
@@ -436,6 +439,8 @@ export function createUiState() {
     library: { list: [], available: true, loading: false },
     confirmRemove: '',
     exporting: '',
+    stemFiles: [],
+    helpQuery: '',
     renamingSong: false,
     save: { available: true, dirty: false, lastSavedAt: 0 },
     songId: '',
