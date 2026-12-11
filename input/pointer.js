@@ -1,7 +1,8 @@
 // The pointer part of the input layer: knob, fader and number box drags, the wheel, dragging a
 // modulation source chip onto a knob, drawing surfaces, and the floating windows (a press in a
 // window brings it to the front, its title bar moves it, its edges and corners resize it).
-// Pointer events only (no mouse events), so a finger or a pen works the same way later.
+// Pointer events only (no mouse events), so a finger or a pen works the same way: a finger is read by
+// input/touch.js first (tap, drag, long press = right click, two fingers = pan and pinch zoom; item 64).
 
 import { ACTION_MOD_DRAG, ACTION_MOD_ASSIGN, ACTION_SOUND_DRAG, ACTION_SOUND_DROP, ACTION_ITEM_DRAG, ACTION_ITEM_DROP } from './actions.js';
 import { ACTION_CONTROL_HOVER, ACTION_CONTROL_MENU, ACTION_CONTROL_TYPE } from './actions.js';
@@ -15,6 +16,7 @@ const BAR_PARTS = 'button, input, select, textarea, a, label, [data-control], [d
 import { toNorm, fromNorm, snapValue, rangeOf } from './paramMath.js';
 import { findControl, readControl } from './controls.js';
 import { SURFACE_HANDLERS } from './surfaces.js';
+import { startTouch, installTouchStyle, isTextField, TOUCH } from './touch.js';
 
 /** @typedef {import('./controls.js').ControlInfo} ControlInfo */
 /** @typedef {import('./surfaces.js').Surface} Surface */
@@ -112,7 +114,7 @@ export function startPointer(deps) {
 
   /**
    * @param {{surface: Surface}} s
-   * @param {PointerEvent|WheelEvent} ev
+   * @param {{clientX: number, clientY: number}} ev   a pointer or wheel event (or just a screen point)
    * @returns {any}
    */
   function hitAt(s, ev) {
@@ -129,7 +131,9 @@ export function startPointer(deps) {
    */
   function isDoublePress(el, ev, cfg) {
     const now = performance.now();
-    const near = Math.abs(ev.clientX - lastPress.x) < 6 && Math.abs(ev.clientY - lastPress.y) < 6;
+    // A finger's two taps land further apart than a mouse's two clicks.
+    const r = ev.pointerType === 'touch' ? TOUCH.doubleNearPx : 6;
+    const near = Math.abs(ev.clientX - lastPress.x) < r && Math.abs(ev.clientY - lastPress.y) < r;
     const double = lastPress.el === el && near && now - lastPress.at < cfg.doublePressMs;
     // After a double-click the next press starts a new count, so a triple-click is not two doubles.
     lastPress = double ? { el: null, at: 0, x: 0, y: 0 } : { el, at: now, x: ev.clientX, y: ev.clientY };
@@ -165,18 +169,58 @@ export function startPointer(deps) {
     return cfg.knobPixels;
   }
 
+  // ---- touch (item 64) ----
+  // A finger is read by input/touch.js first; what it makes of it comes back here as a press with a
+  // button (pressWith) or a right click (contextFor), so mouse and touch share one path.
+  installTouchStyle();
+  const touch = startTouch({
+    surfaceAt,
+    handlerOf: (s) => SURFACE_HANDLERS[s.surface.name],
+    hitAt: (s, x, y) => hitAt(s, { clientX: x, clientY: y }),
+    press: (snap, button) => { if (!active) pressWith(/** @type {any} */ (snap), button); },
+    context: (snap) => contextFor(/** @type {any} */ (snap)),
+    active: () => active,
+    end: (how) => end(how),
+    swallowClick: () => {
+      swallowClick = true;
+      // The browser's click after a finger comes a little later than after a mouse button.
+      setTimeout(() => { swallowClick = false; }, TOUCH.quietMs);
+    },
+  });
+
+  /**
+   * How far a press must move before it is a drag: a finger wobbles more than a mouse.
+   * @param {{pointerType?: string}} ev
+   * @param {DragConfig} cfg
+   * @returns {number}
+   */
+  function startPixels(ev, cfg) {
+    return ev.pointerType === 'touch' ? Math.max(cfg.dragStartPixels, TOUCH.slopPx) : cfg.dragStartPixels;
+  }
+
   // ---- press ----
   root.addEventListener('pointerdown', (ev) => {
     // A press anywhere inside a floating window, with any button, brings it to the front. It is
     // said first, so whatever the press goes on to do happens in the window in front.
     const inWin = ev.target instanceof Element ? ev.target.closest('[data-win]') : null;
     if (inWin instanceof HTMLElement && root.contains(inWin)) emit(ACTION_WIN_FRONT, { id: inWin.dataset.win || '' });
+    if (ev.pointerType === 'touch' && touch.down(ev)) return;
+    pressWith(ev, ev.button);
+  }, { signal });
 
+  /**
+   * A press with a button: the mouse's, or what a finger was read as (input/touch.js).
+   * @param {PointerEvent} ev   the event, or a stand-in with its target, place, keys and pointer
+   * @param {number} button     0 left, 1 middle, 2 right
+   * @returns {void}
+   */
+  function pressWith(ev, button) {
+    const inWin = ev.target instanceof Element ? ev.target.closest('[data-win]') : null;
     const cfg = deps.drag();
     if (!cfg || active) return;
     const s = surfaceAt(ev.target);
 
-    if (ev.button === 2) {
+    if (button === 2) {
       if (s) {
         const h = SURFACE_HANDLERS[s.surface.name];
         s.ctx.fine = ev.shiftKey; s.ctx.mods = modsOf(ev);
@@ -200,7 +244,7 @@ export function startPointer(deps) {
       return;
     }
     // The middle button drags the view of a surface that can be panned (piano roll, playlist).
-    if (ev.button === 1) {
+    if (button === 1) {
       const h = s ? SURFACE_HANDLERS[s.surface.name] : null;
       if (s && h && h.pan) {
         ev.preventDefault();
@@ -212,7 +256,7 @@ export function startPointer(deps) {
       }
       return;
     }
-    if (ev.button !== 0) return;
+    if (button !== 0) return;
 
     // A floating window: an edge or a corner ([data-win-edge]) resizes it, its title bar
     // ([data-win-move]) moves it, and a double-click on the title bar maximises it or puts it back.
@@ -338,12 +382,13 @@ export function startPointer(deps) {
       // Item 87: steady steps (data-drag-step per stepPixels of drag) instead of a knob's travel.
       dragStep: Number(el.dataset.dragStep) || 0, stepPx: Math.max(1, cfg.stepPixels || 6), acc: 0,
     };
-  }, { signal });
+  }
 
   // ---- move ----
   root.addEventListener('pointermove', (ev) => {
     const cfg = deps.drag();
     if (!cfg) return;
+    if (ev.pointerType === 'touch' && touch.move(ev)) return;
     if (!active) { hover(ev); return; }
     if (ev.pointerId !== active.pointerId) return;
     // The button came up where we did not hear it (outside the window, the capture was lost): the
@@ -376,7 +421,7 @@ export function startPointer(deps) {
       const dy = ev.clientY - a.y0;
       a.free = ev.altKey;
       if (!a.moved) {
-        if (Math.hypot(dx, dy) < cfg.dragStartPixels) return;
+        if (Math.hypot(dx, dy) < startPixels(ev, cfg)) return;
         a.moved = true;
         emit(a.type, { id: a.id, edge: a.edge, dx: 0, dy: 0, phase: 'start', free: a.free });
       }
@@ -388,7 +433,7 @@ export function startPointer(deps) {
 
     if (active.kind === 'item') {
       if (!active.dragging) {
-        if (Math.hypot(ev.clientX - active.x0, ev.clientY - active.y0) < cfg.dragStartPixels) return;
+        if (Math.hypot(ev.clientX - active.x0, ev.clientY - active.y0) < startPixels(ev, cfg)) return;
         active.dragging = true;
       }
       active.over = indexAt(ev.clientX, ev.clientY, active.group);
@@ -403,7 +448,7 @@ export function startPointer(deps) {
 
     if (active.kind === 'sound') {
       if (!active.dragging) {
-        if (Math.hypot(ev.clientX - active.x0, ev.clientY - active.y0) < cfg.dragStartPixels * 2) return;
+        if (Math.hypot(ev.clientX - active.x0, ev.clientY - active.y0) < startPixels(ev, cfg) * 2) return;
         active.dragging = true;
         emit(ACTION_SOUND_DRAG, { sound: active.sound, phase: 'start', x: ev.clientX, y: ev.clientY, over: null });
       }
@@ -416,7 +461,7 @@ export function startPointer(deps) {
 
     if (active.kind === 'mod') {
       if (!active.dragging) {
-        if (Math.hypot(ev.clientX - active.x0, ev.clientY - active.y0) < cfg.dragStartPixels) return;
+        if (Math.hypot(ev.clientX - active.x0, ev.clientY - active.y0) < startPixels(ev, cfg)) return;
         active.dragging = true;
         emit(ACTION_MOD_DRAG, { source: active.source, phase: 'start', x: ev.clientX, y: ev.clientY, over: null });
       }
@@ -427,19 +472,21 @@ export function startPointer(deps) {
 
     // A param drag. Up (or right, on a sideways fader) is more.
     const a = active;
-    if (!a.moved && Math.hypot(ev.clientX - a.x0, ev.clientY - a.y0) < cfg.dragStartPixels) return;
+    if (!a.moved && Math.hypot(ev.clientX - a.x0, ev.clientY - a.y0) < startPixels(ev, cfg)) return;
     const horizontal = a.info.control === 'fader' && a.info.el.dataset.orient === 'h';
     const delta = horizontal ? ev.clientX - a.lastX : a.lastY - ev.clientY;
     a.lastX = ev.clientX;
     a.lastY = ev.clientY;
-    // Shift is read on every move, so pressing it mid-drag slows down from where the knob is.
+    // Shift is read on every move, so pressing it mid-drag slows down from where the knob is. On a
+    // touch screen a second finger held down does the same (item 64).
+    const fine = ev.shiftKey || (ev.pointerType === 'touch' && touch.fine());
     let value;
     if (a.dragStep) {
       // Item 87: one step (1 BPM, or 0.01 on the hundredths) per stepPixels, whatever the value.
-      a.acc += delta * (ev.shiftKey ? cfg.fineFactor : 1);
+      a.acc += delta * (fine ? cfg.fineFactor : 1);
       value = snapValue(a.startValue + Math.trunc(a.acc / a.stepPx) * a.dragStep, a.info.def);
     } else {
-      a.norm = Math.min(1, Math.max(0, a.norm + (delta / a.pixels) * (ev.shiftKey ? cfg.fineFactor : 1)));
+      a.norm = Math.min(1, Math.max(0, a.norm + (delta / a.pixels) * (fine ? cfg.fineFactor : 1)));
       value = snapValue(fromNorm(a.norm, a.info.def), a.info.def);
     }
     if (!a.moved) {
@@ -654,9 +701,11 @@ export function startPointer(deps) {
   }
 
   root.addEventListener('pointerup', (ev) => {
+    if (ev.pointerType === 'touch' && touch.up(ev)) return;
     if (active && ev.pointerId === active.pointerId) end('up');
   }, { signal });
   root.addEventListener('pointercancel', (ev) => {
+    if (ev.pointerType === 'touch' && touch.cancel(ev)) return;
     if (active && ev.pointerId === active.pointerId) end('finish');
   }, { signal });
   root.addEventListener('lostpointercapture', (ev) => {
@@ -667,7 +716,20 @@ export function startPointer(deps) {
   // data-context it sends that action (with the element's other data-* fields, like a click);
   // inside an element with data-no-menu it does nothing, and the browser menu stays away.
   root.addEventListener('contextmenu', (ev) => {
-    if (surfaceAt(ev.target)) { ev.preventDefault(); return; }
+    // Item 64: the browser's own long-press menu is held back; a held finger was already read as a
+    // right click by input/touch.js (text fields keep theirs: paste, select).
+    if (touch.recent() && !isTextField(ev.target)) { ev.preventDefault(); return; }
+    contextFor(ev);
+  }, { signal });
+
+  /**
+   * A right click away from the surfaces' own right press: a control's menu, an element's
+   * data-context action, or quiet. From the browser's contextmenu event or a held finger.
+   * @param {MouseEvent} ev   the event, or a finger's stand-in (target, place, keys)
+   * @returns {boolean} something took it
+   */
+  function contextFor(ev) {
+    if (surfaceAt(ev.target)) { ev.preventDefault(); return false; }
     const node = ev.target instanceof Element ? ev.target : null;
     const named = node ? node.closest('[data-context]') : null;
     // A control inside an element with data-control-menu (the synth window) opens its own menu:
@@ -681,7 +743,7 @@ export function startPointer(deps) {
       // sequencer's volume and pan; item 58) marks itself data-control-menu="desk": its menu is
       // drawn by the workspace instead of an instrument window.
       emit(ACTION_CONTROL_MENU, Object.assign(controlFields(ctl, ev), { desk: menuHost.dataset.controlMenu === 'desk' }));
-      return;
+      return true;
     }
     if (named instanceof HTMLElement && root.contains(named)) {
       ev.preventDefault();
@@ -693,11 +755,12 @@ export function startPointer(deps) {
       // The keys held go with it (a mixer strip's light: Shift + right click adds to the solos).
       fields.mods = { ctrl: ev.ctrlKey || ev.metaKey, shift: ev.shiftKey, alt: ev.altKey };
       emit(/** @type {string} */ (named.dataset.context), fields);
-      return;
+      return true;
     }
     const quiet = node ? node.closest('[data-no-menu]') : null;
     if (quiet && root.contains(quiet)) ev.preventDefault();
-  }, { signal });
+    return false;
+  }
 
   // ---- wheel ----
   // A scroll latch: a wheel movement that began by scrolling (the instrument window, the browser,
@@ -797,6 +860,9 @@ export function startPointer(deps) {
       if (!SURFACE_HANDLERS[surface.name]) throw new Error('No surface handler called ' + surface.name);
       const entry = { surface, ctx: { emit, newGesture, state: {}, fine: false, mods: { shift: false, ctrl: false, alt: false } } };
       surfaces.push(entry);
+      // Item 64: a finger on a surface is the surface's, never a scroll or zoom of the page.
+      surface.element.style.touchAction = 'none';
+      surface.element.style.setProperty('-webkit-touch-callout', 'none');
       return () => {
         const i = surfaces.indexOf(entry);
         if (i >= 0) surfaces.splice(i, 1);

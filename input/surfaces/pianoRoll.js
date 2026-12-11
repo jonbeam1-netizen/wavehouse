@@ -639,6 +639,15 @@ export const pianoRollHandler = {
     view(ctx, h, { dx: (sideways / h.zoomX) * WHEEL_X, dy: (-upDown / h.rowH) * WHEEL_Y });
   },
 
+  // Item 64: a pinch zooms round the point between the fingers: in time with their sideways spread,
+  // the rows with their up-down spread (as Ctrl + wheel and Alt + wheel).
+  pinch(ctx, hit, z) {
+    const h = /** @type {RollHit|null} */ (hit);
+    if (!h || h.part === 'none' || h.part === 'key') return;
+    if (z.scaleX !== 1) view(ctx, h, { zoom: z.scaleX, anchor: h.tick / TPS });
+    if (z.scaleY !== 1 && h.part !== 'ruler') view(ctx, h, { zoomY: z.scaleY });
+  },
+
   panPress(ctx, hit) {
     const h = /** @type {RollHit|null} */ (hit);
     // A middle-drag that starts on the keys changes the row height round the key pressed.

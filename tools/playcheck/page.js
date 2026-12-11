@@ -85,6 +85,7 @@ import { checkItem92Roll } from './item92roll.js';
 import { checkFlTrack } from './fltrack.js';
 import { checkItem95 } from './item95.js';
 import { checkItem90And93 } from './item90.js';
+import { checkTouch } from './touch.js';
 import { helpSections, helpActionKey } from '../../view/helpScreen.js';
 import { checkItem94 } from './item94.js';
 
@@ -243,6 +244,14 @@ async function main() {
   check('the new song has a drum and a synth instrument', !!drums && !!synth);
   const running = await until(() => d.engine().status === 'running', 8000);
   check('the sound engine runs (silently)', running, 'engine status: ' + d.engine().status + ', audio: ' + d.audioState());
+  // ?only=touch: only the item 64 touch checks (a quick run while working on them).
+  if (ONLY === 'touch') {
+    await checkTouch(win, d, { check, sleep, until, shown });
+    check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
+    frame.remove();
+    render();
+    return;
+  }
   if (ONLY === 'batch6') {
     await checkBatch6(win, d);
     check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
@@ -368,6 +377,7 @@ async function main() {
   await checkFlTrack(win, d, { check, sleep, until, shown });
   await checkItem95(win, d, { check, sleep, until, shown });
   await checkBatch6(win, d);
+  await checkTouch(win, d, { check, sleep, until, shown });
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
