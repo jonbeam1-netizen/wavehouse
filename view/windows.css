@@ -268,7 +268,9 @@ body.is-working { overflow: hidden; }
   color: var(--tray-caption);
 }
 
-.tray-bars { flex: 0 1 auto; display: flex; gap: var(--tray-gap); min-width: 0; overflow: hidden; }
+/* Item 121: the row takes the room there is (not its bars' words), so a renamed track never makes
+   the bars wider or narrower. */
+.tray-bars { flex: 1 1 0; display: flex; gap: var(--tray-gap); min-width: 0; overflow: hidden; }
 .tray-empty { font-size: var(--fs-xs); color: var(--tray-caption); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
 .tray-bar {
@@ -298,6 +300,10 @@ body.is-working { overflow: hidden; }
 .tray-bar-name { flex: 0 1 auto; min-width: 0; font-size: var(--fs-xs); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tray-bar-sub { flex: 1 1 0; min-width: 0; font-size: var(--fs-2xs); color: var(--traybar-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 .tray-bar .meter-h { flex: none; width: var(--traybar-meter-w); height: 0.3rem; }
+/* Item 121: the × that closes the window for good (the bar goes). Always there, so nothing moves;
+   it lights under the pointer. */
+.tray-bar-x { flex: none; display: grid; place-items: center; width: var(--traybar-x-w); align-self: stretch; margin-right: -0.3rem; border-radius: var(--r-1); color: var(--traybar-sub); font-size: var(--fs-sm); line-height: 1; }
+.tray-bar-x:hover { color: var(--text-1); background: var(--traybar-x-hover); }
 
 .piano-rest { display: none; }
 

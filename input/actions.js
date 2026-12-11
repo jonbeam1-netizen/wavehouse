@@ -662,6 +662,9 @@ export const ACTION_WIN_SHRINK = 'winShrink';
 export const ACTION_WIN_PIN = 'winPin';
 /** A bar in the tray was pressed: that track's instrument opens. { id } (a track id) */
 export const ACTION_INST_BAR = 'instBar';
+/** Item 121: the × on a bar in the tray: the bar goes (the window is closed; the instrument stays in
+ *  the song, and opens again from the sequencer or the Instruments list). { id } (a track id) */
+export const ACTION_INST_BAR_CLOSE = 'instBarClose';
 /** Switch to a layout. { id } a built-in layout's id, or 'own:<name>' for one of the player's own */
 export const ACTION_LAYOUT_APPLY = 'layoutApply';
 /** The name typed for "save current as" in the Layout menu. { value } */

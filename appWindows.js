@@ -411,6 +411,11 @@ export function createWindowActions(deps) {
           wm.inst.pin(String(a.id || ''));
           changed(false);
           return true;
+        case A.ACTION_INST_BAR_CLOSE:
+          // Item 121: the × on a bar in the tray closes that instrument's window for good (no bar).
+          wm.inst.dropBar(String(a.id || ''));
+          changed(false);
+          return true;
         case A.ACTION_INST_BAR:
         case A.ACTION_INSTRUMENT_OPEN:
           openInstrument(String(a.id || ''));

@@ -839,6 +839,14 @@ export function createWindowManager(deps) {
       s.pinned = false;
     },
     /**
+     * Item 121: takes a track's bar out of the tray (its window stays closed).
+     * @param {string} trackId
+     * @returns {void}
+     */
+    dropBar(trackId) {
+      setBar(trackId, false);
+    },
+    /**
      * Pins an instrument window (it keeps its track when another is picked), or lets it go.
      * @param {string} winId
      * @returns {void}

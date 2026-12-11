@@ -2,10 +2,11 @@
 // open in a window, in track order. A bar shows the track's colour and name, the name of its sound
 // or kit, and a small level meter (fed at a modest rate: a shrunk instrument draws nothing else).
 // Pressing a bar opens that instrument (appWindows.js); the window manager says which tracks have
-// a bar (uiState.win.inst.bars).
+// a bar (uiState.win.inst.bars). Item 121: the × at a bar's right end closes the window for good
+// (the bar goes; the instrument stays in the song).
 
 import * as W from './widgets/index.js';
-import { ACTION_INST_BAR } from '../input/actions.js';
+import { ACTION_INST_BAR, ACTION_INST_BAR_CLOSE } from '../input/actions.js';
 import { kindIcon } from './drumIcons.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
@@ -23,13 +24,13 @@ export function createInstTray(ctx) {
   const empty = W.el('span', 'tray-empty');
   root.append(cap, bars, empty);
 
-  /** @type {Map<string, {el: HTMLButtonElement, icon: Element, kind: string, name: HTMLElement, sub: HTMLElement, meter: ReturnType<typeof W.createMeter>}>} */
+  /** @type {Map<string, {el: HTMLButtonElement, icon: Element, kind: string, name: HTMLElement, sub: HTMLElement, meter: ReturnType<typeof W.createMeter>, x: HTMLElement}>} */
   const made = new Map();
   let lastMeter = 0;
 
   /**
    * @param {string} id
-   * @returns {{el: HTMLButtonElement, icon: Element, kind: string, name: HTMLElement, sub: HTMLElement, meter: ReturnType<typeof W.createMeter>}}
+   * @returns {{el: HTMLButtonElement, icon: Element, kind: string, name: HTMLElement, sub: HTMLElement, meter: ReturnType<typeof W.createMeter>, x: HTMLElement}}
    */
   function makeBar(id) {
     const el = /** @type {HTMLButtonElement} */ (W.el('button', 'tray-bar'));
@@ -41,8 +42,13 @@ export function createInstTray(ctx) {
     const name = W.el('span', 'tray-bar-name');
     const sub = W.el('span', 'tray-bar-sub');
     const meter = W.createMeter({ channels: 1, orient: 'h' });
-    el.append(icon, name, sub, meter.el);
-    return { el, icon, kind: 'synth', name, sub, meter };
+    // Item 121: the ×, a part of the bar with an action of its own (a click on it is not "open").
+    const x = W.el('span', 'tray-bar-x', '×');
+    x.setAttribute('role', 'button');
+    x.dataset.action = ACTION_INST_BAR_CLOSE;
+    x.dataset.id = id;
+    el.append(icon, name, sub, meter.el, x);
+    return { el, icon, kind: 'synth', name, sub, meter, x };
   }
 
   return {
@@ -71,6 +77,8 @@ export function createInstTray(ctx) {
         W.setClass(b.el, 'is-muted', t.mute);
         const say = 'Open ' + t.name + ' (' + (t.kind === 'synth' ? 'synth' : t.kind === 'sampler' ? 'sampler' : 'drum machine') + ')';
         if (b.el.dataset.hint !== say) { b.el.dataset.hint = say; b.el.setAttribute('aria-label', say); }
+        const shut = 'Close ' + t.name + '\'s window: the bar goes, the instrument stays in the song (open it again from the sequencer)';
+        if (b.x.dataset.hint !== shut) { b.x.dataset.hint = shut; b.x.setAttribute('aria-label', 'Close ' + t.name); }
       });
       const none = want.length === 0;
       empty.hidden = !none;

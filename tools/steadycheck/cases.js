@@ -1341,6 +1341,15 @@ export const CASES = [
     after: (c) => { const l = c.keep.loop0; c.d.sessionStore.request({ op: 'loopSet', on: l.on, startStep: l.startStep, endStep: l.endStep }); },
     sameWidthOk: true,
   },
+  // ------------------------------------------------------------------ item 121: the × on a tray bar
+  {
+    item: 'W6', name: 'a bar in the Instruments tray (item 121): its track renamed short and long (its ×, its meter and the other bars stay put)',
+    prep: async (c) => { c.keep.trayTrack = c.d.ui().win.inst.bars[0] || ''; c.keep.trayName = c.keep.trayTrack ? c.d.song().tracks[c.keep.trayTrack].name : ''; await c.settle(); },
+    subject: (c) => c.q('.tray-bar[data-id="' + c.keep.trayTrack + '"] .tray-bar-name'),
+    around: (c) => { const b = c.q('.tray-bar[data-id="' + c.keep.trayTrack + '"]'); return [b, b ? b.querySelector('.tray-bar-x') : null, b ? b.querySelector('.meter-h') : null, ...c.qa('.tray-bar').filter((e) => e !== b)].filter((e) => !!e); },
+    states: ['Bo', LONG_NAME, 'Bo'].map((name) => (/** @type {Ctx} */ c) => { if (c.keep.trayTrack) c.d.store.request({ op: 'trackSet', trackId: c.keep.trayTrack, key: 'name', value: name }); }),
+    after: (c) => { if (c.keep.trayTrack) c.d.store.request({ op: 'trackSet', trackId: c.keep.trayTrack, key: 'name', value: c.keep.trayName }); },
+  },
   // ------------------------------------------------------------------ items 106, 107, 112: scroll strips
   ...[['P6', 'playlist', 'playlist', '.pl-canvas'], ['Q9', 'sequencer', 'seq', '.seq-corner'], ['R6', 'pianoroll', 'roll', '.roll-canvas']].map(([item, pane, view, canvas]) => /** @type {Case} */ ({
     item, name: 'the ' + pane + '\'s scroll strip (items 106, 107, 112): scrolled to the start, along, far, back to the start, and zoomed by the thumb\'s end (the strip, the ruler, the head and the grid stay put)',

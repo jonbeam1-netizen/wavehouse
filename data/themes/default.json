@@ -674,6 +674,8 @@
     {"name": "traybar-sub", "value": "var(--text-3)", "about": "The sound's or kit's name on a bar.", "group": "Windows"},
     {"name": "traybar-stripe-w", "value": "4px", "about": "Width of the track colour down a bar's left edge.", "group": "Windows"},
     {"name": "traybar-meter-w", "value": "2.6rem", "about": "Width of the small level meter on a bar.", "group": "Windows"},
+    {"name": "traybar-x-w", "value": "1.1rem", "about": "Item 121: how wide the × on a bar is (it closes that window for good).", "group": "Windows"},
+    {"name": "traybar-x-hover", "value": "rgba(255, 255, 255, 0.1)", "about": "Item 121: the × under the pointer.", "group": "Windows"},
     {"name": "traybar-icon-size", "value": "0.95rem", "about": "Item 83: the symbol of an instrument's kind before its name on its bar.", "group": "Windows"},
     {"name": "browser-kind-icon-size", "value": "1.05rem", "about": "Item 83: the symbol of a kind before the Browser's Synth sounds, Drum kits and Sampler presets captions.", "group": "Windows"},
     {"name": "drum-icon", "value": "var(--text-2)", "about": "The line art of a drum's symbol: on its rows in the sequencer, its tab in the drum piano roll, its pad in the drum panel.", "group": "Drum symbols"},
