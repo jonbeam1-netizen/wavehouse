@@ -57,6 +57,10 @@ import { autoEditHandler } from './surfaces/autoEdit.js';
  * @property {(ctx: SurfaceContext, hit: any) => void} [panPress]       the middle button went down (before the first pan)
  * @property {(ctx: SurfaceContext, hit: any, w: {dx: number, dy: number, ctrl: boolean, shift: boolean, alt: boolean}) => void} [wheel]
  *           wheel turned over the surface (dx, dy in CSS px)
+ * @property {(ctx: SurfaceContext, hit: any, z: {scale: number, scaleX: number, scaleY: number}) => void} [pinch]
+ *           item 64: two fingers spread (more than 1) or closed (less than 1) since the last call; hit is
+ *           the point between them. scale: their distance, scaleX / scaleY: their sideways and up-down
+ *           spread (1 when too narrow to read). Two fingers dragged together call pan, as the middle button.
  */
 
 /** @type {Object<string, SurfaceHandler>} */

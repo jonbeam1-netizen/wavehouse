@@ -130,6 +130,14 @@ export const waveMarksHandler = {
     else ctx.emit(ACTION_WAVE_VIEW, { scope: h.scope, zoom: dy > 0 ? 1 / ZOOM_STEP : ZOOM_STEP, at: h.share });
   },
 
+  // Item 64: a pinch zooms the picture round the point between the fingers (as the wheel).
+  pinch(ctx, hit, z) {
+    const h = /** @type {WaveHit|null} */ (hit);
+    const k = z.scaleX !== 1 ? z.scaleX : z.scale;
+    if (!h || k === 1) return;
+    ctx.emit(ACTION_WAVE_VIEW, { scope: h.scope, zoom: k, at: h.share });
+  },
+
   pan(ctx, hit, d) {
     const h = /** @type {WaveHit|null} */ (hit);
     if (!h || !d.dx) return;

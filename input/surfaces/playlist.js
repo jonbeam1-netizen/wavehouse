@@ -827,6 +827,15 @@ export const playlistHandler = {
     ctx.emit(ACTION_VIEW_CHANGE, { view: 'playlist', dx: (sideways / h.zoomX) * WHEEL_X, dy: upDown * WHEEL_Y, zoom: 1, anchor: 0 });
   },
 
+  // Item 64: a pinch zooms round the point between the fingers: in time with their sideways spread,
+  // the lanes' height with their up-down spread (as Ctrl + wheel and Alt + wheel).
+  pinch(ctx, hit, z) {
+    const h = /** @type {PlaylistHit|null} */ (hit);
+    if (!h) return;
+    if (z.scaleX !== 1) ctx.emit(ACTION_VIEW_CHANGE, { view: 'playlist', dx: 0, dy: 0, zoom: z.scaleX, anchor: h.step });
+    if (z.scaleY !== 1) ctx.emit(ACTION_VIEW_CHANGE, { view: 'playlist', dx: 0, dy: 0, zoom: 1, anchor: 0, zoomY: z.scaleY });
+  },
+
   pan(ctx, hit, d) {
     const h = /** @type {PlaylistHit|null} */ (hit);
     if (!h) return;
