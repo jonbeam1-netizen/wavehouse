@@ -1009,6 +1009,10 @@
   --phone-seq-knob: 1.9rem;
   --phone-seq-names-w: 21.8rem;
   --phone-seq-names-w-narrow: 11.5rem;
+  --phone-mx-strips-h: 26rem;
+  --phone-mx-unused-alpha: 0.78;
+  --phone-mx-fader-share: 3;
+  --phone-seq-new-h-narrow: 86px;
 }
 
 /* 1rem follows the window, held between 12px and 16px, so text stays readable in a 900 x 560

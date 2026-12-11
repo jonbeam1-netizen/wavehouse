@@ -206,7 +206,7 @@ html.is-phone {
 
 /* The sequencer's last line on a phone held upright: the add buttons in two rows of a finger's height. */
 @media (max-width: 599px) {
-  html.is-phone { --seq-row-new-h: calc(2 * var(--phone-touch) + 6px) !important; }
+  html.is-phone { --seq-row-new-h: var(--phone-seq-new-h-narrow) !important; }
   .ws.is-phone .seq-name-new { flex-wrap: wrap; align-content: center; row-gap: 4px; }
 }
 .ws.is-phone .seq-lane-tabs { gap: 0 0.3rem; }
@@ -243,3 +243,37 @@ html.is-phone {
   .topbar.is-phone .pat-picker-name { width: var(--pat-picker-w-tight); flex: none; }
   .topbar.is-phone .pat-picker-add { display: none; }
 }
+
+/* ---- The mixer: strips as tall as their parts need, not the window's height ---- */
+/* Upright: the strips (and the picked strip's tall meter) along the top, the picked strip's slots
+   and routes under them across the whole width. */
+@media (orientation: portrait) {
+  .ws.is-phone .mixer {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: var(--phone-mx-strips-h) minmax(0, 1fr);
+  }
+  .ws.is-phone .mixer > .mx-big { grid-column: 1; grid-row: 1; }
+  .ws.is-phone .mixer > .mx-strips { grid-column: 2; grid-row: 1; min-height: 0; }
+  .ws.is-phone .mixer > .slot-side { grid-column: 1 / -1; grid-row: 2; width: auto; border-left: 0; border-top: 1px solid var(--line-1); }
+}
+/* On its side: strips and slots side by side as on a PC, the strips no taller than their parts. */
+@media (orientation: landscape) {
+  .ws.is-phone .mixer > .mx-big,
+  .ws.is-phone .mixer > .mx-strips { height: var(--phone-mx-strips-h); max-height: 100%; align-self: flex-start; }
+  .ws.is-phone .mixer > .mx-big { max-height: calc(100% - 2 * var(--mx-pad)); }
+}
+/* The names of strips nothing plays into: faint on a PC, readable on a phone. */
+.ws.is-phone .mx-strip.is-unused > :not(.mx-foot):not(.mx-marksrow),
+.ws.is-phone .mx-strip.is-unused .mx-marks { opacity: var(--phone-mx-unused-alpha); }
+.ws.is-phone .mx-name.is-unnamed { color: var(--text-2); }
+
+/* The sequencer's add buttons on a phone held upright: Synth and Drums side by side, Sampler under
+   them, each filling its share of the names column. */
+@media (max-width: 599px) {
+  .ws.is-phone .seq-name-new { display: grid; grid-template-columns: 1fr 1fr; align-content: center; gap: 4px; padding: 0 4px; }
+  .ws.is-phone .seq-name-new > .seq-new-btn { min-width: 0; width: 100%; padding: 0 2px; }
+  .ws.is-phone .seq-name-new > .seq-new-btn[data-kind='sampler'] { grid-column: 1 / -1; }
+}
+/* The fader takes the larger share of a phone strip's height (a usable travel). */
+.ws.is-phone .mx-strip { --mx-fader-share: var(--phone-mx-fader-share); }

@@ -899,6 +899,10 @@
     {"name": "phone-seq-cell-w", "value": "30px", "about": "Width of one step of the sequencer in phone mode (its height is --phone-touch).", "group": "Phone (item 64)"},
     {"name": "phone-seq-knob", "value": "1.9rem", "about": "A knob on an instrument's line in the sequencer in phone mode.", "group": "Phone (item 64)"},
     {"name": "phone-seq-names-w", "value": "21.8rem", "about": "The sequencer's names column in phone mode on a wide screen.", "group": "Phone (item 64)"},
-    {"name": "phone-seq-names-w-narrow", "value": "11.5rem", "about": "The sequencer's names column on a phone held upright (no solo, knobs or mixer number).", "group": "Phone (item 64)"}
+    {"name": "phone-seq-names-w-narrow", "value": "11.5rem", "about": "The sequencer's names column on a phone held upright (no solo, knobs or mixer number).", "group": "Phone (item 64)"},
+    {"name": "phone-mx-strips-h", "value": "26rem", "about": "The mixer's strips in phone mode: their height (number, name and meter, light, pan, a fader of a usable travel). The room under them goes to the picked strip's slots.", "group": "Phone (item 64)"},
+    {"name": "phone-mx-unused-alpha", "value": "0.78", "about": "How strong a mixer strip nothing plays into is drawn in phone mode (0 to 1): its name stays readable.", "group": "Phone (item 64)"},
+    {"name": "phone-mx-fader-share", "value": "3", "about": "How much more of a phone mixer strip's height the fader takes than the name and meter.", "group": "Phone (item 64)"},
+    {"name": "phone-seq-new-h-narrow", "value": "86px", "about": "The sequencer's last line (+ Synth, + Drums, + Sampler) on a phone held upright: two rows of buttons a finger tall. A plain size: the sequencer reads it as a number.", "group": "Phone (item 64)"}
   ]
 }

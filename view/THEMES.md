@@ -487,6 +487,8 @@ with the phone bar of tabs at the foot. Its values are in the group "Phone (item
 | `phone-sticky-on-bg`, `phone-sticky-on-ink` | A sticky Shift / Ctrl / Alt while it is latched. |
 | `phone-knob`, `phone-seq-knob` | Knobs in phone mode; a knob on a sequencer line. |
 | `phone-seq-cell-w`, `phone-seq-names-w`, `phone-seq-names-w-narrow` | A sequencer step's width; its names column on a wide screen and on a phone held upright. |
+| `phone-seq-new-h-narrow` | The sequencer's last line (the add buttons in two rows) on a phone held upright. |
+| `phone-mx-strips-h`, `phone-mx-fader-share`, `phone-mx-unused-alpha` | The mixer's strips: their height, the fader's share of it, and how strong a strip nothing plays into is drawn. |
 
 ## Groups at a glance (item 91)
 
