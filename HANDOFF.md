@@ -206,7 +206,7 @@ Next free item number: 93
 - 11 Serum 2 screenshots: drawn velocity / note curves merged 70ab6fe (format 13); Jon to hear -> archive/notes/old-items-sort-2026-12-10.md
 - 14 Sequencer suggestions A to L: done -> archive/notes/old-items-sort-2026-12-10.md
 - 16 Piano roll research: done -> archive/notes/old-items-sort-2026-12-10.md
-- 17 Playlist and clips research: mostly done; mute on playlist tracks in batch 4 (after 78) -> archive/notes/old-items-sort-2026-12-10.md
+- 17 Playlist and clips research: mostly done; mute on playlist tracks BUILT (batch 4, branch worktree-agent-acbf76c8bddd782c2, format 14 / protocol 14, all checks pass on branch), merging with the preset pack -> archive/notes/old-items-sort-2026-12-10.md
 - 18 Mixer and effects research: done -> archive/notes/old-items-sort-2026-12-10.md
 - 21 Keep researching DAWs: in work -> archive/notes/open-list-details.md
 - 22 Customizability research: Follow (batch 2), My sounds + Settings defaults (batch 3, e83b4f7) merged; Jon to look -> archive/notes/old-items-sort-2026-12-10.md
