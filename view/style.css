@@ -157,16 +157,16 @@
   --bar-h: 2.9rem;
 
   /* Sequencer sizes */
-  --seq-names-w: 23rem;
-  --seq-names-w-compact: 20.6rem;
+  --seq-names-w: 23.4rem;
+  --seq-names-w-compact: 21rem;
   --seq-ctl-gap: 0.25rem;
   --seq-ctl-gap-compact: 0.1rem;
   --seq-light-gap: 0.1rem;
   --seq-light-gap-compact: 0rem;
   --seq-line-gap: 0.3rem;
   --seq-line-gap-compact: 0.15rem;
-  --seq-line-pad: 0.4rem;
-  --seq-line-pad-compact: 0.25rem;
+  --seq-line-pad: 0.8rem;
+  --seq-line-pad-compact: 0.65rem;
   --seq-line-end-pad: 0.3rem;
   --seq-line-end-pad-compact: 0.1rem;
   --seq-name-pad: 0.35rem;
@@ -1007,8 +1007,8 @@
   --phone-knob: 2.6rem;
   --phone-seq-cell-w: 30px;
   --phone-seq-knob: 1.9rem;
-  --phone-seq-names-w: 21.8rem;
-  --phone-seq-names-w-narrow: 11.5rem;
+  --phone-seq-names-w: 22.2rem;
+  --phone-seq-names-w-narrow: 11.9rem;
   --phone-mx-strips-h: 26rem;
   --phone-mx-unused-alpha: 0.78;
   --phone-mx-fader-share: 3;

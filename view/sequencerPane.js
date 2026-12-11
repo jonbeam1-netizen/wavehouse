@@ -961,7 +961,11 @@ export function createSequencerPane(ctx) {
       name.prepend(kindIcon(t.kind, 'seq-kind-icon'));
       W.setClass(row, 'is-sampler', t.kind === 'sampler');
       ctl.append(mute.el, solo.el, volume.el, pan.el, mixSlot);
-      row.append(ctl, name);
+      // Item 115: the select strip: a click only makes this the instrument the keyboard plays (and
+      // lights it); it opens nothing.
+      const pick = button('seq-select', '', ACTION_TRACK_SELECT, 'Pick ' + t.name + ' to play it on the keyboard (opens nothing)');
+      pick.dataset.id = t.id;
+      row.append(pick, ctl, name);
       controls.set(t.id, { line: row, mute, solo, volume, pan, mix, name, meter, friends, friendsKey: '' });
       // Players' own sounds: the "no sound here" mark (or how far it has come), a file being read,
       // and a sound file from the PC dropped here (a sampler's sound, or a kit's picked pad).

@@ -97,16 +97,34 @@
 /* An instrument's own line: arrow, light (mute), solo, volume, pan, [mixer number, later], name,
    piano roll, menu. */
 .seq-name-track {
+  position: relative;
   cursor: pointer;
   gap: var(--seq-line-gap);
   padding-left: var(--seq-line-pad);
   background: var(--seq-track-row);
   border-bottom: 1px solid var(--seq-row-line);
-  box-shadow: inset 3px 0 0 var(--track-color);
 }
 
 .seq-name-track:hover { background: var(--bg-raised); }
-.seq-name-track.is-selected { background: var(--bg-raised); box-shadow: inset 4px 0 0 var(--track-color); }
+.seq-name-track.is-selected { background: var(--bg-raised); }
+/* Item 115: the select strip at the left end of an instrument's line, in the room before its controls
+   (it adds nothing to the line's width). A click only picks the instrument for the keyboard: it opens
+   nothing. Dim in its colour; lit while picked. */
+.seq-select {
+  position: absolute;
+  left: 0;
+  top: 2px;
+  bottom: 2px;
+  width: calc(var(--seq-line-pad) - 0.2rem);
+  padding: 0;
+  border: 0;
+  border-radius: 0 var(--r-1) var(--r-1) 0;
+  background: color-mix(in srgb, var(--track-color) 35%, transparent);
+  cursor: pointer;
+}
+.seq-select:hover { background: color-mix(in srgb, var(--track-color) 70%, transparent); }
+.seq-select:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.seq-name-track.is-selected .seq-select { background: var(--track-color); box-shadow: 0 0 6px color-mix(in srgb, var(--track-color) 60%, transparent); }
 .seq-name-track.is-muted .seq-track-name { color: var(--text-3); }
 .seq-name-track.is-menu .seq-row-menu { opacity: 1; color: var(--accent); border-color: var(--accent-dim); }
 .seq-name-track .seq-row-menu { opacity: 0.45; }
