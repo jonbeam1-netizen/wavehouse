@@ -188,7 +188,7 @@ Song core, then online play, then save and open (Opus, medium). Synth engine, ef
 
 ## Open list (every open item; details in the doc named)
 
-Next free item number: 126
+Next free item number: 127
 
 ### Starting questions (from the start prompt)
 
@@ -253,6 +253,7 @@ Next free item number: 126
 - 113 Sequencer SHOW buttons read "1 BAR 2 4 8" (confusing): make it "BARS: 1 2 4 8" (Jon, 2026-12-11, picture; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
 - 114 Sequencer: the "Pattern 1" box at the top should let you switch patterns (pick another pattern there) (Jon, 2026-12-11, picture; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
 - 115 Sequencer instrument rows: a neutral button / empty spot that only selects (highlights) the instrument so the keyboard plays it, without opening any window (Jon, 2026-12-11, picture; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
+- 126 Sequencer pattern length: take out the bar-count buttons (SHOW / BARS 1 2 4 8, crossed out; replaces 113) and let the end handle drag to any number of beats / bars (Jon, 2026-12-11, picture; given to the round 2 builder) -> HANDOFF
 - 110 Piano roll tools must match the playlist's: swap the piano roll's Draw / Paint / Select words for the playlist's icon tool row (draw, paint, mute, slice, select, listen) (Jon, 2026-12-11, picture; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
 - 111 Grid picker ("GRID < 1/16 >") has only arrows: give it a drop-down menu of the sizes too (Jon, 2026-12-11, picture; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
 
