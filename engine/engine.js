@@ -54,6 +54,8 @@ const TUNE_FALLBACK = Object.freeze({ masterGlideMs: 15, waitingNotesMax: 64, la
 
 /** Sample rate of offline renders (checks, and later the WAV export). */
 const OFFLINE_RATE = 48000;
+/** Item 119: how many of the latest samples (per side) a scope can read at once (about 21 ms). */
+export const SCOPE_SAMPLES = 1024;
 
 /**
  * Builds wavetables from their recipes in a worker and keeps them, so each one is built once.
@@ -424,6 +426,12 @@ export class Engine {
     this.analyser = null;
     /** @type {Float32Array|null} */
     this.analyserBuffer = null;
+    // Item 119: the scope's listeners (the left and the right of the music, before this player's
+    // volume), made only while a screen asks for them; disconnected again when it stops asking.
+    /** @type {boolean} */
+    this.scopeWanted = false;
+    /** @type {{split: ChannelSplitterNode, left: AnalyserNode, right: AnalyserNode}|null} */
+    this.scopeTap = null;
     /** @type {Promise<void>|null} */
     this.starting = null;
     /** @type {Song|null} a song given to replaceSong before the sound thread was up */
@@ -713,6 +721,7 @@ export class Engine {
       this.master = master;
       this.analyser = analyser;
       this.analyserBuffer = new Float32Array(analyser.fftSize);
+      if (this.scopeWanted) this.scopeListen(true);
       if (context.state !== 'running') await context.resume();
       this.state.sampleRate = context.sampleRate;
       this.state.status = 'running';
@@ -1078,6 +1087,47 @@ export class Engine {
       if (size > peak) peak = size;
     }
     return peak;
+  }
+
+  /**
+   * Item 119: start or stop listening to the music's left and right for a scope. Off costs the
+   * sound nothing: the listeners are disconnected. The engine knows nothing of who draws it.
+   * @param {boolean} on
+   * @returns {void}
+   */
+  scopeListen(on) {
+    this.scopeWanted = !!on;
+    const context = this.context;
+    if (!context || !this.node) return;
+    if (on && !this.scopeTap) {
+      const split = context.createChannelSplitter(2);
+      const left = context.createAnalyser();
+      const right = context.createAnalyser();
+      left.fftSize = SCOPE_SAMPLES;
+      right.fftSize = SCOPE_SAMPLES;
+      split.connect(left, 0);
+      split.connect(right, 1);
+      this.node.connect(split);
+      this.scopeTap = { split, left, right };
+    } else if (!on && this.scopeTap) {
+      try { this.node.disconnect(this.scopeTap.split); } catch (err) { /* already gone */ }
+      this.scopeTap.split.disconnect();
+      this.scopeTap = null;
+    }
+  }
+
+  /**
+   * Item 119: the last moment of the music (left and right, before this player's volume) into two
+   * arrays of the same length (at most SCOPE_SAMPLES). False when nothing is listening yet.
+   * @param {Float32Array} left
+   * @param {Float32Array} right
+   * @returns {boolean}
+   */
+  scopeRead(left, right) {
+    if (!this.scopeTap) return false;
+    this.scopeTap.left.getFloatTimeDomainData(left);
+    this.scopeTap.right.getFloatTimeDomainData(right);
+    return true;
   }
 
   /**

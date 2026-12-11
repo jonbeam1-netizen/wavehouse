@@ -631,6 +631,11 @@ export const ACTION_FULLSCREEN = 'fullscreen';
 /** Item 68: the page went into or out of fullscreen (the button, Esc, the browser's own ways). { on } */
 export const ACTION_FULLSCREEN_STATE = 'fullscreenState';
 /**
+ * Item 119: the scope behind the windows on or off (the top bar's button beside Fullscreen). This
+ * player's own setting, kept on this PC (Settings), never in the song and never sent. {}
+ */
+export const ACTION_SCOPE_TOGGLE = 'scopeToggle';
+/**
  * A tab of the modulation band. { zone: 'macros'|'env'|'lfo'|'note'|'voice', id?, fold? }
  * id: which envelope or LFO (random sources follow the LFOs). fold: '1' when the band is folded to
  * its tab strip, so the click also opens (or closes) that zone over the page.

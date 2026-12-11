@@ -192,6 +192,10 @@ async function boot() {
   });
   workspace.el.hidden = true;
   root.append(workspace.el);
+  // Item 119: the scope behind the windows reads the music's left and right from the engine; the
+  // engine listens only while this player has it on.
+  workspace.scope.source = { read: (l, r) => engine.scopeRead(l, r) };
+  engine.scopeListen(!!settings.scope);
 
   // ---- redrawing: app.js says what changed, the views are updated once a frame ----
   const dirty = { kinds: new Set(), params: new Set(), rows: new Set() };
@@ -228,7 +232,7 @@ async function boot() {
     return {
       playing: sessionStore.session.playing, canUndo: store.canUndo(), canRedo: store.canRedo(),
       muted: settings.muted, mutedByAddress, volume: settings.volume, engine: engine.info().status, engineError: engine.info().error,
-      metronome: !!settings.metronome, countIn: settings.countIn || 0, recSnap: !!settings.recSnap,
+      metronome: !!settings.metronome, scope: !!settings.scope, countIn: settings.countIn || 0, recSnap: !!settings.recSnap,
       loop: !!sessionStore.session.loop && sessionStore.session.loop.on,
       snapLabel: snapLabel(ui.roll && ui.roll.snap > 1 ? ui.roll.snap : 24),
     };
@@ -343,6 +347,7 @@ async function boot() {
   engine.onMeter = (m) => {
     lastMeter = m;
     meterNew = true;
+    if (Array.isArray(m.master)) workspace.scope.heard(Math.max(m.master[0] || 0, m.master[1] || 0));
     autoMoved(Array.isArray(m.auto) ? m.auto : []);
     askFrame();
   };
@@ -529,7 +534,7 @@ async function boot() {
   redraw('title');
   // A theme applied later (GAME.debug.theme, a theme picker one day): every screen draws again,
   // so sizes that come from the theme are worked out afresh.
-  themes.onChange = () => { redraw('title'); redraw('all'); };
+  themes.onChange = () => { redraw('title'); redraw('all'); workspace.scope.redrawGrid(); };
 
   // Debug helpers live on window.GAME.debug and nowhere else.
   /** @type {any} */ (window).GAME = {
@@ -559,6 +564,14 @@ async function boot() {
       engine: () => engine.info(),
       /** @returns {Meter|null} the newest meter from the sound thread */
       meter: () => lastMeter,
+      /**
+       * Item 119: the scope behind the windows. test([2, 3]) draws a test figure (two sines in that
+       * ratio) in place of the music, test(null) ends it; stats() says how long a drawing takes (ms).
+       */
+      scope: {
+        test: (/** @type {number[]|null} */ ratio) => workspace.scope.test(ratio),
+        stats: () => workspace.scope.stats(),
+      },
       /**
        * Draws a meter at once as if the sound thread had sent it: the newest real one with these
        * fields over it (test pages and pictures: the master's limiter sign lit, levels on the

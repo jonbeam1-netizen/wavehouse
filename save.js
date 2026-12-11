@@ -35,6 +35,7 @@ const KEY = 'wavehouse.v' + SAVE_VERSION;
  * @property {number} noteLen       batch 3 (item 22 C): the length a new piano roll note gets at first (ticks)
  * @property {string} midiInput     item 57 B: which MIDI keyboard plays: '' = none (Web MIDI is not
  *           even asked for), 'all' = any keyboard that is plugged in, else one input's id
+ * @property {boolean} scope        item 119: the scope behind the windows is on (the top bar's button)
  * @property {string[]} browserFolded   item 94: the Browser's sections this player folded to their caption
  *           ('own', 'mine', 'synth', 'kits', 'smp', 'bank'); kept on this PC, never in the song
  */
@@ -96,7 +97,7 @@ function cleanLayouts(raw) {
 export function defaultSettings() {
   return {
     volume: 1, muted: false, lastSongId: '', playerName: '', favourites: [], lfoShapes: [], doubleClick: 'reset', blockRoutes: true, acceptSounds: '', layouts: cleanLayouts(null),
-    metronome: false, countIn: 1, recSnap: false, midiInput: '', compact: true, preview: true, follow: true, browserFolded: ['own', 'mine'],
+    metronome: false, countIn: 1, recSnap: false, midiInput: '', compact: true, preview: true, follow: true, scope: false, browserFolded: ['own', 'mine'],
     pcOctave: 0, rollSnap: 24, plSnap: 'beat', noteLen: 24,
   };
 }
@@ -133,6 +134,7 @@ export function loadSettings() {
       if (typeof raw.compact === 'boolean') s.compact = raw.compact;
       if (typeof raw.preview === 'boolean') s.preview = raw.preview;
       if (typeof raw.follow === 'boolean') s.follow = raw.follow;
+      if (typeof raw.scope === 'boolean') s.scope = raw.scope;
       if (Array.isArray(raw.browserFolded)) s.browserFolded = cleanFolded(raw.browserFolded);
       if (typeof raw.midiInput === 'string' && raw.midiInput.length <= MIDI_ID_MAX) s.midiInput = raw.midiInput;
       if (okOctave(raw.pcOctave)) s.pcOctave = raw.pcOctave;
@@ -177,6 +179,7 @@ export function saveSettings(settings) {
     compact: typeof settings.compact === 'boolean' ? settings.compact : prev.compact,
     preview: typeof settings.preview === 'boolean' ? settings.preview : prev.preview,
     follow: typeof settings.follow === 'boolean' ? settings.follow : prev.follow,
+    scope: typeof settings.scope === 'boolean' ? settings.scope : prev.scope,
     browserFolded: Array.isArray(settings.browserFolded) ? cleanFolded(settings.browserFolded) : prev.browserFolded,
     midiInput: typeof settings.midiInput === 'string' && settings.midiInput.length <= MIDI_ID_MAX ? settings.midiInput : prev.midiInput,
     pcOctave: okOctave(settings.pcOctave) ? settings.pcOctave : prev.pcOctave,

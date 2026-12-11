@@ -45,6 +45,7 @@ import { createControlMenus } from './synth/controlMenu.js';
 import { clipTickAt } from './autoView.js';
 import { soundEntry, dropOutcome } from './soundBank.js';
 import { createPhoneBar } from './phoneBar.js';
+import { createScope } from './scope.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Defs} Defs */
@@ -73,6 +74,9 @@ export function createWorkspace(ctx) {
   const screen = (ctx.hints && ctx.hints.screen) || {};
   const browser = createBrowserPane({ defs, screen });
   const area = createWindowArea();
+  // Item 119: the scope behind the windows, the desk's first child (under every window).
+  const scope = createScope();
+  area.el.prepend(scope.el);
   const seq = createSequencerPane({ defs, screen });
   const roll = createPianoRollPane({ defs, screen, phone: !!ctx.phone });
   const playlist = createPlaylistPane({ defs, screen, phone: !!ctx.phone });
@@ -418,6 +422,8 @@ export function createWorkspace(ctx) {
   const api = {
     el: root,
     surfaces,
+    /** Item 119: the scope behind the windows (main.js gives it its source and its meters). */
+    scope,
     /** Called with the surfaces of an instrument window made later. Set by main.js. */
     onSurface: /** @type {((s: import('../input/surfaces.js').Surface) => void)|null} */ (null),
     /**
@@ -459,6 +465,7 @@ export function createWorkspace(ctx) {
       drawToast(ui);
       drawPresence(ui);
       top.update(song, ui, status);
+      scope.setOn(!!status.scope);
       if (phoneBar) phoneBar.update(ui);
       if (ui.browserOpen) browser.update(song, ui);
       inst.update(song, ui);
@@ -470,7 +477,7 @@ export function createWorkspace(ctx) {
     /** The hint bar itself, for GAME.debug.hints and the check pages. */
     hintBar: top.hintBar,
     /** @param {Song} song @param {UiState} ui @param {BarStatus} status */
-    top(song, ui, status) { top.update(song, ui, status); if (phoneBar) phoneBar.update(ui); drawTitles(song, ui); },
+    top(song, ui, status) { top.update(song, ui, status); scope.setOn(!!status.scope); if (phoneBar) phoneBar.update(ui); drawTitles(song, ui); },
     /** @param {Song} song @param {UiState} ui */
     tracks(song, ui) {
       tray.update(song, ui);

@@ -703,6 +703,11 @@
   --desk-bg: #0a0b0d;
   --desk-mark: rgba(255, 255, 255, 0.055);
   --desk-mark-step: 1.5rem;
+  --scope-line: var(--accent);
+  --scope-line-width: 1;
+  --scope-glow: 0.16;
+  --scope-grid: rgba(255, 255, 255, 0.13);
+  --scope-grid-faint: rgba(255, 255, 255, 0.06);
   --win-bg: var(--bg-panel);
   --win-line: #34373e;
   --win-line-front: #6a6558;
