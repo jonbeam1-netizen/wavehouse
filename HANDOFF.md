@@ -297,7 +297,7 @@ Next free item number: 90
 - 86 Time readout from 00:00 (Jon, 2026-12-10: "Make it 00:00 ... just in case it's a long song") next to the bar position, building; "Make the BPM ..." asked Jon what he means -> HANDOFF BPM: Jon, 2026-12-10: "Make the BPM more standout"; building.
 - 87 Tempo box editing the FL way: go A (Jon, 2026-12-10: "Adjusting the BPM makes no sense right now"; picked A: drag whole part 1 BPM, decimals fine, wheel ±1, double-click types), with the look builder -> HANDOFF
 - 88 Mixer look: master its own shade, strips alternate two greys like the sequencer: go (Jon, 2026-12-10: "Have our mixer look better, the master be its own shade or color and the other mixer tracks should be like our sequencer switching off different grey every other track"), with the look builder -> HANDOFF
-- 89 Mixer strips slimmer but readable: go (Jon, 2026-12-10, photo of the mixer: "Can we make these even slimmer skinnier? But visible"), with item 88 -> HANDOFF
+- 89 Mixer strips slimmer but readable: go (Jon, 2026-12-10, photo of the mixer: "Can we make these even slimmer skinnier? But visible"; then: "Not because I want more to fit on screen, I just want more screen space in general for everything"), with item 88 -> HANDOFF
 
 ### Standing instructions
 
