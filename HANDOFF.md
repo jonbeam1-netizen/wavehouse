@@ -1,5 +1,6 @@
 #- 121 Bottom INSTRUMENTS strip: a close button (x) on each shrunk instrument bar (Jon, 2026-12-11, picture; given to the round 2 builder) -> HANDOFF
 - 128 Playlist ruler: the yellow play marker sits inside the orange loop bar; give it its own place so marker, loop band and handles never overlap (goes with 109) (Jon, 2026-12-11, picture; given to the round 2 builder) -> HANDOFF
+- 129 Playlist ruler taller (more room to use it); the loop bar takes half its height (Jon, 2026-12-11, picture; given to the round 2 builder) -> HANDOFF
  HANDOFF: Wavehouse
 
 Read this first in a new session. The rules for this project are in CLAUDE.md.
@@ -189,7 +190,7 @@ Song core, then online play, then save and open (Opus, medium). Synth engine, ef
 
 ## Open list (every open item; details in the doc named)
 
-Next free item number: 129
+Next free item number: 130
 
 ### Starting questions (from the start prompt)
 
