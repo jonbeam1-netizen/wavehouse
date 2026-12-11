@@ -152,7 +152,13 @@ export function createSongMenu(words) {
   const stemAll = button('pill-btn stem-all', 'Save all again', ACTION_STEM_SAVE, 'Save every file again, one after another');
   stemAll.dataset.id = 'all';
   stemBox.append(stemList, stemAll);
-  exp.sheet.append(W.el('p', 'menu-title', 'Export WAV'), split.el, splitNote, range.el, repeat.el, bits.el, rate.el, go, expState, stemBox);
+  // Item 91: the choices in two shaded sections, what is exported (batch 6: the mix or each mixer
+  // track, then the range) and the file's format.
+  const expWhat = W.el('div', 'dlg-sec');
+  expWhat.append(W.el('p', 'dlg-sec-head', 'What to export'), split.el, splitNote, range.el, repeat.el);
+  const expFile = W.el('div', 'dlg-sec');
+  expFile.append(W.el('p', 'dlg-sec-head', 'File'), bits.el, rate.el);
+  exp.sheet.append(W.el('p', 'menu-title', 'Export WAV'), expWhat, expFile, go, expState, stemBox);
   let stemKey = '';
 
   // Settings (this player's own, kept on this PC; not part of the song), then the song's own

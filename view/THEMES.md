@@ -425,6 +425,50 @@ an instrument's preset list keep theirs.
 | `browser-row-current`, `browser-row-current-mark` | The line of the sound the selected instrument uses, and its name. A sound being heard keeps the shared bar at its left. |
 | `browser-tag`, `browser-sub-text`, `browser-sub-line`, `browser-help-text` | A sound's tag, the group captions inside Built-in sounds and the line after them, the help sentence at the end. |
 
+Item 94: every caption band is a tab. A click on it folds the section to the band, and the next
+click opens it again. This song's sounds and My sounds start folded. What the player picks is kept
+in the settings save on this PC (`browserFolded`), never in the song.
+
+| Value | What it is |
+|---|---|
+| `browser-head-hover` | The caption band under the pointer. |
+| `browser-fold-mark`, `browser-fold-mark-size`, `browser-fold-mark-w` | The arrow at the left of the band (▾ open, ▸ folded; folded or under the pointer it takes the section's colour), its size, and the room kept for it so the name never moves. |
+| `browser-fold-pad-l`, `browser-fold-pad-r` | The room before the arrow and after the name on the band. |
+| `browser-fold-track` | The letter spacing of the name on the band (a touch tighter, so "This song's sounds" fits beside its arrow). In a very narrow Browser the name ends in "…"; the arrow and the count never go. |
+| `browser-fold-count` | The count after the name of This song's sounds and My sounds ("My sounds · 3"); nothing when the section is empty. |
+
+## Groups at a glance (item 91)
+
+Busy screens are grouped by colour, in the Browser's language of item 84: each box keeps its
+caption band, and the band carries a thin stripe in its group's colour at its left with a faint
+tint of that colour fading along it; the box's edge takes a touch of the same colour. Nothing
+moves: the stripe and tint lie over the band. The groups (CSS variable `--grp` on the box):
+
+| Group | Where |
+|---|---|
+| `grp-sound` | What makes the sound: sub, oscillators, noise (Sound and Mix pages), the sampler's Sample, the drum panel's Pads and Pad. |
+| `grp-filter` | The filters (synth and sampler). |
+| `grp-mod` | What moves things: macros, envelopes, LFOs, note sources, the Routes page, the sampler's envelopes and LFO. The violet of the drag handles and of the rings a route draws on its knob, so a source and what it drives read as connected. |
+| `grp-voice` | How notes are played and leave: Voicing, Output, the Setup page, glide, the sampler's Pitch and Voices, the kit's own knobs. |
+| `grp-fx` | Effects: the chain and the rack on the Effects page (each effect's name row has the stripe too), the instrument window's effects section. |
+| `grp-list` | Lists to pick from (the drum kits). |
+| `grp-off` | The stripe of a block that is switched off. |
+
+| Value | What it is |
+|---|---|
+| `grp-stripe-w` | The stripe's width. |
+| `grp-wash`, `grp-wash-reach` | How strongly the band takes the colour at its left (a percentage), and how far along it the tint fades out. |
+| `grp-edge` | How much of the colour the box's edge takes (a percentage). |
+| `grp-cluster-bg`, `grp-cluster-line`, `grp-cluster-pad`, `grp-cluster-h` | A shaded cluster of controls (`.tool-cluster`, `W.toolCluster`): the tool rows of the sequencer (pattern length; grid and swing; Lane and Compact) and the piano roll (tool and snap; scale and chord; ghosts, tools and follow; zooms and lane), and the synth's glide in its foot. Its box, its edge, the room inside it, its height (the tool row's inside, so the row keeps its height). |
+| `grp-sec-bg`, `grp-sec-line`, `grp-head-bg`, `grp-dlg`, `grp-dlg-head-h` | A section of a dialog (Export: "What to export", "File"; Settings: each group): its box, its edge, its caption band, the band's stripe colour and height. |
+| `mx-side-bg`, `mx-side-head-h` | The mixer's insert side: its own shade, and the height of its caption bands. The picked track's band has a stripe in the track's colour; the picked slot's band the effects' stripe. |
+| `sound-styles-gap`, `sound-styles-line` | The thin line that sets the styles row (All styles, Trap, ...) apart from the kinds row, and the room under it. |
+| `preset-sheet-w`, `preset-cell-min-w` | An instrument's preset list: its width and the least width of a column, so a whole name fits beside its kind. |
+
+The Browser's search boxes say what they find (`data/hints.json`): the synth sounds' box "Name,
+kind or style" (`browser.searchHolder`), the other lists "Name or kind" (`browser.searchHolderKind`),
+My sounds "Search by name" (`browser.searchHolderName`).
+
 ## Values that hold still (item 51)
 
 A value that changes while the player works (the tempo, a knob being dragged, a name, a count, a

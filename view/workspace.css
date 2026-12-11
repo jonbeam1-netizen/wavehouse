@@ -83,6 +83,9 @@
 .sound-list { display: grid; gap: 0.4rem; }
 .sound-kinds { flex-wrap: wrap; gap: 0.15rem 0.7rem; width: auto; max-width: 100%; }
 .sound-kinds .tab { height: 1.4rem; }
+/* Item 91: the styles are a second filter, not more kinds: a thin line sets them apart, with the
+   same room above and below it. */
+.sound-styles { padding-top: var(--sound-styles-gap); border-top: 1px solid var(--sound-styles-line); }
 
 .sound-items { display: grid; gap: 1px; }
 .sound-list-grid .sound-items { grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 2px; }
@@ -169,6 +172,20 @@
   white-space: nowrap;
 }
 .browser-section > .browser-caption .browser-kind-icon { flex: none; vertical-align: 0; }
+/* Item 94: a section's caption band is a tab that folds the section to the band and opens it
+   again: the whole band is the button, with an arrow (▸ closed, ▾ open) in a box of its own width
+   and the count of This song's sounds and My sounds after the name, so nothing moves. Folded: only
+   the band shows, its lower corners round. */
+.browser-section > .browser-fold-cap { padding: 0 var(--browser-fold-pad-r) 0 var(--browser-fold-pad-l); cursor: pointer; user-select: none; }
+.browser-section > .browser-fold-cap:hover { background: var(--browser-head-hover); color: var(--browser-row-hover-text); }
+.browser-fold-mark { flex: none; align-self: stretch; display: flex; align-items: center; justify-content: center; width: var(--browser-fold-mark-w); margin-right: 0.15rem; line-height: 1; color: var(--browser-fold-mark); font-size: var(--browser-fold-mark-size); }
+.browser-section.is-folded > .browser-caption .browser-fold-mark,
+.browser-fold-cap:hover .browser-fold-mark { color: var(--sec-color, var(--browser-fold-mark)); }
+.browser-fold-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; letter-spacing: var(--browser-fold-track); }
+.browser-fold-count { flex: none; margin-left: 0.4em; color: var(--browser-fold-count); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.browser-body > .browser-section.is-folded { padding-bottom: 0; }
+.browser-body > .browser-section.is-folded > :not(.browser-caption) { display: none; }
+.browser-section.is-folded > .browser-caption { margin-bottom: 0; border-bottom-color: transparent; border-radius: var(--r-2); }
 .browser-pane .sound-cell { border-radius: var(--r-1); }
 .browser-pane .sound-cell.is-alt { background: var(--browser-row-alt); }
 .browser-pane .sound-cell:hover { background: var(--browser-row-hover); }
@@ -371,7 +388,7 @@
   right: 0;
   top: calc(100% + 0.3rem);
   z-index: 41;
-  width: min(34rem, 80vw);
+  width: min(var(--preset-sheet-w), 80vw);
   max-height: 60vh;
   overflow: auto;
   display: grid;
@@ -384,6 +401,8 @@
 }
 
 .preset-sheet .tabs-line { flex-wrap: wrap; gap: 0.2rem 0.85rem; }
+/* Item 91: columns wide enough for a whole name beside its kind ("Upright Thumb  BASS"). */
+.preset-sheet .sound-list-grid .sound-items { grid-template-columns: repeat(auto-fill, minmax(var(--preset-cell-min-w), 1fr)); }
 
 .preset-grid {
   display: grid;
@@ -557,6 +576,22 @@
 .pane-tools .choice-box { height: 1.5rem; }
 .pane-tools .tabs-segment { height: 1.5rem; }
 .pane-tools .tabs-segment .tab { padding: 0 0.45rem; }
+
+/* Item 91: tools that belong together sit in a shaded cluster (view/widgets/panel.js toolCluster),
+   the top bar's language of item 85. A cluster is as tall as the tool row's inside, so the row
+   keeps its height, and it wraps as one piece in a narrow window. */
+.tool-cluster {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: var(--grp-cluster-h);
+  padding: 0 var(--grp-cluster-pad);
+  background: var(--grp-cluster-bg);
+  border-radius: var(--r-2);
+  box-shadow: inset 0 0 0 1px var(--grp-cluster-line), inset 0 1px 0 var(--topbar-cluster-top);
+}
+.tool-cluster-end { margin-left: auto; }
 
 /* A thin layer over a canvas for the play position; moved, never repainted with the notes. */
 .play-marker {

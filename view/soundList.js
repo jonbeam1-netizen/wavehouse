@@ -67,7 +67,11 @@ export function createSearchBox(queryKey, words) {
   const search = /** @type {HTMLInputElement} */ (W.el('input', 'text-field sound-search'));
   search.dataset.hint = 'browser.search';
   search.type = 'search';
-  search.placeholder = words && typeof words['browser.searchHolder'] === 'string' ? words['browser.searchHolder'] : 'Search by name';
+  // Item 91: the words say what the box finds: the synth sounds by name, kind or style; the other
+  // lists by name or kind; My sounds by name only.
+  const key = !queryKey ? 'browser.searchHolder' : queryKey === 'mine' ? 'browser.searchHolderName' : 'browser.searchHolderKind';
+  const fallback = !queryKey ? 'Name, kind or style' : queryKey === 'mine' ? 'Search by name' : 'Name or kind';
+  search.placeholder = words && typeof words[key] === 'string' ? words[key] : fallback;
   search.setAttribute('aria-label', search.placeholder);
   if (queryKey) { search.dataset.live = ACTION_BROWSER_SEARCH; search.dataset.id = queryKey; }
   else search.dataset.live = ACTION_PRESET_SEARCH;

@@ -411,7 +411,12 @@
     },
     "mine.caption": {
       "name": "My sounds",
-      "text": "Your own presets, kept on this PC. Save one from an instrument’s preset bar."
+      "text": "Your own presets, kept on this PC. Save one from an instrument’s preset bar.",
+      "how": "Click: open or close this section"
+    },
+    "browser.fold": {
+      "text": "A section of the Browser. Click its caption to close it to this one line, or to open it again. Kept on this PC.",
+      "how": "Click: open or close this section"
     },
     "mine.sound": {
       "text": "One of your own presets. Click to hear it. Double-click it, or click its arrow, to load it.",
@@ -881,7 +886,9 @@
     "seq.clickRoll": ["Click to write notes in the piano roll", "Click for the piano roll", "Piano roll"],
     "browser.help": "Click a sound to hear it. Double-click it, or click the arrow beside it, to load it on the selected instrument. Drag it onto an instrument in the sequencer to change its sound, onto a pad row of a kit for that pad, or onto the sequencer’s last line for a new instrument.",
     "browser.noMatch": "No sound with that name here.",
-    "browser.searchHolder": "Search by name",
+    "browser.searchHolder": "Name, kind or style",
+    "browser.searchHolderKind": "Name or kind",
+    "browser.searchHolderName": "Search by name",
     "top.tap": "Tap",
     "settings.browser": "Browser",
     "settings.preview": "Hear a sound when you click it",

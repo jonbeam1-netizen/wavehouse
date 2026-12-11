@@ -22,7 +22,7 @@ import * as W from './widgets/index.js';
 import { createSoundList, createSearchBox } from './soundList.js';
 import { BANK } from './soundBank.js';
 import { createSongSoundList, takesFile } from './ownSounds.js';
-import { ACTION_PANE_TOGGLE } from '../input/actions.js';
+import { ACTION_PANE_TOGGLE, ACTION_BROWSER_FOLD } from '../input/actions.js';
 import { kindIcon } from './drumIcons.js';
 import { createMyPresetsList } from './myPresetsList.js';
 import { MINE } from './soundBank.js';
@@ -57,7 +57,7 @@ export function createBrowserPane(ctx) {
   const body = W.el('div', 'browser-body');
   // This song's own loaded sounds (and a sound file from the PC dropped on them goes into the song).
   const ownHead = W.el('p', 'browser-caption', 'This song’s sounds');
-  ownHead.dataset.hint = 'Sound files you and your friends loaded into this song. Drop one on a sampler, on a pad row of a kit, or on empty space for a new sampler.';
+  ownHead.dataset.hint = 'Sound files you and your friends loaded into this song. Drop one on a sampler, on a pad row of a kit, or on empty space for a new sampler. Click this caption to open or close the section.';
   const own = createSongSoundList({ defs, mode: 'browser' });
   const ownBox = W.el('div', 'browser-own');
   ownBox.append(ownHead, own.el);
@@ -75,7 +75,7 @@ export function createBrowserPane(ctx) {
   const samplers = createSoundList({ presets: defs.presets.sampler || [], layout: 'column', kinds: false, preview: true, queryKey: 'samplers', words });
   // The sound bank's own sounds, by group, as presets of the list (their tag is their group).
   const bankHead = W.el('p', 'browser-caption', 'Built-in sounds');
-  bankHead.dataset.hint = 'Sounds made by our own drum machine and synth. Drop one on a sampler, on a pad row of a kit, or on empty space for a new sampler.';
+  bankHead.dataset.hint = 'Sounds made by our own drum machine and synth. Drop one on a sampler, on a pad row of a kit, or on empty space for a new sampler. Click this caption to open or close the section.';
   /** @type {string[]} */
   const groups = [];
   const all = defs.sounds ? defs.sounds.list : [];
@@ -115,6 +115,32 @@ export function createBrowserPane(ctx) {
     section('smp', [smpHead, samplers.el]),
     section('bank', bankParts),
     hint);
+  // Item 94: every section folds to its caption band and opens again on a click on the band (a
+  // tab: an arrow ▸ closed, ▾ open). This song's sounds and My sounds start folded; what the
+  // player picks is kept on this PC (ui.browserFolded, Settings). Those two show how many sounds
+  // they hold beside their name ("My sounds · 3"). The arrow and the count keep their room, so the
+  // name never moves.
+  const mineHead = /** @type {HTMLElement} */ (mine.el.querySelector('.browser-caption'));
+  /** @type {{id: string, sec: HTMLElement, cap: HTMLElement, mark: HTMLElement, count: HTMLElement|null}[]} */
+  const folds = [['own', ownBox, ownHead], ['mine', mine.el, mineHead], ['synth', synthHead.parentElement, synthHead],
+    ['kits', drumsHead.parentElement, drumsHead], ['smp', smpHead.parentElement, smpHead], ['bank', bankHead.parentElement, bankHead]]
+    .map(([id, sec, cap]) => {
+      const c = /** @type {HTMLElement} */ (cap);
+      c.classList.add('browser-fold-cap');
+      c.dataset.action = ACTION_BROWSER_FOLD;
+      c.dataset.id = /** @type {string} */ (id);
+      if (!c.dataset.hint) c.dataset.hint = 'browser.fold';
+      c.setAttribute('role', 'button');
+      // The name in a box of its own, cut short with "…" in a very narrow Browser (never pushed out).
+      for (const node of [...c.childNodes]) {
+        if (node.nodeType === 3 && (node.textContent || '').trim()) node.replaceWith(W.el('span', 'browser-fold-name', node.textContent || ''));
+      }
+      const mark = W.el('span', 'browser-fold-mark', '▾');
+      c.prepend(mark);
+      const count = id === 'own' || id === 'mine' ? W.el('span', 'browser-fold-count') : null;
+      if (count) c.append(count);
+      return { id: /** @type {string} */ (id), sec: /** @type {HTMLElement} */ (sec), cap: c, mark, count };
+    });
   root.append(head, body);
 
   return {
@@ -142,6 +168,17 @@ export function createBrowserPane(ctx) {
       mine.update(ui, mineList, patch && patch.id.startsWith(MINE) ? patch.id : '');
       own.update(song, ui, { track: 'song', pad: '-1', current: t && t.kind === 'sampler' && t.sound && t.sound.kind === 'file' ? t.sound.id : '' });
       W.setClass(ownBox, 'is-file-over', ui.fileHover === 'browser-song');
+      const folded = ui.browserFolded || [];
+      for (const f of folds) {
+        const shut = folded.includes(f.id);
+        W.setClass(f.sec, 'is-folded', shut);
+        W.setText(f.mark, shut ? '▸' : '▾');
+        f.cap.setAttribute('aria-expanded', shut ? 'false' : 'true');
+        if (f.count) {
+          const n = f.id === 'own' ? (ui.ownSounds ? ui.ownSounds.order.length : 0) : mineList.length;
+          W.setText(f.count, n > 0 ? '· ' + n : '');
+        }
+      }
     },
   };
 }

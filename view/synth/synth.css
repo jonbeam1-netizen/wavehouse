@@ -983,3 +983,84 @@
 .pad-groups .sub-items { gap: 0.3rem 0.5rem; }
 .sec-padsound .panel-tools { gap: 0.3rem; flex-wrap: wrap; justify-content: flex-end; }
 .sec-padsound .panel-tools .pill-btn { height: 1.35rem; padding: 0 0.45rem; }
+
+/* ================================================================ item 91: groups at a glance */
+/* Every block and zone keeps its box and caption band; the band now carries a thin stripe in its
+   group's colour at its left, with a faint tint of that colour fading along it (the Browser's
+   language of item 84). Groups: what makes the sound (amber), the filters (teal), what moves
+   things (violet, the colour of the drag handles and of the rings on the knobs they move, so a
+   source and what it drives read as connected), how notes are played and leave (steel), effects
+   (green). The stripe lies over the band, so nothing moves. */
+.blk, .mz, .mix-strip, .fxl, .page-fx .fx-slot, .page-routes, .setup-part { --grp: var(--grp-voice); }
+.blk-sub, .blk-osc, .blk-noise, .mix-sub, .mix-osc, .mix-noise, .smp-blk-sample { --grp: var(--grp-sound); }
+.blk-filter, .mix-filter, .smp-blk-filter { --grp: var(--grp-filter); }
+.mz-macros, .mz-env, .mz-lfo, .mz-note, .page-routes, .smp-zone-amp, .smp-zone-menv, .smp-zone-lfo { --grp: var(--grp-mod); }
+.fxl, .page-fx .fx-slot { --grp: var(--grp-fx); }
+.blk.is-off, .mix-strip.is-off { --grp: var(--grp-off); }
+/* The box's edge takes a touch of the same colour, so each group is outlined in it. */
+.blk, .mz, .mix-strip, .fxl, .page-fx .fx-slot, .page-routes, .setup-part {
+  border-color: color-mix(in srgb, var(--grp) var(--grp-edge), var(--synwin-blk-line));
+}
+
+.blk-head, .mz-head, .mix-head, .fxl-head, .routes-bar {
+  position: relative;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--grp, var(--grp-voice)) var(--grp-wash), transparent) 0, transparent var(--grp-wash-reach)),
+    var(--synwin-blk-head-bg);
+}
+
+.blk-head::before, .mz-head::before, .mix-head::before, .fxl-head::before, .routes-bar::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: var(--grp-stripe-w);
+  background: var(--grp, var(--grp-voice));
+  border-top-left-radius: inherit;
+  pointer-events: none;
+}
+
+/* The Setup page's parts take the same caption band as the blocks (their title was plain text). */
+.setup-part > .blk-title {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: var(--synwin-blk-head-h);
+  margin: -0.55rem -0.7rem 0;
+  padding: 0 0.7rem;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--grp) var(--grp-wash), transparent) 0, transparent var(--grp-wash-reach)),
+    var(--synwin-blk-head-bg);
+  border-bottom: var(--synwin-blk-line-w) solid var(--synwin-blk-line);
+  border-radius: calc(var(--synwin-blk-r) - 1px) calc(var(--synwin-blk-r) - 1px) 0 0;
+  box-shadow: inset var(--grp-stripe-w) 0 0 var(--grp);
+}
+
+/* The rack on the Effects page: each effect's name row gets the effects' stripe, so the chain on
+   the left and the modules on the right read as one group. */
+.page-fx .fx-top { box-shadow: inset var(--grp-stripe-w) 0 0 color-mix(in srgb, var(--grp) 70%, transparent); }
+.page-fx .fx.is-off .fx-top { box-shadow: inset var(--grp-stripe-w) 0 0 var(--grp-off); }
+
+/* The drum panel's sections (and the instrument window's effects section) in the same language. */
+.inst-window .panel { --grp: var(--grp-voice); }
+.inst-window .sec-pads, .inst-window .sec-padsound { --grp: var(--grp-sound); }
+.inst-window .sec-kits { --grp: var(--grp-list); }
+.inst-window .sec-fx { --grp: var(--grp-fx); }
+.inst-window .panel-head {
+  position: relative;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--grp) var(--grp-wash), transparent) 0, transparent var(--grp-wash-reach)),
+    var(--synwin-blk-head-bg);
+  box-shadow: inset var(--grp-stripe-w) 0 0 var(--grp);
+}
+.inst-window .panel-title { color: var(--synwin-blk-title); }
+
+/* The foot: glide in a shaded cluster of its own, apart from the keyboard. */
+.foot-glide {
+  padding: 0 var(--grp-cluster-pad) 0 calc(var(--grp-cluster-pad) + var(--grp-stripe-w));
+  background: var(--grp-cluster-bg);
+  border-radius: var(--synwin-blk-r);
+  box-shadow: inset var(--grp-stripe-w) 0 0 var(--grp-voice), inset 0 0 0 1px var(--grp-cluster-line);
+}

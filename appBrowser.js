@@ -25,6 +25,8 @@ const PREVIEW_TRACK = '~preview';
 
 /** The Browser's search boxes besides the synth sounds' one. */
 const QUERY_KEYS = ['kits', 'samplers', 'bank', 'mine'];
+/** Item 94: the Browser's sections that fold. */
+const FOLD_IDS = ['own', 'mine', 'synth', 'kits', 'smp', 'bank'];
 
 /** The longest search text kept. */
 const QUERY_MAX = 40;
@@ -150,6 +152,17 @@ export function createBrowserActions(deps) {
         const key = String(action.id || '');
         if (!QUERY_KEYS.includes(key)) return true;
         /** @type {any} */ (ui.browserQuery)[key] = String(action.value || '').slice(0, QUERY_MAX);
+        redraw('browser');
+        return true;
+      }
+      // Item 94: a Browser section folded to its caption, or open again; kept on this PC.
+      case A.ACTION_BROWSER_FOLD: {
+        const id = String(action.id || '');
+        if (!FOLD_IDS.includes(id)) return true;
+        const was = ui.browserFolded.includes(id);
+        ui.browserFolded = was ? ui.browserFolded.filter((x) => x !== id) : [...ui.browserFolded, id];
+        deps.settings.browserFolded = ui.browserFolded.slice();
+        deps.saveSettings(deps.settings);
         redraw('browser');
         return true;
       }
