@@ -5,8 +5,8 @@
 // a redraw. The list can be shown in the order the routes were made, by source or by target; that
 // is only how this player looks at it, the song's own order never changes.
 //
-// On / off: a route has no switch of its own in the song. "Off" sets its depth to 0 and this PC
-// remembers the depth it had; "on" puts it back. A friend in the room sees the depth go to 0.
+// On / off (batch 5a, item 28 I): a route's own switch in the song (`on`). A route that is off keeps
+// its depth and every other setting, and moves nothing; the switch is one edit (undo, friends).
 //
 // Scopes and actions the input layer reports back (appSynth.js and app.js turn them into edits):
 //   'mod:<trackId>'       param = route id, value = depth (-1..1)          -> modSet amount
@@ -69,7 +69,7 @@ export function createModArea(ctx) {
     headCell('Way', 'One way = the knob only moves one way from where it stands. Two ways = it swings to both sides.'),
     headCell('Target', 'The knob that is moved. Click it to pick another.'),
     headCell('× Second', 'An optional second source. Its value scales the first: at 0 the route does nothing, at full it works fully. Example: Macro 1 as second source turns an LFO’s wobble up and down.'),
-    headCell('On', 'Switches the route off without losing it: its depth goes to 0 and comes back when you switch it on.'),
+    headCell('On', 'route.onHead'),
     headCell('', ''),
   );
   const empty = W.el('p', 'empty-note routes-empty', 'No routes yet. Drag a source’s handle (in the band below) onto a knob, or right-click a knob and pick “Modulate with”.');
@@ -195,10 +195,10 @@ export function createModArea(ctx) {
         W.setText(way, two ? '↕ Two ways' : '↑ One way');
         way.dataset.hint = (two ? 'The knob swings to both sides of where it stands.' : 'The knob only moves one way from where it stands.') + ' Click to switch.';
         W.setClass(way, 'is-set', mod.way === 'one' || mod.way === 'two');
-        const isOn = mod.amount !== 0;
+        const isOn = mod.on !== false;
         W.setClass(on, 'is-on', isOn);
         on.setAttribute('aria-pressed', isOn ? 'true' : 'false');
-        on.dataset.hint = isOn ? 'Switch this route off (its depth is kept for when you switch it on again)' : 'Switch this route on again';
+        on.dataset.hint = isOn ? 'route.on' : 'route.off';
         W.setClass(el, 'is-route-off', !isOn);
         W.setClass(el, 'is-selected', ui.selectedMod === mod.id);
       },

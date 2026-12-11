@@ -39,7 +39,7 @@ import { createWinState } from './windows.js';
  * @property {string} activeKey              'scope|param' of the control being dragged, or ''
  * @property {any} modDrag                   the modDrag action in progress, or null
  * @property {any} soundDrag                 the soundDrag action in progress, or null
- * @property {{scope: string, index: number, part: string, at: number}|null} lfoHover
+ * @property {{scope: string, index: number, part: string, at: number, curve?: boolean, cell?: number}|null} lfoHover
  * @property {number} pcBase                 lowest note of the PC keyboard piano
  * @property {Map<number, string>} held      pitch -> the track it was started on
  * @property {Object<number, Float32Array[]>} tables  wavetable frames by table index, for drawing

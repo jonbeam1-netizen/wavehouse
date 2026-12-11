@@ -28,7 +28,7 @@ import { lfoValueAt } from '../../input/paramMath.js';
 import { createLfoClock } from './lfoPlayhead.js';
 import {
   ACTION_CANCEL, ACTION_LFO_MENU, ACTION_LFO_SHAPE_LOAD, ACTION_LFO_SHAPE_SAVE, ACTION_LFO_SHAPE_DROP, ACTION_BAND_TAB,
-  ACTION_CURVE_RESET,
+  ACTION_CURVE_RESET, ACTION_SHAPE_TOOL, ACTION_SHAPE_SNAP, ACTION_SHAPE_DO,
 } from '../../input/actions.js';
 
 /** @typedef {import('../widgets/dom.js').ParamDef} ParamDef */
@@ -213,6 +213,103 @@ export function createModBand(b) {
     envZone.body.append(page);
   });
 
+  // ------------------------------------------------------------------ drawing tools (batch 5a, item 28 H)
+  // A strip over each shape editor (the LFOs and the drawn curves): the tool in the hand, the grid's
+  // steps, Snap, and helpers on the whole shape. Tool, Snap and grid are this player's own (uiState);
+  // a helper is one song edit (lfoSet or curveSet).
+  const drawCfg = defs.synth.shapeDraw || { grids: [2, 3, 4, 6, 8, 12, 16, 24, 32], lfoGrid: 8, curveGrid: {} };
+  /** The pictures of the tools: what each one draws. */
+  const TOOL_PATHS = {
+    point: 'M2 12.5 L6.5 5 L13.5 9.5',
+    step: 'M1.5 13 H5 V8.5 H9.5 V4 H14.5',
+    rampUp: 'M1.5 13 L7.5 4 V13 L13.5 4 V13',
+    rampDown: 'M1.5 4 L7.5 13 V4 L13.5 13 V4',
+  };
+  const TOOL_NAMES = { point: 'Point', step: 'Step', rampUp: 'Ramp up', rampDown: 'Ramp down' };
+  const DO_NAMES = { clear: 'Clear', flip: 'Flip', invert: 'Invert', mirror: 'Mirror' };
+
+  /**
+   * The drawing strip of one editor page.
+   * @param {string} key        the page: 'l0' an LFO, 'c0' a drawn curve
+   * @param {number} index      which LFO or curve
+   * @param {boolean} curve     a drawn curve (its own reset is Straight, so it has no Clear)
+   * @param {number} first      the grid the page starts with
+   * @returns {{el: HTMLElement, update: (ui: UiState) => void, state: (ui: UiState) => {tool: string, grid: number, snap: boolean}}}
+   */
+  function shapeTools(key, index, curve, first) {
+    const bar = W.el('div', 'shape-tools');
+    const group = W.el('div', 'shape-tool-group');
+    group.setAttribute('role', 'radiogroup');
+    group.setAttribute('aria-label', 'Drawing tool');
+    /** @type {Object<string, HTMLButtonElement>} */
+    const tools = {};
+    for (const tool of /** @type {(keyof typeof TOOL_PATHS)[]} */ (Object.keys(TOOL_PATHS))) {
+      const btn = /** @type {HTMLButtonElement} */ (W.el('button', 'icon-btn shape-tool'));
+      btn.type = 'button';
+      btn.dataset.action = ACTION_SHAPE_TOOL;
+      btn.dataset.tool = tool;
+      btn.dataset.hint = 'shapeTool.' + tool;
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-label', TOOL_NAMES[tool]);
+      const icon = W.svg('svg', { class: 'shape-tool-icon', viewBox: '0 0 16 16', 'aria-hidden': 'true' });
+      icon.append(W.svg('path', { d: TOOL_PATHS[tool] }));
+      btn.append(icon);
+      tools[tool] = btn;
+      group.append(btn);
+    }
+    const grids = drawCfg.grids;
+    const start = Math.max(0, grids.indexOf(first));
+    const grid = W.createChoice({
+      def: { id: 'shapeGrid.' + key, name: 'Steps', kind: 'choice', min: 0, max: grids.length - 1, default: start, choices: grids.map((g) => String(g)) },
+      // No width: the box is as wide as its longest entry ("32"), so it never moves (item 51).
+      scope: 'synthui', list: true,
+    });
+    grid.el.classList.add('shape-grid-choice');
+    // The step count, with its word before it (the grid's steps across one cycle or one curve).
+    const gridBox = W.el('span', 'shape-grid');
+    gridBox.dataset.hint = 'shape.grid';
+    gridBox.append(W.el('span', 'bar-caption', 'Steps'), grid.el);
+    const snap = /** @type {HTMLButtonElement} */ (W.el('button', 'toggle toggle-pill shape-snap'));
+    snap.type = 'button';
+    snap.dataset.action = ACTION_SHAPE_SNAP;
+    snap.dataset.hint = 'shape.snap';
+    snap.append(W.el('span', 'toggle-led'), W.el('span', 'toggle-text', 'Snap'));
+    const helpers = W.el('div', 'shape-dos');
+    for (const what of curve ? ['flip', 'invert', 'mirror'] : ['clear', 'flip', 'invert', 'mirror']) {
+      const btn = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn shape-do', DO_NAMES[/** @type {keyof typeof DO_NAMES} */ (what)]));
+      btn.type = 'button';
+      btn.dataset.action = ACTION_SHAPE_DO;
+      btn.dataset.do = what;
+      btn.dataset.index = String(index);
+      if (curve) btn.dataset.curve = '1';
+      btn.dataset.hint = 'shape.' + what;
+      helpers.append(btn);
+    }
+    bar.append(group, gridBox, snap, helpers);
+    /** @param {UiState} ui */
+    const state = (ui) => {
+      const su = /** @type {any} */ (ui.synthUi) || {};
+      const n = su.shapeGrid && grids.includes(su.shapeGrid[key]) ? su.shapeGrid[key] : grids[start];
+      return { tool: TOOL_PATHS[/** @type {keyof typeof TOOL_PATHS} */ (su.shapeTool)] ? String(su.shapeTool) : 'point', grid: n, snap: !!su.shapeSnap };
+    };
+    return {
+      el: bar,
+      state,
+      update(ui) {
+        const s = state(ui);
+        for (const [tool, btn] of Object.entries(tools)) {
+          W.setClass(btn, 'is-on', tool === s.tool);
+          btn.setAttribute('aria-checked', tool === s.tool ? 'true' : 'false');
+        }
+        grid.update({ value: Math.max(0, grids.indexOf(s.grid)), open: ui.openChoice === 'synthui|shapeGrid.' + key });
+        W.setClass(snap, 'is-on', s.snap);
+        snap.setAttribute('aria-pressed', s.snap ? 'true' : 'false');
+        // Snap is for the Point tool; Step and Ramp always draw whole grid steps.
+        W.setClass(snap, 'is-dim', s.tool !== 'point');
+      },
+    };
+  }
+
   // ------------------------------------------------------------------ LFOs and random sources
   const lfoGroups = groups.filter((g) => g.kind === 'lfo');
   const rndGroups = groups.filter((g) => g.kind === 'rnd');
@@ -229,17 +326,21 @@ export function createModBand(b) {
   const lfoPages = [];
   lfoGroups.forEach((g, i) => {
     const page = W.el('div', 'lfo-page');
-    const editor = W.createLfoEditor({ scope: '', index: i, gridX: 8, gridY: 4 });
+    const editor = W.createLfoEditor({ scope: '', index: i, gridX: drawCfg.lfoGrid, gridY: 4 });
+    const kit = shapeTools('l' + i, i, false, drawCfg.lfoGrid);
+    /** What the drawing strip says now; hit() hands it to the input layer with every press. */
+    let drawing = { tool: 'point', grid: drawCfg.lfoGrid, snap: false };
     const clock = createLfoClock();
     let phase = /** @type {number|null} */ (null);
     const srcIndex = sources.findIndex((s) => s.id === g.id);
     /** @param {Track} t @param {UiState} ui */
-    const draw = (t, ui) => {
+    const paint = (t, ui) => {
       const h = ui.lfoHover && !ui.lfoHover.curve && ui.lfoHover.index === i ? ui.lfoHover : null;
-      editor.update({ shape: t.lfos[i] || { points: [] }, hover: h, phase });
+      drawing = kit.state(ui);
+      editor.update({ shape: t.lfos[i] || { points: [] }, hover: h, phase, tool: drawing.tool, grid: drawing.grid, cell: h && typeof h.cell === 'number' ? h.cell : -1 });
     };
-    b.lfoUpdaters.push(draw);
-    b.all.push(draw);
+    b.lfoUpdaters.push(paint, (t, ui) => kit.update(ui));
+    b.all.push(paint, (t, ui) => kit.update(ui));
     const id = (/** @type {string} */ k) => g.id + '.' + k;
     const syncOn = (/** @type {Track} */ t) => t.params[id('sync')] >= 0.5;
     b.liveUpdaters.push((t, ui, s, at, bpm) => {
@@ -252,10 +353,11 @@ export function createModBand(b) {
       });
       if (next === phase) return;
       phase = next;
-      draw(t, ui);
+      paint(t, ui);
     });
-    // The editor's scope is the track, set when the window is shown (the input layer reads it from hit()).
-    b.surfaces.push({ name: 'lfoShape', element: editor.canvas, hit: (x, y) => Object.assign(editor.hit(x, y), { scope: b.state.scope }) });
+    // The editor's scope is the track, set when the window is shown (the input layer reads it from
+    // hit()), and so are the tool, grid and snap of the drawing strip (batch 5a).
+    b.surfaces.push({ name: 'lfoShape', element: editor.canvas, hit: (x, y) => Object.assign(editor.hit(x, y), { scope: b.state.scope }, drawing) });
     const shapes = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn lfo-shapes-btn', 'Shapes ▾'));
     shapes.type = 'button';
     shapes.dataset.action = ACTION_LFO_MENU;
@@ -283,7 +385,10 @@ export function createModBand(b) {
       ...b.controls(g, ['phase', 'delay', 'rise', 'smooth'], used),
     ]);
     const top = W.el('div', 'lfo-top');
-    top.append(side, editor.el);
+    // The editor with its drawing strip over it (batch 5a).
+    const drawBox = W.el('div', 'lfo-draw');
+    drawBox.append(kit.el, editor.el);
+    top.append(side, drawBox);
     page.append(top, speed);
     const rest = g.params.filter((d) => !used.has(d));
     if (rest.length) page.append(row('mz-row', rest.map((d) => b.control(d))));
@@ -317,16 +422,20 @@ export function createModBand(b) {
   const curveButtons = [];
   curveDefs.forEach((c, k) => {
     const page = W.el('div', 'lfo-page curve-page');
-    const editor = W.createLfoEditor({ scope: '', index: k, gridX: c.input === 'note' ? 8 : 4, gridY: 4 });
+    const first = drawCfg.curveGrid[c.input] || drawCfg.curveGrid[c.id] || (c.input === 'note' ? 8 : 4);
+    const editor = W.createLfoEditor({ scope: '', index: k, gridX: first, gridY: 4 });
     editor.el.dataset.hint = 'curve.' + c.id;
+    const kit = shapeTools('c' + k, k, true, first);
+    let drawing = { tool: 'point', grid: first, snap: false };
     /** @param {Track} t @param {UiState} ui */
     const draw = (t, ui) => {
       const h = ui.lfoHover && ui.lfoHover.curve && ui.lfoHover.index === k ? ui.lfoHover : null;
-      editor.update({ shape: (t.curves && t.curves[k]) || { points: [] }, hover: h, phase: null });
+      drawing = kit.state(ui);
+      editor.update({ shape: (t.curves && t.curves[k]) || { points: [] }, hover: h, phase: null, tool: drawing.tool, grid: drawing.grid, cell: h && typeof h.cell === 'number' ? h.cell : -1 });
     };
-    b.lfoUpdaters.push(draw);
-    b.all.push(draw);
-    b.surfaces.push({ name: 'lfoShape', element: editor.canvas, hit: (x, y) => Object.assign(editor.hit(x, y), { scope: b.state.scope, curve: true }) });
+    b.lfoUpdaters.push(draw, (t, ui) => kit.update(ui));
+    b.all.push(draw, (t, ui) => kit.update(ui));
+    b.surfaces.push({ name: 'lfoShape', element: editor.canvas, hit: (x, y) => Object.assign(editor.hit(x, y), { scope: b.state.scope, curve: true }, drawing) });
     const name = W.el('p', 'curve-name', c.name);
     const src = sources.find((x) => x.id === c.source);
     const h = src ? b.handle(c.source, c.short || src.name) : null;
@@ -336,7 +445,9 @@ export function createModBand(b) {
     reset.dataset.index = String(k);
     const side = row('lfo-side curve-side', [name, h, reset]);
     const top = W.el('div', 'lfo-top');
-    top.append(side, editor.el);
+    const drawBox = W.el('div', 'lfo-draw');
+    drawBox.append(kit.el, editor.el);
+    top.append(side, drawBox);
     const axis = W.el('div', 'mz-row curve-axis');
     axis.append(W.el('span', 'curve-low', c.low || ''), W.el('span', 'curve-across', c.across || ''), W.el('span', 'curve-high', c.high || ''));
     page.append(top, axis);

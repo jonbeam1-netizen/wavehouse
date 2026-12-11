@@ -15,7 +15,8 @@
 // Recorded again for song format 12 (item 78): patternFit after a note past a pattern's end, noteAdd
 // and placeAdd with ifFree, the name of an instrument's sound (trackSet preset, one undone).
 // Recorded again for song format 13 (batch 5b): a synth's drawn velocity curve (curveSet, one undone),
-// a route from its source, and a whole patch with a curve (patchLoad curves).
+// a route from its source, and a whole patch with a curve (patchLoad curves). Recorded again inside
+// format 13 for batch 5a: a route's own on / off switch (modSet on).
 
 import { createSong, createTrack, createPattern, createEffect, createSlotEffect } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
@@ -78,6 +79,10 @@ export function makeRecording() {
   add({ op: 'modSet', trackId: 't-1', modId: 'm-2', key: 'way', value: 'two' });
   add({ op: 'modAdd', trackId: 't-1', mod: { id: 'm-4', source: 'lfo2', target: 'osc1.level', amount: 0.1, curve: -0.2, via: 'env2', way: 'one' } });
   add({ op: 'modRemove', trackId: 't-1', modId: 'm-1' });
+  // Batch 5a (item 28 I, inside format 13): two routes switched off, one switched on again.
+  add({ op: 'modSet', trackId: 't-1', modId: 'm-4', key: 'on', value: false });
+  add({ op: 'modSet', trackId: 't-1', modId: 'm-2', key: 'on', value: false });
+  add({ op: 'modSet', trackId: 't-1', modId: 'm-2', key: 'on', value: true });
   add({ op: 'padName', trackId: 't-2', pad: 'snare', name: 'Crack' });
   add({ op: 'lfoSet', trackId: 't-1', index: 0, shape: { points: [{ x: 0, y: 1, curve: 0 }, { x: 1, y: 0, curve: -0.5 }] } });
   add({ op: 'lfoSet', trackId: 't-3', index: 1, shape: { points: [{ x: 0, y: 0, curve: 0 }, { x: 0.25, y: 1, curve: 0.3 }, { x: 0.5, y: 0.2, curve: 0 }, { x: 1, y: 0, curve: 0 }] } });

@@ -532,6 +532,24 @@
 .lfo-side .choice-name { min-width: 0; }
 .lfo-side .pill-btn, .lfo-side .toggle-pill { width: 100%; justify-content: flex-start; }
 .lfo-side .pill-btn { text-align: left; }
+/* Batch 5a: the shape editor with its drawing strip over it (tools, grid, snap, helpers). */
+.lfo-draw { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 0.2rem; min-width: 0; min-height: 0; }
+.shape-tools { display: flex; align-items: center; gap: 0.3rem; min-width: 0; height: 1.2rem; }
+.shape-tool-group { display: flex; flex: none; gap: 1px; padding: 0; border: 1px solid var(--line-2); border-radius: var(--r-1); background: var(--bg-inset); }
+.shape-tool { width: 1.3rem; height: 1.1rem; border-radius: calc(var(--r-1) - 1px); }
+.shape-tool-icon { width: 0.85rem; height: 0.85rem; fill: none; stroke: var(--text-3); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.shape-tool:hover .shape-tool-icon { stroke: var(--text-1); }
+.shape-tool.is-on { background: var(--shape-tool-bg); border-color: var(--shape-tool-on); }
+.shape-tool.is-on .shape-tool-icon { stroke: var(--shape-tool-on); }
+.shape-grid { display: inline-flex; align-items: center; gap: 0.25rem; flex: none; }
+.shape-tools .choice { flex: none; }
+.shape-tools .toggle-pill, .shape-tools .shape-do { height: 1.2rem; flex: none; }
+.shape-tools .toggle-pill { padding: 0 0.45rem 0 0.4rem; gap: 0.3rem; }
+.shape-snap.is-dim { opacity: var(--synwin-off); }
+.shape-dos { display: flex; gap: 2px; margin-left: auto; min-width: 0; }
+.shape-tools .shape-do { padding: 0 0.4rem; font-weight: 500; }
+.lfo-editor.is-paint .display-canvas { cursor: crosshair; }
+
 .rnd-row { justify-content: flex-start; gap: 0.4rem 0.7rem; flex-wrap: wrap; }
 .rnd-row > .knob { flex: none; width: 3.3rem; }
 .rnd-note { margin: 0; max-width: 34rem; font-size: var(--fs-xs); line-height: 1.4; color: var(--text-3); }

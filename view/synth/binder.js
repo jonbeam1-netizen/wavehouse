@@ -151,9 +151,12 @@ export function createBinder(ctx) {
     let last = null;
     /** @type {import('../../song/song.js').Mod|null} */
     let picked = null;
+    let onCount = 0;
     for (const m of t.mods) {
       if (m.target !== def.id) continue;
-      sum += m.amount;
+      // A route switched off (batch 5a) moves nothing, so it adds nothing to the knob's sweep; Alt + drag
+      // can still pick it.
+      if (m.on !== false) { sum += m.amount; onCount++; }
       count++;
       last = m;
       if (m.id === ui.selectedMod) picked = m;
@@ -162,7 +165,7 @@ export function createBinder(ctx) {
     if (!count || !pick) return { mod: null, ring: null, ringActive: false };
     const src = sources.find((s) => s.id === pick.source);
     return {
-      mod: clamp(sum, -1, 1),
+      mod: onCount ? clamp(sum, -1, 1) : null,
       ring: { scope: 'mod:' + t.id, id: pick.id, amount: pick.amount, name: src ? src.name : pick.source },
       ringActive: ui.activeKey === 'mod:' + t.id + '|' + pick.id,
     };

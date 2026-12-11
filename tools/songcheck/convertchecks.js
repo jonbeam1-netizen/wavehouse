@@ -730,8 +730,11 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     same.format = 12;
     same.name = raw.name;
     for (const id of Object.keys(same.tracks)) delete same.tracks[id].curves;
+    // Batch 5a (inside format 13): every converted route is on, as it always sounded.
+    const allOn = Object.values(s.tracks).every((/** @type {any} */ t) => t.mods.every((/** @type {any} */ m) => m.on === true));
+    for (const id of Object.keys(same.tracks)) for (const m of same.tracks[id].mods) delete m.on;
     withoutNewKnobs(same.tracks, raw);
-    return raw.format === 12 && s.format === FORMAT && o.converted.from === 12 && curvesOk && routes && hashSong(same) === hashSong(raw) || 'something changed';
+    return raw.format === 12 && s.format === FORMAT && o.converted.from === 12 && curvesOk && routes && allOn && hashSong(same) === hashSong(raw) || 'something changed';
   });
   check('a song of today\'s format is not converted (openAnySong opens it as it is)', () => {
     const s = createSong(defs);

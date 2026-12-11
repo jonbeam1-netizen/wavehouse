@@ -389,6 +389,12 @@ export const ACTION_LFO_SHAPE_SAVE = 'lfoShapeSave';
 export const ACTION_LFO_SHAPE_DROP = 'lfoShapeDrop';
 /** Batch 5b: a synth's drawn velocity or note curve back to its starting shape (a straight line). { index } */
 export const ACTION_CURVE_RESET = 'curveReset';
+/** Batch 5a: the tool the shape editor draws with (this player's own). { tool: 'point'|'step'|'rampUp'|'rampDown' } */
+export const ACTION_SHAPE_TOOL = 'shapeTool';
+/** Batch 5a: the Point tool's snap to the grid, on or off (this player's own). {} */
+export const ACTION_SHAPE_SNAP = 'shapeSnap';
+/** Batch 5a: a helper on a whole shape, one undo step. { do: 'clear'|'flip'|'invert'|'mirror', index, curve ('1' for a drawn curve) } */
+export const ACTION_SHAPE_DO = 'shapeDo';
 /** The text typed in a sound list's search box, as it is typed. { value } */
 export const ACTION_PRESET_SEARCH = 'presetSearch';
 /** Mark a sound as a favourite, or take the mark away. { id } */

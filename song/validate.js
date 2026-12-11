@@ -213,7 +213,7 @@ function addTrack(song, id, t, defs, links) {
     let mods = 0;
     for (const m of listOf(t.mods)) {
       if (mods >= defs.synth.maxMods) break;
-      if (isObj(m) && applyEdit(song, { op: OP.modAdd, trackId: id, mod: pick(m, { id: 'string', source: 'string', target: 'string', amount: 'number', curve: 'number', via: 'string', way: 'string' }) }, defs) !== null) mods += 1;
+      if (isObj(m) && applyEdit(song, { op: OP.modAdd, trackId: id, mod: pick(m, { id: 'string', source: 'string', target: 'string', amount: 'number', curve: 'number', via: 'string', way: 'string', on: 'boolean' }) }, defs) !== null) mods += 1;
     }
     const lfos = listOf(t.lfos);
     for (let index = 0; index < Math.min(lfos.length, defs.synth.lfoCount); index++) {
