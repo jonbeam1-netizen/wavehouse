@@ -12,7 +12,8 @@ import { rangeOf } from './paramMath.js';
  * data/keymap.json
  * @typedef {Object} Keymap
  * @property {{velocity: number, base: number, keys: Object<string, number>, labels?: Object<string, string>,
- *             octaveDown: string[], octaveUp: string[], octaveMin: number, octaveMax: number}} piano
+ *             octaveDown: string[], octaveUp: string[], octaveMin: number, octaveMax: number,
+ *             sustain?: string[]}} piano   sustain: the keys that work as the sustain pedal (batch 5b)
  * @property {{code: string, action: string, ctrl?: boolean, shift?: boolean, alt?: boolean, anywhere?: boolean, fields?: Object}[]} shortcuts
  * @property {import('./pointer.js').DragConfig} drag
  */
@@ -25,6 +26,7 @@ import { rangeOf } from './paramMath.js';
  * @property {ParamActions} params
  * @property {PointerLayer} pointer
  * @property {() => Keymap|null} keymap
+ * @property {(source: string, down: boolean) => void} [pedal]   the sustain pedal (input/sustain.js)
  */
 
 /**
@@ -198,6 +200,12 @@ export function startKeyboard(deps) {
     // The piano. Ctrl, Alt and Cmd combinations belong to the browser and the shortcuts.
     if (ctrl || ev.altKey) return;
     const p = km.piano;
+    // The sustain pedal key (batch 5b): held down = the pedal down.
+    if (Array.isArray(p.sustain) && p.sustain.includes(code)) {
+      ev.preventDefault();
+      if (!ev.repeat && deps.pedal) deps.pedal('key', true);
+      return;
+    }
     if (p.octaveDown.includes(code) || p.octaveUp.includes(code)) {
       ev.preventDefault();
       if (ev.repeat) return;
@@ -224,6 +232,8 @@ export function startKeyboard(deps) {
     // to the browser's own menu: keep it here.
     if (code === 'AltLeft' || code === 'AltRight') ev.preventDefault();
     if (code === 'Space' && spaceTaken) { spaceTaken = false; ev.preventDefault(); }
+    const km = deps.keymap();
+    if (km && Array.isArray(km.piano.sustain) && km.piano.sustain.includes(code) && deps.pedal) { deps.pedal('key', false); return; }
     const pitch = held.get(code);
     if (pitch === undefined) return;
     held.delete(code);
@@ -231,9 +241,11 @@ export function startKeyboard(deps) {
   }, { signal });
 
   // No stuck notes: when the window loses focus the keyups never arrive, so let go of everything.
-  window.addEventListener('blur', () => { releaseAll(); pointer.finish(); }, { signal });
+  // The pedal key's keyup would be lost too: the pedal lifts (after the keys, so nothing is left held).
+  const liftKey = () => { if (deps.pedal) deps.pedal('key', false); };
+  window.addEventListener('blur', () => { releaseAll(); liftKey(); pointer.finish(); }, { signal });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') { releaseAll(); pointer.finish(); }
+    if (document.visibilityState === 'hidden') { releaseAll(); liftKey(); pointer.finish(); }
   }, { signal });
 
   return {

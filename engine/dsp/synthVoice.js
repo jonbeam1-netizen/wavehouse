@@ -465,6 +465,16 @@ export class SynthVoice {
     if (S.srcVel >= 0) src[S.srcVel] = this.vel;
     const note = (this.pitch - 60) / 60;
     if (S.srcNote >= 0) src[S.srcNote] = note < -1 ? -1 : note > 1 ? 1 : note;
+    // The drawn curves (song format 13): the velocity (0..1) or the key (0..127) across, the curve's height out.
+    for (let c = 0; c < S.srcCurve.length; c++) {
+      if (S.srcCurve[c] < 0) continue;
+      const table = track.curveTables[c];
+      const size = table.length - 1;
+      let x = (S.curveNote[c] !== 0 ? this.pitch / 127 : this.vel) * size;
+      if (x < 0) x = 0; else if (x > size - 0.0001) x = size - 0.0001;
+      const i0 = x | 0;
+      src[S.srcCurve[c]] = table[i0] + (table[i0 + 1] - table[i0]) * (x - i0);
+    }
     if (S.srcRand >= 0) src[S.srcRand] = this.rand;
     if (S.srcRand2 >= 0) src[S.srcRand2] = this.rand2;
     if (S.srcBend >= 0) src[S.srcBend] = track.bendNow;
@@ -672,6 +682,62 @@ export class SynthVoice {
   }
 
   /**
+   * Reads an oscillator's unison copies when each sits at its own table position (Pos spread,
+   * batch 5b): the lowest copy at Position - reach, the highest at Position + reach, the others
+   * evenly between (kept inside the table). Each copy goes through the same loop as a whole stack
+   * does (count 1), so the cost per copy is the same as without the spread.
+   * @param {{data: Float32Array, size: number, frames: number, levels: number}} table
+   * @param {number} lvl       the mip level
+   * @param {number} toNext    how far to blend towards the next level (0 = this one only)
+   * @param {number} pos       Position, 0..1 (modulated)
+   * @param {number} reach     how far the outer copies sit from it, as a share of the table
+   * @param {number} mode
+   * @param {number} warp
+   * @param {number} mode2
+   * @param {number} warp2
+   * @param {number} count
+   * @param {number} base      the first copy's index
+   * @param {Float32Array} outL
+   * @param {Float32Array} outR
+   * @param {number} nn        samples (at the oscillator's own rate)
+   * @param {Float32Array} modBuf
+   * @returns {void}
+   */
+  readSpread(table, lvl, toNext, pos, reach, mode, warp, mode2, warp2, count, base, outL, outR, nn, modBuf) {
+    const frames = table.frames;
+    const stride = table.size + 1;
+    const shaped = mode2 !== WARP2_OFF;
+    for (let c = 0; c < count; c++) {
+      let at = pos + reach * ((2 * c) / (count - 1) - 1);
+      if (at < 0) at = 0; else if (at > 1) at = 1;
+      const position = at * (frames - 1);
+      let frame = position | 0;
+      if (frame > frames - 2) frame = frames > 1 ? frames - 2 : 0;
+      let morph = frames > 1 ? position - frame : 0;
+      if (morph > 1) morph = 1;
+      const w0 = (lvl * frames + frame) * stride;
+      const w1 = frames > 1 ? w0 + stride : w0;
+      const k = base + c;
+      const first = toNext > 0 ? 1 - toNext : 1;
+      const saved = this.phase[k];
+      if (shaped) readCopiesShaped(mode, warp, mode2, warp2, table.data, w0, w1, morph, table.size, 1, k,
+        this.phase, this.step, this.stepTo, this.gainL, this.gainR, first, outL, outR, nn, modBuf);
+      else readCopies(mode, warp, table.data, w0, w1, morph, table.size, 1, k,
+        this.phase, this.step, this.stepTo, this.gainL, this.gainR, first, outL, outR, nn, modBuf);
+      if (toNext > 0) {
+        // The next (fewer overtones) level too, from the same phase.
+        this.phase[k] = saved;
+        const v0 = w0 + frames * stride;
+        const v1 = frames > 1 ? v0 + stride : v0;
+        if (shaped) readCopiesShaped(mode, warp, mode2, warp2, table.data, v0, v1, morph, table.size, 1, k,
+          this.phase, this.step, this.stepTo, this.gainL, this.gainR, toNext, outL, outR, nn, modBuf);
+        else readCopies(mode, warp, table.data, v0, v1, morph, table.size, 1, k,
+          this.phase, this.step, this.stepTo, this.gainL, this.gainR, toNext, outL, outR, nn, modBuf);
+      }
+    }
+  }
+
+  /**
    * Works out the unison copies' left and right gains: the middle copy (or two) at full level, the
    * others at the blend level, spread across the width, the whole stack kept at the same loudness.
    * @param {number} o
@@ -754,7 +820,9 @@ export class SynthVoice {
       const O = S.osc[o];
       const semiBase = B[O.semi];
       const semi = Math.round(semiBase) + (pv[O.semi] - semiBase);
-      this.oscHz[o] = pitchHz(this.pitchNow + track.bendSemis + (B[O.octave] - 3) * 12 + semi + pv[O.fine] / 100);
+      // Key tracking off (batch 5b): one fixed pitch whatever the key (and no glide); bend still moves it.
+      const key = O.keytrack >= 0 && B[O.keytrack] < 0.5 ? (E.keyOffPitch === undefined ? 60 : E.keyOffPitch) : this.pitchNow;
+      this.oscHz[o] = pitchHz(key + track.bendSemis + (B[O.octave] - 3) * 12 + semi + pv[O.fine] / 100);
     }
 
     for (let o = 0; o < OSC_COUNT; o++) {
@@ -888,7 +956,13 @@ export class SynthVoice {
       const outR = over !== 1 ? sh.os2R : tmpR;
       outL.fill(0, 0, nn);
       outR.fill(0, 0, nn);
-      if (mode2 !== WARP2_OFF) {
+      const spread = O.posSpread >= 0 && count > 1 ? pv[O.posSpread] : 0;
+      if (spread > 1e-5) {
+        // Position spread (batch 5b): every unison copy reads its own place in the table, spread
+        // evenly around Position. One copy at a time through the same loops: about the same cost.
+        this.readSpread(table, lvl, toNext, pv[O.pos], spread * (E.posSpreadMax === undefined ? 0.5 : E.posSpreadMax),
+          mode, warp, mode2, warp2, count, base, outL, outR, nn, sh.modBuf);
+      } else if (mode2 !== WARP2_OFF) {
         // Two warps stacked: the slower loop that does any pair.
         if (toNext > 0) {
           for (let c = 0; c < count; c++) this.phaseSave[c] = this.phase[base + c];

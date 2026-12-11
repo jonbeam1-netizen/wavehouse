@@ -162,7 +162,7 @@ export function makeBuiltin(def, env) {
     const preset = defs.presets.synth.find((p) => p.id === make.preset);
     if (!preset) throw new Error('sound ' + def.id + ': no synth preset ' + make.preset);
     applyEdit(song, { op: 'trackAdd', track: createTrack(defs, 'synth', 'b', 'B', 0) }, defs);
-    if (applyEdit(song, { op: 'patchLoad', trackId: 'b', params: preset.params || {}, mods: preset.mods || [], lfos: preset.lfos }, defs) === null) {
+    if (applyEdit(song, { op: 'patchLoad', trackId: 'b', params: preset.params || {}, mods: preset.mods || [], lfos: preset.lfos, curves: preset.curves }, defs) === null) {
       throw new Error('sound ' + def.id + ': the preset could not be loaded');
     }
     const shared = new SynthShared(rate, numbers, defs.synth.wavetables.length);

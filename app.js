@@ -194,11 +194,11 @@ export function createApp(deps) {
   /**
    * The synth's Init patch (item 72): the preset "init" of data/presets.json, a bare saw on
    * oscillator 1; the param defaults if the data has none.
-   * @returns {{id: string, name: string, params: Object<string, number>, mods: any[], lfos: any[]}}
+   * @returns {{id: string, name: string, params: Object<string, number>, mods: any[], lfos: any[], curves: any[]}}
    */
   function initPatch() {
     const p = defs.presets.synth.find((x) => x.id === 'init');
-    return p ? { id: 'init', name: p.name || 'Init', params: Object.assign({}, p.params), mods: [], lfos: [] } : { id: 'init', name: 'Init', params: {}, mods: [], lfos: [] };
+    return p ? { id: 'init', name: p.name || 'Init', params: Object.assign({}, p.params), mods: [], lfos: [], curves: [] } : { id: 'init', name: 'Init', params: {}, mods: [], lfos: [], curves: [] };
   }
 
   /**
@@ -358,14 +358,14 @@ export function createApp(deps) {
   /**
    * The edit that loads a whole patch onto an instrument (a synth preset, or a drum kit).
    * @param {Track} t
-   * @param {{params: Object, mods?: any[], lfos?: any[]}} preset
+   * @param {{params: Object, mods?: any[], lfos?: any[], curves?: any[]}} preset
    * @returns {Edit}
    */
   function patchEdit(t, preset) {
     const p = /** @type {any} */ (preset);
     // Item 78: the preset's name goes with it into the song (format 12), so every player sees it.
     const named = { preset: { id: typeof p.id === 'string' ? p.id : '', name: typeof p.name === 'string' ? p.name : '' } };
-    if (t.kind === 'synth') return Object.assign({ op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), mods: copyPlain(preset.mods || []), lfos: copyPlain(preset.lfos || []) }, named);
+    if (t.kind === 'synth') return Object.assign({ op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), mods: copyPlain(preset.mods || []), lfos: copyPlain(preset.lfos || []), curves: copyPlain(preset.curves || []) }, named);
     // A sampler preset brings its sound (one without a sound keeps the sampler's own).
     if (t.kind === 'sampler') return Object.assign(p.sound ? { op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), sound: copyPlain(p.sound) } : { op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params) }, named);
     return Object.assign({ op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), padNames: copyPlain(p.padNames || {}), padSounds: copyPlain(p.padSounds || {}) }, named);
@@ -849,7 +849,9 @@ export function createApp(deps) {
       case A.ACTION_PARAM_CHANGE: paramChange(action); return;
       case A.ACTION_LFO_SHAPE_CHANGE: {
         const t = store.song.tracks[action.target.scope];
-        if (t && t.kind === 'synth') store.request({ op: 'lfoSet', trackId: t.id, index: action.target.index, shape: action.shape }, { gesture: action.gesture });
+        // The same editor draws the velocity and note curves (song format 13): their target says curve.
+        const op = action.target.curve ? 'curveSet' : 'lfoSet';
+        if (t && t.kind === 'synth') store.request({ op, trackId: t.id, index: action.target.index, shape: action.shape }, { gesture: action.gesture });
         return;
       }
       case A.ACTION_SURFACE_HOVER:
@@ -1000,7 +1002,7 @@ export function createApp(deps) {
         touchPatch(edit.trackId);
         if (instShows(edit.trackId)) { redraw('mods'); redraw('header'); }
         return;
-      case 'lfoSet':
+      case 'lfoSet': case 'curveSet':
         touchPatch(edit.trackId);
         if (instShows(edit.trackId)) { redraw('lfos'); redraw('header'); }
         return;

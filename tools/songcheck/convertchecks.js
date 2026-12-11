@@ -78,13 +78,53 @@ function asFormat10(song) {
 }
 
 /**
+ * A converted song's tracks without the knobs added since the old song was recorded (they come in at
+ * their defaults, which changes nothing: batch 5b's Pos spread and Key track, for one).
+ * @param {any} tracks   the converted song's tracks (changed in place)
+ * @param {any} raw      the old raw song
+ * @returns {any}
+ */
+function withoutNewKnobs(tracks, raw) {
+  for (const id of Object.keys(tracks)) {
+    const was = raw.tracks[id] && raw.tracks[id].params ? raw.tracks[id].params : null;
+    if (!was) continue;
+    for (const p of Object.keys(tracks[id].params)) if (!(p in was)) delete tracks[id].params[p];
+  }
+  return tracks;
+}
+
+/**
+ * A converted song's copy without the curves format 13 added (for comparing with an older raw song).
+ * @param {any} song
+ * @returns {any}
+ */
+function withoutCurves(song) {
+  const out = clone(song);
+  for (const t of Object.values(out.tracks)) delete /** @type {any} */ (t).curves;
+  return out;
+}
+
+/**
+ * A song of format 12 (builds after item 78, before batch 5b) made from today's: no `curves` on any
+ * track (the drawn velocity and note curves were not in the song).
+ * @param {any} song   a song of today's format
+ * @returns {any}
+ */
+function asFormat12(song) {
+  const raw = clone(song);
+  raw.format = 12;
+  for (const t of Object.values(raw.tracks)) delete /** @type {any} */ (t).curves;
+  return raw;
+}
+
+/**
  * A song of format 11 (builds after play-test 0.006, before item 78) made from today's: no `preset` on any
  * track (the name of an instrument's sound was not in the song).
  * @param {any} song   a song of today's format
  * @returns {any}
  */
 function asFormat11(song) {
-  const raw = clone(song);
+  const raw = asFormat12(song);
   raw.format = 11;
   for (const t of Object.values(raw.tracks)) delete /** @type {any} */ (t).preset;
   return raw;
@@ -103,6 +143,12 @@ function withoutArpDefaults(tracks, defs) {
   for (const t of Object.values(out)) if (JSON.stringify(/** @type {any} */ (t).arp) === plain) delete /** @type {any} */ (t).arp;
   // Format 12 (item 78): the sound's name comes in empty from an older song.
   for (const t of Object.values(out)) if (JSON.stringify(/** @type {any} */ (t).preset) === '{"id":"","name":""}') delete /** @type {any} */ (t).preset;
+  // Format 13 (batch 5b): the drawn curves come in as straight lines on a synth, none elsewhere.
+  const straight = JSON.stringify({ points: [{ x: 0, y: 0, curve: 0 }, { x: 1, y: 1, curve: 0 }] });
+  for (const t of Object.values(out)) {
+    const c = /** @type {any} */ (t).curves;
+    if (Array.isArray(c) && c.every((x) => JSON.stringify(x) === straight)) delete /** @type {any} */ (t).curves;
+  }
   return out;
 }
 
@@ -147,9 +193,12 @@ function withoutNoteDefaults(patterns) {
  *                       their own pan, release and slide, whose sound before format 10 is recorded)
  * @param {any} [song10] tools/oldsongs/song10.json (a format 10 song with automation, whose sound before
  *                       format 11 is recorded)
+ * @param {any} [song11] tools/oldsongs/song11.json (a format 11 song with arps on and two solos)
+ * @param {any} [song12] tools/oldsongs/song12.json (a format 12 song with routes from Velocity and Note
+ *                       and unison stacks, whose sound before format 13 is recorded)
  * @returns {CheckResult[]}
  */
-export function runConvertChecks(defs, song7, song8, song9, song10, song11) {
+export function runConvertChecks(defs, song7, song8, song9, song10, song11, song12) {
   /** @type {CheckResult[]} */
   const list = [];
   /**
@@ -542,7 +591,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11) {
     delete same.autos;
     same.format = 9;
     same.name = raw.name;
-    same.tracks = withoutArpDefaults(same.tracks, defs);
+    same.tracks = withoutNewKnobs(withoutArpDefaults(same.tracks, defs), raw);
     const notes = Object.values(s.patterns).flatMap((/** @type {any} */ p) => Object.values(p.parts).flatMap((/** @type {any} */ part) => Object.values(part.notes)));
     return s.format === FORMAT && o.converted.from === 9 && JSON.stringify(s.autos) === '{}' && s.panLaw === 'even' && hashSong(same) === hashSong(raw) &&
       notes.some((/** @type {any} */ n) => n.slide > 0) && notes.some((/** @type {any} */ n) => n.pan !== 0) || 'something changed';
@@ -585,7 +634,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11) {
     const same = clone(s);
     same.format = 10;
     same.name = raw.name;
-    same.tracks = withoutArpDefaults(same.tracks, defs);
+    same.tracks = withoutNewKnobs(withoutArpDefaults(same.tracks, defs), raw);
     const arpsOff = Object.values(s.tracks).every((/** @type {any} */ t) => t.arp && t.arp.mode === 0);
     return raw.format === 10 && s.format === FORMAT && o.converted.from === 10 && arpsOff && Object.keys(s.autos).length > 0 && hashSong(same) === hashSong(raw) || 'something changed';
   });
@@ -633,9 +682,56 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11) {
     same.format = 11;
     same.name = raw.name;
     for (const id of Object.keys(same.tracks)) { delete same.tracks[id].preset; same.tracks[id].solo = raw.tracks[id].solo; }
+    withoutNewKnobs(same.tracks, raw);
     same.mixer.forEach((/** @type {any} */ m, /** @type {number} */ n) => { m.solo = raw.mixer[n].solo; });
     return raw.format === 11 && s.format === FORMAT && o.converted.from === 11 && hadSolo && soloOff && arpsOn &&
-      Object.values(s.tracks).every((/** @type {any} */ t) => JSON.stringify(t.preset) === '{"id":"","name":""}') && hashSong(same) === hashSong(raw) || 'something changed';
+      Object.values(s.tracks).every((/** @type {any} */ t) => JSON.stringify(t.preset) === '{"id":"","name":""}') && hashSong(withoutCurves(same)) === hashSong(raw) || 'something changed';
+  });
+  check('format 12 -> 13 gives every synth the straight velocity and note curves (no sound change) and the other instruments none, and changes nothing else', () => {
+    const s = createSong(defs);
+    applyEdit(s, { op: 'trackAdd', track: createTrack(defs, 'synth', 'a', 'A', 2) }, defs);
+    applyEdit(s, { op: 'trackAdd', track: createTrack(defs, 'drums', 'k', 'K', 3) }, defs);
+    applyEdit(s, { op: 'trackAdd', track: createTrack(defs, 'sampler', 'm', 'M', 4) }, defs);
+    applyEdit(s, { op: 'modAdd', trackId: 'a', mod: { id: 'v1', source: 'vel', target: 'filter1.cutoff', amount: 0.5 } }, defs);
+    const raw = asFormat12(s);
+    const before = JSON.stringify(raw);
+    const out = /** @type {any} */ (CONVERT_STEPS)[12](clone(raw), defs, { clips: 0, sharedPatterns: 0, ownPatterns: 0, followers: 0 });
+    const conv = convertSong(raw, defs);
+    if (!conv || !out) return 'not converted';
+    const straight = JSON.stringify({ points: [{ x: 0, y: 0, curve: 0 }, { x: 1, y: 1, curve: 0 }] });
+    const n = defs.synth.curves.length;
+    const back = clone(out);
+    back.format = 12;
+    for (const t of Object.values(back.tracks)) delete /** @type {any} */ (t).curves;
+    return out.format === 13 && conv.from === 12 && n === 2 && out.tracks.a.curves.length === n && out.tracks.a.curves.every((/** @type {any} */ c) => JSON.stringify(c) === straight) &&
+      out.tracks.k.curves.length === 0 && out.tracks.m.curves.length === 0 && JSON.stringify(raw) === before && JSON.stringify(back) === before &&
+      hashSong(/** @type {any} */ (cleanSong(clone(conv.raw), defs))) === hashSong(s) || JSON.stringify(out.tracks.a.curves);
+  });
+  check('format 12 opens converted as a new copy, named after play-test 0.006, and comes out the same song as today\'s (hash for hash)', () => {
+    const s = createSong(defs);
+    applyEdit(s, { op: 'songSet', key: 'name', value: 'Curves later' }, defs);
+    applyEdit(s, { op: 'trackAdd', track: createTrack(defs, 'synth', 'a', 'A', 2) }, defs);
+    const o = openAnySong(asFormat12(s), defs);
+    if (!o.song || !o.converted) return 'did not open converted: ' + o.reason;
+    applyEdit(s, { op: 'songSet', key: 'name', value: 'Curves later (from 0.006)' }, defs);
+    return o.converted.from === 12 && o.song.name === 'Curves later (from 0.006)' && hashSong(o.song) === hashSong(s) && songRefusal(asFormat12(s)) === 'old' || o.song.name;
+  });
+  check('the recorded format 12 song (tools/oldsongs/song12.json: song11.json with sound names, routes from Velocity and Note, unison stacks) converts and keeps everything, every synth with straight curves', () => {
+    if (!song12) return 'tools/oldsongs/song12.json could not be read';
+    const raw = clone(song12);
+    const o = openAnySong(raw, defs);
+    const s = /** @type {any} */ (o.song);
+    if (!s || !o.converted) return 'did not open converted: ' + o.reason;
+    const straight = JSON.stringify({ points: [{ x: 0, y: 0, curve: 0 }, { x: 1, y: 1, curve: 0 }] });
+    const curvesOk = Object.values(s.tracks).every((/** @type {any} */ t) => t.kind === 'synth' ? t.curves.length === 2 && t.curves.every((/** @type {any} */ c) => JSON.stringify(c) === straight) : t.curves.length === 0);
+    const routes = Object.values(s.tracks).some((/** @type {any} */ t) => t.mods.some((/** @type {any} */ m) => m.source === 'vel')) &&
+      Object.values(s.tracks).some((/** @type {any} */ t) => t.mods.some((/** @type {any} */ m) => m.source === 'note'));
+    const same = clone(s);
+    same.format = 12;
+    same.name = raw.name;
+    for (const id of Object.keys(same.tracks)) delete same.tracks[id].curves;
+    withoutNewKnobs(same.tracks, raw);
+    return raw.format === 12 && s.format === FORMAT && o.converted.from === 12 && curvesOk && routes && hashSong(same) === hashSong(raw) || 'something changed';
   });
   check('a song of today\'s format is not converted (openAnySong opens it as it is)', () => {
     const s = createSong(defs);

@@ -62,14 +62,15 @@
 //                chord), value. Song format 11, item 69: the instrument's arpeggiator. Clamped to
 //                the ParamDef (choices by index). A drum kit has no arpeggiator: invalid there.
 //                A preset (patchLoad) never touches it.               -> arpSet (old value)
-// patchLoad      trackId, params?, mods?, lfos?, padNames?, padSounds?, sound?, preset? (format 12: its name)
+// patchLoad      trackId, params?, mods?, lfos?, curves?, padNames?, padSounds?, sound?, preset? (format 12: its name)
 //                A whole patch at once (loading a preset). Missing params get their defaults.
 //                Synth: mods left out = none, lfos left out = default shapes (a short list is
-//                filled up with defaults, extra shapes are dropped). Drums (loading a kit):
+//                filled up with defaults, extra shapes are dropped); curves (format 13) the same
+//                way, left out = the data's straight lines. Drums (loading a kit):
 //                params are checked against the drum param defs; padNames {padId: name} and
 //                padSounds {padId: SoundRef} are the kit's own (left out = none). Sampler:
 //                sound (a SoundRef or null) left out = the sampler keeps the sound it has.
-//                Drums and samplers: mods and lfos must be left out or empty; a field that
+//                Drums and samplers: mods, lfos and curves must be left out or empty; a field that
 //                belongs to another kind (sound on a kit, padSounds on a sampler) is invalid.
 //                                                                  -> patchLoad (old patch)
 // modAdd         trackId, mod {id, source, target, amount, curve?, via?, way?}, index?  (synth only, maxMods)
@@ -86,6 +87,9 @@
 // lfoSet         trackId, index (0..lfoCount-1), shape {points: [{x, y, curve}]}
 //                2..64 points, x must not go down, first x is set to 0 and last x to 1.
 //                                                                  -> lfoSet (old shape)
+// curveSet       trackId, index (0..curves-1: Defs.synth.curves, 0 velocity, 1 note), shape as
+//                lfoSet. Song format 13 (batch 5b): the drawn curves of the sources
+//                "Velocity (curve)" and "Note (curve)". Synth only.   -> curveSet (old shape)
 // fxAdd          trackId, fx {id, type, on, params, link?}, index?   (maxEffects per chain)
 //                An instrument's own effects (the synth's Effects page, the drum rack). Since song
 //                format 5 there is no 'master' chain here: the master's effects are mixer slots.
@@ -285,7 +289,7 @@ import {
   SOUND_ID_LENGTH, SOUND_MIN_RATE, SOUND_MAX_RATE, soundUsers, soundsTotalBytes,
   TICKS_PER_STEP, STEPS_PER_BAR, TRACK_COLORS, MAX_PATTERN_STEPS, MAX_SONG_STEPS, MAX_PLACEMENTS, MAX_MARKERS,
   MAX_LFO_POINTS, MAX_BATCH, MAX_NAME_LENGTH, MAX_ID_LENGTH, RANGES, DEFAULTS, PAN_LAWS,
-  clamp, isNumber, clampParam, copyPlain, paramDefsFor, paramDefFor, pitchRange, defaultLfoShape, isTrackKind,
+  clamp, isNumber, clampParam, copyPlain, paramDefsFor, paramDefFor, pitchRange, defaultLfoShape, defaultCurve, isTrackKind,
   playsKeys, defaultArp,
 } from './song.js';
 import { routeOf, routeRefusal } from './routes.js';
@@ -308,6 +312,7 @@ export const OP = Object.freeze({
   padName: 'padName',
   padSound: 'padSound',
   lfoSet: 'lfoSet',
+  curveSet: 'curveSet',
   fxAdd: 'fxAdd',
   fxRemove: 'fxRemove',
   fxMove: 'fxMove',
@@ -825,6 +830,30 @@ function normModList(v, defs) {
 }
 
 /**
+ * The drawn curves of a synth track (format 13): left out = the data's own (straight lines);
+ * filled up or cut to the number Defs.synth.curves has.
+ * @param {any} v
+ * @param {Defs} defs
+ * @returns {LfoShape[]|null}
+ */
+function normCurveList(v, defs) {
+  if (v !== undefined && !Array.isArray(v)) return null;
+  const list = defs.synth.curves || [];
+  /** @type {LfoShape[]} */
+  const out = [];
+  for (let i = 0; i < list.length; i++) {
+    if (v !== undefined && i < v.length) {
+      const shape = normLfo(v[i]);
+      if (shape === null) return null;
+      out.push(shape);
+    } else {
+      out.push(defaultCurve(defs, i));
+    }
+  }
+  return out;
+}
+
+/**
  * @param {any} shape
  * @returns {LfoShape|null}
  */
@@ -1137,14 +1166,18 @@ function normTrack(t, defs, song) {
   let mods = [];
   /** @type {LfoShape[]|null} */
   let lfos = [];
+  /** @type {LfoShape[]|null} */
+  let curves = [];
   if (kind === 'synth') {
     mods = normModList(t.mods, defs);
     lfos = normLfoList(t.lfos, defs);
-    if (mods === null || lfos === null) return null;
+    curves = normCurveList(t.curves, defs);
+    if (mods === null || lfos === null || curves === null) return null;
   } else {
-    // A drum track and a sampler have no mods and no LFOs.
+    // A drum track and a sampler have no mods, no LFOs and no drawn curves.
     if (t.mods !== undefined && !(Array.isArray(t.mods) && t.mods.length === 0)) return null;
     if (t.lfos !== undefined && !(Array.isArray(t.lfos) && t.lfos.length === 0)) return null;
+    if (t.curves !== undefined && !(Array.isArray(t.curves) && t.curves.length === 0)) return null;
   }
   const padNames = kind === 'drums' ? normPadNames(t.padNames, defs) : {};
   if (padNames === null) return null;
@@ -1163,7 +1196,7 @@ function normTrack(t, defs, song) {
   // The sound it was given last (format 12; left out = not known).
   const preset = t.preset === undefined ? { id: '', name: '' } : normPreset(t.preset);
   if (preset === null) return null;
-  return { id: t.id, name, kind, color, volume, pan, mute, solo, swing, mixer, params, mods, lfos, padNames, sound, padSounds, effects, arp, preset };
+  return { id: t.id, name, kind, color, volume, pan, mute, solo, swing, mixer, params, mods, lfos, curves, padNames, sound, padSounds, effects, arp, preset };
 }
 
 /**
@@ -1423,13 +1456,17 @@ function patchLoad(song, e, defs) {
   let mods = [];
   /** @type {LfoShape[]|null} */
   let lfos = [];
+  /** @type {LfoShape[]|null} */
+  let curves = [];
   if (track.kind === 'synth') {
     mods = normModList(e.mods, defs);
     lfos = normLfoList(e.lfos, defs);
-    if (mods === null || lfos === null) return null;
+    curves = normCurveList(e.curves, defs);
+    if (mods === null || lfos === null || curves === null) return null;
   } else {
     if (e.mods !== undefined && !(Array.isArray(e.mods) && e.mods.length === 0)) return null;
     if (e.lfos !== undefined && !(Array.isArray(e.lfos) && e.lfos.length === 0)) return null;
+    if (e.curves !== undefined && !(Array.isArray(e.curves) && e.curves.length === 0)) return null;
   }
   // A kit brings its own pad names and pad sounds (none when it has none); a synth or sampler
   // patch has no pads.
@@ -1449,6 +1486,7 @@ function patchLoad(song, e, defs) {
   const undo = {
     op: OP.patchLoad, trackId: track.id,
     params: copyPlain(track.params), mods: copyPlain(track.mods), lfos: copyPlain(track.lfos),
+    curves: copyPlain(track.curves || []),
     padNames: copyPlain(track.padNames || {}),
   };
   if (track.kind === 'drums') undo.padSounds = copyPlain(track.padSounds || {});
@@ -1465,6 +1503,7 @@ function patchLoad(song, e, defs) {
   track.params = params;
   track.mods = mods;
   track.lfos = lfos;
+  track.curves = curves;
   track.padNames = padNames;
   track.padSounds = padSounds;
   track.sound = sound === null ? null : copyPlain(sound);
@@ -1553,6 +1592,19 @@ function lfoSet(song, e) {
   const old = copyPlain(track.lfos[index]);
   track.lfos[index] = shape;
   return { op: OP.lfoSet, trackId: track.id, index, shape: old };
+}
+
+/** @type {Handler} */
+function curveSet(song, e) {
+  const track = getTrack(song, e.trackId);
+  if (track === null || track.kind !== 'synth' || !Array.isArray(track.curves)) return null;
+  const index = exactIndex(e.index, track.curves.length);
+  if (index === null) return null;
+  const shape = normLfo(e.shape);
+  if (shape === null) return null;
+  const old = copyPlain(track.curves[index]);
+  track.curves[index] = shape;
+  return { op: OP.curveSet, trackId: track.id, index, shape: old };
 }
 
 /** @type {Handler} */
@@ -2518,7 +2570,7 @@ function batch(song, e, defs) {
 /** @type {Object<string, Handler>} */
 const HANDLERS = {
   songSet, trackAdd, trackRemove, trackRestore, trackSet, trackMove, paramSet, arpSet, patchLoad,
-  modAdd, modRemove, modSet, padName, padSound, lfoSet, fxAdd, fxRemove, fxMove, fxSet,
+  modAdd, modRemove, modSet, padName, padSound, lfoSet, curveSet, fxAdd, fxRemove, fxMove, fxSet,
   mixSet, mixFxPut, mixFxRemove, mixFxMove, mixFxSet, mixFxParam,
   mixRouteSet, mixRouteRemove, mixRouteOnly,
   patternAdd, patternRemove, patternRestore, patternSet, patternFit, patternMove, patternDup,

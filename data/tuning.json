@@ -37,6 +37,8 @@
     "unisonRangeCents": [60, 200, 1200],
     "unisonStacks": [[], [-12, 0, 12], [0, 7, 12], [0, 4, 7, 12], [0, 3, 7, 12]],
     "pitchModMaxSt": 24,
+    "posSpreadMax": 0.5,
+    "keyOffPitch": 60,
     "syncMaxRatio": 8,
     "bendMax": 16,
     "squeezeMin": 0.02,

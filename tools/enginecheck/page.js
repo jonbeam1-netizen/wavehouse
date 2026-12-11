@@ -29,6 +29,7 @@ import { checkDrumTypes } from './drumtypecheck.js';
 import { checkNewEffects } from './newfxcheck.js';
 import { checkSquash } from './squashcheck.js';
 import { checkArp, renderArpDemos } from './arpcheck.js';
+import { checkCurves } from './curvecheck.js';
 
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -55,6 +56,7 @@ const TRACK = 't1';
  *   old engines' recorded sound), routes (mixer routes of song format 8), notes (song format 9: the
  *   pan law and a note's pan, release and slide), auto (song format 10: automation), newfx (the
  *   effects of item 62 and the master limiter's switch and ceiling), squash (Band Squash, item 71),
+ *   curves (song format 13: drawn velocity and note curves, Key track, Pos spread),
  *   wav, session, quality.
  * @type {string[]}
  */
@@ -1613,6 +1615,8 @@ async function run() {
     // Item 69: the arpeggiator. Its WAVs for the ear: GAME.debug.engineCheck.arpDemos() (by hand).
     /** @type {any} */ (window).GAME.debug.engineCheck.arpDemos = () => renderArpDemos(engine, data);
     if (want('arp')) await checkArp(engine, data, record, say);
+    // Batch 5b (song format 13): drawn velocity and note curves, Key track, Pos spread.
+    if (want('curves')) await checkCurves(engine, data, record, say);
     if (want('live')) {
       say('Record, MIDI keyboard, metronome…');
       await checkLive(engine, data, record);

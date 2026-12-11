@@ -50,7 +50,7 @@ Defs {
 
 Files: `data/synthParams.json`, `data/drumParams.json`, `data/samplerParams.json`, `data/sounds.json`, `data/effectParams.json`, `data/limits.json`, `data/wavetables.json`, `data/presets.json` (the engine owner writes these). Values in the song are always in real units (Hz, ms, 0 to 1), never knob positions.
 
-## The song (format 12, the FL way: patterns, the mixer, the sampler, players' own sounds, mixer routes, the pan law and more values per note, automation, the arpeggiator, the sound's name)
+## The song (format 13, the FL way: patterns, the mixer, the sampler, players' own sounds, mixer routes, the pan law and more values per note, automation, the arpeggiator, the sound's name, the drawn velocity and note curves)
 
 A pattern is one thing for the whole song and holds every instrument. The playlist has free lanes: any pattern can sit on any lane. `song/README.md` says the same in more words; the header of `song/edits.js` is the full reference for the edits.
 
@@ -74,6 +74,7 @@ Track     { id, name, kind: 'synth'|'drums'|'sampler', color (0..11), volume (0.
             mixer (0..limits.mixerTracks), // the mixer track it plays into; 0 = straight into the master
             params: {[paramId]: number},   // every param of its kind, always complete
             mods: Mod[], lfos: LfoShape[], // synth only
+            curves: LfoShape[],            // format 13, synth only ([] on the others): the drawn velocity and note curves
             padNames: {[padId]: name},     // drums only
             sound: SoundRef|null,          // sampler only (null on the others): the sound it plays
             padSounds: {[padId]: SoundRef}, // drums only ({} on the others): pads that play a bank sound
@@ -115,11 +116,12 @@ A part is only kept while it holds something: the first note (or row length) of 
 | `trackMove` | trackId, index | |
 | `paramSet` | trackId, param, value | clamped to the ParamDef (synth, drum or sampler param of the track's kind) |
 | `arpSet` | trackId, key, value | format 11: one setting of the instrument's arpeggiator (`Defs.arp.byId[key]`), clamped; refused on a kit |
-| `patchLoad` | trackId, params, mods, lfos, padNames, padSounds, sound, preset? | a whole patch at once; a sampler keeps its sound when `sound` is left out; `preset` (format 12) names it, left out = the name stays |
+| `patchLoad` | trackId, params, mods, lfos, curves?, padNames, padSounds, sound, preset? | a whole patch at once; a sampler keeps its sound when `sound` is left out; `preset` (format 12) names it, left out = the name stays |
 | `modAdd` / `modRemove` / `modSet` | trackId, mod / modId / modId, key, value | |
 | `padName` | trackId, pad, name | |
 | `padSound` | trackId, pad, sound (SoundRef or null) | a kit pad plays a bank sound / its drum again (song format 6) |
 | `lfoSet` | trackId, index, shape | |
+| `curveSet` | trackId, index, shape | format 13: a synth's drawn curve (`Defs.synth.curves[index]`: 0 velocity, 1 note), the same shape rules as an LFO; refused on drums and samplers |
 | `fxAdd` / `fxRemove` / `fxMove` / `fxSet` | trackId, ... | an instrument's own effects; no `'master'` chain since format 5 |
 | `mixSet` | mixer, key: `name`, `color`, `volume`, `pan`, `mute`, `solo`, `limiter`, `ceiling`; value | `solo` on the master is invalid; `limiter` (boolean) and `ceiling` (dB, `defs.effects.masterLimiter.ceiling`) on the master only (item 62), left out of the song at their defaults (absent = on, the ceiling of `tuning.json engine.limiter`), so an untouched song is unchanged |
 | `mixFxPut` | mixer, slot, effect | into an empty slot only |
@@ -1042,3 +1044,17 @@ The synth preset `init` in `data/presets.json` is no longer "just the defaults":
 **Words** of all of the above are in `data/hints.json` (hints `browser.sound`, `browser.bankSound`, `browser.ownSound`, `browser.load`, `browser.loadBank`, `tapTempo`, `previewToggle`; screen `browser.*`, `top.tap`, `settings.*`).
 
 **Checks.** Play check `checkBatch1` (real pointer presses on the Browser's items, double-click, the load button, the Settings switch, the search boxes, Ctrl+S with the download caught, Tap tempo four presses, Shift+T, item 13 e Undo then Redo pressed at once) and `checkItem26` (its own fresh page: a key pressed right after New song is heard). Steady check T8 (Tap tempo at 1920 and 1366) and B1 (a previewed sound lit and out). Pictures: `tools/shots.html` views `batch1-browser`, `batch1-keys`. How a preview sounds is not proven by any check.
+
+## Added for batch 5b (items 11, 28 J, 28 K, 28 F, 24 A; song format 13, net protocol 13)
+
+**Drawn velocity and note curves** (items 11, 28 J). `data/synthParams.json` `curves` lists them (id, source, input `vel` or `note`, the words of the page, the default points: a straight line). Two new mod sources, `velc` "Velocity (curve)" and `notec` "Note (curve)" (unipolar, 0..1). A synth track keeps one shape per curve in `track.curves` (the LFO shape format); the edit is `curveSet` (like `lfoSet`), `patchLoad` takes `curves` (left out = straight lines; a preset without them loads straight lines). The sound thread draws each into a table (`SynthTrack.setCurve`, the same `drawShape` as the LFOs) and `SynthVoice.fillSources` reads it at the note's velocity or key/127. Converter 12 -> 13 gives every synth straight lines (no sound change). Screens: the Note zone of the mod band has a small curve button beside Velocity and Note; it opens the curve's page in the LFO area (the LFO shape editor, a source handle to drag, a "Straight" reset, the words of both ends under it).
+
+**Key track** (28 K), per oscillator: `oscN.keytrack` (toggle, default on). Off: the oscillator plays `engine.keyOffPitch` (60, middle C) whatever key is held; pitch bend, coarse, fine and pitch routes still move it; the sub and the filter still follow the key. On the More face, group Paths.
+
+**Pos spread** (28 F), per oscillator: `oscN.posSpread` (0..1, mod target, default 0). Spreads the wavetable position across the unison copies, the outer copies up to `engine.posSpreadMax` (0.5 of the table) either side, clamped at the ends. At 0 the old code path runs unchanged. On the More face, group Unison (dimmed with one copy). Voice cost: tools/voice-count measureReal (see HANDOFF of the batch).
+
+**Sustain pedal** (24 A). `input/sustain.js` sits inside the input layer: while a pedal is down, `noteOff` actions are held back and sent when the last pedal comes up (a key played again while held restarts as before). Sources: MIDI CC 64 (`input/midi.js`, >= 64 down) and the PC key in `data/keymap.json` `piano.sustain` (Backquote, the key left of 1). Leaving the window lifts the PC pedal; a MIDI device going away lifts the MIDI pedal. A recording takes the notes as long as they sound (to the pedal's lift).
+
+**Net.** Protocol 13: `curveSet` travels as an ordinary edit; the song in welcome / song carries every track's `curves`. A protocol 12 player is refused on hello.
+
+**Checks.** Song check: format 13, curveSet with undo/redo and refusals, the full song with curves, cleanSong of broken or missing curves, the converter 12 -> 13 (also on the recorded `tools/oldsongs/song12.json`), the edit replay recorded again. Engine check group `curves` (`tools/enginecheck/curvecheck.js`): Key track off makes two keys the same; Pos spread changes a stack and nothing on one copy; flat and straight curves; a curve drawn while a note plays; group `convert` f12-curves: song12.json converted sounds bit for bit as the engine before format 13 (commit 2204579) played it. Net check: protocol 12 refused; drawn curves travel.

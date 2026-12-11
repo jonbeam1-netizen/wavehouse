@@ -1012,6 +1012,8 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       if (synth && track) synth.setMods(track.mods);
     } else if (op === 'lfoSet') {
       if (synth && track) synth.setLfo(Math.round(edit.index), track.lfos[Math.round(edit.index)]);
+    } else if (op === 'curveSet') {
+      if (synth && track && track.curves) synth.setCurve(Math.round(edit.index), track.curves[Math.round(edit.index)]);
     } else if (op === 'fxAdd' || op === 'fxRemove' || op === 'fxMove' || op === 'fxSet') {
       if (entry && track) entry.strip.chain.load(track.effects);
       if (op === 'fxAdd' || op === 'fxRemove') this.meterFxDirty = true;

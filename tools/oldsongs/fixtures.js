@@ -269,4 +269,9 @@ export const RENDERS = [
   // pump's depth on a block trimmed from the left, the pad's pan). Rendered by the engine of commit
   // c29edba, the last before song format 11 (the arpeggiator).
   { id: 'f10-auto', fixture: 'file:song10.json', engine: 'c29edba', seconds: 9, stopAt: 8.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
+  // Format 12 (the builds after 0.006), kept as a file: tools/oldsongs/song12.json (song11.json opened
+  // by the format 12 code, then given the names of its sounds, routes from Velocity, Note and Note
+  // rand 2, unison stacks and a second warp). Rendered by the engine of commit 2204579, the last
+  // before song format 13 (the drawn velocity and note curves, Key track, Pos spread).
+  { id: 'f12-curves', fixture: 'file:song12.json', engine: '2204579', seconds: 9, stopAt: 8.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
 ];

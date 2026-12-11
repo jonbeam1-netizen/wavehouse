@@ -37,6 +37,8 @@ export const MAX_UNISON = 16;
  * @property {number} ringMode
  * @property {number} ringFrom
  * @property {number} ringAmt
+ * @property {number} posSpread  each unison copy at its own table position (batch 5b)
+ * @property {number} keytrack   0 = the oscillator plays one fixed pitch whatever the key (batch 5b)
  */
 
 /**
@@ -62,11 +64,13 @@ export const MAX_UNISON = 16;
  * @property {number[]} srcRnd     the random sources
  * @property {number} srcBend      a MIDI keyboard's pitch bend (-1..1; item 57)
  * @property {number} srcModWheel  a MIDI keyboard's mod wheel (0..1; item 57)
+ * @property {number[]} srcCurve    the drawn curves' sources (song format 13), by place in Defs.synth.curves (-1: not a source)
+ * @property {number[]} curveNote   1 when that curve reads the key (note 0..127), 0 when it reads the velocity
  */
 
 /**
  * @param {ParamMap} map
- * @param {{sources: {id: string}[], lfoCount: number, macroCount: number}} synth   Defs.synth
+ * @param {{sources: {id: string}[], lfoCount: number, macroCount: number, curves?: {source: string, input: string}[]}} synth   Defs.synth
  * @returns {Slots}
  */
 export function makeSlots(map, synth) {
@@ -86,6 +90,7 @@ export function makeSlots(map, synth) {
       uniMode: opt(p + 'uniMode'), uniRange: opt(p + 'uniRange'), uniBias: opt(p + 'uniBias'),
       warp2: opt(p + 'warp2'), warp2Amt: opt(p + 'warp2Amt'),
       ringMode: opt(p + 'ringMode'), ringFrom: opt(p + 'ringFrom'), ringAmt: opt(p + 'ringAmt'),
+      posSpread: opt(p + 'posSpread'), keytrack: opt(p + 'keytrack'),
     });
   }
   const filter = [];
@@ -149,5 +154,7 @@ export function makeSlots(map, synth) {
     srcRnd: rnd.map((_, i) => src('rnd' + (i + 1))),
     srcBend: src('bend'),
     srcModWheel: src('modwheel'),
+    srcCurve: (synth.curves || []).map((c) => src(c.source)),
+    curveNote: (synth.curves || []).map((c) => (c.input === 'note' ? 1 : 0)),
   };
 }
