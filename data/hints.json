@@ -512,30 +512,45 @@
     },
     "roll.grid.empty": {
       "name": "Empty",
-      "text": "Click to add a note here. Drag to set its length right away.",
-      "how": "Ctrl+drag: select"
+      "text": "Click to add a note, drag to move it. Shift+drag draws its length. Hold right: slice.",
+      "how": "Ctrl+drag: select · Right-drag: rub out"
     },
     "roll.grid.note": {
       "name": "Note",
-      "text": "Drag to move this note. Right click removes it.",
-      "how": "Double-click: open its pattern"
+      "text": "Drag to move, Shift+drag to copy. Alt+wheel: velocity. Right click removes it.",
+      "how": "Double-click: its properties"
     },
     "roll.grid.noteEnd": {
       "name": "Note end",
-      "text": "Drag to make the note longer or shorter."
+      "text": "Drag to make the note longer or shorter.",
+      "how": "Double-click: its properties"
     },
     "roll.grid.noteStart": {
       "name": "Note start",
-      "text": "Drag to move where the note starts."
+      "text": "Drag to move where the note starts.",
+      "how": "Double-click: its properties"
     },
     "roll.grid.key": {
       "name": "Keys",
-      "text": "Click a key to hear that note."
+      "text": "Click a key to hear that note. Ctrl+click picks every note of that pitch.",
+      "how": "Middle-drag: row height"
     },
     "roll.grid.ruler": {
       "name": "Ruler",
-      "text": "Click: Play starts here. Drag sideways to scroll.",
+      "text": "Click: Play starts here. Drag sideways to scroll. Ctrl+drag picks the notes in a span.",
       "how": "Wheel: zoom in or out sideways"
+    },
+    "noteProps": {
+      "name": "Note properties",
+      "text": "The note's own values: turn a knob, or type a key, start or length. Undo takes each back."
+    },
+    "noteProps.reset": {
+      "name": "Reset",
+      "text": "Puts back the values the notes had when this box opened."
+    },
+    "noteProps.done": {
+      "name": "Done",
+      "text": "Closes the box. The changes stay (Escape or a click beside it does the same)."
     },
     "roll.lane": {
       "name": "Note values",
@@ -694,7 +709,16 @@
     "ui.roll.snap": "The grid notes land on. Hold Alt while dragging to ignore it.",
     "ui.roll.track": "Which instrument's notes the piano roll shows.",
     "ui.roll.zoomX": "Zoom in time. The wheel over the ruler, or Ctrl + wheel over the notes, does it too.",
-    "ui.roll.rowH": "Taller or shorter rows. Alt + wheel over the notes does it too.",
+    "ui.roll.rowH": "Taller or shorter rows. Alt + wheel over empty space, or a middle-drag on the keys, does it too.",
+    "ui.note.vel": "How hard the note plays. New notes take the velocity of the last note you touched.",
+    "ui.note.pan": "Where the note sits, left or right, on top of its instrument's own pan.",
+    "ui.note.release": "How long the note rings on after it ends, times its instrument's own release.",
+    "ui.note.chance": "How often the note plays: 100% always, 50% about every other time round.",
+    "ui.note.repeat": "How many times the note is hit inside its step (a roll): 1 to 4.",
+    "ui.note.slide": "The note glides in from the pitch of the note before it, in this time.",
+    "ui.note.root": "The note's key.",
+    "ui.note.start": "Where the note starts, in 16th steps from the start of the pattern.",
+    "ui.note.length": "How long the note is, in 16th steps.",
     "ui.pl.snap": "What blocks and the loop land on: bars, beats or steps.",
     "ui.pl.zoomX": "Zoom in time. The wheel over the ruler, or Ctrl + wheel over the playlist, does it too.",
     "ui.pl.rowH": "Taller or shorter lanes. Alt + wheel over the playlist does it too.",
@@ -895,6 +919,21 @@
     "settings.plSnap": "Playlist snap",
     "settings.plSnapSay": "What the playlist snaps to when the game starts.",
     "settings.noteLen": "New note length",
-    "settings.noteLenSay": "How long a new note in the piano roll is at first. After that it takes the length of the last note you touched."
+    "settings.noteLenSay": "How long a new note in the piano roll is at first. After that it takes the length of the last note you touched.",
+    "noteProps.title": "Note properties",
+    "noteProps.titleMany": "Note properties · {n} notes",
+    "noteProps.many": "Sets every picked note. The key and the times show for one note.",
+    "noteProps.vel": "Velocity",
+    "noteProps.pan": "Pan",
+    "noteProps.release": "Release",
+    "noteProps.chance": "Chance",
+    "noteProps.repeat": "Repeat",
+    "noteProps.slide": "Slide",
+    "noteProps.key": "Key",
+    "noteProps.start": "Starts at",
+    "noteProps.length": "Length",
+    "noteProps.steps": "steps",
+    "noteProps.reset": "Reset",
+    "noteProps.done": "Done"
   }
 }

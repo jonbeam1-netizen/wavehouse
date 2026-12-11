@@ -771,3 +771,32 @@ export const ACTION_MINE_NOTE_CLOSE = 'mineNoteClose';
  * 'noteLen', value } (value as text; a number)
  */
 export const ACTION_SETTING_PICK = 'settingPick';
+
+// ---- Item 92: the piano roll's mouse the FL way (input/surfaces/pianoRoll.js says which gesture sends what).
+
+/**
+ * A press on a note (any tool): it becomes the last note touched (its length, velocity, pan and
+ * release are what new notes get) and it is heard. The Draw and Paint tools do not pick it. { id }
+ */
+export const ACTION_ROLL_GRAB = 'rollGrab';
+/**
+ * Shift + drag on a note: copies of the notes follow the pointer (the originals stay); one undo
+ * step. { origin: [{id, start, pitch, length}], dStart (ticks), dPitch, phase: 'start'|'move'|'end'|'cancel', gesture }
+ */
+export const ACTION_ROLL_COPY = 'rollCopy';
+/**
+ * Alt + wheel over a note: the lane's value of that note (of the picked notes when it is one of
+ * them) a step up or down; Ctrl + Alt a small step. { ids, steps (+ up, - down), fine, gesture }
+ */
+export const ACTION_ROLL_VALUE_STEP = 'rollValueStep';
+/** Shift + Alt + wheel: notes nudged in time by grid steps. { ids, steps (+ later, - earlier), gesture } */
+export const ACTION_ROLL_WHEEL_NUDGE = 'rollWheelNudge';
+/**
+ * The slice line (a right press held still on empty space, then dragged): the line while it is
+ * drawn (canvas px), then the cuts. { phase: 'move'|'end'|'cancel', line?: {x0, y0, x1, y1}, cuts?: [{id, tick}], gesture? }
+ */
+export const ACTION_ROLL_SLICE = 'rollSlice';
+/** Open the note properties box (a double-click on a note). { id } */
+export const ACTION_ROLL_PROPS = 'rollProps';
+/** The note properties box's Reset: the values the notes had when it opened (one undo step). */
+export const ACTION_ROLL_PROPS_RESET = 'rollPropsReset';

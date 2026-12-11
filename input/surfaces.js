@@ -41,7 +41,8 @@ import { autoEditHandler } from './surfaces/autoEdit.js';
  * @property {(ctx: SurfaceContext, hit: any) => void} [move]            pointer moved while pressed
  * @property {(ctx: SurfaceContext, hit: any) => void} [release]         main button up
  * @property {(ctx: SurfaceContext) => void} [cancel]                    the press was called off (Escape, lost focus)
- * @property {(ctx: SurfaceContext, hit: any) => void} [doublePress]     second press soon after the first, in the same place
+ * @property {(ctx: SurfaceContext, hit: any) => (boolean|void)} [doublePress]   second press soon after the first, in the same
+ *           place; false given back: not wanted here, it is handled as a plain press
  * @property {(ctx: SurfaceContext, hit: any) => void} [secondaryPress]  right button down
  * @property {(ctx: SurfaceContext, hit: any) => void} [secondaryMove]   pointer moved with the right button down
  *           (a handler that has this keeps the pointer for the whole right-drag)
@@ -50,6 +51,7 @@ import { autoEditHandler } from './surfaces/autoEdit.js';
  * @property {(ctx: SurfaceContext, hit: any, d: {dx: number, dy: number}) => void} [pan]
  *           pointer moved with the middle button down (dx, dy: CSS px since the last call); a handler
  *           that has this lets the middle button drag its view
+ * @property {(ctx: SurfaceContext, hit: any) => void} [panPress]       the middle button went down (before the first pan)
  * @property {(ctx: SurfaceContext, hit: any, w: {dx: number, dy: number, ctrl: boolean, shift: boolean, alt: boolean}) => void} [wheel]
  *           wheel turned over the surface (dx, dy in CSS px)
  */

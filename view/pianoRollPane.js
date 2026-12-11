@@ -44,10 +44,12 @@ import { LANES } from './seqLane.js';
 import { createPresenceLayer } from './presence.js';
 import { createRollLane, ROLL_LANE_ORDER } from './rollLane.js';
 import { createRollMenu } from './rollMenu.js';
+import { createNoteProps } from './noteProps.js';
 import { ACTION_ROLL_MENU, ACTION_ROLL_GHOSTS, ACTION_ROLL_LANE_TOGGLE, ACTION_FOLLOW_TOGGLE } from '../input/actions.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Note} Note */
+/** @typedef {import('../song/song.js').Track} Track */
 /** @typedef {import('../song/song.js').Defs} Defs */
 /** @typedef {import('../uiState.js').UiState} UiState */
 
@@ -117,7 +119,7 @@ function box(c, x, y, w, h, r) {
 export const rollViewport = { w: 0, keysW: 0 };
 
 /**
- * @param {{defs: Defs}} ctx
+ * @param {{defs: Defs, screen?: Object<string, any>}} ctx   screen: data/hints.json "screen" (the note properties box's words)
  */
 export function createPianoRollPane(ctx) {
   const pads = ctx.defs.drums.pads;
@@ -161,7 +163,7 @@ export function createPianoRollPane(ctx) {
     scope: 'roll', orient: 'h', label: 'Row height',
   });
   zoomY.el.classList.add('roll-zoom');
-  zoomY.el.dataset.hint = 'Taller or shorter rows (also Alt + wheel over the notes; double-click to reset)';
+  zoomY.el.dataset.hint = 'Taller or shorter rows (also Alt + wheel over empty space, or a middle-drag on the keys; double-click to reset)';
   // The two zoom faders stay together when the head wraps.
   const zooms = W.el('div', 'roll-zooms');
   zooms.append(W.el('span', 'roll-zoom-mark', '↔'), zoomX.el, W.el('span', 'roll-zoom-mark', '↕'), zoomY.el);
@@ -191,7 +193,10 @@ export function createPianoRollPane(ctx) {
   for (let i = 0; i < MAX_PREVIEW; i++) { const p = W.el('div', 'roll-preview'); p.hidden = true; previews.push(p); }
   rowGlow.hidden = true;
   noteGlow.hidden = true;
-  over.append(rowGlow, ...previews, noteGlow);
+  // Item 92: the slice line (a right press held still on empty space, then dragged).
+  const sliceLine = W.el('div', 'roll-slice');
+  sliceLine.hidden = true;
+  over.append(rowGlow, ...previews, noteGlow, sliceLine);
   const keyGlow = W.el('div', 'roll-key-glow');
   keyGlow.hidden = true;
 
@@ -211,7 +216,8 @@ export function createPianoRollPane(ctx) {
   rollBox.append(roll.canvas, over, keyGlow, where, others.el);
   const lane = createRollLane();
   const menu = createRollMenu();
-  body.append(rollBox, lane.el, head, empty, menu.el);
+  const props = createNoteProps(ctx.screen || {});
+  body.append(rollBox, lane.el, head, empty, menu.el, props.el);
 
   /**
    * Works out the numbers the roll is drawn with from the screens' state and the theme.
@@ -473,6 +479,26 @@ export function createPianoRollPane(ctx) {
 
     drawKeys(c, h, rowsShown, rowPitch, scale, font);
     drawRuler(c, w, firstTick, lastTick, ppt, font);
+    // Item 92: a note properties box that opened before its note was drawn goes beside it now.
+    if (props.waiting()) updateProps(ui, song, t);
+  }
+
+  /**
+   * Item 92: the note properties box, beside its note.
+   * @param {UiState} ui
+   * @param {Song} song
+   * @param {Track} t
+   * @returns {void}
+   */
+  function updateProps(ui, song, t) {
+    const pp = patternAt(song, t.id, ui.pattern);
+    const np = ui.noteProps;
+    const nr = np ? rectById.get(np.id) : null;
+    const cr = nr ? roll.canvas.getBoundingClientRect() : null;
+    props.update(ui, pp && np && np.trackId === t.id ? {
+      notes: pp.notes, kind: t.kind,
+      anchor: nr && cr ? new DOMRect(cr.left + nr.x, cr.top + nr.y, nr.w, nr.h) : null,
+    } : null);
   }
 
   /**
@@ -861,7 +887,7 @@ export function createPianoRollPane(ctx) {
     const p = patternAt(song, trackId, ui.pattern);
     const tick = Math.max(0, (scrollX + (x - keysW) / zoomX) * TICKS_PER_STEP);
     const base = {
-      tick, pitch: pitchAt(y), x, y, snap: ui.roll.snap, zoomX, rowH, areaH: areaH(), rowsAbove: Math.max(0, (y - rulerH) / rowH),
+      tick, pitch: pitchAt(y), x, y, snap: ui.roll.snap, zoomX, rowH, areaH: areaH(), rowsAbove: Math.max(0, (y - rulerH) / rowH), top: rulerH,
       tool: ui.roll.tool, rects, notes: p ? p.notes : {}, sel: ui.roll.sel, fresh: ui.roll.fresh,
     };
     if (y < rulerH) return Object.assign(base, { part: /** @type {'ruler'|'none'} */ (x >= keysW ? 'ruler' : 'none') });
@@ -960,6 +986,15 @@ export function createPianoRollPane(ctx) {
       text = (Math.floor(tk / BAR_TICKS) + 1) + '.' + (Math.floor((tk % BAR_TICKS) / BEAT_TICKS) + 1) + '.' + (Math.floor((tk % BEAT_TICKS) / TICKS_PER_STEP) + 1);
     }
     W.setText(where, text);
+    // Item 92: the slice line, from where the right press began to the pointer.
+    const sl = view ? ui.roll.slice : null;
+    sliceLine.hidden = !sl;
+    if (sl) {
+      const dx = sl.x1 - sl.x0;
+      const dy = sl.y1 - sl.y0;
+      sliceLine.style.width = Math.hypot(dx, dy) + 'px';
+      sliceLine.style.transform = 'translate(' + (sl.x0 - keysW) + 'px,' + (sl.y0 - rulerH) + 'px) rotate(' + Math.atan2(dy, dx) + 'rad)';
+    }
     lane.hover(ui.roll.laneHover || (hv && hv.id ? hv.id : ''));
   }
 
@@ -1013,6 +1048,7 @@ export function createPianoRollPane(ctx) {
         keyGlow.hidden = true;
         W.setText(where, '');
         menu.update(ui, null);
+        props.update(ui, null);
         lane.update(null);
         roll.redraw();
         return;
@@ -1068,6 +1104,7 @@ export function createPianoRollPane(ctx) {
         menu.update(ui, { anchor: from.getBoundingClientRect(), picked: r.sel.size, gridLabel: snapLabel ? snapLabel.label : '1/16', drums });
       } else menu.update(ui, null);
       W.setClass(toolsBtn, 'is-open', !!m && m.page === 'tools');
+      updateProps(ui, song, t);
       drawHover(ui);
     },
     /**

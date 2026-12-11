@@ -68,7 +68,7 @@ export function createWorkspace(ctx) {
   const browser = createBrowserPane({ defs, screen });
   const area = createWindowArea();
   const seq = createSequencerPane({ defs, screen });
-  const roll = createPianoRollPane({ defs });
+  const roll = createPianoRollPane({ defs, screen });
   const playlist = createPlaylistPane({ defs, screen });
   const mixer = createMixerPane({ defs });
   // Item 58: the Automation window, and the control menu of the controls outside the instrument

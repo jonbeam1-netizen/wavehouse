@@ -185,3 +185,20 @@
 .roll-chords { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px 0.3rem; }
 .roll-chord { padding: 0.3rem 0.55rem; white-space: nowrap; }
 .roll-chord.is-current { background: var(--accent-fill); color: var(--accent); }
+
+/* ---- Item 92: the slice line and the note properties box ---- */
+.roll-slice {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 0;
+  border-top: 2px dashed var(--roll-preview-line);
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.menu-sheet.note-props { min-width: 0; max-width: calc(100vw - 1rem); width: max-content; gap: 0.35rem; }
+.note-props-knobs { display: grid; grid-template-columns: repeat(3, minmax(3.6rem, auto)); gap: 0.3rem 0.5rem; justify-items: center; padding: 0.1rem 0.2rem; }
+.note-props-time { display: flex; align-items: flex-end; gap: 0.6rem; padding: 0.3rem 0.3rem 0.1rem; border-top: 1px solid var(--line-1); }
+.note-props-buttons { display: flex; gap: 0.35rem; justify-content: flex-end; padding: 0.15rem 0.2rem 0; }
+.note-props-buttons .pill-btn { min-width: 4.5rem; }
+.note-props-many { max-width: 15rem; }
