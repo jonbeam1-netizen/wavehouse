@@ -285,6 +285,7 @@ async function main() {
   await checkItem78(win, d);
   await checkBatch2(win, d);
   await checkItem83(win, d);
+  await checkItem80(win, d);
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
@@ -2848,6 +2849,55 @@ async function checkItem83(win, d) {
   const barsOk = bars.length > 0 && bars.every((b) => { const id = /** @type {HTMLElement} */ (b).dataset.id || ''; const i = b.querySelector('.kind-icon'); return !!song.tracks[id] && !!i && i.classList.contains('kind-' + song.tracks[id].kind) && b.firstElementChild === i; });
   check('item 83: each bar of the Instruments bar starts with the symbol of its instrument\'s kind', barsOk, String(bars.length) + ' bars');
   if (d.ui().browserOpen) d.act('paneToggle', { id: 'browser' });
+}
+
+/**
+ * Item 80: the Clone button right after "+" by the top bar's pattern picker: a real click makes a copy
+ * of the picked pattern with every instrument's notes, right after it, and picks it; one undo step
+ * takes it back; Ctrl+Shift+C does the same; its hint is the one Jon approved.
+ * @param {any} win
+ * @param {any} d
+ * @returns {Promise<void>}
+ */
+async function checkItem80(win, d) {
+  const doc = win.document;
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+  d.act('cancel');
+  d.act('newSong');
+  await sleep(600);
+  const song = () => d.song();
+  const drums = song().trackOrder.find((/** @type {string} */ t) => song().tracks[t].kind === 'drums');
+  const synth = song().trackOrder.find((/** @type {string} */ t) => song().tracks[t].kind === 'synth');
+  let g = 0;
+  for (const s of [0, 8]) d.act('stepSet', { trackId: drums, pitch: 36, tick: s * 24, grid: 24, on: true, phase: 'start', gesture: 'pc80-' + (++g) });
+  d.act('trackSelect', { id: synth });
+  d.act('rollAdd', { pitch: 64, start: 48, gesture: 'pc80-' + (++g) });
+  await shown(d);
+  const p1 = d.ui().patternId;
+  const notes = (/** @type {string} */ pid) => JSON.stringify(Object.keys(song().patterns[pid].parts).sort().map((t) => Object.values(song().patterns[pid].parts[t].notes).map((/** @type {any} */ n) => [n.pitch, n.start]).sort()));
+  const hash0 = d.hash();
+  const btn = doc.querySelector('.topbar .pat-picker-clone');
+  const add = doc.querySelector('.topbar .pat-picker-add:not(.pat-picker-clone)');
+  check('item 80: the Clone button sits right after "+" by the pattern picker', !!btn && !!add && add.nextElementSibling === btn
+    && btn.getBoundingClientRect().left >= add.getBoundingClientRect().right, btn ? btn.className : 'none');
+  if (btn) press(win, btn);
+  await shown(d);
+  const order = song().patternOrder;
+  const p2 = d.ui().patternId;
+  check('item 80: a click on Clone makes a copy of the picked pattern with every instrument\'s notes, right after it, and picks the copy',
+    order.length === 2 && order[0] === p1 && order[1] === p2 && p2 !== p1 && notes(p2) === notes(p1) && notes(p1) !== '[]', JSON.stringify({ order, p2, n1: notes(p1), n2: p2 && song().patterns[p2] ? notes(p2) : '' }));
+  d.act('undo');
+  await shown(d);
+  check('item 80: one Undo takes the clone back', d.hash() === hash0 && song().patternOrder.length === 1);
+  d.act('trackSelect', { id: synth });
+  win.dispatchEvent(new win.KeyboardEvent('keydown', { code: 'KeyC', key: 'C', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+  win.dispatchEvent(new win.KeyboardEvent('keyup', { code: 'KeyC', key: 'C', ctrlKey: true, shiftKey: true, bubbles: true }));
+  await shown(d);
+  check('item 80: Ctrl+Shift+C clones the picked pattern too', song().patternOrder.length === 2 && d.ui().patternId === song().patternOrder[1], JSON.stringify(song().patternOrder));
+  const hint = d.hints && d.hints.about && btn ? JSON.stringify(d.hints.about(btn)) : '';
+  check('item 80: its hint says "Clone this pattern: a copy with every instrument\'s notes"', hint.includes('Clone this pattern: a copy with every instrument\'s notes'), hint.slice(0, 200));
+  d.act('undo');
+  await shown(d);
 }
 
 /**

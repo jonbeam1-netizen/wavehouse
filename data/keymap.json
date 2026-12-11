@@ -35,6 +35,7 @@
     { "code": "Backspace", "action": "deleteSelection" },
     { "code": "Escape", "action": "cancel" },
     { "code": "KeyC", "ctrl": true, "action": "copy" },
+    { "code": "KeyC", "ctrl": true, "shift": true, "action": "patternClone" },
     { "code": "KeyV", "ctrl": true, "action": "paste" },
     { "code": "KeyD", "ctrl": true, "action": "duplicate" },
     { "code": "KeyB", "ctrl": true, "action": "duplicate" },

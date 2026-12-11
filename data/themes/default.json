@@ -721,11 +721,12 @@
     {"name": "hint-bar-text", "value": "var(--text-2)", "about": "The hint bar: the sentence on what it does.", "group": "Hint bar"},
     {"name": "hint-bar-idle", "value": "var(--text-3)", "about": "The hint bar: the line it shows when the pointer is over nothing.", "group": "Hint bar"},
     {"name": "topbar-band-wide", "value": "116", "about": "The top bar: the least room (in rem, a plain number) for the wide band, with every window button on show. Below it the window buttons fold into a Windows menu (item 59).", "group": "Top bar bands"},
-    {"name": "topbar-band-mid", "value": "95", "about": "The top bar: the least room (in rem) for the middle band. Below it the song's name and menu move to the second row and some captions are left out, so the bar keeps two rows.", "group": "Top bar bands"},
-    {"name": "topbar-band-snug", "value": "103", "about": "The top bar: the least room (in rem) for the middle band with every caption. Below it (down to the narrow band) the count-in button's caption and the position's caption (\"Bar\") are left out, so Tap tempo (batch 1) and the Loop switch (batch 2) have room.", "group": "Top bar bands"},
+    {"name": "topbar-band-mid", "value": "95.5", "about": "The top bar: the least room (in rem) for the middle band. Below it the song's name and menu move to the second row and some captions are left out, so the bar keeps two rows.", "group": "Top bar bands"},
+    {"name": "topbar-band-snug", "value": "105", "about": "The top bar: the least room (in rem) for the middle band with every caption. Below it (down to the narrow band) the count-in button's caption and the position's caption (\"Bar\") are left out, and the pattern picker is narrower (pat-picker-w-snug), so Tap tempo (batch 1), the Loop switch and Clone (batch 2) have room.", "group": "Top bar bands"},
     {"name": "topbar-band-tight", "value": "80", "about": "The top bar: the least room (in rem) for the narrow band. Below it (a very small window) the Voices / Load readout and the position's caption are left out, and the hint bar and the pattern picker get narrower, so the bar still keeps two rows.", "group": "Top bar bands"},
     {"name": "hint-bar-w-tight", "value": "9rem", "about": "The hint bar: its least width in a very small window (below the narrow band).", "group": "Top bar bands"},
     {"name": "pat-picker-w-tight", "value": "6rem", "about": "The pattern picker in the top bar: its width in a very small window (below the narrow band).", "group": "Top bar bands"},
+    {"name": "pat-picker-w-snug", "value": "7.5rem", "about": "The pattern picker in the top bar: its width in the snug band (the low end of the middle band), so Clone fits (item 80).", "group": "Top bar bands"},
     {"name": "topbar-row-h", "value": "2.3rem", "about": "The top bar: the height of each of its two rows, in every band, so the bar never changes height while the browser window is resized (item 59).", "group": "Top bar bands"}
   ]
 }

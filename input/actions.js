@@ -120,6 +120,11 @@ export const ACTION_PATTERN_COLOR = 'patternColor';
  * 'delete' (the pattern and its blocks on the playlist; the last pattern leaves a fresh empty one).
  */
 export const ACTION_PATTERN_TOOL = 'patternTool';
+/**
+ * Item 80: clone the picked pattern (the Clone button beside "+" in the top bar, Ctrl+Shift+C): the
+ * pattern menu's Duplicate on the picked pattern; the copy is picked. {}
+ */
+export const ACTION_PATTERN_CLONE = 'patternClone';
 /** Fold a drum kit to one row in the sequencer or open it into a row per drum; open a synth into step rows or fold it. { id } */
 export const ACTION_SEQ_FOLD = 'seqFold';
 /** Hear a drum pad (and pick it in the drum panel). { pad } (an index, as a string) */

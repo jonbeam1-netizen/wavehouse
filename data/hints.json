@@ -130,6 +130,11 @@
       "text": "While the music plays, the view turns the page when the play marker runs off it.",
       "how": "Click: on or off (Playlist and Piano roll, kept on this PC) · Scrolling by hand pauses it"
     },
+    "patternClone": {
+      "name": "Clone",
+      "text": "Clone this pattern: a copy with every instrument's notes",
+      "how": "Click · Ctrl+Shift+C · the copy is picked"
+    },
     "compactToggle": {
       "name": "Compact",
       "text": "Narrower columns at the left of the Sequencer and the Playlist: more room for steps and blocks.",

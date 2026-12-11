@@ -381,7 +381,7 @@ never jump when the browser window is resized. What fits is picked by the room t
 |---|---|
 | `topbar-band-wide` | The window buttons fold into a "Windows" menu. |
 | `topbar-band-mid` | The song's name and menu move to the second row; the game's name, the count-in's caption, the Voices / Load captions and the master meter are left out (the play-test number stays). |
-| `topbar-band-snug` | The low end of the middle band: the count-in's caption and the position's caption ("Bar") are left out, so Tap tempo and the Loop switch fit. |
+| `topbar-band-snug` | The low end of the middle band: the count-in's caption and the position's caption ("Bar") are left out and the pattern picker narrows (`pat-picker-w-snug`), so Tap tempo, the Loop switch and Clone fit. |
 | `topbar-band-tight` | A very small window: also the Voices / Load readout and the position's caption go, and the hint bar (`hint-bar-w-tight`) and the pattern picker (`pat-picker-w-tight`) get narrower. |
 
 ## Values that hold still (item 51)

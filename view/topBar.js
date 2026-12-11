@@ -293,9 +293,9 @@ export function createTopBar(ctx) {
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     // The least room (in rem) for each band: theme values (data/themes/default.json, "Top bar bands").
     const wide = W.tokenNumber('--topbar-band-wide', 116);
-    const mid = W.tokenNumber('--topbar-band-mid', 95);
+    const mid = W.tokenNumber('--topbar-band-mid', 95.5);
     const tight = W.tokenNumber('--topbar-band-tight', 80);
-    const snug = W.tokenNumber('--topbar-band-snug', 100);
+    const snug = W.tokenNumber('--topbar-band-snug', 105);
     const key = room.w + 'x' + room.h + '@' + rem + ':' + wide + ':' + mid + ':' + tight + ':' + snug;
     if (key === bandRoom) return;
     bandRoom = key;

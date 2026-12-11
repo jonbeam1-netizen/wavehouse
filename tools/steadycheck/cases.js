@@ -578,6 +578,20 @@ export const CASES = [
     after: async (c) => { const l = c.keep.loop0; c.d.sessionStore.request({ op: 'loopSet', on: l.on, startStep: l.startStep, endStep: l.endStep }); await c.size(1920, 1080); },
     sameWidthOk: true,
   })),
+  // Item 80: Clone by the pattern picker: the picked pattern becomes its copy (a new name), then Undo.
+  ...[1920, 1366].map((w) => /** @type {Case} */ ({
+    item: 'T10', name: 'top bar at ' + w + ' px: Clone pressed, the copy picked, then undone (nothing beside the picker moves)',
+    prep: async (c) => { await c.size(w, w === 1920 ? 1080 : 768); c.keep.pats0 = c.d.song().patternOrder.length; },
+    subject: (c) => c.q('.topbar .pat-picker-name'),
+    text: (c) => c.d.song().patternOrder.length + ' patterns',
+    around: (c) => [...barKids(c), ...all(c.q('.topbar'), '.tbtn, .pill-btn, .numbox, .pat-picker-add, .pat-picker-step')],
+    states: [
+      (c) => { c.d.act('patternClone'); },
+      (c) => { while (c.d.song().patternOrder.length > c.keep.pats0 && c.d.store.canUndo()) c.d.store.undo(); },
+    ],
+    after: async (c) => { await c.size(1920, 1080); },
+    sameWidthOk: true,
+  })),
   // Batch 1 (item 23 G): a sound clicked in the browser is heard and lit, then goes out (nothing moves).
   {
     item: 'B1', name: 'browser: a synth sound clicked is lit while it is heard, then goes out (nothing beside it moves)',

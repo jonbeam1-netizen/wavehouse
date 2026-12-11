@@ -20,7 +20,7 @@ import { TRACK_COLORS } from '../song/song.js';
 import { patternName, patternTint, partsWithNotes, blocksOf } from './patterns.js';
 import {
   ACTION_CANCEL, ACTION_MENU, ACTION_PATTERN_PICK, ACTION_PATTERN_NEW, ACTION_PATTERN_STEP, ACTION_PATTERN_MENU,
-  ACTION_PATTERN_NAME, ACTION_PATTERN_COLOR, ACTION_PATTERN_TOOL,
+  ACTION_PATTERN_NAME, ACTION_PATTERN_COLOR, ACTION_PATTERN_TOOL, ACTION_PATTERN_CLONE,
 } from '../input/actions.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
@@ -244,6 +244,13 @@ export function createPatternPicker() {
   const text = W.el('span', 'pat-name');
   name.append(mark, text, W.el('span', 'choice-caret'));
   const add = button('pat-picker-add', '+', ACTION_PATTERN_NEW, undefined, 'New empty pattern (it is picked at once)');
+  // Item 80: Clone the picked pattern (its words are in data/hints.json, "patternClone"): two squares,
+  // one over the other.
+  const clone = button('pat-picker-add pat-picker-clone', '', ACTION_PATTERN_CLONE);
+  clone.setAttribute('aria-label', 'Clone this pattern');
+  const cloneIcon = W.svg('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' });
+  cloneIcon.append(W.svg('path', { d: 'M5.5 2.5h7a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z' }), W.svg('path', { d: 'M4.5 4.5h-1a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1v-1' }));
+  clone.append(cloneIcon);
   const box = W.el('div', 'pat-picker-box');
   box.append(prev, name, next);
 
@@ -259,7 +266,7 @@ export function createPatternPicker() {
   sheet.append(W.el('p', 'menu-title', 'Patterns'), items, W.el('div', 'menu-rule'), addLine);
   pop.append(backdrop, sheet);
   const menu = createPatternMenu('bar');
-  root.append(box, add, pop, menu.el);
+  root.append(box, add, clone, pop, menu.el);
   let key = '';
 
   return {

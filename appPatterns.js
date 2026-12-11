@@ -471,6 +471,8 @@ export function createPatternActions(deps) {
         return true;
       }
       case A.ACTION_PATTERN_TOOL: patternTool(a); return true;
+      // Item 80: Clone (top bar, Ctrl+Shift+C) is Duplicate on the picked pattern.
+      case A.ACTION_PATTERN_CLONE: patternTool({ tool: 'duplicate', id: ui.patternId }); return true;
       // The pattern list of the playlist: a pattern dragged to another place in the list.
       case A.ACTION_ITEM_DRAG:
         if (a.group !== 'patterns') return false;
