@@ -66,7 +66,7 @@
 import * as W from './widgets/index.js';
 import {
   patternAt, shownStepsAt, drawNotesPicture, notesByPitch, rowExtent, pickedRow, synthRows, synthLine, noteName,
-  addRowPitch, patternName, patternTint, BEAT_TICKS, BAR_TICKS,
+  addRowPitch, BEAT_TICKS, BAR_TICKS,
 } from './patterns.js';
 import { TICKS_PER_STEP, DRUM_BASE_PITCH, RANGES, DEFAULTS, hasRowLength, playsKeys } from '../song/song.js';
 import { iconSvg, padIcon, kindIcon } from './drumIcons.js';
@@ -77,6 +77,7 @@ import { evenSpread } from '../input/paramMath.js';
 import { createPresenceLayer } from './presence.js';
 import { createSeqLane, LANES } from './seqLane.js';
 import { createSeqMenu } from './seqMenu.js';
+import { createPatternPicker } from './patternList.js';
 import { createMixBox, createRouteMenu } from './mixRoute.js';
 import { instWindowOf } from '../windows.js';
 import {
@@ -258,10 +259,11 @@ export function createSequencerPane(ctx) {
   const maxTracks = ctx.defs.limits.maxTracks;
 
   // ---- head tools: which pattern, its length, grid, swing, the hidden-notes hint, the lane switch ----
-  const chip = W.el('span', 'pattern-chip seq-pattern-chip');
-  const chipName = W.el('span', 'pattern-chip-name');
-  chip.append(W.el('span', 'pattern-chip-dot'), chipName);
-  chip.dataset.hint = 'The picked pattern: every row here is one instrument inside it. Pick another in the top bar, in the playlist’s pattern list, or by clicking a block on the playlist.';
+  // Item 114: the picked pattern's name is the top bar's pattern picker (arrows, a click opens the
+  // list of the song's patterns, right click its menu), without the New / Clone buttons.
+  const picker = createPatternPicker('seq');
+  const chip = picker.el;
+  chip.classList.add('seq-pattern-picker');
   // Item 66: a pattern is as long as what is in it (whole bars). The read-out says how long it is
   // now; "Show" picks how many bars the grid shows at least (this player's view only), so hits can
   // be painted into the next bars: the pattern grows to take them.
@@ -1237,8 +1239,7 @@ export function createSequencerPane(ctx) {
       shownUi = ui;
       steps = shownStepsAt(song, ui);
       const pat = song.patterns[ui.patternId] || null;
-      W.setText(chipName, pat ? patternName(song, pat.id) : 'No pattern');
-      chip.style.setProperty('--pattern-color', patternTint(pat));
+      picker.update(song, ui);
       // The lit tab says how many bars the grid shows (the pattern's own length when that is more).
       const shownTab = PATTERN_LENGTHS.find((l) => Number(l.id) >= steps) || PATTERN_LENGTHS[PATTERN_LENGTHS.length - 1];
       lengths.update({ selected: shownTab.id });

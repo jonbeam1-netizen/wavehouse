@@ -653,6 +653,8 @@ export function createSongActions(deps) {
       case A.ACTION_MENU: {
         const id = String(a.id || '');
         ui.confirmRemove = '';
+        // Item 114: the sequencer's pattern list is drawn by the sequencer.
+        if (id === 'patterns-seq' || ui.menu === /** @type {any} */ ('patterns-seq')) redraw('seq');
         ui.menu = ui.menu === id ? '' : /** @type {any} */ (id);
         if (id === 'export' && ui.exporting !== 'working') {
           ui.exporting = '';

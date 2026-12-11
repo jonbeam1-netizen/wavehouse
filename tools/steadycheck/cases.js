@@ -1035,8 +1035,8 @@ export const CASES = [
   {
     item: 'Q1', name: 'sequencer head: the picked pattern renamed from short to long',
     prep: async (c) => { await front(c, 'sequencer'); },
-    subject: (c) => c.q('.seq-pattern-chip .pattern-chip-name'),
-    around: (c) => [...kidsBut(c.q('.seq-pattern-chip') ? c.q('.seq-pattern-chip').parentElement : null, c.q('.seq-pattern-chip')), c.q('.seq-pattern-chip')],
+    subject: (c) => c.q('.seq-pattern-picker .pat-name'),
+    around: (c) => [...kidsBut(c.q('.seq-pattern-picker') ? c.q('.seq-pattern-picker').parentElement : null, c.q('.seq-pattern-picker')), c.q('.seq-pattern-picker')],
     states: ['P', LONG_NAME, 'Verse'].map((n) => (/** @type {Ctx} */ c) => { c.d.store.request({ op: 'patternSet', patternId: c.keep.pid, key: 'name', value: n }); }),
   },
   {

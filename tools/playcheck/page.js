@@ -1006,7 +1006,7 @@ async function checkLinks(win, d, ids) {
   const said = () => [
     text('.pat-picker-name .pat-name'),
     text('.pat-list .pat-row.is-picked .pat-name'),
-    text('.seq-pattern-chip'),
+    text('.seq-pattern-picker .pat-name'),
     text('.roll-pattern-chip'),
   ];
   /**
@@ -1187,7 +1187,7 @@ async function checkLinks(win, d, ids) {
     const id = ui().patternId;
     if (!song().patterns[id]) return false;
     const name = text('.pat-picker-name .pat-name');
-    return text('.pat-list .pat-row.is-picked .pat-name') === name && text('.seq-pattern-chip') === name;
+    return text('.pat-list .pat-row.is-picked .pat-name') === name && text('.seq-pattern-picker .pat-name') === name;
   }
 }
 

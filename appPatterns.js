@@ -437,19 +437,22 @@ export function createPatternActions(deps) {
       case A.ACTION_PATTERN_STEP: setPattern(ui.pattern + (Number(a.dir) < 0 ? -1 : 1)); return true;
       case A.ACTION_PATTERN_PICK:
         // From the top bar's list: the list closes.
-        if (ui.menu === 'patterns') ui.menu = '';
+        if (String(ui.menu).startsWith('patterns')) ui.menu = '';
         pickPattern(String(a.id || ''));
         redraw('top');
+        redraw('seq');
         return true;
       case A.ACTION_PATTERN_NEW:
-        if (ui.menu === 'patterns') ui.menu = '';
+        if (String(ui.menu).startsWith('patterns')) ui.menu = '';
         newPattern();
         redraw('top');
+        redraw('seq');
         return true;
       case A.ACTION_PATTERN_MENU: {
         // The top bar's picker always means the picked pattern; a row of the list names its own.
-        const from = a.from === 'bar' ? 'bar' : 'list';
-        const id = from === 'bar' ? ui.patternId : String(a.id || '');
+        // Item 114: the sequencer's picker ('seq') means the picked pattern too.
+        const from = a.from === 'bar' || a.from === 'seq' ? a.from : 'list';
+        const id = from !== 'list' ? ui.patternId : String(a.id || '');
         if (!store.song.patterns[id]) return true;
         const same = !!ui.patMenu && ui.patMenu.id === id && ui.patMenu.from === from;
         ui.patMenu = same ? null : { id, from };
@@ -457,6 +460,7 @@ export function createPatternActions(deps) {
         ui.openChoice = '';
         redraw('top');
         redraw('playlist');
+        redraw('seq');
         return true;
       }
       case A.ACTION_PATTERN_NAME: {

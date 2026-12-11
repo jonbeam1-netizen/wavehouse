@@ -88,7 +88,7 @@ import { createWinState } from './windows.js';
  *                                           make (0 = none yet); count 0 = not tapping
  * @property {number} seqShow                item 66: how many steps the sequencer shows at least (16, 32, 64, 128):
  *                                           this player's view only. A pattern's own length is what is in it
- * @property {{id: string, from: 'list'|'bar'}|null} patMenu   the open menu of a pattern (view/patternMenu.js):
+ * @property {{id: string, from: 'list'|'bar'|'seq'}|null} patMenu   the open menu of a pattern (view/patternMenu.js):
  *                                           which pattern, and whether it was opened from the playlist's
  *                                           pattern list or from the top bar's picker
  * @property {'pattern'|'song'} playMode     what Space plays: the picked pattern alone, or the song from the playlist

@@ -74,7 +74,7 @@ function fillRow(row, song, id, picked) {
 
 /**
  * The pattern menu.
- * @param {'list'|'bar'} from   which of the two places this one belongs to
+ * @param {'list'|'bar'|'seq'} from   which of the places this one belongs to (item 114: 'seq', the sequencer's picker)
  * @returns {{el: HTMLElement, update: (song: Song, ui: UiState, anchor: {left: number, top: number, bottom: number}|null) => void}}
  */
 export function createPatternMenu(from) {
@@ -226,19 +226,23 @@ export function createPatternList() {
 }
 
 /**
- * The pattern picker of the top bar.
+ * The pattern picker of the top bar. Item 114: the sequencer's head has one too (where 'seq'): its
+ * list is its own menu ('patterns-seq'), and it has no New / Clone buttons beside it (the list's
+ * last line makes a new pattern).
+ * @param {'bar'|'seq'} [where]
  * @returns {{el: HTMLElement, update: (song: Song, ui: UiState) => void}}
  */
-export function createPatternPicker() {
-  const root = W.el('div', 'pat-picker');
+export function createPatternPicker(where = 'bar') {
+  const menuId = where === 'bar' ? 'patterns' : 'patterns-' + where;
+  const root = W.el('div', 'pat-picker pat-picker-' + where);
   root.setAttribute('role', 'group');
   root.setAttribute('aria-label', 'Pattern');
   const prev = button('choice-step pat-picker-step', '‹', ACTION_PATTERN_STEP, { dir: '-1' }, 'The pattern before');
   const next = button('choice-step pat-picker-step', '›', ACTION_PATTERN_STEP, { dir: '1' }, 'The pattern after');
-  const name = button('pat-picker-name', '', ACTION_MENU, { id: 'patterns' });
+  const name = button('pat-picker-name', '', ACTION_MENU, { id: menuId });
   // Right click: the picked pattern's menu.
   name.dataset.context = ACTION_PATTERN_MENU;
-  name.dataset.from = 'bar';
+  name.dataset.from = where;
   name.setAttribute('aria-haspopup', 'listbox');
   const mark = W.el('span', 'pat-mark');
   const text = W.el('span', 'pat-name');
@@ -265,8 +269,9 @@ export function createPatternPicker() {
   const addLine = button('menu-item pat-sheet-add', '+ New pattern', ACTION_PATTERN_NEW, undefined, 'A new empty pattern at the end of the list, picked at once');
   sheet.append(W.el('p', 'menu-title', 'Patterns'), items, W.el('div', 'menu-rule'), addLine);
   pop.append(backdrop, sheet);
-  const menu = createPatternMenu('bar');
-  root.append(box, add, clone, pop, menu.el);
+  const menu = createPatternMenu(where);
+  if (where === 'bar') root.append(box, add, clone, pop, menu.el);
+  else root.append(box, pop, menu.el);
   let key = '';
 
   return {
@@ -282,7 +287,7 @@ export function createPatternPicker() {
         + 'The sequencer and the piano roll show it, and a click on the playlist places it. Click for the list of patterns; right click for its menu.';
       prev.disabled = at <= 0;
       next.disabled = at < 0 || at >= song.patternOrder.length - 1;
-      const open = ui.menu === 'patterns';
+      const open = ui.menu === menuId;
       W.setClass(name, 'is-open', open);
       name.setAttribute('aria-expanded', open ? 'true' : 'false');
       pop.hidden = !open;
@@ -305,7 +310,7 @@ export function createPatternPicker() {
         }
       } else key = '';
       const m = ui.patMenu;
-      menu.update(song, ui, m && m.from === 'bar' ? box.getBoundingClientRect() : null);
+      menu.update(song, ui, m && m.from === where ? box.getBoundingClientRect() : null);
     },
   };
 }
