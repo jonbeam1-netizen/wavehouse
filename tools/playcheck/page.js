@@ -283,6 +283,7 @@ async function main() {
   await checkBatch1(win, d);
   await checkItem26();
   await checkItem78(win, d);
+  await checkBatch2(win, d);
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
@@ -2602,6 +2603,182 @@ async function checkItem75(win, d) {
   const hint = d.hints && d.hints.about ? JSON.stringify(d.hints.about(doc.querySelector('.pane-playlist .pl-zoom'))) : '';
   check('item 75: the zoom fader\'s hint says the wheel over the ruler zooms too', /wheel over the ruler/.test(hint), hint.slice(0, 200));
   for (const x of d.windows.list()) if (x.shown) d.windows.hide(x.id);
+}
+
+/**
+ * Batch 2, with real pointer events:
+ *   - item 79: on the playlist's ruler the loop region's ends are grabbed (cursor, bright bar) and
+ *     dragged (snapped), its inside drags the whole region, a drag outside it draws a new one, a plain
+ *     click still sets the play start, the wheel over it still zooms; none of it is a song change;
+ *   - item 23 E: the Loop switch in the top bar turns the loop on and off (lit; the playlist's too);
+ *   - item 22 H: Follow (on from the start) turns the playlist's and the piano roll's page while
+ *     playing; a hand scroll away makes it wait; Follow off and on again brings it back.
+ * @param {any} win
+ * @param {any} d
+ * @returns {Promise<void>}
+ */
+async function checkBatch2(win, d) {
+  const doc = win.document;
+  const ui = () => d.ui();
+  const sess = () => d.sessionStore.session;
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+  d.act('cancel');
+  if (sess().playing) d.act('stop');
+  await until(() => !d.meter().playing, 3000);
+  d.act('newSong');
+  await sleep(600);
+  d.windows.layout('default');
+  d.windows.show('playlist');
+  d.windows.front('playlist');
+  await shown(d);
+  await sleep(300);
+  const canvas = /** @type {HTMLElement|null} */ (doc.querySelector('.pane-playlist .pl-canvas'));
+  if (!canvas) { check('batch 2: the playlist on show', false, 'no canvas'); return; }
+  const root = doc.getElementById('game');
+  const pl = ui().playlist;
+  // Beat snap (4 steps), 6 px a step, from the song's start; a loop over bars 2 and 3, off.
+  pl.snap = 4;
+  pl.zoomX = 6;
+  pl.scrollX = 0;
+  d.act('viewChange', { view: 'playlist', dx: 0, dy: 0, zoom: 1, anchor: 0 });
+  d.sessionStore.request({ op: 'loopSet', on: false, startStep: 16, endStep: 48 });
+  await shown(d);
+  const r = canvas.getBoundingClientRect();
+  const rulerH = doc.querySelector('.pane-playlist .pl-corner').getBoundingClientRect().height;
+  const y = r.top + rulerH * 0.7;
+  const xAt = (/** @type {number} */ step) => r.left + (step - ui().playlist.scrollX) * ui().playlist.zoomX;
+  const loop = () => { const l = sess().loop; return { on: l.on, a: l.startStep, b: l.endStep }; };
+  const hash0 = d.hash();
+  const undo0 = d.store.canUndo();
+  /** @param {number} x @returns {Promise<void>} */
+  const hover = async (x) => {
+    canvas.dispatchEvent(new win.PointerEvent('pointermove', { clientX: x, clientY: y, button: 0, buttons: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: true, cancelable: true }));
+    await shown(d);
+    await sleep(60);
+  };
+
+  // ---- item 79: the ends
+  await hover(xAt(16) + 2);
+  const grip = /** @type {HTMLElement|null} */ (doc.querySelector('.pane-playlist .pl-loop-grip'));
+  check('item 79: over the loop region\'s left end the pointer grabs it (a resize cursor, the bright bar on it)',
+    !!pl.hover && pl.hover.part === 'loopStart' && canvas.style.cursor === 'ew-resize' && !!grip && !grip.hidden,
+    JSON.stringify({ hover: pl.hover, cursor: canvas.style.cursor, grip: grip && !grip.hidden }));
+  await hover(xAt(30));
+  check('item 79: inside the loop region the pointer can move it (a hand cursor), the bar goes', !!pl.hover && pl.hover.part === 'loop' && canvas.style.cursor === 'grab' && !!grip && grip.hidden,
+    JSON.stringify({ hover: pl.hover, cursor: canvas.style.cursor }));
+  await dragAt(win, canvas, xAt(16) + 2, y, xAt(8) + 3, y);
+  await shown(d);
+  check('item 79: dragging the left end moves only it, to the nearest beat, and turns the loop on', JSON.stringify(loop()) === JSON.stringify({ on: true, a: 8, b: 48 }), JSON.stringify(loop()));
+  await dragAt(win, canvas, xAt(48) - 2, y, xAt(64) - 4, y);
+  await shown(d);
+  check('item 79: dragging the right end moves only it (snapped)', JSON.stringify(loop()) === JSON.stringify({ on: true, a: 8, b: 64 }), JSON.stringify(loop()));
+  await dragAt(win, canvas, xAt(64) - 2, y, xAt(2), y);
+  await shown(d);
+  check('item 79: the right end dragged past the left one stops a beat after it', JSON.stringify(loop()) === JSON.stringify({ on: true, a: 8, b: 12 }), JSON.stringify(loop()));
+  d.sessionStore.request({ op: 'loopSet', on: true, startStep: 8, endStep: 64 });
+  await shown(d);
+  // ---- the inside
+  await dragAt(win, canvas, xAt(30), y, xAt(46) + 1, y);
+  await shown(d);
+  check('item 79: dragging inside the loop region moves all of it, its length kept (snapped)', JSON.stringify(loop()) === JSON.stringify({ on: true, a: 24, b: 80 }), JSON.stringify(loop()));
+  // ---- a new one outside
+  await dragAt(win, canvas, xAt(90) + 1, y, xAt(110) + 1, y);
+  await shown(d);
+  check('item 79: a drag on the ruler outside the region draws a new one (beat to beat)', JSON.stringify(loop()) === JSON.stringify({ on: true, a: 88, b: 112 }), JSON.stringify(loop()));
+  // ---- a plain click, inside it and on an end: the play start, the region stays
+  const before = JSON.stringify(loop());
+  tap(win, canvas, xAt(97) + 1, y);
+  await shown(d);
+  const seekIn = sess().fromStep;
+  tap(win, canvas, xAt(112) - 1, y);
+  await shown(d);
+  check('item 79: a plain click inside the region or on its end still sets where the song plays from (snapped), the region stays',
+    seekIn === 96 && sess().fromStep === 108 && JSON.stringify(loop()) === before, JSON.stringify({ seekIn, seekEnd: sess().fromStep, loop: loop() }));
+  // ---- the wheel over the region still zooms (item 75)
+  const z0 = ui().playlist.zoomX;
+  canvas.dispatchEvent(new win.WheelEvent('wheel', { deltaY: -120, deltaX: 0, deltaMode: 0, clientX: xAt(100), clientY: y, bubbles: true, cancelable: true }));
+  await shown(d);
+  await sleep(80);
+  check('item 79: the wheel over the loop region still zooms in time', ui().playlist.zoomX > z0 * 1.05, JSON.stringify({ z0, z1: ui().playlist.zoomX }));
+  check('item 79: none of it changed the song or made an undo step (the loop is the room\'s, like Play)', d.hash() === hash0 && d.store.canUndo() === undo0);
+  root.dispatchEvent(new win.PointerEvent('pointermove', { clientX: r.left + 5, clientY: r.bottom - 5, buttons: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: true }));
+
+  // ---- item 23 E: the Loop switch in the top bar
+  const topLoop = doc.querySelector('.topbar .loop-btn');
+  const plLoop = [...doc.querySelectorAll('.pane-playlist .pl-head-btn')].find((b) => b.textContent === 'Loop');
+  if (topLoop) press(win, topLoop);
+  await shown(d);
+  const offNow = !sess().loop.on && !!topLoop && !topLoop.classList.contains('is-lit') && !!plLoop && !plLoop.classList.contains('is-on');
+  if (topLoop) press(win, topLoop);
+  await shown(d);
+  check('item 23 E: the Loop switch in the top bar turns the loop off and on again, lit while on (the playlist\'s Loop shows the same)',
+    offNow && sess().loop.on && topLoop.classList.contains('is-lit') && !!plLoop && plLoop.classList.contains('is-on') && topLoop.getAttribute('aria-pressed') === 'true',
+    JSON.stringify({ offNow, on: sess().loop.on, top: topLoop && topLoop.className }));
+  const hint = d.hints && d.hints.about && topLoop ? JSON.stringify(d.hints.about(topLoop)) : '';
+  check('item 23 E: its hint says what it does (data/hints.json)', /loop region/.test(hint), hint.slice(0, 200));
+
+  // ---- item 22 H: Follow on the playlist
+  const followBtn = [...doc.querySelectorAll('.pane-playlist .pl-head-btn')].find((b) => b.textContent === 'Follow');
+  check('item 22 H: the playlist has a Follow switch, on from the start', !!followBtn && followBtn.classList.contains('is-on') && ui().follow === true,
+    JSON.stringify({ btn: !!followBtn, follow: ui().follow }));
+  const bpm0 = d.song().bpm;
+  d.store.request({ op: 'songSet', key: 'bpm', value: 240 });
+  // About 3 bars on view (a page starts on a bar from 2 bars on view).
+  pl.zoomX = r.width / 48;
+  pl.scrollX = 0;
+  d.act('viewChange', { view: 'playlist', dx: 0, dy: 0, zoom: 1, anchor: 0 });
+  d.sessionStore.request({ op: 'loopSet', on: true, startStep: 0, endStep: 96 });
+  d.sessionStore.request({ op: 'seek', step: 0 });
+  await shown(d);
+  const visible = () => r.width / ui().playlist.zoomX;
+  d.act('tabSelect', { group: 'playMode', id: 'song' });
+  d.act('playToggle');
+  const paged = await until(() => { const m = d.meter(); return m.playing && ui().playlist.scrollX >= 16 && ui().playlist.scrollX % 16 === 0; }, 8000);
+  const m1 = d.meter();
+  check('item 22 H: playing the song, the playlist turns its page when the marker runs off it (the page starts on a bar, the marker on view)',
+    paged && m1.step >= ui().playlist.scrollX - 1 && m1.step < ui().playlist.scrollX + visible() + 2,
+    JSON.stringify({ paged, step: m1.step, scrollX: ui().playlist.scrollX, visible: visible() }));
+  // A hand scrolls far away: the view stays where the hand put it.
+  d.act('viewChange', { view: 'playlist', dx: 400, dy: 0, zoom: 1, anchor: 0 });
+  const away = ui().playlist.scrollX;
+  await sleep(1500);
+  check('item 22 H: after a hand scrolled the playlist away from the marker, it stays there (following waits)', ui().playlist.scrollX === away && ui().followHeld.playlist,
+    JSON.stringify({ away, now: ui().playlist.scrollX }));
+  if (followBtn) press(win, followBtn);
+  await shown(d);
+  const offState = ui().follow === false && !!followBtn && !followBtn.classList.contains('is-on');
+  if (followBtn) press(win, followBtn);
+  const back = await until(() => ui().playlist.scrollX < 96, 4000);
+  check('item 22 H: Follow off (unlit), then on again: the playlist goes back to the marker', offState && ui().follow === true && back, JSON.stringify({ offState, scrollX: ui().playlist.scrollX }));
+  d.act('stop');
+  await until(() => !d.meter().playing, 3000);
+
+  // ---- item 22 H: the piano roll, Pattern mode, a 4-bar pattern zoomed far in
+  const song = d.song();
+  const synth = song.trackOrder.find((/** @type {string} */ t) => song.tracks[t].kind === 'synth');
+  d.act('trackSelect', { id: synth });
+  d.store.request({ op: 'patternSet', patternId: ui().patternId, key: 'lengthSteps', value: 64 });
+  d.windows.show('pianoroll');
+  d.windows.front('pianoroll');
+  await shown(d);
+  await sleep(300);
+  const rollFollow = [...doc.querySelectorAll('.pane-pianoroll .roll-head-btn')].find((b) => b.textContent === 'Follow');
+  const rv = ui().roll;
+  rv.zoomX = 96;
+  rv.scrollX = 0;
+  d.act('viewChange', { view: 'roll', dx: 0, dy: 0, zoom: 1, anchor: 0 });
+  await shown(d);
+  d.act('tabSelect', { group: 'playMode', id: 'pattern' });
+  d.act('playToggle');
+  const rollPaged = await until(() => d.meter().playing && ui().roll.scrollX >= 1, 8000);
+  check('item 22 H: the piano roll has the same Follow switch (lit) and turns its page as the pattern plays',
+    !!rollFollow && rollFollow.classList.contains('is-on') && rollPaged, JSON.stringify({ btn: !!rollFollow, scrollX: ui().roll.scrollX }));
+  d.act('stop');
+  await until(() => !d.meter().playing, 3000);
+  check('batch 2: the speakers stay silent (muted)', d.outputPeakNow() === 0, String(d.outputPeakNow()));
+  d.store.request({ op: 'songSet', key: 'bpm', value: bpm0 });
+  d.sessionStore.request({ op: 'loopSet', on: false, startStep: 0, endStep: 64 });
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
 }
 
 /**

@@ -41,7 +41,7 @@ import { drawPatternPicture, blockPatternChoices, patternName, patternToken, pat
 import { STEPS_PER_BAR, TICKS_PER_STEP, placementOffset, placementQuiet } from '../song/song.js';
 import { sortedPoints, autoShape } from '../song/auto.js';
 import { PL_SNAPS, PL_TOOLS, PL_ZOOM, brushLength } from '../uiState.js';
-import { ACTION_LOOP_TOGGLE, ACTION_PLACE_MENU, ACTION_MARKER_ADD, ACTION_PLAYLIST_FIT, ACTION_COMPACT_TOGGLE } from '../input/actions.js';
+import { ACTION_LOOP_TOGGLE, ACTION_PLACE_MENU, ACTION_MARKER_ADD, ACTION_PLAYLIST_FIT, ACTION_COMPACT_TOGGLE, ACTION_FOLLOW_TOGGLE } from '../input/actions.js';
 import { createPresenceLayer } from './presence.js';
 import { createPlaylistMenu } from './playlistMenu.js';
 import { createPatternList } from './patternList.js';
@@ -133,7 +133,11 @@ export function createPlaylistPane(ctx) {
   snapBox.el.dataset.hint = 'Snap: what blocks, the loop and the play start land on: bars, beats or single steps. Hold Alt while dragging for single steps.';
   const blockBtn = button('pill-btn pl-head-btn pl-block-btn', 'Block', ACTION_PLACE_MENU, 'The picked blocks: name, colour, which pattern they play, a copy of their own, split, loop, duplicate');
   const markerBtn = button('pill-btn pl-head-btn', '+ Marker', ACTION_MARKER_ADD, 'Add a marker at the play start (or double-click the ruler). Click a marker to play from it, drag it to move it, double-click it to name it, right click removes it.');
-  const loopBtn = button('pill-btn pl-head-btn', 'Loop', ACTION_LOOP_TOGGLE, 'Loop the region set on the ruler (drag along the ruler to set it; Ctrl+Shift+L puts it round the picked blocks)');
+  // The same switch as the top bar's Loop (batch 2): its words are in data/hints.json ("loopToggle").
+  const loopBtn = button('pill-btn pl-head-btn', 'Loop', ACTION_LOOP_TOGGLE);
+  // Batch 2 (item 22 H): follow the play marker (the same switch as the Piano roll's); its words are
+  // in data/hints.json ("followToggle").
+  const followBtn = button('pill-btn pl-head-btn follow-btn', 'Follow', ACTION_FOLLOW_TOGGLE);
   const spacer = W.el('span', 'pl-tools-space');
   const zoomX = W.createFader({
     def: { id: 'zoomX', name: 'Zoom in time', kind: 'number', min: PL_ZOOM.zoomX.min, max: PL_ZOOM.zoomX.max, default: PL_ZOOM.zoomX.start, curve: 'exp', unit: '' },
@@ -153,7 +157,7 @@ export function createPlaylistPane(ctx) {
   zooms.append(W.el('span', 'pl-zoom-mark', '↔'), zoomX.el, W.el('span', 'pl-zoom-mark', '↕'), zoomY.el, fitBtn);
   // Item 74: Compact (the same switch as the Sequencer's): its words are in data/hints.json.
   const compactBtn = button('pill-btn pl-head-btn compact-btn', 'Compact', ACTION_COMPACT_TOGGLE);
-  const tools = [toolTabs.el, snapCaption, snapBox.el, blockBtn, markerBtn, loopBtn, spacer, zooms, compactBtn];
+  const tools = [toolTabs.el, snapCaption, snapBox.el, blockBtn, markerBtn, loopBtn, followBtn, spacer, zooms, compactBtn];
 
   // ---- body ----
   const body = W.el('div', 'playlist');
@@ -197,7 +201,10 @@ export function createPlaylistPane(ctx) {
   const sharp = W.createSharpCanvas('pl-canvas', (c, w, h) => draw(c, w, h));
   const others = createPresenceLayer();
   sharp.canvas.dataset.hint = 'pl.grid';
-  area.append(sharp.canvas, over, head, others.el);
+  // Item 79: a bright bar on the end of the loop region under the pointer (it can be dragged).
+  const loopGrip = W.el('div', 'pl-loop-grip');
+  loopGrip.hidden = true;
+  area.append(sharp.canvas, over, loopGrip, head, others.el);
   main.append(corner, names, area);
   body.append(side, main, menu.el);
 
@@ -743,7 +750,21 @@ export function createPlaylistPane(ctx) {
         const f = flags[i];
         if (x >= f.x - 4 && x <= f.x + f.w + 1 && y <= f.h) return Object.assign(base, { part: /** @type {'marker'} */ ('marker'), markerId: f.id });
       }
-      return Object.assign(base, { part: /** @type {'ruler'} */ ('ruler') });
+      // Item 79: the loop region's ends are grabbed a few px either side of them; inside it, the
+      // whole region is moved (a narrow region keeps a third of itself for each end).
+      const loop = view.session.loop;
+      const a = xOf(loop.startStep);
+      const b = xOf(loop.endStep);
+      const grab = W.tokenPx('--pl-loop-grab', 6);
+      const inner = Math.min(grab, (b - a) / 3);
+      /** @type {'ruler'|'loopStart'|'loopEnd'|'loop'} */
+      let part = 'ruler';
+      if (loop.endStep > loop.startStep) {
+        if (x >= a - grab && x < a + inner) part = 'loopStart';
+        else if (x > b - inner && x <= b + grab) part = 'loopEnd';
+        else if (x >= a + inner && x <= b - inner) part = 'loop';
+      }
+      return Object.assign(base, { part, loop: { on: loop.on, startStep: loop.startStep, endStep: loop.endStep } });
     }
     const row = Math.floor((y - geo.rulerH) / geo.rowH) + geo.scrollY;
     const lane = row >= 0 && row < lanes ? row : -1;
@@ -822,10 +843,19 @@ export function createPlaylistPane(ctx) {
       }
     }
     preview.hidden = !painting;
+    // Item 79: the end of the loop region that a drag would move.
+    const edge = hv && view && (hv.part === 'loopStart' || hv.part === 'loopEnd') ? (hv.part === 'loopStart' ? view.session.loop.startStep : view.session.loop.endStep) : -1;
+    loopGrip.hidden = edge < 0;
+    if (edge >= 0) {
+      loopGrip.style.height = geo.rulerH + 'px';
+      loopGrip.style.transform = 'translateX(' + Math.round(xOf(edge)) + 'px)';
+    }
     let cursor = '';
     if (hv) {
       if (hv.part === 'blockStart' || hv.part === 'blockEnd') cursor = splitting ? 'crosshair' : 'ew-resize';
       else if (hv.part === 'block') cursor = splitting ? 'crosshair' : 'grab';
+      else if (hv.part === 'loopStart' || hv.part === 'loopEnd') cursor = 'ew-resize';
+      else if (hv.part === 'loop') cursor = 'grab';
       else if (hv.part === 'marker' || hv.part === 'ruler') cursor = 'pointer';
       else if (hv.part === 'row' && pl.tool === 'select') cursor = 'crosshair';
     }
@@ -911,6 +941,8 @@ export function createPlaylistPane(ctx) {
       zoomY.update({ value: pl.rowH });
       W.setClass(loopBtn, 'is-on', session.loop.on);
       loopBtn.setAttribute('aria-pressed', session.loop.on ? 'true' : 'false');
+      W.setClass(followBtn, 'is-on', !!ui.follow);
+      followBtn.setAttribute('aria-pressed', ui.follow ? 'true' : 'false');
       W.setClass(body, 'is-compact', !!ui.compact);
       W.setClass(compactBtn, 'is-on', !!ui.compact);
       compactBtn.setAttribute('aria-pressed', ui.compact ? 'true' : 'false');

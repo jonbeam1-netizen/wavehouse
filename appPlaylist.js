@@ -39,7 +39,7 @@
 import { STEPS_PER_BAR, MAX_SONG_STEPS, TRACK_COLORS, placementOffset, blockClip, clipLengthSteps, isAutoClip } from './song/song.js';
 import { blockPatternChoices } from './view/patterns.js';
 import { playlistViewport } from './view/playlistPane.js';
-import { PL_SNAPS, PL_TOOLS, PL_ZOOM, brushLength } from './uiState.js';
+import { PL_SNAPS, PL_TOOLS, PL_ZOOM, brushLength, followPage } from './uiState.js';
 import * as A from './input/actions.js';
 
 /** @typedef {import('./song/song.js').Edit} Edit */
@@ -172,6 +172,9 @@ export function createPlaylistActions(deps) {
       pl.zoomX = z;
     }
     if (a.zoomY && a.zoomY !== 1) pl.rowH = clamp(pl.rowH * a.zoomY, PL_ZOOM.rowH.min, PL_ZOOM.rowH.max);
+    // Batch 2 (item 22 H): a hand on the time (scroll or zoom sideways) and following waits while the
+    // play marker is away (see follow).
+    if ((a.dx || 0) !== 0 || (a.zoom && a.zoom !== 1)) ui.followHeld.playlist = true;
     pl.scrollX += a.dx || 0;
     rowRest += a.dy || 0;
     const whole = Math.trunc(rowRest);
@@ -179,6 +182,27 @@ export function createPlaylistActions(deps) {
     pl.scrollY += whole;
     keepInRange();
     redraw('playlist');
+  }
+
+  /**
+   * Batch 2 (item 22 H): follow the play marker. While the song plays and Follow is on, the playlist
+   * turns its page when the marker leaves the view. After the player scrolled or zoomed sideways by
+   * hand it waits until the marker is on view again (or the next Play), so a hand is never fought.
+   * @param {number|null} step   the song step playing now (null: the song is not playing)
+   * @param {boolean} started    Play was just pressed
+   * @returns {boolean} the view moved
+   */
+  function follow(step, started) {
+    if (started) ui.followHeld.playlist = false;
+    if (!ui.follow || step === null) return false;
+    const pl = ui.playlist;
+    const to = followPage(step, pl.scrollX, playlistViewport.w / pl.zoomX, STEPS_PER_BAR);
+    if (to === null) { ui.followHeld.playlist = false; return false; }
+    if (ui.followHeld.playlist) return false;
+    pl.scrollX = to;
+    keepInRange();
+    redraw('playlist');
+    return true;
   }
 
   /** @returns {number} the song step the last block ends on (0 for an empty playlist) */
@@ -881,7 +905,8 @@ export function createPlaylistActions(deps) {
         return true;
       }
       case A.ACTION_LOOP_SET:
-        sessionStore.request({ op: 'loopSet', on: true, startStep: a.startStep, endStep: a.endStep });
+        // A drag on the ruler turns the loop on; Escape mid-drag puts back what was (on: false too).
+        sessionStore.request({ op: 'loopSet', on: a.on !== false, startStep: a.startStep, endStep: a.endStep });
         ui.focus = 'playlist';
         redraw('playlist');
         return true;
@@ -959,5 +984,5 @@ export function createPlaylistActions(deps) {
     keepInRange();
   }
 
-  return { handle, deleteSelection, afterEdit, active };
+  return { handle, deleteSelection, afterEdit, active, follow };
 }

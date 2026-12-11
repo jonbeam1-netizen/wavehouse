@@ -44,7 +44,7 @@ import { LANES } from './seqLane.js';
 import { createPresenceLayer } from './presence.js';
 import { createRollLane, ROLL_LANE_ORDER } from './rollLane.js';
 import { createRollMenu } from './rollMenu.js';
-import { ACTION_ROLL_MENU, ACTION_ROLL_GHOSTS, ACTION_ROLL_LANE_TOGGLE } from '../input/actions.js';
+import { ACTION_ROLL_MENU, ACTION_ROLL_GHOSTS, ACTION_ROLL_LANE_TOGGLE, ACTION_FOLLOW_TOGGLE } from '../input/actions.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Note} Note */
@@ -111,6 +111,12 @@ function box(c, x, y, w, h, r) {
 }
 
 /**
+ * Batch 2 (item 22 H): how wide the roll's canvas was last drawn and where its time starts (the
+ * keys' width), CSS px, so following the play marker knows how many steps are on view.
+ */
+export const rollViewport = { w: 0, keysW: 0 };
+
+/**
  * @param {{defs: Defs}} ctx
  */
 export function createPianoRollPane(ctx) {
@@ -160,7 +166,10 @@ export function createPianoRollPane(ctx) {
   const zooms = W.el('div', 'roll-zooms');
   zooms.append(W.el('span', 'roll-zoom-mark', '↔'), zoomX.el, W.el('span', 'roll-zoom-mark', '↕'), zoomY.el);
   const laneBtn = button('pill-btn roll-head-btn', 'Lane', ACTION_ROLL_LANE_TOGGLE, 'Show or hide the lane under the notes (velocity, chance, repeat, pan, release, slide)');
-  const tools = [title, toolTabs.el, snapBox.el, scaleBtn, chordBtn, ghostBtn, toolsBtn, zooms, laneBtn];
+  // Batch 2 (item 22 H): follow the play marker (the same switch as the Playlist's); its words are in
+  // data/hints.json ("followToggle").
+  const followBtn = button('pill-btn roll-head-btn follow-btn', 'Follow', ACTION_FOLLOW_TOGGLE);
+  const tools = [title, toolTabs.el, snapBox.el, scaleBtn, chordBtn, ghostBtn, toolsBtn, followBtn, zooms, laneBtn];
 
   // ---- body ----
   const body = W.el('div', 'roll');
@@ -307,6 +316,8 @@ export function createPianoRollPane(ctx) {
     rectById = new Map();
     if (!view) return;
     measure();
+    rollViewport.w = w;
+    rollViewport.keysW = geo.keysW;
     const { song, ui, trackId, drums, len } = view;
     const t = song.tracks[trackId];
     if (!t) return;
@@ -973,6 +984,8 @@ export function createPianoRollPane(ctx) {
       zoomY.update({ value: r.rowH });
       W.setClass(laneBtn, 'is-on', r.laneOpen);
       laneBtn.setAttribute('aria-pressed', r.laneOpen ? 'true' : 'false');
+      W.setClass(followBtn, 'is-on', !!ui.follow);
+      followBtn.setAttribute('aria-pressed', ui.follow ? 'true' : 'false');
       W.setClass(ghostBtn, 'is-on', r.ghosts);
       ghostBtn.setAttribute('aria-pressed', r.ghosts ? 'true' : 'false');
       lane.el.hidden = !r.laneOpen || !t;

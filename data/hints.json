@@ -120,6 +120,16 @@
       "text": "Puts back what Undo took back.",
       "how": "Ctrl+Y"
     },
+    "loopToggle": {
+      "name": "Loop",
+      "text": "Song mode plays the loop region on the playlist's ruler over and over.",
+      "how": "Click: on or off (for the whole room) · Ctrl+Shift+L: loop round the picked blocks"
+    },
+    "followToggle": {
+      "name": "Follow",
+      "text": "While the music plays, the view turns the page when the play marker runs off it.",
+      "how": "Click: on or off (Playlist and Piano roll, kept on this PC) · Scrolling by hand pauses it"
+    },
     "compactToggle": {
       "name": "Compact",
       "text": "Narrower columns at the left of the Sequencer and the Playlist: more room for steps and blocks.",
@@ -447,8 +457,23 @@
     },
     "pl.grid.ruler": {
       "name": "Ruler",
-      "text": "Click to set where the song plays from. Drag to set a loop.",
-      "how": "Wheel: zoom in or out sideways"
+      "text": "Click to set where the song plays from. Drag to draw a new loop.",
+      "how": "Wheel: zoom in or out sideways · Double-click: marker"
+    },
+    "pl.grid.loopStart": {
+      "name": "Loop start",
+      "text": "Drag to move where the loop starts. A click sets where the song plays from.",
+      "how": "Alt: single steps · Esc while dragging: put it back"
+    },
+    "pl.grid.loopEnd": {
+      "name": "Loop end",
+      "text": "Drag to move where the loop ends. A click sets where the song plays from.",
+      "how": "Alt: single steps · Esc while dragging: put it back"
+    },
+    "pl.grid.loop": {
+      "name": "Loop",
+      "text": "The part of the song that loops. Drag to move it; drag an end to resize it.",
+      "how": "Click: play from here · Alt: single steps"
     },
     "pl.grid.marker": {
       "name": "Marker",

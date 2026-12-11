@@ -567,6 +567,17 @@ export const CASES = [
     after: async (c) => { if (c.d.song().bpm !== c.keep.bpm0) c.d.store.undo(); await c.size(1920, 1080); },
     sameWidthOk: true,
   })),
+  // Batch 2 (item 23 E): the Loop switch in the top bar, at the widest and the snug band.
+  ...[1920, 1366].map((w) => /** @type {Case} */ ({
+    item: 'T9', name: 'top bar at ' + w + ' px: the Loop switch off, on, off (lit while on; nothing beside it moves)',
+    prep: async (c) => { await c.size(w, w === 1920 ? 1080 : 768); c.keep.loop0 = Object.assign({}, c.d.sessionStore.session.loop); },
+    subject: (c) => c.q('.topbar .loop-btn'),
+    text: (c) => (c.q('.topbar .loop-btn.is-lit') ? 'on' : 'off'),
+    around: (c) => [...barKids(c), ...all(c.q('.topbar'), '.tbtn, .pill-btn, .view-toggle, .numbox')],
+    states: [false, true, false].map((on) => (/** @type {Ctx} */ c) => { if (c.d.sessionStore.session.loop.on !== on) c.d.act('loopToggle'); }),
+    after: async (c) => { const l = c.keep.loop0; c.d.sessionStore.request({ op: 'loopSet', on: l.on, startStep: l.startStep, endStep: l.endStep }); await c.size(1920, 1080); },
+    sameWidthOk: true,
+  })),
   // Batch 1 (item 23 G): a sound clicked in the browser is heard and lit, then goes out (nothing moves).
   {
     item: 'B1', name: 'browser: a synth sound clicked is lit while it is heard, then goes out (nothing beside it moves)',
@@ -1198,6 +1209,36 @@ export const CASES = [
       const extra = s.trackOrder.filter((/** @type {string} */ id) => ![c.keep.synth, c.keep.synth2, c.keep.drums, c.keep.sampler].includes(id));
       while (s.trackOrder.length > n && extra.length) c.d.store.request({ op: 'trackRemove', trackId: extra.pop() });
     }),
+  },
+  // ------------------------------------------------------------------ batch 2 (items 22 H, 79)
+  {
+    item: 'P3', name: 'Follow off, on (item 22 H): the Playlist\'s and the Piano roll\'s heads stay put, the switch in both too',
+    prep: async (c) => { c.d.windows.layout('default'); c.d.windows.show('pianoroll'); await c.settle(); },
+    subject: (c) => c.q('.pane-playlist .follow-btn'),
+    text: (c) => (c.d.ui().follow ? 'on' : 'off') + ' / ' + all(c.doc.body, '.follow-btn.is-on').length + ' lit',
+    around: (c) => {
+      const pl = c.q('.pane-playlist .follow-btn');
+      const roll = c.q('.pane-pianoroll .follow-btn');
+      return [...kids(pl ? pl.parentElement : null), ...kids(roll ? roll.parentElement : null)];
+    },
+    states: [false, true].map((on) => (/** @type {Ctx} */ c) => { if (c.d.ui().follow !== on) c.d.act('followToggle'); }),
+    after: (c) => { if (!c.d.ui().follow) c.d.act('followToggle'); },
+    sameWidthOk: true,
+  },
+  {
+    item: 'P4', name: 'the loop region on the playlist\'s ruler drawn, resized, moved, turned off (item 79; the head stays put)',
+    prep: async (c) => { await front(c, 'playlist'); c.keep.loop0 = Object.assign({}, c.d.sessionStore.session.loop); },
+    subject: (c) => c.q('.pane-playlist .pl-canvas'),
+    text: (c) => { const l = c.d.sessionStore.session.loop; return (l.on ? 'on ' : 'off ') + l.startStep + '-' + l.endStep; },
+    around: (c) => { const b = all(c.q('.pane-playlist'), '.pl-head-btn')[0]; return [...kids(b ? b.parentElement : null), ...all(c.q('.pane-playlist'), '.pl-head-btn')]; },
+    states: [
+      (c) => { c.d.act('loopSet', { startStep: 16, endStep: 48, phase: 'end' }); },
+      (c) => { c.d.act('loopSet', { startStep: 8, endStep: 48, phase: 'end' }); },
+      (c) => { c.d.act('loopSet', { startStep: 64, endStep: 104, phase: 'end' }); },
+      (c) => { c.d.act('loopSet', { startStep: 64, endStep: 104, on: false, phase: 'end' }); },
+    ],
+    after: (c) => { const l = c.keep.loop0; c.d.sessionStore.request({ op: 'loopSet', on: l.on, startStep: l.startStep, endStep: l.endStep }); },
+    sameWidthOk: true,
   },
   // ------------------------------------------------------------------ item 74: Compact
   {

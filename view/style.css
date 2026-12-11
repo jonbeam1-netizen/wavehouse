@@ -610,6 +610,9 @@
   --pl-loop: var(--accent);
   --pl-loop-off: var(--line-3);
   --pl-loop-band: 0.3;
+  --pl-loop-grip: var(--accent-bright);
+  --pl-loop-grip-w: 4px;
+  --pl-loop-grab: 6px;
   --pl-start: var(--accent);
   --pl-start-line: rgba(232, 178, 74, 0.3);
   --pl-marker-flag: #b9b5aa;
@@ -814,7 +817,7 @@
   /* Top bar bands (item 59) */
   --topbar-band-wide: 116;
   --topbar-band-mid: 95;
-  --topbar-band-snug: 100;
+  --topbar-band-snug: 103;
   --topbar-band-tight: 80;
   --hint-bar-w-tight: 9rem;
   --pat-picker-w-tight: 6rem;
@@ -998,8 +1001,9 @@ button { font: inherit; color: inherit; }
 .topbar.is-mid .wins-pop .view-toggles { position: relative; z-index: 60; flex-direction: column; align-items: stretch; padding: 3px; box-shadow: var(--shadow-pop, 0 0.6rem 1.6rem rgba(0, 0, 0, 0.55)); }
 .topbar.is-mid .wins-pop .view-toggle { text-align: left; height: 1.9rem; padding: 0 0.8rem; }
 .topbar.is-mid .wins-pop .view-toggle-side { margin-right: 0; }
-/* Snug (the low end of mid, batch 1: room for Tap tempo): the count-in's caption goes. */
-.topbar.is-snug .count-caption { display: none; }
+/* Snug (the low end of mid, batch 1: room for Tap tempo; batch 2: and the Loop switch): the
+   count-in's caption and the position's caption ("Bar") go. */
+.topbar.is-snug .count-caption, .topbar.is-snug .topbar-row-1 .readout-caption { display: none; }
 .topbar.is-narrow .brand-name, .topbar.is-narrow .count-caption, .topbar.is-narrow .topbar-row-2 .readout-caption, .topbar.is-narrow .topbar-row-2 > .meter { display: none; }
 /* Tight (a very small window): also the Voices / Load readout and the position's caption go, and
    the hint bar and the pattern picker get narrower. */

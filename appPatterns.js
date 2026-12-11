@@ -23,7 +23,7 @@
 // playlist from its play start, with the loop when it is on.
 
 import { createPattern, nextBarStep, TICKS_PER_STEP, STEPS_PER_BAR, DRUM_BASE_PITCH, TRACK_COLORS, playsKeys } from './song/song.js';
-import { lengthAt, patternName, blocksOf } from './view/patterns.js';
+import { lengthAt, patternName, blocksOf, playingStep } from './view/patterns.js';
 import { createSeqActions } from './appSeq.js';
 import { createRollActions } from './appRoll.js';
 import { createPlaylistActions } from './appPlaylist.js';
@@ -543,5 +543,17 @@ export function createPatternActions(deps) {
     seq.afterEdit();
   }
 
-  return { handle, deleteSelection, afterEdit, pickPattern, centreRoll: roll.centre };
+  /**
+   * Batch 2 (item 22 H): the Playlist and the Piano roll follow the play marker (their follow).
+   * @param {import('./engine/messages.js').Meter} m   the newest meter of the sound thread
+   * @param {boolean} started   Play was just pressed
+   * @returns {boolean} a view moved
+   */
+  function follow(m, started) {
+    const a = playlist.follow(m.playing && m.mode === 'song' ? m.step : null, started);
+    const b = roll.follow(playingStep(store.song, m, ui.patternId), started);
+    return a || b;
+  }
+
+  return { handle, deleteSelection, afterEdit, pickPattern, centreRoll: roll.centre, follow };
 }

@@ -34,7 +34,7 @@ import * as W from './widgets/index.js';
 import { STEPS_PER_BAR } from '../song/song.js';
 import {
   ACTION_PLAY_TOGGLE, ACTION_STOP, ACTION_UNDO, ACTION_REDO, ACTION_TOGGLE_MUTE, ACTION_FULLSCREEN, ACTION_PANE_TOGGLE, ACTION_MENU, ACTION_SONG_RENAME_START, ACTION_SONG_RENAME,
-  ACTION_REC_TOGGLE, ACTION_METRONOME_TOGGLE, ACTION_COUNT_IN_STEP, ACTION_REC_SNAP_TOGGLE, ACTION_CANCEL, ACTION_TAP_TEMPO,
+  ACTION_REC_TOGGLE, ACTION_METRONOME_TOGGLE, ACTION_COUNT_IN_STEP, ACTION_REC_SNAP_TOGGLE, ACTION_CANCEL, ACTION_TAP_TEMPO, ACTION_LOOP_TOGGLE,
 } from '../input/actions.js';
 import { createSongMenu, createOnlinePanel, createAgreeDialog } from './dialogs.js';
 import { createLayoutMenu } from './layoutMenu.js';
@@ -58,6 +58,7 @@ import { createHintBar } from './hintBar.js';
  * @property {string} engine         'off' | 'starting' | 'running' | 'failed'
  * @property {string} [engineError]  why it failed
  * @property {boolean} [metronome]   item 57: this player's click is on
+ * @property {boolean} [loop]        batch 2 (item 23 E): the room's loop is on (Song mode plays the loop region)
  * @property {number} [countIn]      bars of count-in before recording (0, 1, 2)
  * @property {boolean} [recSnap]     notes played while recording snap to the grid
  * @property {string} [snapLabel]    that grid's name ("1/16"), for the hint
@@ -96,6 +97,8 @@ const SPEAKER = 'M2 6h3l4-3v10l-4-3H2zM11 5.5a3.5 3.5 0 0 1 0 5M12.6 3.6a6 6 0 0
 /** A round dot: record. */
 const REC_DOT = 'M8 3.3a4.7 4.7 0 1 0 0 9.4a4.7 4.7 0 1 0 0-9.4z';
 /** A metronome: its body as a frame (even-odd), the arm swung to the right, the foot. */
+/** Batch 2 (item 23 E): two arrows chasing each other round (the loop). */
+const LOOP = 'M2 9.5V5.5a1 1 0 0 1 1-1h8V2.5l3 3-3 3V6.5H4v3zM14 6.5v4a1 1 0 0 1-1 1H5v2l-3-3 3-3v2h7v-3z';
 const METRONOME = 'M6.1 1.5h3.8l3.3 12.6H2.8zM6.9 3l-2.3 9.6h6.8L9.1 3zM7.5 11.3l3.9-7.6 1.05.55-3.9 7.6zM2 13.5h12V15H2z';
 const SPEAKER_OFF = 'M2 6h3l4-3v10l-4-3H2zM11 6l4 4M15 6l-4 4';
 /** Item 68: four corners pointing out (fill the screen) and pointing in (go back). */
@@ -123,6 +126,10 @@ export function createTopBar(ctx) {
   const play = iconButton(ACTION_PLAY_TOGGLE, 'Play / stop (Space)', 'M4.5 2.8v10.4L13 8z');
   const stop = iconButton(ACTION_STOP, 'Stop and go back to the start', 'M3.5 3.5h9v9h-9z');
   // Item 57: record, and this player's own metronome, count-in and snap while recording.
+  // Batch 2 (item 23 E): the loop on or off (the same switch as the Playlist's Loop; the region is
+  // drawn on the playlist's ruler). Lit while on; its picture never changes, so nothing moves.
+  const loopBtn = iconButton(ACTION_LOOP_TOGGLE, 'Loop', LOOP);
+  loopBtn.classList.add('loop-btn');
   const rec = iconButton(ACTION_REC_TOGGLE, 'Record', REC_DOT);
   rec.classList.add('rec-btn');
   const metro = iconButton(ACTION_METRONOME_TOGGLE, 'Metronome', METRONOME);
@@ -261,7 +268,7 @@ export function createTopBar(ctx) {
   const row1 = W.el('div', 'topbar-row topbar-row-1');
   row1.append(
     brand, songBox, W.el('span', 'topbar-sep'),
-    W.group('topbar-group', [play, stop, rec]), W.group('topbar-group rec-group', [metro, countBtn, snapBtn]), mode.el, patterns.el, pos, W.group('topbar-group tempo-group', [tempo.el, tapBtn]),
+    W.group('topbar-group', [play, stop, loopBtn, rec]), W.group('topbar-group rec-group', [metro, countBtn, snapBtn]), mode.el, patterns.el, pos, W.group('topbar-group tempo-group', [tempo.el, tapBtn]),
   );
   const row2 = W.el('div', 'topbar-row topbar-row-2');
   row2.append(
@@ -327,6 +334,8 @@ export function createTopBar(ctx) {
       W.setClass(rec, 'is-armed', ui.recArmed);
       W.setClass(rec, 'is-recording', ui.recArmed && s.playing);
       rec.setAttribute('aria-pressed', ui.recArmed ? 'true' : 'false');
+      W.setClass(loopBtn, 'is-lit', !!s.loop);
+      loopBtn.setAttribute('aria-pressed', s.loop ? 'true' : 'false');
       W.setClass(metro, 'is-lit', !!s.metronome);
       metro.setAttribute('aria-pressed', s.metronome ? 'true' : 'false');
       const bars = s.countIn === 1 || s.countIn === 2 ? s.countIn : 0;

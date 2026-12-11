@@ -141,7 +141,8 @@
 //   autoTool       { tool, value? }    the automation editor's tools (length, snap, remove the clip)
 //   autoMake       { scope, param }    "Automate" on a control's menu (a data-action button of the menu)
 //   songSeek       { step } or { marker }   a click on the ruler, or on a marker
-//   loopSet        { startStep, endStep, phase }   a drag along the ruler
+//   loopSet        { startStep, endStep, phase, on? }   a drag on the ruler: a new loop region, one
+//                  of its ends, or the whole region moved (item 79); on: false only from Escape
 //   markerAdd      { step }            a double-click on the ruler
 //   markerMove     { id, step, phase, gesture }, markerMenu { id }, markerRemove { id }
 //   surfaceHover   also { surface: 'playlist', target: {part, id, markerId, lane, step} | null }

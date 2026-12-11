@@ -773,6 +773,15 @@ export function createApp(deps) {
         redraw('seq');
         redraw('playlist');
         return;
+      // Batch 2 (item 22 H): one Follow switch for the Playlist and the Piano roll, kept on this PC.
+      case A.ACTION_FOLLOW_TOGGLE:
+        ui.follow = !ui.follow;
+        settings.follow = ui.follow;
+        deps.saveSettings(settings);
+        ui.followHeld.playlist = ui.followHeld.roll = false;
+        redraw('playlist');
+        redraw('roll');
+        return;
       case A.ACTION_UNDO: store.undo(); stepNote(); return;
       case A.ACTION_REDO: store.redo(); stepNote(); return;
       case A.ACTION_CANCEL:
@@ -1149,6 +1158,19 @@ export function createApp(deps) {
   }
 
   const songActions = songs;
+  let followWasPlaying = false;
+  /**
+   * Batch 2 (item 22 H): every frame with a new meter, the Playlist and the Piano roll follow the
+   * play marker (appPatterns.js).
+   * @param {import('./engine/messages.js').Meter} m
+   * @returns {boolean} a view moved (main.js draws it at once)
+   */
+  function follow(m) {
+    const started = !!m.playing && !followWasPlaying;
+    followWasPlaying = !!m.playing;
+    return patterns.follow(m, started);
+  }
+
   /**
    * Item 78: the page is going away (the tab closes, reloads or navigates): say goodbye to the room at
    * once, so the others do not wait for the timeout (a friend leaving frees its place; a host leaving
@@ -1160,5 +1182,5 @@ export function createApp(deps) {
     if (r && r.status().role !== 'none') r.leave();
   }
 
-  return { handle, afterEdit, ensureTables, select, say: songActions.say, room: songActions.room, windows: wins, sounds: ownSounds, setMidi, recorder: rec, autos, browser: browserActs, tap: tapTempo, goodbye };
+  return { handle, afterEdit, ensureTables, select, say: songActions.say, room: songActions.room, windows: wins, sounds: ownSounds, setMidi, recorder: rec, autos, browser: browserActs, tap: tapTempo, goodbye, follow };
 }

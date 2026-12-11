@@ -131,6 +131,8 @@ async function boot() {
   // Item 74: Compact is this player's own look, kept on this PC.
   ui.compact = settings.compact !== false;
   ui.previewOn = settings.preview !== false;
+  // Batch 2 (item 22 H): follow the play marker, this player's own, kept on this PC.
+  ui.follow = settings.follow !== false;
   const autosave = createAutosave({
     library, store, id: '', config: filesConfig,
     onStatus: (st) => {
@@ -212,6 +214,7 @@ async function boot() {
       playing: sessionStore.session.playing, canUndo: store.canUndo(), canRedo: store.canRedo(),
       muted: settings.muted, mutedByAddress, volume: settings.volume, engine: engine.info().status, engineError: engine.info().error,
       metronome: !!settings.metronome, countIn: settings.countIn || 0, recSnap: !!settings.recSnap,
+      loop: !!sessionStore.session.loop && sessionStore.session.loop.on,
       snapLabel: snapLabel(ui.roll && ui.roll.snap > 1 ? ui.roll.snap : 24),
     };
   }
@@ -388,6 +391,11 @@ async function boot() {
     if (meterNew && lastMeter && ui.screen === 'work') {
       meterNew = false;
       const m = lastMeter;
+      // Batch 2 (item 22 H): the Playlist and the Piano roll turn their page to follow the marker,
+      // drawn before the markers are placed.
+      let paged = false;
+      safely(() => { paged = app.follow(m); });
+      if (paged) flush();
       safely(() => workspace.meter(m, store.song, ui, now, sessionStore.session.fromStep));
     }
   }

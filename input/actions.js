@@ -169,6 +169,12 @@ export const ACTION_SEQ_LANE_TOGGLE = 'seqLaneToggle';
  * names narrow or roomy. One switch for both (a button in each head); kept on this PC (Settings). {}
  */
 export const ACTION_COMPACT_TOGGLE = 'compactToggle';
+/**
+ * Batch 2 (item 22 H): follow the play marker on or off: while playing, the Playlist and the Piano
+ * roll turn the page when the marker leaves the view. One switch for both (a button in each head);
+ * kept on this PC (Settings). {}
+ */
+export const ACTION_FOLLOW_TOGGLE = 'followToggle';
 /** Open the piano roll on an instrument inside the picked pattern. { trackId } */
 export const ACTION_ROLL_OPEN = 'rollOpen';
 /** Add a note in the piano roll. { pitch, start (ticks) } */
@@ -254,7 +260,7 @@ export const ACTION_MARKER_MENU = 'markerMenu';
 export const ACTION_MARKER_NAME = 'markerName';
 /** Set where Song mode starts playing. { step } */
 export const ACTION_SONG_SEEK = 'songSeek';
-/** Set the loop region. { startStep, endStep, phase } */
+/** Set the loop region (and turn the loop on, unless on: false). { startStep, endStep, phase, on? } */
 export const ACTION_LOOP_SET = 'loopSet';
 
 // ---- Mixer, effects, songs, online play (stages 4, 7, 8, 9).

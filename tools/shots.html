@@ -178,6 +178,11 @@ const VIEWS = {
   'layout-menu': [...START, { layout: 'default' }, { beat: true }, { click: 'Layout ▾' }],
   // Batch 1: the Browser with words in its search boxes and a sound being heard (lit); the PC keys'
   // letters on the Keyboard window's strip and on the piano roll's keys.
+  // Batch 2: the loop region on the playlist's ruler with its right end under the pointer (item 79),
+  // the Loop switch lit in the top bar (item 23 E), Follow in the playlist's head (item 22 H).
+  'batch2-loop': [...START, { layout: 'default' }, { song: true }, { only: 'playlist' }, { act: ['playlistFit'] }, { act: ['loopSet', { startStep: 16, endStep: 48, phase: 'end' }] },
+    { act: ['surfaceHover', { surface: 'playlist', target: { part: 'loopEnd', id: '', markerId: '', lane: -1, step: 47 } }], wait: 300 }],
+  'batch2-loop-roll': [...START, { layout: 'default' }, { song: true }, { pick: 'synth' }, { only: 'pianoroll' }, { act: ['loopSet', { startStep: 16, endStep: 48, phase: 'end' }], wait: 300 }],
   'batch1-browser': [...START, { layout: 'default' }, { beat: true }, { act: ['browserSearch', { id: 'bank', value: 'hat' }] }, { act: ['browserSearch', { id: 'kits', value: 'ti' }] }, { act: ['soundPreview', { id: 'rubber-sub' }], wait: 300 }],
   'batch1-browser-kits': [...START, { layout: 'default' }, { beat: true }, { act: ['browserSearch', { id: 'bank', value: 'hat' }] }, { act: ['browserSearch', { id: 'kits', value: 'ti' }] }, { act: ['soundPreview', { id: 'tight-circuit' }] }, { scrollTo: '.browser-pane .sound-search[data-id="kits"]', wait: 300 }],
   'batch1-keys': [...START, { layout: 'default' }, { song: true }, { pick: 'synth' }, { show: 'pianoroll' }, { show: 'keys' }],

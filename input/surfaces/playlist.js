@@ -25,9 +25,13 @@
 //   Alt while dragging               snap to single steps instead of the snap choice
 //   double-click a block             open its pattern in the piano roll
 //   right-click a block              remove it; keep the button down and drag to rub out more (one undo step)
-// On the ruler:
-//   click                            set where Song mode starts playing (snapped)
-//   drag along it                    set the loop region (snapped)
+// On the ruler (item 79, the FL way):
+//   click                            set where Song mode starts playing (snapped), also on the loop
+//   drag along it outside the loop   draw a new loop region (snapped)
+//   drag the loop's left or right end   move that end (to the nearest grid line; the loop stays at
+//                                    least one grid step long)
+//   drag inside the loop             move the whole loop, its length kept (snapped)
+//   (every drag turns the loop on; Alt: single steps; Escape mid-drag puts it back)
 //   double-click                     add a marker there
 //   a marker: click plays from it, drag moves it, double-click opens its menu, right-click removes it
 // Everywhere:
@@ -48,7 +52,9 @@ import { pointerAt } from './pianoRoll.js';
 
 /**
  * @typedef {Object} PlaylistHit
- * @property {'ruler'|'marker'|'block'|'blockStart'|'blockEnd'|'row'|'none'} part
+ * @property {'ruler'|'loopStart'|'loopEnd'|'loop'|'marker'|'block'|'blockStart'|'blockEnd'|'row'|'none'} part
+ *                                    on the ruler: 'loopStart' / 'loopEnd' grab an end of the loop
+ *                                    region, 'loop' is inside it, 'ruler' is the rest
  * @property {number} lane             the lane under the pointer (0 = "Track 1"), -1 for none
  * @property {string} [placementId]    the block under the pointer
  * @property {string} [markerId]       the marker under the pointer
@@ -63,6 +69,7 @@ import { pointerAt } from './pianoRoll.js';
  * @property {Object<string, {startStep: number, lengthSteps: number, offsetSteps?: number, lane: number}>} placements   every block of the song
  * @property {Set<string>} picked      the picked blocks
  * @property {string[]} fresh          the blocks the press in progress has just painted
+ * @property {{on: boolean, startStep: number, endStep: number}} [loop]   the loop region (on the ruler)
  */
 
 /** @typedef {import('../surfaces.js').SurfaceContext} SurfaceContext */
@@ -103,6 +110,47 @@ function roundTo(step, u) {
   return Math.max(0, Math.round(step / u) * u);
 }
 
+/** The parts of the ruler (item 79: the loop region's ends and inside are parts of their own). */
+const RULER_PARTS = new Set(['ruler', 'loopStart', 'loopEnd', 'loop']);
+
+/**
+ * @param {PlaylistHit|null} h
+ * @returns {boolean} the pointer is on the ruler (not on a marker)
+ */
+function onRuler(h) {
+  return !!h && RULER_PARTS.has(h.part);
+}
+
+/**
+ * The loop region a ruler drag makes, from where it began to where the pointer is now.
+ * @param {SurfaceContext} ctx
+ * @param {any} d   the ruler drag
+ * @param {PlaylistHit} h
+ * @returns {{a: number, b: number}}
+ */
+function loopOf(ctx, d, h) {
+  const u = unit(ctx, d.snap);
+  const o = d.orig;
+  if (d.grab === 'start') {
+    // The grabbed end goes to the nearest grid line; the other end stays.
+    const a = Math.min(roundTo(o.startStep + (h.step - d.step0), u), o.endStep - u);
+    return { a: Math.max(0, a), b: o.endStep };
+  }
+  if (d.grab === 'end') {
+    const b = Math.max(roundTo(o.endStep + (h.step - d.step0), u), o.startStep + u);
+    return { a: o.startStep, b };
+  }
+  if (d.grab === 'move') {
+    const len = o.endStep - o.startStep;
+    const a = roundTo(o.startStep + (h.step - d.step0), u);
+    return { a, b: a + len };
+  }
+  // A new region, from the grid line before the lower end to the one after the higher end.
+  const a = floorTo(Math.min(d.step0, h.step), u);
+  const b = Math.max(a + u, Math.ceil(Math.max(d.step0, h.step) / u) * u);
+  return { a, b };
+}
+
 /**
  * The blocks an action starts from, as they are now.
  * @param {string[]} ids
@@ -130,7 +178,7 @@ function showHover(ctx, h) {
     const u = unit(ctx, h.snap);
     // The Split tool cuts at the nearest grid line; the ruler and an empty row read the grid line a
     // click would land on; a block reads the step the pointer is in.
-    const step = h.tool === 'split' && h.part.startsWith('block') ? roundTo(h.step, u) : floorTo(h.step, h.part === 'ruler' || h.part === 'row' ? u : 1);
+    const step = h.tool === 'split' && h.part.startsWith('block') ? roundTo(h.step, u) : floorTo(h.step, onRuler(h) || h.part === 'row' ? u : 1);
     target = { part: h.part, id: h.placementId || '', markerId: h.markerId || '', lane: h.lane, step };
   }
   const key = target && h ? h.tool + '|' + target.part + '|' + target.id + '|' + target.markerId + '|' + target.lane + '|' + target.step : '';
@@ -170,8 +218,12 @@ export const playlistHandler = {
     ctx.state.painted = false;
     if (!h || h.part === 'none') return;
     const add = ctx.mods.shift || ctx.mods.ctrl;
-    if (h.part === 'ruler') {
-      ctx.state.drag = { kind: 'ruler', x0: h.x, step0: h.step, snap: h.snap, moved: false, loop: null };
+    if (onRuler(h)) {
+      // Item 79: an end of the loop region is grabbed, or its inside (the whole region moves), or
+      // the rest of the ruler (a new region is drawn). Without a drag it is a click: the play start.
+      const grab = h.part === 'loopStart' ? 'start' : h.part === 'loopEnd' ? 'end' : h.part === 'loop' ? 'move' : 'draw';
+      const orig = h.loop ? { on: h.loop.on, startStep: h.loop.startStep, endStep: h.loop.endStep } : { on: false, startStep: 0, endStep: 1 };
+      ctx.state.drag = { kind: 'ruler', grab, orig, x0: h.x, step0: h.step, snap: h.snap, moved: false, loop: null };
       return;
     }
     if (h.part === 'marker') {
@@ -240,9 +292,7 @@ export const playlistHandler = {
     d.moved = true;
     const phase = first ? 'start' : 'move';
     if (d.kind === 'ruler') {
-      const u = unit(ctx, d.snap);
-      const a = floorTo(Math.min(d.step0, h.step), u);
-      const b = Math.max(a + u, Math.ceil(Math.max(d.step0, h.step) / u) * u);
+      const { a, b } = loopOf(ctx, d, h);
       if (d.loop && d.loop.a === a && d.loop.b === b) return;
       d.loop = { a, b };
       ctx.emit(ACTION_LOOP_SET, { startStep: a, endStep: b, phase });
@@ -312,6 +362,11 @@ export const playlistHandler = {
     const d = ctx.state.drag;
     ctx.state.drag = null;
     if (!d) return;
+    // Escape mid-drag on the ruler: the loop region goes back to what it was (on or off).
+    if (d.kind === 'ruler' && d.moved) {
+      ctx.emit(ACTION_LOOP_SET, { startStep: d.orig.startStep, endStep: d.orig.endStep, on: d.orig.on, phase: 'end' });
+      return;
+    }
     if (d.kind === 'box' && d.moved) ctx.emit(ACTION_PLACE_BOX, { box: null });
     // Escape mid-drag puts the blocks back where they were, inside the same undo step.
     if (d.moved && d.origin && d.origin.length) {
@@ -324,7 +379,7 @@ export const playlistHandler = {
   doublePress(ctx, hit) {
     const h = /** @type {PlaylistHit|null} */ (hit);
     if (!h) return;
-    if (h.part === 'ruler') { ctx.emit(ACTION_MARKER_ADD, { step: roundTo(h.step, unit(ctx, h.snap)) }); return; }
+    if (onRuler(h)) { ctx.emit(ACTION_MARKER_ADD, { step: roundTo(h.step, unit(ctx, h.snap)) }); return; }
     if (h.part === 'marker' && h.markerId) { ctx.emit(ACTION_MARKER_MENU, { id: h.markerId }); return; }
     // Two quick clicks on empty space are two clicks: the first let go of the picked blocks (or
     // painted), the second paints.
@@ -359,7 +414,7 @@ export const playlistHandler = {
   hover(ctx, hit) {
     const h = /** @type {PlaylistHit|null} */ (hit);
     showHover(ctx, h);
-    pointerAt(ctx, 'playlist', h && h.part !== 'none' && h.part !== 'ruler' && h.part !== 'marker' ? { step: h.step, row: h.lane } : null);
+    pointerAt(ctx, 'playlist', h && h.part !== 'none' && !onRuler(h) && h.part !== 'marker' ? { step: h.step, row: h.lane } : null);
   },
 
   wheel(ctx, hit, w) {
@@ -373,7 +428,7 @@ export const playlistHandler = {
     }
     // Ctrl, or the wheel over the ruler and its markers (item 75, no key needed): zoom in time
     // round the pointer.
-    if (w.ctrl || h.part === 'ruler' || h.part === 'marker') {
+    if (w.ctrl || onRuler(h) || h.part === 'marker') {
       ctx.emit(ACTION_VIEW_CHANGE, { view: 'playlist', dx: 0, dy: 0, zoom: Math.exp(-turn * ZOOM_PER_PX), anchor: h.step });
       return;
     }

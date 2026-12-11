@@ -16,7 +16,8 @@
 import { TICKS_PER_STEP, STEPS_PER_BAR, MAX_PATTERN_STEPS, playsKeys, noteValues } from './song/song.js';
 import { patternAt, rollTopRow } from './view/patterns.js';
 import { LANES } from './view/seqLane.js';
-import { SNAPS, ROLL_TOOLS, ROLL_ZOOM, ROLL_MIN_NOTE, STRUM_AMOUNTS, ARP_DIRS } from './uiState.js';
+import { SNAPS, ROLL_TOOLS, ROLL_ZOOM, ROLL_MIN_NOTE, STRUM_AMOUNTS, ARP_DIRS, followPage } from './uiState.js';
+import { rollViewport } from './view/pianoRollPane.js';
 import { music, scaleById, chordById, nearestInScale, scaleShift } from './musicData.js';
 import * as T from './rollTools.js';
 import * as A from './input/actions.js';
@@ -561,6 +562,9 @@ export function createRollActions(deps) {
         if (drums) r.drumTop = a.anchorPitch - 36 - rows; else r.scrollY = a.anchorPitch + rows;
       }
     }
+    // Batch 2 (item 22 H): a hand on the time (scroll or zoom sideways): following waits while the
+    // play marker is away.
+    if ((a.dx || 0) !== 0 || (a.zoom && a.zoom !== 1)) ui.followHeld.roll = true;
     r.scrollX = Math.max(0, r.scrollX + (a.dx || 0));
     rollRowRest += a.dy || 0;
     const whole = Math.trunc(rollRowRest);
@@ -719,5 +723,25 @@ export function createRollActions(deps) {
     if (ui.roll.fresh.length) ui.roll.fresh = ui.roll.fresh.filter((id) => !!p && !!p.notes[id]);
   }
 
-  return { handle, deleteSelection, afterEdit, active, centre };
+  /**
+   * Batch 2 (item 22 H): follow the play marker, as the playlist does (appPlaylist.js follow): the
+   * roll turns its page when the marker leaves the view, and waits after a hand scrolled it away.
+   * @param {number|null} step   steps into the picked pattern playing now (null: it is not sounding)
+   * @param {boolean} started    Play was just pressed
+   * @returns {boolean} the view moved
+   */
+  function follow(step, started) {
+    if (started) ui.followHeld.roll = false;
+    if (!ui.follow || step === null || !(rollViewport.w > 0)) return false;
+    const r = ui.roll;
+    const to = followPage(step, r.scrollX, (rollViewport.w - rollViewport.keysW) / r.zoomX, STEPS_PER_BAR);
+    if (to === null) { ui.followHeld.roll = false; return false; }
+    if (ui.followHeld.roll) return false;
+    r.scrollX = to;
+    keepInRange();
+    redraw('roll');
+    return true;
+  }
+
+  return { handle, deleteSelection, afterEdit, active, centre, follow };
 }

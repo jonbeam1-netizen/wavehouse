@@ -98,6 +98,12 @@ import { createWinState } from './windows.js';
  * @property {boolean} compact               item 74: the Sequencer's names column and the Playlist's
  *                                           pattern list and lane names are narrow (the Compact button
  *                                           in their heads). This player's own, kept in the Settings
+ * @property {boolean} follow                batch 2 (item 22 H): while playing, the Playlist and the Piano
+ *                                           roll turn the page when the play marker leaves the view (the
+ *                                           Follow button in their heads). This player's own, kept in the Settings
+ * @property {{playlist: boolean, roll: boolean}} followHeld   following waits in that window: the player
+ *                                           scrolled or zoomed it by hand while the marker was away. It goes on
+ *                                           when the marker is on view again, or at the next Play
  * @property {string} seqLane                which per-step value the lane shows (a key of view/seqLane.js LANES)
  * @property {{step: number}|null} seqLaneHover   the cell under the pointer in the lane
  * @property {number} seqGrid                the sequencer's grid: ticks per shown step (a SEQ_GRIDS id; 24 = 1/16).
@@ -356,6 +362,8 @@ export function createUiState() {
     seqClip: null,
     seqLaneOpen: true,
     compact: true,
+    follow: true,
+    followHeld: { playlist: false, roll: false },
     seqLane: 'vel',
     seqLaneHover: null,
     seqGrid: 24,
@@ -482,6 +490,24 @@ export const PL_ZOOM = { zoomX: { min: 1, max: 48, start: 7 }, rowH: { min: 18, 
 export function brushLength(pl, patternId, fullLength) {
   const b = pl.brush;
   return b && b.patternId === patternId && b.lengthSteps >= 1 ? b.lengthSteps : fullLength;
+}
+
+/**
+ * Batch 2 (item 22 H): where a view that follows the play marker turns its page to, the FL way: when
+ * the marker has left the view (past its right edge, or back before its left edge after a loop), the
+ * page starts at the bar the marker is in (or at the marker itself when the view is under two bars
+ * wide). Null while the marker is on view.
+ * @param {number} step       where the marker is (steps)
+ * @param {number} scrollX    the first step on view
+ * @param {number} visible    how many steps the view shows
+ * @param {number} barSteps   steps in a bar
+ * @returns {number|null} the new first step on view
+ */
+export function followPage(step, scrollX, visible, barSteps) {
+  if (!(visible > 0) || !Number.isFinite(step)) return null;
+  if (step >= scrollX && step < scrollX + visible) return null;
+  const bar = Math.floor(step / barSteps) * barSteps;
+  return visible >= 2 * barSteps ? bar : Math.max(0, step);
 }
 
 /** How many bars the sequencer shows at least (item 66: a pattern's own length is what is in it), in steps. */

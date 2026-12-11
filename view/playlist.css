@@ -103,6 +103,9 @@
 .pl-block-glow.is-start .pl-grip-start,
 .pl-block-glow.is-end .pl-grip-end { opacity: 1; background: var(--accent-bright); }
 
+/* Item 79: the end of the loop region under the pointer, on the ruler: drag it to move that end. */
+.pl-loop-grip { position: absolute; left: 0; top: 0; width: var(--pl-loop-grip-w); margin-left: calc(var(--pl-loop-grip-w) / -2); background: var(--pl-loop-grip); border-radius: 1px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45); pointer-events: none; will-change: transform; }
+
 /* Where the Split tool would cut. */
 .pl-cut { position: absolute; left: 0; top: 0; width: 2px; margin-left: -1px; background: var(--pl-cut-line); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45); will-change: transform; }
 
