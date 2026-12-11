@@ -116,8 +116,8 @@ const SPEAKER_OFF = 'M2 6h3l4-3v10l-4-3H2zM11 6l4 4M15 6l-4 4';
 /** Item 68: four corners pointing out (fill the screen) and pointing in (go back). */
 const FULL_IN = 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4';
 const FULL_OUT = 'M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4';
-/** Item 119: the scope: a round screen with a figure of eight (a Lissajous) on it. */
-const SCOPE = 'M8 1.75a6.25 6.25 0 1 0 0 12.5a6.25 6.25 0 1 0 0-12.5zM8 8C10.4 5.9 10.4 4.2 8 4.2S5.6 5.9 8 8s2.4 3.8 0 3.8S5.6 10.1 8 8z';
+/** Item 119: the scope: a round screen with a leaning figure of eight (a Lissajous) on it. */
+const SCOPE = 'M8 1.75a6.25 6.25 0 1 0 0 12.5a6.25 6.25 0 1 0 0-12.5zM8 8C11.13 7.38 11.98 5.91 9.9 4.71C7.82 3.51 6.97 4.98 8 8C9.03 11.02 8.18 12.49 6.1 11.29C4.02 10.09 4.87 8.62 8 8z';
 
 /**
  * @param {{defs: Defs, name: string, playtest: string, date: string, windows: any, hints?: any, keymap?: any, phone?: boolean}} ctx

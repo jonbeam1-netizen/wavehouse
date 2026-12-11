@@ -81,6 +81,8 @@ export function createScope() {
 
   let on = false;
   let running = false;
+  /** A frame is already asked for (so a quick off and on never starts a second loop). */
+  let asked = false;
   let lastDraw = 0;
   let silentSince = 0;
   /** The size the music has had lately (follows louder at once, quieter slowly). */
@@ -139,6 +141,13 @@ export function createScope() {
     if (running) return;
     running = true;
     silentSince = 0;
+    again();
+  }
+
+  /** Asks for the next frame, once. @returns {void} */
+  function again() {
+    if (asked) return;
+    asked = true;
     requestAnimationFrame(tick);
   }
 
@@ -250,8 +259,9 @@ export function createScope() {
    * @returns {void}
    */
   function tick(now) {
+    asked = false;
     if (!on || !running) { running = false; return; }
-    if (now - lastDraw < FRAME_MS) { requestAnimationFrame(tick); return; }
+    if (now - lastDraw < FRAME_MS) { again(); return; }
     lastDraw = now;
     const t0 = performance.now();
     let got = false;
@@ -302,7 +312,7 @@ export function createScope() {
     stat.lastMs = ms;
     stat.sumMs += ms;
     if (ms > stat.maxMs) stat.maxMs = ms;
-    requestAnimationFrame(tick);
+    again();
   }
 
   /**
