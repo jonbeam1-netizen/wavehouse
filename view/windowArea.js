@@ -96,7 +96,7 @@ export function winButton(kind, action, hint) {
 /**
  * @returns {{
  *   el: HTMLElement,
- *   add: (def: WinDef, pane: {el: HTMLElement, tools?: HTMLElement[], toolsInBar?: boolean, ownBar?: boolean}) => Frame,
+ *   add: (def: WinDef, pane: {el: HTMLElement, tools?: HTMLElement[], toolsInBar?: boolean, barTools?: HTMLElement[], ownBar?: boolean}) => Frame,
  *   frame: (id: string) => Frame|null,
  *   apply: (win: WinState) => string[],
  *   title: (id: string, text: string) => void,
@@ -139,7 +139,7 @@ export function createWindowArea() {
     /**
      * Makes the frame of a window and puts the pane in it. The frame starts hidden.
      * @param {WinDef} def
-     * @param {{el: HTMLElement, tools?: HTMLElement[], toolsInBar?: boolean, ownBar?: boolean}} pane
+     * @param {{el: HTMLElement, tools?: HTMLElement[], toolsInBar?: boolean, barTools?: HTMLElement[], ownBar?: boolean}} pane
      * @returns {Frame}
      */
     add(def, pane) {
@@ -173,7 +173,15 @@ export function createWindowArea() {
           bar.append(inBar, btns);
           el.append(bar);
         } else {
-          bar.append(W.el('span', 'win-bar-space'), btns);
+          bar.append(W.el('span', 'win-bar-space'));
+          // A few of the window's tools at the right of its title bar, before its buttons (the
+          // playlist's zoom and Compact, so its tool row fits one line).
+          if (pane.barTools && pane.barTools.length) {
+            const end = W.el('div', 'win-bar-end pane-tools');
+            end.append(...pane.barTools);
+            bar.append(end);
+          }
+          bar.append(btns);
           el.append(bar);
           if (tools.length) {
             const row = W.el('div', 'win-tools pane-tools');

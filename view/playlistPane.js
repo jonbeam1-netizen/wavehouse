@@ -256,14 +256,20 @@ export function createPlaylistPane(ctx) {
   // and the snap | Block, Marker, Loop | Follow | the zooms and Fit | Compact.
   /** @param {string} cls @param {HTMLElement[]} kids @returns {HTMLElement} */
   const cluster = (cls, kids) => { const c = W.el('span', 'pl-cluster ' + cls); c.append(...kids); return c; };
+  const zoomCluster = cluster('pl-cluster-zoom', [zooms]);
+  const viewCluster = cluster('pl-cluster-view', [compactBtn]);
+  // Item 1 of the tidy list (Jon, a): on the PC the zooms and Compact ride at the right of the
+  // window's title bar, so the tool row fits one line in the default desk; in phone mode the title
+  // bar is hidden, so they stay at the end of the tool row.
   const tools = [
     cluster('pl-cluster-tools', [toolRow.el]),
     cluster('pl-cluster-edit', [blockBtn, markerBtn, loopBtn]),
     cluster('pl-cluster-follow', [followBtn]),
-    spacer,
-    cluster('pl-cluster-zoom', [zooms]),
-    cluster('pl-cluster-view', [compactBtn]),
   ];
+  /** @type {HTMLElement[]} */
+  const barTools = [];
+  if (ctx.phone) tools.push(spacer, zoomCluster, viewCluster);
+  else barTools.push(zoomCluster, viewCluster);
   // Item 64: on a phone, Copy, Paste and Duplicate as buttons (there are no Ctrl keys).
   if (ctx.phone) tools.splice(2, 0, createEditButtons(ctx.screen, 'pl-cluster pl-cluster-clip'));
 
@@ -1125,6 +1131,7 @@ export function createPlaylistPane(ctx) {
 
   return {
     tools,
+    barTools,
     el: body,
     surfaces: [{ name: 'playlist', element: sharp.canvas, hit }],
     /**

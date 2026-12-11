@@ -161,6 +161,9 @@ body.is-working { overflow: hidden; }
 /* Tools in the title bar never give way to the window's subtitle: a long "what it shows" is cut
    short with … instead, so the tools stay where they are when it changes (item 51). */
 .win-bar-tools { flex: 1 0 auto; min-width: 0; padding-left: 0.3rem; overflow: hidden; }
+/* A window's tools at the right of its title bar (the playlist's zoom and Compact): they keep their
+   size; in a very narrow window they are cut at the left before they could cover the title. */
+.win-bar-end { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 0.3rem; overflow: hidden; }
 
 /* The window buttons. */
 .win-btns { flex: none; display: flex; align-items: center; gap: 1px; margin-left: auto; }

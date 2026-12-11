@@ -93,7 +93,7 @@ export function createWorkspace(ctx) {
   }
 
   // Each pane in its frame. The pane only fills the box it is given.
-  area.add(defOf('playlist'), { el: playlist.el, tools: playlist.tools });
+  area.add(defOf('playlist'), { el: playlist.el, tools: playlist.tools, barTools: playlist.barTools });
   // (The sequencer takes sounds dragged from the browser itself: its pane marks where they may land.)
   area.add(defOf('sequencer'), { el: seq.el, tools: seq.tools });
   area.add(defOf('pianoroll'), { el: roll.el, tools: roll.tools });

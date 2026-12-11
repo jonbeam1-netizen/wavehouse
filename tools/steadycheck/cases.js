@@ -1241,8 +1241,9 @@ export const CASES = [
       for (let i = 0; i < 12; i++) edits.push({ op: 'placeAdd', placement: { id: 'steady' + i, patternId: c.keep.pid, lane: i % 4, startStep: 64 + Math.floor(i / 4) * 32, lengthSteps: 16 } });
       c.d.store.request({ op: 'batch', edits });
     },
-    subject: (c) => { const b = all(c.q('.pane-playlist'), '.pl-head-btn')[0]; return b || null; },
-    around: (c) => { const b = all(c.q('.pane-playlist'), '.pl-head-btn')[0]; return [...kids(b ? b.parentElement : null)]; },
+    // The Block button itself (since the zooms and Compact moved into the title bar, Fit comes first in the window).
+    subject: (c) => c.q('.pane-playlist .pl-block-btn'),
+    around: (c) => { const b = c.q('.pane-playlist .pl-block-btn'); return [...kids(b ? b.parentElement : null), ...all(c.q('.pane-playlist'), '.win-bar-end .pl-head-btn')]; },
     states: [1, 3, 12, 1].map((n) => (/** @type {Ctx} */ c) => { c.d.ui().playlist.picked = new Set(Array.from({ length: n }, (_, i) => 'steady' + i)); redrawAll(c); }),
     after: (c) => { c.d.ui().playlist.picked = new Set(); redrawAll(c); },
   },
