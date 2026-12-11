@@ -186,7 +186,7 @@ Song core, then online play, then save and open (Opus, medium). Synth engine, ef
 
 ## Open list (every open item; details in the doc named)
 
-Next free item number: 80
+Next free item number: 83
 
 ### Starting questions (from the start prompt)
 
@@ -230,7 +230,7 @@ Next free item number: 80
 - 59 Hint bar at the top left: merged; Jon to look -> archive/notes/open-list-details.md
 - 60 Clearer look for beginners: merged; Jon to look -> archive/notes/open-list-details.md
 - 63 Windows resize properly: merged; Jon to look -> archive/notes/open-list-details.md
-- 64 Easy to use on a phone: queued -> archive/notes/open-list-details.md
+- 64 Easy to use on a phone: go (Jon, 2026-12-10: "we can publish before this then publish again after"); after batch 2 -> archive/notes/open-list-details.md
 - 68 Fullscreen button: merged; Jon to look -> archive/notes/open-list-details.md
 - 74 Compact button, sequencer and playlist: merged; Jon to look -> archive/notes/open-list-details.md
 
@@ -284,6 +284,12 @@ Next free item number: 80
 - 57 Record, MIDI keyboard, metronome: built; Jon to look -> archive/notes/open-list-details.md
 - 58 Automation, pan law, note values: built; Jon to look -> archive/notes/open-list-details.md
 - 78 2-4 players: merged 2c6b52d (song format 12, net 12): rejoin keeps edits, host takeover, safe undo, ack, catch-up, no stacked notes, preset names shared, own solo, Play-presser steers Pattern mode; traffic about a third; only tested on one PC; Jon to look -> archive/notes/item78-*.md
+
+### Added 2026-12-10, later
+
+- 80 Clone pattern button by the pattern picker: mock-up sent (A: button after "+", B: as now); waits for Jon's pick -> reference/shots/clone/clone-a-b.png
+- 81 Preset pack, 80 to 120 sounds: go (Jon, 2026-12-10: "Yes. Make them good and unique/distinct to the genre but good sounding") -> archive/notes/old-items-sort-2026-12-10.md
+- 82 New song starts blank: decided (Jon, 2026-12-10: "No, keep blank with one synth instrument and drums like we have"); no starter song -> HANDOFF Decisions
 
 ### Standing instructions
 
