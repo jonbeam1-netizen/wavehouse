@@ -187,7 +187,7 @@ Song core, then online play, then save and open (Opus, medium). Synth engine, ef
 
 ## Open list (every open item; details in the doc named)
 
-Next free item number: 120
+Next free item number: 121
 
 ### Starting questions (from the start prompt)
 
@@ -234,7 +234,7 @@ Next free item number: 120
 - 64 Easy to use on a phone: go (Jon, 2026-12-10: "we can publish before this then publish again after"); part 1 touch input BUILT on branch worktree-agent-ad372ebb7ff1a6339 (3500306: tap, drag, long press = right click, double tap, two-finger pan, pinch zoom, second finger = fine), all checks pass, no real phone tried; part 2 phone screen layout BUILT on branch worktree-agent-a0f6dfceb15b633f1 (tab bar, one window at a time, sticky Shift / Ctrl / Alt, Copy / Paste / Dup, 40 px targets), all checks pass, no real phone tried; to merge after the tidy pass -> archive/notes/open-list-details.md
 - 68 Fullscreen button: merged; Jon to look -> archive/notes/open-list-details.md
 - 74 Compact button, sequencer and playlist: merged; Jon to look -> archive/notes/open-list-details.md
-- 105 Count-in button takes too much room in the top bar (word "COUNT-IN" + a value kept wide enough for "2 bars"); make it smaller (Jon, 2026-12-11; listed, not started) -> HANDOFF
+- 105 Count-in button takes too much room in the top bar (word "COUNT-IN" + a value kept wide enough for "2 bars"); make it smaller. Jon picked: move count-in into a small menu by Record, out of the top bar (Jon, 2026-12-11; not started) -> HANDOFF
 - 119 Background vectorscope / oscilloscope: a toggle next to the fullscreen button that fills the empty workspace background with a live vectorscope of the master sound: one fine line in the UI yellow over a faint grey round graph (circle, cross, tick marks; Jon's pictures: Lissajous scope + yellow round scope). Must look good and stay light on CPU (Jon, 2026-12-11, 3 pictures; listed) -> HANDOFF
 
 ### Sequencer and piano roll
@@ -247,7 +247,7 @@ Next free item number: 120
 - 67 Sequencer steps: rectangles, two tones: merged; Jon to look -> archive/notes/open-list-details.md
 - 75 Wheel over the ruler zooms: merged; Jon to look -> archive/notes/open-list-details.md
 - 76 Steps stand up, like FL: merged; Jon to look -> archive/notes/open-list-details.md
-- 108 Sequencer step-row picker (Velocity / Chance / Repeat / Shift, "Pick a row"): keep only Velocity and Pitch (Jon, 2026-12-11, picture; listed) -> HANDOFF
+- 108 Sequencer step-row picker (Velocity / Chance / Repeat / Shift, "Pick a row"): keep only Velocity and Pitch. Pitch = a note per step, FL-style (drag bars up/down), mostly for drums / sampler (Jon, 2026-12-11, picture; not started) -> HANDOFF
 - 112 Sequencer: stuck, can't move to other bars along the bar ruler (pattern longer than the view, SHOW 8); needs a clear way to scroll / drag along the bars (like 106 / 107 for the playlist). Jon: the bottom scroll bar is there but nobody looks there: take it out and put the scroll bar up by the bar ruler instead (Jon, 2026-12-11, picture; listed) -> HANDOFF
 - 113 Sequencer SHOW buttons read "1 BAR 2 4 8" (confusing): make it "BARS: 1 2 4 8" (Jon, 2026-12-11, picture; listed) -> HANDOFF
 - 114 Sequencer: the "Pattern 1" box at the top should let you switch patterns (pick another pattern there) (Jon, 2026-12-11, picture; listed) -> HANDOFF
@@ -277,7 +277,7 @@ Next free item number: 120
 - 104 Hint bar is short at 1024x700 (165 px); the row is full (room by Online is kept for friends, item 51): later, maybe take room from the song name (final check; left as is for 0.007) -> HANDOFF
 - 106 Playlist: stuck scrolled to bar 13+, can't get back to bar 1; let the empty strip above the bar ruler be click-and-drag to scroll the playlist (FL-style scroll bar) (Jon, 2026-12-11, picture; listed) -> HANDOFF
 - 107 Playlist: a visible scroll bar in that top strip, so it's clear you can scroll through the playlist (goes with 106) (Jon, 2026-12-11; listed) -> HANDOFF
-- 109 Loop selection on the ruler (orange band over the bar numbers) is confusing; make how it works much simpler (Jon, 2026-12-11, picture; which window not said; listed) -> HANDOFF
+- 109 Loop selection on the ruler (orange band over the bar numbers) is confusing; make how it works much simpler. Jon: like FL; at the end of the last bar it simply repeats anyway; the select tool is the real way to pick a loop range (as in FL), but keep a Loop button / option for beginners and make it work less confusingly (Jon, 2026-12-11, picture; not started) -> HANDOFF
 - 79 Loop range on the playlist: merged 46249c9: drag either edge, drag inside moves it, drag outside draws a new one; Jon to look -> archive/notes/old-items-sort-2026-12-10.md
 
 ### Mixer and effects
@@ -291,7 +291,7 @@ Next free item number: 120
 - 71 Band Squash (OTT-like): merged; Jon to hear -> archive/notes/open-list-details.md
 - 116 Mixer effect settings (the "Slot 1 · Distortion" panel under the slot list) should open in its own pop-out window (Jon, 2026-12-11, picture; listed) -> HANDOFF
 - 117 Distortion sounds bad: needs work (Jon, 2026-12-11; listed) -> HANDOFF
-- 118 Every effect: its own pop-out window with a visual, like FL plugins (our own look); refine them all to sound and work better (Jon, 2026-12-11; listed) -> HANDOFF
+- 118 Every effect: its own pop-out window with a visual, like FL plugins (our own look); refine them all to sound and work better. Jon picked: all effects in one big round (with 116 and 117) (Jon, 2026-12-11; not started) -> HANDOFF
 
 ### Synth, sampler and drums
 
