@@ -15,6 +15,9 @@
   --hint-bar-fs-top: var(--phone-fs-min);
   --hint-bar-fs-text: var(--phone-fs-min);
   --seq-ruler-font: var(--phone-fs-min);
+  /* The master's LIMIT sign: its word is held at --phone-fs-min while the rem shrinks, so its box
+     is as tall as on the PC in proportion to the word (3.2 times the text size), never clipped. */
+  --mx-limit-h: calc(3.2 * var(--phone-fs-min));
 }
 
 /* The desk always has the whole width: the sound browser shows over it on its own tab, never

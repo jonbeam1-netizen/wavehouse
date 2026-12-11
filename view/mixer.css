@@ -457,7 +457,9 @@
 
 /* Who plays into the picked strip: a chip per instrument, in its colour, two to a row, in room of
    a fixed height (picking another strip never moves the slots under it). */
-.slot-who { flex: none; height: var(--mx-who-h); display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow: hidden; }
+/* At least its caption (1.3 lines of --fs-2xs) and two rows of chips with their 2px gaps, so the
+   second row is never cut (phone mode raises --fs-2xs). */
+.slot-who { flex: none; height: max(var(--mx-who-h), calc(1.3 * var(--fs-2xs) + 2 * var(--mx-chip-h) + 4px)); display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow: hidden; }
 .slot-who-caption { flex: none; margin: 0; font-size: var(--fs-2xs); font-weight: 650; letter-spacing: var(--track); text-transform: uppercase; line-height: 1.3; color: var(--text-3); }
 .slot-who-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: var(--mx-chip-h); gap: 2px; min-width: 0; }
 .slot-who-none { grid-column: 1 / -1; font-size: var(--fs-2xs); line-height: var(--mx-chip-h); color: var(--text-3); }
