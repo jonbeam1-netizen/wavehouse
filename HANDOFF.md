@@ -279,6 +279,8 @@ Next free item number: 122
 - 106 Playlist: stuck scrolled to bar 13+, can't get back to bar 1; let the empty strip above the bar ruler be click-and-drag to scroll the playlist (FL-style scroll bar) (Jon, 2026-12-11, picture; listed) -> HANDOFF
 - 107 Playlist: a visible scroll bar in that top strip, so it's clear you can scroll through the playlist (goes with 106) (Jon, 2026-12-11; listed) -> HANDOFF
 - 109 Loop selection on the ruler (orange band over the bar numbers) is confusing; make how it works much simpler. Jon: like FL; at the end of the last bar it simply repeats anyway; the select tool is the real way to pick a loop range (as in FL), but keep a Loop button / option for beginners and make it work less confusingly (Jon, 2026-12-11, picture; not started) -> HANDOFF
+- 120 Hover highlight: whatever the mouse is over (button, knob, clip, ruler, handle) lights up a little, so it is clear what you are pointing at when things are cluttered (Jon, 2026-12-11, said with 109; building in round 2) -> HANDOFF
+- 121 Bottom INSTRUMENTS strip: a close button (x) on each shrunk instrument bar (Jon, 2026-12-11, picture; building in round 2) -> HANDOFF
 - 79 Loop range on the playlist: merged 46249c9: drag either edge, drag inside moves it, drag outside draws a new one; Jon to look -> archive/notes/old-items-sort-2026-12-10.md
 
 ### Mixer and effects
