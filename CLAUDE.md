@@ -81,7 +81,7 @@ Each rule has a reason. Follow the reason when a case is not covered.
 7. Write the song and engine code in a plain style: small classes or plain objects, JSDoc types on every function, no clever dynamic tricks.
 8. Input goes through one layer that turns devices into actions ("add note", "turn knob", "start clip"). Mouse and keyboard first. Touch is added later through the same layer. No key or mouse checks anywhere else.
 9. Online play sits behind one small interface (connect, send, receive), with every message type defined in one file. All players' versions are compared when they connect. Reason: mixed versions must not jam together.
-10. One save entry in localStorage, named after the game with a version number, holding one plain object (settings). How songs are saved is still to settle.
+10. One save entry in localStorage for settings, named after the game with a version number, holding one plain object. One more entry, wavehouse.mine.v1, holds My sounds (saved presets), kept apart so a full store never blocks settings (Jon OK'd, 2026-12-11). How songs are saved is still to settle.
 11. The game works at any window size on a PC. Text stays readable in a small window.
 12. The game can start muted from the address (?mute=1), so every test run is silent from the first moment. Nothing may be left playing sound after a test.
 13. Tests must not pin every core for long stretches. My PC sits near me, also at night.
