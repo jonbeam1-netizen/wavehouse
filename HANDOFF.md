@@ -209,8 +209,8 @@ Next free item number: 84
 - 17 Playlist and clips research: mostly done; mute on playlist tracks in batch 4 (after 78) -> archive/notes/old-items-sort-2026-12-10.md
 - 18 Mixer and effects research: done -> archive/notes/old-items-sort-2026-12-10.md
 - 21 Keep researching DAWs: in work -> archive/notes/open-list-details.md
-- 22 Customizability research: partly; presets and Settings in batch 3, follow in batch 2 -> archive/notes/old-items-sort-2026-12-10.md
-- 23 Whole-program workflow research: preview on click, search, Ctrl+S, Tap tempo merged 0d9e666 (Jon to hear); loop (batch 2), shortcut help and stems (batch 6) left -> archive/notes/old-items-sort-2026-12-10.md
+- 22 Customizability research: partly; Follow merged 46249c9 (on by default); presets and Settings in batch 3 -> archive/notes/old-items-sort-2026-12-10.md
+- 23 Whole-program workflow research: preview, search, Ctrl+S, Tap, Loop switch merged (Jon to look); shortcut help and stems (batch 6) left -> archive/notes/old-items-sort-2026-12-10.md
 - 24 Synth and drum machine research: mostly done; sustain pedal in batch 5b -> archive/notes/old-items-sort-2026-12-10.md
 - 27 Jon's seven Serum 2 screenshots: research done; layout pass is 30 -> archive/notes/open-list-details.md
 - 28 Serum 2 research, second pass: partly; LFO tools, route on/off (5a), curves, key tracking, unison spread (5b) -> archive/notes/old-items-sort-2026-12-10.md
@@ -251,7 +251,7 @@ Next free item number: 84
 - 36 Playlist refusing a click: done -> archive/notes/old-items-sort-2026-12-10.md
 - 66 Playlist clicks like FL: merged; Jon to look -> archive/notes/open-list-details.md
 - 73 Overlap: top lane plays, no red note: merged; Jon to look -> archive/notes/open-list-details.md
-- 79 Loop range on the playlist: go, in batch 2 (Jon, 2026-12-10: "Picking the section to loop on the playlist is annoying. I should be able to drag the edge of each side or click and drag on an unselected part.") -> archive/notes/old-items-sort-2026-12-10.md
+- 79 Loop range on the playlist: merged 46249c9: drag either edge, drag inside moves it, drag outside draws a new one; Jon to look -> archive/notes/old-items-sort-2026-12-10.md
 
 ### Mixer and effects
 
@@ -287,10 +287,10 @@ Next free item number: 84
 
 ### Added 2026-12-10, later
 
-- 80 Clone pattern button by the pattern picker: go A (Jon, 2026-12-10: "Yeah"), with batch 2 -> reference/shots/clone/clone-a-b.png
+- 80 Clone pattern button by the pattern picker: merged cadc8a9 (A, Ctrl+Shift+C); Jon to look -> reference/shots/clone/clone-a-b.png
 - 81 Preset pack, 80 to 120 sounds: go (Jon, 2026-12-10: "Yes. Make them good and unique/distinct to the genre but good sounding") -> archive/notes/old-items-sort-2026-12-10.md
 - 82 New song starts blank: decided (Jon, 2026-12-10: "No, keep blank with one synth instrument and drums like we have"); no starter song -> HANDOFF Decisions
-- 83 Instrument kind shown on the sequencer name buttons: go A, an icon left of the name (also browser and Instruments bar), with batch 2 (Jon, 2026-12-10, photo of 0.006: "Where it says kite pluck and punchbox it should better show what type of instrument it is with an icon or something") -> HANDOFF
+- 83 Instrument kind shown on the sequencer name buttons: merged 0f466ef: wave / drum pad / waveform icons; Jon to look -> HANDOFF
 
 ### Standing instructions
 
