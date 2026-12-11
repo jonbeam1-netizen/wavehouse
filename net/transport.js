@@ -99,6 +99,8 @@ export function loadPeerJs() {
  *           (to: a friend's guestId on the host, 'host' on a friend); 0 when unknown
  * @property {() => void} claim     friend whose host is gone: also try to take the code over (becomes host on success)
  * @property {() => void} stopClaim
+ * @property {(info: Object, done: (gaveBack: boolean) => void) => boolean} askBack   host whose code someone else holds, friends still in: ask the holder to give it back (finding 5)
+ * @property {() => void} retryCode   host waiting for its code: try it again now
  * @property {() => void} dispose
  * @property {((from: string, msg: Object) => void)|null} onMessage      a checked room message
  * @property {((id: string, info: Object, again: boolean) => void)|null} onPeerJoin   host: a friend was let in (again: same guestId as before)
@@ -163,7 +165,7 @@ export function createTransport(o) {
   /** @type {any} */ let peer = null;          // the PeerJS object
   /** @type {any} */ let conn = null;          // friend: the live connection to the host
   /** @type {any} */ let attempt = null;       // friend: a connection being tried
-  /** @type {Map<string, {conn: any, lastHeard: number, info: Object}>} host: the friends let in, by guestId */
+  /** @type {Map<string, {conn: any, lastHeard: number, info: Object, via: any}>} host: the friends let in, by guestId (via: the PeerJS object they came in on) */
   const guests = new Map();
   let lastHeard = 0;                          // friend: last time the host was heard
   let closing = false;
@@ -178,6 +180,8 @@ export function createTransport(o) {
   const counting = o.countTraffic === true;
   let claiming = false;                       // friend: also trying to take the code over
   /** @type {any} */ let claimPeer = null;     // the PeerJS object of that try
+  /** @type {any[]} */ let keptPeers = [];     // host that lost its code with friends still in: the old PeerJS objects their links run on
+  /** @type {any} */ let pokePeer = null;      // host: the short-lived PeerJS object of a poke (askBack)
   /** @type {Set<any>} */
   const timers = new Set();
   // A clock that only goes forward (also inside a worker); Date.now can jump when the PC's clock is set.
@@ -221,6 +225,17 @@ export function createTransport(o) {
     guests.clear();
     st.peers = 0;
     if (p) try { p.destroy(); } catch (e) { /* already gone */ }
+    dropKept();
+  }
+
+  /** Let go of the old PeerJS objects kept for friends' links, and of a poke. @returns {void} */
+  function dropKept() {
+    const list = keptPeers;
+    keptPeers = [];
+    for (const k of list) try { k.destroy(); } catch (e) { /* already gone */ }
+    const q = pokePeer;
+    pokePeer = null;
+    if (q) try { q.destroy(); } catch (e) { /* already gone */ }
   }
   const keep = setInterval(beat, T.keepaliveMs);
 
@@ -438,7 +453,7 @@ export function createTransport(o) {
    * @returns {void}
    */
   function wireHost(p, Peer, tries) {
-    p.on('connection', (/** @type {any} */ c) => { if (p === peer && !closing) incoming(c); });
+    p.on('connection', (/** @type {any} */ c) => { if (p === peer && !closing) incoming(c, p); });
     p.on('disconnected', () => {
       if (p !== peer || closing) return;
       set({ server: false });
@@ -448,7 +463,12 @@ export function createTransport(o) {
       if (p !== peer || closing) return;
       const type = err && err.type;
       if (type === 'unavailable-id') {
-        try { p.destroy(); } catch (e) { /* fine */ }
+        // Fable review, finding 5 (Jon: option A): the code went to someone else while this host was away
+        // from the service, but friends are still connected through this PeerJS object. It is kept, so
+        // their links go on (PeerJS keeps a peer's connections when the service turns its id away on
+        // reconnect); the code is tried again with a fresh object.
+        const carries = wantCode !== '' && Array.from(guests.values()).some((g) => g.via === p);
+        if (carries) { if (keptPeers.indexOf(p) < 0) keptPeers.push(p); } else try { p.destroy(); } catch (e) { /* fine */ }
         if (!wantCode) {
           // A brand-new random code that someone already uses: pick another.
           if (tries + 1 < T.newCodeTries) openHost(Peer, tries + 1); else fail('taken');
@@ -459,7 +479,8 @@ export function createTransport(o) {
         set({ reason: 'codeBusy', server: false });
         // The status listener may have moved on already (an old host landing in a friend's room, item 78).
         if (closing || peer !== p || st.role !== 'host') return;
-        if (now() - busySince > T.codeBusyGiveUpMs) { fail('taken'); return; }
+        // With friends still in, the room goes on: the code is tried for as long as it takes.
+        if (now() - busySince > T.codeBusyGiveUpMs && guests.size === 0) { fail('taken'); return; }
         later(T.codeBusyRetryMs, () => { if (!closing && peer === p) openHost(Peer, tries); });
         return;
       }
@@ -477,9 +498,10 @@ export function createTransport(o) {
   /**
    * Host: a new connection. It must say hello; then it is let in, or told why not.
    * @param {any} c
+   * @param {any} via  the PeerJS object it came in on
    * @returns {void}
    */
-  function incoming(c) {
+  function incoming(c, via) {
     let myId = '';
     const box = { parts: new Map() };
     const t = later(T.helloTimeoutMs, () => { if (!myId) try { c.close(); } catch (e) { /* fine */ } });
@@ -513,7 +535,7 @@ export function createTransport(o) {
         const again = !!old;
         if (old && old.conn !== c) try { old.conn.close(); } catch (e) { /* fine */ }
         myId = id;
-        guests.set(id, { conn: c, lastHeard: now(), info: msg.info });
+        guests.set(id, { conn: c, lastHeard: now(), info: msg.info, via });
         rawSend(c, make.accept(o.version));
         set({ peers: guests.size });
         if (api.onPeerJoin) api.onPeerJoin(id, msg.info, again);
@@ -532,6 +554,62 @@ export function createTransport(o) {
       if (g && g.conn === c) dropGuest(myId, 'lost');
     });
     c.on('error', (/** @type {any} */ err) => connError(err));
+  }
+
+  /**
+   * Host whose code someone else holds now, with friends still in (Fable review, finding 5, Jon's
+   * option A): say hello to whoever holds the code, with `info` ({ name, reclaim: the room's id }), from
+   * a short-lived PeerJS object of its own. A friend of this room who took the code over while this host
+   * was away gives it back and comes back in (net/room.js): its PC lets go of the code, which closes
+   * this connection. done(true): closed after the hello was let in; done(false): not reached, refused,
+   * or nothing happened within connectTimeoutMs.
+   * @param {Object} info
+   * @param {(gaveBack: boolean) => void} done
+   * @returns {boolean} false when not asked (not a host waiting for its code, or already asking)
+   */
+  function askBack(info, done) {
+    if (closing || st.role !== 'host' || !wantCode || pokePeer) return false;
+    const code = wantCode;
+    getPeer().then((Peer) => {
+      if (closing || st.role !== 'host' || pokePeer) return;
+      let q;
+      try { q = new Peer(peerOpts()); } catch (e) { done(false); return; }
+      pokePeer = q;
+      let over = false;
+      let letIn = false;
+      /** @param {boolean} gave */
+      const finish = (gave) => {
+        if (over) return;
+        over = true;
+        if (pokePeer === q) pokePeer = null;
+        try { q.destroy(); } catch (e) { /* fine */ }
+        done(gave);
+      };
+      later(T.connectTimeoutMs, () => finish(false));
+      q.on('error', () => finish(false));
+      q.on('open', () => {
+        if (over) return;
+        let c;
+        try { c = q.connect(peerIdFor(code), { reliable: true, serialization: 'json' }); } catch (e) { finish(false); return; }
+        if (!c) { finish(false); return; }
+        const box = { parts: new Map() };
+        c.on('open', () => { if (!over) rawSend(c, make.hello(o.version, 'back-' + guestId, info)); });
+        c.on('data', (/** @type {any} */ d) => {
+          const m = /** @type {any} */ (receive(box, d));
+          if (m && m.type === MSG.accept) letIn = true;
+          else if (m && m.type === MSG.refuse) finish(false);
+        });
+        c.on('close', () => finish(letIn));
+        c.on('error', () => { /* the close or the time limit ends it */ });
+      });
+    }, () => done(false));
+    return true;
+  }
+
+  /** Host waiting for its code: try it again now (whoever held it just let go). @returns {void} */
+  function retryCode() {
+    if (closing || st.role !== 'host' || st.reason !== 'codeBusy' || !wantCode) return;
+    getPeer().then((Peer) => { if (!closing && st.role === 'host' && st.reason === 'codeBusy') openHost(Peer, 0); });
   }
 
   // ------------------------------------------------------------------ friend
@@ -782,6 +860,8 @@ export function createTransport(o) {
     },
     claim,
     stopClaim: dropClaim,
+    askBack,
+    retryCode,
     /** @param {boolean} [quiet] */
     close(quiet) {
       if (st.role === 'none') return;
@@ -798,10 +878,14 @@ export function createTransport(o) {
       retryTimer = 0;
       const conns = Array.from(guests.values()).map((g) => g.conn);
       guests.clear();
+      const kept = keptPeers.concat(pokePeer ? [pokePeer] : []);
+      keptPeers = [];
+      pokePeer = null;
       // Give the bye a moment to leave before the connections close.
       setTimeout(() => {
         for (const c of conns) try { c.close(); } catch (e) { /* fine */ }
         if (p) try { p.destroy(); } catch (e) { /* fine */ }
+        for (const k of kept) try { k.destroy(); } catch (e) { /* fine */ }
       }, quiet ? 0 : 300);
       Object.assign(st, { role: 'none', phase: 'closed', link: false, server: false, reason: '', peers: 0 });
       emit();

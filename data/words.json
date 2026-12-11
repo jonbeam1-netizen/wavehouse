@@ -12,7 +12,7 @@
     "hostLeft": "The host left. A friend takes the room over on the same code; you will be back in a moment. Keep playing: your changes are kept.",
     "outOfStep": "Your copy of the song keeps differing from the host’s. Leave the room and join again (the button below does both).",
     "badSong": "The host’s song could not be opened here, so you did not join.",
-    "codeBusy": "Opening the code again: the service still holds it. Trying…",
+    "codeBusy": "Getting your room’s code back: the service, or a friend who took the room over while you were away, still holds it. Friends still here stay with you. Trying…",
     "playerLeft": "A player left the room.",
     "playerLost": "A player lost the connection.",
     "tookOver": "The host is gone, so you host the room now, on the same code. Your friends come back in by themselves.",
