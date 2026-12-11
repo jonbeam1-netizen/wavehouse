@@ -11,3 +11,7 @@ No security hole, no converter gap found. Findings, most severe first:
 8. Nit: stem file names can collide ("Bass", "Bass", "Bass (2)") appSongs.js:393.
 9. Nits: convert.js header lacks 11->12 line; FORMAT_PLAYTEST labels 11-14 as 0.006; Shift-drag copy released in place leaves an empty undo step (appRoll.js rollCopy); lane delete near 4096 blocks can exceed MAX_BATCH with a vague message.
 Known, by design: item 73 changes how a 0.006 song with same-pattern overlapping blocks sounds.
+
+## Fixed (branch worktree-agent-a544b884ecac3b8e1, d9f18d9..bc590a3), each proven by a check that failed first
+1, 2 (cost: note drags that fit a pattern send every step online), 3, 4, 5 (Jon option A: host keeps its room; loopback-proven only), 7 (piano roll + shape tools; playlist constants left for the tidy pass: playlist.js DRAG_PX, WHEEL_X, WHEEL_Y, ZOOM_PER_PX, HOLD_MS, NUDGE_PX; appPlaylist.js FIT_MIN_BARS, FIT_AIR, LANE_FOLLOW_MS), 8, 9. 6: Jon OK'd, CLAUDE.md rule 10 updated.
+Left open: finding 5 edge case where a third friend claims the code first (two rooms stay apart).
