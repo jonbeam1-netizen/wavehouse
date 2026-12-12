@@ -327,7 +327,7 @@ Next free item number: 133
 - 57 Record, MIDI keyboard, metronome: built; Jon to look -> archive/notes/open-list-details.md
 - 58 Automation, pan law, note values: built; Jon to look -> archive/notes/open-list-details.md
 - 78 2-4 players: merged 2c6b52d (song format 12, net 12): rejoin keeps edits, host takeover, safe undo, ack, catch-up, no stacked notes, preset names shared, own solo, Play-presser steers Pattern mode; traffic about a third; only tested on one PC; Jon to look -> archive/notes/item78-*.md
-- 132 Open a song while in a room: today it says "leave it first"; Jon, 2026-12-12: "i should be able to open a file!" then "swarm it" (go); building -> archive/notes/open-list-details.md
+- 132 Open a song while in a room: BUILT 553bd46 (net protocol 19), not published; anyone opens, it swaps for everyone, playback stops, undo cleared; net 91/91, song 1035/1035, files 61/61; not tried on two PCs; Jon to look -> archive/notes/open-list-details.md
 
 ### Added 2026-12-10, later
 
