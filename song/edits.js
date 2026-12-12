@@ -153,9 +153,10 @@
 //                route alone. amount as in mixRouteSet.             -> batch: mixRouteRemove (when the
 //                                                                     route was new) + mixRouteSet for
 //                                                                     every route there was
-// patternAdd     pattern {id, name?, color?, lengthSteps?, parts?}, index?   (maxPatterns)
+// patternAdd     pattern {id, name?, color?, lengthSteps?, fixedSteps?, parts?}, index?   (maxPatterns)
 //                name left out = '' (shown as "Pattern N" by its place in the list), color whole
-//                -1..11 (left out = -1, the default colour), lengthSteps 1..1024 (left out = 16).
+//                -1..11 (left out = -1, the default colour), lengthSteps 1..1024 (left out = 16),
+//                fixedSteps null or whole 1..1024 (left out = null: Auto, song format 18).
 //                parts left out = an empty pattern (that is fine: a pattern may be empty). Every
 //                part must be of a track in the song, with notes that track can play; a part
 //                with nothing in it is left out. index: its place in song.patternOrder (left
@@ -166,13 +167,18 @@
 //                Like patternAdd, with the pattern's blocks. A part of a track that is no longer
 //                in the song is left out (somebody removed that instrument in the meantime).
 //                                                                  -> patternRemove
-// patternSet     patternId, key: 'name'|'color'|'lengthSteps', value   (rename, recolour, resize)
+// patternSet     patternId, key: 'name'|'color'|'lengthSteps'|'fixedSteps', value   (rename, recolour,
+//                resize). fixedSteps (item 126, song format 18): the length set by hand, whole
+//                1..1024, or null = Auto (as long as what is in it). It does not change lengthSteps
+//                by itself: the change that sets it sends a patternFit after it (in the same batch),
+//                which makes the pattern that long and the blocks that followed it follow.
 //                                                                  -> patternSet (old value)
 // patternFit     patternId, floor? (item 78, net protocol 12)   the pattern takes the length of what is
 //                in it, worked out when the edit is applied (so on every PC on the same notes, and a
 //                friend's note added at the same moment is never cut off): the end of its last note
 //                (or of a row's own loop length), whole bars, at least one bar, at least `floor`
-//                steps when given. Blocks that were as long as the pattern (not trimmed from the
+//                steps when given. Item 126: a pattern with a length set by hand (fixedSteps) takes
+//                exactly that length instead (what is in it and floor do not count). Blocks that were as long as the pattern (not trimmed from the
 //                left) follow the new length, up to the next block on their lane. A batch's undo
 //                lists the undos of its patternFit parts last (newest first, item 93), so the
 //                length is fitted after the notes are back; it leaves out the fit of a pattern
@@ -310,7 +316,7 @@ import {
   SOUND_ID_LENGTH, SOUND_MIN_RATE, SOUND_MAX_RATE, soundUsers, soundsTotalBytes,
   TICKS_PER_STEP, STEPS_PER_BAR, TRACK_COLORS, MAX_PATTERN_STEPS, MAX_SONG_STEPS, MAX_PLACEMENTS, MAX_MARKERS,
   MAX_LFO_POINTS, MAX_BATCH, MAX_NAME_LENGTH, MAX_ID_LENGTH, RANGES, DEFAULTS, PAN_LAWS,
-  clamp, isNumber, clampParam, copyPlain, paramDefsFor, paramDefFor, pitchRange, defaultLfoShape, defaultCurve, isTrackKind,
+  clamp, isNumber, clampParam, copyPlain, contentSteps, paramDefsFor, paramDefFor, pitchRange, defaultLfoShape, defaultCurve, isTrackKind,
   playsKeys, defaultArp,
 } from './song.js';
 import { routeOf, routeRefusal } from './routes.js';
@@ -1105,7 +1111,8 @@ function normPattern(p, song, defs, lenient) {
   const name = normName(p.name, DEFAULTS.patternName);
   const color = normInt(p.color, -1, TRACK_COLORS - 1, DEFAULTS.patternColor);
   const lengthSteps = normInt(p.lengthSteps, 1, MAX_PATTERN_STEPS, DEFAULTS.patternSteps);
-  if (name === null || color === null || lengthSteps === null) return null;
+  const fixedSteps = normFixed(p.fixedSteps);
+  if (name === null || color === null || lengthSteps === null || fixedSteps === undefined) return null;
   if (p.parts !== undefined && !isObj(p.parts)) return null;
   /** @type {Object<string, Part>} */
   const parts = {};
@@ -1119,7 +1126,18 @@ function normPattern(p, song, defs, lenient) {
     if (part === null) return null;
     if (!isEmpty(part.notes) || !isEmpty(part.rowSteps)) parts[trackId] = part;
   }
-  return { id: p.id, name, color, lengthSteps, parts };
+  return { id: p.id, name, color, lengthSteps, fixedSteps, parts };
+}
+
+/**
+ * Item 126: a pattern's length set by hand: null (left out too) = Auto, else whole 1..1024 steps.
+ * @param {any} v
+ * @returns {number|null|undefined}  undefined when not usable
+ */
+function normFixed(v) {
+  if (v === undefined || v === null) return null;
+  if (!isNumber(v) || !Number.isInteger(v) || v < 1 || v > MAX_PATTERN_STEPS) return undefined;
+  return v;
 }
 
 /**
@@ -2001,28 +2019,6 @@ function patternRemove(song, e) {
   return restore;
 }
 
-/**
- * How long a pattern is by what is in it: the end of its last note (or of a row's own loop length),
- * whole bars, at least one bar (item 66, as patternFit.js worked it out before item 78).
- * @param {any} pattern
- * @returns {number} steps
- */
-export function contentSteps(pattern) {
-  let end = 0;
-  const parts = pattern && isObj(pattern.parts) ? pattern.parts : {};
-  for (const tid of Object.keys(parts)) {
-    const part = parts[tid] || {};
-    for (const n of Object.values(part.notes || {})) {
-      const note = /** @type {any} */ (n);
-      end = Math.max(end, (Number(note.start) || 0) + (Number(note.length) || 1));
-    }
-    for (const v of Object.values(part.rowSteps || {})) end = Math.max(end, (Number(v) || 0) * TICKS_PER_STEP);
-  }
-  const barTicks = STEPS_PER_BAR * TICKS_PER_STEP;
-  const bars = Math.max(1, Math.ceil(end / barTicks));
-  return Math.min(MAX_PATTERN_STEPS, bars * STEPS_PER_BAR);
-}
-
 /** @type {Handler} */
 function patternFit(song, e) {
   if (!isId(e.patternId) || !has(song.patterns, e.patternId)) return null;
@@ -2046,7 +2042,9 @@ function patternFit(song, e) {
   }
   const pattern = song.patterns[e.patternId];
   const old = pattern.lengthSteps;
-  const want = Math.min(MAX_PATTERN_STEPS, Math.max(contentSteps(pattern), floor));
+  // Item 126: a length set by hand wins over what is in the pattern.
+  const fixed = isNumber(pattern.fixedSteps) ? pattern.fixedSteps : 0;
+  const want = fixed > 0 ? fixed : Math.min(MAX_PATTERN_STEPS, Math.max(contentSteps(pattern), floor));
   /** @type {Object<string, number[]>} the blocks the undo has to name (see below) */
   const backBlocks = {};
   let anyBack = false;
@@ -2121,7 +2119,14 @@ function patternSet(song, e) {
   if (e.key === 'name') value = normName(e.value, undefined);
   else if (e.key === 'color') value = normInt(e.value, -1, TRACK_COLORS - 1, undefined);
   else if (e.key === 'lengthSteps') value = normInt(e.value, 1, MAX_PATTERN_STEPS, undefined);
-  else return null;
+  else if (e.key === 'fixedSteps') {
+    // Item 126: null is a value here (Auto).
+    const fixed = normFixed(e.value);
+    if (fixed === undefined || e.value === undefined) return null;
+    const was = isNumber(pattern.fixedSteps) ? pattern.fixedSteps : null;
+    pattern.fixedSteps = fixed;
+    return { op: OP.patternSet, patternId: pattern.id, key: 'fixedSteps', value: was };
+  } else return null;
   if (value === null) return null;
   const old = /** @type {any} */ (pattern)[e.key];
   /** @type {any} */ (pattern)[e.key] = value;
@@ -2152,7 +2157,7 @@ function patternDup(song, e, defs) {
   const index = e.index === undefined ? (after > 0 ? after : song.patternOrder.length) : normIndex(e.index, song.patternOrder.length, true);
   if (index === null) return null;
   /** @type {Pattern} */
-  const copy = { id: e.newId, name, color: source.color, lengthSteps: source.lengthSteps, parts: copyPlain(source.parts) };
+  const copy = { id: e.newId, name, color: source.color, lengthSteps: source.lengthSteps, fixedSteps: isNumber(source.fixedSteps) ? source.fixedSteps : null, parts: copyPlain(source.parts) };
   song.patterns[copy.id] = copy;
   song.patternOrder.splice(index, 0, copy.id);
   return { op: OP.patternRemove, patternId: copy.id };

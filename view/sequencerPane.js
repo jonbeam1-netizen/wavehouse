@@ -323,6 +323,10 @@ export function createSequencerPane(ctx) {
   /** 16th steps the picked pattern shows, and the same in ticks. */
   let steps = 16;
   let total = 16 * TICKS_PER_STEP;
+  /** Item 126: the picked pattern's length in 16th steps (where the end handle sits), and its length
+   *  set by hand (0 = Auto). */
+  let patSteps = 16;
+  let patFixed = 0;
   /** Ticks per shown step, px per shown step, px per tick. */
   let grid = TICKS_PER_STEP;
   let cellW = 20;
@@ -795,7 +799,8 @@ export function createSequencerPane(ctx) {
     // The play marker and the lines it crosses end with the last instrument.
     marker.style.height = Math.max(1, rowsEnd) + 'px';
     ruler.canvas.style.width = width;
-    endHandle.style.left = Math.round(total * ppt) + 'px';
+    // Item 126: the handle sits at the pattern's end (the grid may go further: notes past it).
+    endHandle.style.left = Math.round(patSteps * TICKS_PER_STEP * ppt) + 'px';
   }
 
   /**
@@ -805,9 +810,25 @@ export function createSequencerPane(ctx) {
    * @returns {import('../input/surfaces/sequencer.js').SeqRulerHit}
    */
   function rulerHit(x, y) {
-    const endX = total * ppt;
+    const endX = patSteps * TICKS_PER_STEP * ppt;
     const grab = W.tokenPx('--seq-end-grab', 7);
-    return { part: x >= endX - grab && x <= endX + END_PAD ? 'end' : 'none', at: x / ppt / TICKS_PER_STEP, shown: steps };
+    return { part: x >= endX - grab && x <= endX + END_PAD ? 'end' : 'none', at: x / ppt / TICKS_PER_STEP, length: patSteps, fixed: patFixed };
+  }
+
+  /**
+   * Item 126: the LENGTH read-out: "Auto · 1 bar" while the pattern is as long as what is in it,
+   * else the length set by hand: "3 beats", "2 bars", "2.5 bars", "13 steps".
+   * @param {number} len   16th steps
+   * @param {boolean} fixed
+   * @returns {string}
+   */
+  function lengthText(len, fixed) {
+    const unit = (/** @type {number} */ n, /** @type {string} */ one, /** @type {string} */ many) => n + ' ' + (n === 1 ? word('seq.' + one, one) : word('seq.' + many, many));
+    if (!fixed) return word('seq.auto', 'Auto') + ' · ' + unit(Math.max(1, Math.round(len / 16)), 'bar', 'bars');
+    if (len % 16 === 0) return unit(len / 16, 'bar', 'bars');
+    if (len % 4 !== 0) return len + ' ' + word('seq.steps', 'steps');
+    if (len < 16) return unit(len / 4, 'beat', 'beats');
+    return String(Math.round((len / 16) * 100) / 100) + ' ' + word('seq.bars', 'bars');
   }
 
   /** The names column, rebuilt only when what it shows changed. */
@@ -1298,8 +1319,9 @@ export function createSequencerPane(ctx) {
       steps = shownStepsAt(song, ui);
       const pat = song.patterns[ui.patternId] || null;
       picker.update(song, ui);
-      const bars = pat ? Math.max(1, Math.round(pat.lengthSteps / 16)) : 1;
-      W.setText(lenAuto, word('seq.auto', 'Auto') + ' · ' + bars + ' ' + (bars === 1 ? word('seq.bar', 'bar') : word('seq.bars', 'bars')));
+      patSteps = pat ? pat.lengthSteps : steps;
+      patFixed = pat && typeof pat.fixedSteps === 'number' ? pat.fixedSteps : 0;
+      W.setText(lenAuto, lengthText(patSteps, patFixed > 0));
       W.setClass(body, 'is-compact', !!ui.compact);
       W.setClass(compactBtn, 'is-on', !!ui.compact);
       compactBtn.setAttribute('aria-pressed', ui.compact ? 'true' : 'false');

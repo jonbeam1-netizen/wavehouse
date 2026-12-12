@@ -398,6 +398,28 @@ export function createPatternActions(deps) {
     redraw('panes');
   }
 
+  /**
+   * Item 126: the picked pattern's length set by hand (the end handle on the sequencer's ruler), or
+   * back to Auto (0). One song edit: the length set by hand and the fit that makes the pattern that
+   * long (the blocks that were as long as it follow), so one undo takes both back and friends get
+   * both at once. With no pattern yet, one is made in the same change.
+   * @param {number} steps   16th steps; 0 = Auto
+   * @param {string} [gesture]
+   * @returns {void}
+   */
+  function setLength(steps, gesture) {
+    const want = steps >= 1 ? Math.max(1, Math.min(MAX_PATTERN_STEPS, Math.round(steps))) : null;
+    const now = ui.patternId ? store.song.patterns[ui.patternId] : null;
+    if (!now && want === null) return;
+    if (now && (now.fixedSteps === undefined ? null : now.fixedSteps) === want) return;
+    /** @type {Edit[]} */
+    const edits = [];
+    const pat = patternFor('', edits);
+    edits.push({ op: 'patternSet', patternId: pat.id, key: 'fixedSteps', value: want });
+    edits.push({ op: 'patternFit', patternId: pat.id });
+    store.request({ op: 'batch', edits }, { gesture });
+  }
+
   // ---------------------------------------------------------------- sequencer
 
   /**
@@ -505,6 +527,7 @@ export function createPatternActions(deps) {
       }
       case A.ACTION_ROLL_OPEN: rollOpen(a.trackId || a.track || a.id); return true;
       case A.ACTION_SEQ_SHOW: setShown(Number(a.steps)); return true;
+      case A.ACTION_PATTERN_LENGTH: setLength(Number(a.steps) || 0, a.gesture); return true;
       case A.ACTION_TAB_SELECT:
         if (a.group === 'playMode') {
           if (a.id === ui.playMode) return true;

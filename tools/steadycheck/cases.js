@@ -1189,12 +1189,20 @@ export const CASES = [
     sameWidthOk: true,
   },
   {
-    item: 'Q6', name: 'sequencer: the end handle on the ruler dragged to 1 bar, 8 bars, 9 beats (items 66, 126; the grid grows, the head and the corner stay put)',
+    item: 'Q5b', name: 'sequencer head: the length read-out of a length set by hand, 3 beats, 2.5 bars, 13 steps, 12 bars, then Auto (item 126; everything beside stays put)',
+    subject: (c) => c.q('.seq-len-auto'),
+    around: (c) => kidsBut(c.q('.seq-len-auto') ? c.q('.seq-len-auto').parentElement : null, c.q('.seq-len-auto')),
+    states: [12, 40, 13, 192, 0].map((n) => (/** @type {Ctx} */ c) => { c.d.act('patternLength', { steps: n, gesture: 'steady-q5b-' + n }); }),
+    after: (c) => { c.d.act('patternLength', { steps: 0, gesture: 'steady-q5b-end' }); },
+    sameWidthOk: true,
+  },
+  {
+    item: 'Q6', name: 'sequencer: the end handle on the ruler dragged to 1 bar, 8 bars, 9 beats (items 66, 126: the pattern\'s length set by hand; the grid grows, the head and the corner stay put)',
     subject: (c) => c.q('.pane-sequencer .seq-end-handle'),
     text: (c) => 'grid ' + Math.round((c.q('.pane-sequencer .seq-canvas') || { getBoundingClientRect: () => ({ width: 0 }) }).getBoundingClientRect().width) + ' px',
     around: (c) => [c.q('.pane-sequencer .seq-corner'), c.q('.pane-sequencer .seq-len-auto'), c.q('.pane-sequencer .seq-lane-btn')].filter((e) => !!e),
-    states: [16, 128, 36].map((steps) => (/** @type {Ctx} */ c) => { c.d.act('seqShow', { steps }); }),
-    after: (c) => { c.d.act('seqShow', { steps: 0 }); },
+    states: [16, 128, 36].map((steps) => (/** @type {Ctx} */ c) => { c.d.act('patternLength', { steps, gesture: 'steady-q6-' + steps }); }),
+    after: (c) => { c.d.act('patternLength', { steps: 0, gesture: 'steady-q6-end' }); },
     sameWidthOk: true,
   },
   {

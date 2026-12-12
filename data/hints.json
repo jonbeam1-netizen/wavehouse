@@ -874,11 +874,11 @@
     },
     "seq.len": {
       "name": "Pattern length",
-      "text": "A pattern is as long as its notes, in whole bars. It grows and shrinks by itself."
+      "text": "Auto: as long as its notes, in whole bars; it grows and shrinks by itself. Drag the gold end handle on the ruler to set any length by hand. Right click the handle: back to Auto."
     },
     "seq.end": {
-      "name": "Grid end",
-      "text": "Drag to show as many beats as you like (Shift: steps). Hits put past the pattern's end make it longer, in whole bars. Right click: back to the pattern's own length."
+      "name": "Pattern end",
+      "text": "Drag to make the pattern as many beats long as you like (Shift: steps). It loops at that length, and its blocks in the playlist follow. Notes past the end do not play. Right click: back to Auto."
     }
   },
   "params": {
@@ -1030,6 +1030,9 @@
     "seq.auto": "Auto",
     "seq.bar": "bar",
     "seq.bars": "bars",
+    "seq.beat": "beat",
+    "seq.beats": "beats",
+    "seq.steps": "steps",
     "seq.newRow": "Drag a sound from the browser to here for a new instrument, or onto an instrument to change its sound.",
     "seq.noHits": ["No hits in this pattern yet. Click here to open the kit and paint steps.", "No hits yet. Click to open the kit.", "No hits. Click to open.", "No hits yet"],
     "seq.clickRoll": ["No notes yet. The piano roll button by the name writes them.", "No notes yet: piano roll button", "No notes yet"],

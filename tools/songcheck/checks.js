@@ -463,7 +463,7 @@ const OP_CASES = [
   { name: 'patchLoad drums: out of range values clamped to the drum defs', make: () => ({ op: 'patchLoad', trackId: 'B', params: { 'kick.tune': 99, 'snare.level': -1 } }),
     expect: (s) => s.tracks.B.params['kick.tune'] === 24 && s.tracks.B.params['snare.level'] === 0 && s.tracks.B.params['kick.level'] === 0.9 },
   { name: 'patternAdd an empty pattern (only an id: at the end, shown as "Pattern 4")', make: () => ({ op: 'patternAdd', pattern: { id: 'P4' } }),
-    expect: (s) => s.patternOrder.join() === 'P1,P2,P3,P4' && JSON.stringify(s.patterns.P4) === '{"id":"P4","name":"","color":-1,"lengthSteps":16,"parts":{}}' && patternLabel(s, 'P4') === 'Pattern 4' },
+    expect: (s) => s.patternOrder.join() === 'P1,P2,P3,P4' && JSON.stringify(s.patterns.P4) === '{"id":"P4","name":"","color":-1,"lengthSteps":16,"fixedSteps":null,"parts":{}}' && patternLabel(s, 'P4') === 'Pattern 4' },
   { name: 'patternAdd from createPattern (name, length, colour)', make: () => ({ op: 'patternAdd', pattern: createPattern('P4', 'Four', 8, 3) }),
     expect: (s) => s.patterns.P4.name === 'Four' && s.patterns.P4.lengthSteps === 8 && s.patterns.P4.color === 3 && patternIsEmpty(s.patterns.P4) },
   { name: 'patternAdd at an index', make: () => ({ op: 'patternAdd', pattern: createPattern('P4', 'Four', 8), index: 1 }),
@@ -526,6 +526,22 @@ const OP_CASES = [
     must(s, { op: 'trackSet', trackId: 'A', key: 'preset', value: { id: 'init', name: 'Init' } });
     return { op: 'patchLoad', trackId: 'A', params: { 'osc1.level': 0.3 }, mods: [], lfos: [], preset: { id: 'pad-2', name: 'Glass pad' } }; },
     expect: (s) => s.tracks.A.preset.name === 'Glass pad' && s.tracks.A.params['osc1.level'] === 0.3 },
+  { name: 'patternSet fixedSteps with its patternFit (item 126, format 18): the pattern is 3 beats long by hand, a block as long as it follows; the undo goes back to Auto and one bar', make: (s) => {
+    must(s, { op: 'placeSet', placementId: 'L1', changes: { lengthSteps: 16 } });
+    return { op: 'batch', edits: [{ op: 'patternSet', patternId: 'P1', key: 'fixedSteps', value: 12 }, { op: 'patternFit', patternId: 'P1' }] }; },
+    expect: (s) => s.patterns.P1.fixedSteps === 12 && s.patterns.P1.lengthSteps === 12 && s.placements.L1.lengthSteps === 12 },
+  { name: 'patternFit (item 126): a pattern with a length set by hand keeps it: a note past its end and a floor do not make it longer', make: (s) => {
+    must(s, { op: 'batch', edits: [{ op: 'patternSet', patternId: 'P1', key: 'fixedSteps', value: 20 }, { op: 'patternFit', patternId: 'P1' }] });
+    return { op: 'batch', edits: [{ op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'n9', start: 700, length: 24, pitch: 62 } }, { op: 'patternFit', patternId: 'P1', floor: 64 }] }; },
+    expect: (s) => s.patterns.P1.fixedSteps === 20 && s.patterns.P1.lengthSteps === 20 && !!s.patterns.P1.parts.A.notes.n9 },
+  { name: 'patternSet fixedSteps null (item 126): back to Auto, the pattern takes the length of what is in it again', make: (s) => {
+    must(s, { op: 'batch', edits: [{ op: 'patternSet', patternId: 'P1', key: 'fixedSteps', value: 5 }, { op: 'patternFit', patternId: 'P1' }] });
+    return { op: 'batch', edits: [{ op: 'patternSet', patternId: 'P1', key: 'fixedSteps', value: null }, { op: 'patternFit', patternId: 'P1' }] }; },
+    expect: (s) => s.patterns.P1.fixedSteps === null && s.patterns.P1.lengthSteps === 16 },
+  { name: 'patternDup (item 126): the copy keeps the length set by hand', make: (s) => {
+    must(s, { op: 'batch', edits: [{ op: 'patternSet', patternId: 'P1', key: 'fixedSteps', value: 28 }, { op: 'patternFit', patternId: 'P1' }] });
+    return { op: 'patternDup', patternId: 'P1', newId: 'P8' }; },
+    expect: (s) => s.patterns.P8.fixedSteps === 28 && s.patterns.P8.lengthSteps === 28 },
   { name: 'patternFit with a floor (an undo\'s): at least that long', make: () => ({ op: 'patternFit', patternId: 'P1', floor: 48 }), expect: (s) => s.patterns.P1.lengthSteps === 48 },
   { name: 'patternFit (item 93) after a note past the end: a block as long as the pattern grows only up to the next block on its lane; the undo names it, so it gets its length back', make: (s) => {
     must(s, { op: 'placeRemove', placementId: 'L1' });
@@ -1040,6 +1056,12 @@ const BAD_CASES = [
   { name: 'placeAdd ifFree not true', edit: { op: 'placeAdd', placement: { id: 'L8', patternId: 'P2', lane: 3, startStep: 10, lengthSteps: 4 }, ifFree: 'yes' } },
   { name: 'patternSet unknown key', edit: { op: 'patternSet', patternId: 'P1', key: 'trackId', value: 'B' } },
   { name: 'patternSet key "parts"', edit: { op: 'patternSet', patternId: 'P1', key: 'parts', value: {} } },
+  { name: 'patternSet fixedSteps 0 (item 126)', edit: { op: 'patternSet', patternId: 'P1', key: 'fixedSteps', value: 0 } },
+  { name: 'patternSet fixedSteps 1.5', edit: { op: 'patternSet', patternId: 'P1', key: 'fixedSteps', value: 1.5 } },
+  { name: 'patternSet fixedSteps as text', edit: { op: 'patternSet', patternId: 'P1', key: 'fixedSteps', value: '12' } },
+  { name: 'patternSet fixedSteps past 64 bars', edit: { op: 'patternSet', patternId: 'P1', key: 'fixedSteps', value: 1025 } },
+  { name: 'patternSet fixedSteps left out', edit: { op: 'patternSet', patternId: 'P1', key: 'fixedSteps' } },
+  { name: 'patternAdd fixedSteps 0', edit: { op: 'patternAdd', pattern: { id: 'P9', fixedSteps: 0 } } },
   { name: 'patternSet lengthSteps as text', edit: { op: 'patternSet', patternId: 'P1', key: 'lengthSteps', value: '16' } },
   { name: 'patternSet color as text', edit: { op: 'patternSet', patternId: 'P1', key: 'color', value: 'red' } },
   { name: 'patternSet color NaN', edit: { op: 'patternSet', patternId: 'P1', key: 'color', value: NaN } },
@@ -1202,9 +1224,9 @@ export function runChecks(recorded) {
     buildDefs(raw);
     return JSON.stringify(raw) === before;
   });
-  r.check('createSong is the current format (17) and empty, with the even-loudness pan law, no automation and no lane muted', () => {
+  r.check('createSong is the current format (18) and empty, with the even-loudness pan law, no automation and no lane muted', () => {
     const s = createSong(defs);
-    return FORMAT === 17 && OLDEST_FORMAT === 17 && JSON.stringify(s.lanes) === '{}' && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
+    return FORMAT === 18 && OLDEST_FORMAT === 18 && JSON.stringify(s.lanes) === '{}' && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
       s.panLaw === 'even' && JSON.stringify(s.autos) === '{}' &&
       JSON.stringify(s.markers) === '{}' && JSON.stringify(s.placements) === '{}' && JSON.stringify(s.patterns) === '{}' && JSON.stringify(s.sounds) === '{}' &&
       JSON.stringify(Object.keys(s)) === '["format","name","bpm","swing","panLaw","trackOrder","tracks","patternOrder","patterns","placements","markers","mixer","sounds","autos","lanes"]';
@@ -1266,7 +1288,7 @@ export function runChecks(recorded) {
     const t = createTrack(defs, 'drums', 'x', 'X', 3);
     const p = createPattern('p', 'P', 16);
     return t.swing === 1 && DEFAULTS.trackSwing === 1 && DEFAULTS.noteChance === 1 && DEFAULTS.noteRepeat === 1 &&
-      JSON.stringify(p) === '{"id":"p","name":"P","color":-1,"lengthSteps":16,"parts":{}}' && RANGES.swing.max === 1 && RANGES.repeat.min === 1 && RANGES.repeat.max === 4 &&
+      JSON.stringify(p) === '{"id":"p","name":"P","color":-1,"lengthSteps":16,"fixedSteps":null,"parts":{}}' && RANGES.swing.max === 1 && RANGES.repeat.min === 1 && RANGES.repeat.max === 4 &&
       RANGES.chance.min === 0 && RANGES.chance.max === 1 && defs.limits.swingMaxSteps > 0.33 && defs.limits.swingMaxSteps < 0.34;
   });
   r.check('buildDefs: swingMaxSteps from the limits file, kept under one step, default a triplet feel', () => {
@@ -1345,7 +1367,7 @@ export function runChecks(recorded) {
     const b = createPattern('p', 'n', 0, 99);
     const c = createPattern('p', 'n', 1e9, -7);
     const d = createPattern('p', /** @type {any} */ (5), 15.6, 3.4);
-    ok(JSON.stringify(a) === '{"id":"p","name":"","color":-1,"lengthSteps":16,"parts":{}}', 'defaults: ' + JSON.stringify(a));
+    ok(JSON.stringify(a) === '{"id":"p","name":"","color":-1,"lengthSteps":16,"fixedSteps":null,"parts":{}}', 'defaults: ' + JSON.stringify(a));
     ok(DEFAULTS.patternName === '' && DEFAULTS.patternColor === -1 && DEFAULTS.patternSteps === 16, 'DEFAULTS');
     return b.lengthSteps === 1 && b.color === 11 && c.lengthSteps === MAX_PATTERN_STEPS && c.color === -1 && d.name === '' && d.lengthSteps === 16 && d.color === 3 &&
       !('trackId' in a) && !('notes' in a) && !('rowSteps' in a);
@@ -1646,7 +1668,7 @@ export function runChecks(recorded) {
 
   // ---- 3. Replay
   r.group = '3. Edit replay';
-  r.check('recorded.json loaded: song format 16, at least 100 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 100 && /** @type {any} */ (recorded).format === FORMAT ||
+  r.check('recorded.json loaded: song format 18, at least 100 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 100 && /** @type {any} */ (recorded).format === FORMAT ||
     'recorded.json missing, too short, or not of format ' + FORMAT);
   r.check('replay from an empty song gives the recorded hash (through openEditList)', () => {
     ok(recorded !== null, 'no recording');
@@ -3640,7 +3662,7 @@ export function runChecks(recorded) {
     ok(s.tracks.S.curves.length === 1 && keys(s.tracks.S.curves[0]) === 'points' && keys(s.tracks.S.curves[0].points[0]) === 'x,y,curve' &&
       s.tracks.D.curves.length === 0 && s.tracks.P.curves.length === 0, 'curves (format 13)');
     ok(keys(s.tracks.S.effects[0]) === 'id,type,on,params,link' && keys(s.tracks.D.effects[1]) === 'id,type,on,params,link', 'effect: ' + keys(s.tracks.S.effects[0]));
-    ok(keys(s.patterns.PA) === 'id,name,color,lengthSteps,parts' && keys(s.patterns.PB) === keys(s.patterns.PA), 'pattern: ' + keys(s.patterns.PA));
+    ok(keys(s.patterns.PA) === 'id,name,color,lengthSteps,fixedSteps,parts' && keys(s.patterns.PB) === keys(s.patterns.PA), 'pattern: ' + keys(s.patterns.PA));
     ok(keys(s.patterns.PA.parts.S) === 'notes,rowSteps', 'part: ' + keys(s.patterns.PA.parts.S));
     ok(keys(s.patterns.PA.parts.S.notes.n1) === 'id,start,length,pitch,vel,chance,repeat,pan,release,slide,semis,mute', 'note: ' + keys(s.patterns.PA.parts.S.notes.n1));
     ok(keys(s.placements.L1) === 'id,patternId,lane,startStep,lengthSteps,offsetSteps,name,color,muted' && keys(s.placements.L2) === keys(s.placements.L1), 'placement: ' + keys(s.placements.L1));

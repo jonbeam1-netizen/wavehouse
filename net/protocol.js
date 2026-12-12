@@ -96,8 +96,13 @@ import { hashValue } from '../song/hash.js';
  * 17: song format 17 (item 118, effect sound versions). An effect (fxAdd, mixFxPut, the song of
  *     welcome / song) may carry the hidden param "gen" in its params; mixFxParam / fxSet may set it
  *     (the window's "Update to the new sound"). No new message. A player on protocol 16 or older
- *     is refused on hello (it would drop "gen" and play a new distortion with the old sound). */
-export const PROTOCOL = 17;
+ *     is refused on hello (it would drop "gen" and play a new distortion with the old sound).
+ * 18: song format 18 (item 126, a pattern length set by hand). patternSet may set `fixedSteps`
+ *     (whole steps, or null = Auto), sent in a batch with the patternFit that makes the pattern that
+ *     long; patternAdd and every pattern in the song of welcome / song carry it. No new message. A
+ *     player on protocol 17 or older is refused on hello (it would refuse the new key, and refit a
+ *     pattern set by hand to what is in it). */
+export const PROTOCOL = 18;
 
 /** PeerJS 1.5.4 refuses (silently, with only an 'error' event) one JSON message of this many UTF-8 bytes
  *  or more. net/transport.js sends long messages in pieces under it; net/loopback.js refuses like PeerJS. */
