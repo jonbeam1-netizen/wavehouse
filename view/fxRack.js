@@ -52,6 +52,13 @@ const ONLY_WHEN = {
   delay: {
     time: (/** @type {any} */ fx) => !(fx.params.sync >= 0.5),
     beats: (/** @type {any} */ fx) => fx.params.sync >= 0.5,
+    // Item 118b: knobs of sound version 2 only.
+    lowCut: (/** @type {any} */ fx) => fx.params.gen >= 2,
+  },
+  // Item 118b: the SC low cut and Listen work on its own sound, in sound version 2.
+  compressor: {
+    scCut: (/** @type {any} */ fx) => fx.params.gen >= 2 && !fx.link,
+    listen: (/** @type {any} */ fx) => fx.params.gen >= 2 && !fx.link,
   },
 };
 

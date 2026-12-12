@@ -120,7 +120,7 @@ function asFormat13(song) {
 /**
  * A converted song's effects without what format 17 added (item 118): the sound version an older
  * effect keeps (gen 1), and a distortion's new knobs at their defaults (bias 0, low cut 20 Hz = off,
- * Auto gain on). An effect with anything else keeps them, so a compare then fails. Changed in place.
+ * Auto gain on; item 118b: a delay's Low cut and a compressor's SC low cut at 20 Hz, Listen off). An effect with anything else keeps them, so a compare then fails. Changed in place.
  * @param {any} song
  * @returns {any}
  */
@@ -133,6 +133,12 @@ function withoutEffectGen(song) {
       if (fx.params.bias === 0) delete fx.params.bias;
       if (fx.params.lowCut === 20) delete fx.params.lowCut;
       if (fx.params.auto === 1) delete fx.params.auto;
+    }
+    // Item 118b: the delay's and the compressor's knobs of sound version 2, at their defaults.
+    if (fx.type === 'delay' && fx.params.lowCut === 20) delete fx.params.lowCut;
+    if (fx.type === 'compressor') {
+      if (fx.params.scCut === 20) delete fx.params.scCut;
+      if (fx.params.listen === 0) delete fx.params.listen;
     }
   };
   for (const t of Object.values(song.tracks || {})) for (const fx of /** @type {any} */ (t).effects || []) strip(fx);
@@ -552,8 +558,8 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     }
     // A knob added to an instrument after this song was recorded (item 57: the synth's Bend range)
     // comes in at its default, which changes nothing; every knob the song had keeps its value. The
-    // arp of format 11 comes in Off.
-    const tracks = withoutArpDefaults(s.tracks, defs);
+    // arp of format 11 comes in Off. (Item 118b: an instrument's own effects keep sound version 1 too.)
+    const tracks = withoutArpDefaults(asIs.tracks, defs);
     for (const id of Object.keys(tracks)) {
       const was = raw.tracks[id] ? raw.tracks[id].params : {};
       for (const p of Object.keys(tracks[id].params)) {

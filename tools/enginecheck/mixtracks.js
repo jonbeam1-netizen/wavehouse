@@ -252,10 +252,11 @@ export async function checkMixerTracks(engine, defs, record, say) {
   say('Mixer tracks: master slots…');
   const master = songOf(defs, { a: 0, d: 2 });
   must(master, { op: 'mixFxPut', mixer: 0, slot: 4, effect: slotFx(defs, 'utility', 'mf', { gain: -12, mix: 1 }) }, defs);
-  must(master, { op: 'mixFxPut', mixer: 2, slot: 9, effect: slotFx(defs, 'compressor', 'mc', { threshold: -40, ratio: 8, knee: 0, attack: 1, release: 80, makeup: 0, mix: 1 }) }, defs);
+  // gen 1: the compressor's sound version this render was recorded with (item 118b made a new one).
+  must(master, { op: 'mixFxPut', mixer: 2, slot: 9, effect: slotFx(defs, 'compressor', 'mc', { threshold: -40, ratio: 8, knee: 0, attack: 1, release: 80, makeup: 0, mix: 1, gen: 1 }) }, defs);
   const masterR = await render('masterSlot', master);
   const noMasterFx = songOf(defs, { a: 0, d: 2 });
-  must(noMasterFx, { op: 'mixFxPut', mixer: 2, slot: 9, effect: slotFx(defs, 'compressor', 'mc', { threshold: -40, ratio: 8, knee: 0, attack: 1, release: 80, makeup: 0, mix: 1 }) }, defs);
+  must(noMasterFx, { op: 'mixFxPut', mixer: 2, slot: 9, effect: slotFx(defs, 'compressor', 'mc', { threshold: -40, ratio: 8, knee: 0, attack: 1, release: 80, makeup: 0, mix: 1, gen: 1 }) }, defs);
   const noMasterR = await render('', noMasterFx);
   // After the effect's own short fade in, the whole mix is 12 dB lower (a quarter).
   const ratio = rms(masterR.buffer, 0.2, 1.4) / rms(noMasterR.buffer, 0.2, 1.4);

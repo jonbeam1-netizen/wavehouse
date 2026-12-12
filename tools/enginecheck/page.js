@@ -29,6 +29,7 @@ import { checkDrumTypes } from './drumtypecheck.js';
 import { checkNewEffects } from './newfxcheck.js';
 import { checkSquash } from './squashcheck.js';
 import { checkItem118 } from './item118check.js';
+import { checkItem118b } from './item118bcheck.js';
 import { checkArp, renderArpDemos } from './arpcheck.js';
 import { checkCurves } from './curvecheck.js';
 import { checkPacks } from './packcheck.js';
@@ -62,7 +63,8 @@ const TRACK = 't1';
  *   effects of item 62 and the master limiter's switch and ceiling), squash (Band Squash, item 71),
  *   curves (song format 13: drawn velocity and note curves, Key track, Pos spread), lanes (song
  *   format 14: a muted playlist lane, in play, with item 73's overlaps, automation and the WAV export),
- *   packs (the preset packs by style, item 81), fx118 (the effects' sound version 2, item 118), wav,
+ *   packs (the preset packs by style, item 81), fx118 (the effects' sound version 2, item 118),
+ *   fx118b (reverb, delay, compressor and EQ version 2, item 118b), wav,
  *   session, quality.
  * @type {string[]}
  */
@@ -1611,6 +1613,10 @@ async function run() {
     if (want('fx118')) {
       say('Effects, item 118…');
       /** @type {any} */ (window).GAME.debug.engineCheck.fx118Costs = await checkItem118(engine, data, record);
+    }
+    if (want('fx118b')) {
+      say('Effects, item 118b…');
+      await checkItem118b(engine, data, record);
     }
     if (want('squash')) {
       say('Band Squash (item 71)…');
