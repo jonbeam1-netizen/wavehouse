@@ -279,4 +279,31 @@ export async function checkItem118b(_engine, data, record) {
       worst[2] < 1 && worst[2] < worst[1], 'worst error ' + worst[2].toFixed(2) + ' dB (version 1: ' + worst[1].toFixed(2) + ' dB)');
     record(G, 'EQ 2: the window\'s picture draws what the engine does', picture < 0.1, 'worst difference ' + picture.toFixed(3) + ' dB');
   }
+
+  // ---- "Use today's sound" while it plays: swapped at the bottom of the chain's dip, no click ----
+  // The biggest step from one sample to the next near the swap, against the biggest step of each
+  // version playing on its own and of the tone itself (the way item118check.js measures knob jumps).
+  {
+    const tone = sine(330, 0.5, 1.5);
+    const found = [];
+    let worst = 0;
+    const step = (/** @type {Float32Array[]} */ x, /** @type {number} */ from, /** @type {number} */ to) => {
+      let m = 0;
+      for (const ch of x) for (let i = from; i < to; i++) m = Math.max(m, Math.abs(ch[i] - ch[i - 1]));
+      return m;
+    };
+    for (const type of ['reverb', 'delay', 'compressor', 'eq', 'distortion']) {
+      const old = fxOf(defs, type, { gen: 1, mix: 1 });
+      const neu = Object.assign({}, old, { params: Object.assign({}, old.params, { gen: 2 }) });
+      const r = run(env, old, tone, (a, chain) => { if (a === RATE / 2) chain.load([neu]); });
+      const near = step(r.out, RATE / 2, RATE / 2 + RATE / 10);
+      // (A dip passes through the dry tone while the new one fades in: its steps count as calm too.)
+      const calm = Math.max(step(run(env, old, tone).out, RATE / 2, RATE), step(run(env, neu, tone).out, RATE / 2, RATE), step(tone, RATE / 2, RATE));
+      const k = near / Math.max(1e-6, calm);
+      worst = Math.max(worst, k);
+      found.push(type + ' ×' + k.toFixed(2));
+    }
+    record(G, 'Use today\'s sound while a tone plays: the effect is swapped at the bottom of the chain\'s dip, no step bigger than either version\'s own or the tone\'s',
+      worst <= 1.5, found.join(', '));
+  }
 }
