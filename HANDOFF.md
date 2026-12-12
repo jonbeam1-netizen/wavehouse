@@ -190,7 +190,7 @@ Song core, then online play, then save and open (Opus, medium). Synth engine, ef
 
 ## Open list (every open item; details in the doc named)
 
-Next free item number: 130
+Next free item number: 132
 
 ### Starting questions (from the start prompt)
 
@@ -310,6 +310,8 @@ Next free item number: 130
 - 123 Snares sound bad; make better ones, and a more realistic drum kit; Jon asks about free realistic samples (licence question: asked Jon) (Jon, 2026-12-11; waiting on Jon) -> HANDOFF
 - 124 Instrument window title (the name at the top, e.g. a drum kit window): click it to rename, change colour and the like, right there (FL-style) (Jon, 2026-12-11, picture; listed) -> HANDOFF
 - 125 Every window needs a clear empty space to grab and move it; the synth window has only a tiny bit (title bar full of tabs and buttons) (Jon, 2026-12-11, picture; listed) -> HANDOFF
+- 130 Synth: move the GLIDE strip (Time, Bend, When) into the VOICING panel (Jon, 2026-12-11, pictures; given to the title-bar builder) -> HANDOFF
+- 131 Piano roll bug: clicking to place a note puts it further left than the ghost preview shows (Jon, 2026-12-11, pictures; given to the round 2 builder) -> HANDOFF
 
 ### Songs, files and playing together
 
