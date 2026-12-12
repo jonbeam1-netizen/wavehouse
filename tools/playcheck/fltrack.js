@@ -67,7 +67,7 @@ async function run(win, d, t) {
   const el = /** @type {any} */ (doc.querySelector('.pane-playlist .pl-canvas'));
   const root = doc.getElementById('game');
   if (!el || !root) { check(P + 'the playlist canvas is there', false); return; }
-  const rulerH = () => doc.querySelector('.pane-playlist .pl-corner').getBoundingClientRect().height;
+  const rulerH = () => (doc.querySelector('.pane-playlist .pl-corner').getBoundingClientRect().bottom - doc.querySelector('.pane-playlist .pl-canvas').getBoundingClientRect().top); // the ruler's own height: the corner also holds the scroll strip above it (item 106), the canvas starts under the strip
   /** @param {number} lane @param {number} step @returns {{x: number, y: number}} */
   const at = (lane, step) => {
     const r = el.getBoundingClientRect();

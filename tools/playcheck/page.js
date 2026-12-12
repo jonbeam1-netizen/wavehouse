@@ -10,7 +10,7 @@
 //   - an empty pattern is put on a lane by a click; a click on a block picks its pattern everywhere
 //   - item 73: the same pattern may be put over itself by a click (no red note); the lower block's
 //     quiet part is drawn dimmed
-//   - the sequencer has a line for every instrument; a click on a note picture opens the piano roll
+//   - the sequencer has a line for every instrument; its piano roll button (item 127) opens the piano roll
 //   - a sound dragged from the browser onto an instrument's row changes its sound (one undo
 //     step); dropped on the last line it makes a new instrument
 //   - stage 2b, the mixer: the number box on a sequencer line (a drag, its menu) sets the
@@ -1038,7 +1038,7 @@ async function checkLinks(win, d, ids) {
     const el = $('.pl-canvas');
     const r = el.getBoundingClientRect();
     const pl = ui().playlist;
-    const rulerH = $('.pl-corner').getBoundingClientRect().height;
+    const rulerH = $('.pl-corner').getBoundingClientRect().bottom - $('.pl-canvas').getBoundingClientRect().top; // the ruler's own height: the corner also holds the scroll strip above it (item 106), the canvas starts under the strip
     return { el, x: r.left + (step - pl.scrollX) * pl.zoomX + 4, y: r.top + rulerH + (lane - pl.scrollY + 0.5) * Math.round(pl.rowH) };
   };
 
@@ -1130,7 +1130,7 @@ async function checkLinks(win, d, ids) {
   await shown(d);
   check('a click on a block picks its pattern everywhere (here: the empty pattern 2)', was === p1 && allSay('Pattern 2', p2) && Object.keys(song().placements).length === before + 1, said().join(' | '));
 
-  // The sequencer: a line for every instrument; a note picture opens the piano roll.
+  // The sequencer: a line for every instrument; the piano roll button by a name opens the piano roll.
   await click('.pat-list .pat-row');
   d.windows.hide('pianoroll');
   // The kit folded to one line, so every line (and the last one) is in view in the test window.
@@ -1141,12 +1141,13 @@ async function checkLinks(win, d, ids) {
   check('the sequencer has a line for every instrument, with a light and two knobs each',
     lines.length === song().trackOrder.length && [...lines].every((l) => !!l.querySelector('.seq-light') && l.querySelectorAll('.seq-knob').length === 2), String(lines.length));
   const synthLine = /** @type {any} */ ([...lines].find((l) => /** @type {any} */ (l).dataset.id === ids.synth));
-  const canvas = $('.seq-canvas');
-  const lr = synthLine.getBoundingClientRect();
   d.act('trackSelect', { id: ids.drums });
-  tap(win, canvas, canvas.getBoundingClientRect().left + 40, lr.top + lr.height / 2);
+  // Item 127 (Jon's ask): a synth's picture of its notes no longer opens the piano roll; the piano
+  // roll button by its name does.
+  const rollBtn = synthLine.querySelector('.seq-roll-btn');
+  if (rollBtn) press(win, rollBtn);
   await sleep(400);
-  check('a click on an instrument\'s note picture opens the piano roll on that instrument in the picked pattern',
+  check('a click on an instrument\'s piano roll button (by its name) opens the piano roll on that instrument in the picked pattern',
     d.windows.list().some((/** @type {any} */ w) => w.id === 'pianoroll' && w.shown) && ui().selectedTrack === ids.synth && text('.roll-pattern-chip') === 'Pattern 1'
       && text('.roll-inst .choice-name-text') === song().tracks[ids.synth].name, text('.roll-inst .choice-name-text') + ' / ' + text('.roll-pattern-chip'));
   d.windows.hide('pianoroll');
@@ -2449,7 +2450,7 @@ async function checkItem66(win, d) {
   const at = (lane, step) => {
     const r = el.getBoundingClientRect();
     const pl = ui().playlist;
-    const rulerH = doc.querySelector('.pl-corner').getBoundingClientRect().height;
+    const rulerH = doc.querySelector('.pl-corner').getBoundingClientRect().bottom - doc.querySelector('.pl-canvas').getBoundingClientRect().top; // the ruler's own height: the corner also holds the scroll strip above it (item 106), the canvas starts under the strip
     return { x: r.left + (step - pl.scrollX) * pl.zoomX + 3, y: r.top + rulerH + (lane - pl.scrollY + 0.5) * Math.round(pl.rowH) };
   };
   const root = doc.getElementById('game');
@@ -2871,6 +2872,20 @@ async function checkSustain(win, d) {
 }
 
 /**
+ * Items 128, 129: the middle of the playlist ruler's loop lane, in px from the ruler's top (the same
+ * bands as view/playlistPane.js rulerBands(): the flags' band on top, the loop lane, the bar numbers).
+ * @param {any} win
+ * @param {number} rulerH
+ * @returns {number}
+ */
+function loopLaneY(win, rulerH) {
+  const raw = win.getComputedStyle(win.document.documentElement).getPropertyValue('--pl-flag-band-h').trim();
+  const flag = Math.min(Math.round(parseFloat(raw) || 17), Math.round(rulerH * 0.4));
+  const loopY = flag + Math.round((rulerH - flag) / 2);
+  return (flag + loopY) / 2;
+}
+
+/**
  * Batch 2, with real pointer events:
  *   - item 79: on the playlist's ruler the loop region's ends are grabbed (cursor, bright bar) and
  *     dragged (snapped), its inside drags the whole region, a drag outside it draws a new one, a plain
@@ -2901,16 +2916,19 @@ async function checkBatch2(win, d) {
   if (!canvas) { check('batch 2: the playlist on show', false, 'no canvas'); return; }
   const root = doc.getElementById('game');
   const pl = ui().playlist;
-  // Beat snap (4 steps), 6 px a step, from the song's start; a loop over bars 2 and 3, off.
+  // Beat snap (4 steps), 6 px a step, from the song's start; a loop over bars 2 and 3, on (item 109:
+  // the region is only there to grab while the loop is on).
   pl.snap = 'beat';
   pl.zoomX = 6;
   pl.scrollX = 0;
   d.act('viewChange', { view: 'playlist', dx: 0, dy: 0, zoom: 1, anchor: 0 });
-  d.sessionStore.request({ op: 'loopSet', on: false, startStep: 16, endStep: 48 });
+  d.sessionStore.request({ op: 'loopSet', on: true, startStep: 16, endStep: 48 });
   await shown(d);
   const r = canvas.getBoundingClientRect();
-  const rulerH = doc.querySelector('.pane-playlist .pl-corner').getBoundingClientRect().height;
-  const y = r.top + rulerH * 0.7;
+  const rulerH = (doc.querySelector('.pane-playlist .pl-corner').getBoundingClientRect().bottom - doc.querySelector('.pane-playlist .pl-canvas').getBoundingClientRect().top); // the ruler's own height: the corner also holds the scroll strip above it (item 106), the canvas starts under the strip
+  // Items 128, 129: the loop is grabbed in the ruler's middle band (the loop lane, under the markers'
+  // flags); the band of bar numbers at its foot only moves the play start.
+  const y = r.top + loopLaneY(win, rulerH);
   const xAt = (/** @type {number} */ step) => r.left + (step - ui().playlist.scrollX) * ui().playlist.zoomX;
   const loop = () => { const l = sess().loop; return { on: l.on, a: l.startStep, b: l.endStep }; };
   const hash0 = d.hash();
@@ -2933,7 +2951,7 @@ async function checkBatch2(win, d) {
     JSON.stringify({ hover: pl.hover, cursor: canvas.style.cursor }));
   await dragAt(win, canvas, xAt(16) + 2, y, xAt(8) + 3, y);
   await shown(d);
-  check('item 79: dragging the left end moves only it, to the nearest beat, and turns the loop on', JSON.stringify(loop()) === JSON.stringify({ on: true, a: 8, b: 48 }), JSON.stringify(loop()));
+  check('item 79: dragging the left end moves only it, to the nearest beat (the loop stays on)', JSON.stringify(loop()) === JSON.stringify({ on: true, a: 8, b: 48 }), JSON.stringify(loop()));
   await dragAt(win, canvas, xAt(48) - 2, y, xAt(64) - 4, y);
   await shown(d);
   check('item 79: dragging the right end moves only it (snapped)', JSON.stringify(loop()) === JSON.stringify({ on: true, a: 8, b: 64 }), JSON.stringify(loop()));

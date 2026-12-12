@@ -55,7 +55,7 @@ export async function checkItem95(win, d, t) {
   const root = doc.getElementById('game');
   const row = doc.querySelector('.pane-playlist .pl-tool-row');
   if (!el || !root || !row) { check('item 95: the playlist canvas and its tool row are there', false); return; }
-  const rulerH = () => doc.querySelector('.pane-playlist .pl-corner').getBoundingClientRect().height;
+  const rulerH = () => (doc.querySelector('.pane-playlist .pl-corner').getBoundingClientRect().bottom - doc.querySelector('.pane-playlist .pl-canvas').getBoundingClientRect().top); // the ruler's own height: the corner also holds the scroll strip above it (item 106), the canvas starts under the strip
   /** @param {number} lane @param {number} step @returns {{x: number, y: number}} */
   const at = (lane, step) => {
     const r = el.getBoundingClientRect();
@@ -288,6 +288,10 @@ export async function checkItem95(win, d, t) {
   // ---- Playback: press and hold plays from there (through the engine), let go stops
   await clearAll();
   await press(tool('play'));
+  // Item 109: while the loop is on, Song mode goes round the loop region, so a loop left on by an
+  // earlier check would take the play position away from 32. The loop is off here.
+  const lp = d.sessionStore.session.loop;
+  d.sessionStore.request({ op: 'loopSet', on: false, startStep: lp.startStep, endStep: lp.endStep });
   d.sessionStore.request({ op: 'seek', step: 4 });
   await shown(d);
   const p = at(0, 33.5);

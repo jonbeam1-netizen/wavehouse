@@ -54,7 +54,7 @@ export async function checkItem92Playlist(win, d, t) {
   const el = /** @type {any} */ (doc.querySelector('.pane-playlist .pl-canvas'));
   const root = doc.getElementById('game');
   if (!el || !root) { check('item 92 (playlist): the playlist canvas is there', false); return; }
-  const rulerH = () => doc.querySelector('.pane-playlist .pl-corner').getBoundingClientRect().height;
+  const rulerH = () => (doc.querySelector('.pane-playlist .pl-corner').getBoundingClientRect().bottom - doc.querySelector('.pane-playlist .pl-canvas').getBoundingClientRect().top); // the ruler's own height: the corner also holds the scroll strip above it (item 106), the canvas starts under the strip
   /**
    * A point on the canvas: a lane at a song step.
    * @param {number} lane
@@ -66,11 +66,19 @@ export async function checkItem92Playlist(win, d, t) {
     const pl = ui().playlist;
     return { x: r.left + (step - pl.scrollX) * pl.zoomX, y: r.top + rulerH() + (lane - pl.scrollY + 0.5) * Math.round(pl.rowH) };
   };
-  /** @param {number} step @returns {{x: number, y: number}} a point on the ruler */
+  /**
+   * A point on the ruler's loop lane (items 128, 129: the middle band; the bar numbers at its foot
+   * only move the play start, a double-click there leaves the loop alone).
+   * @param {number} step @returns {{x: number, y: number}}
+   */
   const onRuler = (step) => {
     const r = el.getBoundingClientRect();
     const pl = ui().playlist;
-    return { x: r.left + (step - pl.scrollX) * pl.zoomX, y: r.top + rulerH() * 0.75 };
+    const h = rulerH();
+    const raw = win.getComputedStyle(doc.documentElement).getPropertyValue('--pl-flag-band-h').trim();
+    const flag = Math.min(Math.round(parseFloat(raw) || 17), Math.round(h * 0.4));
+    const loopY = flag + Math.round((h - flag) / 2);
+    return { x: r.left + (step - pl.scrollX) * pl.zoomX, y: r.top + (flag + loopY) / 2 };
   };
   /**
    * @param {string} type

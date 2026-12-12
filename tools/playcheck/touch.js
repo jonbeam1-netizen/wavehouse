@@ -203,7 +203,7 @@ export async function checkTouch(win, d, t) {
     await sleep(300);
     const pl = /** @type {any} */ (doc.querySelector('.pane-playlist .pl-canvas'));
     if (!pl) { check(P + 'the playlist shows', false); return; }
-    const plRuler = () => doc.querySelector('.pane-playlist .pl-corner').getBoundingClientRect().height;
+    const plRuler = () => (doc.querySelector('.pane-playlist .pl-corner').getBoundingClientRect().bottom - doc.querySelector('.pane-playlist .pl-canvas').getBoundingClientRect().top); // the ruler's own height: the corner also holds the scroll strip above it (item 106), the canvas starts under the strip
     /** @param {number} lane @param {number} step @returns {{x: number, y: number}} */
     const pat = (lane, step) => {
       const r = pl.getBoundingClientRect();
