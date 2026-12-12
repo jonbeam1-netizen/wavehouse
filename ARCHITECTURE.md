@@ -90,6 +90,7 @@ Arp       { mode, time, gate, range, repeat, slide, chord }   // numbers of data
 SoundRef  { kind: 'builtin'|'file', id }   // 'builtin': a sound of data/sounds.json; 'file' (format 7): an entry of song.sounds
 Pattern   { id, name ('' = shown as "Pattern N" by its place in patternOrder), color (-1 = default, else 0..11),
             lengthSteps,
+            fixedSteps (format 18: null = Auto, as long as what is in it; else the length set by hand),
             parts: {[trackId]: Part} }     // only instruments that have something in it; may be empty
 Part      { notes: {[id]: Note},           // note ids only need to differ inside one part
             rowSteps: {[pitch]: steps} }   // a loop length per row (pad or key)

@@ -190,6 +190,7 @@ Lane mute came with format 14 (batch 4, item 17 E); block mute and lane names an
 | New pattern (empty) | `patternAdd { pattern: createPattern(id, name?, lengthSteps?, color?), index? }` |
 | Delete a pattern (its blocks go too) | `patternRemove { patternId }` |
 | Rename, recolour, resize | `patternSet { patternId, key: 'name' / 'color' / 'lengthSteps', value }` |
+| Length set by hand (format 18, item 126) | `batch` of `patternSet { patternId, key: 'fixedSteps', value }` (whole steps, or null = Auto) and `patternFit { patternId }` |
 | Reorder | `patternMove { patternId, index }` |
 | Duplicate | `patternDup { patternId, newId, name?, index? }` (lands right after the one it copies) |
 | A note | `noteAdd { patternId, trackId, note }`, `noteRemove { patternId, trackId, noteId }`, `noteSet { patternId, trackId, noteId, changes }` (changes may carry pan, release, slide: format 9) |
