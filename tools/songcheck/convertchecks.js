@@ -1002,8 +1002,12 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     same.name = raw.name;
     same.format = 17;
     for (const p of Object.values(/** @type {Object<string, any>} */ (same.patterns))) delete p.fixedSteps;
+    // Item 118b came without a format of its own: an older delay or compressor opens with its new
+    // knobs at their defaults (and the sound version each keeps); both sides compared without them.
+    withoutEffectGen(same);
+    const rawBare = withoutEffectGen(clone(raw));
     return raw.format === 17 && s.format === FORMAT && o.converted.from === 17 && pats.length > 0 && auto && s.patterns.pk.lengthSteps === 12 &&
-      hashSong(same) === hashSong(raw) || 'something changed';
+      hashSong(same) === hashSong(rawBare) || 'something changed';
   });
   check('a song of today\'s format is not converted (openAnySong opens it as it is)', () => {
     const s = createSong(defs);
