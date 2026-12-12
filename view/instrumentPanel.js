@@ -18,7 +18,7 @@
 //           (view/synth/synthPanel.js). A sampler: its one page (view/samplerPanel.js) or its
 //           Effects page (the rack and the mixer line). Drums: the drum panel and the track's
 //           effects, scrolling, with a line under them: its mixer track's slots come after these.
-//   foot    glide, the piano strip (the workspace lends it its one keyboard while this window shows
+//   foot    the piano strip (item 130: glide went into the synth's Voicing zone) (the workspace lends it its one keyboard while this window shows
 //           the picked track and the Keyboard window is closed: never two keyboards), the scope
 // (Item 59: the hint line that sat under the foot is gone: the hint bar at the top left of the
 // screen, view/hintBar.js, says what is under the pointer or being moved, with the routes on it.)
@@ -318,7 +318,7 @@ export function createInstrumentPanel(ctx) {
   scopeView.el.dataset.hint = 'inst.scope';
   const scopeBox = W.el('div', 'foot-scope');
   scopeBox.append(scopeView.el);
-  foot.append(synth.glide, pianoSlot, scopeBox);
+  foot.append(pianoSlot, scopeBox);
 
   // The stage: everything that scales with the window. The menus stay outside it.
   const stage = W.el('div', 'inst-stage');
@@ -578,7 +578,6 @@ export function createInstrumentPanel(ctx) {
         drums.el.hidden = k !== 'drums';
         fx.el.hidden = k !== 'drums' && k !== 'sampler';
         none.hidden = !!t;
-        synth.glide.hidden = k !== 'synth';
         scopeBox.hidden = !t;
         // The one rack moves to where this kind of track shows its effects: a synth's Effects page,
         // a sampler's Effects page (with the mixer line), a drum kit's panel.
