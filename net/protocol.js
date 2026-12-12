@@ -92,8 +92,12 @@ import { hashValue } from '../song/hash.js';
  *     protocol 14 or older is refused on hello (it would refuse the new keys and play muted blocks).
  * 16: song format 16 (items 108 and 110). noteAdd / noteSet carry a note's `semis` (per-step pitch)
  *     and `mute`; every note in the song of welcome / song carries both. No new message. A player
- *     on protocol 15 or older is refused on hello (it would refuse the new keys and play muted notes). */
-export const PROTOCOL = 16;
+ *     on protocol 15 or older is refused on hello (it would refuse the new keys and play muted notes).
+ * 17: song format 17 (item 118, effect sound versions). An effect (fxAdd, mixFxPut, the song of
+ *     welcome / song) may carry the hidden param "gen" in its params; mixFxParam / fxSet may set it
+ *     (the window's "Update to the new sound"). No new message. A player on protocol 16 or older
+ *     is refused on hello (it would drop "gen" and play a new distortion with the old sound). */
+export const PROTOCOL = 17;
 
 /** PeerJS 1.5.4 refuses (silently, with only an 'error' event) one JSON message of this many UTF-8 bytes
  *  or more. net/transport.js sends long messages in pieces under it; net/loopback.js refuses like PeerJS. */

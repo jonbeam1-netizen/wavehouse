@@ -95,6 +95,7 @@
       "halfbandTaps": 8,
       "halfbandKaiserBeta": 7,
       "distortionMaxDb": 36,
+      "distortion2": {"about": "Distortion, sound version 2 (item 118). driveDb: the pre-gain at full Drive (Fold: foldDb, so it folds a handful of times, not a hundred; Rectify: rectifyDb, so it stays an octave-up buzz instead of flattening into silence); fuzzExtraDb: Fuzz is pushed this much harder; biasMax: the offset at full Bias; dcHz: the DC blocker after the shaping; tubeNeg / fuzzNeg: where the lower side of Tube / Fuzz flattens (the upper side at 1); autoRefLevel: the peak of the test sine Auto gain matches loudness at; autoRange: the smallest and largest make-up gain Auto gain may use; toneOpenHz: Tone at or above this is off; lowCutOffHz: Low cut at or below this is off.", "driveDb": 40, "foldDb": 22, "rectifyDb": 18, "fuzzExtraDb": 12, "biasMax": 0.6, "dcHz": 8, "tubeNeg": 0.6, "fuzzNeg": 0.45, "autoRefLevel": 0.1, "autoRange": [0.03, 4], "toneOpenHz": 19500, "lowCutOffHz": 21},
       "crushBits": [16, 3],
       "crushHold": [1, 24],
       "dcBlock": 0.9995,

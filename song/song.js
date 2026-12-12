@@ -83,12 +83,16 @@ import { soloPaths } from './routes.js';
  *     none: it plays that many semitones up or down; a synth or sampler note plays pitch + semis, a
  *     drum hit tunes its pad by it; the sequencer's Pitch lane draws it) and `mute` (a boolean: a
  *     muted note is kept, drawn grey and never played; the piano roll's Mute tool). Songs of format
- *     15 are converted: every note `semis: 0, mute: false` (they sound the same). */
-export const FORMAT = 16;
+ *     15 are converted: every note `semis: 0, mute: false` (they sound the same).
+ * 17: effect sound versions (item 118). An effect may hold a hidden param "gen" (its sound
+ *     version: 1 = the sound of play-test 0.007 and older, 2 = item 118's refined sound; today only
+ *     the distortion has it, data/effectParams.json). A new effect gets 2. Songs of format 16 are
+ *     converted: every effect gets gen 1 (they sound the same, bit for bit). */
+export const FORMAT = 17;
 
-/** The oldest song format cleanSong opens. Older songs (formats 1 to 15) are converted first by
+/** The oldest song format cleanSong opens. Older songs (formats 1 to 16) are converted first by
  *  song/convert.js when the game opens them (openAnySong in validate.js). */
-export const OLDEST_FORMAT = 16;
+export const OLDEST_FORMAT = 17;
 
 /** The instrument kinds. 'synth' and 'sampler' play keys (pitch 0..127); 'drums' plays pads. */
 export const TRACK_KINDS = Object.freeze(['synth', 'drums', 'sampler']);
@@ -234,6 +238,8 @@ export const DEFAULTS = Object.freeze({
  * @property {''|'%'|'Hz'|'ms'|'s'|'dB'|'st'|'ct'|'x'} unit
  * @property {string[]} [choices]
  * @property {number} [step]   number params only: values snap to this step in the controls (1 = whole numbers)
+ * @property {number} [missing] item 118: the value a stored effect that lacks this param gets (else default)
+ * @property {boolean} [hide]   item 118: no control shows it (an effect's sound version, "gen")
  * @property {boolean} mod
  */
 

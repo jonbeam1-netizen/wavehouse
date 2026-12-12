@@ -1,5 +1,5 @@
 // convertSong(raw, defs): brings a song saved by an older play-test up to today's song format, as
-// plain data, one small step per format number (1 -> 2 -> ... -> 15 -> 16). Plain data in,
+// plain data, one small step per format number (1 -> 2 -> ... -> 16 -> 17). Plain data in,
 // plain data out: no DOM, no audio, no clock. It never changes `raw`. The result is NOT trusted yet:
 // the open path puts it through cleanSong (song/validate.js) like any other song.
 //
@@ -91,6 +91,11 @@
 //           `mute: false`: it plays at its own pitch and plays, so the song sounds the same bit for
 //           bit (proven on a recorded format 15 song with a muted block: tools/oldsongs/song15.json,
 //           engine-check group "convert"; song-check group 13).
+//   16 -> 17 effect sound versions (item 118). Every effect (an instrument's own and every mixer
+//           slot's) whose type has a param with a "missing" value in data/effectParams.json (today:
+//           the distortion's hidden "gen") gets that value when it lacks the param: gen 1, the
+//           sound it always had, so the song sounds the same bit for bit (proven on the recorded
+//           old songs: engine-check group "convert"; song-check group 13).
 //
 // convertSong gives { raw, from, report } or null when the song is not shaped like a song of its
 // format at all. songFiles.js decides what the player is told (CONVERT_TEXT, convertedNote).
@@ -121,7 +126,7 @@ import { FORMAT, RANGES, DEFAULTS, MAX_ID_LENGTH, MAX_NAME_LENGTH, MAX_PATTERN_S
  *  6 were never published: 2 was a build before 0.002, and 4 to 6 builds that still said 0.003).
  *  A song file and a song in the library say which play-test wrote them (their header's
  *  `playtest`); playtestLabel prefers that: 0.002 saved format 3 too. */
-export const FORMAT_PLAYTEST = Object.freeze({ 1: '0.001', 2: '0.002', 3: '0.003', 4: '0.003', 5: '0.003', 6: '0.003', 7: '0.004', 8: '0.005', 9: '0.005', 10: '0.006', 11: '0.006', 12: '0.006', 13: '0.006', 14: '0.006', 15: '0.007' });
+export const FORMAT_PLAYTEST = Object.freeze({ 1: '0.001', 2: '0.002', 3: '0.003', 4: '0.003', 5: '0.003', 6: '0.003', 7: '0.004', 8: '0.005', 9: '0.005', 10: '0.006', 11: '0.006', 12: '0.006', 13: '0.006', 14: '0.006', 15: '0.007', 16: '0.007' });
 
 /** Plain words for the screens. */
 export const CONVERT_TEXT = Object.freeze({
@@ -646,10 +651,49 @@ function fifteenToSixteen(raw) {
 }
 
 /**
+ * One stored effect with every param that has a "missing" value filled in with it (when absent).
+ * @param {any} fx
+ * @param {Defs} defs
+ * @returns {any}
+ */
+function effectWithMissing(fx, defs) {
+  if (!isObj(fx) || typeof fx.type !== 'string' || !defs || !defs.effects || !Object.prototype.hasOwnProperty.call(defs.effects.types, fx.type)) return fx;
+  /** @type {any} */
+  let params = null;
+  for (const def of defs.effects.types[fx.type].params) {
+    if (def.missing === undefined) continue;
+    const had = isObj(fx.params) ? fx.params : {};
+    if (Object.prototype.hasOwnProperty.call(had, def.id)) continue;
+    if (!params) params = Object.assign({}, had);
+    params[def.id] = def.missing;
+  }
+  return params ? Object.assign({}, fx, { params }) : fx;
+}
+
+/**
+ * 16 -> 17 (item 118): every effect keeps its sound version (see the top of the file).
+ * @param {any} raw
+ * @param {Defs} defs
+ * @returns {any}
+ */
+function sixteenToSeventeen(raw, defs) {
+  /** @type {any} */
+  const tracks = {};
+  for (const tid of keysOf(raw.tracks)) {
+    const t = raw.tracks[tid];
+    tracks[tid] = isObj(t) && Array.isArray(t.effects) ? Object.assign({}, t, { effects: t.effects.map((/** @type {any} */ fx) => effectWithMissing(fx, defs)) }) : t;
+  }
+  const mixer = Array.isArray(raw.mixer)
+    ? raw.mixer.map((/** @type {any} */ mt) => (isObj(mt) && Array.isArray(mt.slots) ? Object.assign({}, mt, { slots: mt.slots.map((/** @type {any} */ fx) => effectWithMissing(fx, defs)) }) : mt))
+    : raw.mixer;
+  return Object.assign({}, raw, { format: 17, tracks: isObj(raw.tracks) ? tracks : raw.tracks, mixer });
+}
+
+/**
  * The steps by the format they start from.
  * @type {Object<number, (raw: any, defs: Defs, report: ConvertReport) => any>}
  */
-export const CONVERT_STEPS = Object.freeze({ 1: oneToTwo, 2: twoToThree, 3: threeToFour, 4: fourToFive, 5: fiveToSix, 6: sixToSeven, 7: sevenToEight, 8: eightToNine, 9: nineToTen, 10: tenToEleven, 11: elevenToTwelve, 12: twelveToThirteen, 13: thirteenToFourteen, 14: fourteenToFifteen, 15: fifteenToSixteen });
+export const CONVERT_STEPS = Object.freeze({ 1: oneToTwo, 2: twoToThree, 3: threeToFour, 4: fourToFive, 5: fiveToSix, 6: sixToSeven, 7: sevenToEight, 8: eightToNine, 9: nineToTen, 10: tenToEleven, 11: elevenToTwelve, 12: twelveToThirteen, 13: thirteenToFourteen, 14: fourteenToFifteen, 15: fifteenToSixteen, 16: sixteenToSeventeen });
 
 /**
  * The format number a raw song says it has (1 when it is left out), or -1 when it is not usable.

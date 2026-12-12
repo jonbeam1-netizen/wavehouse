@@ -246,7 +246,7 @@ async function main() {
   d.act('newSong');
   await sleep(600);
   const song = () => d.song();
-  check('a new song is song format 16 (no lane muted) with a first, empty pattern, no loaded sounds, no automation clips, and the master plus 16 mixer tracks', song().format === 16 && JSON.stringify(song().lanes) === '{}' && song().patternOrder.length === 1
+  check('a new song is song format 17 (no lane muted) with a first, empty pattern, no loaded sounds, no automation clips, and the master plus 16 mixer tracks', song().format === 17 && JSON.stringify(song().lanes) === '{}' && song().patternOrder.length === 1
     && !!song().autos && Object.keys(song().autos).length === 0
     && !!song().sounds && Object.keys(song().sounds).length === 0 && Object.keys(song().patterns[song().patternOrder[0]].parts).length === 0
     && song().mixer.length === 17 && song().trackOrder.every((/** @type {string} */ t) => song().tracks[t].mixer === 0),

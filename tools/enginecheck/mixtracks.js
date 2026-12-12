@@ -195,7 +195,9 @@ export async function checkMixerTracks(engine, defs, record, say) {
 
   // ---- two instruments sharing a mixer track, effects in slot 3 and slot 8: the order matters
   say('Mixer tracks: slot order…');
-  const dist = (/** @type {string} */ id) => slotFx(defs, 'distortion', id, { mode: 1, drive: 0.85, mix: 1 });
+  // gen 1: the distortion's sound version these renders were recorded with (item 118 made a new
+  // distortion version 2; version 1 must stay exactly as recorded).
+  const dist = (/** @type {string} */ id) => slotFx(defs, 'distortion', id, { mode: 1, drive: 0.85, mix: 1, gen: 1 });
   const filt = (/** @type {string} */ id) => slotFx(defs, 'filter', id, { mode: 1, cutoff: 600, res: 0.7, mix: 1 });
   const shared = songOf(defs, { a: 1, d: 1 });
   must(shared, { op: 'mixFxPut', mixer: 1, slot: 2, effect: dist('s3') }, defs);
@@ -220,7 +222,7 @@ export async function checkMixerTracks(engine, defs, record, say) {
   say('Mixer tracks: slot mix…');
   const withMix = (/** @type {number|null} */ mix) => {
     const s = songOf(defs, { a: 2 });
-    must(s, { op: 'mixFxPut', mixer: 2, slot: 0, effect: slotFx(defs, 'distortion', 'mx', { mode: 2, drive: 0.9, mix: 1 }, mix === null ? { on: false } : { mix }) }, defs);
+    must(s, { op: 'mixFxPut', mixer: 2, slot: 0, effect: slotFx(defs, 'distortion', 'mx', { mode: 2, drive: 0.9, mix: 1, gen: 1 }, mix === null ? { on: false } : { mix }) }, defs);
     return s;
   };
   const offR = await render('mixOff', withMix(null));
