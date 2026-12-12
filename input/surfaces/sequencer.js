@@ -5,7 +5,9 @@
 //   right-drag                   rub out along the way
 //   drag a row's end marker      set that row's own loop length (right click on it: loop with the
 //                                pattern again; Escape during the drag: back to what it was)
-//   press a folded track's note picture   open the piano roll on it
+//   press a folded kit's line    open the kit, as its arrow does (item 127)
+//   press an opened kit's or synth's own line (the band over its rows)   fold it again
+//   (a synth's picture of its notes does nothing: its piano roll button opens the piano roll)
 // One whole drag is one undo step. The step under the pointer is reported for highlighting.
 //   Shift + wheel, or a sideways wheel   scroll through the bars (item 112, as the playlist); the
 //                                plain wheel scrolls the rows up and down as the page does
@@ -21,12 +23,12 @@
 //
 // The view's hit(x, y) returns a SeqHit (below) or null.
 
-import { ACTION_STEP_SET, ACTION_ROLL_OPEN, ACTION_SURFACE_HOVER, ACTION_SEQ_ROW_END, ACTION_VIEW_CHANGE, ACTION_SEQ_SHOW } from '../actions.js';
+import { ACTION_STEP_SET, ACTION_SEQ_FOLD, ACTION_SURFACE_HOVER, ACTION_SEQ_ROW_END, ACTION_VIEW_CHANGE, ACTION_SEQ_SHOW } from '../actions.js';
 import { pointerAt } from './pianoRoll.js';
 
 /**
  * @typedef {Object} SeqHit
- * @property {'cell'|'notes'|'rowEnd'|'none'} part
+ * @property {'cell'|'notes'|'fold'|'rowEnd'|'none'} part   fold: a line that opens or folds (on: it is open)
  * @property {string} trackId   '' when the pointer is on no row
  * @property {number} pitch     the row (drums: 36 + pad index); -1 on a track's own row
  * @property {number} tick      where the real step under the pointer starts, in ticks (cells)
@@ -51,11 +53,13 @@ const TPS = 24;
  * @returns {void}
  */
 function showHover(ctx, h) {
-  const on = h && (h.part === 'cell' || h.part === 'rowEnd') ? h : null;
-  const key = on ? on.trackId + '|' + on.pitch + '|' + on.col + '|' + on.part : '';
+  const on = h && (h.part === 'cell' || h.part === 'rowEnd' || h.part === 'fold' || h.part === 'notes') ? h : null;
+  // Item 127: a whole line (open or fold it; a synth's notes picture) is one place, whatever the column.
+  const strip = !on ? '' : on.part === 'fold' ? (on.on ? 'close' : 'open') : on.part === 'notes' ? 'notes' : '';
+  const key = on ? on.trackId + '|' + on.pitch + '|' + (strip ? strip : on.col) + '|' + on.part : '';
   if (key === (ctx.state.hoverKey || '')) return;
   ctx.state.hoverKey = key;
-  ctx.emit(ACTION_SURFACE_HOVER, { surface: 'sequencer', target: on ? { trackId: on.trackId, pitch: on.pitch, col: on.col, end: on.part === 'rowEnd' } : null });
+  ctx.emit(ACTION_SURFACE_HOVER, { surface: 'sequencer', target: on ? { trackId: on.trackId, pitch: on.pitch, col: on.col, end: on.part === 'rowEnd', strip } : null });
 }
 
 /**
@@ -116,7 +120,7 @@ export const sequencerHandler = {
     const h = /** @type {SeqHit|null} */ (hit);
     ctx.state.drag = null;
     if (!h) return;
-    if (h.part === 'notes') { ctx.emit(ACTION_ROLL_OPEN, { trackId: h.trackId }); return; }
+    if (h.part === 'fold') { ctx.emit(ACTION_SEQ_FOLD, { id: h.trackId }); return; }
     if (h.part === 'rowEnd') {
       ctx.state.drag = { kind: 'end', trackId: h.trackId, pitch: h.pitch, gesture: ctx.newGesture(), last: -1, own: h.own, moved: false };
       return;

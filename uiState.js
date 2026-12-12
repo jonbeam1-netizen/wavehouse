@@ -105,7 +105,7 @@ import { createWinState } from './windows.js';
  * @property {PlaylistView} playlist
  * @property {Set<string>} seqKitOpen        drum kits opened into a row per drum in the sequencer (a kit starts folded to one row)
  * @property {Object<string, number>} pad    the selected pad of each drum track (also the picked row of the sequencer)
- * @property {{trackId: string, pitch: number, col: number}|null} seqHover   the step under the pointer in the sequencer (col: which shown cell)
+ * @property {{trackId: string, pitch: number, col: number, end?: boolean, strip?: string}|null} seqHover   the step under the pointer in the sequencer (col: which shown cell; item 127 strip: a whole line, open|close|notes)
  * @property {{trackId: string, pitch: number, page: 'main'|'euclid'}|null} seqMenu   the open menu of the sequencer:
  *                                         a row's tools, or an instrument's own menu (pitch -1)
  * @property {{hits: number, rotate: number, span: number}} seqEuclid   the even spread set in the row menu (span: an index into EUCLID_SPANS)

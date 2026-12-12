@@ -505,6 +505,18 @@
       "name": "Steps",
       "text": "The step grid: one row per instrument, one cell per step."
     },
+    "seq.grid.open": {
+      "name": "Open the kit",
+      "text": "Click to open the kit: a row of steps for every drum (the same as the arrow)."
+    },
+    "seq.grid.close": {
+      "name": "Fold",
+      "text": "Click to fold it back to one line (the same as the arrow)."
+    },
+    "seq.grid.notes": {
+      "name": "Notes",
+      "text": "A picture of its notes in this pattern. The piano roll button by the name opens them in the piano roll."
+    },
     "seq.grid.cell": {
       "name": "Step",
       "text": "Click to add a hit, click again to remove it. Drag to paint several.",
@@ -1014,8 +1026,8 @@
     "seq.bar": "bar",
     "seq.bars": "bars",
     "seq.newRow": "Drag a sound from the browser to here for a new instrument, or onto an instrument to change its sound.",
-    "seq.noHits": ["No hits in this pattern yet. Open the kit (the arrow at the left) to paint steps.", "No hits yet. Open the kit (the arrow).", "No hits. Open the kit (arrow).", "No hits yet"],
-    "seq.clickRoll": ["Click to write notes in the piano roll", "Click for the piano roll", "Piano roll"],
+    "seq.noHits": ["No hits in this pattern yet. Click here to open the kit and paint steps.", "No hits yet. Click to open the kit.", "No hits. Click to open.", "No hits yet"],
+    "seq.clickRoll": ["No notes yet. The piano roll button by the name writes them.", "No notes yet: piano roll button", "No notes yet"],
     "browser.help": "Click a sound to hear it. Double-click it, or click the arrow beside it, to load it on the selected instrument. Drag it onto an instrument in the sequencer to change its sound, onto a pad row of a kit for that pad, or onto the sequencer’s last line for a new instrument.",
     "browser.noMatch": "No sound with that name here.",
     "browser.searchHolder": "Name, kind or style",

@@ -364,6 +364,8 @@
 .seq-canvas { display: block; touch-action: none; cursor: pointer; }
 
 /* The step under the pointer. */
+/* Item 127: a whole line that opens or folds a kit, lit under the pointer. */
+.seq-hover.is-line { border-color: var(--hover-ring); background: var(--hover-lift); }
 .seq-hover {
   position: absolute;
   left: 0;

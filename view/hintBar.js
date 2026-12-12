@@ -325,7 +325,7 @@ export function createHintBar(ctx) {
     if (key === 'roll.grid') hv = ui.roll.hover;
     else if (key === 'pl.grid') hv = ui.playlist.hover;
     else if (key === 'auto.grid') hv = ui.auto.hover;
-    else if (key === 'seq.grid') return ui.seqHover ? key + '.cell' : '';
+    else if (key === 'seq.grid') return ui.seqHover ? key + '.' + (/** @type {any} */ (ui.seqHover).strip || 'cell') : '';
     else if (key === 'wave.marks') return ui.waveHover ? key + '.' + ui.waveHover.part : '';
     if (!hv || !hv.part) return '';
     // A block of an automation clip is not a pattern's.

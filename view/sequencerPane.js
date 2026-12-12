@@ -547,8 +547,8 @@ export function createSequencerPane(ctx) {
       if (r.kind === 'add') continue;
       c.fillStyle = W.token('--seq-row-line');
       c.fillRect(0, r.y + r.h - 1, w, 1);
-      // An instrument's own line without step buttons. Opened into rows: nothing to add here.
-      // Else a picture of its notes (a click on it opens the piano roll).
+      // An instrument's own line without step buttons. Opened into rows: nothing to add here (a
+      // click folds it, item 127). Else a picture of its notes (a kit's: a click opens the kit).
       if (ti.open) continue;
       c.fillStyle = W.token('--seq-picture-bg');
       box(c, 2, r.y + 3, gridW - 4, r.h - 7, look.radius);
@@ -567,8 +567,8 @@ export function createSequencerPane(ctx) {
         c.textBaseline = 'middle';
         // Item 60: the longest way of saying it that fits the grid on show, whole.
         const said = t.kind === 'drums'
-          ? ways('seq.noHits', ['No hits in this pattern yet. Open the kit (the arrow at the left) to paint steps.', 'No hits yet'])
-          : ways('seq.clickRoll', ['Click to write notes in the piano roll', 'Piano roll']);
+          ? ways('seq.noHits', ['No hits in this pattern yet. Click here to open the kit and paint steps.', 'No hits yet'])
+          : ways('seq.clickRoll', ['No notes yet. The piano roll button by the name writes them.', 'Piano roll']);
         c.fillText(fitting(c, said, Math.min(textRoom, gridW - 16)), 10, r.y + r.h / 2);
       }
     }
@@ -1168,9 +1168,12 @@ export function createSequencerPane(ctx) {
     const ti = r ? info.get(r.trackId) : null;
     if (!r || !t || !ti) return none;
     if (!r.steps) {
-      // An instrument's own line that shows a picture of its notes: a press opens the piano roll.
-      const picture = r.kind === 'track' && !ti.open && x < total * ppt;
-      return picture ? Object.assign(none, { part: 'notes', trackId: t.id }) : none;
+      if (r.kind !== 'track' || x >= total * ppt) return none;
+      // Item 127: a drum kit's folded line opens the kit (as its arrow does), and the line of an
+      // opened kit or synth, over its rows, folds it again. A synth's picture of its notes does
+      // nothing: only its piano roll button opens the piano roll.
+      if (t.kind === 'drums' || ti.open) return Object.assign(none, { part: 'fold', trackId: t.id, on: ti.open });
+      return Object.assign(none, { part: 'notes', trackId: t.id });
     }
     const ri = rowInfo(ti, r.pitch);
     const col = Math.floor(x / cellW);
@@ -1197,14 +1200,21 @@ export function createSequencerPane(ctx) {
     const hv = ui.seqHover;
     const r = hv ? stepRow(hv.trackId, hv.pitch) : null;
     const onStep = !!r && !!hv && !hv.end;
-    hoverBox.hidden = !onStep;
+    // Item 127: a line that opens or folds a kit (or a synth's rows) is lit whole under the pointer.
+    const fold = hv && hv.strip && hv.strip !== 'notes' ? rows.find((q) => q.kind === 'track' && q.trackId === hv.trackId) || null : null;
+    hoverBox.hidden = !onStep && !fold;
+    W.setClass(hoverBox, 'is-line', !!fold);
     if (r && hv && onStep) {
       hoverBox.style.transform = 'translate(' + hv.col * cellW + 'px,' + r.y + 'px)';
       hoverBox.style.width = cellW + 'px';
       hoverBox.style.height = r.h + 'px';
+    } else if (fold) {
+      hoverBox.style.transform = 'translate(0px,' + fold.y + 'px)';
+      hoverBox.style.width = Math.round(total * ppt) + 'px';
+      hoverBox.style.height = fold.h + 'px';
     }
     // A row's end marker can be dragged sideways.
-    sharp.canvas.style.cursor = hv && hv.end ? 'ew-resize' : '';
+    sharp.canvas.style.cursor = hv && hv.end ? 'ew-resize' : fold ? 'pointer' : '';
     const col = onStep && hv ? hv.col : ui.seqLaneHover ? ui.seqLaneHover.step : -1;
     const tick = col * grid;
     W.setText(where, col >= 0 ? (Math.floor(tick / BAR_TICKS) + 1) + '.' + (Math.floor((tick % BAR_TICKS) / BEAT_TICKS) + 1) + '.' + (Math.floor((tick % BEAT_TICKS) / grid) + 1) : '');
