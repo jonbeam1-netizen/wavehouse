@@ -85,6 +85,7 @@ const MAKERS = {
  *                             instrument's own effect, which has none)
  * @property {number} mixGoal  where the mix is going
  * @property {boolean} cold    it was skipped (mix 0) and must start clean when it is heard again
+ * @property {number} gen      its sound version (item 118b: a new version is made fresh, like a new type)
  */
 
 export class EffectChain {
@@ -143,9 +144,12 @@ export class EffectChain {
       let slot = old.get(fx.id);
       // A mixer slot's mix (an instrument's own effect has none: all of it).
       const mix = typeof fx.mix === 'number' && fx.mix >= 0 ? Math.min(1, fx.mix) : 1;
-      if (!slot || slot.type !== fx.type) {
-        // A new effect starts at its mix (it fades in by its own fade).
-        slot = { id: fx.id, type: fx.type, proc: MAKERS[/** @type {keyof MAKERS} */ (fx.type)](this.env), target: 0, fade: 0, removing: false, mix, mixGoal: mix, cold: false };
+      const gen = fx.params && fx.params.gen >= 2 ? 2 : 1;
+      if (!slot || slot.type !== fx.type || slot.gen !== gen) {
+        // A new effect starts at its mix (it fades in by its own fade). Item 118b: an effect that
+        // takes another sound version ("Use today's sound") is made fresh too, so it is swapped at
+        // the bottom of the chain's dip like a new type, instead of jumping mid-sound (a click).
+        slot = { id: fx.id, type: fx.type, proc: MAKERS[/** @type {keyof MAKERS} */ (fx.type)](this.env), target: 0, fade: 0, removing: false, mix, mixGoal: mix, cold: false, gen };
       }
       slot.proc.set(fx.params || {}, typeof fx.link === 'string' ? fx.link : '');
       slot.target = fx.on === false ? 0 : 1;
@@ -217,14 +221,15 @@ export class EffectChain {
     }
     const dip0 = this.dip;
     const dipStep = n / this.dipSamples;
-    if (this.pending) {
-      this.dip -= dipStep;
-      if (this.dip <= 0) {
-        this.dip = 0;
-        this.slots = this.pending;
-        this.pending = null;
-      }
-    } else if (this.dip < 1) this.dip = Math.min(1, this.dip + dipStep);
+    // Item 118b: the order is swapped only once a whole block has ended at silence (before, the
+    // swap came in the block that reached it, so that block's start, still a little loud, already
+    // had the new effects: a small step).
+    if (this.pending && dip0 <= 0) {
+      this.slots = this.pending;
+      this.pending = null;
+    }
+    if (this.pending) this.dip = Math.max(0, this.dip - dipStep);
+    else if (this.dip < 1) this.dip = Math.min(1, this.dip + dipStep);
 
     const fadeStep = n / this.fadeSamples;
     let dead = 0;

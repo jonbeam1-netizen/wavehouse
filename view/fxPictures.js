@@ -5,6 +5,9 @@
 // Drawn again only when a knob changed, or when the sound moves something the picture shows (the
 // in and out levels of meter.fxv, a compressor's turn-down, a pump's beat, a sweep's phase). While
 // no sound flows (and the song is stopped) nothing moves, so nothing is drawn.
+//
+// Item 118b: the EQ's three band dots can be dragged. This file only says what is under the
+// pointer (hit); input/surfaces/eqBands.js turns a drag or a wheel into knob changes.
 
 import * as W from './widgets/index.js';
 import {
@@ -53,8 +56,27 @@ function dbOf(v) {
 }
 
 /**
+ * What is under the pointer on an EQ's picture (item 118b), for input/surfaces/eqBands.js.
+ * @typedef {Object} EqBandHit
+ * @property {string} scope      the effect's control scope ('slot:' + its id)
+ * @property {''|'low'|'mid'|'high'} band   the band whose dot is under the pointer ('' none)
+ * @property {{freq: any, gain: any, width: any}|null} defs   that band's param defs
+ * @property {number} freq       its frequency, gain and width now
+ * @property {number} gain
+ * @property {number} width
+ * @property {number} x          the pointer, CSS px from the picture's top left
+ * @property {number} y
+ * @property {number} w          the curve's width and height (CSS px)
+ * @property {number} h
+ * @property {number} dbSpan     dB from the picture's top to its bottom
+ */
+
+/** How near a dot the pointer must be to take it (CSS px). */
+const DOT_REACH = 12;
+
+/**
  * @param {{tuning: any, defs: any}} ctx   tuning: data/tuning.json "engine"
- * @returns {{el: HTMLElement, setType: (type: string) => void, update: (fx: Effect, song: Song) => void, live: (l: FxLive, now: number) => void}}
+ * @returns {{el: HTMLElement, canvas: HTMLCanvasElement, hit: (x: number, y: number) => EqBandHit|null, setType: (type: string) => void, update: (fx: Effect, song: Song) => void, live: (l: FxLive, now: number) => void}}
  */
 export function createFxPicture(ctx) {
   const fxNum = (ctx.tuning && ctx.tuning.fx) || {};
@@ -73,6 +95,8 @@ export function createFxPicture(ctx) {
   let liveKey = '';
   /** A sweep's phase (0..1 of its cycle), moved on while sound flows. */
   let phase = 0;
+  /** Item 118b: where the EQ's band dots were last drawn (CSS px), and the curve's size. */
+  const eqDots = { low: [0, 0], mid: [0, 0], high: [0, 0], w: 0, h: 0, dbSpan: 40 };
 
   const sharp = W.createSharpCanvas('fxw-canvas', (c, w, h) => draw(c, w, h));
   sharp.canvas.setAttribute('aria-hidden', 'true');
@@ -345,9 +369,12 @@ export function createFxPicture(ctx) {
     // A dot on each EQ band, a line at the filter's cutoff.
     c.fillStyle = W.token(fx && fx.on ? '--fx-band-dot' : '--text-3');
     if (shape) {
-      for (const hz of [p.lowFreq, p.midFreq, p.highFreq]) {
+      eqDots.w = w; eqDots.h = h; eqDots.dbSpan = top - bottom;
+      for (const [band, hz] of /** @type {[string, number][]} */ ([['low', p.lowFreq], ['mid', p.midFreq], ['high', p.highFreq]])) {
+        const dx = eqFreqPos(hz) * w, dy = Y(eqCurveDb(shape, hz));
+        /** @type {any} */ (eqDots)[band] = [dx, dy];
         c.beginPath();
-        c.arc(eqFreqPos(hz) * w, Y(eqCurveDb(shape, hz)), W.tokenNumber('--fx-band-dot-r', 2.5) + 1, 0, Math.PI * 2);
+        c.arc(dx, dy, W.tokenNumber('--fx-band-dot-r', 2.5) + 1, 0, Math.PI * 2);
         c.fill();
       }
     } else {
@@ -645,8 +672,43 @@ export function createFxPicture(ctx) {
     words(c, (p.mono >= 0.5 ? 'mono' : 'width ' + Math.round(width * 100) + '%') + swap, 4, 3);
   }
 
+  /** @type {Object<string, any>} the EQ's param defs by id */
+  const eqDefs = {};
+  const eqType = ctx.defs && ctx.defs.effects && ctx.defs.effects.types.eq;
+  if (eqType) for (const d of eqType.params) eqDefs[d.id] = d;
+
   return {
     el: wrap,
+    canvas: sharp.canvas,
+    /**
+     * Item 118b: the EQ band dot under (x, y), CSS px from the canvas's top left (null when the
+     * picture is not an EQ's).
+     * @param {number} x
+     * @param {number} y
+     * @returns {EqBandHit|null}
+     */
+    hit(x, y) {
+      if (type !== 'eq' || !fx || !eqDots.w) return null;
+      // The window may be drawn scaled (panels scale as one): back to the canvas's own pixels.
+      const r = sharp.canvas.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) { x *= sharp.canvas.clientWidth / r.width; y *= sharp.canvas.clientHeight / r.height; }
+      /** @type {''|'low'|'mid'|'high'} */
+      let band = '';
+      let best = DOT_REACH * DOT_REACH;
+      for (const b of /** @type {('low'|'mid'|'high')[]} */ (['low', 'mid', 'high'])) {
+        const d = eqDots[b];
+        const dd = (d[0] - x) * (d[0] - x) + (d[1] - y) * (d[1] - y);
+        if (dd <= best) { best = dd; band = b; }
+      }
+      const p = fx.params;
+      const ids = band ? { freq: band + 'Freq', gain: band + 'Gain', width: band + 'Width' } : null;
+      return {
+        scope: 'slot:' + fx.id, band,
+        defs: ids ? { freq: eqDefs[ids.freq], gain: eqDefs[ids.gain], width: eqDefs[ids.width] } : null,
+        freq: ids ? p[ids.freq] : 0, gain: ids ? p[ids.gain] : 0, width: ids ? (p[ids.width] > 0 ? p[ids.width] : 1) : 1,
+        x, y, w: eqDots.w, h: eqDots.h, dbSpan: eqDots.dbSpan,
+      };
+    },
     /** @param {string} t */
     setType(t) {
       type = t;
@@ -690,7 +752,7 @@ const HINTS = {
   distortion: 'The distortion’s curve: what goes in (across) against what comes out (up); the dashed line is no change. The dots show how loud the sound is right now; the bars at the right are the level in and out.',
   tape: 'The tape’s curve: what goes in (across) against what comes out (up); the bars at the right are the level in and out.',
   clipper: 'The clipper’s curve: what goes in (across) against what comes out (up); flat at the top is where it clips.',
-  eq: 'What this EQ does from 20 Hz to 20 kHz (lines at 100 Hz, 1 kHz and 10 kHz; top and bottom are ±20 dB). The dots are the three bands.',
+  eq: 'What this EQ does from 20 Hz to 20 kHz (lines at 100 Hz, 1 kHz and 10 kHz; top and bottom are ±20 dB). The dots are the three bands: drag one left or right for its frequency, up or down for its gain (Shift: fine); the wheel over it changes its width; double-click puts it back to 0 dB.',
   filter: 'The shape of the filter from 20 Hz to 20 kHz (a picture of its shape; the line is the cutoff).',
   delay: 'The echoes on a time line: each bar an echo, as loud as it is.',
   reverb: 'How the reverb fades: the pre-delay, then the tail falling 60 dB over its decay time.',

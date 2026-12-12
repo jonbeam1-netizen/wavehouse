@@ -12,8 +12,9 @@ export const EQ_PICTURE_LOW = 20;
 export const EQ_PICTURE_HIGH = 20000;
 
 /**
- * Biquad numbers [b0, b1, b2, a1, a2] of one EQ band.
- * @param {'low'|'high'|'bell'} kind
+ * Biquad numbers [b0, b1, b2, a1, a2] of one EQ band. 'bellMatched' is the bell of the EQ's sound
+ * version 2 (item 118b): the same maths as engine/dsp/fx/common.js matchedBell.
+ * @param {'low'|'high'|'bell'|'bellMatched'} kind
  * @param {number} hz
  * @param {number} gainDb
  * @param {number} width   bell: octaves. Shelves: how wide the slope is (1 = the plain shelf)
@@ -27,6 +28,31 @@ export function eqBandCoefs(kind, hz, gainDb, width, sr) {
   const cs = Math.cos(w0);
   const sn = Math.sin(w0);
   let b0, b1, b2, a0, a1, a2;
+  if (kind === 'bellMatched') {
+    const fm = Math.min(Math.max(hz, 10), sr * 0.49);
+    const wm = (2 * Math.PI * fm) / sr;
+    const G = Math.pow(10, gainDb / 20);
+    const Q = 1 / (2 * Math.sinh((Math.LN2 / 2) * Math.max(0.01, width)));
+    const q = 1 / (2 * Q * Math.sqrt(G));
+    const r = Math.exp(-q * wm);
+    const m1 = q <= 1 ? -2 * r * Math.cos(Math.sqrt(1 - q * q) * wm) : -2 * r * Math.cosh(Math.sqrt(q * q - 1) * wm);
+    const m2 = r * r;
+    const p1 = Math.sin(wm / 2) * Math.sin(wm / 2);
+    const p0 = 1 - p1;
+    const p2 = 4 * p0 * p1;
+    const A0 = (1 + m1 + m2) * (1 + m1 + m2);
+    const A1 = (1 - m1 + m2) * (1 - m1 + m2);
+    const A2 = -4 * m2;
+    const R1 = (A0 * p0 + A1 * p1 + A2 * p2) * G * G;
+    const R2 = (-A0 + A1 + 4 * (p0 - p1) * A2) * G * G;
+    const B0 = A0;
+    const B2 = (R1 - R2 * p1 - B0) / (4 * p1 * p1);
+    const B1 = R2 + B0 + 4 * (p1 - p0) * B2;
+    const s0 = Math.sqrt(B0), s1 = Math.sqrt(Math.max(0, B1));
+    const Wm = (s0 + s1) / 2;
+    const n0 = (Wm + Math.sqrt(Math.max(0, Wm * Wm + B2))) / 2;
+    return [n0, (s0 - s1) / 2, -B2 / (4 * n0), m1, m2];
+  }
   if (kind === 'bell') {
     const alpha = sn * Math.sinh(((Math.LN2 / 2) * width * w0) / sn);
     b0 = 1 + alpha * A; b1 = -2 * cs; b2 = 1 - alpha * A;
@@ -78,7 +104,7 @@ export function eqShape(p, sr) {
   /** @type {number[][]} */
   const bands = [];
   if (p.lowGain) bands.push(eqBandCoefs('low', p.lowFreq, p.lowGain, p.lowWidth > 0 ? p.lowWidth : 1, rate));
-  if (p.midGain) bands.push(eqBandCoefs('bell', p.midFreq, p.midGain, p.midWidth, rate));
+  if (p.midGain) bands.push(eqBandCoefs(p.gen >= 2 ? 'bellMatched' : 'bell', p.midFreq, p.midGain, p.midWidth, rate));
   if (p.highGain) bands.push(eqBandCoefs('high', p.highFreq, p.highGain, p.highWidth > 0 ? p.highWidth : 1, rate));
   return { bands, mix: p.mix >= 0 ? Math.min(1, p.mix) : 1, sr: rate };
 }

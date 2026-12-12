@@ -202,6 +202,50 @@ export function biquadShape(kind, hz, gainDb, widthOct, sr, out, at) {
 }
 
 /**
+ * A bell whose shape matches the analog bell it is modelled on all the way up to the top (item
+ * 118b, the EQ's sound version 2). The usual "cookbook" bell (biquadShape 'bell') is squeezed near
+ * the top of the range: a bell at 10 kHz is lopsided and pulled down to 0 dB at the very top. This
+ * one puts the poles where the analog bell's are (matched, not warped) and fits the zeros so the
+ * level is right at the bottom, at the centre and at the top (the method of M. Vicanek, "Matched
+ * Second Order Digital Filters", 2016). Written like biquadShape: b0, b1, b2, a1, a2 into
+ * out[at..at+4]. input/fxMath.js eqBandCoefs has the same maths for the picture.
+ * @param {number} hz
+ * @param {number} gainDb
+ * @param {number} widthOct   width in octaves (as the cookbook bell's)
+ * @param {number} sr
+ * @param {Float64Array} out
+ * @param {number} at
+ * @returns {void}
+ */
+export function matchedBell(hz, gainDb, widthOct, sr, out, at) {
+  const f = Math.min(Math.max(hz, 10), sr * 0.49);
+  const w0 = (2 * Math.PI * f) / sr;
+  const G = Math.pow(10, gainDb / 20);
+  const Q = 1 / (2 * Math.sinh((Math.LN2 / 2) * Math.max(0.01, widthOct)));
+  // Poles: those of the analog bell, s^2 + s w0 / (Q sqrt G) + w0^2, mapped by z = e^(sT).
+  const q = 1 / (2 * Q * Math.sqrt(G));
+  const r = Math.exp(-q * w0);
+  const a1 = q <= 1 ? -2 * r * Math.cos(Math.sqrt(1 - q * q) * w0) : -2 * r * Math.cosh(Math.sqrt(q * q - 1) * w0);
+  const a2 = r * r;
+  // Zeros: fitted so the level matches the analog bell's at 0 Hz, at the centre and at the top.
+  const p1 = Math.sin(w0 / 2) * Math.sin(w0 / 2);
+  const p0 = 1 - p1;
+  const p2 = 4 * p0 * p1;
+  const A0 = (1 + a1 + a2) * (1 + a1 + a2);
+  const A1 = (1 - a1 + a2) * (1 - a1 + a2);
+  const A2 = -4 * a2;
+  const R1 = (A0 * p0 + A1 * p1 + A2 * p2) * G * G;
+  const R2 = (-A0 + A1 + 4 * (p0 - p1) * A2) * G * G;
+  const B0 = A0;
+  const B2 = (R1 - R2 * p1 - B0) / (4 * p1 * p1);
+  const B1 = R2 + B0 + 4 * (p1 - p0) * B2;
+  const s0 = Math.sqrt(B0), s1 = Math.sqrt(Math.max(0, B1));
+  const W = (s0 + s1) / 2;
+  const b0 = (W + Math.sqrt(Math.max(0, W * W + B2))) / 2;
+  out[at] = b0; out[at + 1] = (s0 - s1) / 2; out[at + 2] = -B2 / (4 * b0); out[at + 3] = a1; out[at + 4] = a2;
+}
+
+/**
  * Runs one biquad over a block of one channel, in place.
  * @param {Float32Array|Float64Array} buf
  * @param {number} at

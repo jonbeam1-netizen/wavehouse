@@ -9,7 +9,8 @@
 //             its in and out levels, an EQ's or filter's response, a delay's echoes on a time line,
 //             a reverb's decay, a compressor's or limiter's curve with where the sound is on it, a
 //             pump's duck curve with the beat running over it, the moving sweep of a chorus,
-//             flanger or phaser, a bit crusher's staircase, Band Squash's three bands
+//             flanger or phaser, a bit crusher's staircase, Band Squash's three bands. An EQ's
+//             band dots can be dragged (item 118b: a registered surface, input/surfaces/eqBands.js)
 //   controls  the very same controls the mixer showed under its slots (view/fxRack.js createFxBody),
 //             with the same scope ('slot:<fxId>'), so knobs, automation and undo work as before
 //
@@ -97,6 +98,8 @@ export function createFxWindow(ctx) {
 
   return {
     el: root,
+    /** Item 118b: the EQ picture's band dots can be dragged (input/surfaces/eqBands.js). */
+    surfaces: [{ name: 'eqBands', element: picture.canvas, hit: picture.hit }],
     /**
      * @param {Song} song
      * @param {UiState} ui

@@ -1,7 +1,10 @@
 // The filter effect (the synth's own filter stages, on a whole track) and the 3-band EQ
 // (low shelf, mid bell, high shelf; each band has a width, and the whole EQ a mix).
+// The EQ's sound version 2 (item 118b; a stored EQ without the hidden "gen" param keeps version 1,
+// bit for bit): the mid bell is the matched bell (common.js matchedBell), which keeps its analog
+// shape right up to the top instead of being squeezed there.
 import { FilterState, runFilter } from '../filter.js';
-import { glideShare, biquadShape, biquadRun } from './common.js';
+import { glideShare, biquadShape, biquadRun, matchedBell } from './common.js';
 
 /** @typedef {import('./common.js').FxEnv} FxEnv */
 
@@ -72,6 +75,8 @@ export class Eq {
     this.mixWas = 1;
     this.first = true;
     this.dirty = true;
+    /** sound version (the hidden "gen" param) */
+    this.gen = 1;
   }
 
   /**
@@ -89,6 +94,7 @@ export class Eq {
     g[8] = p.highWidth > 0 ? p.highWidth : 1;
     g[9] = p.mix >= 0 ? Math.min(1, p.mix) : 1;
     if (this.first) { this.now.set(g); this.mixWas = g[9]; this.first = false; }
+    this.gen = p.gen >= 2 ? 2 : 1;
     this.dirty = true;
   }
 
@@ -116,7 +122,8 @@ export class Eq {
       }
       const v = this.now;
       biquadShape('low', Math.exp(v[0]), v[1], v[7], sr, this.coef, 0);
-      biquadShape('bell', Math.exp(v[2]), v[3], v[4], sr, this.coef, 5);
+      if (this.gen === 2) matchedBell(Math.exp(v[2]), v[3], v[4], sr, this.coef, 5);
+      else biquadShape('bell', Math.exp(v[2]), v[3], v[4], sr, this.coef, 5);
       biquadShape('high', Math.exp(v[5]), v[6], v[8], sr, this.coef, 10);
       this.dirty = moving;
     }
