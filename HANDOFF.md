@@ -1,6 +1,6 @@
 #- 121 Bottom INSTRUMENTS strip: a close button (x) on each shrunk instrument bar (Jon, 2026-12-11, picture; given to the round 2 builder) -> HANDOFF
-- 128 Playlist ruler: the yellow play marker sits inside the orange loop bar; give it its own place so marker, loop band and handles never overlap (goes with 109) (Jon, 2026-12-11, picture; given to the round 2 builder) -> HANDOFF
-- 129 Playlist ruler taller (more room to use it); the loop bar takes half its height (Jon, 2026-12-11, picture; given to the round 2 builder) -> HANDOFF
+- 128 Playlist ruler: the yellow play marker sits inside the orange loop bar; give it its own place so marker, loop band and handles never overlap (goes with 109) (Jon, 2026-12-11, picture; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
+- 129 Playlist ruler taller (more room to use it); the loop bar takes half its height (Jon, 2026-12-11, picture; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
  HANDOFF: Wavehouse
 
 Read this first in a new session. The rules for this project are in CLAUDE.md.
@@ -238,7 +238,7 @@ Next free item number: 132
 - 68 Fullscreen button: merged; Jon to look -> archive/notes/open-list-details.md
 - 74 Compact button, sequencer and playlist: merged; Jon to look -> archive/notes/open-list-details.md
 - 105 Count-in button takes too much room in the top bar (word "COUNT-IN" + a value kept wide enough for "2 bars"); make it smaller. Jon picked: move count-in into a small menu by Record, out of the top bar (Jon, 2026-12-11; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
-- 119 Background vectorscope / oscilloscope: a toggle next to the fullscreen button that fills the empty workspace background with a live vectorscope of the master sound: one fine line in the UI yellow over a faint grey round graph (circle, cross, tick marks; Jon's pictures: Lissajous scope + yellow round scope). Must look good and stay light on CPU (Jon, 2026-12-11, 3 pictures; listed) -> HANDOFF
+- 119 Background vectorscope / oscilloscope: a toggle next to the fullscreen button that fills the empty workspace background with a live vectorscope of the master sound: one fine line in the UI yellow over a faint grey round graph (circle, cross, tick marks; Jon's pictures: Lissajous scope + yellow round scope). Must look good and stay light on CPU (Jon, 2026-12-11, 3 pictures; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
 
 ### Sequencer and piano roll
 
@@ -251,12 +251,12 @@ Next free item number: 132
 - 75 Wheel over the ruler zooms: merged; Jon to look -> archive/notes/open-list-details.md
 - 76 Steps stand up, like FL: merged; Jon to look -> archive/notes/open-list-details.md
 - 108 Sequencer step-row picker (Velocity / Chance / Repeat / Shift, "Pick a row"): keep only Velocity and Pitch. Pitch = a note per step, FL-style (drag bars up/down), mostly for drums / sampler (Jon, 2026-12-11, picture; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
-- 112 Sequencer: stuck, can't move to other bars along the bar ruler (pattern longer than the view, SHOW 8); needs a clear way to scroll / drag along the bars (like 106 / 107 for the playlist). Jon: the bottom scroll bar is there but nobody looks there: take it out and put the scroll bar up by the bar ruler instead (Jon, 2026-12-11, picture; listed) -> HANDOFF
+- 112 Sequencer: stuck, can't move to other bars along the bar ruler (pattern longer than the view, SHOW 8); needs a clear way to scroll / drag along the bars (like 106 / 107 for the playlist). Jon: the bottom scroll bar is there but nobody looks there: take it out and put the scroll bar up by the bar ruler instead (Jon, 2026-12-11, picture; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
 - 113 Sequencer SHOW buttons read "1 BAR 2 4 8" (confusing): make it "BARS: 1 2 4 8" (Jon, 2026-12-11, picture; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
 - 114 Sequencer: the "Pattern 1" box at the top should let you switch patterns (pick another pattern there) (Jon, 2026-12-11, picture; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
 - 115 Sequencer instrument rows: a neutral button / empty spot that only selects (highlights) the instrument so the keyboard plays it, without opening any window (Jon, 2026-12-11, picture; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
-- 126 Sequencer pattern length: take out the bar-count buttons (SHOW / BARS 1 2 4 8, crossed out; replaces 113) and let the end handle drag to any number of beats / bars (Jon, 2026-12-11, picture; given to the round 2 builder) -> HANDOFF
-- 127 Sequencer drum row: clicking the closed kit's strip ("No hits in this pattern yet...") opens the kit's pad rows; clicking the open kit's header strip (the empty band beside the kit name, above Kick) closes it again. A click on a row's strip never opens the piano roll: only the piano roll button does (Jon: "if I want piano roll I'll click the piano roll button") (Jon, 2026-12-11, 3 pictures; given to the round 2 builder) -> HANDOFF
+- 126 Sequencer pattern length: take out the bar-count buttons (SHOW / BARS 1 2 4 8, crossed out; replaces 113) and let the end handle drag to any number of beats / bars (Jon, 2026-12-11, picture; BUILT as view length only: end handle drags to any beat; the pattern still PLAYS in whole bars (true free length needs song format 18, manager to do next), 2026-12-11, not published, Jon to look) -> HANDOFF
+- 127 Sequencer drum row: clicking the closed kit's strip ("No hits in this pattern yet...") opens the kit's pad rows; clicking the open kit's header strip (the empty band beside the kit name, above Kick) closes it again. A click on a row's strip never opens the piano roll: only the piano roll button does (Jon: "if I want piano roll I'll click the piano roll button") (Jon, 2026-12-11, 3 pictures; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
 - 110 Piano roll tools must match the playlist's: swap the piano roll's Draw / Paint / Select words for the playlist's icon tool row (draw, paint, mute, slice, select, listen) (Jon, 2026-12-11, picture; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
 - 111 Grid picker ("GRID < 1/16 >") has only arrows: give it a drop-down menu of the sizes too (Jon, 2026-12-11, picture; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
 
@@ -280,11 +280,11 @@ Next free item number: 132
 - 102 Online: finding 5 edge case (a third friend claims the code first, two rooms stay apart); real 2-PC room test (after publish) -> HANDOFF
 - 103 .claude/launch.json in the public repo shows the Windows user folder: move it out or ignore it (after publish; ask Jon) -> HANDOFF
 - 104 Hint bar is short at 1024x700 (165 px); the row is full (room by Online is kept for friends, item 51): later, maybe take room from the song name (final check; left as is for 0.007) -> HANDOFF
-- 106 Playlist: stuck scrolled to bar 13+, can't get back to bar 1; let the empty strip above the bar ruler be click-and-drag to scroll the playlist (FL-style scroll bar) (Jon, 2026-12-11, picture; listed) -> HANDOFF
-- 107 Playlist: a visible scroll bar in that top strip, so it's clear you can scroll through the playlist (goes with 106) (Jon, 2026-12-11; listed) -> HANDOFF
-- 109 Loop selection on the ruler (orange band over the bar numbers) is confusing; make how it works much simpler. Jon: like FL; at the end of the last bar it simply repeats anyway; the select tool is the real way to pick a loop range (as in FL), but keep a Loop button / option for beginners and make it work less confusingly (Jon, 2026-12-11, picture; not started) -> HANDOFF
-- 120 Hover highlight: whatever the mouse is over (button, knob, clip, ruler, handle) lights up a little, so it is clear what you are pointing at when things are cluttered (Jon, 2026-12-11, said with 109; building in round 2) -> HANDOFF
-- 121 Bottom INSTRUMENTS strip: a close button (x) on each shrunk instrument bar (Jon, 2026-12-11, picture; building in round 2) -> HANDOFF
+- 106 Playlist: stuck scrolled to bar 13+, can't get back to bar 1; let the empty strip above the bar ruler be click-and-drag to scroll the playlist (FL-style scroll bar) (Jon, 2026-12-11, picture; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
+- 107 Playlist: a visible scroll bar in that top strip, so it's clear you can scroll through the playlist (goes with 106) (Jon, 2026-12-11; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
+- 109 Loop selection on the ruler (orange band over the bar numbers) is confusing; make how it works much simpler. Jon: like FL; at the end of the last bar it simply repeats anyway; the select tool is the real way to pick a loop range (as in FL), but keep a Loop button / option for beginners and make it work less confusingly (Jon, 2026-12-11, picture; BUILT: song wraps to bar 1 after the last bar; Select box sets the loop and turns Loop on; right-click band clears, 2026-12-11, not published, Jon to look) -> HANDOFF
+- 120 Hover highlight: whatever the mouse is over (button, knob, clip, ruler, handle) lights up a little, so it is clear what you are pointing at when things are cluttered (Jon, 2026-12-11, said with 109; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
+- 121 Bottom INSTRUMENTS strip: a close button (x) on each shrunk instrument bar (Jon, 2026-12-11, picture; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
 - 79 Loop range on the playlist: merged 46249c9: drag either edge, drag inside moves it, drag outside draws a new one; Jon to look -> archive/notes/old-items-sort-2026-12-10.md
 
 ### Mixer and effects
@@ -296,9 +296,9 @@ Next free item number: 132
 - 62 More effects (chorus, phaser, crusher...): merged; Jon to look -> archive/notes/open-list-details.md
 - 70 Soft clipper and limiter: merged; Jon to look -> archive/notes/open-list-details.md
 - 71 Band Squash (OTT-like): merged; Jon to hear -> archive/notes/open-list-details.md
-- 116 Mixer effect settings (the "Slot 1 · Distortion" panel under the slot list) should open in its own pop-out window (Jon, 2026-12-11, picture; listed) -> HANDOFF
-- 117 Distortion sounds bad: needs work (Jon, 2026-12-11; listed) -> HANDOFF
-- 118 Every effect: its own pop-out window with a visual, like FL plugins (our own look); refine them all to sound and work better. Jon picked: all effects in one big round (with 116 and 117) (Jon, 2026-12-11; not started) -> HANDOFF
+- 116 Mixer effect settings (the "Slot 1 · Distortion" panel under the slot list) should open in its own pop-out window (Jon, 2026-12-11, picture; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
+- 117 Distortion sounds bad: needs work (Jon, 2026-12-11; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
+- 118 Every effect: its own pop-out window with a visual, like FL plugins (our own look); refine them all to sound and work better. Jon picked: all effects in one big round (with 116 and 117) (Jon, 2026-12-11; BUILT: every effect opens in its own window with a live picture; distortion rebuilt (8 characters, 4x oversampling); the OTHER effects were measured but their sound is not yet refined; EQ points not draggable yet, 2026-12-11, not published, Jon to look) -> HANDOFF
 
 ### Synth, sampler and drums
 
@@ -308,10 +308,10 @@ Next free item number: 132
 - 72 Init sound is a bare saw: merged; Jon to hear -> archive/notes/open-list-details.md
 - 122 A new song's synth still starts on the Kite Pluck, not the basic saw of 72: a new song (and + Synth) must start on the bare saw init sound (Jon, 2026-12-11; FIXED 00ba4da, not published) -> HANDOFF
 - 123 Snares sound bad; make better ones, and a more realistic drum kit; Jon asks about free realistic samples (licence question: asked Jon) (Jon, 2026-12-11; waiting on Jon) -> HANDOFF
-- 124 Instrument window title (the name at the top, e.g. a drum kit window): click it to rename, change colour and the like, right there (FL-style) (Jon, 2026-12-11, picture; listed) -> HANDOFF
-- 125 Every window needs a clear empty space to grab and move it; the synth window has only a tiny bit (title bar full of tabs and buttons) (Jon, 2026-12-11, picture; listed) -> HANDOFF
-- 130 Synth: move the GLIDE strip (Time, Bend, When) into the VOICING panel (Jon, 2026-12-11, pictures; given to the title-bar builder) -> HANDOFF
-- 131 Piano roll bug: clicking to place a note puts it further left than the ghost preview shows (Jon, 2026-12-11, pictures; given to the round 2 builder) -> HANDOFF
+- 124 Instrument window title (the name at the top, e.g. a drum kit window): click it to rename, change colour and the like, right there (FL-style) (Jon, 2026-12-11, picture; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
+- 125 Every window needs a clear empty space to grab and move it; the synth window has only a tiny bit (title bar full of tabs and buttons) (Jon, 2026-12-11, picture; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
+- 130 Synth: move the GLIDE strip (Time, Bend, When) into the VOICING panel (Jon, 2026-12-11, pictures; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
+- 131 Piano roll bug: clicking to place a note puts it further left than the ghost preview shows (Jon, 2026-12-11, pictures; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
 
 ### Songs, files and playing together
 
