@@ -1354,7 +1354,8 @@ export function createSequencerPane(ctx) {
       const mt = m ? song.tracks[m.trackId] : null;
       const mti = mt ? info.get(mt.id) : null;
       const mi = m ? rows.findIndex((q) => q.trackId === m.trackId && (m.pitch < 0 ? q.kind === 'track' : q.steps && q.pitch === m.pitch)) : -1;
-      if (m && mt && mti && mi >= 0) {
+      // (An instrument's menu opened from its own window is drawn there: view/instrumentPanel.js.)
+      if (m && !m.from && mt && mti && mi >= 0) {
         const ri = m.pitch >= 0 ? rowInfo(mti, m.pitch) : null;
         const onLine = rows[mi].kind === 'track';
         menu.update(ui, {

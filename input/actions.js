@@ -53,7 +53,7 @@ export const ACTION_TRACK_ADD = 'trackAdd';
 export const ACTION_TRACK_SELECT = 'trackSelect';
 /** Remove a track (undoable). { id } */
 export const ACTION_TRACK_REMOVE = 'trackRemove';
-/** The typed new name (the Name field of an instrument's menu in the sequencer). { id, value } */
+/** The typed new name (the Name field of an instrument's menu, or its window's title bar). { id, value } */
 export const ACTION_TRACK_RENAME = 'trackRename';
 /** Pick a track colour (a swatch of an instrument's menu in the sequencer). { id, color } */
 export const ACTION_TRACK_COLOR = 'trackColor';
@@ -673,6 +673,9 @@ export const ACTION_INST_BAR = 'instBar';
 /** Item 121: the × on a bar in the tray: the bar goes (the window is closed; the instrument stays in
  *  the song, and opens again from the sequencer or the Instruments list). { id } (a track id) */
 export const ACTION_INST_BAR_CLOSE = 'instBarClose';
+/** Item 124: start typing a new name for the instrument on its window's title bar (a double-click on
+ *  the name; Enter keeps it as ACTION_TRACK_RENAME, Escape puts the old one back). { id } (a window id) */
+export const ACTION_INST_RENAME = 'instRename';
 /** Switch to a layout. { id } a built-in layout's id, or 'own:<name>' for one of the player's own */
 export const ACTION_LAYOUT_APPLY = 'layoutApply';
 /** The name typed for "save current as" in the Layout menu. { value } */

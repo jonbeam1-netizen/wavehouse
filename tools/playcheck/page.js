@@ -87,6 +87,7 @@ const ONLY = new URLSearchParams(location.search).get('only') || '';
 import { checkItem92Roll } from './item92roll.js';
 import { checkFlTrack } from './fltrack.js';
 import { checkItem95 } from './item95.js';
+import { checkItem124 } from './item124.js';
 import { checkItem90And93 } from './item90.js';
 import { checkTouch } from './touch.js';
 import { checkPhone } from './phone.js';
@@ -221,6 +222,15 @@ async function main() {
   if (new URLSearchParams(location.search).get('only') === 'item90') {
     await until(() => d.engine().status === 'running', 8000);
     await checkItem90And93(win, d, { check, sleep, until, shown });
+    check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
+    frame.remove();
+    render();
+    return;
+  }
+  // ?only=item124: only the checks of items 124 and 125 (the instrument window's title bar, the
+  // empty part for moving every window).
+  if (ONLY === 'item124') {
+    await checkItem124(win, d, { check, sleep, until, shown });
     check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
     frame.remove();
     render();
@@ -388,6 +398,7 @@ async function main() {
   await checkItem92Roll(win, d, { check, sleep, until, shown, press });
   await checkFlTrack(win, d, { check, sleep, until, shown });
   await checkItem95(win, d, { check, sleep, until, shown });
+  await checkItem124(win, d, { check, sleep, until, shown });
   await checkBatch6(win, d);
   await checkTouch(win, d, { check, sleep, until, shown });
   // Item 64, phone mode part 2: in frames of their own.

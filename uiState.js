@@ -106,8 +106,9 @@ import { createWinState } from './windows.js';
  * @property {Set<string>} seqKitOpen        drum kits opened into a row per drum in the sequencer (a kit starts folded to one row)
  * @property {Object<string, number>} pad    the selected pad of each drum track (also the picked row of the sequencer)
  * @property {{trackId: string, pitch: number, col: number, end?: boolean, strip?: string}|null} seqHover   the step under the pointer in the sequencer (col: which shown cell; item 127 strip: a whole line, open|close|notes)
- * @property {{trackId: string, pitch: number, page: 'main'|'euclid'}|null} seqMenu   the open menu of the sequencer:
- *                                         a row's tools, or an instrument's own menu (pitch -1)
+ * @property {{trackId: string, pitch: number, page: 'main'|'euclid', from?: string}|null} seqMenu   the open menu of the sequencer:
+ *                                         a row's tools, or an instrument's own menu (pitch -1); from: the
+ *                                         instrument window it was opened from (item 124), '' or none = the sequencer
  * @property {{hits: number, rotate: number, span: number}} seqEuclid   the even spread set in the row menu (span: an index into EUCLID_SPANS)
  * @property {number} seqHumanize            how far Humanize may move a velocity: an index into HUMANIZE_AMOUNTS
  * @property {SeqClip|null} seqClip          the copied row
@@ -150,6 +151,7 @@ import { createWinState } from './windows.js';
  * @property {any} itemDrag                the effect or slot being dragged to a new place, or null
  * @property {number} stripMenu            the mixer track whose strip menu is open, or -1
  * @property {number} stripRenaming        the mixer track whose name is being typed on its strip, or -1
+ * @property {string} instRenaming         the instrument window whose track's name is being typed on its title bar, or '' (item 124)
  * @property {{chain: string, id: string, page: 'main'|'copyTo'}|null} fxMenu   the open menu of an effect in a rack
  * @property {{type: string, name: string, on: boolean, params: Object<string, number>, link: string}|null} fxClip   the copied effect
  * @property {{chain: string, id: string, at: number}|null} fxFocus   the effect last asked to be shown in the rack (at: when, ms)
@@ -456,6 +458,7 @@ export function createUiState() {
     itemDrag: null,
     stripMenu: -1,
     stripRenaming: -1,
+    instRenaming: '',
     fxMenu: null,
     fxClip: null,
     fxFocus: null,
@@ -763,8 +766,9 @@ export function dropHiddenFocus(ui) {
  * @returns {boolean} true when something was open
  */
 export function closePopovers(ui) {
-  const any = ui.openChoice !== '' || ui.presetOpen || ui.menu !== '' || ui.fxAddOpen !== '' || ui.renamingSong || ui.seqMenu !== null || ui.rollMenu !== null || ui.noteProps !== null || ui.plMenu !== null || ui.patMenu !== null;
+  const any = ui.openChoice !== '' || ui.presetOpen || ui.menu !== '' || ui.fxAddOpen !== '' || ui.renamingSong || ui.seqMenu !== null || ui.rollMenu !== null || ui.noteProps !== null || ui.plMenu !== null || ui.patMenu !== null || ui.instRenaming !== '';
   ui.patMenu = null;
+  ui.instRenaming = '';
   ui.openChoice = '';
   ui.presetOpen = false;
   ui.menu = '';

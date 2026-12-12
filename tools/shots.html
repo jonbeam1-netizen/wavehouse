@@ -337,15 +337,15 @@ const VIEWS = {
   // the smallest it can be made (data/layouts.json, "min"), the size of the window in item 35
   // of the hand-off, and the design size (the smallest at which nothing is scaled).
   'synth-win': [...FLOAT, { winPx: [0, 0] }, { page: '' }],
-  'synth-win-small': [...FLOAT, { winRem: [77, 37.25] }, { page: '' }],
+  'synth-win-small': [...FLOAT, { winRem: [77, 38.75] }, { page: '' }],
   'synth-win-medium': [...FLOAT, { winPx: [1356, 696] }, { page: '' }],
-  'synth-win-design': [...FLOAT, { winRem: [102.25, 49.25] }, { page: '' }],
+  'synth-win-design': [...FLOAT, { winRem: [102.25, 51.25] }, { page: '' }],
   // The same sizes with the band at its widest (a route from every source) and the oscillators'
   // second faces, which need the most room.
-  'synth-win-small-full': [...FLOAT, { routes: true }, { more: true }, { winRem: [77, 37.25] }, { page: '' }],
-  'synth-win-design-full': [...FLOAT, { routes: true }, { more: true }, { winRem: [102.25, 49.25] }, { page: '' }],
+  'synth-win-small-full': [...FLOAT, { routes: true }, { more: true }, { winRem: [77, 38.75] }, { page: '' }],
+  'synth-win-design-full': [...FLOAT, { routes: true }, { more: true }, { winRem: [102.25, 51.25] }, { page: '' }],
   // A drum track in the smallest instrument window (it is not scaled: it reflows and scrolls).
-  'drums-win-small': [...START, { layout: 'default' }, { inst: 'drums' }, { wait: 300 }, { winRem: [77, 37.25] }],
+  'drums-win-small': [...START, { layout: 'default' }, { inst: 'drums' }, { wait: 300 }, { winRem: [77, 38.75] }],
   // Item 50, one picture at every size: a window at the panel's own shape at scale s (address &s=),
   // the same with the band at its widest and the oscillators' second faces, and a window resized by
   // a real drag of an edge or corner. A drum window at the size it opens at.
@@ -355,6 +355,10 @@ const VIEWS = {
   'synth-win-drag': [...FLOAT, { winScale: 0.8 }, { winDrag: ['', 0, 0] }, { page: '' }],
   'smp-win-at': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { winScale: 0 }, { wait: 300 }],
   'drums-win': [...START, { layout: 'default' }, { inst: 'drums' }, { wait: 300 }],
+  // Item 124: the instrument's menu from the name on the title bar (synth, drums); the name being typed there.
+  'b124-menu-synth': [...FLOAT, { instMenu: true }, { wait: 300 }],
+  'b124-menu-drums': [...START, { layout: 'default' }, { inst: 'drums' }, { wait: 300 }, { instMenu: true }, { wait: 300 }],
+  'b124-rename': [...FLOAT, { instRename: 'Night Lead' }, { wait: 300 }],
   // Stage 2b: the mixer tracks. Several strips in use (and the rest faint), strip 1 picked with
   // its slots filled with a gap and its compressor's controls; the list of effect types open on an
   // empty slot; the mixer in the default desk.
@@ -400,7 +404,7 @@ const VIEWS = {
   // drum panel with pads on bank sounds; the desk with a synth, a kit and a sampler.
   'smp-win-design': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { winRem: [86.25, 46.25] }, { wait: 300 }],
   'smp-win-small': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { winRem: [62, 32] }, { wait: 300 }],
-  'smp-win-min': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { winRem: [77, 37.25] }, { wait: 300 }],
+  'smp-win-min': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { winRem: [77, 38.75] }, { wait: 300 }],
   'smp-win': [...START, { layout: 'default' }, { sampler: 'smp-held-air' }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { act: ['synthMax'] }, { wait: 400 }],
   'smp-win-reverse': [...START, { layout: 'default' }, { sampler: 'smp-backwards-swell' }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { act: ['synthMax'] }, { wait: 400 }],
   'smp-win-zoom': [...START, { layout: 'default' }, { sampler: 'smp-wobble-reese' }, { inst: 'sampler' }, { wait: 800 }, { sounds: true }, { act: ['synthMax'] }, { waveZoom: [3, 0.4] }, { wait: 400 }],
@@ -1053,6 +1057,14 @@ async function run() {
     else if (step.scrollStrips !== undefined) { const s = frame.contentDocument.querySelector('.mx-strips'); if (s) s.scrollLeft = step.scrollStrips; }
     else if (step.routePop) debug.act('stripRouteMenu', { from: String(step.routePop[0]), to: String(step.routePop[1]) });
     else if (step.slotTypes) debug.act('slotPick', { mixer: String(debug.ui().mixerSel), slot: String(step.slotTypes - 1) });
+    // Item 124: the instrument's menu opened from its window's title bar; its name being typed there.
+    else if (step.instMenu) debug.act('seqMenu', { track: debug.ui().selectedTrack, pitch: '-1', from: instWindow(debug) });
+    else if (step.instRename) {
+      debug.act('instRename', { id: instWindow(debug) });
+      await new Promise((r) => setTimeout(r, 200));
+      const f = frame.contentDocument.querySelector('.inst-name-field:not([hidden])');
+      if (f && typeof step.instRename === 'string') f.value = step.instRename;
+    }
     else if (step.routeMenu) debug.act('routeMenu', { track: debug.ui().selectedTrack, from: step.routeMenu === 'seq' ? 'seq' : instWindow(debug) });
     else if (step.sampler !== undefined) {
       debug.act('trackAdd', { kind: 'sampler' });

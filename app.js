@@ -824,6 +824,8 @@ export function createApp(deps) {
         const name = String(action.value || '').trim();
         const t = store.song.tracks[action.id];
         if (t && name && name !== t.name) store.request({ op: 'trackSet', trackId: t.id, key: 'name', value: name });
+        // Item 124: typed on an instrument window's title bar: the bar shows the name again.
+        if (ui.instRenaming) { ui.instRenaming = ''; redraw('header'); }
         redraw('row', action.id);
         return;
       }

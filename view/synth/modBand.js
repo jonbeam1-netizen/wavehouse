@@ -42,10 +42,9 @@ const NOTE_SOURCES = ['vel', 'note', 'rand', 'rand2', 'bend', 'modwheel'];
 
 /**
  * @param {Binder} b
- * @returns {{el: HTMLElement, menus: HTMLElement, glide: HTMLElement,
+ * @returns {{el: HTMLElement, menus: HTMLElement,
  *            update: (t: Track, ui: UiState) => void, setFold: (folded: boolean) => void}}
- *          menus: the LFO shape list (it floats; the window keeps it outside anything that clips);
- *          glide: the glide controls for the window's foot strip
+ *          menus: the LFO shape list (it floats; the window keeps it outside anything that clips)
  */
 export function createModBand(b) {
   const { defs, sources, groups, byId } = b;
@@ -507,8 +506,7 @@ export function createModBand(b) {
 
   // ------------------------------------------------------------------ voicing
   const voiceZone = zone('voice');
-  voiceZone.head.append(title('voice', 'Voicing', 'How notes are played: many at once or one at a time, how many voices, which envelope shapes the volume.'));
-  const glide = W.el('div', 'foot-glide');
+  voiceZone.head.append(title('voice', 'Voicing', 'How notes are played: many at once or one at a time, how many voices, which envelope shapes the volume, the pitch bend range and glide.'));
   if (voice) {
     const pick = (/** @type {string} */ k) => { const d = byId['voice.' + k]; if (d) voiceUsed.add(d); return d; };
     const mode = pick('mode');
@@ -516,29 +514,25 @@ export function createModBand(b) {
     const glideMode = pick('glideMode');
     const noGlide = (/** @type {Track} */ t) => (t.params['voice.glide'] || 0) < 0.5;
     const polyOnly = { voices: { dim: (/** @type {Track} */ t) => Math.round(t.params['voice.mode'] || 0) !== 0 } };
-    voiceZone.body.append(
-      row('mz-row voice-row', [
-        mode ? b.choice(mode, { caption: true, list: false, width: '4.2rem' }) : null,
-        ...b.controls(voice, ['voices'], voiceUsed, polyOnly),
-      ]),
-      row('mz-row voice-row', [ampEnv ? b.choice(ampEnv, { caption: true, list: false, width: '4.2rem' }) : null]),
-      // The glide controls once more, for when the window is too low for its foot strip.
-      row('mz-row voice-row voice-glide', [
-        byId['voice.glide'] ? b.knob(byId['voice.glide'], 'sm') : null,
-        byId['voice.glideCurve'] ? b.knob(byId['voice.glideCurve'], 'sm', { dim: noGlide }) : null,
-        glideMode ? b.choice(glideMode, { caption: true, list: false, width: '4.2rem' }, { dim: noGlide }) : null,
-      ]),
-    );
-    // The foot strip's glide: the same params, in the place a hand looks for them.
-    glide.append(
-      W.el('span', 'foot-cap', 'Glide'),
-      ...(byId['voice.glide'] ? [b.knob(byId['voice.glide'], 'sm', { label: 'Time' })] : []),
-      ...(byId['voice.glideCurve'] ? [b.knob(byId['voice.glideCurve'], 'sm', { dim: noGlide, label: 'Bend' })] : []),
-      ...(glideMode ? [b.choice(glideMode, { caption: 'When', list: false, width: '4.2rem' }, { dim: noGlide })] : []),
-    );
+    const modeRow = row('mz-row voice-row', [
+      mode ? b.choice(mode, { caption: true, list: false, width: '4.2rem' }) : null,
+      ...b.controls(voice, ['voices'], voiceUsed, polyOnly),
+    ]);
     for (const k of ['glide', 'glideCurve', 'level', 'quality']) pick(k);
+    // The rest of the voice params (the pitch bend range) sit beside the volume envelope.
     const rest = voice.params.filter((d) => !voiceUsed.has(d));
-    if (rest.length) voiceZone.body.append(row('mz-row voice-row', rest.map((d) => b.control(d))));
+    voiceZone.body.append(
+      modeRow,
+      row('mz-row voice-row', [ampEnv ? b.choice(ampEnv, { caption: true, list: false, width: '4.2rem' }) : null, ...rest.map((d) => b.control(d))]),
+      // Item 130: glide lives here with the other voicing controls (it had a strip of its own in the
+      // window's foot): its time, its bend and when it glides.
+      row('mz-row voice-row voice-glide', [
+        W.el('span', 'voice-cap', 'Glide'),
+        byId['voice.glide'] ? b.knob(byId['voice.glide'], 'sm', { label: 'Time' }) : null,
+        byId['voice.glideCurve'] ? b.knob(byId['voice.glideCurve'], 'sm', { dim: noGlide, label: 'Bend' }) : null,
+        glideMode ? b.choice(glideMode, { caption: 'When', list: false, width: '4rem' }, { dim: noGlide }) : null,
+      ]),
+    );
   }
 
   root.append(macros.el, envZone.el, lfoZone.el, noteZone.el, voiceZone.el);
@@ -637,7 +631,6 @@ export function createModBand(b) {
   return {
     el: root,
     menus: pop,
-    glide,
     update(t, ui) {
       const su = ui.synthUi || { bandZone: '' };
       const lfoTab = Math.min(lfoPages.length - 1, Math.max(0, ui.lfoTab));

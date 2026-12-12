@@ -106,8 +106,6 @@ export function createSynthPanel(ctx) {
     floats,
     /** Where the window puts the effects rack while a synth shows. */
     fxSlot: fx.slot,
-    /** The glide controls, for the window's foot strip. */
-    glide: band.glide,
     /** The synth's volume knob, for the window's bar. */
     level,
     surfaces: b.surfaces,
@@ -125,7 +123,7 @@ export function createSynthPanel(ctx) {
      * @returns {void}
      */
     show(song, t, ui) {
-      b.rescope([root, band.glide, level], t.id);
+      b.rescope([root, level], t.id);
       const page = (ui.synthUi && ui.synthUi.page) || 'sound';
       if (page !== shownPage) {
         shownPage = page;
