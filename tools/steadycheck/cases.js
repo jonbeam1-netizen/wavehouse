@@ -1069,12 +1069,12 @@ export const CASES = [
     sameWidthOk: true,
   },
   {
-    item: 'Q6', name: 'sequencer head: Show 1 bar, 8 bars, 2 bars (item 66; the grid grows, the head stays put)',
-    subject: (c) => c.q('.pane-sequencer [data-group="patLen"]') ? c.q('.pane-sequencer [data-group="patLen"]').parentElement : null,
-    text: (c) => { const on = c.q('.pane-sequencer [data-group="patLen"].is-selected'); return on ? 'lit ' + (on.textContent || '') + ', grid ' + Math.round((c.q('.seq-canvas') || { getBoundingClientRect: () => ({ width: 0 }) }).getBoundingClientRect().width) + ' px' : '(none)'; },
-    around: (c) => { const t = c.q('.pane-sequencer [data-group="patLen"]'); const box = t ? t.parentElement : null; return kidsBut(box ? box.parentElement : null, box); },
-    states: ['16', '128', '32'].map((id) => (/** @type {Ctx} */ c) => { c.d.act('tabSelect', { group: 'patLen', id }); }),
-    after: (c) => { c.d.act('tabSelect', { group: 'patLen', id: '16' }); },
+    item: 'Q6', name: 'sequencer: the end handle on the ruler dragged to 1 bar, 8 bars, 9 beats (items 66, 126; the grid grows, the head and the corner stay put)',
+    subject: (c) => c.q('.pane-sequencer .seq-end-handle'),
+    text: (c) => 'grid ' + Math.round((c.q('.pane-sequencer .seq-canvas') || { getBoundingClientRect: () => ({ width: 0 }) }).getBoundingClientRect().width) + ' px',
+    around: (c) => [c.q('.pane-sequencer .seq-corner'), c.q('.pane-sequencer .seq-len-auto'), c.q('.pane-sequencer .seq-lane-btn')].filter((e) => !!e),
+    states: [16, 128, 36].map((steps) => (/** @type {Ctx} */ c) => { c.d.act('seqShow', { steps }); }),
+    after: (c) => { c.d.act('seqShow', { steps: 0 }); },
     sameWidthOk: true,
   },
   {
@@ -1353,7 +1353,7 @@ export const CASES = [
   // ------------------------------------------------------------------ items 106, 107, 112: scroll strips
   ...[['P6', 'playlist', 'playlist', '.pl-canvas'], ['Q9', 'sequencer', 'seq', '.seq-corner'], ['R6', 'pianoroll', 'roll', '.roll-canvas']].map(([item, pane, view, canvas]) => /** @type {Case} */ ({
     item, name: 'the ' + pane + '\'s scroll strip (items 106, 107, 112): scrolled to the start, along, far, back to the start, and zoomed by the thumb\'s end (the strip, the ruler, the head and the grid stay put)',
-    prep: async (c) => { await front(c, pane); if (pane === 'sequencer') c.d.act('tabSelect', { group: 'patLen', id: '128' }); await c.settle(); },
+    prep: async (c) => { await front(c, pane); if (pane === 'sequencer') c.d.act('seqShow', { steps: 128 }); await c.settle(); },
     subject: (c) => c.q('.pane-' + pane + ' .scroll-strip-thumb'),
     text: (c) => { const t = /** @type {HTMLElement|null} */ (c.q('.pane-' + pane + ' .scroll-strip-thumb')); return t ? t.style.left + ' ' + t.style.width : ''; },
     around: (c) => {

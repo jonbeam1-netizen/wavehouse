@@ -763,6 +763,10 @@
   --traybar-stripe-w: 4px;
   --traybar-meter-w: 2.6rem;
   --traybar-x-w: 1.1rem;
+  --seq-end-w: 6px;
+  --seq-end-grab: 7px;
+  --seq-end: rgba(247, 207, 122, 0.55);
+  --seq-end-hover: #f7cf7a;
   --traybar-x-hover: rgba(255, 255, 255, 0.1);
   --traybar-icon-size: 0.95rem;
   --browser-kind-icon-size: 1.05rem;

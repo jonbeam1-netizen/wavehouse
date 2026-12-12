@@ -160,6 +160,9 @@ export const ACTION_SEQ_LANE_SET = 'seqLaneSet';
  * { trackId, pitch, steps (16ths; as long as the pattern or more clears it), phase, gesture }
  */
 export const ACTION_SEQ_ROW_END = 'seqRowEnd';
+/** Item 126: the end handle on the sequencer's ruler was dragged: the grid shows this many 16th steps
+ *  at least (this player's view only; 0 = the pattern's own length). { steps } */
+export const ACTION_SEQ_SHOW = 'seqShow';
 /** Hear a synth track's step row and pick it. { track, pitch } (strings) */
 export const ACTION_SEQ_ROW_PLAY = 'seqRowPlay';
 /** Add a step row to a synth track, at the pitch its "add row" line shows. { track } */

@@ -86,6 +86,14 @@
 .seq-where { font-size: var(--fs-2xs); color: var(--text-2); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
 .seq-rulerwrap { background: var(--seq-ruler-bg); border-bottom: 1px solid var(--line-1); overflow: hidden; }
 .seq-ruler { display: block; height: 100%; }
+/* Item 126: the end handle at the grid's end: drag it to show as many beats as you like. */
+.seq-end-handle {
+  position: absolute; top: 0; bottom: 0; z-index: 2;
+  width: var(--seq-end-w); margin-left: calc(var(--seq-end-w) / -2 + 1px);
+  background: var(--seq-end); border-radius: 0 var(--r-1) var(--r-1) 0;
+  cursor: ew-resize;
+}
+.seq-end-handle:hover { background: var(--seq-end-hover); box-shadow: 0 0 0 1px var(--hover-ring); }
 
 /* ---- The names column ---- */
 .seq-name {

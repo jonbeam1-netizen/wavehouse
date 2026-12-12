@@ -859,13 +859,9 @@
       "name": "Pattern length",
       "text": "A pattern is as long as its notes, in whole bars. It grows and shrinks by itself."
     },
-    "seq.show": {
-      "name": "Show bars",
-      "text": "How many bars the steps show at least. Hits put past the end make the pattern longer."
-    },
-    "tabSelect:patLen": {
-      "name": "Show bars",
-      "text": "How many bars the steps show at least. Hits put past the end make the pattern longer."
+    "seq.end": {
+      "name": "Grid end",
+      "text": "Drag to show as many beats as you like (Shift: steps). Hits put past the pattern's end make it longer, in whole bars. Right click: back to the pattern's own length."
     }
   },
   "params": {
@@ -1017,7 +1013,6 @@
     "seq.auto": "Auto",
     "seq.bar": "bar",
     "seq.bars": "bars",
-    "seq.show": "Bars",
     "seq.newRow": "Drag a sound from the browser to here for a new instrument, or onto an instrument to change its sound.",
     "seq.noHits": ["No hits in this pattern yet. Open the kit (the arrow at the left) to paint steps.", "No hits yet. Open the kit (the arrow).", "No hits. Open the kit (arrow).", "No hits yet"],
     "seq.clickRoll": ["Click to write notes in the piano roll", "Click for the piano roll", "Piano roll"],

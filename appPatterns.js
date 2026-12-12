@@ -22,7 +22,7 @@
 // lined up; picking another pattern while it plays switches on the next bar). Song plays the
 // playlist from its play start, with the loop when it is on.
 
-import { createPattern, nextBarStep, TICKS_PER_STEP, STEPS_PER_BAR, DRUM_BASE_PITCH, TRACK_COLORS, playsKeys } from './song/song.js';
+import { createPattern, nextBarStep, TICKS_PER_STEP, STEPS_PER_BAR, DRUM_BASE_PITCH, TRACK_COLORS, MAX_PATTERN_STEPS, playsKeys } from './song/song.js';
 import { lengthAt, patternName, blocksOf, playingStep } from './view/patterns.js';
 import { createSeqActions } from './appSeq.js';
 import { createRollActions } from './appRoll.js';
@@ -386,14 +386,15 @@ export function createPatternActions(deps) {
   }
 
   /**
-   * Item 66: how many bars the sequencer shows at least (this player's view, never in the song).
+   * Item 66: how many steps the sequencer shows at least (this player's view, never in the song).
    * The pattern's own length is what is in it (patternFit.js); steps past its end are shown
-   * fainter, and a hit put there makes the pattern longer.
+   * fainter, and a hit put there makes the pattern longer. Item 126: set by dragging the end handle
+   * on the ruler, to any beat (or step); 0 = the pattern's own length.
    * @param {number} steps
    * @returns {void}
    */
   function setShown(steps) {
-    ui.seqShow = Math.max(STEPS_PER_BAR, Math.round(steps) || STEPS_PER_BAR);
+    ui.seqShow = Math.max(0, Math.min(MAX_PATTERN_STEPS, Math.round(steps) || 0));
     redraw('panes');
   }
 
@@ -503,8 +504,8 @@ export function createPatternActions(deps) {
         return true;
       }
       case A.ACTION_ROLL_OPEN: rollOpen(a.trackId || a.track || a.id); return true;
+      case A.ACTION_SEQ_SHOW: setShown(Number(a.steps)); return true;
       case A.ACTION_TAB_SELECT:
-        if (a.group === 'patLen') { setShown(Number(a.id)); return true; }
         if (a.group === 'playMode') {
           if (a.id === ui.playMode) return true;
           // The tab only chooses what Play and Space start next. It never stops the music (that is

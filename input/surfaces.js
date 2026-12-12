@@ -5,7 +5,7 @@
 
 import { lfoShapeHandler } from './surfaces/lfoShape.js';
 import { pianoHandler } from './surfaces/piano.js';
-import { sequencerHandler } from './surfaces/sequencer.js';
+import { sequencerHandler, seqRulerHandler } from './surfaces/sequencer.js';
 import { pianoRollHandler } from './surfaces/pianoRoll.js';
 import { rollLaneHandler } from './surfaces/rollLane.js';
 import { playlistHandler } from './surfaces/playlist.js';
@@ -70,6 +70,7 @@ export const SURFACE_HANDLERS = {
   lfoShape: lfoShapeHandler,
   piano: pianoHandler,
   sequencer: sequencerHandler,
+  seqRuler: seqRulerHandler,
   pianoRoll: pianoRollHandler,
   rollLane: rollLaneHandler,
   playlist: playlistHandler,

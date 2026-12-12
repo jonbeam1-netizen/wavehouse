@@ -161,8 +161,7 @@ export async function checkItem90And93(win, d, t) {
     d.windows.place('sequencer', { x: 0, y: 0, w: 1380, h: 520 });
     d.windows.front('sequencer');
     if (!ui().seqKitOpen.has(kit)) d.act('seqFold', { id: kit });
-    const tab = /** @type {any} */ (doc.querySelector('.pane-sequencer [data-group="patLen"][data-id="64"]'));
-    if (tab) tab.click();
+    d.act('seqShow', { steps: 64 });
     await sleep(150);
     await shown(d);
     const canvas = /** @type {any} */ (doc.querySelector('.pane-sequencer .seq-canvas'));

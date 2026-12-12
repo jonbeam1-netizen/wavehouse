@@ -86,7 +86,8 @@ import { createWinState } from './windows.js';
  *                                           the input layer): the letter drawn on the key `offset` semitones over pcBase
  * @property {{count: number, bpm: number}} tap   batch 1: Tap tempo under way: taps so far and the tempo they
  *                                           make (0 = none yet); count 0 = not tapping
- * @property {number} seqShow                item 66: how many steps the sequencer shows at least (16, 32, 64, 128):
+ * @property {number} seqShow                item 66: how many steps the sequencer shows at least (item 126: any count,
+ *                                           set by the end handle on its ruler; 0 = the pattern's own length):
  *                                           this player's view only. A pattern's own length is what is in it
  * @property {{id: string, from: 'list'|'bar'|'seq'}|null} patMenu   the open menu of a pattern (view/patternMenu.js):
  *                                           which pattern, and whether it was opened from the playlist's
@@ -394,7 +395,7 @@ export function createUiState() {
     patternId: '',
     pattern: 0,
     patternLen: {},
-    seqShow: 16,
+    seqShow: 0,
     fullscreen: false,
     browserQuery: { kits: '', samplers: '', bank: '', mine: '' },
     browserFolded: ['own', 'mine'],
@@ -705,13 +706,6 @@ export function followPage(step, scrollX, visible, barSteps) {
   return visible >= 2 * barSteps ? bar : Math.max(0, step);
 }
 
-/** How many bars the sequencer shows at least (item 66: a pattern's own length is what is in it), in steps. */
-export const PATTERN_LENGTHS = [
-  { id: '16', label: '1' },
-  { id: '32', label: '2' },
-  { id: '64', label: '4' },
-  { id: '128', label: '8' },
-];
 
 /**
  * What the even-spread row tool can spread over, in shown steps (the result repeats to fill the

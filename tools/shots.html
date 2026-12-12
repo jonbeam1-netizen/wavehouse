@@ -201,7 +201,7 @@ const VIEWS = {
   // an 8-bar grid, piano roll); item 109 / 120: the loop region on with the pointer on it (lit), and
   // the bar of the ruler under the pointer lit.
   'b106-playlist-scrolled': [...START, { layout: 'default' }, { song: true }, { only: 'playlist' }, { act: ['viewChange', { view: 'playlist', dx: 0, dy: 0, zoom: 1, anchor: 0, toStart: 40 }], wait: 300 }],
-  'b106-seq-scrolled': [...START, { layout: 'default' }, { song: true }, { only: 'sequencer' }, { act: ['tabSelect', { group: 'patLen', id: '128' }] }, { act: ['viewChange', { view: 'seq', dx: 0, dy: 0, zoom: 1, anchor: 0, toStart: 400 }], wait: 300 }],
+  'b106-seq-scrolled': [...START, { layout: 'default' }, { song: true }, { only: 'sequencer' }, { act: ['seqShow', { steps: 128 }] }, { act: ['viewChange', { view: 'seq', dx: 0, dy: 0, zoom: 1, anchor: 0, toStart: 400 }], wait: 300 }],
   'b106-roll-scrolled': [...START, { layout: 'default' }, { song: true }, { pick: 'synth' }, { only: 'pianoroll' }, { act: ['viewChange', { view: 'roll', dx: 0, dy: 0, zoom: 1, anchor: 0, toStart: 12 }], wait: 300 }],
   'b109-loop-hover': [...START, { layout: 'default' }, { song: true }, { only: 'playlist' }, { act: ['loopSet', { startStep: 16, endStep: 48, phase: 'end' }] },
     { act: ['surfaceHover', { surface: 'playlist', target: { part: 'loop', id: '', markerId: '', lane: -1, step: 30 } }], wait: 300 }],
@@ -578,7 +578,7 @@ function paintSong(debug) {
   let g = 0;
   const hit = (track, pitch, step) => debug.act('stepSet', { trackId: track, pitch, tick: step * 24, grid: 24, on: true, phase: 'start', gesture: 'song' + (++g) });
   // Pattern 1: two bars.
-  debug.act('tabSelect', { group: 'patLen', id: '32' });
+  debug.act('seqShow', { steps: 32 });
   for (const s of [0, 4, 8, 12, 16, 20, 24, 28]) hit(drums, 36, s);
   for (const s of [4, 12, 20, 28]) hit(drums, 37, s);
   for (let s = 0; s < 32; s += 2) hit(drums, 40, s);
@@ -596,7 +596,7 @@ function paintSong(debug) {
   const bass = song().trackOrder[song().trackOrder.length - 1];
   // Pattern 2: one bar, a bass line as plain steps and other drums.
   debug.act('patternNew');
-  debug.act('tabSelect', { group: 'patLen', id: '16' });
+  debug.act('seqShow', { steps: 0 });
   for (const s of [0, 3, 6, 8, 11, 14]) hit(bass, 60, s);
   for (const s of [0, 6, 8, 14]) hit(drums, 36, s);
   for (const s of [4, 12]) hit(drums, 38, s);

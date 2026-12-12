@@ -2373,11 +2373,11 @@ async function checkItem66(win, d) {
   check('item 66: a new, empty pattern is one bar long', len() === 16, String(len()));
   d.windows.place('sequencer', { x: 0, y: 0, w: 1100, h: 380 });
   await shown(d);
-  const tab = /** @type {any} */ (doc.querySelector('.pane-sequencer [data-group="patLen"][data-id="32"]'));
-  if (tab) tab.click();
+  d.act('seqShow', { steps: 32 });
   await shown(d);
-  check('item 66: the sequencer\'s Show "2" shows two bars, the pattern stays one bar and its head says "Auto · 1 bar"',
-    !!tab && ui().seqShow === 32 && len() === 16 && /Auto · 1 bar/.test((doc.querySelector('.seq-len-auto') || {}).textContent || ''),
+  const tab = !!doc.querySelector('.pane-sequencer .seq-end-handle');
+  check('item 66 / 126: the sequencer\'s end handle set to two bars shows two bars, the pattern stays one bar and its head says "Auto · 1 bar"',
+    tab && ui().seqShow === 32 && len() === 16 && /Auto · 1 bar/.test((doc.querySelector('.seq-len-auto') || {}).textContent || ''),
     JSON.stringify({ tab: !!tab, show: ui().seqShow, len: len(), head: (doc.querySelector('.seq-len-auto') || {}).textContent }));
   // Two blocks of the pattern: one never stretched (follows), one stretched to half a bar (keeps).
   d.store.request({ op: 'batch', edits: [

@@ -72,7 +72,7 @@ import { TICKS_PER_STEP, DRUM_BASE_PITCH, RANGES, DEFAULTS, hasRowLength, playsK
 import { iconSvg, padIcon, kindIcon } from './drumIcons.js';
 import { padName, dropOutcome, padSoundOf } from './soundBank.js';
 import { soundMark, trackMark, createMark, takesFile } from './ownSounds.js';
-import { PATTERN_LENGTHS, SEQ_GRIDS, euclidSpan } from '../uiState.js';
+import { SEQ_GRIDS, euclidSpan } from '../uiState.js';
 import { evenSpread } from '../input/paramMath.js';
 import { createPresenceLayer } from './presence.js';
 import { createSeqLane, LANES } from './seqLane.js';
@@ -271,14 +271,11 @@ export function createSequencerPane(ctx) {
   const chip = picker.el;
   chip.classList.add('seq-pattern-picker');
   // Item 66: a pattern is as long as what is in it (whole bars). The read-out says how long it is
-  // now; "Show" picks how many bars the grid shows at least (this player's view only), so hits can
-  // be painted into the next bars: the pattern grows to take them.
+  // now. Item 126: how far the grid goes is the end handle on the ruler (dragged to any beat), so
+  // hits can be painted into the next beats and bars: the pattern grows to take them.
   const lenCaption = W.el('span', 'bar-caption', word('seq.length', 'Length'));
   const lenAuto = W.el('span', 'seq-len-auto');
   lenAuto.dataset.hint = 'seq.len';
-  const lengths = W.createTabs({ group: 'patLen', tabs: PATTERN_LENGTHS, look: 'segment' });
-  const showCaption = W.el('span', 'bar-caption', word('seq.show', 'Bars'));
-  lengths.el.dataset.hint = 'seq.show';
   const gridCaption = W.el('span', 'bar-caption', 'Grid');
   const gridBox = W.createChoice({
     def: { id: 'grid', name: 'Grid', kind: 'choice', min: 0, max: SEQ_GRIDS.length - 1, choices: SEQ_GRIDS.map((g) => g.label) },
@@ -303,7 +300,7 @@ export function createSequencerPane(ctx) {
   const compactBtn = button('pill-btn compact-btn', 'Compact', ACTION_COMPACT_TOGGLE);
   // Item 91: the tools in shaded clusters, as in the top bar: how long the pattern is, how its time
   // is cut (grid and swing), and the view switches.
-  const tools = [chip, W.toolCluster([lenCaption, lenAuto, showCaption, lengths.el]), W.toolCluster([gridCaption, gridBox.el, swingCaption, swing.el]),
+  const tools = [chip, W.toolCluster([lenCaption, lenAuto]), W.toolCluster([gridCaption, gridBox.el, swingCaption, swing.el]),
     hiddenHint, W.toolCluster([laneBtn, compactBtn], 'tool-cluster-end')];
 
   // ---- body ----
@@ -345,7 +342,10 @@ export function createSequencerPane(ctx) {
   const ruler = W.createSharpCanvas('seq-ruler', (c, w, h) => drawRuler(c, w, h));
   const rulerMarker = W.el('div', 'play-marker seq-marker seq-marker-ruler');
   rulerMarker.hidden = true;
-  rulerWrap.append(ruler.canvas, rulerMarker);
+  // Item 126: the end handle: drag it to show as many beats as you like (seqRulerHandler).
+  const endHandle = W.el('div', 'seq-end-handle');
+  endHandle.dataset.hint = 'seq.end';
+  rulerWrap.append(ruler.canvas, rulerMarker, endHandle);
 
   const sharp = W.createSharpCanvas('seq-canvas', (c, w, h) => draw(c, w, h));
   const hoverBox = W.el('div', 'seq-hover');
@@ -795,6 +795,19 @@ export function createSequencerPane(ctx) {
     // The play marker and the lines it crosses end with the last instrument.
     marker.style.height = Math.max(1, rowsEnd) + 'px';
     ruler.canvas.style.width = width;
+    endHandle.style.left = Math.round(total * ppt) + 'px';
+  }
+
+  /**
+   * Item 126: what is under (x, y) on the ruler: its end handle, or elsewhere.
+   * @param {number} x
+   * @param {number} y
+   * @returns {import('../input/surfaces/sequencer.js').SeqRulerHit}
+   */
+  function rulerHit(x, y) {
+    const endX = total * ppt;
+    const grab = W.tokenPx('--seq-end-grab', 7);
+    return { part: x >= endX - grab && x <= endX + END_PAD ? 'end' : 'none', at: x / ppt / TICKS_PER_STEP, shown: steps };
   }
 
   /** The names column, rebuilt only when what it shows changed. */
@@ -1263,7 +1276,7 @@ export function createSequencerPane(ctx) {
   return {
     tools,
     el: body,
-    surfaces: [{ name: 'sequencer', element: sharp.canvas, hit }, lane.surface, strip.surface],
+    surfaces: [{ name: 'sequencer', element: sharp.canvas, hit }, { name: 'seqRuler', element: rulerWrap, hit: rulerHit }, lane.surface, strip.surface],
     /**
      * @param {Song} song
      * @param {UiState} ui
@@ -1275,9 +1288,6 @@ export function createSequencerPane(ctx) {
       steps = shownStepsAt(song, ui);
       const pat = song.patterns[ui.patternId] || null;
       picker.update(song, ui);
-      // The lit tab says how many bars the grid shows (the pattern's own length when that is more).
-      const shownTab = PATTERN_LENGTHS.find((l) => Number(l.id) >= steps) || PATTERN_LENGTHS[PATTERN_LENGTHS.length - 1];
-      lengths.update({ selected: shownTab.id });
       const bars = pat ? Math.max(1, Math.round(pat.lengthSteps / 16)) : 1;
       W.setText(lenAuto, word('seq.auto', 'Auto') + ' · ' + bars + ' ' + (bars === 1 ? word('seq.bar', 'bar') : word('seq.bars', 'bars')));
       W.setClass(body, 'is-compact', !!ui.compact);

@@ -10,13 +10,18 @@
 //   Shift + wheel, or a sideways wheel   scroll through the bars (item 112, as the playlist); the
 //                                plain wheel scrolls the rows up and down as the page does
 //
+// On the ruler above it (seqRulerHandler, item 126):
+//   drag the end handle          the grid shows as many beats as you like (Shift: steps); hits put
+//                                past the pattern's end make it longer. Right click: back to the
+//                                pattern's own length. Escape during the drag: back to what it was.
+//
 // A step past a row's own loop length is a ghost: a picture of the step that will play there. The
 // view's hit() already answers with the real step behind it, so painting on a ghost paints the
 // step it is a picture of.
 //
 // The view's hit(x, y) returns a SeqHit (below) or null.
 
-import { ACTION_STEP_SET, ACTION_ROLL_OPEN, ACTION_SURFACE_HOVER, ACTION_SEQ_ROW_END, ACTION_VIEW_CHANGE } from '../actions.js';
+import { ACTION_STEP_SET, ACTION_ROLL_OPEN, ACTION_SURFACE_HOVER, ACTION_SEQ_ROW_END, ACTION_VIEW_CHANGE, ACTION_SEQ_SHOW } from '../actions.js';
 import { pointerAt } from './pianoRoll.js';
 
 /**
@@ -159,5 +164,51 @@ export const sequencerHandler = {
     ctx.state.drag = null;
     // Escape while dragging a row's end: its length goes back, inside the same undo step.
     if (drag && drag.kind === 'end' && drag.moved) ctx.emit(ACTION_SEQ_ROW_END, { trackId: drag.trackId, pitch: drag.pitch, steps: drag.own, phase: 'end', gesture: drag.gesture });
+  },
+};
+
+/**
+ * @typedef {Object} SeqRulerHit
+ * @property {'end'|'none'} part   on the end handle, or elsewhere on the ruler
+ * @property {number} at           the pointer's place in 16th steps (not rounded)
+ * @property {number} shown        the steps the grid shows now
+ */
+
+/** Item 126: one beat, in 16th steps (the end handle snaps to beats; Shift: to steps). */
+const BEAT_STEPS = 4;
+
+/**
+ * Item 126: the sequencer's ruler: its end handle sets how far the grid goes (the player's view).
+ * @type {import('../surfaces.js').SurfaceHandler}
+ */
+export const seqRulerHandler = {
+  press(ctx, hit) {
+    const h = /** @type {SeqRulerHit|null} */ (hit);
+    ctx.state.drag = h && h.part === 'end' ? { from: h.shown, last: h.shown } : null;
+  },
+
+  move(ctx, hit) {
+    const h = /** @type {SeqRulerHit|null} */ (hit);
+    const drag = ctx.state.drag;
+    if (!drag || !h) return;
+    const unit = ctx.mods.shift ? 1 : BEAT_STEPS;
+    const steps = Math.max(unit, Math.round(h.at / unit) * unit);
+    if (steps === drag.last) return;
+    drag.last = steps;
+    ctx.emit(ACTION_SEQ_SHOW, { steps });
+  },
+
+  release(ctx) { ctx.state.drag = null; },
+
+  secondaryPress(ctx, hit) {
+    const h = /** @type {SeqRulerHit|null} */ (hit);
+    ctx.state.drag = null;
+    if (h && h.part === 'end') ctx.emit(ACTION_SEQ_SHOW, { steps: 0 });
+  },
+
+  cancel(ctx) {
+    const drag = ctx.state.drag;
+    ctx.state.drag = null;
+    if (drag && drag.last !== drag.from) ctx.emit(ACTION_SEQ_SHOW, { steps: drag.from });
   },
 };
