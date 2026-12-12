@@ -13,6 +13,10 @@
 // before the host's song replaces it). A failed join or host, and a host who left, are said once
 // (ui.onlineNote, shown on the title screen or as a note) and the room is left, so the player can
 // simply try again or start a song.
+// Item 132: in a room, New song, Open (the library) and Open file open the song FOR THE ROOM: it goes
+// through room.openSong (the host swaps and sends it to everyone; a friend asks the host), and every
+// PC, the opener's too, keeps the room's new song under a new library id (a new copy, so the room's
+// changes never save over a song of the library). Joining another room stays refused while in one.
 
 import { createSong, createTrack, createPattern, copyPlain, patternIsEmpty } from './song/song.js';
 import { createSession } from './song/session.js';
@@ -151,13 +155,28 @@ export function createSongActions(deps) {
     // The song open now is saved first, so nothing of it is lost.
     autosave.flush();
     // A new song starts from the top: stopped, play start at 0, the loop as a new session has it,
-    // and the piano roll and playlist scrolled home. (Never in a room: the room's song is shared.)
+    // and the piano roll and playlist scrolled home. (Never in a room: there a song opens for everyone through openForRoom, item 132.)
     if (sessionStore.session.playing) sessionStore.request({ op: 'stop' });
     const fresh = createSession();
     sessionStore.request({ op: 'seek', step: 0 });
     sessionStore.request({ op: 'loopSet', on: fresh.loop.on, startStep: fresh.loop.startStep, endStep: fresh.loop.endStep });
     store.replace(song);
     adopt(id);
+    resetSongView(song);
+    ui.onlineNote = null;
+    freshLayout();
+    engine.start(defs, store.song, sessionStore.session);
+    deps.select(song.trackOrder[0] || '');
+    redraw('all');
+  }
+
+  /**
+   * The screens' own state for a song just opened: scrolled home, nothing picked, solos off, the
+   * instruments' sound names from the song. (Not the floating windows: openSong sets those.)
+   * @param {Song} song
+   * @returns {void}
+   */
+  function resetSongView(song) {
     Object.assign(ui.roll, { scrollX: 0, scrollY: 72, fit: null, drumTop: 0, box: null });
     ui.roll.sel.clear();
     Object.assign(ui.playlist, { scrollX: 0, scrollY: 0, picked: new Set(), fresh: [], box: null, hover: null });
@@ -169,7 +188,6 @@ export function createSongActions(deps) {
     ui.focus = '';
     ui.pasteAt = 0;
     ui.playingMode = '';
-    ui.onlineNote = null;
     ui.pattern = 0;
     ui.patternId = song.patternOrder[0] || '';
     // The names of the instruments' sounds are in the song (format 12); solos are this player's own
@@ -179,9 +197,53 @@ export function createSongActions(deps) {
     ui.solo = { tracks: new Set(), mixer: new Set() };
     ui.held.clear();
     ui.presence.clear();
-    freshLayout();
-    engine.start(defs, store.song, sessionStore.session);
-    deps.select(song.trackOrder[0] || '');
+  }
+
+  /** Item 132: a note to show when this player's own open comes back from the room (a converted song). */
+  let openNote = '';
+
+  /**
+   * Item 132: in a room, open this song for everyone (it replaces the room's song on every PC).
+   * The host's swap happens at once; a friend's when the host sends it back (onOpened either way).
+   * @param {Song} song
+   * @param {string} [note]  said instead of the usual note when it is open (an old song converted)
+   * @returns {void}
+   */
+  function openForRoom(song, note) {
+    const r = room;
+    if (!r) return;
+    openNote = note || '';
+    const host = !!ui.online && ui.online.role === 'host';
+    if (!r.openSong(song)) {
+      openNote = '';
+      say(host ? 'That song could not be opened for the room.' : 'You are not connected to the host right now: open it again when you are back in.', true);
+      return;
+    }
+    if (!host) say('Opening “' + (song.name || 'the song') + '” for the room…');
+  }
+
+  /**
+   * Item 132: the room's song was swapped for another (opened by anyone, here already). main.js saved
+   * the song before (its store.replace saves first); the new one is kept under a new library id.
+   * @param {{by: string, name: string, mine: boolean, missed: boolean}} o
+   * @returns {void}
+   */
+  function onOpened(o) {
+    adopt(library.newId());
+    resetSongView(store.song);
+    if (typeof engine.allNotesOff === 'function') engine.allNotesOff();
+    deps.select(store.song.trackOrder[0] || '');
+    const name = '“' + (o.name || 'a song') + '”';
+    if (o.mine) {
+      say(openNote || 'Opened ' + name + ' for the room.');
+      openNote = '';
+    } else if (o.missed) {
+      say('The room opened ' + name + ' while you were away.');
+    } else {
+      const pl = ui.online ? ui.online.players.find((/** @type {any} */ x) => x.id === o.by) : null;
+      say((pl ? pl.name : 'A friend') + ' opened ' + name + '.');
+    }
+    if (deps.soundsMoved) deps.soundsMoved();
     redraw('all');
   }
 
@@ -211,12 +273,13 @@ export function createSongActions(deps) {
 
   /** A new song: one synth track and one drum track with good sounds, and an empty first pattern. @returns {void} */
   function newSong() {
-    if (inRoom()) { refuseInRoom('start another song'); return; }
     const song = createSong(defs);
     const synth = startTrack(song, 'synth', START_SYNTH, 0);
     const kit = startTrack(song, 'drums', START_KIT, 3);
     // "Pattern 1" is there from the start (empty), so it can be picked, written in and placed at once.
     applyEdit(song, { op: 'patternAdd', pattern: createPattern(store.newId(), '', undefined, PATTERN_COLOR_ORDER[0]) }, defs);
+    // Item 132: in a room the new song is the room's (onOpened sets up the screens when it is open).
+    if (inRoom()) { openForRoom(song, 'Started a new song for the room.'); return; }
     openSong(song, library.newId());
     if (synth.preset) ui.patch[synth.id] = { id: synth.preset.id, name: synth.preset.name, changed: false };
     // The kit's name shows on its bar in the instrument tray, and it is marked in the browser.
@@ -230,9 +293,13 @@ export function createSongActions(deps) {
    * @returns {Promise<void>}
    */
   async function openFromLibrary(id) {
-    if (inRoom()) { refuseInRoom('open another song'); return; }
     const r = await library.load(id, defs);
     if (!r.song) { say(/** @type {any} */ (OPEN_WORDS)[r.error] || 'That song could not be opened.', true); return; }
+    // Item 132: in a room it opens for everyone, as a new copy (the library's song is never saved over).
+    if (inRoom()) {
+      openForRoom(r.song, r.converted ? convertedNote(r.converted.oldName, r.song.name, r.converted.from, r.converted.report, r.converted.playtest) : '');
+      return;
+    }
     if (r.converted) {
       // Made with an older play-test: it opens as a new copy, so the old one is never saved over.
       openSong(r.song, library.newId());
@@ -309,7 +376,6 @@ export function createSongActions(deps) {
     closePopovers(ui);
     redraw('top');
     if (!file) return;
-    if (inRoom()) { refuseInRoom('open another song'); return; }
     const r = await readFile(file, defs, deps.filesConfig);
     if (!r.song) { say(/** @type {any} */ (OPEN_WORDS)[r.error] || 'That file could not be opened.', true); return; }
     // ---- stage 4a: the file's own sounds, each checked against the song's table, kept on this PC first.
@@ -317,6 +383,13 @@ export function createSongActions(deps) {
     if (deps.sounds) for (const sid of Object.keys(got.sounds)) await deps.sounds.receive(sid, r.song.sounds[sid], got.sounds[sid]);
     const lacking = got.bad.length + got.missing.length;
     // ---- end stage 4a
+    // Item 132: in a room it opens for everyone (its sounds reach the friends who take sounds).
+    if (inRoom()) {
+      const note = r.converted ? convertedNote(r.converted.oldName, r.song.name, r.converted.from, r.converted.report, r.converted.playtest)
+        : lacking > 0 ? 'Opened “' + (r.song.name || file.name) + '” for the room. ' + lacking + ' of its loaded sounds ' + (lacking === 1 ? 'was' : 'were') + ' missing or damaged in the file.' : '';
+      openForRoom(r.song, note);
+      return;
+    }
     // A file opened becomes a new song in this browser's library (its own id).
     openSong(r.song, library.newId());
     if (r.converted) { say(convertedNote(r.converted.oldName, r.song.name, r.converted.from, r.converted.report, r.converted.playtest)); return; }
@@ -473,6 +546,9 @@ export function createSongActions(deps) {
     room.onLost = (n) => { if (ui.screen === 'work') say(n === 1 ? word('notes', 'lost') : word('notes', 'lostMany', { n }), false); };
     // stage 4b: a piece came or went, a sound arrived, a transfer was dropped.
     room.onSounds = () => { if (deps.soundsMoved) deps.soundsMoved(); };
+    // Item 132: a song opened in the room (by anyone), and a friend's open the host could not take.
+    room.onOpened = onOpened;
+    room.onOpenRefused = () => { openNote = ''; say('The host could not open that song.', true); };
     return room;
   }
 

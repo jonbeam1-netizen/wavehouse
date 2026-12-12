@@ -24,6 +24,11 @@
 //   again; only those that no longer fit are lost (status.reason 'resynced', status.dropped).
 // - The host gone (lost, or bye): the first friend of the players list takes the same code over and
 //   hosts the room with its copy; the others land back in (see "the host gone" below).
+// - Opening a song in the room (item 132): anyone may. The host swaps its song at once and sends it to
+//   everyone ('opened', with a new song generation id `gen` and a fresh, stopped session); a friend asks
+//   the host to ('open'). Everyone's undo, redo, waiting edits and held knob values start over. Every
+//   friend edit and op carries the gen it was made on; the host drops one of another gen, so an edit of
+//   the old song still on its way when the song changed never lands on the new one.
 // - Players' own sounds (song format 7; net/README.md "Sounds"): the song's table travels in edits
 //   like everything else, the samples as their own messages, in pieces, through the host, only to
 //   players who take sounds from friends (Player.sounds). See "players' own sounds" below.
@@ -32,7 +37,7 @@ import { HOST_ID, MSG, make, cleanName, isCode, cleanCode } from './protocol.js'
 import { toBase64, fromBase64 } from '../engine/sounds/pcm.js';
 import { thinInfo, thingsApart, reportLater } from '../song/store.js';
 import { createPattern, STEPS_PER_BAR } from '../song/song.js';
-import { resolveSessionOp } from '../song/session.js';
+import { resolveSessionOp, createSession } from '../song/session.js';
 import { hashSong, hashValue } from '../song/hash.js';
 import { copyPlain } from '../song/song.js';
 import { cleanSong, cleanSession } from '../song/validate.js';
@@ -131,6 +136,12 @@ import { applyEdit } from '../song/edits.js';
  * @property {(p: Object) => void} setPresence
  * @property {((playerId: string, p: Object) => void)|null} onPresence
  * @property {((playerId: string, n: {trackId: string, patternId: string, noteId: string}) => void)|null} onNoteFlash
+ * @property {(song: Song) => boolean} openSong  item 132: open this song for the whole room (host: at once;
+ *           friend: asks the host, the swap comes back as onOpened). False when not in a room (or no link)
+ * @property {((o: {by: string, name: string, mine: boolean, missed: boolean}) => void)|null} onOpened
+ *           item 132: the room's song was swapped for another, here already (by: the player who opened it;
+ *           mine: this player; missed: it was opened while this PC was away and came with the welcome)
+ * @property {(() => void)|null} onOpenRefused   item 132: the host could not take the song this friend opened
  * @property {((n: number) => void)|null} onLost   own edits taken back just now: refused by the host, or no
  *           longer fitting under a friend's edit that reached the host first (item 78; a short note)
  * @property {(() => void)|null} onSounds          a sound piece came or went, a sound arrived, or a transfer was dropped
@@ -171,6 +182,8 @@ export function createRoom(o) {
   let seq = 0;
   let roomReason = '';
   let dropped = 0;
+  /** The room's song generation (item 132): new for every song opened in the room; '' when not in one. */
+  let gen = '';
 
   // Guest.
   let linked = false;          // welcomed and the host reachable
@@ -265,7 +278,7 @@ export function createRoom(o) {
   /** @type {any} */ let soundRetryTimer = 0;
 
   /** @type {Room} */
-  const api = /** @type {any} */ ({ onStatus: null, onPresence: null, onNoteFlash: null, onSounds: null, onLost: null });
+  const api = /** @type {any} */ ({ onStatus: null, onPresence: null, onNoteFlash: null, onSounds: null, onLost: null, onOpened: null, onOpenRefused: null });
 
   // ---------------------------------------------------------------- status
 
@@ -380,7 +393,7 @@ export function createRoom(o) {
    * @returns {void}
    */
   function sendEdit(lid, edit) {
-    if (transport.send('host', make.edit(lid, edit))) sentLog.push(lid);
+    if (transport.send('host', make.edit(lid, edit, gen))) sentLog.push(lid);
   }
 
   /**
@@ -513,7 +526,7 @@ export function createRoom(o) {
       orderOp(op, me);
     } else if (role === 'guest' && linked) {
       flushHeld();
-      transport.send('host', make.sop(op));
+      transport.send('host', make.sop(op, gen));
     }
   }
 
@@ -630,12 +643,13 @@ export function createRoom(o) {
     // Coming back to this very room with a place in the stream this host still has: only what it missed.
     const from = typeof i.seq === 'number' && Number.isInteger(i.seq) ? i.seq : -1;
     const covered = from === seq || (recent.length > 0 && recent[0].seq <= from + 1);
-    if (i.room === roomId && roomId !== '' && got >= 0 && from >= 0 && from <= seq && covered) {
+    // Item 132: only on the song it had (a song opened while it was away comes whole).
+    if (i.room === roomId && roomId !== '' && i.gen === gen && got >= 0 && from >= 0 && from <= seq && covered) {
       const missed = recent.filter((m) => m.seq > from);
-      transport.send(guestId, make.catchup(playerId, players, sessionStore.session, seq, position(), missed, hashSong(store.song), roomId, got));
+      transport.send(guestId, make.catchup(playerId, players, sessionStore.session, seq, position(), missed, hashSong(store.song), roomId, got, gen));
       return;
     }
-    transport.send(guestId, make.welcome(playerId, players, store.song, sessionStore.session, seq, position(), roomId, got));
+    transport.send(guestId, make.welcome(playerId, players, store.song, sessionStore.session, seq, position(), roomId, got, gen));
   }
 
   /**
@@ -727,6 +741,9 @@ export function createRoom(o) {
     const pid = playerOf(guestId);
     if (pid === '') return;
     if (msg.type === MSG.edit) {
+      // Item 132: made on a song before the one open now (still on its way when it was swapped): dropped.
+      // The friend dropped it too when the new song came; it is not counted in `got` (counted per song).
+      if (msg.gen !== gen) return;
       gotFrom.set(pid, (gotFrom.get(pid) || 0) + 1);
       // The host's own held values were applied here before this edit, so they must be ordered first:
       // all of them before an edit that is not a knob or drag step; only those on the same things
@@ -737,6 +754,7 @@ export function createRoom(o) {
       order(msg.edit, pid, msg.lid);
       flashNotes(pid, msg.edit);
     } else if (msg.type === MSG.sop) {
+      if (msg.gen !== gen) return; // item 132: an op on the song before (it may name its patterns)
       flushHeld();
       // Filled in on the host before it is applied and sent on, so every PC applies the very same op.
       let op = resolveSessionOp(sessionStore.session, msg.op);
@@ -749,10 +767,64 @@ export function createRoom(o) {
       transport.broadcast(make.presence(pid, msg.p), guestId);
     } else if (msg.type === MSG.needSong) {
       flushHeld();
-      transport.send(guestId, make.song(players, store.song, sessionStore.session, seq, position()));
+      transport.send(guestId, make.song(players, store.song, sessionStore.session, seq, position(), gen));
+    } else if (msg.type === MSG.open) {
+      // Item 132: a friend opens a song for the room. Checked like a song file; the host swaps and sends it on.
+      const song = cleanSong(msg.song, o.defs);
+      if (song === null) { transport.send(guestId, make.openRefused()); return; }
+      swapSong(song, pid);
     } else {
       hostSoundMessage(guestId, pid, msg);
     }
+  }
+
+  /**
+   * Host (item 132): the room's song is this one now, for everyone. A new gen (edits of the old song still
+   * on their way are dropped when they come), a fresh stopped session, no undo, redo or held values; the
+   * stream goes on (the swap has its own number), but friends coming back get the whole song.
+   * @param {Song} song   already checked (cleanSong)
+   * @param {string} by   the player who opened it
+   * @returns {void}
+   */
+  function swapSong(song, by) {
+    held.clear();
+    lastSent.clear();
+    if (heldTimer) { clearTimeout(heldTimer); heldTimer = 0; }
+    ownLog = [];
+    recent = [];
+    for (const k of Array.from(gotFrom.keys())) gotFrom.set(k, 0);
+    gen = newRoomId();
+    const session = createSession();
+    store.replace(song);
+    sessionStore.replace(session, {});
+    seq += 1;
+    transport.broadcast(make.opened(seq, gen, by, store.song, sessionStore.session));
+    if (log) log.entries.push({ kind: 'song', seq, song: copyPlain(store.song), session: copyPlain(sessionStore.session) });
+    keepOnePattern();
+    // Sounds of the old song half sent are let go; the new song's are fetched from whoever has them.
+    outgoing = outgoing.filter((it) => inTable(it.id));
+    for (const id of Array.from(incoming.keys())) if (!inTable(id)) incoming.delete(id);
+    for (const id of Array.from(fetching.keys())) if (!inTable(id)) fetching.delete(id);
+    tries.clear();
+    hostRefresh();
+    safeCall(api.onOpened, [{ by, name: String(store.song.name || ''), mine: by === me, missed: false }]);
+    emitStatus();
+  }
+
+  /**
+   * Friend (item 132): the room's song changed (opened, or found changed on coming back). Everything of
+   * the old song this PC still had going is let go.
+   * @returns {void}
+   */
+  function forgetOldSong() {
+    held.clear();
+    lastSent.clear();
+    if (heldTimer) { clearTimeout(heldTimer); heldTimer = 0; }
+    unsent.clear();
+    offlineThin.clear();
+    sentLog = [];
+    sentBase = 0;
+    landingEdits = [];
   }
 
   // ---------------------------------------------------------------- guest
@@ -794,6 +866,7 @@ export function createRoom(o) {
     sessionStore.setForward(true);
     players = cleanPlayers(msg.players);
     seq = msg.seq;
+    gen = msg.gen;
     waitingSong = false;
     return res;
   }
@@ -822,7 +895,17 @@ export function createRoom(o) {
         ready = caught.song;
         offTrack = !caught.same;
       }
-      const exact = again && msg.got >= 0 && msg.room === myRoom;
+      // Item 132: another song was opened in the room while this PC was away: nothing of the old one
+      // (waiting edits, an old host's own edits) goes on it; they are counted as lost.
+      const swapped = again && gen !== '' && msg.gen !== gen;
+      let lostOld = 0;
+      if (swapped) {
+        lostOld = store.pendingCount();
+        ready = undefined;
+        offTrack = false;
+        forgetOldSong();
+      }
+      const exact = again && !swapped && msg.got >= 0 && msg.room === myRoom;
       if (exact) {
         const reached = Math.max(0, Math.min(sentLog.length, msg.got - sentBase));
         store.forget(sentLog.slice(0, reached));
@@ -831,7 +914,7 @@ export function createRoom(o) {
       // the loss) go on the host's song again, and are sent again. An old host landing in the room of the
       // friend who took over brings its own recent edits the same way.
       const extra = landingEdits.map((x) => x.edit);
-      const res = takeSong(msg, again, extra, ready);
+      const res = takeSong(msg, again && !swapped, extra, ready);
       if (res === null) {
         // The host's song did not pass the checks: do not join with it.
         api.leave();
@@ -848,7 +931,7 @@ export function createRoom(o) {
       let lostNow = 0;
       for (const lid of res.dropped) if (exact || unsent.has(lid)) lostNow += 1;
       for (const i of res.extraDropped || []) if (landingEdits[i] && landingEdits[i].alone) lostNow += 1;
-      dropped = lostNow;
+      dropped = lostNow + lostOld;
       backAgain = res.kept.length;
       roomReason = again ? 'resynced' : '';
       landing = false;
@@ -865,6 +948,7 @@ export function createRoom(o) {
       for (const p of store.pendingList()) sendEdit(p.lid, p.edit);
       // Sounds after the song: say whether I take them, what I hold, then ask for what I lack.
       guestSoundsStart();
+      if (swapped) safeCall(api.onOpened, [{ by: '', name: String(store.song.name || ''), mine: false, missed: true }]);
       emitStatus();
       // A catchup that did not end on the host's fingerprint: the whole song after all.
       if (offTrack) askForSong();
@@ -930,15 +1014,47 @@ export function createRoom(o) {
       // (and edits already sent come back in the stream after it). Nothing is dropped by a resend.
       flushHeld();
       // Own edits not confirmed yet were sent after the host made this song: they go on it again here, and
-      // come back confirmed in the stream after it (item 78; before, they were let go).
-      const res = takeSong(msg, true);
+      // come back confirmed in the stream after it (item 78; before, they were let go). Item 132: unless
+      // it is another song than the one they were made on (an 'opened' was missed): then they go.
+      const swapped = msg.gen !== gen;
+      if (swapped) forgetOldSong();
+      const res = takeSong(msg, !swapped);
       if (res === null) { waitingSong = false; return; }
       dropped = 0;
       backAgain = res.kept.length;
       roomReason = 'resynced';
       dropGoneIncoming();
       refreshWants();
+      if (swapped) safeCall(api.onOpened, [{ by: '', name: String(store.song.name || ''), mine: false, missed: true }]);
       emitStatus();
+    } else if (msg.type === MSG.opened) {
+      // Item 132: the room's song is another one now. Stream order holds: everything of the old song came
+      // before this. Waiting edits, undo, redo and held values go (store.replace); the session is the
+      // host's fresh one.
+      // (Its seq is taken as it is: the whole song came, so nothing before it matters any more.)
+      const song = cleanSong(msg.song, o.defs);
+      const session = cleanSession(msg.session);
+      if (song === null || session === null) { askForSong(); return; }
+      forgetOldSong();
+      store.setOnline(false);
+      store.replace(song);
+      store.setOnline(true);
+      sessionStore.replace(session, {});
+      seq = msg.seq;
+      gen = msg.gen;
+      waitingSong = false;
+      resyncs = 0;
+      dropped = 0;
+      backAgain = 0;
+      roomReason = '';
+      dropGoneIncoming();
+      tries.clear();
+      announceHave();
+      refreshWants();
+      safeCall(api.onOpened, [{ by: msg.by, name: String(song.name || ''), mine: msg.by === me, missed: false }]);
+      emitStatus();
+    } else if (msg.type === MSG.openRefused) {
+      safeCall(api.onOpenRefused, []);
     } else {
       guestSoundMessage(msg);
     }
@@ -1013,7 +1129,7 @@ export function createRoom(o) {
       sessionStore.setForward(false);
       lastPlayers = players.map((p) => Object.assign({}, p));
       // The next hello (each try to get back in) names this room and how far this PC got (protocol 12).
-      if (typeof transport.setJoinInfo === 'function') transport.setJoinInfo({ name: myName, room: myRoom, seq });
+      if (typeof transport.setJoinInfo === 'function') transport.setJoinInfo({ name: myName, room: myRoom, seq, gen });
       scheduleClaim();
       waitingSong = false;
       // A sound half here when the host was lost is dropped: it is asked for again after the next welcome.
@@ -1141,9 +1257,11 @@ export function createRoom(o) {
     const since = aloneSince;
     const edits = ownLog.map((x) => ({ edit: x.edit, alone: x.at > since }));
     const keepTries = hostTries;
+    const keepGen = gen;
     // Leave the host's side quietly (nobody is there to hear a bye), keep the song.
     resetRoom();
     hostTries = keepTries;
+    gen = keepGen; // item 132: its edits go on that room's song only if it is still the same song
     role = 'guest';
     landing = true;
     landingEdits = edits;
@@ -1161,7 +1279,10 @@ export function createRoom(o) {
     landing = false;
     landingEdits = [];
     giving = 0;
+    const keepGen = gen;
     api.host(code).catch(() => { /* the status says */ });
+    // Item 132: still the same song (friends coming back keep their waiting edits on it).
+    if (keepGen !== '') gen = keepGen;
     hostTries = keepTries;
     hadFriends = true;
   }
@@ -1607,6 +1728,7 @@ export function createRoom(o) {
     peerOf.clear();
     players = [];
     seq = 0;
+    gen = '';
     me = '';
     roomReason = '';
     dropped = 0;
@@ -1681,6 +1803,7 @@ export function createRoom(o) {
       me = HOST_ID;
       store.setPlayerTag(HOST_ID);
       roomId = newRoomId();
+      gen = newRoomId();
       players = [{ id: HOST_ID, name: myName, color: 0, host: true, sounds: !!SS && myAccept }];
       if (o.keepLog) log = { start: copyPlain(store.song), startSession: copyPlain(sessionStore.session), entries: [] };
       checkTimer = setInterval(sendCheck, T.checkEveryMs);
@@ -1713,6 +1836,24 @@ export function createRoom(o) {
     },
 
     status,
+
+    /**
+     * Item 132: open this song for the whole room. The host swaps at once (onOpened follows right away); a
+     * friend sends it to the host and swaps when the host's 'opened' comes back (onOpened then).
+     * @param {Song} song   a checked song (a song file or library entry, already converted if old)
+     * @returns {boolean} false when not in a room, or a friend away from the host (nothing was sent)
+     */
+    openSong(song) {
+      if (!song || typeof song !== 'object') return false;
+      if (role === 'host') {
+        const clean = cleanSong(copyPlain(song), o.defs);
+        if (clean === null) return false;
+        swapSong(clean, me);
+        return true;
+      }
+      if (role === 'guest' && linked) return transport.send('host', make.open(copyPlain(song)));
+      return false;
+    },
 
     /**
      * This player's pointer and place, sent at a capped rate (the newest always goes out).
@@ -1798,6 +1939,8 @@ export function createRoom(o) {
       log: () => (log ? copyPlain(log) : null),
       held: () => held.size,
       seq: () => seq,
+      /** Item 132: the room's song generation now. */
+      gen: () => gen,
       /** Send the fingerprints now (host), changed or not. */
       check: () => sendCheck(true),
     },

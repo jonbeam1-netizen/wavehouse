@@ -90,8 +90,9 @@ export async function runSoundChecks(timing, check, extra) {
     await host.room.host();
     await waitFor(() => host.room.status().phase === 'open', 2000, 'host open');
     const code = host.room.status().code;
-    for (const g of [ann, bo, cy]) await g.room.join(code);
-    await waitFor(() => [ann, bo, cy].every((g) => g.room.status().link), 5000, 'all in');
+    // One at a time, so the players list is in this order (two hellos on their way at once may arrive
+    // either way round: the order is not what this check is about).
+    for (const g of [ann, bo, cy]) { await g.room.join(code); await waitFor(() => g.room.status().link, 5000, g.label + ' in'); }
     await settle(loop, room4);
     const flags = host.room.status().players.map((p) => p.name + ':' + p.sounds).join();
     const seen = cy.room.status().players.map((p) => p.name + ':' + p.sounds).join();
@@ -246,7 +247,7 @@ export async function runSoundChecks(timing, check, extra) {
     // 1. An edit sent straight to the host (past the friend's own checks) declaring 3 MB.
     const fake = 'ab'.repeat(32);
     const before = hashSong(host.store.song);
-    dee.transport.send('host', make.edit(999, { op: 'soundAdd', id: fake.slice(0, 32), sound: { name: 'huge', rate: 48000, channels: 2, frames: 750000, bytes: 3000000, hash: fake } }));
+    dee.transport.send('host', make.edit(999, { op: 'soundAdd', id: fake.slice(0, 32), sound: { name: 'huge', rate: 48000, channels: 2, frames: 750000, bytes: 3000000, hash: fake } }, dee.room.debug.gen()));
     await sleep(300);
     ok(!host.store.song.sounds[fake.slice(0, 32)] && hashSong(host.store.song) === before, 'the 3 MB sound went in');
     // 2. Unasked pieces with a huge size: nothing is kept or even started.

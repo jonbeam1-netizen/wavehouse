@@ -10,6 +10,7 @@ import { makePlayer, startSong, waitFor, settle, sleep, allEqual, replayHostLog,
 import { runMoreChecks } from './more.js';
 import { runSoundChecks } from './soundchecks.js';
 import { runItem78Checks } from './item78.js';
+import { runItem132Checks } from './item132.js';
 
 /**
  * @typedef {Object} NetResult
@@ -101,6 +102,12 @@ export async function runNetChecks(timing, onResult) {
     await runItem78Checks(timing, check, extra78);
     return { results, traffic: [], extra: extra78 };
   }
+  // ?only=132 runs only the item 132 checks (opening a song while in a room).
+  if (only === '132') {
+    const extra132 = [];
+    await runItem132Checks(timing, check, extra132);
+    return { results, traffic: [], extra: extra132 };
+  }
 
   const rnd = seeded(7);
   const loop = createLoopback({ delayMs: 40, jitterMs: 40, seed: 3 });
@@ -164,8 +171,8 @@ export async function runNetChecks(timing, onResult) {
     return s.reason === 'full' && host.room.status().players.length === 4 || JSON.stringify(s);
   });
 
-  await check('this play-test speaks net protocol 18 and song format 18 (hello and accept carry the protocol; the song carries routes, its pan law, its automation clips, every instrument\'s arp, the name of its sound, every synth\'s drawn curves, the lanes\' mutes, names and colours, every block\'s mute, and every note\'s semis and mute; item 118: an effect\'s sound version; item 126: every pattern\'s length set by hand or Auto)', () => {
-    return PROTOCOL === 18 && FORMAT === 18 && make.hello('v', 'g', {}).protocol === 18 && make.accept('v').protocol === 18
+  await check('this play-test speaks net protocol 19 and song format 18 (hello and accept carry the protocol; the song carries routes, its pan law, its automation clips, every instrument\'s arp, the name of its sound, every synth\'s drawn curves, the lanes\' mutes, names and colours, every block\'s mute, and every note\'s semis and mute; item 118: an effect\'s sound version; item 126: every pattern\'s length set by hand or Auto)', () => {
+    return PROTOCOL === 19 && FORMAT === 18 && make.hello('v', 'g', {}).protocol === 19 && make.accept('v').protocol === 19
       && host.store.song.format === 18 && g1.store.song.format === 18
       && Object.values(g1.store.song.patterns).every((/** @type {any} */ p) => p.fixedSteps === null || typeof p.fixedSteps === 'number')
       && Object.values(g1.store.song.patterns).every((/** @type {any} */ p) => Object.values(p.parts).every((/** @type {any} */ part) => Object.values(part.notes).every((/** @type {any} */ n) => typeof n.semis === 'number' && typeof n.mute === 'boolean')))
@@ -947,6 +954,9 @@ export async function runNetChecks(timing, onResult) {
 
   // Item 78: dragging together, blips, the host gone and taken over, notes said, the last pattern.
   await runItem78Checks(timing, check, extra);
+
+  // Item 132: opening a song while in a room (net protocol 19).
+  await runItem132Checks(timing, check, extra);
 
   return { results, traffic, extra };
 }

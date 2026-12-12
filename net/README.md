@@ -13,6 +13,8 @@ Numbers live in `data/net.json`. Checks: `tools/net-check.html?mute=1` (loopback
 
 ## Versions
 
+Net `PROTOCOL` 19 (item 132, song format 18 unchanged): anyone in a room may open a song (New song, the library, a song file); it replaces the room's song for everyone. The host swaps and sends `opened` (the song, a fresh stopped session, the player who opened it, a new song generation `gen`, at the next stream number); a friend asks with `open` (the host answers `openRefused` when the song fails its checks). Every friend `edit` and `sop` carries the `gen` it was made on, and the host drops one of another gen, so an edit of the old song still on its way never lands on the new one. Welcome, catchup and song carry `gen`; a friend's hello info names its gen, and a catchup is only sent on the same gen (else the whole song comes, and the friend's waiting edits of the old song are dropped and counted as lost). Undo, redo, waiting edits and held knob values start over on every PC. The notes below on protocol 15 to 18 still hold.
+
 Net `PROTOCOL` 15 goes with song format 15 (FL's block mute, lane names and colours): `placeSet` / `placeAdd` may carry `muted`, `laneSet` may set `name` and `color`, and the playlist's Insert one, Delete, Clone and Move of a lane travel as one ordinary `batch`; the song carries every block's `muted` and the lanes' names and colours, so a late joiner gets them; nothing else changed. Players compare the protocol and the play-test version on hello; a player on another one is refused with reason `version` and never joins, so mixed versions cannot jam together.
 
 ### History

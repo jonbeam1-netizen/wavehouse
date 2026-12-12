@@ -5,7 +5,7 @@
 // Who sends what:
 //   connection (net/transport.js): hello, accept, refuse, ping, bye, part
 //   the room (net/room.js):        welcome, song, players, edit, sop, ord, sord, refused,
-//                                  presence, check, needSong,
+//                                  presence, check, needSong, open, opened, openRefused (item 132),
 //                                  players' own sounds: soundsOk, sndHave, sndWant, sndNone, sndPart
 //
 // The host holds the true order. A friend sends its edits (edit) and session ops (sop) to the host;
@@ -101,8 +101,15 @@ import { hashValue } from '../song/hash.js';
  *     (whole steps, or null = Auto), sent in a batch with the patternFit that makes the pattern that
  *     long; patternAdd and every pattern in the song of welcome / song carry it. No new message. A
  *     player on protocol 17 or older is refused on hello (it would refuse the new key, and refit a
- *     pattern set by hand to what is in it). */
-export const PROTOCOL = 18;
+ *     pattern set by hand to what is in it).
+ * 19: item 132, opening a song while in a room. The room's song has a generation id (`gen`, new for
+ *     every song opened in the room): welcome, catchup and song carry it, a friend's hello info names
+ *     the one it had, and every friend's edit and sop carry the gen they were made on. The host drops
+ *     an edit or sop of another gen (made on the song before an open, still on its way), so nothing of
+ *     the old song ever lands on the new one. New messages: open (friend -> host: open this song for
+ *     the room), opened (host -> everyone: the room's new song, at stream number seq, by whom) and
+ *     openRefused. The song format is unchanged. A player on protocol 18 or older is refused on hello. */
+export const PROTOCOL = 19;
 
 /** PeerJS 1.5.4 refuses (silently, with only an 'error' event) one JSON message of this many UTF-8 bytes
  *  or more. net/transport.js sends long messages in pieces under it; net/loopback.js refuses like PeerJS. */
@@ -213,23 +220,24 @@ const FIELDS = {
    *  make), everyone in the room, the whole song and session, the last stream number, the host's song position,
    *  the room's id (protocol 12: said again in the hello of a rejoin) and how many edits the host got from you
    *  (-1: not known, a new room) */
-  welcome: { you: 'string', players: 'array', song: 'object', session: 'object', seq: 'number', position: 'number', room: 'string', got: 'number' },
+  welcome: { you: 'string', players: 'array', song: 'object', session: 'object', seq: 'number', position: 'number', room: 'string', got: 'number', gen: 'string' },
   /** host -> friend coming back to the same room (protocol 12): instead of the whole song, the stream messages
    *  (`ord` and `sord`) after the seq its hello named, the session, the fingerprint of the song after them,
    *  and how many edits the host got from this player. A friend whose song does not end with that
-   *  fingerprint asks for the whole song. */
-  catchup: { you: 'string', players: 'array', session: 'object', seq: 'number', position: 'number', missed: 'array', hash: 'string', room: 'string', got: 'number' },
+   *  fingerprint asks for the whole song. Only sent when the friend's hello names the room's song now (gen). */
+  catchup: { you: 'string', players: 'array', session: 'object', seq: 'number', position: 'number', missed: 'array', hash: 'string', room: 'string', got: 'number', gen: 'string' },
   /** host -> the friend whose edit it is (protocol 12): your edit `lid` is number seq in the true order
    *  (the others get the whole `ord`) */
   ack: { seq: 'number', lid: 'number' },
   /** host -> friend: the whole song again (after needSong), at stream number seq */
-  song: { players: 'array', song: 'object', session: 'object', seq: 'number', position: 'number' },
+  song: { players: 'array', song: 'object', session: 'object', seq: 'number', position: 'number', gen: 'string' },
   /** host -> everyone: who is in the room now (sent when someone comes, goes or comes back) */
   players: { players: 'array' },
-  /** friend -> host: an edit of mine; lid is my own number for it */
-  edit: { lid: 'number', edit: 'object' },
-  /** friend -> host: a session op of mine (play, stop, pick, seek, loopSet) */
-  sop: { op: 'object' },
+  /** friend -> host: an edit of mine; lid is my own number for it; gen: the room's song it was made on
+   *  (protocol 19: the host drops it when another song was opened since) */
+  edit: { lid: 'number', edit: 'object', gen: 'string' },
+  /** friend -> host: a session op of mine (play, stop, pick, seek, loopSet); gen as in edit */
+  sop: { op: 'object', gen: 'string' },
   /** host -> everyone: edit number seq in the true order, made by player `from` (lid: their number for it, 0 for the host) */
   ord: { seq: 'number', from: 'string', lid: 'number', edit: 'object' },
   /** host -> everyone: session op number seq in the true order (same counter as ord) */
@@ -242,6 +250,13 @@ const FIELDS = {
   check: { seq: 'number', hash: 'string', shash: 'string' },
   /** friend -> host: my fingerprint was different, send me the whole song */
   needSong: {},
+  /** friend -> host (item 132): open this song for the whole room (the host checks it like a song file) */
+  open: { song: 'object' },
+  /** host -> everyone (item 132): the room's song is this one now, opened by player `by`, at stream number
+   *  seq, with a new gen and a fresh session (stopped). Undo, redo and waiting edits start over. */
+  opened: { seq: 'number', gen: 'string', by: 'string', song: 'object', session: 'object' },
+  /** host -> one friend (item 132): the song it asked to open did not pass the checks */
+  openRefused: {},
 
   // -- players' own sounds (net/room.js; song format 7). Only canonical samples travel (16-bit,
   //    engine/sounds/pcm.js), never a file to decode, and only for sounds in the song's table.
@@ -264,6 +279,7 @@ export const MSG = Object.freeze({
   hello: 'hello', accept: 'accept', refuse: 'refuse', ping: 'ping', bye: 'bye', part: 'part',
   welcome: 'welcome', catchup: 'catchup', ack: 'ack', song: 'song', players: 'players', edit: 'edit', sop: 'sop', ord: 'ord', sord: 'sord',
   refused: 'refused', presence: 'presence', check: 'check', needSong: 'needSong',
+  open: 'open', opened: 'opened', openRefused: 'openRefused',
   soundsOk: 'soundsOk', sndHave: 'sndHave', sndWant: 'sndWant', sndNone: 'sndNone', sndPart: 'sndPart',
 });
 
@@ -299,20 +315,20 @@ export const make = {
   bye: () => ({ type: MSG.bye }),
   /** @param {number} id @param {number} index @param {number} count @param {string} data */
   part: (id, index, count, data) => ({ type: MSG.part, id, index, count, data }),
-  /** @param {string} you @param {Object[]} players @param {Object} song @param {Object} session @param {number} seq @param {number} position @param {string} room @param {number} got */
-  welcome: (you, players, song, session, seq, position, room, got) => ({ type: MSG.welcome, you, players, song, session, seq, position, room, got }),
-  /** @param {string} you @param {Object[]} players @param {Object} session @param {number} seq @param {number} position @param {Object[]} missed @param {string} hash @param {string} room @param {number} got */
-  catchup: (you, players, session, seq, position, missed, hash, room, got) => ({ type: MSG.catchup, you, players, session, seq, position, missed, hash, room, got }),
+  /** @param {string} you @param {Object[]} players @param {Object} song @param {Object} session @param {number} seq @param {number} position @param {string} room @param {number} got @param {string} gen */
+  welcome: (you, players, song, session, seq, position, room, got, gen) => ({ type: MSG.welcome, you, players, song, session, seq, position, room, got, gen }),
+  /** @param {string} you @param {Object[]} players @param {Object} session @param {number} seq @param {number} position @param {Object[]} missed @param {string} hash @param {string} room @param {number} got @param {string} gen */
+  catchup: (you, players, session, seq, position, missed, hash, room, got, gen) => ({ type: MSG.catchup, you, players, session, seq, position, missed, hash, room, got, gen }),
   /** @param {number} seq @param {number} lid */
   ack: (seq, lid) => ({ type: MSG.ack, seq, lid }),
-  /** @param {Object[]} players @param {Object} song @param {Object} session @param {number} seq @param {number} position */
-  song: (players, song, session, seq, position) => ({ type: MSG.song, players, song, session, seq, position }),
+  /** @param {Object[]} players @param {Object} song @param {Object} session @param {number} seq @param {number} position @param {string} gen */
+  song: (players, song, session, seq, position, gen) => ({ type: MSG.song, players, song, session, seq, position, gen }),
   /** @param {Object[]} players */
   players: (players) => ({ type: MSG.players, players }),
-  /** @param {number} lid @param {Object} edit */
-  edit: (lid, edit) => ({ type: MSG.edit, lid, edit }),
-  /** @param {Object} op */
-  sop: (op) => ({ type: MSG.sop, op }),
+  /** @param {number} lid @param {Object} edit @param {string} gen */
+  edit: (lid, edit, gen) => ({ type: MSG.edit, lid, edit, gen }),
+  /** @param {Object} op @param {string} gen */
+  sop: (op, gen) => ({ type: MSG.sop, op, gen }),
   /** @param {number} seq @param {string} from @param {number} lid @param {Object} edit */
   ord: (seq, from, lid, edit) => ({ type: MSG.ord, seq, from, lid, edit }),
   /** @param {number} seq @param {string} from @param {Object} op */
@@ -324,6 +340,11 @@ export const make = {
   /** @param {number} seq @param {string} hash @param {string} shash */
   check: (seq, hash, shash) => ({ type: MSG.check, seq, hash, shash }),
   needSong: () => ({ type: MSG.needSong }),
+  /** @param {Object} song */
+  open: (song) => ({ type: MSG.open, song }),
+  /** @param {number} seq @param {string} gen @param {string} by @param {Object} song @param {Object} session */
+  opened: (seq, gen, by, song, session) => ({ type: MSG.opened, seq, gen, by, song, session }),
+  openRefused: () => ({ type: MSG.openRefused }),
   /** @param {boolean} on */
   soundsOk: (on) => ({ type: MSG.soundsOk, on }),
   /** @param {string[]} ids */

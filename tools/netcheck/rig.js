@@ -216,11 +216,13 @@ export async function settle(loop, players) {
  */
 export function replayHostLog(host) {
   const log = host.room.debug.log();
-  const song = clone(log.start);
-  const session = clone(log.startSession);
+  let song = clone(log.start);
+  let session = clone(log.startSession);
   let refused = 0;
   for (const e of log.entries) {
-    if (e.kind === 'edit') { if (applyEdit(song, clone(e.edit), host.defs) === null) refused += 1; }
+    // Item 132: a song opened in the room replaces the song and the session.
+    if (e.kind === 'song') { song = clone(e.song); session = clone(e.session); }
+    else if (e.kind === 'edit') { if (applyEdit(song, clone(e.edit), host.defs) === null) refused += 1; }
     else if (!applySession(session, clone(e.op))) refused += 1;
   }
   return { song, session, refused };
