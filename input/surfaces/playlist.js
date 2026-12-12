@@ -59,7 +59,9 @@
 //   Ctrl + right click (no drag)     back to the view before that zoom; with none, the whole song shows,
 //                                    and the next Ctrl + right click goes back
 //   Ctrl + Shift + right click a block   zoom to that block
-// On the ruler (item 79, the FL way; item 109 made it simpler):
+// On the ruler (item 79, the FL way; item 109 made it simpler; items 128, 129: three bands, the
+// markers' flags on top, the loop lane under them, the bar numbers at the foot):
+//   click or drag on the bar numbers   move the play start (it follows the pointer); never the loop
 //   click                            set where Song mode starts playing (snapped); a click outside
 //                                    the loop region also clears the loop (it switches off)
 //   drag along it outside the loop   draw a new loop region (snapped)
@@ -98,7 +100,7 @@ import { idsOnStroke, crossings } from '../pathHit.js';
 
 /**
  * @typedef {Object} PlaylistHit
- * @property {'ruler'|'loopStart'|'loopEnd'|'loop'|'marker'|'block'|'blockStart'|'blockEnd'|'row'|'none'} part
+ * @property {'ruler'|'loopStart'|'loopEnd'|'loop'|'scrub'|'marker'|'block'|'blockStart'|'blockEnd'|'row'|'none'} part
  *                                    on the ruler: 'loopStart' / 'loopEnd' grab an end of the loop
  *                                    region, 'loop' is inside it, 'ruler' is the rest
  * @property {number} lane             the lane under the pointer (0 = "Track 1"), -1 for none
@@ -262,7 +264,7 @@ function roundTo(step, u) {
 }
 
 /** The parts of the ruler (item 79: the loop region's ends and inside are parts of their own). */
-const RULER_PARTS = new Set(['ruler', 'loopStart', 'loopEnd', 'loop']);
+const RULER_PARTS = new Set(['ruler', 'loopStart', 'loopEnd', 'loop', 'scrub']);
 
 /**
  * @param {PlaylistHit|null} h
@@ -404,7 +406,8 @@ export const playlistHandler = {
     if (onRuler(h)) {
       // Item 79: an end of the loop region is grabbed, or its inside (the whole region moves), or
       // the rest of the ruler (a new region is drawn). Without a drag it is a click: the play start.
-      const grab = h.part === 'loopStart' ? 'start' : h.part === 'loopEnd' ? 'end' : h.part === 'loop' ? 'move' : 'draw';
+      // Items 128, 129: the band of bar numbers (scrub) only moves the play start, by click or drag.
+      const grab = h.part === 'scrub' ? 'scrub' : h.part === 'loopStart' ? 'start' : h.part === 'loopEnd' ? 'end' : h.part === 'loop' ? 'move' : 'draw';
       const orig = h.loop ? { on: h.loop.on, startStep: h.loop.startStep, endStep: h.loop.endStep } : { on: false, startStep: 0, endStep: 1 };
       ctx.state.drag = { kind: 'ruler', grab, orig, x0: h.x, step0: h.step, sp: snapOf(h), moved: false, loop: null };
       return;
@@ -576,6 +579,14 @@ export const playlistHandler = {
     const first = !d.moved;
     d.moved = true;
     const phase = first ? 'start' : 'move';
+    if (d.kind === 'ruler' && d.grab === 'scrub') {
+      // Items 128, 129: the play start follows the pointer along the bar numbers.
+      const at = land(ctx, d.sp, h.step, 'floor');
+      if (at === d.at) return;
+      d.at = at;
+      ctx.emit(ACTION_SONG_SEEK, { step: at });
+      return;
+    }
     if (d.kind === 'ruler') {
       const { a, b } = loopOf(ctx, d, h);
       if (d.loop && d.loop.a === a && d.loop.b === b) return;
@@ -636,6 +647,10 @@ export const playlistHandler = {
       } else if (d.id) ctx.emit(ACTION_PLACE_SPLIT, { id: d.id, step: d.step });
       return;
     }
+    if (d.kind === 'ruler' && d.grab === 'scrub') {
+      if (!d.moved) ctx.emit(ACTION_SONG_SEEK, { step: land(ctx, d.sp, d.step0, 'floor') });
+      return;
+    }
     if (d.kind === 'ruler') {
       if (d.moved && d.loop) ctx.emit(ACTION_LOOP_SET, { startStep: d.loop.a, endStep: d.loop.b, phase: 'end' });
       else {
@@ -690,7 +705,7 @@ export const playlistHandler = {
     if (d.kind === 'play') { ctx.emit(ACTION_PL_AUDITION, { step: -1 }); return; }
     if (d.kind === 'slice') { if (d.moved) ctx.emit(ACTION_PLACE_KNIFE, { knife: null }); return; }
     // Escape mid-drag on the ruler: the loop region goes back to what it was (on or off).
-    if (d.kind === 'ruler' && d.moved) {
+    if (d.kind === 'ruler' && d.moved && d.grab !== 'scrub') {
       ctx.emit(ACTION_LOOP_SET, { startStep: d.orig.startStep, endStep: d.orig.endStep, on: d.orig.on, phase: 'end' });
       return;
     }
@@ -709,7 +724,7 @@ export const playlistHandler = {
     // Item 92, FL's "delete the time selection": a double-click anywhere on the ruler clears the
     // loop (it switches off; the first click has set the play start, as any click does).
     if (onRuler(h)) {
-      if (h.loop) ctx.emit(ACTION_LOOP_SET, { startStep: h.loop.startStep, endStep: h.loop.endStep, on: false, phase: 'end' });
+      if (h.loop && h.part !== 'scrub') ctx.emit(ACTION_LOOP_SET, { startStep: h.loop.startStep, endStep: h.loop.endStep, on: false, phase: 'end' });
       return;
     }
     if (h.part === 'marker' && h.markerId) { ctx.emit(ACTION_MARKER_MENU, { id: h.markerId }); return; }

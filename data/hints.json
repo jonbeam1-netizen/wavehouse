@@ -656,9 +656,14 @@
       "how": "Double-click: edit its line"
     },
     "pl.grid.ruler": {
-      "name": "Ruler",
-      "text": "Click to set where the song plays from (outside the loop region, a click also clears the loop). Drag to make a loop region.",
+      "name": "Loop lane",
+      "text": "Drag to make a loop region. Click to play from here (outside the loop region, a click also clears the loop).",
       "how": "Wheel: zoom sideways · Double-click: loop off · Alt+T: marker"
+    },
+    "pl.grid.scrub": {
+      "name": "Play position",
+      "text": "Click or drag along the bar numbers to set where the song plays from. The loop is never changed here.",
+      "how": "Wheel: zoom sideways · Alt: single steps"
     },
     "pl.grid.loopStart": {
       "name": "Loop start",

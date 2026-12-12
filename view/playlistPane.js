@@ -784,8 +784,20 @@ export function createPlaylistPane(ctx) {
   }
 
   /**
-   * The ruler: markers in its upper band; bar numbers, beat ticks, the loop and the play start
-   * in its lower band.
+   * Items 128, 129: the ruler's three bands, top to bottom: the markers' flags (0..flagY), the loop
+   * lane (flagY..loopY, half of what is under the flags) and the play-position band (loopY..the
+   * ruler's foot: bar numbers, beat ticks and the play start's mark). Nothing of one sits in another.
+   * @returns {{flagY: number, loopY: number}}
+   */
+  function rulerBands() {
+    const rulerH = geo.rulerH;
+    const flagY = Math.min(Math.round(W.tokenPx('--pl-flag-band-h', 17)), Math.round(rulerH * 0.4));
+    return { flagY, loopY: flagY + Math.round((rulerH - flagY) / 2) };
+  }
+
+  /**
+   * The ruler: markers in its top band, the loop in the band under them, and bar numbers, beat ticks
+   * and the play start in its bottom band (items 128, 129).
    * @param {CanvasRenderingContext2D} c
    * @param {number} w
    * @param {import('../song/song.js').Marker[]} markers   in time order
@@ -797,7 +809,8 @@ export function createPlaylistPane(ctx) {
     if (!view) return;
     const { session } = view;
     const rulerH = geo.rulerH;
-    const bandY = Math.round(rulerH * 0.46);
+    const { flagY: bandY, loopY } = rulerBands();
+    const startH = W.tokenPx('--pl-start-h', 8);
     const lastStep = geo.scrollX + w / geo.zoomX;
     c.fillStyle = W.token('--pl-ruler-bg');
     c.fillRect(0, 0, w, rulerH);
@@ -806,7 +819,12 @@ export function createPlaylistPane(ctx) {
     c.fillRect(0, 0, w, bandY);
     c.fillStyle = W.token('--pl-marker-band-line');
     c.fillRect(0, bandY - 1, w, 1);
-    // The loop region: a band in the lower part, with a solid cap at each end. Item 109: only while
+    // Items 128, 129: the loop lane, a band of its own between the flags and the bar numbers.
+    c.fillStyle = W.token('--pl-loop-lane');
+    c.fillRect(0, bandY, w, loopY - bandY);
+    c.fillStyle = W.token('--pl-marker-band-line');
+    c.fillRect(0, loopY - 1, w, 1);
+    // The loop region: a band in the loop lane, with a solid cap at each end. Item 109: only while
     // the loop is on (off, there is no region: the song plays through and goes round at its end).
     const loop = session.loop;
     if (loop.on && loop.endStep > loop.startStep) {
@@ -815,11 +833,11 @@ export function createPlaylistPane(ctx) {
       if (b > 0 && a < w) {
         c.fillStyle = W.token('--pl-loop');
         c.globalAlpha = W.tokenNumber('--pl-loop-band', 0.3);
-        c.fillRect(a, bandY, b - a, rulerH - bandY);
+        c.fillRect(a, bandY, b - a, loopY - 1 - bandY);
         c.globalAlpha = 1;
         c.fillRect(a, bandY, b - a, 2);
-        c.fillRect(Math.round(a), bandY, 2, rulerH - bandY);
-        c.fillRect(Math.round(b) - 2, bandY, 2, rulerH - bandY);
+        c.fillRect(Math.round(a), bandY, 2, loopY - 1 - bandY);
+        c.fillRect(Math.round(b) - 2, bandY, 2, loopY - 1 - bandY);
       }
     }
     // Ticks and numbers.
@@ -837,17 +855,17 @@ export function createPlaylistPane(ctx) {
         c.fillStyle = W.token('--pl-ruler-bar4');
         c.fillRect(x, 0, 1, rulerH);
         c.fillStyle = W.token('--pl-ruler-tick');
-      } else if (bar) c.fillRect(x, bandY, 1, rulerH - bandY);
+      } else if (bar) c.fillRect(x, loopY, 1, rulerH - loopY);
       else if (s % BEAT === 0) c.fillRect(x, rulerH - 5, 1, 5);
       else c.fillRect(x, rulerH - 3, 1, 3);
       if (bar && s % numbered === 0) {
         c.fillStyle = W.token('--pl-ruler-text');
         c.font = '700 ' + Math.round(size) + 'px ' + font;
-        c.fillText(String(s / STEPS_PER_BAR + 1), x + 4, bandY + (rulerH - bandY) / 2 + 0.5);
+        c.fillText(String(s / STEPS_PER_BAR + 1), x + 4, loopY + (rulerH - startH - loopY) / 2 + 1);
       } else if (!bar && s % BEAT === 0 && BEAT * geo.zoomX >= size * 2.6) {
         c.fillStyle = W.token('--pl-ruler-text-dim');
         c.font = '500 ' + Math.round(size * 0.88) + 'px ' + font;
-        c.fillText(String((s % STEPS_PER_BAR) / BEAT + 1), x + 4, bandY + (rulerH - bandY) / 2 + 0.5);
+        c.fillText(String((s % STEPS_PER_BAR) / BEAT + 1), x + 4, loopY + (rulerH - startH - loopY) / 2 + 1);
       }
     }
     // Markers: a flag with the name, on a pole down to the rows.
@@ -912,16 +930,18 @@ export function createPlaylistPane(ctx) {
         }
       }
       // Item 79: the loop region's ends are grabbed a few px either side of them; inside it, the
-      // whole region is moved (a narrow region keeps a third of itself for each end).
+      // whole region is moved (a narrow region keeps a third of itself for each end). Items 128,
+      // 129: only in the loop lane; the band of bar numbers under it is the play position's.
       const loop = view.session.loop;
+      const lane = y < rulerBands().loopY;
       const a = xOf(loop.startStep);
       const b = xOf(loop.endStep);
       const grab = W.tokenPx('--pl-loop-grab', 6);
       const inner = Math.min(grab, (b - a) / 3);
-      /** @type {'ruler'|'loopStart'|'loopEnd'|'loop'} */
-      let part = 'ruler';
+      /** @type {'ruler'|'loopStart'|'loopEnd'|'loop'|'scrub'} */
+      let part = lane ? 'ruler' : 'scrub';
       // Item 109: the region is there to grab only while the loop is on (it is only drawn then).
-      if (loop.on && loop.endStep > loop.startStep) {
+      if (lane && loop.on && loop.endStep > loop.startStep) {
         if (x >= a - grab && x < a + inner) part = 'loopStart';
         else if (x > b - inner && x <= b + grab) part = 'loopEnd';
         else if (x >= a + inner && x <= b - inner) part = 'loop';
@@ -1013,30 +1033,36 @@ export function createPlaylistPane(ctx) {
     let gw = 0;
     let gy = 0;
     let loopLit = false;
-    if (hv && view && hv.part === 'ruler') {
+    const bands = rulerBands();
+    let gh = 0;
+    if (hv && view && (hv.part === 'ruler' || hv.part === 'scrub')) {
       const bar = Math.floor(hv.step / STEPS_PER_BAR) * STEPS_PER_BAR;
       gx = xOf(bar);
       gw = Math.max(6, STEPS_PER_BAR * geo.zoomX);
+      // Items 128, 129: lit in the band it is in (the loop lane, or the play position's band).
+      gy = hv.part === 'ruler' ? bands.flagY : bands.loopY;
+      gh = hv.part === 'ruler' ? bands.loopY - bands.flagY : geo.rulerH - bands.loopY;
     } else if (hv && view && hv.part === 'loop') {
       const l = view.session.loop;
       gx = xOf(l.startStep);
       gw = (l.endStep - l.startStep) * geo.zoomX;
-      gy = Math.round(geo.rulerH * 0.46);
+      gy = bands.flagY;
+      gh = bands.loopY - bands.flagY;
       loopLit = true;
     }
     rulerGlow.hidden = gw <= 0;
     if (gw > 0) {
       rulerGlow.style.transform = 'translate(' + Math.round(gx) + 'px,' + gy + 'px)';
       rulerGlow.style.width = Math.round(gw) + 'px';
-      rulerGlow.style.height = (geo.rulerH - gy) + 'px';
+      rulerGlow.style.height = gh + 'px';
       W.setClass(rulerGlow, 'is-loop', loopLit);
     }
     // Item 79: the end of the loop region that a drag would move.
     const edge = hv && view && (hv.part === 'loopStart' || hv.part === 'loopEnd') ? (hv.part === 'loopStart' ? view.session.loop.startStep : view.session.loop.endStep) : -1;
     loopGrip.hidden = edge < 0;
     if (edge >= 0) {
-      loopGrip.style.height = geo.rulerH + 'px';
-      loopGrip.style.transform = 'translateX(' + Math.round(xOf(edge)) + 'px)';
+      loopGrip.style.height = (bands.loopY - bands.flagY) + 'px';
+      loopGrip.style.transform = 'translate(' + Math.round(xOf(edge)) + 'px,' + bands.flagY + 'px)';
     }
     let cursor = '';
     if (hv) {
@@ -1048,7 +1074,7 @@ export function createPlaylistPane(ctx) {
       else if (hv.part === 'block') cursor = splitting ? 'crosshair' : 'grab';
       else if (hv.part === 'loopStart' || hv.part === 'loopEnd') cursor = 'ew-resize';
       else if (hv.part === 'loop') cursor = 'grab';
-      else if (hv.part === 'marker' || hv.part === 'ruler') cursor = 'pointer';
+      else if (hv.part === 'marker' || hv.part === 'ruler' || hv.part === 'scrub') cursor = 'pointer';
       else if (hv.part === 'row' && pl.tool === 'select') cursor = 'crosshair';
     }
     sharp.canvas.style.cursor = cursor;

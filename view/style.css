@@ -569,7 +569,10 @@
   /* Playlist sizes */
   --pl-names-w: 4.9rem;
   --pl-names-w-compact: 4.85rem;
-  --pl-ruler-h: 2.35rem;
+  --pl-ruler-h: 4.4rem;
+  --pl-flag-band-h: 17px;
+  --pl-start-h: 8px;
+  --pl-loop-lane: #18191d;
   --pl-ruler-font: 0.917rem;
   --pl-marker-font: 0.833rem;
   --pl-block-font: 0.875rem;
