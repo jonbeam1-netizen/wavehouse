@@ -164,9 +164,9 @@ export async function runNetChecks(timing, onResult) {
     return s.reason === 'full' && host.room.status().players.length === 4 || JSON.stringify(s);
   });
 
-  await check('this play-test speaks net protocol 16 and song format 16 (hello and accept carry the protocol; the song carries routes, its pan law, its automation clips, every instrument\'s arp, the name of its sound, every synth\'s drawn curves, the lanes\' mutes, names and colours, every block\'s mute, and every note\'s semis and mute)', () => {
-    return PROTOCOL === 16 && FORMAT === 16 && make.hello('v', 'g', {}).protocol === 16 && make.accept('v').protocol === 16
-      && host.store.song.format === 16 && g1.store.song.format === 16
+  await check('this play-test speaks net protocol 17 and song format 17 (hello and accept carry the protocol; the song carries routes, its pan law, its automation clips, every instrument\'s arp, the name of its sound, every synth\'s drawn curves, the lanes\' mutes, names and colours, every block\'s mute, and every note\'s semis and mute; item 118: an effect\'s sound version)', () => {
+    return PROTOCOL === 17 && FORMAT === 17 && make.hello('v', 'g', {}).protocol === 17 && make.accept('v').protocol === 17
+      && host.store.song.format === 17 && g1.store.song.format === 17
       && Object.values(g1.store.song.patterns).every((/** @type {any} */ p) => Object.values(p.parts).every((/** @type {any} */ part) => Object.values(part.notes).every((/** @type {any} */ n) => typeof n.semis === 'number' && typeof n.mute === 'boolean')))
       && Object.values(g1.store.song.placements).every((/** @type {any} */ p) => typeof p.muted === 'boolean') && !!g1.store.song.lanes && typeof g1.store.song.lanes === 'object'
       && g1.store.song.trackOrder.every((/** @type {string} */ id) => Array.isArray(g1.store.song.tracks[id].curves) && g1.store.song.tracks[id].curves.length === (g1.store.song.tracks[id].kind === 'synth' ? 2 : 0))

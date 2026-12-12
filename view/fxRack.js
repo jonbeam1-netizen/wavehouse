@@ -43,6 +43,12 @@ const ONLY_WHEN = {
     attack: (/** @type {any} */ fx) => !!fx.link,
     release: (/** @type {any} */ fx) => !!fx.link,
   },
+  // Item 118: a distortion of sound version 1 (from an older song) has none of version 2's knobs.
+  distortion: {
+    bias: (/** @type {any} */ fx) => fx.params.gen >= 2,
+    lowCut: (/** @type {any} */ fx) => fx.params.gen >= 2,
+    auto: (/** @type {any} */ fx) => fx.params.gen >= 2,
+  },
   delay: {
     time: (/** @type {any} */ fx) => !(fx.params.sync >= 0.5),
     beats: (/** @type {any} */ fx) => fx.params.sync >= 0.5,
@@ -383,15 +389,17 @@ function createBandMeter() {
  * @param {Effect} fx
  * @param {string} scope          'fx:<trackId>:<fxId>' or 'slot:<fxId>'
  * @param {LinkChoice|null} link  the "Follow" / "Listen to" choice (a pump or a compressor), or null
+ * @param {{noPicture?: boolean}} [opts]  noPicture: leave out the EQ's small picture (an effect window
+ *                                draws its own, bigger one; item 118)
  * @returns {{el: HTMLElement, update: (fx: Effect, ui: UiState) => void, meter: ((gain: number, now: number) => void)|null, bands: ((vals: ArrayLike<number>|undefined, now: number) => void)|null}}
  *   meter: the gain-reduction meter (compressor, limiter, soft clipper); bands: Band Squash's meter
  */
-export function createFxBody(defs, fx, scope, link) {
+export function createFxBody(defs, fx, scope, link, opts) {
   const type = defs.effects.types[fx.type];
   const body = W.el('div', 'fx-body');
 
   // Its picture, if it has one.
-  const eq = fx.type === 'eq' ? createEqPicture() : null;
+  const eq = fx.type === 'eq' && !(opts && opts.noPicture) ? createEqPicture() : null;
   const gr = Object.prototype.hasOwnProperty.call(GR_WORDS, fx.type) ? createGrMeter(fx.type) : null;
   if (eq) body.append(eq.el);
   const bandMeter = fx.type === 'squash' ? createBandMeter() : null;
@@ -409,6 +417,8 @@ export function createFxBody(defs, fx, scope, link) {
   /** @type {Map<string, HTMLElement>} */
   const knobs = new Map();
   for (const def of type ? type.params : []) {
+    // Item 118: the sound version ("gen") has no control of its own.
+    if (def.hide) continue;
     if (def.kind === 'number') {
       // In a named row a knob shows a short name; its full name stays in the tooltip.
       let label = def.name;

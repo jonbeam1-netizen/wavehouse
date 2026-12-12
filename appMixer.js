@@ -12,7 +12,8 @@
 //             off), the same on a soloed one takes it out; Shift with it adds it to
 //             the solos or takes out one. The master's light only mutes (it has no solo).
 //   Slots     A click on an empty slot opens the list of effect types to put there; a click on a
-//             full slot shows its controls (uiState.mixerSlot). A slot's menu: replace (the list
+//             full slot picks it (uiState.mixerSlot) and opens its effect in its own window (item 116:
+//             an effect window, windows.js wm.fx; its controls have the same scope as before). A slot's menu: replace (the list
 //             again; the new effect takes the old one's place), remove, move up, move down. A slot
 //             dragged onto another slot of its strip moves there (into a gap) or swaps (with a full
 //             one); dropped on another strip it moves into that mixer track's first empty slot
@@ -65,6 +66,7 @@ export { findSlot, slotFollowable, nextFreeMixer };
  * @property {(kind: string, arg?: string) => void} redraw
  * @property {(trackId: string) => void} select
  * @property {(id: string) => void} [showWindow]   shows a window and brings it to the front
+ * @property {(fxId: string) => void} [openEffect]  item 116: opens a mixer slot's effect in its own window
  */
 
 /**
@@ -402,7 +404,11 @@ export function createMixerActions(deps) {
       if (there && there.type !== kind) store.request({ op: 'mixFxSet', fxId: there.id, key: 'type', value: kind });
     } else if (!there) {
       const effect = createSlotEffect(defs, kind, store.newId());
-      if (effect && store.request({ op: 'mixFxPut', mixer: p.mixer, slot: p.slot, effect })) pickStrip(p.mixer);
+      if (effect && store.request({ op: 'mixFxPut', mixer: p.mixer, slot: p.slot, effect })) {
+        pickStrip(p.mixer);
+        // Item 116: a new effect opens in its own window at once (as a plugin does in FL).
+        if (deps.openEffect) deps.openEffect(effect.id);
+      }
     }
     ui.mixerSel = p.mixer;
     ui.mixerSlot = p.slot;
@@ -425,6 +431,10 @@ export function createMixerActions(deps) {
       if (store.request({ op: 'mixFxRemove', mixer: n, slot: s, fxId: fx.id }) && ui.mixerSel === n && ui.mixerSlot === s) ui.mixerSlot = -1;
     } else if (a.tool === 'up') moveSlot(n, s, s - 1);
     else if (a.tool === 'down') moveSlot(n, s, s + 1);
+    // Item 118: an effect of an older song takes today's sound (its window's button; undo goes back).
+    else if (a.tool === 'newSound' && /** @type {any} */ (fx.params).gen !== undefined && /** @type {any} */ (fx.params).gen < 2) {
+      store.request({ op: 'mixFxParam', fxId: fx.id, param: 'gen', value: 2 });
+    }
   }
 
   /**
@@ -584,7 +594,9 @@ export function createMixerActions(deps) {
         const s = slotOf(a.slot);
         if (n < 0 || s < 0) return true;
         pickStrip(n);
-        if (store.song.mixer[n].slots[s]) { ui.mixerSlot = s; ui.slotPop = null; }
+        const there = /** @type {any} */ (store.song.mixer[n].slots[s]);
+        // Item 116: a full slot's controls open in the effect's own window.
+        if (there) { ui.mixerSlot = s; ui.slotPop = null; if (deps.openEffect) deps.openEffect(there.id); }
         else {
           const p = ui.slotPop;
           ui.slotPop = p && p.kind === 'types' && p.mixer === n && p.slot === s ? null : { kind: 'types', mixer: n, slot: s, mode: 'put' };

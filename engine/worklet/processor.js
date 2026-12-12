@@ -29,8 +29,9 @@
 import {
   PROCESSOR_NAME, MSG_EDIT, MSG_SONG, MSG_SESSION, MSG_NOTE_ON, MSG_NOTE_OFF, MSG_ALL_OFF, MSG_TABLE,
   MSG_METER, MSG_NEED_TABLES, MSG_PROBLEM, MSG_WATCH, MSG_SESSION_ALL, MSG_SOUND_ADD, MSG_SOUND_FORGET, MSG_NEED_SOUNDS,
-  MSG_BEND, MSG_MOD_WHEEL, MSG_CLICK, MSG_COUNT_IN, MSG_NOTE_AT, MSG_PREVIEW, MSG_PREVIEW_STOP,
+  MSG_BEND, MSG_MOD_WHEEL, MSG_CLICK, MSG_COUNT_IN, MSG_NOTE_AT, MSG_PREVIEW, MSG_PREVIEW_STOP, MSG_WATCH_FX,
 } from '../messages.js';
+import { FX_WATCH } from '../dsp/fx/chain.js';
 import { Previewer } from '../dsp/preview.js';
 import { Click } from '../dsp/click.js';
 import { SoundBank } from '../dsp/soundBank.js';
@@ -299,7 +300,7 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     this.sinceMeter = 0;
     /** @type {any} the meter message, reused */
     this.meter = {
-      type: MSG_METER, master: [0, 0], tracks: {}, tracksL: {}, tracksR: {}, gr: {}, bands: {}, step: 0, playing: false, mode: 'pattern', pattern: null,
+      type: MSG_METER, master: [0, 0], tracks: {}, tracksL: {}, tracksR: {}, gr: {}, bands: {}, fxv: {}, step: 0, playing: false, mode: 'pattern', pattern: null,
       voices: 0, load: 0, limit: 1, busyMs: 0, frames: 0, problems: 0, sources: [], reads: [], countIn: 0, clicks: 0, previews: 0, previewPeak: 0,
       // Per mixer track by number (0 = the master, the same as `master`): loudest left and right
       // sample after its fader and pan.
@@ -356,6 +357,13 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     else if (msg.type === MSG_SESSION_ALL) this.replaceSession(msg.session, msg.position);
     else if (msg.type === MSG_TABLE) this.addTable(msg.index, msg.table);
     else if (msg.type === MSG_WATCH) this.watched = typeof msg.trackId === 'string' ? msg.trackId : '';
+    else if (msg.type === MSG_WATCH_FX) {
+      // Item 116: the effects whose window is open (their in and out levels go with the meter).
+      FX_WATCH.clear();
+      const ids = Array.isArray(msg.ids) ? msg.ids.slice(0, 16) : [];
+      for (const id of ids) if (typeof id === 'string' && id) FX_WATCH.set(id, new Float64Array(2));
+      this.meter.fxv = {};
+    }
     else if (msg.type === MSG_SOUND_ADD) this.bank.add(msg.key, msg.sound);
     else if (msg.type === MSG_SOUND_FORGET) this.forgetSound(msg.key);
     else if (msg.type === MSG_PREVIEW) { this.previewer.start(msg, this.fxEnv.panEven === true); this.reportNeed(); }
@@ -1503,6 +1511,10 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       strip.peakL = 0;
       strip.peakR = 0;
       this.meterGr(strip.chain, m.gr);
+    }
+    // Item 116: each open effect window's in and out levels, then their count starts again.
+    if (FX_WATCH.size > 0) {
+      for (const [id, w] of FX_WATCH) { m.fxv[id] = [w[0], w[1]]; w[0] = 0; w[1] = 0; }
     }
     m.voices = voices;
     m.load = audioMs > 0 ? this.windowBusy / audioMs : 0;

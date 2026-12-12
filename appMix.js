@@ -22,6 +22,7 @@ export { fxScope };
  * @property {() => number} position
  * @property {(trackId: string) => void} select
  * @property {(id: string) => void} [showWindow]   shows a window and brings it to the front
+ * @property {(fxId: string) => void} [openEffect]  item 116: opens a mixer slot's effect in its window
  */
 
 /**
@@ -30,7 +31,7 @@ export { fxScope };
 export function createMixActions(deps) {
   const { store, ui, redraw } = deps;
   // The mixer's strips and slots, the instruments' effects (appMixer.js).
-  const mixer = createMixerActions({ defs: deps.defs, store, ui, redraw, select: deps.select, showWindow: deps.showWindow });
+  const mixer = createMixerActions({ defs: deps.defs, store, ui, redraw, select: deps.select, showWindow: deps.showWindow, openEffect: deps.openEffect });
 
   /**
    * Handles the actions of this part. Returns false for the ones it does not know.

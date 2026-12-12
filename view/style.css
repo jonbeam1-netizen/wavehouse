@@ -386,6 +386,10 @@
   --fx-picture-h: 4.4rem;
   --fx-eq-font: 0.75rem;
   --fx-curve-w: 1.6;
+  /* The effect windows (items 116 and 118): the picture's height, its small words, its curve. */
+  --fxw-pic-h: 11rem;
+  --fxw-font: 0.72rem;
+  --fxw-curve-w: 2;
   --fx-curve: var(--accent);
   --fx-curve-off: var(--accent-dim);
   --fx-curve-fill: var(--accent-fill);

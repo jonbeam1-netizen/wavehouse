@@ -241,7 +241,7 @@ export function createSlotColumn(ctx) {
     const scope = 'slot:' + fx.id;
     const pick = button('slot-name', '', ACTION_SLOT_PICK, { mixer: String(n), slot: String(s) });
     pick.dataset.dragHandle = '1';
-    pick.dataset.hint = typeName + ' in slot ' + (s + 1) + ': click for its controls, drag to another slot to move it (onto another strip: to that mixer track; Ctrl: a copy). Right click for its menu.';
+    pick.dataset.hint = typeName + ' in slot ' + (s + 1) + ': click to open its window, drag to another slot to move it (onto another strip: to that mixer track; Ctrl: a copy). Right click for its menu.';
     const label = W.el('span', 'slot-type-name', typeName);
     const gr = Object.prototype.hasOwnProperty.call(GR_WORDS, fx.type) ? W.el('span', 'slot-gr') : null;
     pick.append(label);
@@ -373,8 +373,9 @@ export function createSlotColumn(ctx) {
       }
       for (const r of rows) r.update(song, ui);
 
-      // The picked slot's controls.
-      const picked = ui.mixerSlot >= 0 ? /** @type {any} */ (mt.slots[ui.mixerSlot]) : null;
+      // The picked slot's controls: on a PC they open in the effect's own window (item 116,
+      // view/fxWindow.js); only phone mode (one window at a time) still shows them here.
+      const picked = ui.phone && ui.mixerSlot >= 0 ? /** @type {any} */ (mt.slots[ui.mixerSlot]) : null;
       edit.hidden = !picked;
       W.setClass(root, 'has-edit', !!picked);
       if (picked) {

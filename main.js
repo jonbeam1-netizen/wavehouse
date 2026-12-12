@@ -302,6 +302,12 @@ async function boot() {
     }
     if (ui.screen === 'work') {
       const w = workspace;
+      // Item 116: the sound thread reports the in and out levels of the effects with an open
+      // window (nothing is sent while the list stays the same).
+      if (k.has('all') || k.has('layout')) {
+        const open = windows.fx.ids().filter((id) => windows.isShown(id)).map((id) => windows.fx.fxOf(id)).filter((f) => !!f);
+        safely(() => engine.watchFx(open));
+      }
       if (k.has('all')) {
         safely(() => w.update(song, ui, barStatus(), sessionStore.session));
       } else {

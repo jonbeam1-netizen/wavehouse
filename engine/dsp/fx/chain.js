@@ -23,6 +23,35 @@ import { BandSquash } from './bands.js';
 /** @typedef {import('./common.js').FxBlock} FxBlock */
 /** @typedef {import('../../../song/song.js').Effect} SongEffect */
 
+/**
+ * Item 116: the effects whose window is open on the page, by effect id: the loudest sample that
+ * went into the effect [0] and came out of it [1] (after its slot's mix) since the last meter.
+ * The sound thread fills it from MSG_WATCH_FX and empties the levels with each meter; it holds a
+ * handful of ids at most, so a chain with no open window pays one size check per effect.
+ * @type {Map<string, Float64Array>}
+ */
+export const FX_WATCH = new Map();
+
+/**
+ * The loudest sample of a block, kept in w[k] when louder.
+ * @param {Float32Array} L
+ * @param {Float32Array} R
+ * @param {number} n
+ * @param {Float64Array} w
+ * @param {number} k
+ * @returns {void}
+ */
+function watchPeak(L, R, n, w, k) {
+  let p = w[k];
+  for (let i = 0; i < n; i++) {
+    const a = L[i] > 0 ? L[i] : -L[i];
+    const b = R[i] > 0 ? R[i] : -R[i];
+    if (a > p) p = a;
+    if (b > p) p = b;
+  }
+  w[k] = p;
+}
+
 /** Every effect type the engine can make, by the type id in data/effectParams.json. */
 const MAKERS = {
   distortion: (/** @type {FxEnv} */ env) => new Distortion(env),
@@ -221,8 +250,11 @@ export class EffectChain {
         slot.cold = true;
         continue;
       }
+      const watch = FX_WATCH.size > 0 ? FX_WATCH.get(slot.id) : undefined;
+      if (watch) watchPeak(L, R, n, watch, 0);
       if (f0 === 1 && slot.target === 1 && m0 === 1 && m1 === 1) {
         slot.proc.process(L, R, 0, n, ctx);
+        if (watch) watchPeak(L, R, n, watch, 1);
         continue;
       }
       // Fading in or out, or mixed in part: blend the effect with what came in, a little more each sample.
@@ -240,6 +272,7 @@ export class EffectChain {
         L[i] = dL[i] + (L[i] - dL[i]) * g;
         R[i] = dR[i] + (R[i] - dR[i]) * g;
       }
+      if (watch) watchPeak(L, R, n, watch, 1);
       slot.fade = f1;
     }
     if (dead > 0) {

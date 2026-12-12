@@ -53,7 +53,14 @@ export const fixtureRaw = {
         ],
       },
       // A second type, so a mixer slot's effect can change type (song format 5).
-      { id: 'gate', name: 'Gate', params: [{ id: 'amount', name: 'Amount', kind: 'number', min: 0, max: 1, default: 0.5 }] },
+      // Song format 17 (item 118): it has sound versions (a hidden gen; one stored without it is 1).
+      {
+        id: 'gate', name: 'Gate',
+        params: [
+          { id: 'amount', name: 'Amount', kind: 'number', min: 0, max: 1, default: 0.5 },
+          { id: 'gen', name: 'Sound version', kind: 'number', min: 1, max: 2, default: 2, missing: 1, step: 1, hide: true },
+        ],
+      },
     ],
   },
   // The sampler (song format 6): a few params of each kind, and two built-in sounds.

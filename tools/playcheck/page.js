@@ -256,7 +256,7 @@ async function main() {
   d.act('newSong');
   await sleep(600);
   const song = () => d.song();
-  check('a new song is song format 16 (no lane muted) with a first, empty pattern, no loaded sounds, no automation clips, and the master plus 16 mixer tracks', song().format === 16 && JSON.stringify(song().lanes) === '{}' && song().patternOrder.length === 1
+  check('a new song is song format 17 (no lane muted) with a first, empty pattern, no loaded sounds, no automation clips, and the master plus 16 mixer tracks', song().format === 17 && JSON.stringify(song().lanes) === '{}' && song().patternOrder.length === 1
     && !!song().autos && Object.keys(song().autos).length === 0
     && !!song().sounds && Object.keys(song().sounds).length === 0 && Object.keys(song().patterns[song().patternOrder[0]].parts).length === 0
     && song().mixer.length === 17 && song().trackOrder.every((/** @type {string} */ t) => song().tracks[t].mixer === 0),
@@ -1288,8 +1288,10 @@ async function checkMixer(win, d, ids) {
   if (typeBtn) typeBtn.click();
   await sleep(250);
   const s9 = () => song().mixer[9].slots;
-  check('a click on empty slot 8 of an empty strip opens the list of effects; Delay goes into slot 8 and its controls show',
-    ui().mixerSel === 9 && !!s9()[7] && s9()[7].type === 'delay' && ui().mixerSlot === 7 && !!$('.slot-edit:not([hidden]) .fx-body'),
+  // Item 116: its controls show in its own effect window (the slot list no longer has them).
+  const fxWinOf = (/** @type {string} */ id) => Object.keys(ui().win.fx || {}).some((w) => ui().win.fx[w] === id && ui().win.wins[w] && ui().win.wins[w].shown);
+  check('a click on empty slot 8 of an empty strip opens the list of effects; Delay goes into slot 8 and opens in its own window with its controls',
+    ui().mixerSel === 9 && !!s9()[7] && s9()[7].type === 'delay' && ui().mixerSlot === 7 && fxWinOf(s9()[7].id) && !!$('.fxw .fx-body'),
     s9().map((/** @type {any} */ f) => (f ? f.type : '-')).join(' '));
   const from = rows()[7] ? rows()[7].querySelector('.slot-name') : null;
   const to = rows()[2] ? rows()[2].getBoundingClientRect() : null;

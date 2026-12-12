@@ -195,7 +195,12 @@ export function buildParamDef(raw, idOverride, groupOverride, allowMod) {
     def.default = clamp(isNumber(raw.default) ? raw.default : min, min, max);
     // An optional step (1 = whole numbers only: unison counts, semitones). The controls honour it.
     if (isNumber(raw.step) && raw.step > 0) def.step = raw.step;
+    // Item 118: what a stored effect that never had this param gets (an effect saved before the
+    // param existed), when that differs from what a new one gets. Effects' "gen" uses it.
+    if (isNumber(raw.missing)) def.missing = clamp(raw.missing, min, max);
   }
+  // Item 118: a param the controls never show (an effect's sound version, "gen").
+  if (raw.hide === true) def.hide = true;
   // An optional plain explanation, shown as the control's tooltip.
   if (typeof raw.hint === 'string' && raw.hint !== '') def.hint = raw.hint;
   return def;

@@ -828,3 +828,22 @@
 .fx-menu-track-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fx-menu-dot { flex: none; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--track-color); }
 .fx-menu .pill-btn { justify-self: start; margin: 0.2rem 0.3rem 0.1rem; }
+
+/* ---- An effect window (items 116 and 118; view/fxWindow.js, view/fxPictures.js) ---- */
+.fxw { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; background: var(--bg-panel); scrollbar-width: thin; }
+.fxw-head { flex: none; display: flex; align-items: center; gap: 0.45rem; min-height: 2.2rem; padding: 0.3rem 0.55rem; border-bottom: 1px solid var(--line-1); box-shadow: inset 3px 0 0 var(--strip-color, var(--accent)); }
+.fxw-power, .fxw-mix { display: inline-flex; align-items: center; flex: none; }
+.fxw-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-md); font-weight: 700; color: var(--text-1); white-space: nowrap; }
+.fxw-where { flex: 1; min-width: 0; font-size: var(--fs-sm); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fxw-new { flex: none; font: inherit; font-size: var(--fs-sm); color: var(--accent); background: var(--accent-fill); border: 1px solid var(--accent-dim); border-radius: 999px; padding: 0.15rem 0.6rem; cursor: pointer; white-space: nowrap; }
+.fxw-new:hover { color: var(--text-1); border-color: var(--accent); }
+.fxw-new:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fxw-new[hidden] { display: none; }
+.fxw-picture { flex: none; height: var(--fxw-pic-h); margin: 0.5rem 0.55rem 0; border: 1px solid var(--line-1); border-radius: 4px; overflow: hidden; background: var(--display-bg); }
+.fxw-canvas { display: block; width: 100%; height: 100%; }
+.fxw-body { flex: none; padding: 0.45rem 0.55rem 0.6rem; }
+.fxw-body .fx-body { padding: 0; }
+.fxw.is-off .fxw-body .fx-body, .fxw.is-off .fxw-picture { opacity: var(--fx-off-alpha); }
+.fxw.is-off .fxw-name { color: var(--text-3); }
+.fxw-empty { margin: 0; padding: 1rem; font-size: var(--fs-sm); color: var(--text-3); }
+.fxw-empty[hidden], .fxw-head[hidden], .fxw-picture[hidden], .fxw-body[hidden] { display: none; }

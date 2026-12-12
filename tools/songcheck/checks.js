@@ -1202,9 +1202,9 @@ export function runChecks(recorded) {
     buildDefs(raw);
     return JSON.stringify(raw) === before;
   });
-  r.check('createSong is the current format (16) and empty, with the even-loudness pan law, no automation and no lane muted', () => {
+  r.check('createSong is the current format (17) and empty, with the even-loudness pan law, no automation and no lane muted', () => {
     const s = createSong(defs);
-    return FORMAT === 16 && OLDEST_FORMAT === 16 && JSON.stringify(s.lanes) === '{}' && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
+    return FORMAT === 17 && OLDEST_FORMAT === 17 && JSON.stringify(s.lanes) === '{}' && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
       s.panLaw === 'even' && JSON.stringify(s.autos) === '{}' &&
       JSON.stringify(s.markers) === '{}' && JSON.stringify(s.placements) === '{}' && JSON.stringify(s.patterns) === '{}' && JSON.stringify(s.sounds) === '{}' &&
       JSON.stringify(Object.keys(s)) === '["format","name","bpm","swing","panLaw","trackOrder","tracks","patternOrder","patterns","placements","markers","mixer","sounds","autos","lanes"]';

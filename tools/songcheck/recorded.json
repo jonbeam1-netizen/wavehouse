@@ -1,7 +1,7 @@
 {
  "about": "Edit replay fixture for tools/song-check.html. Re-record only on purpose, when the song format changes.",
- "format": 16,
- "hash": "f9c782e077e78d04",
+ "format": 17,
+ "hash": "c74463266498b53a",
  "edits": [
   {
    "op": "songSet",
@@ -2626,7 +2626,8 @@
     "on": true,
     "mix": 0.5,
     "params": {
-     "amount": 0.5
+     "amount": 0.5,
+     "gen": 2
     },
     "link": "2"
    }
@@ -2725,7 +2726,8 @@
     "on": true,
     "mix": 0.25,
     "params": {
-     "amount": 0.5
+     "amount": 0.5,
+     "gen": 2
     },
     "link": "2"
    }
@@ -2735,6 +2737,55 @@
    "mixer": 3,
    "key": "solo",
    "value": false
+  },
+  {
+   "op": "mixFxPut",
+   "mixer": 2,
+   "slot": 0,
+   "effect": {
+    "id": "fx-6",
+    "type": "gate",
+    "on": true,
+    "mix": 1,
+    "params": {
+     "amount": 0.5
+    },
+    "link": ""
+   }
+  },
+  {
+   "op": "mixFxParam",
+   "fxId": "fx-6",
+   "param": "gen",
+   "value": 2
+  },
+  {
+   "op": "mixFxParam",
+   "fxId": "fx-6",
+   "param": "gen",
+   "value": 1
+  },
+  {
+   "op": "mixFxPut",
+   "mixer": 2,
+   "slot": 1,
+   "effect": {
+    "id": "fx-7",
+    "type": "gate",
+    "on": true,
+    "mix": 1,
+    "params": {
+     "amount": 0.5,
+     "gen": 2
+    },
+    "link": ""
+   }
+  },
+  {
+   "op": "mixFxParam",
+   "fxId": "fx-7",
+   "param": "gen",
+   "value": 1
   },
   {
    "op": "trackAdd",

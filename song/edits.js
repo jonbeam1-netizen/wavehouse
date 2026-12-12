@@ -686,7 +686,9 @@ function normParams(v, list) {
       if (value === null) return null;
       out[def.id] = value;
     } else {
-      out[def.id] = def.default;
+      // Item 118: a stored effect without the param (saved before it existed) gets its "missing"
+      // value when the data names one; a brand new one (v undefined) gets the default.
+      out[def.id] = v !== undefined && def.missing !== undefined ? def.missing : def.default;
     }
   }
   return out;

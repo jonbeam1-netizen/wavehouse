@@ -58,7 +58,8 @@
  * @property {string} id
  * @property {string} title
  * @property {string} [key]          the keys that show or hide it, as text for hints
- * @property {'instrument'} [kind]
+ * @property {'instrument'|'effect'} [kind]   'effect' (item 116): a pool of windows, each showing one mixer
+ *           slot's effect (config.maxEffectWindows of them; never part of a layout)
  * @property {number[]} min          smallest size [w, h] in rem
  * @property {number[]} [prefer]     the size [w, h] in rem it likes to open at when the desk has room
  * @property {Object<string, {min?: number[], prefer?: number[], design?: number[], floor?: number, minRootPx?: number, maxScale?: number}>} [kinds]
@@ -108,6 +109,7 @@
  * @property {{id: string, kind: 'move'|'resize', edge: string, start: {x: number, y: number, w: number, h: number}}|null} drag
  * @property {string} cls                     the size class of the browser window ('s', 'm', 'l', 'xl')
  * @property {string} layout                  the id of the layout applied last, '' once windows were moved
+ * @property {Object<string, string>} fx     item 116: which effect (its id) each effect window shows ('' = none)
  * @property {{slots: Object<string, {trackId: string, pinned: boolean}>, bars: string[], known: string[],
  *             rects: Object<string, {x: number, y: number, w: number, h: number, max: boolean, b?: {x: number, y: number, w: number, h: number, W: number, H: number}|null}>}} inst
  *           slots: which instrument window shows which track; bars: the tracks with a bar in the tray;
@@ -126,6 +128,7 @@ export function createWinState() {
     cls: 'm',
     layout: '',
     inst: { slots: {}, bars: [], known: [], rects: {} },
+    fx: {},
   };
 }
 
@@ -191,6 +194,9 @@ export function createWindowManager(deps) {
   /** The instrument window ids, the first one first. */
   /** @type {string[]} */
   const instIds = [];
+  /** Item 116: the effect window ids, the first one first. */
+  /** @type {string[]} */
+  const fxIds = [];
 
   /** @returns {number} the gap between tiled windows, in px */
   function gapPx() {
@@ -684,6 +690,67 @@ export function createWindowManager(deps) {
     if (!on && i >= 0) state.inst.bars.splice(i, 1);
   }
 
+  /**
+   * Item 116: the effect windows. Each shows one mixer slot's effect, named by the effect's id (so
+   * it follows the effect when it moves to another slot or strip). They are never part of a layout.
+   */
+  const fx = {
+    /** @returns {string[]} */
+    ids: () => fxIds.slice(),
+    /** @param {string} id @returns {boolean} */
+    isFx: (id) => fxIds.includes(id),
+    /** @param {string} winId @returns {string} the effect it shows, or '' */
+    fxOf: (winId) => (state.fx && state.fx[winId]) || '',
+    /**
+     * @param {string} fxId
+     * @returns {string} the window showing that effect, or ''
+     */
+    winOf(fxId) {
+      if (!fxId) return '';
+      return fxIds.find((id) => fx.fxOf(id) === fxId && !!win(id) && /** @type {Win} */ (win(id)).shown) || '';
+    },
+    /**
+     * Shows an effect in a window (its own if it has one, else a free one, else the one furthest
+     * back) and brings it to the front.
+     * @param {string} fxId
+     * @returns {string} the window
+     */
+    open(fxId) {
+      if (!state.fx) state.fx = {};
+      let id = fx.winOf(fxId);
+      if (!id) id = fxIds.find((x) => { const w = win(x); return !!w && !w.shown; }) || '';
+      if (!id) {
+        // Every one is open: the one furthest back shows it instead.
+        let best = Infinity;
+        for (const x of fxIds) { const k = state.order.indexOf(x); if (k >= 0 && k < best) { best = k; id = x; } }
+      }
+      if (!id) return '';
+      state.fx[id] = fxId;
+      wm.show(id);
+      return id;
+    },
+    /** @param {string} winId @returns {void} */
+    close(winId) {
+      const w = win(winId);
+      if (w) w.shown = false;
+      if (state.fx) state.fx[winId] = '';
+    },
+    /**
+     * Closes the windows whose effect is gone.
+     * @param {(fxId: string) => boolean} keep
+     * @returns {boolean} true when one closed
+     */
+    prune(keep) {
+      let gone = false;
+      for (const id of fxIds) {
+        const w = win(id);
+        const f = fx.fxOf(id);
+        if (w && w.shown && (!f || !keep(f))) { fx.close(id); gone = true; }
+      }
+      return gone;
+    },
+  };
+
   const inst = {
     /** @returns {string[]} every instrument window id */
     ids: () => instIds.slice(),
@@ -911,6 +978,7 @@ export function createWindowManager(deps) {
     config,
     state,
     inst,
+    fx,
     /**
      * Makes a window known. Until a layout or a first showing places it, it is hidden.
      * @param {WinDef} def
@@ -919,6 +987,7 @@ export function createWindowManager(deps) {
     register(def) {
       defs.set(def.id, def);
       if (def.kind === 'instrument' && !instIds.includes(def.id)) instIds.push(def.id);
+      if (def.kind === 'effect' && !fxIds.includes(def.id)) fxIds.push(def.id);
       if (!state.wins[def.id]) {
         state.wins[def.id] = { id: def.id, x: 0, y: 0, w: 0, h: 0, shown: false, max: false, placed: false, base: null };
         state.order.push(def.id);
@@ -1116,6 +1185,8 @@ export function createWindowManager(deps) {
         if (!w || !w.placed) continue;
         // Extra instrument windows belong to the tracks of one song: not part of a layout.
         if (instIds.includes(id) && id !== instIds[0]) continue;
+        // So do the effect windows (item 116).
+        if (fxIds.includes(id)) continue;
         snap.wins[id] = { r: [share(w.x, A.w), share(w.y, A.h), share(w.w, A.w), share(w.h, A.h)], shown: w.shown, max: w.max };
       }
       return snap;
@@ -1146,6 +1217,8 @@ export function createWindowManager(deps) {
           if (w.shown) inst.shrink(id);
           continue;
         }
+        // The effect windows close (item 116); they keep their place for the next one.
+        if (fxIds.includes(id)) { fx.close(id); continue; }
         if (!s || !Array.isArray(s.r) || s.r.length !== 4 || !s.r.every((v) => typeof v === 'number' && Number.isFinite(v))) {
           // A window the layout does not name is hidden, and opens at its home the next time.
           w.shown = false;
@@ -1231,6 +1304,14 @@ export function createWindowManager(deps) {
     wm.register(d);
     if (d.kind === 'instrument') {
       for (let n = 2; n <= (config.maxInstruments || 1); n++) wm.register(Object.assign({}, d, { id: d.id + n, key: '' }));
+    }
+    // Item 116: the effect windows, each opening a little lower and to the right of the one before.
+    if (d.kind === 'effect') {
+      const step = Array.isArray(config.effectWindowStep) ? config.effectWindowStep : [0.025, 0.035];
+      for (let n = 2; n <= (config.maxEffectWindows || 1); n++) {
+        const home = Array.isArray(d.home) ? [d.home[0] + step[0] * (n - 1), d.home[1] + step[1] * (n - 1), d.home[2], d.home[3]] : d.home;
+        wm.register(Object.assign({}, d, { id: d.id + n, key: '', home }));
+      }
     }
   }
   return wm;
