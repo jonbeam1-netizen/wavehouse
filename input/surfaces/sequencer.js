@@ -13,9 +13,11 @@
 //                                plain wheel scrolls the rows up and down as the page does
 //
 // On the ruler above it (seqRulerHandler, item 126):
-//   drag the end handle          the grid shows as many beats as you like (Shift: steps); hits put
-//                                past the pattern's end make it longer. Right click: back to the
-//                                pattern's own length. Escape during the drag: back to what it was.
+//   drag the end handle          the pattern is as many beats long as you like (Shift: steps): its
+//                                length is set by hand (song format 18), the playlist's blocks
+//                                that were as long as it follow. Right click: back to Auto (as
+//                                long as what is in it). Escape during the drag: back to what it
+//                                was. One whole drag is one undo step.
 //
 // A step past a row's own loop length is a ghost: a picture of the step that will play there. The
 // view's hit() already answers with the real step behind it, so painting on a ghost paints the
@@ -23,7 +25,7 @@
 //
 // The view's hit(x, y) returns a SeqHit (below) or null.
 
-import { ACTION_STEP_SET, ACTION_SEQ_FOLD, ACTION_SURFACE_HOVER, ACTION_SEQ_ROW_END, ACTION_VIEW_CHANGE, ACTION_SEQ_SHOW } from '../actions.js';
+import { ACTION_STEP_SET, ACTION_SEQ_FOLD, ACTION_SURFACE_HOVER, ACTION_SEQ_ROW_END, ACTION_VIEW_CHANGE, ACTION_PATTERN_LENGTH } from '../actions.js';
 import { pointerAt } from './pianoRoll.js';
 
 /**
@@ -175,20 +177,21 @@ export const sequencerHandler = {
  * @typedef {Object} SeqRulerHit
  * @property {'end'|'none'} part   on the end handle, or elsewhere on the ruler
  * @property {number} at           the pointer's place in 16th steps (not rounded)
- * @property {number} shown        the steps the grid shows now
+ * @property {number} length       the picked pattern's length now, in 16th steps
+ * @property {number} fixed        its length set by hand, or 0 when it is Auto
  */
 
 /** Item 126: one beat, in 16th steps (the end handle snaps to beats; Shift: to steps). */
 const BEAT_STEPS = 4;
 
 /**
- * Item 126: the sequencer's ruler: its end handle sets how far the grid goes (the player's view).
+ * Item 126: the sequencer's ruler: its end handle sets the picked pattern's length (in the song).
  * @type {import('../surfaces.js').SurfaceHandler}
  */
 export const seqRulerHandler = {
   press(ctx, hit) {
     const h = /** @type {SeqRulerHit|null} */ (hit);
-    ctx.state.drag = h && h.part === 'end' ? { from: h.shown, last: h.shown } : null;
+    ctx.state.drag = h && h.part === 'end' ? { from: h.fixed, last: h.length, moved: false, gesture: ctx.newGesture() } : null;
   },
 
   move(ctx, hit) {
@@ -199,7 +202,8 @@ export const seqRulerHandler = {
     const steps = Math.max(unit, Math.round(h.at / unit) * unit);
     if (steps === drag.last) return;
     drag.last = steps;
-    ctx.emit(ACTION_SEQ_SHOW, { steps });
+    drag.moved = true;
+    ctx.emit(ACTION_PATTERN_LENGTH, { steps, gesture: drag.gesture });
   },
 
   release(ctx) { ctx.state.drag = null; },
@@ -207,12 +211,12 @@ export const seqRulerHandler = {
   secondaryPress(ctx, hit) {
     const h = /** @type {SeqRulerHit|null} */ (hit);
     ctx.state.drag = null;
-    if (h && h.part === 'end') ctx.emit(ACTION_SEQ_SHOW, { steps: 0 });
+    if (h && h.part === 'end') ctx.emit(ACTION_PATTERN_LENGTH, { steps: 0, gesture: ctx.newGesture() });
   },
 
   cancel(ctx) {
     const drag = ctx.state.drag;
     ctx.state.drag = null;
-    if (drag && drag.last !== drag.from) ctx.emit(ACTION_SEQ_SHOW, { steps: drag.from });
+    if (drag && drag.moved) ctx.emit(ACTION_PATTERN_LENGTH, { steps: drag.from, gesture: drag.gesture });
   },
 };

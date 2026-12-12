@@ -1,5 +1,5 @@
 // convertSong(raw, defs): brings a song saved by an older play-test up to today's song format, as
-// plain data, one small step per format number (1 -> 2 -> ... -> 16 -> 17). Plain data in,
+// plain data, one small step per format number (1 -> 2 -> ... -> 17 -> 18). Plain data in,
 // plain data out: no DOM, no audio, no clock. It never changes `raw`. The result is NOT trusted yet:
 // the open path puts it through cleanSong (song/validate.js) like any other song.
 //
@@ -96,6 +96,11 @@
 //           the distortion's hidden "gen") gets that value when it lacks the param: gen 1, the
 //           sound it always had, so the song sounds the same bit for bit (proven on the recorded
 //           old songs: engine-check group "convert"; song-check group 13).
+//   17 -> 18 a pattern length set by hand (item 126). Every pattern gets `fixedSteps: null` (Auto)
+//           and keeps its lengthSteps, so it plays exactly as long as before and the song sounds
+//           the same bit for bit (proven on a recorded format 17 song with a pattern made 3 beats
+//           long: tools/oldsongs/song17.json, engine-check group "convert"; song-check group 13).
+//           Its length is worked out again from what is in it at its next note edit, as before.
 //
 // convertSong gives { raw, from, report } or null when the song is not shaped like a song of its
 // format at all. songFiles.js decides what the player is told (CONVERT_TEXT, convertedNote).
@@ -126,7 +131,7 @@ import { FORMAT, RANGES, DEFAULTS, MAX_ID_LENGTH, MAX_NAME_LENGTH, MAX_PATTERN_S
  *  6 were never published: 2 was a build before 0.002, and 4 to 6 builds that still said 0.003).
  *  A song file and a song in the library say which play-test wrote them (their header's
  *  `playtest`); playtestLabel prefers that: 0.002 saved format 3 too. */
-export const FORMAT_PLAYTEST = Object.freeze({ 1: '0.001', 2: '0.002', 3: '0.003', 4: '0.003', 5: '0.003', 6: '0.003', 7: '0.004', 8: '0.005', 9: '0.005', 10: '0.006', 11: '0.006', 12: '0.006', 13: '0.006', 14: '0.006', 15: '0.007', 16: '0.007' });
+export const FORMAT_PLAYTEST = Object.freeze({ 1: '0.001', 2: '0.002', 3: '0.003', 4: '0.003', 5: '0.003', 6: '0.003', 7: '0.004', 8: '0.005', 9: '0.005', 10: '0.006', 11: '0.006', 12: '0.006', 13: '0.006', 14: '0.006', 15: '0.007', 16: '0.007', 17: '0.007' });
 
 /** Plain words for the screens. */
 export const CONVERT_TEXT = Object.freeze({
@@ -690,10 +695,25 @@ function sixteenToSeventeen(raw, defs) {
 }
 
 /**
+ * 17 -> 18 (item 126): every pattern is Auto (fixedSteps null) and keeps its length.
+ * @param {any} raw
+ * @returns {any}
+ */
+function seventeenToEighteen(raw) {
+  /** @type {any} */
+  const patterns = {};
+  for (const pid of keysOf(raw.patterns)) {
+    const p = raw.patterns[pid];
+    patterns[pid] = isObj(p) ? Object.assign({}, p, { fixedSteps: null }) : p;
+  }
+  return Object.assign({}, raw, { format: 18, patterns: isObj(raw.patterns) ? patterns : raw.patterns });
+}
+
+/**
  * The steps by the format they start from.
  * @type {Object<number, (raw: any, defs: Defs, report: ConvertReport) => any>}
  */
-export const CONVERT_STEPS = Object.freeze({ 1: oneToTwo, 2: twoToThree, 3: threeToFour, 4: fourToFive, 5: fiveToSix, 6: sixToSeven, 7: sevenToEight, 8: eightToNine, 9: nineToTen, 10: tenToEleven, 11: elevenToTwelve, 12: twelveToThirteen, 13: thirteenToFourteen, 14: fourteenToFifteen, 15: fifteenToSixteen, 16: sixteenToSeventeen });
+export const CONVERT_STEPS = Object.freeze({ 1: oneToTwo, 2: twoToThree, 3: threeToFour, 4: fourToFive, 5: fiveToSix, 6: sixToSeven, 7: sevenToEight, 8: eightToNine, 9: nineToTen, 10: tenToEleven, 11: elevenToTwelve, 12: twelveToThirteen, 13: thirteenToFourteen, 14: fourteenToFifteen, 15: fifteenToSixteen, 16: sixteenToSeventeen, 17: seventeenToEighteen });
 
 /**
  * The format number a raw song says it has (1 when it is left out), or -1 when it is not usable.

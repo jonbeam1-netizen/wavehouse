@@ -189,7 +189,15 @@ async function main() {
     } catch (e) {
       song15 = null;
     }
-    results.push(...runConvertChecks(realDefs, song7, song8, song9, song10, song11, song12, song13, song14, song15));
+    // A pattern length set by hand (song format 18, item 126): the recorded format 17 song.
+    let song17 = null;
+    try {
+      const res = await fetch(new URL('../oldsongs/song17.json', import.meta.url), { cache: 'no-store' });
+      if (res.ok) song17 = await res.json();
+    } catch (e) {
+      song17 = null;
+    }
+    results.push(...runConvertChecks(realDefs, song7, song8, song9, song10, song11, song12, song13, song14, song15, song17));
     // Item 57: recording what you play.
     results.push(...runRecordChecks(realDefs));
     // Item 58: automation (song format 10).

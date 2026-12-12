@@ -287,4 +287,9 @@ export const RENDERS = [
   // format 15 code, then block c1 muted). Rendered by the engine of commit 73ee4c4, the last before
   // song format 16 (per-step pitch and note mute).
   { id: 'f15-notes', fixture: 'file:song15.json', engine: '73ee4c4', seconds: 9, stopAt: 8.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
+  // Format 17 (the builds after 0.007), kept as a file: tools/oldsongs/song17.json (song15.json opened
+  // by the format 17 code, then pattern "Keys" made 3 beats long, so its 96-step block repeats it every
+  // 12 steps). Rendered by the engine of commit 0534149, the last before song format 18 (a pattern
+  // length set by hand, item 126).
+  { id: 'f17-length', fixture: 'file:song17.json', engine: '0534149', seconds: 9, stopAt: 8.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
 ];

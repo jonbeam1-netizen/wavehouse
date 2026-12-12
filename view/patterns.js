@@ -7,7 +7,7 @@
 // in step by appPatterns.js). The windows read one instrument's part of it with patternAt (a
 // PartView: the part's notes and row lengths with the pattern's id and length).
 
-import { STEPS_PER_BAR, TICKS_PER_STEP, DRUM_BASE_PITCH, rowLengthSteps, hasRowLength, placementPatternStep, partView, patternLabel } from '../song/song.js';
+import { STEPS_PER_BAR, TICKS_PER_STEP, DRUM_BASE_PITCH, rowLengthSteps, hasRowLength, placementPatternStep, partView, patternLabel, contentSteps } from '../song/song.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').PartView} Pattern */
@@ -127,14 +127,18 @@ export function lengthAt(song, n, chosen) {
 
 /**
  * Item 66: how many 16th steps the sequencer shows for the picked pattern: the pattern's own length
- * (what is in it), or more when the player asked to see more bars (uiState.seqShow). Steps past
+ * (what is in it, or set by hand, item 126; its notes past a length set by hand still show), or
+ * more when the player asked to see more bars (uiState.seqShow). Steps past
  * the pattern's end are drawn fainter; a hit put there makes the pattern longer.
  * @param {Song} song
  * @param {{pattern: number, patternLen: Object<number, number>, seqShow?: number}} ui
  * @returns {number}
  */
 export function shownStepsAt(song, ui) {
-  return Math.max(lengthAt(song, ui.pattern, ui.patternLen), Math.round(ui.seqShow || 0));
+  const shown = Math.max(lengthAt(song, ui.pattern, ui.patternLen), Math.round(ui.seqShow || 0));
+  // Item 126: a pattern set shorter by hand than its notes still shows them (past its end, fainter).
+  const pattern = song.patterns[patternIdAt(song, ui.pattern)];
+  return pattern && typeof pattern.fixedSteps === 'number' ? Math.max(shown, contentSteps(pattern)) : shown;
 }
 
 /**

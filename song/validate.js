@@ -293,7 +293,7 @@ function addPattern(song, id, p, defs) {
     if (!Object.prototype.hasOwnProperty.call(song.tracks, trackId) || !isObj(p.parts[trackId])) continue;
     parts[trackId] = goodPart(p.parts[trackId], defs, song.tracks[trackId].kind);
   }
-  const base = Object.assign(pick(p, { name: 'string', color: 'number', lengthSteps: 'number' }), { id, parts });
+  const base = Object.assign(pick(p, { name: 'string', color: 'number', lengthSteps: 'number', fixedSteps: 'number' }), { id, parts });
   return applyEdit(song, { op: OP.patternAdd, pattern: base }, defs) !== null;
 }
 

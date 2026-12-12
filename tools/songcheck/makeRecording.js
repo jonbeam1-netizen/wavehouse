@@ -25,6 +25,10 @@
 // inserted the way the playlist does it (one batch of placeSet lane and laneSet).
 // Recorded again for song format 17 (item 118): effects' sound versions (an effect put in without one
 // keeps version 1, a fresh one is 2, "Use today's sound" sets it to 2, one undone).
+// Recorded again for song format 18 (item 126): a pattern length set by hand (patternSet fixedSteps
+// with its patternFit in one batch, as the sequencer's end handle sends it: "Fill" made 3 beats long,
+// its blocks that were as long as it follow; one length undone; a note past the end that does not
+// make it longer; back to Auto).
 
 import { createSong, createTrack, createPattern, createEffect, createSlotEffect } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
@@ -406,6 +410,16 @@ export function makeRecording() {
   }
   add({ op: 'songSet', key: 'bpm', value: 140.5 });
   add({ op: 'songSet', key: 'swing', value: 0.65 });
+  // Song format 18 (item 126): "Fill" set to 3 beats by hand, then to 2.5 bars (undone), a note past
+  // its end (the fit keeps the length set by hand); "Main groove" set to 5 steps and back to Auto.
+  add({ op: 'batch', edits: [{ op: 'patternSet', patternId: 'p-7', key: 'fixedSteps', value: 12 }, { op: 'patternFit', patternId: 'p-7' }] });
+  add(add({ op: 'batch', edits: [{ op: 'patternSet', patternId: 'p-7', key: 'fixedSteps', value: 40 }, { op: 'patternFit', patternId: 'p-7' }] }));
+  add({ op: 'batch', edits: [
+    { op: 'noteAdd', patternId: 'p-7', trackId: 't-1', note: { id: 'n-91', start: 480, length: 24, pitch: 43 } },
+    { op: 'patternFit', patternId: 'p-7' },
+  ] });
+  add({ op: 'batch', edits: [{ op: 'patternSet', patternId: 'p-1', key: 'fixedSteps', value: 5 }, { op: 'patternFit', patternId: 'p-1' }] });
+  add({ op: 'batch', edits: [{ op: 'patternSet', patternId: 'p-1', key: 'fixedSteps', value: null }, { op: 'patternFit', patternId: 'p-1' }] });
 
   return { edits, hash: hashSong(song) };
 }

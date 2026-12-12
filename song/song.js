@@ -87,12 +87,17 @@ import { soloPaths } from './routes.js';
  * 17: effect sound versions (item 118). An effect may hold a hidden param "gen" (its sound
  *     version: 1 = the sound of play-test 0.007 and older, 2 = item 118's refined sound; today only
  *     the distortion has it, data/effectParams.json). A new effect gets 2. Songs of format 16 are
- *     converted: every effect gets gen 1 (they sound the same, bit for bit). */
-export const FORMAT = 17;
+ *     converted: every effect gets gen 1 (they sound the same, bit for bit).
+ * 18: a pattern length set by hand (item 126). Every pattern got `fixedSteps`: null = Auto (as long
+ *     as what is in it, whole bars, item 66), else the length the player dragged the sequencer's end
+ *     handle to (whole 16th steps, 1..1024): the pattern is exactly that long whatever is in it
+ *     (lengthSteps follows it through patternFit; notes past the end do not play). Songs of format
+ *     17 are converted: every pattern `fixedSteps: null`, its lengthSteps kept (they sound the same). */
+export const FORMAT = 18;
 
-/** The oldest song format cleanSong opens. Older songs (formats 1 to 16) are converted first by
+/** The oldest song format cleanSong opens. Older songs (formats 1 to 17) are converted first by
  *  song/convert.js when the game opens them (openAnySong in validate.js). */
-export const OLDEST_FORMAT = 17;
+export const OLDEST_FORMAT = 18;
 
 /** The instrument kinds. 'synth' and 'sampler' play keys (pitch 0..127); 'drums' plays pads. */
 export const TRACK_KINDS = Object.freeze(['synth', 'drums', 'sampler']);
@@ -483,7 +488,9 @@ export const DEFAULTS = Object.freeze({
  * @property {string} id
  * @property {string} name          '' = shown as "Pattern N" by its place in song.patternOrder
  * @property {number} color         -1 = the default colour, else 0..11
- * @property {number} lengthSteps
+ * @property {number} lengthSteps   how long it is now, in 16th steps (what the engine plays)
+ * @property {number|null} fixedSteps   item 126 (format 18): the length set by hand (16th steps), or
+ *                                  null = Auto: lengthSteps is what is in it (patternFit)
  * @property {Object<string, Part>} parts   by track id; only instruments that have something in it
  */
 
@@ -719,6 +726,29 @@ export function noteValues(n) {
  */
 export function patternLengthTicks(pattern) {
   return pattern.lengthSteps * TICKS_PER_STEP;
+}
+
+/**
+ * How long a pattern is by what is in it: the end of its last note (or of a row's own loop length),
+ * whole bars, at least one bar (item 66, as patternFit.js worked it out before item 78). The patternFit edit uses it for
+ * a pattern that is Auto; the sequencer to show notes past the end of one set shorter by hand.
+ * @param {any} pattern
+ * @returns {number} steps
+ */
+export function contentSteps(pattern) {
+  let end = 0;
+  const parts = pattern && typeof pattern.parts === 'object' && pattern.parts !== null ? pattern.parts : {};
+  for (const tid of Object.keys(parts)) {
+    const part = parts[tid] || {};
+    for (const n of Object.values(part.notes || {})) {
+      const note = /** @type {any} */ (n);
+      end = Math.max(end, (Number(note.start) || 0) + (Number(note.length) || 1));
+    }
+    for (const v of Object.values(part.rowSteps || {})) end = Math.max(end, (Number(v) || 0) * TICKS_PER_STEP);
+  }
+  const barTicks = STEPS_PER_BAR * TICKS_PER_STEP;
+  const bars = Math.max(1, Math.ceil(end / barTicks));
+  return Math.min(MAX_PATTERN_STEPS, bars * STEPS_PER_BAR);
 }
 
 /**
@@ -1558,6 +1588,7 @@ export function createPattern(id, name, lengthSteps, color) {
     name: typeof name === 'string' ? name : DEFAULTS.patternName,
     color: clamp(Math.round(isNumber(color) ? color : DEFAULTS.patternColor), -1, TRACK_COLORS - 1),
     lengthSteps: clamp(Math.round(steps), 1, MAX_PATTERN_STEPS),
+    fixedSteps: null,
     parts: {},
   };
 }

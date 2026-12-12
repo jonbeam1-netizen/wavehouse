@@ -164,9 +164,10 @@ export async function runNetChecks(timing, onResult) {
     return s.reason === 'full' && host.room.status().players.length === 4 || JSON.stringify(s);
   });
 
-  await check('this play-test speaks net protocol 17 and song format 17 (hello and accept carry the protocol; the song carries routes, its pan law, its automation clips, every instrument\'s arp, the name of its sound, every synth\'s drawn curves, the lanes\' mutes, names and colours, every block\'s mute, and every note\'s semis and mute; item 118: an effect\'s sound version)', () => {
-    return PROTOCOL === 17 && FORMAT === 17 && make.hello('v', 'g', {}).protocol === 17 && make.accept('v').protocol === 17
-      && host.store.song.format === 17 && g1.store.song.format === 17
+  await check('this play-test speaks net protocol 18 and song format 18 (hello and accept carry the protocol; the song carries routes, its pan law, its automation clips, every instrument\'s arp, the name of its sound, every synth\'s drawn curves, the lanes\' mutes, names and colours, every block\'s mute, and every note\'s semis and mute; item 118: an effect\'s sound version; item 126: every pattern\'s length set by hand or Auto)', () => {
+    return PROTOCOL === 18 && FORMAT === 18 && make.hello('v', 'g', {}).protocol === 18 && make.accept('v').protocol === 18
+      && host.store.song.format === 18 && g1.store.song.format === 18
+      && Object.values(g1.store.song.patterns).every((/** @type {any} */ p) => p.fixedSteps === null || typeof p.fixedSteps === 'number')
       && Object.values(g1.store.song.patterns).every((/** @type {any} */ p) => Object.values(p.parts).every((/** @type {any} */ part) => Object.values(part.notes).every((/** @type {any} */ n) => typeof n.semis === 'number' && typeof n.mute === 'boolean')))
       && Object.values(g1.store.song.placements).every((/** @type {any} */ p) => typeof p.muted === 'boolean') && !!g1.store.song.lanes && typeof g1.store.song.lanes === 'object'
       && g1.store.song.trackOrder.every((/** @type {string} */ id) => Array.isArray(g1.store.song.tracks[id].curves) && g1.store.song.tracks[id].curves.length === (g1.store.song.tracks[id].kind === 'synth' ? 2 : 0))
@@ -270,6 +271,32 @@ export async function runNetChecks(timing, onResult) {
     const s = old.room.status();
     old.transport.dispose();
     return s.reason === 'version' && host.room.status().players.length === 4 || JSON.stringify(s);
+  });
+
+  await check('a pattern length set by hand travels (format 18, item 126): a friend drags a pattern\'s end to 3 beats (one gesture, every step sent), a friend\'s note past the end does not make it longer, the friend\'s undo goes back to Auto on every PC', async () => {
+    const pid = host.store.song.patternOrder[0];
+    if (!pid) return 'no pattern in the song';
+    const was = host.store.song.patterns[pid].lengthSteps;
+    const tid = Object.keys(host.store.song.patterns[pid].parts)[0] || host.store.song.trackOrder[0];
+    /** @param {number|null} v */
+    const len = (v) => ({ op: 'batch', edits: [{ op: 'patternSet', patternId: pid, key: 'fixedSteps', value: v }, { op: 'patternFit', patternId: pid }] });
+    ok(g1.store.request(len(20), { gesture: 'g126' }), 'g1 20');
+    ok(g1.store.request(len(16), { gesture: 'g126' }), 'g1 16');
+    ok(g1.store.request(len(12), { gesture: 'g126' }), 'g1 12');
+    await settle(loop, everyone);
+    ok(g2.store.request({ op: 'batch', edits: [{ op: 'noteAdd', patternId: pid, trackId: tid, note: { id: 'n126', start: 600, length: 24, pitch: 60 } }, { op: 'patternFit', patternId: pid }] }), 'g2 note');
+    await settle(loop, everyone);
+    const h = hashSong(host.store.song);
+    const same = [g1, g2, g3].every((p) => hashSong(p.store.song) === h);
+    const p3 = g3.store.song.patterns[pid];
+    const set = p3.fixedSteps === 12 && p3.lengthSteps === 12;
+    g2.store.undo();
+    await settle(loop, everyone);
+    g1.store.undo();
+    await settle(loop, everyone);
+    const back = [host, g1, g2, g3].every((p) => p.store.song.patterns[pid].fixedSteps === null && p.store.song.patterns[pid].lengthSteps === was);
+    const sameEnd = [g1, g2, g3].every((p) => hashSong(p.store.song) === hashSong(host.store.song));
+    return same && set && back && sameEnd || JSON.stringify({ same, set, back, sameEnd, was, now: { f: p3.fixedSteps, l: p3.lengthSteps } });
   });
 
   await check('lane mute travels (format 14): a friend mutes a playlist lane, another mutes and unmutes one, the host mutes one; every PC ends the same; undo is each player\'s own and comes back to every PC', async () => {

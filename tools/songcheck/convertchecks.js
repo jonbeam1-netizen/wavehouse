@@ -151,6 +151,8 @@ function asFormat15(song) {
   raw.format = 15;
   withoutEffectGen(raw);
   for (const p of Object.values(raw.patterns || {})) {
+    // Song format 18 (item 126): Auto.
+    if (/** @type {any} */ (p).fixedSteps === null) delete /** @type {any} */ (p).fixedSteps;
     for (const part of Object.values(/** @type {any} */ (p).parts || {})) {
       for (const n of Object.values(/** @type {any} */ (part).notes || {})) { delete n.semis; delete n.mute; }
     }
@@ -166,6 +168,8 @@ function asFormat15(song) {
  */
 function withoutNoteSemis(song) {
   for (const p of Object.values(song.patterns || {})) {
+    // Song format 18 (item 126): a pattern that is Auto (as every older one) is compared without it.
+    if (/** @type {any} */ (p).fixedSteps === null) delete /** @type {any} */ (p).fixedSteps;
     for (const part of Object.values(/** @type {any} */ (p).parts || {})) {
       for (const n of Object.values(/** @type {any} */ (part).notes || {})) {
         if (n.semis === 0) delete n.semis;
@@ -262,6 +266,8 @@ function asFormat7(song) {
 function withoutNoteDefaults(patterns) {
   const out = clone(patterns);
   for (const p of Object.values(out)) {
+    // Song format 18 (item 126): Auto.
+    if (/** @type {any} */ (p).fixedSteps === null) delete /** @type {any} */ (p).fixedSteps;
     for (const part of Object.values(/** @type {any} */ (p).parts)) {
       for (const n of Object.values(/** @type {any} */ (part).notes)) {
         if (n.pan === 0 && n.release === 1 && n.slide === 0) { delete n.pan; delete n.release; delete n.slide; }
@@ -293,9 +299,11 @@ function withoutNoteDefaults(patterns) {
  *                       before format 15 is recorded)
  * @param {any} [song15] tools/oldsongs/song15.json (a format 15 song with a muted block, whose sound
  *                       before format 16 is recorded)
+ * @param {any} [song17] tools/oldsongs/song17.json (a format 17 song with a pattern made 3 beats long,
+ *                       whose sound before format 18 is recorded)
  * @returns {CheckResult[]}
  */
-export function runConvertChecks(defs, song7, song8, song9, song10, song11, song12, song13, song14, song15) {
+export function runConvertChecks(defs, song7, song8, song9, song10, song11, song12, song13, song14, song15, song17) {
   /** @type {CheckResult[]} */
   const list = [];
   /**
@@ -975,6 +983,21 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     if (!dist.length || !dist.every((/** @type {any} */ f) => f.params.gen === 1)) return 'its distortion did not keep sound version 1';
     return raw.format === 15 && s.format === FORMAT && o.converted.from === 15 && notes > 0 && plain === notes && s.placements.c1.muted === true &&
       hashSong(same) === hashSong(raw) || 'something changed: ' + plain + ' of ' + notes + ' notes plain';
+  });
+  check('the recorded format 17 song (tools/oldsongs/song17.json: song15.json opened by the format 17 code, pattern "Keys" made 3 beats long) converts and keeps everything: every pattern Auto with its length kept', () => {
+    if (!song17) return 'tools/oldsongs/song17.json could not be read';
+    const raw = clone(song17);
+    const o = openAnySong(raw, defs);
+    const s = /** @type {any} */ (o.song);
+    if (!s || !o.converted) return 'did not open converted: ' + o.reason;
+    const pats = Object.values(/** @type {Object<string, any>} */ (s.patterns));
+    const auto = pats.every((p) => p.fixedSteps === null && p.lengthSteps === raw.patterns[p.id].lengthSteps);
+    const same = clone(s);
+    same.name = raw.name;
+    same.format = 17;
+    for (const p of Object.values(/** @type {Object<string, any>} */ (same.patterns))) delete p.fixedSteps;
+    return raw.format === 17 && s.format === FORMAT && o.converted.from === 17 && pats.length > 0 && auto && s.patterns.pk.lengthSteps === 12 &&
+      hashSong(same) === hashSong(raw) || 'something changed';
   });
   check('a song of today\'s format is not converted (openAnySong opens it as it is)', () => {
     const s = createSong(defs);

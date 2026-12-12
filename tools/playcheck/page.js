@@ -227,6 +227,15 @@ async function main() {
     render();
     return;
   }
+  // ?only=item66: only the checks of items 66 and 126 (a pattern's length: Auto, or set by hand with
+  // the sequencer's end handle), then the playlist part that follows them.
+  if (ONLY === 'item66') {
+    await checkItem66(win, d);
+    check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
+    frame.remove();
+    render();
+    return;
+  }
   // ?only=item124: only the checks of items 124 and 125 (the instrument window's title bar, the
   // empty part for moving every window).
   if (ONLY === 'item124') {
@@ -256,7 +265,7 @@ async function main() {
   d.act('newSong');
   await sleep(600);
   const song = () => d.song();
-  check('a new song is song format 17 (no lane muted) with a first, empty pattern, no loaded sounds, no automation clips, and the master plus 16 mixer tracks', song().format === 17 && JSON.stringify(song().lanes) === '{}' && song().patternOrder.length === 1
+  check('a new song is song format 18 (no lane muted) with a first, empty pattern (Auto length), no loaded sounds, no automation clips, and the master plus 16 mixer tracks', song().format === 18 && song().patterns[song().patternOrder[0]].fixedSteps === null && JSON.stringify(song().lanes) === '{}' && song().patternOrder.length === 1
     && !!song().autos && Object.keys(song().autos).length === 0
     && !!song().sounds && Object.keys(song().sounds).length === 0 && Object.keys(song().patterns[song().patternOrder[0]].parts).length === 0
     && song().mixer.length === 17 && song().trackOrder.every((/** @type {string} */ t) => song().tracks[t].mixer === 0),
@@ -2424,6 +2433,51 @@ async function checkItem66(win, d) {
   check('item 66: a note made longer past the bar line counts to its end (step 4, 14 steps long: 2 bars)',
     len() === 32 && song().patterns[pid].parts[synth].notes[nid].length === 14 * 24, JSON.stringify({ len: len(), note: song().patterns[pid].parts[synth].notes[nid] }));
   d.act('rollRemove', { ids: [nid], gesture: 'i66-' + (++g) });
+  // Item 126: the end handle with the real pointer sets the pattern's length by hand.
+  d.act('seqShow', { steps: 0 });
+  await shown(d);
+  {
+    const handle = /** @type {any} */ (doc.querySelector('.pane-sequencer .seq-end-handle'));
+    const gameRoot = doc.getElementById('game');
+    const hr = handle.getBoundingClientRect();
+    const rl = handle.parentElement.getBoundingClientRect().left;
+    const hx = hr.left + hr.width / 2;
+    const hy = hr.top + hr.height / 2;
+    const stepPx = (hx - 1 - rl) / len();
+    const ev = (/** @type {string} */ type, /** @type {number} */ x, /** @type {number} */ b, /** @type {number} */ bs) =>
+      new win.PointerEvent(type, { clientX: x, clientY: hy, button: b, buttons: bs, pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: true, cancelable: true });
+    const before = d.hash();
+    const len0 = len();
+    handle.dispatchEvent(ev('pointerdown', hx, 0, 1));
+    for (const f of [0.3, 0.7, 1]) { gameRoot.dispatchEvent(ev('pointermove', hx + (rl + 12 * stepPx - hx) * f, 0, 1)); await sleep(40); }
+    gameRoot.dispatchEvent(ev('pointerup', rl + 12 * stepPx, 0, 0));
+    await shown(d);
+    const p126 = song().patterns[pid];
+    const head126 = (doc.querySelector('.seq-len-auto') || {}).textContent || '';
+    const set126 = len0 === 16 && p126.fixedSteps === 12 && len() === 12 && song().placements['i66-a'].lengthSteps === 12 && song().placements['i66-b'].lengthSteps === 8 && /3 beats/.test(head126);
+    const hr2 = handle.getBoundingClientRect();
+    const moved = Math.abs((hr2.left + hr2.width / 2 - 1 - rl) - 12 * stepPx) < 2;
+    d.act('undo');
+    await shown(d);
+    const undone = d.hash() === before && song().patterns[pid].fixedSteps === null && len() === 16 && song().placements['i66-a'].lengthSteps === 16;
+    check('item 126: the sequencer\'s end handle dragged with the pointer to 3 beats makes the pattern 3 beats long by hand ("3 beats"), the block that followed it follows, the stretched one keeps; the handle sits at the new end; one undo takes the whole drag back to Auto',
+      set126 && moved && undone, JSON.stringify({ len0, fixed: p126.fixedSteps, len: p126.lengthSteps, head126, moved, undone, a: song().placements['i66-a'].lengthSteps }));
+    d.act('redo');
+    await shown(d);
+    d.act('stepSet', { trackId: drums, pitch: 36, tick: 20 * 24, grid: 24, on: true, phase: 'start', gesture: 'i66-' + (++g) });
+    await shown(d);
+    const kept = len() === 12 && song().patterns[pid].fixedSteps === 12;
+    const hr3 = handle.getBoundingClientRect();
+    const hx3 = hr3.left + hr3.width / 2;
+    handle.dispatchEvent(ev('pointerdown', hx3, 2, 2));
+    gameRoot.dispatchEvent(ev('pointerup', hx3, 2, 0));
+    await shown(d);
+    const auto = song().patterns[pid].fixedSteps === null && len() === 32 && /Auto · 2 bars/.test((doc.querySelector('.seq-len-auto') || {}).textContent || '');
+    check('item 126: with a length set by hand a hit past the end does not make the pattern longer; a right click on the end handle goes back to Auto (2 bars, for that hit)',
+      kept && auto, JSON.stringify({ kept, auto, len: len(), fixed: song().patterns[pid].fixedSteps }));
+    d.act('stepSet', { trackId: drums, pitch: 36, tick: 20 * 24, grid: 24, on: false, phase: 'start', gesture: 'i66-' + (++g) });
+    await shown(d);
+  }
   d.windows.hide('sequencer');
 
   // The playlist, with the real pointer.
