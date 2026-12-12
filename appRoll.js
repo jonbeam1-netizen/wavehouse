@@ -113,8 +113,8 @@ export function createRollActions(deps) {
   let rollRowRest = 0;
   /** CSS px of the note rows on screen, as the roll last told (for keeping the scroll in range). */
   let areaH = 200;
-  /** The Paint drag in progress: its gesture, how far apart its notes are, the last cell it filled. */
-  /** @type {{gesture: string, stride: number, last: number|null}|null} */
+  /** The Paint drag in progress: its gesture, how far apart its notes are, where its first note starts (item 131), the last cell it filled. */
+  /** @type {{gesture: string, stride: number, origin: number, last: number|null}|null} */
   let painting = null;
   /** Item 92: the copies a Shift-drag in progress made (original id -> copy id), by its gesture. */
   /** @type {{gesture: string, map: Object<string, string>, picked: boolean}|null} */
@@ -264,14 +264,22 @@ export function createRollActions(deps) {
     if (!t) return;
     if (!painting || painting.gesture !== a.gesture) {
       const g = grid();
-      painting = { gesture: a.gesture, stride: Math.max(g, Math.ceil(Math.max(1, ui.roll.lastLength) / g) * g), last: null };
+      // Item 131: the first note starts where its picture showed under the pointer (the grid line at
+      // or before it, the same sum as the picture's); the next ones follow it, a note's length apart.
+      // (They were counted from the pattern's start, so a long note landed left of its picture.)
+      const snap = ui.roll.snap > 1 ? ui.roll.snap : 1;
+      const origin = Math.floor(Math.max(0, a.tick) / snap) * snap;
+      painting = { gesture: a.gesture, stride: Math.max(g, Math.ceil(Math.max(1, ui.roll.lastLength) / g) * g), origin, last: null };
     }
-    const cell = Math.floor(Math.max(0, a.tick) / painting.stride);
+    const cell = Math.floor((Math.max(0, a.tick) - painting.origin) / painting.stride);
     if (painting.last !== null && cell === painting.last) return;
     // Every cell between the last one filled and this one, so a fast drag leaves no gaps.
     const from = painting.last === null ? cell : painting.last + Math.sign(cell - painting.last);
     const dir = cell >= from ? 1 : -1;
-    for (let c = from; dir > 0 ? c <= cell : c >= cell; c += dir) addAt(t, a.pitch, c * painting.stride, a.gesture, true);
+    for (let c = from; dir > 0 ? c <= cell : c >= cell; c += dir) {
+      const at = painting.origin + c * painting.stride;
+      if (at >= 0) addAt(t, a.pitch, at, a.gesture, true);
+    }
     painting.last = cell;
     ui.focus = 'roll';
   }
