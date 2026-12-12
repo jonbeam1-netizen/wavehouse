@@ -512,6 +512,7 @@
   --synwin-surround: var(--desk-bg);
   --synwin-head-bg: var(--bg-panel-head);
   --synwin-head-h: 2.5rem;
+  --synwin-title-h: 2rem;
   --synwin-gap: 0.3rem;
   --synwin-pad: 0.35rem;
   --synwin-blk-line: var(--line-2);
@@ -712,6 +713,7 @@
   --win-shadow-front: 0 0.7rem 2rem rgba(0, 0, 0, 0.62), 0 0.15rem 0.4rem rgba(0, 0, 0, 0.5);
   --win-behind-wash: rgba(10, 11, 13, 0.14);
   --win-bar-h: 1.8rem;
+  --win-grab-w: 7rem;
   --win-bar-bg: #191a1e;
   --win-bar-bg-front: #2b2a27;
   --win-bar-line: var(--line-1);

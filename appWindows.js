@@ -411,6 +411,15 @@ export function createWindowActions(deps) {
           wm.inst.pin(String(a.id || ''));
           changed(false);
           return true;
+        case A.ACTION_INST_RENAME: {
+          // Item 124: the name on an instrument window's title bar becomes a text field
+          // (view/instrumentPanel.js); typing it sends ACTION_TRACK_RENAME, as the sequencer's menu does.
+          const id = String(a.id || '');
+          const t = wm.inst.isInst(id) ? wm.inst.trackOf(id) : '';
+          ui.instRenaming = t && store.song.tracks[t] ? id : '';
+          redraw('header');
+          return true;
+        }
         case A.ACTION_INST_BAR_CLOSE:
           // Item 121: the × on a bar in the tray closes that instrument's window for good (no bar).
           wm.inst.dropBar(String(a.id || ''));

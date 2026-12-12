@@ -6,10 +6,14 @@
 // is (setWin) and which track it shows (setTrack).
 //
 // From top to bottom:
-//   bar     the track, the synth's page buttons, the preset bar, undo and redo, the mixer number
-//           box (the mixer track it plays into: view/mixRoute.js; its menu sits outside the stage,
-//           so it opens at the usual size), the synth's volume with the track's meter, pin /
-//           shrink / maximise / close
+//   bar     two rows (item 125). The title row: the track's colour, name and kind (item 124: a
+//           double-click on the name renames it right there; a right click on it, or its small ▾,
+//           opens the instrument's menu, the same one as in the sequencer: name, colour, piano roll,
+//           swing share, remove), then an empty part that is only for moving the window, then pin /
+//           shrink / maximise / close. The tool row: the synth's page buttons, the preset bar, undo
+//           and redo, the mixer number box (the mixer track it plays into: view/mixRoute.js; its menu
+//           sits outside the stage, so it opens at the usual size), the synth's volume with the
+//           track's meter
 //   main    a synth: the page that is picked and, under every page, the modulation band
 //           (view/synth/synthPanel.js). A sampler: its one page (view/samplerPanel.js) or its
 //           Effects page (the rack and the mixer line). Drums: the drum panel and the track's
@@ -77,7 +81,11 @@ import { createSoundPicker } from './soundPicker.js';
 import { createMixBox, createRouteMenu, createMixNote } from './mixRoute.js';
 import { playingPattern } from './patterns.js';
 import { winButton } from './windowArea.js';
-import { ACTION_WIN_CLOSE, ACTION_WIN_MAX, ACTION_WIN_SHRINK, ACTION_WIN_PIN, ACTION_UNDO, ACTION_REDO, ACTION_TAB_SELECT } from '../input/actions.js';
+import { createSeqMenu } from './seqMenu.js';
+import {
+  ACTION_WIN_CLOSE, ACTION_WIN_MAX, ACTION_WIN_SHRINK, ACTION_WIN_PIN, ACTION_WIN_FRONT, ACTION_UNDO, ACTION_REDO, ACTION_TAB_SELECT,
+  ACTION_INST_RENAME, ACTION_TRACK_RENAME, ACTION_SEQ_MENU,
+} from '../input/actions.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Track} Track */
@@ -108,8 +116,8 @@ import { ACTION_WIN_CLOSE, ACTION_WIN_MAX, ACTION_WIN_SHRINK, ACTION_WIN_PIN, AC
  * @type {Object<string, Scale>}
  */
 const SCALE_DEFAULTS = {
-  synth: { designW: 102, designH: 49, floor: 0.75, minRootPx: 10.5, maxScale: 2 },
-  sampler: { designW: 86, designH: 46, floor: 0.66, minRootPx: 10.5, maxScale: 2 },
+  synth: { designW: 102, designH: 51, floor: 0.75, minRootPx: 10.5, maxScale: 2 },
+  sampler: { designW: 86, designH: 48, floor: 0.66, minRootPx: 10.5, maxScale: 2 },
 };
 
 /**
@@ -142,12 +150,12 @@ function scalesFrom(layouts) {
 /**
  * Below these sizes of the room the synth is laid out in (in rem) it folds: only in the last resort
  * (see the top of this file). The width folds are the design width: any narrower and names would
- * be squeezed.
+ * be squeezed. Item 125: the heights count the bar's title row (2rem) as well.
  * @param {Scale} synth
  * @returns {{oscW: number, bandW: number, bandH: number, scopeW: number, shortH: number, roomyH: number}}
  */
 function foldsFor(synth) {
-  return { oscW: synth.designW, bandW: synth.designW, bandH: 46, scopeW: 70, shortH: 37, roomyH: 58 };
+  return { oscW: synth.designW, bandW: synth.designW, bandH: 48, scopeW: 70, shortH: 39, roomyH: 60 };
 }
 
 /** Slack for the folds (in rem), so a size that is the design size but for rounding does not fold. */
@@ -173,13 +181,42 @@ export function createInstrumentPanel(ctx) {
   let trackId = '';
 
   // ---- the bar (the window's title bar: dragging it moves the window) ----
+  // Item 125: two rows. The title row has an empty part (.inst-grab) that is only for moving the
+  // window, never narrower than a theme value; the tools are in the row under it.
   const head = W.el('header', 'inst-head');
   head.dataset.winMove = '1';
+  const titleRow = W.el('div', 'inst-title');
+  const toolRow = W.el('div', 'inst-tools');
+  // Item 124: a right click on the track's colour, name or kind opens the instrument's menu.
   const ident = W.el('div', 'inst-id');
+  ident.dataset.context = ACTION_SEQ_MENU;
+  ident.dataset.pitch = '-1';
   const swatch = W.el('span', 'inst-swatch');
   const name = W.el('h2', 'inst-name');
+  // A click is a press in the window (it comes to the front); the second click of a double-click
+  // renames the instrument right here.
+  name.dataset.action = ACTION_WIN_FRONT;
+  name.dataset.dblaction = ACTION_INST_RENAME;
+  name.dataset.hint = 'Double-click to rename. Right click or ▾: name, colour and more';
   const kind = W.el('span', 'inst-kind');
-  ident.append(swatch, name, kind);
+  // The name being typed: laid over the name and kind, so nothing in the bar moves.
+  const nameField = /** @type {HTMLInputElement} */ (W.el('input', 'name-field inst-name-field'));
+  nameField.type = 'text';
+  nameField.maxLength = 64;
+  nameField.spellcheck = false;
+  nameField.autocomplete = 'off';
+  nameField.dataset.change = ACTION_TRACK_RENAME;
+  nameField.setAttribute('aria-label', 'Name of the instrument');
+  nameField.hidden = true;
+  const menuBtn = /** @type {HTMLButtonElement} */ (W.el('button', 'icon-btn inst-menu-btn', '▾'));
+  menuBtn.type = 'button';
+  menuBtn.dataset.action = ACTION_SEQ_MENU;
+  menuBtn.dataset.pitch = '-1';
+  menuBtn.dataset.hint = 'The instrument’s menu: name, colour, piano roll, swing share, remove';
+  menuBtn.setAttribute('aria-label', 'Instrument menu');
+  ident.append(swatch, name, kind, nameField, menuBtn);
+  const grab = W.el('div', 'inst-grab');
+  grab.dataset.hint = 'Drag here to move the window. Double-click: as large as it gets, or back';
 
   const pageBar = W.el('nav', 'inst-pages');
   pageBar.setAttribute('aria-label', 'Synth pages');
@@ -248,7 +285,9 @@ export function createInstrumentPanel(ctx) {
   const close = winButton('close', ACTION_WIN_CLOSE, 'inst.close');
   const winTools = W.el('div', 'inst-win-tools win-btns');
   winTools.append(pin.el, shrink.el, max.el, close.el);
-  head.append(ident, pageBar, smpBar, presets.el, smpPresets.el, history, levelBox, winTools);
+  titleRow.append(ident, grab, winTools);
+  toolRow.append(pageBar, smpBar, presets.el, smpPresets.el, history, levelBox);
+  head.append(titleRow, toolRow);
 
   // ---- the main part ----
   const main = W.el('div', 'inst-main');
@@ -290,7 +329,10 @@ export function createInstrumentPanel(ctx) {
   const routeMenu = createRouteMenu();
   // The sound picker (a sampler's sound, a kit pad's): outside the stage too.
   const soundPicker = createSoundPicker({ defs });
-  root.append(stage, synth.floats, menus.el, routeMenu.el, soundPicker.el);
+  // Item 124: the instrument's menu, opened from the title bar: the sequencer's own menu, its copy.
+  const trackMenu = createSeqMenu(ctx.screen);
+  trackMenu.el.classList.add('inst-track-menu');
+  root.append(stage, synth.floats, menus.el, routeMenu.el, soundPicker.el, trackMenu.el);
 
   /** @type {string} the kind shown now, so a switch can hide the other panels */
   let shown = '-';
@@ -415,6 +457,24 @@ export function createInstrumentPanel(ctx) {
     root.setAttribute('aria-label', t ? 'Instrument: ' + t.name : 'Instrument');
     W.setText(name, t ? t.name : 'Instrument');
     W.setText(kind, t ? (t.kind === 'synth' ? 'Synth' : t.kind === 'sampler' ? 'Sampler' : 'Drums') : '');
+    // Item 124: the menu and the rename name the track; the rename field while it is being typed.
+    const tid = t ? t.id : '';
+    ident.dataset.track = tid;
+    menuBtn.dataset.track = tid;
+    nameField.dataset.id = tid;
+    menuBtn.disabled = !t;
+    const naming = !!t && ui.instRenaming === winId;
+    if (naming && nameField.hidden) {
+      nameField.value = t ? t.name : '';
+      nameField.defaultValue = nameField.value;
+      nameField.hidden = false;
+      W.setClass(ident, 'is-naming', true);
+      nameField.focus();
+      nameField.select();
+    } else if (!naming && !nameField.hidden) {
+      nameField.hidden = true;
+      W.setClass(ident, 'is-naming', false);
+    }
     root.style.setProperty('--track-color', t ? 'var(--track-' + t.color + ')' : 'var(--line-3)');
     const isSynth = !!t && t.kind === 'synth';
     const isSampler = !!t && t.kind === 'sampler';
@@ -424,6 +484,14 @@ export function createInstrumentPanel(ctx) {
     smpBar.hidden = !isSampler;
     synth.level.hidden = !isSynth;
     levelBox.hidden = !t;
+    // A drum kit has no pages and no presets in the bar: its undo, redo and mixer track ride in the
+    // title row, after the empty part for moving the window, and the tool row goes (item 125).
+    const inTitle = !!t && t.kind === 'drums';
+    if (inTitle !== (history.parentElement === titleRow)) {
+      if (inTitle) { titleRow.insertBefore(history, winTools); titleRow.insertBefore(levelBox, winTools); }
+      else toolRow.append(history, levelBox);
+    }
+    toolRow.hidden = inTitle;
     if (t && isSynth) presets.update(ui, t.id);
     if (t && isSampler) smpPresets.update(ui, t.id);
     const now = (su && su.page) || 'sound';
@@ -450,6 +518,14 @@ export function createInstrumentPanel(ctx) {
     if (now !== page) { page = now; applyFold(); }
     if (t) mixBox.update(song, ui, t.id);
     menus.update(song, ui, root);
+    // Item 124: the instrument's menu, under the name, when it was opened from this window.
+    const tm = ui.seqMenu;
+    trackMenu.update(ui, t && tm && tm.from === winId && tm.trackId === t.id && tm.pitch < 0 ? {
+      trackId: t.id, trackName: t.name, kind: t.kind, color: t.color, rowName: '',
+      synth: t.kind !== 'drums', canRemoveRow: false, lineSteps: false, linePitch: -1, open: false,
+      shownSteps: 16, rowSteps: 0, rowCells: 16, trackSwing: typeof t.swing === 'number' ? t.swing : 1,
+      anchor: ident.getBoundingClientRect(), here: true,
+    } : null);
     const rm = ui.routeMenu;
     routeMenu.update(song, ui, winId, rm && t && rm.trackId === t.id && rm.from === winId ? mixBox.el.getBoundingClientRect() : null);
     // The sound picker opens under the box it was asked from, in the window that shows its track.
@@ -472,6 +548,9 @@ export function createInstrumentPanel(ctx) {
     setWin(id) {
       winId = id;
       for (const b of [pin, shrink, max, close]) b.el.dataset.id = id;
+      name.dataset.id = id;
+      ident.dataset.from = id;
+      menuBtn.dataset.from = id;
       mixBox.setFrom(id);
     },
     /**

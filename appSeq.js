@@ -527,11 +527,14 @@ export function createSeqActions(deps) {
         const pitch = Number(a.pitch);
         const isRow = pitch >= 0 && validPitch(t, pitch);
         const want = isRow ? pitch : -1;
-        const same = ui.seqMenu && ui.seqMenu.trackId === t.id && ui.seqMenu.pitch === want;
-        ui.seqMenu = same ? null : { trackId: t.id, pitch: want, page: 'main' };
+        // Item 124: an instrument's own menu may also open from its window's title bar (from: the window).
+        const from = !isRow && typeof a.from === 'string' ? a.from : '';
+        const same = ui.seqMenu && ui.seqMenu.trackId === t.id && ui.seqMenu.pitch === want && (ui.seqMenu.from || '') === from;
+        ui.seqMenu = same ? null : { trackId: t.id, pitch: want, page: 'main', from };
         if (isRow) pick(t, pitch);
         else if (ui.selectedTrack !== t.id) deps.select(t.id);
         redraw('seq');
+        redraw('header');
         return true;
       }
       case A.ACTION_SEQ_MENU_PAGE:

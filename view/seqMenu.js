@@ -2,7 +2,8 @@
 // row or a right click on the row's name, and sits just under (or above) that row so the row
 // itself stays in view. Two pages: the tools, and the even spread (hits, rotate, over how many
 // steps) with a small picture of the result.
-// One for an instrument (its own line): open its piano roll, the tools for its steps (while its
+// One for an instrument (its own line; item 124: also from the name on its window's title bar,
+// view/instrumentPanel.js, which makes its own copy of this menu): open its piano roll, the tools for its steps (while its
 // line shows steps), step rows for each key (a synth), its name, its colour, its share of the
 // song's swing, and remove. Batch 3 (item 22 L): a synth's or a sampler's "Save as my preset…"
 // (it asks for a name, then keeps the sound in My sounds on this PC; appMine.js).
@@ -39,6 +40,8 @@ import {
  * @property {number} rowCells       how many shown steps the row has
  * @property {number} trackSwing     the instrument's share of the song's swing (0..1)
  * @property {DOMRect|null} anchor   the row or line the menu belongs to
+ * @property {boolean} [here]         item 124: opened from the instrument's own window (its title bar):
+ *                                    the sequencer's own lines (step tools, step rows) are left out
  */
 
 /**
@@ -213,9 +216,9 @@ export function createSeqMenu(words) {
         openRoll.dataset.trackId = info.trackId;
         stepTools.dataset.track = info.trackId;
         stepTools.dataset.pitch = String(info.linePitch);
-        stepTools.hidden = !info.lineSteps;
+        stepTools.hidden = !info.lineSteps || !!info.here;
         keyRows.dataset.id = info.trackId;
-        keyRows.hidden = !info.synth;
+        keyRows.hidden = !info.synth || !!info.here;
         saveMine.dataset.id = info.trackId;
         saveMine.hidden = info.kind !== 'synth' && info.kind !== 'sampler';
         W.setText(keyRows, info.open ? 'Fold the step rows' : 'Step rows for each key');

@@ -64,17 +64,66 @@
 .inst-main > .inst-scroll { flex: 1 1 0; }
 
 /* ---- the bar ---- */
+/* Item 125: two rows. The title row (the track, an empty part for moving the window, the window's
+   buttons) looks like any window's title bar; the tool row under it holds the pages and the tools.
+   Every gap in both rows moves the window too, but the empty part of the title row is always there:
+   never narrower than --win-grab-w. */
 .inst-head {
+  flex-direction: column;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  gap: 0;
+  padding: 0;
+  background: var(--synwin-head-bg);
+  cursor: move;
+}
+
+.inst-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: var(--synwin-title-h);
+  padding: 0 0.2rem 0 0.5rem;
+  background: var(--win-bar-bg);
+  border-bottom: 1px solid var(--win-bar-line);
+}
+.inst-grab { flex: 1 1 0; min-width: var(--win-grab-w); align-self: stretch; }
+/* A drum kit's undo, redo and mixer track sit in its title row (view/instrumentPanel.js). */
+.inst-title > .inst-history, .inst-title > .inst-level { cursor: default; }
+.inst-title .meter { --meter-w: 4rem; }
+
+.inst-tools {
+  display: flex;
+  align-items: center;
   gap: 0.3rem 0.6rem;
   padding: 0.3rem 0.5rem;
   min-height: var(--synwin-head-h);
-  background: var(--synwin-head-bg);
 }
+.inst-tools > * { cursor: default; }
 
-.inst-id { display: flex; align-items: center; gap: 0.45rem; min-width: 0; flex: none; width: var(--synwin-id-w); }
+.inst-id { position: relative; display: flex; align-items: center; gap: 0.45rem; min-width: 0; flex: none; width: var(--synwin-id-w); cursor: default; }
 /* The name gives way first (cut short with …): the bar's width never follows it (item 51). */
 .inst-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .inst-kind { flex: none; }
+/* Item 124: the instrument's menu at the right end of the name's room (it never moves with the name),
+   and the name being typed, laid over the name and the kind so nothing else moves. */
+.inst-menu-btn { flex: none; margin-left: auto; width: 1.4rem; height: 1.4rem; font-size: var(--fs-sm); color: var(--text-3); }
+.inst-menu-btn:hover { color: var(--text-1); }
+.inst-name-field {
+  position: absolute;
+  left: 0.8rem;
+  right: 1.9rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: auto;
+  height: 1.65rem;
+  padding: 0 0.3rem;
+  font-family: inherit;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  color: var(--text-1);
+}
+.inst-id.is-naming > .inst-name, .inst-id.is-naming > .inst-kind { visibility: hidden; }
 
 .inst-pages { display: flex; gap: 2px; flex: none; }
 
