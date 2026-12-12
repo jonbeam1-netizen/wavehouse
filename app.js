@@ -693,7 +693,7 @@ export function createApp(deps) {
     showWindow: (id) => wins.show(id),
     say: (text, error) => { if (songs) songs.say(text, error); },
   });
-  const mix = createMixActions({ defs, store, sessionStore, ui, redraw, position: deps.position, select, showWindow: (id) => wins.show(id) });
+  const mix = createMixActions({ defs, store, sessionStore, ui, redraw, position: deps.position, select, showWindow: (id) => wins.show(id), openEffect: (fxId) => wins.openEffect(fxId) });
   songs = createSongActions({
     defs, store, sessionStore, engine, ui, settings, redraw, select, position: deps.position,
     library: deps.library, autosave: deps.autosave, filesConfig: deps.filesConfig, netTiming: deps.netTiming, version: deps.version,
@@ -1152,6 +1152,8 @@ export function createApp(deps) {
     if (ui.fxAddOpen && !tracks[ui.fxAddOpen]) { ui.fxAddOpen = ''; redraw('fx'); }
     // A new track gets its bar in the instrument tray; a removed one loses bar and window.
     wins.tracksChanged();
+    // An effect window whose effect is gone closes (item 116).
+    wins.effectsChanged();
     patterns.afterEdit();
     autos.afterEdit();
   }

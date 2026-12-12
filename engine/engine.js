@@ -4,7 +4,7 @@
 // never on this thread or the sound thread. It knows nothing about the screens (build rule 3).
 import {
   PROCESSOR_NAME, MSG_EDIT, MSG_SONG, MSG_SESSION, MSG_NOTE_ON, MSG_NOTE_OFF, MSG_ALL_OFF, MSG_TABLE,
-  MSG_METER, MSG_NEED_TABLES, MSG_PROBLEM, MSG_BUILD_TABLE, MSG_TABLE_BUILT, MSG_WATCH, MSG_SESSION_ALL,
+  MSG_METER, MSG_NEED_TABLES, MSG_PROBLEM, MSG_BUILD_TABLE, MSG_TABLE_BUILT, MSG_WATCH, MSG_WATCH_FX, MSG_SESSION_ALL,
   MSG_SOUND_ADD, MSG_SOUND_FORGET, MSG_NEED_SOUNDS, MSG_SOUND_INIT, MSG_MAKE_SOUND, MSG_SOUND_MADE, MSG_MAKE_FILE_SOUND,
   MSG_BEND, MSG_MOD_WHEEL, MSG_CLICK, MSG_COUNT_IN, MSG_NOTE_AT, MSG_PREVIEW, MSG_PREVIEW_STOP,
 } from './messages.js';
@@ -434,6 +434,8 @@ export class Engine {
     this.lastNoteAt = 0;
     /** the track whose mod sources the meter carries ('' for none) */
     this.watched = '';
+    /** item 116: the open effect windows' effect ids, joined (what the sound thread was told last) */
+    this.watchedFx = '';
     /** @type {EngineInfo} */
     this.state = {
       status: 'off', muted: options.muted, volume: Math.min(1, Math.max(0, options.volume)), sampleRate: 0,
@@ -708,6 +710,8 @@ export class Engine {
       master.connect(context.destination);
       node.port.onmessage = (event) => this.onThreadMessage(event.data);
       this.node = node;
+      // Item 116: a new sound thread is told the open effect windows again.
+      if (this.watchedFx) node.port.postMessage({ type: MSG_WATCH_FX, ids: this.watchedFx.split('|') });
       if (this.clickOn) node.port.postMessage({ type: MSG_CLICK, on: true });
       this.playWaitingNotes();
       this.master = master;
@@ -850,6 +854,19 @@ export class Engine {
   watch(trackId) {
     this.watched = typeof trackId === 'string' ? trackId : '';
     if (this.node) this.node.port.postMessage({ type: MSG_WATCH, trackId: this.watched });
+  }
+
+  /**
+   * Item 116: the effects whose window is open; the meter then carries their in and out levels
+   * (meter.fxv). Sent only when the list changed.
+   * @param {string[]} ids
+   * @returns {void}
+   */
+  watchFx(ids) {
+    const key = ids.join('|');
+    if (key === this.watchedFx) return;
+    this.watchedFx = key;
+    if (this.node) this.node.port.postMessage({ type: MSG_WATCH_FX, ids: ids.slice() });
   }
 
   /**

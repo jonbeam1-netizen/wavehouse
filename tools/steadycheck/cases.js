@@ -376,6 +376,66 @@ function valuesBox(c, root) {
 }
 
 /**
+ * The effect windows that show, as 'window id=effect id'.
+ * @param {Ctx} c
+ * @returns {string[]}
+ */
+function effectWins(c) {
+  const ui = c.d.ui();
+  return Object.keys(ui.win.fx || {}).filter((id) => ui.win.fx[id] && ui.win.wins[id] && ui.win.wins[id].shown).map((id) => id + '=' + ui.win.fx[id]);
+}
+
+/**
+ * Closes every effect window (through the real close action).
+ * @param {Ctx} c
+ * @returns {void}
+ */
+function closeEffectWins(c) {
+  for (const w of effectWins(c)) c.d.act('winClose', { id: w.split('=')[0] });
+}
+
+/**
+ * The effect id of the first effect window that shows ('' when none).
+ * @param {Ctx} c
+ * @returns {string}
+ */
+function shownEffect(c) {
+  const w = effectWins(c)[0];
+  return w ? w.split('=')[1] : '';
+}
+
+/**
+ * Puts a fresh effect of that type in the master's first slot and opens its window (picking the
+ * slot, as a player does), at a set place and size.
+ * @param {Ctx} c
+ * @param {string} type
+ * @returns {Promise<void>}
+ */
+async function openEffectWin(c, type) {
+  closeEffectWins(c);
+  c.d.windows.place('mixer', { x: 0, y: 0, w: 900, h: 640 });
+  const id = c.d.store.newId();
+  c.d.store.request({ op: 'mixFxPut', mixer: 0, slot: 1, effect: { id, type, on: true, mix: 1, params: {}, link: '' } });
+  c.d.act('stripSelect', { mixer: '0' });
+  c.d.act('slotPick', { mixer: '0', slot: '1' });
+  const win = effectWins(c)[0];
+  if (win) c.d.windows.place(win.split('=')[0], { x: 920, y: 0, w: 620, h: 600 });
+  await c.settle();
+}
+
+/**
+ * Sets one of the shown effect's params (a switch) through the real param change.
+ * @param {Ctx} c
+ * @param {string} param
+ * @param {number} value
+ * @returns {void}
+ */
+function effectFlag(c, param, value) {
+  const fx = shownEffect(c);
+  if (fx) c.d.act('paramChange', { target: { scope: 'slot:' + fx, param }, value, phase: 'end', gesture: 'steady-flag-' + param + value });
+}
+
+/**
  * Adds routes to a synth until it has n (sources and targets taken in turn).
  * @param {Ctx} c
  * @param {string} trackId
@@ -970,14 +1030,47 @@ export const CASES = [
     states: [(c) => { c.d.act('stripSelect', { mixer: '0' }); }, (c) => { c.d.act('stripSelect', { mixer: '12' }); }, (c) => { c.d.act('stripSelect', { mixer: '3' }); }],
   },
   {
-    item: 'M3', name: 'mixer: picking a slot opens its controls beside the slots; the strips stay where they are',
+    item: 'M3', name: 'mixer: picking a slot opens its effect in its own window (item 116); the strips and the slots stay where they are',
     prep: async (c) => { c.d.windows.place('mixer', { x: 0, y: 0, w: 1500, h: 640 }); c.d.store.request({ op: 'mixFxPut', mixer: 0, slot: 0, effect: { id: c.d.store.newId(), type: 'reverb', on: true, mix: 0.5, params: {}, link: '' } }); c.d.act('stripSelect', { mixer: '0' }); await c.settle(); },
-    subject: (c) => c.q('.slot-side') || c.q('.mx-strips'),
-    text: (c) => 'slot ' + c.d.ui().mixerSlot,
-    around: (c) => [...all(c.q('.mx-strips'), '.mx-strip')].slice(0, 6),
-    states: [(c) => { c.d.ui().mixerSlot = -1; redrawAll(c); }, (c) => { c.d.act('slotPick', { mixer: '0', slot: '0' }); }],
-    after: async (c) => { c.d.ui().mixerSlot = -1; redrawAll(c); },
+    subject: (c) => c.q('.fxw-name') || c.q('.mx-strips'),
+    text: (c) => 'slot ' + c.d.ui().mixerSlot + ' ' + effectWins(c).join(','),
+    around: (c) => [...all(c.q('.mx-strips'), '.mx-strip')].slice(0, 6).concat(all(c.q('.slot-list'), '.slot')),
+    states: [(c) => { closeEffectWins(c); c.d.ui().mixerSlot = -1; redrawAll(c); }, (c) => { c.d.act('slotPick', { mixer: '0', slot: '0' }); }],
+    after: async (c) => { closeEffectWins(c); c.d.ui().mixerSlot = -1; redrawAll(c); },
     sameWidthOk: true,
+  },
+  // Items 116 and 118: an effect in its own window, with its picture. Its knobs turned, its choices
+  // switched and it switched off: the head, the picture and the other controls stay put.
+  {
+    item: 'F2', name: 'effect window (distortion): every knob at its lowest, highest and a middle value, all values on show',
+    prep: async (c) => { await openEffectWin(c, 'distortion'); showAllValues(c, true); },
+    subject: (c) => valuesBox(c, c.q('.fxw-body')),
+    around: (c) => [c.q('.fxw-picture'), ...kids(c.q('.fxw-head')), ...all(c.q('.fxw-body'), '.knob, .choice, .toggle, .fx-row')],
+    states: [0, 1, 0.37, 0.5].map((f) => (/** @type {Ctx} */ c) => { setAll(c, c.q('.fxw-body'), f); }),
+    after: (c) => { showAllValues(c, false); },
+  },
+  {
+    item: 'F3', name: 'effect window (distortion): its character through all eight, Auto gain off and on, the effect off and on',
+    subject: (c) => c.q('.fxw-body .choice') || c.q('.fxw'),
+    text: (c) => (c.q('.fxw-body .choice') || { textContent: '' }).textContent + ' ' + c.qa('.fxw-body .toggle.is-on').length + ' ' + (c.q('.fxw.is-off') ? 'off' : 'on'),
+    around: (c) => [c.q('.fxw-picture'), ...kids(c.q('.fxw-head')), ...all(c.q('.fxw-body'), '.knob, .toggle')],
+    states: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => (/** @type {Ctx} */ c) => { setChoices(c, c.q('.fxw-body'), i); }).concat([
+      (c) => { effectFlag(c, 'auto', 0); },
+      (c) => { effectFlag(c, 'auto', 1); },
+      (c) => { const fx = shownEffect(c); if (fx) c.d.store.request({ op: 'mixFxSet', fxId: fx, key: 'on', value: false }); },
+      (c) => { const fx = shownEffect(c); if (fx) c.d.store.request({ op: 'mixFxSet', fxId: fx, key: 'on', value: true }); },
+    ]),
+    sameWidthOk: true,
+  },
+  {
+    item: 'F4', name: 'effect window: the same window shown with each effect type in turn (its head and the picture keep their size)',
+    subject: (c) => c.q('.fxw-name') || c.q('.fxw'),
+    around: (c) => [c.q('.fxw-picture'), c.q('.fxw-power'), c.q('.fxw-mix')],
+    states: ['eq', 'filter', 'delay', 'reverb', 'compressor', 'limiter', 'clipper', 'pump', 'chorus', 'flanger', 'phaser', 'crusher', 'tape', 'squash', 'utility', 'distortion'].map((t) => (/** @type {Ctx} */ c) => {
+      const fx = shownEffect(c);
+      if (fx) c.d.store.request({ op: 'mixFxSet', fxId: fx, key: 'type', value: t });
+    }),
+    after: (c) => { closeEffectWins(c); c.d.ui().mixerSlot = -1; redrawAll(c); },
   },
   // Step 53b: routes between mixer tracks, at the foot of the strips (an arrow, a route knob, the
   // dot of the picked strip, the "goes nowhere" sign over the slot marks) and under the slots.

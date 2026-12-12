@@ -132,3 +132,104 @@ export function eqPosFreq(pos) {
 export function reductionDb(gain) {
   return gain >= 1 ? 0 : -20 * Math.log10(Math.max(1e-6, gain));
 }
+
+// ---- item 118: the effect windows' pictures ----
+
+/**
+ * The curve of a distortion character (sound version 2), for its picture: the same curves as
+ * engine/dsp/fx/distortion.js distCurve (engine-check group fx118 compares the two).
+ * @param {number} mode   0 Soft, 1 Hard, 2 Fold, 3 Crush (a staircase: see distPictureOut), 4 Tube,
+ *                        5 Rectify, 6 Fuzz, 7 Warm
+ * @param {number} u      the sound after drive and bias
+ * @param {any} d2        tuning engine.fx.distortion2
+ * @returns {number}
+ */
+export function distPictureCurve(mode, u, d2) {
+  const neg = mode === 6 ? d2.fuzzNeg : d2.tubeNeg;
+  switch (mode) {
+    case 1: return u > 1 ? 1 : u < -1 ? -1 : u;
+    case 2: return Math.sin(u * Math.PI * 0.5);
+    case 4: return u >= 0 ? Math.tanh(u) : neg * Math.tanh(u / neg);
+    case 5: return Math.tanh(Math.abs(u));
+    case 6: return u > 1 ? 1 : u < -neg ? -neg : u;
+    case 7: return u / (1 + Math.abs(u));
+    default: return Math.tanh(u);
+  }
+}
+
+/**
+ * What a distortion makes of one input value x (-1..1), for its picture: drive, bias, the curve,
+ * the curve's own offset taken back (version 2). Crush: the bits its drive leaves.
+ * @param {Object<string, number>} p   the effect's params
+ * @param {number} x
+ * @param {any} d2                     tuning engine.fx.distortion2
+ * @param {number[]} crushBits         tuning engine.fx.crushBits
+ * @returns {number}
+ */
+export function distPictureOut(p, x, d2, crushBits) {
+  const mode = Math.max(0, Math.min(7, Math.round(p.mode || 0)));
+  const drive = Math.max(0, Math.min(1, p.drive || 0));
+  if (mode === 3) {
+    const bits = crushBits[0] + (crushBits[1] - crushBits[0]) * drive;
+    const steps = Math.pow(2, bits - 1);
+    return Math.round(x * steps) / steps;
+  }
+  const top = mode === 2 ? d2.foldDb : mode === 5 ? d2.rectifyDb : d2.driveDb;
+  const g = Math.pow(10, (drive * top + (mode === 6 ? d2.fuzzExtraDb : 0)) / 20);
+  const b = (Number.isFinite(p.bias) ? p.bias : 0) * d2.biasMax;
+  return distPictureCurve(mode, g * x + b, d2) - distPictureCurve(mode, b, d2);
+}
+
+/**
+ * A compressor's output level for an input level (dB), with its soft knee (the usual quadratic
+ * knee), make-up left out.
+ * @param {number} inDb
+ * @param {number} thr
+ * @param {number} ratio
+ * @param {number} knee
+ * @returns {number}
+ */
+export function compOutDb(inDb, thr, ratio, knee) {
+  const over = inDb - thr;
+  const r = Math.max(1, ratio);
+  if (knee > 0 && Math.abs(over) <= knee / 2) return inDb + ((1 / r - 1) * (over + knee / 2) * (over + knee / 2)) / (2 * knee);
+  return over > 0 ? thr + over / r : inDb;
+}
+
+/**
+ * The filter effect's response for its picture (dB at hz): the textbook 2-pole shapes (two of them
+ * for the 24 dB types), with a resonance peak that grows with Resonance. A picture of the shape,
+ * not a measurement of the synth's filter stages.
+ * @param {number} mode    0 Low 12, 1 Low 24, 2 High 12, 3 High 24, 4 Band, 5 Notch
+ * @param {number} cutoff
+ * @param {number} res     0..1
+ * @param {number} hz
+ * @returns {number}
+ */
+export function filterPictureDb(mode, cutoff, res, hz) {
+  const q = 0.6 + 9 * res * res;
+  const w = hz / Math.max(1, cutoff);
+  const w2 = w * w;
+  const den = (1 - w2) * (1 - w2) + (w / q) * (w / q);
+  let mag2;
+  if (mode === 0 || mode === 1) mag2 = 1 / den;
+  else if (mode === 2 || mode === 3) mag2 = (w2 * w2) / den;
+  else if (mode === 4) mag2 = (w / q) * (w / q) / den;
+  else mag2 = ((1 - w2) * (1 - w2)) / den;
+  const db = 10 * Math.log10(Math.max(1e-12, mag2));
+  return mode === 1 || mode === 3 ? 2 * db : db;
+}
+
+/**
+ * The pump's duck shape (0..1 along the release, 0 = the dip): the same curve as the engine's
+ * (engine/dsp/paramMap.js shapeCurve).
+ * @param {number} t
+ * @param {number} curve   -1..1
+ * @returns {number}
+ */
+export function pumpPictureCurve(t, curve) {
+  const c = curve < -1 ? -1 : curve > 1 ? 1 : curve;
+  const x = t < 0 ? 0 : t > 1 ? 1 : t;
+  if (c === 0) return x;
+  return Math.pow(x, Math.pow(2, c * 3));
+}

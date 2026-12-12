@@ -62,6 +62,13 @@ export const MSG_TABLE = 'table';
 export const MSG_WATCH = 'watch';
 
 /**
+ * Item 116: the effects whose window is open. Carries { ids: string[] } (effect ids, a handful at
+ * most; [] = none). The meter then carries `fxv`: by effect id, [loudest in, loudest out] since the
+ * last meter.
+ */
+export const MSG_WATCH_FX = 'watchFx';
+
+/**
  * A sound for the sound bank. Carries { key, sound: { rate, peak, levels: Float32Array[][] } }
  * (key "builtin:<id>", later "file:<id>"; levels[0] = the sound's own 1 or 2 channels, then
  * copies at half the rate each). Every array is handed over (transferred), not copied.
@@ -150,6 +157,8 @@ export const MSG_SOUND_MADE = 'soundMade';
  * @property {Object<string, number>} gr      per compressor (by effect id, every chain: instruments' own
  *                                    effects and every mixer slot, the master's too): the smallest gain
  *                                    it used since the last meter (1 = it did not turn down)
+ * @property {Object<string, number[]>} [fxv]  item 116: per effect with an open window (MSG_WATCH_FX), by
+ *                                    effect id: [loudest sample in, loudest sample out] since the last meter
  * @property {Object<string, Float64Array>} bands  per Band Squash (by effect id, item 71): six numbers,
  *                                    per band (low, mid, high) the most it lifted then the most it turned
  *                                    down since the last meter, both in dB (0 = not at all)

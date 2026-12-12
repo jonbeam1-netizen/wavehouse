@@ -389,15 +389,17 @@ function createBandMeter() {
  * @param {Effect} fx
  * @param {string} scope          'fx:<trackId>:<fxId>' or 'slot:<fxId>'
  * @param {LinkChoice|null} link  the "Follow" / "Listen to" choice (a pump or a compressor), or null
+ * @param {{noPicture?: boolean}} [opts]  noPicture: leave out the EQ's small picture (an effect window
+ *                                draws its own, bigger one; item 118)
  * @returns {{el: HTMLElement, update: (fx: Effect, ui: UiState) => void, meter: ((gain: number, now: number) => void)|null, bands: ((vals: ArrayLike<number>|undefined, now: number) => void)|null}}
  *   meter: the gain-reduction meter (compressor, limiter, soft clipper); bands: Band Squash's meter
  */
-export function createFxBody(defs, fx, scope, link) {
+export function createFxBody(defs, fx, scope, link, opts) {
   const type = defs.effects.types[fx.type];
   const body = W.el('div', 'fx-body');
 
   // Its picture, if it has one.
-  const eq = fx.type === 'eq' ? createEqPicture() : null;
+  const eq = fx.type === 'eq' && !(opts && opts.noPicture) ? createEqPicture() : null;
   const gr = Object.prototype.hasOwnProperty.call(GR_WORDS, fx.type) ? createGrMeter(fx.type) : null;
   if (eq) body.append(eq.el);
   const bandMeter = fx.type === 'squash' ? createBandMeter() : null;

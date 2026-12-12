@@ -288,6 +288,29 @@ export function createWindowActions(deps) {
     openInstrument,
     phoneTab,
     /**
+     * Item 116: opens a mixer slot's effect in an effect window (its own, a free one, or the one
+     * furthest back) and brings it to the front. On a phone the mixer stays the tab on show.
+     * @param {string} fxId
+     * @returns {void}
+     */
+    openEffect(fxId) {
+      if (ui.phone || !fxId) return;
+      const id = wm.fx.open(fxId);
+      if (!id) return;
+      focusOn(id);
+      changed(false);
+    },
+    /**
+     * The song changed: an effect window whose effect is no longer in any mixer slot closes.
+     * @returns {void}
+     */
+    effectsChanged() {
+      /** @type {Set<string>} */
+      const have = new Set();
+      for (const mt of store.song.mixer) for (const f of mt.slots) if (f) have.add(f.id);
+      if (wm.fx.prune((fxId) => have.has(fxId))) { sync(); redraw('layout'); }
+    },
+    /**
      * A song was opened or started: the workspace shows, with the layout this PC was left in.
      * @returns {void}
      */
@@ -398,7 +421,9 @@ export function createWindowActions(deps) {
         }
         case A.ACTION_WIN_CLOSE: {
           const id = String(a.id || '');
-          if (wm.inst.isInst(id)) wm.inst.close(id); else wm.hide(id);
+          if (wm.inst.isInst(id)) wm.inst.close(id);
+          else if (wm.fx.isFx(id)) wm.fx.close(id);
+          else wm.hide(id);
           ui.win.layout = '';
           changed(false);
           return true;

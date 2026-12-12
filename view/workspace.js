@@ -45,6 +45,7 @@ import { createControlMenus } from './synth/controlMenu.js';
 import { clipTickAt } from './autoView.js';
 import { soundEntry, dropOutcome } from './soundBank.js';
 import { createPhoneBar } from './phoneBar.js';
+import { createFxWindow } from './fxWindow.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Defs} Defs */
@@ -117,6 +118,45 @@ export function createWorkspace(ctx) {
   }
   /** @type {Map<string, ReturnType<typeof createInstrumentPanel>>} */
   const instPanels = new Map();
+
+  // ---- the effect windows (item 116): an effect window's pane is made the first time it opens ----
+  /** @type {string[]} */
+  const fxIds = [];
+  for (const d of config.windows || []) {
+    if (d.kind !== 'effect') continue;
+    fxIds.push(d.id);
+    for (let n = 2; n <= (config.maxEffectWindows || 1); n++) fxIds.push(d.id + n);
+  }
+  /** @type {Map<string, ReturnType<typeof createFxWindow>>} */
+  const fxPanes = new Map();
+
+  /**
+   * The pane of an effect window, made when first asked for.
+   * @param {string} winId
+   * @returns {ReturnType<typeof createFxWindow>}
+   */
+  function fxPane(winId) {
+    let p = fxPanes.get(winId);
+    if (p) return p;
+    p = createFxWindow({ defs, tuning: /** @type {any} */ (ctx).tuning });
+    const base = defOf(fxIds[0]);
+    area.add(Object.assign({}, base, { id: winId }), { el: p.el });
+    fxPanes.set(winId, p);
+    return p;
+  }
+
+  /**
+   * Runs something for every effect window that shows, with the effect it shows.
+   * @param {UiState} ui
+   * @param {(p: ReturnType<typeof createFxWindow>, fxId: string, winId: string) => void} fn
+   * @returns {void}
+   */
+  function eachFx(ui, fn) {
+    for (const id of fxIds) {
+      if (!shown(ui, id)) continue;
+      fn(fxPane(id), (ui.win.fx && ui.win.fx[id]) || '', id);
+    }
+  }
   /** Surfaces of panes made so far; main.js registers them with the input layer. */
   /** @type {import('../input/surfaces.js').Surface[]} */
   const surfaces = [{ name: 'piano', element: strip.canvas, hit: strip.hit }, ...seq.surfaces, ...roll.surfaces, ...playlist.surfaces, ...autoPane.surfaces];
@@ -315,6 +355,8 @@ export function createWorkspace(ctx) {
     area.title('keys', t ? t.name : '');
     const clip = song.autos && ui.auto.clipId ? song.autos[ui.auto.clipId] : null;
     area.title('automation', clip ? clip.name || 'Clip' : '');
+    // Each effect window says which effect it shows and where it sits (item 116).
+    eachFx(ui, (p, fxId, id) => area.title(id, p.title(song, fxId)));
   }
 
   /**
@@ -332,6 +374,7 @@ export function createWorkspace(ctx) {
     else if (id === 'mixer') mixer.update(song, ui);
     else if (id === 'keys') drawPiano(ui);
     else if (id === 'automation') autoPane.update(song, ui);
+    else if (fxIds.includes(id)) fxPane(id).update(song, ui, (ui.win.fx && ui.win.fx[id]) || '');
     else if (instIds.includes(id)) {
       const slot = ui.win.inst.slots[id];
       if (!slot) return;
@@ -355,6 +398,7 @@ export function createWorkspace(ctx) {
     W.setClass(main, 'has-side', ui.browserOpen);
     // Instrument windows that show need their panel (and frame) before the frames are placed.
     for (const id of instIds) if (shown(ui, id)) instPanel(id);
+    for (const id of fxIds) if (shown(ui, id)) fxPane(id);
     const resized = area.apply(ui.win);
     placePiano(ui);
     tray.update(song, ui);
@@ -456,6 +500,7 @@ export function createWorkspace(ctx) {
       if (shown(ui, 'playlist')) playlist.update(song, ui, session);
       if (shown(ui, 'mixer')) mixer.update(song, ui);
       if (shown(ui, 'automation')) autoPane.update(song, ui);
+      eachFx(ui, (p, fxId) => p.update(song, ui, fxId));
       drawToast(ui);
       drawPresence(ui);
       top.update(song, ui, status);
@@ -503,12 +548,17 @@ export function createWorkspace(ctx) {
     auto(song, ui) { if (shown(ui, 'automation')) autoPane.update(song, ui); drawTitles(song, ui); },
     /** What is under the pointer in the Automation window. @param {UiState} ui */
     autoHover(ui) { if (shown(ui, 'automation')) autoPane.hover(ui); },
-    /** @param {Song} song @param {UiState} ui */
-    mixer(song, ui) { if (shown(ui, 'mixer')) mixer.update(song, ui); drawTitles(song, ui); },
+    /** The mixer, and the effect windows (their effects sit in its slots). @param {Song} song @param {UiState} ui */
+    mixer(song, ui) {
+      if (shown(ui, 'mixer')) mixer.update(song, ui);
+      eachFx(ui, (p, fxId) => p.update(song, ui, fxId));
+      drawTitles(song, ui);
+    },
     /** @param {Song} song @param {UiState} ui */
     /** The effects racks (the mixer's and the instrument windows'). @param {Song} song @param {UiState} ui */
     fx(song, ui) {
       if (shown(ui, 'mixer')) mixer.update(song, ui);
+      eachFx(ui, (p, fxId) => p.update(song, ui, fxId));
       inst.fx(song, ui);
     },
     /** @param {UiState} ui */
@@ -544,6 +594,7 @@ export function createWorkspace(ctx) {
       if (shown(ui, 'pianoroll')) roll.playhead(at);
       if (shown(ui, 'playlist')) playlist.playhead(m.playing && m.mode === 'song' ? m.step : null);
       if (shown(ui, 'mixer')) mixer.meter(m, now);
+      eachFx(ui, (p) => p.live(m, song, now));
       // Where the song is inside the clip on show in the Automation window.
       if (shown(ui, 'automation')) autoPane.playhead(m.playing && m.mode === 'song' && ui.auto.clipId ? clipTickAt(song, ui.auto.clipId, m.step) : -1);
     },
