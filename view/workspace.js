@@ -146,6 +146,11 @@ export function createWorkspace(ctx) {
     const base = defOf(fxIds[0]);
     area.add(Object.assign({}, base, { id: winId }), { el: p.el });
     fxPanes.set(winId, p);
+    // Item 118b: the EQ picture's draggable dots.
+    for (const s of p.surfaces) {
+      surfaces.push(s);
+      if (api.onSurface) api.onSurface(s);
+    }
     return p;
   }
 

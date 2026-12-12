@@ -15,6 +15,7 @@ import { waveMarksHandler } from './surfaces/waveMarks.js';
 import { keyPickHandler } from './surfaces/keyPick.js';
 import { autoEditHandler } from './surfaces/autoEdit.js';
 import { scrollStripHandler } from './surfaces/scrollStrip.js';
+import { eqBandsHandler } from './surfaces/eqBands.js';
 
 /**
  * What a view registers.
@@ -80,4 +81,6 @@ export const SURFACE_HANDLERS = {
   keyPick: keyPickHandler,
   autoEdit: autoEditHandler,
   scrollStrip: scrollStripHandler,
+  // Item 118b: the EQ's band dots in its effect window.
+  eqBands: eqBandsHandler,
 };
