@@ -23,6 +23,8 @@
 // Recorded again for song format 15 (the last FL playlist bits): blocks muted and unmuted (placeSet
 // muted, one undone, a muted copy put in), lanes named and coloured (laneSet name / color), and a lane
 // inserted the way the playlist does it (one batch of placeSet lane and laneSet).
+// Recorded again for song format 17 (item 118): effects' sound versions (an effect put in without one
+// keeps version 1, a fresh one is 2, "Use today's sound" sets it to 2, one undone).
 
 import { createSong, createTrack, createPattern, createEffect, createSlotEffect } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
@@ -271,6 +273,14 @@ export function makeRecording() {
   const putBack = add({ op: 'mixFxRemove', mixer: 1, slot: 0, fxId: 'fx-5' });
   add(putBack);
   add({ op: 'mixSet', mixer: 3, key: 'solo', value: false });
+  // Song format 17 (item 118): a gate from an older song (no sound version: it keeps version 1), then
+  // given today's sound, once undone; a fresh gate has version 2.
+  const oldGate = createSlotEffect(defs, 'gate', 'fx-6');
+  delete /** @type {any} */ (oldGate.params).gen;
+  add({ op: 'mixFxPut', mixer: 2, slot: 0, effect: oldGate });
+  add(add({ op: 'mixFxParam', fxId: 'fx-6', param: 'gen', value: 2 }));
+  add({ op: 'mixFxPut', mixer: 2, slot: 1, effect: createSlotEffect(defs, 'gate', 'fx-7') });
+  add({ op: 'mixFxParam', fxId: 'fx-7', param: 'gen', value: 1 });
 
   // The sampler (song format 6): a sampler with its sound, knobs, a patch with another sound, its
   // notes; kit pads that play bank sounds; the sampler removed and put back.

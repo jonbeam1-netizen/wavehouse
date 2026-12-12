@@ -118,6 +118,29 @@ function asFormat13(song) {
 }
 
 /**
+ * A converted song's effects without what format 17 added (item 118): the sound version an older
+ * effect keeps (gen 1), and a distortion's new knobs at their defaults (bias 0, low cut 20 Hz = off,
+ * Auto gain on). An effect with anything else keeps them, so a compare then fails. Changed in place.
+ * @param {any} song
+ * @returns {any}
+ */
+function withoutEffectGen(song) {
+  /** @param {any} fx */
+  const strip = (fx) => {
+    if (!fx || !fx.params) return;
+    if (fx.params.gen === 1) delete fx.params.gen;
+    if (fx.type === 'distortion') {
+      if (fx.params.bias === 0) delete fx.params.bias;
+      if (fx.params.lowCut === 20) delete fx.params.lowCut;
+      if (fx.params.auto === 1) delete fx.params.auto;
+    }
+  };
+  for (const t of Object.values(song.tracks || {})) for (const fx of /** @type {any} */ (t).effects || []) strip(fx);
+  for (const m of song.mixer || []) for (const fx of /** @type {any} */ (m).slots || []) strip(fx);
+  return song;
+}
+
+/**
  * A song of format 15 (play-test 0.007, before per-step pitch and note mute) made from today's: no
  * `semis` and no `mute` on any note.
  * @param {any} song   a song of today's format
@@ -126,6 +149,7 @@ function asFormat13(song) {
 function asFormat15(song) {
   const raw = clone(song);
   raw.format = 15;
+  withoutEffectGen(raw);
   for (const p of Object.values(raw.patterns || {})) {
     for (const part of Object.values(/** @type {any} */ (p).parts || {})) {
       for (const n of Object.values(/** @type {any} */ (part).notes || {})) { delete n.semis; delete n.mute; }
@@ -518,8 +542,10 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     const o = openAnySong(raw, defs);
     const s = /** @type {any} */ (o.song);
     if (!s || !o.converted) return 'did not open converted: ' + o.reason;
+    // Format 17: its distortion keeps sound version 1 (compared without it, as the file had none).
+    const asIs = withoutEffectGen(clone(s));
     for (let m = 0; m < s.mixer.length; m++) {
-      const a = Object.assign({}, s.mixer[m]);
+      const a = Object.assign({}, asIs.mixer[m]);
       delete a.routes;
       if (JSON.stringify(a) !== JSON.stringify(raw.mixer[m])) return 'mixer ' + m + ' changed';
       if (JSON.stringify(s.mixer[m].routes) !== (m === 0 ? '[]' : '[{"to":0,"amount":1}]')) return 'mixer ' + m + ' routes ' + JSON.stringify(s.mixer[m].routes);
@@ -585,7 +611,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
       for (const p of Object.keys(raw.tracks[id].params)) if (s.tracks[id].params[p] !== raw.tracks[id].params[p]) return 'track ' + id + ' knob ' + p;
       for (const key of ['pan', 'volume', 'mixer', 'mute', 'solo']) if (s.tracks[id][key] !== raw.tracks[id][key]) return 'track ' + id + ' ' + key;
     }
-    return s.format === FORMAT && s.panLaw === 'old' && o.converted.from === 8 && JSON.stringify(s.autos) === '{}' && JSON.stringify(s.mixer) === JSON.stringify(raw.mixer) &&
+    return s.format === FORMAT && s.panLaw === 'old' && o.converted.from === 8 && JSON.stringify(s.autos) === '{}' && JSON.stringify(withoutEffectGen(clone(s)).mixer) === JSON.stringify(raw.mixer) &&
       JSON.stringify(withoutNoteDefaults(s.patterns)) === JSON.stringify(raw.patterns) && JSON.stringify(Object.values(s.placements).map((/** @type {any} */ p) => { const c = Object.assign({}, p); delete c.muted; return c; })) === JSON.stringify(Object.values(raw.placements)) && notes.length > 40 || 'something else changed';
   });
   check('the pan laws: in the middle both give exactly 1 and 1; the old one is the balance of format 8; the even one keeps left² + right² the same everywhere', () => {
@@ -667,6 +693,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     delete same.lanes;
     for (const p of Object.values(/** @type {Object<string, any>} */ (same.placements || {}))) delete p.muted;
     withoutNoteSemis(same);
+    withoutEffectGen(same);
     same.tracks = withoutNewKnobs(withoutArpDefaults(same.tracks, defs), raw);
     const notes = Object.values(s.patterns).flatMap((/** @type {any} */ p) => Object.values(p.parts).flatMap((/** @type {any} */ part) => Object.values(part.notes)));
     return s.format === FORMAT && o.converted.from === 9 && JSON.stringify(s.autos) === '{}' && s.panLaw === 'even' && hashSong(same) === hashSong(raw) &&
@@ -713,6 +740,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     delete same.lanes;
     for (const p of Object.values(/** @type {Object<string, any>} */ (same.placements || {}))) delete p.muted;
     withoutNoteSemis(same);
+    withoutEffectGen(same);
     same.tracks = withoutNewKnobs(withoutArpDefaults(same.tracks, defs), raw);
     const arpsOff = Object.values(s.tracks).every((/** @type {any} */ t) => t.arp && t.arp.mode === 0);
     return raw.format === 10 && s.format === FORMAT && o.converted.from === 10 && arpsOff && Object.keys(s.autos).length > 0 && hashSong(same) === hashSong(raw) || 'something changed';
@@ -763,6 +791,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     delete same.lanes;
     for (const p of Object.values(/** @type {Object<string, any>} */ (same.placements || {}))) delete p.muted;
     withoutNoteSemis(same);
+    withoutEffectGen(same);
     for (const id of Object.keys(same.tracks)) { delete same.tracks[id].preset; same.tracks[id].solo = raw.tracks[id].solo; }
     withoutNewKnobs(same.tracks, raw);
     same.mixer.forEach((/** @type {any} */ m, /** @type {number} */ n) => { m.solo = raw.mixer[n].solo; });
@@ -814,6 +843,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     delete same.lanes;
     for (const p of Object.values(/** @type {Object<string, any>} */ (same.placements || {}))) delete p.muted;
     withoutNoteSemis(same);
+    withoutEffectGen(same);
     for (const id of Object.keys(same.tracks)) delete same.tracks[id].curves;
     // Batch 5a (inside format 13): every converted route is on, as it always sounded.
     const allOn = Object.values(s.tracks).every((/** @type {any} */ t) => t.mods.every((/** @type {any} */ m) => m.on === true));
@@ -863,6 +893,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     let played = true;
     for (const p of Object.values(/** @type {Object<string, any>} */ (same.placements))) { if (p.muted !== false) played = false; delete p.muted; }
     withoutNoteSemis(same);
+    withoutEffectGen(same);
     // Batch 5a: a route left without `on` opens switched on (`on: true`); the file had none.
     let allOn = true;
     for (const t of Object.values(/** @type {Object<string, any>} */ (same.tracks))) {
@@ -887,6 +918,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     back.format = 14;
     for (const p of Object.values(/** @type {Object<string, any>} */ (back.placements))) delete p.muted;
     withoutNoteSemis(back);
+    withoutEffectGen(back);
     return out.format === 15 && conv.from === 14 && out.placements.b1.muted === false && out.placements.b2.muted === false &&
       JSON.stringify(out.lanes) === '{"5":{"muted":true}}' && JSON.stringify(raw) === before && JSON.stringify(back) === before &&
       hashSong(/** @type {any} */ (cleanSong(clone(conv.raw), defs))) === hashSong(s) || JSON.stringify(out.placements);
@@ -919,6 +951,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     let played = true;
     for (const p of Object.values(/** @type {Object<string, any>} */ (same.placements))) { if (p.muted !== false) played = false; delete p.muted; }
     withoutNoteSemis(same);
+    withoutEffectGen(same);
     return raw.format === 14 && s.format === FORMAT && o.converted.from === 14 && JSON.stringify(s.lanes) === '{"2":{"muted":true},"6":{"muted":true}}' && played &&
       hashSong(same) === hashSong(raw) || 'something changed: ' + JSON.stringify(s.lanes);
   });
@@ -937,6 +970,9 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     }
     const same = asFormat15(s);
     same.name = raw.name;
+    // Format 17 (item 118): its distortion keeps the sound it had (sound version 1).
+    const dist = s.mixer.flatMap((/** @type {any} */ m) => m.slots).filter((/** @type {any} */ f) => f && f.type === 'distortion');
+    if (!dist.length || !dist.every((/** @type {any} */ f) => f.params.gen === 1)) return 'its distortion did not keep sound version 1';
     return raw.format === 15 && s.format === FORMAT && o.converted.from === 15 && notes > 0 && plain === notes && s.placements.c1.muted === true &&
       hashSong(same) === hashSong(raw) || 'something changed: ' + plain + ' of ' + notes + ' notes plain';
   });
