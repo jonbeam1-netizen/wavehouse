@@ -68,6 +68,24 @@ body.is-working { overflow: hidden; }
     var(--desk-bg);
 }
 
+/* Item 119: the scope behind the windows (view/scope.js): under every window, never in the way. */
+.desk-scope {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.desk-scope[hidden] { display: none; }
+/* Its button in the top bar: drawn in lines (a round screen with a figure of eight). */
+.tbtn.scope-btn svg { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; stroke-linecap: round; }
+.desk-scope canvas {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
 /* The snap guides: where the window being moved or resized will catch. */
 .desk-guide {
   position: absolute;

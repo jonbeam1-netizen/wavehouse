@@ -42,7 +42,7 @@
 import * as W from './widgets/index.js';
 import { STEPS_PER_BAR } from '../song/song.js';
 import {
-  ACTION_PLAY_TOGGLE, ACTION_STOP, ACTION_UNDO, ACTION_REDO, ACTION_TOGGLE_MUTE, ACTION_FULLSCREEN, ACTION_PANE_TOGGLE, ACTION_MENU, ACTION_SONG_RENAME_START, ACTION_SONG_RENAME,
+  ACTION_PLAY_TOGGLE, ACTION_STOP, ACTION_UNDO, ACTION_REDO, ACTION_TOGGLE_MUTE, ACTION_FULLSCREEN, ACTION_SCOPE_TOGGLE, ACTION_PANE_TOGGLE, ACTION_MENU, ACTION_SONG_RENAME_START, ACTION_SONG_RENAME,
   ACTION_REC_TOGGLE, ACTION_METRONOME_TOGGLE, ACTION_COUNT_IN_STEP, ACTION_REC_SNAP_TOGGLE, ACTION_CANCEL, ACTION_TAP_TEMPO, ACTION_LOOP_TOGGLE,
 } from '../input/actions.js';
 import { createSongMenu, createOnlinePanel, createAgreeDialog, createMineAskDialog } from './dialogs.js';
@@ -69,6 +69,7 @@ import { createHelpScreen } from './helpScreen.js';
  * @property {string} engine         'off' | 'starting' | 'running' | 'failed'
  * @property {string} [engineError]  why it failed
  * @property {boolean} [metronome]   item 57: this player's click is on
+ * @property {boolean} [scope]       item 119: this player's scope behind the windows is on
  * @property {boolean} [loop]        batch 2 (item 23 E): the room's loop is on (Song mode plays the loop region)
  * @property {number} [countIn]      bars of count-in before recording (0, 1, 2)
  * @property {boolean} [recSnap]     notes played while recording snap to the grid
@@ -115,6 +116,8 @@ const SPEAKER_OFF = 'M2 6h3l4-3v10l-4-3H2zM11 6l4 4M15 6l-4 4';
 /** Item 68: four corners pointing out (fill the screen) and pointing in (go back). */
 const FULL_IN = 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4';
 const FULL_OUT = 'M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4';
+/** Item 119: the scope: a round screen with a leaning figure of eight (a Lissajous) on it. */
+const SCOPE = 'M8 1.75a6.25 6.25 0 1 0 0 12.5a6.25 6.25 0 1 0 0-12.5zM8 8C11.13 7.38 11.98 5.91 9.9 4.71C7.82 3.51 6.97 4.98 8 8C9.03 11.02 8.18 12.49 6.1 11.29C4.02 10.09 4.87 8.62 8 8z';
 
 /**
  * @param {{defs: Defs, name: string, playtest: string, date: string, windows: any, hints?: any, keymap?: any, phone?: boolean}} ctx
@@ -280,6 +283,9 @@ export function createTopBar(ctx) {
   // Item 68: the whole page fills the screen, or goes back (Esc too).
   const full = iconButton(ACTION_FULLSCREEN, 'Fill the screen', FULL_IN);
   full.classList.add('line-icon', 'full-btn');
+  // Item 119: the scope behind the windows, beside Fullscreen. Its picture never changes (lit when on).
+  const scopeBtn = iconButton(ACTION_SCOPE_TOGGLE, 'Show the scope behind the windows', SCOPE);
+  scopeBtn.classList.add('line-icon', 'scope-btn');
 
   // The column at the left, and a button for every floating window.
   const views = W.el('div', 'view-toggles');
@@ -383,7 +389,7 @@ export function createTopBar(ctx) {
       W.group('more-row more-head', [brand, songBox]),
       W.group('more-row', [W.group('topbar-cluster topbar-group', [loopBtn, rec]), W.group('topbar-cluster topbar-group rec-group', [metro, countBtn, snapBtn]), W.group('topbar-cluster topbar-group', [tapBtn])]),
       W.group('more-row', [onlineBox, engineNote]),
-      W.group('more-row', [W.group('topbar-cluster cl-out', [load, W.group('topbar-group out-group', [volume.el, mute]), W.group('topbar-group full-group', [full])])]),
+      W.group('more-row', [W.group('topbar-cluster cl-out', [load, W.group('topbar-group out-group', [volume.el, mute]), W.group('topbar-group full-group', [scopeBtn, full])])]),
     );
     const help = createHelpScreen({ keymap: ctx.keymap || null, hints: ctx.hints || null });
     phoneHelp = help;
@@ -407,7 +413,7 @@ export function createTopBar(ctx) {
     engineNote,
     W.group('topbar-cluster cl-out', [load, meter.el, div(),
       W.group('topbar-group out-group', [volume.el, mute]), div(),
-      W.group('topbar-group full-group', [full])]),
+      W.group('topbar-group full-group', [scopeBtn, full])]),
   );
   // Batch 6: the shortcut help screen (F1, Song File ▸ Shortcuts…).
   const help = phoneHelp || createHelpScreen({ keymap: ctx.keymap || null, hints: ctx.hints || null });
@@ -596,6 +602,9 @@ export function createTopBar(ctx) {
       const path = /** @type {SVGPathElement} */ (mute.querySelector('path'));
       const want = muted ? SPEAKER_OFF : SPEAKER;
       if (path.getAttribute('d') !== want) path.setAttribute('d', want);
+      W.setClass(scopeBtn, 'is-lit', !!s.scope);
+      scopeBtn.setAttribute('aria-pressed', s.scope ? 'true' : 'false');
+      scopeBtn.setAttribute('aria-label', s.scope ? 'Hide the scope behind the windows' : 'Show the scope behind the windows');
       W.setClass(full, 'is-lit', !!ui.fullscreen);
       full.setAttribute('aria-pressed', ui.fullscreen ? 'true' : 'false');
       full.setAttribute('aria-label', ui.fullscreen ? 'Leave fullscreen (Esc)' : 'Fill the screen');

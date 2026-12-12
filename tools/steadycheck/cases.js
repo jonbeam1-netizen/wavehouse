@@ -570,6 +570,18 @@ export const CASES = [
     after: (c) => { c.d.act('fullscreenState', { on: false }); },
     sameWidthOk: true,
   },
+  {
+    item: 'T13', name: 'top bar: the scope button on, off, on (item 119: it lights, the scope shows behind the windows, nothing beside it moves)',
+    subject: (c) => c.q('.topbar .scope-btn'),
+    text: (c) => { const b = c.q('.topbar .scope-btn'); return b ? (b.getAttribute('aria-pressed') || '') : '(none)'; },
+    around: (c) => [...barKids(c), ...all(c.q('.topbar'), '.tbtn, .pill-btn, .view-toggle')],
+    states: [true, false, true].map((on) => (/** @type {Ctx} */ c) => {
+      const b = c.q('.topbar .scope-btn');
+      if (b && (b.getAttribute('aria-pressed') === 'true') !== on) c.d.act('scopeToggle');
+    }),
+    after: (c) => { const b = c.q('.topbar .scope-btn'); if (b && b.getAttribute('aria-pressed') === 'true') c.d.act('scopeToggle'); },
+    sameWidthOk: true,
+  },
   // Batch 1 (item 23 D): Tap tempo. Taps light the button and the tempo box shows the tapped tempo;
   // after the pause the song's tempo is set (one edit; undone after).
   ...[1920, 1366].map((w) => /** @type {Case} */ ({

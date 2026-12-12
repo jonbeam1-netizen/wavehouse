@@ -472,6 +472,10 @@ const VIEWS = {
   'hint-button': [...START, { layout: 'default' }, { song: true }, { hover: ['[data-action="metronomeToggle"]'] }],
   'hint-block': [...START, { layout: 'default' }, { song: true }, { only: 'playlist' }, { act: ['playlistFit'] }, { hover: ['.pl-canvas', 0, 0.2, 0.12] }],
   'hint-windows': [...START, { layout: 'default' }, { song: true }, { act: ['menu', { id: 'windows' }] }, { hover: ['.wins-pop [data-action="paneToggle"]'] }],
+  // Item 119: the scope behind the windows, fed a test figure (headless runs have no sound).
+  'b119-scope': [...START, { layout: 'default' }, { song: true }, { act: ['scopeToggle'] }, { scopeTest: [2, 3], wait: 1500 }],
+  'b119-scope-desk': [...START, { layout: 'default' }, { song: true }, { hideAll: true }, { act: ['scopeToggle'] }, { scopeTest: [2, 3], wait: 1500 }],
+  'b119-scope-silent': [...START, { layout: 'default' }, { song: true }, { hideAll: true }, { act: ['scopeToggle'], wait: 600 }],
 };
 
 /** @param {number} ms @returns {Promise<void>} */
@@ -1138,6 +1142,8 @@ async function run() {
     else if (step.more) for (const b of frame.contentDocument.querySelectorAll('.win:not([hidden]) .blk-fold')) /** @type {any} */ (b).click();
     else if (step.scrollTo) { const el = frame.contentDocument.querySelector(step.scrollTo); if (el) el.scrollIntoView({ block: 'start' }); }
     else if (step.show) { debug.windows.show(step.show); if (debug.windows.front) debug.windows.front(step.show); }
+    else if (step.scopeTest) debug.scope.test(step.scopeTest);
+    else if (step.hideAll) { for (const w of debug.windows.list()) if (w.shown) debug.windows.hide(w.id); }
     else if (step.only) {
       for (const w of debug.windows.list()) if (w.shown && w.id !== step.only) debug.windows.hide(w.id);
       debug.windows.show(step.only);

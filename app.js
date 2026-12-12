@@ -782,6 +782,14 @@ export function createApp(deps) {
         redraw('seq');
         redraw('playlist');
         return;
+      // Item 119: the scope behind the windows, this player's own, kept on this PC. The engine
+      // listens to the music's left and right only while it is on.
+      case A.ACTION_SCOPE_TOGGLE:
+        settings.scope = !settings.scope;
+        deps.saveSettings(settings);
+        engine.scopeListen(settings.scope);
+        redraw('top');
+        return;
       // Batch 2 (item 22 H): one Follow switch for the Playlist and the Piano roll, kept on this PC.
       case A.ACTION_FOLLOW_TOGGLE:
         ui.follow = !ui.follow;
