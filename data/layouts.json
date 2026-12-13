@@ -46,7 +46,7 @@
     {
       "id": "arrange", "name": "Arrange", "about": "Building the song: the playlist wide, patterns under it",
       "s": { "browser": false, "wins": { "playlist": [0, 0, 1, 0.56], "sequencer": [0, 0.56, 1, 0.44] }, "front": "playlist" },
-      "m": { "browser": true, "wins": { "playlist": [0, 0, 1, 0.54], "sequencer": [0, 0.54, 0.5, 0.46], "pianoroll": [0.5, 0.54, 0.5, 0.46] }, "front": "playlist" },
+      "m": { "browser": false, "wins": { "playlist": [0, 0, 1, 0.46], "sequencer": [0, 0.46, 0.46, 0.54], "pianoroll": [0.46, 0.46, 0.54, 0.54] }, "front": "playlist" },
       "l": { "browser": true, "wins": { "playlist": [0, 0, 1, 0.54], "sequencer": [0, 0.54, 0.4, 0.46], "pianoroll": [0.4, 0.54, 0.6, 0.46] }, "front": "playlist" },
       "xl": { "browser": true, "wins": { "playlist": [0, 0, 1, 0.54], "sequencer": [0, 0.54, 0.38, 0.46], "pianoroll": [0.38, 0.54, 0.62, 0.46] }, "front": "playlist" }
     },
