@@ -1253,6 +1253,8 @@ Only the view and input layers changed (plus the macroNames fix in `app.js`, `ap
 
 ## Added for item 123 (the Acoustic Kit: recorded drums; no song format or net protocol change)
 
+**Pulled in item 145 (2026-12-13, song format 21).** Jon removed the recorded kit. Its samples, `tools/kitsamples/`, `tools/enginecheck/kitsamplecheck.js`, the 15 `ac-*` entries of `data/sounds.json` (`sounds-ac.json`) and the `acoustic-kit` kit of `data/presets.json` (`kit-acoustic.json`) are in `archive/item123-acoustic-kit/` (git mv, nothing deleted). The engine's file loader (`fromFiles`) and the velocity layer code stay. Old songs: see "Wired in" under item 145. What follows describes the kit as it was.
+
 **The samples.** `data/samples/big-rusty-drums/`: 51 mono 16-bit FLAC files at 44.1 kHz (2.96 MB), `<drum>-<layer>.flac`, made from Big Rusty Drums by Karoryfer Samples (CC0 1.0; `LICENSE.txt` and `CREDITS.txt` there, listed in `lib/README.md`). `tools/kitsamples/convert.py` makes them again from the downloaded library (not in git; `reference/samples/big-rusty-drums/`): a few velocity layers per drum, close and overhead mics blended into one mono sound, one gain per drum (hardest layer at 0.89), the kick's peaks tamed 6 dB per layer, silent start and long tails cut with a fade. FLAC because it is lossless (the same samples in every browser) and every major browser's `decodeAudioData` reads it.
 
 **The data.** `data/sounds.json` recipe `make: { from: 'file', rate, gainDb, layers: [{ file, upTo }] }` (group "Acoustic kit", ids `ac-*`): a built-in sound like the others (SoundRef `{ kind: 'builtin', id }`, key `builtin:ac-snare`), so a sampler, a pad, the picker and the Browser treat it alike. `layers` soft to hard; `upTo` is the hardest velocity a layer plays (the last plays the rest); `gainDb` how much louder than the file it plays (a recorded hit peaks higher than our own drums at the same loudness). The kit is `data/presets.json` drums `acoustic-kit` ("Acoustic Kit", last in the list): pad levels and pans plus `padSounds` on all 12 pads (Clap = rimshot, Rim = sidestick, Low/Mid/High tom = the 22, 18 and 14 inch toms, Cymbal = crash, Bell = ride bell, Shaker = ride). Pedal hat, the 15 inch tom and the china are only in the picker.
@@ -1419,3 +1421,22 @@ Measured traits (engine check, `checkMetalTraits`): tonal (share of each sixth o
 
 Cost round 2 (voice count page): one ringing hit, as old cymbal hits: crash A 6.8, B 7.7, C 4.4, ride 5.1, open hats 2.4 to 3.2, ride bell 2.5, closed hat, triangle, bell, cowbell 0.3 to 1.3 (short ones read low). A crash rings at about 0.6 % of the sound thread. Busy drum track with layered kick, snare, clap and hats: 2.45 % against 1.04 % for the old kit (2.35 x, under the plan's 3 x). The check's limit is now 8 for crashes, rides and open hats, 4 for the rest.
 
+## Item 145 wired in: the new kits (song format 21, net protocol 22)
+
+Jon kept every sound on the audition sheet (63 Keep, no Redo, unmarked counts as fine) and kept every old kit and drum sound unchanged: the 7 new kits are ADDED next to the old ones.
+
+**The data.** `data/drumRecipes/index.json` names one file per kit, in order: `init.json`, `long-boom.json`, `warehouse-four.json`, `steel-night.json`, `tape-haze.json`, `rapid-break.json`, `stone-hall.json`. A file is `{ about, kit: {id, name, style}, gainDb, sounds: [ {id, name, for, rev, recipe} ] }`: 36 sounds each (12 pads x options A, B, C, in pad order), copied from `data/drumCandidates/` (the kit files' option names, the recipe files' recipes). 252 sounds in all.
+
+**Loading.** `dataLoader.js` `addDrumKits(raw, files)` (called by `loadData` for the game and every page): each sound becomes one more drum type after the 26 of `data/drumParams.json` (types 26 to 277, in file order then sound order), each kit one family named after its kit (the captions of the Drum list), and `tuning.engine.drums.pads[id] = { model: 'layered', recipe }` with the file's `gainDb` added to the recipe's own. A pad's Drum value is a number in that list: files and sounds may only be added at the END, never moved, renamed in id or taken out.
+
+**Level.** `gainDb` per kit file is the level match against the old kits (the new demo beats measured 1 to 7 dB louder): Init -1.3, Long Boom -7.1, Warehouse Four -3.0, Steel Night -3.1, Tape Haze -1.0, Rapid Break -0.9, Stone Hall -2.4 dB. After it each new kit's demo beat is within 0.9 dB of its old namesake (Stone Hall: of the old kits' average), and its kick within the engine check's kit window (-22.5 LUFS +- 2).
+
+**The kits.** `data/presets.json` `drums` gets Init Kit 2 (`init-2`), Long Boom 2, Warehouse Four 2, Steel Night 2, Tape Haze 2, Rapid Break 2 (the old names were taken, so " 2") and Stone Hall: each pad on its first option (the one the demo beat played), with the kit file's params (Long Boom 2's choke groups, and so on). No pad names: a pad shows its drum type's name ("Kick A (long 808)").
+
+**The audition page** still reads its own folder. `addDrumCandidates` now replaces a candidate whose id is already a wired layered type in place (name and recipe, at the same place in the list), so the page plays the candidates exactly as written, without the kit's level match.
+
+**Old songs.** Format 21 only adds drum types at the end, so every older song sounds the same. The 20 -> 21 step drops pad sounds of the Acoustic Kit (builtin `ac-*`): the pad plays its own drum again; a sampler on one gets no sound. Proven: `tools/oldsongs/song20.json` (song19.json with its kit on the Acoustic Kit) converts to song19.json and renders bit for bit as song19 did (engine check group "convert", f20-acoustic; song check group 13).
+
+**The Drum list (stopgap, view/widgets/widgets.css).** With 12 groups and 278 types the grouped list gets wider columns and scrolls inside the screen (a list of 6 groups or fewer looks as before). A better picker for this many sounds is not built: see the open list.
+
+**Not done here:** knob names per new drum type (`data/drumParams.json` `padLabels` has none for them, so Tone, Snap and Color show their plain names), a style tag on kits, the Browser's Drum hits from the new sounds (item 144).
