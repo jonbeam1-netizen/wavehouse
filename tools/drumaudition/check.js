@@ -183,7 +183,8 @@ async function run() {
     const o12 = own.old ? await au.measureDemo(own.id, 'old') : null;
     say(d16.peak > 0.05 && d16.peak < 0.98 && Math.abs(n12.loud - t12.loud) <= 1.5,
       k.name + ': its 16-pad demo beat ' + d16.loud.toFixed(1) + ' dB, peak ' + d16.peak.toFixed(3) + ' (no clipping); on the ' + own.beat + ' beat ' + n12.loud.toFixed(1) + ' dB against '
-      + k.old + ' ' + t12.loud.toFixed(1) + ' dB (within 1.5 dB)' + (o12 ? ' and the old ' + own.old + ' ' + o12.loud.toFixed(1) + ' dB' : '') + '; ' + k.old + ' on the 16-pad beat ' + two.loud.toFixed(1) + ' dB');
+      + k.old + ' ' + t12.loud.toFixed(1) + ' dB (within 1.5 dB)' + (o12 ? ' and the old ' + own.old + ' ' + o12.loud.toFixed(1) + ' dB' : '') + '; ' + k.old + ' on the 16-pad beat ' + two.loud.toFixed(1) + ' dB'
+      + ' [whole-beat RMS: 16-pad beat ' + d16.rms.toFixed(1) + ', ' + own.beat + ' beat ' + n12.rms.toFixed(1) + ' against ' + t12.rms.toFixed(1) + (o12 ? ', old ' + o12.rms.toFixed(1) : '') + ' dB]');
   }
 
   // Play: open the first kit, press the first row's Medium.

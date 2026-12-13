@@ -440,15 +440,15 @@ function toggle(text, on, change) {
         options: k.pads.map((p) => ({ pad: p.pad, sound: p.sound, name: p.name, option: p.option, type: p.type || '', params: Object.assign({}, p.params || {}) })),
       })),
       /**
-       * Measures a kit's demo beat without playing it. beat: another beat's name (default the kit's own).
+       * Measures a kit's demo beat without playing it (loud: loudest 50 ms, rms: the whole beat, dB). beat: another beat's name (default the kit's own).
        * @param {string} kitId @param {'new'|'old'} which @param {string} [beat]
        * @returns {Promise<{peak: number, loud: number, seconds: number}>}
        */
       measureDemo: async (kitId, which, beat) => {
         const kit = player.kits.find((k) => k.id === kitId);
         if (!kit) throw new Error('no kit ' + kitId);
-        const r = await player.renderDemo(beat ? Object.assign({}, kit, { beat }) : kit, which);
-        return { peak: r.peak, loud: r.loud, seconds: r.buffer.duration };
+        const r = /** @type {any} */ (await player.renderDemo(beat ? Object.assign({}, kit, { beat }) : kit, which));
+        return { peak: r.peak, loud: r.loud, rms: r.rms, seconds: r.buffer.duration };
       },
       /** @returns {string[]} */
       problems: () => player.problems.slice(),

@@ -490,7 +490,7 @@ export class Auditioner {
       events.sort((a, b) => a.time - b.time);
       const full = await /** @type {Engine} */ (this.engine).renderOffline(/** @type {Defs} */ (this.defs), song, events, seconds, RATE);
       this.renders++;
-      const out = { buffer: trim(full), peak: peakOf(full), loud: loudOf(full) };
+      const out = { buffer: trim(full), peak: peakOf(full), loud: loudOf(full), rms: rmsOf(full, Math.min(seconds, hits.reduce((m, h) => Math.max(m, h.t), 0) + 0.5)) };
       this.cache.set(key, out);
       return out;
     });
@@ -720,6 +720,21 @@ function peakOf(b) {
     for (let i = 0; i < d.length; i++) { const v = Math.abs(d[i]); if (v > p) p = v; }
   }
   return p;
+}
+
+/**
+ * The level of the first `seconds` as a whole (RMS of both channels), in dB: a demo beat's overall loudness.
+ * @param {AudioBuffer} b
+ * @param {number} seconds
+ * @returns {number}
+ */
+export function rmsOf(b, seconds) {
+  const L = b.getChannelData(0);
+  const R = b.numberOfChannels > 1 ? b.getChannelData(1) : L;
+  const n = Math.max(1, Math.min(L.length, Math.round(seconds * b.sampleRate)));
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += (L[i] * L[i] + R[i] * R[i]) * 0.5;
+  return sum > 0 ? 10 * Math.log10(sum / n) : -200;
 }
 
 /**
