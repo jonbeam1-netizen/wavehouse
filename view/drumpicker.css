@@ -1,0 +1,143 @@
+/* Item 146: the pad's Drum picker (view/drumPicker.js). Fixed to the screen, at a size of its own
+   that never changes while it is open (switching kinds or typing moves nothing): the kinds at the
+   left, the drums at the right in groups whose captions stay at the top while the list scrolls.
+   Colours, sizes and type come from the tokens at the top of view/style.css. */
+
+.dpk-pop .choice-backdrop { z-index: 59; }
+.dpk-sheet {
+  position: fixed;
+  z-index: 60;
+  width: min(62rem, calc(100vw - 0.5rem));
+  max-width: none;
+  height: min(34rem, calc(100vh - 0.5rem));
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0.35rem;
+  padding: 0.5rem 0.5rem 0.4rem;
+}
+
+.dpk-head { display: flex; align-items: center; gap: 0.6rem; min-width: 0; }
+.dpk-title { flex: 1 1 auto; min-width: 0; margin: 0 0.2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dpk-search { flex: 0 1 16rem; width: 16rem; }
+
+.dpk-body { display: grid; grid-template-columns: 13.5rem minmax(0, 1fr); gap: 0.45rem; min-height: 0; }
+
+/* The kinds. */
+.dpk-kinds {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 0.45rem;
+  border-right: 1px solid var(--line-1);
+}
+.dpk-kind {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.45rem;
+  height: 1.85rem;
+  padding: 0 0.45rem 0 0.6rem;
+  border: 1px solid transparent;
+  border-radius: var(--r-1);
+  background: none;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.dpk-kind:hover, .dpk-kind:focus-visible { background: var(--bg-hover); color: var(--text-1); outline: none; }
+.dpk-kind.is-on { border-color: var(--accent-dim); background: var(--accent-fill); color: var(--text-1); }
+.dpk-kind.is-empty { opacity: 0.45; }
+/* A dot at the left of the kind the pad's drum belongs to. */
+.dpk-kind.has-current::before {
+  content: '';
+  position: absolute;
+  left: 0.12rem;
+  top: 50%;
+  width: 0.3rem;
+  height: 0.3rem;
+  margin-top: -0.15rem;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.dpk-kind-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dpk-kind-count { flex: none; min-width: 1.4rem; text-align: right; font-size: var(--fs-2xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.dpk-kind-icon, .dpk-item-icon {
+  flex: none;
+  width: var(--drum-icon-size);
+  height: var(--drum-icon-size);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--drum-icon-w);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The drums. */
+.dpk-right { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.dpk-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.dpk-cap {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 0.3rem 0.45rem 0.2rem;
+  background: var(--bg-panel-head);
+  border-bottom: 1px solid var(--line-1);
+  font-size: var(--fs-2xs);
+  font-weight: 650;
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.dpk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14.5rem, 1fr)); gap: 2px; padding: 0.2rem 0 0.4rem; }
+.dpk-item {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  height: 1.85rem;
+  padding: 0 0.45rem;
+  border: 1px solid transparent;
+  border-radius: var(--r-1);
+  background: none;
+  color: var(--text-1);
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.dpk-item:hover, .dpk-item:focus-visible { background: var(--bg-hover); outline: none; }
+.dpk-item.is-current { border-color: var(--accent-dim); background: var(--accent-fill); }
+.dpk-item-icon { color: var(--text-3); }
+.dpk-item.is-current .dpk-item-icon { color: var(--accent); }
+.dpk-item-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A drum's style shows only in the search's results (they are grouped by kind, not by style). */
+.dpk-item-style { display: none; flex: none; font-size: var(--fs-2xs); color: var(--text-3); white-space: nowrap; }
+.dpk-list.is-search .dpk-item-style { display: inline; }
+.dpk-list.is-search .dpk-grid { grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); }
+.dpk-none { margin: 0.6rem 0.45rem; font-size: var(--fs-sm); color: var(--text-3); }
+
+.dpk-foot {
+  margin: 0;
+  padding: 0.3rem 0.2rem 0;
+  border-top: 1px solid var(--line-1);
+  font-size: var(--fs-2xs);
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The pad's Drum box while its picker is open. */
+.pad-type .choice-name.is-open { background: var(--accent-fill); }
+.pad-type:has(.choice-name.is-open) .choice-box { border-color: var(--accent-dim); }
+
+/* A narrow screen (a phone): the kinds' column gives the drums more room. */
+@media (max-width: 40rem) {
+  .dpk-body { grid-template-columns: 8.5rem minmax(0, 1fr); }
+  .dpk-kind-icon { display: none; }
+  .dpk-search { flex-basis: 9rem; width: 9rem; }
+}

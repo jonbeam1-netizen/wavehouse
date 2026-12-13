@@ -13,6 +13,7 @@ import { createMixActions } from './appMix.js';
 import { createSongActions } from './appSongs.js';
 import { createSynthActions } from './appSynth.js';
 import { createSamplerActions } from './appSampler.js';
+import { createDrumPickActions } from './appDrumPick.js';
 import { createSoundActions } from './appSounds.js';
 import { createRecorder } from './appRecord.js';
 import { createAutoActions } from './appAuto.js';
@@ -113,7 +114,7 @@ export function createApp(deps) {
     const su = /** @type {any} */ (ui).synthUi;
     if (su && (su.ctlMenu || su.blockMenu)) return true;
     return ui.menu !== '' || ui.fxAddOpen !== '' || ui.openChoice !== '' || ui.presetOpen || ui.seqMenu !== null || ui.rollMenu !== null || ui.plMenu !== null || ui.patMenu !== null
-      || ui.slotPop !== null || ui.routeMenu !== null || ui.routePop !== null || ui.stripMenu >= 0 || ui.soundMenu !== null || ui.agree !== null || ui.titleSettings
+      || ui.slotPop !== null || ui.routeMenu !== null || ui.routePop !== null || ui.stripMenu >= 0 || ui.soundMenu !== null || ui.drumPick !== null || ui.agree !== null || ui.titleSettings
       || ui.mine.ask !== null || ui.mine.renaming !== '';
   }
 
@@ -715,6 +716,8 @@ export function createApp(deps) {
   });
 
   const synthActs = createSynthActions({ defs, store, ui, settings, saveSettings: deps.saveSettings, redraw, selected, ensureTables, act: (type, a) => handle(type, a) });
+  // Item 146: the pad's Drum picker.
+  const drumPick = createDrumPickActions({ defs, store, ui, redraw, act: (type, a) => handle(type, a) });
   samplerActs = createSamplerActions({
     defs, store, engine, ui, redraw, freeName, select,
     fileSamples: (id) => (ownSounds ? ownSounds.fileSamples(id) : Promise.resolve(null)),
@@ -743,6 +746,12 @@ export function createApp(deps) {
    */
   function handle(type, a) {
     const action = a || { type };
+    // Item 146: while the Drum picker is open, Up and Down step through its list (the arrow keys'
+    // nudge shortcuts mean that there; the keys themselves are read by the input layer only).
+    if (ui.drumPick && (type === A.ACTION_NUDGE_UP || type === A.ACTION_NUDGE_DOWN)) {
+      drumPick.handle(A.ACTION_DRUM_PICK_STEP, { type: A.ACTION_DRUM_PICK_STEP, dir: type === A.ACTION_NUDGE_UP ? '-1' : '1', via: 'key' });
+      return;
+    }
     // While a menu, dialog or drop list is open, the keyboard's shortcuts do nothing (Escape closes
     // it). Their backdrop already catches the mouse, so these can only come from keys here. A MIDI
     // keyboard still plays (a player tries it out in Settings).
@@ -770,6 +779,8 @@ export function createApp(deps) {
     if (samplerActs && samplerActs.handle(type, action)) return;
     // The synth panel's and the drum panel's own actions (appSynth.js).
     if (synthActs.handle(type, action)) return;
+    // Item 146: the pad's Drum picker (appDrumPick.js).
+    if (drumPick.handle(type, action)) return;
     switch (type) {
       case A.ACTION_TOGGLE_MUTE:
         if (deps.mutedByAddress) return;

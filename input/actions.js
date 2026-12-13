@@ -915,3 +915,28 @@ export const ACTION_PHONE_TAB = 'phoneTab';
  * (input/sticky.js) and reports what is latched now. { shift, ctrl, alt }
  */
 export const ACTION_STICKY_MODS = 'stickyMods';
+
+// ---- Item 146: the pad's Drum picker (appDrumPick.js turns these into edits).
+
+/**
+ * Open the Drum picker of a kit's pad (the Drum box next to the pad's name), or close it when it
+ * is open for the same pad. { track, pad: 'picked' | a pad index } It opens on the kind of sound
+ * the pad plays now.
+ */
+export const ACTION_DRUM_PICK_OPEN = 'drumPickOpen';
+/** Show one kind of sound in the open Drum picker (the search is emptied). { kind } a kinds id */
+export const ACTION_DRUM_PICK_KIND = 'drumPickKind';
+/** The text typed in the Drum picker's search box (a data-live field). { value } */
+export const ACTION_DRUM_PICK_FIND = 'drumPickFind';
+/**
+ * The pad takes this drum type and the picker closes: the same paramChange the old Drum list
+ * sent (via 'list', one undo step). { index } the drum type's place in Defs.drums.types
+ */
+export const ACTION_DRUM_PICK = 'drumPick';
+/**
+ * The previous or next drum in the Drum picker's order (the pad's kind, the kit's style first; the
+ * search's results while one is typed): the arrows beside the Drum box, and Up / Down while the
+ * picker is open. One undo step each. { dir: '1'|'-1', track?, pad? } (track and pad from the box;
+ * the open picker's pad without them)
+ */
+export const ACTION_DRUM_PICK_STEP = 'drumPickStep';

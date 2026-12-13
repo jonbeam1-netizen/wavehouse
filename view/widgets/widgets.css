@@ -631,18 +631,8 @@
   columns: 3 8.5rem;
   column-gap: 0.4rem;
 }
-/* Item 145 (stopgap): with the new kits the Drum list has 12 groups and 278 drum types; such a long
-   list gets wider columns and scrolls inside the screen instead of running off it. A list of 6 groups
-   or fewer looks as before. */
-.choice-list.is-grouped:has(> .choice-group:nth-child(7)) {
-  min-width: max(100%, 42rem);
-  max-height: min(34rem, calc(100vh - 10rem));
-  overflow: auto;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: start;
-  column-gap: 0.4rem;
-}
+/* Item 146: the pad's Drum box has no drop list any more (it opens the Drum picker,
+   view/drumPicker.js); item 145's stopgap for its 12 groups is kept in archive/code/item146-drum-list-stopgap.css. */
 .choice-group { display: grid; gap: 1px; break-inside: avoid; margin-bottom: 0.35rem; }
 .choice-group-name {
   padding: 0.15rem 0.4rem 0.1rem;

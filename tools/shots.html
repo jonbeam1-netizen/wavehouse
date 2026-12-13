@@ -44,7 +44,8 @@
     { layout: 'beat' }             switches to a built-in layout of the floating windows
     { only: 'pianoroll' }          one window alone, maximised (every other window hidden)
     { inst: 'synth' | 'drums' }    opens the instrument window of the first track of that kind
-    { drumList: 'kick' }           opens the Drum list of that pad of the first drum kit (item 61; the pad must be the picked one)
+    { drumList: 'kick' }           picks that pad of the first drum kit and opens its Drum picker (item 146; was the Drum list)
+    { drumFind: '808' }            types that into the open Drum picker's search box (item 146)
     { pin: true }                  pins the instrument window in front
     { resizeTo: [w, h] }           makes the game's browser window that size after the view is set up,
                                    as a player dragging the browser's edge (the layout was picked at
@@ -411,6 +412,11 @@ const VIEWS = {
   'inst-effects': [...START, { layout: 'default' }, { song: true }, { mix: true }, { inst: 'synth' }, { wait: 300 }, { winPx: [1100, 560] }, { page: 'fx' }],
   'inst-drums': [...START, { layout: 'default' }, { song: true }, { mix: true }, { inst: 'drums' }, { wait: 300 }, { winPx: [1100, 560] }],
   'inst-drum-list': [...START, { layout: 'default' }, { song: true }, { inst: 'drums' }, { wait: 300 }, { winPx: [1100, 560] }, { drumList: 'hatOpen' }, { wait: 200 }],
+  // Item 146: the Drum picker in the drum window as it opens (default layout): on the Kick pad of the
+  // Trap kit, on the Crash pad of the All-round kit, and with a search typed.
+  'item146-trap-kick': [...START, { layout: 'default' }, { pick: 'drums' }, { act: ['presetLoad', { id: 'trap-16' }] }, { inst: 'drums' }, { wait: 300 }, { drumList: 'kick' }, { wait: 300 }],
+  'item146-allround-crash': [...START, { layout: 'default' }, { pick: 'drums' }, { act: ['presetLoad', { id: 'allround-16' }] }, { inst: 'drums' }, { wait: 300 }, { drumList: 'cymbal' }, { wait: 300 }],
+  'item146-search': [...START, { layout: 'default' }, { pick: 'drums' }, { act: ['presetLoad', { id: 'trap-16' }] }, { inst: 'drums' }, { wait: 300 }, { drumList: 'kick' }, { wait: 200 }, { drumFind: '808' }, { wait: 300 }],
   // Stage 3b: the sampler's window (with a loop set) at its design size and at a small size, maximised,
   // with its sound picker open, zoomed in; the browser's sampler lists; the kit's drum piano roll; the
   // drum panel with pads on bank sounds; the desk with a synth, a kit and a sampler.
@@ -922,7 +928,16 @@ async function run() {
       const notes = part ? Object.values(part.notes).sort((x, y) => x.start - y.start).slice(0, step.muteNotes) : [];
       for (const n of notes) debug.store.request({ op: 'noteSet', patternId: pat.id, trackId: u.selectedTrack, noteId: n.id, changes: { mute: true } });
     }
-    else if (step.drumList) debug.act('choiceOpen', { target: { scope: firstTrack(debug, 'drums'), param: step.drumList + '.type' } });
+    else if (step.drumList) {
+      const kit = firstTrack(debug, 'drums');
+      const at = debug.defs().drums.pads.findIndex((p) => p.id === step.drumList);
+      debug.act('padPlay', { pad: String(Math.max(0, at)), track: kit });
+      await sleep(150);
+      debug.act('drumPickOpen', { track: kit, pad: 'picked' });
+    } else if (step.drumFind !== undefined) {
+      const f = frame.contentDocument.querySelector('.dpk-search');
+      if (f) { f.value = step.drumFind; f.dispatchEvent(new frame.contentWindow.Event('input', { bubbles: true })); }
+    }
     else if (step.pick) debug.act('trackSelect', { id: firstTrack(debug, step.pick) });
     // Batch 3: "Save as my preset" for the selected instrument, under that name.
     else if (step.mineSave) { debug.act('mineAsk', { id: debug.ui().selectedTrack }); debug.act('mineSave', { value: step.mineSave }); }

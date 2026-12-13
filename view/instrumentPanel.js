@@ -78,6 +78,7 @@ import { createFxRack } from './fxRack.js';
 import { createDrumPanel } from './drumPanel.js';
 import { createSamplerPanel, SAMPLER_PAGES } from './samplerPanel.js';
 import { createSoundPicker } from './soundPicker.js';
+import { createDrumPicker } from './drumPicker.js';
 import { createMixBox, createRouteMenu, createMixNote } from './mixRoute.js';
 import { playingPattern } from './patterns.js';
 import { winButton } from './windowArea.js';
@@ -331,10 +332,12 @@ export function createInstrumentPanel(ctx) {
   const routeMenu = createRouteMenu();
   // The sound picker (a sampler's sound, a kit pad's): outside the stage too.
   const soundPicker = createSoundPicker({ defs });
+  // Item 146: the pad's Drum picker: outside the stage too.
+  const drumPicker = createDrumPicker({ defs });
   // Item 124: the instrument's menu, opened from the title bar: the sequencer's own menu, its copy.
   const trackMenu = createSeqMenu(ctx.screen);
   trackMenu.el.classList.add('inst-track-menu');
-  root.append(stage, synth.floats, menus.el, routeMenu.el, soundPicker.el, trackMenu.el);
+  root.append(stage, synth.floats, menus.el, routeMenu.el, soundPicker.el, drumPicker.el, trackMenu.el);
 
   /** @type {string} the kind shown now, so a switch can hide the other panels */
   let shown = '-';
@@ -535,6 +538,10 @@ export function createInstrumentPanel(ctx) {
     const anchor = sm && t && sm.trackId === t.id
       ? root.querySelector(sm.pad >= 0 ? '.drum-panel [data-sound-anchor]' : '.sampler-panel [data-sound-anchor]') : null;
     soundPicker.update(song, ui, anchor ? anchor.getBoundingClientRect() : null);
+    // The Drum picker opens from the pad's Drum box, in the window that shows its track.
+    const dp = ui.drumPick;
+    const drumAnchor = dp && t && dp.trackId === t.id ? root.querySelector('.drum-panel .pad-type:not([hidden]) [data-drum-anchor]') : null;
+    drumPicker.update(song, ui, drumAnchor ? drumAnchor.getBoundingClientRect() : null);
   }
 
   return {

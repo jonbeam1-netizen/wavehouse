@@ -108,6 +108,13 @@ export function startKeyboard(deps) {
    */
   function numberBoxKey(ev) {
     const el = ev.target;
+    // Item 146: a field with data-arrows sends that action with { dir: '-1'|'1', via: 'key' } on Up /
+    // Down (the Drum picker's search box steps through the list while the text stays put).
+    if (el instanceof HTMLInputElement && el.dataset.arrows && (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      ev.preventDefault();
+      emit(el.dataset.arrows, { dir: ev.key === 'ArrowUp' ? '-1' : '1', via: 'key' });
+      return;
+    }
     // Batch 6: a field with data-escape sends that action on Escape (the help screen's search closes it).
     if (el instanceof HTMLInputElement && el.dataset.escape && ev.key === 'Escape') {
       ev.preventDefault();

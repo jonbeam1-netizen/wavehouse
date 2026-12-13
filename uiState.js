@@ -57,6 +57,9 @@ import { createWinState } from './windows.js';
  *                                           small pictures); fetched once per visit (appSampler.js)
  * @property {{trackId: string, pad: number}|null} soundMenu   the open sound picker of an instrument window: the
  *                                           sampler's own sound (pad -1) or one pad of a kit
+ * @property {{trackId: string, pad: number, kind: string, query: string}|null} drumPick   item 146: the open Drum
+ *                                           picker of a kit's pad: the kind of sound it shows and the text typed in
+ *                                           its search box (appDrumPick.js)
  * @property {Object<string, {from: number, to: number}>} waveView   how far a sampler's wave picture is zoomed and
  *                                           scrolled, by track id (shares of the sound shown at its edges)
  * @property {{trackId: string, part: string, param: string}|null} waveHover   the mark of a wave picture under the pointer
@@ -392,6 +395,7 @@ export function createUiState() {
     tables: {},
     sounds: {},
     soundMenu: null,
+    drumPick: null,
     waveView: {},
     waveHover: null,
     tabs: {},
@@ -804,8 +808,9 @@ export function closePopovers(ui) {
   if (su) { su.modTarget = ''; su.lfoMenu = -1; su.padPick = ''; su.padRename = -1; su.ctlMenu = null; su.blockMenu = null; su.bandMenu = ''; su.macroRename = ''; }
   // The sound picker of the sampler and the kit's pads, a loaded sound's name being typed, the
   // question on the way into a room (closing it calls the way in off), the title's settings.
-  const anySound = ui.soundMenu !== null || ui.ownSounds.renaming !== '' || ui.agree !== null || ui.titleSettings;
+  const anySound = ui.soundMenu !== null || ui.drumPick !== null || ui.ownSounds.renaming !== '' || ui.agree !== null || ui.titleSettings;
   ui.soundMenu = null;
+  ui.drumPick = null;
   ui.ownSounds.renaming = '';
   ui.ownSounds.why = null;
   ui.agree = null;

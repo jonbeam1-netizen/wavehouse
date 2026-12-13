@@ -13,7 +13,10 @@
 //              pad or on this line). A pad on a sound is marked on the grid (the sound symbol and its
 //              name), and its Character knobs are dimmed: they shape a drum, not a sound. A pad whose
 //              loaded sound is not on this PC carries the "no sound here" mark (on its way: how far)
-//   Drum       which drum the pad plays (any pad can play any of the drums),
+//   Drum       which drum the pad plays (any pad can play any of the drums): the box next to the
+//              pad's name opens the Drum picker (item 146, view/drumPicker.js: by kind of sound and
+//              style, with a search); its arrows (and the wheel over it) step through the drums of
+//              the kind the pad plays, in the picker's order,
 //   Sound      level, pan, tune, decay,
 //   Character  the three knobs every drum reads its own way; their names and tooltips follow the
 //              pad's drum type (data/drumParams.json "padLabels"); one a drum ignores is dimmed,
@@ -29,7 +32,7 @@ import { padTypeOf, padTypeName, soundLabel } from '../song/song.js';
 import { iconSvg, setIcon, padIcon } from './drumIcons.js';
 import { padName, padSoundOf } from './soundBank.js';
 import { soundMark, fixOf, createMark, fileButton, takesFile, createNoteLine, noteFor } from './ownSounds.js';
-import { ACTION_PAD_PLAY, ACTION_PAD_TOOL, ACTION_PAD_RENAME, ACTION_SOUND_MENU, ACTION_SOUND_PICK } from '../input/actions.js';
+import { ACTION_PAD_PLAY, ACTION_PAD_TOOL, ACTION_PAD_RENAME, ACTION_SOUND_MENU, ACTION_SOUND_PICK, ACTION_DRUM_PICK_OPEN, ACTION_DRUM_PICK_STEP } from '../input/actions.js';
 import { feel } from '../feel.js';
 
 /** @typedef {import('../song/song.js').Track} Track */
@@ -179,8 +182,30 @@ export function createDrumPanel(ctx) {
     const typeDef = mine.find((d) => leafOf(d) === 'type');
     let type = null;
     if (typeDef) {
-      type = W.createChoice({ def: typeDef, scope: '', list: true, width: '6.4rem' });
+      // Item 146: no drop list (280 drums do not fit one): the name opens the Drum picker, the arrows
+      // and the wheel step through the pad's kind of sound (appDrumPick.js). Their track is set in update.
+      type = W.createChoice({ def: typeDef, scope: '', list: false, width: '6.4rem' });
       type.el.classList.add('pad-type');
+      const tname = /** @type {HTMLElement} */ (type.el.querySelector('.choice-name'));
+      tname.dataset.action = ACTION_DRUM_PICK_OPEN;
+      tname.dataset.pad = 'picked';
+      tname.dataset.drumAnchor = '1';
+      tname.dataset.hint = 'The drum this pad plays. Click for the Drum picker: every drum by kind of sound and style, with a search.';
+      tname.setAttribute('aria-haspopup', 'dialog');
+      tname.append(W.el('span', 'choice-caret'));
+      for (const step of type.el.querySelectorAll('.choice-step')) {
+        const b = /** @type {HTMLElement} */ (step);
+        const dir = b.dataset.choiceStep === '-1' ? '-1' : '1';
+        delete b.dataset.choiceStep;
+        b.dataset.action = ACTION_DRUM_PICK_STEP;
+        b.dataset.dir = dir;
+        b.dataset.pad = 'picked';
+        b.dataset.hint = (dir === '-1' ? 'The drum before this one' : 'The next drum') + ' of the same kind (one undo step)';
+      }
+      // The wheel over the box steps the same way (up: the next drum, as on the other lists' boxes).
+      type.el.dataset.wheelAction = ACTION_DRUM_PICK_STEP;
+      type.el.dataset.wheelFlip = '1';
+      type.el.dataset.pad = 'picked';
       used.add(typeDef);
       typeSlot.append(type.el);
     }
@@ -325,7 +350,11 @@ export function createDrumPanel(ctx) {
         const type = padTypeOf(t, defs, i);
         const names = labels[(defs.drums.types || pads)[type].id] || {};
         const onSound = !!padSoundOf(t, defs, i);
-        if (s.type) s.type.update({ value: type, open: ui.openChoice === t.id + '|' + pads[i].id + '.type', off: onSound });
+        if (s.type) {
+          s.type.update({ value: type, open: !!ui.drumPick && ui.drumPick.trackId === t.id && ui.drumPick.pad === i, off: onSound });
+          for (const node of [s.type.el, ...s.type.el.querySelectorAll('[data-action]')]) /** @type {HTMLElement} */ (node).dataset.track = t.id;
+          W.setClass(/** @type {HTMLElement} */ (s.type.el.querySelector('.choice-name')), 'is-open', !!ui.drumPick && ui.drumPick.trackId === t.id && ui.drumPick.pad === i);
+        }
         W.setClass(s.el, 'is-on-sound', onSound);
         for (const c of s.controls) {
           const value = t.params[c.def.id];

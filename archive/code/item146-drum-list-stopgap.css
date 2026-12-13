@@ -1,0 +1,16 @@
+/* Archived 2026-12-13 (item 146): builder W's stopgap from view/widgets/widgets.css for the pad's
+   Drum list (a choice drop list with 12 groups and 278 drum types). The Drum box now opens the Drum
+   picker (view/drumPicker.js), so no grouped list this long is left in the game. Kept as it was. */
+
+/* Item 145 (stopgap): with the new kits the Drum list has 12 groups and 278 drum types; such a long
+   list gets wider columns and scrolls inside the screen instead of running off it. A list of 6 groups
+   or fewer looks as before. */
+.choice-list.is-grouped:has(> .choice-group:nth-child(7)) {
+  min-width: max(100%, 42rem);
+  max-height: min(34rem, calc(100vh - 10rem));
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  column-gap: 0.4rem;
+}
