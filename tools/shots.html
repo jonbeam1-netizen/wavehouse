@@ -416,6 +416,10 @@ const VIEWS = {
   // Trap kit, on the Crash pad of the All-round kit, and with a search typed.
   'item146-trap-kick': [...START, { layout: 'default' }, { pick: 'drums' }, { act: ['presetLoad', { id: 'trap-16' }] }, { inst: 'drums' }, { wait: 300 }, { drumList: 'kick' }, { wait: 300 }],
   'item146-allround-crash': [...START, { layout: 'default' }, { pick: 'drums' }, { act: ['presetLoad', { id: 'allround-16' }] }, { inst: 'drums' }, { wait: 300 }, { drumList: 'cymbal' }, { wait: 300 }],
+  // Fixes of the 0.013 check: the Crash pad of the Drum & bass kit (a crash with a long name; its
+  // Drum box and icon), and the kick of All-round after Punch Box was loaded (its knob names).
+  'fix013-dnb-bell': [...START, { layout: 'default' }, { pick: 'drums' }, { act: ['presetLoad', { id: 'dnb-16' }] }, { inst: 'drums' }, { wait: 300 }, { pickPad: 12 }, { wait: 300 }],
+  'fix013-kick-after-punch': [...START, { layout: 'default' }, { pick: 'drums' }, { act: ['presetLoad', { id: 'punch-box' }] }, { inst: 'drums' }, { wait: 300 }, { pickPad: 0 }, { wait: 300 }, { act: ['presetLoad', { id: 'allround-16' }] }, { wait: 400 }],
   'item146-search': [...START, { layout: 'default' }, { pick: 'drums' }, { act: ['presetLoad', { id: 'trap-16' }] }, { inst: 'drums' }, { wait: 300 }, { drumList: 'kick' }, { wait: 200 }, { drumFind: '808' }, { wait: 300 }],
   // Stage 3b: the sampler's window (with a loop set) at its design size and at a small size, maximised,
   // with its sound picker open, zoomed in; the browser's sampler lists; the kit's drum piano roll; the
