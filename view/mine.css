@@ -25,6 +25,10 @@
 }
 .mine-cell:hover .mine-tools, .mine-tools:focus-within { opacity: 1; pointer-events: auto; }
 .mine-tools .sound-load { opacity: 0.85; }
+/* Item 142: the four tools are narrower than the Browser's other row buttons and sit tight, so on a
+   narrow Browser they cover less than half the name and a click in the middle of a row hears it. */
+.mine-tools { padding-left: 0.1rem; }
+.mine-tools > .sound-load, .mine-tools > .mine-ren, .mine-tools > .mine-exp, .mine-tools > .mine-rm { width: 1.1rem; }
 .mine-ren, .mine-exp, .mine-rm {
   flex: none;
   display: grid;

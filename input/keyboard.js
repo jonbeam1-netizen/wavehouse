@@ -127,7 +127,9 @@ export function startKeyboard(deps) {
       ev.preventDefault();
       el.value = el.defaultValue;
       el.blur();
-      emit(ACTION_CANCEL, {});
+      // Item 142: marked as the Escape of a field, so what holds the field (the folded band's open
+      // zone round a macro's name box) stays open: one Escape closes one thing.
+      emit(ACTION_CANCEL, { field: '1' });
     }
   }
 

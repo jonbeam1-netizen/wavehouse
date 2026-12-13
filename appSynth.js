@@ -925,7 +925,8 @@ export function createSynthActions(deps) {
         return true;
       case A.ACTION_CANCEL:
         // Escape with nothing else open closes the zone of the folded band that lies over the page.
-        if (su.bandZone && !su.ctlMenu && !su.blockMenu && !su.bandMenu && !su.macroRename && su.modTarget === '' && su.lfoMenu < 0 && ui.openChoice === '' && !ui.presetOpen && ui.fxAddOpen === '' && !ui.fxMenu) su.bandZone = '';
+        // Not the Escape of a text or number field (item 142): that one only leaves the field.
+        if (su.bandZone && !action.field && !su.ctlMenu && !su.blockMenu && !su.bandMenu && !su.macroRename && su.modTarget === '' && su.lfoMenu < 0 && ui.openChoice === '' && !ui.presetOpen && ui.fxAddOpen === '' && !ui.fxMenu) su.bandZone = '';
         return false;
       case A.ACTION_PARAM_CHANGE:
         return !!action.target && paramChange(action);

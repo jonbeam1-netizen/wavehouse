@@ -132,6 +132,9 @@
   background: color-mix(in srgb, var(--track-color) 35%, transparent);
   cursor: pointer;
 }
+/* Item 142: the window's resize edge lies over the strip's left half, so the strip also takes the
+   press on the free room right of it, up to the line's controls (drawn the same, nothing moves). */
+.seq-select::after { content: ''; position: absolute; top: -2px; bottom: -2px; left: 0; right: -0.2rem; }
 .seq-select:hover { background: color-mix(in srgb, var(--track-color) 70%, transparent); }
 .seq-select:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 .seq-name-track.is-selected .seq-select { background: var(--track-color); box-shadow: 0 0 6px color-mix(in srgb, var(--track-color) 60%, transparent); }
