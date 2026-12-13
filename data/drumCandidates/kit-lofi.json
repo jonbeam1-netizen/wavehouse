@@ -3,64 +3,64 @@
   "params": {},
   "pads": {
     "kick": [
-      {"sound": "th-kick-dusty", "name": "Kick"},
-      {"sound": "th-kick-bap", "name": "Kick"},
-      {"sound": "th-kick-round", "name": "Kick"}
+      {"sound": "th-kick-dusty", "name": "Kick A (dusty)"},
+      {"sound": "th-kick-bap", "name": "Kick B (boom bap)"},
+      {"sound": "th-kick-round", "name": "Kick C (soft round)"}
     ],
     "snare": [
-      {"sound": "th-snare-dusty", "name": "Snare"},
-      {"sound": "th-snare-warm", "name": "Snare"},
-      {"sound": "th-snare-brush", "name": "Snare"}
+      {"sound": "th-snare-dusty", "name": "Snare A (dusty)"},
+      {"sound": "th-snare-warm", "name": "Snare B (warm rim)"},
+      {"sound": "th-snare-brush", "name": "Snare C (soft rimshot)"}
     ],
     "clap": [
-      {"sound": "th-snap-finger", "name": "Snap"},
-      {"sound": "th-snap-clap", "name": "Snap"},
-      {"sound": "th-snap-tape", "name": "Snap"}
+      {"sound": "th-snap-finger", "name": "Snap A (crisp finger)"},
+      {"sound": "th-snap-clap", "name": "Snap B (soft clap)"},
+      {"sound": "th-snap-tape", "name": "Snap C (rim snap)"}
     ],
     "rim": [
-      {"sound": "th-rim-dark", "name": "Rim"},
-      {"sound": "th-rim-wood", "name": "Rim"},
-      {"sound": "th-rim-click", "name": "Rim"}
+      {"sound": "th-rim-dark", "name": "Rim A (dark stick)"},
+      {"sound": "th-rim-wood", "name": "Rim B (woody)"},
+      {"sound": "th-rim-click", "name": "Rim C (click)"}
     ],
     "hatClosed": [
-      {"sound": "th-hat-dusty", "name": "Closed hat"},
-      {"sound": "th-hat-soft", "name": "Closed hat"},
-      {"sound": "th-hat-metal", "name": "Closed hat"}
+      {"sound": "th-hat-dusty", "name": "Closed hat A (dusty)"},
+      {"sound": "th-hat-soft", "name": "Closed hat B (soft tick)"},
+      {"sound": "th-hat-metal", "name": "Closed hat C (warm metal)"}
     ],
     "hatOpen": [
-      {"sound": "th-ohat-dusty", "name": "Open hat"},
-      {"sound": "th-ohat-soft", "name": "Open hat"},
-      {"sound": "th-ohat-metal", "name": "Open hat"}
+      {"sound": "th-ohat-dusty", "name": "Open hat A (dusty)"},
+      {"sound": "th-ohat-soft", "name": "Open hat B (soft)"},
+      {"sound": "th-ohat-metal", "name": "Open hat C (warm metal)"}
     ],
     "tomLow": [
-      {"sound": "th-conga-dark", "name": "Conga"},
-      {"sound": "th-conga-mute", "name": "Conga"},
-      {"sound": "th-conga-tumba", "name": "Conga"}
+      {"sound": "th-conga-dark", "name": "Conga A (dark)"},
+      {"sound": "th-conga-mute", "name": "Conga B (muted slap)"},
+      {"sound": "th-conga-tumba", "name": "Conga C (low tumba)"}
     ],
     "tomMid": [
-      {"sound": "th-bongo-dark", "name": "Bongo"},
-      {"sound": "th-bongo-mute", "name": "Bongo"},
-      {"sound": "th-bongo-high", "name": "Bongo"}
+      {"sound": "th-bongo-dark", "name": "Bongo A (dark)"},
+      {"sound": "th-bongo-mute", "name": "Bongo B (muted)"},
+      {"sound": "th-bongo-high", "name": "Bongo C (high)"}
     ],
     "tomHigh": [
-      {"sound": "th-tom-dark", "name": "High tom"},
-      {"sound": "th-tom-round", "name": "High tom"},
-      {"sound": "th-tom-drop", "name": "High tom"}
+      {"sound": "th-tom-dark", "name": "High tom A (dark)"},
+      {"sound": "th-tom-round", "name": "High tom B (round)"},
+      {"sound": "th-tom-drop", "name": "High tom C (pitch drop)"}
     ],
     "cymbal": [
-      {"sound": "th-ride-dark", "name": "Ride"},
-      {"sound": "th-ride-crash", "name": "Ride"},
-      {"sound": "th-ride-bell", "name": "Ride"}
+      {"sound": "th-ride-dark", "name": "Ride A (dark)"},
+      {"sound": "th-ride-crash", "name": "Ride B (soft crash)"},
+      {"sound": "th-ride-bell", "name": "Ride C (bell ride)"}
     ],
     "bell": [
-      {"sound": "th-bell-tine", "name": "Bell"},
-      {"sound": "th-bell-glass", "name": "Bell"},
-      {"sound": "th-bell-mallet", "name": "Bell"}
+      {"sound": "th-bell-tine", "name": "Bell A (tine)"},
+      {"sound": "th-bell-glass", "name": "Bell B (glass)"},
+      {"sound": "th-bell-mallet", "name": "Bell C (mallet)"}
     ],
     "shaker": [
-      {"sound": "th-shaker-dark", "name": "Shaker"},
-      {"sound": "th-shaker-two", "name": "Shaker"},
-      {"sound": "th-shaker-tamb", "name": "Shaker"}
+      {"sound": "th-shaker-dark", "name": "Shaker A (dark)"},
+      {"sound": "th-shaker-two", "name": "Shaker B (two-way)"},
+      {"sound": "th-shaker-tamb", "name": "Shaker C (soft tambourine)"}
     ]
   }
 }

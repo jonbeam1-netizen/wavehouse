@@ -3,64 +3,64 @@
   "params": {},
   "pads": {
     "kick": [
-      {"sound": "sn-kick-thud", "name": "Kick"},
-      {"sound": "sn-kick-rumble", "name": "Kick"},
-      {"sound": "sn-kick-hard", "name": "Kick"}
+      {"sound": "sn-kick-thud", "name": "Kick A (thud)"},
+      {"sound": "sn-kick-rumble", "name": "Kick B (tight, rumble-ready)"},
+      {"sound": "sn-kick-hard", "name": "Kick C (distorted)"}
     ],
     "snare": [
-      {"sound": "sn-snare-noise", "name": "Snare"},
-      {"sound": "sn-snare-crack", "name": "Snare"},
-      {"sound": "sn-snare-drive", "name": "Snare"}
+      {"sound": "sn-snare-noise", "name": "Snare A (noise)"},
+      {"sound": "sn-snare-crack", "name": "Snare B (tight crack)"},
+      {"sound": "sn-snare-drive", "name": "Snare C (clap-snare)"}
     ],
     "clap": [
-      {"sound": "sn-clap-dark", "name": "Clap"},
-      {"sound": "sn-clap-tight", "name": "Clap"},
-      {"sound": "sn-clap-wide", "name": "Clap"}
+      {"sound": "sn-clap-dark", "name": "Clap A (dark)"},
+      {"sound": "sn-clap-tight", "name": "Clap B (tight)"},
+      {"sound": "sn-clap-wide", "name": "Clap C (crisp, bright)"}
     ],
     "rim": [
-      {"sound": "sn-tick-noise", "name": "Tick"},
-      {"sound": "sn-tick-wood", "name": "Tick"},
-      {"sound": "sn-tick-metal", "name": "Tick"}
+      {"sound": "sn-tick-noise", "name": "Tick A (hi-tick)"},
+      {"sound": "sn-tick-wood", "name": "Tick B (wood)"},
+      {"sound": "sn-tick-metal", "name": "Tick C (metal)"}
     ],
     "hatClosed": [
-      {"sound": "sn-hat-steel", "name": "Closed hat"},
-      {"sound": "sn-hat-tight", "name": "Closed hat"},
-      {"sound": "sn-hat-noise", "name": "Closed hat"}
+      {"sound": "sn-hat-steel", "name": "Closed hat A (steel)"},
+      {"sound": "sn-hat-tight", "name": "Closed hat B (tight)"},
+      {"sound": "sn-hat-noise", "name": "Closed hat C (noisy)"}
     ],
     "hatOpen": [
-      {"sound": "sn-ohat-steel", "name": "Open hat"},
-      {"sound": "sn-ohat-short", "name": "Open hat"},
-      {"sound": "sn-ohat-wash", "name": "Open hat"}
+      {"sound": "sn-ohat-steel", "name": "Open hat A (steel)"},
+      {"sound": "sn-ohat-short", "name": "Open hat B (short, bright)"},
+      {"sound": "sn-ohat-wash", "name": "Open hat C (washy)"}
     ],
     "tomLow": [
-      {"sound": "sn-tom-deep", "name": "Low tom"},
-      {"sound": "sn-tom-sub", "name": "Low tom"},
-      {"sound": "sn-tom-fm", "name": "Low tom"}
+      {"sound": "sn-tom-deep", "name": "Low tom A (deep)"},
+      {"sound": "sn-tom-sub", "name": "Low tom B (sub perc)"},
+      {"sound": "sn-tom-fm", "name": "Low tom C (metal skin)"}
     ],
     "tomMid": [
-      {"sound": "sn-blip-low", "name": "Blip"},
-      {"sound": "sn-blip-zap", "name": "Blip"},
-      {"sound": "sn-blip-fm", "name": "Blip"}
+      {"sound": "sn-blip-low", "name": "Blip A (low)"},
+      {"sound": "sn-blip-zap", "name": "Blip B (zap)"},
+      {"sound": "sn-blip-fm", "name": "Blip C (FM)"}
     ],
     "tomHigh": [
-      {"sound": "sn-ping-fm", "name": "Ping"},
-      {"sound": "sn-ping-glass", "name": "Ping"},
-      {"sound": "sn-ping-metal", "name": "Ping"}
+      {"sound": "sn-ping-fm", "name": "Ping A (FM)"},
+      {"sound": "sn-ping-glass", "name": "Ping B (glass)"},
+      {"sound": "sn-ping-metal", "name": "Ping C (ringing metal)"}
     ],
     "cymbal": [
-      {"sound": "sn-ride-bell", "name": "Ride"},
-      {"sound": "sn-ride-dry", "name": "Ride"},
-      {"sound": "sn-ride-noise", "name": "Ride"}
+      {"sound": "sn-ride-bell", "name": "Ride A (bell)"},
+      {"sound": "sn-ride-dry", "name": "Ride B (dry)"},
+      {"sound": "sn-ride-noise", "name": "Ride C (noise ride)"}
     ],
     "bell": [
-      {"sound": "sn-clave-dark", "name": "Clave"},
-      {"sound": "sn-clave-high", "name": "Clave"},
-      {"sound": "sn-block", "name": "Clave"}
+      {"sound": "sn-clave-dark", "name": "Clave A (dark)"},
+      {"sound": "sn-clave-high", "name": "Clave B (high)"},
+      {"sound": "sn-block", "name": "Clave C (wood block)"}
     ],
     "shaker": [
-      {"sound": "sn-shat-noise", "name": "Shaker hat"},
-      {"sound": "sn-shaker", "name": "Shaker hat"},
-      {"sound": "sn-shat-metal", "name": "Shaker hat"}
+      {"sound": "sn-shat-noise", "name": "Shaker hat A (noise)"},
+      {"sound": "sn-shaker", "name": "Shaker hat B (shaker)"},
+      {"sound": "sn-shat-metal", "name": "Shaker hat C (metal tick)"}
     ]
   }
 }

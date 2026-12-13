@@ -1,66 +1,66 @@
 {
-  "about": "Stone Hall (Cinematic), item 145 wave 2: candidates by builder S2, all dry (big by body, no room). Three options per pad (A, B, C); the first is the one the demo beat plays. The closed hat pad (Tick) does not cut the open hat pad (Sub drop).",
+  "about": "Stone Hall (Cinematic), item 145 wave 2: candidates by builder S2, all dry (big by body, no room). Three options per pad (A, B, C); the first is the one the demo beat plays. The closed hat pad (Tick) does not cut the open hat pad (Sub drop). Every pad centred (mono). Round 2: no risers (Jon); the shaker pad has hits instead.",
   "params": {"hatClosed.cuts": 0, "hatOpen.group": 0},
   "pads": {
     "kick": [
-      {"sound": "sh-boom-deep", "name": "Boom"},
-      {"sound": "sh-boom-taiko", "name": "Boom"},
-      {"sound": "sh-boom-sub", "name": "Boom"}
+      {"sound": "sh-boom-deep", "name": "Boom A (trailer hit)"},
+      {"sound": "sh-boom-taiko", "name": "Boom B (taiko)"},
+      {"sound": "sh-boom-sub", "name": "Boom C (sub)"}
     ],
     "snare": [
-      {"sound": "sh-snare-huge", "name": "Snare"},
-      {"sound": "sh-snare-war", "name": "Snare"},
-      {"sound": "sh-snare-low", "name": "Snare"}
+      {"sound": "sh-snare-huge", "name": "Snare A (huge layered)"},
+      {"sound": "sh-snare-war", "name": "Snare B (war snare)"},
+      {"sound": "sh-snare-low", "name": "Snare C (ringing hit)"}
     ],
     "clap": [
-      {"sound": "sh-clap-stack", "name": "Clap stack"},
-      {"sound": "sh-clap-stomp", "name": "Clap stack"},
-      {"sound": "sh-clap-wide", "name": "Clap stack"}
+      {"sound": "sh-clap-stack", "name": "Clap A (tight stack)"},
+      {"sound": "sh-clap-stomp", "name": "Clap B (stomp clap)"},
+      {"sound": "sh-clap-wide", "name": "Clap C (long)"}
     ],
     "rim": [
-      {"sound": "sh-stick-wood", "name": "Stick"},
-      {"sound": "sh-stick-click", "name": "Stick"},
-      {"sound": "sh-stick-knock", "name": "Stick"}
+      {"sound": "sh-stick-wood", "name": "Stick A (wood)"},
+      {"sound": "sh-stick-click", "name": "Stick B (sticks click)"},
+      {"sound": "sh-stick-knock", "name": "Stick C (rim knock)"}
     ],
     "hatClosed": [
-      {"sound": "sh-tick-soft", "name": "Tick"},
-      {"sound": "sh-tick-clock", "name": "Tick"},
-      {"sound": "sh-tick-shake", "name": "Tick"}
+      {"sound": "sh-tick-soft", "name": "Tick A (wood tick)"},
+      {"sound": "sh-tick-clock", "name": "Tick B (clock)"},
+      {"sound": "sh-tick-shake", "name": "Tick C (shaker)"}
     ],
     "hatOpen": [
-      {"sound": "sh-drop-long", "name": "Sub drop"},
-      {"sound": "sh-drop-short", "name": "Sub drop"},
-      {"sound": "sh-drop-grit", "name": "Sub drop"}
+      {"sound": "sh-drop-long", "name": "Sub drop A (long)"},
+      {"sound": "sh-drop-short", "name": "Sub drop B (short)"},
+      {"sound": "sh-drop-grit", "name": "Sub drop C (gritty)"}
     ],
     "tomLow": [
-      {"sound": "sh-drum-low", "name": "Low drum"},
-      {"sound": "sh-drum-low-taiko", "name": "Low drum"},
-      {"sound": "sh-drum-low-dark", "name": "Low drum"}
+      {"sound": "sh-drum-low", "name": "Low drum A (big)"},
+      {"sound": "sh-drum-low-taiko", "name": "Low drum B (taiko)"},
+      {"sound": "sh-drum-low-dark", "name": "Low drum C (dark)"}
     ],
     "tomMid": [
-      {"sound": "sh-drum-mid", "name": "Mid drum"},
-      {"sound": "sh-drum-mid-taiko", "name": "Mid drum"},
-      {"sound": "sh-drum-mid-dark", "name": "Mid drum"}
+      {"sound": "sh-drum-mid", "name": "Mid drum A (big)"},
+      {"sound": "sh-drum-mid-taiko", "name": "Mid drum B (taiko)"},
+      {"sound": "sh-drum-mid-dark", "name": "Mid drum C (dark)"}
     ],
     "tomHigh": [
-      {"sound": "sh-drum-high", "name": "High drum"},
-      {"sound": "sh-drum-high-taiko", "name": "High drum"},
-      {"sound": "sh-drum-high-dark", "name": "High drum"}
+      {"sound": "sh-drum-high", "name": "High drum A (big)"},
+      {"sound": "sh-drum-high-taiko", "name": "High drum B (taiko)"},
+      {"sound": "sh-drum-high-dark", "name": "High drum C (dark)"}
     ],
     "cymbal": [
-      {"sound": "sh-crash-long", "name": "Crash"},
-      {"sound": "sh-crash-gong", "name": "Crash"},
-      {"sound": "sh-crash-bright", "name": "Crash"}
+      {"sound": "sh-crash-long", "name": "Crash A (low and long)"},
+      {"sound": "sh-crash-gong", "name": "Crash B (dark gong)"},
+      {"sound": "sh-crash-bright", "name": "Crash C (bright)"}
     ],
     "bell": [
-      {"sound": "sh-impact", "name": "Impact"},
-      {"sound": "sh-impact-metal", "name": "Impact"},
-      {"sound": "sh-impact-thud", "name": "Impact"}
+      {"sound": "sh-impact", "name": "Impact A (boom and crash)"},
+      {"sound": "sh-impact-metal", "name": "Impact B (metal hit)"},
+      {"sound": "sh-impact-thud", "name": "Impact C (thud)"}
     ],
     "shaker": [
-      {"sound": "sh-riser-noise", "name": "Riser"},
-      {"sound": "sh-riser-metal", "name": "Riser"},
-      {"sound": "sh-riser-tone", "name": "Riser"}
+      {"sound": "sh-stomp", "name": "Stomp A (heavy)"},
+      {"sound": "sh-subhit", "name": "Sub hit B (short sub)"},
+      {"sound": "sh-frame", "name": "Frame drum C (hand)"}
     ]
   }
 }
