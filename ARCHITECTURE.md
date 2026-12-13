@@ -1272,3 +1272,112 @@ Only the view and input layers changed (plus the macroNames fix in `app.js`, `ap
 **Who reads it.** The sequencer (`engine/seq/sequencer.js`: a block's window and the line-up of its pattern), the WAV export's end (`engine/engine.js`), automation lines (`song/auto.js`), the playlist (`appPlaylist.js` counts every place in ticks; `view/playlistPane.js` draws with the place helpers; `input/surfaces/playlist.js` keeps the part-step snap for blocks only), and the places that ask which block is under the play marker (`recordTools.js`, `view/patterns.js`, `view/autoView.js`, `appAuto.js`). `uiState.js plSnapRule` gives the snap as steps with a fraction.
 
 **Checks.** Song check: group 8i (the place helpers, the fine fields in `placeAdd` and `placeSet` with their undo, `ifFree` to the tick, `patternFit`, top plays first, the pattern line-up), the converter (song19.json converts with nothing changed; 19 -> 20 drops stray fields), the edit replay re-recorded with blocks on parts of a step. Engine check: three sequencer checks (a block starting, ending and trimmed on a part of a step plays to the sample) and `convert` (the format 19 song `tools/oldsongs/song19.json` rendered bit for bit against the print the engine of commit 169f6b6 made). Net check: protocol 21 and format 20; a block on a part of a step travels and undoes on every PC.
+
+## Added for item 145 (own drums: the layered drum voice; no song format or net protocol change)
+
+Plan: `archive/notes/item145-own-drums-plan.md` (with Jon's answers at its end: modern kits only, every sound dry, no room and no width).
+
+**A new drum model, "layered".** A drum type whose numbers in `data/tuning.json` `engine.drums.pads` say `{ "model": "layered", "recipe": <recipe> }` is played by `engine/dsp/drumLayers.js` (`LayeredVoice`), not by the old `DrumVoice`. `recipe` is the recipe object itself, or the id of one in `engine.drums.recipes` (the wiring step fills that from `data/drumRecipes/`). The old models are untouched: a kit with no layered type plays bit for bit as before. A recipe that does not make sense is cut to safe ranges (`checkDrumRecipe` lists what it changed); one with no layers is a silent pad.
+
+**How the audition page plays candidates (E0).** The page reads its candidates from `data/drumCandidates/` (its own format, builder P), then loads the game's data with them added as extra drum types after the game's own:
+
+```js
+import { loadData } from '../../dataLoader.js';
+const data = await loadData({ drumCandidates: [ { id: 'kick-main', name: 'Kick main', icon: 'kick', recipe: { ... } } ] });
+const type = data.defs.drums.types.findIndex((t) => t.id === 'kick-main');   // after the game's 26
+// a drum track pad plays it: paramSet '<pad>.type' = type; then play it through the real Engine
+const engine = new Engine({ data: data.engine, muted: true, volume: 0 });
+```
+
+`loadData(options)` calls `addDrumCandidates(raw, candidates)` (`dataLoader.js`) before the Defs are made: each candidate is appended to `drumParams.types` and a "Candidates" family, and `tuning.engine.drums.pads[id] = { model: 'layered', recipe }`. So the Defs, the sound thread, offline renders, the WAV export and the sound worker all know it, and old and new can sit on two pads of one track. A candidate id may not be an existing type id (it throws: `snap`, `ride`, `crash`, `clave`, `cowbell`, `conga`, `bongo`, `tambourine`, `swell`, `boom`, `punch`, `crack` and the 12 pad ids are taken; use e.g. `snap-main`). The game itself never passes candidates. `checkDrumRecipe(recipe)` (`engine/dsp/drumLayers.js`, pure) returns a list of plain-words problems for a recipe, for the page and the sound builders.
+
+**The recipe (plain JSON).** Every field may be left out (its default is shown). Times in ms, pitches in Hz, levels as plain gains unless the name ends in `Db`. Lengths ("in N ms") are the time to fall 60 dB, as everywhere in the drum machine.
+
+Hit level (the whole sound):
+
+| Field | Default | Meaning |
+|---|---|---|
+| `gainDb` | 0 | the sound's natural level (a kit's balance is set with this) |
+| `velDb` | 18 | how much quieter a velocity-0 hit is than a full one (straight line in dB; 0.25 is 0.75 of it down). Old drums: about 14. |
+| `maxMs` | 4000 | the hit stops (with a 5 ms fade) after this, whatever rings (at most 10000) |
+| `boostDb`, `boostMs` | 0, 10 | start boost: the first `boostMs` start this many dB louder and fall back to 0 dB in a straight line |
+| `sat`, `drive` | "none", 0 | saturation of the hit (all layers but `dry` ones): `soft` (round, odd harmonics), `asym` (adds even harmonics, warmer), `hard` (clip), `fold` (folds back, metallic); drive 0..1. `hard` and `fold` run at twice the rate. |
+| `preHz`, `preDb` | 0, 0 | a band boosted before each saturation stage (gives the drive something to bite on) |
+| `sat2`, `drive2` | "none", 0 | a second stage after the first (with the same pre boost) |
+| `lowpassHz`, `highpassHz` | 0, 0 | after the saturation (0 = off; 12 dB filters). Cut fizz after drive, cut lows from anything that is not a kick. |
+| `varyCents`, `varyDb`, `varyBright`, `varyTime` | 0 | hit-to-hit variation, at most: pitch in cents, level in dB, filter brightness as a fraction of an octave, burst gaps as a fraction. Metal phases are always varied. Seeded from the hit count of the drum track, so a render or an export is the same every time. |
+| `layers` | [] | up to 8 layers (below), all start together unless delayed |
+| `knobs` | [] | what the pad's Tone, Snap and Color knobs do (below) |
+
+Every layer:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `kind` | "tone" | `tone`, `noise`, `metal` or `tick` |
+| `level` | 1 | its level in the mix |
+| `delayMs` | 0 | starts this much later (snare wires a few ms after the stick) |
+| `dry` | 0 | 1 = skips the hit's saturation and filters (a clean click on top of a driven body) |
+| `attackMs`, `holdMs`, `decayMs` | 0, 0, 200 | its fade: a straight fade-in, a hold at full level, then the fall |
+| `tailAt`, `tailMs` | 0, 0 | two-speed fade: once the level is down to `tailAt` (e.g. 0.25) it falls with `tailMs` instead (0 = one speed) |
+| `sat`, `drive` | "none", 0 | saturation of this layer alone (kinds as above) |
+| `velDb` | 0 | this layer's own extra dB down at velocity 0 (more click on hard hits: give the tick 12) |
+| `velLength` | 1 | its length multiple at velocity 0 (0.6 = soft hits are shorter) |
+| `velBright` | 1 | its filter multiple at velocity 0 (0.5 = soft hits an octave darker) |
+| `velPitch` | 1 | its pitch-fall depth multiple at velocity 0 (0.5 = soft hits drop half as far) |
+
+`tone`: a sine or triangle with a pitch curve and optional FM.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `wave` | "sine" | `sine` or `tri` |
+| `hz` | 100 | the note it settles on (the pad's Tune and the kit's move it) |
+| `phase` | 0 | start phase 0..1 (0 starts at zero: no click; 0.25 starts at the top: a built-in click) |
+| `fastSt`, `fastMs` | 0, 6 | the fast part of the pitch fall: starts this many semitones above, mostly gone (95 %) after `fastMs` (the click of a kick) |
+| `slowSt`, `slowMs` | 0, 50 | the slow part, on top (the body's drop) |
+| `sinkCents`, `sinkMs` | 0, 500 | a slow drift after: ends this many cents off (negative = flat, a long boom sinking) |
+| `fmRatio`, `fmAmount`, `fmDecayMs` | 0, 0, 0 | a sine at `fmRatio` times its pitch bends its phase by `fmAmount` (0..8); the amount fades with `fmDecayMs` (0 = steady). Bells, pings, metal tom shells. |
+
+`noise`: white or pink noise through a filter that may move, optional bursts.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `pink` | 0 | 1 = pink (darker, fuller) |
+| `filter`, `cutHz`, `q` | "high", 1000, 0.7 | `low`, `band`, `high` or `none`; its frequency and Q (0.5 gentle .. 8 ringing; keep snares under 1) |
+| `toHz`, `moveMs` | 0, 80 | the filter moves from `cutHz` to `toHz` (0 = stays), mostly there (95 %) after `moveMs` |
+| `filter2`, `cut2Hz`, `q2` | "none", 8000, 0.7 | a second, fixed filter after it (a band made of a high and a low cut) |
+| `keyTrack` | 0 | 1 = the filters follow Tune |
+| `bursts`, `burstGapMs`, `burstJitterMs`, `burstMs` | 0, 11, 0, 8 | claps: this many short bursts `burstGapMs` apart (moved up to `burstJitterMs` at random), each falling in `burstMs`; the layer's own fade starts with the last burst |
+
+`metal`: six band-limited square waves at uneven ratios (no fold-back grit), then a filter and a fade of its own.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `hz` | 400 | the base the ratios multiply |
+| `ratios` | `engine.drums.layered.metalRatios` | six ratios, our own per recipe |
+| `ring` | 0 | 1 = three pairs that ring-modulate each other (much denser, more like real metal) |
+| `noise` | 0 | 0..1 white noise mixed into the source |
+| `source` | -1 | the index of an earlier metal layer whose squares this one uses (its own `hz`, `ratios`, `ring`, `noise` are then ignored): one source split into bands, each with its own filter and fade (the highest band shortest) at the cost of one |
+| `filter`, `cutHz`, `q`, `toHz`, `moveMs`, `filter2`, `cut2Hz`, `q2`, `keyTrack` | as `noise`, but `cutHz` 7000 | its own filters, as for noise |
+
+`tick`: a short front.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `mode` | "noise" | `noise` (a band of noise at `hz`), `chirp` (a sine falling fast from `hz` to `toHz`: the "tok"), `pulse` (one half-sine bump `1/(2*hz)` long: a beater) |
+| `hz`, `toHz`, `q` | 3500, 200, 1.5 | |
+| `ms` | 4 | its length |
+
+Knobs: `knobs` is a list of `{ "knob": "tone"|"snap"|"color", "layer": <index, or -1 for a hit-level field>, "key": "<field>", "at0": <n>, "at1": <n>, "how": "mul"|"add" }`. At the knob's middle (0.5, the default) the recipe plays as written; at 0 the field is multiplied by `at0` (`how: "mul"`) or has `at0` added (`"add"`), at 1 by / with `at1`, smoothly between (multiples on a log scale). Any number field of a layer or the hit may be named. The pad's other knobs work on every recipe: Level, Pan, Tune (all `hz` of tone, metal and tick layers, and filters with `keyTrack`), Decay (every `decayMs`, `tailMs`, `holdMs`), Drive (soft clip of the pad, as before), Sweep and Sweep time (an extra pitch fall on tone layers; Sweep time also stretches `fastMs` and `slowMs`), Vel > pitch / decay / tone, the choke groups and Cuts itself.
+
+An example (a starting point, not tuned by ear):
+
+```json
+{ "gainDb": 0, "velDb": 18, "boostDb": 3, "boostMs": 12, "varyCents": 4, "varyDb": 0.4,
+  "layers": [
+    { "kind": "tone", "hz": 50, "fastSt": 24, "fastMs": 6, "slowSt": 7, "slowMs": 45, "holdMs": 15, "decayMs": 280, "sat": "asym", "drive": 0.3, "velPitch": 0.6 },
+    { "kind": "tick", "mode": "noise", "hz": 3500, "ms": 4, "level": 0.25, "dry": 1, "velDb": 12 }
+  ],
+  "knobs": [ { "knob": "tone", "layer": 0, "key": "slowSt", "at0": 0.4, "at1": 2, "how": "mul" },
+             { "knob": "snap", "layer": 1, "key": "level", "at0": 0, "at1": 3, "how": "mul" },
+             { "knob": "color", "layer": 0, "key": "slowMs", "at0": 0.5, "at1": 2, "how": "mul" } ] }
+```
