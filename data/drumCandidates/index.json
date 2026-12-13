@@ -8,15 +8,15 @@
     "beats: two bars of 16th steps per line, one line per pad: X = hard (1.0), x = 0.75, o = 0.5, - = soft (0.3), . = rest. Exactly 32 characters."
   ],
   "round": 1,
-  "recipes": ["recipes-standins.json"],
+  "recipes": ["recipes-standins.json", "recipes-s1.json", "recipes-s2.json"],
   "kits": [
     { "id": "init", "name": "Init Kit", "style": "All-round", "wave": 1, "bpm": 110, "old": "kit-init", "beat": "init", "file": "kit-init.json" },
-    { "id": "long-boom", "name": "Long Boom", "style": "Trap", "wave": 1, "bpm": 140, "old": "long-boom", "beat": "trap", "file": "" },
-    { "id": "warehouse-four", "name": "Warehouse Four", "style": "House", "wave": 1, "bpm": 124, "old": "warehouse-four", "beat": "house", "file": "" },
-    { "id": "steel-night", "name": "Steel Night", "style": "Techno", "wave": 2, "bpm": 132, "old": "steel-night", "beat": "techno", "file": "" },
-    { "id": "tape-haze", "name": "Tape Haze", "style": "Lo-fi", "wave": 2, "bpm": 80, "old": "tape-haze", "beat": "lofi", "file": "" },
-    { "id": "rapid-break", "name": "Rapid Break", "style": "Drum and bass", "wave": 2, "bpm": 174, "old": "rapid-break", "beat": "dnb", "file": "" },
-    { "id": "stone-hall", "name": "Stone Hall", "style": "Cinematic", "wave": 2, "bpm": 90, "old": "", "beat": "cinematic", "file": "" }
+    { "id": "long-boom", "name": "Long Boom", "style": "Trap", "wave": 1, "bpm": 140, "old": "long-boom", "beat": "trap", "file": "kit-trap.json" },
+    { "id": "warehouse-four", "name": "Warehouse Four", "style": "House", "wave": 1, "bpm": 124, "old": "warehouse-four", "beat": "house", "file": "kit-house.json" },
+    { "id": "steel-night", "name": "Steel Night", "style": "Techno", "wave": 2, "bpm": 132, "old": "steel-night", "beat": "techno", "file": "kit-techno.json" },
+    { "id": "tape-haze", "name": "Tape Haze", "style": "Lo-fi", "wave": 2, "bpm": 80, "old": "tape-haze", "beat": "lofi", "file": "kit-lofi.json" },
+    { "id": "rapid-break", "name": "Rapid Break", "style": "Drum and bass", "wave": 2, "bpm": 174, "old": "rapid-break", "beat": "dnb", "file": "kit-dnb.json" },
+    { "id": "stone-hall", "name": "Stone Hall", "style": "Cinematic", "wave": 2, "bpm": 90, "old": "", "beat": "cinematic", "file": "kit-cinematic.json" }
   ],
   "beats": {
     "init": {

@@ -1,0 +1,18 @@
+{
+  "about": "Warehouse Four (House), builder S1. Three options per pad; the first is the one the demo beat plays.",
+  "params": {"shaker.pan": -0.25, "tomHigh.pan": 0.25, "tomLow.pan": -0.2, "tomMid.pan": 0.2},
+  "pads": {
+    "kick": [{"sound": "hs-kick-a", "name": "Kick A (punchy, click)"}, {"sound": "hs-kick-b", "name": "Kick B (deep, round)"}, {"sound": "hs-kick-c", "name": "Kick C (tight, driven)"}],
+    "snare": [{"sound": "hs-snare-a", "name": "Snare A (fat)"}, {"sound": "hs-snare-b", "name": "Snare B (snappy)"}, {"sound": "hs-snare-c", "name": "Snare C (noise)"}],
+    "clap": [{"sound": "hs-clap-a", "name": "Clap A (long)"}, {"sound": "hs-clap-b", "name": "Clap B (dry, tight)"}, {"sound": "hs-clap-c", "name": "Clap C (big, layered)"}],
+    "rim": [{"sound": "hs-rim-a", "name": "Rim A (stick)"}, {"sound": "hs-rim-b", "name": "Rim B (rim shot)"}, {"sound": "hs-rim-c", "name": "Rim C (clave)"}],
+    "hatClosed": [{"sound": "hs-hatc-a", "name": "Closed hat A (bright)"}, {"sound": "hs-hatc-b", "name": "Closed hat B (noise)"}, {"sound": "hs-hatc-c", "name": "Closed hat C (chunky)"}],
+    "hatOpen": [{"sound": "hs-hato-a", "name": "Open hat A (classic)"}, {"sound": "hs-hato-b", "name": "Open hat B (noisy offbeat)"}, {"sound": "hs-hato-c", "name": "Open hat C (short, bright)"}],
+    "tomLow": [{"sound": "hs-conga-lo-a", "name": "Conga low A (open)"}, {"sound": "hs-conga-lo-b", "name": "Conga low B (muted)"}, {"sound": "hs-conga-lo-c", "name": "Low tom C (synth)"}],
+    "tomMid": [{"sound": "hs-conga-hi-a", "name": "Conga high A (open)"}, {"sound": "hs-conga-hi-b", "name": "Conga high B (slap)"}, {"sound": "hs-conga-hi-c", "name": "Mid tom C (synth)"}],
+    "tomHigh": [{"sound": "hs-tamb-a", "name": "Tambourine A"}, {"sound": "hs-tamb-b", "name": "Tambourine B (short jingle)"}, {"sound": "hs-tamb-c", "name": "Tambourine C (shaken)"}],
+    "cymbal": [{"sound": "hs-ride-a", "name": "Ride A (bell)"}, {"sound": "hs-ride-b", "name": "Ride B (wash)"}, {"sound": "hs-ride-c", "name": "Crash C (noise)"}],
+    "bell": [{"sound": "hs-bell-a", "name": "Cowbell A"}, {"sound": "hs-bell-b", "name": "Cowbell B (high, short)"}, {"sound": "hs-bell-c", "name": "Bell C (agogo)"}],
+    "shaker": [{"sound": "hs-shaker-a", "name": "Shaker A"}, {"sound": "hs-shaker-b", "name": "Shaker B (long, soft)"}, {"sound": "hs-shaker-c", "name": "Shaker C (short tick)"}]
+  }
+}

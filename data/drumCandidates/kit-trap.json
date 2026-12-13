@@ -1,0 +1,18 @@
+{
+  "about": "Long Boom (Trap), builder S1. Three options per pad; the first is the one the demo beat plays. Kick and High boom cut each other; the kick cuts itself.",
+  "params": {"kick.selfCut": 1, "kick.group": 2, "kick.cuts": 2, "tomLow.group": 2, "tomLow.cuts": 2, "tomLow.selfCut": 1, "hatClosed.selfCut": 1, "shaker.pan": 0.35},
+  "pads": {
+    "kick": [{"sound": "tr-kick-a", "name": "Kick A (long 808)"}, {"sound": "tr-kick-b", "name": "Kick B (punchy 808)"}, {"sound": "tr-kick-c", "name": "Kick C (distorted 808)"}],
+    "snare": [{"sound": "tr-snare-a", "name": "Snare A (crisp)"}, {"sound": "tr-snare-b", "name": "Snare B (fat)"}, {"sound": "tr-snare-c", "name": "Snare C (rimmy, tight)"}],
+    "clap": [{"sound": "tr-clap-a", "name": "Clap A (tight stack)"}, {"sound": "tr-clap-b", "name": "Clap B (wide, long)"}, {"sound": "tr-clap-c", "name": "Clap C (snappy, bright)"}],
+    "rim": [{"sound": "tr-rim-a", "name": "Snap A (finger snap)"}, {"sound": "tr-rim-b", "name": "Rim B (rim click)"}, {"sound": "tr-rim-c", "name": "Rim C (wood tick)"}],
+    "hatClosed": [{"sound": "tr-hatc-a", "name": "Closed hat A (tight metal)"}, {"sound": "tr-hatc-b", "name": "Closed hat B (crisp)"}, {"sound": "tr-hatc-c", "name": "Closed hat C (dark tick)"}],
+    "hatOpen": [{"sound": "tr-hato-a", "name": "Open hat A (short)"}, {"sound": "tr-hato-b", "name": "Open hat B (long)"}, {"sound": "tr-hato-c", "name": "Open hat C (sizzle)"}],
+    "tomLow": [{"sound": "tr-boom-a", "name": "High boom A (short 808)"}, {"sound": "tr-boom-b", "name": "High boom B (clean 808)"}, {"sound": "tr-boom-c", "name": "High boom C (glide)"}],
+    "tomMid": [{"sound": "tr-knock-a", "name": "Knock A (short kick)"}, {"sound": "tr-knock-b", "name": "Knock B (thump)"}, {"sound": "tr-knock-c", "name": "Knock C (tok)"}],
+    "tomHigh": [{"sound": "tr-perc-a", "name": "Perc A (blip)"}, {"sound": "tr-perc-b", "name": "Perc B (pluck)"}, {"sound": "tr-perc-c", "name": "Perc C (wood)"}],
+    "cymbal": [{"sound": "tr-crash-a", "name": "Crash A (bright)"}, {"sound": "tr-crash-b", "name": "Crash B (dark, long)"}, {"sound": "tr-crash-c", "name": "Crash C (trashy splash)"}],
+    "bell": [{"sound": "tr-bell-a", "name": "Triangle A"}, {"sound": "tr-bell-b", "name": "Bell B (glass)"}, {"sound": "tr-bell-c", "name": "Bell C (chime)"}],
+    "shaker": [{"sound": "tr-hat2-a", "name": "Hat 2 A (tight, high)"}, {"sound": "tr-hat2-b", "name": "Hat 2 B (shaker)"}, {"sound": "tr-hat2-c", "name": "Hat 2 C (tick)"}]
+  }
+}
