@@ -39,6 +39,9 @@ const PACKS = 'presetPacks/';
 const DRUM_RECIPES = 'drumRecipes/';
 /** The pad knobs a layered drum's recipe can use (engine/dsp/drumLayers.js KNOB_NAMES). */
 const LAYERED_KNOBS = ['tone', 'snap', 'color'];
+/** Kinds of sound whose picker icon is fixed whatever pad the sound was made for ("for"): a crash
+ *  made for the Bell pad (Drum & bass) still shows the cymbal (fix 5 of the 0.013 check). */
+const KIND_ICONS = /** @type {Object<string, string>} */ ({ crashes: 'cymbal', rides: 'cymbal' });
 
 /**
  * @typedef {Object} LoadedData
@@ -153,7 +156,7 @@ export function addDrumKits(raw, kits) {
       ids.push(s.id);
       // Item 146: its kind of sound (the Drum picker's heading) and its file's kit style.
       dp.types.push({
-        id: s.id, name: typeof s.name === 'string' && s.name ? s.name : s.id, icon: typeof s.for === 'string' && s.for ? s.for : 'kick',
+        id: s.id, name: typeof s.name === 'string' && s.name ? s.name : s.id, icon: Object.prototype.hasOwnProperty.call(KIND_ICONS, s.kind) ? KIND_ICONS[s.kind] : typeof s.for === 'string' && s.for ? s.for : 'kick',
         kind: typeof s.kind === 'string' ? s.kind : '', style: kit.kit && typeof kit.kit.style === 'string' && kit.kit.style ? kit.kit.style : 'old',
       });
       const hitId = 'drum-' + s.id;
