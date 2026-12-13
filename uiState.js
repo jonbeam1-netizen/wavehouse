@@ -792,8 +792,8 @@ export function closePopovers(ui) {
   ui.layoutRenaming = '';
   // The synth and drum panels' own lists and tools (appSynth.js keeps them in ui.synthUi).
   const su = /** @type {any} */ (ui).synthUi;
-  const anySynth = !!su && (su.modTarget !== '' || su.lfoMenu >= 0 || su.padPick !== '' || su.padRename >= 0 || !!su.ctlMenu || !!su.blockMenu);
-  if (su) { su.modTarget = ''; su.lfoMenu = -1; su.padPick = ''; su.padRename = -1; su.ctlMenu = null; su.blockMenu = null; }
+  const anySynth = !!su && (su.modTarget !== '' || su.lfoMenu >= 0 || su.padPick !== '' || su.padRename >= 0 || !!su.ctlMenu || !!su.blockMenu || !!su.bandMenu || !!su.macroRename);
+  if (su) { su.modTarget = ''; su.lfoMenu = -1; su.padPick = ''; su.padRename = -1; su.ctlMenu = null; su.blockMenu = null; su.bandMenu = ''; su.macroRename = ''; }
   // The sound picker of the sampler and the kit's pads, a loaded sound's name being typed, the
   // question on the way into a room (closing it calls the way in off), the title's settings.
   const anySound = ui.soundMenu !== null || ui.ownSounds.renaming !== '' || ui.agree !== null || ui.titleSettings;
