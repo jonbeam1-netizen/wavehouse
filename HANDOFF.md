@@ -189,7 +189,7 @@ Song core, then online play, then save and open (Opus, medium). Synth engine, ef
 
 ## Open list (every open item; details in the doc named)
 
-Next free item number: 138
+Next free item number: 143
 
 ### Starting questions (from the start prompt)
 
@@ -334,6 +334,11 @@ Next free item number: 138
 - 135 My sounds loses a sound's drawn velocity / note curves (found by builder B, 2026-12-12); Jon: fix it; BUILT 2233c7b (with the 0.010 fixes), not published -> HANDOFF
 - 136 Hovering a knob's modulation ring shows its amount (e.g. +35%), not only while dragging (builder's idea, 2026-12-12); Jon: yes; BUILT be69912, not published -> HANDOFF
 - 137 A list inside a switched-off synth block opens behind the block's controls (e.g. Osc 2's wavetable list while Osc 2 is off: a click on an entry does nothing); same in 0.009 (Fable final check, 2026-12-12; archive/notes/check-0.010.md); BUILT 334a191, not published -> HANDOFF
+- 138 Playlist pattern list: a click on a pattern's ⋯ only picks the pattern (right-click works); the row's drag handle holds the press; older (Fable second check, 2026-12-12; archive/notes/check-0.010.md); not started -> HANDOFF
+- 139 Mixer effect window: a drop list (e.g. Delay Length) does not open on a click until a knob is turned, then shows cut off; older (Fable second check, 2026-12-12; archive/notes/check-0.010.md); not started -> HANDOFF
+- 140 Item 137's bug left for the Arp (Setup page, Arp off: Chord list see-through and behind the strip) and switched-off effects (their lists); older (Fable second check, 2026-12-12; archive/notes/check-0.010.md); not started -> HANDOFF
+- 141 Piano roll Tools menu: the Strum strength box lies over "Up" (a click on Up changes the strength); older (Fable second check, 2026-12-12; archive/notes/check-0.010.md); not started -> HANDOFF
+- 142 Small: Escape in a macro's name box also closes the folded Macros panel (new with 134); macro names show about 7 letters (Jon's taste); sequencer row-pick strip half under the resize edge; My sounds row buttons cover half the name (older) (Fable second check, 2026-12-12; archive/notes/check-0.010.md); not started -> HANDOFF
 
 ### Added 2026-12-10, later
 
