@@ -155,6 +155,8 @@
     "drums": {
       "voicesPerTrack": 24,
       "spareVoices": 6,
+      "layerSpanDb": 3,
+      "_aboutLayerSpan": "Item 123: a recorded drum with velocity layers (data/sounds.json make.from 'file'): a note at the bottom of its layer plays this many dB under one at the top of it, so loudness follows velocity smoothly between layers.",
       "driveMax": 6,
       "sweepMs": 40,
       "velPitchSt": 12,

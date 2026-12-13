@@ -1,0 +1,10 @@
+Big Rusty Drums by Karoryfer Samples (the Zygmunt Szpaderski kit)
+https://github.com/sfzinstruments/karoryfer.big-rusty-drums
+
+Licence: CC0 1.0 Universal (public domain dedication), full text in LICENSE.txt.
+CC0 asks for nothing; Wavehouse credits Karoryfer Samples anyway, with thanks.
+
+What Wavehouse did to them (item 123, 2026-12-12, tools/kitsamples/convert.py):
+round-robin 1 of a few velocity layers per drum, the close mic and the overhead pair
+blended into one mono sound, one gain per drum, silent start and long tails cut with
+a fade, saved as 16-bit mono FLAC at 44.1 kHz. Nothing else was added or changed.

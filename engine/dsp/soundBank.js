@@ -22,6 +22,16 @@
  * @property {number} channels             1 or 2
  * @property {number} peak                 the loudest sample of level 0 (0..), for Normalise
  * @property {Float32Array[][]} levels     levels[k][channel]: level k has rate / 2^k, frames ceil(frames / 2^k)
+ * @property {BankLayer[]|null} layers     item 123: a recorded drum's velocity layers, soft to hard (null:
+ *                                         one sound for every velocity). The sound's own fields are the
+ *                                         hardest layer's, so a sampler simply plays that one.
+ */
+
+/**
+ * One velocity layer of a sound: it plays notes up to `upTo` (0..1; the last layer plays the rest).
+ * @typedef {Object} BankLayer
+ * @property {number} upTo
+ * @property {BankSound} sound
  */
 
 /** The most levels a sound may bring. */
@@ -33,6 +43,27 @@ export const MAX_LEVELS = 8;
  * @returns {BankSound|null}
  */
 export function bankSoundOf(s) {
+  const one = oneSoundOf(s);
+  if (!one || !Array.isArray(s.layers) || s.layers.length === 0) return one;
+  /** @type {BankLayer[]} */
+  const layers = [];
+  for (const l of s.layers) {
+    const sound = oneSoundOf(l);
+    if (!sound) return one;
+    const upTo = Number(l.upTo);
+    layers.push({ upTo: upTo > 0 && upTo <= 1 ? upTo : 1, sound });
+  }
+  layers[layers.length - 1].upTo = 1;
+  one.layers = layers;
+  return one;
+}
+
+/**
+ * One sound (its levels) as the bank keeps it, or null; layers are left to bankSoundOf.
+ * @param {any} s
+ * @returns {BankSound|null}
+ */
+function oneSoundOf(s) {
   if (!s || typeof s !== 'object' || !Array.isArray(s.levels) || s.levels.length < 1) return null;
   const rate = Number(s.rate);
   if (!(rate >= 1000 && rate <= 384000)) return null;
@@ -52,7 +83,25 @@ export function bankSoundOf(s) {
     peak = 0;
     for (const ch of base) for (let i = 0; i < ch.length; i++) { const a = ch[i] < 0 ? -ch[i] : ch[i]; if (a > peak) peak = a; }
   }
-  return { rate, frames: base[0].length, channels, peak, levels };
+  return { rate, frames: base[0].length, channels, peak, levels, layers: null };
+}
+
+/**
+ * Item 123: the layer of a sound a note of this velocity plays, and the gain inside that layer: a
+ * note at the layer's top velocity plays it as recorded, one at the bottom `spanDb` quieter (the
+ * next softer layer takes over below), so the loudness moves smoothly with velocity.
+ * @param {BankLayer[]} layers   soft to hard
+ * @param {number} vel           0..1
+ * @param {number} spanDb
+ * @returns {{sound: BankSound, gain: number}}
+ */
+export function layerFor(layers, vel, spanDb) {
+  let k = 0;
+  while (k < layers.length - 1 && vel > layers[k].upTo) k++;
+  const hi = layers[k].upTo;
+  const lo = k > 0 ? layers[k - 1].upTo : 0;
+  const below = hi > lo ? Math.max(0, Math.min(1, (hi - vel) / (hi - lo))) : 0;
+  return { sound: layers[k].sound, gain: Math.pow(10, (-spanDb * below) / 20) };
 }
 
 export class SoundBank {

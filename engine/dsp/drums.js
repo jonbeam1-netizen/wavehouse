@@ -51,7 +51,7 @@
 // and length, and its choke groups. A pad without a sound entry plays exactly as before.
 import { makeParamMap } from './paramMap.js';
 import { softClip } from './filter.js';
-import { readAt, levelFor } from './soundBank.js';
+import { readAt, levelFor, layerFor } from './soundBank.js';
 import { soundKey, panGainLeft, panGainRight } from '../../song/song.js';
 
 /** @typedef {import('../../song/song.js').Track} Track */
@@ -512,8 +512,19 @@ export class DrumTrack {
    * @returns {void}
    */
   hitSound(pad, velIn) {
-    const sound = this.bank ? this.bank.get(this.padKeys[pad]) : null;
-    if (!sound || sound.frames < 2) return;
+    const whole = this.bank ? this.bank.get(this.padKeys[pad]) : null;
+    if (!whole || whole.frames < 2) return;
+    const vel = Math.max(0, Math.min(1, velIn));
+    // Item 123: a recorded drum with velocity layers plays the layer for this velocity, at its own
+    // recorded loudness (moved a little inside the layer); any other sound is one sound made softer.
+    let sound = whole;
+    let velGain = 0.2 + 0.8 * vel;
+    if (whole.layers) {
+      const pick = layerFor(whole.layers, vel, typeof this.dn.layerSpanDb === 'number' ? this.dn.layerSpanDb : 3);
+      sound = pick.sound;
+      velGain = pick.gain;
+      if (sound.frames < 2) return;
+    }
     this.chokeFor(pad);
     let h = null;
     for (const x of this.hits) if (!x.active) { h = x; break; }
@@ -523,7 +534,6 @@ export class DrumTrack {
       for (const x of this.hits) if (x.chokeStep > 0 && (h.chokeStep === 0 || x.choke < h.choke)) h = x;
       if (h.chokeStep === 0) for (const x of this.hits) if (x.order < h.order) h = x;
     }
-    const vel = Math.max(0, Math.min(1, velIn));
     const S = this.padSlots[pad];
     const K = this.kitSlots;
     const soft = vel - 1;
@@ -548,7 +558,7 @@ export class DrumTrack {
     } else { h.fadeFrom = Infinity; h.fadeTo = Infinity; }
     const drive = this.get(S.drive, 0);
     if (drive > 1e-4) { h.push = 1 + drive * this.dn.driveMax; h.after = 1 / Math.sqrt(h.push); } else { h.push = 0; h.after = 1; }
-    const level = this.get(S.level, 0.8) * (0.2 + 0.8 * vel) * Math.pow(10, (this.dn.outputDb || 0) / 20);
+    const level = this.get(S.level, 0.8) * velGain * Math.pow(10, (this.dn.outputDb || 0) / 20);
     const pan = Math.max(-1, Math.min(1, this.notePan !== 0 ? this.get(S.pan, 0) + this.notePan : this.get(S.pan, 0)));
     h.gL = level * panGainLeft(pan, this.panEven);
     h.gR = level * panGainRight(pan, this.panEven);

@@ -8,7 +8,8 @@ import {
   MSG_SOUND_ADD, MSG_SOUND_FORGET, MSG_NEED_SOUNDS, MSG_SOUND_INIT, MSG_MAKE_SOUND, MSG_SOUND_MADE, MSG_MAKE_FILE_SOUND,
   MSG_BEND, MSG_MOD_WHEEL, MSG_CLICK, MSG_COUNT_IN, MSG_NOTE_AT, MSG_PREVIEW, MSG_PREVIEW_STOP,
 } from './messages.js';
-import { readyFromPcm } from './sounds/pcm.js';
+import { readyFromPcm, canonicalFromChannels } from './sounds/pcm.js';
+import { soundHash } from './sounds/levels.js';
 import { applySession, createSession } from '../song/session.js';
 import { soundKey, placementSilent } from '../song/song.js';
 import { encodeWav } from './wav.js';
@@ -145,9 +146,42 @@ class TableMaker {
 }
 
 /**
- * A sound ready for the bank (engine/sounds/maker.js ReadySound).
- * @typedef {{rate: number, peak: number, hash: string, levels: Float32Array[][]}} ReadySound
+ * A sound ready for the bank (engine/sounds/maker.js ReadySound). A recorded sound with velocity
+ * layers (item 123, data/sounds.json make.from 'file') also carries `layers`, soft to hard, each
+ * with the hardest velocity it plays (`upTo`); its own rate, peak and levels are the hardest layer's.
+ * @typedef {{rate: number, peak: number, hash: string, levels: Float32Array[][], layers?: SoundLayer[]}} ReadySound
  */
+
+/**
+ * One velocity layer of a recorded sound.
+ * @typedef {{upTo: number, rate: number, peak: number, levels: Float32Array[][]}} SoundLayer
+ */
+
+/** What a recorded sound file of the game itself may be (more room than a player's own file). */
+const OWN_FILE_LIMITS = Object.freeze({ maxSoundSeconds: 30, maxSoundBytes: 16000000 });
+
+/**
+ * Decodes a sound file (bytes) at its own rate with the browser's decoder, on the page (an
+ * OfflineAudioContext of that rate, so nothing is resampled).
+ * @param {ArrayBuffer} bytes
+ * @param {number} rate
+ * @returns {Promise<Float32Array[]>}
+ */
+async function decodeOwnFile(bytes, rate) {
+  const G = /** @type {any} */ (globalThis);
+  const Ctx = G.OfflineAudioContext || G.webkitOfflineAudioContext;
+  if (!Ctx) throw new Error('this browser cannot decode sound files');
+  const ctx = new Ctx(1, 1, rate);
+  /** @type {AudioBuffer} */
+  const audio = await new Promise((resolve, reject) => {
+    const p = ctx.decodeAudioData(bytes, resolve, reject);
+    if (p && typeof p.then === 'function') p.then(resolve, reject);
+  });
+  /** @type {Float32Array[]} */
+  const out = [];
+  for (let c = 0; c < audio.numberOfChannels; c++) out.push(audio.getChannelData(c).slice());
+  return out;
+}
 
 /**
  * Makes the built-in sounds of the sound bank (data/sounds.json) in a worker, lazily (the first
@@ -196,7 +230,12 @@ class SoundMaker {
     let promise = this.cache.get(id);
     if (promise) return promise;
     const t0 = performance.now();
-    promise = new Promise((resolve, reject) => {
+    const sounds = this.setup.defs.sounds;
+    const def = sounds && Object.prototype.hasOwnProperty.call(sounds.byId, id) ? sounds.byId[id] : null;
+    const make = def ? /** @type {any} */ (def.make) : null;
+    // Item 123: a recorded sound kept with the game, fetched and decoded only now (lazily).
+    if (make && make.from === 'file') promise = this.fromFiles(id, make);
+    else promise = new Promise((resolve, reject) => {
       const done = (/** @type {ReadySound|null} */ sound, /** @type {string|undefined} */ error) => {
         this.ms += performance.now() - t0;
         if (sound) { this.made++; resolve(sound); } else reject(new Error(error || 'sound could not be made: ' + id));
@@ -217,6 +256,46 @@ class SoundMaker {
     promise.catch(() => { if (this.cache.get(id) === promise) this.cache.delete(id); });
     this.cache.set(id, promise);
     return promise;
+  }
+
+  /**
+   * Item 123: a recorded built-in sound (data/sounds.json make.from 'file'): every velocity layer's
+   * file is fetched from data/, decoded on the page at the files' own rate, and its levels made in
+   * the worker like a player's own sound. The hardest layer is the sound itself (a sampler plays it).
+   * @param {string} id
+   * @param {any} make   { rate, gainDb, layers: [{ file, upTo }] }
+   * @returns {Promise<ReadySound>}
+   */
+  async fromFiles(id, make) {
+    const t0 = performance.now();
+    const list = Array.isArray(make.layers) ? make.layers.filter((l) => l && typeof l.file === 'string' && l.file !== '') : [];
+    if (list.length === 0) throw new Error('sound ' + id + ': no files');
+    const rate = typeof make.rate === 'number' && make.rate >= 8000 && make.rate <= 96000 ? make.rate : 44100;
+    // gainDb: how much louder than the file it plays (a recorded hit has sharper peaks than our own
+    // drums for the same loudness; the files stay under full scale, the bank keeps floats).
+    const gain = typeof make.gainDb === 'number' && Math.abs(make.gainDb) <= 24 ? Math.pow(10, make.gainDb / 20) : 1;
+    /** @type {string[]} */
+    const hashes = [];
+    const layers = await Promise.all(list.map(async (/** @type {any} */ layer, /** @type {number} */ k) => {
+      const response = await fetch(new URL('../data/' + layer.file, import.meta.url));
+      if (!response.ok) throw new Error('data/' + layer.file + ' could not be read');
+      const channels = await decodeOwnFile(await response.arrayBuffer(), rate);
+      const r = canonicalFromChannels(channels, rate, OWN_FILE_LIMITS);
+      if (!r.pcm) throw new Error('data/' + layer.file + ': ' + r.refusal);
+      const ready = await this.fromPcm('builtin:' + id, r.pcm);
+      if (gain !== 1) {
+        for (const lv of ready.levels) for (const ch of lv) for (let i = 0; i < ch.length; i++) ch[i] *= gain;
+        ready.peak *= gain;
+      }
+      hashes[k] = soundHash({ rate: ready.rate, channels: ready.levels[0] });
+      const upTo = typeof layer.upTo === 'number' && layer.upTo > 0 ? Math.min(1, layer.upTo) : 1;
+      return { upTo, rate: ready.rate, peak: ready.peak, levels: ready.levels };
+    }));
+    const top = layers[layers.length - 1];
+    top.upTo = 1;
+    this.made++;
+    this.ms += performance.now() - t0;
+    return { rate: top.rate, peak: top.peak, hash: hashes.join('.'), levels: top.levels, layers };
   }
 
   /**
@@ -301,7 +380,11 @@ export function stemTaps(song, defs) {
  * @returns {ReadySound} a copy whose arrays can be handed over without losing ours
  */
 function copySound(s) {
-  return { rate: s.rate, peak: s.peak, hash: s.hash, levels: s.levels.map((lv) => lv.map((ch) => ch.slice())) };
+  if (!s.layers) return { rate: s.rate, peak: s.peak, hash: s.hash, levels: s.levels.map((lv) => lv.map((ch) => ch.slice())) };
+  // A layered sound: its own levels are the hardest layer's (one copy, shared).
+  const layers = s.layers.map((l) => ({ upTo: l.upTo, rate: l.rate, peak: l.peak, levels: l.levels.map((lv) => lv.map((ch) => ch.slice())) }));
+  const top = layers[layers.length - 1];
+  return { rate: top.rate, peak: top.peak, hash: s.hash, levels: top.levels, layers };
 }
 
 /**
@@ -312,6 +395,8 @@ function soundBuffers(s) {
   /** @type {ArrayBuffer[]} */
   const out = [];
   for (const lv of s.levels) for (const ch of lv) out.push(/** @type {ArrayBuffer} */ (ch.buffer));
+  // A layered sound's layers (the hardest shares its arrays with the sound's own levels: once only).
+  for (const l of s.layers || []) for (const lv of l.levels) for (const ch of lv) if (!out.includes(/** @type {ArrayBuffer} */ (ch.buffer))) out.push(/** @type {ArrayBuffer} */ (ch.buffer));
   return out;
 }
 

@@ -73,6 +73,16 @@ function rms(d, from, to) {
 }
 
 /**
+ * The built-in sounds made from our own drums and synth (item 123: the recorded ones, make.from
+ * 'file', are fetched files with their own checks in kitsamplecheck.js).
+ * @param {Defs} defs
+ * @returns {import('../../song/song.js').SoundDef[]}
+ */
+function madeSounds(defs) {
+  return defs.sounds.list.filter((s) => !s.make || /** @type {any} */ (s.make).from !== 'file');
+}
+
+/**
  * Everything the sampler renders need: the defs, a bank with every built-in sound, and the shared parts.
  * @param {{defs: Defs, raw: any, tuning: any}} data
  * @returns {{defs: Defs, numbers: any, bank: SoundBank, shared: SynthShared, make: (id: string) => any, ms: number}}
@@ -83,7 +93,7 @@ function makeBench(data) {
   const make = createMaker({ defs, wavetables: data.raw.wavetables, tuning: data.tuning });
   const bank = new SoundBank();
   const t0 = performance.now();
-  for (const s of defs.sounds.list) bank.add('builtin:' + s.id, make(s.id));
+  for (const s of madeSounds(defs)) bank.add('builtin:' + s.id, make(s.id));
   const ms = performance.now() - t0;
   const shared = new SynthShared(PRINT_RATE, numbers, defs.synth.wavetables.length);
   shared.bpm = 120;
@@ -201,7 +211,7 @@ export async function checkSampler(record, data, engine) {
   const bench = makeBench(data);
 
   // ---- the built-in sounds
-  const list = defs.sounds.list;
+  const list = madeSounds(defs);
   const sn = data.tuning.engine.sounds;
   let bad = '';
   for (const s of list) {

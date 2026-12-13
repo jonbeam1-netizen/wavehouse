@@ -22,7 +22,9 @@ export function presetSong(defs, kind, preset, over) {
   const song = createSong(defs);
   applyEdit(song, { op: 'trackAdd', track: createTrack(defs, kind, T, 'x', 0) }, defs);
   const params = Object.assign({}, preset.params || {}, over || {});
-  const edit = kind === 'synth' ? { op: 'patchLoad', trackId: T, params, mods: preset.mods || [], lfos: preset.lfos } : { op: 'patchLoad', trackId: T, params };
+  // Item 123: a kit brings its pad sounds (the Acoustic Kit's recorded drums); one without, as before.
+  const edit = kind === 'synth' ? { op: 'patchLoad', trackId: T, params, mods: preset.mods || [], lfos: preset.lfos }
+    : kind === 'drums' && preset.padSounds ? { op: 'patchLoad', trackId: T, params, padSounds: preset.padSounds } : { op: 'patchLoad', trackId: T, params };
   if (applyEdit(song, edit, defs) === null) throw new Error('patchLoad refused');
   return song;
 }
