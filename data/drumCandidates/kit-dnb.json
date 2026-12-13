@@ -1,18 +1,18 @@
 {
   "about": "Rapid Break (Drum and bass), builder S1. Three options per pad; the first is the one the demo beat plays.",
-  "params": {"hatClosed.selfCut": 1, "shaker.pan": 0.3, "tomHigh.pan": 0.2, "tomLow.pan": -0.2},
+  "params": {"hatClosed.selfCut": 1},
   "pads": {
     "kick": [{"sound": "db-kick-a", "name": "Kick A (tight punch)"}, {"sound": "db-kick-b", "name": "Kick B (round sub)"}, {"sound": "db-kick-c", "name": "Kick C (hard tok)"}],
     "snare": [{"sound": "db-snare-a", "name": "Snare A (cracking)"}, {"sound": "db-snare-b", "name": "Snare B (tight, hard)"}, {"sound": "db-snare-c", "name": "Snare C (breakbeat)"}],
-    "clap": [{"sound": "db-clap-a", "name": "Clap A (tight)"}, {"sound": "db-clap-b", "name": "Clap B (snap clap)"}, {"sound": "db-clap-c", "name": "Clap C (big)"}],
+    "clap": [{"sound": "db-clap-a", "name": "Clap A (tight, low)"}, {"sound": "db-clap-b", "name": "Clap B (gated)"}, {"sound": "db-clap-c", "name": "Clap C (snare clap)"}],
     "rim": [{"sound": "db-rim-a", "name": "Rim A (rim shot)"}, {"sound": "db-rim-b", "name": "Rim B (high stick)"}, {"sound": "db-rim-c", "name": "Rim C (metal tick)"}],
     "hatClosed": [{"sound": "db-hatc-a", "name": "Closed hat A (tight)"}, {"sound": "db-hatc-b", "name": "Closed hat B (shuffle)"}, {"sound": "db-hatc-c", "name": "Closed hat C (bright tick)"}],
     "hatOpen": [{"sound": "db-hato-a", "name": "Open hat A (short)"}, {"sound": "db-hato-b", "name": "Open hat B (medium)"}, {"sound": "db-hato-c", "name": "Open hat C (sizzle)"}],
-    "tomLow": [{"sound": "db-tom-a", "name": "Low tom A"}, {"sound": "db-tom-b", "name": "Low tom B (jungle)"}, {"sound": "db-tom-c", "name": "Low tom C (deep)"}],
-    "tomMid": [{"sound": "db-ghost-a", "name": "Ghost A (soft snare)"}, {"sound": "db-ghost-b", "name": "Ghost B (bright)"}, {"sound": "db-ghost-c", "name": "Ghost C (rim)"}],
+    "tomLow": [{"sound": "db-tom-a", "name": "Low tom A (punchy)"}, {"sound": "db-tom-b", "name": "Low tom B (boom tom)"}, {"sound": "db-tom-c", "name": "Low tom C (deep)"}],
+    "tomMid": [{"sound": "db-ghost-a", "name": "Ghost A (soft snare)"}, {"sound": "db-ghost-b", "name": "Ghost B (bright)"}, {"sound": "db-ghost-c", "name": "Ghost C (light)"}],
     "tomHigh": [{"sound": "db-bongo-a", "name": "Bongo A"}, {"sound": "db-bongo-b", "name": "Bongo B (slap)"}, {"sound": "db-bongo-c", "name": "Timbale C"}],
     "cymbal": [{"sound": "db-ride-a", "name": "Ride A (bell)"}, {"sound": "db-ride-b", "name": "Ride B (wash)"}, {"sound": "db-ride-c", "name": "Ride C (ping)"}],
     "bell": [{"sound": "db-crash-a", "name": "Crash A (bright)"}, {"sound": "db-crash-b", "name": "Crash B (dark, long)"}, {"sound": "db-crash-c", "name": "Crash C (trashy splash)"}],
-    "shaker": [{"sound": "db-shaker-a", "name": "Shaker A"}, {"sound": "db-shaker-b", "name": "Shaker B (fast)"}, {"sound": "db-shaker-c", "name": "Shaker C (tick)"}]
+    "shaker": [{"sound": "db-shaker-a", "name": "Shaker A (tight)"}, {"sound": "db-shaker-b", "name": "Shaker B (dark)"}, {"sound": "db-shaker-c", "name": "Shaker C (snappy)"}]
   }
 }

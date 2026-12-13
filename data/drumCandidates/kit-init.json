@@ -2,17 +2,17 @@
   "about": "Init Kit (all-round), builder S1. Three options per pad; the first is the one the demo beat plays.",
   "params": {},
   "pads": {
-    "kick": [{"sound": "in-kick-a", "name": "Kick A (main)"}, {"sound": "in-kick-b", "name": "Kick B (punchy, click)"}, {"sound": "in-kick-c", "name": "Kick C (long 808)"}],
-    "snare": [{"sound": "in-snare-a", "name": "Snare A (main)"}, {"sound": "in-snare-b", "name": "Snare B (crisp)"}, {"sound": "in-snare-c", "name": "Snare C (cracking)"}],
-    "clap": [{"sound": "in-clap-a", "name": "Clap A (main)"}, {"sound": "in-clap-b", "name": "Clap B (long)"}, {"sound": "in-clap-c", "name": "Clap C (snappy)"}],
-    "rim": [{"sound": "in-rim-a", "name": "Rim A (stick)"}, {"sound": "in-rim-b", "name": "Rim B (rim shot)"}, {"sound": "in-rim-c", "name": "Snap C (finger snap)"}],
+    "kick": [{"sound": "in-kick-a", "name": "Kick A (main)"}, {"sound": "in-kick-b", "name": "Kick B (warm, short)"}, {"sound": "in-kick-c", "name": "Kick C (sub, long)"}],
+    "snare": [{"sound": "in-snare-a", "name": "Snare A (main)"}, {"sound": "in-snare-b", "name": "Snare B (tuned, ringy)"}, {"sound": "in-snare-c", "name": "Snare C (electro)"}],
+    "clap": [{"sound": "in-clap-a", "name": "Clap A (main)"}, {"sound": "in-clap-b", "name": "Clap B (warm, close)"}, {"sound": "in-clap-c", "name": "Clap C (thin snap)"}],
+    "rim": [{"sound": "in-rim-a", "name": "Rim A (side stick)"}, {"sound": "in-rim-b", "name": "Rim B (crack)"}, {"sound": "in-rim-c", "name": "Rim C (click)"}],
     "hatClosed": [{"sound": "in-hatc-a", "name": "Closed hat A (main)"}, {"sound": "in-hatc-b", "name": "Closed hat B (tight)"}, {"sound": "in-hatc-c", "name": "Closed hat C (noise)"}],
     "hatOpen": [{"sound": "in-hato-a", "name": "Open hat A (main)"}, {"sound": "in-hato-b", "name": "Open hat B (short)"}, {"sound": "in-hato-c", "name": "Open hat C (airy)"}],
-    "tomLow": [{"sound": "in-toml-a", "name": "Low tom A"}, {"sound": "in-toml-b", "name": "Low tom B (synth)"}, {"sound": "in-toml-c", "name": "Low tom C (zap)"}],
-    "tomMid": [{"sound": "in-tomm-a", "name": "Mid tom A"}, {"sound": "in-tomm-b", "name": "Mid tom B (synth)"}, {"sound": "in-tomm-c", "name": "Mid tom C (zap)"}],
-    "tomHigh": [{"sound": "in-tomh-a", "name": "High tom A"}, {"sound": "in-tomh-b", "name": "High tom B (conga)"}, {"sound": "in-tomh-c", "name": "High tom C (zap)"}],
+    "tomLow": [{"sound": "in-toml-a", "name": "Low tom A"}, {"sound": "in-toml-b", "name": "Low tom B (FM)"}, {"sound": "in-toml-c", "name": "Low tom C (zap)"}],
+    "tomMid": [{"sound": "in-tomm-a", "name": "Mid tom A"}, {"sound": "in-tomm-b", "name": "Mid tom B (FM)"}, {"sound": "in-tomm-c", "name": "Mid tom C (zap)"}],
+    "tomHigh": [{"sound": "in-tomh-a", "name": "High tom A"}, {"sound": "in-tomh-b", "name": "High tom B (FM)"}, {"sound": "in-tomh-c", "name": "High tom C (zap)"}],
     "cymbal": [{"sound": "in-crash-a", "name": "Crash A (bright)"}, {"sound": "in-crash-b", "name": "Crash B (dark, long)"}, {"sound": "in-crash-c", "name": "Ride C (bell)"}],
-    "bell": [{"sound": "in-bell-a", "name": "Bell A (FM)"}, {"sound": "in-bell-b", "name": "Cowbell B"}, {"sound": "in-bell-c", "name": "Triangle C"}],
-    "shaker": [{"sound": "in-shaker-a", "name": "Shaker A"}, {"sound": "in-shaker-b", "name": "Shaker B (long, soft)"}, {"sound": "in-shaker-c", "name": "Tambourine C"}]
+    "bell": [{"sound": "in-bell-a", "name": "Bell A (FM)"}, {"sound": "in-bell-b", "name": "Bell B (marimba)"}, {"sound": "in-bell-c", "name": "Bell C (glock)"}],
+    "shaker": [{"sound": "in-shaker-a", "name": "Shaker A (two-way)"}, {"sound": "in-shaker-b", "name": "Shaker B (cabasa)"}, {"sound": "in-shaker-c", "name": "Shaker C (maraca)"}]
   }
 }
