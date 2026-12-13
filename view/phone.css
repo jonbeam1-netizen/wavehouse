@@ -177,12 +177,13 @@ html.is-phone {
 .ws.is-phone .pane-tools .icon-btn { min-height: var(--phone-touch); min-width: var(--phone-touch); }
 .phone-edit { display: inline-flex; align-items: center; gap: 2px; }
 
-/* The window's title bar says nothing the tab does not: left out (the mixer keeps its tools there). */
+/* The window's title bar says nothing the tab does not: left out (the mixer keeps its tools there).
+   Item 101: the mixer's bar names the picked mixer track beside Solo off, so it is not an empty
+   band with one button. */
 .ws.is-phone .win:not(.pane-mixer) > .win-bar { display: none; }
-.ws.is-phone .pane-mixer > .win-bar .win-mark,
-.ws.is-phone .pane-mixer > .win-bar .win-title,
-.ws.is-phone .pane-mixer > .win-bar .win-sub { display: none; }
+.ws.is-phone .pane-mixer > .win-bar .win-mark { display: none; }
 .ws.is-phone .pane-mixer > .win-bar { min-height: var(--phone-touch); }
+.ws.is-phone .pane-mixer > .win-bar .win-tools.pane-tools { flex: none; margin-left: auto; }
 
 /* On a tall screen the tool rows wrap, so every tool is in view; on a low one they scroll sideways. */
 @media (min-height: 501px) {
@@ -239,6 +240,8 @@ html.is-phone {
 .ws.is-phone .browser-pane .sound-fav,
 .ws.is-phone .browser-pane .sound-load { min-width: calc(var(--phone-touch) - 6px); min-height: calc(var(--phone-touch) - 6px); }
 .more-sheet .count-btn { flex: none; width: auto; }
+/* Item 101: its words sit in the middle of the finger-high box, not at its top. */
+.more-sheet .count-btn { align-items: center; }
 
 /* The pattern picker's + and clone: a finger's size. On a wide screen there is no room for them in
    the one row: the picker's list has "+ New pattern" and the pattern's menu Duplicate. */
@@ -285,3 +288,24 @@ html.is-phone {
 }
 /* The fader takes the larger share of a phone strip's height (a usable travel). */
 .ws.is-phone .mx-strip { --mx-fader-share: var(--phone-mx-fader-share); }
+
+/* Item 101: the instrument window on a phone. Its title bar has no window to drag, so the drag room
+   gives way and the mixer number and level stay on screen; a panel's head (the drum pad's name and
+   its Rename / Copy to / Swap with) puts its tools on a line of their own when they do not fit beside
+   the name; the pad's "Plays" line lets "From my PC" go under it. */
+.ws.is-phone .inst-grab { min-width: 0; }
+.ws.is-phone .inst-window .panel-head { flex-wrap: wrap; row-gap: 0.2rem; }
+.ws.is-phone .inst-window .panel-head > .panel-title { flex: 1 0 auto; max-width: 100%; }
+.ws.is-phone .pad-plays { flex-wrap: wrap; row-gap: 0.3rem; }
+
+/* Item 101: on a phone every menu's lines are a finger high (the Song File menu, Snap, the windows'
+   menus), the PC keys beside them ("F1") are left out, and the help screen's × is a finger's size. */
+html.is-phone .menu-item { min-height: var(--phone-touch); padding-top: 0; padding-bottom: 0; line-height: var(--phone-touch); }
+html.is-phone .menu-item-key { align-items: center; }
+html.is-phone .menu-key { display: none; }
+html.is-phone .help-close { min-width: var(--phone-touch); min-height: var(--phone-touch); font-size: 1.3rem; }
+/* The playlist's snap menu: its lines too, and it scrolls inside itself on a low screen. */
+html.is-phone .pl-snap-item { height: auto; min-height: 34px; }
+html.is-phone .pl-snap-list { max-height: 70vh; overflow-y: auto; }
+/* The help screen's foot speaks of F1, Esc and pointing (a PC's): left out on a phone. */
+html.is-phone .help-foot { display: none; }

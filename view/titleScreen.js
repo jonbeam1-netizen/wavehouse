@@ -85,6 +85,8 @@ function statusLine(state) {
   const e = state.engine;
   if (e.status === 'starting') return 'Starting the sound engine…';
   if (e.status === 'failed') return 'The sound engine could not start: ' + e.error;
+  // Item 101: a phone has no computer keyboard: its notes are played on the Instrument tab.
+  if (state.ui && state.ui.phone) return 'Start a song and play it on the keyboard of the Instrument tab.';
   return 'Start a song and play it from your computer keyboard (the Z and Q rows).';
 }
 
