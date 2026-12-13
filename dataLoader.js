@@ -139,7 +139,12 @@ export function addDrumKits(raw, kits) {
       const own = typeof s.recipe.gainDb === 'number' ? s.recipe.gainDb : 0;
       pads[s.id] = { model: 'layered', recipe: gain === 0 ? s.recipe : Object.assign({}, s.recipe, { gainDb: Math.round((own + gain) * 100) / 100 }) };
     }
-    if (ids.length) dp.families.push({ name: kit.kit && typeof kit.kit.name === 'string' ? kit.kit.name : 'New kit', types: ids });
+    // Item 149 stage 3: a file whose kit name is already a family's (a new crash of a fresh kit)
+    // joins that family: its sounds show under the same caption in the Drum list.
+    const fam = kit.kit && typeof kit.kit.name === 'string' ? kit.kit.name : 'New kit';
+    const same = dp.families.find((/** @type {any} */ f) => f && f.name === fam && Array.isArray(f.types));
+    if (ids.length && same) same.types = same.types.concat(ids);
+    else if (ids.length) dp.families.push({ name: fam, types: ids });
   }
 }
 

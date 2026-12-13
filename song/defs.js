@@ -275,6 +275,11 @@ function presetList(value, kind, genre, genreName) {
     if (item.padSounds && typeof item.padSounds === 'object') preset.padSounds = copyPlain(item.padSounds);
     if (item.sound && typeof item.sound === 'object') preset.sound = copyPlain(item.sound);
     if (genre) { preset.genre = genre; preset.genreName = genreName || genre; }
+    // Item 149 stage 3 (drum kits): shelf 'old' = listed under "Older kits"; style = the kit's
+    // style ("Trap"); was = kit ids that were taken out of the list and now mean this kit.
+    if (item.shelf === 'old') preset.shelf = 'old';
+    if (typeof item.style === 'string' && item.style) preset.style = item.style;
+    if (Array.isArray(item.was)) preset.was = item.was.filter((/** @type {any} */ x) => typeof x === 'string' && x !== '');
     out.push(preset);
   }
   return out;

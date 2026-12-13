@@ -1,6 +1,6 @@
 {
   "about": "Rapid Break 2 (Drum and bass): the kept sounds of item 145 (Jon marked them on the audition page, round 5), copied from data/drumCandidates/kit-dnb.json and its recipe files. Three options per pad, in pad order; the first is the one the kit starts on.",
-  "kit": {"id": "rapid-break-2", "name": "Rapid Break 2", "style": "Drum and bass"},
+  "kit": {"id": "rapid-break-16", "name": "Rapid Break", "style": "Drum and bass"},
   "gainDb": -0.9,
   "sounds": [
     {"id": "db-kick-a", "name": "Kick A (tight punch)", "for": "kick", "rev": 1, "recipe": {"velDb": 16, "boostDb": 3, "boostMs": 10, "sat": "hard", "drive": 0.15, "lowpassHz": 9000, "varyCents": 3, "layers": [{"kind": "tone", "hz": 60, "fastSt": 16, "fastMs": 4, "slowSt": 12, "slowMs": 15, "holdMs": 10, "decayMs": 170, "velPitch": 0.6}, {"kind": "tone", "hz": 120, "fastSt": 5, "fastMs": 8, "decayMs": 55, "level": 0.45}, {"kind": "tick", "mode": "noise", "dry": 1, "hz": 5000, "ms": 4, "level": 0.35, "velDb": 12}, {"kind": "tick", "mode": "pulse", "dry": 1, "hz": 1800, "level": 0.3, "velDb": 10}], "gainDb": 0.6, "knobs": [{"knob": "tone", "layer": 0, "key": "slowSt", "at0": 0.4, "at1": 2, "how": "mul"}, {"knob": "snap", "layer": 2, "key": "level", "at0": 0.05, "at1": 2.5, "how": "mul"}, {"knob": "snap", "layer": 3, "key": "level", "at0": 0.05, "at1": 2.5, "how": "mul"}, {"knob": "color", "layer": -1, "key": "drive", "at0": -0.25, "at1": 0.35, "how": "add"}]}},

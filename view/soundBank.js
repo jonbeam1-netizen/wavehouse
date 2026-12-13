@@ -11,7 +11,7 @@
 // instrument's rows in the sequencer) and 'pad:<trackId>:<pad index>' (one pad row of a kit).
 
 import { soundLabel } from '../song/song.js';
-import { padTypeName } from '../song/song.js';
+import { padTypeName, presetById } from '../song/song.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Track} Track */
@@ -70,7 +70,8 @@ export function soundEntry(defs, id, song) {
   }
   const s = defs.presets.synth.find((p) => p.id === id);
   if (s) return { kind: 'synth', name: s.name, preset: s, sound: null };
-  const d = (defs.presets.drums || []).find((p) => p.id === id);
+  // Item 149: a kit id that left the list (a "2" kit) loads the fresh kit that replaced it.
+  const d = presetById(defs.presets.drums || [], id);
   if (d) return { kind: 'drums', name: d.name, preset: d, sound: null };
   const m = (defs.presets.sampler || []).find((p) => p.id === id);
   if (m) return { kind: 'sampler', name: m.name, preset: m, sound: m.sound ? { kind: 'builtin', id: m.sound.id } : null };

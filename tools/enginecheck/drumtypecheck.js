@@ -26,8 +26,14 @@ const G = 'Drum types (item 61)';
 const GP = 'Drum types (item 61): same sound as recorded';
 /** The kits of item 61 (data/presets.json). */
 export const NEW_KITS = ['long-boom', 'crate-corner', 'warehouse-four', 'steel-night', 'rapid-break', 'tape-haze',
-  // Item 145: the kits of layered drums (data/drumRecipes/), recorded when they were wired in.
-  'init-2', 'long-boom-2', 'warehouse-four-2', 'steel-night-2', 'tape-haze-2', 'rapid-break-2', 'stone-hall'];
+  // Item 149 stage 3: the fresh 16-pad kits (their prints hit all 16 pads, FRESH_KITS). The seven
+  // kits of item 145 ('init-2' ... 'stone-hall') left the list; their prints are kept in
+  // archive/item145-layered-kits/drumprint-kits.json.
+  'init-16', 'long-boom-16', 'night-shift', 'cold-engine', 'soft-static', 'rapid-break-16', 'stone-hall-16'];
+/** Item 149 stage 3: kits whose print beat also hits the 4 pads added by item 149. */
+const FRESH_KITS = ['init-16', 'long-boom-16', 'night-shift', 'cold-engine', 'soft-static', 'rapid-break-16', 'stone-hall-16'];
+/** The 4 pads of item 149 and when the fresh kits' print beat hits them (after the 12-pad beat). */
+const PADS_149 = [['kick2', 3.6], ['snare2', 3.8], ['cymbal2', 4.0], ['perc2', 4.2]];
 const ALONE_SECONDS = 6;
 /** Item 145: the render length for a layered sound that still rings at ALONE_SECONDS (maxMs is at most 10 s). */
 const LONG_SECONDS = 10.5;
@@ -132,9 +138,13 @@ export function makeDrumPrints(bench) {
   /** @type {Object<string, Print>} */
   const kits = {};
   const notes = drumNotes(defs);
+  const pads = defs.drums.pads.map((p) => p.id);
+  /** @type {number[][]} */
+  const notes16 = notes.concat(PADS_149.filter(([id]) => pads.includes(String(id))).map(([id, t]) => [36 + pads.indexOf(String(id)), 0.9, Number(t)]));
   for (const kit of defs.presets.drums) {
     if (!NEW_KITS.includes(kit.id)) continue;
-    const r = renderDrums(bench, kit, notes, 4.5);
+    const fresh = FRESH_KITS.includes(kit.id);
+    const r = renderDrums(bench, kit, fresh ? notes16 : notes, fresh ? 6.5 : 4.5);
     kits[kit.id] = printOf(r.L, r.R);
   }
   return { types: tp, kits };

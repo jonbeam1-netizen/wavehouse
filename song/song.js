@@ -305,6 +305,9 @@ export const DEFAULTS = Object.freeze({
  * @property {SoundRef} [sound]                     samplers: the sound the preset is built on
  * @property {string} [genre]                       item 81: the style of the preset pack it came from (a Defs.presets.genres id)
  * @property {string} [genreName]                   item 81: that style's name as shown ("Lo-fi")
+ * @property {'old'} [shelf]                        item 149: a drum kit listed under "Older kits"
+ * @property {string} [style]                        item 149: a drum kit's style ("Trap")
+ * @property {string[]} [was]                        item 149: kit ids taken out of the list that now mean this kit
  */
 
 /**
@@ -1389,6 +1392,17 @@ export function defaultSoundRef(defs) {
   const wanted = defs.sampler ? defs.sampler.defaultSound : '';
   const id = Object.prototype.hasOwnProperty.call(sounds.byId, wanted) ? wanted : sounds.list[0].id;
   return { kind: 'builtin', id };
+}
+
+/**
+ * Item 149 stage 3: a built-in preset by id. A drum kit id that left the list (the "2" kits of
+ * item 145) finds the kit that names it in `was`.
+ * @param {Preset[]} list
+ * @param {string} id
+ * @returns {Preset|null}
+ */
+export function presetById(list, id) {
+  return list.find((p) => p.id === id) || list.find((p) => Array.isArray(p.was) && p.was.includes(id)) || null;
 }
 
 /**

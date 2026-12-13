@@ -1,6 +1,6 @@
 {
   "about": "Warehouse Four 2 (House): the kept sounds of item 145 (Jon marked them on the audition page, round 5), copied from data/drumCandidates/kit-house.json and its recipe files. Three options per pad, in pad order; the first is the one the kit starts on.",
-  "kit": {"id": "warehouse-four-2", "name": "Warehouse Four 2", "style": "House"},
+  "kit": {"id": "night-shift", "name": "Night Shift", "style": "House"},
   "gainDb": -3.0,
   "sounds": [
     {"id": "hs-kick-a", "name": "Kick A (punchy, click)", "for": "kick", "rev": 1, "recipe": {"velDb": 16, "boostDb": 2, "boostMs": 12, "sat": "soft", "drive": 0.12, "varyCents": 3, "layers": [{"kind": "tone", "hz": 52, "fastSt": 12, "fastMs": 4, "slowSt": 18, "slowMs": 30, "holdMs": 20, "decayMs": 280, "velPitch": 0.6}, {"kind": "tone", "hz": 90, "wave": "tri", "slowSt": 7.6, "slowMs": 25, "decayMs": 40, "level": 0.25}, {"kind": "tick", "mode": "noise", "dry": 1, "hz": 4000, "ms": 6, "level": 0.25, "velDb": 12}, {"kind": "tick", "mode": "pulse", "dry": 1, "hz": 1500, "level": 0.3, "velDb": 10}], "gainDb": 3.3, "knobs": [{"knob": "tone", "layer": 0, "key": "slowSt", "at0": 0.4, "at1": 2, "how": "mul"}, {"knob": "snap", "layer": 2, "key": "level", "at0": 0.05, "at1": 2.5, "how": "mul"}, {"knob": "snap", "layer": 3, "key": "level", "at0": 0.05, "at1": 2.5, "how": "mul"}, {"knob": "color", "layer": -1, "key": "drive", "at0": -0.25, "at1": 0.35, "how": "add"}]}},

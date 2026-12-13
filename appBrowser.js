@@ -166,6 +166,12 @@ export function createBrowserActions(deps) {
         redraw('browser');
         return true;
       }
+      // Item 149 stage 3: the kits under "Older kits" open or fold again (both kit lists).
+      case A.ACTION_KITS_OLDER:
+        ui.olderKitsOpen = !ui.olderKitsOpen;
+        redraw('browser');
+        redraw('inst');
+        return true;
       case A.ACTION_PREVIEW_TOGGLE:
         ui.previewOn = !ui.previewOn;
         deps.settings.preview = ui.previewOn;

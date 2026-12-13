@@ -828,6 +828,11 @@ export const ACTION_BROWSER_SEARCH = 'browserSearch';
  * Kept on this PC (Settings), never in the song. { id: 'own'|'mine'|'synth'|'kits'|'smp'|'bank' }
  */
 export const ACTION_BROWSER_FOLD = 'browserFold';
+/**
+ * Item 149 stage 3: open or close the "Older kits" heading of a kit list (the drum window's Kits and
+ * the Browser's Drum kits; one switch for both). This player's own, not kept, never in the song. {}
+ */
+export const ACTION_KITS_OLDER = 'kitsOlder';
 /** Settings: a click on a sound in the Browser plays it, or not (this player's own). */
 export const ACTION_PREVIEW_TOGGLE = 'previewToggle';
 /**

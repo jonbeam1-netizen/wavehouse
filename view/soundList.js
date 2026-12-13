@@ -13,10 +13,14 @@
 // what it did. Each Browser list has its own search box (opts queryKey: 'kits', 'samplers',
 // 'bank'; ui.browserQuery), the synth sounds keep the one shared with the instrument's list. Its
 // words are in data/hints.json.
+// Item 149 stage 3: kits marked shelf 'old' (data/presets.json) sit under an "Older kits" heading
+// at the bottom of the list, folded until it is clicked (ui.olderKitsOpen, both kit lists). A search
+// shows the older kits it finds even when folded. A kit id that left the list ("was") lights the kit
+// that replaced it.
 
 import * as W from './widgets/index.js';
 import { iconSvg } from './drumIcons.js';
-import { ACTION_PRESET_LOAD, ACTION_PRESET_FAV, ACTION_PRESET_SEARCH, ACTION_SOUND_PREVIEW, ACTION_BROWSER_SEARCH } from '../input/actions.js';
+import { ACTION_PRESET_LOAD, ACTION_PRESET_FAV, ACTION_PRESET_SEARCH, ACTION_SOUND_PREVIEW, ACTION_BROWSER_SEARCH, ACTION_KITS_OLDER } from '../input/actions.js';
 
 /** @typedef {import('../song/song.js').Preset} Preset */
 /** @typedef {import('../uiState.js').UiState} UiState */
@@ -123,6 +127,19 @@ export function createSoundList(opts) {
   const none = W.el('p', 'empty-note');
   none.hidden = true;
   const items = W.el('div', 'sound-items');
+  // Item 149: the older kits, under a heading that folds them.
+  const olderCount = presets.filter((p) => p.shelf === 'old').length;
+  const older = W.el('div', 'sound-items sound-items-older');
+  const olderHead = /** @type {HTMLButtonElement} */ (W.el('button', 'sound-older'));
+  olderHead.type = 'button';
+  olderHead.dataset.action = ACTION_KITS_OLDER;
+  olderHead.dataset.hint = 'kits.older';
+  const olderMark = W.el('span', 'sound-older-mark', '▸');
+  olderHead.append(olderMark, W.el('span', 'sound-older-name', 'Older kits'), W.el('span', 'sound-older-count', '· ' + olderCount));
+  olderHead.hidden = olderCount === 0;
+  older.hidden = true;
+  // On screen: the kits of today first, the older ones under their heading.
+  const inOrder = presets.filter((p) => p.shelf !== 'old').concat(presets.filter((p) => p.shelf === 'old'));
   /** @type {Map<string, {cell: HTMLElement, load: HTMLElement, fav: HTMLElement}>} */
   const byId = new Map();
   for (const p of presets) {
@@ -161,9 +178,9 @@ export function createSoundList(opts) {
     } else cell.append(b, fav);
     fav.hidden = !!opts.bank;
     byId.set(p.id, { cell, load: b, fav });
-    items.append(cell);
+    (p.shelf === 'old' ? older : items).append(cell);
   }
-  root.append(search, tabs.el, styles.el, items, none);
+  root.append(search, tabs.el, styles.el, items, olderHead, older, none);
 
   return {
     el: root,
@@ -179,12 +196,21 @@ export function createSoundList(opts) {
       const shown = new Set(presetsForTag(presets, withKinds ? ui.presetTag : '', filtered ? ui : undefined, opts.queryKey).map((p) => p.id));
       // Item 84: every second line that shows is a touch lighter (counted over the lines a search left).
       let nth = 0;
-      for (const p of presets) {
+      // Item 149: the older kits show when their heading is open, or when a search finds them.
+      const searching = typed.trim() !== '';
+      const olderOpen = !!ui.olderKitsOpen || searching;
+      const olderShown = presets.filter((p) => p.shelf === 'old' && shown.has(p.id)).length;
+      olderHead.hidden = olderCount === 0 || (searching && olderShown === 0);
+      older.hidden = !olderOpen || olderShown === 0;
+      W.setText(olderMark, olderOpen ? '▾' : '▸');
+      olderHead.setAttribute('aria-expanded', olderOpen ? 'true' : 'false');
+      W.setClass(olderHead, 'is-open', olderOpen);
+      for (const p of inOrder) {
         const it = /** @type {{cell: HTMLElement, load: HTMLElement, fav: HTMLElement}} */ (byId.get(p.id));
         it.cell.hidden = !shown.has(p.id);
-        W.setClass(it.cell, 'is-alt', shown.has(p.id) && nth++ % 2 === 1);
+        W.setClass(it.cell, 'is-alt', shown.has(p.id) && (p.shelf !== 'old' || olderOpen) && nth++ % 2 === 1);
         const isFav = favs.includes(p.id);
-        W.setClass(it.load, 'is-current', p.id === currentId);
+        W.setClass(it.load, 'is-current', p.id === currentId || (!!currentId && Array.isArray(p.was) && p.was.includes(currentId)));
         W.setClass(it.load, 'is-dragged', !!ui.soundDrag && ui.soundDrag.sound === p.id);
         if (opts.preview) W.setClass(it.load, 'is-previewing', ui.previewId === p.id);
         W.setClass(it.fav, 'is-on', isFav);

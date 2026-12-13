@@ -1,6 +1,6 @@
 {
   "about": "Steel Night 2 (Techno): the kept sounds of item 145 (Jon marked them on the audition page, round 5), copied from data/drumCandidates/kit-techno.json and its recipe files. Three options per pad, in pad order; the first is the one the kit starts on.",
-  "kit": {"id": "steel-night-2", "name": "Steel Night 2", "style": "Techno"},
+  "kit": {"id": "cold-engine", "name": "Cold Engine", "style": "Techno"},
   "gainDb": -3.1,
   "sounds": [
     {"id": "sn-kick-thud", "name": "Kick A (thud)", "for": "kick", "rev": 1, "recipe": {"gainDb": 3.9, "velDb": 17, "sat": "asym", "drive": 0.4, "preHz": 700, "preDb": 4, "lowpassHz": 6500, "boostDb": 3, "boostMs": 10, "varyCents": 3, "varyDb": 0.3, "maxMs": 1200, "layers": [{"kind": "tone", "hz": 48, "fastSt": 24, "fastMs": 5, "slowSt": 12, "slowMs": 28, "holdMs": 20, "decayMs": 400, "tailAt": 0.3, "tailMs": 300, "velPitch": 0.6}, {"kind": "tone", "hz": 180, "fastSt": 7, "fastMs": 8, "decayMs": 45, "level": 0.3}, {"kind": "tick", "mode": "noise", "hz": 3500, "q": 1.2, "ms": 4, "level": 0.35, "dry": 1, "velDb": 10}], "knobs": [{"knob": "tone", "layer": 0, "key": "slowSt", "at0": 0.4, "at1": 2, "how": "mul"}, {"knob": "snap", "layer": 2, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}, {"knob": "color", "layer": -1, "key": "drive", "at0": 0.3, "at1": 2, "how": "mul"}]}},

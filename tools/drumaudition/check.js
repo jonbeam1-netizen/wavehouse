@@ -7,6 +7,10 @@
 // It proves the page works, not how anything sounds. Result: window.CHECK {done, pass, lines}.
 import { CHECK_KEY } from './marks.js';
 import { readKitPads } from './player.js';
+import { loadData } from '../../dataLoader.js';
+import { createSong, createTrack, DRUM_BASE_PITCH } from '../../song/song.js';
+import { applyEdit } from '../../song/edits.js';
+import { Engine } from '../../engine/engine.js';
 
 const KITS = ['Init Kit', 'Long Boom', 'Warehouse Four', 'Steel Night', 'Tape Haze', 'Rapid Break', 'Stone Hall'];
 /** Item 149 stage 2: the fresh 16-pad kits (working names), shown first. id -> the layered kit of item 145 of its style. */
@@ -14,6 +18,11 @@ const FRESH = { 'init-16': 'init', 'long-boom-16': 'long-boom', 'warehouse-four-
   'tape-haze-16': 'tape-haze', 'rapid-break-16': 'rapid-break', 'stone-hall-16': 'stone-hall' };
 /** The game's 16 pads (data/drumParams.json, item 149 stage 1). */
 const PADS16 = ['kick', 'kick2', 'snare', 'snare2', 'clap', 'rim', 'hatClosed', 'shaker', 'hatOpen', 'tomLow', 'tomMid', 'tomHigh', 'cymbal', 'cymbal2', 'bell', 'perc2'];
+/** Item 149 stage 3: the game kit (data/presets.json) each fresh kit of the sheet became. */
+const GAME = { 'init-16': 'init-16', 'long-boom-16': 'long-boom-16', 'warehouse-four-16': 'night-shift', 'steel-night-16': 'cold-engine',
+  'tape-haze-16': 'soft-static', 'rapid-break-16': 'rapid-break-16', 'stone-hall-16': 'stone-hall-16' };
+/** Sheet = game: the most the two renders of a demo beat may differ, as the difference's RMS against the beat's RMS (dB). */
+const SAME_DB = -60;
 /** The new sounds of recipes-s3.json and the fresh kit pad they are on. */
 const NEW_SOUNDS = ['warehouse-four-16/cymbal/hs-crash-d', 'steel-night-16/cymbal/sn-crash-d'];
 /** @type {{done: boolean, pass: boolean, lines: string[]}} */
@@ -181,10 +190,56 @@ async function run() {
     const n12 = await au.measureDemo(k.id, 'new', own.beat);
     const t12 = await au.measureDemo(k.id, 'old', own.beat);
     const o12 = own.old ? await au.measureDemo(own.id, 'old') : null;
-    say(d16.peak > 0.05 && d16.peak < 0.98 && Math.abs(n12.loud - t12.loud) <= 1.5,
+    // Item 149 stage 3: a fresh kit's "old" was the game's "2" kit of its style (the same sounds, so
+    // the loudest 50 ms matched); those left the list, and it is now the older kit of its style
+    // (Stone Hall has none: no comparison), so the whole beat's RMS is compared (within 1.5 dB).
+    say(d16.peak > 0.05 && d16.peak < 0.98 && (!k.old || Math.abs(n12.rms - t12.rms) <= 1.5),
       k.name + ': its 16-pad demo beat ' + d16.loud.toFixed(1) + ' dB, peak ' + d16.peak.toFixed(3) + ' (no clipping); on the ' + own.beat + ' beat ' + n12.loud.toFixed(1) + ' dB against '
-      + k.old + ' ' + t12.loud.toFixed(1) + ' dB (within 1.5 dB)' + (o12 ? ' and the old ' + own.old + ' ' + o12.loud.toFixed(1) + ' dB' : '') + '; ' + k.old + ' on the 16-pad beat ' + two.loud.toFixed(1) + ' dB'
+      + (k.old || 'nothing') + ' ' + t12.loud.toFixed(1) + ' dB (whole-beat RMS within 1.5 dB)' + (o12 ? ' and the old ' + own.old + ' ' + o12.loud.toFixed(1) + ' dB' : '') + '; ' + k.old + ' on the 16-pad beat ' + two.loud.toFixed(1) + ' dB'
       + ' [whole-beat RMS: 16-pad beat ' + d16.rms.toFixed(1) + ', ' + own.beat + ' beat ' + n12.rms.toFixed(1) + ' against ' + t12.rms.toFixed(1) + (o12 ? ', old ' + o12.rms.toFixed(1) : '') + ' dB]');
+  }
+
+  // Item 149 stage 3: sheet = game. Each fresh kit's demo beat as the sheet renders it, and the same
+  // hits through the game's own data (no candidates) on the game kit it became, through the real Engine.
+  {
+    const game = await loadData();
+    const gdefs = game.defs;
+    const engine = new Engine({ muted: true, volume: 0, data: game.engine });
+    const padIds = gdefs.drums.pads.map((/** @type {any} */ p) => p.id);
+    for (const k of fresh) {
+      const gid = /** @type {any} */ (GAME)[k.id];
+      const kit = gdefs.presets.drums.find((/** @type {any} */ p) => p.id === gid);
+      if (!kit) { say(false, 'sheet = game: no game kit ' + gid); continue; }
+      const sheet = await au.demoRender(k.id);
+      const song = createSong(gdefs);
+      applyEdit(song, { op: 'trackAdd', track: createTrack(gdefs, 'drums', 't1', 'Drums', 0), index: 0 }, gdefs);
+      applyEdit(song, { op: 'patchLoad', trackId: 't1', params: kit.params, preset: { id: kit.id, name: kit.name } }, gdefs);
+      /** @type {any[]} */
+      const events = [];
+      for (const h of sheet.hits) {
+        const pitch = DRUM_BASE_PITCH + padIds.indexOf(h.pad);
+        events.push({ time: h.t, type: 'noteOn', trackId: 't1', pitch, vel: h.vel });
+        events.push({ time: h.t + 0.05, type: 'noteOff', trackId: 't1', pitch });
+      }
+      events.sort((a, b) => a.time - b.time);
+      const buf = await engine.renderOffline(gdefs, song, events, sheet.seconds, sheet.rate);
+      const L = buf.getChannelData(0);
+      const R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : L;
+      let sig = 0, diff = 0, worst = 0, rest = 0;
+      for (let i = 0; i < L.length; i++) {
+        const a = i < sheet.L.length ? sheet.L[i] : 0;
+        const b = i < sheet.R.length ? sheet.R[i] : 0;
+        const dl = L[i] - a, dr = R[i] - b;
+        sig += (a * a + b * b) / 2;
+        diff += (dl * dl + dr * dr) / 2;
+        worst = Math.max(worst, Math.abs(dl), Math.abs(dr));
+        if (i >= sheet.L.length) rest = Math.max(rest, Math.abs(L[i]), Math.abs(R[i]));
+      }
+      const rel = diff > 0 ? 10 * Math.log10(diff / sig) : -Infinity;
+      const lvl = (x) => 10 * Math.log10(x / L.length);
+      CHECK.lines.push('INFO sheet = game ' + k.id + ' -> ' + gid + ': whole beat ' + lvl(sig).toFixed(2) + ' dB (sheet), difference ' + (rel === -Infinity ? 'none (bit for bit)' : rel.toFixed(1) + ' dB under the beat') + ', biggest sample difference ' + worst.toExponential(2));
+      say(rel <= SAME_DB && rest < 1e-3, 'sheet = game: ' + k.name + ' (game kit ' + kit.name + ') plays its 16-pad demo beat the same in the game as on the sheet (difference ' + (rel === -Infinity ? 'none' : rel.toFixed(1) + ' dB') + ', allowed ' + SAME_DB + ' dB; biggest sample difference ' + worst.toExponential(2) + ')');
+    }
   }
 
   // Play: open the first kit, press the first row's Medium.

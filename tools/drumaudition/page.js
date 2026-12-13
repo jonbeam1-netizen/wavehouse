@@ -450,6 +450,20 @@ function toggle(text, on, change) {
         const r = /** @type {any} */ (await player.renderDemo(beat ? Object.assign({}, kit, { beat }) : kit, which));
         return { peak: r.peak, loud: r.loud, rms: r.rms, seconds: r.buffer.duration };
       },
+      /**
+       * Item 149 stage 3: a fresh kit's demo beat as the sheet renders it (new), with its hits, for the
+       * sheet = game check. L, R: the samples (cut after the last sound, as the sheet keeps them).
+       * @param {string} kitId
+       * @returns {Promise<{hits: {t: number, pad: string, vel: number}[], seconds: number, rate: number, L: Float32Array, R: Float32Array}>}
+       */
+      demoRender: async (kitId) => {
+        const kit = player.kits.find((k) => k.id === kitId);
+        if (!kit) throw new Error('no kit ' + kitId);
+        const r = /** @type {any} */ (await player.renderDemo(kit, 'new'));
+        const d = player.demoHits(kit);
+        const b = r.buffer;
+        return { hits: d.hits, seconds: d.seconds, rate: b.sampleRate, L: b.getChannelData(0).slice(), R: (b.numberOfChannels > 1 ? b.getChannelData(1) : b.getChannelData(0)).slice() };
+      },
       /** @returns {string[]} */
       problems: () => player.problems.slice(),
       /** @returns {boolean} the new sounds were added to the game's data */

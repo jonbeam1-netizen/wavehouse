@@ -462,6 +462,11 @@
       "text": "Your own presets, kept on this PC. Save one from an instrument’s preset bar.",
       "how": "Click: open or close this section"
     },
+    "kits.older": {
+      "name": "Older kits",
+      "text": "The kits from before the 16-pad kits. They still work, and songs made with them sound the same.",
+      "how": "Click: show or hide them"
+    },
     "browser.fold": {
       "text": "A section of the Browser. Click its caption to close it to this one line, or to open it again. Kept on this PC.",
       "how": "Click: open or close this section"

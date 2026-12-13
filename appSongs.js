@@ -18,7 +18,7 @@
 // PC, the opener's too, keeps the room's new song under a new library id (a new copy, so the room's
 // changes never save over a song of the library). Joining another room stays refused while in one.
 
-import { createSong, createTrack, createPattern, copyPlain, patternIsEmpty } from './song/song.js';
+import { createSong, createTrack, createPattern, copyPlain, patternIsEmpty, presetById } from './song/song.js';
 import { createSession } from './song/session.js';
 import { applyEdit } from './song/edits.js';
 import { REFUSAL_TEXT } from './song/validate.js';
@@ -42,7 +42,8 @@ import { feel } from './feel.js';
 /** The sounds a new song starts with: a synth to play and a kit to beat on. The synth starts on
  *  the bare saw Init patch (items 72 and 122), like + Synth does. */
 const START_SYNTH = 'init';
-const START_KIT = 'punch-box';
+// Item 149 stage 3: the fresh 16-pad Init Kit (Jon's answer to the plan).
+const START_KIT = 'init-16';
 
 /** How long a short note to the player stays (ms). */
 const MESSAGE_MS = 6000;
@@ -257,7 +258,7 @@ export function createSongActions(deps) {
    */
   function startTrack(song, kind, soundId, color) {
     const list = kind === 'synth' ? defs.presets.synth : defs.presets.drums;
-    const preset = list.find((/** @type {any} */ p) => p.id === soundId) || list[0];
+    const preset = presetById(list, soundId) || list[0];
     const id = store.newId();
     const name = preset ? preset.name : (kind === 'synth' ? 'Synth 1' : 'Drums 1');
     applyEdit(song, { op: 'trackAdd', track: createTrack(defs, kind, id, name, color) }, defs);

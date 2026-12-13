@@ -522,6 +522,17 @@ export class Auditioner {
    * @returns {Promise<{buffer: AudioBuffer, peak: number, loud: number}>}
    */
   renderDemo(kit, which) {
+    const { hits, seconds } = this.demoHits(kit);
+    const picks = which === 'new' ? Object.keys(kit.beatPick).sort().map((p) => kit.beatPick[p]).join(',') : '';
+    return this.render(['demo', which, kit.id, kit.beat, picks].join('|'), this.songFor(kit, which), hits, seconds);
+  }
+
+  /**
+   * A kit's demo beat as hits (item 149 stage 3: the check plays the same hits through the game).
+   * @param {Kit} kit
+   * @returns {{hits: {t: number, pad: string, vel: number}[], seconds: number}}
+   */
+  demoHits(kit) {
     const beat = (this.index.beats || {})[kit.beat] || {};
     const step = 60 / (kit.bpm * 4);
     /** @type {{t: number, pad: string, vel: number}[]} */
@@ -534,8 +545,7 @@ export class Auditioner {
         if (v) hits.push({ t: i * step, pad, vel: v });
       }
     }
-    const picks = which === 'new' ? Object.keys(kit.beatPick).sort().map((p) => kit.beatPick[p]).join(',') : '';
-    return this.render(['demo', which, kit.id, kit.beat, picks].join('|'), this.songFor(kit, which), hits, 32 * step + 2.5);
+    return { hits, seconds: 32 * step + 2.5 };
   }
 
   /**
