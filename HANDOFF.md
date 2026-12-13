@@ -189,7 +189,7 @@ Song core, then online play, then save and open (Opus, medium). Synth engine, ef
 
 ## Open list (every open item; details in the doc named)
 
-Next free item number: 137
+Next free item number: 138
 
 ### Starting questions (from the start prompt)
 
@@ -333,6 +333,7 @@ Next free item number: 137
 - 134 Synth closer to Serum 2: more research on how it works; envelopes and LFOs work the way Serum 2's do; button placement and look more like it (Jon, 2026-12-12, two Serum 2 pictures); Jon: "go", "use multiple agents", "fable as an advisor and final check"; Fable advisor writing the plan (archive/notes/item134-plan.md); the look: same arrangement as the class, our own pixels, art and names (manager's line) -> archive/notes/open-list-details.md
 - 135 My sounds loses a sound's drawn velocity / note curves (found by builder B, 2026-12-12); Jon: fix it; after 0.010 -> HANDOFF
 - 136 Hovering a knob's modulation ring shows its amount (e.g. +35%), not only while dragging (builder's idea, 2026-12-12); Jon: yes; after 0.010 -> HANDOFF
+- 137 A list inside a switched-off synth block opens behind the block's controls (e.g. Osc 2's wavetable list while Osc 2 is off: a click on an entry does nothing); same in 0.009 (Fable final check, 2026-12-12; archive/notes/check-0.010.md); fixing with the 0.010 fixes -> HANDOFF
 
 ### Added 2026-12-10, later
 
