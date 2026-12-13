@@ -4,7 +4,7 @@
 // Pointer events only (no mouse events), so a finger or a pen works the same way: a finger is read by
 // input/touch.js first (tap, drag, long press = right click, two fingers = pan and pinch zoom; item 64).
 
-import { ACTION_MOD_DRAG, ACTION_MOD_ASSIGN, ACTION_SOUND_DRAG, ACTION_SOUND_DROP, ACTION_ITEM_DRAG, ACTION_ITEM_DROP } from './actions.js';
+import { ACTION_MOD_DRAG, ACTION_MOD_ASSIGN, ACTION_SOUND_DRAG, ACTION_SOUND_DROP, ACTION_ITEM_DRAG, ACTION_ITEM_DROP, ACTION_COPY_DRAG, ACTION_COPY_DROP } from './actions.js';
 import { ACTION_CONTROL_HOVER, ACTION_CONTROL_MENU, ACTION_CONTROL_TYPE, ACTION_MOD_WAY } from './actions.js';
 import { ACTION_WIN_FRONT, ACTION_WIN_MOVE, ACTION_WIN_RESIZE, ACTION_WIN_MAX } from './actions.js';
 
@@ -319,6 +319,15 @@ export function startPointer(deps) {
       return;
     }
 
+    // Item 134 (B8): Alt + drag from a tab marked data-copy-item onto another of its data-copy-group
+    // copies the one onto the other (an LFO tab onto another LFO tab). Without a drag it is a click.
+    const copyEl = K(ev).altKey && node ? node.closest('[data-copy-item]') : null;
+    if (copyEl instanceof HTMLElement && root.contains(copyEl)) {
+      capture(copyEl, ev.pointerId);
+      active = { kind: 'copy', group: copyEl.dataset.copyGroup || '', id: copyEl.dataset.copyItem || '', x0: ev.clientX, y0: ev.clientY, dragging: false, over: '', pointerId: ev.pointerId };
+      return;
+    }
+
     // A list item dragged by its handle to a new place (the effects rack): data-drag-item is its
     // id, data-drag-group its list, data-drag-index its place; the handle is data-drag-handle.
     const handleEl = node ? node.closest('[data-drag-handle]') : null;
@@ -456,6 +465,22 @@ export function startPointer(deps) {
       a.dx = dx;
       a.dy = dy;
       emit(a.type, { id: a.id, edge: a.edge, dx, dy, phase: 'move', free: a.free });
+      return;
+    }
+
+    if (active.kind === 'copy') {
+      if (!active.dragging) {
+        if (Math.hypot(ev.clientX - active.x0, ev.clientY - active.y0) < startPixels(ev, cfg)) return;
+        active.dragging = true;
+      }
+      const at = document.elementFromPoint(ev.clientX, ev.clientY);
+      const hit = at ? at.closest('[data-copy-item]') : null;
+      const over = hit instanceof HTMLElement && root.contains(hit) && hit.dataset.copyGroup === active.group && hit.dataset.copyItem !== active.id ? hit.dataset.copyItem || '' : '';
+      if (over !== active.over || !active.shown) {
+        active.over = over;
+        active.shown = true;
+        emit(ACTION_COPY_DRAG, { group: active.group, id: active.id, over, phase: 'move' });
+      }
       return;
     }
 
@@ -685,6 +710,14 @@ export function startPointer(deps) {
     if (a.kind === 'win') {
       // Escape puts the window back where it was.
       if (a.moved) emit(a.type, { id: a.id, edge: a.edge, dx: a.dx || 0, dy: a.dy || 0, phase: 'end', free: !!a.free, cancel: how === 'cancel' });
+      return;
+    }
+    if (a.kind === 'copy') {
+      if (!a.dragging) return;
+      swallowClick = true;
+      setTimeout(() => { swallowClick = false; }, 0);
+      if (how !== 'cancel' && a.over) emit(ACTION_COPY_DROP, { group: a.group, from: a.id, to: a.over });
+      emit(ACTION_COPY_DRAG, { group: a.group, id: a.id, over: '', phase: 'end' });
       return;
     }
     if (a.kind === 'item') {

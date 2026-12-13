@@ -69,6 +69,8 @@ const MAX_OWN_SHAPES = 24;
  * @property {string} bandMenu           item 134: the open menu of an envelope or an LFO ('env:0', 'lfo:2'; '' = none)
  * @property {string} macroRename        item 134: the macro whose name is being typed ('macro3'; '' = none)
  * @property {number} noteTab            item 134: Velocity (0) or Note (1) in the band's right zone
+ * @property {{group: string, id: string, over: string}|null} copyDrag   item 134 (B8): an LFO tab
+ *                                       being Alt-dragged onto another (null = none)
  * @property {boolean} canUndo
  * @property {boolean} canRedo
  */
@@ -104,7 +106,7 @@ export function createSynthUi() {
     modSort: 0, modTarget: '', lfoMenu: -1, query: '', favourites: [], myShapes: [], ab: {}, padPick: '', padRename: -1, envHover: null,
     page: 'sound', oscTab: 0, filterTab: 0, bandZone: '', folds: {}, ctlMenu: null, blockMenu: null, blockClip: null,
     blockRoutes: true, valueClip: null, hover: null, doubleClick: 'reset', shapeTool: 'point', shapeSnap: false, shapeGrid: {},
-    shapeGridY: {}, envZoom: {}, bandMenu: '', macroRename: '', noteTab: 0,
+    shapeGridY: {}, envZoom: {}, bandMenu: '', macroRename: '', noteTab: 0, copyDrag: null,
     canUndo: false, canRedo: false,
   };
 }
@@ -437,6 +439,33 @@ export function createSynthActions(deps) {
   function requestPatch(edits) {
     if (edits.length === 0) return true;
     return store.request(edits.length === 1 ? edits[0] : { op: 'batch', edits });
+  }
+
+  /**
+   * Item 134 (B8): one LFO's shape and settings onto another (or one random source's settings onto
+   * another), as one change: one undo step, one message to friends. Its routes stay where they are.
+   * @param {Track} t
+   * @param {string} from   a source id ('lfo1', 'rnd2')
+   * @param {string} to
+   * @returns {void}
+   */
+  function copySource(t, from, to) {
+    const kind = from.replace(/\d+$/, '');
+    if (!from || !to || from === to || to.replace(/\d+$/, '') !== kind || (kind !== 'lfo' && kind !== 'rnd')) return;
+    /** @type {Edit[]} */
+    const edits = [];
+    for (const d of defs.synth.params) {
+      if (!d.id.startsWith(from + '.')) continue;
+      const other = to + d.id.slice(from.length);
+      if (t.params[other] === undefined || t.params[other] === t.params[d.id]) continue;
+      edits.push({ op: 'paramSet', trackId: t.id, param: other, value: t.params[d.id] });
+    }
+    if (kind === 'lfo') {
+      const a = Number(from.slice(3)) - 1;
+      const b = Number(to.slice(3)) - 1;
+      if (t.lfos[a] && t.lfos[b] && JSON.stringify(t.lfos[a]) !== JSON.stringify(t.lfos[b])) edits.push({ op: 'lfoSet', trackId: t.id, index: b, shape: copyPlain(t.lfos[a]) });
+    }
+    requestPatch(edits);
   }
 
   /** A / B: keep what sounds now as this side, bring the other side back. @returns {void} */
@@ -1028,6 +1057,18 @@ export function createSynthActions(deps) {
           su.padRename = -1;
           su.padPick = su.padPick === action.tool ? '' : action.tool;
         }
+        redraw('inst');
+        return true;
+      }
+      // Item 134 (B8): Alt + drag one LFO tab onto another (or one random source onto another).
+      case A.ACTION_COPY_DRAG:
+        su.copyDrag = action.phase === 'end' ? null : { group: String(action.group || ''), id: String(action.id || ''), over: String(action.over || '') };
+        redraw('inst');
+        return true;
+      case A.ACTION_COPY_DROP: {
+        const t = deps.selected();
+        su.copyDrag = null;
+        if (t && t.kind === 'synth') copySource(t, String(action.from || ''), String(action.to || ''));
         redraw('inst');
         return true;
       }

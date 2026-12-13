@@ -109,10 +109,16 @@ export function createModBand(b) {
     // Item 60: what an envelope, an LFO or a random source is, in plain words (data/hints.json "src.env", ...).
     btn.dataset.hint = 'src.' + sourceId.replace(/\d+$/, '') + '|' + text;
     tabButtons.push(btn);
+    // Item 134 (B8): Alt + drag an LFO tab onto another copies its shape and settings (the same for
+    // the random sources, one onto another).
+    if (zoneId === 'lfo') {
+      btn.dataset.copyItem = sourceId;
+      btn.dataset.copyGroup = sourceId.replace(/\d+$/, '');
+    }
     el.append(btn);
     const h = b.handle(sourceId);
     if (h) el.append(h);
-    return { el };
+    return { el, id: sourceId };
   }
 
   /**
@@ -1077,7 +1083,8 @@ export function createModBand(b) {
     for (const [k, m] of bandMenus) m.hidden = k !== key;
     if (!open) return;
     const [kind, n] = key.split(':');
-    W.setText(bandTitle, (kind === 'env' ? 'Env ' : 'LFO ') + (Number(n) + 1));
+    const crv = kind === 'crv' ? curveDefs[Number(n)] : null;
+    W.setText(bandTitle, kind === 'crv' ? (crv ? crv.name : 'Curve') : (kind === 'env' ? 'Env ' : 'LFO ') + (Number(n) + 1));
     const anchor = root.querySelector('[data-menu="' + key + '"]');
     if (anchor) {
       const a = anchor.getBoundingClientRect();
@@ -1102,6 +1109,11 @@ export function createModBand(b) {
       lfoPages.forEach((p, i) => { p.hidden = i !== lfoTab; });
       envTabs.forEach((x, i) => W.setClass(x.el, 'is-selected', i === envTab));
       lfoTabs.forEach((x, i) => W.setClass(x.el, 'is-selected', i === lfoTab));
+      const cd = /** @type {any} */ (su).copyDrag;
+      lfoTabs.forEach((x) => {
+        W.setClass(x.el, 'is-copy-from', !!cd && cd.id === x.id);
+        W.setClass(x.el, 'is-copy-target', !!cd && cd.over === x.id);
+      });
       const noteTab = Math.min(notePages.length - 1, Math.max(0, Number(/** @type {any} */ (su).noteTab) || 0));
       notePages.forEach((p, i) => { p.hidden = i !== noteTab; });
       noteTabs.forEach((x, i) => W.setClass(/** @type {any} */ (x).el, 'is-selected', i === noteTab));

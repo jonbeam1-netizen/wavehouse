@@ -349,6 +349,14 @@ export const ACTION_LOOP_SET = 'loopSet';
 
 /** A list item (an effect in the rack) being dragged. { group, id, phase, x, y, over } */
 export const ACTION_ITEM_DRAG = 'itemDrag';
+/**
+ * Item 134 (B8): Alt + drag from one element marked data-copy-item onto another of the same
+ * data-copy-group (one LFO tab onto another). copyDrag { group, id, over, phase: 'move'|'end' }
+ * while it moves (over: the id under the pointer, '' for none); copyDrop { group, from, to } when it
+ * is let go over another one.
+ */
+export const ACTION_COPY_DRAG = 'copyDrag';
+export const ACTION_COPY_DROP = 'copyDrop';
 /** A list item dropped on a new place. { group, id, index } */
 export const ACTION_ITEM_DROP = 'itemDrop';
 /** The pointer over a song pane, in musical places (presence). { surface, step, row } */

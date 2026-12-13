@@ -888,6 +888,9 @@
 /* Item 134 (B6): + Add at the top of the chain, its list under it; each line ends in its Mix knob and
    a small level meter. The rack's own Add button is not shown on this page. */
 .fxl { position: relative; }
+/* Item 134 (B8): an LFO tab Alt-dragged onto another: where it comes from, where it will be copied. */
+.src-tab.is-copy-from { outline: 1px dashed var(--mod); outline-offset: -1px; }
+.src-tab.is-copy-target { background: var(--mod-dim); box-shadow: inset 0 0 0 1px var(--mod-bright); }
 .fxl-head .panel-hint { margin-right: auto; }
 .fxl-add { flex: none; }
 .fxl-pop { position: absolute; top: var(--synwin-blk-head-h); left: 0.25rem; right: 0.25rem; z-index: 20; }
