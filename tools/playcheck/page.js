@@ -515,12 +515,20 @@ async function checkBatch1(win, d) {
     !!el1 && heard && d.outputPeakNow() === 0, JSON.stringify({ el: !!el1, previews: d.meter().previews, peak, out: d.outputPeakNow() }));
   check('batch 1: the clicked sound is lit while it is heard, and the click changed nothing in the song (no load, no undo step)',
     !!el1 && el1.classList.contains('is-previewing') && d.hash() === hash0 && ui().patch[synth] && ui().patch[synth].id !== synthId, JSON.stringify({ lit: el1 && el1.className, same: d.hash() === hash0 }));
+  // Item 123: the recorded drums (FLAC files) are fetched only when something needs them.
+  const flacs = () => win.performance.getEntriesByType('resource').filter((/** @type {any} */ e) => /\.flac(\?|$)/.test(e.name)).length;
+  const flacs0 = flacs();
   const kitEl = item(kitId);
   if (kitEl) { kitEl.scrollIntoView({ block: 'center' }); press(win, kitEl); }
   const second = await until(() => (d.meter().previews || 0) > count0 + 1, 3000);
   await shown(d);
   check('batch 1: a click on a drum kit plays it at once (a second preview), the first goes out', second && !!el1 && !el1.classList.contains('is-previewing') && !!kitEl && kitEl.classList.contains('is-previewing'),
     JSON.stringify({ second, previews: d.meter().previews }));
+  const kitPads = (presets.drums[presets.drums.length - 1].padSounds) || {};
+  const recordedKit = Object.keys(kitPads).length > 0;
+  const fetched = recordedKit ? await until(() => flacs() > flacs0, 8000) : true;
+  check('item 123: no recorded drum file is fetched before something needs one; a click on a kit of recorded drums fetches them then',
+    flacs0 === 0 && fetched, JSON.stringify({ before: flacs0, after: flacs(), recordedKit }));
   const bankEl = item(bankId);
   if (bankEl) { bankEl.scrollIntoView({ block: 'center' }); press(win, bankEl); }
   peak = 0;
