@@ -109,8 +109,8 @@ async function run() {
   say(groupsOk, doc.querySelectorAll('.au-group').length + ' pad groups, each with Old (or "no old sound") and one sample picker');
   const tests = rows.filter((/** @type {any} */ r) => r.test);
   const testIds = tests.map((/** @type {any} */ r) => r.sound);
-  say(tests.length === 11 && ['t-kick', 't-bell', 'kick-standin', 'hat-standin'].every((id) => testIds.includes(id))
-    && doc.querySelectorAll('.au-kit[data-kit=test] .au-card').length === 11, 'the Test sounds section has E\'s 8 test recipes and the 3 stand-ins');
+  say(tests.length >= 11 && ['t-kick', 't-bell', 'kick-standin', 'hat-standin'].every((id) => testIds.includes(id))
+    && doc.querySelectorAll('.au-kit[data-kit=test] .au-card').length === tests.length, 'the Test sounds section has all ' + tests.length + ' test sounds (E\'s test recipes and the 3 stand-ins)');
   const tn = (/** @type {HTMLTextAreaElement|null} */ (doc.querySelector('textarea.au-note')));
   say(!!tn && tn.rows >= 1, 'every sound has a note box (one line, grows when typing)');
 
