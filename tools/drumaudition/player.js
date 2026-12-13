@@ -20,6 +20,11 @@ import { Engine } from '../../engine/engine.js';
 const RATE = 48000;
 const TRACK = 't1';
 const FOLDER = new URL('../../data/drumCandidates/', import.meta.url);
+/** Builder E's test recipes of the layered voice (read only): shown under "Test sounds". */
+const TEST_RECIPES = new URL('../voicecount/layeredRecipes.json', import.meta.url);
+/** The recipe file of the stand-ins (also shown under "Test sounds"). */
+const STANDINS = 'recipes-standins.json';
+const LETTERS = 'ABCDEFGHIJ';
 /** Velocity per beat letter. */
 const BEAT_VEL = /** @type {Object<string, number>} */ ({ X: 1, x: 0.75, o: 0.5, '-': 0.3 });
 /** Pads that ring long: their hits are rendered longer. */
@@ -38,6 +43,7 @@ const SAMPLE_MAX_BYTES = 40 * 1024 * 1024;
  * @property {string} about
  * @property {any} recipe
  * @property {string} file       the recipe file it came from
+ * @property {boolean} test      a test sound (E's test recipes, the stand-ins)
  */
 
 /**
@@ -45,6 +51,8 @@ const SAMPLE_MAX_BYTES = 40 * 1024 * 1024;
  * @property {string} pad
  * @property {string} sound      candidate id
  * @property {string} name       the pad's name in this kit
+ * @property {number} option     0 = A, 1 = B, ... (a pad may offer several sounds)
+ * @property {number} options    how many the pad offers
  */
 
 /**
@@ -60,6 +68,7 @@ const SAMPLE_MAX_BYTES = 40 * 1024 * 1024;
  * @property {Object<string, number>} params
  * @property {KitPad[]} pads
  * @property {string} problem    why its file could not be read, or ''
+ * @property {Object<string, string>} beatPick   per pad: the option the new beat plays (sound id)
  */
 
 /**
@@ -75,7 +84,39 @@ const SAMPLE_MAX_BYTES = 40 * 1024 * 1024;
  * @property {number} rev
  * @property {string} about
  * @property {boolean} hasOld    the old kit has this pad
+ * @property {string} group      the pad group it is shown in (kit/pad; a row alone: its own key)
+ * @property {string} letter     its option letter ('' when the pad has only one)
+ * @property {boolean} test      in the Test sounds section
  */
+
+/**
+ * A kit file's pads: each entry is {sound, name} or a list of them (options A, B, C...).
+ * Pure: the check calls it.
+ * @param {any} file              the kit file
+ * @param {string[]} padIds       the game's pads in order
+ * @param {(pad: string) => string} padName
+ * @param {(id: string) => boolean} known   is there a sound with this id
+ * @param {string[]} problems     what was left out is added here
+ * @param {string} kitName
+ * @returns {KitPad[]}
+ */
+export function readKitPads(file, padIds, padName, known, problems, kitName) {
+  /** @type {KitPad[]} */
+  const out = [];
+  for (const pad of padIds) {
+    const entry = file && file.pads ? file.pads[pad] : null;
+    if (!entry) continue;
+    const list = (Array.isArray(entry) ? entry : [entry]).filter((p) => {
+      if (!p || typeof p.sound !== 'string') return false;
+      if (!known(p.sound)) { problems.push(kitName + ' / ' + pad + ': no sound called ' + p.sound); return false; }
+      return true;
+    });
+    list.forEach((p, i) => out.push({
+      pad, sound: p.sound, name: typeof p.name === 'string' && p.name ? p.name : padName(pad), option: i, options: list.length,
+    }));
+  }
+  return out;
+}
 
 /** @returns {Promise<any>} */
 async function readJson(/** @type {string} */ name) {
@@ -127,7 +168,8 @@ export class Auditioner {
   /** @returns {Promise<void>} */
   async load() {
     this.index = await readJson('index.json');
-    const files = Array.isArray(this.index.recipes) ? this.index.recipes : [];
+    const files = Array.isArray(this.index.recipes) ? this.index.recipes.slice() : [];
+    if (!files.includes(STANDINS)) files.push(STANDINS);
     for (const f of files) {
       try {
         const data = await readJson(String(f));
@@ -137,11 +179,24 @@ export class Auditioner {
           this.sounds.push({
             id: s.id, name: typeof s.name === 'string' && s.name ? s.name : s.id, for: typeof s.for === 'string' ? s.for : '',
             rev: Number.isFinite(s.rev) ? Number(s.rev) : 1, about: typeof s.about === 'string' ? s.about : '', recipe: s.recipe || {}, file: String(f),
+            test: f === STANDINS,
           });
         }
       } catch (err) {
         this.problems.push(err instanceof Error ? err.message : String(err));
       }
+    }
+    // Builder E's test recipes (tools/voicecount/layeredRecipes.json), read only.
+    try {
+      const r = await fetch(TEST_RECIPES);
+      const t = r.ok ? await r.json() : { candidates: [] };
+      for (const c of Array.isArray(t.candidates) ? t.candidates : []) {
+        if (!c || typeof c.id !== 'string' || this.sounds.some((x) => x.id === c.id)) continue;
+        this.sounds.push({ id: c.id, name: String(c.name || c.id), for: typeof c.icon === 'string' ? c.icon : 'kick', rev: 1,
+          about: 'Builder E\'s test recipe for the new drum voice (not tuned by ear).', recipe: c.recipe || {}, file: 'layeredRecipes.json', test: true });
+      }
+    } catch (err) {
+      this.problems.push('The test recipes could not be read.');
     }
     const candidates = this.sounds.map((s) => ({ id: s.id, name: s.name, icon: s.for || 'kick', recipe: s.recipe }));
     let data;
@@ -160,19 +215,15 @@ export class Auditioner {
       const kit = {
         id: String(k.id), name: String(k.name || k.id), style: String(k.style || ''), wave: Number(k.wave) || 0,
         bpm: Number(k.bpm) || 120, old: typeof k.old === 'string' ? k.old : '', beat: String(k.beat || ''),
-        file: typeof k.file === 'string' ? k.file : '', params: {}, pads: [], problem: '',
+        file: typeof k.file === 'string' ? k.file : '', params: {}, pads: [], problem: '', beatPick: {},
       };
       if (kit.old && !this.oldPreset(kit.old)) { this.problems.push(kit.name + ': no old kit called ' + kit.old); kit.old = ''; }
       if (kit.file) {
         try {
           const f = await readJson(kit.file);
           kit.params = f.params && typeof f.params === 'object' ? f.params : {};
-          for (const pad of this.padIds()) {
-            const p = f.pads && f.pads[pad];
-            if (!p || typeof p.sound !== 'string') continue;
-            if (!this.sounds.some((s) => s.id === p.sound)) { this.problems.push(kit.name + ' / ' + pad + ': no sound called ' + p.sound); continue; }
-            kit.pads.push({ pad, sound: p.sound, name: typeof p.name === 'string' && p.name ? p.name : this.padName(pad) });
-          }
+          kit.pads = readKitPads(f, this.padIds(), (pad) => this.padName(pad), (id) => this.sounds.some((s) => s.id === id), this.problems, kit.name);
+          for (const p of kit.pads) if (p.option === 0) kit.beatPick[p.pad] = p.sound;
         } catch (err) {
           kit.problem = err instanceof Error ? err.message : String(err);
           this.problems.push(kit.name + ': ' + kit.problem);
@@ -180,16 +231,20 @@ export class Auditioner {
       }
       this.kits.push(kit);
     }
-    // The rows: every kit's pads, then the sounds no kit uses yet.
+    // The rows: every kit's pads (each option a row), the sounds no kit uses yet, then the test sounds.
     const used = new Set();
     for (const kit of this.kits) {
       for (const p of kit.pads) {
         const s = /** @type {Sound} */ (this.sounds.find((x) => x.id === p.sound));
         used.add(s.id);
-        this.rows.push(this.rowOf(kit, p.pad, p.name, s));
+        const row = this.rowOf(kit, p.pad, p.name, s, false);
+        row.group = kit.id + '/' + p.pad;
+        row.letter = p.options > 1 ? LETTERS[p.option] || String(p.option + 1) : '';
+        this.rows.push(row);
       }
     }
-    for (const s of this.sounds) if (!used.has(s.id)) this.rows.push(this.rowOf(null, s.for, this.padName(s.for), s));
+    for (const s of this.sounds) if (!used.has(s.id) && !s.test) this.rows.push(this.rowOf(null, s.for, this.padName(s.for), s, false));
+    for (const s of this.sounds) if (s.test) this.rows.push(this.rowOf(null, s.for, this.padName(s.for), s, true));
   }
 
   /**
@@ -197,15 +252,28 @@ export class Auditioner {
    * @param {string} pad
    * @param {string} padName
    * @param {Sound} s
+   * @param {boolean} test
    * @returns {Row}
    */
-  rowOf(kit, pad, padName, s) {
+  rowOf(kit, pad, padName, s, test) {
     const old = kit && kit.old ? kit.old : 'kit-init';
+    const key = (kit ? kit.id : test ? 'test' : '') + '/' + pad + '/' + s.id;
     return {
-      key: (kit ? kit.id : '') + '/' + pad + '/' + s.id, kit: kit ? kit.id : '', kitName: kit ? kit.name : 'In no kit yet',
+      key, kit: kit ? kit.id : '', kitName: kit ? kit.name : test ? 'Test sounds' : 'In no kit yet',
       pad, padName: padName || pad, sound: s.id, soundName: s.name, rev: s.rev, about: s.about,
       hasOld: this.padIds().includes(pad) && (!kit || !!kit.old) && !!this.oldPreset(old),
+      group: (kit ? kit.id : test ? 'test' : '') + '/' + pad, letter: '', test,
     };
+  }
+
+  /**
+   * Which option of a pad the new beat plays.
+   * @param {string} kitId @param {string} pad @param {string} sound
+   * @returns {void}
+   */
+  pickForBeat(kitId, pad, sound) {
+    const kit = this.kits.find((k) => k.id === kitId);
+    if (kit) kit.beatPick[pad] = sound;
   }
 
   /** @returns {string[]} the game's pad ids in order */
@@ -252,7 +320,11 @@ export class Auditioner {
       const params = Object.assign({}, kit ? kit.params : {});
       /** @type {Object<string, string>} */
       const names = {};
-      const pads = kit ? kit.pads : one ? [{ pad: one.pad, sound: one.sound, name: '' }] : [];
+      // One option per pad: the one asked for, else the beat's pick.
+      /** @type {{pad: string, sound: string, name: string}[]} */
+      const pads = [];
+      if (kit) for (const p of kit.pads) if (one ? (p.pad === one.pad ? p.sound === one.sound : kit.beatPick[p.pad] === p.sound) : kit.beatPick[p.pad] === p.sound) pads.push(p);
+      if (one && !pads.some((p) => p.pad === one.pad)) pads.push({ pad: one.pad, sound: one.sound, name: '' });
       for (const p of pads) {
         const t = this.typeOf(p.sound);
         if (t < 0) throw new Error('the sound ' + p.sound + ' is not a drum type (the new sounds did not load)');
@@ -308,7 +380,7 @@ export class Auditioner {
    */
   renderRow(row, which, vel, four) {
     const kit = this.kits.find((k) => k.id === row.kit) || null;
-    const song = this.songFor(kit, which, kit ? null : { pad: row.pad, sound: row.sound });
+    const song = this.songFor(kit, which, { pad: row.pad, sound: row.sound });
     const len = LONG_PADS.includes(row.pad) ? 5 : 2.5;
     const gap = 60 / ((kit ? kit.bpm : 120) * 4);
     const hits = four ? [0, 1, 2, 3].map((i) => ({ t: i * gap, pad: row.pad, vel })) : [{ t: 0, pad: row.pad, vel }];
@@ -334,7 +406,8 @@ export class Auditioner {
         if (v) hits.push({ t: i * step, pad, vel: v });
       }
     }
-    return this.render(['demo', which, kit.id].join('|'), this.songFor(kit, which), hits, 32 * step + 2.5);
+    const picks = which === 'new' ? Object.keys(kit.beatPick).sort().map((p) => kit.beatPick[p]).join(',') : '';
+    return this.render(['demo', which, kit.id, picks].join('|'), this.songFor(kit, which), hits, 32 * step + 2.5);
   }
 
   /**
@@ -445,7 +518,7 @@ export class Auditioner {
    * @returns {Promise<boolean>}
    */
   async playSample(row, match) {
-    const s = this.samples.get(row.key);
+    const s = this.samples.get(row.group);
     if (!s) return false;
     this.wake();
     this.stopAll();
@@ -467,7 +540,7 @@ export class Auditioner {
    * @returns {Promise<number>}
    */
   async oursGainAgainstSample(row, match) {
-    const s = this.samples.get(row.key);
+    const s = this.samples.get(row.group);
     if (!match || !s) return 1;
     const ours = await this.renderRow(row, 'new', 0.7);
     return Math.min(1, Math.pow(10, (s.loud - ours.loud) / 20));

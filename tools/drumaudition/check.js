@@ -6,6 +6,7 @@
 // (made here, a short sine) is played without anything of it but its name being kept.
 // It proves the page works, not how anything sounds. Result: window.CHECK {done, pass, lines}.
 import { CHECK_KEY } from './marks.js';
+import { readKitPads } from './player.js';
 
 const KITS = ['Init Kit', 'Long Boom', 'Warehouse Four', 'Steel Night', 'Tape Haze', 'Rapid Break', 'Stone Hall'];
 /** @type {{done: boolean, pass: boolean, lines: string[]}} */
@@ -97,10 +98,29 @@ async function run() {
   let allButtons = true;
   for (const card of doc.querySelectorAll('.au-card')) {
     const n = card.querySelectorAll('.play.new').length;
-    const marksOk = card.querySelectorAll('[data-mark]').length === 2 && !!card.querySelector('.au-note') && !!card.querySelector('input[type=file]');
+    const marksOk = card.querySelectorAll('[data-mark]').length === 2 && !!card.querySelector('textarea.au-note') && !!card.querySelector('.au-ab');
     if (n !== 4 || !marksOk) allButtons = false;
   }
-  say(allButtons, 'every row has Soft / Medium / Hard / x4, Keep, Redo, a note and a sample picker');
+  say(allButtons, 'every option card has Soft / Medium / Hard / x4, A/B with mine, Keep, Redo and a note box');
+  let groupsOk = doc.querySelectorAll('.au-group').length > 0;
+  for (const g of doc.querySelectorAll('.au-group')) {
+    if (!g.querySelector('input[type=file]') || !(g.querySelectorAll('.play.old').length === 3 || g.querySelector('.au-none'))) groupsOk = false;
+  }
+  say(groupsOk, doc.querySelectorAll('.au-group').length + ' pad groups, each with Old (or "no old sound") and one sample picker');
+  const tests = rows.filter((/** @type {any} */ r) => r.test);
+  const testIds = tests.map((/** @type {any} */ r) => r.sound);
+  say(tests.length === 11 && ['t-kick', 't-bell', 'kick-standin', 'hat-standin'].every((id) => testIds.includes(id))
+    && doc.querySelectorAll('.au-kit[data-kit=test] .au-card').length === 11, 'the Test sounds section has E\'s 8 test recipes and the 3 stand-ins');
+  const tn = (/** @type {HTMLTextAreaElement|null} */ (doc.querySelector('textarea.au-note')));
+  say(!!tn && tn.rows >= 2, 'the note box is a ' + (tn ? tn.rows : 0) + '-line text box');
+
+  // A kit file whose pads offer options (arrays), read by the page's own reader.
+  /** @type {string[]} */
+  const probs = [];
+  const pads = readKitPads({ pads: { kick: [{ sound: 'a' }, { sound: 'b', name: 'Boom' }, { sound: 'c' }], snare: { sound: 'a' }, clap: [{ sound: 'zz' }] } },
+    ['kick', 'snare', 'clap'], (p) => p.toUpperCase(), (id) => ['a', 'b', 'c'].includes(id), probs, 'K');
+  say(pads.length === 4 && pads[0].options === 3 && pads[1].option === 1 && pads[1].name === 'Boom' && pads[2].name === 'KICK' && pads[3].pad === 'snare' && pads[3].options === 1 && probs.length === 1,
+    'a pad given as a list gives one option per entry (A, B, C), a single entry still works, an unknown sound is left out and named');
   say(doc.querySelectorAll('.au-kit').length >= 7 && doc.querySelectorAll('.au-kit[open]').length === 0, 'kits are folded until tapped');
 
   // Play: open the first kit, press the first row's Medium.
@@ -122,7 +142,8 @@ async function run() {
   say(au.playing() === 0, 'nothing playing 0.3 s after Stop all');
 
   // Old sound and its level.
-  const oldBtn = /** @type {HTMLElement|null} */ (card0.querySelector('.play.old'));
+  const group0 = /** @type {HTMLElement} */ (card0.closest('.au-group'));
+  const oldBtn = /** @type {HTMLElement|null} */ (group0.querySelector('.play.old'));
   if (row0.hasOld && oldBtn) {
     oldBtn.click();
     say(await until(() => au.playing() > 0, 20000), 'the old sound plays');
@@ -163,7 +184,8 @@ async function run() {
   say(text.includes(want0) && text.includes(want1) && text.includes('1 keep, 1 redo'), 'the copied text is right:\n' + text);
 
   // Jon's sample.
-  const input = /** @type {HTMLInputElement} */ (cards[0].querySelector('input[type=file]'));
+  const g0 = /** @type {HTMLElement} */ (cards[0].closest('.au-group'));
+  const input = /** @type {HTMLInputElement} */ (g0.querySelector('input[type=file]'));
   const dt = new DataTransfer();
   dt.items.add(sineWav());
   input.files = dt.files;
@@ -172,7 +194,7 @@ async function run() {
   const raw = localStorage.getItem(CHECK_KEY) || '';
   const st = JSON.parse(raw);
   say(st.marks[row0.key].sample === 'my-test-kick.wav' && raw.length < 3000 && !raw.includes('RIFF'), 'only the sample\'s file name is stored (' + raw.length + ' characters in all)');
-  /** @type {HTMLElement} */ (cards[0].querySelector('.play.mine')).click();
+  /** @type {HTMLElement} */ (g0.querySelector('.play.mine')).click();
   say(await until(() => au.playing() > 0, 10000), 'Play mine plays it (muted)');
   const before = au.counts().started;
   const ab = /** @type {HTMLElement} */ (cards[0].querySelector('.au-ab'));
@@ -186,9 +208,9 @@ async function run() {
   // Reload: the marks come back, the sample does not (memory only).
   ({ doc, au } = await open());
   const again = doc.querySelectorAll('.au-card');
-  const n1 = /** @type {HTMLInputElement} */ (again[1].querySelector('.au-note'));
+  const n1 = /** @type {HTMLTextAreaElement} */ (again[1].querySelector('.au-note'));
   say(again[0].classList.contains('kept') && again[1].classList.contains('redo') && n1.value === 'too thin', 'after a reload the marks and the note are back');
-  say(au.counts().samples === 0 && (again[0].textContent || '').includes('Last time: my-test-kick.wav'), 'after a reload the sample is gone, only its name is shown');
+  say(au.counts().samples === 0 && (/** @type {HTMLElement} */ (again[0].closest('.au-group')).textContent || '').includes('Last time: my-test-kick.wav'), 'after a reload the sample is gone, only its name is shown');
   say(!au.counts().audioMade && au.playing() === 0, 'after a reload nothing plays');
   say(errors.length === 0, 'no errors in the page' + (errors.length ? ': ' + errors.join(' | ') : ''));
   localStorage.removeItem(CHECK_KEY);

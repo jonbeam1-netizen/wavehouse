@@ -87,8 +87,16 @@ async function pressing(b, job, row) {
   }
 }
 
+/** @type {Map<string, HTMLElement>} pad groups by key */
+const groups = new Map();
+
+/** @param {string} group @returns {Row} the first row of a pad group (holds the group's sample name) */
+function firstOf(group) {
+  return /** @type {Row} */ (player.rows.find((r) => r.group === group));
+}
+
 /**
- * The mark part of a card drawn again from the stored marks.
+ * The mark part of a card (and its pad group's sample line) drawn again from the stored marks.
  * @param {Row} row
  * @returns {void}
  */
@@ -102,14 +110,21 @@ function showMark(row) {
   const stale = /** @type {HTMLElement} */ (card.querySelector('.au-stale'));
   stale.hidden = !g.stale;
   stale.textContent = g.stale ? 'Changed since your mark (you said ' + g.was + ')' : '';
-  const note = /** @type {HTMLInputElement} */ (card.querySelector('.au-note'));
+  const note = /** @type {HTMLTextAreaElement} */ (card.querySelector('.au-note'));
   if (document.activeElement !== note) note.value = g.note;
-  const mine = player.samples.get(row.key);
-  const name = /** @type {HTMLElement} */ (card.querySelector('.au-mine-name'));
-  name.textContent = mine ? mine.name : g.sample ? 'Last time: ' + g.sample + ' (pick it again to hear it)' : 'No sample picked';
-  for (const b of card.querySelectorAll('.needs-mine')) /** @type {HTMLButtonElement} */ (b).disabled = !mine;
-  const ab = /** @type {HTMLElement} */ (card.querySelector('.au-ab'));
-  ab.textContent = 'A/B: ' + (abNext.get(row.key) === 'mine' ? 'mine' : 'ours');
+  const kit = player.kits.find((k) => k.id === row.kit);
+  const use = card.querySelector('.au-use');
+  if (use && kit) use.classList.toggle('on', kit.beatPick[row.pad] === row.sound);
+  const mine = player.samples.get(row.group);
+  const grp = groups.get(row.group);
+  if (grp) {
+    const gs = marks.get(firstOf(row.group)).sample;
+    const name = /** @type {HTMLElement} */ (grp.querySelector('.au-mine-name'));
+    name.textContent = mine ? mine.name : gs ? 'Last time: ' + gs + ' (pick it again to hear it)' : 'No sample picked';
+    for (const b of grp.querySelectorAll('.needs-mine')) /** @type {HTMLButtonElement} */ (b).disabled = !mine;
+  }
+  const ab = card.querySelector('.au-ab');
+  if (ab) ab.textContent = 'A/B with mine: ' + (abNext.get(row.key) === 'mine' ? 'mine' : 'ours');
   countKits();
 }
 
@@ -117,7 +132,7 @@ function showMark(row) {
 function countKits() {
   for (const head of document.querySelectorAll('[data-kit-count]')) {
     const id = /** @type {HTMLElement} */ (head).dataset.kitCount;
-    const rows = player.rows.filter((r) => (r.kit || '-') === id);
+    const rows = player.rows.filter((r) => (r.test ? 'test' : r.kit || '-') === id);
     let keep = 0;
     let redo = 0;
     for (const r of rows) { const m = marks.get(r).mark; if (m === 'keep') keep++; if (m === 'redo') redo++; }
@@ -126,7 +141,7 @@ function countKits() {
 }
 
 /**
- * One sound's card.
+ * One sound's card (one option of a pad).
  * @param {Row} row
  * @returns {HTMLElement}
  */
@@ -135,7 +150,8 @@ function card(row) {
   c.dataset.key = row.key;
   cards.set(row.key, c);
   const head = el('div', 'au-card-head');
-  head.append(el('span', 'au-pad', row.padName), el('span', 'au-sound', row.soundName + ' · ' + row.sound + ' r' + row.rev));
+  if (row.letter) head.append(el('span', 'au-letter', row.letter));
+  head.append(el('span', 'au-pad', row.soundName), el('span', 'au-sound', row.sound + ' r' + row.rev));
   c.append(head);
   if (row.about) c.append(el('p', 'au-about', row.about));
   const stale = el('p', 'au-stale');
@@ -154,6 +170,61 @@ function card(row) {
   newLine.append(four);
   c.append(newLine);
 
+  const extra = el('div', 'au-line');
+  extra.append(el('span', 'au-label', ''));
+  const ab = button('A/B with mine', 'play au-ab needs-mine', () => {
+    const next = abNext.get(row.key) === 'mine' ? 'mine' : 'ours';
+    abNext.set(row.key, next === 'mine' ? 'ours' : 'mine');
+    showMark(row);
+    if (next === 'mine') pressing(ab, () => player.playSample(row, matchMine));
+    else pressing(ab, () => player.press(() => player.renderRow(row, 'new', 0.7), () => player.oursGainAgainstSample(row, matchMine)), row);
+  });
+  ab.disabled = true;
+  extra.append(ab);
+  if (row.letter && row.kit) {
+    const use = button('Use in beat', 'small au-use', () => {
+      player.pickForBeat(row.kit, row.pad, row.sound);
+      for (const r of player.rows) if (r.group === row.group) showMark(r);
+    });
+    extra.append(use);
+  }
+  c.append(extra);
+
+  const markLine = el('div', 'au-line');
+  markLine.append(el('span', 'au-label', 'Mark'));
+  for (const m of /** @type {('keep'|'redo')[]} */ (['keep', 'redo'])) {
+    const b = button(m === 'keep' ? 'Keep' : 'Redo', 'mark ' + m, () => {
+      marks.set(row, { mark: marks.get(row).mark === m ? '' : m });
+      showMark(row);
+    });
+    b.dataset.mark = m;
+    markLine.append(b);
+  }
+  c.append(markLine);
+  const note = /** @type {HTMLTextAreaElement} */ (el('textarea', 'au-note'));
+  note.rows = 3;
+  note.placeholder = 'Notes: what you like, what to change';
+  note.maxLength = 500;
+  note.addEventListener('input', () => marks.set(row, { note: note.value }));
+  c.append(note);
+  return c;
+}
+
+/**
+ * One pad: its heading, the old sound and my sample once, then a card per option.
+ * @param {Row[]} rows   the pad group's rows (options A, B, C...)
+ * @returns {HTMLElement}
+ */
+function padGroup(rows) {
+  const row = rows[0];
+  const g = el('section', 'au-group');
+  g.dataset.group = row.group;
+  groups.set(row.group, g);
+  const head = el('div', 'au-group-head');
+  head.append(el('span', 'au-group-name', row.padName));
+  if (rows.length > 1) head.append(el('span', 'au-sound', rows.length + ' options'));
+  g.append(head);
+
   const oldLine = el('div', 'au-line');
   oldLine.append(el('span', 'au-label', 'Old'));
   if (row.hasOld) {
@@ -164,7 +235,7 @@ function card(row) {
   } else {
     oldLine.append(el('span', 'au-none', 'No old sound for this pad'));
   }
-  c.append(oldLine);
+  g.append(oldLine);
 
   // Compare with my sample: a file from Jon's PC or phone, decoded here, kept in memory only.
   const mineLine = el('div', 'au-line au-mine');
@@ -177,64 +248,43 @@ function card(row) {
   input.addEventListener('change', async () => {
     const f = input.files && input.files[0];
     if (!f) return;
-    const problem = await player.loadSample(row.key, f);
+    const problem = await player.loadSample(row.group, f);
     input.value = '';
     if (problem) { status(problem); return; }
     marks.set(row, { sample: f.name });
-    abNext.set(row.key, 'ours');
-    showMark(row);
+    for (const r of rows) { abNext.set(r.key, 'ours'); showMark(r); }
   });
   pick.append(input);
   const playMine = button('Play mine', 'play mine needs-mine', () => pressing(playMine, () => player.playSample(row, matchMine)));
-  const ab = button('A/B', 'play au-ab needs-mine', () => {
-    const next = abNext.get(row.key) === 'mine' ? 'mine' : 'ours';
-    abNext.set(row.key, next === 'mine' ? 'ours' : 'mine');
-    showMark(row);
-    if (next === 'mine') pressing(ab, () => player.playSample(row, matchMine));
-    else pressing(ab, () => player.press(() => player.renderRow(row, 'new', 0.7), () => player.oursGainAgainstSample(row, matchMine)), row);
-  });
   const forget = button('Forget', 'small needs-mine', () => {
-    player.forgetSample(row.key);
+    player.forgetSample(row.group);
     marks.set(row, { sample: '' });
-    showMark(row);
+    for (const r of rows) showMark(r);
   });
-  mineLine.append(pick, playMine, ab, forget, el('span', 'au-mine-name'));
-  c.append(mineLine);
+  mineLine.append(pick, playMine, forget, el('span', 'au-mine-name'));
+  g.append(mineLine);
 
-  const markLine = el('div', 'au-line');
-  markLine.append(el('span', 'au-label', 'Mark'));
-  for (const m of /** @type {('keep'|'redo')[]} */ (['keep', 'redo'])) {
-    const b = button(m === 'keep' ? 'Keep' : 'Redo', 'mark ' + m, () => {
-      marks.set(row, { mark: marks.get(row).mark === m ? '' : m });
-      showMark(row);
-    });
-    b.dataset.mark = m;
-    markLine.append(b);
-  }
-  const note = /** @type {HTMLInputElement} */ (el('input', 'au-note'));
-  note.type = 'text';
-  note.placeholder = 'Note (what to change)';
-  note.maxLength = 500;
-  note.addEventListener('input', () => marks.set(row, { note: note.value }));
-  markLine.append(note);
-  c.append(markLine);
-  return c;
+  const list = el('div', 'au-cards');
+  for (const r of rows) list.append(card(r));
+  g.append(list);
+  return g;
 }
 
 /**
- * One kit, folded until tapped.
- * @param {Kit|null} kit   null = sounds in no kit yet
+ * One kit (or section), folded until tapped.
+ * @param {Kit|null} kit   null = a section of sounds in no kit
  * @param {Row[]} rows
+ * @param {{id: string, name: string, meta: string}} [section]
  * @returns {HTMLElement}
  */
-function kitBlock(kit, rows) {
+function kitBlock(kit, rows, section) {
   const d = /** @type {HTMLDetailsElement} */ (el('details', 'au-kit'));
-  d.dataset.kit = kit ? kit.id : '-';
+  d.dataset.kit = kit ? kit.id : section ? section.id : '-';
   const sum = el('summary', 'au-kit-head');
-  const title = el('span', 'au-kit-name', kit ? kit.name : 'In no kit yet');
-  const meta = el('span', 'au-kit-meta', kit ? (kit.style + ' · wave ' + kit.wave + ' · ' + kit.bpm + ' BPM') : 'sounds not on a kit pad');
+  const title = el('span', 'au-kit-name', kit ? kit.name : section ? section.name : 'In no kit yet');
+  const meta = el('span', 'au-kit-meta', kit ? (kit.style + ' · wave ' + kit.wave + ' · ' + kit.bpm + ' BPM') : section ? section.meta : 'sounds not on a kit pad');
   const count = el('span', 'au-kit-count');
-  count.dataset.kitCount = kit ? kit.id : '-';
+  count.dataset.kitCount = d.dataset.kit;
   sum.append(title, meta, count);
   d.append(sum);
   if (kit) {
@@ -251,13 +301,23 @@ function kitBlock(kit, rows) {
     demo.append(button('Stop', 'stop small', () => player.stopAll()));
     d.append(demo);
     if (!kit.pads.length) d.append(el('p', 'au-about', kit.problem ? 'Its file could not be read: ' + kit.problem : 'No new sounds for this kit yet.'));
-    else if (kit.pads.length < player.padIds().length) d.append(el('p', 'au-about', 'Pads without a new sound play today\'s drum in the new beat.'));
+    else {
+      const padsDone = new Set(kit.pads.map((p) => p.pad)).size;
+      const words = [];
+      if (padsDone < player.padIds().length) words.push('Pads without a new sound play today\'s drum in the new beat.');
+      if (kit.pads.some((p) => p.options > 1)) words.push('Where a pad has options, the beat plays the one marked "Use in beat" (A at first).');
+      if (words.length) d.append(el('p', 'au-about', words.join(' ')));
+    }
   }
-  const list = el('div', 'au-cards');
-  for (const r of rows) list.append(card(r));
+  /** @type {Map<string, Row[]>} */
+  const byGroup = new Map();
+  for (const r of rows) { const g = byGroup.get(r.group); if (g) g.push(r); else byGroup.set(r.group, [r]); }
+  const list = el('div', 'au-groups');
+  for (const g of byGroup.values()) list.append(padGroup(g));
   d.append(list);
   return d;
 }
+
 
 /** @returns {void} */
 function draw() {
@@ -304,8 +364,10 @@ function draw() {
   }
   if (ready) {
     for (const kit of player.kits) page.append(kitBlock(kit, player.rows.filter((r) => r.kit === kit.id)));
-    const loose = player.rows.filter((r) => !r.kit);
+    const loose = player.rows.filter((r) => !r.kit && !r.test);
     if (loose.length) page.append(kitBlock(null, loose));
+    const tests = player.rows.filter((r) => r.test);
+    if (tests.length) page.append(kitBlock(null, tests, { id: 'test', name: 'Test sounds', meta: 'early tries of the new drum voice, not tuned by ear' }));
   }
   root.replaceChildren(page);
   for (const r of player.rows) showMark(r);
@@ -384,8 +446,9 @@ async function start() {
   try {
     await player.load();
     ready = true;
-    const n = player.rows.length;
-    status(n + ' new sound' + (n === 1 ? '' : 's') + ' in ' + player.kits.filter((k) => k.pads.length).length + ' of ' + player.kits.length + ' kits'
+    const n = player.rows.filter((r) => !r.test).length;
+    const t = player.rows.length - n;
+    status(n + ' new sound' + (n === 1 ? '' : 's') + ' in ' + player.kits.filter((k) => k.pads.length).length + ' of ' + player.kits.length + ' kits, ' + t + ' test sounds'
       + (player.index && player.index.round ? ', round ' + player.index.round : '') + '.');
   } catch (err) {
     status('Stopped by an error: ' + (err instanceof Error ? err.message : String(err)));
