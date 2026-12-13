@@ -111,12 +111,19 @@ import { soloPaths } from './routes.js';
  *     new kits (data/drumRecipes/), so a pad's Drum value may be up to the new last type. The
  *     recorded Acoustic Kit (item 123) is gone: songs of format 20 are converted, a pad (or sampler)
  *     on one of its sounds (builtin "ac-*") plays its own drum (no sound) again; every other song
- *     sounds the same bit for bit. */
-export const FORMAT = 21;
+ *     sounds the same bit for bit.
+ * 22: sixteen pads, regrouped (item 149). The drum machine has 16 pads, related sounds side by side:
+ *     Kick, Kick 2, Snare, Snare 2, Clap, Rim, Closed hat, Shaker, Open hat, Low, Mid and High tom,
+ *     Crash, Ride, Perc 1, Perc 2 (data/drumParams.json "pads"). A pad keeps its id, so its knobs,
+ *     name and sound (all kept by pad id) stay with it; only its place, and so its notes' pitch,
+ *     moved. The four new pads (kick2, snare2, cymbal2, perc2) start on their own drums. The drum
+ *     type numbers did not move. Songs of format 21 are converted: every drum note and drum row
+ *     length moves to its pad's new pitch, so the same pads play the same hits. */
+export const FORMAT = 22;
 
-/** The oldest song format cleanSong opens. Older songs (formats 1 to 20) are converted first by
+/** The oldest song format cleanSong opens. Older songs (formats 1 to 21) are converted first by
  *  song/convert.js when the game opens them (openAnySong in validate.js). */
-export const OLDEST_FORMAT = 21;
+export const OLDEST_FORMAT = 22;
 
 /** The instrument kinds. 'synth' and 'sampler' play keys (pitch 0..127); 'drums' plays pads. */
 export const TRACK_KINDS = Object.freeze(['synth', 'drums', 'sampler']);
@@ -348,9 +355,11 @@ export const DEFAULTS = Object.freeze({
  * @typedef {Object} Defs
  * @property {{ params: ParamDef[], byId: Object<string, ParamDef>, sources: IdName[], wavetables: IdName[],
  *              lfoCount: number, macroCount: number, maxMods: number, curves: CurveDef[] }} synth
- * @property {{ pads: IdName[], types: DrumType[], families: {name: string, items: number[]}[], params: ParamDef[], byId: Object<string, ParamDef> }} drums
- *           types: every drum a pad can play (a pad's "type" param is an index into it: the pads' own
- *           drums first, then the extra types of item 61); families: the types by family (indexes)
+ * @property {{ pads: IdName[], ownTypes: number, types: DrumType[], families: {name: string, items: number[]}[], params: ParamDef[], byId: Object<string, ParamDef> }} drums
+ *           types: every drum a pad can play (a pad's "type" param is an index into it: the 12 own
+ *           drums first, then the extra types of item 61); ownTypes: how many own drums come first
+ *           (12; item 149: the pads were regrouped and grew to 16, the type list did not move);
+ *           families: the types by family (indexes)
  * @property {{ params: ParamDef[], byId: Object<string, ParamDef>, filterTypes: number[], defaultSound: string }} sampler
  * @property {{ list: SoundDef[], byId: Object<string, SoundDef>, kinds: {id: string, name: string}[] }} sounds   the built-in sounds (data/sounds.json; kinds: the Drum hits headings)
  * @property {{ types: Object<string, EffectTypeDef>, masterLimiter: {on: ParamDef, ceiling: ParamDef} }} effects
@@ -1462,9 +1471,13 @@ export function pitchRange(defs, kind) {
 export function padTypeOf(track, defs, index) {
   const pad = defs.drums.pads[index];
   if (!pad) return index;
+  // The pad's own start: its Drum param's default (item 149: pads were regrouped, so a pad's place
+  // is no longer the number of its drum).
+  const def = defs.drums.byId ? defs.drums.byId[pad.id + '.type'] : undefined;
+  const own = def && isNumber(def.default) ? def.default : index;
   const v = track && track.params ? track.params[pad.id + '.type'] : undefined;
-  const t = isNumber(v) ? Math.round(v) : index;
-  return t >= 0 && t < drumTypesOf(defs).length ? t : index;
+  const t = isNumber(v) ? Math.round(v) : own;
+  return t >= 0 && t < drumTypesOf(defs).length ? t : own;
 }
 
 /**

@@ -11,7 +11,8 @@ for f in idx['recipes']:
     for s in json.load(open(os.path.join(C, f), encoding='utf-8'))['sounds']:
         rec[s['id']] = s
 dp = json.load(open(os.path.join(R, 'data', 'drumParams.json'), encoding='utf-8'))
-pads = [p['id'] for p in dp['pads']]
+# Item 149: the 12 pads the kit files were made for (padTypes, in their old order); the game's pads grew to 16.
+pads = [p['id'] for p in dp.get('padTypes', dp['pads'])]
 NAMES = {'init': 'Init Kit 2', 'long-boom': 'Long Boom 2', 'warehouse-four': 'Warehouse Four 2', 'steel-night': 'Steel Night 2',
          'tape-haze': 'Tape Haze 2', 'rapid-break': 'Rapid Break 2', 'stone-hall': 'Stone Hall'}
 IDS = {'init': 'init-2', 'long-boom': 'long-boom-2', 'warehouse-four': 'warehouse-four-2', 'steel-night': 'steel-night-2',

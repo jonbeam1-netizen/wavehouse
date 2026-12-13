@@ -307,16 +307,17 @@ function presetPacks(value) {
  *   "choices": "drums"        the choices are the drum types' names (the drum type of a pad: the
  *                             pads' own drums, then the extra types), listed by family;
  *                             "pads" (the old word) means the same,
- *   "padDefault": "index"     the default is the pad's own place in the list,
+ *   "padDefault": "index"     the default is the drum type the pad plays (its "plays", else the
+ *                             type with the pad's own id), as a place in the drum type list,
  *   "padDefaults": {padId: n} the default of the pads named, the plain default for the others.
  * @param {any} p       the raw pad param
  * @param {string} padId
- * @param {IdName[]} pads
- * @param {IdName[]} types    every drum type (the pads' own first)
+ * @param {string} plays     the id of the drum type the pad starts on
+ * @param {IdName[]} types    every drum type (the 12 own types first)
  * @param {{name: string, items: number[]}[]} families   the drum types by family, as indexes
  * @returns {any} raw, or a changed copy of it
  */
-function padParamFor(p, padId, pads, types, families) {
+function padParamFor(p, padId, plays, types, families) {
   const byPad = p.padDefaults && typeof p.padDefaults === 'object' && has(p.padDefaults, padId);
   const drums = p.choices === 'drums' || p.choices === 'pads';
   if (!drums && p.padDefault !== 'index' && !byPad) return p;
@@ -325,9 +326,22 @@ function padParamFor(p, padId, pads, types, families) {
     copy.choices = types.map((x) => x.name);
     if (families.length) copy.choiceGroups = families;
   }
-  if (p.padDefault === 'index') copy.default = pads.findIndex((x) => x.id === padId);
+  if (p.padDefault === 'index') copy.default = Math.max(0, types.findIndex((x) => x.id === plays));
   else if (byPad) copy.default = p.padDefaults[padId];
   return copy;
+}
+
+/**
+ * The id of the drum type a pad starts on: its "plays" in the raw pad list, else the pad's own id.
+ * @param {any} rawPads   data/drumParams.json "pads"
+ * @param {string} padId
+ * @returns {string}
+ */
+function padPlays(rawPads, padId) {
+  for (const item of listOf(rawPads)) {
+    if (item && typeof item === 'object' && item.id === padId) return typeof item.plays === 'string' && item.plays ? item.plays : padId;
+  }
+  return padId;
 }
 
 /**
@@ -471,10 +485,14 @@ export function buildDefs(raw) {
 
   // Drums: every pad gets its own copy of each pad param, "<padId>.<paramId>", grouped by pad.
   const pads = idNameList(dp.pads);
-  // Every drum type a pad can play: the pads' own drums first (a pad's Drum value is an index into
-  // this), then the extra types of data/drumParams.json "types" (item 61), each with its symbol.
+  // Every drum type a pad can play: the 12 drums the first pads were named after first ("padTypes";
+  // a pad's Drum value is an index into this list), then the extra types of data/drumParams.json
+  // "types" (item 61), each with its symbol. Item 149: the pads were regrouped and grew to 16, but
+  // this list is still built from those 12 in their old order, so no drum type number moved. Data
+  // without "padTypes" (the song check's own Defs) uses its pads, as before.
+  const ownTypes = Array.isArray(dp.padTypes) ? idNameList(dp.padTypes) : pads;
   /** @type {DrumType[]} */
-  const drumTypes = pads.map((x) => ({ id: x.id, name: x.name, icon: x.id }));
+  const drumTypes = ownTypes.map((x) => ({ id: x.id, name: x.name, icon: x.id }));
   for (const t of listOf(dp.types)) {
     const id = t && typeof t === 'object' ? idOf(t.id) : null;
     if (id === null || drumTypes.some((x) => x.id === id)) continue;
@@ -496,7 +514,7 @@ export function buildDefs(raw) {
     for (const p of listOf(dp.padParams)) {
       const rel = p && typeof p === 'object' ? idOf(p.id) : null;
       if (rel === null) continue;
-      addParam(drumParams, drumById, buildParamDef(padParamFor(p, pad.id, pads, drumTypes, families), pad.id + '.' + rel, pad.id, false));
+      addParam(drumParams, drumById, buildParamDef(padParamFor(p, pad.id, padPlays(dp.pads, pad.id), drumTypes, families), pad.id + '.' + rel, pad.id, false));
     }
   }
   for (const p of listOf(dp.kitParams)) addParam(drumParams, drumById, buildParamDef(p, null, null, false));
@@ -586,7 +604,7 @@ export function buildDefs(raw) {
     sounds,
     // labels: what tone, snap, color and sweep do on each drum type, by pad id (data/drumParams.json).
     // types: every drum type a pad can play (the pads' own first); families: them by family.
-    drums: { pads, types: drumTypes, families, params: drumParams, byId: drumById, labels: dp.padLabels && typeof dp.padLabels === 'object' ? copyPlain(dp.padLabels) : {} },
+    drums: { pads, ownTypes: ownTypes.length, types: drumTypes, families, params: drumParams, byId: drumById, labels: dp.padLabels && typeof dp.padLabels === 'object' ? copyPlain(dp.padLabels) : {} },
     effects: { types, masterLimiter },
     limits,
     // synth: the sounds of data/presets.json, then the preset packs by style (item 81,

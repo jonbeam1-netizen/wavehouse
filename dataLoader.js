@@ -84,7 +84,7 @@ export function addDrumCandidates(raw, candidates) {
   const dp = raw.drumParams;
   const pads = raw.tuning && raw.tuning.engine && raw.tuning.engine.drums ? raw.tuning.engine.drums.pads : null;
   if (!dp || !pads) throw new Error('drum candidates: the drum data is not loaded');
-  const taken = new Set([...(dp.pads || []).map((/** @type {any} */ p) => p.id), ...(dp.types || []).map((/** @type {any} */ t) => t.id), ...Object.keys(pads)]);
+  const taken = new Set([...(dp.pads || []).map((/** @type {any} */ p) => p.id), ...(dp.padTypes || []).map((/** @type {any} */ p) => p.id), ...(dp.types || []).map((/** @type {any} */ t) => t.id), ...Object.keys(pads)]);
   dp.types = Array.isArray(dp.types) ? dp.types.slice() : [];
   dp.families = Array.isArray(dp.families) ? dp.families.slice() : [];
   /** @type {string[]} */
@@ -123,7 +123,7 @@ export function addDrumKits(raw, kits) {
   const dp = raw.drumParams;
   const pads = raw.tuning && raw.tuning.engine && raw.tuning.engine.drums ? raw.tuning.engine.drums.pads : null;
   if (!dp || !pads) throw new Error('drum kits: the drum data is not loaded');
-  const taken = new Set([...(dp.pads || []).map((/** @type {any} */ p) => p.id), ...(dp.types || []).map((/** @type {any} */ t) => t.id), ...Object.keys(pads)]);
+  const taken = new Set([...(dp.pads || []).map((/** @type {any} */ p) => p.id), ...(dp.padTypes || []).map((/** @type {any} */ p) => p.id), ...(dp.types || []).map((/** @type {any} */ t) => t.id), ...Object.keys(pads)]);
   dp.types = Array.isArray(dp.types) ? dp.types.slice() : [];
   dp.families = Array.isArray(dp.families) ? dp.families.slice() : [];
   for (const kit of kits) {

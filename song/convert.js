@@ -1,5 +1,5 @@
 // convertSong(raw, defs): brings a song saved by an older play-test up to today's song format, as
-// plain data, one small step per format number (1 -> 2 -> ... -> 20 -> 21). Plain data in,
+// plain data, one small step per format number (1 -> 2 -> ... -> 21 -> 22). Plain data in,
 // plain data out: no DOM, no audio, no clock. It never changes `raw`. The result is NOT trusted yet:
 // the open path puts it through cleanSong (song/validate.js) like any other song.
 //
@@ -125,6 +125,18 @@
 //           nothing else changes, and the new layered drum types are only added at the end of the
 //           Drum list (proven on the recorded format 19 song and on a format 20 song with the
 //           Acoustic Kit: tools/oldsongs/song20.json, engine-check group "convert"; song-check group 13).
+//   21 -> 22 sixteen pads, regrouped (item 149). The drum machine went from 12 pads to 16 and its
+//           pads were put in a new order, related sounds side by side (PADS_22 below). A drum note's
+//           pitch is 36 + its pad's place, so on every drum track each note, and each row length
+//           (rowSteps, by pitch), moves to the pitch of the same pad in the new order (PADS_21 ->
+//           PADS_22, by pad id: a fixed table, so later changes to the data never change this
+//           step). Everything else a pad has is kept by pad id and stays with it: its knobs
+//           (track.params "<padId>.<param>"), its name (padNames), its bank sound (padSounds) and the
+//           automation of its knobs. The four new pads get their defaults from cleanSong. A note on
+//           a pitch that was no pad (none can be: cleanSong drops them) is left as it is. So every
+//           hit is played by the same pad with the same settings as before (proven on the recorded
+//           format 21 song: tools/oldsongs/song21.json, engine-check group "convert"; song-check
+//           group 13).
 //
 // convertSong gives { raw, from, report } or null when the song is not shaped like a song of its
 // format at all. songFiles.js decides what the player is told (CONVERT_TEXT, convertedNote).
@@ -155,7 +167,7 @@ import { FORMAT, RANGES, DEFAULTS, MAX_ID_LENGTH, MAX_NAME_LENGTH, MAX_PATTERN_S
  *  6 were never published: 2 was a build before 0.002, and 4 to 6 builds that still said 0.003).
  *  A song file and a song in the library say which play-test wrote them (their header's
  *  `playtest`); playtestLabel prefers that: 0.002 saved format 3 too. */
-export const FORMAT_PLAYTEST = Object.freeze({ 1: '0.001', 2: '0.002', 3: '0.003', 4: '0.003', 5: '0.003', 6: '0.003', 7: '0.004', 8: '0.005', 9: '0.005', 10: '0.006', 11: '0.006', 12: '0.006', 13: '0.006', 14: '0.006', 15: '0.007', 16: '0.007', 17: '0.007', 18: '0.009', 19: '0.010', 20: '0.012' });
+export const FORMAT_PLAYTEST = Object.freeze({ 1: '0.001', 2: '0.002', 3: '0.003', 4: '0.003', 5: '0.003', 6: '0.003', 7: '0.004', 8: '0.005', 9: '0.005', 10: '0.006', 11: '0.006', 12: '0.006', 13: '0.006', 14: '0.006', 15: '0.007', 16: '0.007', 17: '0.007', 18: '0.009', 19: '0.010', 20: '0.012', 21: '0.012' });
 
 /** Plain words for the screens. */
 export const CONVERT_TEXT = Object.freeze({
@@ -808,11 +820,74 @@ function twentyToTwentyOne(raw) {
   return Object.assign({}, raw, { format: 21, tracks: isObj(raw.tracks) ? tracks : raw.tracks });
 }
 
+/** Item 149: the drum pads of format 21 and older, in their order (pitch 36 + place). Fixed. */
+const PADS_21 = Object.freeze(['kick', 'snare', 'clap', 'rim', 'hatClosed', 'hatOpen', 'tomLow', 'tomMid', 'tomHigh', 'cymbal', 'bell', 'shaker']);
+
+/** Item 149: the drum pads of format 22, in their order (pitch 36 + place). Fixed. */
+const PADS_22 = Object.freeze(['kick', 'kick2', 'snare', 'snare2', 'clap', 'rim', 'hatClosed', 'shaker', 'hatOpen', 'tomLow', 'tomMid', 'tomHigh', 'cymbal', 'cymbal2', 'bell', 'perc2']);
+
+/**
+ * Item 149: a format 21 drum pitch as the same pad's pitch in format 22 (any other pitch as it is).
+ * @param {number} pitch
+ * @returns {number}
+ */
+function padPitch22(pitch) {
+  if (typeof pitch !== 'number' || !Number.isInteger(pitch)) return pitch;
+  const pad = PADS_21[pitch - 36];
+  return pad === undefined ? pitch : 36 + PADS_22.indexOf(pad);
+}
+
+/**
+ * 21 -> 22 (item 149): drum notes and drum row lengths move to their pad's new pitch (see the top of the file).
+ * @param {any} raw
+ * @returns {any}
+ */
+function twentyOneToTwentyTwo(raw) {
+  /** @type {Object<string, boolean>} */
+  const drums = {};
+  for (const tid of keysOf(raw.tracks)) if (isObj(raw.tracks[tid]) && raw.tracks[tid].kind === 'drums') drums[tid] = true;
+  /** @type {any} */
+  const patterns = {};
+  for (const pid of keysOf(raw.patterns)) {
+    const p = raw.patterns[pid];
+    if (!isObj(p) || !isObj(p.parts)) { patterns[pid] = p; continue; }
+    /** @type {any} */
+    const parts = {};
+    for (const tid of Object.keys(p.parts)) {
+      const part = p.parts[tid];
+      if (!Object.prototype.hasOwnProperty.call(drums, tid) || !isObj(part)) { parts[tid] = part; continue; }
+      /** @type {any} */
+      const out = Object.assign({}, part);
+      if (isObj(part.notes)) {
+        /** @type {any} */
+        const notes = {};
+        for (const nid of Object.keys(part.notes)) {
+          const n = part.notes[nid];
+          notes[nid] = isObj(n) ? Object.assign({}, n, { pitch: padPitch22(n.pitch) }) : n;
+        }
+        out.notes = notes;
+      }
+      if (isObj(part.rowSteps)) {
+        /** @type {any} */
+        const rows = {};
+        for (const k of Object.keys(part.rowSteps)) {
+          const pitch = Number(k);
+          rows[String(Number.isInteger(pitch) && String(pitch) === k ? padPitch22(pitch) : k)] = part.rowSteps[k];
+        }
+        out.rowSteps = rows;
+      }
+      parts[tid] = out;
+    }
+    patterns[pid] = Object.assign({}, p, { parts });
+  }
+  return Object.assign({}, raw, { format: 22, patterns: isObj(raw.patterns) ? patterns : raw.patterns });
+}
+
 /**
  * The steps by the format they start from.
  * @type {Object<number, (raw: any, defs: Defs, report: ConvertReport) => any>}
  */
-export const CONVERT_STEPS = Object.freeze({ 1: oneToTwo, 2: twoToThree, 3: threeToFour, 4: fourToFive, 5: fiveToSix, 6: sixToSeven, 7: sevenToEight, 8: eightToNine, 9: nineToTen, 10: tenToEleven, 11: elevenToTwelve, 12: twelveToThirteen, 13: thirteenToFourteen, 14: fourteenToFifteen, 15: fifteenToSixteen, 16: sixteenToSeventeen, 17: seventeenToEighteen, 18: eighteenToNineteen, 19: nineteenToTwenty, 20: twentyToTwentyOne });
+export const CONVERT_STEPS = Object.freeze({ 1: oneToTwo, 2: twoToThree, 3: threeToFour, 4: fourToFive, 5: fiveToSix, 6: sixToSeven, 7: sevenToEight, 8: eightToNine, 9: nineToTen, 10: tenToEleven, 11: elevenToTwelve, 12: twelveToThirteen, 13: thirteenToFourteen, 14: fourteenToFifteen, 15: fifteenToSixteen, 16: sixteenToSeventeen, 17: seventeenToEighteen, 18: eighteenToNineteen, 19: nineteenToTwenty, 20: twentyToTwentyOne, 21: twentyOneToTwentyTwo });
 
 /**
  * The format number a raw song says it has (1 when it is left out), or -1 when it is not usable.

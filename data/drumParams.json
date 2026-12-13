@@ -1,6 +1,6 @@
 {
-  "about": "Pads are made by small drum voices of our own (no samples). Every pad has the same params; each kind of drum reads tone, snap and color in its own way (see engine/dsp/drums.js). padLabels says what those knobs are called on each drum type and what they do there ([name, what it does]; an empty name = that drum does not use the knob). Decay is a multiple of the pad's own natural length. A pad param may have \"choices\": \"pads\" (its choices are the pads' names), \"padDefault\": \"index\" (its default is the pad's own place) or \"padDefaults\" (a default per pad id).",
-  "pads": [
+  "about": "Pads are made by small drum voices of our own (no samples). Every pad has the same params; each kind of drum reads tone, snap and color in its own way (see engine/dsp/drums.js). padLabels says what those knobs are called on each drum type and what they do there ([name, what it does]; an empty name = that drum does not use the knob). Decay is a multiple of the pad's own natural length. A pad param may have \"choices\": \"pads\" (its choices are the drum types' names), \"padDefault\": \"index\" (its default is the drum type the pad \"plays\") or \"padDefaults\" (a default per pad id). padTypes are the drum types the first 12 pads were named after (item 149): they come first in the Drum list, in this order, then \"types\"; a pad's Drum value is a number in that list, so padTypes and the order of types never change. The pads (16 since item 149, song format 22) may be reordered or added to: each names the drum type it starts on in \"plays\". A drum note's pitch is 36 + the pad's place in \"pads\".",
+  "padTypes": [
     {"id": "kick", "name": "Kick"},
     {"id": "snare", "name": "Snare"},
     {"id": "clap", "name": "Clap"},
@@ -13,6 +13,24 @@
     {"id": "cymbal", "name": "Cymbal"},
     {"id": "bell", "name": "Bell"},
     {"id": "shaker", "name": "Shaker"}
+  ],
+  "pads": [
+    {"id": "kick", "name": "Kick", "plays": "kick"},
+    {"id": "kick2", "name": "Kick 2", "plays": "punch"},
+    {"id": "snare", "name": "Snare", "plays": "snare"},
+    {"id": "snare2", "name": "Snare 2", "plays": "crack"},
+    {"id": "clap", "name": "Clap", "plays": "clap"},
+    {"id": "rim", "name": "Rim", "plays": "rim"},
+    {"id": "hatClosed", "name": "Closed hat", "plays": "hatClosed"},
+    {"id": "shaker", "name": "Shaker", "plays": "shaker"},
+    {"id": "hatOpen", "name": "Open hat", "plays": "hatOpen"},
+    {"id": "tomLow", "name": "Low tom", "plays": "tomLow"},
+    {"id": "tomMid", "name": "Mid tom", "plays": "tomMid"},
+    {"id": "tomHigh", "name": "High tom", "plays": "tomHigh"},
+    {"id": "cymbal", "name": "Crash", "plays": "cymbal"},
+    {"id": "cymbal2", "name": "Ride", "plays": "ride"},
+    {"id": "bell", "name": "Perc 1", "plays": "bell"},
+    {"id": "perc2", "name": "Perc 2", "plays": "conga"}
   ],
   "types": [
     {"id": "boom", "name": "Long boom", "icon": "kick"},

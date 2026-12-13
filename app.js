@@ -609,9 +609,10 @@ export function createApp(deps) {
    * @param {number} vel
    * @param {boolean} exact
    * @param {string} [via]   'midi' for a MIDI keyboard
+   * @param {number} [pad]    item 149: a PC key's own pad (data/keymap.json "pads"; 0 = pad 1)
    * @returns {void}
    */
-  function noteOn(pitch, vel, exact, via) {
+  function noteOn(pitch, vel, exact, via, pad) {
     const t = selected();
     // Item 26: a key played while the sound engine is still starting (right after New song) is
     // kept by the engine and played the moment it is up, not lost.
@@ -621,8 +622,11 @@ export function createApp(deps) {
     if (t.kind === 'drums' && !exact) {
       const n = defs.drums.pads.length;
       if (!n) return;
+      // Item 149: a PC key says its pad (both key rows start on pad 1 with 16 pads); else the
+      // pitch counts from C1 (MIDI) or the PC piano's lowest key.
       const from = via === 'midi' ? DRUM_BASE_PITCH : ui.pcBase;
-      play = DRUM_BASE_PITCH + ((((pitch - from) % n) + n) % n);
+      const at = via !== 'midi' && Number.isInteger(pad) ? /** @type {number} */ (pad) : pitch - from;
+      play = DRUM_BASE_PITCH + (((at % n) + n) % n);
     }
     const was = sounding.get(pitch);
     if (was) { engine.noteOff(was.trackId, was.pitch, was.tag); rec.noteOff(was.tag); }
@@ -924,7 +928,7 @@ export function createApp(deps) {
       case A.ACTION_PRESET_STEP: stepPreset(Number(action.dir) < 0 ? -1 : 1); return;
       case A.ACTION_PATCH_INIT: loadPatch(initPatch()); return;
 
-      case A.ACTION_NOTE_ON: noteOn(action.pitch, action.vel, !!action.exact, action.via); return;
+      case A.ACTION_NOTE_ON: noteOn(action.pitch, action.vel, !!action.exact, action.via, action.pad); return;
       case A.ACTION_NOTE_OFF: noteOff(action.pitch); return;
       // The piano roll's keys carry the PC keys' letters too (batch 1).
       case A.ACTION_OCTAVE_CHANGE: ui.pcBase = action.base; redraw('piano'); redraw('roll'); return;

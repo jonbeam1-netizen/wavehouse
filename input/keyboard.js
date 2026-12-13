@@ -13,7 +13,8 @@ import { rangeOf } from './paramMath.js';
  * @typedef {Object} Keymap
  * @property {{velocity: number, base: number, keys: Object<string, number>, labels?: Object<string, string>,
  *             octaveDown: string[], octaveUp: string[], octaveMin: number, octaveMax: number,
- *             sustain?: string[]}} piano   sustain: the keys that work as the sustain pedal (batch 5b)
+ *             sustain?: string[], pads?: Object<string, number>}} piano   sustain: the keys that work as the sustain
+ *             pedal (batch 5b); pads: the pad (0 = pad 1) each key hits on a drum track (item 149)
  * @property {{code: string, action: string, ctrl?: boolean, shift?: boolean, alt?: boolean, anywhere?: boolean, fields?: Object}[]} shortcuts
  * @property {import('./pointer.js').DragConfig} drag
  */
@@ -234,7 +235,9 @@ export function startKeyboard(deps) {
     const pitch = base() + offset;
     if (pitch < 0 || pitch > 127) return;
     held.set(code, pitch);
-    emit(ACTION_NOTE_ON, { pitch, vel: p.velocity });
+    // Item 149: the pad this key hits on a drum track (keymap "pads"), so both rows start on pad 1.
+    const pad = p.pads && Number.isInteger(p.pads[code]) ? p.pads[code] : undefined;
+    emit(ACTION_NOTE_ON, pad === undefined ? { pitch, vel: p.velocity } : { pitch, vel: p.velocity, pad });
   }, { signal });
 
   window.addEventListener('keyup', (ev) => {

@@ -129,8 +129,13 @@ import { hashValue } from '../song/hash.js';
  *     welcome / song) may name the new layered drum types at the end of the list, and no pad or
  *     sampler names a sound of the recorded Acoustic Kit. No new message. A player on protocol 21
  *     or older is refused on hello (it would refuse the new drum types, and still play the
- *     recorded kit). */
-export const PROTOCOL = 22;
+ *     recorded kit).
+ * 23: song format 22 (item 149, sixteen pads, regrouped). A drum note's pitch (noteAdd, noteSet, the
+ *     song of welcome / song) is 36 + the pad's place among 16 pads in their new order, and drum
+ *     params (paramSet, patchLoad, trackAdd) name the four new pads (kick2, snare2, cymbal2,
+ *     perc2). No new message. A player on protocol 22 or older is refused on hello (its drum notes
+ *     would land on other pads). */
+export const PROTOCOL = 23;
 
 /** Item 102: at most this many room ids in a welcome's or catchup's `line` (a takeover of a takeover...). */
 export const LINE_MAX = 8;

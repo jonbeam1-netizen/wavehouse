@@ -35,7 +35,8 @@
 //   surfaceHover   { surface, target: {scope, index, part, at} | null }     for highlighting
 //   modDrag        { source, phase: 'start'|'move'|'end', x, y (screen px), over: {scope, param} | null }
 //   modAssign      { source, target: {scope, param} }     a chip was dropped on a knob with data-mod="1"
-//   noteOn         { pitch (0..127), vel (0..1), via?: 'pointer' | 'midi' }   noteOff { pitch, via? }
+//   noteOn         { pitch (0..127), vel (0..1), via?: 'pointer' | 'midi', pad? }   noteOff { pitch, via? }
+//                  pad (item 149): from a PC key, the drum pad that key hits on a drum track (0 = pad 1)
 //                  From the PC keys (no via), a click on the piano strip surface (via 'pointer'),
 //                  or a MIDI keyboard (via 'midi', with the key's own velocity; input/midi.js)
 //   pitchBend      { value: -1..1 }, modWheel { value: 0..1 }   a MIDI keyboard's wheels
