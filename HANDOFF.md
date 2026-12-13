@@ -308,7 +308,7 @@ Next free item number: 138
 - 69 Arpeggiator: merged; Jon to hear -> archive/notes/open-list-details.md
 - 72 Init sound is a bare saw: merged; Jon to hear -> archive/notes/open-list-details.md
 - 122 A new song's synth still starts on the Kite Pluck, not the basic saw of 72: a new song (and + Synth) must start on the bare saw init sound (Jon, 2026-12-11; FIXED 00ba4da, not published) -> HANDOFF
-- 123 Snares sound bad; make better ones, and a more realistic drum kit; Jon asks about free realistic samples (Jon, 2026-12-11); Jon, 2026-12-12: "Free CC0 samples" (a realistic sampled kit under CC0; each licence checked and listed; ask before downloading); researching -> HANDOFF
+- 123 Snares sound bad; make better ones, and a more realistic drum kit; Jon asks about free realistic samples (Jon, 2026-12-11); Jon, 2026-12-12: "Free CC0 samples" (a realistic sampled kit under CC0); Big Rusty Drums by Karoryfer (CC0 1.0, checked on GitHub) downloaded with Jon's OK 2026-12-12: 192 hits (16-bit mono 44.1 kHz FLAC, 37 MB with the guide) in reference/samples/big-rusty-drums/ (not in git; SOURCE.txt says what and where); building after 0.010 -> HANDOFF
 - 124 Instrument window title (the name at the top, e.g. a drum kit window): click it to rename, change colour and the like, right there (FL-style) (Jon, 2026-12-11, picture; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
 - 125 Every window needs a clear empty space to grab and move it; the synth window has only a tiny bit (title bar full of tabs and buttons) (Jon, 2026-12-11, picture; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
 - 130 Synth: move the GLIDE strip (Time, Bend, When) into the VOICING panel (Jon, 2026-12-11, pictures; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
