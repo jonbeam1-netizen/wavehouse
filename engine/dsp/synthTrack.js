@@ -441,7 +441,7 @@ export class SynthTrack {
   }
 
   /**
-   * Item 134: where an LFO in Once mode goes when its phase has run past the end (p > 1). While a
+   * Item 134: where an LFO in Envelope mode goes when its phase has run past the end (p > 1). While a
    * key is held and its Loop from is below the end, it jumps back into [loopStart, 1); else it
    * stays at the end.
    * @param {number} l
@@ -552,7 +552,7 @@ export class SynthTrack {
   }
 
   /**
-   * A note is about to start: shared LFOs set to Restart or Once, and shared random sources, start
+   * A note is about to start: shared LFOs set to Retrig or Envelope, and shared random sources, start
    * again if no other note sounds (the first note of a phrase). Free ones keep running.
    * @returns {void}
    */

@@ -7,7 +7,7 @@
 //   - the LFO Length list grew at its end only, and every " dot" / " tri" length is 1.5x / 2/3 of
 //     its plain length;
 //   - Direction: a ramp read forward, backward and back and forth;
-//   - Loop from (Once mode): the tail repeats while the key is held, the end holds after release;
+//   - Loop from (Envelope mode): the tail repeats while the key is held, the end holds after release;
 //   - Bar lock: a Free tempo LFO takes its place from the song position while the song plays;
 //   - Delay and Rise as note lengths (with beatTimes on), in ms with it off;
 //   - an envelope on Tempo: its decay lasts its note length, and follows a tempo change;
@@ -122,7 +122,7 @@ export function checkItem134(record, data) {
       JSON.stringify(got.map((g) => g.map((x) => x.toFixed(3))));
   });
 
-  check('Loop from (Once mode): at 50% the ramp repeats its second half while the key is held (0.7 at 2.2 s), holds its end after release; at 100% (the default) it stops at the end', () => {
+  check('Loop from (Envelope mode): at 50% the ramp repeats its second half while the key is held (0.7 at 2.2 s), holds its end after release; at 100% (the default) it stops at the end', () => {
     const t = trackWith(bench, Object.assign({}, base, { 'lfo1.mode': 2, 'lfo1.loopStart': 0.5, 'env1.release': 3000 }), RAMP);
     t.noteOn(60, 1);
     run(bench, t, 2.2);

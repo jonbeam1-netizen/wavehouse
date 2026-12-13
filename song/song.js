@@ -95,7 +95,7 @@ import { soloPaths } from './routes.js';
  *     17 are converted: every pattern `fixedSteps: null`, its lengthSteps kept (they sound the same).
  * 19: envelopes and LFOs closer to what sound designers know (item 134). New synth params (all
  *     plain params, none a mod target): an LFO's longer Length list (grown at its end only), Bar
- *     lock (anchor), Direction, Loop from (loopStart, Once mode), Delay and Rise as note lengths
+ *     lock (anchor), Direction, Loop from (loopStart, Envelope mode), Delay and Rise as note lengths
  *     (delayBeats, riseBeats, used while the hidden beatTimes is on); an envelope's Tempo switch
  *     (sync) with its four stage times as note lengths, and Restart in legato (retrig). A synth may
  *     hold `macroNames` {macroId: name} (left out = no names; the macroName edit). Songs of format
