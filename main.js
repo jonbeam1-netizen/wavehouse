@@ -304,8 +304,17 @@ async function boot() {
       const w = workspace;
       // Item 116: the sound thread reports the in and out levels of the effects with an open
       // window (nothing is sent while the list stays the same).
-      if (k.has('all') || k.has('layout')) {
+      if (k.has('all') || k.has('layout') || k.has('inst')) {
         const open = windows.fx.ids().filter((id) => windows.isShown(id)).map((id) => windows.fx.fxOf(id)).filter((f) => !!f);
+        // Item 134 B6: a shown instrument window on its Effects page meters every effect of its track.
+        const su = /** @type {any} */ (ui).synthUi;
+        if (su && su.page === 'fx') {
+          for (const winId of windows.inst.ids()) {
+            if (!windows.isShown(winId)) continue;
+            const t = song.tracks[windows.inst.trackOf(winId)];
+            if (t && t.effects) for (const fx of t.effects) if (fx && fx.id && !open.includes(fx.id)) open.push(fx.id);
+          }
+        }
         safely(() => engine.watchFx(open));
       }
       if (k.has('all')) {
