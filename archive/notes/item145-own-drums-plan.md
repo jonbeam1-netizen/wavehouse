@@ -352,3 +352,5 @@ Waves: wave 1 = Init Kit, Long Boom, Warehouse Four; wave 2 = Steel Night, Tape 
 ## Jon, later (2026-12-13): "we will keep our \"old\" sounds no matter what"
 
 The current kits and drum sounds stay in the game unchanged. The new kits are ADDED next to them (new kit names at wiring time, e.g. "Long Boom 2" or new names), not swapped in. Nothing old goes to the archive, so old songs keep sounding the same and old fingerprints need no re-recording. Open: whether the recorded Acoustic Kit stays too (asked).
+
+Jon: the recorded Acoustic Kit is **removed** (files moved to archive/item123-acoustic-kit/ at the wiring step, never deleted; old songs using ac-* pads fall back to the pad's own drum via a converter step, as in the plan).
