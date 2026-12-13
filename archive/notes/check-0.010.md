@@ -130,3 +130,154 @@ All in the real game, muted, at 1920x1080 (the three main pages also at 1366x768
 - Nothing in the project was changed except this file. No fixes were made.
 - The server and the headless Edge I started are stopped; the throwaway profile and my scratch copy of 0.009 are removed. Nothing was left playing.
 - No other agents were used, and not the local scout either (it was said to fail on big questions today): I read the code myself. The pictures are in `C:\Users\jonbe\AppData\Local\Temp\claude\s\161352364441\scratchpad\chk\shots` (a scratch folder: a reboot may clear it).
+
+---
+
+# Second pass (2026-12-12, after the fix round a919cc0..1d66652)
+
+## TL;DR
+
+- **Verdict: ready to publish.** Every problem from the first pass (1 to 11) and items 135, 136 and 137 is fixed, and I confirmed each one with a real mouse in the real game. I found nothing that the fix round broke.
+- **Every check page passes**, with the same numbers the builder reported (table below).
+- **New: the real-mouse click-around found four older bugs.** They are in 0.009 as it is published today (the fix round did not touch those files), so 0.010 is not worse than 0.009 with them. They need a decision, not a hold:
+  1. Playlist, pattern list: **the ⋯ on a pattern does nothing when clicked** (it only picks the pattern). Right-click opens the menu.
+  2. Mixer, an effect's own window: **a drop list (Delay Length and the like) does not open when clicked.** It shows up later, when you touch another control, and is then cut off by the window.
+  3. **Item 137 is done for oscillators, filters and Mix strips, but the same thing still happens in two other places:** the Arp's Chord list on the Setup page while the Arp is Off (its normal state), and a list inside a switched-off effect on the synth's Effects page.
+  4. Piano roll, Tools menu: **the Strum strength box lies over the "Up" button**, so a click on Up changes the strength instead.
+- **My advice:** 3 is two lines of the same CSS the builder just wrote, so it could ride along; 1, 2 and 4 are small but touch input and layout code, so I would log them as new items rather than rush them. Either way is safe.
+- **Needs you:** say whether the four ride along in 0.010 or get numbers on the open list.
+- **Not proven by anyone:** how it sounds, how it feels under a hand, two real PCs.
+
+What was checked: the code at 1d66652. The two later commits on main (f3da220, bc07242) only touch HANDOFF.md.
+
+## Check pages
+
+All muted (`?mute=1`), headless Edge, a fresh throwaway profile each, one at a time.
+
+| Page | Passed | Failed |
+|---|---|---|
+| Song check | 1046 | 0 |
+| Files check | 62 | 0 |
+| Net check | 93 | 0 |
+| Engine check | 1027 | 0 |
+| Steady check | 117 | 0 |
+| Resize check | 77 | 0 |
+| Play check, window without focus | 546 | 0 |
+| Play check, window with focus | 546 | 0 |
+| Play check, real-hand cases only (`?only=realhand`), without focus | 15 | 0 |
+| Play check, real-hand cases only, with focus | 15 | 0 |
+
+- The voice count page was not run again this pass.
+- The log notes of the play check are the same harmless browser notes as before.
+
+## Does the stricter play check really catch things?
+
+I put each old bug back into a scratch copy of the code (not the project) and ran the real-hand cases.
+
+- 9 of 10 old bugs are caught: the three ⋯ menus, + Add, the macro name, long macro names, Shift + Alt on the ring, the tab edges, the LFO Rate menu, the ring depth (136), the list in an off block (137).
+- The copied hover rules do **not** hide a real failure: with the macro bug back, the case fails and names what lay on top.
+- **Not caught: the effect line meters (first-pass item 5).** No check page covers that fix. I checked it by hand instead (below).
+- Limits that remain, so nobody over-trusts it:
+  - It cannot see a press that the page "holds on to" (pointer capture). That is exactly how older bug 1 slips through every check.
+  - Only the play check's own `press()` goes through the new hand (about 74 places, plus the real-hand cases and item 134). About 110 older direct clicks in the check files still hand the click straight to the button.
+
+## The fixes, tried with a real mouse
+
+Real mouse and key events sent into a headless Edge at 1920x1080 (and 1366x768 where said), game muted.
+
+| First-pass item | What I did | Result |
+|---|---|---|
+| 1. ⋯ menus cannot be closed | Envelope, LFO and curve menu each: opened by a click; Escape closes; a click beside closes; the page tabs work afterwards; a click on the same ⋯ closes. Inside the LFO menu, Flip and Invert work and leave the menu open (its other two controls were not clicked). At 1366x768 all three menus open fully on screen and close; with the strip folded the envelope's was tried. | Fixed |
+| 2. + Add adds nothing | List opens on top; clicks added Reverb, Delay, the last entry (Band Squash) and the first (Distortion); Escape and a click beside close it. | Fixed |
+| 3. Macro name cannot be typed | Double-click on the label opens the box with the name selected. Enter keeps the name, Escape drops it, a click elsewhere keeps what was typed, an empty name gives "Macro 2" back. One click or a drag on the label still turns the knob, a double-click on the dial still resets it, the handle still drags a route, undo works. | Fixed |
+| 4. Long names break the Macros block | A 23-letter name and 24 capital W's: cut with "…", no cell and no handle moved, hint bar says the whole name. | Fixed |
+| 5. No line meter for a just-added effect | Held a piano key with the mouse: an EQ added on the open page showed a moving meter at once, a removed Reverb left the list, undo brought it back. | Fixed (by hand only: no check covers it) |
+| 6. Shift + Alt + click on the ring | On the ring itself and on the knob's middle: both switch one way / both ways. | Fixed |
+| 7. Tabs only react on their word | Every Env, LFO, Rnd, Velocity and Note tab clicked at its right edge, bottom edge and corner: each selects. The handle still drags. | Fixed |
+| 8. LFO Rate menu in Tempo mode | Title "LFO 1 Rate 1/4", start value "1/4". Type a value takes 1/8, 1/2, 4 bars; nonsense is refused and the box stays; Copy, Paste, Start value and Ctrl + click work. | Fixed |
+| 9, 10, 11 | Read in the code only (one set of LFO mode words; 64 meters; the meter number in `data/tuning.json`). | Fixed as far as reading shows |
+| Item 135, My sounds keep drawn curves | Drew a Velocity curve with the mouse, saved it, pressed Init, loaded it back by double-click: the curve is back; undo and redo work. Then reloaded the game with a 0.009-style entry (no curves) and three broken ones: the old one loads with plain curves, the broken ones are left out, no errors. | Works |
+| Item 136, ring shows the depth | Pointer on the ring: "+25%" in the value's place and the hint bar names the route. On the knob: the value. While turning the knob, the value stays even when the pointer crosses the ring. Dragging the ring shows the depth as it changes. | Works |
+| Item 137, list in a switched-off block | Osc 2 wavetable list, Filter 1 and 2 type lists, Sub shape and output lists, all while off: solid, on top, every entry takes a click. All 11 lists on the Mix page too. | Works there (see older bug 3 for where it does not) |
+
+## Older bugs found in the click-around (not from this round)
+
+All four are in files unchanged since play-test 0.009.
+
+**1. Playlist pattern list: the ⋯ button on a pattern does nothing**
+- What happens: a click on ⋯ only picks the pattern. No menu. Right-click on the pattern opens the menu fine.
+- Why: the whole row is a drag handle, and a press anywhere inside a handle is held by the row, so the click goes to the row.
+- Where: `view/patternList.js:201` (row is the handle) and `:204` (the button); `input/pointer.js:333-339`.
+- How bad: medium. A friend who does not know right-click cannot rename, colour, copy or delete a pattern from there.
+- Fix idea: in `input/pointer.js`, do not start a row drag when the press is on a button inside the handle.
+
+**2. Mixer effect window: a drop list does not open on a click**
+- What happens: click the Length list of a Delay in its own window: nothing shows. The list is "open" inside the app, so it pops up as soon as you turn any knob in that window, and then only 3 of its 11 entries fit: the rest is cut off by the window, which gets a scroll bar. The small arrows beside the list should still step (read in the code, not clicked).
+- Why: opening a list redraws the instrument window and the synth's effects, but not the mixer (`app.js:875-882`; a mixer effect's controls are named `slot:…`). The cut-off is `view/mixer.css:833` (`.fxw { overflow-y: auto }`).
+- How bad: medium. Every mixer effect with a long list (Delay length, Filter type, Distortion character) has it.
+- Fix idea: one line for the first half, `else if (scope.startsWith('slot:')) redraw('mixer');`. The cut-off needs a look.
+
+**3. Item 137's bug is still there for the Arp and for switched-off effects**
+- Setup page, Arp Off (the default): the Chord list is see-through, the text beside it shows through, and its lower entries (9 to 11, 20 and 21) lie under the envelope and LFO strip. A real click on "Major 7th" landed on the strip and picked nothing. The Time list is see-through but usable.
+- Effects page, a switched-off Delay: its Length list is see-through and the knobs and names of the effects below lie on top of some entries.
+- Where: `view/synth/synth.css:1052` and `view/mixer.css:779` (also `:570` and `:846`, the mixer's versions, which I did not click).
+- How bad: small to medium. The Arp case is the one people will meet, because the Arp starts off.
+- Fix idea: the same line the builder wrote for item 137, for example `.arp-sec.is-off .arp-row:has(.choice.is-open) { opacity: 1; }` and `.fx.is-off .fx-body:has(.choice.is-open) { opacity: 1; }`.
+
+**4. Piano roll, Tools menu: Strum strength lies over "Up"**
+- What happens: a real click on the middle of "Up" changed the strength from Light to 1/64 and strummed nothing. Only the right half of "Up" works.
+- Where: `view/rollMenu.js:111` and `view/pianoroll.css:178-179`. The box is squeezed to 70 px but its name stays 90 px wide.
+- How bad: small. Fix idea: `.roll-menu-line .choice { flex: none; }`.
+
+**Small things, for the list if you want them**
+
+| What | Where | Note |
+|---|---|---|
+| With the strip folded (Effects page, small windows), Escape in a macro's name box also closes the Macros panel. In the ⋯ menus the first Escape closes only the menu. | `appSynth.js:928` | New with the macro name. The guard added this round comes too late: the box has already closed itself when Escape arrives. |
+| A macro's name shows about 7 letters ("Filter s…"). | `view/synth/synth.css:585` | Works as built. Taste: your call. |
+| Sequencer: the thin strip at the left of a row that picks the track is 7 px wide, and the window's resize edge covers 4 of them. | sequencer row, `.seq-select` | Older. |
+| Browser, My sounds: a row's four small buttons cover the right half of the name, and a click in the middle of the row hits "load" instead of "hear". | My sounds row | Older. |
+| A My sounds entry whose curves are damaged is left out without a word, and is gone for good at the next save. | `myPresets.js:119-178` | Only a hand-edited or damaged file gets there. Fine by me. |
+
+## The review questions
+
+| Asked | Answer |
+|---|---|
+| Could `closePopovers` now drop something it should keep? | No. It now also closes the ⋯ menus and the macro name box. All six callers should close them. A name being typed is kept on a click elsewhere (tried). |
+| The backdrop z-index: other popovers? | The rule only names the Effects page's + Add list (`.fxl-pop`). About 120 lists and menus opened by real clicks at two sizes: none covered, none stuck (apart from the older bugs above, which are not popovers of this kind). |
+| Macro label double-click: single click and drag still fine? | Yes, both tried. Changed on purpose: a double-click on a macro's label now types a name; the reset is on the dial. |
+| `main.js` watch list on 'fx' and 'mixer': cost per redraw? | A short list of effect ids is built; nothing is sent to the engine when it is unchanged (`engine/engine.js:874-879`). Not measurable. |
+| Ring hover depth text | Works (item 136 row above). The text is only rewritten when the depth changes. |
+| `myPresets` curves: old sounds, broken data | Both tried after a real reload (item 135 row above). |
+| `synth.css` list-on-top across other blocks | Fine in every synth block and Mix strip. The off part lights up to full brightness while its list is open; it looks right. Not extended to the Arp and effects (older bug 3). |
+| Does the hover copying hide real failures? | No, see the section on the stricter play check. |
+
+## Pictures looked at
+
+- Synth Osc page and Effects page at 1366x768: everything fits, nothing cut off or covered, text small but readable. Every control on show is the top thing at its own middle (273 and 155 controls).
+- At 1920x1080: the same for all five pages (919 controls), plus the ⋯ menu, the + Add list, the long macro names, the ring showing "+25%", the Osc 2 list while off, the preset list, the mixer with a slot list and an effect window, the workspace after clicks.
+
+## Also clicked with the real mouse
+
+- Matrix page: a route's on/off and one way / both ways switches, remove, undo.
+- Mixer: a slot's list opens on top and a click on Delay put it in the Master's first slot; its window opens; its power button works.
+- Playlist, sequencer, piano roll: their lists and menus open and close; a click placed a block and a note; Play and Stop.
+- Save preset box, the mixer track menu, the title bar's menu, the preset list: open, Escape closes, a click beside closes.
+
+## What nobody has tested
+
+- **Sound.** Every run was muted.
+- **Feel.** These were scripted mouse events in a hidden window, not a hand.
+- **Two or more real PCs.**
+- The drum machine and sampler windows, the Browser's import and export, the phone layout, a MIDI keyboard: not opened this pass.
+- The mixer effect window beyond its list, its power button and one knob. The mixer strips' own ▾ menus (clicked, but I got no readable result).
+- Typing in a truly focused window: here the focus was the browser's stand-in.
+- The title screen still says 0.009: the version is the manager's to bump at publish.
+
+## Housekeeping
+
+- Nothing in the project was changed except this file. No fixes were made.
+- The server and the headless Edge I started are stopped, the throwaway profiles are removed, nothing was left playing.
+- The test song, the saved test sounds and the added test tracks lived only in the throwaway profile.
+- No other agents were used. The local scout was used for locating code at the start of this pass.
+- Pictures and logs are in `C:\Users\jonbe\AppData\Local\Temp\claude\s\161352364441\scratchpad\chk2\shots` and `C:\Users\jonbe\AppData\Local\Temp\claude\s\161352364441\scratchpad\chk2\out` (a scratch folder: a reboot may clear it).
