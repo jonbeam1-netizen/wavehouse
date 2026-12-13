@@ -29,7 +29,7 @@ import { createLfoClock } from './lfoPlayhead.js';
 import {
   ACTION_CANCEL, ACTION_LFO_MENU, ACTION_LFO_SHAPE_LOAD, ACTION_LFO_SHAPE_SAVE, ACTION_LFO_SHAPE_DROP, ACTION_BAND_TAB,
   ACTION_CURVE_RESET, ACTION_SHAPE_TOOL, ACTION_SHAPE_SNAP, ACTION_SHAPE_DO,
-  ACTION_ENV_ZOOM, ACTION_BAND_MENU, ACTION_LFO_SHAPE_STEP,
+  ACTION_ENV_ZOOM, ACTION_BAND_MENU, ACTION_LFO_SHAPE_STEP, ACTION_MACRO_RENAME_START, ACTION_MACRO_RENAME,
 } from '../../input/actions.js';
 import { lengthBases, lengthParts } from './lfoLength.js';
 
@@ -129,17 +129,59 @@ export function createModBand(b) {
 
   // ------------------------------------------------------------------ macros
   const macros = zone('macros');
-  macros.head.append(title('macros', 'Macros', 'Macros: eight knobs of your own. Route one to several knobs and it turns them together.'));
+  macros.head.append(title('macros', 'Macros', 'Macros: eight knobs of your own. Route one to several knobs and it turns them together. Double-click a macro’s name to give it your own.'));
   const macroGrid = W.el('div', 'macro-grid');
+  // Item 134 (B7): a macro shows the name it was given (track.macroNames); a double-click on its
+  // name types a new one (Enter keeps it, Escape leaves it, an empty name is "Macro N" again).
+  /** @type {{id: string, box: HTMLInputElement, cell: HTMLElement}[]} */
+  const macroBoxes = [];
+  let macroRenaming = '';
   for (const def of defs.synth.params.filter((d) => /^macro\d+$/.test(d.id))) {
     const cell = W.el('div', 'macro-cell');
     const n = def.id.replace('macro', '');
-    cell.append(b.knob(def, 'sm', { label: 'Macro ' + n }));
+    const own = 'Macro ' + n;
+    const nameOf = (/** @type {Track} */ t) => (t.macroNames && t.macroNames[def.id]) || own;
+    const k = b.knob(def, 'sm', { label: own, name: nameOf, names: ['Macro 88'] });
+    const nameEl = k.querySelector('.knob-name');
+    if (nameEl instanceof HTMLElement) {
+      nameEl.dataset.dblaction = ACTION_MACRO_RENAME_START;
+      nameEl.dataset.macro = def.id;
+    }
+    const box = /** @type {HTMLInputElement} */ (W.el('input', 'text-field macro-rename'));
+    box.type = 'text';
+    box.maxLength = 24;
+    box.placeholder = own;
+    box.dataset.change = ACTION_MACRO_RENAME;
+    box.dataset.macro = def.id;
+    box.dataset.hint = 'macro.rename';
+    box.setAttribute('aria-label', own + ' name');
+    box.hidden = true;
+    cell.append(k);
     const h = b.handle(def.id);
     if (h) cell.append(h);
+    cell.append(box);
     macroGrid.append(cell);
+    macroBoxes.push({ id: def.id, box, cell });
   }
   macros.body.append(macroGrid);
+  /** @param {Track} t @param {UiState} ui */
+  const drawRename = (t, ui) => {
+    const su = /** @type {any} */ (ui.synthUi) || {};
+    const now = String(su.macroRename || '');
+    for (const m of macroBoxes) {
+      const on = now === m.id;
+      m.box.hidden = !on;
+      W.setClass(m.cell, 'is-renaming', on);
+      if (on && macroRenaming !== now) {
+        m.box.value = (t.macroNames && t.macroNames[m.id]) || '';
+        m.box.defaultValue = m.box.value;
+        m.box.focus();
+        m.box.select();
+      }
+    }
+    macroRenaming = now;
+  };
+  b.all.push(drawRename);
 
   // ------------------------------------------------------------------ envelopes
   const envGroups = groups.filter((g) => g.kind === 'env');

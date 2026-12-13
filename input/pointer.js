@@ -384,6 +384,16 @@ export function startPointer(deps) {
       return;
     }
     if (kind !== 'number' && isDoublePress(el, ev, cfg)) {
+      // Item 134 (B7): a part of the control that names a double-click action of its own (a
+      // macro's name: type a new one) does that instead.
+      const own = ev.target instanceof Element ? ev.target.closest('[data-dblaction]') : null;
+      if (own instanceof HTMLElement && el.contains(own)) {
+        /** @type {Object<string, string>} */
+        const fields = {};
+        for (const [k, v] of Object.entries(own.dataset)) if (k !== 'dblaction' && v !== undefined) fields[k] = v;
+        emit(/** @type {string} */ (own.dataset.dblaction), fields);
+        return;
+      }
       // What a double-click does is the player's choice: back to the default, or type a value.
       const prefs = deps.prefs ? deps.prefs() : null;
       if (prefs && prefs.doubleClick === 'type') emit(ACTION_CONTROL_TYPE, controlFields(el, ev));

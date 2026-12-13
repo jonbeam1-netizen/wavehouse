@@ -389,7 +389,7 @@ export function createSynthActions(deps) {
    */
   function snapshot(t) {
     const meta = ui.patch[t.id] || { id: '', name: 'Init', changed: false };
-    return { params: copyPlain(t.params), mods: copyPlain(t.mods), lfos: copyPlain(t.lfos), curves: copyPlain(t.curves || []), meta: { id: meta.id, name: meta.name, changed: meta.changed } };
+    return { params: copyPlain(t.params), mods: copyPlain(t.mods), lfos: copyPlain(t.lfos), curves: copyPlain(t.curves || []), macroNames: copyPlain(t.macroNames || {}), meta: { id: meta.id, name: meta.name, changed: meta.changed } };
   }
 
   /**
@@ -448,6 +448,12 @@ export function createSynthActions(deps) {
     const other = state.other;
     if (other) {
       const edits = patchEdits(t, other.params, other.mods, other.lfos, other.curves);
+      // Item 134: the macros' names go back with their side.
+      const names = other.macroNames || {};
+      const nowNames = t.macroNames || {};
+      for (const id of new Set([...Object.keys(names), ...Object.keys(nowNames)])) {
+        if ((names[id] || '') !== (nowNames[id] || '')) edits.push({ op: 'macroName', trackId: t.id, macro: id, name: names[id] || '' });
+      }
       // The name goes back too (format 12: in the song, for everyone).
       const name = { id: other.meta.id || '', name: other.meta.name || '' };
       if (!t.preset || t.preset.id !== name.id || t.preset.name !== name.name) edits.push({ op: 'trackSet', trackId: t.id, key: 'preset', value: name });
@@ -1021,6 +1027,29 @@ export function createSynthActions(deps) {
         if (action.tool === 'rename') { su.padPick = ''; su.padRename = Number(action.pad) || 0; } else if (action.tool === 'copy' || action.tool === 'swap') {
           su.padRename = -1;
           su.padPick = su.padPick === action.tool ? '' : action.tool;
+        }
+        redraw('inst');
+        return true;
+      }
+      // Item 134 (B7): a macro's name, typed in place (a double-click on it opens the box).
+      case A.ACTION_MACRO_RENAME_START: {
+        const t = deps.selected();
+        const id = String(action.macro || '');
+        if (!t || t.kind !== 'synth' || !/^macro\d+$/.test(id)) return true;
+        closeSynthUi(su);
+        su.macroRename = id;
+        redraw('inst');
+        return true;
+      }
+      case A.ACTION_MACRO_RENAME: {
+        const t = deps.selected();
+        const id = String(action.macro || '');
+        const was = su.macroRename;
+        su.macroRename = '';
+        if (t && t.kind === 'synth' && id && was === id) {
+          const name = String(action.value || '').trim().slice(0, 24);
+          const old = (t.macroNames && t.macroNames[id]) || '';
+          if (name !== old) store.request({ op: 'macroName', trackId: t.id, macro: id, name });
         }
         redraw('inst');
         return true;

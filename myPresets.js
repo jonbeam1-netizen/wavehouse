@@ -53,6 +53,8 @@ export const MINE_DEFAULTS = Object.freeze({ maxCount: 200, maxNameLength: 40, m
  * @property {Object<string, number>} params   every param of its kind
  * @property {any[]} mods       a synth's modulation routes ([] for a sampler)
  * @property {any[]} lfos       a synth's LFO shapes ([] for a sampler)
+ * @property {Object<string, string>} [macroNames]  item 134: a synth's macro names ({macroId: name});
+ *                              left out when no macro has a name of its own
  * @property {{kind: 'builtin', id: string}|null} sound   a sampler's built-in sound (null: keep the sampler's own)
  * @property {string} savedAt   when it was saved (ISO time), '' when not known
  */
@@ -128,6 +130,9 @@ export function cleanPreset(raw, defs, config) {
       if ((raw.mods !== undefined && !Array.isArray(raw.mods)) || (raw.lfos !== undefined && !Array.isArray(raw.lfos))) return null;
       edit.mods = Array.isArray(raw.mods) ? copyPlain(raw.mods) : [];
       edit.lfos = Array.isArray(raw.lfos) ? copyPlain(raw.lfos) : [];
+      // Item 134: the macros' names (the same edit checks them; a sound saved before has none).
+      if (raw.macroNames !== undefined && (!raw.macroNames || typeof raw.macroNames !== 'object' || Array.isArray(raw.macroNames))) return null;
+      edit.macroNames = raw.macroNames ? copyPlain(raw.macroNames) : {};
     } else {
       if (raw.mods !== undefined && !(Array.isArray(raw.mods) && raw.mods.length === 0)) return null;
       if (raw.lfos !== undefined && !(Array.isArray(raw.lfos) && raw.lfos.length === 0)) return null;
@@ -142,7 +147,8 @@ export function cleanPreset(raw, defs, config) {
     const t = song.tracks[tid];
     if (!t) return null;
     const tag = typeof raw.tag === 'string' && /^[A-Za-z0-9 _-]{1,24}$/.test(raw.tag) ? raw.tag : '';
-    return {
+    /** @type {MyPreset} */
+    const kept = {
       id: isMineId(raw.id) ? raw.id : '',
       name,
       kind,
@@ -153,6 +159,9 @@ export function cleanPreset(raw, defs, config) {
       sound: kind === 'sampler' && edit.sound && t.sound && t.sound.kind === 'builtin' ? { kind: 'builtin', id: t.sound.id } : null,
       savedAt: typeof raw.savedAt === 'string' && raw.savedAt.length <= 40 ? raw.savedAt : '',
     };
+    // Kept only when a macro has a name, so a sound without names is stored as before.
+    if (kind === 'synth' && t.macroNames && Object.keys(t.macroNames).length) kept.macroNames = copyPlain(t.macroNames);
+    return kept;
   } catch (err) {
     return null;
   }
@@ -175,6 +184,7 @@ export function presetFromTrack(track, name, defs, opts) {
   const raw = {
     id: o.id || '', name, kind: track.kind, tag: o.tag || '',
     params: track.params, mods: track.kind === 'synth' ? track.mods : [], lfos: track.kind === 'synth' ? track.lfos : [],
+    macroNames: track.kind === 'synth' && track.macroNames ? track.macroNames : undefined,
     sound: builtin && track.sound ? { kind: 'builtin', id: track.sound.id } : null,
     savedAt: new Date(typeof o.now === 'number' ? o.now : Date.now()).toISOString(),
   };

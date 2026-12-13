@@ -264,7 +264,7 @@ export function createSongActions(deps) {
     if (preset) {
       const named = { id: preset.id, name: preset.name };
       const edit = kind === 'synth'
-        ? { op: 'patchLoad', trackId: id, params: copyPlain(preset.params), mods: copyPlain(preset.mods || []), lfos: copyPlain(preset.lfos || []), curves: copyPlain(preset.curves || []), preset: named }
+        ? { op: 'patchLoad', trackId: id, params: copyPlain(preset.params), mods: copyPlain(preset.mods || []), lfos: copyPlain(preset.lfos || []), curves: copyPlain(preset.curves || []), macroNames: copyPlain(preset.macroNames || {}), preset: named }
         : { op: 'patchLoad', trackId: id, params: copyPlain(preset.params), preset: named };
       applyEdit(song, edit, defs);
     }

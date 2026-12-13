@@ -352,14 +352,15 @@ export function createApp(deps) {
   /**
    * The edit that loads a whole patch onto an instrument (a synth preset, or a drum kit).
    * @param {Track} t
-   * @param {{params: Object, mods?: any[], lfos?: any[], curves?: any[]}} preset
+   * @param {{params: Object, mods?: any[], lfos?: any[], curves?: any[], macroNames?: Object<string, string>}} preset
    * @returns {Edit}
    */
   function patchEdit(t, preset) {
     const p = /** @type {any} */ (preset);
     // Item 78: the preset's name goes with it into the song (format 12), so every player sees it.
     const named = { preset: { id: typeof p.id === 'string' ? p.id : '', name: typeof p.name === 'string' ? p.name : '' } };
-    if (t.kind === 'synth') return Object.assign({ op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), mods: copyPlain(preset.mods || []), lfos: copyPlain(preset.lfos || []), curves: copyPlain(preset.curves || []) }, named);
+    // Item 134: the macros' names go with the sound (a sound without names leaves every macro its own name).
+    if (t.kind === 'synth') return Object.assign({ op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), mods: copyPlain(preset.mods || []), lfos: copyPlain(preset.lfos || []), curves: copyPlain(preset.curves || []), macroNames: copyPlain(p.macroNames || {}) }, named);
     // A sampler preset brings its sound (one without a sound keeps the sampler's own).
     if (t.kind === 'sampler') return Object.assign(p.sound ? { op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), sound: copyPlain(p.sound) } : { op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params) }, named);
     return Object.assign({ op: 'patchLoad', trackId: t.id, params: copyPlain(preset.params), padNames: copyPlain(p.padNames || {}), padSounds: copyPlain(p.padSounds || {}) }, named);

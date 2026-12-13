@@ -412,6 +412,7 @@
     "curve.reset": {"name": "Straight", "text": "The curve back to a straight line (one undo step)."},
     "fx.add": {"name": "+ Add", "text": "Adds an effect at the end of this chain. Drag a line by its grip to move it."},
     "fx.meter": {"name": "Level", "text": "How loud the sound coming out of this effect is."},
+    "macro.rename": {"name": "Macro name", "text": "Type a name for this macro. Enter keeps it, Escape leaves the old one, an empty name goes back to Macro and its number."},
     "lfo.shape": {
       "name": "LFO shape",
       "text": "Click to add a point, drag to move it, right click to remove it.",
