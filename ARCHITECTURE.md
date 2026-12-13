@@ -1358,6 +1358,28 @@ Every layer:
 | `noise` | 0 | 0..1 white noise mixed into the source |
 | `source` | -1 | the index of an earlier metal layer whose squares this one uses (its own `hz`, `ratios`, `ring`, `noise` are then ignored): one source split into bands, each with its own filter and fade (the highest band shortest) at the cost of one |
 | `filter`, `cutHz`, `q`, `toHz`, `moveMs`, `filter2`, `cut2Hz`, `q2`, `keyTrack` | as `noise`, but `cutHz` 7000 | its own filters, as for noise |
+| `fm`, `fmDecayMs`, `fmFloor` | 0, 0, 0.3 | round 2: `fm` above 0 turns the six into three FM pairs of sines (ratio 1 bends ratio 2, 3 bends 4, 5 bends 6) with index `fm` (0..12): a dense fog of inharmonic partials with no fold-back (Sound on Sound's cymbal method). The index falls with `fmDecayMs` (0 = steady) down to `fmFloor` of itself, so the bright burst settles into a darker ring. `ring` is ignored while `fm` is on. Layers sharing the source (`source`) get the FM sound too. |
+
+`modes` (round 2): a bank of up to 64 inharmonic resonators (modes), each ringing on its own length, struck at the start and/or driven by noise. Pure modes sound like a bell (good for bells, triangles, a ride's bell); noise drive, `beat` and the hit's saturation spread them into a cymbal wash. Research and the traits it aims at: `archive/notes/item145-metal-research.md`.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `hz`, `topHz` | 400, 12000 | the lowest and highest mode (Tune moves both) |
+| `count` | 32 | how many modes (1..64; cost grows with it) |
+| `spread` | 0.7 | 0 = evenly spaced (on a log scale) between `hz` and `topHz`, 1 = scattered at random: denser clusters, no pattern |
+| `seed` | 1 | which scattering (a whole number; the same every hit) |
+| `tiltDb` | 0 | each mode's level, dB per octave above `hz` (-3 = highs quieter) |
+| `decayTilt` | 1 | each mode's length, multiple per octave above `hz` (0.7 = highs die sooner, 1.3 = highs ring longer) |
+| `modes` | none | a list of `[ratio, level, lengthMultiple]` that replaces the generated modes (ratio times `hz`): bells, triangles, cowbells |
+| `beat` | 0 | cents: each mode is detuned at random by up to this much (seeded), so near modes beat against each other |
+| `decayMs` | 1000 | the lowest mode's length (-60 dB); Decay, Vel > decay and `velLength` stretch every mode |
+| `attackMs` | 0 | a fade-in of the whole layer (a wash that blooms after the stick) |
+| `strike` | 1 | 0..1: how hard the modes are struck at the start (each starts at a random phase) |
+| `noise`, `noiseMs` | 0, 80 | 0..1: white noise also drives the modes, fading over `noiseMs`: a rough, dense onset that keeps feeding the modes (a crash's wash) |
+| `shimmer`, `shimmerHz` | 0, 4 | 0..1: each mode's level wobbles slowly (around `shimmerHz`, each at its own rate): the slow movement of a ringing cymbal |
+| filters | as `noise`, but `filter` "none" | `filter`, `cutHz`, `q`, `toHz`, `moveMs`, `filter2`, `cut2Hz`, `q2`, `keyTrack` after the bank |
+
+`holdMs`, `tailAt` and `tailMs` do nothing on a modes layer (each mode has its own fall). Every sound stays mono: nothing in the layered voice spreads left and right; only the pad's Pan (and a note's pan) places it.
 
 `tick`: a short front.
 
