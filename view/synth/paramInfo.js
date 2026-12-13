@@ -12,9 +12,12 @@
 //   'track:<trackId>'        an instrument's own volume or pan (the sequencer's knobs; item 58 asks for its name)
 //   'mod:<trackId>'          a route's depth (param = the route id)
 //   'modcurve:<trackId>'     a route's curve
+//   'len:<trackId>'          an LFO's tempo length as the band shows it (param 'lfo1.len': the length
+//                            "1/32", "1/4"..., 'lfo1.tri' and 'lfo1.dot'), read from lfoN.beats
 
-import { paramTitle } from './layout.js';
+import { paramTitle, groupTitle } from './layout.js';
 import { mixerLabel, RANGES, DEFAULTS } from '../../song/song.js';
+import { lengthBases, lengthParts } from './lfoLength.js';
 
 /** @typedef {import('../../song/song.js').Song} Song */
 /** @typedef {import('../../song/song.js').Defs} Defs */
@@ -26,7 +29,7 @@ import { mixerLabel, RANGES, DEFAULTS } from '../../song/song.js';
  * @property {ParamDef} def
  * @property {number} value
  * @property {string} name            the full name
- * @property {'synth'|'drums'|'sampler'|'fx'|'slot'|'mix'|'mod'|'modcurve'} kind
+ * @property {'synth'|'drums'|'sampler'|'fx'|'slot'|'mix'|'mod'|'modcurve'|'len'} kind
  * @property {Track|null} track       the track it belongs to (null in the mixer)
  * @property {boolean} canMod         a modulation source may be routed to it
  */
@@ -138,6 +141,24 @@ export function paramInfo(song, defs, scope, param) {
     const def = type.byId[param];
     if (!def) return null;
     return { def, value: fx.params[param], name: type.name + ' ' + def.name, kind: 'fx', track, canMod: false };
+  }
+  if (scope.startsWith('len:')) {
+    // Item 134 (B2): the same defs the band's Rate knob and Tri / Dot switches are made from
+    // (view/synth/modBand.js), so the knob's menu says "1/32", not a place in a list.
+    const track = song.tracks[scope.slice(4)] || null;
+    const m = /^(lfo\d+)\.(len|tri|dot)$/.exec(param);
+    const beats = m ? defs.synth.byId[m[1] + '.beats'] : null;
+    if (!track || track.kind !== 'synth' || !m || !beats || !beats.choices) return null;
+    const names = beats.choices;
+    const bases = lengthBases(names);
+    const parts = lengthParts(names, track.params[beats.id] || 0);
+    const lfo = groupTitle(m[1]);
+    if (m[2] === 'len') {
+      const def = { id: param, name: 'Rate', kind: /** @type {'choice'} */ ('choice'), min: 0, max: Math.max(0, bases.length - 1), default: Math.max(0, lengthParts(names, beats.default || 0).base), curve: 'lin', unit: '', choices: bases.map((x) => x.name) };
+      return { def, value: parts.base, name: lfo + ' Rate', kind: 'len', track, canMod: false };
+    }
+    const def = { id: param, name: m[2] === 'tri' ? 'Triplet' : 'Dotted', kind: /** @type {'toggle'} */ ('toggle'), min: 0, max: 1, default: 0, curve: 'lin', unit: '' };
+    return { def, value: parts.kind === m[2] ? 1 : 0, name: lfo + ' ' + def.name, kind: 'len', track, canMod: false };
   }
   if (scope.startsWith('mod:') || scope.startsWith('modcurve:')) {
     const curve = scope.startsWith('modcurve:');
