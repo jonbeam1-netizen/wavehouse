@@ -132,13 +132,13 @@ export function makePlayer(loop, label, timing, o) {
  * Wait until a condition holds (checked every 25 ms), or throw after timeoutMs.
  * @param {() => boolean} cond
  * @param {number} timeoutMs
- * @param {string} what
+ * @param {string|(() => string)} what   (a function: worked out only when it times out)
  * @returns {Promise<void>}
  */
 export async function waitFor(cond, timeoutMs, what) {
   const start = Date.now();
   while (!cond()) {
-    if (Date.now() - start > timeoutMs) throw new Error('timed out waiting for ' + what);
+    if (Date.now() - start > timeoutMs) throw new Error('timed out waiting for ' + (typeof what === 'function' ? what() : what));
     await sleep(25);
   }
 }

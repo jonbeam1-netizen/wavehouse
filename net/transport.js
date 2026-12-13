@@ -104,6 +104,8 @@ export function loadPeerJs() {
  * @property {() => void} dispose
  * @property {((from: string, msg: Object) => void)|null} onMessage      a checked room message
  * @property {((id: string, info: Object, again: boolean) => void)|null} onPeerJoin   host: a friend was let in (again: same guestId as before)
+ * @property {((info: Object) => boolean)|null} onReclaim   host: a hello that asks for the code back (info.reclaim, finding 5); true =
+ *           it is given back (the hello is let in, and the connection closes when this PC lets go of the code), false = refused at once
  * @property {((id: string, reason: 'left'|'lost', heard?: number) => void)|null} onPeerLeave   host: a friend left or was lost (heard: when it was last heard from)
  * @property {((st: TransportStatus) => void)|null} onStatus
  * @property {{ drop: () => void, guestId: () => string }} debug
@@ -523,6 +525,14 @@ export function createTransport(o) {
         if (msg.type !== MSG.hello) return;
         clearTimeout(t); timers.delete(t);
         if (msg.version !== o.version || msg.protocol !== PROTOCOL) { refuse('version'); return; }
+        // Not a player: a host asking for its code back (finding 5). Never counted as a friend (item 102: a
+        // poke that stayed connected filled the room, and a host's own poke could reach itself); refused at
+        // once unless the room gives the code back.
+        if (msg.info && typeof msg.info === 'object' && typeof msg.info.reclaim === 'string') {
+          if (api.onReclaim && api.onReclaim(msg.info) === true) rawSend(c, make.accept(o.version));
+          else refuse('notYours');
+          return;
+        }
         const id = msg.guestId;
         // Room full? Friends not heard from lately do not count (they may have reloaded the page).
         let alive = 0;
@@ -906,6 +916,7 @@ export function createTransport(o) {
     dispose() { clearInterval(keep); },
     onMessage: null,
     onPeerJoin: null,
+    onReclaim: null,
     onPeerLeave: null,
     onStatus: null,
     debug: {

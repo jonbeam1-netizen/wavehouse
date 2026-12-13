@@ -33,7 +33,7 @@
 //   like everything else, the samples as their own messages, in pieces, through the host, only to
 //   players who take sounds from friends (Player.sounds). See "players' own sounds" below.
 
-import { HOST_ID, MSG, make, cleanName, isCode, cleanCode } from './protocol.js';
+import { HOST_ID, MSG, make, cleanName, isCode, cleanCode, LINE_MAX } from './protocol.js';
 import { toBase64, fromBase64 } from '../engine/sounds/pcm.js';
 import { thinInfo, thingsApart, reportLater } from '../song/store.js';
 import { createPattern, STEPS_PER_BAR } from '../song/song.js';
@@ -203,9 +203,15 @@ export function createRoom(o) {
   let landing = false;         // an old host joining the room of the friend who took its code over
   let asking = false;          // a host that kept its room while someone else holds its code: asking for it back (finding 5)
   let giving = 0;              // a host by takeover giving the code back to the room's host: tries to get in so far (0 = not)
-  let tookFrom = '';           // a host by takeover: the id of the room it was a friend in
+  /** A host by takeover: the ids of the rooms its room came from (the room it was a friend in, then that
+   *  room's own line: item 102, a takeover of a takeover), newest first; empty for a room opened by its host. */
+  /** @type {string[]} */ let tookFrom = [];
   /** Its own recent edits, put on that room's song (alone: made while no friend was there). */
   /** @type {{edit: Edit, alone: boolean}[]} */ let landingEdits = [];
+  /** Item 102: a host by takeover that gave the code back: its room's edits, put on the song of the room it
+   *  gave the code to when it gets there (it may land in another friend's room first, who took the code
+   *  meanwhile and gives it back in turn). */
+  /** @type {{room: string, edits: {edit: Edit, alone: boolean}[]}} */ let carry = { room: '', edits: [] };
 
   // Host.
   /** @type {Map<string, {id: string, color: number, name: string}>} transport guestId -> player */
@@ -231,6 +237,8 @@ export function createRoom(o) {
 
   // Guest, protocol 12: which of my edits reached the host.
   let myRoom = '';             // the room id of the last welcome
+  /** @type {string[]} */ let myLine = [];   // that room's line (the rooms it came from by takeover, item 102)
+  let handedBack = false;      // the host said it gives the code back (handback, item 102): wait longer before claiming
   /** My edit messages in the order they went out, from the oldest the host may not have seen yet. */
   /** @type {number[]} */ let sentLog = [];
   let sentBase = 0;            // how many were sent before sentLog[0] (all of those reached the host)
@@ -646,10 +654,10 @@ export function createRoom(o) {
     // Item 132: only on the song it had (a song opened while it was away comes whole).
     if (i.room === roomId && roomId !== '' && i.gen === gen && got >= 0 && from >= 0 && from <= seq && covered) {
       const missed = recent.filter((m) => m.seq > from);
-      transport.send(guestId, make.catchup(playerId, players, sessionStore.session, seq, position(), missed, hashSong(store.song), roomId, got, gen));
+      transport.send(guestId, make.catchup(playerId, players, sessionStore.session, seq, position(), missed, hashSong(store.song), roomId, got, gen, tookFrom.slice()));
       return;
     }
-    transport.send(guestId, make.welcome(playerId, players, store.song, sessionStore.session, seq, position(), roomId, got, gen));
+    transport.send(guestId, make.welcome(playerId, players, store.song, sessionStore.session, seq, position(), roomId, got, gen, tookFrom.slice()));
   }
 
   /**
@@ -660,13 +668,6 @@ export function createRoom(o) {
    */
   function onPeerJoin(guestId, info) {
     if (role !== 'host') return;
-    const ask = /** @type {any} */ (info || {});
-    if (typeof ask.reclaim === 'string') {
-      // Not a player: the host of a room asking for its code back (finding 5). Given back only by a host
-      // by takeover, to the host of the very room it took the code over from.
-      if (myOldId !== '' && tookFrom !== '' && ask.reclaim === tookFrom && !landing) giveCodeBack();
-      return;
-    }
     let entry = known.get(guestId);
     const name = cleanName(/** @type {any} */ (info).name, T.nameMaxLength, '');
     if (!entry) {
@@ -695,6 +696,22 @@ export function createRoom(o) {
     sendWelcome(guestId, entry.id, info);
     sendPlayers(guestId);
     emitStatus();
+  }
+
+  /**
+   * Host: the host of a room asks for its code back (finding 5; the transport never counts it as a
+   * player). Given back only by a host by takeover, to the host of a room its room came from: the very
+   * room it took the code over from, or (item 102) one that room came from in turn, when a friend of the
+   * first taker claimed the code before the room's host got it back.
+   * @param {Object} info  the hello's info: { name, reclaim: the asking room's id }
+   * @returns {boolean} true: the code is given back
+   */
+  function onReclaim(info) {
+    const ask = /** @type {any} */ (info || {});
+    if (role !== 'host' || myOldId === '' || landing || typeof ask.reclaim !== 'string' || ask.reclaim === '') return false;
+    if (tookFrom.indexOf(ask.reclaim) < 0) return false;
+    giveCodeBack(ask.reclaim);
+    return true;
   }
 
   /**
@@ -913,7 +930,13 @@ export function createRoom(o) {
       // Back in (item 78): this player's waiting edits (sent but not confirmed, made while away, held at
       // the loss) go on the host's song again, and are sent again. An old host landing in the room of the
       // friend who took over brings its own recent edits the same way.
-      const extra = landingEdits.map((x) => x.edit);
+      let bring = landingEdits;
+      if (carry.room !== '' && msg.room === carry.room) {
+        // Item 102: in the room this PC gave the code back to at last: its old room's edits go on here.
+        if (bring.length === 0) bring = carry.edits;
+        carry = { room: '', edits: [] };
+      }
+      const extra = bring.map((x) => x.edit);
       const res = takeSong(msg, again && !swapped, extra, ready);
       if (res === null) {
         // The host's song did not pass the checks: do not join with it.
@@ -923,6 +946,8 @@ export function createRoom(o) {
         return;
       }
       myRoom = msg.room;
+      myLine = cleanLine(msg.line);
+      handedBack = false;
       sentLog = [];
       sentBase = msg.got >= 0 ? msg.got : 0;
       // Counted as lost: the edits the host never got that no longer fit its song. Exactly known since
@@ -930,7 +955,7 @@ export function createRoom(o) {
       // more most likely reached the host already (an added note is there), so only unsent ones count.
       let lostNow = 0;
       for (const lid of res.dropped) if (exact || unsent.has(lid)) lostNow += 1;
-      for (const i of res.extraDropped || []) if (landingEdits[i] && landingEdits[i].alone) lostNow += 1;
+      for (const i of res.extraDropped || []) if (bring[i] && bring[i].alone) lostNow += 1;
       dropped = lostNow + lostOld;
       backAgain = res.kept.length;
       roomReason = again ? 'resynced' : '';
@@ -991,6 +1016,10 @@ export function createRoom(o) {
       const before = store.lostCount();
       store.refuse(msg.lid);
       if (store.lostCount() > before) safeCall(api.onLost, [store.lostCount() - before]);
+    } else if (msg.type === MSG.handback) {
+      // Item 102: the host gives the code back to the host of a room it came from. When the link goes,
+      // the claim waits (scheduleClaim), so that host gets the code and this PC's tries land there.
+      handedBack = true;
     } else if (msg.type === MSG.players) {
       const sharedBefore = hostAccepts();
       players = cleanPlayers(msg.players);
@@ -1159,7 +1188,10 @@ export function createRoom(o) {
     const friends = lastPlayers.filter((p) => !p.host);
     const rank = friends.findIndex((p) => p.id === me);
     if (rank < 0) return;
-    const wait = numOr(T.takeoverDelayMs, 500) + rank * numOr(T.takeoverStepMs, 8000);
+    // Item 102: a host that said it gives the code back (handback): every friend waits as long as the whole
+    // list would take, so the room's host gets the code first (a friend claiming at once split the room).
+    const late = handedBack ? (friends.length + 1) * numOr(T.takeoverStepMs, 8000) : 0;
+    const wait = numOr(T.takeoverDelayMs, 500) + rank * numOr(T.takeoverStepMs, 8000) + late;
     claimTimer = setTimeout(() => {
       claimTimer = 0;
       if (role === 'guest' && !linked && typeof transport.claim === 'function') transport.claim();
@@ -1175,7 +1207,7 @@ export function createRoom(o) {
   /** The claim got the code: host the room with this PC's copy of the song. @returns {void} */
   function tookOver() {
     stopClaiming();
-    tookFrom = myRoom;
+    tookFrom = cleanLine([myRoom].concat(myLine));
     myOldId = me;
     const mine = lastPlayers.find((p) => p.id === me);
     // Own waiting edits are the room's song now; the tag stays this player's own (ids stay unique: the
@@ -1232,11 +1264,25 @@ export function createRoom(o) {
    * Host by takeover: the host of the room it came from is back with friends and asks for the code
    * (finding 5): let it go and join that room again, with this PC's own edits made meanwhile (as an
    * old host lands: landAsFriend).
+   * @param {string} room  the id of the room whose host asks (one of tookFrom)
    * @returns {void}
    */
-  function giveCodeBack() {
+  function giveCodeBack(room) {
     landing = true;
-    setTimeout(() => { landAsFriend(); if (role === 'guest' && landing) giving = 1; }, 0);
+    // Item 102: the friends of this room are told first (a moment before the links go, as a bye is), so
+    // none of them takes the code over before that room's host gets it.
+    const friends = Array.from(peerOf.values());
+    for (const gid of friends) transport.send(gid, make.handback(room));
+    const wait = friends.length ? numOr(T.byeCloseMs, 300) : 0;
+    // Item 102: every edit of this room since the takeover goes along (the stream kept for friends coming
+    // back, every player's), not only this PC's own: the friends of this room land in that room too, and
+    // what they did here is no longer waiting on their PCs (this room confirmed it).
+    // (Not counted as lost when they do not fit: most were seen by that room's friends already.)
+    const all = recent.filter((m) => m && m.type === MSG.ord && m.edit).map((m) => ({ edit: copyPlain(m.edit), alone: false }));
+    setTimeout(() => {
+      landAsFriend(all);
+      if (role === 'guest' && landing) { giving = 1; carry = { room, edits: all }; }
+    }, wait);
   }
 
   /** Host by takeover giving the code back: one more try to get into the room's host. @returns {void} */
@@ -1247,15 +1293,20 @@ export function createRoom(o) {
     transport.join(code, { name: myName }).catch(() => { /* the status says */ });
   }
 
-  /** Old host: its code is held by someone else now; join it as a friend. @returns {void} */
-  function landAsFriend() {
+  /**
+   * Old host: its code is held by someone else now; join it as a friend.
+   * @param {{edit: Edit, alone: boolean}[]} [given]  the edits to bring (a host by takeover giving the code
+   *        back: its room's stream); left out = this PC's own recent edits
+   * @returns {void}
+   */
+  function landAsFriend(given) {
     landing = false;
     const code = transport.status().code;
     if (role !== 'host' || !code) return;
     hostTries += 1;
     if (hostTries > numOr(T.takeoverTries, 6)) { giveUpCode(); return; }
     const since = aloneSince;
-    const edits = ownLog.map((x) => ({ edit: x.edit, alone: x.at > since }));
+    const edits = given || ownLog.map((x) => ({ edit: x.edit, alone: x.at > since }));
     const keepTries = hostTries;
     const keepGen = gen;
     // Leave the host's side quietly (nobody is there to hear a bye), keep the song.
@@ -1315,6 +1366,24 @@ export function createRoom(o) {
    */
   function numOr(v, fallback) {
     return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : fallback;
+  }
+
+  /**
+   * Item 102: a room's line as it travels (welcome, catchup): room ids only, no empty ones, no repeats,
+   * at most LINE_MAX.
+   * @param {any} v
+   * @returns {string[]}
+   */
+  function cleanLine(v) {
+    /** @type {string[]} */
+    const out = [];
+    if (!Array.isArray(v)) return out;
+    for (const x of v) {
+      if (typeof x !== 'string' || x === '' || x.length > 64 || out.indexOf(x) >= 0) continue;
+      out.push(x);
+      if (out.length >= LINE_MAX) break;
+    }
+    return out;
   }
 
   /** @returns {Object<string, import('../song/song.js').SoundEntry>} the song's table of loaded sounds */
@@ -1745,11 +1814,12 @@ export function createRoom(o) {
     stopClaiming();
     lastPlayers = [];
     myOldId = '';
-    tookFrom = '';
+    tookFrom = [];
     asking = false;
     giving = 0;
     landing = false;
     landingEdits = [];
+    carry = { room: '', edits: [] };
     checkedSeq = -1;
     idleChecks = 0;
     hadFriends = false;
@@ -1759,6 +1829,8 @@ export function createRoom(o) {
     recent = [];
     gotFrom.clear();
     myRoom = '';
+    myLine = [];
+    handedBack = false;
     sentLog = [];
     sentBase = 0;
     store.setOnline(false);
@@ -1782,6 +1854,7 @@ export function createRoom(o) {
 
   transport.onStatus = onTransportStatus;
   transport.onPeerJoin = onPeerJoin;
+  transport.onReclaim = onReclaim;
   transport.onPeerLeave = onPeerLeave;
   transport.onMessage = (from, msg) => {
     if (role === 'host') hostMessage(from, msg);

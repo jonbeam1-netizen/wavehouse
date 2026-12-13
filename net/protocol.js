@@ -6,6 +6,7 @@
 //   connection (net/transport.js): hello, accept, refuse, ping, bye, part
 //   the room (net/room.js):        welcome, song, players, edit, sop, ord, sord, refused,
 //                                  presence, check, needSong, open, opened, openRefused (item 132),
+//                                  handback (item 102),
 //                                  players' own sounds: soundsOk, sndHave, sndWant, sndNone, sndPart
 //
 // The host holds the true order. A friend sends its edits (edit) and session ops (sop) to the host;
@@ -115,8 +116,19 @@ import { hashValue } from '../song/hash.js';
  *     params. New op macroName { trackId, macro, name }; patchLoad (and its undo) on a synth may
  *     carry `macroNames`, and a synth in trackAdd / trackRestore and in the song of welcome / song
  *     may carry them. No new message. A player on protocol 19 or older is refused on hello (it would
- *     drop the new params and play an LFO on a new Length as another one). */
-export const PROTOCOL = 20;
+ *     drop the new params and play an LFO on a new Length as another one).
+ * 21: item 102 (Fable review finding 5, the edge case: a third friend claims the code first) and song
+ *     format 20 (item 96, blocks at finer places). welcome and catchup carry `line`: the ids of the rooms
+ *     this room came from by takeover (newest first, at most LINE_MAX), so a host by takeover of a host
+ *     by takeover still gives the code back to the first room's host. placeAdd / placeSet and every
+ *     block in the song of welcome / song may carry `startFine`, `lengthFine` and `offsetFine` (whole
+ *     ticks 0..23 past the whole steps; left out = 0). New message handback (host by takeover ->
+ *     everyone, just before it gives the code back: wait before taking the code over). A player on protocol 20 or older
+ *     is refused on hello (it would drop the fine places and hear blocks a part of a step off). */
+export const PROTOCOL = 21;
+
+/** Item 102: at most this many room ids in a welcome's or catchup's `line` (a takeover of a takeover...). */
+export const LINE_MAX = 8;
 
 /** PeerJS 1.5.4 refuses (silently, with only an 'error' event) one JSON message of this many UTF-8 bytes
  *  or more. net/transport.js sends long messages in pieces under it; net/loopback.js refuses like PeerJS. */
@@ -226,13 +238,14 @@ const FIELDS = {
   /** host -> friend, after accept (and after every reconnect): your player id (also the tag for the ids you
    *  make), everyone in the room, the whole song and session, the last stream number, the host's song position,
    *  the room's id (protocol 12: said again in the hello of a rejoin) and how many edits the host got from you
-   *  (-1: not known, a new room) */
-  welcome: { you: 'string', players: 'array', song: 'object', session: 'object', seq: 'number', position: 'number', room: 'string', got: 'number', gen: 'string' },
+   *  (-1: not known, a new room); line (protocol 21, item 102): the ids of the rooms this room came from by
+   *  takeover, newest first (empty for a room opened by its host) */
+  welcome: { you: 'string', players: 'array', song: 'object', session: 'object', seq: 'number', position: 'number', room: 'string', got: 'number', gen: 'string', line: 'array' },
   /** host -> friend coming back to the same room (protocol 12): instead of the whole song, the stream messages
    *  (`ord` and `sord`) after the seq its hello named, the session, the fingerprint of the song after them,
    *  and how many edits the host got from this player. A friend whose song does not end with that
    *  fingerprint asks for the whole song. Only sent when the friend's hello names the room's song now (gen). */
-  catchup: { you: 'string', players: 'array', session: 'object', seq: 'number', position: 'number', missed: 'array', hash: 'string', room: 'string', got: 'number', gen: 'string' },
+  catchup: { you: 'string', players: 'array', session: 'object', seq: 'number', position: 'number', missed: 'array', hash: 'string', room: 'string', got: 'number', gen: 'string', line: 'array' },
   /** host -> the friend whose edit it is (protocol 12): your edit `lid` is number seq in the true order
    *  (the others get the whole `ord`) */
   ack: { seq: 'number', lid: 'number' },
@@ -264,6 +277,10 @@ const FIELDS = {
   opened: { seq: 'number', gen: 'string', by: 'string', song: 'object', session: 'object' },
   /** host -> one friend (item 132): the song it asked to open did not pass the checks */
   openRefused: {},
+  /** host by takeover -> everyone (protocol 21, item 102), just before it gives the code back to the host of
+   *  room `room` (a room its room came from): when the link goes, do not hurry to take the code over (wait
+   *  longer than usual), so that host gets it; keep trying to get back in, which lands in its room */
+  handback: { room: 'string' },
 
   // -- players' own sounds (net/room.js; song format 7). Only canonical samples travel (16-bit,
   //    engine/sounds/pcm.js), never a file to decode, and only for sounds in the song's table.
@@ -286,7 +303,7 @@ export const MSG = Object.freeze({
   hello: 'hello', accept: 'accept', refuse: 'refuse', ping: 'ping', bye: 'bye', part: 'part',
   welcome: 'welcome', catchup: 'catchup', ack: 'ack', song: 'song', players: 'players', edit: 'edit', sop: 'sop', ord: 'ord', sord: 'sord',
   refused: 'refused', presence: 'presence', check: 'check', needSong: 'needSong',
-  open: 'open', opened: 'opened', openRefused: 'openRefused',
+  open: 'open', opened: 'opened', openRefused: 'openRefused', handback: 'handback',
   soundsOk: 'soundsOk', sndHave: 'sndHave', sndWant: 'sndWant', sndNone: 'sndNone', sndPart: 'sndPart',
 });
 
@@ -322,10 +339,10 @@ export const make = {
   bye: () => ({ type: MSG.bye }),
   /** @param {number} id @param {number} index @param {number} count @param {string} data */
   part: (id, index, count, data) => ({ type: MSG.part, id, index, count, data }),
-  /** @param {string} you @param {Object[]} players @param {Object} song @param {Object} session @param {number} seq @param {number} position @param {string} room @param {number} got @param {string} gen */
-  welcome: (you, players, song, session, seq, position, room, got, gen) => ({ type: MSG.welcome, you, players, song, session, seq, position, room, got, gen }),
-  /** @param {string} you @param {Object[]} players @param {Object} session @param {number} seq @param {number} position @param {Object[]} missed @param {string} hash @param {string} room @param {number} got @param {string} gen */
-  catchup: (you, players, session, seq, position, missed, hash, room, got, gen) => ({ type: MSG.catchup, you, players, session, seq, position, missed, hash, room, got, gen }),
+  /** @param {string} you @param {Object[]} players @param {Object} song @param {Object} session @param {number} seq @param {number} position @param {string} room @param {number} got @param {string} gen @param {string[]} line */
+  welcome: (you, players, song, session, seq, position, room, got, gen, line) => ({ type: MSG.welcome, you, players, song, session, seq, position, room, got, gen, line }),
+  /** @param {string} you @param {Object[]} players @param {Object} session @param {number} seq @param {number} position @param {Object[]} missed @param {string} hash @param {string} room @param {number} got @param {string} gen @param {string[]} line */
+  catchup: (you, players, session, seq, position, missed, hash, room, got, gen, line) => ({ type: MSG.catchup, you, players, session, seq, position, missed, hash, room, got, gen, line }),
   /** @param {number} seq @param {number} lid */
   ack: (seq, lid) => ({ type: MSG.ack, seq, lid }),
   /** @param {Object[]} players @param {Object} song @param {Object} session @param {number} seq @param {number} position @param {string} gen */
@@ -352,6 +369,8 @@ export const make = {
   /** @param {number} seq @param {string} gen @param {string} by @param {Object} song @param {Object} session */
   opened: (seq, gen, by, song, session) => ({ type: MSG.opened, seq, gen, by, song, session }),
   openRefused: () => ({ type: MSG.openRefused }),
+  /** @param {string} room */
+  handback: (room) => ({ type: MSG.handback, room }),
   /** @param {boolean} on */
   soundsOk: (on) => ({ type: MSG.soundsOk, on }),
   /** @param {string[]} ids */
