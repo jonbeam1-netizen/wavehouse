@@ -108,7 +108,8 @@ async function boot() {
   /** @type {any} */ let layoutsConfig = null;
   // The hint bar's words (item 59). Without the file the bar stays empty; nothing else needs it.
   /** @type {any} */ let hintsFile = null;
-  // Batch 6: the key map for the shortcut help screen (the input layer reads its own copy).
+  // Batch 6: the key map for the shortcut help screen; the input layer gets the same copy (fetched
+  // once; only when this read failed does the input layer try again on its own).
   /** @type {any} */ let keymapFile = null;
   try {
     let wordsFile = null;
@@ -535,7 +536,7 @@ async function boot() {
     // The picked blocks of the playlist show whether the keys act on them (the pane the player
     // works in), so it is drawn again when that changes.
     if (ui.focus !== focus && (focus === 'playlist' || ui.focus === 'playlist')) redraw('playlist');
-  }, { prefs: () => /** @type {any} */ (settings), tuning: data.tuning.input });
+  }, { prefs: () => /** @type {any} */ (settings), tuning: data.tuning.input, keymap: keymapFile });
   for (const s of workspace.surfaces) input.registerSurface(s);
   // Item 57 B: the MIDI keyboard picked in Settings plays (asked of the browser only when one was picked).
   app.setMidi(input.midi);
