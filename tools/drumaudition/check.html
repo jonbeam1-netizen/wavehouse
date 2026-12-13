@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wavehouse: drum audition check</title>
+  <link rel="icon" href="data:,">
+  <style>
+    body { background: #0f1012; color: #ece8df; font: 14px/1.4 ui-monospace, Consolas, monospace; margin: 12px; }
+    iframe { width: 420px; height: 600px; border: 1px solid #33363d; float: right; }
+    pre { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <!-- Item 145: checks the drum audition page (muted, its own storage entry). It proves the page
+       works, not how anything sounds. -->
+  <iframe id="frame" title="the audition page"></iframe>
+  <pre id="out">Running…</pre>
+  <script type="module" src="./check.js"></script>
+</body>
+</html>

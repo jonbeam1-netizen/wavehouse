@@ -1,0 +1,9 @@
+{
+  "about": "Init Kit, new sounds (stand-ins until wave 1). See index.json for the shape.",
+  "params": {},
+  "pads": {
+    "kick": { "sound": "kick-standin" },
+    "snare": { "sound": "snare-standin" },
+    "hatClosed": { "sound": "hat-standin" }
+  }
+}

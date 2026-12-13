@@ -1,0 +1,39 @@
+{
+  "about": "Three stand-in candidates so the audition page can be tried before the sound builders' wave 1. Not tuned by ear; they are replaced by the real recipe files (recipes-kicks.json and so on) and this file is then taken out of index.json.",
+  "sounds": [
+    {
+      "id": "kick-standin", "name": "Kick (stand-in)", "for": "kick", "rev": 1,
+      "about": "The example recipe of ARCHITECTURE.md: a falling sine with a dry noise tick.",
+      "recipe": {
+        "gainDb": 0, "velDb": 18, "boostDb": 3, "boostMs": 12, "varyCents": 4, "varyDb": 0.4,
+        "layers": [
+          { "kind": "tone", "hz": 50, "fastSt": 24, "fastMs": 6, "slowSt": 7, "slowMs": 45, "holdMs": 15, "decayMs": 280, "sat": "asym", "drive": 0.3, "velPitch": 0.6 },
+          { "kind": "tick", "mode": "noise", "hz": 3500, "ms": 4, "level": 0.25, "dry": 1, "velDb": 12 }
+        ]
+      }
+    },
+    {
+      "id": "snare-standin", "name": "Snare (stand-in)", "for": "snare", "rev": 1,
+      "about": "A short shell tone, wires as a moving band of noise a few ms later, a tick.",
+      "recipe": {
+        "gainDb": -1, "velDb": 16, "varyCents": 6, "varyDb": 0.5, "varyBright": 0.1, "highpassHz": 90,
+        "layers": [
+          { "kind": "tone", "hz": 190, "fastSt": 7, "fastMs": 5, "decayMs": 120, "level": 0.7 },
+          { "kind": "noise", "filter": "band", "cutHz": 5000, "toHz": 3500, "moveMs": 60, "q": 0.8, "delayMs": 2, "decayMs": 180, "tailAt": 0.25, "tailMs": 260, "level": 0.8, "velBright": 0.6 },
+          { "kind": "tick", "mode": "noise", "hz": 4000, "ms": 3, "level": 0.2, "dry": 1, "velDb": 10 }
+        ]
+      }
+    },
+    {
+      "id": "hat-standin", "name": "Closed hat (stand-in)", "for": "hatClosed", "rev": 1,
+      "about": "Ring-modulated metal, high-passed, with a little bright noise on top.",
+      "recipe": {
+        "gainDb": -8, "velDb": 16, "varyDb": 0.6, "varyBright": 0.15, "highpassHz": 400,
+        "layers": [
+          { "kind": "metal", "hz": 400, "ring": 1, "filter": "high", "cutHz": 7000, "decayMs": 60, "level": 0.8, "velBright": 0.7 },
+          { "kind": "noise", "filter": "high", "cutHz": 9000, "decayMs": 40, "level": 0.4 }
+        ]
+      }
+    }
+  ]
+}

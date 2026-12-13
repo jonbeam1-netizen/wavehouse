@@ -1,0 +1,136 @@
+/* The drum audition page (item 145). Dark like the game (its colours, copied from view/style.css so
+   the game's own page rules do not apply here). Big touch targets: it is played on a phone too. */
+:root {
+  color-scheme: dark;
+  --bg-app: #0f1012;
+  --bg-panel: #17181b;
+  --bg-panel-head: #1c1d21;
+  --bg-inset: #111214;
+  --bg-raised: #24262b;
+  --bg-hover: #2c2e34;
+  --line-2: #33363d;
+  --line-3: #4a4d55;
+  --text-1: #ece8df;
+  --text-2: #aba79d;
+  --text-3: #74716a;
+  --accent: #e8b24a;
+  --accent-fill: rgba(232, 178, 74, 0.13);
+  --accent-ink: #1f1705;
+  --keep: #6cc38a;
+  --keep-fill: rgba(108, 195, 138, 0.14);
+  --redo: #e0735e;
+  --redo-fill: rgba(224, 115, 94, 0.14);
+  --new: #e8b24a;
+  --old: #8aa4c8;
+  --mine: #b994d6;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  background: var(--bg-app);
+  color: var(--text-1);
+  font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.au-page { max-width: 1400px; margin: 0 auto; padding: 0 12px 48px; }
+
+.au-top {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; align-items: center; gap: 12px;
+  margin: 0 -12px; padding: 8px 12px;
+  background: var(--bg-panel-head);
+  border-bottom: 1px solid var(--line-2);
+}
+.au-titles { flex: 1; min-width: 0; }
+.au-top h1 { margin: 0; font-size: 20px; }
+.au-status { margin: 0; font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
+
+.au-intro { padding: 10px 0 4px; color: var(--text-2); font-size: 15px; }
+.au-intro p { margin: 6px 0; }
+.au-privacy { color: var(--mine); }
+.au-opts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 8px 0; }
+.au-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; color: var(--text-1); cursor: pointer; }
+.au-toggle input { width: 22px; height: 22px; accent-color: var(--accent); }
+.au-copied {
+  width: 100%; min-height: 120px; margin-top: 8px; padding: 8px;
+  background: var(--bg-inset); color: var(--text-1); border: 1px solid var(--line-2); border-radius: 6px;
+  font: 13px/1.4 ui-monospace, Consolas, monospace;
+}
+
+.au-problems { border: 1px solid var(--redo); background: var(--redo-fill); border-radius: 8px; padding: 4px 12px; margin: 10px 0; }
+.au-problems h2 { font-size: 15px; margin: 8px 0 4px; }
+.au-problems p { margin: 4px 0; font-size: 14px; }
+
+.au-kit { margin: 12px 0; border: 1px solid var(--line-2); border-radius: 10px; background: var(--bg-panel); }
+.au-kit-head {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px;
+  min-height: 56px; padding: 12px 14px; cursor: pointer; list-style: none;
+  background: var(--bg-panel-head); border-radius: 10px;
+}
+.au-kit-head::-webkit-details-marker { display: none; }
+.au-kit-head::before { content: "▸"; color: var(--accent); width: 14px; }
+.au-kit[open] > .au-kit-head::before { content: "▾"; }
+.au-kit[open] > .au-kit-head { border-radius: 10px 10px 0 0; border-bottom: 1px solid var(--line-2); }
+.au-kit-name { font-size: 19px; font-weight: 600; }
+.au-kit-meta { color: var(--text-2); font-size: 14px; }
+.au-kit-count { margin-left: auto; color: var(--text-3); font-size: 14px; }
+.au-kit > .au-line, .au-kit > .au-about { padding: 0 14px; }
+.au-demo { padding-top: 10px !important; }
+
+.au-cards {
+  display: grid; gap: 10px; padding: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+}
+.au-card { border: 1px solid var(--line-2); border-radius: 8px; padding: 10px; background: var(--bg-inset); }
+.au-card.kept { border-color: var(--keep); background: linear-gradient(var(--keep-fill), var(--keep-fill)), var(--bg-inset); }
+.au-card.redo { border-color: var(--redo); background: linear-gradient(var(--redo-fill), var(--redo-fill)), var(--bg-inset); }
+.au-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.au-pad { font-size: 18px; font-weight: 600; }
+.au-sound { color: var(--text-2); font-size: 14px; overflow-wrap: anywhere; }
+.au-about { color: var(--text-3); font-size: 13px; margin: 4px 0; }
+.au-stale { color: var(--accent); font-size: 14px; margin: 4px 0; }
+.au-warn { color: var(--redo); font-size: 14px; margin: 4px 0; }
+.au-none { color: var(--text-3); font-size: 14px; }
+
+.au-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+.au-label { width: 42px; flex: none; color: var(--text-3); font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; }
+
+.au-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 44px; min-width: 56px; padding: 0 12px;
+  border: 1px solid var(--line-3); border-radius: 8px;
+  background: var(--bg-raised); color: var(--text-1);
+  font: inherit; font-size: 15px; cursor: pointer; user-select: none; -webkit-user-select: none;
+  touch-action: manipulation;
+}
+.au-btn:hover { background: var(--bg-hover); }
+.au-btn:active { transform: translateY(1px); }
+.au-btn:disabled { opacity: 0.4; cursor: default; }
+.au-btn.busy { opacity: 0.6; cursor: progress; }
+.au-btn.busy::after { content: " …"; }
+.au-btn.new { border-color: var(--new); }
+.au-btn.old { border-color: var(--old); }
+.au-btn.mine, .au-btn.au-ab, .au-btn.pick { border-color: var(--mine); }
+.au-btn.small { min-width: 0; font-size: 14px; }
+.au-btn.stop.big { min-height: 48px; padding: 0 18px; background: var(--redo); border-color: var(--redo); color: #1a0b07; font-weight: 600; }
+.au-btn.copy { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.au-btn.mark.keep.on { background: var(--keep); border-color: var(--keep); color: #0b1a10; font-weight: 600; }
+.au-btn.mark.redo.on { background: var(--redo); border-color: var(--redo); color: #1a0b07; font-weight: 600; }
+.au-file { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.au-mine-name { flex-basis: 100%; color: var(--text-3); font-size: 13px; padding-left: 48px; overflow-wrap: anywhere; }
+.au-note {
+  flex: 1 1 160px; min-width: 0; min-height: 44px; padding: 0 10px;
+  background: var(--bg-panel); color: var(--text-1);
+  border: 1px solid var(--line-2); border-radius: 8px; font: inherit; font-size: 16px;
+}
+
+@media (max-width: 480px) {
+  .au-page { padding: 0 8px 40px; }
+  .au-top { margin: 0 -8px; padding: 6px 8px; }
+  .au-cards { padding: 6px; }
+  .au-btn { padding: 0 10px; min-width: 52px; }
+  .au-label { width: 40px; }
+  .au-mine-name { padding-left: 46px; }
+}

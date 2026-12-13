@@ -1,0 +1,396 @@
+// The drum audition page (item 145, step 1; Jon: "make a sheet so i can see and play all the sounds
+// before you put them in"). Every candidate drum sound of data/drumCandidates/, by kit: play it soft,
+// medium or hard (and four quick hits), next to the sound the game has on that pad today, mark it
+// Keep or Redo with a note, and copy the marks as text. Each kit has a short demo beat, new and old.
+// Per row Jon can also pick one of his own sample files to compare with: it stays in this browser.
+//
+// Nothing is made or played until a button is pressed. ?mute=1: no sound at all (for tests).
+// ?marks=check: a check run's own storage entry (Jon's marks are never touched by a check).
+// For checks: window.GAME.debug.audition.
+import { Auditioner } from './player.js';
+import { Marks, STORE_KEY, CHECK_KEY } from './marks.js';
+
+/** @typedef {import('./player.js').Row} Row */
+/** @typedef {import('./player.js').Kit} Kit */
+
+const query = new URLSearchParams(location.search);
+const MUTED = query.get('mute') === '1';
+const marks = new Marks(query.get('marks') === 'check' ? CHECK_KEY : STORE_KEY);
+const player = new Auditioner(MUTED);
+const VELS = [{ name: 'Soft', vel: 0.35 }, { name: 'Medium', vel: 0.7 }, { name: 'Hard', vel: 1 }];
+const PRIVACY = 'Your sample stays on this device. It is only played here, never uploaded or saved.';
+
+/** Same loudness for old and new (off: as they are in the kit). */
+let fair = true;
+/** Match Jon's sample's level to ours. */
+let matchMine = true;
+/** @type {Map<string, HTMLElement>} row cards by key */
+const cards = new Map();
+/** @type {Map<string, 'ours'|'mine'>} what the A/B button plays next, per row */
+const abNext = new Map();
+let ready = false;
+let statusText = 'Loading the sounds…';
+
+/**
+ * @param {string} tag
+ * @param {string} [cls]
+ * @param {string} [text]
+ * @returns {HTMLElement}
+ */
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+/**
+ * @param {string} text
+ * @param {string} cls
+ * @param {() => void} onPress
+ * @returns {HTMLButtonElement}
+ */
+function button(text, cls, onPress) {
+  const b = /** @type {HTMLButtonElement} */ (el('button', 'au-btn ' + cls, text));
+  b.type = 'button';
+  b.addEventListener('click', onPress);
+  return b;
+}
+
+/** @param {string} text @returns {void} */
+function status(text) {
+  statusText = text;
+  const s = document.getElementById('au-status');
+  if (s) s.textContent = text;
+}
+
+/**
+ * Runs a play press: the button shows it is busy while the sound is made the first time.
+ * @param {HTMLButtonElement} b
+ * @param {() => Promise<any>} job
+ * @param {Row} [row]   to show "made no sound" on
+ * @returns {Promise<void>}
+ */
+async function pressing(b, job, row) {
+  b.classList.add('busy');
+  try {
+    const r = await job();
+    if (row && r && typeof r.peak === 'number') {
+      const card = cards.get(row.key);
+      const warn = card && card.querySelector('.au-warn');
+      if (warn && r.peak < 1e-5) { warn.textContent = 'This made no sound (the new drum voice may not be in the game yet).'; warn.hidden = false; }
+    }
+  } catch (err) {
+    status('Could not play: ' + (err instanceof Error ? err.message : String(err)));
+  } finally {
+    b.classList.remove('busy');
+  }
+}
+
+/**
+ * The mark part of a card drawn again from the stored marks.
+ * @param {Row} row
+ * @returns {void}
+ */
+function showMark(row) {
+  const card = cards.get(row.key);
+  if (!card) return;
+  const g = marks.get(row);
+  card.classList.toggle('kept', g.mark === 'keep');
+  card.classList.toggle('redo', g.mark === 'redo');
+  for (const b of card.querySelectorAll('[data-mark]')) b.classList.toggle('on', /** @type {HTMLElement} */ (b).dataset.mark === g.mark);
+  const stale = /** @type {HTMLElement} */ (card.querySelector('.au-stale'));
+  stale.hidden = !g.stale;
+  stale.textContent = g.stale ? 'Changed since your mark (you said ' + g.was + ')' : '';
+  const note = /** @type {HTMLInputElement} */ (card.querySelector('.au-note'));
+  if (document.activeElement !== note) note.value = g.note;
+  const mine = player.samples.get(row.key);
+  const name = /** @type {HTMLElement} */ (card.querySelector('.au-mine-name'));
+  name.textContent = mine ? mine.name : g.sample ? 'Last time: ' + g.sample + ' (pick it again to hear it)' : 'No sample picked';
+  for (const b of card.querySelectorAll('.needs-mine')) /** @type {HTMLButtonElement} */ (b).disabled = !mine;
+  const ab = /** @type {HTMLElement} */ (card.querySelector('.au-ab'));
+  ab.textContent = 'A/B: ' + (abNext.get(row.key) === 'mine' ? 'mine' : 'ours');
+  countKits();
+}
+
+/** The kept / marked counts on each kit's head. @returns {void} */
+function countKits() {
+  for (const head of document.querySelectorAll('[data-kit-count]')) {
+    const id = /** @type {HTMLElement} */ (head).dataset.kitCount;
+    const rows = player.rows.filter((r) => (r.kit || '-') === id);
+    let keep = 0;
+    let redo = 0;
+    for (const r of rows) { const m = marks.get(r).mark; if (m === 'keep') keep++; if (m === 'redo') redo++; }
+    head.textContent = rows.length ? keep + ' keep, ' + redo + ' redo, ' + (rows.length - keep - redo) + ' to do' : 'no new sounds yet';
+  }
+}
+
+/**
+ * One sound's card.
+ * @param {Row} row
+ * @returns {HTMLElement}
+ */
+function card(row) {
+  const c = el('article', 'au-card');
+  c.dataset.key = row.key;
+  cards.set(row.key, c);
+  const head = el('div', 'au-card-head');
+  head.append(el('span', 'au-pad', row.padName), el('span', 'au-sound', row.soundName + ' · ' + row.sound + ' r' + row.rev));
+  c.append(head);
+  if (row.about) c.append(el('p', 'au-about', row.about));
+  const stale = el('p', 'au-stale');
+  stale.hidden = true;
+  const warn = el('p', 'au-warn');
+  warn.hidden = true;
+  c.append(stale, warn);
+
+  const newLine = el('div', 'au-line');
+  newLine.append(el('span', 'au-label', 'New'));
+  for (const v of VELS) {
+    const b = button(v.name, 'play new', () => pressing(b, () => player.press(() => player.renderRow(row, 'new', v.vel), () => (fair ? player.fairGain(row, 'new') : Promise.resolve(1))), row));
+    newLine.append(b);
+  }
+  const four = button('x4', 'play new', () => pressing(four, () => player.press(() => player.renderRow(row, 'new', 0.7, true), () => (fair ? player.fairGain(row, 'new') : Promise.resolve(1))), row));
+  newLine.append(four);
+  c.append(newLine);
+
+  const oldLine = el('div', 'au-line');
+  oldLine.append(el('span', 'au-label', 'Old'));
+  if (row.hasOld) {
+    for (const v of VELS) {
+      const b = button(v.name, 'play old', () => pressing(b, () => player.press(() => player.renderRow(row, 'old', v.vel), () => (fair ? player.fairGain(row, 'old') : Promise.resolve(1)))));
+      oldLine.append(b);
+    }
+  } else {
+    oldLine.append(el('span', 'au-none', 'No old sound for this pad'));
+  }
+  c.append(oldLine);
+
+  // Compare with my sample: a file from Jon's PC or phone, decoded here, kept in memory only.
+  const mineLine = el('div', 'au-line au-mine');
+  mineLine.append(el('span', 'au-label', 'Mine'));
+  mineLine.title = 'Compare with my sample';
+  const pick = /** @type {HTMLLabelElement} */ (el('label', 'au-btn pick', 'Pick my sample…'));
+  const input = /** @type {HTMLInputElement} */ (el('input', 'au-file'));
+  input.type = 'file';
+  input.accept = 'audio/*,.wav,.mp3,.flac,.ogg,.aif,.aiff,.m4a';
+  input.addEventListener('change', async () => {
+    const f = input.files && input.files[0];
+    if (!f) return;
+    const problem = await player.loadSample(row.key, f);
+    input.value = '';
+    if (problem) { status(problem); return; }
+    marks.set(row, { sample: f.name });
+    abNext.set(row.key, 'ours');
+    showMark(row);
+  });
+  pick.append(input);
+  const playMine = button('Play mine', 'play mine needs-mine', () => pressing(playMine, () => player.playSample(row, matchMine)));
+  const ab = button('A/B', 'play au-ab needs-mine', () => {
+    const next = abNext.get(row.key) === 'mine' ? 'mine' : 'ours';
+    abNext.set(row.key, next === 'mine' ? 'ours' : 'mine');
+    showMark(row);
+    if (next === 'mine') pressing(ab, () => player.playSample(row, matchMine));
+    else pressing(ab, () => player.press(() => player.renderRow(row, 'new', 0.7), () => player.oursGainAgainstSample(row, matchMine)), row);
+  });
+  const forget = button('Forget', 'small needs-mine', () => {
+    player.forgetSample(row.key);
+    marks.set(row, { sample: '' });
+    showMark(row);
+  });
+  mineLine.append(pick, playMine, ab, forget, el('span', 'au-mine-name'));
+  c.append(mineLine);
+
+  const markLine = el('div', 'au-line');
+  markLine.append(el('span', 'au-label', 'Mark'));
+  for (const m of /** @type {('keep'|'redo')[]} */ (['keep', 'redo'])) {
+    const b = button(m === 'keep' ? 'Keep' : 'Redo', 'mark ' + m, () => {
+      marks.set(row, { mark: marks.get(row).mark === m ? '' : m });
+      showMark(row);
+    });
+    b.dataset.mark = m;
+    markLine.append(b);
+  }
+  const note = /** @type {HTMLInputElement} */ (el('input', 'au-note'));
+  note.type = 'text';
+  note.placeholder = 'Note (what to change)';
+  note.maxLength = 500;
+  note.addEventListener('input', () => marks.set(row, { note: note.value }));
+  markLine.append(note);
+  c.append(markLine);
+  return c;
+}
+
+/**
+ * One kit, folded until tapped.
+ * @param {Kit|null} kit   null = sounds in no kit yet
+ * @param {Row[]} rows
+ * @returns {HTMLElement}
+ */
+function kitBlock(kit, rows) {
+  const d = /** @type {HTMLDetailsElement} */ (el('details', 'au-kit'));
+  d.dataset.kit = kit ? kit.id : '-';
+  const sum = el('summary', 'au-kit-head');
+  const title = el('span', 'au-kit-name', kit ? kit.name : 'In no kit yet');
+  const meta = el('span', 'au-kit-meta', kit ? (kit.style + ' · wave ' + kit.wave + ' · ' + kit.bpm + ' BPM') : 'sounds not on a kit pad');
+  const count = el('span', 'au-kit-count');
+  count.dataset.kitCount = kit ? kit.id : '-';
+  sum.append(title, meta, count);
+  d.append(sum);
+  if (kit) {
+    const demo = el('div', 'au-line au-demo');
+    demo.append(el('span', 'au-label', 'Beat'));
+    if (kit.pads.length) {
+      const nb = button('Play new beat', 'play new demo', () => pressing(nb, () => player.press(() => player.renderDemo(kit, 'new'))));
+      demo.append(nb);
+    }
+    if (kit.old) {
+      const ob = button('Play old beat', 'play old demo', () => pressing(ob, () => player.press(() => player.renderDemo(kit, 'old'))));
+      demo.append(ob);
+    }
+    demo.append(button('Stop', 'stop small', () => player.stopAll()));
+    d.append(demo);
+    if (!kit.pads.length) d.append(el('p', 'au-about', kit.problem ? 'Its file could not be read: ' + kit.problem : 'No new sounds for this kit yet.'));
+    else if (kit.pads.length < player.padIds().length) d.append(el('p', 'au-about', 'Pads without a new sound play today\'s drum in the new beat.'));
+  }
+  const list = el('div', 'au-cards');
+  for (const r of rows) list.append(card(r));
+  d.append(list);
+  return d;
+}
+
+/** @returns {void} */
+function draw() {
+  const root = /** @type {HTMLElement} */ (document.getElementById('game'));
+  const page = el('main', 'au-page');
+  const top = el('header', 'au-top');
+  const titles = el('div', 'au-titles');
+  titles.append(el('h1', '', 'Drum sounds'), el('p', 'au-status', statusText));
+  /** @type {HTMLElement} */ (titles.lastChild).id = 'au-status';
+  top.append(titles, button('Stop all', 'stop big', () => player.stopAll()));
+  page.append(top);
+
+  const intro = el('section', 'au-intro');
+  intro.append(el('p', '', 'Open a kit, play each new sound soft, medium or hard next to the old one, then mark it Keep or Redo. A note says what to change. Nothing plays until you press a button.'
+    + (MUTED ? ' Muted (mute=1 in the address): nothing makes sound.' : '')));
+  const opts = el('div', 'au-opts');
+  const fairBox = toggle('Old and new at the same loudness', fair, (on) => { fair = on; });
+  const matchBox = toggle('Match my sample\'s level to ours', matchMine, (on) => { matchMine = on; });
+  opts.append(fairBox, matchBox);
+  intro.append(opts);
+  intro.append(el('p', 'au-privacy', PRIVACY));
+  const copyRow = el('div', 'au-line');
+  const out = /** @type {HTMLTextAreaElement} */ (el('textarea', 'au-copied'));
+  out.readOnly = true;
+  out.hidden = true;
+  const copy = button('Copy my marks', 'copy', async () => {
+    const text = marks.text(player.rows, player.index ? Number(player.index.round) || 1 : 1);
+    out.value = text;
+    out.hidden = false;
+    let done = false;
+    try { await navigator.clipboard.writeText(text); done = true; } catch (err) { /* not allowed here */ }
+    if (!done) { out.focus(); out.select(); try { done = document.execCommand('copy'); } catch (err) { /* old way failed too */ } }
+    status(done ? 'Copied. Paste it in the chat.' : 'Could not copy by itself: select the text below and copy it.');
+  });
+  copyRow.append(copy);
+  intro.append(copyRow, out);
+  page.append(intro);
+
+  if (player.problems.length) {
+    const p = el('section', 'au-problems');
+    p.append(el('h2', '', 'Problems while loading'));
+    for (const t of player.problems) p.append(el('p', '', t));
+    page.append(p);
+  }
+  if (ready) {
+    for (const kit of player.kits) page.append(kitBlock(kit, player.rows.filter((r) => r.kit === kit.id)));
+    const loose = player.rows.filter((r) => !r.kit);
+    if (loose.length) page.append(kitBlock(null, loose));
+  }
+  root.replaceChildren(page);
+  for (const r of player.rows) showMark(r);
+}
+
+/**
+ * @param {string} text
+ * @param {boolean} on
+ * @param {(on: boolean) => void} change
+ * @returns {HTMLElement}
+ */
+function toggle(text, on, change) {
+  const l = el('label', 'au-toggle');
+  const box = /** @type {HTMLInputElement} */ (el('input'));
+  box.type = 'checkbox';
+  box.checked = on;
+  box.addEventListener('change', () => change(box.checked));
+  l.append(box, el('span', '', text));
+  return l;
+}
+
+/** @type {any} */ (window).GAME = {
+  debug: {
+    audition: {
+      /** @returns {boolean} */
+      ready: () => ready,
+      /** @returns {Row[]} */
+      list: () => player.rows.map((r) => Object.assign({}, r)),
+      /** @returns {any[]} */
+      kits: () => player.kits.map((k) => ({ id: k.id, name: k.name, style: k.style, pads: k.pads.length, old: k.old })),
+      /** @returns {string[]} */
+      problems: () => player.problems.slice(),
+      /** @returns {boolean} the new sounds were added to the game's data */
+      candidatesLoaded: () => player.candidatesLoaded,
+      /**
+       * Plays a row (as its button does). which: new | old.
+       * @param {string} key @param {'new'|'old'} which @param {number} vel
+       * @returns {Promise<{peak: number, loud: number, seconds: number}>}
+       */
+      play: async (key, which, vel) => {
+        const row = player.rows.find((r) => r.key === key);
+        if (!row) throw new Error('no row ' + key);
+        const r = /** @type {any} */ (await player.press(() => player.renderRow(row, which, vel)));
+        return { peak: r.peak, loud: r.loud, seconds: r.buffer.duration };
+      },
+      /**
+       * Measures a row's sound without playing it.
+       * @param {string} key @param {'new'|'old'} which @param {number} vel
+       * @returns {Promise<{peak: number, loud: number, seconds: number}>}
+       */
+      measure: async (key, which, vel) => {
+        const row = player.rows.find((r) => r.key === key);
+        if (!row) throw new Error('no row ' + key);
+        const r = await player.renderRow(row, which, vel);
+        return { peak: r.peak, loud: r.loud, seconds: r.buffer.duration };
+      },
+      /** @returns {void} */
+      stop: () => player.stopAll(),
+      /** @returns {number} sounds playing now */
+      playing: () => player.playingCount(),
+      /** @returns {{audioMade: boolean, renders: number, started: number, samples: number}} */
+      counts: () => ({ audioMade: !!player.ctx, renders: player.renders, started: player.started, samples: player.samples.size }),
+      /** @returns {any} the stored marks */
+      marks: () => JSON.parse(JSON.stringify(marks.all)),
+      /** @returns {string} the copied text */
+      marksText: () => marks.text(player.rows, player.index ? Number(player.index.round) || 1 : 1),
+      /** @returns {string} the storage entry in use */
+      storeKey: () => marks.key,
+    },
+  },
+};
+
+/** @returns {Promise<void>} */
+async function start() {
+  draw();
+  try {
+    await player.load();
+    ready = true;
+    const n = player.rows.length;
+    status(n + ' new sound' + (n === 1 ? '' : 's') + ' in ' + player.kits.filter((k) => k.pads.length).length + ' of ' + player.kits.length + ' kits'
+      + (player.index && player.index.round ? ', round ' + player.index.round : '') + '.');
+  } catch (err) {
+    status('Stopped by an error: ' + (err instanceof Error ? err.message : String(err)));
+  }
+  draw();
+}
+
+start();

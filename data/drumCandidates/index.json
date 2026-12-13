@@ -1,0 +1,68 @@
+{
+  "about": [
+    "Item 145: the candidate drum sounds for the audition page (tools/drum-audition.html). Only that page reads this folder: the game never does.",
+    "round: the listening round (shown on the page and in Jon's copied marks). Raise it when a new round goes to Jon.",
+    "recipes: the recipe files of this folder, read in order. Each is { \"sounds\": [ { \"id\", \"name\", \"for\", \"rev\", \"about\", \"recipe\" } ] }: id is the drum type id it gets (it may not be an id the game already has, e.g. use snap-main, not snap); for is the pad it is meant for (kick, snare, clap, rim, hatClosed, hatOpen, tomLow, tomMid, tomHigh, cymbal, bell, shaker); rev starts at 1 and goes up by 1 every time the sound is redone (Jon's old mark then shows as 'changed since your mark'); about is the builder's own words (optional); recipe is the layered recipe (ARCHITECTURE.md, 'Added for item 145').",
+    "kits: the kits in the order shown. id, name, style, wave, bpm (its demo beat's tempo), old (the id of the game's kit in data/presets.json it is compared with, '' = none), beat (a name in beats), file (its kit file in this folder, '' = no new sounds yet).",
+    "A kit file is { \"params\": { \"kit.drive\": 0.2, \"kick.tune\": 0.45, ... }, \"pads\": { \"kick\": { \"sound\": \"kick-main\" }, \"tomLow\": { \"sound\": \"kick-boom-short\", \"name\": \"High boom\" }, ... } }: params are drum track params (left out = their default), each pad names the candidate sound it plays and optionally a pad name.",
+    "beats: two bars of 16th steps per line, one line per pad: X = hard (1.0), x = 0.75, o = 0.5, - = soft (0.3), . = rest. Exactly 32 characters."
+  ],
+  "round": 1,
+  "recipes": ["recipes-standins.json"],
+  "kits": [
+    { "id": "init", "name": "Init Kit", "style": "All-round", "wave": 1, "bpm": 110, "old": "kit-init", "beat": "init", "file": "kit-init.json" },
+    { "id": "long-boom", "name": "Long Boom", "style": "Trap", "wave": 1, "bpm": 140, "old": "long-boom", "beat": "trap", "file": "" },
+    { "id": "warehouse-four", "name": "Warehouse Four", "style": "House", "wave": 1, "bpm": 124, "old": "warehouse-four", "beat": "house", "file": "" },
+    { "id": "steel-night", "name": "Steel Night", "style": "Techno", "wave": 2, "bpm": 132, "old": "steel-night", "beat": "techno", "file": "" },
+    { "id": "tape-haze", "name": "Tape Haze", "style": "Lo-fi", "wave": 2, "bpm": 80, "old": "tape-haze", "beat": "lofi", "file": "" },
+    { "id": "rapid-break", "name": "Rapid Break", "style": "Drum and bass", "wave": 2, "bpm": 174, "old": "rapid-break", "beat": "dnb", "file": "" },
+    { "id": "stone-hall", "name": "Stone Hall", "style": "Cinematic", "wave": 2, "bpm": 90, "old": "", "beat": "cinematic", "file": "" }
+  ],
+  "beats": {
+    "init": {
+      "kick":      "X.......X.x.....X.......X.x.....",
+      "snare":     "....X.......X.......X.......X...",
+      "hatClosed": "x.o.x.o.x.o.x.o.x.o.x.o.x.o.x...",
+      "hatOpen":   "..............................x."
+    },
+    "trap": {
+      "kick":      "X......x..x.....X.....x...x.....",
+      "snare":     "........X...............X.......",
+      "clap":      "........x...............x.......",
+      "hatClosed": "x.x.x.x.x.x.xxx.x.x.x.x.x.x.xoxo",
+      "hatOpen":   "......................o........."
+    },
+    "house": {
+      "kick":      "X...X...X...X...X...X...X...X...",
+      "clap":      "....X.......X.......X.......X...",
+      "hatOpen":   "..x...x...x...x...x...x...x...x.",
+      "shaker":    "o-o-o-o-o-o-o-o-o-o-o-o-o-o-o-o-"
+    },
+    "techno": {
+      "kick":      "X...X...X...X...X...X...X...X...",
+      "clap":      "....x.......x.......x.......x...",
+      "hatClosed": "..x...x...x...x...x...x...x...x.",
+      "rim":       "......o.......o.......o.....o...",
+      "shaker":    "-.-.-.-.-.-.-.-.-.-.-.-.-.-.-.-."
+    },
+    "lofi": {
+      "kick":      "X.......x.X.....X.......x.......",
+      "snare":     "....X.......X.......X.......X...",
+      "hatClosed": "x.o.x.o.x.o.x.o.x.o.x.o.x.o.x.o.",
+      "rim":       "..............-...............-."
+    },
+    "dnb": {
+      "kick":      "X.........X.....X.........X.....",
+      "snare":     "....X.......X.......X.......X..x",
+      "hatClosed": "x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.",
+      "cymbal":    "X..............................."
+    },
+    "cinematic": {
+      "kick":      "X.......X.......X.....X.X.......",
+      "snare":     "........X...............X.......",
+      "tomLow":    "....x.......x.x.....x.......x.x.",
+      "tomMid":    "......o..............o..........",
+      "cymbal":    "X..............................."
+    }
+  }
+}
