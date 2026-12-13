@@ -187,9 +187,10 @@ export function createBinder(ctx) {
   }
 
   /**
-   * A knob for a number param.
+   * A knob for a number param. Size 'box' (item 134): the knob drawn as a number box, its value
+   * always shown and no dial; it still takes drags, modulation drops and its menu like any knob.
    * @param {ParamDef} def
-   * @param {'sm'|'md'|'lg'} [size]
+   * @param {'sm'|'md'|'lg'|'box'} [size]
    * @param {Extra} [x]
    * @returns {HTMLElement}
    */

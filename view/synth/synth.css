@@ -314,13 +314,16 @@
 .blk-edge { display: flex; flex-direction: column; justify-content: space-between; padding-left: 0.3rem; border-left: 1px solid var(--synth-sub-line); }
 .blk-edge > .knob { flex: none; width: 2.7rem; }
 
-/* A warp: its kind, and its amount as a small fader right under it. */
-.blk-warps { align-items: stretch; gap: 0.4rem; }
-.blk-warp { flex: 1 1 0; min-width: 0; display: grid; gap: 0.15rem; align-content: end; }
+/* A warp: its kind, and a knob for its amount beside it (item 134, B5). */
+.blk-warps { align-items: stretch; gap: 0.5rem; }
+.blk-warp { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.3rem; align-items: end; }
 .blk-warp > .choice { display: grid; }
 .blk-warp .choice-name { min-width: 0; }
-.blk-warp .fader-h { min-width: 0; gap: 0.1rem; }
-.blk-warp .fader-h .fader-track { margin: 0.15rem 0.3rem 0.2rem; }
+.blk-warp > .knob { width: 3rem; }
+/* Item 134 (B5): the tuning boxes over the picture, the start boxes under it. */
+.blk-tune { flex: none; justify-content: flex-start; gap: 0.4rem; padding: var(--synwin-pad) var(--synwin-pad) 0; }
+.blk-start { justify-content: flex-start; gap: 0.4rem; }
+.blk-row > .knob-box { flex: none; width: auto; }
 
 /* Choices without step arrows (the wheel, the keys and the list still step them). */
 .choice-compact .choice-step { display: none; }

@@ -9,9 +9,10 @@
 //   face      the controls under the picture; pan and level stand at the block's right edge
 //
 // An oscillator has two faces, because everything on one would not fit a window of 1280 x 760:
-//   first   pitch (octave, semi, fine), start (phase, random), position, unison, detune, blend,
-//           the two warps (each with its amount as a small fader right under its kind), pan,
-//           level: what is reached for all the time
+//   first   item 134 (B5): octave, semi and fine in number boxes over the picture; phase and random
+//           in number boxes under it; one knob row: position, unison (a number box), detune, blend;
+//           the two warps, each its kind and a knob for its amount; pan and level in a column at
+//           the block's edge: what is reached for all the time
 //   More    the unison's stack, range, width and bias, where FM comes from, the ring, the output:
 //           set once per sound. The "More" button carries a mark while anything behind it is
 //           away from its starting value, so nothing is hidden silently.
@@ -296,7 +297,7 @@ export function createSoundPage(b) {
     const def = (/** @type {string} */ k) => { const d = byId[id(k)]; if (d) used.add(d); return d; };
 
     /**
-     * A warp: its kind, and its amount as a small fader right under it.
+     * A warp: its kind, and a knob for its amount beside it (item 134, B5).
      * @param {ParamDef|undefined} kindDef
      * @param {ParamDef|undefined} amtDef
      * @param {string} label
@@ -306,22 +307,33 @@ export function createSoundPage(b) {
     const warpUnit = (kindDef, amtDef, label, dim) => {
       if (!kindDef && !amtDef) return null;
       const unit = W.el('div', 'blk-warp');
-      if (kindDef) unit.append(b.choice(kindDef, { compact: true, list: true }));
-      if (amtDef) unit.append(b.fader(amtDef, { orient: 'h', label }, { dim }));
+      if (kindDef) unit.append(b.choice(kindDef, { compact: true, list: true, caption: label }));
+      if (amtDef) unit.append(b.knob(amtDef, 'sm', { dim, label: 'Amount' }));
       return unit;
     };
 
-    // ---- the first face ----
+    // ---- the first face (item 134, B5) ----
+    // Octave, Semi and Fine in number boxes over the picture; Phase and Random in number boxes
+    // under it. A box is a knob in other clothes: drag it up and down, a modulation handle drops on
+    // it, and its menu holds its routes, like any knob.
+    const box = (/** @type {string} */ k, /** @type {any} */ x) => { const d = def(k); return d ? b.knob(d, 'box', x) : null; };
     const octave = def('octave');
-    const pitch = row('blk-row blk-pitch', [
+    const tune = row('blk-row blk-tune', [
       octave ? b.choice(octave, { caption: true, list: false, width: '2.1rem' }) : null,
-      ...b.controls(g, ['semi', 'fine', 'phase', 'random'], used),
+      box('semi'),
+      box('fine'),
     ]);
+    const start = row('blk-row blk-start', [box('phase'), box('random')]);
     const warpDef = def('warp');
     const warp2Def = def('warp2');
     const knobs = W.el('div', 'blk-knobs');
+    const pos = def('pos');
     knobs.append(
-      row('blk-row', b.controls(g, ['pos', 'unison', 'detune', 'blend'], used, { detune: { dim: solo }, blend: { dim: solo } })),
+      row('blk-row', [
+        pos ? b.knob(pos, 'sm') : null,
+        box('unison'),
+        ...b.controls(g, ['detune', 'blend'], used, { detune: { dim: solo }, blend: { dim: solo } }),
+      ]),
       row('blk-row blk-warps', [
         warpUnit(warpDef, def('warpAmt'), 'Warp 1', noWarp),
         warpUnit(warp2Def, def('warp2Amt'), 'Warp 2', noWarp2),
@@ -331,7 +343,7 @@ export function createSoundPage(b) {
     const main = W.el('div', 'blk-main');
     main.append(knobs, edge);
     const first = W.el('div', 'blk-face blk-face-first');
-    first.append(pitch, main);
+    first.append(start, main);
 
     // ---- behind "More" ----
     const listed = { compact: true, list: true, caption: true };
@@ -364,7 +376,8 @@ export function createSoundPage(b) {
     const left = rest.filter((d) => !used.has(d));
     if (left.length) { const extra = named('Other', left.map((d) => b.control(d))); if (extra) more.append(extra); }
 
-    el.append(bar, pic, first, more);
+    // The tuning boxes sit over the picture, in the "More" face too (they are reached for all the time).
+    el.append(bar, tune, pic, first, more);
     return el;
   }
 

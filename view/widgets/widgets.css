@@ -194,6 +194,38 @@
 .knob.is-off .knob-arc { stroke: var(--accent-dim); }
 .knob.is-off .knob-pointer { stroke: var(--text-3); }
 
+/* Item 134: a knob drawn as a number box (createKnob size 'box'): its name above as a caption, its
+   value always shown in a box of a fixed width (so nothing beside it moves), no dial. It is still a
+   knob: drag it up and down, drop a modulation handle on it; a route shows as a coloured edge. */
+.knob.knob-box { --size: 0; display: inline-flex; flex-direction: column; width: auto; min-width: 3.6rem; cursor: ns-resize; }
+.knob-box .knob-dial { display: none; }
+.knob-box .knob-label { display: flex; flex-direction: column; gap: 0.1rem; }
+.knob-box .knob-name { font-size: var(--fs-2xs); letter-spacing: var(--track); text-transform: uppercase; color: var(--text-3); }
+.knob-box:hover .knob-name, .knob-box.is-hover .knob-name, .knob-box.is-active .knob-name,
+.knob-box:focus-visible .knob-name, .knob-box.is-ring-active .knob-name { visibility: visible; }
+.knob-box .knob-value {
+  position: static;
+  transform: none;
+  visibility: visible;
+  /* The value never sets the box's width (only the caption and the least width do). */
+  width: 0;
+  min-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0.12rem 0.3rem;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-1);
+  background: var(--display-bg);
+  text-align: center;
+}
+.knob-box:hover .knob-value, .knob-box.is-hover .knob-value { border-color: var(--line-3); }
+.knob-box.is-active .knob-value, .knob-box:focus-visible .knob-value { border-color: var(--accent); }
+.knob-box.has-mod .knob-value { border-color: var(--mod); }
+.knob-box.is-drop-ready .knob-value { border-style: dashed; border-color: var(--mod); }
+.knob-box.is-drop .knob-value { border-style: solid; border-color: var(--mod-bright); color: var(--mod-bright); }
+.knob-box.is-off .knob-value { color: var(--text-3); }
+
 /* ---- Faders ---- */
 .fader {
   touch-action: none;
