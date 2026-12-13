@@ -1147,11 +1147,17 @@
 .sec-pads.is-picking .pad.is-target { border-style: dashed; border-color: var(--pad-target); color: var(--text-1); cursor: copy; }
 .pad-pick-note { color: var(--pad-target); }
 .pad-rename { width: 9rem; height: 1.35rem; }
-.pad-type-slot { display: inline-flex; }
+/* Fix 3 of the 0.013 check: the Drum box is wide enough for a whole drum name ("Crash A (bright,
+   fast)": the part in brackets tells A, B and C apart). In a narrow window it gives way first, down
+   to its old width (6.4rem and the two arrows), before the head's buttons wrap or its title is cut:
+   it counts as that old width when the line is laid out, then grows into the room that is left. */
+.pad-type-slot { display: flex; flex: 1 1 8.7rem; max-width: var(--pad-type-w); min-width: 0; }
+.pad-type-slot > .pad-type { flex: 1 1 auto; width: var(--pad-type-w); min-width: 0; }
 .pad-groups { align-items: flex-start; }
 .pad-groups .sub-items { gap: 0.3rem 0.5rem; }
-.sec-padsound .panel-tools { gap: 0.3rem; flex-wrap: wrap; justify-content: flex-end; }
-.sec-padsound .panel-tools .pill-btn { height: 1.35rem; padding: 0 0.45rem; }
+.sec-padsound .panel-tools { flex: 0 1 auto; gap: 0.3rem; flex-wrap: wrap; justify-content: flex-end; }
+.sec-padsound .panel-tools .pill-btn { flex: none; height: 1.35rem; padding: 0 0.45rem; }
+.sec-padsound .panel-title { flex: none; max-width: 45%; }
 
 /* ================================================================ item 91: groups at a glance */
 /* Every block and zone keeps its box and caption band; the band now carries a thin stripe in its

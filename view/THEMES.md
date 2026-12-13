@@ -548,6 +548,7 @@ short (with …). `tools/steady-check.html` proves that nothing moves: run it af
 | `smp-sound-box-w` | The sampler's sound box (the line about the sound takes what is left, cut short). |
 | `smp-root-name-w`, `smp-root-say-w` | The sampler's root key ("F#-1") and the words after it ("middle C", "key 127"). |
 | `pad-plays-box-w` | The drum panel's "Plays" box. |
+| `pad-type-w` | The Drum box in the head of the drum panel's pad (it gives way first in a narrow window). |
 | `title-note-h` | The title screen: the room for three lines of what online play has to say under the buttons. |
 | `count-value-w` | The count-in button's word by the transport ("Off", "1 bar", "2 bars"; item 57). |
 | `midi-list-h` | Settings, MIDI keyboard: the room for the list of keyboards (it scrolls when longer), so plugging one in moves nothing under it. |
