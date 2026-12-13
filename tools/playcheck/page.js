@@ -207,6 +207,12 @@ async function main() {
   if (!results[0].pass) { render(); return; }
   const d = win.GAME.debug;
   check('it starts muted from the address', d.info().mutedByAddress === true);
+  // Item 123: the recorded drums (FLAC files) are not fetched at the start. The browser keeps 250
+  // resource entries by default (the game's own files fill that): room for the later ones.
+  const entriesAtStart = win.performance.getEntriesByType('resource').length;
+  win.performance.setResourceTimingBufferSize(20000);
+  const flacsAtStart = win.performance.getEntriesByType('resource').filter((/** @type {any} */ e) => /\.flac(\?|$)/.test(e.name)).length;
+  check('item 123: no recorded drum file is fetched at the start', flacsAtStart === 0 && entriesAtStart < 250, flacsAtStart + ' fetched (' + entriesAtStart + ' files listed)');
   // ?only=phone: only the item 64 phone mode checks (their own frames).
   if (ONLY === 'phone') {
     check('the PC game is not in phone mode (no ?phone=1, a mouse)', d.info().phone === false && !win.document.querySelector('.phone-bar'));
@@ -521,6 +527,18 @@ async function checkBatch1(win, d) {
   await shown(d);
   check('batch 1: a click on a drum kit plays it at once (a second preview), the first goes out', second && !!el1 && !el1.classList.contains('is-previewing') && !!kitEl && kitEl.classList.contains('is-previewing'),
     JSON.stringify({ second, previews: d.meter().previews }));
+  // Item 123: a click on a kit of recorded drums fetches the files its preview plays (only those).
+  const kitPads = (presets.drums[presets.drums.length - 1].padSounds) || {};
+  /** @type {string[]} */
+  const kitFiles = [];
+  for (const pad of Object.keys(kitPads)) {
+    const def = d.defs().sounds.byId[kitPads[pad].id];
+    if (def && def.make && def.make.from === 'file') for (const l of def.make.layers) kitFiles.push(l.file);
+  }
+  const fetchedNames = () => win.performance.getEntriesByType('resource').map((/** @type {any} */ e) => e.name);
+  const kitFetched = () => kitFiles.filter((f) => fetchedNames().some((/** @type {string} */ n) => n.includes(f))).length;
+  const someFetched = kitFiles.length === 0 || await until(() => kitFetched() > 0, 8000);
+  check('item 123: a click on a kit of recorded drums fetches the files its preview plays', someFetched, kitFiles.length + ' files of the kit, ' + kitFetched() + ' fetched');
   const bankEl = item(bankId);
   if (bankEl) { bankEl.scrollIntoView({ block: 'center' }); press(win, bankEl); }
   peak = 0;
@@ -551,6 +569,9 @@ async function checkBatch1(win, d) {
   if (loadBtn) press(win, loadBtn);
   await shown(d);
   check('batch 1: the load button beside a drum kit loads it on the selected kit', !!loadBtn && !!ui().patch[drums] && ui().patch[drums].id === kitId, JSON.stringify(ui().patch[drums]));
+  // Item 123: loaded into the song, every pad's files are fetched.
+  const allFetched = kitFiles.length === 0 || await until(() => kitFetched() === kitFiles.length, 10000);
+  check('item 123: the kit of recorded drums loaded on a track has all its files fetched', allFetched, kitFiles.length + ' files of the kit, ' + kitFetched() + ' fetched');
   const hint = loadBtn && d.hints ? JSON.stringify(d.hints.about(loadBtn)) : '';
   const hint2 = el1 && d.hints ? JSON.stringify(d.hints.about(el1)) : '';
   check('batch 1: the hint bar says a click hears a sound and a double-click loads it; the load button says it loads', /hear/i.test(hint2) && /Double-click/i.test(hint2) && /Loads it/i.test(hint), hint2.slice(0, 160) + ' / ' + hint.slice(0, 120));

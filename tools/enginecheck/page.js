@@ -20,6 +20,7 @@ import { checkSharedSound } from './sharedsound.js';
 import { checkMixerTracks } from './mixtracks.js';
 import { checkSampler } from './samplercheck.js';
 import { checkFileSounds } from './filesoundcheck.js';
+import { checkKitSamples } from './kitsamplecheck.js';
 import { checkConvertedSound } from './convertcheck.js';
 import { checkRoutes } from './routecheck.js';
 import { checkLive } from './livecheck.js';
@@ -66,7 +67,7 @@ const TRACK = 't1';
  *   format 14: a muted playlist lane, in play, with item 73's overlaps, automation and the WAV export),
  *   packs (the preset packs by style, item 81), fx118 (the effects' sound version 2, item 118),
  *   fx118b (reverb, delay, compressor and EQ version 2, item 118b), item134 (envelope and LFO settings,
- *   song format 19), wav,
+ *   song format 19), kitsamples (the recorded sounds of the Acoustic kit, item 123; also run by sampler), wav,
  *   session, quality.
  * @type {string[]}
  */
@@ -927,10 +928,12 @@ async function checkDrums(engine, defs) {
     status = 'Kit ' + kit.name + '…';
     draw();
     const song = songOf(defs, [{ id: 'kit', kind: 'drums' }]);
-    if (applyEdit(song, { op: 'patchLoad', trackId: 'kit', params: kit.params }, defs) === null) { record(g, kit.name, false, 'patchLoad refused'); continue; }
+    // Item 123: with the kit's pad sounds (a kit without them, as before).
+    if (applyEdit(song, { op: 'patchLoad', trackId: 'kit', params: kit.params, padSounds: /** @type {any} */ (kit).padSounds || {} }, defs) === null) { record(g, kit.name, false, 'patchLoad refused'); continue; }
     /** @type {TimedEvent[]} */
     const events = pads.map((p, i) => ({ time: i * gap, type: 'noteOn', trackId: 'kit', pitch: 36 + i, vel: 0.9 }));
-    const len = pads.length * gap + 2;
+    // Item 123: a kit on recorded sounds rings longer (its cymbals up to 3.6 s): more time to fall silent.
+    const len = pads.length * gap + (/** @type {any} */ (kit).padSounds ? 5 : 2);
     const r = await engine.renderOfflineDetailed(defs, song, events, len);
     const s = stats(r.buffer);
     /** @type {string[]} */
@@ -1672,6 +1675,11 @@ async function run() {
         prints: got.prints,
         chain: got.chain,
       });
+    }
+    // Item 123: the recorded sounds of the Acoustic kit.
+    if (want('sampler') || want('kitsamples')) {
+      say('Acoustic kit…');
+      await checkKitSamples(record, data, engine);
     }
     if (want('sampler') || want('files')) {
       say('Loaded sounds…');
