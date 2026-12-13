@@ -292,7 +292,7 @@
         ],
         "knobs": [{"knob": "tone", "layer": 0, "key": "slowSt", "at0": 0.4, "at1": 2, "how": "mul"}, {"knob": "snap", "layer": 3, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}, {"knob": "color", "layer": -1, "key": "drive", "at0": 0.3, "at1": 2, "how": "mul"}] } },
     {"id": "th-kick-round", "name": "Kick C (soft round)", "for": "kick", "rev": 1, "about": "A pillowy 50 Hz kick with a 1 ms soft start and no click, lowpassed at 1.8 kHz.",
-      "recipe": { "gainDb": 7.3, "velDb": 17, "sat": "soft", "drive": 0.25, "lowpassHz": 1800, "highpassHz": 25, "varyCents": 4, "varyDb": 0.4, "maxMs": 1000,
+      "recipe": { "gainDb": 3.8, "velDb": 17, "sat": "soft", "drive": 0.25, "lowpassHz": 1800, "highpassHz": 25, "varyCents": 4, "varyDb": 0.4, "maxMs": 1000,
         "layers": [
           {"kind": "tone", "hz": 50, "fastSt": 4, "fastMs": 10, "slowSt": 5, "slowMs": 40, "attackMs": 1, "holdMs": 20, "decayMs": 340, "velPitch": 0.7},
           {"kind": "tone", "hz": 100, "decayMs": 60, "level": 0.2}
