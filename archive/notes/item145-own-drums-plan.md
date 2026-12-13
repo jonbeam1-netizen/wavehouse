@@ -338,3 +338,13 @@ Not found: exact times for open and closed hats and exact clap filter values fro
 
 - Read: `CLAUDE.md`, `HANDOFF.md` (items 123, 144, 145, the 0.011 row), `engine/dsp/drums.js` (all), `engine/dsp/soundBank.js`, `engine/sounds/builtin.js`, `engine/sounds/maker.js`, the loader part of `engine/engine.js`, `data/drumParams.json`, `data/sounds.json`, the drum part of `data/tuning.json`, the kits and sampler presets of `data/presets.json`. The Browser and the check pages were mapped by the local Scout (its quotes were machine-checked; I did not open those files myself).
 - Not done: no sound rendered, nothing listened to, no cost measured, no check page run. The way the audition page adds candidate types to the game's data (step E0) is a design, not tried.
+
+## Jon's answers (2026-12-13)
+
+1. Acoustic-style kit by synthesis (Wood Room): **skip it** (electronic kits only).
+2. Kit list: "slim the list down to more modern genres". Manager's pick from that: **Init Kit, Long Boom (Trap), Warehouse Four (House), Steel Night (Techno), Tape Haze (Lo-fi), Rapid Break (Drum and bass), Stone Hall (Cinematic)**. Crush Depot, Tight Circuit, Soft Hands, Punch Box and the other old kit names go to the archive. Suggested to Jon, not planned: Drill, UK garage, hard/rawstyle.
+3. Reference sounds: not asked; builders make them and Jon marks them on the audition page.
+4. Item 144: drums only (drum kits, drum hits, presets that use drums).
+5. Room: **no room knobs and no room**: "go quality dry sounds is what we need". The layered voice gets no drumRoom; every sound is dry. (Also his go to build.)
+
+Waves: wave 1 = Init Kit, Long Boom, Warehouse Four; wave 2 = Steel Night, Tape Haze, Rapid Break, Stone Hall.
