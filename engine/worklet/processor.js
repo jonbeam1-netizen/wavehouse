@@ -358,9 +358,12 @@ class WavehouseProcessor extends AudioWorkletProcessor {
     else if (msg.type === MSG_TABLE) this.addTable(msg.index, msg.table);
     else if (msg.type === MSG_WATCH) this.watched = typeof msg.trackId === 'string' ? msg.trackId : '';
     else if (msg.type === MSG_WATCH_FX) {
-      // Item 116: the effects whose window is open (their in and out levels go with the meter).
+      // Item 116: the effects whose window is open (their in and out levels go with the meter), and
+      // item 134 the chains of the synth windows on their Effects page. At most 64: two peak reads a
+      // block each, so even a full set costs next to nothing (it was 16, which ran out with several
+      // windows open).
       FX_WATCH.clear();
-      const ids = Array.isArray(msg.ids) ? msg.ids.slice(0, 16) : [];
+      const ids = Array.isArray(msg.ids) ? msg.ids.slice(0, 64) : [];
       for (const id of ids) if (typeof id === 'string' && id) FX_WATCH.set(id, new Float64Array(2));
       this.meter.fxv = {};
     }
