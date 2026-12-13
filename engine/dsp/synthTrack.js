@@ -3,7 +3,7 @@
 // which note, mono and legato, and who gets stolen when there are too many).
 // Everything here that makes memory runs from message handlers (a param change, a new patch),
 // never from render(), which only reads.
-import { SynthVoice } from './synthVoice.js';
+import { SynthVoice, lfoRead } from './synthVoice.js';
 import { toKnob, fromKnob, shapeCurve, KIND_NUMBER } from './paramMap.js';
 import { OSC_COUNT } from './slots.js';
 import { FILTER_COMB, FILTER_COMB_HOLLOW } from './filter.js';
@@ -22,6 +22,8 @@ const MODE_POLY = 0;
 const MODE_LEGATO = 2;
 const LFO_FREE = 0;
 const LFO_ONCE = 2;
+/** 16th steps in a beat (the song's steps). */
+const STEPS_PER_BEAT = 4;
 /** Glide "only when notes overlap". */
 const GLIDE_OVERLAP = 1;
 
@@ -73,6 +75,12 @@ export class SynthShared {
     /** @type {BuiltTable|null} */
     this.sub = null;
     this.bpm = 120;
+    // Item 134 (an LFO's bar lock): where the song is at the start of the small block being made
+    // (16th steps), how far it moves per sample, and whether it plays. The processor sets them
+    // before every small block; a preview (nothing plays) leaves playing false.
+    this.songStep = 0;
+    this.sps = 0;
+    this.playing = false;
     /** @type {number[]} wavetables some track wants that are not here yet */
     this.need = [];
   }
@@ -134,6 +142,11 @@ export class SynthTrack {
     for (let c = 0; c < this.S.srcCurve.length; c++) this.curveTables.push(new Float32Array(n.lfoTableSize + 1));
     for (let c = 0; c < this.S.srcCurve.length; c++) this.setCurve(c, undefined);
     this.lfoFree = new Float64Array(this.S.lfo.length);
+    /** item 134: 1 while a Free tempo LFO with Bar lock sits on the song's bars (lfoFree follows the song) */
+    this.lfoLocked = new Uint8Array(this.S.lfo.length);
+    /** item 134: an envelope on Tempo: 1, and its four stage times in ms for this block (attack, hold, decay, release) */
+    this.envSyncOn = new Uint8Array(this.S.env.length);
+    this.envSyncMs = new Float64Array(this.S.env.length * 4);
     // LFOs set to "Shared": one phase and one value for every note of the track.
     this.lfoShared = new Uint8Array(this.S.lfo.length);
     this.lfoSharedPhase = new Float64Array(this.S.lfo.length);
@@ -382,6 +395,68 @@ export class SynthTrack {
     return this.shared.bpm / 60 / beats;
   }
 
+  /**
+   * Item 134: the beats a note-length choice stands for (data/tuning.json lists; 0 when the list
+   * is missing).
+   * @param {number[]|undefined} list
+   * @param {number} index
+   * @returns {number}
+   */
+  beatsOf(list, index) {
+    if (!list || list.length === 0) return 0;
+    return list[Math.max(0, Math.min(list.length - 1, Math.round(index)))];
+  }
+
+  /**
+   * How long an LFO waits after a note starts, in samples: its Delay in ms, or (item 134) as a note
+   * length while its Tempo and its hidden beatTimes are on.
+   * @param {number} l
+   * @returns {number}
+   */
+  lfoDelaySamples(l) {
+    const L = this.S.lfo[l];
+    const B = this.base;
+    const sr = this.shared.sampleRate;
+    if (L.beatTimes >= 0 && B[L.beatTimes] >= 0.5 && B[L.sync] >= 0.5) {
+      return (this.beatsOf(this.shared.numbers.lfoTimeBeats, B[L.delayBeats]) * 60 * sr) / Math.max(1, this.shared.bpm);
+    }
+    return L.delay >= 0 ? (B[L.delay] * sr) / 1000 : 0;
+  }
+
+  /**
+   * How long an LFO takes to fade in after its delay, in samples (0 = no fade): its Rise in ms (off
+   * at half a millisecond or less), or (item 134) as a note length (see lfoDelaySamples).
+   * @param {number} l
+   * @returns {number}
+   */
+  lfoRiseSamples(l) {
+    const L = this.S.lfo[l];
+    const B = this.base;
+    const sr = this.shared.sampleRate;
+    if (L.beatTimes >= 0 && B[L.beatTimes] >= 0.5 && B[L.sync] >= 0.5) {
+      return (this.beatsOf(this.shared.numbers.lfoTimeBeats, B[L.riseBeats]) * 60 * sr) / Math.max(1, this.shared.bpm);
+    }
+    const rise = B[L.rise];
+    return rise > 0.5 ? (rise * sr) / 1000 : 0;
+  }
+
+  /**
+   * Item 134: where an LFO in Once mode goes when its phase has run past the end (p > 1). While a
+   * key is held and its Loop from is below the end, it jumps back into [loopStart, 1); else it
+   * stays at the end.
+   * @param {number} l
+   * @param {number} p
+   * @param {boolean} held
+   * @returns {number}
+   */
+  onceEnd(l, p, held) {
+    const L = this.S.lfo[l];
+    const from = L.loopStart >= 0 ? this.base[L.loopStart] : 1;
+    if (!held || !(from < 0.9999)) return 1;
+    const span = 1 - from;
+    return from + ((p - 1) % span);
+  }
+
   /** @returns {number} voices sounding (including ones fading out) */
   activeCount() {
     let c = 0;
@@ -465,7 +540,7 @@ export class SynthTrack {
       for (const other of this.voices) if (other !== v && other.active && !other.leaving) other.fadeOut(this.stealSamples);
       if (v) {
         v.noteValues(panL, panR, release, false);
-        if (mode === MODE_LEGATO && wasHeld && v.gate) v.retarget(this, pitch, slide, glideMs);
+        if (mode === MODE_LEGATO && wasHeld && v.gate) { v.retarget(this, pitch, slide, glideMs); v.restartEnvs(this); }
         else v.retrigger(this, pitch, vel, slide, glideMs);
       } else {
         v = this.freeVoice();
@@ -514,17 +589,14 @@ export class SynthTrack {
       const size = table.length - 1;
       let ph = this.lfoSharedPhase[l];
       if (mode === LFO_FREE) { ph = this.lfoFree[l] + B[L.phase]; ph -= Math.floor(ph); }
-      let x = ph * size;
-      if (x >= size) x = size - 0.0001;
-      const i0 = x | 0;
-      const y = table[i0] + (table[i0 + 1] - table[i0]) * (x - i0);
+      const y = lfoRead(table, size, ph, L.dir >= 0 ? B[L.dir] : 0);
       let v = B[L.polarity] === 0 ? y * 2 - 1 : y;
       const age = this.lfoSharedAge[l];
-      const delay = L.delay >= 0 ? (B[L.delay] * sr) / 1000 : 0;
+      const delay = this.lfoDelaySamples(l);
       if (age < delay) v = 0;
       else {
-        const rise = B[L.rise];
-        if (rise > 0.5) { const r = (age - delay) / ((rise * sr) / 1000); if (r < 1) v *= r; }
+        const riseS = this.lfoRiseSamples(l);
+        if (riseS > 0) { const r = (age - delay) / riseS; if (r < 1) v *= r; }
       }
       const smooth = L.smooth >= 0 ? B[L.smooth] : 0;
       if (smooth > 0.001 && !this.lfoSharedFresh[l]) {
@@ -537,7 +609,7 @@ export class SynthTrack {
       if (mode !== LFO_FREE && age >= delay) {
         const hz = B[L.sync] >= 0.5 ? this.syncHz(B[L.beats]) : B[L.rate];
         let p = ph + (hz * n) / sr;
-        if (mode === LFO_ONCE) { if (p > 1) p = 1; } else if (p >= 1) p -= Math.floor(p);
+        if (mode === LFO_ONCE) { if (p > 1) p = this.onceEnd(l, p, this.anyHeld()); } else if (p >= 1) p -= Math.floor(p);
         this.lfoSharedPhase[l] = p;
       }
     }
@@ -547,6 +619,12 @@ export class SynthTrack {
       const hz = B[R.sync] >= 0.5 ? this.syncHz(B[R.beats]) : B[R.rate];
       this.rnd.advance(r, B[R.kind], (hz * n) / sr);
     }
+  }
+
+  /** @returns {boolean} a key of this track is held (a voice sounds with its gate open) */
+  anyHeld() {
+    for (const v of this.voices) if (v.active && v.gate && !v.leaving) return true;
+    return false;
   }
 
   /**
@@ -649,10 +727,39 @@ export class SynthTrack {
       this.envExp[e * 3 + 1] = Math.pow(2, B[S.decayCurve] * 3);
       this.envExp[e * 3 + 2] = Math.pow(2, B[S.releaseCurve] * 3);
     }
-    const sr = this.shared.sampleRate;
+    // Item 134: an envelope on Tempo has its stage times as note lengths, worked out from the
+    // tempo every block (a tempo change follows at once).
+    const sh = this.shared;
+    const nums = sh.numbers;
+    const msPerBeat = 60000 / Math.max(1, sh.bpm);
+    for (let e = 0; e < this.S.env.length; e++) {
+      const E = this.S.env[e];
+      const on = E.sync >= 0 && B[E.sync] >= 0.5 ? 1 : 0;
+      this.envSyncOn[e] = on;
+      if (!on) continue;
+      const list = nums.envSyncBeats;
+      this.envSyncMs[e * 4] = this.beatsOf(list, B[E.attackBeats]) * msPerBeat;
+      this.envSyncMs[e * 4 + 1] = this.beatsOf(list, B[E.holdBeats]) * msPerBeat;
+      this.envSyncMs[e * 4 + 2] = this.beatsOf(list, B[E.decayBeats]) * msPerBeat;
+      this.envSyncMs[e * 4 + 3] = this.beatsOf(list, B[E.releaseBeats]) * msPerBeat;
+    }
+    const sr = sh.sampleRate;
+    // Item 134 (Bar lock): while the song plays, a tempo LFO with Bar lock takes its place in its
+    // cycle from the song position at the end of this piece (so its cycles start on the bar);
+    // stopped, it runs on freely from there.
+    const songAt = sh.playing && sh.sps > 0 ? sh.songStep + (at + n) * sh.sps : -1;
     for (let l = 0; l < this.S.lfo.length; l++) {
       const S = this.S.lfo[l];
-      const hz = B[S.sync] >= 0.5 ? this.syncHz(B[S.beats]) : B[S.rate];
+      const sync = B[S.sync] >= 0.5;
+      if (songAt >= 0 && sync && S.anchor >= 0 && B[S.anchor] >= 0.5) {
+        const steps = this.beatsOf(nums.lfoSyncBeats, B[S.beats]) * STEPS_PER_BEAT;
+        const p = steps > 0 ? songAt / steps : 0;
+        this.lfoFree[l] = p - Math.floor(p);
+        this.lfoLocked[l] = B[S.mode] === LFO_FREE ? 1 : 0;
+        continue;
+      }
+      this.lfoLocked[l] = 0;
+      const hz = sync ? this.syncHz(B[S.beats]) : B[S.rate];
       const p = this.lfoFree[l] + (hz * n) / sr;
       this.lfoFree[l] = p - Math.floor(p);
     }

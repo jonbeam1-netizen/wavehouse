@@ -94,6 +94,31 @@ function withoutNewKnobs(tracks, raw) {
 }
 
 /**
+ * Song format 19 (item 134): a converted song's synths without the knobs it added, after making
+ * sure each came in at the value that changes nothing (its "missing" value, else its default). A
+ * synth with a macro name, or an added knob at another value, fails. Changed in place.
+ * @param {any} song   the converted song (a copy)
+ * @param {any} raw    the old raw song
+ * @param {Defs} defs
+ * @returns {string}   '' when all is well, else what is wrong
+ */
+function withoutItem134(song, raw, defs) {
+  for (const id of Object.keys(song.tracks)) {
+    const t = song.tracks[id];
+    if (t.kind !== 'synth') continue;
+    if (t.macroNames !== undefined) return 'track ' + id + ' got macro names';
+    const was = raw.tracks[id] && raw.tracks[id].params ? raw.tracks[id].params : {};
+    for (const p of Object.keys(t.params)) {
+      if (p in was) continue;
+      const def = defs.synth.byId[p];
+      if (!def || t.params[p] !== (def.missing !== undefined ? def.missing : def.default)) return 'added knob ' + p + ' of ' + id + ' is ' + t.params[p];
+      delete t.params[p];
+    }
+  }
+  return '';
+}
+
+/**
  * A converted song's copy without the curves format 13 added (for comparing with an older raw song).
  * @param {any} song
  * @returns {any}
@@ -307,9 +332,11 @@ function withoutNoteDefaults(patterns) {
  *                       before format 16 is recorded)
  * @param {any} [song17] tools/oldsongs/song17.json (a format 17 song with a pattern made 3 beats long,
  *                       whose sound before format 18 is recorded)
+ * @param {any} [song18] tools/oldsongs/song18.json (a format 18 song with tempo LFOs, Delay and Rise, a
+ *                       Once LFO and a looping volume envelope, whose sound before format 19 is recorded)
  * @returns {CheckResult[]}
  */
-export function runConvertChecks(defs, song7, song8, song9, song10, song11, song12, song13, song14, song15, song17) {
+export function runConvertChecks(defs, song7, song8, song9, song10, song11, song12, song13, song14, song15, song17, song18) {
   /** @type {CheckResult[]} */
   const list = [];
   /**
@@ -573,7 +600,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
       for (const p of Object.keys(tracks[id].params)) {
         if (p in was) continue;
         const def = tracks[id].kind === 'synth' ? defs.synth.byId[p] : null;
-        if (!def || tracks[id].params[p] !== def.default) return 'added knob ' + p + ' is not at its default';
+        if (!def || tracks[id].params[p] !== (def.missing !== undefined ? def.missing : def.default)) return 'added knob ' + p + ' is not at its default';
         delete tracks[id].params[p];
       }
     }
@@ -908,6 +935,8 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     for (const p of Object.values(/** @type {Object<string, any>} */ (same.placements))) { if (p.muted !== false) played = false; delete p.muted; }
     withoutNoteSemis(same);
     withoutEffectGen(same);
+    const knobs = withoutItem134(same, raw, defs);
+    if (knobs) return knobs;
     // Batch 5a: a route left without `on` opens switched on (`on: true`); the file had none.
     let allOn = true;
     for (const t of Object.values(/** @type {Object<string, any>} */ (same.tracks))) {
@@ -966,6 +995,8 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     for (const p of Object.values(/** @type {Object<string, any>} */ (same.placements))) { if (p.muted !== false) played = false; delete p.muted; }
     withoutNoteSemis(same);
     withoutEffectGen(same);
+    const knobs = withoutItem134(same, raw, defs);
+    if (knobs) return knobs;
     return raw.format === 14 && s.format === FORMAT && o.converted.from === 14 && JSON.stringify(s.lanes) === '{"2":{"muted":true},"6":{"muted":true}}' && played &&
       hashSong(same) === hashSong(raw) || 'something changed: ' + JSON.stringify(s.lanes);
   });
@@ -984,6 +1015,8 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     }
     const same = asFormat15(s);
     same.name = raw.name;
+    const knobs = withoutItem134(same, raw, defs);
+    if (knobs) return knobs;
     // Format 17 (item 118): its distortion keeps the sound it had (sound version 1).
     const dist = s.mixer.flatMap((/** @type {any} */ m) => m.slots).filter((/** @type {any} */ f) => f && f.type === 'distortion');
     if (!dist.length || !dist.every((/** @type {any} */ f) => f.params.gen === 1)) return 'its distortion did not keep sound version 1';
@@ -1005,9 +1038,43 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     // Item 118b came without a format of its own: an older delay or compressor opens with its new
     // knobs at their defaults (and the sound version each keeps); both sides compared without them.
     withoutEffectGen(same);
+    const knobs = withoutItem134(same, raw, defs);
+    if (knobs) return knobs;
     const rawBare = withoutEffectGen(clone(raw));
     return raw.format === 17 && s.format === FORMAT && o.converted.from === 17 && pats.length > 0 && auto && s.patterns.pk.lengthSteps === 12 &&
       hashSong(same) === hashSong(rawBare) || 'something changed';
+  });
+  check('the recorded format 18 song (tools/oldsongs/song18.json: tempo LFOs on a dotted and a triplet length, Delay and Rise, a Shared Once LFO, a looping volume envelope) converts and keeps everything: Delay and Rise stay in ms, every new knob at the value that changes nothing', () => {
+    if (!song18) return 'tools/oldsongs/song18.json could not be read';
+    const raw = clone(song18);
+    const o = openAnySong(raw, defs);
+    const s = /** @type {any} */ (o.song);
+    if (!s || !o.converted) return 'did not open converted: ' + o.reason;
+    const synths = Object.values(/** @type {Object<string, any>} */ (s.tracks)).filter((t) => t.kind === 'synth');
+    const ms = synths.length === 3 && synths.every((t) => [1, 2, 3, 4, 5, 6].every((l) => t.params['lfo' + l + '.beatTimes'] === 0 && t.params['lfo' + l + '.loopStart'] === 1 &&
+      t.params['lfo' + l + '.dir'] === 0 && t.params['lfo' + l + '.anchor'] === 0) && [1, 2, 3, 4].every((e) => t.params['env' + e + '.sync'] === 0 && t.params['env' + e + '.retrig'] === 0));
+    const same = clone(s);
+    same.name = raw.name;
+    same.format = 18;
+    const knobs = withoutItem134(same, raw, defs);
+    if (knobs) return knobs;
+    return raw.format === 18 && s.format === FORMAT && o.converted.from === 18 && ms && s.tracks.lead.params['lfo2.beats'] === 12 && s.tracks.pad.params['voice.ampEnv'] === 1 &&
+      hashSong(same) === hashSong(raw) || 'something changed';
+  });
+  check('format 18 -> 19 fills in only the synth knobs with a "missing" value (an LFO\'s beatTimes: 0) and changes nothing else; a new synth has beatTimes on', () => {
+    const s = createSong(defs);
+    applyEdit(s, { op: 'trackAdd', track: createTrack(defs, 'synth', 'a', 'A', 0) }, defs);
+    const raw = clone(s);
+    raw.format = 18;
+    for (const k of Object.keys(raw.tracks.a.params)) if (k.endsWith('.beatTimes')) delete raw.tracks.a.params[k];
+    const before = JSON.stringify(raw);
+    const out = /** @type {any} */ (CONVERT_STEPS)[18](clone(raw), defs, { clips: 0, sharedPatterns: 0, ownPatterns: 0, followers: 0 });
+    const filled = Object.keys(out.tracks.a.params).filter((k) => !(k in raw.tracks.a.params));
+    const back = clone(out);
+    back.format = 18;
+    for (const k of filled) delete back.tracks.a.params[k];
+    return out.format === 19 && filled.length === defs.synth.lfoCount && filled.every((k) => k.endsWith('.beatTimes') && out.tracks.a.params[k] === 0) &&
+      s.tracks.a.params['lfo1.beatTimes'] === 1 && JSON.stringify(raw) === before && JSON.stringify(back) === before || JSON.stringify(filled);
   });
   check('a song of today\'s format is not converted (openAnySong opens it as it is)', () => {
     const s = createSong(defs);

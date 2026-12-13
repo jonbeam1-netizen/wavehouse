@@ -199,6 +199,9 @@ export function buildParamDef(raw, idOverride, groupOverride, allowMod) {
     // param existed), when that differs from what a new one gets. Effects' "gen" uses it.
     if (isNumber(raw.missing)) def.missing = clamp(raw.missing, min, max);
   }
+  // Item 134: the same for a choice or a switch (a synth saved before the setting existed, such as
+  // an LFO's hidden "beatTimes": old sounds keep their Delay and Rise in milliseconds).
+  if (kind !== 'number' && isNumber(raw.missing)) def.missing = clamp(Math.round(raw.missing), def.min, def.max);
   // Item 118: a param the controls never show (an effect's sound version, "gen").
   if (raw.hide === true) def.hide = true;
   // An optional plain explanation, shown as the control's tooltip.
@@ -267,6 +270,8 @@ function presetList(value, kind, genre, genreName) {
     if (Array.isArray(item.lfos)) preset.lfos = copyPlain(item.lfos);
     if (Array.isArray(item.curves)) preset.curves = copyPlain(item.curves);
     if (item.padNames && typeof item.padNames === 'object') preset.padNames = copyPlain(item.padNames);
+    // Item 134: a synth preset's own macro names ({macroId: name}).
+    if (item.macroNames && typeof item.macroNames === 'object') preset.macroNames = copyPlain(item.macroNames);
     if (item.padSounds && typeof item.padSounds === 'object') preset.padSounds = copyPlain(item.padSounds);
     if (item.sound && typeof item.sound === 'object') preset.sound = copyPlain(item.sound);
     if (genre) { preset.genre = genre; preset.genreName = genreName || genre; }

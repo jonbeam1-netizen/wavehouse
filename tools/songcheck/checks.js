@@ -272,6 +272,10 @@ const OP_CASES = [
   { name: 'modAdd without them gets the plain values', make: () => ({ op: 'modAdd', trackId: 'A', mod: { id: 'm2', source: 'env2', target: 'osc1.level', amount: 0.2 } }),
     expect: (s) => { const m = s.tracks.A.mods[s.tracks.A.mods.length - 1]; return m.curve === 0 && m.via === '' && m.way === ''; } },
   { name: 'padName', make: () => ({ op: 'padName', trackId: 'B', pad: 'snare', name: 'Crack' }), expect: (s) => s.tracks.B.padNames.snare === 'Crack' },
+  // Song format 19 (item 134): a synth's macro names; the field is left out while none has a name.
+  { name: 'macroName', make: () => ({ op: 'macroName', trackId: 'A', macro: 'macro2', name: 'Wobble' }), expect: (s) => s.tracks.A.macroNames.macro2 === 'Wobble' && Object.keys(s.tracks.A.macroNames).length === 1 },
+  { name: 'patchLoad synth with macro names', make: () => ({ op: 'patchLoad', trackId: 'A', params: { 'filter1.cutoff': 900 }, macroNames: { macro1: 'Air', macro9: 'x', macro2: '' } }),
+    expect: (s) => s.tracks.A.macroNames.macro1 === 'Air' && Object.keys(s.tracks.A.macroNames).length === 1 },
   { name: 'padSound: a pad plays a sound of the bank', make: () => ({ op: 'padSound', trackId: 'B', pad: 'snare', sound: { kind: 'builtin', id: 'thud', extra: 1 } }),
     expect: (s) => JSON.stringify(s.tracks.B.padSounds) === '{"snare":{"kind":"builtin","id":"thud"}}' },
   { name: 'padSound null: the pad plays its drum again', make: (s) => { must(s, { op: 'padSound', trackId: 'B', pad: 'kick', sound: { kind: 'builtin', id: 'tone' } });
@@ -884,6 +888,11 @@ const BAD_CASES = [
   { name: 'padName on a synth', edit: { op: 'padName', trackId: 'A', pad: 'kick', name: 'Boom' } },
   { name: 'padName unknown pad', edit: { op: 'padName', trackId: 'B', pad: 'gong', name: 'Boom' } },
   { name: 'padName not text', edit: { op: 'padName', trackId: 'B', pad: 'kick', name: 5 } },
+  { name: 'macroName on a kit', edit: { op: 'macroName', trackId: 'B', macro: 'macro1', name: 'Boom' } },
+  { name: 'macroName unknown macro', edit: { op: 'macroName', trackId: 'A', macro: 'macro99', name: 'Boom' } },
+  { name: 'macroName not a macro', edit: { op: 'macroName', trackId: 'A', macro: 'lfo1', name: 'Boom' } },
+  { name: 'macroName not text', edit: { op: 'macroName', trackId: 'A', macro: 'macro1', name: 5 } },
+  { name: 'patchLoad macro names on a kit', edit: { op: 'patchLoad', trackId: 'B', params: {}, macroNames: { macro1: 'x' } } },
   { name: 'modSet bad target', edit: { op: 'modSet', trackId: 'A', modId: 'm1', key: 'target', value: 'amp.attack' } },
   { name: 'lfoSet index out of range', edit: { op: 'lfoSet', trackId: 'A', index: 2, shape: { points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] } } },
   { name: 'lfoSet index not whole', edit: { op: 'lfoSet', trackId: 'A', index: 0.5, shape: { points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] } } },
@@ -1205,7 +1214,11 @@ export function runChecks(recorded) {
   r.group = '0. Defs and makers';
   r.check('choice default given by name becomes its index', () => defs.synth.byId['osc1.wave'].default === 1 && defs.synth.byId['osc1.wave'].max === 2);
   r.check('toggle is 0..1', () => defs.synth.byId['osc1.on'].min === 0 && defs.synth.byId['osc1.on'].max === 1 && defs.synth.byId['osc1.on'].default === 1);
-  r.check('param without id skipped, repeated id kept once', () => defs.synth.params.length === 6);
+  r.check('param without id skipped, repeated id kept once', () => defs.synth.params.length === 8);
+  r.check('a choice or switch may have a "missing" value (song format 19, item 134): the hidden beatTimes is 1 for a new synth, 0 for a stored one without it', () => {
+    const d = defs.synth.byId['lfo1.beatTimes'];
+    return d.kind === 'toggle' && d.default === 1 && d.missing === 0 && d.hide === true && defs.synth.byId['lfo1.dir'].missing === undefined || JSON.stringify(d);
+  });
   r.check('drum pad params expanded per pad, group = pad', () => {
     const ids = defs.drums.params.map((p) => p.id).join();
     return ids === 'kick.tune,kick.level,snare.tune,snare.level,kit.drive' && defs.drums.byId['snare.level'].group === 'snare' || ids;
@@ -1224,9 +1237,9 @@ export function runChecks(recorded) {
     buildDefs(raw);
     return JSON.stringify(raw) === before;
   });
-  r.check('createSong is the current format (18) and empty, with the even-loudness pan law, no automation and no lane muted', () => {
+  r.check('createSong is the current format (19) and empty, with the even-loudness pan law, no automation and no lane muted', () => {
     const s = createSong(defs);
-    return FORMAT === 18 && OLDEST_FORMAT === 18 && JSON.stringify(s.lanes) === '{}' && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
+    return FORMAT === 19 && OLDEST_FORMAT === 19 && JSON.stringify(s.lanes) === '{}' && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
       s.panLaw === 'even' && JSON.stringify(s.autos) === '{}' &&
       JSON.stringify(s.markers) === '{}' && JSON.stringify(s.placements) === '{}' && JSON.stringify(s.patterns) === '{}' && JSON.stringify(s.sounds) === '{}' &&
       JSON.stringify(Object.keys(s)) === '["format","name","bpm","swing","panLaw","trackOrder","tracks","patternOrder","patterns","placements","markers","mixer","sounds","autos","lanes"]';
@@ -1300,7 +1313,7 @@ export function runChecks(recorded) {
   });
   r.check('createTrack synth: params complete, triangle LFOs', () => {
     const t = createTrack(defs, 'synth', 'x', 'X', 3);
-    return Object.keys(t.params).length === 6 && t.lfos.length === 2 &&
+    return Object.keys(t.params).length === 8 && t.params['lfo1.beatTimes'] === 1 && t.lfos.length === 2 &&
       JSON.stringify(t.lfos[0].points) === '[{"x":0,"y":0,"curve":0},{"x":0.5,"y":1,"curve":0},{"x":1,"y":0,"curve":0}]' &&
       t.mods.length === 0 && t.effects.length === 0 && !('slots' in t);
   });
@@ -1668,7 +1681,7 @@ export function runChecks(recorded) {
 
   // ---- 3. Replay
   r.group = '3. Edit replay';
-  r.check('recorded.json loaded: song format 18, at least 100 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 100 && /** @type {any} */ (recorded).format === FORMAT ||
+  r.check('recorded.json loaded: song format 19, at least 100 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 100 && /** @type {any} */ (recorded).format === FORMAT ||
     'recorded.json missing, too short, or not of format ' + FORMAT);
   r.check('replay from an empty song gives the recorded hash (through openEditList)', () => {
     ok(recorded !== null, 'no recording');
@@ -1760,6 +1773,15 @@ export function runChecks(recorded) {
     return a.name === 'Lead swell' && a.lengthSteps === 32 && a.target.kind === 'track' && a.target.param === 'volume' && p['q-3'].value === 1 && p['q-2'].tick === 400 &&
       p['q-2'].tension === -0.25 && p['q-1'].tension === 0 && b.lengthSteps === 48 && Object.keys(b.points).length === 1 && b.target.kind === 'mix' &&
       s.placements['l-11'].patternId === 'a-1' && s.placements['l-12'].offsetSteps === 8 && s.placements['l-12'].lengthSteps === 32 || JSON.stringify({ a, b });
+  });
+  r.check('the recorded song uses what format 19 brought: an LFO set to Back and forth (one undone), its beatTimes switched off, macro names (one undone, one cleared), a patch with its macro names whose left-out beatTimes is 0', () => {
+    ok(recorded !== null, 'no recording');
+    const s = openEditList(clone(recorded), defs).song;
+    ok(s !== null, 'not opened');
+    const a = s.tracks['t-1'];
+    const c = s.tracks['t-3'];
+    return a.params['lfo1.dir'] === 2 && a.params['lfo1.beatTimes'] === 0 && c.params['lfo1.dir'] === 2 && c.params['lfo1.beatTimes'] === 0 &&
+      JSON.stringify(a.macroNames) === '{"macro1":"Wobble"}' && JSON.stringify(c.macroNames) === '{"macro2":"Space"}' || JSON.stringify({ a: a.macroNames, c: c.macroNames });
   });
   r.check('an edit list marked format 7 (or 6, 5, 4, 3, 2, 1, or with no format) is refused as "old", before any edit is looked at', () => {
     ok(recorded !== null, 'no recording');
@@ -3576,7 +3598,9 @@ export function runChecks(recorded) {
       // Song format 13: the drawn velocity curve, not the straight line it starts as.
       curves: [{ points: [{ x: 0, y: 0.3, curve: 0.5 }, { x: 0.4, y: 0.6, curve: -0.3 }, { x: 1, y: 0.8, curve: 0.2 }] }],
       effects: [{ id: 'sf1', type: 'delay', on: false, params: { time: 250, mix: 0.6, sync: 1 }, link: '' }],
-      arp: { mode: 4, time: 3, gate: 0.85, range: 3, repeat: 2, slide: 0.35, chord: 2 }, preset: { id: 'lead-1', name: 'Bright lead' } } });
+      arp: { mode: 4, time: 3, gate: 0.85, range: 3, repeat: 2, slide: 0.35, chord: 2 }, preset: { id: 'lead-1', name: 'Bright lead' },
+      // Song format 19 (item 134): every macro named.
+      macroNames: { macro1: 'Wobble', macro2: 'Air' } } });
     must(s, { op: 'trackAdd', index: 0, track: { id: 'D', name: 'Kit', kind: 'drums', color: 9, volume: 0.4, pan: 0.8, mute: true, solo: true, swing: 0.25, mixer: 4, preset: { id: 'kit-1', name: 'Punch' },
       params: paramsNotDefault(defs.drums.params), padNames: { kick: 'Boom', snare: 'Crack' }, padSounds: { snare: { kind: 'builtin', id: 'thud' }, kick: { kind: 'file', id: F1.id } },
       effects: [{ id: 'df1', type: 'delay', on: false, params: { time: 99, mix: 0.1, sync: 1 }, link: 'S' }, { id: 'df2', type: 'delay', on: false, params: { time: 3, mix: 1, sync: 1 }, link: 'S' }] } });
@@ -3653,7 +3677,9 @@ export function runChecks(recorded) {
     ok(s.mixer.every((mt) => keys(mt) === 'name,color,volume,pan,mute,solo,slots,routes' && mt.slots.length === defs.limits.mixerSlots), 'mixer: ' + keys(s.mixer[0]));
     ok(keys(s.mixer[1].routes[0]) === 'to,amount' && JSON.stringify(s.mixer[1].routes) === '[{"to":0,"amount":0.4},{"to":2,"amount":0.7}]', 'route: ' + JSON.stringify(s.mixer[1].routes));
     ok(keys(s.mixer[0].slots[3]) === 'id,type,on,mix,params,link' && keys(s.mixer[2].slots[3]) === 'id,type,on,mix,params,link', 'slot effect: ' + keys(s.mixer[0].slots[3]));
-    ok(keys(s.tracks.S) === 'id,name,kind,color,volume,pan,mute,solo,swing,mixer,params,mods,lfos,curves,padNames,sound,padSounds,effects,arp,preset' && keys(s.tracks.D) === keys(s.tracks.S) && keys(s.tracks.P) === keys(s.tracks.S), 'track: ' + keys(s.tracks.S));
+    const trackKeys = 'id,name,kind,color,volume,pan,mute,solo,swing,mixer,params,mods,lfos,curves,padNames,sound,padSounds,effects,arp,preset';
+    ok(keys(s.tracks.S) === trackKeys + ',macroNames' && keys(s.tracks.D) === trackKeys && keys(s.tracks.P) === trackKeys, 'track: ' + keys(s.tracks.S));
+    ok(Object.keys(s.tracks.S.macroNames).length === defs.synth.macroCount, 'macro names (format 19): ' + keys(s.tracks.S.macroNames));
     ok(keys(s.tracks.S.arp) === 'mode,time,gate,range,repeat,slide,chord' && keys(s.tracks.D.arp) === keys(s.tracks.S.arp), 'arp: ' + keys(s.tracks.S.arp));
     ok(keys(s.tracks.S.preset) === 'id,name' && keys(s.tracks.D.preset) === 'id,name', 'preset: ' + keys(s.tracks.S.preset));
     ok(keys(s.tracks.P.sound) === 'kind,id' && keys(s.tracks.D.padSounds.snare) === 'kind,id', 'sound ref: ' + keys(s.tracks.P.sound));
@@ -3807,6 +3833,8 @@ export function runChecks(recorded) {
           ok(needs.includes(key) || (place.kind === 'point'), place.kind + ' was lost because ' + key + ' was missing');
           continue;
         }
+        // Song format 19: a synth's macro names are left out of it while none has a name.
+        if (place.kind === 'track' && key === 'macroNames') { ok(!(key in found), 'track.macroNames came back empty'); continue; }
         ok(key in found, place.kind + '.' + key + ' is missing after cleanSong');
         ok(Object.keys(found).join() === Object.keys(place.at(full)).join(), place.kind + ' without ' + key + ' came back with fields ' + Object.keys(found).join());
         // Everything else in the song is exactly as it was.
@@ -3832,6 +3860,8 @@ export function runChecks(recorded) {
       { op: 'modRemove', trackId: 'S', modId: 'm1' },
       { op: 'modAdd', trackId: 'S', mod: { id: 'm9', source: 'lfo2', target: 'osc1.level', amount: 0.1 } },
       { op: 'padName', trackId: 'D', pad: 'kick', name: '' },
+      { op: 'macroName', trackId: 'S', macro: 'macro2', name: '' },
+      { op: 'macroName', trackId: 'S', macro: 'macro1', name: 'Wub' },
       { op: 'padSound', trackId: 'D', pad: 'kick', sound: { kind: 'builtin', id: 'tone' } },
       { op: 'padSound', trackId: 'D', pad: 'snare', sound: null },
       { op: 'soundSet', id: F1.id, key: 'name', value: 'Renamed' },

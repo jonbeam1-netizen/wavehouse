@@ -48,8 +48,12 @@ export const MAX_UNISON = 16;
  * @property {{on: number, level: number, color: number, width: number, out: number}} noise
  * @property {{on: number, type: number, cutoff: number, res: number, drive: number, key: number, mix: number, extra: number}[]} filter
  * @property {number} routing
- * @property {{attack: number, hold: number, decay: number, sustain: number, release: number, attackCurve: number, decayCurve: number, releaseCurve: number, loop: number}[]} env
- * @property {{rate: number, sync: number, beats: number, mode: number, phase: number, rise: number, delay: number, smooth: number, polarity: number, shared: number}[]} lfo
+ * @property {{attack: number, hold: number, decay: number, sustain: number, release: number, attackCurve: number, decayCurve: number, releaseCurve: number, loop: number,
+ *             sync: number, attackBeats: number, holdBeats: number, decayBeats: number, releaseBeats: number, retrig: number}[]} env
+ *           sync ... retrig: item 134 (stage times as note lengths, restart in legato); -1 when the data does not have them
+ * @property {{rate: number, sync: number, beats: number, mode: number, phase: number, rise: number, delay: number, smooth: number, polarity: number, shared: number,
+ *             anchor: number, dir: number, loopStart: number, beatTimes: number, delayBeats: number, riseBeats: number}[]} lfo
+ *           anchor ... riseBeats: item 134 (bar lock, direction, loop-back, Delay and Rise as note lengths); -1 when the data does not have them
  * @property {{kind: number, sync: number, beats: number, each: number, rate: number}[]} rnd   the random sources (rnd1, rnd2...), as many as the data has
  * @property {number[]} macro
  * @property {{mode: number, voices: number, glide: number, velocity: number, level: number, glideMode: number, glideCurve: number, ampEnv: number, quality: number, bendRange: number}} voice
@@ -106,6 +110,8 @@ export function makeSlots(map, synth) {
       attack: s(p + 'attack'), hold: s(p + 'hold'), decay: s(p + 'decay'), sustain: s(p + 'sustain'), release: s(p + 'release'),
       attackCurve: s(p + 'attackCurve'), decayCurve: s(p + 'decayCurve'), releaseCurve: s(p + 'releaseCurve'),
       loop: opt(p + 'loop'),
+      sync: opt(p + 'sync'), attackBeats: opt(p + 'attackBeats'), holdBeats: opt(p + 'holdBeats'), decayBeats: opt(p + 'decayBeats'),
+      releaseBeats: opt(p + 'releaseBeats'), retrig: opt(p + 'retrig'),
     });
   }
   const lfo = [];
@@ -115,6 +121,8 @@ export function makeSlots(map, synth) {
       rate: s(p + 'rate'), sync: s(p + 'sync'), beats: s(p + 'beats'), mode: s(p + 'mode'), phase: s(p + 'phase'),
       rise: s(p + 'rise'), delay: opt(p + 'delay'), smooth: opt(p + 'smooth'), polarity: s(p + 'polarity'),
       shared: opt(p + 'shared'),
+      anchor: opt(p + 'anchor'), dir: opt(p + 'dir'), loopStart: opt(p + 'loopStart'), beatTimes: opt(p + 'beatTimes'),
+      delayBeats: opt(p + 'delayBeats'), riseBeats: opt(p + 'riseBeats'),
     });
   }
   // As many random sources as the data file has.

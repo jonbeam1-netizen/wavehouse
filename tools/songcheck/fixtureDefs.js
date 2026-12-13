@@ -27,6 +27,10 @@ export const fixtureRaw = {
       { id: 'osc1.on', name: 'Osc 1 on', group: 'osc1', kind: 'toggle', default: 1, mod: false },
       { id: 'filter1.cutoff', name: 'Cutoff', group: 'filter1', kind: 'number', min: 20, max: 20000, default: 8000, curve: 'exp', unit: 'Hz', mod: true },
       { id: 'amp.attack', name: 'Attack', group: 'amp', kind: 'number', min: 0, max: 5000, default: 5, curve: 'exp', unit: 'ms', mod: false },
+      // Song format 19 (item 134): a choice, and a hidden switch whose value for a stored synth that
+      // lacks it ("missing") is not its default.
+      { id: 'lfo1.dir', name: 'Direction', group: 'lfo1', kind: 'choice', choices: ['Forward', 'Backward', 'Back and forth'], default: 0, mod: false },
+      { id: 'lfo1.beatTimes', name: 'Delay and Rise in beats', group: 'lfo1', kind: 'toggle', default: 1, missing: 0, hide: true, mod: false },
       { id: 'no.id.below', name: 'skipped: has an id but repeated', kind: 'number' },
       { name: 'skipped: no id' },
       { id: 'no.id.below', name: 'repeat, dropped' },

@@ -92,12 +92,20 @@ import { soloPaths } from './routes.js';
  *     as what is in it, whole bars, item 66), else the length the player dragged the sequencer's end
  *     handle to (whole 16th steps, 1..1024): the pattern is exactly that long whatever is in it
  *     (lengthSteps follows it through patternFit; notes past the end do not play). Songs of format
- *     17 are converted: every pattern `fixedSteps: null`, its lengthSteps kept (they sound the same). */
-export const FORMAT = 18;
+ *     17 are converted: every pattern `fixedSteps: null`, its lengthSteps kept (they sound the same).
+ * 19: envelopes and LFOs closer to what sound designers know (item 134). New synth params (all
+ *     plain params, none a mod target): an LFO's longer Length list (grown at its end only), Bar
+ *     lock (anchor), Direction, Loop from (loopStart, Once mode), Delay and Rise as note lengths
+ *     (delayBeats, riseBeats, used while the hidden beatTimes is on); an envelope's Tempo switch
+ *     (sync) with its four stage times as note lengths, and Restart in legato (retrig). A synth may
+ *     hold `macroNames` {macroId: name} (left out = no names; the macroName edit). Songs of format
+ *     18 are converted: every synth gets the new params at the values that change nothing, its LFOs'
+ *     beatTimes off (Delay and Rise stay in milliseconds), so they sound the same bit for bit. */
+export const FORMAT = 19;
 
-/** The oldest song format cleanSong opens. Older songs (formats 1 to 17) are converted first by
+/** The oldest song format cleanSong opens. Older songs (formats 1 to 18) are converted first by
  *  song/convert.js when the game opens them (openAnySong in validate.js). */
-export const OLDEST_FORMAT = 18;
+export const OLDEST_FORMAT = 19;
 
 /** The instrument kinds. 'synth' and 'sampler' play keys (pitch 0..127); 'drums' plays pads. */
 export const TRACK_KINDS = Object.freeze(['synth', 'drums', 'sampler']);
@@ -243,7 +251,8 @@ export const DEFAULTS = Object.freeze({
  * @property {''|'%'|'Hz'|'ms'|'s'|'dB'|'st'|'ct'|'x'} unit
  * @property {string[]} [choices]
  * @property {number} [step]   number params only: values snap to this step in the controls (1 = whole numbers)
- * @property {number} [missing] item 118: the value a stored effect that lacks this param gets (else default)
+ * @property {number} [missing] item 118: the value a stored effect that lacks this param gets (else default);
+ *                              item 134: the same for a stored synth (any kind of param)
  * @property {boolean} [hide]   item 118: no control shows it (an effect's sound version, "gen")
  * @property {boolean} mod
  */
@@ -273,6 +282,7 @@ export const DEFAULTS = Object.freeze({
  * @property {LfoShape[]} [lfos]
  * @property {LfoShape[]} [curves]                  synth: its drawn velocity and note curves (format 13)
  * @property {Object<string, string>} [padNames]   drum kits: names for pads, by pad id
+ * @property {Object<string, string>} [macroNames] synth: names for macros, by macro id (item 134)
  * @property {Object<string, SoundRef>} [padSounds] drum kits: pads that play a bank sound, by pad id
  * @property {SoundRef} [sound]                     samplers: the sound the preset is built on
  * @property {string} [genre]                       item 81: the style of the preset pack it came from (a Defs.presets.genres id)
@@ -556,6 +566,9 @@ export const DEFAULTS = Object.freeze({
  *                                              velocity curve, the note curve); [] on other kinds
  * @property {Object<string, string>} padNames  drums only: names the player gave pads, by pad id;
  *                                              a pad not in it shows the name of its drum type
+ * @property {Object<string, string>} [macroNames]  synth only (format 19, item 134): names the player
+ *                                              gave macros, by macro id ('macro1'...); left out when
+ *                                              none has one; a macro not in it shows its own name
  * @property {SoundRef|null} sound               sampler only: the sound it plays (null = none, silence);
  *                                              null on every other kind
  * @property {Object<string, SoundRef>} padSounds  drums only: pads that play a sound from the bank
