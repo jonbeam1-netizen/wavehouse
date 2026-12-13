@@ -912,6 +912,8 @@
     {"name": "browser-fold-track", "value": "0.04em", "about": "Item 94: the letter spacing of a Browser section's caption name (a touch tighter than elsewhere, so \"This song's sounds\" and its count fit beside the arrow).", "group": "Browser sections (item 84)"},
     {"name": "browser-drop-line", "value": "#e8b24a", "about": "Item 151: the bright line in the gap where a Browser section dragged by its caption band will land.", "group": "Browser sections (item 84)"},
     {"name": "browser-grip", "value": "#77736b", "about": "Item 151: the grip of dots at the right end of a Browser section's caption band (the band drags the section to another place).", "group": "Browser sections (item 84)"},
+    {"name": "browser-kind-head-h", "value": "1.5rem", "about": "Item 144: the height of a kind heading in the Browser's Drum hits (Kicks, Snares, ...; a button that shows or hides that kind).", "group": "Browser sections (item 84)"},
+    {"name": "browser-style-text", "value": "#77736b", "about": "Item 144: the small style captions inside an open kind of Drum hits (All-round, Trap, ..., Older sounds).", "group": "Browser sections (item 84)"},
     {"name": "phone-touch", "value": "40px", "about": "Item 64: the least height and width of anything a finger taps in phone mode (buttons, tabs, steps, knobs).", "group": "Phone (item 64)"},
     {"name": "phone-fs-min", "value": "12px", "about": "The smallest text in phone mode: the two smallest text sizes are raised to this.", "group": "Phone (item 64)"},
     {"name": "phone-row-h", "value": "44px", "about": "Height of a row of the phone's top bar.", "group": "Phone (item 64)"},

@@ -179,7 +179,8 @@ export function createSamplerActions(deps) {
     const forPad = t.kind === 'drums' && pad >= 0;
     if (!forPad && t.kind !== 'sampler') return;
     // Every sound to step through: the song's loaded sounds ("file:<id>"), then the built-in ones.
-    const list = [...Object.keys(store.song.sounds || {}).map((k) => 'file:' + k), ...(defs.sounds ? defs.sounds.list : []).map((s) => s.id)];
+    // (Item 144: the new kits' drum hits, browserOnly, are in the Browser only, not in this list.)
+    const list = [...Object.keys(store.song.sounds || {}).map((k) => 'file:' + k), ...(defs.sounds ? defs.sounds.list : []).filter((s) => !s.browserOnly).map((s) => s.id)];
     let id = typeof a.id === 'string' ? a.id : '';
     if (a.dir !== undefined) {
       // The arrows: the next or previous sound, round and round.
@@ -245,7 +246,7 @@ export function createSamplerActions(deps) {
         ui.presetOpen = false;
         if (t && ui.selectedTrack !== trackId && instWindowOf(ui.win, trackId) === '') deps.select(trackId);
         // Its small pictures: every built-in sound, made once, and every loaded sound this PC holds.
-        if (ui.soundMenu) { fetchSounds((defs.sounds ? defs.sounds.list : []).map((s) => s.id)); ensureShown(); }
+        if (ui.soundMenu) { fetchSounds((defs.sounds ? defs.sounds.list : []).filter((s) => !s.browserOnly).map((s) => s.id)); ensureShown(); }
         redraw('header');
         redraw('inst');
         return true;

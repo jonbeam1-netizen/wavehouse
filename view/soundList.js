@@ -73,8 +73,9 @@ export function createSearchBox(queryKey, words) {
   search.type = 'search';
   // Item 91: the words say what the box finds: the synth sounds by name, kind or style; the other
   // lists by name or kind; My sounds by name only.
-  const key = !queryKey ? 'browser.searchHolder' : queryKey === 'mine' ? 'browser.searchHolderName' : 'browser.searchHolderKind';
-  const fallback = !queryKey ? 'Name, kind or style' : queryKey === 'mine' ? 'Search by name' : 'Name or kind';
+  // Item 144: the built-in sounds' box finds drum hits by their style too ("trap kick").
+  const key = !queryKey || queryKey === 'bank' ? 'browser.searchHolder' : queryKey === 'mine' ? 'browser.searchHolderName' : 'browser.searchHolderKind';
+  const fallback = !queryKey || queryKey === 'bank' ? 'Name, kind or style' : queryKey === 'mine' ? 'Search by name' : 'Name or kind';
   search.placeholder = words && typeof words[key] === 'string' ? words[key] : fallback;
   search.setAttribute('aria-label', search.placeholder);
   if (queryKey) { search.dataset.live = ACTION_BROWSER_SEARCH; search.dataset.id = queryKey; }

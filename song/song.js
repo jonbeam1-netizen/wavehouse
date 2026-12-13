@@ -396,6 +396,10 @@ export const DEFAULTS = Object.freeze({
  * @property {string} name
  * @property {string} group
  * @property {string} kind   its heading in the Browser's Drum hits list (item 150; '' = none)
+ * @property {string} style  item 144: the style it belongs to (an id of drumParams "styles": a new kit's
+ *                          drum hits); '' for the sounds of data/sounds.json itself ("Older sounds")
+ * @property {boolean} browserOnly   item 144: listed in the Browser only, not in the sampler's sound list
+ *                          (the new kits' 254 drum hits); it works everywhere a built-in sound does
  * @property {number} root   the key it was made at
  * @property {Object} make
  */

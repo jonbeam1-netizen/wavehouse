@@ -116,6 +116,9 @@ export function addDrumCandidates(raw, candidates) {
  * each kit's sounds one family named after the kit (item 146: each type with the sound's "kind" and
  * the file's kit style), and tuning engine.drums.pads gets
  * { model: 'layered', recipe } with the file's gainDb added to the recipe's own. Changes `raw` in place.
+ * Item 144: every sound is also a built-in sound of the Browser's Drum hits (data/sounds.json gets
+ * one entry per sound, after its own: id "drum-<sound id>", made as one hit of that drum type, with
+ * its kind and its kit's style; browserOnly, so the sampler's sound list keeps its short list).
  * @param {Object<string, any>} raw
  * @param {any[]} kits   the parsed kit files
  * @returns {void}
@@ -127,6 +130,13 @@ export function addDrumKits(raw, kits) {
   const taken = new Set([...(dp.pads || []).map((/** @type {any} */ p) => p.id), ...(dp.padTypes || []).map((/** @type {any} */ p) => p.id), ...(dp.types || []).map((/** @type {any} */ t) => t.id), ...Object.keys(pads)]);
   dp.types = Array.isArray(dp.types) ? dp.types.slice() : [];
   dp.families = Array.isArray(dp.families) ? dp.families.slice() : [];
+  // Item 144: the Browser's sounds of these drums (one hit on the first pad; the pad's knobs are at
+  // their defaults and the hit is scaled to the sound bank's peak, so which pad does not matter).
+  const snd = raw.sounds && typeof raw.sounds === 'object' ? raw.sounds : null;
+  const hitPad = Array.isArray(dp.pads) && dp.pads[0] && typeof dp.pads[0].id === 'string' ? dp.pads[0].id : '';
+  /** @type {any[]} */
+  const hits = [];
+  const soundIds = new Set(snd && Array.isArray(snd.sounds) ? snd.sounds.map((/** @type {any} */ x) => x && x.id) : []);
   for (const kit of kits) {
     const gain = kit && typeof kit.gainDb === 'number' && Number.isFinite(kit.gainDb) ? kit.gainDb : 0;
     /** @type {string[]} */
@@ -141,6 +151,15 @@ export function addDrumKits(raw, kits) {
         id: s.id, name: typeof s.name === 'string' && s.name ? s.name : s.id, icon: typeof s.for === 'string' && s.for ? s.for : 'kick',
         kind: typeof s.kind === 'string' ? s.kind : '', style: kit.kit && typeof kit.kit.style === 'string' && kit.kit.style ? kit.kit.style : 'old',
       });
+      const hitId = 'drum-' + s.id;
+      if (snd && hitPad && !soundIds.has(hitId)) {
+        soundIds.add(hitId);
+        hits.push({
+          id: hitId, name: typeof s.name === 'string' && s.name ? s.name : s.id, group: 'Drums', kind: typeof s.kind === 'string' ? s.kind : '',
+          style: kit.kit && typeof kit.kit.style === 'string' && kit.kit.style ? kit.kit.style : 'old', browserOnly: true, root: 60,
+          make: { from: 'drum', pad: hitPad, drum: s.id },
+        });
+      }
       const own = typeof s.recipe.gainDb === 'number' ? s.recipe.gainDb : 0;
       pads[s.id] = { model: 'layered', recipe: gain === 0 ? s.recipe : Object.assign({}, s.recipe, { gainDb: Math.round((own + gain) * 100) / 100 }) };
     }
@@ -151,6 +170,7 @@ export function addDrumKits(raw, kits) {
     if (ids.length && same) same.types = same.types.concat(ids);
     else if (ids.length) dp.families.push({ name: fam, types: ids });
   }
+  if (snd && hits.length) raw.sounds = Object.assign({}, snd, { sounds: (Array.isArray(snd.sounds) ? snd.sounds : []).concat(hits) });
 }
 
 /**

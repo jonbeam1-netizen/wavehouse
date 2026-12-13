@@ -36,7 +36,8 @@ const GROUP_NAMES = Object.freeze({ Drums: 'Drum hits', 'One-shots': 'One-shots'
  */
 export function createSoundPicker(ctx) {
   const defs = ctx.defs;
-  const list = defs.sounds ? defs.sounds.list : [];
+  // Item 144: the new kits' drum hits (browserOnly) are in the Browser only; this list keeps its size.
+  const list = defs.sounds ? defs.sounds.list.filter((s) => !s.browserOnly) : [];
   const pop = W.el('div', 'smp-pick-pop');
   pop.hidden = true;
   const backdrop = W.el('div', 'choice-backdrop');

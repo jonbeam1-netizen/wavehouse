@@ -142,6 +142,8 @@ export async function checkItem151(win, d, t) {
 
     // A press on a band still folds and opens it.
     const wasFolded = d.ui().browserFolded.includes('synth');
+    cap('synth').scrollIntoView({ block: 'center' });
+    await shown(d);
     press(win, cap('synth'));
     await shown(d);
     const nowFolded = d.ui().browserFolded.includes('synth');
@@ -175,6 +177,203 @@ export async function checkItem151(win, d, t) {
       JSON.stringify({ screen: onScreen(), saved: saved() }));
 
     check(P + 'moving the sections never changes the song', JSON.stringify(d.song()) === songBefore);
+    check(P + 'the speakers stay silent (muted)', d.outputPeakNow() === 0, String(d.outputPeakNow()));
+  }
+}
+
+// Item 144, the new kits' layered drum sounds in the Browser's Drum hits, driven with real presses
+// and a real drag:
+//   - every layered drum type of the new kits (data/drumRecipes) is one Browser drum hit, under the
+//     heading of its kind and the caption of its style; the old hits stand last, under "Older sounds"
+//   - every kind folds to its heading (all folded for a new player), so the list is short; a press on
+//     a heading opens it (its sounds by style, in the styles' order), kept on this PC; a press folds it
+//   - the search finds a drum hit by its name, kind and style ("trap kick") and opens the kinds it
+//     finds sounds in
+//   - a press on a new drum hit plays it (the preview count and level move; the speakers stay silent)
+//   - one dropped on a kit's pad row: that pad plays it (one undo step); the load button gives it to
+//     the selected kit's picked pad; on a sampler (dropped on empty space) it is that sampler's sound
+// It does not prove how anything looks or sounds.
+
+/**
+ * @param {any} win
+ * @param {any} d
+ * @param {{check: (name: string, pass: boolean, detail?: string) => void, sleep: (ms: number) => Promise<void>,
+ *          until: (test: () => boolean, ms: number) => Promise<boolean>, shown: (d: any) => Promise<boolean>,
+ *          press: (win: any, el: Element) => void}} t
+ * @returns {Promise<void>}
+ */
+export async function checkItem144(win, d, t) {
+  const { check, sleep, until, shown, press } = t;
+  const doc = win.document;
+  const P = 'item 144: ';
+  const SET_KEY = 'wavehouse.v' + SAVE_VERSION;
+  const keptSet = win.localStorage.getItem(SET_KEY);
+  const keptKinds = (d.ui().drumKindsOpen || []).slice();
+  const keptFolded = d.ui().browserFolded.slice();
+  try {
+    await run();
+  } catch (err) {
+    check(P + 'the checks ran to the end', false, String(err && /** @type {any} */ (err).stack ? /** @type {any} */ (err).stack : err).slice(0, 400));
+  }
+  d.act('browserSearch', { id: 'bank', value: '' });
+  for (const id of new Set([...keptKinds, ...(d.ui().drumKindsOpen || [])])) if (keptKinds.includes(id) !== d.ui().drumKindsOpen.includes(id)) d.act('browserKind', { id });
+  for (const id of FIRST) if (d.ui().browserFolded.includes(id) !== keptFolded.includes(id)) d.act('browserFold', { id });
+  if (keptSet === null) win.localStorage.removeItem(SET_KEY); else win.localStorage.setItem(SET_KEY, keptSet);
+  await shown(d);
+
+  /** @returns {Promise<void>} */
+  async function run() {
+    for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+    d.act('cancel');
+    d.act('newSong');
+    await sleep(400);
+    if (!d.ui().browserOpen) d.act('paneToggle', { id: 'browser' });
+    if (d.ui().browserFolded.includes('bank')) d.act('browserFold', { id: 'bank' });
+    d.act('browserSearch', { id: 'bank', value: '' });
+    for (const id of (d.ui().drumKindsOpen || []).slice()) d.act('browserKind', { id });
+    await shown(d);
+    const defs = d.defs();
+    const ui = () => d.ui();
+    const song = () => d.song();
+    const sec = /** @type {HTMLElement} */ (doc.querySelector('.browser-pane .browser-sec-bank'));
+    /** @param {string} sel @returns {HTMLElement[]} */
+    const visible = (sel) => /** @type {HTMLElement[]} */ ([...sec.querySelectorAll(sel)].filter((e) => e.getClientRects().length > 0));
+    /** @param {string} kind @returns {HTMLElement|null} */
+    const head = (kind) => /** @type {HTMLElement|null} */ (sec.querySelector('.browser-kind-head[data-id="' + kind + '"]'));
+    const saved = () => { try { return JSON.parse(win.localStorage.getItem(SET_KEY) || '{}').browserKindsOpen; } catch (e) { return null; } };
+
+    // ---- every new drum type is a Browser drum hit, under its kind and style
+    const layered = defs.drums.types.filter((/** @type {any} */ x) => x.style && x.style !== 'old' && defs.drums.styles.some((/** @type {any} */ s) => s.id === x.style));
+    const styleName = (/** @type {string} */ id) => { const s = defs.drums.styles.find((/** @type {any} */ x) => x.id === id); return s ? s.name : ''; };
+    let wrong = [];
+    for (const x of layered) {
+      const el = sec.querySelector('.sound-item[data-id="bank:drum-' + x.id + '"]');
+      const box = el ? el.closest('.browser-kind-box') : null;
+      const kindHead = box ? box.previousElementSibling : null;
+      const list = el ? el.closest('.sound-list') : null;
+      const cap = list ? list.previousElementSibling : null;
+      const ok = !!el && !!kindHead && /** @type {any} */ (kindHead).dataset.id === x.kind && !!cap && cap.classList.contains('browser-style-sub') && cap.textContent === styleName(x.style)
+        && !!defs.sounds.byId['drum-' + x.id] && defs.sounds.byId['drum-' + x.id].browserOnly === true;
+      if (!ok) wrong.push(x.id);
+    }
+    check(P + 'every layered drum sound of the new kits (' + layered.length + ') is a Browser drum hit, under the heading of its kind and the caption of its style',
+      layered.length === 254 && wrong.length === 0, wrong.slice(0, 8).join(' '));
+    const old = defs.sounds.list.filter((/** @type {any} */ s) => s.group === 'Drums' && !s.browserOnly);
+    wrong = old.filter((/** @type {any} */ s) => {
+      const el = sec.querySelector('.sound-item[data-id="bank:' + s.id + '"]');
+      const list = el ? el.closest('.sound-list') : null;
+      const cap = list ? list.previousElementSibling : null;
+      return !cap || cap.textContent !== 'Older sounds' || list.nextElementSibling !== null;
+    }).map((/** @type {any} */ s) => s.id);
+    check(P + 'the ' + old.length + ' older drum hits stand last in their kind, under "Older sounds"', old.length >= 20 && wrong.length === 0, wrong.join(' '));
+    check(P + 'the sampler\'s own sound list keeps its short list (the new drum hits are in the Browser only)',
+      defs.sounds.list.filter((/** @type {any} */ s) => !s.browserOnly).length === defs.sounds.list.length - layered.length);
+
+    // ---- folded by kind
+    sec.scrollIntoView({ block: 'start' });
+    await shown(d);
+    const heads = visible('.browser-kind-head');
+    const oneShots = defs.sounds.list.filter((/** @type {any} */ s) => !s.kind).length;
+    check(P + 'all kinds start folded: ' + heads.length + ' headings with a count, and only the one-shots\' sounds show (not ' + defs.sounds.list.length + ' lines)',
+      heads.length === (defs.sounds.kinds || []).length && heads.every((h) => /· \d+$/.test(h.textContent || '') && h.getAttribute('aria-expanded') === 'false')
+      && visible('.sound-item[data-id^="bank:"]').length === oneShots, JSON.stringify({ heads: heads.length, shown: visible('.sound-item[data-id^="bank:"]').length, oneShots }));
+    const kicks = head('kicks');
+    if (kicks) { kicks.scrollIntoView({ block: 'start' }); press(win, kicks); }
+    await shown(d);
+    const kickSounds = defs.sounds.list.filter((/** @type {any} */ s) => s.kind === 'kicks');
+    const shownNow = visible('.sound-item[data-id^="bank:"]').filter((e) => !!e.closest('.browser-kind-box'));
+    const caps = visible('.browser-style-sub').map((e) => e.textContent);
+    const wantCaps = [...defs.drums.styles.filter((/** @type {any} */ s) => s.id !== 'old' && kickSounds.some((/** @type {any} */ k) => k.style === s.id)).map((/** @type {any} */ s) => s.name), 'Older sounds'];
+    check(P + 'a press on "Kicks" opens it: its ' + kickSounds.length + ' sounds under their styles, in the styles\' order, Older sounds last; kept on this PC',
+      !!kicks && kicks.getAttribute('aria-expanded') === 'true' && shownNow.length === kickSounds.length && caps.join() === wantCaps.join() && JSON.stringify(saved()) === '["kicks"]',
+      JSON.stringify({ shown: shownNow.length, caps, saved: saved() }));
+    check(P + 'the Kicks heading says how many it holds', !!kicks && (kicks.textContent || '').endsWith('· ' + kickSounds.length), kicks ? kicks.textContent || '' : '');
+
+    // ---- search by name, kind and style
+    const box = /** @type {HTMLInputElement} */ (sec.querySelector('.sound-search'));
+    box.focus();
+    box.value = 'trap snare';
+    box.dispatchEvent(new win.Event('input', { bubbles: true }));
+    await shown(d);
+    const found = visible('.sound-item[data-id^="bank:"]').map((e) => (e.dataset.id || '').slice(5));
+    const trapSnares = defs.sounds.list.filter((/** @type {any} */ s) => s.style === 'Trap' && s.kind === 'snares').map((/** @type {any} */ s) => s.id);
+    check(P + 'the search "trap snare" shows the Trap snares (their kind opened by the search), and nothing else',
+      found.length > 0 && found.length === trapSnares.length && found.every((id) => trapSnares.includes(id)) && (head('snares') || { getAttribute: () => '' }).getAttribute('aria-expanded') === 'true',
+      JSON.stringify({ found: found.slice(0, 8), want: trapSnares.length }));
+    box.value = '';
+    box.dispatchEvent(new win.Event('input', { bubbles: true }));
+    box.blur();
+    await shown(d);
+    check(P + 'the search cleared: Snares folded again, Kicks still open', !!head('snares') && head('snares').getAttribute('aria-expanded') === 'false' && !!kicks && kicks.getAttribute('aria-expanded') === 'true');
+
+    // ---- a press plays it
+    const hitId = 'bank:drum-tr-kick-a';
+    const hit = /** @type {HTMLElement|null} */ (sec.querySelector('.sound-item[data-id="' + hitId + '"]'));
+    const hash0 = d.hash();
+    const count0 = d.meter().previews || 0;
+    if (hit) { hit.scrollIntoView({ block: 'center' }); await shown(d); press(win, hit); }
+    let peak = 0;
+    const heard = await until(() => { const m = d.meter(); peak = Math.max(peak, m.previewPeak || 0); return (m.previews || 0) > count0 && peak > 0.0005; }, 8000);
+    await shown(d);
+    check(P + 'a press on a new drum hit (Trap\'s Kick A) plays it (the preview count and level move), lit while heard; the speakers stay silent; the song unchanged',
+      !!hit && heard && d.outputPeakNow() === 0 && d.hash() === hash0, JSON.stringify({ hit: !!hit, previews: d.meter().previews, peak, out: d.outputPeakNow() }));
+    await sleep(1800);
+
+    // ---- dropped on a kit's pad row
+    const drums = song().trackOrder.find((/** @type {string} */ id) => song().tracks[id].kind === 'drums') || '';
+    d.windows.show('sequencer');
+    d.windows.max('sequencer');
+    if (drums && !ui().seqKitOpen.has(drums)) d.act('seqFold', { id: drums });
+    await sleep(200);
+    await shown(d);
+    const padIx = 2;
+    const pad = defs.drums.pads[padIx];
+    const row = /** @type {HTMLElement|undefined} */ ([...doc.querySelectorAll('.seq-name-row')].find((e) => /** @type {any} */ (e).dataset.dropZone === 'pad:' + drums + ':' + padIx));
+    if (hit) hit.scrollIntoView({ block: 'center' });
+    await shown(d);
+    const tracksBefore = song().trackOrder.length;
+    if (row && hit) {
+      const r0 = hit.getBoundingClientRect();
+      const rr = row.getBoundingClientRect();
+      const root = doc.getElementById('game') || doc.body;
+      const ev = (/** @type {string} */ type, /** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ buttons) =>
+        new win.PointerEvent(type, { clientX: x, clientY: y, button: 0, buttons, pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: true, cancelable: true });
+      const x0 = r0.left + r0.width / 2; const y0 = r0.top + r0.height / 2;
+      const x1 = rr.left + rr.width * 0.6; const y1 = rr.top + rr.height / 2;
+      hit.dispatchEvent(ev('pointerdown', x0, y0, 1));
+      for (const f of [0.1, 0.5, 0.9, 1]) { root.dispatchEvent(ev('pointermove', x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, 1)); await sleep(40); }
+      root.dispatchEvent(ev('pointerup', x1, y1, 0));
+      await sleep(150);
+    }
+    const got = drums ? song().tracks[drums].padSounds[pad.id] : null;
+    const onPad = !!got && got.kind === 'builtin' && got.id === 'drum-tr-kick-a' && song().trackOrder.length === tracksBefore;
+    d.act('undo');
+    await sleep(50);
+    check(P + 'a new drum hit dropped on a kit\'s pad row: that pad plays it (no new instrument); one undo takes it back',
+      !!row && !!hit && onPad && !song().tracks[drums].padSounds[pad.id], JSON.stringify({ row: !!row, hit: !!hit, got, n: song().trackOrder.length }));
+
+    // ---- the load button: onto the selected kit's picked pad
+    d.act('trackSelect', { id: drums });
+    d.windows.hide('sequencer');
+    if (hit) hit.scrollIntoView({ block: 'center' });
+    await shown(d);
+    const loadBtn = /** @type {HTMLElement|null} */ (hit && hit.parentElement ? hit.parentElement.querySelector('.sound-load') : null);
+    if (loadBtn) press(win, loadBtn);
+    await shown(d);
+    const picked = ui().pad[drums] || 0;
+    const onPicked = drums ? song().tracks[drums].padSounds[defs.drums.pads[picked].id] : null;
+    check(P + 'the load button beside a new drum hit gives it to the selected kit\'s picked pad', !!loadBtn && !!onPicked && onPicked.id === 'drum-tr-kick-a', JSON.stringify(onPicked));
+    if (onPicked) d.act('undo');
+
+    // ---- on empty space: a new sampler with it
+    const before = song().trackOrder.length;
+    d.act('soundDrop', { sound: hitId, zone: 'sequencer' });
+    await shown(d);
+    const added = song().trackOrder.length === before + 1 ? song().tracks[song().trackOrder[song().trackOrder.length - 1]] : null;
+    check(P + 'dropped on the sequencer\'s empty space it is a new sampler playing that drum hit', !!added && added.kind === 'sampler' && !!added.sound && added.sound.id === 'drum-tr-kick-a',
+      JSON.stringify(added ? { kind: added.kind, sound: added.sound } : null));
+    if (added) d.act('undo');
+    await shown(d);
     check(P + 'the speakers stay silent (muted)', d.outputPeakNow() === 0, String(d.outputPeakNow()));
   }
 }

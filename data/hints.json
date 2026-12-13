@@ -437,7 +437,7 @@
     },
     "browser.search": {
       "name": "Search",
-      "text": "Type to find a sound by its name. Synth sounds are also found by their kind or style: trap bass."
+      "text": "Type to find a sound by its name. Synth sounds and drum hits are also found by their kind or style: trap bass, trap kick."
     },
     "browser.sound": {
       "text": "Click to hear it. Double-click it, or click its arrow, to load it.",
@@ -470,6 +470,10 @@
     "browser.fold": {
       "text": "A section of the Browser. Click its caption to close it to this one line, or to open it again. Drag the caption up or down to move the section. Kept on this PC.",
       "how": "Click: open or close · Drag: move this section"
+    },
+    "browser.kind": {
+      "text": "One kind of drum hit. Click to show or hide its sounds, sorted by style (Older sounds last). Kept on this PC.",
+      "how": "Click: show or hide"
     },
     "browser.orderReset": {
       "name": "Default order",
@@ -1093,6 +1097,7 @@
     "browser.help": "Click a sound to hear it. Double-click it, or click the arrow beside it, to load it on the selected instrument. Drag it onto an instrument in the sequencer to change its sound, onto a pad row of a kit for that pad, or onto the sequencer’s last line for a new instrument.",
     "browser.noMatch": "No sound with that name here.",
     "browser.orderReset": "↺ Order",
+    "browser.olderSounds": "Older sounds",
     "browser.searchHolder": "Name, kind or style",
     "browser.searchHolderKind": "Name or kind",
     "browser.searchHolderName": "Search by name",

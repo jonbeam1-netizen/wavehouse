@@ -144,6 +144,8 @@ async function boot() {
   ui.browserFolded = settings.browserFolded.slice();
   // Item 151: the order of its sections, as this player dragged them (the first order when none).
   ui.browserOrder = browserOrderOf(settings.browserOrder);
+  // Item 144: the kinds of Drum hits this player opened.
+  ui.drumKindsOpen = settings.browserKindsOpen.slice();
   // Batch 3 (items 22 A, C): the snaps and the new note length this player starts with.
   applyPrefs(ui, settings);
   const autosave = createAutosave({

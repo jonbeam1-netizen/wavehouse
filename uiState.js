@@ -84,6 +84,8 @@ import { createWinState } from './windows.js';
  *                                           'synth', 'kits', 'smp', 'bank'); this player's own, kept on this PC
  * @property {string[]} browserOrder        item 151: the Browser's sections top to bottom (every id of
  *                                           BROWSER_SECTIONS once); this player's own, kept on this PC
+ * @property {string[]} drumKindsOpen       item 144: the kinds of the Browser's Drum hits that are open (each kind
+ *                                           folds to its heading, all folded at first); kept on this PC
  * @property {{id: string, over: number|null}|null} browserDrag   item 151: the Browser section being dragged by
  *                                           its caption to a new place (over: the place of the section under the
  *                                           pointer, or null), or null
@@ -440,6 +442,7 @@ export function createUiState() {
     browserFolded: ['own', 'mine'],
     browserOrder: BROWSER_SECTIONS.slice(),
     browserDrag: null,
+    drumKindsOpen: [],
     olderKitsOpen: false,
     mine: { count: 0, version: 0, ask: null, renaming: '', confirm: '', gone: null, note: null },
     prefs: { pcOctave: 0, rollSnap: 24, plSnap: 'beat', noteLen: 24 },

@@ -97,7 +97,7 @@ import { checkItem124 } from './item124.js';
 import { checkItem133 } from './item133.js';
 import { checkItem134 } from './item134.js';
 import { checkItem146 } from './item146.js';
-import { checkItem151 } from './item151.js';
+import { checkItem151, checkItem144 } from './item151.js';
 import { checkRealHand } from './realhand.js';
 import { handPress, handNotes } from './hand.js';
 import { checkItem90And93 } from './item90.js';
@@ -282,6 +282,7 @@ async function main() {
   // ?only=item151: only the checks of the Browser pass (items 151, 144, 143).
   if (ONLY === 'item151') {
     await checkItem151(win, d, { check, sleep, until, shown, press });
+    await checkItem144(win, d, { check, sleep, until, shown, press });
     check('every press landed where a real mouse would (nothing lay on top of the button pressed)', handNotes.length === 0, handNotes.length + ': ' + handNotes.slice(0, 24).join(' | '));
     check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
     frame.remove();
@@ -479,6 +480,7 @@ async function main() {
   await checkItem134(win, d, { check, sleep, until, shown });
   await checkItem146(win, d, { check, sleep, until, shown });
   await checkItem151(win, d, { check, sleep, until, shown, press });
+  await checkItem144(win, d, { check, sleep, until, shown, press });
   await checkRealHand(win, d, { check, sleep, until, shown });
   await checkBatch6(win, d);
   await checkTouch(win, d, { check, sleep, until, shown });
@@ -542,6 +544,9 @@ async function checkBatch1(win, d) {
   const synthId = (presets.synth.find((/** @type {any} */ p) => p.id !== 'init' && p.tag === 'bass') || presets.synth[1]).id;
   const kitId = presets.drums[presets.drums.length - 1].id;
   const bankId = 'bank:' + d.defs().sounds.list[0].id;
+  // Item 144: the drum hits fold by kind (all folded at first): open the first sound's kind.
+  const bankKind = d.defs().sounds.list[0].kind;
+  if (bankKind && !(ui().drumKindsOpen || []).includes(bankKind)) d.act('browserKind', { id: bankKind });
 
   // ---- 23 G: a click plays it, and nothing else.
   const hash0 = d.hash();
@@ -666,7 +671,11 @@ async function checkBatch1(win, d) {
     bankShown.length + ' shown');
   if (bankBox) await type(bankBox, '');
   bankBox && bankBox.blur();
-  check('batch 1: cleared, every list shows all its sounds again', visible('.browser-pane .sound-item[data-id^="bank:"]').length === d.defs().sounds.list.length);
+  // (Item 144: every sound of the kinds that are open, and every one-shot; the other kinds stay folded.)
+  const openKinds = ui().drumKindsOpen || [];
+  const bankAll = d.defs().sounds.list.filter((/** @type {any} */ s) => !s.kind || openKinds.includes(s.kind)).length;
+  check('batch 1: cleared, every list shows all its sounds again (the built-in sounds: those of the open kinds)', visible('.browser-pane .sound-item[data-id^="bank:"]').length === bankAll,
+    visible('.browser-pane .sound-item[data-id^="bank:"]').length + ' of ' + bankAll);
 
   // ---- 23 D: PC key letters.
   const pk = ui().pcKeys || [];
@@ -1759,6 +1768,9 @@ async function checkSamplerScreens(win, d, ids) {
   await shown(d);
   const pad = d.defs().drums.pads[3];
   const row = [...doc.querySelectorAll('.seq-name-row')].find((e) => /** @type {any} */ (e).dataset.dropZone === 'pad:' + ids.drums + ':3');
+  // (Item 144: the shaker's kind open, as the drum hits fold by kind.)
+  const shakerKind = (d.defs().sounds.byId.shaker || { kind: '' }).kind;
+  if (shakerKind && !(ui().drumKindsOpen || []).includes(shakerKind)) { d.act('browserKind', { id: shakerKind }); await shown(d); }
   const item = doc.querySelector('.browser-pane .sound-item[data-sound="bank:shaker"]');
   if (item) item.scrollIntoView({ block: 'center' });
   await sleep(100);

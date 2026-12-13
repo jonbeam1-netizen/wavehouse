@@ -835,6 +835,11 @@ export const ACTION_BROWSER_FOLD = 'browserFold';
  */
 export const ACTION_BROWSER_ORDER_RESET = 'browserOrderReset';
 /**
+ * Item 144: open or fold one kind of the Browser's Drum hits (Kicks, Snares, ...) under its heading.
+ * Kept on this PC, never in the song. { id: a kind id of data/sounds.json "kinds", 'other' for the rest }
+ */
+export const ACTION_BROWSER_KIND = 'browserKind';
+/**
  * Item 149 stage 3: open or close the "Older kits" heading of a kit list (the drum window's Kits and
  * the Browser's Drum kits; one switch for both). This player's own, not kept, never in the song. {}
  */

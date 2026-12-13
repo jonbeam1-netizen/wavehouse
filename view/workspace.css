@@ -271,12 +271,29 @@
 }
 .browser-pane .browser-sub::after { content: ''; flex: 1; height: 1px; background: var(--browser-sub-line); }
 .browser-pane .browser-sub[hidden] { display: none; }
-/* Item 150: the small headings by kind inside Drum hits (Kicks, Snares, ...): the same small
-   capitals, set in under their group's caption, a little lighter, without the rule. */
-.browser-pane .browser-sub.browser-kind-sub { display: block; margin-top: 0.3rem; padding-left: 0.75rem; font-weight: 600; opacity: 0.75;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.browser-pane .browser-sub.browser-kind-sub[hidden] { display: none; }
-.browser-pane .browser-sub.browser-kind-sub::after { display: none; }
+/* Item 150, item 144: the headings by kind inside Drum hits (Kicks, Snares, ...) are buttons that
+   fold their kind: an arrow in a box of its own width, the name in small capitals, how many sounds
+   it holds. Open, its sounds hang under it on a thin line, by style: a small caption per style. */
+.browser-kind-head {
+  display: flex; align-items: center; gap: 0.3rem; width: 100%; height: var(--browser-kind-head-h); padding: 0 0.3rem 0 0.2rem;
+  border: 0; border-radius: var(--r-1); background: none; color: var(--browser-sub-text); cursor: pointer; text-align: left;
+  font-size: var(--fs-2xs); font-weight: 650; letter-spacing: var(--track); text-transform: uppercase; white-space: nowrap;
+}
+.browser-kind-head:hover { background: var(--browser-row-hover); color: var(--browser-row-hover-text); }
+.browser-kind-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.browser-kind-head.is-open { color: var(--browser-head-text); }
+.browser-kind-head[hidden], .browser-kind-box[hidden] { display: none; }
+.browser-kind-mark { flex: none; width: 0.8rem; text-align: center; color: var(--browser-fold-mark); }
+.browser-kind-head:hover .browser-kind-mark, .browser-kind-head.is-open .browser-kind-mark { color: var(--sec-color, var(--browser-fold-mark)); }
+.browser-kind-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.browser-kind-count { flex: none; color: var(--browser-tag); font-variant-numeric: tabular-nums; letter-spacing: 0; text-transform: none; }
+.browser-kind-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.1rem; margin: 0 0 0.3rem 0.55rem; padding-left: 0.1rem; border-left: 1px solid var(--browser-sub-line); }
+.browser-style-sub {
+  margin: 0.2rem 0 0; padding: 0 0.3rem; color: var(--browser-style-text); font-size: var(--fs-2xs); font-weight: 600;
+  letter-spacing: 0.05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.browser-style-sub:first-child { margin-top: 0.1rem; }
+.browser-style-sub[hidden] { display: none; }
 .browser-pane .browser-hint { margin-top: 0; padding: 0 0.35rem; color: var(--browser-help-text); }
 
 /* ---- Show / hide toggles in the top bar ---- */

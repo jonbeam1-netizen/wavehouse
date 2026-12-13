@@ -40,6 +40,8 @@ const KEY = 'wavehouse.v' + SAVE_VERSION;
  *           ('own', 'mine', 'synth', 'kits', 'smp', 'bank'); kept on this PC, never in the song
  * @property {string[]} browserOrder   item 151: the Browser's sections top to bottom as this player dragged
  *           them (the same ids); [] = the first order (uiState.js BROWSER_SECTIONS); kept on this PC
+ * @property {string[]} browserKindsOpen   item 144: the kinds of the Browser's Drum hits this player opened
+ *           (ids of data/sounds.json "kinds"); kept on this PC
  */
 
 /** The PC piano's octave shift kept (the key map narrows it further: octaveMin..octaveMax). */
@@ -99,7 +101,7 @@ function cleanLayouts(raw) {
 export function defaultSettings() {
   return {
     volume: 1, muted: false, lastSongId: '', playerName: '', favourites: [], lfoShapes: [], doubleClick: 'reset', blockRoutes: true, acceptSounds: '', layouts: cleanLayouts(null),
-    metronome: false, countIn: 1, recSnap: false, midiInput: '', compact: true, preview: true, follow: true, scope: false, browserFolded: ['own', 'mine'], browserOrder: [],
+    metronome: false, countIn: 1, recSnap: false, midiInput: '', compact: true, preview: true, follow: true, scope: false, browserFolded: ['own', 'mine'], browserOrder: [], browserKindsOpen: [],
     pcOctave: 0, rollSnap: 24, plSnap: 'beat', noteLen: 24,
   };
 }
@@ -140,6 +142,7 @@ export function loadSettings() {
       if (typeof raw.scope === 'boolean') s.scope = raw.scope;
       if (Array.isArray(raw.browserFolded)) s.browserFolded = cleanFolded(raw.browserFolded);
       if (Array.isArray(raw.browserOrder)) s.browserOrder = cleanFolded(raw.browserOrder);
+      if (Array.isArray(raw.browserKindsOpen)) s.browserKindsOpen = cleanFolded(raw.browserKindsOpen);
       if (typeof raw.midiInput === 'string' && raw.midiInput.length <= MIDI_ID_MAX) s.midiInput = raw.midiInput;
       if (okOctave(raw.pcOctave)) s.pcOctave = raw.pcOctave;
       if (okRollSnap(raw.rollSnap)) s.rollSnap = raw.rollSnap;
@@ -186,6 +189,7 @@ export function saveSettings(settings) {
     scope: typeof settings.scope === 'boolean' ? settings.scope : prev.scope,
     browserFolded: Array.isArray(settings.browserFolded) ? cleanFolded(settings.browserFolded) : prev.browserFolded,
     browserOrder: Array.isArray(settings.browserOrder) ? cleanFolded(settings.browserOrder) : prev.browserOrder,
+    browserKindsOpen: Array.isArray(settings.browserKindsOpen) ? cleanFolded(settings.browserKindsOpen) : prev.browserKindsOpen,
     midiInput: typeof settings.midiInput === 'string' && settings.midiInput.length <= MIDI_ID_MAX ? settings.midiInput : prev.midiInput,
     pcOctave: okOctave(settings.pcOctave) ? settings.pcOctave : prev.pcOctave,
     rollSnap: okRollSnap(settings.rollSnap) ? settings.rollSnap : prev.rollSnap,

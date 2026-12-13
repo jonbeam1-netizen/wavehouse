@@ -391,7 +391,8 @@ function curveList(value) {
 }
 
 /**
- * The built-in sounds of data/sounds.json: { id, name, group, kind, root, make }, skipping entries
+ * The built-in sounds of data/sounds.json: { id, name, group, kind, style, browserOnly, root, make }
+ * (item 144: style and browserOnly come with the drum hits of the new kits, dataLoader.js), skipping entries
  * without an id and repeated ids. `make` is copied as it is (the engine reads it). `kinds`: the
  * headings of the Browser's Drum hits list in their order (item 150), repeats and entries without
  * an id or name skipped.
@@ -414,6 +415,8 @@ function soundList(value, kindsValue) {
       name: typeof item.name === 'string' ? item.name : id,
       group: typeof item.group === 'string' ? item.group : '',
       kind: typeof item.kind === 'string' ? item.kind : '',
+      style: typeof item.style === 'string' ? item.style : '',
+      browserOnly: item.browserOnly === true,
       root,
       make: item.make && typeof item.make === 'object' ? copyPlain(item.make) : {},
     };

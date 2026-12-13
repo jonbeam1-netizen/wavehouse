@@ -1140,7 +1140,7 @@ async function run() {
         const song = debug.song();
         const want = song.trackOrder.map((t) => song.tracks[t]).filter((t) => t.kind === 'sampler' && t.sound)
           .map((t) => (t.sound.kind === 'file' ? 'file:' + t.sound.id : t.sound.id)).filter((k) => !k.startsWith('file:') || debug.sounds.shelf.has(k.slice(5)));
-        if (ui.soundMenu) for (const s of debug.defs().sounds.list) want.push(s.id);
+        if (ui.soundMenu) for (const s of debug.defs().sounds.list) if (!s.browserOnly) want.push(s.id);
         if (want.every((id) => !!ui.sounds[id])) break;
         await fetch('../data/limits.json?wait=' + i, { cache: 'no-store' });
       }

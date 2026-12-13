@@ -26,7 +26,7 @@ import * as W from './widgets/index.js';
 import { createSoundList, createSearchBox } from './soundList.js';
 import { BANK } from './soundBank.js';
 import { createSongSoundList, takesFile } from './ownSounds.js';
-import { ACTION_PANE_TOGGLE, ACTION_BROWSER_FOLD, ACTION_BROWSER_ORDER_RESET } from '../input/actions.js';
+import { ACTION_PANE_TOGGLE, ACTION_BROWSER_FOLD, ACTION_BROWSER_ORDER_RESET, ACTION_BROWSER_KIND } from '../input/actions.js';
 import { BROWSER_SECTIONS, browserOrderOf } from '../uiState.js';
 import { kindIcon } from './drumIcons.js';
 import { createMyPresetsList } from './myPresetsList.js';
@@ -95,30 +95,67 @@ export function createBrowserPane(ctx) {
   // Item 150: a group whose sounds have a kind (the drum hits) is split under small headings, one
   // per kind, in the order of data/sounds.json "kinds"; a sound with no kind or an unknown one goes
   // under a last heading, Other. Headings with no sounds are left out.
+  // Item 144: the drum hits are also the new kits' 254 layered sounds (dataLoader.js). So the list
+  // stays short, each kind folds to its heading (a button with an arrow and its count; all folded at
+  // first, what the player opens is kept on this PC, ui.drumKindsOpen), and inside a kind the
+  // sounds stand under their style (All-round, Trap, ... as data/drumParams.json "styles"), the old
+  // hits of data/sounds.json last under "Older sounds". A search opens every kind it finds a sound in.
   const kindList = defs.sounds && defs.sounds.kinds ? defs.sounds.kinds : [];
+  const styleList = (defs.drums && defs.drums.styles ? defs.drums.styles : []).filter((x) => x.id !== 'old');
+  /** @param {import('../song/song.js').SoundDef} snd @returns {string} its style, '' for the older sounds */
+  const styleOf = (snd) => (styleList.some((x) => x.id === snd.style) ? snd.style : '');
+  /** @param {string} id @returns {string} */
+  const styleName = (id) => { const st = styleList.find((x) => x.id === id); return st ? st.name : say('browser.olderSounds', 'Older sounds'); };
   /**
    * @param {import('../song/song.js').SoundDef[]} items
    * @param {string} g
+   * @param {string} [kindName]   a drum hit's kind, found by the search too ("kicks")
    */
-  const bankList = (items, g) => createSoundList({ presets: /** @type {any} */ (items.map((s) => ({ id: BANK + s.id, name: s.name, kind: 'bank', tag: g, params: {} }))),
-    layout: 'column', kinds: false, bank: true, preview: true, queryKey: 'bank', search: false, words });
+  const bankList = (items, g, kindName) => createSoundList({ presets: /** @type {any} */ (items.map((x) => {
+    const st = styleOf(x);
+    return { id: BANK + x.id, name: x.name, kind: 'bank', tag: kindName || g, params: {}, genre: st, genreName: st ? styleName(st) : '' };
+  })), layout: 'column', kinds: false, bank: true, preview: true, queryKey: 'bank', search: false, words });
+  /**
+   * @typedef {{id: string, head: HTMLButtonElement, mark: HTMLElement, count: HTMLElement, box: HTMLElement,
+   *            styles: {cap: HTMLElement, l: ReturnType<typeof createSoundList>}[]}} KindPart
+   */
   const banks = groups.map((g) => {
     const cap = W.el('p', 'browser-sub', Object.prototype.hasOwnProperty.call(GROUP_NAMES, g) ? /** @type {any} */ (GROUP_NAMES)[g] : g);
-    const items = all.filter((s) => s.group === g);
-    /** @type {{cap: HTMLElement|null, l: ReturnType<typeof createSoundList>}[]} */
+    const items = all.filter((x) => x.group === g);
+    /** @type {{l: ReturnType<typeof createSoundList>}[]} */
     const subs = [];
-    if (items.some((s) => s.kind)) {
+    /** @type {KindPart[]} */
+    const kinds = [];
+    if (items.some((x) => x.kind)) {
       const known = (/** @type {string} */ k) => kindList.some((x) => x.id === k);
-      const heads = [...kindList.map((k) => ({ name: k.name, items: items.filter((s) => s.kind === k.id) })),
-        { name: 'Other', items: items.filter((s) => !known(s.kind)) }];
+      const heads = [...kindList.map((k) => ({ id: k.id, name: k.name, items: items.filter((x) => x.kind === k.id) })),
+        { id: 'other', name: 'Other', items: items.filter((x) => !known(x.kind)) }];
       for (const h of heads) {
         if (!h.items.length) continue;
-        subs.push({ cap: W.el('p', 'browser-sub browser-kind-sub', h.name), l: bankList(h.items, g) });
+        const head = /** @type {HTMLButtonElement} */ (W.el('button', 'browser-kind-head'));
+        head.type = 'button';
+        head.dataset.action = ACTION_BROWSER_KIND;
+        head.dataset.id = h.id;
+        head.dataset.hint = 'browser.kind|' + h.name;
+        const mark = W.el('span', 'browser-kind-mark', '▸');
+        const count = W.el('span', 'browser-kind-count');
+        head.append(mark, W.el('span', 'browser-kind-name', h.name), count);
+        const box = W.el('div', 'browser-kind-box');
+        /** @type {{cap: HTMLElement, l: ReturnType<typeof createSoundList>}[]} */
+        const styles = [];
+        for (const st of [...styleList.map((x) => x.id), '']) {
+          const mine = h.items.filter((x) => styleOf(x) === st);
+          if (!mine.length) continue;
+          const part = { cap: W.el('p', 'browser-style-sub', styleName(st)), l: bankList(mine, g, h.name) };
+          box.append(part.cap, part.l.el);
+          styles.push(part);
+        }
+        kinds.push({ id: h.id, head, mark, count, box, styles });
       }
     } else {
-      subs.push({ cap: null, l: bankList(items, g) });
+      subs.push({ l: bankList(items, g) });
     }
-    return { cap, subs };
+    return { cap, subs, kinds };
   });
   // One search box for all the built-in sounds (both groups), and one line when none matches.
   const bankSearch = createSearchBox('bank', words);
@@ -143,7 +180,8 @@ export function createBrowserPane(ctx) {
   const bankParts = [bankHead, bankSearch];
   for (const b of banks) {
     bankParts.push(b.cap);
-    for (const sub of b.subs) { if (sub.cap) bankParts.push(sub.cap); bankParts.push(sub.l.el); }
+    for (const k of b.kinds) bankParts.push(k.head, k.box);
+    for (const sub of b.subs) bankParts.push(sub.l.el);
   }
   bankParts.push(bankNone);
   /** @type {Object<string, HTMLElement>} */
@@ -209,20 +247,40 @@ export function createBrowserPane(ctx) {
       // A sampler's own sound is lit among the built-in sounds.
       const now = t && t.kind === 'sampler' && t.sound && t.sound.kind === 'builtin' ? BANK + t.sound.id : '';
       let any = 0;
+      const typed = ui.browserQuery ? ui.browserQuery.bank : '';
+      const searching = typed.trim() !== '';
+      const kindsOpen = ui.drumKindsOpen || [];
       for (const b of banks) {
         let inGroup = 0;
         for (const sub of b.subs) {
           const n = sub.l.update(ui, now);
           inGroup += n;
-          // A heading with nothing that matches the search hides too, and so does a group's caption.
-          if (sub.cap) sub.cap.hidden = n === 0;
           sub.l.el.hidden = n === 0;
+        }
+        // Item 144: a kind shows its heading (with how many sounds it holds, or the search found);
+        // open, its sounds by style. A heading with nothing that matches the search hides too, and
+        // so does a style caption with nothing under it, and a group's caption.
+        for (const k of b.kinds) {
+          let n = 0;
+          for (const st of k.styles) {
+            const m = st.l.update(ui, now);
+            n += m;
+            st.cap.hidden = m === 0;
+            st.l.el.hidden = m === 0;
+          }
+          inGroup += n;
+          const open = searching || kindsOpen.includes(k.id);
+          k.head.hidden = n === 0;
+          k.box.hidden = n === 0 || !open;
+          W.setText(k.mark, open ? '▾' : '▸');
+          W.setText(k.count, '· ' + n);
+          k.head.setAttribute('aria-expanded', open ? 'true' : 'false');
+          W.setClass(k.head, 'is-open', open);
         }
         any += inGroup;
         b.cap.hidden = inGroup === 0;
       }
       bankNone.hidden = any > 0;
-      const typed = ui.browserQuery ? ui.browserQuery.bank : '';
       if (document.activeElement !== bankSearch && bankSearch.value !== typed) bankSearch.value = typed;
       const mineList = /** @type {any} */ (defs).mine || [];
       mine.update(ui, mineList, patch && patch.id.startsWith(MINE) ? patch.id : '');

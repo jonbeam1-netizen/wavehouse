@@ -199,6 +199,18 @@ export function createBrowserActions(deps) {
         setOrder(order);
         return true;
       }
+      // Item 144: a kind of Drum hits opened or folded under its heading; kept on this PC.
+      case A.ACTION_BROWSER_KIND: {
+        const id = String(action.id || '');
+        const known = (defs.sounds && defs.sounds.kinds ? defs.sounds.kinds : []).some((k) => k.id === id) || id === 'other';
+        if (!known) return true;
+        const was = ui.drumKindsOpen.includes(id);
+        ui.drumKindsOpen = was ? ui.drumKindsOpen.filter((x) => x !== id) : [...ui.drumKindsOpen, id];
+        deps.settings.browserKindsOpen = ui.drumKindsOpen.slice();
+        deps.saveSettings(deps.settings);
+        redraw('browser');
+        return true;
+      }
       case A.ACTION_BROWSER_ORDER_RESET:
         setOrder(BROWSER_SECTIONS.slice());
         return true;
