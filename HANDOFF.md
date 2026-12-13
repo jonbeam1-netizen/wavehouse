@@ -190,7 +190,7 @@ Song core, then online play, then save and open (Opus, medium). Synth engine, ef
 
 ## Open list (every open item; details in the doc named)
 
-Next free item number: 144
+Next free item number: 145
 
 ### Starting questions (from the start prompt)
 
@@ -341,6 +341,7 @@ Next free item number: 144
 - 141 Piano roll Tools menu: the Strum strength box lies over "Up" (a click on Up changes the strength); older (Fable second check, 2026-12-12; archive/notes/check-0.010.md); not started -> HANDOFF
 - 142 Small: Escape in a macro's name box also closes the folded Macros panel (new with 134); macro names show about 7 letters (Jon's taste); sequencer row-pick strip half under the resize edge; My sounds row buttons cover half the name (older) (Fable second check, 2026-12-12; archive/notes/check-0.010.md); not started -> HANDOFF
 - 143 Browser sound filters (All / Favourites / Bass Lead Keys Pad Pluck FX; All styles / Trap House Lo-fi Techno Drum & Bass Cinematic) need to be more compact, better looking and better organised visually (Jon, 2026-12-12, picture); not started -> HANDOFF
+- 144 Rethink the browser's sound presets with the new drums (123), and remake the drum machine's presets/kits too (Jon, 2026-12-12: "re think those presets with our new drums too also remake the presets in our drum machine thing"); not started -> HANDOFF
 
 ### Added 2026-12-10, later
 
