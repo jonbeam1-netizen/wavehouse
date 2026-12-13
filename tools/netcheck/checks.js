@@ -171,9 +171,10 @@ export async function runNetChecks(timing, onResult) {
     return s.reason === 'full' && host.room.status().players.length === 4 || JSON.stringify(s);
   });
 
-  await check('this play-test speaks net protocol 22 and song format 21 (hello and accept carry the protocol; the song carries routes, its pan law, its automation clips, every instrument\'s arp, the name of its sound, every synth\'s drawn curves, the lanes\' mutes, names and colours, every block\'s mute, and every note\'s semis and mute; item 118: an effect\'s sound version; item 126: every pattern\'s length set by hand or Auto)', () => {
-    return PROTOCOL === 22 && FORMAT === 21 && make.hello('v', 'g', {}).protocol === 22 && make.accept('v').protocol === 22
-      && host.store.song.format === 21 && g1.store.song.format === 21
+  await check('this play-test speaks net protocol 23 and song format 22 (hello and accept carry the protocol; the song carries routes, its pan law, its automation clips, every instrument\'s arp, the name of its sound, every synth\'s drawn curves, the lanes\' mutes, names and colours, every block\'s mute, and every note\'s semis and mute; item 118: an effect\'s sound version; item 126: every pattern\'s length set by hand or Auto; item 149: every kit\'s 16 pads)', () => {
+    return PROTOCOL === 23 && FORMAT === 22 && make.hello('v', 'g', {}).protocol === 23 && make.accept('v').protocol === 23
+      && host.store.song.format === 22 && g1.store.song.format === 22
+      && g1.store.song.trackOrder.every((/** @type {string} */ id) => g1.store.song.tracks[id].kind !== 'drums' || g1.store.song.tracks[id].params['perc2.type'] !== undefined)
       && g1.store.song.trackOrder.every((/** @type {string} */ id) => g1.store.song.tracks[id].kind !== 'synth' || g1.store.song.tracks[id].params['lfo1.beatTimes'] !== undefined)
       && Object.values(g1.store.song.patterns).every((/** @type {any} */ p) => p.fixedSteps === null || typeof p.fixedSteps === 'number')
       && Object.values(g1.store.song.patterns).every((/** @type {any} */ p) => Object.values(p.parts).every((/** @type {any} */ part) => Object.values(part.notes).every((/** @type {any} */ n) => typeof n.semis === 'number' && typeof n.mute === 'boolean')))
@@ -230,6 +231,25 @@ export async function runNetChecks(timing, onResult) {
     const realStringify = JSON.stringify;
     /** @type {any} */ (JSON).stringify = function (/** @type {any} */ v, /** @type {any[]} */ ...rest) {
       if (v && typeof v === 'object' && v.type === 'hello') v = Object.assign({}, v, { protocol: 10 });
+      return realStringify.call(JSON, v, ...rest);
+    };
+    try {
+      await old.room.join(code);
+      await waitFor(() => old.transport.status().phase === 'failed', 3000, 'refuse');
+    } finally {
+      /** @type {any} */ (JSON).stringify = realStringify;
+    }
+    const s = old.room.status();
+    old.transport.dispose();
+    return s.reason === 'version' && host.room.status().players.length === 4 || JSON.stringify(s);
+  });
+
+  await check('item 149: a player on net protocol 22 (12 pads in the old order: its drum notes would land on other pads) is refused like another version, even with the same play-test number', async () => {
+    const old = makePlayer(loop, 'old22', timing);
+    // Its hello says protocol 22: every hello sent while it joins is changed on its way out.
+    const realStringify = JSON.stringify;
+    /** @type {any} */ (JSON).stringify = function (/** @type {any} */ v, /** @type {any[]} */ ...rest) {
+      if (v && typeof v === 'object' && v.type === 'hello') v = Object.assign({}, v, { protocol: 22 });
       return realStringify.call(JSON, v, ...rest);
     };
     try {

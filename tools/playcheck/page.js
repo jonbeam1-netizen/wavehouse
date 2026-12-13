@@ -300,7 +300,7 @@ async function main() {
   d.act('newSong');
   await sleep(600);
   const song = () => d.song();
-  check('a new song is song format 21 (no lane muted) with a first, empty pattern (Auto length), no loaded sounds, no automation clips, and the master plus 16 mixer tracks', song().format === 21 && song().patterns[song().patternOrder[0]].fixedSteps === null && JSON.stringify(song().lanes) === '{}' && song().patternOrder.length === 1
+  check('a new song is song format 22 (no lane muted) with a first, empty pattern (Auto length), no loaded sounds, no automation clips, and the master plus 16 mixer tracks', song().format === 22 && song().patterns[song().patternOrder[0]].fixedSteps === null && JSON.stringify(song().lanes) === '{}' && song().patternOrder.length === 1
     && !!song().autos && Object.keys(song().autos).length === 0
     && !!song().sounds && Object.keys(song().sounds).length === 0 && Object.keys(song().patterns[song().patternOrder[0]].parts).length === 0
     && song().mixer.length === 17 && song().trackOrder.every((/** @type {string} */ t) => song().tracks[t].mixer === 0),
@@ -437,6 +437,7 @@ async function main() {
   await checkBatch3(win, d);
   await checkBatch4(win, d);
   await checkSustain(win, d);
+  await checkPadKeys(win, d);
   await checkBatch5a(win, d);
   await checkItem92Playlist(win, d, { check, sleep, until, shown });
   await checkItem92Roll(win, d, { check, sleep, until, shown, press });
@@ -2959,6 +2960,56 @@ async function checkSustain(win, d) {
   const after = names(2);
   check('batch 5b (24 A): with the sustain key (the key left of 1) down, a key let go keeps sounding; the noteOff comes when the pedal comes up',
     held.join() === 'sustain:true,noteOn' && after.join() === 'noteOff,sustain:false', JSON.stringify({ held, after }));
+}
+
+/**
+ * Item 149: on a drum track the PC keys hit the 16 pads: the Z row and the Q row both start on pad 1
+ * and run over all 16 in order (black keys too); the 17th key of a row comes round to pad 1; an
+ * octave change does not move them.
+ * @param {any} win
+ * @param {any} d
+ * @returns {Promise<void>}
+ */
+async function checkPadKeys(win, d) {
+  const firstKit = () => d.song().trackOrder.find((/** @type {string} */ t) => d.song().tracks[t].kind === 'drums');
+  if (!firstKit()) { d.act('trackAdd', { kind: 'drums' }); await sleep(100); }
+  const tid = firstKit();
+  const was = d.ui().selectedTrack;
+  d.act('trackSelect', { id: tid });
+  await sleep(60);
+  const key = (/** @type {string} */ type, /** @type {string} */ code) => win.dispatchEvent(new win.KeyboardEvent(type, { code, key: code.slice(-1).toLowerCase(), bubbles: true, cancelable: true }));
+  /** @param {string} code @returns {Promise<number>} the pad it lit (1..16), or -1 */
+  const hit = async (code) => {
+    const ui = d.ui();
+    ui.padFlash[tid] = {};
+    key('keydown', code);
+    await sleep(15);
+    const lit = Object.keys(ui.padFlash[tid] || {}).map(Number);
+    key('keyup', code);
+    await sleep(15);
+    return lit.length === 1 ? lit[0] + 1 : -1;
+  };
+  const zRow = ['KeyZ', 'KeyS', 'KeyX', 'KeyD', 'KeyC', 'KeyV', 'KeyG', 'KeyB', 'KeyH', 'KeyN', 'KeyJ', 'KeyM', 'Comma', 'KeyL', 'Period', 'Semicolon', 'Slash'];
+  const qRow = ['KeyQ', 'Digit2', 'KeyW', 'Digit3', 'KeyE', 'KeyR', 'Digit5', 'KeyT', 'Digit6', 'KeyY', 'Digit7', 'KeyU', 'KeyI', 'Digit9', 'KeyO', 'Digit0', 'KeyP'];
+  /** @type {number[]} */
+  const z = [];
+  for (const c of zRow) z.push(await hit(c));
+  /** @type {number[]} */
+  const q = [];
+  for (const c of qRow) q.push(await hit(c));
+  key('keydown', 'Equal');
+  key('keyup', 'Equal');
+  await sleep(30);
+  const zUp = await hit('KeyZ');
+  const qUp = await hit('KeyQ');
+  key('keydown', 'Minus');
+  key('keyup', 'Minus');
+  await sleep(30);
+  const want = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 1].join();
+  check('item 149: on a drum track the Z row and the Q row both start on pad 1 and reach all 16 pads (the 17th key comes round to pad 1); an octave up does not move them',
+    d.defs().drums.pads.length === 16 && z.join() === want && q.join() === want && zUp === 1 && qUp === 1, JSON.stringify({ z, q, zUp, qUp }));
+  if (was) d.act('trackSelect', { id: was });
+  await sleep(30);
 }
 
 /**
