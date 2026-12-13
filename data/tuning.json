@@ -258,7 +258,7 @@
     }
   },
   "feel": {
-    "about": "Tidy pass 2026-12-11 (rule 6): feel numbers of the screens and the app files (read through feel.js). plFitMinBars: the bars a fitted playlist always shows at least. plFitAir: air after the song's end when the playlist is fitted, as a share of its length. laneFollowMs: how long after a Shift + wheel notch over a lane's name the next one still moves the same lane. auditionMs: how long a note heard on a click in the pattern windows sounds. messageMs: how long a message at the foot stays. soundTickMs: while sounds travel to friends, the Browser's lists are drawn again at most this often. soundNoteMs: how long a note about a loaded or refused sound file stays. drumFlashMs: how long a drum pad lights when it plays. fxGrHoldMs: how long a compressor's gain-reduction reading holds its deepest value. mixLimitHoldMs: how long the master's limiter light stays on after it worked. seqSlideMinMs: a sequencer step's slide shorter than this counts as Off. meterHoldMs: how long a meter's peak line holds before it falls. meterClipMs: how long a meter's clip light stays on.",
+    "about": "Tidy pass 2026-12-11 (rule 6): feel numbers of the screens and the app files (read through feel.js). plFitMinBars: the bars a fitted playlist always shows at least. plFitAir: air after the song's end when the playlist is fitted, as a share of its length. laneFollowMs: how long after a Shift + wheel notch over a lane's name the next one still moves the same lane. auditionMs: how long a note heard on a click in the pattern windows sounds. messageMs: how long a message at the foot stays. soundTickMs: while sounds travel to friends, the Browser's lists are drawn again at most this often. soundNoteMs: how long a note about a loaded or refused sound file stays. drumFlashMs: how long a drum pad lights when it plays. fxGrHoldMs: how long a compressor's gain-reduction reading holds its deepest value. mixLimitHoldMs: how long the master's limiter light stays on after it worked. seqSlideMinMs: a sequencer step's slide shorter than this counts as Off. meterHoldMs: how long a meter's peak line holds before it falls. meterClipMs: how long a meter's clip light stays on. fxLineFall: how fast a line meter on the synth's Effects page falls back (its full height a second).",
     "plFitMinBars": 4,
     "plFitAir": 0.06,
     "laneFollowMs": 800,
@@ -271,6 +271,7 @@
     "mixLimitHoldMs": 1200,
     "seqSlideMinMs": 5,
     "meterHoldMs": 1200,
-    "meterClipMs": 1500
+    "meterClipMs": 1500,
+    "fxLineFall": 1.6
   }
 }

@@ -15,10 +15,11 @@
 
 import * as W from '../widgets/index.js';
 import { ACTION_FX_SHOW, ACTION_FX_REMOVE, ACTION_FX_ADD_OPEN, ACTION_FX_ADD, ACTION_CANCEL } from '../../input/actions.js';
-
-/** How fast a line's meter falls back (its full height a second). */
-const METER_FALL = 1.6;
 import { createMixNote } from '../mixRoute.js';
+import { feel } from '../../feel.js';
+
+/** How fast a line's meter falls back (its full height a second); data/tuning.json feel.fxLineFall wins. */
+const METER_FALL = 1.6;
 
 /** @typedef {import('../../song/song.js').Song} Song */
 /** @typedef {import('../../song/song.js').Defs} Defs */
@@ -147,8 +148,9 @@ export function createFxPage(ctx) {
         const out = v ? Math.min(1, Math.max(0, Number(v[1]) || 0)) : 0;
         const dt = it.at ? Math.max(0, now - it.at) / 1000 : 0;
         it.at = now;
-        const level = Math.max(out, it.level - METER_FALL * dt);
-        if (Math.abs(level - it.level) < 0.002 && level !== 0) continue;
+        const level = Math.max(out, it.level - feel('fxLineFall', METER_FALL) * dt);
+        // A meter at rest (or one that hardly moved) is left as it is: no style written every frame.
+        if (Math.abs(level - it.level) < 0.002 && (level !== 0 || it.level === 0)) continue;
         it.level = level;
         it.fill.style.transform = 'scaleY(' + level.toFixed(3) + ')';
         W.setClass(it.fill, 'is-hot', out >= 0.99);
