@@ -511,14 +511,16 @@
           {"kind": "modes", "hz": 450, "topHz": 11000, "count": 16, "spread": 1, "seed": 42, "tiltDb": -1.5, "decayTilt": 1.05, "beat": 18, "decayMs": 2000, "strike": 0.3, "noise": 1, "noiseMs": 160, "shimmer": 0.3, "shimmerHz": 2.5, "ringBy": 0, "ringMix": 0.8, "filter": "low", "cutHz": 2500, "toHz": 9000, "moveMs": 350, "filter2": "high", "cut2Hz": 1500, "attackMs": 20}
         ],
         "knobs": [{"knob": "tone", "layer": 0, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "color", "layer": -1, "key": "drive", "at0": 0.3, "at1": 2, "how": "mul"}] } },
-    {"id": "th-ride-bell", "name": "Ride C (bell ride)", "for": "cymbal", "rev": 3, "about": "A bell ride with no crash wash: five clear bell modes near 700 Hz that shimmer slowly, a short dry stick ping near 2.6 kHz and a soft bump; top rolled off at 9 kHz.",
-      "recipe": { "gainDb": -7.2, "velDb": 15, "highpassHz": 250, "lowpassHz": 9000, "varyDb": 0.3, "maxMs": 4800,
+    {"id": "th-ride-bell", "name": "Ride C (bell ride)", "for": "cymbal", "rev": 4, "about": "A bell ride with a real crash under it: a quieter bell of five modes near 700 Hz, over a wash of 48 noise-fed modes from 2 to 14 kHz whose highs ring longest, beating and slowly moving, a soft high noise that blooms in, a dry stick ping and a bump; about 2.2 s, top rolled off at 11 kHz.",
+      "recipe": { "gainDb": -5.9, "velDb": 15, "highpassHz": 250, "lowpassHz": 11000, "varyDb": 0.3, "varyBright": 0.05, "maxMs": 4800,
         "layers": [
-          {"kind": "modes", "hz": 700, "modes": [[1, 1, 1], [1.5, 0.6, 0.85], [2.24, 0.5, 0.7], [3.1, 0.35, 0.55], [3.9, 0.25, 0.45]], "beat": 5, "decayMs": 1800, "shimmer": 0.15},
+          {"kind": "modes", "hz": 700, "modes": [[1, 1, 1], [1.5, 0.6, 0.85], [2.24, 0.5, 0.7], [3.1, 0.35, 0.55], [3.9, 0.25, 0.45]], "beat": 5, "decayMs": 1500, "shimmer": 0.15, "level": 0.6},
+          {"kind": "modes", "hz": 2000, "topHz": 14000, "count": 48, "spread": 0.85, "seed": 61, "tiltDb": -1, "decayTilt": 1.2, "beat": 15, "decayMs": 2200, "strike": 0.4, "noise": 0.7, "noiseMs": 140, "shimmer": 0.25, "shimmerHz": 2.2, "filter": "high", "cutHz": 1800, "attackMs": 8, "velLength": 0.7},
+          {"kind": "noise", "filter": "high", "cutHz": 7000, "filter2": "low", "cut2Hz": 11000, "attackMs": 30, "decayMs": 1600, "level": 0.3},
           {"kind": "modes", "hz": 2600, "modes": [[1, 1, 1], [1.38, 0.7, 0.8], [1.83, 0.5, 0.6], [2.41, 0.35, 0.5]], "strike": 1, "noise": 0, "decayMs": 260, "filter": "high", "cutHz": 2000, "level": 0.3},
           {"kind": "tick", "mode": "pulse", "hz": 2500, "level": 0.3, "dry": 1, "velDb": 8}
         ],
-        "knobs": [{"knob": "snap", "layer": 2, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}] } },
+        "knobs": [{"knob": "tone", "layer": 2, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "snap", "layer": 4, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}, {"knob": "color", "layer": 2, "key": "decayMs", "at0": 0.6, "at1": 1.7, "how": "mul"}] } },
     {"id": "th-bell-tine", "name": "Bell A (tine)", "for": "bell", "rev": 1, "about": "An FM tine at 784 Hz (the FM fades fast) and a quiet upper tone, 700 ms, rolled off at 6 kHz.",
       "recipe": { "gainDb": -8, "velDb": 16, "lowpassHz": 6000, "highpassHz": 200, "varyCents": 3, "varyDb": 0.3,
         "layers": [
@@ -825,17 +827,15 @@
           {"kind": "tick", "mode": "chirp", "hz": 1200, "toHz": 150, "ms": 15, "level": 0.5, "dry": 1, "velDb": 8}
         ],
         "knobs": [{"knob": "tone", "layer": 0, "key": "slowSt", "at0": 0.4, "at1": 2, "how": "mul"}, {"knob": "snap", "layer": 4, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}, {"knob": "color", "layer": -1, "key": "drive", "at0": 0.3, "at1": 2, "how": "mul"}] } },
-    {"id": "sh-impact-metal", "name": "Impact B (metal hit)", "for": "bell", "rev": 3, "about": "A metal hit: a struck steel plate at 420 Hz (twelve clear modes, the middle and upper ones loudest, that ring about 1.8 s, highs shorter), a hard FM clank near 3.2 kHz with a thin shine near 5.5 kHz from the same metal, a crack of noise and a small 46 Hz weight under it.",
-      "recipe": { "gainDb": -1.4, "velDb": 16, "sat": "soft", "drive": 0.3, "highpassHz": 30, "lowpassHz": 12000, "boostDb": 2, "varyCents": 3, "varyDb": 0.3, "maxMs": 4900,
+    {"id": "sh-impact-metal", "name": "Impact B (metal hit)", "for": "bell", "rev": 4, "about": "A tuned metal accent for songs: a struck pipe at 440 Hz (A) with three bar overtones that die quickly, so the pitch stays clear; a small pitched blip, a short bright tink of noise; no sub, no drive; about 0.9 s.",
+      "recipe": { "gainDb": -0.9, "velDb": 16, "highpassHz": 150, "lowpassHz": 10000, "varyCents": 2, "varyDb": 0.3, "maxMs": 3000,
         "layers": [
-          {"kind": "modes", "hz": 420, "modes": [[1, 0.4, 1], [1.73, 0.7, 0.9], [2.33, 0.9, 0.8], [2.95, 1, 0.7], [3.88, 1, 0.65], [4.61, 0.9, 0.6], [5.47, 0.9, 0.55], [6.83, 0.8, 0.5], [8.2, 0.75, 0.45], [9.7, 0.7, 0.4], [11.3, 0.6, 0.35], [13.1, 0.5, 0.3]], "beat": 6, "decayMs": 1800, "strike": 1, "noise": 0.4, "noiseMs": 40, "shimmer": 0.15, "shimmerHz": 1.5},
-          {"kind": "metal", "hz": 420, "ratios": [1, 1.37, 1.84, 2.26, 2.71, 3.49], "fm": 6, "fmDecayMs": 120, "fmFloor": 0.3, "filter": "band", "cutHz": 3200, "q": 0.8, "decayMs": 300, "level": 0.8},
-          {"kind": "metal", "hz": 420, "source": 1, "filter": "band", "cutHz": 5500, "q": 0.7, "decayMs": 700, "level": 0.35},
-          {"kind": "tone", "hz": 46, "fastSt": 19, "fastMs": 10, "decayMs": 400, "level": 0.45},
-          {"kind": "noise", "filter": "band", "cutHz": 3500, "q": 0.6, "decayMs": 30, "level": 0.5},
-          {"kind": "tick", "mode": "chirp", "hz": 2000, "toHz": 300, "ms": 6, "level": 0.4, "dry": 1, "velDb": 8}
+          {"kind": "modes", "hz": 440, "modes": [[1, 1, 1], [2.76, 0.7, 0.6], [5.4, 0.4, 0.35], [8.93, 0.2, 0.2]], "beat": 2, "decayMs": 900, "strike": 1, "noise": 0},
+          {"kind": "tone", "hz": 440, "fastSt": 12, "fastMs": 3, "decayMs": 60, "level": 0.3},
+          {"kind": "noise", "filter": "band", "cutHz": 3500, "q": 1.2, "decayMs": 15, "level": 0.35},
+          {"kind": "tick", "mode": "noise", "hz": 5000, "ms": 2, "level": 0.35, "dry": 1, "velDb": 8}
         ],
-        "knobs": [{"knob": "tone", "layer": 1, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "snap", "layer": 5, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}, {"knob": "color", "layer": -1, "key": "drive", "at0": 0.3, "at1": 2, "how": "mul"}] } },
+        "knobs": [{"knob": "tone", "layer": 2, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "snap", "layer": 3, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}, {"knob": "color", "layer": 1, "key": "decayMs", "at0": 0.6, "at1": 1.7, "how": "mul"}] } },
     {"id": "sh-impact-thud", "name": "Impact C (thud)", "for": "bell", "rev": 1, "about": "A short, very low thud: 45 Hz body, a dark noise burst, 1.2 s.",
       "recipe": { "gainDb": 2.2, "velDb": 17, "sat": "asym", "drive": 0.45, "lowpassHz": 4000, "boostDb": 3, "maxMs": 3000, "varyCents": 3, "varyDb": 0.3,
         "layers": [
