@@ -475,6 +475,18 @@ export const ACTION_SHAPE_TOOL = 'shapeTool';
 export const ACTION_SHAPE_SNAP = 'shapeSnap';
 /** Batch 5a: a helper on a whole shape, one undo step. { do: 'clear'|'flip'|'invert'|'mirror', index, curve ('1' for a drawn curve) } */
 export const ACTION_SHAPE_DO = 'shapeDo';
+/** Item 134: zoom of an envelope picture (this player's own). { env, do: 'in'|'out'|'lock', span (ms shown now), key } */
+export const ACTION_ENV_ZOOM = 'envZoom';
+/** Item 134: open or close the small menu of an envelope or an LFO. { menu: 'env:0' | 'lfo:2' } */
+export const ACTION_BAND_MENU = 'bandMenu';
+/** Item 134: the next or the previous of our shapes into an LFO (one undo step). { index, step: 1|-1 } */
+export const ACTION_LFO_SHAPE_STEP = 'lfoShapeStep';
+/** Item 134: the grid up of a shape editor (this player's own). { key ('l0', 'c0'), value } */
+export const ACTION_SHAPE_GRID_Y = 'shapeGridY';
+/** Item 134 (B7): start typing a macro's name (double-click on it). { macro } */
+export const ACTION_MACRO_RENAME_START = 'macroRenameStart';
+/** Item 134 (B7): the typed macro name. { macro, value } */
+export const ACTION_MACRO_RENAME = 'macroRename';
 /** The text typed in a sound list's search box, as it is typed. { value } */
 export const ACTION_PRESET_SEARCH = 'presetSearch';
 /** Mark a sound as a favourite, or take the mark away. { id } */

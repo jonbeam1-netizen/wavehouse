@@ -14,10 +14,11 @@ const MATCH = 0.03;
 /**
  * @typedef {Object} LfoClock
  * @property {(opts: {shape: {points: any[]}, value: number|null, polarity: number, rate: number,
- *                    sync: boolean, beats: number, bpm: number, now: number}) => number|null} step
+ *                    sync: boolean, beats: number, bpm: number, now: number, dir?: number}) => number|null} step
  *           value: the LFO's output from the meter (null when nothing sounds); polarity: 0 = bipolar
- *           (-1..1), 1 = unipolar (0..1); beats: length in beats when synced. Returns the phase
- *           0..1, or null to hide the playhead.
+ *           (-1..1), 1 = unipolar (0..1); beats: length in beats when synced; dir (item 134): 0 forward,
+ *           1 backward, 2 back and forth. Returns where in the drawn shape the LFO reads now (0..1),
+ *           or null to hide the playhead.
  */
 
 /** @returns {LfoClock} */
@@ -39,6 +40,11 @@ export function createLfoClock() {
       last = o.now;
       const hz = o.sync ? (o.bpm / 60) / Math.max(1e-6, o.beats) : o.rate;
       phase = (phase + dt * hz) % 1;
+      // Item 134: Direction reads the shape at x = p, 1 - p, or forward then back within a cycle.
+      const dir = o.dir || 0;
+      const xOf = (/** @type {number} */ p) => (dir === 1 ? 1 - p : dir === 2 ? (p < 0.5 ? 2 * p : 2 - 2 * p) : p);
+      const pOf = (/** @type {number} */ x) => (dir === 1 ? 1 - x : dir === 2 ? (phase < 0.5 ? x / 2 : 1 - x / 2) : x);
+      const at = xOf(phase);
       // The height in the shape that the reported value means.
       const y = o.polarity === 0 ? (o.value + 1) / 2 : o.value;
       // Of the places where the shape has that height, take the one nearest the running phase
@@ -48,11 +54,11 @@ export function createLfoClock() {
       for (let i = 0; i <= SEARCH; i++) {
         const x = i / SEARCH;
         if (Math.abs(lfoValueAt(o.shape, x) - y) > MATCH) continue;
-        const d = Math.min(Math.abs(x - phase), 1 - Math.abs(x - phase));
+        const d = Math.min(Math.abs(x - at), 1 - Math.abs(x - at));
         if (d < bestD) { bestD = d; best = x; }
       }
-      if (best >= 0 && bestD < 0.25) phase = best;
-      return phase;
+      if (best >= 0 && bestD < 0.25) phase = pOf(best);
+      return xOf(phase);
     },
   };
 }

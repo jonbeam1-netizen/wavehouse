@@ -497,6 +497,7 @@
   --synth-env-h: 4.8rem;
   --synth-scope-h: 3.4rem;
   --env-hover: rgba(166, 139, 246, 0.10);
+  --lfo-loop-fill: rgba(166, 139, 246, 0.08);
   --env-delay: rgba(166, 139, 246, 0.05);
   --filter-curve-a: var(--accent);
   --filter-curve-b: #6fb7d9;

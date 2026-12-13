@@ -570,14 +570,68 @@
 .mod-band .env-page[hidden], .mod-band .lfo-page[hidden] { display: none; }
 .env-top, .lfo-top { flex: 1 1 0; min-height: 3.6rem; display: grid; gap: 0.35rem; }
 .env-top { grid-template-columns: minmax(0, 1fr) auto; }
-.lfo-top { grid-template-columns: auto minmax(0, 1fr); }
+.lfo-top { grid-template-columns: auto minmax(0, 1fr) auto; }
 .mod-band .envelope, .mod-band .lfo-editor { height: auto; min-height: 0; }
 .envelope.can-bend .display-canvas { cursor: ns-resize; }
-.env-bends { display: grid; grid-template-columns: repeat(2, auto); align-content: space-between; justify-items: center; gap: 0.2rem; }
-.env-bends > .knob { width: 3.3rem; }
-.env-bends > .toggle { align-self: center; }
+.env-timed.can-grab .display-canvas { cursor: grab; }
+/* Item 134 (B1): the picture's own tools in a slim column at its right edge (zoom, keep zoom, Loop,
+   the envelope's menu), the numbers always on show, and the knob row under them; each time knob
+   has its note-length knob in the very same spot (shown while Tempo is on). */
+.pic-tools { display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: 2.4rem; min-height: 0; }
+.pic-tool { width: 100%; height: 1.15rem; flex: none; border: 1px solid var(--line-2); border-radius: var(--r-1); background: var(--bg-inset); }
+.pic-tool-icon { width: 0.8rem; height: 0.8rem; fill: none; stroke: var(--text-3); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.pic-more .pic-tool-icon { stroke-width: 2.4; }
+.pic-tool:hover .pic-tool-icon { stroke: var(--text-1); }
+.pic-tool.is-on { border-color: var(--shape-tool-on); background: var(--shape-tool-bg); }
+.pic-tool.is-on .pic-tool-icon { stroke: var(--shape-tool-on); }
+.pic-tools .toggle-pill { height: 1.15rem; flex: none; padding: 0 0.2rem; gap: 0.2rem; justify-content: center; font-size: var(--fs-2xs); }
+.pic-tools .pic-more { margin-top: auto; }
+.env-grid { flex: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) auto; align-items: end; justify-items: center; gap: 0.1rem 0.2rem; }
+.env-num { width: 100%; text-align: center; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; color: var(--accent); background: var(--bg-inset); border-radius: var(--r-1); padding: 0.05rem 0; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+.env-slot { display: grid; justify-items: center; min-width: 0; width: 100%; }
+.env-slot > .knob { grid-area: 1 / 1; width: auto; min-width: 2.6rem; max-width: 4.6rem; }
+.env-slot > .env-beats-knob, .env-slot.has-beats.is-beats > .knob:not(.env-beats-knob) { visibility: hidden; }
+.env-slot.is-beats > .env-beats-knob { visibility: visible; }
+/* A switch drawn as two words: the lit word says what it is now. */
+.toggle.seg-switch { gap: 0; padding: 0; overflow: hidden; height: 1.3rem; align-self: center; }
+.seg-switch .seg-off, .seg-switch .seg-on { padding: 0 0.35rem; line-height: 1.3rem; color: var(--text-3); }
+.seg-switch:not(.is-on) .seg-off, .seg-switch.is-on .seg-on { color: var(--text-1); background: var(--shape-tool-bg); box-shadow: inset 0 -2px 0 var(--shape-tool-on); }
+.band-menu-sheet { position: fixed; z-index: 60; width: min(15rem, calc(100vw - 1rem)); display: flex; flex-direction: column; gap: 0.3rem; }
+.band-menu-items { display: flex; flex-direction: column; gap: 0.3rem; }
+.band-menu-items[hidden] { display: none; }
+.band-menu-items .toggle-pill, .band-menu-items .pill-btn { justify-content: flex-start; }
 
 /* ---- LFOs and random sources ---- */
+/* Item 134 (B2): mode rows and Mono at the left; the picture with its name, direction and grids
+   under it; the tools in a column at its right; the speed row at the foot. */
+.lfo-left { display: flex; flex-direction: column; gap: 0.25rem; width: 6.4rem; min-width: 0; }
+.radio-rows { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.radio-row { display: flex; align-items: center; gap: 0.35rem; height: 1.3rem; padding: 0 0.4rem; border: 1px solid var(--line-2); border-radius: var(--r-1); background: var(--bg-inset); color: var(--text-2); font-size: var(--fs-sm); text-align: left; min-width: 0; }
+.radio-row:hover { color: var(--text-1); background: var(--bg-hover); }
+.radio-led { flex: none; width: 0.45rem; height: 0.45rem; border-radius: 50%; border: 1px solid var(--text-3); }
+.radio-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.radio-row.is-on { color: var(--text-1); border-color: var(--shape-tool-on); background: var(--shape-tool-bg); }
+.radio-row.is-on .radio-led { background: var(--shape-tool-on); border-color: var(--shape-tool-on); }
+.lfo-left > .toggle-pill { width: 100%; justify-content: flex-start; height: 1.3rem; }
+.lfo-mid { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 0.2rem; min-width: 0; min-height: 0; }
+.lfo-under { display: flex; align-items: center; gap: 0.35rem; min-width: 0; height: 1.25rem; }
+.lfo-shape-name { flex: 1 1 auto; min-width: 0; height: 1.2rem; }
+.lfo-shape-name .choice-name { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 0.2rem; }
+.lfo-shape-name .choice-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lfo-dir { flex-direction: row; flex: none; }
+.lfo-dir .radio-row { height: 1.2rem; padding: 0 0.25rem; }
+.dir-icon { width: 0.85rem; height: 0.85rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.lfo-under .shape-steps { flex: none; }
+.lfo-tools .shape-tool { width: 100%; height: 1.15rem; }
+.lfo-tools .shape-snap.is-dim { opacity: var(--synwin-off); }
+.lfo-bottom { align-items: flex-end; justify-content: space-between; }
+.lfo-bottom > .toggle-pill { flex: none; align-self: center; height: 1.3rem; }
+.lfo-bottom > .lfo-slot, .lfo-bottom > .knob { flex: 1 1 0; min-width: 2.6rem; max-width: 4.6rem; }
+.lfo-bottom > .lfo-slot > .knob { min-width: 2.6rem; }
+.band-menu-row { display: flex; flex-wrap: wrap; gap: 2px; }
+.band-menu-row .shape-do { padding: 0 0.45rem; height: 1.3rem; }
+.band-menu-items .menu-caption { margin: 0.1rem 0 0; font-size: var(--fs-2xs); font-weight: 650; letter-spacing: var(--track); text-transform: uppercase; color: var(--text-3); }
+
 .lfo-side { display: flex; flex-direction: column; justify-content: space-between; gap: 0.2rem; min-width: 0; width: 7rem; }
 .lfo-side > .choice { display: grid; }
 .lfo-side .choice-name { min-width: 0; }

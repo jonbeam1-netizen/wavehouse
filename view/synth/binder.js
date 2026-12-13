@@ -77,8 +77,9 @@ export function createBinder(ctx) {
   const liveVals = new Map();
   /** @type {{name: string, element: HTMLElement, hit: (x: number, y: number) => any}[]} */
   const surfaces = [];
-  /** The track id the controls' data-scope says now. */
-  const state = { scope: '' };
+  /** The track id the controls' data-scope says now, and that track (item 134: a picture's hit()
+   *  hands the input layer the values a drag starts from). */
+  const state = { scope: '', track: /** @type {Track|null} */ (null) };
 
   /**
    * @param {Map<string, Array<Function>>} map

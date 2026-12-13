@@ -286,7 +286,7 @@ export function createWorkspace(ctx) {
     if (su) {
       const qs = Object.create(su);
       if (!hoverHere) qs.hover = null;
-      if (!picked) Object.assign(qs, { ctlMenu: null, blockMenu: null, modTarget: '', lfoMenu: -1, padPick: '', padRename: -1 });
+      if (!picked) Object.assign(qs, { ctlMenu: null, blockMenu: null, modTarget: '', lfoMenu: -1, padPick: '', padRename: -1, bandMenu: '', macroRename: '' });
       q.synthUi = qs;
     }
     if (!picked) Object.assign(q, { presetOpen: false, selectedMod: '', lfoHover: null });

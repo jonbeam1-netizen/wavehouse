@@ -123,7 +123,8 @@ export function createSynthPanel(ctx) {
      * @returns {void}
      */
     show(song, t, ui) {
-      b.rescope([root, level], t.id);
+      b.rescope([root, level, band.menus], t.id);
+      b.state.track = t;
       const page = (ui.synthUi && ui.synthUi.page) || 'sound';
       if (page !== shownPage) {
         shownPage = page;
@@ -147,6 +148,7 @@ export function createSynthPanel(ctx) {
     fx(song, ui, trackId) { fx.update(song, ui, trackId); },
     /** @param {Track} t @param {UiState} ui @param {string} id */
     param(t, ui, id) {
+      b.state.track = t;
       const def = byId[id];
       for (const fn of b.byParam.get(id) || []) fn(t, ui);
       if (def) for (const fn of b.byGroup.get(def.group || '') || []) fn(t, ui);
@@ -157,6 +159,7 @@ export function createSynthPanel(ctx) {
     },
     /** @param {Track} t @param {UiState} ui */
     mods(t, ui) {
+      b.state.track = t;
       for (const k of b.knobs) k.update(t, ui);
       for (const fn of b.handleUpdaters) fn(t, ui);
       band.update(t, ui);
@@ -164,6 +167,7 @@ export function createSynthPanel(ctx) {
     },
     /** @param {Track} t @param {UiState} ui */
     lfos(t, ui) {
+      b.state.track = t;
       for (const fn of b.lfoUpdaters) fn(t, ui);
       band.update(t, ui);
     },
@@ -180,6 +184,7 @@ export function createSynthPanel(ctx) {
      * @returns {void}
      */
     live(t, ui, s, at, bpm, meter) {
+      b.state.track = t;
       computeLive(t, s);
       const has = liveVals.size > 0;
       // Knobs with a route move their live dot; when sound stops, every dot goes away once.

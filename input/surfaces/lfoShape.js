@@ -13,13 +13,42 @@
 //   Ramp up     each cell becomes a line from the bottom up to the pointer's height
 //   Ramp down   each cell becomes a line from the pointer's height down to the bottom
 //   The whole drag is one undo step. Right-click a point still removes it.
+// Item 134 (B8), the hand habits sound designers know:
+//   Shift + drag on empty space or a line   draws steps, whatever tool is in the hand (Shift on a
+//                                           point still moves it finely)
+//   Alt held                                snaps, as if Snap were on: points land on the grid
+//                                           across and up, steps on the grid up
+// Item 134 (B2): an LFO in Envelope mode has a loop-back marker on its lower edge:
+//   drag it                                 where the tail loops back from (lfoN.loopStart)
+//   double-click it                         no loop (1)
 //
 // The view's hit(x, y) must return an LfoHit (below) or null. A shape's point i bends the segment
 // from point i to point i + 1 (input/paramMath.js, shapeCurve).
 
 import { clamp, lfoValueAt } from '../paramMath.js';
 import { paintCell, cellAt, snapX } from '../shapeTools.js';
-import { ACTION_LFO_SHAPE_CHANGE, ACTION_SURFACE_HOVER } from '../actions.js';
+import { ACTION_LFO_SHAPE_CHANGE, ACTION_SURFACE_HOVER, ACTION_PARAM_CHANGE } from '../actions.js';
+
+/**
+ * A height on the grid up (the nearest line).
+ * @param {number} v
+ * @param {number} rows
+ * @returns {number}
+ */
+function snapY(v, rows) {
+  const n = Math.max(1, Math.round(rows));
+  return clamp(Math.round(v * n) / n, 0, 1);
+}
+
+/**
+ * Snap is on for this press: the Snap button, or Alt held (item 134).
+ * @param {SurfaceContext} ctx
+ * @param {LfoHit} h
+ * @returns {boolean}
+ */
+function snapping(ctx, h) {
+  return !!h.snap || !!(ctx.mods && ctx.mods.alt);
+}
 
 /**
  * @typedef {{x: number, y: number, curve: number}} LfoPoint
@@ -33,13 +62,16 @@ import { ACTION_LFO_SHAPE_CHANGE, ACTION_SURFACE_HOVER } from '../actions.js';
  * @property {number} index        which LFO (0 based), or which drawn curve when `curve` is true
  * @property {boolean} [curve]      a drawn velocity or note curve (song format 13), not an LFO
  * @property {LfoShape} shape      the shape as drawn now (read only)
- * @property {'point'|'segment'|'empty'} part
+ * @property {'point'|'segment'|'empty'|'loop'} part   'loop': the loop-back marker (item 134)
  * @property {number} at           point index, or the index of the point that starts the segment
  * @property {number} u            0..1 across, under the pointer (clamped)
  * @property {number} v            0..1 up, under the pointer (clamped)
  * @property {string} [tool]       batch 5a: 'point' (left out), 'step', 'rampUp' or 'rampDown'
  * @property {number} [grid]       batch 5a: grid cells across (left out = 8)
  * @property {boolean} [snap]      batch 5a: the Point tool's points land on the grid's lines
+ * @property {number} [gridY]      item 134: grid cells up (left out = 4)
+ * @property {string} [loopParam]  item 134: the param the loop-back marker sets ('lfo1.loopStart')
+ * @property {number} [loopAt]     item 134: the loop-back point now (Escape mid-drag puts it back)
  */
 
 /** @typedef {import('../surfaces.js').SurfaceContext} SurfaceContext */
@@ -150,10 +182,17 @@ export const lfoShapeHandler = {
     const h = /** @type {LfoHit|null} */ (hit);
     ctx.state.drag = null;
     if (!h) return;
-    if (painting(h)) {
+    if (h.part === 'loop' && h.loopParam) {
+      ctx.state.drag = { kind: 'loop', hit: h, gesture: ctx.newGesture(), moved: false, last: -1 };
+      return;
+    }
+    // Shift + drag away from a point draws steps with any tool (item 134, B8).
+    const shiftSteps = !!(ctx.mods && ctx.mods.shift) && !painting(h) && h.part !== 'point';
+    if (painting(h) || shiftSteps) {
       const drag = {
         kind: 'paint', hit: h, shape: cloneShape(h.shape), start: cloneShape(h.shape), gesture: ctx.newGesture(), moved: true,
-        tool: /** @type {string} */ (h.tool), grid: Math.max(1, Math.round(h.grid || 8)), lastCell: -1, lastV: h.v,
+        tool: shiftSteps ? 'step' : /** @type {string} */ (h.tool), grid: Math.max(1, Math.round(h.grid || 8)), lastCell: -1, lastV: h.v,
+        rows: Math.max(1, Math.round(h.gridY || 4)), snap: snapping(ctx, h),
       };
       ctx.state.drag = drag;
       paintTo(drag, h.u, h.v);
@@ -178,8 +217,19 @@ export const lfoShapeHandler = {
     const drag = ctx.state.drag;
     const h = /** @type {LfoHit|null} */ (hit);
     if (!drag || !h) return;
+    if (drag.kind === 'loop') {
+      let u = clamp(h.u, 0, 1);
+      if (snapping(ctx, drag.hit)) u = snapX(u, drag.hit.grid || 8);
+      u = Math.round(u * 1000) / 1000;
+      if (u === drag.last) return;
+      drag.last = u;
+      ctx.emit(ACTION_PARAM_CHANGE, { target: { scope: drag.hit.scope, param: drag.hit.loopParam }, value: u, phase: drag.moved ? 'move' : 'start', gesture: drag.gesture, via: 'drag' });
+      drag.moved = true;
+      return;
+    }
     if (drag.kind === 'paint') {
-      paintTo(drag, h.u, h.v);
+      drag.snap = drag.snap || !!(ctx.mods && ctx.mods.alt);
+      paintTo(drag, h.u, drag.snap ? snapY(h.v, drag.rows) : h.v);
       emitShape(ctx, drag.hit, drag.shape, 'move', drag.gesture);
       return;
     }
@@ -193,7 +243,9 @@ export const lfoShapeHandler = {
       const v = drag.hit.v + (h.v - drag.hit.v) * fine;
       const p = pts[i];
       const startP = drag.start.points[i];
+      const snapNow = snapping(ctx, drag.hit) && !ctx.fine;
       p.y = clamp(startP.y + (v - drag.hit.v), 0, 1);
+      if (snapNow) p.y = snapY(p.y, drag.hit.gridY || 4);
       if (i === 0) p.x = 0;
       else if (i === last) p.x = 1;
       else {
@@ -201,7 +253,7 @@ export const lfoShapeHandler = {
         const lo = pts[i - 1].x + Math.min(MIN_GAP, Math.max(0, startP.x - drag.start.points[i - 1].x));
         const hi = pts[i + 1].x - Math.min(MIN_GAP, Math.max(0, drag.start.points[i + 1].x - startP.x));
         let x = startP.x + (u - drag.hit.u);
-        if (drag.hit.snap && !ctx.fine) x = snapX(x, drag.hit.grid || 8);
+        if (snapNow) x = snapX(x, drag.hit.grid || 8);
         p.x = clamp(x, lo, Math.max(lo, hi));
       }
     } else {
@@ -220,12 +272,20 @@ export const lfoShapeHandler = {
   release(ctx) {
     const drag = ctx.state.drag;
     ctx.state.drag = null;
+    if (drag && drag.kind === 'loop') {
+      if (drag.moved) ctx.emit(ACTION_PARAM_CHANGE, { target: { scope: drag.hit.scope, param: drag.hit.loopParam }, value: drag.last, phase: 'end', gesture: drag.gesture, via: 'drag' });
+      return;
+    }
     if (drag && drag.moved) emitShape(ctx, drag.hit, drag.shape, 'end', drag.gesture);
   },
 
   cancel(ctx) {
     const drag = ctx.state.drag;
     ctx.state.drag = null;
+    if (drag && drag.kind === 'loop') {
+      if (drag.moved) ctx.emit(ACTION_PARAM_CHANGE, { target: { scope: drag.hit.scope, param: drag.hit.loopParam }, value: drag.hit.loopAt === undefined ? 1 : drag.hit.loopAt, phase: 'end', gesture: drag.gesture, via: 'drag' });
+      return;
+    }
     // Escape mid-drag puts the shape back the way it was, inside the same undo step.
     if (drag && drag.moved) emitShape(ctx, drag.hit, drag.start, 'end', drag.gesture);
   },
@@ -234,6 +294,10 @@ export const lfoShapeHandler = {
     const h = /** @type {LfoHit|null} */ (hit);
     ctx.state.drag = null;
     if (!h) return;
+    if (h.part === 'loop') {
+      if (h.loopParam) ctx.emit(ACTION_PARAM_CHANGE, { target: { scope: h.scope, param: h.loopParam }, value: 1, phase: 'end', gesture: ctx.newGesture(), via: 'reset' });
+      return;
+    }
     // A drawing tool: a quick second click paints its cell once more (its own undo step).
     if (painting(h)) {
       const drag = { shape: cloneShape(h.shape), tool: /** @type {string} */ (h.tool), grid: Math.max(1, Math.round(h.grid || 8)), lastCell: -1, lastV: h.v };
@@ -241,10 +305,11 @@ export const lfoShapeHandler = {
       emitShape(ctx, h, drag.shape, 'end', ctx.newGesture());
       return;
     }
-    const u = h.snap ? snapX(h.u, h.grid || 8) : h.u;
+    const snap = snapping(ctx, h);
+    const u = snap ? snapX(h.u, h.grid || 8) : h.u;
     if (h.part === 'point') removePoint(ctx, h);
     else if (h.part === 'segment') addPoint(ctx, h, u, lfoValueAt(h.shape, u));
-    else addPoint(ctx, h, u, h.v);
+    else addPoint(ctx, h, u, snap ? snapY(h.v, h.gridY || 4) : h.v);
   },
 
   secondaryPress(ctx, hit) {

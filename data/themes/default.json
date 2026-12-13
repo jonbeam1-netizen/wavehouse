@@ -417,6 +417,7 @@
     {"name": "synth-env-h", "value": "4.8rem", "about": "Height of the envelope picture.", "group": "Synth panel"},
     {"name": "synth-scope-h", "value": "3.4rem", "about": "Height of the scope.", "group": "Synth panel"},
     {"name": "env-hover", "value": "rgba(166, 139, 246, 0.10)", "about": "The envelope part under the pointer (the part a drag will bend).", "group": "Synth panel"},
+    {"name": "lfo-loop-fill", "value": "rgba(166, 139, 246, 0.08)", "about": "Item 134: the part of an LFO in Envelope mode that repeats while the key is held (from its loop-back marker to the end).", "group": "Synth panel"},
     {"name": "env-delay", "value": "rgba(166, 139, 246, 0.05)", "about": "The delay stage of an envelope picture (the sampler's envelopes): the time before the attack starts.", "group": "Synth panel"},
     {"name": "filter-curve-a", "value": "var(--accent)", "about": "Filter 1: its response curve and its name.", "group": "Synth panel"},
     {"name": "filter-curve-b", "value": "#6fb7d9", "about": "Filter 2: its response curve and its name.", "group": "Synth panel"},

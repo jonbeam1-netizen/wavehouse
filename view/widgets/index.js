@@ -6,7 +6,7 @@ export { createFader } from './fader.js';
 export { createToggle } from './toggle.js';
 export { createChoice } from './choice.js';
 export { createNumberBox } from './numberBox.js';
-export { createEnvelope } from './envelope.js';
+export { createEnvelope, createTimedEnvelope, fitSpan, niceSpan, beatsText } from './envelope.js';
 export { createLfoEditor } from './lfoEditor.js';
 export { createWaveDisplay } from './wavetable.js';
 export { createFilterCurve } from './filterCurve.js';

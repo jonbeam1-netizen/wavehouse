@@ -21,6 +21,7 @@ import { toNorm, fromNorm, snapValue } from './input/paramMath.js';
 import { parseTyped } from './input/paramText.js';
 import { SHAPE_TOOLS, flipShape, invertShape, mirrorShape, flatShape } from './input/shapeTools.js';
 import { paramInfo } from './view/synth/paramInfo.js';
+import { lengthParts, lengthIndex } from './view/synth/lfoLength.js';
 import * as A from './input/actions.js';
 
 /** @typedef {import('./song/song.js').Track} Track */
@@ -62,6 +63,11 @@ const MAX_OWN_SHAPES = 24;
  * @property {string} shapeTool          batch 5a: the shape editor's tool ('point', 'step', 'rampUp', 'rampDown')
  * @property {boolean} shapeSnap         batch 5a: the Point tool's points land on the grid
  * @property {Object<string, number>} shapeGrid   batch 5a: grid cells across, by page ('l0' an LFO, 'c0' a drawn curve)
+ * @property {Object<string, number>} shapeGridY  item 134: grid cells up, by page
+ * @property {Object<string, {span: number, lock: boolean, key: string}>} envZoom   item 134: an envelope picture's
+ *           zoom by envelope id: the span shown (ms), kept while `lock` or while the times are still `key`
+ * @property {string} bandMenu           item 134: the open menu of an envelope or an LFO ('env:0', 'lfo:2'; '' = none)
+ * @property {string} macroRename        item 134: the macro whose name is being typed ('macro3'; '' = none)
  * @property {boolean} canUndo
  * @property {boolean} canRedo
  */
@@ -97,6 +103,7 @@ export function createSynthUi() {
     modSort: 0, modTarget: '', lfoMenu: -1, query: '', favourites: [], myShapes: [], ab: {}, padPick: '', padRename: -1, envHover: null,
     page: 'sound', oscTab: 0, filterTab: 0, bandZone: '', folds: {}, ctlMenu: null, blockMenu: null, blockClip: null,
     blockRoutes: true, valueClip: null, hover: null, doubleClick: 'reset', shapeTool: 'point', shapeSnap: false, shapeGrid: {},
+    shapeGridY: {}, envZoom: {}, bandMenu: '', macroRename: '',
     canUndo: false, canRedo: false,
   };
 }
@@ -108,7 +115,9 @@ export function createSynthUi() {
  */
 export function closeSynthUi(su) {
   if (!su) return false;
-  const any = su.modTarget !== '' || su.lfoMenu >= 0 || su.padPick !== '' || su.padRename >= 0 || !!su.ctlMenu || !!su.blockMenu;
+  const any = su.modTarget !== '' || su.lfoMenu >= 0 || su.padPick !== '' || su.padRename >= 0 || !!su.ctlMenu || !!su.blockMenu || !!su.bandMenu || !!su.macroRename;
+  su.bandMenu = '';
+  su.macroRename = '';
   su.modTarget = '';
   su.lfoMenu = -1;
   su.padPick = '';
@@ -263,7 +272,36 @@ export function createSynthActions(deps) {
         redraw('lfos');
         return true;
       }
+      // Item 134: the grid up of one page ('shapeGridY.l0').
+      if (String(param).startsWith('shapeGridY.')) {
+        const grids = defs.synth.shapeDraw.gridsY || [1, 2, 3, 4, 6, 8, 12, 16];
+        const n = grids[Math.max(0, Math.min(grids.length - 1, Math.round(a.value)))];
+        if (a.via === 'list') ui.openChoice = '';
+        su.shapeGridY[String(param).slice(11)] = n;
+        redraw('lfos');
+        return true;
+      }
       redraw('mods');
+      return true;
+    }
+    // Item 134 (B2): an LFO's tempo length as the band shows it ('len:<trackId>', param 'lfo1.len',
+    // 'lfo1.tri' or 'lfo1.dot'): one paramSet of lfoN.beats (view/synth/lfoLength.js).
+    if (scope.startsWith('len:')) {
+      const trackId = scope.slice(4);
+      const t = store.song.tracks[trackId];
+      const m = /^(lfo\d+)\.(len|tri|dot)$/.exec(String(param));
+      ui.activeKey = a.phase === 'end' ? '' : scope + '|' + param;
+      if (!t || !m) return true;
+      const beatsId = m[1] + '.beats';
+      const def = defs.synth.byId[beatsId];
+      if (!def || !def.choices) return true;
+      const names = def.choices;
+      const now = lengthParts(names, t.params[beatsId] || 0);
+      let next = t.params[beatsId];
+      if (m[2] === 'len') next = lengthIndex(names, Math.round(a.value), now.kind);
+      else next = lengthIndex(names, now.base, a.value >= 0.5 ? /** @type {'tri'|'dot'} */ (m[2]) : '');
+      if (next !== t.params[beatsId]) store.request({ op: 'paramSet', trackId, param: beatsId, value: next }, { gesture: a.gesture });
+      else redraw('inst');
       return true;
     }
     if (scope.startsWith('modcurve:')) {
@@ -887,6 +925,41 @@ export function createSynthActions(deps) {
         return true;
       }
       case A.ACTION_LFO_SHAPE_LOAD: shapeLoad(action); return true;
+      case A.ACTION_LFO_SHAPE_STEP: {
+        // Item 134: the next or previous of our shapes, from the one the LFO has (or the first).
+        const t = synth();
+        const index = Number(action.index);
+        const list = defs.synth.lfoShapes || [];
+        if (!t || !t.lfos[index] || !list.length) return true;
+        const pts = t.lfos[index].points;
+        const at = list.findIndex((sh) => sh.points.length === pts.length && sh.points.every((p, k) => Math.abs(p.x - pts[k].x) < 1e-4 && Math.abs(p.y - pts[k].y) < 1e-4 && Math.abs((p.curve || 0) - (pts[k].curve || 0)) < 1e-4));
+        const step = Number(action.step) < 0 ? -1 : 1;
+        const next = at < 0 ? (step > 0 ? 0 : list.length - 1) : (at + step + list.length) % list.length;
+        shapeLoad({ index, shape: list[next].id });
+        return true;
+      }
+      case A.ACTION_ENV_ZOOM: {
+        // Item 134: an envelope picture's zoom (this player's own, never in the song).
+        const env = String(action.env || '');
+        if (!/^env\d+$/.test(env)) return true;
+        const z = su.envZoom[env] || { span: 0, lock: false, key: '' };
+        const shown = Math.max(1, Number(action.span) || 1000);
+        if (action.do === 'in') z.span = Math.max(5, shown / 2);
+        else if (action.do === 'out') z.span = Math.min(120000, shown * 2);
+        else if (action.do === 'lock') { z.lock = !z.lock; z.span = z.lock ? shown : 0; }
+        z.key = String(action.key || '');
+        su.envZoom[env] = z;
+        redraw('lfos');
+        return true;
+      }
+      case A.ACTION_BAND_MENU: {
+        const key = String(action.menu || '');
+        const same = su.bandMenu === key;
+        closeSynthUi(su);
+        su.bandMenu = same ? '' : key;
+        redraw('lfos');
+        return true;
+      }
       case A.ACTION_CURVE_RESET: {
         // Batch 5b: a drawn curve back to its starting shape (one undo step).
         const t = synth();

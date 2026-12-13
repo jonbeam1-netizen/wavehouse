@@ -19,6 +19,9 @@ import { clamp, lfoValueAt, shapeCurve } from '../../input/paramMath.js';
  * @property {number} [grid]      batch 5a: grid cells across (left out = the editor's own gridX)
  * @property {string} [tool]      batch 5a: the tool in the hand ('point', 'step', 'rampUp', 'rampDown')
  * @property {number} [cell]      batch 5a: the cell under the pointer while a drawing tool is in the hand (-1 = none)
+ * @property {number} [gridY]     item 134: grid cells up (left out = the editor's own gridY)
+ * @property {number|null} [loop] item 134: the loop-back point of an LFO in Envelope mode (0..1, 1 = off), drawn as
+ *                                a marker on the lower edge; null or left out = no marker
  */
 
 /** Space around the drawing, and how near (px) the pointer must be to grab a point or a line. */
@@ -58,6 +61,7 @@ export function createLfoEditor(opts) {
     // A drawing tool has no use for the point and bend marks: it paints whole cells.
     const hover = paint ? null : state.hover || null;
     const cols = Math.max(1, Math.round(state.grid || gridX));
+    const rows = Math.max(1, Math.round(state.gridY || gridY));
 
     // The cell a drawing tool would paint, under the grid lines.
     if (paint && typeof state.cell === 'number' && state.cell >= 0 && state.cell < cols) {
@@ -71,7 +75,7 @@ export function createLfoEditor(opts) {
     ctx.strokeStyle = token('--display-grid');
     ctx.beginPath();
     for (let i = 0; i <= cols; i++) { const x = Math.round(f.px(i / cols)) + 0.5; ctx.moveTo(x, PAD); ctx.lineTo(x, h - PAD); }
-    for (let i = 0; i <= gridY; i++) { const y = Math.round(f.py(i / gridY)) + 0.5; ctx.moveTo(PAD, y); ctx.lineTo(w - PAD, y); }
+    for (let i = 0; i <= rows; i++) { const y = Math.round(f.py(i / rows)) + 0.5; ctx.moveTo(PAD, y); ctx.lineTo(w - PAD, y); }
     ctx.stroke();
     ctx.strokeStyle = token('--display-grid-strong');
     ctx.beginPath();
@@ -129,6 +133,33 @@ export function createLfoEditor(opts) {
       ctx.fill();
     }
 
+    // Item 134: the loop-back point (Envelope mode): the looped part is shaded, a marker sits on the
+    // lower edge to drag. At 1 (no loop) only a dim marker at the right end says it can be pulled.
+    if (typeof state.loop === 'number') {
+      const at = clamp(state.loop, 0, 1);
+      const x = f.px(at);
+      const on = at < 0.9999;
+      const lit = !!state.hover && state.hover.part === 'loop';
+      if (on) {
+        ctx.fillStyle = token('--lfo-loop-fill');
+        ctx.fillRect(x, PAD, f.px(1) - x, f.ih);
+        ctx.strokeStyle = token('--mod-bright');
+        ctx.lineWidth = tokenNumber('--draw-grid-w', 1);
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(Math.round(x) + 0.5, PAD); ctx.lineTo(Math.round(x) + 0.5, h - PAD);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.beginPath();
+      ctx.moveTo(x, h - PAD - 6); ctx.lineTo(x + 5, h - 1); ctx.lineTo(x - 5, h - 1);
+      ctx.closePath();
+      ctx.globalAlpha = on || lit ? 1 : 0.55;
+      ctx.fillStyle = lit ? token('--mod-bright') : token('--mod');
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
     // Where the LFO is now.
     if (state.phase !== undefined && state.phase !== null) {
       const x = Math.round(f.px(state.phase)) + 0.5;
@@ -182,6 +213,8 @@ export function createLfoEditor(opts) {
     const v = clamp(1 - (y - PAD) / f.ih, 0, 1);
     /** @type {LfoHit} */
     const base = { scope: opts.scope, index: opts.index, shape: state.shape, part: 'empty', at: -1, u, v };
+    // Item 134: the loop-back marker on the lower edge (Envelope mode).
+    if (typeof state.loop === 'number' && y >= h - PAD - 9 && Math.abs(x - f.px(clamp(state.loop, 0, 1))) <= 7) return Object.assign(base, { part: 'loop' });
     let best = -1;
     let bestD = GRAB_POINT;
     pts.forEach((p, i) => {
