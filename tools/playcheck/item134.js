@@ -13,6 +13,7 @@
 // It does not prove how anything looks or feels: that is seen in the real game.
 
 import { presetFromTrack } from '../../myPresets.js';
+import { handPress, handMove, handLeave, topAt } from './hand.js';
 
 /**
  * @typedef {Object} Tools
@@ -68,16 +69,8 @@ export async function checkItem134(win, d, t) {
       clientX: x, clientY: y, button: 0, buttons: type === 'pointerup' ? 0 : 1,
       pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: true, cancelable: true,
     }, o || {}));
-    /** A hand's click on a button or a choice's row. @param {Element} el */
-    const press = (el) => {
-      const r = el.getBoundingClientRect();
-      const at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, bubbles: true, cancelable: true, view: win };
-      el.dispatchEvent(pe('pointerdown', at.clientX, at.clientY));
-      el.dispatchEvent(new win.MouseEvent('mousedown', Object.assign({ buttons: 1 }, at)));
-      el.dispatchEvent(pe('pointerup', at.clientX, at.clientY));
-      el.dispatchEvent(new win.MouseEvent('mouseup', Object.assign({ buttons: 0 }, at)));
-      el.dispatchEvent(new win.MouseEvent('click', Object.assign({ detail: 1 }, at)));
-    };
+    /** A hand's click on a button or a choice's row: sent to what is on top at its middle, as a real mouse's is (hand.js). @param {Element} el */
+    const press = (el) => { handPress(win, el, { where: 'item 134' }); };
 
     // ---- B4: the source tabs in one line, the wheels' handles at the foot
     if (folded()) check(P + 'the band is not folded in the test frame (the one-line check needs it open)', true, 'folded: the line is checked by its order only');
@@ -219,8 +212,13 @@ export async function checkItem134(win, d, t) {
       const r = nameEl.getBoundingClientRect();
       const x = r.left + r.width / 2;
       const y = r.top + r.height / 2;
-      // A double-click on the name (two presses in quick succession).
-      for (let i = 0; i < 2; i++) { nameEl.dispatchEvent(pe('pointerdown', x, y)); nameEl.dispatchEvent(pe('pointerup', x, y)); await sleep(30); }
+      // A real mouse first comes over the knob (its name hides, its value shows in that place),
+      // then double-clicks there: two presses in quick succession on what is on top at that point.
+      // The hand gives the knob the :hover look (hand.js).
+      handMove(win, x, y);
+      await shown(d);
+      for (let i = 0; i < 2; i++) { const t = topAt(win, x, y) || nameEl; t.dispatchEvent(pe('pointerdown', x, y)); t.dispatchEvent(pe('pointerup', x, y)); await sleep(30); }
+      handLeave(win);
       await shown(d);
     }
     const box = /** @type {HTMLInputElement|null} */ (first('.macro-rename[data-macro="macro2"]'));

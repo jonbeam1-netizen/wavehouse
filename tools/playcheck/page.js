@@ -90,6 +90,8 @@ import { checkItem95 } from './item95.js';
 import { checkItem124 } from './item124.js';
 import { checkItem133 } from './item133.js';
 import { checkItem134 } from './item134.js';
+import { checkRealHand } from './realhand.js';
+import { handPress, handNotes } from './hand.js';
 import { checkItem90And93 } from './item90.js';
 import { checkTouch } from './touch.js';
 import { checkPhone } from './phone.js';
@@ -263,6 +265,15 @@ async function main() {
     render();
     return;
   }
+  // ?only=realhand: only the real-mouse cases of the 0.010 fixes (tools/playcheck/realhand.js).
+  if (ONLY === 'realhand') {
+    await checkRealHand(win, d, { check, sleep, until, shown });
+    check('every press landed where a real mouse would (nothing lay on top of the button pressed)', handNotes.length === 0, handNotes.length + ': ' + handNotes.slice(0, 24).join(' | '));
+    check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
+    frame.remove();
+    render();
+    return;
+  }
   // ?only=item95: only the checks of item 95 (the playlist's tool row and snap menu).
   if (ONLY === 'item95') {
     await until(() => d.engine().status === 'running', 8000);
@@ -428,12 +439,14 @@ async function main() {
   await checkItem124(win, d, { check, sleep, until, shown });
   await checkItem133(win, d, { check, sleep, until, shown });
   await checkItem134(win, d, { check, sleep, until, shown });
+  await checkRealHand(win, d, { check, sleep, until, shown });
   await checkBatch6(win, d);
   await checkTouch(win, d, { check, sleep, until, shown });
   // Item 64, phone mode part 2: in frames of their own.
   check('the PC game is not in phone mode (no ?phone=1, a mouse)', d.info().phone === false && !win.document.querySelector('.phone-bar'));
   await checkPhone({ check, sleep, until });
   check('no window named Clips is left on the desk', !d.windows.list().some((/** @type {any} */ x) => x.id === 'clips'));
+  check('every press landed where a real mouse would (nothing lay on top of the button pressed)', handNotes.length === 0, handNotes.length + ': ' + handNotes.slice(0, 24).join(' | '));
   check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
   frame.remove();
   render();
@@ -441,20 +454,15 @@ async function main() {
 
 /**
  * A hand's press on a button: pointer down, mouse down, pointer up, mouse up, then the click the
- * browser makes of them, all at the button's middle.
+ * browser makes of them, at the button's middle. As with a real mouse they go to what is on top
+ * there (tools/playcheck/hand.js); a button that lay under something else is noted, and the check
+ * "every press landed where a real mouse would" at the end lists it.
  * @param {any} win
  * @param {Element} el
  * @returns {void}
  */
 function press(win, el) {
-  const r = el.getBoundingClientRect();
-  const at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, bubbles: true, cancelable: true, view: win };
-  const p = Object.assign({ pointerId: 1, pointerType: 'mouse', isPrimary: true }, at);
-  el.dispatchEvent(new win.PointerEvent('pointerdown', Object.assign({ buttons: 1 }, p)));
-  el.dispatchEvent(new win.MouseEvent('mousedown', Object.assign({ buttons: 1 }, at)));
-  el.dispatchEvent(new win.PointerEvent('pointerup', Object.assign({ buttons: 0 }, p)));
-  el.dispatchEvent(new win.MouseEvent('mouseup', Object.assign({ buttons: 0 }, at)));
-  el.dispatchEvent(new win.MouseEvent('click', Object.assign({ detail: 1 }, at)));
+  handPress(win, el);
 }
 
 /**
@@ -3395,14 +3403,21 @@ async function checkBatch5a(win, d) {
     JSON.stringify({ tool: su().shapeTool }));
   const gridText = () => { const el = page.querySelector('.shape-steps .choice-name-text'); return el ? el.textContent.trim() : ''; };
   const steps0 = gridText();
-  const nextBtn = page.querySelector('.shape-steps .choice-step[data-choice-step="1"]');
-  if (nextBtn) press(win, nextBtn);
-  await shown(d);
+  // The Steps box is a compact list (no arrows on show, view/synth/synth.css .choice-compact): a
+  // press opens it, a press on an entry picks it, as a real hand does.
+  /** @param {string} n */
+  const pickSteps = async (n) => {
+    const name = [...page.querySelectorAll('.shape-steps .choice-name')].find((e) => e.getClientRects().length > 0);
+    if (name) press(win, name);
+    await shown(d);
+    const entry = [...doc.querySelectorAll('.choice.is-open .choice-list button')].find((e) => e.getClientRects().length > 0 && ((e.querySelector('.choice-item-text') || e).textContent || '').trim() === n);
+    if (entry) press(win, entry);
+    await shown(d);
+  };
+  await pickSteps('12');
   const steps1 = gridText();
-  const prevBtn = page.querySelector('.shape-steps .choice-step[data-choice-step="-1"]');
-  if (prevBtn) press(win, prevBtn);
-  await shown(d);
-  check('batch 5a (28 H): the Steps box shows the grid\'s step count (8 to start) and its arrows change it (12, then 8 again)',
+  await pickSteps('8');
+  check('batch 5a (28 H): the Steps box shows the grid\'s step count (8 to start) and its list changes it (12, then 8 again)',
     steps0 === '8' && steps1 === '12' && gridText() === '8' && su().shapeGrid.l0 === 8, JSON.stringify({ steps0, steps1, now: gridText(), grid: su().shapeGrid }));
   const hash0 = d.hash();
   sent.length = 0;
@@ -3453,20 +3468,21 @@ async function checkBatch5a(win, d) {
 
   // ---- helpers: Flip, Invert, Mirror, Clear, one undo step each
   // Item 134: the helpers are in the LFO's ⋯ menu (opened here when it is not open).
-  const helper = (/** @type {string} */ what) => {
+  // The ⋯ button sits in the zone's tools, not in the LFO page itself; the menu shows once drawn.
+  const helper = async (/** @type {string} */ what) => {
     const sel = '.band-menu-sheet .shape-do[data-do="' + what + '"]';
-    if (!shownEl(sel)) { const more = page.querySelector('.pic-more[data-menu="lfo:0"]'); if (more) press(win, more); }
+    if (!shownEl(sel)) { const more = shownEl('.mz-lfo .pic-more[data-menu="lfo:0"]'); if (more) press(win, more); await shown(d); }
     return shownEl(sel) || doc.querySelector(sel);
   };
   d.store.request({ op: 'lfoSet', trackId: synth, index: 0, shape: { points: [{ x: 0, y: 0.1, curve: 0 }, { x: 0.3, y: 0.9, curve: 0 }, { x: 0.3, y: 0.5, curve: 0 }, { x: 0.7, y: 0.4, curve: 0 }, { x: 1, y: 0.6, curve: 0 }] } });
   await shown(d);
   const s0 = JSON.parse(JSON.stringify(lfo()));
-  press(win, helper('invert'));
+  press(win, await helper('invert'));
   await shown(d);
   const inv = lfo();
   check('batch 5a (28 H): Invert turns the shape upside down (each height h becomes 1 - h)',
     inv.points.length === s0.points.length && inv.points.every((/** @type {any} */ p, /** @type {number} */ i) => p.x === s0.points[i].x && Math.abs(p.y - (1 - s0.points[i].y)) < 1e-12));
-  press(win, helper('flip'));
+  press(win, await helper('flip'));
   await shown(d);
   const fl = lfo();
   check('batch 5a (28 H): Flip turns it back to front (the height at x is the old one at 1 - x)',
@@ -3478,12 +3494,12 @@ async function checkBatch5a(win, d) {
   check('batch 5a (28 H): two Undos take Flip and Invert back, one each', JSON.stringify(lfo()) === JSON.stringify(s0));
   d.store.request({ op: 'lfoSet', trackId: synth, index: 0, shape: { points: [{ x: 0, y: 0, curve: 0 }, { x: 1, y: 1, curve: 0.4 }] } });
   await shown(d);
-  press(win, helper('mirror'));
+  press(win, await helper('mirror'));
   await shown(d);
   const mir = lfo();
   check('batch 5a (28 H): Mirror on a rise gives a rise and a fall (the rise squeezed into the first half, back to front in the second)',
     near(yAt(mir, 0), 0) && near(yAt(mir, 0.5), 1) && near(yAt(mir, 1), 0) && near(yAt(mir, 0.25), yAt(mir, 0.75)), mir.points.map((/** @type {any} */ p) => p.x + ':' + p.y).join(' '));
-  press(win, helper('clear'));
+  press(win, await helper('clear'));
   await shown(d);
   check('batch 5a (28 H): Clear leaves a level line at the LFO\'s rest (the middle: it swings both ways)',
     lfo().points.length === 2 && lfo().points.every((/** @type {any} */ p) => p.y === 0.5), JSON.stringify(lfo()));
@@ -3500,6 +3516,10 @@ async function checkBatch5a(win, d) {
     d.store.request({ op: 'curveSet', trackId: synth, index: 0, shape: { points: [{ x: 0, y: 0, curve: 0 }, { x: 0.5, y: 0.2, curve: 0 }, { x: 1, y: 1, curve: 0 }] } });
     await shown(d);
     const c1 = JSON.parse(JSON.stringify(t().curves[0]));
+    // The LFO's menu is still open from the helpers above: a hand closes it first (Escape), as a
+    // press on the curve's ⋯ would only close that menu.
+    if (su().bandMenu) d.act('cancel');
+    await shown(d);
     press(win, cmore);
     await shown(d);
     const inv = [...doc.querySelectorAll('.band-menu-sheet .shape-do[data-do="invert"]')].find((e) => /** @type {any} */ (e).getClientRects().length > 0);
@@ -3511,6 +3531,7 @@ async function checkBatch5a(win, d) {
       c2.points.every((/** @type {any} */ p, /** @type {number} */ i) => Math.abs(p.y - (1 - c1.points[i].y)) < 1e-12) && JSON.stringify(t().lfos) === lfoBefore,
       JSON.stringify({ inv: !!inv, c1: c1.points.map((/** @type {any} */ p) => p.y), c2: c2.points.map((/** @type {any} */ p) => p.y) }));
     d.act('cancel');
+    await shown(d);
   } else check('batch 5a (28 H) / item 134: the velocity curve shows in the Velocity / Note zone, with its ⋯ menu', false);
   press(win, doc.querySelector('.mz-lfo .shape-tool[data-tool="point"]') || tool('point'));
   await lfoPage(0);
@@ -3681,6 +3702,10 @@ async function checkBatch3(win, d) {
 
   // ---- "Save preset" in the synth window: the question, a name typed, Enter.
   d.act('paramChange', { target: { scope: synth, param: 'filter1.cutoff' }, value: 2345, phase: 'end', gesture: 'b3-cut' });
+  // Item 135: drawn Velocity and Note curves go with it (the same edit a drag on the curve makes).
+  d.store.request({ op: 'curveSet', trackId: synth, index: 0, shape: { points: [{ x: 0, y: 0 }, { x: 0.4, y: 0.9, curve: -0.3 }, { x: 1, y: 1 }] } }, { gesture: 'b3-crv0' });
+  d.store.request({ op: 'curveSet', trackId: synth, index: 1, shape: { points: [{ x: 0, y: 1 }, { x: 1, y: 0.25 }] } }, { gesture: 'b3-crv1' });
+  const drawnCurves = JSON.stringify(song().tracks[synth].curves);
   await shown(d);
   const bar = vis('.preset-bar .preset-mine');
   if (bar) press(win, bar);
@@ -3699,6 +3724,8 @@ async function checkBatch3(win, d) {
     && !!st1 && st1.presets.length === 1 && song().tracks[synth].preset.id === 'mine:' + (p1 && p1.id) && song().tracks[synth].preset.name === 'Check Bass' && d.hash() !== hash0,
     JSON.stringify({ n: list().length, p: p1 && [p1.name, p1.kind], open: askOpen(), preset: song().tracks[synth].preset }));
   const item1 = vis('.browser-mine .mine-item');
+  check('item 135: My sounds keeps its drawn Velocity and Note curves', !!p1 && JSON.stringify(/** @type {any} */ (p1).curves) === drawnCurves && !!st1 && JSON.stringify(st1.presets[0].curves) === drawnCurves,
+    JSON.stringify(p1 && /** @type {any} */ (p1).curves).slice(0, 160));
   check('batch 3: it shows under My sounds in the Browser, with the symbol of its kind and its name', !!item1 && !!item1.querySelector('.kind-synth') && /Check Bass/.test(item1.textContent || ''),
     item1 ? item1.innerHTML.slice(0, 160) : 'none');
   const hintSave = bar && d.hints ? JSON.stringify(d.hints.about(bar)) : '';
@@ -3752,7 +3779,9 @@ async function checkBatch3(win, d) {
   const loaded0 = d.hash();
   const c0 = d.meter().previews || 0;
   const it = vis('.browser-mine .mine-item[data-id="mine:' + (p1 && p1.id) + '"]');
-  if (it) { it.scrollIntoView({ block: 'center' }); press(win, it); }
+  // On its name's words (its middle is where the load arrow shows while the pointer is on the row).
+  const itName = it ? it.querySelector('.sound-name') : null;
+  if (it) { it.scrollIntoView({ block: 'center' }); const nr = (itName || it).getBoundingClientRect(); handPress(win, it, { x: nr.left + 8, y: nr.top + nr.height / 2 }); }
   const heard = await until(() => (d.meter().previews || 0) > c0, 4000);
   check('batch 3: a click on one of My sounds plays it (a preview), the song stays the same', !!it && heard && d.hash() === loaded0 && d.outputPeakNow() === 0,
     JSON.stringify({ it: !!it, heard, same: d.hash() === loaded0 }));
@@ -3763,6 +3792,7 @@ async function checkBatch3(win, d) {
   const same = !!p1 && Object.keys(p1.params).every((k) => t.params[k] === list()[0].params[k]) && JSON.stringify(t.mods) === JSON.stringify(list()[0].mods);
   check('batch 3: its arrow loads it on the synth: every param, its routes, its name in the song (what a friend gets in the edit)',
     !!loadBtn && same && t.preset.name === 'Check Bass' && ui().patch[synth].id === 'mine:' + (p1 && p1.id), JSON.stringify({ load: !!loadBtn, same, preset: t.preset }));
+  check('item 135: loading it brings its drawn curves back (the sound loaded before had plain ones)', JSON.stringify(t.curves) === drawnCurves, JSON.stringify(t.curves).slice(0, 160));
   d.act('undo');
   await shown(d);
   check('batch 3: one undo takes that load back', d.hash() === loaded0);

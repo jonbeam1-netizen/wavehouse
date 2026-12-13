@@ -1,0 +1,269 @@
+// Play check of the 0.010 fixes, with a real hand (tools/playcheck/hand.js): every press goes to
+// what is on top at the point pressed, as a real mouse's does, so a layer lying over a button or a
+// part that hides under the pointer shows here. The bugs these cases stand for were found only with
+// a real mouse in the 0.010 check (archive/notes/check-0.010.md):
+//   1  the envelope's, the LFO's and the curve's ⋯ menu: opened by a press, closed by Escape and by
+//      a press beside it; nothing is left over that takes the clicks
+//   2  the synth's Effects page: + Add opens its list, a press on an entry adds that effect
+//   3  a macro's name: the pointer comes over it (the name hides, the value shows), a double-click
+//      there opens the box; a long name is cut, the knob keeps its width (4)
+//   6  Shift + Alt + click on the ring itself switches the route one way / both ways
+//   7  a press on the empty part of a source tab picks that tab
+//   8  the LFO Rate knob's menu in Tempo mode names the length
+//  12  (item 137) a list inside a switched-off block opens on top and takes a press
+//  14  (item 136) the ring shows the route's depth while the pointer is on it (the hand's hover look)
+// Item 13 (135, My sounds keeps drawn curves) is checked in page.js batch 3, where My sounds is.
+// It does not prove how anything looks or feels: that is seen in the real game.
+
+import { handPress, handMove, handKey, handLeave, topAt, nameOf } from './hand.js';
+
+/**
+ * @typedef {Object} Tools
+ * @property {(name: string, pass: boolean, detail?: string) => void} check
+ * @property {(ms: number) => Promise<void>} sleep
+ * @property {(test: () => boolean, ms: number) => Promise<boolean>} until
+ * @property {(d: any) => Promise<boolean>} shown
+ */
+
+/**
+ * @param {any} win   the game's window
+ * @param {any} d     its GAME.debug
+ * @param {Tools} t
+ * @returns {Promise<void>}
+ */
+export async function checkRealHand(win, d, t) {
+  const { check, sleep, shown } = t;
+  const P = 'real hand (0.010): ';
+  try {
+    await run();
+  } catch (err) {
+    check(P + 'the checks ran to the end', false, String(err && /** @type {any} */ (err).stack ? /** @type {any} */ (err).stack : err).slice(0, 400));
+  }
+  d.act('cancel');
+  for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+
+  async function run() {
+    const doc = win.document;
+    for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+    d.act('cancel');
+    d.act('newSong');
+    await sleep(500);
+    const song = () => d.song();
+    const tid = song().trackOrder.find((/** @type {string} */ id) => song().tracks[id].kind === 'synth') || '';
+    const tr = () => song().tracks[tid];
+    const su = () => d.ui().synthUi;
+    d.windows.instrument(tid);
+    d.act('tabSelect', { group: 'synthPage', id: 'sound' });
+    await sleep(300);
+    await shown(d);
+    const seen = (/** @type {Element|null} */ e) => !!e && e.getClientRects().length > 0;
+    const first = (/** @type {string} */ sel) => [...doc.querySelectorAll(sel)].find(seen) || null;
+    const folded = () => !!doc.querySelector('.is-fold-band');
+    /** Shows a zone's tab (and opens the zone when the band is folded to its tabs). @param {string} zone @param {number} id */
+    const tab = async (zone, id) => {
+      d.act('bandTab', { zone, id: String(id) });
+      await shown(d);
+      const open = doc.querySelector('.mz-' + zone + '.is-open');
+      if (folded() && !open) d.act('bandTab', { zone, id: String(id), fold: '1' });
+      await shown(d);
+    };
+    /** A press with a real hand; '' when the element was on top. @param {Element} el @param {any} [o] */
+    const press = (el, o) => handPress(win, el, Object.assign({ where: 'real hand' }, o || {}));
+    /** Shows a page of the synth window ('sound' = Osc, 'fx' = Effects). @param {string} id */
+    const pageTab = async (id) => {
+      d.act('tabSelect', { group: 'synthPage', id });
+      await shown(d);
+      return su().page === id;
+    };
+    /**
+     * A press on a point of the synth window away from the open list or menu (what lies there takes it).
+     * @param {string} popSel   the open list or menu
+     */
+    const pressBeside = async (popSel) => {
+      const w = first('.win .synth-panel, .win .inst-window') || first('.win');
+      const r = /** @type {Element} */ (w).getBoundingClientRect();
+      const pop = first(popSel);
+      const pr = pop ? pop.getBoundingClientRect() : null;
+      const away = (/** @type {number} */ px, /** @type {number} */ py) => !pr || px < pr.left - 20 || px > pr.right + 20 || py < pr.top - 20 || py > pr.bottom + 20;
+      const spots = [[r.left + 12, r.top + r.height * 0.35], [r.right - 12, r.top + r.height * 0.35], [r.left + r.width / 2, r.top + 40]];
+      const spot = spots.find((p) => away(p[0], p[1])) || spots[0];
+      const x = spot[0];
+      const y = spot[1];
+      const top = topAt(win, x, y);
+      if (top) handPress(win, top, { x, y });
+      await shown(d);
+      return top;
+    };
+
+    // ---- 1: the ⋯ menus of the envelope, the LFO and the curve
+    for (const [zone, label] of [['env', 'envelope'], ['lfo', 'LFO'], ['note', 'curve']]) {
+      await tab(zone, 0);
+      const btn = first('.mz-' + zone + ' [data-action="bandMenu"]');
+      if (!btn) { check(P + 'the ' + label + '\'s ⋯ button shows', false); continue; }
+      const open = () => !!su().bandMenu && !!first('.band-menu-pop');
+      const n1 = press(btn);
+      await shown(d);
+      const opened = open();
+      handKey(win, 'Escape');
+      await shown(d);
+      const escClosed = !open();
+      press(btn);
+      await shown(d);
+      const again = open();
+      const beside = await pressBeside('.band-menu-pop');
+      const besideClosed = !open();
+      // Nothing left that takes the clicks: the ⋯ button is on top at its middle again, and works.
+      const n2 = press(btn);
+      await shown(d);
+      const third = open();
+      handKey(win, 'Escape');
+      await shown(d);
+      check(P + 'the ' + label + '\'s ⋯ menu opens with a press, Escape closes it, a press beside it closes it, and the ⋯ button works again after',
+        n1 === '' && opened && escClosed && again && besideClosed && n2 === '' && third && !open(),
+        JSON.stringify({ n1, opened, escClosed, again, beside: nameOf(beside), besideClosed, n2, third }));
+    }
+
+    // ---- 7: the empty part of a source tab
+    await tab('note', 0);
+    const noteTab = [...doc.querySelectorAll('.mod-band .src-tab')].filter(seen).find((e) => /Note/.test(e.textContent || ''));
+    if (noteTab) {
+      const r = noteTab.getBoundingClientRect();
+      const name = /** @type {Element} */ (noteTab.querySelector('.src-tab-name'));
+      handPress(win, name, { x: r.left + 3, y: r.top + r.height / 2, where: 'Note tab, empty left part' });
+      await shown(d);
+      check(P + 'a press on the empty part of the Note tab (left of its word) picks the Note tab', su().noteTab === 1, 'noteTab ' + su().noteTab);
+      await tab('note', 0);
+    } else check(P + 'the Note tab shows', false);
+
+    // ---- 3 and 4: a macro's name, by a real pointer, and a long name
+    const knob = /** @type {HTMLElement|null} */ (first('.macro-cell .knob[data-param="macro3"]'));
+    const nameEl = knob ? knob.querySelector('.knob-name') : null;
+    if (knob && nameEl) {
+      const cells0 = [...doc.querySelectorAll('.macro-cell')].filter(seen).map((c) => { const r = c.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width)].join(','); }).join(' ');
+      const kw0 = Math.round(knob.getBoundingClientRect().width);
+      const r = nameEl.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      // Under the pointer the knob is :hover: its name hides and its value shows in that place
+      // (view/widgets/widgets.css); the hand gives it that look (hand.js).
+      const under = handMove(win, x, y);
+      await shown(d);
+      const v0 = tr().params.macro3;
+      for (let i = 0; i < 2; i++) { handPress(win, under || nameEl, { x, y, detail: i + 1 }); await sleep(30); }
+      await shown(d);
+      const box = /** @type {HTMLInputElement|null} */ (first('.macro-rename[data-macro="macro3"]'));
+      check(P + 'the pointer over Macro 3 (its name hides, its value shows) and a double-click there opens the box to type its name; the macro keeps its value',
+        !!box && su().macroRename === 'macro3' && tr().params.macro3 === v0, JSON.stringify({ under: nameOf(under), renaming: su().macroRename, box: !!box, v0, v: tr().params.macro3 }));
+      if (box) {
+        box.value = 'A rather long macro name';
+        handKey(win, 'Enter');
+        if (!doc.hasFocus()) box.dispatchEvent(new win.FocusEvent('focusout', { bubbles: true }));
+        await shown(d);
+        handLeave(win);
+        await shown(d);
+        const shownName = /** @type {HTMLElement} */ (knob.querySelector('.knob-name'));
+        const cells1 = [...doc.querySelectorAll('.macro-cell')].filter(seen).map((c) => { const rr = c.getBoundingClientRect(); return [Math.round(rr.left), Math.round(rr.top), Math.round(rr.width)].join(','); }).join(' ');
+        check(P + 'a long macro name is cut under its knob ("…"); the knob and every macro cell keep their place and width',
+          !!tr().macroNames && tr().macroNames.macro3 === 'A rather long macro name' && shownName.scrollWidth > shownName.clientWidth
+          && Math.round(knob.getBoundingClientRect().width) === kw0 && cells1 === cells0,
+          JSON.stringify({ names: tr().macroNames, cut: shownName.scrollWidth + '>' + shownName.clientWidth, kw0, kw: Math.round(knob.getBoundingClientRect().width), same: cells1 === cells0 }));
+        d.act('undo');
+        await shown(d);
+      }
+    } else check(P + 'Macro 3 shows', false);
+
+    // ---- 6 and 14: a route on a knob; Shift + Alt + click on the ring; the ring's depth text
+    const PARAM = 'osc1.pan';
+    d.store.request({ op: 'modAdd', trackId: tid, mod: { id: 'rh-r', source: 'lfo1', target: PARAM, amount: 0.3, way: 'one' } });
+    d.act('tabSelect', { group: 'oscTab', id: '0' });
+    await shown(d);
+    const pan = /** @type {HTMLElement|null} */ (first('.knob[data-param="' + PARAM + '"]'));
+    if (pan) {
+      const hit = pan.querySelector('.knob-ringhit');
+      const dial = /** @type {Element} */ (pan.querySelector('.knob-dial')).getBoundingClientRect();
+      const css = win.getComputedStyle(doc.documentElement);
+      const ringR = parseFloat(css.getPropertyValue('--knob-ring-r')) || 21;
+      const x = dial.left + dial.width / 2;
+      const y = dial.top + dial.height / 2 - ringR * dial.width / 48;
+      const onRing = topAt(win, x, y) === hit;
+      const way0 = (tr().mods.find((/** @type {any} */ m) => m.id === 'rh-r') || {}).way;
+      if (hit) handPress(win, hit, { x, y, mods: { shiftKey: true, altKey: true }, where: 'ring' });
+      await shown(d);
+      const way1 = (tr().mods.find((/** @type {any} */ m) => m.id === 'rh-r') || {}).way;
+      check(P + 'Shift + Alt + click on the ring itself switches the route from one way to both ways', onRing && way0 === 'one' && way1 !== 'one', JSON.stringify({ onRing, way0, way1 }));
+      const depth = pan.querySelector('.knob-depth');
+      handMove(win, x, y + 1);
+      const vis = (/** @type {string} */ sel) => { const e = pan.querySelector(sel); return e ? win.getComputedStyle(e).visibility : 'none'; };
+      const onIt = { depth: vis('.knob-depth'), value: vis('.knob-value'), name: vis('.knob-name') };
+      handLeave(win);
+      const offIt = vis('.knob-depth');
+      check(P + 'item 136: the pointer on the ring shows the route\'s depth ("+30%") in the value\'s place; away from it, the depth is not shown',
+        !!depth && (depth.textContent || '').trim() === '+30%' && onIt.depth === 'visible' && onIt.value === 'hidden' && onIt.name === 'hidden' && offIt === 'hidden',
+        JSON.stringify({ depth: depth && depth.textContent, onIt, offIt }));
+    } else check(P + 'Osc 1\'s Pan knob shows', false);
+
+    // ---- 8: the LFO Rate knob's menu in Tempo mode
+    await tab('lfo', 0);
+    d.act('paramChange', { target: { scope: tid, param: 'lfo1.sync' }, value: 1, phase: 'end', gesture: 'rh-sync' });
+    await shown(d);
+    const lenKnob = /** @type {HTMLElement|null} */ (first('.mz-lfo .knob[data-scope^="len:"]'));
+    if (lenKnob) {
+      const r = lenKnob.getBoundingClientRect();
+      lenKnob.dispatchEvent(new win.MouseEvent('contextmenu', { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 2, bubbles: true, cancelable: true }));
+      await shown(d);
+      const title = first('.ctl-menu .ctl-title');
+      const text = title ? (title.textContent || '').replace(/\s+/g, ' ').trim() : '';
+      const sheet = first('.ctl-menu');
+      const all = sheet ? (sheet.textContent || '').replace(/\s+/g, ' ') : '';
+      check(P + 'the LFO Rate knob\'s right-click menu in Tempo mode names the length ("1/4"), not a place in a list', /1\/4/.test(text) && !/VALUE|Value \d/.test(text) && !/Start value \d+\b(?!\/)/.test(all),
+        text + ' | ' + all.slice(0, 120));
+      handKey(win, 'Escape');
+      await shown(d);
+    } else check(P + 'the LFO Rate knob shows in Tempo mode', false);
+    d.act('undo');
+    await shown(d);
+
+    // ---- 12 (item 137): a list inside a switched-off block
+    if (tr().params['osc2.on'] !== 0) d.act('paramChange', { target: { scope: tid, param: 'osc2.on' }, value: 0, phase: 'end', gesture: 'rh-off' });
+    d.act('tabSelect', { group: 'oscTab', id: '1' });
+    await shown(d);
+    const tableName = first('.blk-osc2.is-off .blk-bar .choice .choice-name');
+    if (tableName) {
+      const n0 = press(tableName);
+      await shown(d);
+      const items = [...doc.querySelectorAll('.choice.is-open .choice-list button, .choice.is-open .choice-list [data-action]')].filter(seen);
+      const pick = items[2] || null;
+      const t0 = tr().params['osc2.table'];
+      const n1 = pick ? press(pick) : 'no entry';
+      await shown(d);
+      check(P + 'item 137: Osc 2 switched off, its wavetable list opens on top and a press on an entry picks it', n0 === '' && n1 === '' && tr().params['osc2.table'] !== t0 && !first('.choice.is-open'),
+        JSON.stringify({ n0, n1, t0, t: tr().params['osc2.table'], items: items.length }));
+      d.act('undo');
+      await shown(d);
+    } else check(P + 'item 137: Osc 2 shows switched off', false, String(tr().params['osc2.on']));
+    d.act('tabSelect', { group: 'oscTab', id: '0' });
+
+    // ---- 2: the Effects page's + Add list
+    const onFx = await pageTab('fx');
+    const add = first('.fxl-add');
+    if (onFx && add) {
+      const n0 = press(add);
+      await shown(d);
+      const opened = d.ui().fxAddOpen === tid;
+      const rev = first('.fxl-pop .fx-type[data-kind="reverb"]');
+      const before = tr().effects.length;
+      const n1 = rev ? press(rev) : 'no Reverb entry';
+      await shown(d);
+      const added = tr().effects.length === before + 1 && tr().effects[tr().effects.length - 1].type === 'reverb';
+      press(add);
+      await shown(d);
+      const beside = await pressBeside('.fxl-pop .fx-types');
+      const closed = d.ui().fxAddOpen === '';
+      check(P + 'the Effects page: + Add opens its list, a press on Reverb adds a Reverb, a press beside the list closes it',
+        n0 === '' && opened && n1 === '' && added && closed && tr().effects.length === before + 1, JSON.stringify({ n0, opened, n1, added, beside: nameOf(beside), closed, before, n: tr().effects.length }));
+      d.act('undo');
+      await shown(d);
+    } else check(P + 'the Effects page and its + Add show', false, JSON.stringify({ onFx, add: !!add }));
+    await pageTab('sound');
+  }
+}

@@ -67,6 +67,19 @@ export async function checkItem124(win, d, t) {
       await sleep(80);
       await shown(d);
     };
+    /**
+     * Enter and Escape blur the field, and the field reports its text when it loses focus. A browser
+     * window without focus (a check run in the background) sends no focus events at all, so the
+     * check sends the focusout itself then, as item134.js does for the macro name box.
+     * @param {HTMLInputElement} field
+     * @returns {Promise<void>}
+     */
+    const lostFocus = async (field) => {
+      if (doc.hasFocus()) return;
+      field.dispatchEvent(new win.FocusEvent('focusout', { bubbles: true }));
+      await sleep(40);
+      await shown(d);
+    };
     const pev = (/** @type {string} */ type, /** @type {number} */ x, /** @type {number} */ y) => new win.PointerEvent(type, {
       clientX: x, clientY: y, button: 0, buttons: type === 'pointerup' ? 0 : 1,
       pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: true, cancelable: true,
@@ -90,10 +103,12 @@ export async function checkItem124(win, d, t) {
       check(P + 'nothing else in the bar moves while the name is typed', spots() === before, before + ' / ' + spots());
       field.value = 'Renamed ' + kind;
       await key('Enter');
+      await lostFocus(field);
       check(P + 'Enter renames the instrument (the song) and the bar shows it', song().tracks[tid].name === 'Renamed ' + kind && field.hidden && name.textContent === 'Renamed ' + kind, song().tracks[tid].name);
       await dblclick(name);
       field.value = 'Not this';
       await key('Escape');
+      await lostFocus(field);
       check(P + 'Escape puts the old name back (no edit)', song().tracks[tid].name === 'Renamed ' + kind && field.hidden, song().tracks[tid].name);
       d.act('undo');
       await shown(d);
