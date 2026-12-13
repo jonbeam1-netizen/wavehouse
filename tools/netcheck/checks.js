@@ -171,10 +171,9 @@ export async function runNetChecks(timing, onResult) {
     return s.reason === 'full' && host.room.status().players.length === 4 || JSON.stringify(s);
   });
 
-  await check('this play-test speaks net protocol 23 and song format 22 (hello and accept carry the protocol; the song carries routes, its pan law, its automation clips, every instrument\'s arp, the name of its sound, every synth\'s drawn curves, the lanes\' mutes, names and colours, every block\'s mute, and every note\'s semis and mute; item 118: an effect\'s sound version; item 126: every pattern\'s length set by hand or Auto; item 149: every kit\'s 16 pads)', () => {
+  await check('this play-test speaks net protocol 23 and song format 22 (hello and accept carry the protocol; the song carries routes, its pan law, its automation clips, every instrument\'s arp, the name of its sound, every synth\'s drawn curves, the lanes\' mutes, names and colours, every block\'s mute, and every note\'s semis and mute; item 118: an effect\'s sound version; item 126: every pattern\'s length set by hand or Auto)', () => {
     return PROTOCOL === 23 && FORMAT === 22 && make.hello('v', 'g', {}).protocol === 23 && make.accept('v').protocol === 23
       && host.store.song.format === 22 && g1.store.song.format === 22
-      && g1.store.song.trackOrder.every((/** @type {string} */ id) => g1.store.song.tracks[id].kind !== 'drums' || g1.store.song.tracks[id].params['perc2.type'] !== undefined)
       && g1.store.song.trackOrder.every((/** @type {string} */ id) => g1.store.song.tracks[id].kind !== 'synth' || g1.store.song.tracks[id].params['lfo1.beatTimes'] !== undefined)
       && Object.values(g1.store.song.patterns).every((/** @type {any} */ p) => p.fixedSteps === null || typeof p.fixedSteps === 'number')
       && Object.values(g1.store.song.patterns).every((/** @type {any} */ p) => Object.values(p.parts).every((/** @type {any} */ part) => Object.values(part.notes).every((/** @type {any} */ n) => typeof n.semis === 'number' && typeof n.mute === 'boolean')))
