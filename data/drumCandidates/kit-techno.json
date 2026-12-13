@@ -49,8 +49,8 @@
     ],
     "cymbal": [
       {"sound": "sn-ride-bell", "name": "Ride A (bell)"},
-      {"sound": "sn-ride-dry", "name": "Ride B (dry)"},
-      {"sound": "sn-ride-noise", "name": "Ride C (noise ride)"}
+      {"sound": "sn-ride-dry", "name": "Ride B (dry ping)"},
+      {"sound": "sn-ride-noise", "name": "Ride C (washy)"}
     ],
     "bell": [
       {"sound": "sn-clave-dark", "name": "Clave A (dark)"},

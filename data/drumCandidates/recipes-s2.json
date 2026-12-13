@@ -97,22 +97,22 @@
           {"kind": "tick", "mode": "noise", "hz": 6000, "ms": 2, "level": 0.3, "dry": 1, "velDb": 8}
         ],
         "knobs": [{"knob": "tone", "layer": 0, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "snap", "layer": 1, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}, {"knob": "color", "layer": 0, "key": "decayMs", "at0": 0.6, "at1": 1.7, "how": "mul"}] } },
-    {"id": "sn-hat-steel", "name": "Closed hat A (steel)", "for": "hatClosed", "rev": 1, "about": "Ring-modulated metal: a high band above 7.5 kHz (38 ms) and a quieter middle band near 4.3 kHz (22 ms), a little air, a 1 ms tick.",
-      "recipe": { "gainDb": 1.5, "velDb": 16, "highpassHz": 500, "varyDb": 0.6, "varyBright": 0.12,
+    {"id": "sn-hat-steel", "name": "Closed hat A (steel)", "for": "hatClosed", "rev": 2, "about": "Three FM pairs of sines (a dense metal fog, no fold-back) high-passed at 8 kHz, a 4.8 kHz band on the attack, and a noise-driven bank of high modes ringed by the metal; 45 ms.",
+      "recipe": { "gainDb": 2.9, "velDb": 18, "highpassHz": 600, "varyDb": 0.6, "varyBright": 0.06,
         "layers": [
-          {"kind": "metal", "hz": 420, "ring": 1, "filter": "high", "cutHz": 7500, "q": 0.8, "decayMs": 38, "level": 1.0, "velBright": 0.7, "velLength": 0.7},
-          {"kind": "metal", "hz": 420, "source": 0, "filter": "band", "cutHz": 4300, "q": 1.2, "decayMs": 22, "level": 0.4},
-          {"kind": "noise", "filter": "high", "cutHz": 9500, "decayMs": 30, "level": 0.35},
-          {"kind": "tick", "mode": "noise", "hz": 8000, "ms": 1.5, "level": 0.3, "dry": 1, "velDb": 8}
-        ],
-        "knobs": [{"knob": "tone", "layer": 0, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "snap", "layer": 3, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}, {"knob": "color", "layer": 0, "key": "decayMs", "at0": 0.6, "at1": 1.7, "how": "mul"}] } },
-    {"id": "sn-hat-tight", "name": "Closed hat B (tight)", "for": "hatClosed", "rev": 1, "about": "Very short plain metal above 9 kHz with fine air: made for fast rolls.",
-      "recipe": { "gainDb": 1.6, "velDb": 16, "highpassHz": 1000, "varyDb": 0.6, "varyBright": 0.12,
-        "layers": [
-          {"kind": "metal", "hz": 520, "filter": "high", "cutHz": 9000, "q": 0.7, "decayMs": 24, "level": 1.2, "velBright": 0.7, "velLength": 0.7},
-          {"kind": "noise", "filter": "high", "cutHz": 11000, "decayMs": 20, "level": 0.4}
+          {"kind": "metal", "hz": 450, "ratios": [1, 1.41, 1.72, 2.19, 2.74, 3.37], "fm": 4.5, "fmDecayMs": 25, "fmFloor": 0.6, "noise": 0.15, "filter": "high", "cutHz": 8000, "decayMs": 45, "velBright": 0.6, "velLength": 0.6},
+          {"kind": "metal", "hz": 450, "source": 0, "filter": "band", "cutHz": 4800, "q": 1.4, "decayMs": 25, "level": 0.5},
+          {"kind": "modes", "hz": 5500, "topHz": 16000, "count": 10, "spread": 1, "seed": 31, "beat": 20, "decayMs": 55, "strike": 0.3, "noise": 1, "noiseMs": 12, "ringBy": 0, "ringMix": 0.8, "filter": "high", "cutHz": 7500, "level": 0.5, "velBright": 0.6}
         ],
         "knobs": [{"knob": "tone", "layer": 0, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "color", "layer": 0, "key": "decayMs", "at0": 0.6, "at1": 1.7, "how": "mul"}] } },
+    {"id": "sn-hat-tight", "name": "Closed hat B (tight)", "for": "hatClosed", "rev": 2, "about": "A very short, crisp hat for rolls: higher FM metal above 9.5 kHz and a small bank of high modes, 22 ms, a tiny tick.",
+      "recipe": { "gainDb": 4, "velDb": 18, "highpassHz": 1500, "varyDb": 0.6, "varyBright": 0.06,
+        "layers": [
+          {"kind": "metal", "hz": 620, "ratios": [1, 1.29, 1.66, 2.08, 2.53, 3.13], "fm": 3, "fmDecayMs": 15, "fmFloor": 0.6, "noise": 0.3, "filter": "high", "cutHz": 9500, "decayMs": 22, "velBright": 0.6, "velLength": 0.6},
+          {"kind": "modes", "hz": 7000, "topHz": 17000, "count": 8, "spread": 1, "seed": 32, "beat": 20, "decayMs": 28, "strike": 0.3, "noise": 1, "noiseMs": 8, "ringBy": 0, "ringMix": 0.8, "filter": "high", "cutHz": 9000, "level": 0.6},
+          {"kind": "tick", "mode": "noise", "hz": 10000, "q": 0.8, "ms": 1.5, "level": 0.25, "dry": 1, "velDb": 8}
+        ],
+        "knobs": [{"knob": "tone", "layer": 0, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "snap", "layer": 2, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}, {"knob": "color", "layer": 0, "key": "decayMs", "at0": 0.6, "at1": 1.7, "how": "mul"}] } },
     {"id": "sn-hat-noise", "name": "Closed hat C (noisy)", "for": "hatClosed", "rev": 1, "about": "Mostly high noise with a quiet ring of metal under it: a softer, airier hat.",
       "recipe": { "gainDb": -1.4, "velDb": 16, "highpassHz": 800, "varyDb": 0.6, "varyBright": 0.12,
         "layers": [
@@ -120,27 +120,28 @@
           {"kind": "metal", "hz": 400, "ring": 1, "filter": "high", "cutHz": 6000, "decayMs": 30, "level": 0.35}
         ],
         "knobs": [{"knob": "tone", "layer": 0, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "color", "layer": 0, "key": "decayMs", "at0": 0.6, "at1": 1.7, "how": "mul"}] } },
-    {"id": "sn-ohat-steel", "name": "Open hat A (steel)", "for": "hatOpen", "rev": 1, "about": "The steel hat left open: the high band rings 360 ms and darkens a little, the middle band 160 ms.",
-      "recipe": { "gainDb": 1.3, "velDb": 16, "highpassHz": 600, "varyDb": 0.5, "varyBright": 0.1, "maxMs": 2000,
+    {"id": "sn-ohat-steel", "name": "Open hat A (steel)", "for": "hatOpen", "rev": 2, "about": "The steel hat open: FM metal high-passed and darkening a little, a noise-driven bank of modes ringed by it (the sizzle), a band on the attack and a stick; about 450 ms.",
+      "recipe": { "gainDb": -0.3, "velDb": 18, "highpassHz": 500, "varyDb": 0.5, "varyBright": 0.05, "maxMs": 2000,
         "layers": [
-          {"kind": "metal", "hz": 420, "ring": 1, "filter": "high", "cutHz": 8000, "toHz": 6500, "moveMs": 300, "q": 0.8, "attackMs": 1, "decayMs": 360, "level": 1.0, "velBright": 0.7, "velLength": 0.7},
-          {"kind": "metal", "hz": 420, "source": 0, "filter": "band", "cutHz": 4500, "q": 1.0, "decayMs": 160, "level": 0.45},
-          {"kind": "noise", "filter": "high", "cutHz": 9000, "decayMs": 250, "level": 0.3},
-          {"kind": "tick", "mode": "noise", "hz": 7000, "ms": 1.5, "level": 0.25, "dry": 1, "velDb": 8}
+          {"kind": "metal", "hz": 450, "ratios": [1, 1.41, 1.72, 2.19, 2.74, 3.37], "fm": 4.5, "fmDecayMs": 90, "fmFloor": 0.6, "filter": "high", "cutHz": 7500, "toHz": 6000, "moveMs": 250, "decayMs": 420, "level": 0.6, "velLength": 0.7},
+          {"kind": "modes", "hz": 3500, "topHz": 17000, "count": 12, "spread": 1, "seed": 33, "decayTilt": 1.1, "beat": 18, "decayMs": 450, "strike": 0.4, "noise": 1, "noiseMs": 60, "ringBy": 0, "ringMix": 0.8, "filter": "high", "cutHz": 6500, "velBright": 0.7},
+          {"kind": "metal", "hz": 450, "source": 0, "filter": "band", "cutHz": 5000, "q": 1.3, "decayMs": 30, "level": 0.5},
+          {"kind": "tick", "mode": "noise", "hz": 8000, "q": 0.8, "ms": 3, "level": 0.3, "dry": 1, "velDb": 8}
         ],
         "knobs": [{"knob": "tone", "layer": 0, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "snap", "layer": 3, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}, {"knob": "color", "layer": 0, "key": "decayMs", "at0": 0.6, "at1": 1.7, "how": "mul"}] } },
-    {"id": "sn-ohat-short", "name": "Open hat B (short, bright)", "for": "hatOpen", "rev": 1, "about": "A short bright open hat (180 ms) for off-beats.",
-      "recipe": { "gainDb": -0.4, "velDb": 16, "highpassHz": 900, "varyDb": 0.5, "varyBright": 0.1, "maxMs": 1500,
+    {"id": "sn-ohat-short", "name": "Open hat B (short, bright)", "for": "hatOpen", "rev": 2, "about": "A short bright open hat for off-beats: ring-modulated squares above 9 kHz with a high modes bank and air, 200 ms.",
+      "recipe": { "gainDb": 1.1, "velDb": 18, "highpassHz": 900, "varyDb": 0.5, "varyBright": 0.05, "maxMs": 1500,
         "layers": [
-          {"kind": "metal", "hz": 520, "ring": 1, "filter": "high", "cutHz": 9000, "q": 0.8, "attackMs": 1, "decayMs": 180, "level": 1.0, "velBright": 0.7, "velLength": 0.7},
-          {"kind": "noise", "filter": "high", "cutHz": 10000, "decayMs": 140, "level": 0.4}
+          {"kind": "metal", "hz": 600, "ring": 1, "filter": "high", "cutHz": 9000, "decayMs": 200, "level": 0.8, "velLength": 0.7},
+          {"kind": "modes", "hz": 6000, "topHz": 18000, "count": 10, "spread": 1, "seed": 34, "beat": 22, "decayMs": 200, "strike": 0.2, "noise": 1, "noiseMs": 30, "ringBy": 0, "ringMix": 0.8, "filter": "high", "cutHz": 8500, "level": 0.7, "velBright": 0.7},
+          {"kind": "noise", "filter": "high", "cutHz": 10000, "decayMs": 150, "level": 0.3}
         ],
         "knobs": [{"knob": "tone", "layer": 0, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "color", "layer": 0, "key": "decayMs", "at0": 0.6, "at1": 1.7, "how": "mul"}] } },
-    {"id": "sn-ohat-wash", "name": "Open hat C (washy)", "for": "hatOpen", "rev": 1, "about": "Noise and metal with a soft 3 ms start and a long two-speed fade: a wide wash.",
-      "recipe": { "gainDb": -6, "velDb": 16, "highpassHz": 700, "varyDb": 0.5, "varyBright": 0.1, "maxMs": 2500,
+    {"id": "sn-ohat-wash", "name": "Open hat C (washy)", "for": "hatOpen", "rev": 2, "about": "A long washy open hat: hard FM metal with noise, a slow two-speed fade, and a shimmering bank of modes with a soft 3 ms start; about 700 ms.",
+      "recipe": { "gainDb": -0.8, "velDb": 18, "highpassHz": 600, "varyDb": 0.5, "varyBright": 0.05, "maxMs": 2600,
         "layers": [
-          {"kind": "noise", "filter": "high", "cutHz": 6500, "toHz": 5000, "moveMs": 400, "q": 0.7, "attackMs": 3, "decayMs": 420, "tailAt": 0.25, "tailMs": 600, "level": 0.9, "velBright": 0.7, "velLength": 0.7},
-          {"kind": "metal", "hz": 380, "ring": 1, "filter": "high", "cutHz": 7000, "attackMs": 3, "decayMs": 300, "level": 0.5}
+          {"kind": "metal", "hz": 520, "ratios": [1, 1.29, 1.66, 2.08, 2.53, 3.13], "fm": 6, "fmDecayMs": 70, "fmFloor": 0.5, "noise": 0.4, "filter": "high", "cutHz": 6500, "attackMs": 3, "decayMs": 600, "tailAt": 0.2, "tailMs": 800, "level": 0.8},
+          {"kind": "modes", "hz": 3000, "topHz": 15000, "count": 14, "spread": 1, "seed": 35, "decayTilt": 1.15, "beat": 25, "decayMs": 650, "strike": 0.2, "noise": 1, "noiseMs": 90, "shimmer": 0.25, "shimmerHz": 4, "ringBy": 0, "ringMix": 0.8, "filter": "high", "cutHz": 5500, "attackMs": 3, "level": 0.8}
         ],
         "knobs": [{"knob": "tone", "layer": 0, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "color", "layer": 0, "key": "decayMs", "at0": 0.6, "at1": 1.7, "how": "mul"}] } },
     {"id": "sn-tom-deep", "name": "Low tom A (deep)", "for": "tomLow", "rev": 1, "about": "Tuned-down tom: 70 Hz skin with a small drop, a second tone at 1.59 times, a stick tick, a breath of skin noise.",
@@ -206,29 +207,29 @@
           {"kind": "tick", "mode": "noise", "hz": 5000, "ms": 2, "level": 0.25, "dry": 1, "velDb": 8}
         ],
         "knobs": [{"knob": "tone", "layer": 0, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "snap", "layer": 1, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}, {"knob": "color", "layer": 0, "key": "decayMs", "at0": 0.6, "at1": 1.7, "how": "mul"}] } },
-    {"id": "sn-ride-bell", "name": "Ride A (bell)", "for": "cymbal", "rev": 1, "about": "Stick tick, an FM bell tone, and a long quiet metal wash near 5 kHz.",
-      "recipe": { "gainDb": -3.6, "velDb": 16, "highpassHz": 400, "varyDb": 0.4, "varyBright": 0.08, "maxMs": 4500,
+    {"id": "sn-ride-bell", "name": "Ride A (bell)", "for": "cymbal", "rev": 2, "about": "A ride with a clear bell: a shimmering wash of modes ringed by FM metal, three bell modes on top and a stick tick; about 2.5 s.",
+      "recipe": { "gainDb": -6.3, "velDb": 16, "highpassHz": 300, "varyDb": 0.4, "varyBright": 0.05, "maxMs": 4800,
         "layers": [
-          {"kind": "tick", "mode": "noise", "hz": 5000, "ms": 2, "level": 0.3, "dry": 1, "velDb": 8},
-          {"kind": "tone", "hz": 2150, "decayMs": 700, "fmRatio": 1.47, "fmAmount": 1.2, "fmDecayMs": 300, "level": 0.25},
-          {"kind": "metal", "hz": 560, "ring": 1, "filter": "band", "cutHz": 5200, "q": 0.7, "filter2": "high", "cut2Hz": 3000, "attackMs": 2, "decayMs": 1600, "tailAt": 0.3, "tailMs": 2400, "level": 0.8},
-          {"kind": "metal", "hz": 560, "source": 2, "filter": "high", "cutHz": 9000, "decayMs": 800, "level": 0.4}
+          {"kind": "metal", "hz": 720, "ratios": [1, 1.29, 1.66, 2.08, 2.53, 3.13], "fm": 3, "fmDecayMs": 200, "fmFloor": 0.5, "filter": "high", "cutHz": 4500, "decayMs": 2000, "level": 0.3},
+          {"kind": "modes", "hz": 760, "topHz": 14000, "count": 14, "spread": 0.9, "seed": 36, "decayTilt": 1.1, "beat": 8, "decayMs": 2400, "strike": 0.5, "noise": 0.6, "noiseMs": 50, "shimmer": 0.3, "shimmerHz": 2.2, "filter": "high", "cutHz": 3200, "ringBy": 0, "ringMix": 0.7},
+          {"kind": "modes", "hz": 640, "modes": [[1, 1, 1], [2.18, 0.6, 0.8], [3.55, 0.4, 0.6]], "decayMs": 1300, "level": 0.45},
+          {"kind": "tick", "mode": "noise", "hz": 5000, "q": 1, "ms": 4, "level": 0.4, "dry": 1, "velDb": 8}
         ],
-        "knobs": [{"knob": "tone", "layer": 2, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "snap", "layer": 0, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}, {"knob": "color", "layer": 1, "key": "decayMs", "at0": 0.6, "at1": 1.7, "how": "mul"}] } },
-    {"id": "sn-ride-dry", "name": "Ride B (dry)", "for": "cymbal", "rev": 1, "about": "A tight ride: ring-modulated metal near 6 kHz, 900 ms, with a firm stick tick and little bell.",
-      "recipe": { "gainDb": -1.8, "velDb": 16, "highpassHz": 500, "varyDb": 0.4, "varyBright": 0.08, "maxMs": 4000,
+        "knobs": [{"knob": "tone", "layer": 0, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "snap", "layer": 3, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}, {"knob": "color", "layer": 0, "key": "decayMs", "at0": 0.6, "at1": 1.7, "how": "mul"}] } },
+    {"id": "sn-ride-dry", "name": "Ride B (dry ping)", "for": "cymbal", "rev": 2, "about": "A dry, pingy ride: modes struck hard with little wash, a thin FM shimmer and a firm stick bump; about 1.3 s.",
+      "recipe": { "gainDb": -5.7, "velDb": 16, "highpassHz": 400, "varyDb": 0.4, "varyBright": 0.05, "maxMs": 4000,
         "layers": [
-          {"kind": "tick", "mode": "noise", "hz": 6000, "ms": 2, "level": 0.4, "dry": 1, "velDb": 8},
-          {"kind": "metal", "hz": 600, "ring": 1, "filter": "band", "cutHz": 6000, "q": 0.8, "filter2": "high", "cut2Hz": 3500, "attackMs": 1, "decayMs": 900, "tailAt": 0.3, "tailMs": 1400, "level": 1.0},
-          {"kind": "tone", "hz": 3100, "decayMs": 250, "level": 0.08}
+          {"kind": "metal", "hz": 800, "ratios": [1, 1.41, 1.72, 2.19, 2.74, 3.37], "fm": 2.5, "fmDecayMs": 150, "fmFloor": 0.5, "filter": "high", "cutHz": 5000, "decayMs": 900, "level": 0.35},
+          {"kind": "modes", "hz": 900, "topHz": 13000, "count": 12, "spread": 0.9, "seed": 37, "decayTilt": 1.05, "beat": 6, "decayMs": 1200, "strike": 0.7, "noise": 0.3, "noiseMs": 25, "filter": "high", "cutHz": 3500, "ringBy": 0, "ringMix": 0.6},
+          {"kind": "tick", "mode": "pulse", "hz": 3500, "level": 0.45, "dry": 1, "velDb": 8}
         ],
-        "knobs": [{"knob": "tone", "layer": 1, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "snap", "layer": 0, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}, {"knob": "color", "layer": 2, "key": "decayMs", "at0": 0.6, "at1": 1.7, "how": "mul"}] } },
-    {"id": "sn-ride-noise", "name": "Ride C (noise ride)", "for": "cymbal", "rev": 1, "about": "Mostly bright noise with a thin ring of metal: an electronic ride.",
-      "recipe": { "gainDb": -9, "velDb": 16, "highpassHz": 600, "varyDb": 0.4, "varyBright": 0.08, "maxMs": 4000,
+        "knobs": [{"knob": "tone", "layer": 0, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "snap", "layer": 2, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}, {"knob": "color", "layer": 0, "key": "decayMs", "at0": 0.6, "at1": 1.7, "how": "mul"}] } },
+    {"id": "sn-ride-noise", "name": "Ride C (washy)", "for": "cymbal", "rev": 2, "about": "A washy electronic ride: hard FM metal with noise and a noise-driven bank of high modes that blooms over 8 ms; about 2 s.",
+      "recipe": { "gainDb": 0.8, "velDb": 16, "highpassHz": 500, "varyDb": 0.4, "varyBright": 0.05, "maxMs": 4000,
         "layers": [
-          {"kind": "noise", "filter": "high", "cutHz": 5000, "toHz": 4200, "moveMs": 500, "q": 0.7, "attackMs": 1, "decayMs": 1000, "tailAt": 0.3, "tailMs": 1500, "level": 0.8},
-          {"kind": "metal", "hz": 480, "filter": "band", "cutHz": 5000, "q": 1.5, "decayMs": 700, "level": 0.5},
-          {"kind": "tick", "mode": "noise", "hz": 6000, "ms": 2, "level": 0.3, "dry": 1, "velDb": 8}
+          {"kind": "metal", "hz": 560, "ratios": [1, 1.41, 1.72, 2.19, 2.74, 3.37], "fm": 5, "fmDecayMs": 180, "fmFloor": 0.5, "noise": 0.3, "filter": "high", "cutHz": 5000, "decayMs": 1600, "tailAt": 0.25, "tailMs": 2000, "level": 0.6},
+          {"kind": "modes", "hz": 2500, "topHz": 16000, "count": 14, "spread": 1, "seed": 38, "decayTilt": 1.1, "beat": 15, "decayMs": 1800, "strike": 0.2, "noise": 1, "noiseMs": 120, "shimmer": 0.3, "shimmerHz": 3, "ringBy": 0, "ringMix": 0.8, "filter": "high", "cutHz": 4500, "attackMs": 8, "level": 0.8},
+          {"kind": "tick", "mode": "noise", "hz": 6000, "q": 1, "ms": 3, "level": 0.3, "dry": 1, "velDb": 8}
         ],
         "knobs": [{"knob": "tone", "layer": 0, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "snap", "layer": 2, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}, {"knob": "color", "layer": 0, "key": "decayMs", "at0": 0.6, "at1": 1.7, "how": "mul"}] } },
     {"id": "sn-clave-dark", "name": "Clave A (dark)", "for": "bell", "rev": 1, "about": "One short pure 1.9 kHz tone and a bump: a dark clave.",
@@ -267,11 +268,11 @@
           {"kind": "noise", "filter": "band", "cutHz": 6500, "q": 0.8, "filter2": "low", "cut2Hz": 14000, "bursts": 2, "burstGapMs": 15, "burstJitterMs": 2, "burstMs": 14, "attackMs": 4, "decayMs": 60, "level": 1.0, "velBright": 0.7}
         ],
         "knobs": [{"knob": "tone", "layer": 0, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "color", "layer": 0, "key": "decayMs", "at0": 0.6, "at1": 1.7, "how": "mul"}] } },
-    {"id": "sn-shat-metal", "name": "Shaker hat C (metal tick)", "for": "shaker", "rev": 1, "about": "Plain metal above 9 kHz with a 4 ms start and air: a soft metallic tick.",
-      "recipe": { "gainDb": 0.3, "velDb": 14, "highpassHz": 2000, "varyDb": 0.8, "varyBright": 0.15,
+    {"id": "sn-shat-metal", "name": "Shaker hat C (metal tick)", "for": "shaker", "rev": 2, "about": "A soft metallic tick: a small noise-driven bank of high modes ringed by FM metal, a 4 ms start, 35 ms.",
+      "recipe": { "gainDb": 5, "velDb": 14, "highpassHz": 2000, "varyDb": 0.8, "varyBright": 0.1,
         "layers": [
-          {"kind": "metal", "hz": 600, "filter": "high", "cutHz": 9000, "attackMs": 4, "decayMs": 30, "level": 1.0, "velBright": 0.7},
-          {"kind": "noise", "filter": "high", "cutHz": 10000, "attackMs": 4, "decayMs": 30, "level": 0.4}
+          {"kind": "metal", "hz": 700, "ratios": [1, 1.29, 1.66, 2.08, 2.53, 3.13], "fm": 3, "fmDecayMs": 20, "fmFloor": 0.6, "filter": "high", "cutHz": 9000, "attackMs": 4, "decayMs": 30, "level": 0.5},
+          {"kind": "modes", "hz": 6000, "topHz": 16000, "count": 8, "spread": 1, "seed": 39, "beat": 20, "decayMs": 35, "strike": 0.2, "noise": 1, "noiseMs": 10, "ringBy": 0, "ringMix": 0.8, "filter": "high", "cutHz": 8000, "attackMs": 4, "velBright": 0.7}
         ],
         "knobs": [{"knob": "tone", "layer": 0, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "color", "layer": 0, "key": "decayMs", "at0": 0.6, "at1": 1.7, "how": "mul"}] } },
     {"id": "th-kick-dusty", "name": "Kick A (dusty)", "for": "kick", "rev": 1, "about": "Soft lo-fi kick: 56 Hz with a gentle drop, a 118 Hz thump, a round beater bump, a whisper of dark noise; warm asymmetric drive, lowpassed at 2.8 kHz.",
@@ -491,29 +492,30 @@
           {"kind": "tick", "mode": "noise", "hz": 2500, "ms": 3, "level": 0.2, "dry": 1, "velDb": 8}
         ],
         "knobs": [{"knob": "tone", "layer": 0, "key": "slowSt", "at0": 0.4, "at1": 2, "how": "mul"}, {"knob": "snap", "layer": 1, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}, {"knob": "color", "layer": -1, "key": "drive", "at0": 0.3, "at1": 2, "how": "mul"}] } },
-    {"id": "th-ride-dark", "name": "Ride A (dark)", "for": "cymbal", "rev": 1, "about": "A dark ride: soft tick, a quiet bell tone, a metal wash near 4 kHz, the top rolled off at 8 kHz.",
-      "recipe": { "gainDb": -2.8, "velDb": 15, "highpassHz": 400, "lowpassHz": 8000, "varyDb": 0.4, "varyBright": 0.08, "maxMs": 4500,
+    {"id": "th-ride-dark", "name": "Ride A (dark)", "for": "cymbal", "rev": 2, "about": "A dark, warm ride: a shimmering wash of modes with the highs tilted down, ringed by soft FM metal, a quiet bell and a soft tick; top rolled off at 8 kHz.",
+      "recipe": { "gainDb": -1.7, "velDb": 15, "highpassHz": 300, "lowpassHz": 8000, "varyDb": 0.4, "varyBright": 0.05, "maxMs": 4800,
         "layers": [
-          {"kind": "tick", "mode": "noise", "hz": 4000, "ms": 2, "level": 0.25, "dry": 1, "velDb": 8},
-          {"kind": "tone", "hz": 1900, "decayMs": 600, "fmRatio": 1.47, "fmAmount": 1.0, "fmDecayMs": 250, "level": 0.15},
-          {"kind": "metal", "hz": 500, "ring": 1, "filter": "band", "cutHz": 4200, "q": 0.7, "filter2": "high", "cut2Hz": 2500, "attackMs": 2, "decayMs": 1500, "tailAt": 0.3, "tailMs": 2200, "level": 0.9}
+          {"kind": "metal", "hz": 600, "ratios": [1, 1.37, 1.84, 2.26, 2.71, 3.49], "fm": 2.5, "fmDecayMs": 200, "fmFloor": 0.5, "filter": "high", "cutHz": 3500, "decayMs": 2000, "level": 0.3},
+          {"kind": "modes", "hz": 600, "topHz": 10000, "count": 14, "spread": 0.9, "seed": 41, "tiltDb": -1.5, "decayTilt": 1.0, "beat": 10, "decayMs": 2300, "strike": 0.5, "noise": 0.5, "noiseMs": 50, "shimmer": 0.25, "shimmerHz": 2, "filter": "high", "cutHz": 2500, "ringBy": 0, "ringMix": 0.7},
+          {"kind": "modes", "hz": 560, "modes": [[1, 1, 1], [2.4, 0.5, 0.7]], "decayMs": 900, "level": 0.2},
+          {"kind": "tick", "mode": "noise", "hz": 4000, "q": 1, "ms": 3, "level": 0.3, "dry": 1, "velDb": 8}
         ],
-        "knobs": [{"knob": "tone", "layer": 2, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "snap", "layer": 0, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}, {"knob": "color", "layer": 1, "key": "decayMs", "at0": 0.6, "at1": 1.7, "how": "mul"}] } },
-    {"id": "th-ride-crash", "name": "Ride B (soft crash)", "for": "cymbal", "rev": 1, "about": "A soft dark crash: metal near 3.5 kHz with a 10 ms start, 1.6 s, rolled off at 7 kHz.",
-      "recipe": { "gainDb": -4.2, "velDb": 15, "highpassHz": 300, "lowpassHz": 7000, "varyDb": 0.4, "varyBright": 0.08, "maxMs": 4500,
+        "knobs": [{"knob": "tone", "layer": 0, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "snap", "layer": 3, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}, {"knob": "color", "layer": 0, "key": "decayMs", "at0": 0.6, "at1": 1.7, "how": "mul"}] } },
+    {"id": "th-ride-crash", "name": "Ride B (soft crash)", "for": "cymbal", "rev": 2, "about": "A soft dark crash: a low FM ping, then a noise-driven wash of modes whose lowpass opens over 350 ms (the bloom), rolled off at 7.5 kHz; about 2 s.",
+      "recipe": { "gainDb": 2.1, "velDb": 15, "sat": "soft", "drive": 0.15, "highpassHz": 200, "lowpassHz": 7500, "varyDb": 0.4, "varyBright": 0.05, "maxMs": 4800,
         "layers": [
-          {"kind": "metal", "hz": 380, "ring": 1, "filter": "band", "cutHz": 3500, "q": 0.6, "attackMs": 10, "decayMs": 1600, "tailAt": 0.3, "tailMs": 2200, "level": 1.0, "velBright": 0.8},
-          {"kind": "noise", "filter": "high", "cutHz": 3000, "attackMs": 5, "decayMs": 150, "level": 0.3}
+          {"kind": "metal", "hz": 420, "ratios": [1, 1.37, 1.84, 2.26, 2.71, 3.49], "fm": 4, "fmDecayMs": 250, "fmFloor": 0.4, "filter": "band", "cutHz": 900, "q": 1.2, "decayMs": 300, "level": 0.4},
+          {"kind": "modes", "hz": 450, "topHz": 11000, "count": 16, "spread": 1, "seed": 42, "tiltDb": -1.5, "decayTilt": 1.05, "beat": 18, "decayMs": 2000, "strike": 0.3, "noise": 1, "noiseMs": 160, "shimmer": 0.3, "shimmerHz": 2.5, "ringBy": 0, "ringMix": 0.8, "filter": "low", "cutHz": 2500, "toHz": 9000, "moveMs": 350, "filter2": "high", "cut2Hz": 1500, "attackMs": 20}
         ],
-        "knobs": [{"knob": "tone", "layer": 0, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "color", "layer": 0, "key": "decayMs", "at0": 0.6, "at1": 1.7, "how": "mul"}] } },
-    {"id": "th-ride-bell", "name": "Ride C (bell ride)", "for": "cymbal", "rev": 1, "about": "More bell: a clear FM bell tone over a quiet dark wash.",
-      "recipe": { "gainDb": -3.2, "velDb": 15, "highpassHz": 400, "lowpassHz": 9000, "varyDb": 0.4, "varyBright": 0.08, "maxMs": 4500,
+        "knobs": [{"knob": "tone", "layer": 0, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "color", "layer": -1, "key": "drive", "at0": 0.3, "at1": 2, "how": "mul"}] } },
+    {"id": "th-ride-bell", "name": "Ride C (bell ride)", "for": "cymbal", "rev": 2, "about": "Mostly bell: five clear bell modes near 700 Hz that shimmer slowly over a quiet wash, a soft bump; top rolled off at 9 kHz.",
+      "recipe": { "gainDb": -6.7, "velDb": 15, "highpassHz": 250, "lowpassHz": 9000, "varyDb": 0.3, "maxMs": 4800,
         "layers": [
-          {"kind": "tick", "mode": "noise", "hz": 4500, "ms": 2, "level": 0.25, "dry": 1, "velDb": 8},
-          {"kind": "tone", "hz": 2300, "decayMs": 800, "fmRatio": 1.47, "fmAmount": 1.4, "fmDecayMs": 300, "level": 0.4},
-          {"kind": "metal", "hz": 520, "ring": 1, "filter": "band", "cutHz": 4500, "q": 0.7, "filter2": "high", "cut2Hz": 2500, "decayMs": 1200, "level": 0.5}
+          {"kind": "modes", "hz": 700, "modes": [[1, 1, 1], [1.5, 0.6, 0.85], [2.24, 0.5, 0.7], [3.1, 0.35, 0.55], [3.9, 0.25, 0.45]], "beat": 5, "decayMs": 1800, "shimmer": 0.15},
+          {"kind": "modes", "hz": 1400, "topHz": 10000, "count": 12, "spread": 1, "seed": 43, "decayMs": 900, "strike": 0.3, "noise": 0.4, "noiseMs": 30, "filter": "high", "cutHz": 2500, "level": 0.35},
+          {"kind": "tick", "mode": "pulse", "hz": 2500, "level": 0.3, "dry": 1, "velDb": 8}
         ],
-        "knobs": [{"knob": "tone", "layer": 2, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "snap", "layer": 0, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}, {"knob": "color", "layer": 1, "key": "decayMs", "at0": 0.6, "at1": 1.7, "how": "mul"}] } },
+        "knobs": [{"knob": "snap", "layer": 2, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}] } },
     {"id": "th-bell-tine", "name": "Bell A (tine)", "for": "bell", "rev": 1, "about": "An FM tine at 784 Hz (the FM fades fast) and a quiet upper tone, 700 ms, rolled off at 6 kHz.",
       "recipe": { "gainDb": -8, "velDb": 16, "lowpassHz": 6000, "highpassHz": 200, "varyCents": 3, "varyDb": 0.3,
         "layers": [
@@ -784,29 +786,28 @@
           {"kind": "tick", "mode": "noise", "hz": 2000, "ms": 5, "level": 0.1, "dry": 1, "velDb": 10}
         ],
         "knobs": [{"knob": "tone", "layer": 0, "key": "slowSt", "at0": 0.4, "at1": 2, "how": "mul"}, {"knob": "snap", "layer": 4, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}, {"knob": "color", "layer": -1, "key": "drive", "at0": 0.3, "at1": 2, "how": "mul"}] } },
-    {"id": "sh-crash-long", "name": "Crash A (low and long)", "for": "cymbal", "rev": 1, "about": "A low, long crash: three ring-modulated pairs on a low base, a band near 3.5 kHz (3 s), a high band (1.8 s), a quiet gong band near 900 Hz, and a strike of noise.",
-      "recipe": { "gainDb": -5.1, "velDb": 16, "highpassHz": 250, "varyDb": 0.4, "varyBright": 0.08, "maxMs": 4900,
+    {"id": "sh-crash-long", "name": "Crash A (low and long)", "for": "cymbal", "rev": 2, "about": "A big low crash: a low FM ping, then a dense noise-driven wash of modes ringed by the metal whose lowpass opens over 350 ms, with a high band that blooms; about 3 s.",
+      "recipe": { "gainDb": -2.1, "velDb": 16, "sat": "soft", "drive": 0.15, "highpassHz": 200, "varyDb": 0.4, "varyBright": 0.05, "maxMs": 4900,
         "layers": [
-          {"kind": "metal", "hz": 330, "ring": 1, "noise": 0.15, "filter": "band", "cutHz": 3500, "q": 0.6, "attackMs": 6, "decayMs": 3000, "level": 1.0, "velBright": 0.8},
-          {"kind": "metal", "hz": 330, "source": 0, "filter": "high", "cutHz": 7000, "attackMs": 4, "decayMs": 1800, "level": 0.6},
-          {"kind": "metal", "hz": 330, "source": 0, "filter": "band", "cutHz": 900, "q": 0.8, "decayMs": 800, "level": 0.25},
-          {"kind": "noise", "filter": "high", "cutHz": 3000, "attackMs": 2, "decayMs": 160, "level": 0.6}
+          {"kind": "metal", "hz": 380, "ratios": [1, 1.29, 1.66, 2.08, 2.53, 3.13], "fm": 5, "fmDecayMs": 300, "fmFloor": 0.4, "filter": "band", "cutHz": 850, "q": 1.1, "decayMs": 400, "level": 0.5},
+          {"kind": "modes", "hz": 400, "topHz": 14000, "count": 16, "spread": 1, "seed": 51, "tiltDb": -0.5, "decayTilt": 1.12, "beat": 18, "decayMs": 2300, "strike": 0.5, "noise": 1, "noiseMs": 200, "shimmer": 0.3, "shimmerHz": 2.5, "ringBy": 0, "ringMix": 0.85, "filter": "low", "cutHz": 3000, "toHz": 14000, "moveMs": 350, "filter2": "high", "cut2Hz": 1500, "attackMs": 15, "velBright": 0.6},
+          {"kind": "metal", "hz": 380, "source": 0, "filter": "low", "cutHz": 4000, "toHz": 14000, "moveMs": 300, "filter2": "high", "cut2Hz": 4500, "attackMs": 25, "decayMs": 2000, "level": 0.45},
+          {"kind": "noise", "filter": "band", "cutHz": 2200, "q": 0.7, "decayMs": 20, "level": 0.4, "velDb": 8}
         ],
-        "knobs": [{"knob": "tone", "layer": 0, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "color", "layer": 0, "key": "decayMs", "at0": 0.6, "at1": 1.7, "how": "mul"}] } },
-    {"id": "sh-crash-gong", "name": "Crash B (dark gong)", "for": "cymbal", "rev": 1, "about": "A dark gong-like crash: a low base, bands near 1.2 and 3 kHz, a 10 ms start, about 3 s.",
-      "recipe": { "gainDb": -6.7, "velDb": 16, "highpassHz": 150, "lowpassHz": 9000, "varyDb": 0.4, "varyBright": 0.08, "maxMs": 4900,
+        "knobs": [{"knob": "tone", "layer": 0, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "color", "layer": -1, "key": "drive", "at0": 0.3, "at1": 2, "how": "mul"}] } },
+    {"id": "sh-crash-gong", "name": "Crash B (dark gong)", "for": "cymbal", "rev": 2, "about": "A dark gong: a low bank of modes struck hard and fed by noise, slowly shimmering, ringed by low ring-modulated squares, folded a little for grit; about 3.2 s.",
+      "recipe": { "gainDb": -5.6, "velDb": 16, "sat": "fold", "drive": 0.2, "lowpassHz": 9000, "highpassHz": 120, "varyDb": 0.4, "maxMs": 4900,
         "layers": [
-          {"kind": "metal", "hz": 180, "ring": 1, "filter": "band", "cutHz": 1200, "q": 0.7, "attackMs": 10, "decayMs": 3000, "level": 1.0, "velBright": 0.8},
-          {"kind": "metal", "hz": 180, "source": 0, "filter": "band", "cutHz": 3000, "q": 0.6, "attackMs": 8, "decayMs": 2000, "level": 0.6},
-          {"kind": "noise", "filter": "band", "cutHz": 2000, "q": 0.6, "attackMs": 3, "decayMs": 200, "level": 0.4}
+          {"kind": "metal", "hz": 200, "ratios": [1, 1.37, 1.84, 2.26, 2.71, 3.49], "ring": 1, "noise": 0.1, "filter": "band", "cutHz": 600, "q": 1, "decayMs": 600, "level": 0.5},
+          {"kind": "modes", "hz": 180, "topHz": 8000, "count": 16, "spread": 0.8, "seed": 52, "tiltDb": -1, "decayTilt": 1.0, "beat": 25, "decayMs": 3200, "strike": 0.8, "noise": 0.6, "noiseMs": 250, "shimmer": 0.4, "shimmerHz": 1.5, "ringBy": 0, "ringMix": 0.6, "filter": "low", "cutHz": 2000, "toHz": 7000, "moveMs": 500, "attackMs": 12}
         ],
-        "knobs": [{"knob": "tone", "layer": 0, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "color", "layer": 0, "key": "decayMs", "at0": 0.6, "at1": 1.7, "how": "mul"}] } },
-    {"id": "sh-crash-bright", "name": "Crash C (bright)", "for": "cymbal", "rev": 1, "about": "A brighter crash: metal above 6 kHz and a band near 4 kHz, 2.2 s, a hard noise strike.",
-      "recipe": { "gainDb": -3.8, "velDb": 16, "highpassHz": 400, "varyDb": 0.4, "varyBright": 0.08, "maxMs": 4900,
+        "knobs": [{"knob": "tone", "layer": 0, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "color", "layer": -1, "key": "drive", "at0": 0.3, "at1": 2, "how": "mul"}] } },
+    {"id": "sh-crash-bright", "name": "Crash C (bright)", "for": "cymbal", "rev": 2, "about": "A bright, splashy crash: hard FM metal with noise opening fast to the top, a high bank of modes ringed by it, a short strike; about 2.2 s.",
+      "recipe": { "gainDb": -1.5, "velDb": 16, "highpassHz": 400, "varyDb": 0.4, "varyBright": 0.05, "maxMs": 4900,
         "layers": [
-          {"kind": "metal", "hz": 420, "ring": 1, "noise": 0.1, "filter": "high", "cutHz": 6000, "attackMs": 4, "decayMs": 2200, "level": 1.0, "velBright": 0.8},
-          {"kind": "metal", "hz": 420, "source": 0, "filter": "band", "cutHz": 4000, "q": 0.7, "attackMs": 4, "decayMs": 1500, "level": 0.5},
-          {"kind": "noise", "filter": "high", "cutHz": 4000, "attackMs": 1, "decayMs": 140, "level": 0.6}
+          {"kind": "metal", "hz": 640, "ratios": [1, 1.41, 1.72, 2.19, 2.74, 3.37], "fm": 7, "fmDecayMs": 150, "fmFloor": 0.5, "noise": 0.4, "filter": "low", "cutHz": 6000, "toHz": 16000, "moveMs": 200, "filter2": "high", "cut2Hz": 3500, "attackMs": 10, "decayMs": 1800, "tailAt": 0.25, "tailMs": 2200},
+          {"kind": "modes", "hz": 2800, "topHz": 17000, "count": 14, "spread": 1, "seed": 53, "decayTilt": 1.2, "beat": 20, "decayMs": 1700, "strike": 0.3, "noise": 1, "noiseMs": 100, "ringBy": 0, "ringMix": 0.9, "filter": "high", "cutHz": 4500, "attackMs": 15, "level": 0.8},
+          {"kind": "noise", "filter": "band", "cutHz": 3000, "q": 0.7, "decayMs": 15, "level": 0.4, "velDb": 8}
         ],
         "knobs": [{"knob": "tone", "layer": 0, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "color", "layer": 0, "key": "decayMs", "at0": 0.6, "at1": 1.7, "how": "mul"}] } },
     {"id": "sh-impact", "name": "Impact A (boom and crash)", "for": "bell", "rev": 1, "about": "A trailer impact: a 40 Hz boom that drops slowly, a dark noise crash that closes, a low ring of metal, a body thud and a dry tok.",
@@ -819,13 +820,13 @@
           {"kind": "tick", "mode": "chirp", "hz": 1200, "toHz": 150, "ms": 15, "level": 0.5, "dry": 1, "velDb": 8}
         ],
         "knobs": [{"knob": "tone", "layer": 0, "key": "slowSt", "at0": 0.4, "at1": 2, "how": "mul"}, {"knob": "snap", "layer": 4, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}, {"knob": "color", "layer": -1, "key": "drive", "at0": 0.3, "at1": 2, "how": "mul"}] } },
-    {"id": "sh-impact-metal", "name": "Impact B (metal hit)", "for": "bell", "rev": 1, "about": "A heavy metal hit: low ring-modulated metal for 2 s over a short boom.",
-      "recipe": { "gainDb": 1.0, "velDb": 17, "sat": "soft", "drive": 0.3, "highpassHz": 30, "maxMs": 4900, "varyCents": 3, "varyDb": 0.3,
+    {"id": "sh-impact-metal", "name": "Impact B (metal hit)", "for": "bell", "rev": 2, "about": "A heavy metal hit: a low bank of modes struck hard, ringed by low FM metal, slowly shimmering, over a short 48 Hz boom and a strike of noise; about 2.5 s.",
+      "recipe": { "gainDb": 0.7, "velDb": 16, "sat": "soft", "drive": 0.3, "highpassHz": 30, "varyCents": 3, "varyDb": 0.3, "maxMs": 4900,
         "layers": [
-          {"kind": "metal", "hz": 120, "ring": 1, "filter": "band", "cutHz": 1500, "q": 0.7, "decayMs": 2000, "tailAt": 0.25, "tailMs": 2500, "level": 1.2, "velBright": 0.8},
-          {"kind": "metal", "hz": 120, "source": 0, "filter": "high", "cutHz": 4000, "decayMs": 900, "level": 0.5},
-          {"kind": "tone", "hz": 50, "fastSt": 19, "fastMs": 12, "decayMs": 600, "level": 0.8},
-          {"kind": "noise", "filter": "high", "cutHz": 2500, "decayMs": 120, "level": 0.5}
+          {"kind": "metal", "hz": 150, "ratios": [1, 1.37, 1.84, 2.26, 2.71, 3.49], "fm": 4, "fmDecayMs": 400, "fmFloor": 0.4, "filter": "band", "cutHz": 1500, "q": 0.8, "decayMs": 1500, "level": 0.4},
+          {"kind": "modes", "hz": 110, "topHz": 6000, "count": 16, "spread": 0.9, "seed": 54, "tiltDb": -1, "decayMs": 2600, "strike": 0.9, "noise": 0.5, "noiseMs": 150, "shimmer": 0.3, "shimmerHz": 1.2, "ringBy": 0, "ringMix": 0.6, "filter": "low", "cutHz": 4000},
+          {"kind": "tone", "hz": 48, "fastSt": 19, "fastMs": 12, "decayMs": 700, "level": 0.8},
+          {"kind": "noise", "filter": "high", "cutHz": 2500, "decayMs": 100, "level": 0.4}
         ],
         "knobs": [{"knob": "tone", "layer": 0, "key": "cutHz", "at0": 0.6, "at1": 1.6, "how": "mul"}, {"knob": "color", "layer": -1, "key": "drive", "at0": 0.3, "at1": 2, "how": "mul"}] } },
     {"id": "sh-impact-thud", "name": "Impact C (thud)", "for": "bell", "rev": 1, "about": "A short, very low thud: 45 Hz body, a dark noise burst, 1.2 s.",
