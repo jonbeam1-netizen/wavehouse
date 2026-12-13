@@ -162,6 +162,7 @@
       "how.knob": "Knob", "how.fader": "Fader", "how.toggle": "Switch", "how.choice": "List", "how.number": "Number box", "how.route.knob": "Route knob",
       "mod.source": "Modulator handle",
       "browser.fold": "Section caption",
+      "browser.kind": "Drum hit kind (in Drum hits)",
       "browser.sound": "Synth sound",
       "browser.bankSound": "Built-in sound",
       "browser.ownSound": "This song's sound",

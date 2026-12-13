@@ -93,7 +93,9 @@ export async function checkItem94(win, d, t) {
     if (body) body.scrollTop = 0;
     const capBox0 = box(cap('mine'));
     const markBox0 = box(/** @type {Element} */ (cap('mine').querySelector('.browser-fold-mark')));
-    const ownBox0 = box(cap('own'));
+    // Item 151 moved This song's sounds to the bottom: the captions checked are those above My sounds in the order on show.
+    const above = d.ui().browserOrder.slice(0, d.ui().browserOrder.indexOf('mine'));
+    const aboveBox0 = JSON.stringify(above.map((id) => box(cap(id))));
     await tap('mine');
     const opened = !foldedOnScreen('mine') && arrow('mine') === '▾' && cap('mine').getAttribute('aria-expanded') === 'true'
       && !!sec('mine').querySelector('.mine-all') && sec('mine').querySelector('.mine-all').getClientRects().length > 0;
@@ -103,7 +105,7 @@ export async function checkItem94(win, d, t) {
     const capBox1 = box(cap('mine'));
     const markBox1 = box(/** @type {Element} */ (cap('mine').querySelector('.browser-fold-mark')));
     check(P + 'the caption band and its arrow do not move or change size when the section opens (nor the caption above it)',
-      JSON.stringify(capBox0) === JSON.stringify(capBox1) && JSON.stringify(markBox0) === JSON.stringify(markBox1) && JSON.stringify(ownBox0) === JSON.stringify(box(cap('own'))),
+      JSON.stringify(capBox0) === JSON.stringify(capBox1) && JSON.stringify(markBox0) === JSON.stringify(markBox1) && aboveBox0 === JSON.stringify(above.map((id) => box(cap(id)))),
       JSON.stringify({ capBox0, capBox1, markBox0, markBox1 }));
 
     // A second press folds it again.

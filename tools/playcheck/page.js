@@ -3337,7 +3337,7 @@ async function checkItem83(win, d) {
   await shown(d);
   const caps = [...doc.querySelectorAll('.browser-pane .browser-caption')].filter((c) => c.querySelector('.kind-icon'));
   const capKinds = caps.map((c) => (c.querySelector('.kind-icon').getAttribute('class') || '').replace(/.*kind-(synth|drums|sampler).*/, '$1')).join(',');
-  check('item 83: the Browser\'s Synth sounds, Drum kits and Sampler presets captions start with the same symbols', capKinds === 'synth,drums,sampler', capKinds);
+  check('item 83: the Browser\'s Synth sounds, Sampler presets and Drum kits captions (item 151 order) start with the same symbols', capKinds === 'synth,sampler,drums', capKinds);
   const bars = [...doc.querySelectorAll('.tray-bar')];
   const song = d.song();
   const barsOk = bars.length > 0 && bars.every((b) => { const id = /** @type {HTMLElement} */ (b).dataset.id || ''; const i = b.querySelector('.kind-icon'); return !!song.tracks[id] && !!i && i.classList.contains('kind-' + song.tracks[id].kind) && b.firstElementChild === i; });
