@@ -30,7 +30,7 @@ import { RATE, FADED, signal, envOf, run, measure, maxDiff, maxStep, fxOf, edges
 const G = 'Band Squash (item 71)';
 const TYPE = 'squash';
 /** The song format Band Squash was added in: it must not change it. */
-const FORMAT_BEFORE = 18; // 18 since item 126 (a pattern length set by hand); 17 since item 118 (effect sound versions); 16 since items 108 and 110; 15 since FL block mute and lane names; 14 since batch 4 (lane mute); 13 since batch 5b (the drawn curves; 12 since item 78, 11 since item 69, the arp); Band Squash itself adds no format
+const FORMAT_BEFORE = 19; // 19 since item 134 (envelope and LFO settings); 18 since item 126 (a pattern length set by hand); 17 since item 118 (effect sound versions); 16 since items 108 and 110; 15 since FL block mute and lane names; 14 since batch 4 (lane mute); 13 since batch 5b (the drawn curves; 12 since item 78, 11 since item 69, the arp); Band Squash itself adds no format
 
 /** Its processing all off: no lift, no cut, no gains; depth 100% (so only the bands are heard). */
 const FLAT = { mix: 1, up: 0, down: 0, input: 0, output: 0, lowGain: 0, midGain: 0, highGain: 0 };

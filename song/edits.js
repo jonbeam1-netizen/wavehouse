@@ -62,15 +62,16 @@
 //                chord), value. Song format 11, item 69: the instrument's arpeggiator. Clamped to
 //                the ParamDef (choices by index). A drum kit has no arpeggiator: invalid there.
 //                A preset (patchLoad) never touches it.               -> arpSet (old value)
-// patchLoad      trackId, params?, mods?, lfos?, curves?, padNames?, padSounds?, sound?, preset? (format 12: its name)
+// patchLoad      trackId, params?, mods?, lfos?, curves?, macroNames?, padNames?, padSounds?, sound?, preset? (format 12: its name)
 //                A whole patch at once (loading a preset). Missing params get their defaults.
 //                Synth: mods left out = none, lfos left out = default shapes (a short list is
 //                filled up with defaults, extra shapes are dropped); curves (format 13) the same
-//                way, left out = the data's straight lines. Drums (loading a kit):
+//                way, left out = the data's straight lines; macroNames (format 19) {macroId: name}
+//                the sound's own macro names (left out = none). Drums (loading a kit):
 //                params are checked against the drum param defs; padNames {padId: name} and
 //                padSounds {padId: SoundRef} are the kit's own (left out = none). Sampler:
 //                sound (a SoundRef or null) left out = the sampler keeps the sound it has.
-//                Drums and samplers: mods, lfos and curves must be left out or empty; a field that
+//                Drums and samplers: mods, lfos, curves and macroNames must be left out or empty; a field that
 //                belongs to another kind (sound on a kit, padSounds on a sampler) is invalid.
 //                                                                  -> patchLoad (old patch)
 // modAdd         trackId, mod {id, source, target, amount, curve?, via?, way?}, index?  (synth only, maxMods)
@@ -81,6 +82,9 @@
 //                                                                  -> modSet (old value)
 // padName        trackId (a drum track), pad (a pad id), name ('' = the drum type's own name)
 //                                                                  -> padName (old name)
+// macroName      trackId (a synth), macro (a macro id: 'macro1'..'macroN', Defs.synth.macroCount),
+//                name ('' = its own name, "Macro 1"). Song format 19 (item 134): track.macroNames,
+//                left out of the track while no macro has a name.   -> macroName (old name)
 // padSound       trackId (a drum track), pad (a pad id), sound: a SoundRef (the pad plays that
 //                sound of the bank instead of its drum voice) or null (back to its drum voice)
 //                                                                  -> padSound (old sound or null)
@@ -337,6 +341,7 @@ export const OP = Object.freeze({
   modRemove: 'modRemove',
   modSet: 'modSet',
   padName: 'padName',
+  macroName: 'macroName',
   padSound: 'padSound',
   lfoSet: 'lfoSet',
   curveSet: 'curveSet',
@@ -745,6 +750,28 @@ function normPadNames(v, defs) {
     const name = normName(v[pad.id], undefined);
     if (name === null) return null;
     if (name !== '') out[pad.id] = name;
+  }
+  return out;
+}
+
+/**
+ * A synth's macro names (format 19, item 134): {macroId: name}, only macros of Defs.synth that
+ * have a name (an empty name is left out). Left out = none.
+ * @param {any} v
+ * @param {Defs} defs
+ * @returns {Object<string, string>|null}
+ */
+function normMacroNames(v, defs) {
+  /** @type {Object<string, string>} */
+  const out = {};
+  if (v === undefined) return out;
+  if (!isObj(v)) return null;
+  for (let m = 1; m <= defs.synth.macroCount; m++) {
+    const id = 'macro' + m;
+    if (!has(v, id)) continue;
+    const name = normName(v[id], undefined);
+    if (name === null) return null;
+    if (name !== '') out[id] = name;
   }
   return out;
 }
@@ -1218,6 +1245,9 @@ function normTrack(t, defs, song) {
   }
   const padNames = kind === 'drums' ? normPadNames(t.padNames, defs) : {};
   if (padNames === null) return null;
+  // Macro names (format 19) belong to a synth; anything but none on another kind is invalid.
+  const macroNames = kind === 'synth' ? normMacroNames(t.macroNames, defs) : (emptyOrMissing(t.macroNames) ? {} : null);
+  if (macroNames === null) return null;
   // Pad sounds belong to a kit; anything but an empty set on another kind is invalid.
   const padSounds = kind === 'drums' ? normPadSounds(t.padSounds, defs, song) : (emptyOrMissing(t.padSounds) ? {} : null);
   if (padSounds === null) return null;
@@ -1233,7 +1263,10 @@ function normTrack(t, defs, song) {
   // The sound it was given last (format 12; left out = not known).
   const preset = t.preset === undefined ? { id: '', name: '' } : normPreset(t.preset);
   if (preset === null) return null;
-  return { id: t.id, name, kind, color, volume, pan, mute, solo, swing, mixer, params, mods, lfos, curves, padNames, sound, padSounds, effects, arp, preset };
+  /** @type {Track} */
+  const out = { id: t.id, name, kind, color, volume, pan, mute, solo, swing, mixer, params, mods, lfos, curves, padNames, sound, padSounds, effects, arp, preset };
+  if (Object.keys(macroNames).length > 0) out.macroNames = macroNames;
+  return out;
 }
 
 /**
@@ -1511,6 +1544,9 @@ function patchLoad(song, e, defs) {
   if (padNames === null) return null;
   const padSounds = track.kind === 'drums' ? normPadSounds(e.padSounds, defs, song) : (emptyOrMissing(e.padSounds) ? {} : null);
   if (padSounds === null) return null;
+  // A synth patch brings its own macro names (format 19; none when it has none).
+  const macroNames = track.kind === 'synth' ? normMacroNames(e.macroNames, defs) : (emptyOrMissing(e.macroNames) ? {} : null);
+  if (macroNames === null) return null;
   // A sampler patch may bring its sound (left out = keep the one it has); other kinds have none.
   /** @type {import('./song.js').SoundRef|null|undefined} */
   let sound = track.kind === 'sampler' ? (track.sound === undefined ? null : track.sound) : null;
@@ -1527,6 +1563,7 @@ function patchLoad(song, e, defs) {
     padNames: copyPlain(track.padNames || {}),
   };
   if (track.kind === 'drums') undo.padSounds = copyPlain(track.padSounds || {});
+  if (track.kind === 'synth') undo.macroNames = copyPlain(track.macroNames || {});
   if (track.kind === 'sampler') undo.sound = track.sound === undefined ? null : copyPlain(track.sound);
   // Its name (format 12; left out = the name stays).
   /** @type {{id: string, name: string}|null} */
@@ -1542,6 +1579,7 @@ function patchLoad(song, e, defs) {
   track.lfos = lfos;
   track.curves = curves;
   track.padNames = padNames;
+  if (Object.keys(macroNames).length > 0) track.macroNames = macroNames; else delete track.macroNames;
   track.padSounds = padSounds;
   track.sound = sound === null ? null : copyPlain(sound);
   return undo;
@@ -1604,6 +1642,20 @@ function padName(song, e, defs) {
   const old = has(track.padNames, e.pad) ? track.padNames[e.pad] : '';
   if (name === '') delete track.padNames[e.pad]; else track.padNames[e.pad] = name;
   return { op: OP.padName, trackId: track.id, pad: e.pad, name: old };
+}
+
+/** @type {Handler} */
+function macroName(song, e, defs) {
+  const track = getTrack(song, e.trackId);
+  if (track === null || track.kind !== 'synth') return null;
+  if (typeof e.macro !== 'string' || !/^macro[1-9][0-9]*$/.test(e.macro) || Number(e.macro.slice(5)) > defs.synth.macroCount) return null;
+  const name = normName(e.name, undefined);
+  if (name === null) return null;
+  const names = isObj(track.macroNames) ? track.macroNames : {};
+  const old = has(names, e.macro) ? names[e.macro] : '';
+  if (name === '') delete names[e.macro]; else names[e.macro] = name;
+  if (Object.keys(names).length > 0) track.macroNames = names; else delete track.macroNames;
+  return { op: OP.macroName, trackId: track.id, macro: e.macro, name: old };
 }
 
 /** @type {Handler} */
@@ -2694,7 +2746,7 @@ function batch(song, e, defs) {
 /** @type {Object<string, Handler>} */
 const HANDLERS = {
   songSet, trackAdd, trackRemove, trackRestore, trackSet, trackMove, paramSet, arpSet, patchLoad,
-  modAdd, modRemove, modSet, padName, padSound, lfoSet, curveSet, fxAdd, fxRemove, fxMove, fxSet,
+  modAdd, modRemove, modSet, padName, macroName, padSound, lfoSet, curveSet, fxAdd, fxRemove, fxMove, fxSet,
   mixSet, mixFxPut, mixFxRemove, mixFxMove, mixFxSet, mixFxParam,
   mixRouteSet, mixRouteRemove, mixRouteOnly,
   patternAdd, patternRemove, patternRestore, patternSet, patternFit, patternMove, patternDup,

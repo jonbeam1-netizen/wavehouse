@@ -108,8 +108,15 @@ import { hashValue } from '../song/hash.js';
  *     an edit or sop of another gen (made on the song before an open, still on its way), so nothing of
  *     the old song ever lands on the new one. New messages: open (friend -> host: open this song for
  *     the room), opened (host -> everyone: the room's new song, at stream number seq, by whom) and
- *     openRefused. The song format is unchanged. A player on protocol 18 or older is refused on hello. */
-export const PROTOCOL = 19;
+ *     openRefused. The song format is unchanged. A player on protocol 18 or older is refused on hello.
+ * 20: song format 19 (item 134: envelopes and LFOs). New synth params (an LFO's longer Length list,
+ *     Bar lock, Direction, Loop from, Delay and Rise as note lengths; an envelope's Tempo switch with
+ *     its stage times as note lengths, Restart in legato) travel as ordinary paramSet / patchLoad
+ *     params. New op macroName { trackId, macro, name }; patchLoad (and its undo) on a synth may
+ *     carry `macroNames`, and a synth in trackAdd / trackRestore and in the song of welcome / song
+ *     may carry them. No new message. A player on protocol 19 or older is refused on hello (it would
+ *     drop the new params and play an LFO on a new Length as another one). */
+export const PROTOCOL = 20;
 
 /** PeerJS 1.5.4 refuses (silently, with only an 'error' event) one JSON message of this many UTF-8 bytes
  *  or more. net/transport.js sends long messages in pieces under it; net/loopback.js refuses like PeerJS. */

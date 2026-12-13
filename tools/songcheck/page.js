@@ -197,7 +197,15 @@ async function main() {
     } catch (e) {
       song17 = null;
     }
-    results.push(...runConvertChecks(realDefs, song7, song8, song9, song10, song11, song12, song13, song14, song15, song17));
+    // Envelope and LFO settings (song format 19, item 134): the recorded format 18 song.
+    let song18 = null;
+    try {
+      const res = await fetch(new URL('../oldsongs/song18.json', import.meta.url), { cache: 'no-store' });
+      if (res.ok) song18 = await res.json();
+    } catch (e) {
+      song18 = null;
+    }
+    results.push(...runConvertChecks(realDefs, song7, song8, song9, song10, song11, song12, song13, song14, song15, song17, song18));
     // Item 57: recording what you play.
     results.push(...runRecordChecks(realDefs));
     // Item 58: automation (song format 10).

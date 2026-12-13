@@ -171,9 +171,10 @@ export async function runNetChecks(timing, onResult) {
     return s.reason === 'full' && host.room.status().players.length === 4 || JSON.stringify(s);
   });
 
-  await check('this play-test speaks net protocol 19 and song format 18 (hello and accept carry the protocol; the song carries routes, its pan law, its automation clips, every instrument\'s arp, the name of its sound, every synth\'s drawn curves, the lanes\' mutes, names and colours, every block\'s mute, and every note\'s semis and mute; item 118: an effect\'s sound version; item 126: every pattern\'s length set by hand or Auto)', () => {
-    return PROTOCOL === 19 && FORMAT === 18 && make.hello('v', 'g', {}).protocol === 19 && make.accept('v').protocol === 19
-      && host.store.song.format === 18 && g1.store.song.format === 18
+  await check('this play-test speaks net protocol 20 and song format 19 (hello and accept carry the protocol; the song carries routes, its pan law, its automation clips, every instrument\'s arp, the name of its sound, every synth\'s drawn curves, the lanes\' mutes, names and colours, every block\'s mute, and every note\'s semis and mute; item 118: an effect\'s sound version; item 126: every pattern\'s length set by hand or Auto)', () => {
+    return PROTOCOL === 20 && FORMAT === 19 && make.hello('v', 'g', {}).protocol === 20 && make.accept('v').protocol === 20
+      && host.store.song.format === 19 && g1.store.song.format === 19
+      && g1.store.song.trackOrder.every((/** @type {string} */ id) => g1.store.song.tracks[id].kind !== 'synth' || g1.store.song.tracks[id].params['lfo1.beatTimes'] !== undefined)
       && Object.values(g1.store.song.patterns).every((/** @type {any} */ p) => p.fixedSteps === null || typeof p.fixedSteps === 'number')
       && Object.values(g1.store.song.patterns).every((/** @type {any} */ p) => Object.values(p.parts).every((/** @type {any} */ part) => Object.values(part.notes).every((/** @type {any} */ n) => typeof n.semis === 'number' && typeof n.mute === 'boolean')))
       && Object.values(g1.store.song.placements).every((/** @type {any} */ p) => typeof p.muted === 'boolean') && !!g1.store.song.lanes && typeof g1.store.song.lanes === 'object'
@@ -278,6 +279,56 @@ export async function runNetChecks(timing, onResult) {
     const s = old.room.status();
     old.transport.dispose();
     return s.reason === 'version' && host.room.status().players.length === 4 || JSON.stringify(s);
+  });
+
+  await check('a player on net protocol 19 (play-test 0.009, before item 134\'s envelope and LFO settings) is refused like another version, even with the same play-test number', async () => {
+    const old = makePlayer(loop, 'old19', timing);
+    // Its hello says protocol 19: every hello sent while it joins is changed on its way out.
+    const realStringify = JSON.stringify;
+    /** @type {any} */ (JSON).stringify = function (/** @type {any} */ v, /** @type {any[]} */ ...rest) {
+      if (v && typeof v === 'object' && v.type === 'hello') v = Object.assign({}, v, { protocol: 19 });
+      return realStringify.call(JSON, v, ...rest);
+    };
+    try {
+      await old.room.join(code);
+      await waitFor(() => old.transport.status().phase === 'failed', 3000, 'refuse');
+    } finally {
+      /** @type {any} */ (JSON).stringify = realStringify;
+    }
+    const s = old.room.status();
+    old.transport.dispose();
+    return s.reason === 'version' && host.room.status().players.length === 4 || JSON.stringify(s);
+  });
+
+  await check('LFO settings and macro names travel (format 19, item 134): a friend sets an LFO to Back and forth, another turns its hidden beatTimes off and names a macro, the host loads a patch with macro names on the other synth; every PC ends the same; undo comes back to every PC', async () => {
+    const synths = host.store.song.trackOrder.filter((t) => host.store.song.tracks[t].kind === 'synth');
+    if (synths.length < 2) return 'not two synths in the song';
+    const a = synths[0];
+    const b = synths[1];
+    const before = hashSong(host.store.song);
+    ok(g1.store.request({ op: 'paramSet', trackId: a, param: 'lfo1.dir', value: 2 }), 'g1 dir');
+    ok(g2.store.request({ op: 'paramSet', trackId: a, param: 'lfo1.beatTimes', value: 0 }), 'g2 beatTimes');
+    ok(g2.store.request({ op: 'macroName', trackId: a, macro: 'macro1', name: 'Wobble' }), 'g2 name');
+    const tb0 = host.store.song.tracks[b];
+    const pl = { op: 'patchLoad', trackId: b, params: Object.assign({}, tb0.params, { 'lfo1.dir': 1 }), mods: tb0.mods, lfos: tb0.lfos, curves: tb0.curves, macroNames: { macro2: 'Air' } };
+    ok(host.store.request(JSON.parse(JSON.stringify(pl))), 'host patch');
+    await settle(loop, everyone);
+    const h = hashSong(host.store.song);
+    const same = [g1, g2, g3].every((p) => hashSong(p.store.song) === h);
+    const ta = g3.store.song.tracks[a];
+    const tb = g3.store.song.tracks[b];
+    const got = ta.params['lfo1.dir'] === 2 && ta.params['lfo1.beatTimes'] === 0 && !!ta.macroNames && ta.macroNames.macro1 === 'Wobble' &&
+      tb.params['lfo1.dir'] === 1 && !!tb.macroNames && tb.macroNames.macro2 === 'Air';
+    host.store.undo();
+    await settle(loop, everyone);
+    g2.store.undo();
+    await settle(loop, everyone);
+    g2.store.undo();
+    await settle(loop, everyone);
+    g1.store.undo();
+    await settle(loop, everyone);
+    const back = [host, g1, g2, g3].every((p) => hashSong(p.store.song) === before);
+    return same && got && back || JSON.stringify({ same, got, back, a: ta.macroNames, b: tb.macroNames });
   });
 
   await check('a pattern length set by hand travels (format 18, item 126): a friend drags a pattern\'s end to 3 beats (one gesture, every step sent), a friend\'s note past the end does not make it longer, the friend\'s undo goes back to Auto on every PC', async () => {

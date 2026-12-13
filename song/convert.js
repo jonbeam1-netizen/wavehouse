@@ -1,5 +1,5 @@
 // convertSong(raw, defs): brings a song saved by an older play-test up to today's song format, as
-// plain data, one small step per format number (1 -> 2 -> ... -> 17 -> 18). Plain data in,
+// plain data, one small step per format number (1 -> 2 -> ... -> 18 -> 19). Plain data in,
 // plain data out: no DOM, no audio, no clock. It never changes `raw`. The result is NOT trusted yet:
 // the open path puts it through cleanSong (song/validate.js) like any other song.
 //
@@ -101,6 +101,15 @@
 //           the same bit for bit (proven on a recorded format 17 song with a pattern made 3 beats
 //           long: tools/oldsongs/song17.json, engine-check group "convert"; song-check group 13).
 //           Its length is worked out again from what is in it at its next note edit, as before.
+//   18 -> 19 envelopes and LFOs closer to what sound designers know (item 134). Every synth param
+//           with a "missing" value in data/synthParams.json (today: each LFO's hidden "beatTimes")
+//           gets that value when the synth lacks it: 0, so an LFO's Delay and Rise stay in
+//           milliseconds even with Tempo on. Every other new param is filled in at its default by
+//           cleanSong, and each default is the value that changes nothing (no bar lock, Forward,
+//           no loop-back, envelope times in ms, no restart in legato). No macro has a name. The
+//           song sounds the same bit for bit (proven on a recorded format 18 song with tempo LFOs on
+//           a dotted and a triplet length, Delay and Rise, a Once LFO and a looping volume envelope:
+//           tools/oldsongs/song18.json, engine-check group "convert"; song-check group 13).
 //
 // convertSong gives { raw, from, report } or null when the song is not shaped like a song of its
 // format at all. songFiles.js decides what the player is told (CONVERT_TEXT, convertedNote).
@@ -131,7 +140,7 @@ import { FORMAT, RANGES, DEFAULTS, MAX_ID_LENGTH, MAX_NAME_LENGTH, MAX_PATTERN_S
  *  6 were never published: 2 was a build before 0.002, and 4 to 6 builds that still said 0.003).
  *  A song file and a song in the library say which play-test wrote them (their header's
  *  `playtest`); playtestLabel prefers that: 0.002 saved format 3 too. */
-export const FORMAT_PLAYTEST = Object.freeze({ 1: '0.001', 2: '0.002', 3: '0.003', 4: '0.003', 5: '0.003', 6: '0.003', 7: '0.004', 8: '0.005', 9: '0.005', 10: '0.006', 11: '0.006', 12: '0.006', 13: '0.006', 14: '0.006', 15: '0.007', 16: '0.007', 17: '0.007' });
+export const FORMAT_PLAYTEST = Object.freeze({ 1: '0.001', 2: '0.002', 3: '0.003', 4: '0.003', 5: '0.003', 6: '0.003', 7: '0.004', 8: '0.005', 9: '0.005', 10: '0.006', 11: '0.006', 12: '0.006', 13: '0.006', 14: '0.006', 15: '0.007', 16: '0.007', 17: '0.007', 18: '0.009' });
 
 /** Plain words for the screens. */
 export const CONVERT_TEXT = Object.freeze({
@@ -710,10 +719,31 @@ function seventeenToEighteen(raw) {
 }
 
 /**
+ * 18 -> 19 (item 134): every synth gets its params' "missing" values (see the top of the file).
+ * @param {any} raw
+ * @param {Defs} defs
+ * @returns {any}
+ */
+function eighteenToNineteen(raw, defs) {
+  const list = defs && defs.synth && Array.isArray(defs.synth.params) ? defs.synth.params.filter((d) => d.missing !== undefined) : [];
+  /** @type {any} */
+  const tracks = {};
+  for (const tid of keysOf(raw.tracks)) {
+    const t = raw.tracks[tid];
+    if (!isObj(t) || t.kind !== 'synth' || !isObj(t.params) || list.length === 0) { tracks[tid] = t; continue; }
+    /** @type {any} */
+    const params = Object.assign({}, t.params);
+    for (const def of list) if (!Object.prototype.hasOwnProperty.call(params, def.id)) params[def.id] = def.missing;
+    tracks[tid] = Object.assign({}, t, { params });
+  }
+  return Object.assign({}, raw, { format: 19, tracks: isObj(raw.tracks) ? tracks : raw.tracks });
+}
+
+/**
  * The steps by the format they start from.
  * @type {Object<number, (raw: any, defs: Defs, report: ConvertReport) => any>}
  */
-export const CONVERT_STEPS = Object.freeze({ 1: oneToTwo, 2: twoToThree, 3: threeToFour, 4: fourToFive, 5: fiveToSix, 6: sixToSeven, 7: sevenToEight, 8: eightToNine, 9: nineToTen, 10: tenToEleven, 11: elevenToTwelve, 12: twelveToThirteen, 13: thirteenToFourteen, 14: fourteenToFifteen, 15: fifteenToSixteen, 16: sixteenToSeventeen, 17: seventeenToEighteen });
+export const CONVERT_STEPS = Object.freeze({ 1: oneToTwo, 2: twoToThree, 3: threeToFour, 4: fourToFive, 5: fiveToSix, 6: sixToSeven, 7: sevenToEight, 8: eightToNine, 9: nineToTen, 10: tenToEleven, 11: elevenToTwelve, 12: twelveToThirteen, 13: thirteenToFourteen, 14: fourteenToFifteen, 15: fifteenToSixteen, 16: sixteenToSeventeen, 17: seventeenToEighteen, 18: eighteenToNineteen });
 
 /**
  * The format number a raw song says it has (1 when it is left out), or -1 when it is not usable.

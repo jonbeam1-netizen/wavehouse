@@ -533,7 +533,7 @@ export function createStore(options) {
       for (const key of Object.keys(x.params)) {
         if (a.params[key] !== n.params[key]) { x.params[key] = n.params[key]; partly = true; } else left += 1;
       }
-      for (const field of ['mods', 'padNames', 'padSounds', 'sound', 'preset']) {
+      for (const field of ['mods', 'macroNames', 'padNames', 'padSounds', 'sound', 'preset']) {
         if (x[field] === undefined) continue;
         if (!same(a[field], n[field])) { x[field] = copyPlain(n[field]); partly = true; } else left += 1;
       }

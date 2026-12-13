@@ -197,6 +197,13 @@ function addTrack(song, id, t, defs, links) {
       if (typeof name === 'string' && name !== '') applyEdit(song, { op: OP.padName, trackId: id, pad: pad.id, name }, defs);
     }
   }
+  // The names a player gave macros (format 19), one by one (a bad one is left out, the rest stay).
+  if (t.kind === 'synth' && isObj(t.macroNames)) {
+    for (let m = 1; m <= defs.synth.macroCount; m++) {
+      const name = own(t.macroNames, 'macro' + m);
+      if (typeof name === 'string' && name !== '') applyEdit(song, { op: OP.macroName, trackId: id, macro: 'macro' + m, name }, defs);
+    }
+  }
   // The pads that play a bank sound, one by one (a sound this play-test does not know is left out:
   // the pad plays its drum voice).
   if (t.kind === 'drums' && isObj(t.padSounds)) {

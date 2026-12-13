@@ -29,6 +29,9 @@
 // with its patternFit in one batch, as the sequencer's end handle sends it: "Fill" made 3 beats long,
 // its blocks that were as long as it follow; one length undone; a note past the end that does not
 // make it longer; back to Auto).
+// Recorded again for song format 19 (item 134): an LFO's Direction (one undone) and its hidden
+// beatTimes, macro names (macroName, one undone, one cleared) and a synth patch with its macro names
+// (patchLoad macroNames; the beatTimes it leaves out comes in at its "missing" value).
 
 import { createSong, createTrack, createPattern, createEffect, createSlotEffect } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
@@ -420,6 +423,16 @@ export function makeRecording() {
   ] });
   add({ op: 'batch', edits: [{ op: 'patternSet', patternId: 'p-1', key: 'fixedSteps', value: 5 }, { op: 'patternFit', patternId: 'p-1' }] });
   add({ op: 'batch', edits: [{ op: 'patternSet', patternId: 'p-1', key: 'fixedSteps', value: null }, { op: 'patternFit', patternId: 'p-1' }] });
+  // Song format 19 (item 134): an LFO setting (one undone), macro names (one undone, one cleared), a
+  // patch with its macro names that leaves out the hidden beatTimes (it gets its "missing" value, 0).
+  add({ op: 'paramSet', trackId: 't-1', param: 'lfo1.dir', value: 2 });
+  add(add({ op: 'paramSet', trackId: 't-3', param: 'lfo1.dir', value: 1 }));
+  add({ op: 'paramSet', trackId: 't-1', param: 'lfo1.beatTimes', value: 0 });
+  add({ op: 'macroName', trackId: 't-1', macro: 'macro1', name: 'Wobble' });
+  add(add({ op: 'macroName', trackId: 't-1', macro: 'macro2', name: 'Air' }));
+  add({ op: 'macroName', trackId: 't-3', macro: 'macro2', name: 'Grit' });
+  add({ op: 'macroName', trackId: 't-3', macro: 'macro2', name: '' });
+  add({ op: 'patchLoad', trackId: 't-3', params: { 'filter1.cutoff': 1500, 'lfo1.dir': 2 }, macroNames: { macro2: 'Space' } });
 
   return { edits, hash: hashSong(song) };
 }

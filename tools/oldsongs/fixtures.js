@@ -292,4 +292,10 @@ export const RENDERS = [
   // 12 steps). Rendered by the engine of commit 0534149, the last before song format 18 (a pattern
   // length set by hand, item 126).
   { id: 'f17-length', fixture: 'file:song17.json', engine: '0534149', seconds: 9, stopAt: 8.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
+  // Format 18 (play-tests 0.008 and 0.009), kept as a file: tools/oldsongs/song18.json (song17.json
+  // opened by the format 18 code, then tempo LFOs on a dotted and a triplet length, a tempo LFO with
+  // Delay and Rise, a Shared Once LFO, a looping envelope that shapes the volume (Env 2), Legato).
+  // Rendered by the engine of commit 600766d, the last before song format 19 (item 134: envelope and
+  // LFO settings).
+  { id: 'f18-lfo', fixture: 'file:song18.json', engine: '600766d', seconds: 9, stopAt: 8.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
 ];

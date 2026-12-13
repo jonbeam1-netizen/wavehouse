@@ -1,7 +1,7 @@
 {
  "about": "Edit replay fixture for tools/song-check.html. Re-record only on purpose, when the song format changes.",
- "format": 18,
- "hash": "ab93d74a5081feb6",
+ "format": 19,
+ "hash": "33be4003be9351f7",
  "edits": [
   {
    "op": "songSet",
@@ -43,6 +43,8 @@
      "osc1.on": 1,
      "filter1.cutoff": 8000,
      "amp.attack": 5,
+     "lfo1.dir": 0,
+     "lfo1.beatTimes": 1,
      "no.id.below": 0
     },
     "mods": [],
@@ -184,6 +186,8 @@
      "osc1.on": 1,
      "filter1.cutoff": 8000,
      "amp.attack": 5,
+     "lfo1.dir": 0,
+     "lfo1.beatTimes": 1,
      "no.id.below": 0
     },
     "mods": [],
@@ -1579,6 +1583,8 @@
        "osc1.on": 1,
        "filter1.cutoff": 1200,
        "amp.attack": 800,
+       "lfo1.dir": 0,
+       "lfo1.beatTimes": 0,
        "no.id.below": 0
       },
       "mods": [
@@ -1947,6 +1953,8 @@
      "osc1.on": 0,
      "filter1.cutoff": 440,
      "amp.attack": 5000,
+     "lfo1.dir": 0,
+     "lfo1.beatTimes": 1,
      "no.id.below": 0
     },
     "mods": [
@@ -3827,6 +3835,71 @@
      "patternId": "p-1"
     }
    ]
+  },
+  {
+   "op": "paramSet",
+   "trackId": "t-1",
+   "param": "lfo1.dir",
+   "value": 2
+  },
+  {
+   "op": "paramSet",
+   "trackId": "t-3",
+   "param": "lfo1.dir",
+   "value": 1
+  },
+  {
+   "op": "paramSet",
+   "trackId": "t-3",
+   "param": "lfo1.dir",
+   "value": 0
+  },
+  {
+   "op": "paramSet",
+   "trackId": "t-1",
+   "param": "lfo1.beatTimes",
+   "value": 0
+  },
+  {
+   "op": "macroName",
+   "trackId": "t-1",
+   "macro": "macro1",
+   "name": "Wobble"
+  },
+  {
+   "op": "macroName",
+   "trackId": "t-1",
+   "macro": "macro2",
+   "name": "Air"
+  },
+  {
+   "op": "macroName",
+   "trackId": "t-1",
+   "macro": "macro2",
+   "name": ""
+  },
+  {
+   "op": "macroName",
+   "trackId": "t-3",
+   "macro": "macro2",
+   "name": "Grit"
+  },
+  {
+   "op": "macroName",
+   "trackId": "t-3",
+   "macro": "macro2",
+   "name": ""
+  },
+  {
+   "op": "patchLoad",
+   "trackId": "t-3",
+   "params": {
+    "filter1.cutoff": 1500,
+    "lfo1.dir": 2
+   },
+   "macroNames": {
+    "macro2": "Space"
+   }
   }
  ]
 }

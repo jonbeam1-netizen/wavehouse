@@ -31,6 +31,9 @@ const ROUTE_BOTH = 2;
 
 const LFO_FREE = 0;
 const LFO_ONCE = 2;
+/** An LFO's Direction (item 134): 1 = backward, 2 = back and forth (0 = forward). */
+const DIR_BACK = 1;
+const DIR_BOTH = 2;
 
 /** Unison stacks: the choice "Even" spreads the copies around the note, the others stack them. */
 const UNI_EVEN = 0;
@@ -382,6 +385,23 @@ export class SynthVoice {
     }
   }
 
+  /**
+   * Item 134: a legato note (the voice goes on, see retarget) starts again every envelope set to
+   * "Restart in legato", from where it is now (as retrigger does), so it never clicks.
+   * @param {SynthTrack} track
+   * @returns {void}
+   */
+  restartEnvs(track) {
+    const B = track.base;
+    for (let e = 0; e < this.envCount; e++) {
+      const R = track.S.env[e].retrig;
+      if (R < 0 || B[R] < 0.5) continue;
+      this.stage[e] = STAGE_ATTACK;
+      this.envFrom[e] = this.lvl[e];
+      this.envT[e] = 0;
+    }
+  }
+
   /** Lets the key go: every envelope moves to its release. @returns {void} */
   release() {
     this.gate = false;
@@ -436,19 +456,16 @@ export class SynthVoice {
         continue;
       }
       const table = track.lfoTables[l];
-      const size = table.length - 1;
-      let x = this.lfoPhase[l] * size;
-      if (x >= size) x = size - 0.0001;
-      const i0 = x | 0;
-      const y = table[i0] + (table[i0 + 1] - table[i0]) * (x - i0);
+      const y = lfoRead(table, table.length - 1, this.lfoPhase[l], L.dir >= 0 ? B[L.dir] : 0);
       let v = B[L.polarity] === 0 ? y * 2 - 1 : y;
-      // The delay keeps the LFO silent for a while after the note starts; the rise then fades it in.
-      const delay = L.delay >= 0 ? (B[L.delay] * sr) / 1000 : 0;
+      // The delay keeps the LFO silent for a while after the note starts; the rise then fades it in
+      // (in ms, or as note lengths: item 134, SynthTrack.lfoDelaySamples).
+      const delay = track.lfoDelaySamples(l);
       if (this.age < delay) v = 0;
       else {
-        const rise = B[L.rise];
-        if (rise > 0.5) {
-          const r = (this.age - delay) / ((rise * sr) / 1000);
+        const riseS = track.lfoRiseSamples(l);
+        if (riseS > 0) {
+          const r = (this.age - delay) / riseS;
           if (r < 1) v *= r;
         }
       }
@@ -560,27 +577,31 @@ export class SynthVoice {
     const pv = this.pv;
     const perMs = track.shared.sampleRate / 1000;
     const exps = track.envExp;
+    const B = track.base;
     for (let e = 0; e < this.envCount; e++) {
       const S = track.S.env[e];
       let st = this.stage[e];
       if (st === STAGE_IDLE) continue;
       let t = this.envT[e];
       let lvl = this.lvl[e];
+      // Item 134: on Tempo, a stage lasts its note length (worked out by the track this block),
+      // scaled the way routes move that stage's knob on this note.
+      const sync = track.envSyncOn[e] !== 0;
       if (st === STAGE_ATTACK) {
-        const dur = pv[S.attack] * perMs;
+        const dur = (sync ? syncTime(track.envSyncMs[e * 4], pv[S.attack], B[S.attack]) : pv[S.attack]) * perMs;
         t = dur > 1 ? t + n / dur : 1;
         if (t >= 1) { lvl = 1; st = STAGE_HOLD; t = 0; } else {
           const x = exps[e * 3] === 1 ? t : Math.pow(t, exps[e * 3]);
           lvl = this.envFrom[e] + (1 - this.envFrom[e]) * x;
         }
       } else if (st === STAGE_HOLD) {
-        const dur = pv[S.hold] * perMs;
+        const dur = (sync ? syncTime(track.envSyncMs[e * 4 + 1], pv[S.hold], B[S.hold]) : pv[S.hold]) * perMs;
         t = dur > 1 ? t + n / dur : 1;
         lvl = 1;
         if (t >= 1) { st = STAGE_DECAY; t = 0; }
       } else if (st === STAGE_DECAY) {
         const sus = pv[S.sustain];
-        const dur = pv[S.decay] * perMs;
+        const dur = (sync ? syncTime(track.envSyncMs[e * 4 + 2], pv[S.decay], B[S.decay]) : pv[S.decay]) * perMs;
         t = dur > 1 ? t + n / dur : 1;
         if (t >= 1) {
           lvl = sus; st = STAGE_SUSTAIN; t = 0;
@@ -594,7 +615,7 @@ export class SynthVoice {
         lvl = pv[S.sustain];
       } else {
         // A note's own release (song format 9) scales every envelope's release time alike.
-        const dur = pv[S.release] * perMs * this.relScale;
+        const dur = (sync ? syncTime(track.envSyncMs[e * 4 + 3], pv[S.release], B[S.release]) : pv[S.release]) * perMs * this.relScale;
         t = dur > 1 ? t + n / dur : 1;
         if (t >= 1) { lvl = 0; st = STAGE_IDLE; t = 0; } else {
           const x = exps[e * 3 + 2] === 1 ? t : Math.pow(t, exps[e * 3 + 2]);
@@ -620,11 +641,18 @@ export class SynthVoice {
     for (let l = 0; l < this.lfoCount; l++) {
       const S = track.S.lfo[l];
       if (track.lfoShared[l] !== 0) continue;
+      // Item 134 (Bar lock): a Free tempo LFO sits where the song position puts it.
+      if (track.lfoLocked[l] !== 0) {
+        const q = track.lfoFree[l] + B[S.phase];
+        this.lfoPhase[l] = q - Math.floor(q);
+        continue;
+      }
       // During its delay a restarting LFO waits at its start; a free one keeps running.
-      if (S.delay >= 0 && B[S.mode] !== LFO_FREE && this.age < (B[S.delay] * sr) / 1000) continue;
+      if (B[S.mode] !== LFO_FREE && this.age < track.lfoDelaySamples(l)) continue;
       const hz = B[S.sync] >= 0.5 ? track.syncHz(B[S.beats]) : pv[S.rate];
       let p = this.lfoPhase[l] + (hz * n) / sr;
-      if (B[S.mode] === LFO_ONCE) { if (p > 1) p = 1; } else if (p >= 1) p -= Math.floor(p);
+      // Once: it stops at the end, or (item 134) jumps back to its Loop from while the key is held.
+      if (B[S.mode] === LFO_ONCE) { if (p > 1) p = track.onceEnd(l, p, this.gate); } else if (p >= 1) p -= Math.floor(p);
       this.lfoPhase[l] = p;
     }
     for (let r = 0; r < this.rnd.count; r++) {
@@ -1296,4 +1324,36 @@ export class SynthVoice {
     steps[o] = st;
     return true;
   }
+}
+
+/**
+ * The value of an LFO's shape at a phase (0..1), read the way its Direction says (item 134):
+ * 0 forward, 1 backward (1 - phase), 2 back and forth (forward over the first half of the cycle,
+ * backward over the second, so one cycle still takes the time its rate says).
+ * @param {Float32Array} table   the shape's lookup table (size + 1 values)
+ * @param {number} size          table.length - 1
+ * @param {number} ph            the phase, 0..1
+ * @param {number} dir
+ * @returns {number} 0..1
+ */
+export function lfoRead(table, size, ph, dir) {
+  if (dir === DIR_BACK) ph = 1 - ph;
+  else if (dir === DIR_BOTH) ph = ph < 0.5 ? ph * 2 : 2 - ph * 2;
+  let x = ph * size;
+  if (x >= size) x = size - 0.0001;
+  const i0 = x | 0;
+  return table[i0] + (table[i0 + 1] - table[i0]) * (x - i0);
+}
+
+/**
+ * Item 134: a stage time (ms) of an envelope on Tempo. Its note length, times how far this note's
+ * routes moved the stage's ms knob from where it stands (pv / base), so modulating a stage time
+ * still works; unmoved (or a knob at 0) it is the note length exactly.
+ * @param {number} ms     the note length in ms (SynthTrack.envSyncMs)
+ * @param {number} now    the stage knob's value on this note (after routes)
+ * @param {number} base   the knob's own value
+ * @returns {number}
+ */
+function syncTime(ms, now, base) {
+  return now !== base && base > 1e-9 ? ms * (now / base) : ms;
 }

@@ -1336,6 +1336,10 @@ class WavehouseProcessor extends AudioWorkletProcessor {
       }
       ctx.beatStep = this.seqer.blockStep + at * this.seqer.sps;
       mctx.beatStep = ctx.beatStep;
+      // Item 134: where the song is, for an LFO's Bar lock (SynthShared).
+      this.shared.songStep = ctx.beatStep;
+      this.shared.sps = this.seqer.sps;
+      this.shared.playing = this.seqer.playing;
       for (let k = 1; k < buses.length; k++) /** @type {MixBus} */ (buses[k]).fed = false;
       for (let t = 0; t < this.list.length; t++) {
         const entry = this.list[t];
