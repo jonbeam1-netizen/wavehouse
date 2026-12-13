@@ -3452,7 +3452,12 @@ async function checkBatch5a(win, d) {
   await shown(d);
 
   // ---- helpers: Flip, Invert, Mirror, Clear, one undo step each
-  const helper = (/** @type {string} */ what) => page.querySelector('.shape-do[data-do="' + what + '"]');
+  // Item 134: the helpers are in the LFO's ⋯ menu (opened here when it is not open).
+  const helper = (/** @type {string} */ what) => {
+    const sel = '.band-menu-sheet .shape-do[data-do="' + what + '"]';
+    if (!shownEl(sel)) { const more = page.querySelector('.pic-more[data-menu="lfo:0"]'); if (more) press(win, more); }
+    return shownEl(sel) || doc.querySelector(sel);
+  };
   d.store.request({ op: 'lfoSet', trackId: synth, index: 0, shape: { points: [{ x: 0, y: 0.1, curve: 0 }, { x: 0.3, y: 0.9, curve: 0 }, { x: 0.3, y: 0.5, curve: 0 }, { x: 0.7, y: 0.4, curve: 0 }, { x: 1, y: 0.6, curve: 0 }] } });
   await shown(d);
   const s0 = JSON.parse(JSON.stringify(lfo()));
@@ -3502,7 +3507,7 @@ async function checkBatch5a(win, d) {
     await shown(d);
     const c2 = t().curves[0];
     check('batch 5a (28 H) / item 134: the velocity curve\'s ⋯ menu has Straight, Flip, Invert and Mirror (no Clear); Invert turns the curve over; the LFOs stay',
-      !!inv && !doc.querySelector('.band-menu-sheet .shape-do[data-do="clear"]') && !!doc.querySelector('.band-menu-sheet .curve-reset') &&
+      !!inv && !shownEl('.band-menu-sheet .shape-do[data-do="clear"]') && !!shownEl('.band-menu-sheet .curve-reset') &&
       c2.points.every((/** @type {any} */ p, /** @type {number} */ i) => Math.abs(p.y - (1 - c1.points[i].y)) < 1e-12) && JSON.stringify(t().lfos) === lfoBefore,
       JSON.stringify({ inv: !!inv, c1: c1.points.map((/** @type {any} */ p) => p.y), c2: c2.points.map((/** @type {any} */ p) => p.y) }));
     d.act('cancel');
