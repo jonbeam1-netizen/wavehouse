@@ -73,6 +73,9 @@
 //   - item 64 (phone mode, part 2, playcheck/phone.js): the game with ?phone=1 in frames of 390 x 844,
 //     844 x 390 and 768 x 1024: the tabs, nothing moving, no sideways scroll, everything reachable,
 //     targets and text sizes, the sticky Ctrl and the Copy / Paste / Dup buttons. ?only=phone runs only those
+//   - item 146 (item146.js): the pad's Drum picker with real presses and keys: every drum type has a
+//     kind; it opens on the pad's kind with the kit's style first; a kind, the search, Down in the
+//     search, a pick (one undo step), Escape, a click beside it, the arrows beside the box. ?only=item146
 // Before a click on a canvas (or a look at the screen) that must show what just changed, it waits
 // until the game has drawn every change (GAME.debug.drawn), not a fixed time: a hidden browser
 // window draws only about once a second.
@@ -90,6 +93,7 @@ import { checkItem95 } from './item95.js';
 import { checkItem124 } from './item124.js';
 import { checkItem133 } from './item133.js';
 import { checkItem134 } from './item134.js';
+import { checkItem146 } from './item146.js';
 import { checkRealHand } from './realhand.js';
 import { handPress, handNotes } from './hand.js';
 import { checkItem90And93 } from './item90.js';
@@ -266,6 +270,15 @@ async function main() {
   // ?only=item134: only the checks of item 134 part B (the synth window's envelope, LFO and source zones).
   if (ONLY === 'item134') {
     await checkItem134(win, d, { check, sleep, until, shown });
+    check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
+    frame.remove();
+    render();
+    return;
+  }
+  // ?only=item146: only the checks of item 146 (the pad's Drum picker).
+  if (ONLY === 'item146') {
+    await checkItem146(win, d, { check, sleep, until, shown });
+    check('every press landed where a real mouse would (nothing lay on top of the button pressed)', handNotes.length === 0, handNotes.length + ': ' + handNotes.slice(0, 24).join(' | '));
     check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
     frame.remove();
     render();
@@ -451,6 +464,7 @@ async function main() {
   await checkItem124(win, d, { check, sleep, until, shown });
   await checkItem133(win, d, { check, sleep, until, shown });
   await checkItem134(win, d, { check, sleep, until, shown });
+  await checkItem146(win, d, { check, sleep, until, shown });
   await checkRealHand(win, d, { check, sleep, until, shown });
   await checkBatch6(win, d);
   await checkTouch(win, d, { check, sleep, until, shown });
