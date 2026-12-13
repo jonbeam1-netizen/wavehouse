@@ -388,7 +388,7 @@
       "cutHz": 7500,
       "toHz": 6000,
       "moveMs": 300,
-      "decayMs": 380
+      "decayMs": 460
      },
      {
       "kind": "metal",
@@ -405,7 +405,7 @@
       "cutHz": 9000,
       "toHz": 7000,
       "moveMs": 200,
-      "decayMs": 350,
+      "decayMs": 420,
       "level": 0.45,
       "velBright": 0.7
      },
@@ -417,7 +417,7 @@
       "spread": 1,
       "seed": 21,
       "beat": 25,
-      "decayMs": 300,
+      "decayMs": 360,
       "strike": 0,
       "noise": 1,
       "noiseMs": 40,
