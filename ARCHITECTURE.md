@@ -80,6 +80,7 @@ Track     { id, name, kind: 'synth'|'drums'|'sampler', color (0..11), volume (0.
             mods: Mod[], lfos: LfoShape[], // synth only
             curves: LfoShape[],            // format 13, synth only ([] on the others): the drawn velocity and note curves
             padNames: {[padId]: name},     // drums only
+            macroNames?: {[macroId]: name}, // format 19, synth only: left out while no macro has a name
             sound: SoundRef|null,          // sampler only (null on the others): the sound it plays
             padSounds: {[padId]: SoundRef}, // drums only ({} on the others): pads that play a bank sound
             effects: Effect[],             // its own effects (the synth's Effects page, the drum rack); it owns no patterns
@@ -1195,3 +1196,30 @@ Jon: "I would like this to be easy to use on phone too." Part 1 (`input/touch.js
 **Checks.** Play check `tools/playcheck/phone.js` (`?only=phone`): frames of 390 x 844, 844 x 390 and 768 x 1024 with `?phone=1`: each tab alone and maximised, nothing moving between tabs, no sideways page scroll, everything that can be pressed in view and on top or in a box that scrolls to it, targets of at least 38 px, no text under 12 px in the bars and tool rows, the sequencer's rows a finger tall, the More sheet; at 390 x 844 the sticky Ctrl (a tap on the piano roll draws a box instead of a note; a mixer light's click carries Ctrl) and the Copy / Paste / Dup buttons. Resize check walk `P`: the phone turned on its side, made a tablet and turned back on three tabs. Pictures: `tools/shots.html?view=phone-seq&phone=1&w=390&h=844` (also `phone-roll`, `phone-playlist`, `phone-mixer`, `phone-inst`, `phone-drums`, `phone-browser`, `phone-more`, `phone-sticky`), kept in `reference/shots/phone/`.
 
 **Not proven.** No real phone has been tried: how big the targets feel, whether the browser's own bars cover the phone bar (`100dvh` and the safe area are used), and how a sound gets from the Browser tab into the song (a tap on a sound previews it, its load button loads it; dragging across tabs is not possible).
+
+## Added for item 134, part A (envelopes and LFOs closer to what sound designers know; song format 19, net protocol 20)
+
+**New synth params** (`data/synthParams.json`; none is a mod target; N = 1..6, E = 1..4). Builder B's controls show each one only when its id exists:
+
+| Param | Kind | New sound | Old song / preset gets | What it does |
+|---|---|---|---|---|
+| `lfoN.beats` | choice, grown at its end only (22 now) | 1/4 | the same index | adds 1/64, then the dotted and triplet lengths from 1 bar to 1/32. Names end in " dot" / " tri" (`data/tuning.json` `lfoSyncBeats`, shared with the random sources, whose own list stays 14 long) |
+| `lfoN.anchor` | switch, "Bar lock" | off | off | a Free LFO on Tempo takes its place in its cycle from the song position while the song plays (cycles start on the bar; Phase shifts it). Stopped, or not Free, it does nothing |
+| `lfoN.dir` | choice: Forward, Backward, Back and forth | Forward | Forward | how the shape is read: Backward = 1 - phase; Back and forth = forward over the first half of the cycle, backward over the second (one cycle still takes the time the rate says) |
+| `lfoN.loopStart` | 0..1, "Loop from" | 1 | 1 | Once mode: while the key is held, a phase past the end jumps back to `loopStart + (phase - 1) mod (1 - loopStart)`; released it runs to the end and stays. 1 (above 0.9999) = no loop |
+| `lfoN.beatTimes` | switch, hidden | on | off (its `missing` value); the built-in presets and packs carry 1 (none has a tempo LFO with an ms Delay or Rise, so none changes) | on: while Tempo is on, Delay and Rise come from the two lists below; off: the ms knobs |
+| `lfoN.delayBeats`, `lfoN.riseBeats` | choice: Off, 1/32 ... 4 bars | Off | Off | Delay and Rise as note lengths (`lfoTimeBeats`) |
+| `envE.sync` | switch, "Tempo" | off | off | stage times are note lengths |
+| `envE.attackBeats`, `holdBeats`, `decayBeats`, `releaseBeats` | choice: 0, 1/64 ... 4 bars | 0, 0, 1/4, 1/8 | the same | used while `envE.sync` is on (`envSyncBeats`); worked out from the tempo every block. A route on the stage's ms knob scales the note length by how far it moves that knob on the note |
+| `envE.retrig` | switch, "Restart in legato" | off | off | in Legato, a new note (a key pressed while another is held) starts this envelope again from where it is; going back to a still-held key does not |
+
+**"missing" for any kind of param** (`song/defs.js`): item 118's `missing` (what a stored thing that lacks the param gets) now works for choices and switches too, and for synths (`normParams` in `song/edits.js`): a patch or a stored synth without `lfoN.beatTimes` gets 0, a brand new synth (`createTrack`, `trackAdd` without params) gets the default 1. So every My sound saved before keeps its Delay and Rise in ms; the built-in presets say 1 themselves.
+
+**Macro names.** `track.macroNames` {macroId: name} on a synth, left out while none has a name. Edit `macroName { trackId, macro: 'macro1'..'macroN', name }` ('' = back to its own name; undo gives the old name). `patchLoad` on a synth may carry `macroNames` (left out = none, like a kit's `padNames`), and its undo always carries them; a preset (`data/presets.json`, the packs) may carry `macroNames` too (`song/defs.js` keeps them). The screens that build a `patchLoad` from a preset or a copied sound (`app.js`, `appSongs.js`, `myPresets.js`) must pass `macroNames` along for names to travel with a sound (builder B / the manager).
+
+**Engine.** `engine/dsp/slots.js` finds the new params with `opt()` (-1 when the data lacks them). `SynthShared` gets `songStep`, `sps`, `playing`, set by the processor before every small block. `SynthTrack.render` works out the envelopes' note-length times (`envSyncMs`) and the Bar lock (`lfoLocked`, `lfoFree` from the song position) every block; `lfoDelaySamples`, `lfoRiseSamples` and `onceEnd` are the one place for Delay, Rise and loop-back, used by the voices and the shared LFOs alike; `lfoRead` (`synthVoice.js`) reads a shape with its Direction. At the old-song values every expression is the same arithmetic as before, so old songs render bit for bit (engine check `convert`, f18-lfo).
+
+**For the LFO playhead on screen** (`view/synth/lfoPlayhead.js`): the phase p (0..1) moves as before (Hz or tempo length), with three changes: (1) Direction maps the drawn position: x = p, 1 - p, or (p < 0.5 ? 2p : 2 - 2p); (2) Once mode with Loop from below 1: while a key is held, p past 1 becomes `loopStart + (p - 1) mod (1 - loopStart)`, released it stops at 1; (3) Bar lock (Free, Tempo on, song playing): p = frac(songStep / (beats x 4) + Phase), songStep the song position in 16th steps. Delay and Rise in note lengths: beats x 60 / BPM seconds.
+
+**Checks.** Song check: format 19 and the converter (song18.json converts with every new knob at its old-song value), `macroName` in every op test, the edit replay re-recorded. Engine check: group `item134` (each setting does what it says, on a SynthTrack in the page), `convert` (the format 18 song bit for bit). Net check: protocol 20 refuses a protocol 19 player; LFO settings and macro names travel and undo on every PC.
+

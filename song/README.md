@@ -43,6 +43,7 @@ The song itself as plain data, and the only code that changes it.
 | A sampler preset (params and its sound) | `patchLoad { trackId, params, sound? }` (sound left out = the sampler keeps its sound) |
 | A kit pad plays a bank sound / its drum again | `padSound { trackId, pad, sound: SoundRef \| null }` |
 | A kit with its own pad sounds | `patchLoad { trackId, params, padNames?, padSounds? }` (left out = none) |
+| A synth's macro name (format 19, item 134) | `macroName { trackId, macro, name }` ('' = its own name); a synth patch may carry `macroNames` in `patchLoad` (left out = none) |
 
 ## Players' own sounds (format 7)
 

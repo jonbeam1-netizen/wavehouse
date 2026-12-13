@@ -35,6 +35,7 @@ import { checkCurves } from './curvecheck.js';
 import { checkPacks } from './packcheck.js';
 import { checkLanes } from './lanecheck.js';
 import { checkStems } from './stemcheck.js';
+import { checkItem134 } from './item134check.js';
 
 /** @typedef {import('../../song/song.js').Defs} Defs */
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -64,7 +65,8 @@ const TRACK = 't1';
  *   curves (song format 13: drawn velocity and note curves, Key track, Pos spread), lanes (song
  *   format 14: a muted playlist lane, in play, with item 73's overlaps, automation and the WAV export),
  *   packs (the preset packs by style, item 81), fx118 (the effects' sound version 2, item 118),
- *   fx118b (reverb, delay, compressor and EQ version 2, item 118b), wav,
+ *   fx118b (reverb, delay, compressor and EQ version 2, item 118b), item134 (envelope and LFO settings,
+ *   song format 19), wav,
  *   session, quality.
  * @type {string[]}
  */
@@ -1639,6 +1641,11 @@ async function run() {
     if (want('arp')) await checkArp(engine, data, record, say);
     // Batch 5b (song format 13): drawn velocity and note curves, Key track, Pos spread.
     if (want('curves')) await checkCurves(engine, data, record, say);
+    // Item 134 (song format 19): envelope and LFO settings, straight on a synth track in the page.
+    if (want('item134')) {
+      say('Envelopes and LFOs (item 134)…');
+      checkItem134(record, data);
+    }
     // Batch 4 (song format 14): a muted playlist lane.
     if (want('lanes')) await checkLanes(engine, defs, record, say);
     // Batch 6: Export WAV, each mixer track as its own file.
