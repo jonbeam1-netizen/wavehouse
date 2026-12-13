@@ -722,7 +722,7 @@
 .note-tools { display: flex; gap: 0.2rem; align-items: center; }
 .note-tools .src-handle { flex: 1 1 auto; }
 .note-tools .pic-more { width: 2.4rem; height: 1.2rem; }
-.note-side { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 0.2rem; width: 4.6rem; }
+.note-side { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 0.2rem; width: 6.7rem; }
 .note-side > .knob { width: auto; margin-top: auto; align-self: center; }
 .mz-note .mz-row { margin-top: 0; }
 .curve-across { flex: 1 1 auto; text-align: center; }
@@ -819,7 +819,7 @@
 .foot-src-handles { display: flex; flex-direction: column; justify-content: center; gap: 0.2rem; }
 .foot-src > .knob { width: 2.8rem; }
 .foot-src[hidden] { display: none; }
-.foot-src .src-handle { width: 4.2rem; }
+.foot-src .src-handle { width: 5.4rem; }
 .foot-piano { flex: 1 1 0; min-width: 0; display: flex; }
 .foot-piano:empty { display: none; }
 .foot-piano .piano-strip { flex: 1 1 0; height: auto; min-height: 2.7rem; }
