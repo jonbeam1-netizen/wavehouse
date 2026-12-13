@@ -55,6 +55,9 @@ export const MINE_DEFAULTS = Object.freeze({ maxCount: 200, maxNameLength: 40, m
  * @property {any[]} lfos       a synth's LFO shapes ([] for a sampler)
  * @property {Object<string, string>} [macroNames]  item 134: a synth's macro names ({macroId: name});
  *                              left out when no macro has a name of its own
+ * @property {any[]} [curves]   item 135: a synth's drawn Velocity and Note curves (as track.curves);
+ *                              left out when they are the plain ones (straight lines), so a sound
+ *                              without drawn curves is kept as before, and old ones still open
  * @property {{kind: 'builtin', id: string}|null} sound   a sampler's built-in sound (null: keep the sampler's own)
  * @property {string} savedAt   when it was saved (ISO time), '' when not known
  */
@@ -124,6 +127,8 @@ export function cleanPreset(raw, defs, config) {
     const song = createSong(defs);
     const tid = '~mine';
     if (applyEdit(song, { op: 'trackAdd', track: createTrack(defs, kind, tid, 'Mine', 0) }, defs) === null) return null;
+    // The plain curves a new instrument has, to tell drawn ones from them (item 135).
+    const plainCurves = JSON.stringify(song.tracks[tid].curves || []);
     /** @type {any} */
     const edit = { op: 'patchLoad', trackId: tid, params: copyPlain(raw.params || {}) };
     if (kind === 'synth') {
@@ -133,9 +138,13 @@ export function cleanPreset(raw, defs, config) {
       // Item 134: the macros' names (the same edit checks them; a sound saved before has none).
       if (raw.macroNames !== undefined && (!raw.macroNames || typeof raw.macroNames !== 'object' || Array.isArray(raw.macroNames))) return null;
       edit.macroNames = raw.macroNames ? copyPlain(raw.macroNames) : {};
+      // Item 135: the drawn Velocity and Note curves (the same edit checks them; left out = plain).
+      if (raw.curves !== undefined && !Array.isArray(raw.curves)) return null;
+      if (Array.isArray(raw.curves)) edit.curves = copyPlain(raw.curves);
     } else {
       if (raw.mods !== undefined && !(Array.isArray(raw.mods) && raw.mods.length === 0)) return null;
       if (raw.lfos !== undefined && !(Array.isArray(raw.lfos) && raw.lfos.length === 0)) return null;
+      if (raw.curves !== undefined && !(Array.isArray(raw.curves) && raw.curves.length === 0)) return null;
       // A sampler's sound: only a built-in one is kept (a sound file loaded into a song stays in
       // that song). null or left out: the sampler keeps its own sound when it is loaded.
       if (raw.sound !== undefined && raw.sound !== null) {
@@ -161,6 +170,8 @@ export function cleanPreset(raw, defs, config) {
     };
     // Kept only when a macro has a name, so a sound without names is stored as before.
     if (kind === 'synth' && t.macroNames && Object.keys(t.macroNames).length) kept.macroNames = copyPlain(t.macroNames);
+    // The same for drawn curves: kept only when one is not the plain line.
+    if (kind === 'synth' && Array.isArray(t.curves) && JSON.stringify(t.curves) !== plainCurves) kept.curves = copyPlain(t.curves);
     return kept;
   } catch (err) {
     return null;
@@ -185,6 +196,7 @@ export function presetFromTrack(track, name, defs, opts) {
     id: o.id || '', name, kind: track.kind, tag: o.tag || '',
     params: track.params, mods: track.kind === 'synth' ? track.mods : [], lfos: track.kind === 'synth' ? track.lfos : [],
     macroNames: track.kind === 'synth' && track.macroNames ? track.macroNames : undefined,
+    curves: track.kind === 'synth' && Array.isArray(track.curves) ? track.curves : undefined,
     sound: builtin && track.sound ? { kind: 'builtin', id: track.sound.id } : null,
     savedAt: new Date(typeof o.now === 'number' ? o.now : Date.now()).toISOString(),
   };

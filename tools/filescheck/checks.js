@@ -735,6 +735,31 @@ export async function runFilesChecks(onResult) {
     const back = mineFromText(text, defs);
     return back.error === '' && back.refused === 0 && JSON.stringify(back.presets[0]) === JSON.stringify(p) || JSON.stringify(back).slice(0, 300);
   });
+  await check('item 135: a sound kept in My sounds keeps its drawn Velocity and Note curves (file text reads back the same); plain curves and old sounds without curves are kept as before', () => {
+    const s = createSong(defs);
+    ok(applyEdit(s, { op: 'trackAdd', track: createTrack(defs, 'synth', 'S', 'Lead', 1) }, defs) !== null, 'trackAdd');
+    const plain = presetFromTrack(s.tracks.S, 'Plain', defs);
+    ok(!!plain.preset && !('curves' in /** @type {any} */ (plain.preset)), 'plain curves are left out: ' + JSON.stringify(plain.preset && /** @type {any} */ (plain.preset).curves));
+    const n = (defs.synth.curves || []).length;
+    // The check's defs (fixtureDefs) have one curve; the game's have two (Velocity, Note): every one is drawn.
+    ok(n >= 1, 'the synth has a drawn curve (' + n + ')');
+    ok(applyEdit(s, { op: 'curveSet', trackId: 'S', index: 0, shape: { points: [{ x: 0, y: 0 }, { x: 0.5, y: 0.8, curve: -0.4 }, { x: 1, y: 1 }] } }, defs) !== null, 'curveSet velocity');
+    if (n > 1) ok(applyEdit(s, { op: 'curveSet', trackId: 'S', index: 1, shape: { points: [{ x: 0, y: 1 }, { x: 1, y: 0.2 }] } }, defs) !== null, 'curveSet note');
+    const drawn = JSON.stringify(s.tracks.S.curves);
+    const made = /** @type {any} */ (presetFromTrack(s.tracks.S, 'Drawn', defs).preset);
+    ok(!!made && JSON.stringify(made.curves) === drawn, 'kept: ' + JSON.stringify(made && made.curves).slice(0, 200));
+    const back = mineFromText(mineToText([made], true), defs);
+    ok(back.error === '' && JSON.stringify(/** @type {any} */ (back.presets[0]).curves) === drawn, 'read back');
+    // Loaded onto another synth (the edit a load makes: patchLoad with the preset's curves).
+    ok(applyEdit(s, { op: 'trackAdd', track: createTrack(defs, 'synth', 'T', 'Other', 2) }, defs) !== null, 'trackAdd T');
+    ok(applyEdit(s, { op: 'patchLoad', trackId: 'T', params: made.params, mods: made.mods, lfos: made.lfos, curves: made.curves || [] }, defs) !== null, 'patchLoad');
+    ok(JSON.stringify(s.tracks.T.curves) === drawn, 'loaded: ' + JSON.stringify(s.tracks.T.curves).slice(0, 200));
+    // An old sound (saved before item 135: no curves) still opens, with the plain curves.
+    const old = /** @type {any} */ (cleanPreset({ id: 'old1', name: 'Old', kind: 'synth', params: {}, mods: [], lfos: [] }, defs));
+    const bad = cleanPreset({ name: 'Bad', kind: 'synth', params: {}, curves: 'up' }, defs);
+    const samplerCurves = cleanPreset({ name: 'Smp', kind: 'sampler', params: {}, curves: [{ points: [] }] }, defs);
+    return !!old && !('curves' in old) && bad === null && samplerCurves === null || JSON.stringify({ old: !!old && Object.keys(old), bad, samplerCurves });
+  });
   await check('batch 3: a sampler preset keeps a built-in sound; a sound file loaded into a song stays there (the preset keeps the settings)', () => {
     const t = createTrack(defs, 'sampler', 'M', 'Smp', 0);
     t.sound = { kind: 'builtin', id: 'thud' };
