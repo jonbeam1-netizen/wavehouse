@@ -294,12 +294,12 @@
 .browser-pane .browser-sub::after { content: ''; flex: 1; height: 1px; background: var(--browser-sub-line); }
 .browser-pane .browser-sub[hidden] { display: none; }
 /* Item 150, item 144: the headings by kind inside Drum hits (Kicks, Snares, ...) are buttons that
-   fold their kind: an arrow in a box of its own width, the name in small capitals, how many sounds
+   fold their kind (as folders of a file list): an arrow in a box of its own width, the name, how many sounds
    it holds. Open, its sounds hang under it on a thin line, by style: a small caption per style. */
 .browser-kind-head {
-  display: flex; align-items: center; gap: 0.3rem; width: 100%; height: var(--browser-kind-head-h); padding: 0 0.3rem 0 0.2rem;
+  display: flex; align-items: center; gap: 0.25rem; width: 100%; height: var(--browser-kind-head-h); padding: 0 0.25rem 0 0.15rem;
   border: 0; border-radius: var(--r-1); background: none; color: var(--browser-sub-text); cursor: pointer; text-align: left;
-  font-size: var(--fs-2xs); font-weight: 650; letter-spacing: var(--track); text-transform: uppercase; white-space: nowrap;
+  font-size: var(--fs-2xs); font-weight: 650; letter-spacing: 0.01em; white-space: nowrap;
 }
 .browser-kind-head:hover { background: var(--browser-row-hover); color: var(--browser-row-hover-text); }
 .browser-kind-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -315,6 +315,9 @@
   letter-spacing: 0.05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .browser-style-sub:first-child { margin-top: 0.1rem; }
+/* Inside a kind the heading says what they are: the lines drop the sound symbol, so a narrow
+   Browser keeps more of each name (the whole name is in the hint bar). */
+.browser-kind-box .sound-icon { display: none; }
 .browser-style-sub[hidden] { display: none; }
 .browser-pane .browser-hint { margin-top: 0; padding: 0 0.35rem; color: var(--browser-help-text); }
 
