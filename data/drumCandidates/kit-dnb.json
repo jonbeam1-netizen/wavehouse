@@ -11,7 +11,7 @@
     "tomLow": [{"sound": "db-tom-a", "name": "Low tom A (punchy)"}, {"sound": "db-tom-b", "name": "Low tom B (boom tom)"}, {"sound": "db-tom-c", "name": "Low tom C (deep)"}],
     "tomMid": [{"sound": "db-ghost-a", "name": "Ghost A (soft snare)"}, {"sound": "db-ghost-b", "name": "Ghost B (bright)"}, {"sound": "db-ghost-c", "name": "Ghost C (light)"}],
     "tomHigh": [{"sound": "db-bongo-a", "name": "Bongo A"}, {"sound": "db-bongo-b", "name": "Bongo B (slap)"}, {"sound": "db-bongo-c", "name": "Timbale C"}],
-    "cymbal": [{"sound": "db-ride-a", "name": "Ride A (bell)"}, {"sound": "db-ride-b", "name": "Ride B (wash)"}, {"sound": "db-ride-c", "name": "Ride C (ping)"}],
+    "cymbal": [{"sound": "db-ride-a", "name": "Ride A (stick)"}, {"sound": "db-ride-b", "name": "Ride B (wash)"}, {"sound": "db-ride-c", "name": "Ride C (ping)"}],
     "bell": [{"sound": "db-crash-a", "name": "Crash A (bright, fast)"}, {"sound": "db-crash-b", "name": "Crash B (sizzle)"}, {"sound": "db-crash-c", "name": "Crash C (china)"}],
     "shaker": [{"sound": "db-shaker-a", "name": "Shaker A (tight)"}, {"sound": "db-shaker-b", "name": "Shaker B (dark)"}, {"sound": "db-shaker-c", "name": "Shaker C (snappy)"}]
   }
