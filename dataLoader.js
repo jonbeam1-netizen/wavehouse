@@ -37,6 +37,8 @@ const PACKS = 'presetPacks/';
 
 /** The folder (inside data/) of the new kits' layered drum sounds (item 145). */
 const DRUM_RECIPES = 'drumRecipes/';
+/** The pad knobs a layered drum's recipe can use (engine/dsp/drumLayers.js KNOB_NAMES). */
+const LAYERED_KNOBS = ['tone', 'snap', 'color'];
 
 /**
  * @typedef {Object} LoadedData
@@ -87,6 +89,9 @@ export function addDrumCandidates(raw, candidates) {
   const taken = new Set([...(dp.pads || []).map((/** @type {any} */ p) => p.id), ...(dp.padTypes || []).map((/** @type {any} */ p) => p.id), ...(dp.types || []).map((/** @type {any} */ t) => t.id), ...Object.keys(pads)]);
   dp.types = Array.isArray(dp.types) ? dp.types.slice() : [];
   dp.families = Array.isArray(dp.families) ? dp.families.slice() : [];
+  // Fix 2 of the 0.013 check: a layered drum reacts only to the knobs its recipe names. Each one it
+  // does not name gets an empty knob name, which dims that knob on the pad as for the old drums.
+  dp.padLabels = Object.assign({}, dp.padLabels && typeof dp.padLabels === 'object' ? dp.padLabels : {});
   /** @type {string[]} */
   const ids = [];
   for (const c of candidates) {
@@ -160,6 +165,11 @@ export function addDrumKits(raw, kits) {
           make: { from: 'drum', pad: hitPad, drum: s.id },
         });
       }
+      const usedKnobs = new Set((Array.isArray(s.recipe.knobs) ? s.recipe.knobs : []).map((/** @type {any} */ k) => k && k.knob));
+      /** @type {Object<string, string[]>} */
+      const unused = {};
+      for (const k of LAYERED_KNOBS) if (!usedKnobs.has(k)) unused[k] = ['', ''];
+      if (Object.keys(unused).length) dp.padLabels[s.id] = unused;
       const own = typeof s.recipe.gainDb === 'number' ? s.recipe.gainDb : 0;
       pads[s.id] = { model: 'layered', recipe: gain === 0 ? s.recipe : Object.assign({}, s.recipe, { gainDb: Math.round((own + gain) * 100) / 100 }) };
     }
