@@ -3506,7 +3506,7 @@ async function checkBatch5a(win, d) {
   await shown(d);
   let row = shownEl('.mod-row[data-id="b5a-r"]');
   if (!row) {
-    const tab = [...doc.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Routes') && /** @type {any} */ (b).getClientRects().length > 0);
+    const tab = [...doc.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Matrix') && /** @type {any} */ (b).getClientRects().length > 0);
     if (tab) press(win, tab);
     await shown(d);
     row = shownEl('.mod-row[data-id="b5a-r"]');

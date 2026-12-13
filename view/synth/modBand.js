@@ -5,13 +5,13 @@
 //   Envelopes  a tab per envelope (its handle on the tab), the picture you can bend, its knobs
 //   LFOs       a tab per LFO and per random source (handles on the tabs), the shape editor with
 //              its settings beside it, the speed and start knobs under it
-//   Note       the sources a played note brings: velocity, the key, two random values per note, and
-//              a MIDI keyboard's pitch bend and mod wheel (item 57; its Bend range is under Voicing).
-//              Velocity and Note each have a small picture of their drawn curve beside them (song
-//              format 13, batch 5b): a click opens that curve in the LFO zone's place, where it is
-//              drawn like an LFO shape and its own source, "Velocity (curve)" or "Note (curve)", has
-//              its handle
-//   Voicing    how notes are played: poly or mono, how many voices, which envelope is the volume
+//   Velocity   item 134 (B4): two tabs at the right end of the line of source tabs, Velocity and Note,
+//   / Note     each with its handle; under them the picked one's drawn curve (song format 13) with its
+//              own source's handle ("Velocity (curve)", "Note (curve)") and menu, the two random
+//              values every note brings, and Vel sense. Pitch bend and Mod wheel (item 57) have their
+//              handles in the window's foot, left of the keyboard (footSources)
+//   Voicing    under Velocity and Note: how notes are played: poly or mono, how many voices, the
+//              bend range and glide (which envelope is the volume moved to the Setup page, item 134)
 //
 // Every source has the same handle (a grip in the modulation colour): press it, drag up onto a
 // knob, let go. The handle shows how many knobs the source moves and, while sound plays, a small
@@ -38,9 +38,6 @@ import { lengthBases, lengthParts } from './lfoLength.js';
 /** @typedef {import('../../uiState.js').UiState} UiState */
 /** @typedef {import('./layout.js').Group} Group */
 /** @typedef {import('./binder.js').Binder} Binder */
-
-/** The sources a played note brings, in the order the Note zone lists them (those the Defs have). */
-const NOTE_SOURCES = ['vel', 'note', 'rand', 'rand2', 'bend', 'modwheel'];
 
 /**
  * @param {Binder} b
@@ -382,88 +379,6 @@ export function createModBand(b) {
   };
   const TOOL_NAMES = { point: 'Point', step: 'Step', rampUp: 'Ramp up', rampDown: 'Ramp down' };
   const DO_NAMES = { clear: 'Clear', flip: 'Flip', invert: 'Invert', mirror: 'Mirror' };
-
-  /**
-   * The drawing strip of one editor page.
-   * @param {string} key        the page: 'l0' an LFO, 'c0' a drawn curve
-   * @param {number} index      which LFO or curve
-   * @param {boolean} curve     a drawn curve (its own reset is Straight, so it has no Clear)
-   * @param {number} first      the grid the page starts with
-   * @returns {{el: HTMLElement, update: (ui: UiState) => void, state: (ui: UiState) => {tool: string, grid: number, snap: boolean}}}
-   */
-  function shapeTools(key, index, curve, first) {
-    const bar = W.el('div', 'shape-tools');
-    const group = W.el('div', 'shape-tool-group');
-    group.setAttribute('role', 'radiogroup');
-    group.setAttribute('aria-label', 'Drawing tool');
-    /** @type {Object<string, HTMLButtonElement>} */
-    const tools = {};
-    for (const tool of /** @type {(keyof typeof TOOL_PATHS)[]} */ (Object.keys(TOOL_PATHS))) {
-      const btn = /** @type {HTMLButtonElement} */ (W.el('button', 'icon-btn shape-tool'));
-      btn.type = 'button';
-      btn.dataset.action = ACTION_SHAPE_TOOL;
-      btn.dataset.tool = tool;
-      btn.dataset.hint = 'shapeTool.' + tool;
-      btn.setAttribute('role', 'radio');
-      btn.setAttribute('aria-label', TOOL_NAMES[tool]);
-      const icon = W.svg('svg', { class: 'shape-tool-icon', viewBox: '0 0 16 16', 'aria-hidden': 'true' });
-      icon.append(W.svg('path', { d: TOOL_PATHS[tool] }));
-      btn.append(icon);
-      tools[tool] = btn;
-      group.append(btn);
-    }
-    const grids = drawCfg.grids;
-    const start = Math.max(0, grids.indexOf(first));
-    const grid = W.createChoice({
-      def: { id: 'shapeGrid.' + key, name: 'Steps', kind: 'choice', min: 0, max: grids.length - 1, default: start, choices: grids.map((g) => String(g)) },
-      // No width: the box is as wide as its longest entry ("32"), so it never moves (item 51).
-      scope: 'synthui', list: true,
-    });
-    grid.el.classList.add('shape-grid-choice');
-    // The step count, with its word before it (the grid's steps across one cycle or one curve).
-    const gridBox = W.el('span', 'shape-steps');
-    gridBox.dataset.hint = 'shape.grid';
-    gridBox.append(W.el('span', 'bar-caption', 'Steps'), grid.el);
-    const snap = /** @type {HTMLButtonElement} */ (W.el('button', 'toggle toggle-pill shape-snap'));
-    snap.type = 'button';
-    snap.dataset.action = ACTION_SHAPE_SNAP;
-    snap.dataset.hint = 'shape.snap';
-    snap.append(W.el('span', 'toggle-led'), W.el('span', 'toggle-text', 'Snap'));
-    const helpers = W.el('div', 'shape-dos');
-    for (const what of curve ? ['flip', 'invert', 'mirror'] : ['clear', 'flip', 'invert', 'mirror']) {
-      const btn = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn shape-do', DO_NAMES[/** @type {keyof typeof DO_NAMES} */ (what)]));
-      btn.type = 'button';
-      btn.dataset.action = ACTION_SHAPE_DO;
-      btn.dataset.do = what;
-      btn.dataset.index = String(index);
-      if (curve) btn.dataset.curve = '1';
-      btn.dataset.hint = 'shape.' + what;
-      helpers.append(btn);
-    }
-    bar.append(group, gridBox, snap, helpers);
-    /** @param {UiState} ui */
-    const state = (ui) => {
-      const su = /** @type {any} */ (ui.synthUi) || {};
-      const n = su.shapeGrid && grids.includes(su.shapeGrid[key]) ? su.shapeGrid[key] : grids[start];
-      return { tool: TOOL_PATHS[/** @type {keyof typeof TOOL_PATHS} */ (su.shapeTool)] ? String(su.shapeTool) : 'point', grid: n, snap: !!su.shapeSnap };
-    };
-    return {
-      el: bar,
-      state,
-      update(ui) {
-        const s = state(ui);
-        for (const [tool, btn] of Object.entries(tools)) {
-          W.setClass(btn, 'is-on', tool === s.tool);
-          btn.setAttribute('aria-checked', tool === s.tool ? 'true' : 'false');
-        }
-        grid.update({ value: Math.max(0, grids.indexOf(s.grid)), open: ui.openChoice === 'synthui|shapeGrid.' + key });
-        W.setClass(snap, 'is-on', s.snap);
-        snap.setAttribute('aria-pressed', s.snap ? 'true' : 'false');
-        // Snap is for the Point tool; Step and Ramp always draw whole grid steps.
-        W.setClass(snap, 'is-dim', s.tool !== 'point');
-      },
-    };
-  }
 
   // ------------------------------------------------------------------ LFOs and random sources
   const lfoGroups = groups.filter((g) => g.kind === 'lfo');
@@ -851,102 +766,130 @@ export function createModBand(b) {
     lfoZone.body.append(page);
   });
 
-  // ------------------------------------------------------------------ the drawn curves (format 13)
-  // A page each in the LFO zone, after the LFOs and random sources, with no tab of its own: the
-  // small picture beside Velocity and Note in the Note zone opens it (a band tab button, so a folded
-  // band opens the LFO zone over the page the same way).
+  // ------------------------------------------------------------------ Velocity and Note (item 134, B4)
+  // Their tabs sit at the right end of the line of source tabs (Env, LFO, Rnd, then Velocity and
+  // Note), each with its handle. The zone under them shows the picked one's drawn curve (song format
+  // 13), with the curve's own source handle, its menu (Straight, Flip, Invert, Mirror), the two random
+  // values every note brings, and Vel sense. Pitch bend and Mod wheel moved to the window's foot,
+  // left of the keyboard (footSources).
   const curveDefs = defs.synth.curves || [];
-  const curveFirst = lfoPages.length;
-  /** @type {{draw: (t: Track) => void, btn: HTMLButtonElement}[]} the Note zone's buttons, by curve */
-  const curveButtons = [];
-  curveDefs.forEach((c, k) => {
-    const page = W.el('div', 'lfo-page curve-page');
+  const noteZone = zone('note');
+  const NOTE_TABS = [{ id: 'vel', text: 'Velocity' }, { id: 'note', text: 'Note' }];
+  const noteTabs = NOTE_TABS.map((nt, k) => {
+    const src = sources.find((x) => x.id === nt.id);
+    if (!src) return null;
+    const el = W.el('div', 'src-tab');
+    const btn = /** @type {HTMLButtonElement} */ (W.el('button', 'src-tab-name', nt.text));
+    btn.type = 'button';
+    btn.setAttribute('role', 'tab');
+    btn.dataset.action = ACTION_BAND_TAB;
+    btn.dataset.zone = 'note';
+    btn.dataset.id = String(k);
+    btn.dataset.hint = 'src.' + nt.id + '|' + nt.text;
+    tabButtons.push(btn);
+    el.append(btn);
+    const h = b.handle(nt.id);
+    if (h) el.append(h);
+    return { el, id: nt.id };
+  }).filter((x) => !!x);
+  const noteStrip = W.el('div', 'src-tabs');
+  noteStrip.setAttribute('role', 'tablist');
+  noteStrip.append(...noteTabs.map((x) => /** @type {any} */ (x).el));
+  noteZone.head.append(noteStrip);
+  /** @type {HTMLElement[]} the curve page of each tab (by NOTE_TABS order) */
+  const notePages = [];
+  const noteMain = W.el('div', 'note-main');
+  NOTE_TABS.forEach((nt) => {
+    const k = curveDefs.findIndex((c) => c.input === nt.id);
+    const c = curveDefs[k];
+    const page = W.el('div', 'note-page');
+    notePages.push(page);
+    noteMain.append(page);
+    if (!c) return;
     const first = drawCfg.curveGrid[c.input] || drawCfg.curveGrid[c.id] || (c.input === 'note' ? 8 : 4);
     const editor = W.createLfoEditor({ scope: '', index: k, gridX: first, gridY: 4 });
     editor.el.dataset.hint = 'curve.' + c.id;
-    const kit = shapeTools('c' + k, k, true, first);
-    let drawing = { tool: 'point', grid: first, snap: false };
+    editor.el.classList.add('note-curve');
+    let drawing = { tool: 'point', grid: first, gridY: 4, snap: false };
     /** @param {Track} t @param {UiState} ui */
     const draw = (t, ui) => {
       const h = ui.lfoHover && ui.lfoHover.curve && ui.lfoHover.index === k ? ui.lfoHover : null;
-      drawing = kit.state(ui);
-      editor.update({ shape: (t.curves && t.curves[k]) || { points: [] }, hover: h, phase: null, tool: drawing.tool, grid: drawing.grid, cell: h && typeof h.cell === 'number' ? h.cell : -1 });
+      const su = /** @type {any} */ (ui.synthUi) || {};
+      const key = 'c' + k;
+      drawing = {
+        // The small curve is drawn with points (Shift + drag draws steps, item 134 B8).
+        tool: 'point',
+        grid: su.shapeGrid && drawCfg.grids.includes(su.shapeGrid[key]) ? su.shapeGrid[key] : first,
+        gridY: su.shapeGridY && GRIDS_Y.includes(su.shapeGridY[key]) ? su.shapeGridY[key] : 4,
+        snap: !!su.shapeSnap,
+      };
+      editor.update({ shape: (t.curves && t.curves[k]) || { points: [] }, hover: h, phase: null, tool: 'point', grid: drawing.grid, gridY: drawing.gridY, cell: -1 });
     };
-    b.lfoUpdaters.push(draw, (t, ui) => kit.update(ui));
-    b.all.push(draw, (t, ui) => kit.update(ui));
+    b.lfoUpdaters.push(draw);
+    b.all.push(draw);
     b.surfaces.push({ name: 'lfoShape', element: editor.canvas, hit: (x, y) => Object.assign(editor.hit(x, y), { scope: b.state.scope, curve: true }, drawing) });
-    const name = W.el('p', 'curve-name', c.name);
+    const axis = W.el('div', 'curve-axis');
+    axis.append(W.el('span', 'curve-low', c.low || ''), W.el('span', 'curve-across', c.across || ''), W.el('span', 'curve-high', c.high || ''));
+    const pic = W.el('div', 'note-pic');
+    pic.append(editor.el, axis);
     const src = sources.find((x) => x.id === c.source);
-    const h = src ? b.handle(c.source, c.short || src.name) : null;
+    const h = src ? b.handle(c.source, 'Curve') : null;
+    if (h) h.dataset.hint = 'curve.handle|' + (src ? src.name : '');
+    const more = iconButton('pic-tool pic-more', ICON.more, ACTION_BAND_MENU, 'More');
+    more.dataset.menu = 'crv:' + k;
+    more.dataset.hint = 'curve.menu';
+    page.append(pic, row('note-tools', [h, more]));
+    // Its menu: back to straight, and the helpers on the whole curve.
+    const menu = W.el('div', 'band-menu-items');
     const reset = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn curve-reset', c.reset || 'Straight'));
     reset.type = 'button';
     reset.dataset.action = ACTION_CURVE_RESET;
     reset.dataset.index = String(k);
-    const side = row('lfo-side curve-side', [name, h, reset]);
-    const top = W.el('div', 'lfo-top');
-    const drawBox = W.el('div', 'lfo-draw');
-    drawBox.append(kit.el, editor.el);
-    top.append(side, drawBox);
-    const axis = W.el('div', 'mz-row curve-axis');
-    axis.append(W.el('span', 'curve-low', c.low || ''), W.el('span', 'curve-across', c.across || ''), W.el('span', 'curve-high', c.high || ''));
-    page.append(top, axis);
-    lfoPages.push(page);
-    lfoZone.body.append(page);
-    // The Note zone's button: a small picture of this curve.
-    const btn = /** @type {HTMLButtonElement} */ (W.el('button', 'icon-btn note-curve-btn'));
-    btn.type = 'button';
-    btn.dataset.action = ACTION_BAND_TAB;
-    btn.dataset.zone = 'lfo';
-    btn.dataset.id = String(curveFirst + k);
-    btn.dataset.hint = 'curve.open|' + c.name;
-    btn.setAttribute('aria-label', c.name);
-    tabButtons.push(btn);
-    let key = '';
-    curveButtons[k] = {
-      btn,
-      draw: (t) => {
-        const shape = (t.curves && t.curves[k]) || { points: [] };
-        const next = JSON.stringify(shape.points);
-        if (next === key) return;
-        key = next;
-        btn.replaceChildren(shapeIcon(shape));
-      },
-    };
-    b.lfoUpdaters.push((t) => curveButtons[k].draw(t));
-    b.all.push((t) => curveButtons[k].draw(t));
+    reset.dataset.hint = 'curve.reset';
+    const helpers = W.el('div', 'band-menu-row');
+    for (const what of ['flip', 'invert', 'mirror']) {
+      const btn = /** @type {HTMLButtonElement} */ (W.el('button', 'pill-btn shape-do', DO_NAMES[/** @type {keyof typeof DO_NAMES} */ (what)]));
+      btn.type = 'button';
+      btn.dataset.action = ACTION_SHAPE_DO;
+      btn.dataset.do = what;
+      btn.dataset.index = String(k);
+      btn.dataset.curve = '1';
+      btn.dataset.hint = 'shape.' + what;
+      helpers.append(btn);
+    }
+    menu.append(W.el('p', 'menu-note', c.name), reset, helpers);
+    bandMenus.set('crv:' + k, menu);
   });
-
-  // ------------------------------------------------------------------ what a note brings
-  const noteZone = zone('note');
-  noteZone.head.append(title('note', 'Note', 'What every played note brings along: how hard it was hit, which key, two random values of its own, and a MIDI keyboard’s pitch bend and mod wheel.'));
-  const noteList = W.el('div', 'note-sources');
-  for (const id of NOTE_SOURCES) {
-    const src = sources.find((s) => s.id === id);
-    const h = src ? b.handle(id, src.name) : null;
-    if (!h) continue;
-    // Velocity and Note: their drawn curve's button beside the handle (format 13).
-    const k = curveDefs.findIndex((c) => c.input === id);
-    if (k >= 0 && curveButtons[k]) {
-      const pair = W.el('div', 'note-src-row');
-      pair.append(h, curveButtons[k].btn);
-      noteList.append(pair);
-    } else noteList.append(h);
-  }
-  // A source the Defs gained later, that no zone shows, still gets its handle here.
-  const shown = new Set([...NOTE_SOURCES, ...envGroups.map((g) => g.id), ...lfoGroups.map((g) => g.id), ...rndGroups.map((g) => g.id), ...curveDefs.map((c) => c.source)]);
-  for (const s of sources) {
-    if (shown.has(s.id) || /^macro\d+$/.test(s.id)) continue;
-    const h = b.handle(s.id, s.name);
-    if (h) noteList.append(h);
-  }
+  // Under both: the random values every note brings, and Vel sense.
   const voice = b.group('voice');
   /** @type {Set<ParamDef>} */
   const voiceUsed = new Set();
-  noteZone.body.append(noteList, row('mz-row', voice ? b.controls(voice, ['velocity'], voiceUsed) : []));
+  const noteSide = row('note-side', [
+    b.handle('rand', 'Rand 1'),
+    b.handle('rand2', 'Rand 2'),
+    ...(voice ? b.controls(voice, ['velocity'], voiceUsed) : []),
+  ]);
+  noteZone.body.append(noteMain, noteSide);
+  // Pitch bend and Mod wheel: their handles go to the foot of the window, left of the keyboard.
+  const footSources = W.el('div', 'foot-src');
+  const footHandles = W.el('div', 'foot-src-handles');
+  footSources.append(footHandles);
+  for (const id of ['bend', 'modwheel']) {
+    const src = sources.find((x) => x.id === id);
+    const h = src ? b.handle(id, id === 'bend' ? 'Bend' : 'Mod') : null;
+    if (h) { h.dataset.hint = 'src.' + id + '|' + (src ? src.name : ''); footHandles.append(h); }
+  }
+  // A source the Defs gained later, that no zone shows, still gets its handle (at the foot).
+  const shown = new Set(['vel', 'note', 'rand', 'rand2', 'bend', 'modwheel', ...envGroups.map((g) => g.id), ...lfoGroups.map((g) => g.id), ...rndGroups.map((g) => g.id), ...curveDefs.map((c) => c.source)]);
+  for (const s of sources) {
+    if (shown.has(s.id) || /^macro\d+$/.test(s.id)) continue;
+    const h = b.handle(s.id, s.name);
+    if (h) footHandles.append(h);
+  }
 
   // ------------------------------------------------------------------ voicing
   const voiceZone = zone('voice');
-  voiceZone.head.append(title('voice', 'Voicing', 'How notes are played: many at once or one at a time, how many voices, which envelope shapes the volume, the pitch bend range and glide.'));
+  voiceZone.head.append(title('voice', 'Voicing', 'How notes are played: many at once or one at a time, how many voices, the pitch bend range and glide.'));
   if (voice) {
     const pick = (/** @type {string} */ k) => { const d = byId['voice.' + k]; if (d) voiceUsed.add(d); return d; };
     const mode = pick('mode');
@@ -954,25 +897,26 @@ export function createModBand(b) {
     const glideMode = pick('glideMode');
     const noGlide = (/** @type {Track} */ t) => (t.params['voice.glide'] || 0) < 0.5;
     const polyOnly = { voices: { dim: (/** @type {Track} */ t) => Math.round(t.params['voice.mode'] || 0) !== 0 } };
-    const modeRow = row('mz-row voice-row', [
-      mode ? b.choice(mode, { caption: true, list: false, width: '4.2rem' }) : null,
-      ...b.controls(voice, ['voices'], voiceUsed, polyOnly),
-    ]);
     for (const k of ['glide', 'glideCurve', 'level', 'quality']) pick(k);
-    // The rest of the voice params (the pitch bend range) sit beside the volume envelope.
-    const rest = voice.params.filter((d) => !voiceUsed.has(d));
-    voiceZone.body.append(
-      modeRow,
-      row('mz-row voice-row', [ampEnv ? b.choice(ampEnv, { caption: true, list: false, width: '4.2rem' }) : null, ...rest.map((d) => b.control(d))]),
-      // Item 130: glide lives here with the other voicing controls (it had a strip of its own in the
-      // window's foot): its time, its bend and when it glides.
-      row('mz-row voice-row voice-glide', [
-        W.el('span', 'voice-cap', 'Glide'),
-        byId['voice.glide'] ? b.knob(byId['voice.glide'], 'sm', { label: 'Time' }) : null,
-        byId['voice.glideCurve'] ? b.knob(byId['voice.glideCurve'], 'sm', { dim: noGlide, label: 'Bend' }) : null,
-        glideMode ? b.choice(glideMode, { caption: 'When', list: false, width: '4rem' }, { dim: noGlide }) : null,
-      ]),
-    );
+    // Item 134 (B7): which envelope is the volume is set on the Setup page (the tag on the envelope
+    // tab still says it). The rest of the voice params (the pitch bend range) sit beside Voices.
+    void ampEnv;
+    // One row (item 134): Mode, Voices, and glide (item 130) with its time, bend and when. The bend
+    // range went to the foot, beside the Pitch bend handle it belongs to.
+    const bendRange = pick('bendRange');
+    if (bendRange) {
+      const k = b.knob(bendRange, 'sm', { label: 'Range' });
+      k.dataset.hint = 'voice.bendRange';
+      footSources.append(k);
+    }
+    voiceZone.body.append(row('mz-row voice-row', [
+      mode ? b.choice(mode, { caption: true, list: true, compact: true, width: '3.8rem' }) : null,
+      ...b.controls(voice, ['voices'], voiceUsed, polyOnly),
+      byId['voice.glide'] ? b.knob(byId['voice.glide'], 'sm', { label: 'Glide' }) : null,
+      byId['voice.glideCurve'] ? b.knob(byId['voice.glideCurve'], 'sm', { dim: noGlide, label: 'Bend' }) : null,
+      glideMode ? b.choice(glideMode, { caption: 'When', list: true, compact: true, width: '4.6rem' }, { dim: noGlide }) : null,
+      ...voice.params.filter((d) => !voiceUsed.has(d) && !d.hide).map((d) => { voiceUsed.add(d); return b.control(d); }),
+    ]));
   }
 
   root.append(macros.el, envZone.el, lfoZone.el, noteZone.el, voiceZone.el);
@@ -1107,6 +1051,7 @@ export function createModBand(b) {
   return {
     el: root,
     menus: menusRoot,
+    footSources,
     update(t, ui) {
       const su = ui.synthUi || { bandZone: '' };
       const lfoTab = Math.min(lfoPages.length - 1, Math.max(0, ui.lfoTab));
@@ -1115,7 +1060,9 @@ export function createModBand(b) {
       lfoPages.forEach((p, i) => { p.hidden = i !== lfoTab; });
       envTabs.forEach((x, i) => W.setClass(x.el, 'is-selected', i === envTab));
       lfoTabs.forEach((x, i) => W.setClass(x.el, 'is-selected', i === lfoTab));
-      curveButtons.forEach((x, k) => W.setClass(x.btn, 'is-selected', curveFirst + k === lfoTab));
+      const noteTab = Math.min(notePages.length - 1, Math.max(0, Number(/** @type {any} */ (su).noteTab) || 0));
+      notePages.forEach((p, i) => { p.hidden = i !== noteTab; });
+      noteTabs.forEach((x, i) => W.setClass(/** @type {any} */ (x).el, 'is-selected', i === noteTab));
       // Kept in its place on the other envelopes, so the tabs never move under the pointer (item 51).
       W.setClass(volumeTag, 'is-unseen', envTab !== Math.round(t.params['voice.ampEnv'] || 0));
       for (const z of zones) W.setClass(z.el, 'is-open', su.bandZone === z.el.dataset.zone);

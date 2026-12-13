@@ -68,6 +68,7 @@ const MAX_OWN_SHAPES = 24;
  *           zoom by envelope id: the span shown (ms), kept while `lock` or while the times are still `key`
  * @property {string} bandMenu           item 134: the open menu of an envelope or an LFO ('env:0', 'lfo:2'; '' = none)
  * @property {string} macroRename        item 134: the macro whose name is being typed ('macro3'; '' = none)
+ * @property {number} noteTab            item 134: Velocity (0) or Note (1) in the band's right zone
  * @property {boolean} canUndo
  * @property {boolean} canRedo
  */
@@ -103,7 +104,7 @@ export function createSynthUi() {
     modSort: 0, modTarget: '', lfoMenu: -1, query: '', favourites: [], myShapes: [], ab: {}, padPick: '', padRename: -1, envHover: null,
     page: 'sound', oscTab: 0, filterTab: 0, bandZone: '', folds: {}, ctlMenu: null, blockMenu: null, blockClip: null,
     blockRoutes: true, valueClip: null, hover: null, doubleClick: 'reset', shapeTool: 'point', shapeSnap: false, shapeGrid: {},
-    shapeGridY: {}, envZoom: {}, bandMenu: '', macroRename: '',
+    shapeGridY: {}, envZoom: {}, bandMenu: '', macroRename: '', noteTab: 0,
     canUndo: false, canRedo: false,
   };
 }
@@ -856,9 +857,11 @@ export function createSynthActions(deps) {
       case A.ACTION_BAND_TAB: {
         const zone = String(action.zone || '');
         const id = Number(action.id) || 0;
-        const before = zone === 'env' ? ui.envTab : zone === 'lfo' ? ui.lfoTab : 0;
+        const before = zone === 'env' ? ui.envTab : zone === 'lfo' ? ui.lfoTab : zone === 'note' ? su.noteTab : 0;
         if (zone === 'env') ui.envTab = id;
         if (zone === 'lfo') ui.lfoTab = id;
+        // Item 134: Velocity or Note in the zone at the right of the band (this player's own).
+        if (zone === 'note') su.noteTab = id;
         // Folded to its tab strip: the click opens that zone over the page; the same tab closes it.
         if (action.fold === '1') su.bandZone = su.bandZone === zone && before === id ? '' : zone;
         if (zone === 'close') su.bandZone = '';

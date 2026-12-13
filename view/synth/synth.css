@@ -417,7 +417,9 @@
   display: grid;
   /* Item 130: Voicing holds glide too (its time, bend and "when" on one line): it takes its room
      from the envelopes; the LFO keeps the room its tools need. */
-  grid-template-columns: minmax(12rem, 0.95fr) minmax(0, 2.2fr) minmax(39rem, 3fr) minmax(7.6rem, 0.7fr) minmax(14.5rem, 0.8fr);
+  grid-template-columns: minmax(12rem, 0.95fr) minmax(0, 2.1fr) minmax(39rem, 3fr) minmax(22.5rem, 1.6fr);
+  /* Item 134 (B4): Velocity and Note over Voicing in the right-hand column. */
+  grid-template-rows: minmax(0, 1fr) auto;
   gap: var(--synwin-gap);
   height: var(--synwin-band-h);
   padding: 0 var(--synwin-gap) var(--synwin-gap);
@@ -437,6 +439,10 @@
 }
 
 .mz-macros { --zone-bg: var(--synwin-bg-macros); }
+.mod-band > .mz-macros, .mod-band > .mz-env, .mod-band > .mz-lfo { grid-row: 1 / span 2; }
+.mod-band > .mz-note { grid-column: 4; grid-row: 1; }
+.mod-band > .mz-voice { grid-column: 4; grid-row: 2; }
+.mod-band > .mz-voice > .mz-body { flex: none; }
 .mz-env { --zone-bg: var(--synwin-bg-env); }
 .mz-lfo { --zone-bg: var(--synwin-bg-lfo); }
 .mz-note { --zone-bg: var(--synwin-bg-note); }
@@ -696,26 +702,32 @@
 .shape-icon path { fill: none; stroke: var(--mod); stroke-width: 1.3; stroke-linejoin: round; }
 
 /* ---- what a note brings, voicing ---- */
-.note-sources { display: grid; gap: 0.25rem; }
-.note-sources .src-handle { width: 100%; }
-/* Batch 5b: Velocity and Note with their drawn curve's button beside them. */
-.note-src-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.2rem; align-items: stretch; }
-.note-curve-btn { width: 1.7rem; min-height: 0; padding: 0 0.15rem; border: 1px solid var(--line-2); border-radius: 3px; }
-.note-curve-btn .shape-icon { width: 100%; height: 0.85rem; }
-.note-curve-btn.is-selected { border-color: var(--mod); background: var(--bg-hover); }
-.curve-side { justify-content: flex-start; }
-.curve-name { margin: 0; font-weight: 600; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.curve-side .src-handle { width: 100%; }
-.curve-side .curve-reset { margin-top: auto; }
-.curve-axis { justify-content: space-between; color: var(--text-3); font-size: var(--fs-sm); padding: 0 0.2rem 0 7.35rem; }
+/* Item 134 (B4): the picked curve with its handle and menu beside it, the note's random values and Vel sense under it. */
+.mz-note .mz-body { gap: 0.2rem; }
+.mz-note .mz-body { flex-direction: row; }
+.note-main { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.note-page { flex: 1 1 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 0.2rem; }
+.note-page[hidden] { display: none; }
+.note-pic { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
+.mod-band .note-curve { height: auto; min-height: 0; }
+.note-pic .curve-axis { display: flex; justify-content: space-between; color: var(--text-3); font-size: var(--fs-2xs); padding: 0 0.2rem; }
+.note-tools { display: flex; gap: 0.2rem; align-items: center; }
+.note-tools .src-handle { flex: 1 1 auto; }
+.note-tools .pic-more { width: 2.4rem; height: 1.2rem; }
+.note-side { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 0.2rem; width: 4.6rem; }
+.note-side > .knob { width: auto; margin-top: auto; align-self: center; }
+.mz-note .mz-row { margin-top: 0; }
 .curve-across { flex: 1 1 auto; text-align: center; }
-.mz-note .mz-row { margin-top: auto; }
 .voice-row { justify-content: flex-start; gap: 0.3rem 0.6rem; flex-wrap: wrap; }
 .voice-row > .knob { flex: none; width: 3.3rem; }
-/* Item 130: glide, its own captioned line in Voicing. */
-.voice-glide { align-items: flex-end; gap: 0.3rem 0.45rem; }
-.voice-row.voice-glide > .knob { width: 2.8rem; }
-.voice-cap { flex: 1 0 100%; margin-bottom: -0.2rem; font-size: var(--fs-2xs); font-weight: 650; letter-spacing: var(--track); text-transform: uppercase; color: var(--synth-sub-cap); }
+.voice-row { flex-wrap: nowrap; align-items: flex-end; gap: 0.3rem 0.3rem; }
+.voice-row > .knob { width: 2.8rem; }
+.voice-row > .knob.voice-wide { width: 4.1rem; }
+/* Item 130: glide, its own captioned group in Voicing. */
+.voice-glide { display: flex; flex-direction: column; gap: 0.1rem; margin-left: auto; }
+.voice-glide-row { display: flex; align-items: flex-end; gap: 0.3rem; }
+.voice-glide-row > .knob { flex: none; width: 2.6rem; }
+.voice-cap { flex: none; font-size: var(--fs-2xs); font-weight: 650; letter-spacing: var(--track); text-transform: uppercase; color: var(--synth-sub-cap); }
 
 /* ---- the band folded to its tabs ---- */
 .is-fold-band .mod-band {
@@ -732,6 +744,7 @@
 .is-fold-band .mz-head { flex: 0 0 auto; border-bottom: 0; border-right: 1px solid var(--synwin-blk-line); border-radius: 0; }
 .is-fold-band .mz-env .mz-head { flex: 2 1 auto; }
 .is-fold-band .mz-lfo .mz-head { flex: 4 1 auto; }
+.is-fold-band .mz-note .mz-head { flex: 1.2 0 auto; }
 .is-fold-band .mz-title { cursor: pointer; padding: 0 0.4rem; }
 .is-fold-band .src-tab { padding: 0 0.1rem; gap: 0.12rem; }
 .is-fold-band .mz-title:hover { color: var(--text-1); background: var(--bg-hover); }
@@ -778,7 +791,7 @@
 /* Should the page not fit above an opened zone after all, it scrolls instead of being cut. */
 .band-docks.is-fold-band .synth-pages { overflow: hidden auto; }
 .is-fold-band .macro-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 40rem; }
-.is-fold-band .note-sources { grid-template-columns: repeat(2, minmax(0, 14rem)); }
+.is-fold-band .note-main { flex: 0 1 30rem; }
 .is-fold-band .env-top, .is-fold-band .lfo-top { max-width: 60rem; }
 .is-fold-band .mz-row { justify-content: flex-start; }
 
@@ -794,6 +807,11 @@
   background: var(--synwin-bg-foot);
 }
 
+.foot-src { flex: none; display: flex; align-items: center; gap: 0.4rem; }
+.foot-src-handles { display: flex; flex-direction: column; justify-content: center; gap: 0.2rem; }
+.foot-src > .knob { width: 2.8rem; }
+.foot-src[hidden] { display: none; }
+.foot-src .src-handle { width: 4.2rem; }
 .foot-piano { flex: 1 1 0; min-width: 0; display: flex; }
 .foot-piano:empty { display: none; }
 .foot-piano .piano-strip { flex: 1 1 0; height: auto; min-height: 2.7rem; }

@@ -318,7 +318,9 @@ export function createInstrumentPanel(ctx) {
   scopeView.el.dataset.hint = 'inst.scope';
   const scopeBox = W.el('div', 'foot-scope');
   scopeBox.append(scopeView.el);
-  foot.append(pianoSlot, scopeBox);
+  // Item 134 (B4): a synth's Pitch bend and Mod wheel handles sit left of the keyboard.
+  const footSrc = synth.footSources;
+  foot.append(footSrc, pianoSlot, scopeBox);
 
   // The stage: everything that scales with the window. The menus stay outside it.
   const stage = W.el('div', 'inst-stage');
@@ -573,6 +575,7 @@ export function createInstrumentPanel(ctx) {
       if (k !== shown) {
         shown = k;
         synth.el.hidden = k !== 'synth';
+        footSrc.hidden = k !== 'synth';
         sampler.el.hidden = k !== 'sampler';
         scroll.hidden = k === 'synth' || k === 'sampler';
         drums.el.hidden = k !== 'drums';

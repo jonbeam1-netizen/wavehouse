@@ -321,7 +321,7 @@ const VIEWS = {
   synth: SYNTH,
   'synth-mix': [...SYNTH, { click: 'Mix' }],
   'synth-effects': [...SYNTH, { click: 'Effects' }],
-  'synth-routes': [...SYNTH, { click: 'Routes' }],
+  'synth-routes': [...SYNTH, { click: 'Matrix' }],
   'synth-setup': [...SYNTH, { click: 'Setup' }],
   // Item 69: the Arp part of the Setup page, switched on; and the sampler's, on its Effects page.
   'synth-arp': [...SYNTH, { arp: 'synth' }, { click: 'Setup' }],
@@ -333,7 +333,7 @@ const VIEWS = {
   // tool, the routes with one switched off, and the velocity curve's page with the same strip.
   'batch5a-lfo': [...SYNTH, { drawTools: 'synth', cell: 9 }, { wait: 300 }],
   'batch5a-lfo-point': [...SYNTH, { drawTools: 'synth', tool: 'point' }, { wait: 300 }],
-  'batch5a-routes': [...SYNTH, { drawTools: 'synth' }, { click: 'Routes' }, { wait: 300 }],
+  'batch5a-routes': [...SYNTH, { drawTools: 'synth' }, { click: 'Matrix' }, { wait: 300 }],
   'batch5a-curve': [...SYNTH, { curves: 'synth' }, { drawTools: 'synth', tool: 'rampUp', snap: false }, { act: ['bandTab', { zone: 'lfo', id: 8 }] }, { wait: 300 }],
   drums: [...START, { layout: 'default' }, { inst: 'drums' }, { wait: 300 }, { act: ['synthMax'] }],
   // A synth window that is not maximised, at a given size: the size from the address (iw, ih),

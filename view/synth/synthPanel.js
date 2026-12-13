@@ -1,11 +1,12 @@
 // The synth panel: the inside of the synth window. Five pages share the upper part, and one band
 // of modulation sources stays under all of them:
 //
-//   pages   Sound    the sub, the oscillators, the noise, the filters: one band that never scrolls
+//   pages   Osc      the sub, the oscillators, the noise, the filters: one band that never scrolls
 //           Mix      a strip per source and filter: where it goes, level, pan
 //           Effects  the track's effects: the chain as a list, and the rack
-//           Routes   every modulation route as a table
-//           Setup    quality, the synth's volume, this player's habits
+//           Matrix   every modulation route as a table
+//           Setup    quality, the synth's volume, the volume envelope, this player's habits
+//   (item 134: the pages were Sound, Mix, Effects, Routes, Setup; their ids are unchanged)
 //   band    macros, envelopes, LFOs and random sources, what a note brings, voicing
 //
 // Which page shows is this player's own (uiState.synthUi.page). The pages and the band are built
@@ -44,11 +45,12 @@ import { bipolarSources, routeTravel } from './modMath.js';
 
 /** The pages, in the order of their buttons. */
 export const SYNTH_PAGES = [
-  { id: 'sound', label: 'Sound', hint: 'Sound: the sub, the oscillators, the noise and the filters' },
+  // Item 134: the page names Jon picked (the ids stay, so saved habits and the tools keep working).
+  { id: 'sound', label: 'Osc', hint: 'Osc: the sub, the oscillators, the noise and the filters' },
   { id: 'mix', label: 'Mix', hint: 'Mix: a strip per source and filter, with where it goes, level and pan' },
   { id: 'fx', label: 'Effects', hint: 'Effects: this track’s effects, as a chain and a rack' },
-  { id: 'routes', label: 'Routes', hint: 'Routes: every modulation route as a table' },
-  { id: 'setup', label: 'Setup', hint: 'Setup: quality, volume, the arp, and your own habits' },
+  { id: 'routes', label: 'Matrix', hint: 'Matrix: every modulation route as a table' },
+  { id: 'setup', label: 'Setup', hint: 'Setup: quality, volume, which envelope is the volume, the arp, and your own habits' },
 ];
 
 /**
@@ -108,6 +110,8 @@ export function createSynthPanel(ctx) {
     fxSlot: fx.slot,
     /** The synth's volume knob, for the window's bar. */
     level,
+    /** Item 134 (B4): the Pitch bend and Mod wheel handles, for the window's foot (left of the keyboard). */
+    footSources: band.footSources,
     surfaces: b.surfaces,
     /**
      * Tells the band whether it is folded to its tab strip (the window knows its own size).
@@ -123,7 +127,7 @@ export function createSynthPanel(ctx) {
      * @returns {void}
      */
     show(song, t, ui) {
-      b.rescope([root, level, band.menus], t.id);
+      b.rescope([root, level, band.menus, band.footSources], t.id);
       b.state.track = t;
       const page = (ui.synthUi && ui.synthUi.page) || 'sound';
       if (page !== shownPage) {
