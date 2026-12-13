@@ -106,12 +106,17 @@ import { soloPaths } from './routes.js';
  *     lengthSteps and offsetSteps (24 ticks to a step; left out = 0, and kept left out while 0), so
  *     it can start, end and be trimmed on a 1/6, 1/4, 1/3 or 1/2 step or a 1/6 or 1/3 beat. Songs
  *     of format 19 are converted: nothing changes (no block of theirs is fine; a stray fine field is
- *     dropped), so they sound the same bit for bit. */
-export const FORMAT = 20;
+ *     dropped), so they sound the same bit for bit.
+ * 21: own drums (item 145). New drum types at the end of the Drum list: the layered sounds of the
+ *     new kits (data/drumRecipes/), so a pad's Drum value may be up to the new last type. The
+ *     recorded Acoustic Kit (item 123) is gone: songs of format 20 are converted, a pad (or sampler)
+ *     on one of its sounds (builtin "ac-*") plays its own drum (no sound) again; every other song
+ *     sounds the same bit for bit. */
+export const FORMAT = 21;
 
-/** The oldest song format cleanSong opens. Older songs (formats 1 to 19) are converted first by
+/** The oldest song format cleanSong opens. Older songs (formats 1 to 20) are converted first by
  *  song/convert.js when the game opens them (openAnySong in validate.js). */
-export const OLDEST_FORMAT = 20;
+export const OLDEST_FORMAT = 21;
 
 /** The instrument kinds. 'synth' and 'sampler' play keys (pitch 0..127); 'drums' plays pads. */
 export const TRACK_KINDS = Object.freeze(['synth', 'drums', 'sampler']);

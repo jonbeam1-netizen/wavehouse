@@ -304,4 +304,10 @@ export const RENDERS = [
   // a higher lane, an automation block trimmed). Rendered by the engine of commit 169f6b6, the last
   // before song format 20 (item 96: blocks at finer places).
   { id: 'f19-fine', fixture: 'file:song19.json', engine: '169f6b6', seconds: 9, stopAt: 8.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
+  // Format 20 (play-tests 0.011 and 0.012) with the recorded Acoustic Kit (item 123), kept as a file:
+  // tools/oldsongs/song20.json (song19.json as format 20, its kit's twelve pads on the Acoustic Kit's
+  // sounds, "ac-*"). Item 145 took that kit out of the game: the 20 -> 21 step drops those pad sounds,
+  // so each pad plays its own drum again and the song is song19.json once more. Its recording is
+  // f19-fine's (the engine of commit 169f6b6): the converted song must sound exactly like it.
+  { id: 'f20-acoustic', fixture: 'file:song20.json', engine: '169f6b6', seconds: 9, stopAt: 8.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
 ];

@@ -73,6 +73,7 @@ export async function checkConvertedSound(engine, defs, record, say) {
         : plan.fixture === 'file:song17.json' ? 'format 17 with a pattern 3 beats long (song17.json)'
         : plan.fixture === 'file:song18.json' ? 'format 18 with tempo LFOs, Delay and Rise, a Once LFO and a looping volume envelope (song18.json)'
         : plan.fixture === 'file:song19.json' ? 'format 19 with blocks trimmed at odd steps, a block over one of its pattern and a backward LFO (song19.json)'
+        : plan.fixture === 'file:song20.json' ? 'format 20 with its kit on the recorded Acoustic Kit, now taken out: the pads play their own drums, as song19.json (song20.json)'
         : plan.fixture.startsWith('file:') ? 'format 7 with mixer tracks, slots, pans and a mute (' + plan.fixture.slice(5) + ')' : plan.fixture.replace('oldSong', 'format ');
     const by = plan.engine === '939a03f' ? 'play-test 0.001' : plan.engine === 'c17f6b3' ? 'the engine before mixer routes (c17f6b3, play-test 0.005)'
       : plan.engine === '4054bc8' ? 'the engine before the pan law (4054bc8, song format 8)'

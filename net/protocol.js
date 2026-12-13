@@ -124,8 +124,13 @@ import { hashValue } from '../song/hash.js';
  *     block in the song of welcome / song may carry `startFine`, `lengthFine` and `offsetFine` (whole
  *     ticks 0..23 past the whole steps; left out = 0). New message handback (host by takeover ->
  *     everyone, just before it gives the code back: wait before taking the code over). A player on protocol 20 or older
- *     is refused on hello (it would drop the fine places and hear blocks a part of a step off). */
-export const PROTOCOL = 21;
+ *     is refused on hello (it would drop the fine places and hear blocks a part of a step off).
+ * 22: song format 21 (item 145, own drums). A pad's Drum value (paramSet, patchLoad, the song of
+ *     welcome / song) may name the new layered drum types at the end of the list, and no pad or
+ *     sampler names a sound of the recorded Acoustic Kit. No new message. A player on protocol 21
+ *     or older is refused on hello (it would refuse the new drum types, and still play the
+ *     recorded kit). */
+export const PROTOCOL = 22;
 
 /** Item 102: at most this many room ids in a welcome's or catchup's `line` (a takeover of a takeover...). */
 export const LINE_MAX = 8;

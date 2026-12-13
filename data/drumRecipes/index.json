@@ -1,0 +1,16 @@
+{
+  "about": [
+    "Item 145: the game's layered drum sounds (the new kits), one file per kit. dataLoader.js reads the files in this order and adds every sound as one more drum type after the types of data/drumParams.json, in file order then sound order: a pad's Drum value is a number in that list, so files and sounds may only be ADDED at the end, never moved or taken out (old songs store the number).",
+    "A file: { about, kit: {id, name, style}, gainDb, sounds: [ {id, name, for, rev, recipe} ] }. kit names the kit in data/presets.json that starts on these sounds, and its family caption in the Drum list. gainDb is added to every recipe's own gainDb (the level match against the old kits). recipe: the layered recipe (ARCHITECTURE.md, Added for item 145).",
+    "Made from data/drumCandidates/ (the audition page's folder) by the wiring step; the audition page still reads its own folder."
+  ],
+  "files": [
+    "init.json",
+    "long-boom.json",
+    "warehouse-four.json",
+    "steel-night.json",
+    "tape-haze.json",
+    "rapid-break.json",
+    "stone-hall.json"
+  ]
+}

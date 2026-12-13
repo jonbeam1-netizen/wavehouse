@@ -1,5 +1,5 @@
 // convertSong(raw, defs): brings a song saved by an older play-test up to today's song format, as
-// plain data, one small step per format number (1 -> 2 -> ... -> 19 -> 20). Plain data in,
+// plain data, one small step per format number (1 -> 2 -> ... -> 20 -> 21). Plain data in,
 // plain data out: no DOM, no audio, no clock. It never changes `raw`. The result is NOT trusted yet:
 // the open path puts it through cleanSong (song/validate.js) like any other song.
 //
@@ -117,6 +117,14 @@
 //           the left at odd steps, short ones, one under a block of the same pattern on a higher lane
 //           and an automation block trimmed: tools/oldsongs/song19.json, engine-check group "convert";
 //           song-check group 13).
+//   20 -> 21 own drums (item 145). The recorded Acoustic Kit (item 123) is gone from the game (its
+//           files are in archive/item123-acoustic-kit/): a drum pad whose sound is one of its built-in
+//           sounds (a builtin id starting "ac-") loses that sound and plays its own drum again (its
+//           Drum type, as a pad with no sound does), instead of the song failing to open. A sampler
+//           on one of them gets no sound (sound: null). Every other song sounds the same bit for bit:
+//           nothing else changes, and the new layered drum types are only added at the end of the
+//           Drum list (proven on the recorded format 19 song and on a format 20 song with the
+//           Acoustic Kit: tools/oldsongs/song20.json, engine-check group "convert"; song-check group 13).
 //
 // convertSong gives { raw, from, report } or null when the song is not shaped like a song of its
 // format at all. songFiles.js decides what the player is told (CONVERT_TEXT, convertedNote).
@@ -147,7 +155,7 @@ import { FORMAT, RANGES, DEFAULTS, MAX_ID_LENGTH, MAX_NAME_LENGTH, MAX_PATTERN_S
  *  6 were never published: 2 was a build before 0.002, and 4 to 6 builds that still said 0.003).
  *  A song file and a song in the library say which play-test wrote them (their header's
  *  `playtest`); playtestLabel prefers that: 0.002 saved format 3 too. */
-export const FORMAT_PLAYTEST = Object.freeze({ 1: '0.001', 2: '0.002', 3: '0.003', 4: '0.003', 5: '0.003', 6: '0.003', 7: '0.004', 8: '0.005', 9: '0.005', 10: '0.006', 11: '0.006', 12: '0.006', 13: '0.006', 14: '0.006', 15: '0.007', 16: '0.007', 17: '0.007', 18: '0.009', 19: '0.010' });
+export const FORMAT_PLAYTEST = Object.freeze({ 1: '0.001', 2: '0.002', 3: '0.003', 4: '0.003', 5: '0.003', 6: '0.003', 7: '0.004', 8: '0.005', 9: '0.005', 10: '0.006', 11: '0.006', 12: '0.006', 13: '0.006', 14: '0.006', 15: '0.007', 16: '0.007', 17: '0.007', 18: '0.009', 19: '0.010', 20: '0.012' });
 
 /** Plain words for the screens. */
 export const CONVERT_TEXT = Object.freeze({
@@ -768,10 +776,43 @@ function nineteenToTwenty(raw) {
 }
 
 /**
+ * A sound reference to one of the recorded Acoustic Kit's built-in sounds (item 123, taken out in 145).
+ * @param {any} ref
+ * @returns {boolean}
+ */
+function isAcousticRef(ref) {
+  return isObj(ref) && ref.kind === 'builtin' && typeof ref.id === 'string' && ref.id.startsWith('ac-');
+}
+
+/**
+ * 20 -> 21 (item 145): pads and samplers on the recorded Acoustic Kit's sounds (see the top of the file).
+ * @param {any} raw
+ * @returns {any}
+ */
+function twentyToTwentyOne(raw) {
+  /** @type {any} */
+  const tracks = {};
+  for (const tid of keysOf(raw.tracks)) {
+    const t = raw.tracks[tid];
+    if (!isObj(t)) { tracks[tid] = t; continue; }
+    let out = t;
+    if (isObj(t.padSounds) && Object.keys(t.padSounds).some((k) => isAcousticRef(t.padSounds[k]))) {
+      /** @type {any} */
+      const pads = {};
+      for (const k of Object.keys(t.padSounds)) if (!isAcousticRef(t.padSounds[k])) pads[k] = t.padSounds[k];
+      out = Object.assign({}, out, { padSounds: pads });
+    }
+    if (isAcousticRef(t.sound)) out = Object.assign({}, out, { sound: null });
+    tracks[tid] = out;
+  }
+  return Object.assign({}, raw, { format: 21, tracks: isObj(raw.tracks) ? tracks : raw.tracks });
+}
+
+/**
  * The steps by the format they start from.
  * @type {Object<number, (raw: any, defs: Defs, report: ConvertReport) => any>}
  */
-export const CONVERT_STEPS = Object.freeze({ 1: oneToTwo, 2: twoToThree, 3: threeToFour, 4: fourToFive, 5: fiveToSix, 6: sixToSeven, 7: sevenToEight, 8: eightToNine, 9: nineToTen, 10: tenToEleven, 11: elevenToTwelve, 12: twelveToThirteen, 13: thirteenToFourteen, 14: fourteenToFifteen, 15: fifteenToSixteen, 16: sixteenToSeventeen, 17: seventeenToEighteen, 18: eighteenToNineteen, 19: nineteenToTwenty });
+export const CONVERT_STEPS = Object.freeze({ 1: oneToTwo, 2: twoToThree, 3: threeToFour, 4: fourToFive, 5: fiveToSix, 6: sixToSeven, 7: sevenToEight, 8: eightToNine, 9: nineToTen, 10: tenToEleven, 11: elevenToTwelve, 12: twelveToThirteen, 13: thirteenToFourteen, 14: fourteenToFifteen, 15: fifteenToSixteen, 16: sixteenToSeventeen, 17: seventeenToEighteen, 18: eighteenToNineteen, 19: nineteenToTwenty, 20: twentyToTwentyOne });
 
 /**
  * The format number a raw song says it has (1 when it is left out), or -1 when it is not usable.

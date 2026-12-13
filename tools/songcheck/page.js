@@ -213,7 +213,15 @@ async function main() {
     } catch (e) {
       song19 = null;
     }
-    results.push(...runConvertChecks(realDefs, song7, song8, song9, song10, song11, song12, song13, song14, song15, song17, song18, song19));
+    // Item 145 (song format 21): the recorded format 20 song with its kit on the Acoustic Kit.
+    let song20 = null;
+    try {
+      const res = await fetch(new URL('../oldsongs/song20.json', import.meta.url), { cache: 'no-store' });
+      if (res.ok) song20 = await res.json();
+    } catch (e) {
+      song20 = null;
+    }
+    results.push(...runConvertChecks(realDefs, song7, song8, song9, song10, song11, song12, song13, song14, song15, song17, song18, song19, song20));
     // Item 57: recording what you play.
     results.push(...runRecordChecks(realDefs));
     // Item 58: automation (song format 10).

@@ -300,7 +300,7 @@ async function main() {
   d.act('newSong');
   await sleep(600);
   const song = () => d.song();
-  check('a new song is song format 20 (no lane muted) with a first, empty pattern (Auto length), no loaded sounds, no automation clips, and the master plus 16 mixer tracks', song().format === 20 && song().patterns[song().patternOrder[0]].fixedSteps === null && JSON.stringify(song().lanes) === '{}' && song().patternOrder.length === 1
+  check('a new song is song format 21 (no lane muted) with a first, empty pattern (Auto length), no loaded sounds, no automation clips, and the master plus 16 mixer tracks', song().format === 21 && song().patterns[song().patternOrder[0]].fixedSteps === null && JSON.stringify(song().lanes) === '{}' && song().patternOrder.length === 1
     && !!song().autos && Object.keys(song().autos).length === 0
     && !!song().sounds && Object.keys(song().sounds).length === 0 && Object.keys(song().patterns[song().patternOrder[0]].parts).length === 0
     && song().mixer.length === 17 && song().trackOrder.every((/** @type {string} */ t) => song().tracks[t].mixer === 0),
@@ -527,18 +527,8 @@ async function checkBatch1(win, d) {
   await shown(d);
   check('batch 1: a click on a drum kit plays it at once (a second preview), the first goes out', second && !!el1 && !el1.classList.contains('is-previewing') && !!kitEl && kitEl.classList.contains('is-previewing'),
     JSON.stringify({ second, previews: d.meter().previews }));
-  // Item 123: a click on a kit of recorded drums fetches the files its preview plays (only those).
-  const kitPads = (presets.drums[presets.drums.length - 1].padSounds) || {};
-  /** @type {string[]} */
-  const kitFiles = [];
-  for (const pad of Object.keys(kitPads)) {
-    const def = d.defs().sounds.byId[kitPads[pad].id];
-    if (def && def.make && def.make.from === 'file') for (const l of def.make.layers) kitFiles.push(l.file);
-  }
-  const fetchedNames = () => win.performance.getEntriesByType('resource').map((/** @type {any} */ e) => e.name);
-  const kitFetched = () => kitFiles.filter((f) => fetchedNames().some((/** @type {string} */ n) => n.includes(f))).length;
-  const someFetched = kitFiles.length === 0 || await until(() => kitFetched() > 0, 8000);
-  check('item 123: a click on a kit of recorded drums fetches the files its preview plays', someFetched, kitFiles.length + ' files of the kit, ' + kitFetched() + ' fetched');
+  // Item 123's check (a click on the kit of recorded drums fetches its files) went with the Acoustic Kit
+  // (item 145: moved to archive/item123-acoustic-kit/). The last kit is now Stone Hall (layered drums).
   const bankEl = item(bankId);
   if (bankEl) { bankEl.scrollIntoView({ block: 'center' }); press(win, bankEl); }
   peak = 0;

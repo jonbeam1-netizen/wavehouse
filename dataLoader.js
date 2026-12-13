@@ -35,6 +35,9 @@ const FILES = {
 /** The folder (inside data/) of the preset packs by style (item 81). */
 const PACKS = 'presetPacks/';
 
+/** The folder (inside data/) of the new kits' layered drum sounds (item 145). */
+const DRUM_RECIPES = 'drumRecipes/';
+
 /**
  * @typedef {Object} LoadedData
  * @property {Defs} defs
@@ -69,6 +72,10 @@ async function fetchJson(file) {
  * appended to drumParams "types" (so a pad's Drum value can name it), to a "Candidates" family,
  * and to tuning engine.drums.pads as { model: 'layered', recipe }. Changes `raw` in place (it is
  * this load's own copy). The game never calls this.
+ * Since the wiring step (item 145) the kept candidates are game drum types too (data/drumRecipes/):
+ * a candidate whose id is already one of those layered types replaces it in place (its name and
+ * recipe, at the same place in the list), so the page plays the candidate exactly as the builders
+ * wrote it, without the kit's level match.
  * @param {Object<string, any>} raw
  * @param {DrumCandidate[]} candidates
  * @returns {void}
@@ -84,14 +91,56 @@ export function addDrumCandidates(raw, candidates) {
   const ids = [];
   for (const c of candidates) {
     if (!c || typeof c.id !== 'string' || c.id === '' || c.id === '__proto__') throw new Error('drum candidates: a candidate has no id');
-    if (taken.has(c.id)) throw new Error('drum candidates: the id ' + c.id + ' is already a drum type (give it another id)');
     if (!c.recipe || typeof c.recipe !== 'object') throw new Error('drum candidates: ' + c.id + ' has no recipe');
+    const wired = Object.prototype.hasOwnProperty.call(pads, c.id) && pads[c.id] && pads[c.id].model === 'layered';
+    if (wired) {
+      const at = dp.types.findIndex((/** @type {any} */ t) => t && t.id === c.id);
+      if (at >= 0) dp.types[at] = Object.assign({}, dp.types[at], { name: typeof c.name === 'string' && c.name ? c.name : c.id });
+      pads[c.id] = { model: 'layered', recipe: c.recipe };
+      ids.push(c.id);
+      continue;
+    }
+    if (taken.has(c.id)) throw new Error('drum candidates: the id ' + c.id + ' is already a drum type (give it another id)');
     taken.add(c.id);
     ids.push(c.id);
     dp.types.push({ id: c.id, name: typeof c.name === 'string' && c.name ? c.name : c.id, icon: typeof c.icon === 'string' && c.icon ? c.icon : 'kick' });
     pads[c.id] = { model: 'layered', recipe: c.recipe };
   }
   if (ids.length) dp.families.push({ name: 'Candidates', types: ids });
+}
+
+/**
+ * Item 145: the game's layered drum sounds, one file per new kit (data/drumRecipes/, see its
+ * index.json). Every sound becomes one more drum type after those of drumParams "types", in file
+ * order then sound order (a pad's Drum value is a number in that list, so it only grows at the end),
+ * each kit's sounds one family named after the kit, and tuning engine.drums.pads gets
+ * { model: 'layered', recipe } with the file's gainDb added to the recipe's own. Changes `raw` in place.
+ * @param {Object<string, any>} raw
+ * @param {any[]} kits   the parsed kit files
+ * @returns {void}
+ */
+export function addDrumKits(raw, kits) {
+  const dp = raw.drumParams;
+  const pads = raw.tuning && raw.tuning.engine && raw.tuning.engine.drums ? raw.tuning.engine.drums.pads : null;
+  if (!dp || !pads) throw new Error('drum kits: the drum data is not loaded');
+  const taken = new Set([...(dp.pads || []).map((/** @type {any} */ p) => p.id), ...(dp.types || []).map((/** @type {any} */ t) => t.id), ...Object.keys(pads)]);
+  dp.types = Array.isArray(dp.types) ? dp.types.slice() : [];
+  dp.families = Array.isArray(dp.families) ? dp.families.slice() : [];
+  for (const kit of kits) {
+    const gain = kit && typeof kit.gainDb === 'number' && Number.isFinite(kit.gainDb) ? kit.gainDb : 0;
+    /** @type {string[]} */
+    const ids = [];
+    for (const s of kit && Array.isArray(kit.sounds) ? kit.sounds : []) {
+      if (!s || typeof s.id !== 'string' || s.id === '' || s.id === '__proto__' || taken.has(s.id)) throw new Error('drum kits: a sound has no id or one that is taken (' + (s && s.id) + ')');
+      if (!s.recipe || typeof s.recipe !== 'object') throw new Error('drum kits: ' + s.id + ' has no recipe');
+      taken.add(s.id);
+      ids.push(s.id);
+      dp.types.push({ id: s.id, name: typeof s.name === 'string' && s.name ? s.name : s.id, icon: typeof s.for === 'string' && s.for ? s.for : 'kick' });
+      const own = typeof s.recipe.gainDb === 'number' ? s.recipe.gainDb : 0;
+      pads[s.id] = { model: 'layered', recipe: gain === 0 ? s.recipe : Object.assign({}, s.recipe, { gainDb: Math.round((own + gain) * 100) / 100 }) };
+    }
+    if (ids.length) dp.families.push({ name: kit.kit && typeof kit.kit.name === 'string' ? kit.kit.name : 'New kit', types: ids });
+  }
 }
 
 /**
@@ -110,6 +159,10 @@ export async function loadData(options) {
   const index = await fetchJson(PACKS + 'index.json');
   const packFiles = Array.isArray(index.packs) ? index.packs.filter((/** @type {any} */ f) => typeof f === 'string') : [];
   raw.presetPacks = await Promise.all(packFiles.map((/** @type {string} */ f) => fetchJson(PACKS + f)));
+  // Item 145: the new kits' layered drum sounds (data/drumRecipes/index.json names the files).
+  const drumIndex = await fetchJson(DRUM_RECIPES + 'index.json');
+  const drumFiles = Array.isArray(drumIndex.files) ? drumIndex.files.filter((/** @type {any} */ f) => typeof f === 'string') : [];
+  addDrumKits(raw, await Promise.all(drumFiles.map((/** @type {string} */ f) => fetchJson(DRUM_RECIPES + f))));
   if (options && Array.isArray(options.drumCandidates) && options.drumCandidates.length) addDrumCandidates(raw, options.drumCandidates);
   setMusic(raw.scales, raw.chords);
   setPlSnaps(raw.playlistSnap);

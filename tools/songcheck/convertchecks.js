@@ -336,9 +336,11 @@ function withoutNoteDefaults(patterns) {
  *                       Once LFO and a looping volume envelope, whose sound before format 19 is recorded)
  * @param {any} [song19] tools/oldsongs/song19.json (a format 19 song with blocks trimmed at odd steps and a
  *                       block over one of its pattern, whose sound before format 20 is recorded)
+ * @param {any} [song20] tools/oldsongs/song20.json (song19.json as format 20 with its kit's pads on the
+ *                       recorded Acoustic Kit's sounds, taken out of the game in item 145)
  * @returns {CheckResult[]}
  */
-export function runConvertChecks(defs, song7, song8, song9, song10, song11, song12, song13, song14, song15, song17, song18, song19) {
+export function runConvertChecks(defs, song7, song8, song9, song10, song11, song12, song13, song14, song15, song17, song18, song19, song20) {
   /** @type {CheckResult[]} */
   const list = [];
   /**
@@ -1108,6 +1110,42 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     const back2 = clone(out2);
     back2.format = 19;
     return out.format === 20 && JSON.stringify(raw) === before && JSON.stringify(back) === before && JSON.stringify(back2) === before || JSON.stringify(out2.placements);
+  });
+  check('the recorded format 20 song (tools/oldsongs/song20.json: its kit\'s twelve pads on the Acoustic Kit\'s sounds, ac-*) opens converted, every pad back on its own drum: the song is song19.json once more', () => {
+    if (!song20) return 'tools/oldsongs/song20.json could not be read';
+    if (!song19) return 'tools/oldsongs/song19.json could not be read';
+    const raw = clone(song20);
+    const before = JSON.stringify(raw);
+    const o = openAnySong(raw, defs);
+    const s = /** @type {any} */ (o.song);
+    if (!s || !o.converted) return 'did not open converted: ' + o.reason;
+    const o19 = openAnySong(clone(song19), defs);
+    const s19 = /** @type {any} */ (o19.song);
+    if (!s19) return 'song19.json did not open';
+    const same = clone(s);
+    same.name = s19.name;
+    same.tracks.kit.preset = clone(s19.tracks.kit.preset);
+    const acBefore = Object.keys(raw.tracks.kit.padSounds).filter((k) => String(raw.tracks.kit.padSounds[k].id).startsWith('ac-')).length;
+    return raw.format === 20 && o.converted.from === 20 && s.format === FORMAT && acBefore === 12 && JSON.stringify(s.tracks.kit.padSounds) === '{}' &&
+      JSON.stringify(raw) === before && hashSong(same) === hashSong(s19) || JSON.stringify(s.tracks.kit.padSounds);
+  });
+  check('format 20 -> 21 drops only the Acoustic Kit\'s sounds (builtin ac-*): a pad on another sound keeps it, a sampler on an ac-* sound gets none, nothing else changes', () => {
+    const s = createSong(defs);
+    const raw = clone(s);
+    raw.format = 20;
+    raw.tracks = {
+      k: { id: 'k', kind: 'drums', params: { 'kick.level': 0.5 }, padSounds: { kick: { kind: 'builtin', id: 'ac-kick' }, snare: { kind: 'builtin', id: 'kick' }, rim: { kind: 'file', id: 'ac-0123' } } },
+      m: { id: 'm', kind: 'sampler', params: {}, sound: { kind: 'builtin', id: 'ac-china' }, padSounds: {} },
+      n: { id: 'n', kind: 'sampler', params: {}, sound: { kind: 'builtin', id: 'keys-pluck' }, padSounds: {} },
+    };
+    raw.trackOrder = ['k', 'm', 'n'];
+    const before = JSON.stringify(raw);
+    const out = /** @type {any} */ (CONVERT_STEPS)[20](clone(raw), defs, { clips: 0, sharedPatterns: 0, ownPatterns: 0, followers: 0 });
+    const want = clone(raw);
+    want.format = 21;
+    delete want.tracks.k.padSounds.kick;
+    want.tracks.m.sound = null;
+    return JSON.stringify(raw) === before && JSON.stringify(out) === JSON.stringify(want) || JSON.stringify(out.tracks);
   });
   check('a song of today\'s format is not converted (openAnySong opens it as it is)', () => {
     const s = createSong(defs);

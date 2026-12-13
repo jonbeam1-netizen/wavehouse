@@ -20,7 +20,6 @@ import { checkSharedSound } from './sharedsound.js';
 import { checkMixerTracks } from './mixtracks.js';
 import { checkSampler } from './samplercheck.js';
 import { checkFileSounds } from './filesoundcheck.js';
-import { checkKitSamples } from './kitsamplecheck.js';
 import { checkConvertedSound } from './convertcheck.js';
 import { checkRoutes } from './routecheck.js';
 import { checkLive } from './livecheck.js';
@@ -68,7 +67,7 @@ const TRACK = 't1';
  *   format 14: a muted playlist lane, in play, with item 73's overlaps, automation and the WAV export),
  *   packs (the preset packs by style, item 81), fx118 (the effects' sound version 2, item 118),
  *   fx118b (reverb, delay, compressor and EQ version 2, item 118b), item134 (envelope and LFO settings,
- *   song format 19), kitsamples (the recorded sounds of the Acoustic kit, item 123; also run by sampler), wav,
+ *   song format 19), wav,
  *   session, quality.
  * @type {string[]}
  */
@@ -1682,11 +1681,7 @@ async function run() {
         chain: got.chain,
       });
     }
-    // Item 123: the recorded sounds of the Acoustic kit.
-    if (want('sampler') || want('kitsamples')) {
-      say('Acoustic kit…');
-      await checkKitSamples(record, data, engine);
-    }
+    // Item 123's checks of the recorded Acoustic kit (kitsamplecheck.js) went to archive/item123-acoustic-kit/ in item 145.
     if (want('sampler') || want('files')) {
       say('Loaded sounds…');
       await checkFileSounds(record, data, engine);

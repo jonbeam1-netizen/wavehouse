@@ -1,0 +1,82 @@
+{
+  "about": "Item 123's Acoustic Kit (recorded drums), taken out of data/presets.json in item 145 (Jon: the recorded kit is removed). Kept here as it was.",
+  "kit": {
+    "id": "acoustic-kit",
+    "name": "Acoustic Kit",
+    "kind": "drums",
+    "tag": "drums",
+    "params": {
+      "kick.level": 0.66,
+      "snare.level": 0.65,
+      "clap.level": 0.6,
+      "rim.level": 0.55,
+      "hatClosed.level": 0.35,
+      "hatOpen.level": 0.35,
+      "tomLow.level": 0.55,
+      "tomMid.level": 0.55,
+      "tomHigh.level": 0.55,
+      "cymbal.level": 0.5,
+      "bell.level": 0.45,
+      "shaker.level": 0.45,
+      "tomLow.pan": -0.3,
+      "tomMid.pan": -0.1,
+      "tomHigh.pan": 0.15,
+      "hatClosed.pan": 0.25,
+      "hatOpen.pan": 0.25,
+      "cymbal.pan": -0.25,
+      "shaker.pan": 0.35,
+      "bell.pan": 0.35,
+      "kit.volume": 0.75
+    },
+    "padSounds": {
+      "kick": {
+        "kind": "builtin",
+        "id": "ac-kick"
+      },
+      "snare": {
+        "kind": "builtin",
+        "id": "ac-snare"
+      },
+      "clap": {
+        "kind": "builtin",
+        "id": "ac-rimshot"
+      },
+      "rim": {
+        "kind": "builtin",
+        "id": "ac-sidestick"
+      },
+      "hatClosed": {
+        "kind": "builtin",
+        "id": "ac-hat"
+      },
+      "hatOpen": {
+        "kind": "builtin",
+        "id": "ac-hat-open"
+      },
+      "tomLow": {
+        "kind": "builtin",
+        "id": "ac-tom-22"
+      },
+      "tomMid": {
+        "kind": "builtin",
+        "id": "ac-tom-18"
+      },
+      "tomHigh": {
+        "kind": "builtin",
+        "id": "ac-tom-14"
+      },
+      "cymbal": {
+        "kind": "builtin",
+        "id": "ac-crash"
+      },
+      "bell": {
+        "kind": "builtin",
+        "id": "ac-ride-bell"
+      },
+      "shaker": {
+        "kind": "builtin",
+        "id": "ac-ride"
+      }
+    }
+  }
+}
