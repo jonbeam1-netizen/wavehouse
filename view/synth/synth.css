@@ -505,6 +505,12 @@
   cursor: pointer;
 }
 
+/* The name takes a click anywhere on its tab, not only on its word: an unseen layer over the whole
+   tab belongs to the name button. The handle (positioned, later in the tab) stays on top of it, and
+   nothing moves. */
+.src-tab { position: relative; }
+.src-tab-name::before { content: ''; position: absolute; inset: 0; }
+
 .src-tab-name:focus-visible, .mz-title:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* The handle: press it, drag up onto a knob, let go. */
