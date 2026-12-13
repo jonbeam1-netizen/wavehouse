@@ -362,11 +362,14 @@ export function createDrumPanel(ctx) {
           else if (c.kind === 'choice') c.w.update({ value, open: ui.openChoice === t.id + '|' + c.def.id });
           else {
             // [name, what it does] for this drum type; an empty name = this drum does not use the knob.
-            const lab = LABELLED.includes(c.leaf) && Array.isArray(names[c.leaf]) ? names[c.leaf] : null;
+            // A labelled knob on a drum without names of its own shows its own name and hint again, so
+            // an older drum's names ("Drop", "Click") do not stay on after a kit or drum change.
+            const labelled = LABELLED.includes(c.leaf);
+            const lab = labelled && Array.isArray(names[c.leaf]) ? names[c.leaf] : null;
             c.w.update({
               value, active: ui.activeKey === t.id + '|' + c.def.id,
-              name: lab ? (lab[0] || c.def.name) : undefined,
-              hint: lab ? (lab[1] || c.def.hint || '') : undefined,
+              name: lab ? (lab[0] || c.def.name) : labelled ? c.def.name : undefined,
+              hint: lab ? (lab[1] || c.def.hint || '') : labelled ? (c.def.hint || '') : undefined,
               // A knob this drum ignores, or one that shapes a drum while the pad plays a sound.
               off: (!!lab && lab[0] === '') || (onSound && SOUND_IGNORES.includes(c.leaf)),
             });
