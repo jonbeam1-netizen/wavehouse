@@ -879,6 +879,8 @@ export function createApp(deps) {
         redraw('inst');
         // Effects' choices live in the racks (mixer and instrument window).
         if (String(action.target.scope).startsWith('fx:')) redraw('fx');
+        // Item 139: a mixer effect's controls (its slot and its own window) are named slot:….
+        else if (String(action.target.scope).startsWith('slot:')) redraw('mixer');
         return;
       }
 

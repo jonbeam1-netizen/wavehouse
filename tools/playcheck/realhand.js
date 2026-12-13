@@ -299,5 +299,34 @@ export async function checkRealHand(win, d, t) {
     await shown(d);
     d.windows.hide('playlist');
 
+    // ---- item 139: a list in a mixer effect's own window opens on a press, whole (not cut off by
+    // the window), and a press on its last entry picks it
+    d.windows.show('mixer');
+    await shown(d);
+    d.act('slotPick', { mixer: '1', slot: '0' });
+    await shown(d);
+    d.act('slotPut', { kind: 'delay' });
+    await sleep(200);
+    await shown(d);
+    const delay = song().mixer[1].slots[0];
+    const lenName = first('.fxw .choice .choice-name');
+    if (delay && delay.type === 'delay' && lenName) {
+      const n0 = press(lenName);
+      await shown(d);
+      const opened = !!first('.fxw .choice.is-open .choice-list');
+      const entries = [...doc.querySelectorAll('.fxw .choice.is-open .choice-list .choice-item')].filter(seen);
+      const last = entries[entries.length - 1] || null;
+      const b0 = delay.params.beats;
+      const n1 = last ? press(last) : 'no entry';
+      await shown(d);
+      const b1 = song().mixer[1].slots[0].params.beats;
+      check(P + 'item 139: a press on the Length list of a Delay in its own effect window opens the list; its last entry is on screen and on top, and a press on it picks it',
+        n0 === '' && opened && n1 === '' && b1 === entries.length - 1 && b1 !== b0 && !first('.fxw .choice.is-open'),
+        JSON.stringify({ n0, opened, entries: entries.length, n1, b0, b1 }));
+    } else check(P + 'item 139: a Delay in mixer track 1 opens in its own window with its Length list', false, JSON.stringify({ delay: delay && delay.type, len: !!lenName }));
+    d.act('undo');
+    d.act('undo');
+    await shown(d);
+    for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
   }
 }

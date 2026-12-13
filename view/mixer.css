@@ -846,4 +846,18 @@
 .fxw.is-off .fxw-body .fx-body, .fxw.is-off .fxw-picture { opacity: var(--fx-off-alpha); }
 .fxw.is-off .fxw-name { color: var(--text-3); }
 .fxw-empty { margin: 0; padding: 1rem; font-size: var(--fs-sm); color: var(--text-3); }
+/* Item 139: a list in an effect window (the Delay's Length) opens over the window's edge instead of
+   being cut off by the window: it is placed on the screen, under its box, and opens upward (or to
+   the left) where the screen has no room. Without anchor placement it opens where the box is. */
+.fxw .choice-list { position: fixed; top: auto; left: auto; right: auto; margin-top: 0.2rem; min-width: 11rem; max-height: min(19rem, calc(100vh - 2rem)); }
+@supports (anchor-name: --a) {
+  .fxw .choice.is-open .choice-box { anchor-name: --fxw-choice; }
+  .fxw .choice-list {
+    position-anchor: --fxw-choice;
+    top: anchor(bottom);
+    left: anchor(left);
+    min-width: max(anchor-size(width), 11rem);
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
 .fxw-empty[hidden], .fxw-head[hidden], .fxw-picture[hidden], .fxw-body[hidden] { display: none; }
