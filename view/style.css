@@ -1026,6 +1026,8 @@
   --browser-fold-pad-l: 0.35rem;
   --browser-fold-pad-r: 0.35rem;
   --browser-fold-track: 0.04em;
+  --browser-drop-line: #e8b24a;
+  --browser-grip: #77736b;
   --phone-touch: 40px;
   --phone-fs-min: 12px;
   --phone-row-h: 44px;

@@ -17,12 +17,17 @@
 // loaded sound ("file:<id>") does exactly what a built-in sound does.
 // Batch 3 (item 22 L): "My sounds", the player's own presets (view/myPresetsList.js), after this
 // song's sounds: they act as built-in sounds do ("mine:<id>"), with rename, delete, export, import.
+// Item 151: the sections stand in Jon's order (uiState.js BROWSER_SECTIONS: My sounds, Built-in
+// sounds, Synth sounds, Sampler presets, Drum kits, This song's sounds) or in the player's own: each
+// caption band is also the handle its section is dragged by (input layer: a list item of group
+// 'browser', appBrowser.js), kept on this PC; "↺ Order" in the head puts the first order back.
 
 import * as W from './widgets/index.js';
 import { createSoundList, createSearchBox } from './soundList.js';
 import { BANK } from './soundBank.js';
 import { createSongSoundList, takesFile } from './ownSounds.js';
-import { ACTION_PANE_TOGGLE, ACTION_BROWSER_FOLD } from '../input/actions.js';
+import { ACTION_PANE_TOGGLE, ACTION_BROWSER_FOLD, ACTION_BROWSER_ORDER_RESET } from '../input/actions.js';
+import { BROWSER_SECTIONS, browserOrderOf } from '../uiState.js';
 import { kindIcon } from './drumIcons.js';
 import { createMyPresetsList } from './myPresetsList.js';
 import { MINE } from './soundBank.js';
@@ -52,12 +57,19 @@ export function createBrowserPane(ctx) {
   close.dataset.id = 'browser';
   close.dataset.hint = 'Hide the browser';
   close.setAttribute('aria-label', 'Hide the browser');
-  head.append(W.el('span', 'pane-title', 'Browser'), W.el('span', 'topbar-spacer'), close);
+  // Item 151: back to the first order of the sections; shown only once they were dragged elsewhere.
+  const reset = /** @type {HTMLButtonElement} */ (W.el('button', 'browser-order-reset', say('browser.orderReset', '↺ Order')));
+  reset.type = 'button';
+  reset.setAttribute('aria-label', 'Default order');
+  reset.dataset.action = ACTION_BROWSER_ORDER_RESET;
+  reset.dataset.hint = 'browser.orderReset';
+  reset.hidden = true;
+  head.append(W.el('span', 'pane-title', 'Browser'), W.el('span', 'topbar-spacer'), reset, close);
 
   const body = W.el('div', 'browser-body');
   // This song's own loaded sounds (and a sound file from the PC dropped on them goes into the song).
   const ownHead = W.el('p', 'browser-caption', 'This song’s sounds');
-  ownHead.dataset.hint = 'Sound files you and your friends loaded into this song. Drop one on a sampler, on a pad row of a kit, or on empty space for a new sampler. Click this caption to open or close the section.';
+  ownHead.dataset.hint = 'Sound files you and your friends loaded into this song. Drop one on a sampler, on a pad row of a kit, or on empty space for a new sampler. Click this caption to open or close the section; drag it up or down to move the section.';
   const own = createSongSoundList({ defs, mode: 'browser' });
   const ownBox = W.el('div', 'browser-own');
   ownBox.append(ownHead, own.el);
@@ -75,7 +87,7 @@ export function createBrowserPane(ctx) {
   const samplers = createSoundList({ presets: defs.presets.sampler || [], layout: 'column', kinds: false, preview: true, queryKey: 'samplers', words });
   // The sound bank's own sounds, by group, as presets of the list (their tag is their group).
   const bankHead = W.el('p', 'browser-caption', 'Built-in sounds');
-  bankHead.dataset.hint = 'Sounds made by our own drum machine and synth. Drop one on a sampler, on a pad row of a kit, or on empty space for a new sampler. Click this caption to open or close the section.';
+  bankHead.dataset.hint = 'Sounds made by our own drum machine and synth. Drop one on a sampler, on a pad row of a kit, or on empty space for a new sampler. Click this caption to open or close the section; drag it up or down to move the section.';
   /** @type {string[]} */
   const groups = [];
   const all = defs.sounds ? defs.sounds.list : [];
@@ -134,12 +146,14 @@ export function createBrowserPane(ctx) {
     for (const sub of b.subs) { if (sub.cap) bankParts.push(sub.cap); bankParts.push(sub.l.el); }
   }
   bankParts.push(bankNone);
-  body.append(ownBox, mine.el,
-    section('synth', [synthHead, list.el]),
-    section('kits', [drumsHead, kits.el]),
-    section('smp', [smpHead, samplers.el]),
-    section('bank', bankParts),
-    hint);
+  /** @type {Object<string, HTMLElement>} */
+  const secs = {
+    own: ownBox, mine: mine.el, synth: section('synth', [synthHead, list.el]), kits: section('kits', [drumsHead, kits.el]),
+    smp: section('smp', [smpHead, samplers.el]), bank: section('bank', bankParts),
+  };
+  // Item 151: the sections stand in the player's order (ui.browserOrder; update puts them there).
+  body.append(...BROWSER_SECTIONS.map((id) => secs[id]), hint);
+  let orderKey = BROWSER_SECTIONS.join();
   // Item 94: every section folds to its caption band and opens again on a click on the band (a
   // tab: an arrow ▸ closed, ▾ open). This song's sounds and My sounds start folded; what the
   // player picks is kept on this PC (ui.browserFolded, Settings). Those two show how many sounds
@@ -172,6 +186,14 @@ export function createBrowserPane(ctx) {
       c.prepend(mark);
       const count = id === 'own' || id === 'mine' ? W.el('span', 'browser-fold-count') : null;
       if (count) c.append(count);
+      // Item 151: the band is also the handle the section is dragged by to another place (a drag
+      // that moves is never a click, so it does not fold); a grip at its right end says so.
+      c.append(W.el('span', 'browser-fold-grip'));
+      c.dataset.dragHandle = '1';
+      const box = /** @type {HTMLElement} */ (sec);
+      box.dataset.dragItem = /** @type {string} */ (id);
+      box.dataset.dragGroup = 'browser';
+      box.dataset.dragIndex = String(BROWSER_SECTIONS.indexOf(/** @type {string} */ (id)));
       return { id: /** @type {string} */ (id), sec: /** @type {HTMLElement} */ (sec), cap: c, mark, count };
     });
   root.append(head, body);
@@ -206,6 +228,23 @@ export function createBrowserPane(ctx) {
       mine.update(ui, mineList, patch && patch.id.startsWith(MINE) ? patch.id : '');
       own.update(song, ui, { track: 'song', pad: '-1', current: t && t.kind === 'sampler' && t.sound && t.sound.kind === 'file' ? t.sound.id : '' });
       W.setClass(ownBox, 'is-file-over', ui.fileHover === 'browser-song');
+      // Item 151: the sections in the player's order, and while one is dragged, where it will land:
+      // a bright line in the gap before (or after) the section under the pointer.
+      const order = browserOrderOf(ui.browserOrder);
+      if (order.join() !== orderKey) {
+        orderKey = order.join();
+        body.append(...order.map((id) => secs[id]), hint);
+        order.forEach((id, i) => { secs[id].dataset.dragIndex = String(i); });
+      }
+      reset.hidden = orderKey === BROWSER_SECTIONS.join();
+      const drag = ui.browserDrag;
+      const from = drag ? order.indexOf(drag.id) : -1;
+      W.setClass(root, 'is-sec-dragging', !!drag);
+      order.forEach((id, i) => {
+        W.setClass(secs[id], 'is-dragged', !!drag && drag.id === id);
+        W.setClass(secs[id], 'is-drop-before', !!drag && from >= 0 && drag.over === i && i < from);
+        W.setClass(secs[id], 'is-drop-after', !!drag && from >= 0 && drag.over === i && i > from);
+      });
       const folded = ui.browserFolded || [];
       for (const f of folds) {
         const shut = folded.includes(f.id);

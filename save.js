@@ -38,6 +38,8 @@ const KEY = 'wavehouse.v' + SAVE_VERSION;
  * @property {boolean} scope        item 119: the scope behind the windows is on (the top bar's button)
  * @property {string[]} browserFolded   item 94: the Browser's sections this player folded to their caption
  *           ('own', 'mine', 'synth', 'kits', 'smp', 'bank'); kept on this PC, never in the song
+ * @property {string[]} browserOrder   item 151: the Browser's sections top to bottom as this player dragged
+ *           them (the same ids); [] = the first order (uiState.js BROWSER_SECTIONS); kept on this PC
  */
 
 /** The PC piano's octave shift kept (the key map narrows it further: octaveMin..octaveMax). */
@@ -97,13 +99,14 @@ function cleanLayouts(raw) {
 export function defaultSettings() {
   return {
     volume: 1, muted: false, lastSongId: '', playerName: '', favourites: [], lfoShapes: [], doubleClick: 'reset', blockRoutes: true, acceptSounds: '', layouts: cleanLayouts(null),
-    metronome: false, countIn: 1, recSnap: false, midiInput: '', compact: true, preview: true, follow: true, scope: false, browserFolded: ['own', 'mine'],
+    metronome: false, countIn: 1, recSnap: false, midiInput: '', compact: true, preview: true, follow: true, scope: false, browserFolded: ['own', 'mine'], browserOrder: [],
     pcOctave: 0, rollSnap: 24, plSnap: 'beat', noteLen: 24,
   };
 }
 
 /**
- * Item 94: the Browser's folded sections, checked lightly (short names, a few at most).
+ * Item 94: the Browser's folded sections (item 151: and their order), checked lightly (short
+ * names, a few at most).
  * @param {any[]} list
  * @returns {string[]}
  */
@@ -136,6 +139,7 @@ export function loadSettings() {
       if (typeof raw.follow === 'boolean') s.follow = raw.follow;
       if (typeof raw.scope === 'boolean') s.scope = raw.scope;
       if (Array.isArray(raw.browserFolded)) s.browserFolded = cleanFolded(raw.browserFolded);
+      if (Array.isArray(raw.browserOrder)) s.browserOrder = cleanFolded(raw.browserOrder);
       if (typeof raw.midiInput === 'string' && raw.midiInput.length <= MIDI_ID_MAX) s.midiInput = raw.midiInput;
       if (okOctave(raw.pcOctave)) s.pcOctave = raw.pcOctave;
       if (okRollSnap(raw.rollSnap)) s.rollSnap = raw.rollSnap;
@@ -181,6 +185,7 @@ export function saveSettings(settings) {
     follow: typeof settings.follow === 'boolean' ? settings.follow : prev.follow,
     scope: typeof settings.scope === 'boolean' ? settings.scope : prev.scope,
     browserFolded: Array.isArray(settings.browserFolded) ? cleanFolded(settings.browserFolded) : prev.browserFolded,
+    browserOrder: Array.isArray(settings.browserOrder) ? cleanFolded(settings.browserOrder) : prev.browserOrder,
     midiInput: typeof settings.midiInput === 'string' && settings.midiInput.length <= MIDI_ID_MAX ? settings.midiInput : prev.midiInput,
     pcOctave: okOctave(settings.pcOctave) ? settings.pcOctave : prev.pcOctave,
     rollSnap: okRollSnap(settings.rollSnap) ? settings.rollSnap : prev.rollSnap,

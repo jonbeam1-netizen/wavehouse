@@ -459,8 +459,8 @@
     },
     "mine.caption": {
       "name": "My sounds",
-      "text": "Your own presets, kept on this PC. Save one from an instrument’s preset bar.",
-      "how": "Click: open or close this section"
+      "text": "Your own presets, kept on this PC. Save one from an instrument’s preset bar. Drag this caption up or down to move the section.",
+      "how": "Click: open or close · Drag: move this section"
     },
     "browser.olderKits": {
       "name": "Older kits",
@@ -468,8 +468,13 @@
       "how": "Click: show or hide them"
     },
     "browser.fold": {
-      "text": "A section of the Browser. Click its caption to close it to this one line, or to open it again. Kept on this PC.",
-      "how": "Click: open or close this section"
+      "text": "A section of the Browser. Click its caption to close it to this one line, or to open it again. Drag the caption up or down to move the section. Kept on this PC.",
+      "how": "Click: open or close · Drag: move this section"
+    },
+    "browser.orderReset": {
+      "name": "Default order",
+      "text": "Puts the Browser's sections back in their first order: My sounds, Built-in sounds, Synth sounds, Sampler presets, Drum kits, This song's sounds.",
+      "how": "Click: first order again"
     },
     "mine.sound": {
       "text": "One of your own presets. Click to hear it. Double-click it, or click its arrow, to load it.",
@@ -1087,6 +1092,7 @@
     "seq.clickRoll": ["No notes yet. The piano roll button by the name writes them.", "No notes yet: piano roll button", "No notes yet"],
     "browser.help": "Click a sound to hear it. Double-click it, or click the arrow beside it, to load it on the selected instrument. Drag it onto an instrument in the sequencer to change its sound, onto a pad row of a kit for that pad, or onto the sequencer’s last line for a new instrument.",
     "browser.noMatch": "No sound with that name here.",
+    "browser.orderReset": "↺ Order",
     "browser.searchHolder": "Name, kind or style",
     "browser.searchHolderKind": "Name or kind",
     "browser.searchHolderName": "Search by name",

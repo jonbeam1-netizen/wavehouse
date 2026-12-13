@@ -215,6 +215,36 @@
   .browser-fold-full { display: none; }
   .browser-fold-short { display: block; }
 }
+/* Item 151: the band also drags its section to another place. A grip of dots at its right end
+   (brighter under the pointer) says so. While a section is dragged every section shows as its band
+   only (so all six are in sight however long the lists are), the dragged one dims, and a bright
+   line in the gap before or after the band under the pointer shows where it will land. */
+.browser-body > .browser-section > .browser-fold-cap { position: relative; }
+.browser-fold-grip { display: none; position: absolute; right: 0; top: 0; bottom: 0; width: 1.1rem; border-radius: 0 var(--r-2) var(--r-2) 0; pointer-events: none;
+  background: radial-gradient(circle, var(--browser-grip) 0.9px, transparent 1.2px) center / 0.25rem 0.25rem no-repeat, var(--browser-head-hover);
+  background-size: 0.25rem 0.25rem, auto; background-repeat: repeat, no-repeat; background-clip: content-box, border-box; padding: 0.5rem 0.3rem; box-sizing: border-box; }
+.browser-fold-cap:hover .browser-fold-grip, .browser-pane.is-sec-dragging .browser-section.is-dragged .browser-fold-grip { display: block; }
+.browser-body > .browser-section { position: relative; }
+.browser-pane.is-sec-dragging .browser-body, .browser-pane.is-sec-dragging .browser-fold-cap { cursor: grabbing; }
+.browser-body > .browser-section.is-dragged { opacity: 0.45; }
+.browser-pane.is-sec-dragging .browser-body > .browser-section { padding-bottom: 0; }
+.browser-pane.is-sec-dragging .browser-body > .browser-section > :not(.browser-caption) { display: none; }
+.browser-pane.is-sec-dragging .browser-body > .browser-section > .browser-caption { margin-bottom: 0; border-bottom-color: transparent; border-radius: var(--r-2); }
+.browser-pane.is-sec-dragging .browser-body > .browser-hint { display: none; }
+.browser-body > .browser-section.is-drop-before::before,
+.browser-body > .browser-section.is-drop-after::after {
+  content: ''; position: absolute; left: -0.15rem; right: -0.15rem; height: 3px; border-radius: 2px; pointer-events: none;
+  background: var(--browser-drop-line); box-shadow: 0 0 6px var(--browser-drop-line);
+}
+.browser-body > .browser-section.is-drop-before::before { top: calc(var(--browser-sec-gap) / -2 - 2.5px); }
+.browser-body > .browser-section.is-drop-after::after { bottom: calc(var(--browser-sec-gap) / -2 - 2.5px); }
+.browser-order-reset {
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; height: 1.3rem; padding: 0 0.35rem; border: 1px solid var(--line-2); border-radius: var(--r-1);
+  background: none; color: var(--text-3); font-size: var(--fs-2xs); white-space: nowrap; cursor: pointer;
+}
+.browser-order-reset:hover { color: var(--text-1); background: var(--bg-hover); }
+.browser-order-reset:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.browser-order-reset[hidden] { display: none; }
 .browser-body > .browser-section.is-folded { padding-bottom: 0; }
 .browser-body > .browser-section.is-folded > :not(.browser-caption) { display: none; }
 .browser-section.is-folded > .browser-caption { margin-bottom: 0; border-bottom-color: transparent; border-radius: var(--r-2); }

@@ -18,7 +18,7 @@ import { startInput } from './input/input.js';
 import { phoneMode } from './input/device.js';
 import { createTitleScreen } from './view/titleScreen.js';
 import { createWorkspace } from './view/workspace.js';
-import { createUiState, SNAPS, soloSong } from './uiState.js';
+import { createUiState, SNAPS, soloSong, browserOrderOf } from './uiState.js';
 import { createWindowManager, sizeClass } from './windows.js';
 import { createApp } from './app.js';
 import { openLibrary, createAutosave, FILES_DEFAULTS } from './songFiles.js';
@@ -142,6 +142,8 @@ async function boot() {
   ui.follow = settings.follow !== false;
   // Item 94: the Browser's folded sections, this player's own, kept on this PC.
   ui.browserFolded = settings.browserFolded.slice();
+  // Item 151: the order of its sections, as this player dragged them (the first order when none).
+  ui.browserOrder = browserOrderOf(settings.browserOrder);
   // Batch 3 (items 22 A, C): the snaps and the new note length this player starts with.
   applyPrefs(ui, settings);
   const autosave = createAutosave({

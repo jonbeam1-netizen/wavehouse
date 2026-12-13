@@ -829,6 +829,12 @@ export const ACTION_BROWSER_SEARCH = 'browserSearch';
  */
 export const ACTION_BROWSER_FOLD = 'browserFold';
 /**
+ * Item 151: put the Browser's sections back in their first order (the small button in the Browser's
+ * head, shown once they were dragged into another). Kept on this PC, never in the song. {}
+ * (A section is dragged by its caption as a list item: itemDrag / itemDrop with group 'browser'.)
+ */
+export const ACTION_BROWSER_ORDER_RESET = 'browserOrderReset';
+/**
  * Item 149 stage 3: open or close the "Older kits" heading of a kit list (the drum window's Kits and
  * the Browser's Drum kits; one switch for both). This player's own, not kept, never in the song. {}
  */

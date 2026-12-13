@@ -15,6 +15,7 @@ import { createSong, createTrack, copyPlain, DRUM_BASE_PITCH } from './song/song
 import { applyEdit } from './song/edits.js';
 import { soundEntry } from './view/soundBank.js';
 import * as A from './input/actions.js';
+import { BROWSER_SECTIONS, browserOrderOf } from './uiState.js';
 
 /** @typedef {import('./song/song.js').Track} Track */
 /** @typedef {import('./song/song.js').Defs} Defs */
@@ -135,6 +136,20 @@ export function createBrowserActions(deps) {
   }
 
   /**
+   * Item 151: the Browser's sections in this order from now on, kept on this PC (the first order is
+   * kept as none, so a later change of the first order reaches this player too).
+   * @param {string[]} order
+   * @returns {void}
+   */
+  function setOrder(order) {
+    ui.browserOrder = browserOrderOf(order);
+    const first = ui.browserOrder.join() === BROWSER_SECTIONS.join();
+    deps.settings.browserOrder = first ? [] : ui.browserOrder.slice();
+    deps.saveSettings(deps.settings);
+    redraw('browser');
+  }
+
+  /**
    * @param {string} type
    * @param {any} action
    * @returns {boolean} true when it was one of these
@@ -166,6 +181,27 @@ export function createBrowserActions(deps) {
         redraw('browser');
         return true;
       }
+      // Item 151: a section dragged by its caption band to another place in the Browser. While it
+      // moves the Browser shows where it will land; let go over another section, it takes that
+      // section's place (the others move up or down one), as the pattern list does. Kept on this PC.
+      case A.ACTION_ITEM_DRAG:
+        if (action.group !== 'browser') return false;
+        ui.browserDrag = action.phase === 'end' ? null : { id: String(action.id || ''), over: Number.isInteger(action.over) ? action.over : null };
+        redraw('browser');
+        return true;
+      case A.ACTION_ITEM_DROP: {
+        if (action.group !== 'browser') return false;
+        const order = browserOrderOf(ui.browserOrder);
+        const from = order.indexOf(String(action.id || ''));
+        const to = Number(action.index);
+        if (from < 0 || !Number.isInteger(to) || to < 0 || to >= order.length || to === from) return true;
+        order.splice(to, 0, order.splice(from, 1)[0]);
+        setOrder(order);
+        return true;
+      }
+      case A.ACTION_BROWSER_ORDER_RESET:
+        setOrder(BROWSER_SECTIONS.slice());
+        return true;
       // Item 149 stage 3: the kits under "Older kits" open or fold again (both kit lists).
       case A.ACTION_KITS_OLDER:
         ui.olderKitsOpen = !ui.olderKitsOpen;

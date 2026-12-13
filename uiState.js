@@ -82,6 +82,11 @@ import { createWinState } from './windows.js';
  * @property {boolean} olderKitsOpen        item 149: the kit lists show the kits under "Older kits" (folded at start)
  * @property {string[]} browserFolded       item 94: the Browser's sections folded to their caption ('own', 'mine',
  *                                           'synth', 'kits', 'smp', 'bank'); this player's own, kept on this PC
+ * @property {string[]} browserOrder        item 151: the Browser's sections top to bottom (every id of
+ *                                           BROWSER_SECTIONS once); this player's own, kept on this PC
+ * @property {{id: string, over: number|null}|null} browserDrag   item 151: the Browser section being dragged by
+ *                                           its caption to a new place (over: the place of the section under the
+ *                                           pointer, or null), or null
  * @property {MineUi} mine                   batch 3 (item 22 L): the player's own presets on screen (appMine.js)
  * @property {Prefs} prefs                   batch 3 (item 22 A, C): this player's own defaults (Settings; kept on this PC)
  * @property {boolean} previewOn             batch 1: a click on a sound in the Browser plays it (Settings; kept on this PC)
@@ -310,6 +315,33 @@ import { createWinState } from './windows.js';
  */
 
 /**
+ * Item 151: the Browser's sections, in the order they show until the player drags them elsewhere
+ * (Jon's order, 2026-12-13): My sounds, Built-in sounds, Synth sounds, Sampler presets, Drum kits,
+ * This song's sounds.
+ */
+export const BROWSER_SECTIONS = Object.freeze(['mine', 'bank', 'synth', 'smp', 'kits', 'own']);
+
+/**
+ * Item 151: a kept order of the Browser's sections made whole: the known ids in the order given
+ * (each once), then any section it leaves out at its place in the first order. An empty or broken
+ * list gives the first order.
+ * @param {any} list
+ * @returns {string[]}
+ */
+export function browserOrderOf(list) {
+  /** @type {string[]} */
+  const out = [];
+  for (const id of Array.isArray(list) ? list : []) if (BROWSER_SECTIONS.includes(id) && !out.includes(id)) out.push(id);
+  for (const id of BROWSER_SECTIONS) {
+    if (out.includes(id)) continue;
+    // A section left out goes back after the one before it in the first order (or first).
+    const before = BROWSER_SECTIONS.slice(0, BROWSER_SECTIONS.indexOf(id)).reverse().find((x) => out.includes(x));
+    out.splice(before ? out.indexOf(before) + 1 : 0, 0, id);
+  }
+  return out;
+}
+
+/**
  * The patch name a track shows (format 12: from the song), not changed.
  * @param {any} track
  * @returns {PatchName}
@@ -406,6 +438,8 @@ export function createUiState() {
     fullscreen: false,
     browserQuery: { kits: '', samplers: '', bank: '', mine: '' },
     browserFolded: ['own', 'mine'],
+    browserOrder: BROWSER_SECTIONS.slice(),
+    browserDrag: null,
     olderKitsOpen: false,
     mine: { count: 0, version: 0, ask: null, renaming: '', confirm: '', gone: null, note: null },
     prefs: { pcOctave: 0, rollSnap: 24, plSnap: 'beat', noteLen: 24 },
