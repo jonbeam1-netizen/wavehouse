@@ -431,5 +431,5 @@ Nobody but the manager touches `HANDOFF.md`, `STATUS.md`, `version.js`. Suggeste
 
 - New pads: **regroup all 16** (Kick, Kick 2, Snare, Snare 2 and so on side by side), NOT the 4th row. Old songs and kits get renumbered; Jon said keeping old songs' exact sound is low priority, but they must still open with each sound on its right pad (converter maps old pad slots to the new ones).
 - Old kits: folded under "Older kits".
-- Names: "A + B" (unclear; asked Jon).
+- Names: a mix: some fresh kits keep their known names, some get new ones. The manager proposes which at stage 3, with a name check; Jon OKs.
 - New songs start on the fresh Init Kit.
