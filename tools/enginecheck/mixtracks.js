@@ -92,7 +92,8 @@ function events() {
     ev.push({ time: t, type: 'noteOn', trackId: 'b', pitch: p, vel: 0.4 });
     ev.push({ time: t + 0.35, type: 'noteOff', trackId: 'b', pitch: p });
   }
-  for (let k = 0; k < 6; k++) ev.push({ time: 0.1 + k * 0.25, type: 'noteOn', trackId: 'd', pitch: k % 2 === 0 ? 36 : 38, vel: 0.9 });
+  // The kick and the clap (item 149 regrouped the pads: the clap was 38 when this was recorded, now 40).
+  for (let k = 0; k < 6; k++) ev.push({ time: 0.1 + k * 0.25, type: 'noteOn', trackId: 'd', pitch: k % 2 === 0 ? 36 : 40, vel: 0.9 });
   return ev.sort((x, y) => x.time - y.time);
 }
 

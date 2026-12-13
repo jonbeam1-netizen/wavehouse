@@ -59,6 +59,16 @@ const real = new Map();
 /** @type {any} the game's data (loaded the first time the real synth is measured) */
 let gameData = null;
 
+/**
+ * Item 149: a drum pad's place by its id (the pads were regrouped into 16; the beats name the pads
+ * they always played, so a beat costs what it did).
+ * @param {string} id
+ * @returns {number}
+ */
+function padAt(id) {
+  return Math.max(0, /** @type {any} */ (gameData).defs.drums.pads.findIndex((/** @type {any} */ p) => p.id === id));
+}
+
 /** @type {any} filled from data/voiceTest.json */
 let cfg = null;
 /** @type {TestTable[]|null} */
@@ -318,11 +328,11 @@ async function measureExtras() {
   let k = 0;
   for (let s = 0; s < 16; s++) {
     const add = (/** @type {number} */ pad) => { pnotes['n' + k] = { id: 'n' + k, start: s * 24, length: 12, pitch: 36 + pad, vel: 0.8 }; k++; };
-    add(4);
-    if (s % 4 === 0) add(0);
-    if (s % 8 === 4) add(1);
-    if (s % 3 === 0) add(11);
-    if (s === 14) add(5);
+    add(padAt('hatClosed'));
+    if (s % 4 === 0) add(padAt('kick'));
+    if (s % 8 === 4) add(padAt('snare'));
+    if (s % 3 === 0) add(padAt('shaker'));
+    if (s === 14) add(padAt('hatOpen'));
   }
   applyEdit(busy, { op: 'patternAdd', pattern: { id: 'p', name: 'busy', lengthSteps: 16, parts: { d: { notes: pnotes } } } }, defs);
   applyEdit(busy, { op: 'placeAdd', placement: { id: 'pl', patternId: 'p', lane: 0, startStep: 0, lengthSteps: 256 } }, defs);
@@ -379,11 +389,11 @@ async function measureLayered() {
     let k = 0;
     for (let s = 0; s < 16; s++) {
       const add = (/** @type {number} */ pad) => { pnotes['n' + k] = { id: 'n' + k, start: s * 24, length: 12, pitch: 36 + pad, vel: 0.8 }; k++; };
-      add(4);
-      if (s % 4 === 0) add(0);
-      if (s % 8 === 4) add(1);
-      if (s % 3 === 0) add(2);
-      if (s === 14) add(5);
+      add(padAt('hatClosed'));
+      if (s % 4 === 0) add(padAt('kick'));
+      if (s % 8 === 4) add(padAt('snare'));
+      if (s % 3 === 0) add(padAt('clap'));
+      if (s === 14) add(padAt('hatOpen'));
     }
     applyEdit(song, { op: 'patternAdd', pattern: { id: 'p', name: 'busy', lengthSteps: 16, parts: { d: { notes: pnotes } } } }, defs);
     applyEdit(song, { op: 'placeAdd', placement: { id: 'pl', patternId: 'p', lane: 0, startStep: 0, lengthSteps: 256 } }, defs);

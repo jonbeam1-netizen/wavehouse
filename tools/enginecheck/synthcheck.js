@@ -593,7 +593,7 @@ export function checkSynthRound(record, data) {
       crossings(sp, 0, 0.3) < crossings(s0, 0, 0.3) && rms(sd, 0.15, 0.4) < rms(s0, 0.15, 0.4) * 0.6 && differs(snk, snt) < 1e-5 && differs(sn0, snt) > 0.1 && differs(plain, full) === 0,
       'soft kick waves in 0.3 s: ' + crossings(s0, 0, 0.3) + ' plain, ' + crossings(sp, 0, 0.3) + ' with Vel > pitch; tail ' + rms(s0, 0.15, 0.4).toFixed(4) + ' plain, ' + rms(sd, 0.15, 0.4).toFixed(4) + ' with Vel > decay; soft snare with Vel > tone against the tone knob turned down by hand: ' + differs(snk, snt).toExponential(1) + ', against plain: ' + differs(sn0, snt).toFixed(2));
     const own = hit({}, [[P('hatClosed'), 0.9, 0]]);
-    const moved = hit({ 'kick.type': pads.indexOf('hatClosed'), 'kick.cuts': 1 }, [[P('kick'), 0.9, 0]]);
+    const moved = hit({ 'kick.type': defs.drums.types.findIndex((t) => t.id === 'hatClosed'), 'kick.cuts': 1 }, [[P('kick'), 0.9, 0]]);
     record(GD, 'Drum type: the kick pad set to "Closed hat" plays the very same closed hat', differs(own, moved) === 0 && sane(own).peak > 0.01, 'no difference, peak ' + sane(own).peak.toFixed(3));
     // 40 long cymbals: from the 25th on, the oldest hit has to make room.
     const many = [];

@@ -268,7 +268,7 @@ export async function checkSampler(record, data, engine) {
     applyEdit(song, { op: 'trackAdd', track: createTrack(defs, 'drums', 'k', 'K', 0) }, defs);
     applyEdit(song, { op: 'padSound', trackId: 'k', pad: 'snare', sound: { kind: 'builtin', id: 'clap' } }, defs);
     const events = [
-      { time: 0, type: 'noteOn', trackId: 's', pitch: 60, vel: 0.9 }, { time: 0.05, type: 'noteOn', trackId: 'k', pitch: 37, vel: 1 },
+      { time: 0, type: 'noteOn', trackId: 's', pitch: 60, vel: 0.9 }, { time: 0.05, type: 'noteOn', trackId: 'k', pitch: 36 + defs.drums.pads.findIndex((p) => p.id === 'snare'), vel: 1 },
       { time: 0.6, type: 'noteOn', trackId: 's', pitch: 67, vel: 0.6 }, { time: 1.2, type: 'noteOff', trackId: 's', pitch: 60 }, { time: 1.4, type: 'noteOff', trackId: 's', pitch: 67 },
       // A sound given by an edit while playing: made before the render starts, so it plays at once.
       { time: 1.5, type: 'edit', edit: { op: 'trackSet', trackId: 's', key: 'sound', value: { kind: 'builtin', id: 'bass-stab' } } },

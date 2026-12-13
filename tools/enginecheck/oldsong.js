@@ -124,9 +124,11 @@ export function oldSongEvents() {
   const beat = 60 / 124;
   for (let b = 0; b < 8; b++) {
     const t = b * beat;
+    // The kick, the closed hat and the snare. Item 149 regrouped the pads: they were 36, 40 and 37
+    // when this was recorded; the same pads are now 36, 42 and 38.
     ev.push({ time: t, type: 'noteOn', trackId: 'drums', pitch: 36, vel: 1 });
-    ev.push({ time: t + beat / 2, type: 'noteOn', trackId: 'drums', pitch: 40, vel: 0.7 });
-    if (b % 2 === 1) ev.push({ time: t, type: 'noteOn', trackId: 'drums', pitch: 37, vel: 0.9 });
+    ev.push({ time: t + beat / 2, type: 'noteOn', trackId: 'drums', pitch: 42, vel: 0.7 });
+    if (b % 2 === 1) ev.push({ time: t, type: 'noteOn', trackId: 'drums', pitch: 38, vel: 0.9 });
     const bass = b < 4 ? 36 : 39;
     ev.push({ time: t + 0.01, type: 'noteOn', trackId: 'bass', pitch: bass, vel: 0.9 });
     ev.push({ time: t + beat * 0.8, type: 'noteOff', trackId: 'bass', pitch: bass });
