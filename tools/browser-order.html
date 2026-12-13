@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wavehouse: Browser order mockup (item 151)</title>
+<style>
+  body { background: #121316; color: #e6e1d6; font: 15px/1.4 system-ui, sans-serif; margin: 0; padding: 24px; }
+  h1 { font-size: 18px; margin: 0 0 6px; }
+  p { color: #a9a49a; margin: 0 0 16px; max-width: 420px; }
+  .browser { width: 280px; background: #1a1b1f; border: 1px solid #2c2d33; border-radius: 6px; padding: 8px; }
+  .cap { font-size: 12px; letter-spacing: .08em; color: #a9a49a; padding: 2px 4px 8px; }
+  .row { display: flex; align-items: center; gap: 8px; margin: 5px 0; padding: 9px 8px; background: #23242a; border: 1px solid #2f3037;
+         border-left: 3px solid var(--c); border-radius: 4px; cursor: grab; user-select: none; font-weight: 600; letter-spacing: .04em; font-size: 13px; }
+  .row.drag { opacity: .4; }
+  .row.over { outline: 2px solid #e5b04a; }
+  .grip { color: #6b6a66; }
+  .name { flex: 1; }
+  .row button { background: #2f3037; color: #e6e1d6; border: 0; border-radius: 3px; width: 28px; height: 26px; cursor: pointer; }
+  .row button:hover { background: #3c3d45; }
+  .actions { margin-top: 14px; display: flex; gap: 8px; }
+  .actions button { background: #e5b04a; color: #121316; border: 0; border-radius: 4px; padding: 9px 14px; font-weight: 700; cursor: pointer; }
+  .actions button.plain { background: #2f3037; color: #e6e1d6; }
+  #out { margin-top: 12px; width: 420px; height: 110px; background: #1a1b1f; color: #e6e1d6; border: 1px solid #2c2d33; border-radius: 4px; display: none; }
+  #msg { margin-top: 8px; color: #e5b04a; min-height: 1.2em; }
+</style>
+</head>
+<body>
+<h1>Browser sections: your order</h1>
+<p>Drag the sections into the order you want (or use the arrows). Then press <b>Copy my order</b> and paste it in the chat. This is only a mockup: nothing in the game changes.</p>
+<div class="browser">
+  <div class="cap">BROWSER</div>
+  <div id="list"></div>
+</div>
+<div class="actions">
+  <button id="copy">Copy my order</button>
+  <button id="reset" class="plain">Reset</button>
+</div>
+<textarea id="out" readonly></textarea>
+<div id="msg"></div>
+<script>
+  const START = [
+    ["Song's sounds", '#e06a6a'], ['My sounds', '#e5b04a'], ['Synth sounds', '#6aa8e0'],
+    ['Drum kits', '#e5b04a'], ['Sampler presets', '#5fc9b0'], ['Built-in sounds', '#7bc96a'],
+  ];
+  const list = document.getElementById('list');
+  let order = START.slice();
+  let dragFrom = -1;
+  function draw() {
+    list.replaceChildren();
+    order.forEach(([name, c], i) => {
+      const r = document.createElement('div');
+      r.className = 'row'; r.draggable = true; r.style.setProperty('--c', c);
+      r.innerHTML = '<span class="grip">⋮⋮</span><span class="name"></span>';
+      r.querySelector('.name').textContent = (i + 1) + '. ' + name.toUpperCase();
+      const up = document.createElement('button'); up.textContent = '▲'; up.title = 'Move up';
+      const dn = document.createElement('button'); dn.textContent = '▼'; dn.title = 'Move down';
+      up.onclick = () => move(i, i - 1); dn.onclick = () => move(i, i + 1);
+      r.append(up, dn);
+      r.addEventListener('dragstart', () => { dragFrom = i; r.classList.add('drag'); });
+      r.addEventListener('dragend', () => { r.classList.remove('drag'); });
+      r.addEventListener('dragover', (e) => { e.preventDefault(); r.classList.add('over'); });
+      r.addEventListener('dragleave', () => r.classList.remove('over'));
+      r.addEventListener('drop', (e) => { e.preventDefault(); r.classList.remove('over'); move(dragFrom, i); });
+      list.append(r);
+    });
+  }
+  function move(from, to) {
+    if (from < 0 || to < 0 || to >= order.length || from === to) return;
+    const [x] = order.splice(from, 1); order.splice(to, 0, x); draw();
+  }
+  document.getElementById('reset').onclick = () => { order = START.slice(); draw(); };
+  document.getElementById('copy').onclick = async () => {
+    const text = 'Wavehouse browser order (item 151):\n' + order.map(([n], i) => (i + 1) + '. ' + n).join('\n');
+    const out = document.getElementById('out'); out.value = text; out.style.display = 'block';
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { out.select(); try { ok = document.execCommand('copy'); } catch (e2) {} }
+    document.getElementById('msg').textContent = ok ? 'Copied. Paste it in the chat.' : 'Select the text above and copy it.';
+  };
+  draw();
+</script>
+</body>
+</html>
