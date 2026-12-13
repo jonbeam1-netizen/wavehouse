@@ -150,7 +150,7 @@
 /* The other names a knob may be given (a knob whose job changes): unseen, they only set the width. */
 .knob-name-ghost { display: block; height: 0; overflow: hidden; white-space: nowrap; visibility: hidden; }
 
-.knob-value {
+.knob-value, .knob-depth {
   position: absolute;
   top: 0;
   left: 50%;
@@ -190,6 +190,12 @@
 .knob.is-ring-active .knob-modtrack { stroke: var(--mod); }
 .knob.is-ring-active .knob-name { visibility: hidden; }
 .knob.is-ring-active .knob-value { visibility: visible; color: var(--mod-bright); }
+/* Item 136: the pointer on the ring shows the route's depth in the value's place (as a ring drag does). */
+.knob-depth { color: var(--mod-bright); }
+.knob.has-ring:not(.is-ring-active) .knob-dial:has(.knob-ringhit:hover) ~ .knob-label .knob-value,
+.knob.has-ring:not(.is-ring-active) .knob-dial:has(.knob-ringhit:hover) ~ .knob-label .knob-name { visibility: hidden; }
+.knob.has-ring:not(.is-ring-active) .knob-dial:has(.knob-ringhit:hover) ~ .knob-label .knob-depth { visibility: visible; }
+.knob-box .knob-depth { display: none; }
 
 .knob.is-off .knob-arc { stroke: var(--accent-dim); }
 .knob.is-off .knob-pointer { stroke: var(--text-3); }

@@ -10,7 +10,8 @@
 //   .knob-layer-arc    the value: its track and the lit arc
 //   .knob-cap          the cap and its pointer mark: built by knobCap.js, and only looks
 //   .knob-ringhit      the invisible band a ring drag grabs (behaviour, not looks); while the
-//                      pointer is on it the ring lights up (widgets.css)
+//                      pointer is on it the ring lights up and the route's depth ("+35%") shows
+//                      where the value shows (.knob-depth, widgets.css; item 136)
 // To give knobs another cap (other art, a picture), replace createKnobCap in knobCap.js; the
 // header of that file says what a cap must offer. Radii come from the theme ("Knob shape").
 
@@ -156,7 +157,11 @@ export function createKnob(opts) {
   const label = el('div', 'knob-label');
   const name = el('span', 'knob-name', opts.label || def.name);
   const valueText = el('span', 'knob-value');
-  label.append(name, valueText);
+  // Item 136: the depth of the route the ring edits, shown in the value's place while the pointer
+  // is on the ring (widgets.css), as a ring drag shows it.
+  const depthEl = el('span', 'knob-depth');
+  depthEl.setAttribute('aria-hidden', 'true');
+  label.append(name, valueText, depthEl);
   // The names it may take later lie unseen under the one shown: the longest sets the width.
   for (const n of opts.names || []) {
     const ghost = el('span', 'knob-name-ghost', n);
@@ -206,6 +211,8 @@ export function createKnob(opts) {
         }
       }
       if (ring) markValue(/** @type {any} */ (ringHit), ring.amount);
+      const depthNow = ring ? depthText(ring.amount) : '';
+      if (depthEl.textContent !== depthNow) setText(depthEl, depthNow);
       if (state.name !== undefined && state.name !== shownName) {
         shownName = state.name;
         setText(name, shownName);
