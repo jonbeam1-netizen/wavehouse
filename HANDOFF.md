@@ -329,8 +329,8 @@ Next free item number: 135
 - 58 Automation, pan law, note values: built; Jon to look -> archive/notes/open-list-details.md
 - 78 2-4 players: merged 2c6b52d (song format 12, net 12): rejoin keeps edits, host takeover, safe undo, ack, catch-up, no stacked notes, preset names shared, own solo, Play-presser steers Pattern mode; traffic about a third; only tested on one PC; Jon to look -> archive/notes/item78-*.md
 - 132 Open a song while in a room: published 0.009 (553bd46, net protocol 19); anyone opens, it swaps for everyone, playback stops, undo cleared; net 91/91, song 1035/1035, files 61/61; not tried on two PCs; Jon to look -> archive/notes/open-list-details.md
-- 133 Knob's purple line (the ring around a knob, e.g. Pan) is near impossible to click; Jon, 2026-12-12, picture; not started -> archive/notes/open-list-details.md
-- 134 Synth closer to Serum 2: more research on how it works; envelopes and LFOs work the way Serum 2's do; button placement and look more like it (Jon, 2026-12-12, two Serum 2 pictures); waiting on Jon: how far the look may go (rule: no copied screen layout) -> archive/notes/open-list-details.md
+- 133 Knob's purple line (the ring around a knob, e.g. Pan) is near impossible to click; Jon, 2026-12-12, picture; building (Opus high, Jon: "go") -> archive/notes/open-list-details.md
+- 134 Synth closer to Serum 2: more research on how it works; envelopes and LFOs work the way Serum 2's do; button placement and look more like it (Jon, 2026-12-12, two Serum 2 pictures); Jon: "go", "use multiple agents", "fable as an advisor and final check"; Fable advisor writing the plan (archive/notes/item134-plan.md); the look: same arrangement as the class, our own pixels, art and names (manager's line) -> archive/notes/open-list-details.md
 
 ### Added 2026-12-10, later
 
