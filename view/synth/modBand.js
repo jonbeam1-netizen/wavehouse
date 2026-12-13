@@ -148,7 +148,9 @@ export function createModBand(b) {
     const own = 'Macro ' + n;
     const nameOf = (/** @type {Track} */ t) => (t.macroNames && t.macroNames[def.id]) || own;
     const k = b.knob(def, 'sm', { label: own, name: nameOf, names: ['Macro 88'] });
-    const nameEl = k.querySelector('.knob-name');
+    // The double-click sits on the name's holder, not on the name: under the pointer the name hides
+    // and the value shows in its place, so a real click never lands on the name itself.
+    const nameEl = k.querySelector('.knob-label');
     if (nameEl instanceof HTMLElement) {
       nameEl.dataset.dblaction = ACTION_MACRO_RENAME_START;
       nameEl.dataset.macro = def.id;
