@@ -348,3 +348,7 @@ Not found: exact times for open and closed hats and exact clap filter values fro
 5. Room: **no room knobs and no room**: "go quality dry sounds is what we need". The layered voice gets no drumRoom; every sound is dry. (Also his go to build.)
 
 Waves: wave 1 = Init Kit, Long Boom, Warehouse Four; wave 2 = Steel Night, Tape Haze, Rapid Break, Stone Hall.
+
+## Jon, later (2026-12-13): "we will keep our \"old\" sounds no matter what"
+
+The current kits and drum sounds stay in the game unchanged. The new kits are ADDED next to them (new kit names at wiring time, e.g. "Long Boom 2" or new names), not swapped in. Nothing old goes to the archive, so old songs keep sounding the same and old fingerprints need no re-recording. Open: whether the recorded Acoustic Kit stays too (asked).
