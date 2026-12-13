@@ -1,0 +1,66 @@
+{
+  "about": "Tape Haze (Lo-fi), item 145 wave 2: candidates by builder S2. Three options per pad (A, B, C); the first is the one the demo beat plays.",
+  "params": {},
+  "pads": {
+    "kick": [
+      {"sound": "th-kick-dusty", "name": "Kick"},
+      {"sound": "th-kick-bap", "name": "Kick"},
+      {"sound": "th-kick-round", "name": "Kick"}
+    ],
+    "snare": [
+      {"sound": "th-snare-dusty", "name": "Snare"},
+      {"sound": "th-snare-warm", "name": "Snare"},
+      {"sound": "th-snare-brush", "name": "Snare"}
+    ],
+    "clap": [
+      {"sound": "th-snap-finger", "name": "Snap"},
+      {"sound": "th-snap-clap", "name": "Snap"},
+      {"sound": "th-snap-tape", "name": "Snap"}
+    ],
+    "rim": [
+      {"sound": "th-rim-dark", "name": "Rim"},
+      {"sound": "th-rim-wood", "name": "Rim"},
+      {"sound": "th-rim-click", "name": "Rim"}
+    ],
+    "hatClosed": [
+      {"sound": "th-hat-dusty", "name": "Closed hat"},
+      {"sound": "th-hat-soft", "name": "Closed hat"},
+      {"sound": "th-hat-metal", "name": "Closed hat"}
+    ],
+    "hatOpen": [
+      {"sound": "th-ohat-dusty", "name": "Open hat"},
+      {"sound": "th-ohat-soft", "name": "Open hat"},
+      {"sound": "th-ohat-metal", "name": "Open hat"}
+    ],
+    "tomLow": [
+      {"sound": "th-conga-dark", "name": "Conga"},
+      {"sound": "th-conga-mute", "name": "Conga"},
+      {"sound": "th-conga-tumba", "name": "Conga"}
+    ],
+    "tomMid": [
+      {"sound": "th-bongo-dark", "name": "Bongo"},
+      {"sound": "th-bongo-mute", "name": "Bongo"},
+      {"sound": "th-bongo-high", "name": "Bongo"}
+    ],
+    "tomHigh": [
+      {"sound": "th-tom-dark", "name": "High tom"},
+      {"sound": "th-tom-round", "name": "High tom"},
+      {"sound": "th-tom-drop", "name": "High tom"}
+    ],
+    "cymbal": [
+      {"sound": "th-ride-dark", "name": "Ride"},
+      {"sound": "th-ride-crash", "name": "Ride"},
+      {"sound": "th-ride-bell", "name": "Ride"}
+    ],
+    "bell": [
+      {"sound": "th-bell-tine", "name": "Bell"},
+      {"sound": "th-bell-glass", "name": "Bell"},
+      {"sound": "th-bell-mallet", "name": "Bell"}
+    ],
+    "shaker": [
+      {"sound": "th-shaker-dark", "name": "Shaker"},
+      {"sound": "th-shaker-two", "name": "Shaker"},
+      {"sound": "th-shaker-tamb", "name": "Shaker"}
+    ]
+  }
+}

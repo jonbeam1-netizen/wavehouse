@@ -1,0 +1,66 @@
+{
+  "about": "Steel Night (Techno), item 145 wave 2: candidates by builder S2. Three options per pad (A, B, C); the first is the one the demo beat plays.",
+  "params": {},
+  "pads": {
+    "kick": [
+      {"sound": "sn-kick-thud", "name": "Kick"},
+      {"sound": "sn-kick-rumble", "name": "Kick"},
+      {"sound": "sn-kick-hard", "name": "Kick"}
+    ],
+    "snare": [
+      {"sound": "sn-snare-noise", "name": "Snare"},
+      {"sound": "sn-snare-crack", "name": "Snare"},
+      {"sound": "sn-snare-drive", "name": "Snare"}
+    ],
+    "clap": [
+      {"sound": "sn-clap-dark", "name": "Clap"},
+      {"sound": "sn-clap-tight", "name": "Clap"},
+      {"sound": "sn-clap-wide", "name": "Clap"}
+    ],
+    "rim": [
+      {"sound": "sn-tick-noise", "name": "Tick"},
+      {"sound": "sn-tick-wood", "name": "Tick"},
+      {"sound": "sn-tick-metal", "name": "Tick"}
+    ],
+    "hatClosed": [
+      {"sound": "sn-hat-steel", "name": "Closed hat"},
+      {"sound": "sn-hat-tight", "name": "Closed hat"},
+      {"sound": "sn-hat-noise", "name": "Closed hat"}
+    ],
+    "hatOpen": [
+      {"sound": "sn-ohat-steel", "name": "Open hat"},
+      {"sound": "sn-ohat-short", "name": "Open hat"},
+      {"sound": "sn-ohat-wash", "name": "Open hat"}
+    ],
+    "tomLow": [
+      {"sound": "sn-tom-deep", "name": "Low tom"},
+      {"sound": "sn-tom-sub", "name": "Low tom"},
+      {"sound": "sn-tom-fm", "name": "Low tom"}
+    ],
+    "tomMid": [
+      {"sound": "sn-blip-low", "name": "Blip"},
+      {"sound": "sn-blip-zap", "name": "Blip"},
+      {"sound": "sn-blip-fm", "name": "Blip"}
+    ],
+    "tomHigh": [
+      {"sound": "sn-ping-fm", "name": "Ping"},
+      {"sound": "sn-ping-glass", "name": "Ping"},
+      {"sound": "sn-ping-metal", "name": "Ping"}
+    ],
+    "cymbal": [
+      {"sound": "sn-ride-bell", "name": "Ride"},
+      {"sound": "sn-ride-dry", "name": "Ride"},
+      {"sound": "sn-ride-noise", "name": "Ride"}
+    ],
+    "bell": [
+      {"sound": "sn-clave-dark", "name": "Clave"},
+      {"sound": "sn-clave-high", "name": "Clave"},
+      {"sound": "sn-block", "name": "Clave"}
+    ],
+    "shaker": [
+      {"sound": "sn-shat-noise", "name": "Shaker hat"},
+      {"sound": "sn-shaker", "name": "Shaker hat"},
+      {"sound": "sn-shat-metal", "name": "Shaker hat"}
+    ]
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "about": "Stone Hall (Cinematic), item 145 wave 2: candidates by builder S2, all dry (big by body, no room). Three options per pad (A, B, C); the first is the one the demo beat plays. The closed hat pad (Tick) does not cut the open hat pad (Sub drop).",
+  "params": {"hatClosed.cuts": 0, "hatOpen.group": 0},
+  "pads": {
+    "kick": [
+      {"sound": "sh-boom-deep", "name": "Boom"},
+      {"sound": "sh-boom-taiko", "name": "Boom"},
+      {"sound": "sh-boom-sub", "name": "Boom"}
+    ],
+    "snare": [
+      {"sound": "sh-snare-huge", "name": "Snare"},
+      {"sound": "sh-snare-war", "name": "Snare"},
+      {"sound": "sh-snare-low", "name": "Snare"}
+    ],
+    "clap": [
+      {"sound": "sh-clap-stack", "name": "Clap stack"},
+      {"sound": "sh-clap-stomp", "name": "Clap stack"},
+      {"sound": "sh-clap-wide", "name": "Clap stack"}
+    ],
+    "rim": [
+      {"sound": "sh-stick-wood", "name": "Stick"},
+      {"sound": "sh-stick-click", "name": "Stick"},
+      {"sound": "sh-stick-knock", "name": "Stick"}
+    ],
+    "hatClosed": [
+      {"sound": "sh-tick-soft", "name": "Tick"},
+      {"sound": "sh-tick-clock", "name": "Tick"},
+      {"sound": "sh-tick-shake", "name": "Tick"}
+    ],
+    "hatOpen": [
+      {"sound": "sh-drop-long", "name": "Sub drop"},
+      {"sound": "sh-drop-short", "name": "Sub drop"},
+      {"sound": "sh-drop-grit", "name": "Sub drop"}
+    ],
+    "tomLow": [
+      {"sound": "sh-drum-low", "name": "Low drum"},
+      {"sound": "sh-drum-low-taiko", "name": "Low drum"},
+      {"sound": "sh-drum-low-dark", "name": "Low drum"}
+    ],
+    "tomMid": [
+      {"sound": "sh-drum-mid", "name": "Mid drum"},
+      {"sound": "sh-drum-mid-taiko", "name": "Mid drum"},
+      {"sound": "sh-drum-mid-dark", "name": "Mid drum"}
+    ],
+    "tomHigh": [
+      {"sound": "sh-drum-high", "name": "High drum"},
+      {"sound": "sh-drum-high-taiko", "name": "High drum"},
+      {"sound": "sh-drum-high-dark", "name": "High drum"}
+    ],
+    "cymbal": [
+      {"sound": "sh-crash-long", "name": "Crash"},
+      {"sound": "sh-crash-gong", "name": "Crash"},
+      {"sound": "sh-crash-bright", "name": "Crash"}
+    ],
+    "bell": [
+      {"sound": "sh-impact", "name": "Impact"},
+      {"sound": "sh-impact-metal", "name": "Impact"},
+      {"sound": "sh-impact-thud", "name": "Impact"}
+    ],
+    "shaker": [
+      {"sound": "sh-riser-noise", "name": "Riser"},
+      {"sound": "sh-riser-metal", "name": "Riser"},
+      {"sound": "sh-riser-tone", "name": "Riser"}
+    ]
+  }
+}
