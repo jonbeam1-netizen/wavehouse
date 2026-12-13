@@ -896,6 +896,7 @@
 .fxl-pop { position: absolute; top: var(--synwin-blk-head-h); left: 0.25rem; right: 0.25rem; z-index: 20; }
 .fxl-pop[hidden] { display: none; }
 .fxl-pop .fx-types { position: relative; z-index: 1; display: grid; gap: 1px; padding: 0.25rem; background: var(--bg-raised); border: 1px solid var(--line-2); border-radius: var(--r-2); box-shadow: var(--shadow-pop); }
+.fxl-pop .choice-backdrop { z-index: 0; } /* under the list: its own stacking layer (.fxl-pop) would put the 40 of widgets.css on top of the entries */
 .fxl-pop .fx-type { text-align: left; }
 .fxl-item > .fxl-mix { --size: 1.65rem; flex: none; width: 2rem; }
 .fxl-mix .knob-name { display: none; }
