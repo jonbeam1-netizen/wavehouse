@@ -3,3 +3,6 @@ reference/
 
 # Work copies that builders use next to the main one.
 .claude/worktrees/
+
+# Item 103: the test-server setting holds this PC's folder path: kept on this PC only.
+.claude/launch.json

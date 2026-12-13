@@ -278,7 +278,7 @@ Next free item number: 143
 - 100 Dup / paste can put a note exactly on top of another (after publish) -> HANDOFF
 - 101 Phone looks: mixer empty band with only "Solo off"; drum panel header and "From my PC" cut; small snap / Song File menu rows and help x; PC-key wording on phone; More sheet count-in box (after publish) -> HANDOFF
 - 102 Online: finding 5 edge case (a third friend claims the code first, two rooms stay apart); real 2-PC room test (after publish) -> HANDOFF
-- 103 .claude/launch.json in the public repo shows the Windows user folder: move it out or ignore it (after publish; ask Jon) -> HANDOFF
+- 103 .claude/launch.json in the public repo shows the Windows user folder: move it out or ignore it ; DONE 2026-12-12 (Jon: go on all): no longer in git, kept on this PC; older public commits still show it -> HANDOFF
 - 104 Hint bar is short at 1024x700 (165 px); the row is full (room by Online is kept for friends, item 51): later, maybe take room from the song name (final check; left as is for 0.007) -> HANDOFF
 - 106 Playlist: stuck scrolled to bar 13+, can't get back to bar 1; let the empty strip above the bar ruler be click-and-drag to scroll the playlist (FL-style scroll bar) (Jon, 2026-12-11, picture; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
 - 107 Playlist: a visible scroll bar in that top strip, so it's clear you can scroll through the playlist (goes with 106) (Jon, 2026-12-11; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
