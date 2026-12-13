@@ -298,6 +298,10 @@
 
 /* A block that is switched off stays usable, drawn faint. */
 .blk.is-off .blk-face, .blk.is-off .blk-pic, .blk.is-off .blk-bar { opacity: var(--synwin-off); }
+/* Item 137: the part that holds an open list is drawn whole while the list is open. Faint (opacity
+   below 1) it would be a layer of its own: the list would show see-through, under the block's
+   other controls, and take no clicks. */
+.blk.is-off :is(.blk-face, .blk-pic, .blk-bar):has(.choice.is-open) { opacity: 1; }
 .blk.is-off .blk-title { color: var(--text-3); }
 
 .blk-row { display: flex; align-items: flex-end; justify-content: space-around; gap: 0.25rem 0.22rem; min-width: 0; }
@@ -405,6 +409,7 @@
 .sub-items > .choice .choice-name { min-width: 3.2rem; }
 .sub-items > .toggle { margin: 0 0.15rem 0.15rem; }
 .sub-items > .choice.is-off, .sub-items > .knob.is-off { opacity: var(--synth-dim); }
+.sub-items > .choice.is-off.is-open { opacity: 1; }
 /* The second face of an oscillator is tight at 1280 wide: its groups sit close. */
 .blk-face-more { gap: 0.3rem 0.7rem; align-content: flex-start; }
 .blk-face-more .sub-group { gap: 0.15rem; padding-top: 0.15rem; flex: 1 1 auto; }
@@ -874,6 +879,7 @@
 .mix-under { min-height: 3.3rem; display: flex; align-items: flex-end; justify-content: center; }
 .mix-note { font-size: var(--fs-2xs); color: var(--text-3); letter-spacing: var(--track); text-transform: uppercase; }
 .mix-strip.is-off .mix-top, .mix-strip.is-off .mix-mid, .mix-strip.is-off .mix-under { opacity: var(--synwin-off); }
+.mix-strip.is-off :is(.mix-top, .mix-mid, .mix-under):has(.choice.is-open) { opacity: 1; }
 .mix-strip.is-off .blk-title { color: var(--text-3); }
 .is-short .page-mix { flex: none; min-height: 19rem; }
 
