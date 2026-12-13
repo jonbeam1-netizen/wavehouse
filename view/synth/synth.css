@@ -1157,7 +1157,8 @@
 .pad-groups .sub-items { gap: 0.3rem 0.5rem; }
 .sec-padsound .panel-tools { flex: 0 1 auto; gap: 0.3rem; flex-wrap: wrap; justify-content: flex-end; }
 .sec-padsound .panel-tools .pill-btn { flex: none; height: 1.35rem; padding: 0 0.45rem; }
-.sec-padsound .panel-title { flex: none; max-width: 45%; }
+/* The title gives way first (a long pad name must not move the tools), down to a few letters. */
+.sec-padsound .panel-title { flex-shrink: 1000; min-width: 7.5rem; }
 
 /* ================================================================ item 91: groups at a glance */
 /* Every block and zone keeps its box and caption band; the band now carries a thin stripe in its
