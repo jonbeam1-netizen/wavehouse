@@ -1,0 +1,22 @@
+{
+  "about": "Init Kit 16 (working name; names are settled at stage 3), item 149 stage 2: a fresh 16-pad kit for the audition sheet, made from sounds that exist (the layered sounds of the 7 kits below it, the old drum types, and new crashes of recipes-s3.json). Options A, B, C per pad; the first is the one the demo beat plays. An option is {sound, name} (a layered sound) or {type, from, fromPad, name} (an old drum type with the old kit pad's settings); trimDb is a level change in dB on the sheet.",
+  "params": {},
+  "pads": {
+    "kick": [{"sound": "in-kick-a", "name": "Kick (main)"}, {"sound": "in-kick-b", "name": "Kick (warm, short)"}],
+    "kick2": [{"type": "kick", "from": "kit-init", "fromPad": "kick", "name": "Kick (old Init Kit)"}, {"sound": "in-kick-c", "name": "Kick (sub, long)"}],
+    "snare": [{"sound": "in-snare-a", "name": "Snare (main)"}, {"sound": "in-snare-b", "name": "Snare (tuned, ringy)"}],
+    "snare2": [{"type": "snare", "from": "kit-init", "fromPad": "snare", "name": "Snare (old Init Kit)"}, {"sound": "in-snare-c", "name": "Snare (electro)"}],
+    "clap": [{"sound": "in-clap-a", "name": "Clap (main)"}, {"sound": "in-clap-b", "name": "Clap (warm, close)"}, {"sound": "in-clap-c", "name": "Clap (thin snap)"}],
+    "rim": [{"sound": "in-rim-a", "name": "Rim (side stick)"}, {"sound": "in-rim-b", "name": "Rim (crack)"}, {"sound": "in-rim-c", "name": "Rim (click)"}],
+    "hatClosed": [{"sound": "in-hatc-a", "name": "Closed hat (main)"}, {"sound": "in-hatc-b", "name": "Closed hat (tight)"}, {"sound": "in-hatc-c", "name": "Closed hat (soft)"}],
+    "shaker": [{"sound": "in-shaker-a", "name": "Shaker (two-way)"}, {"sound": "in-shaker-b", "name": "Shaker (cabasa)"}, {"sound": "in-shaker-c", "name": "Shaker (maraca)"}],
+    "hatOpen": [{"sound": "in-hato-a", "name": "Open hat (main)"}, {"sound": "in-hato-b", "name": "Open hat (short)"}, {"sound": "in-hato-c", "name": "Open hat (washy)"}],
+    "tomLow": [{"sound": "in-toml-a", "name": "Low tom"}, {"sound": "in-toml-b", "name": "Low tom (FM)"}, {"sound": "in-toml-c", "name": "Low tom (zap)"}],
+    "tomMid": [{"sound": "in-tomm-a", "name": "Mid tom"}, {"sound": "in-tomm-b", "name": "Mid tom (FM)"}, {"sound": "in-tomm-c", "name": "Mid tom (zap)"}],
+    "tomHigh": [{"sound": "in-tomh-a", "name": "High tom"}, {"sound": "in-tomh-b", "name": "High tom (FM)"}, {"sound": "in-tomh-c", "name": "High tom (zap)"}],
+    "cymbal": [{"sound": "in-crash-a", "name": "Crash (bright)"}, {"sound": "in-crash-b", "name": "Crash (dark, long)"}, {"type": "cymbal", "from": "kit-init", "fromPad": "cymbal", "name": "Cymbal (old Init Kit)"}],
+    "cymbal2": [{"sound": "in-crash-c", "name": "Ride (bell)"}, {"type": "ride", "name": "Ride (old sound)", "trimDb": 1.5}],
+    "bell": [{"sound": "in-bell-a", "name": "Bell (FM)"}, {"sound": "in-bell-b", "name": "Bell (marimba)"}, {"sound": "in-bell-c", "name": "Bell (glock)"}],
+    "perc2": [{"type": "cowbell", "name": "Cowbell (old sound)", "trimDb": -3.5}, {"type": "clave", "name": "Clave (old sound)", "trimDb": -0.5}, {"type": "tambourine", "name": "Tambourine (old sound)", "trimDb": 1.5}]
+  }
+}

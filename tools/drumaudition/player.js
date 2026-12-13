@@ -20,6 +20,8 @@ import { Engine } from '../../engine/engine.js';
 const RATE = 48000;
 const TRACK = 't1';
 const FOLDER = new URL('../../data/drumCandidates/', import.meta.url);
+/** The game's wired layered kits (read only): a fresh kit's pads get their level match from here (gainDb). */
+const WIRED = new URL('../../data/drumRecipes/', import.meta.url);
 /** Builder E's test recipes of the layered voice (read only): shown under "Test sounds". */
 const TEST_RECIPES = new URL('../voicecount/layeredRecipes.json', import.meta.url);
 /** The recipe file of the stand-ins (also shown under "Test sounds"). */
@@ -28,7 +30,14 @@ const LETTERS = 'ABCDEFGHIJ';
 /** Velocity per beat letter. */
 const BEAT_VEL = /** @type {Object<string, number>} */ ({ X: 1, x: 0.75, o: 0.5, '-': 0.3 });
 /** Pads that ring long: their hits are rendered longer. */
-const LONG_PADS = ['hatOpen', 'cymbal', 'bell'];
+const LONG_PADS = ['hatOpen', 'cymbal', 'cymbal2', 'bell', 'perc2'];
+/** The game's defaults of a pad's Level and the kit's Volume (data/drumParams.json). */
+const PAD_LEVEL = 0.8;
+const KIT_VOLUME = 0.75;
+/** Pad params of an old kit's pad that a fresh kit's option does not copy (the fresh kit sets its own). */
+const NOT_COPIED = ['type', 'pan', 'group', 'cuts', 'selfCut'];
+/** An old drum type's option has this sound id: 'old:' + its type id. */
+const OLD = 'old:';
 /** A sample of Jon's is played for at most this long (seconds). */
 const SAMPLE_MAX_S = 12;
 /** A sample file bigger than this is refused (bytes). */
@@ -53,6 +62,11 @@ const SAMPLE_MAX_BYTES = 40 * 1024 * 1024;
  * @property {string} name       the pad's name in this kit
  * @property {number} option     0 = A, 1 = B, ... (a pad may offer several sounds)
  * @property {number} options    how many the pad offers
+ * @property {string} [type]     an old drum type's id (the option plays a game drum type, not a candidate)
+ * @property {string} [from]     the old kit (data/presets.json) whose pad settings it copies ('' = the drum's defaults)
+ * @property {string} [fromPad]  that old kit's pad
+ * @property {number} [trimDb]   a level change on the sheet, in dB (fresh kits)
+ * @property {Object<string, number>} [params]  the pad params this option sets (fresh kits: level, and an old pad's settings)
  */
 
 /**
@@ -69,6 +83,7 @@ const SAMPLE_MAX_BYTES = 40 * 1024 * 1024;
  * @property {KitPad[]} pads
  * @property {string} problem    why its file could not be read, or ''
  * @property {Object<string, string>} beatPick   per pad: the option the new beat plays (sound id)
+ * @property {boolean} fresh     a fresh 16-pad kit (item 149): pads at game level, may offer old drum types
  */
 
 /**
@@ -90,7 +105,9 @@ const SAMPLE_MAX_BYTES = 40 * 1024 * 1024;
  */
 
 /**
- * A kit file's pads: each entry is {sound, name} or a list of them (options A, B, C...).
+ * A kit file's pads: each entry is {sound, name} or a list of them (options A, B, C...). An entry
+ * may name an old drum type instead of a sound ({type, from, fromPad, name}) when knownType is given
+ * (fresh kits). A sound or type offered twice on one pad is left out the second time.
  * Pure: the check calls it.
  * @param {any} file              the kit file
  * @param {string[]} padIds       the game's pads in order
@@ -98,22 +115,41 @@ const SAMPLE_MAX_BYTES = 40 * 1024 * 1024;
  * @param {(id: string) => boolean} known   is there a sound with this id
  * @param {string[]} problems     what was left out is added here
  * @param {string} kitName
+ * @param {(id: string) => boolean} [knownType]  is there a game drum type with this id (none = old types refused)
  * @returns {KitPad[]}
  */
-export function readKitPads(file, padIds, padName, known, problems, kitName) {
+export function readKitPads(file, padIds, padName, known, problems, kitName, knownType) {
   /** @type {KitPad[]} */
   const out = [];
   for (const pad of padIds) {
     const entry = file && file.pads ? file.pads[pad] : null;
     if (!entry) continue;
+    /** @type {Set<string>} */
+    const seen = new Set();
     const list = (Array.isArray(entry) ? entry : [entry]).filter((p) => {
-      if (!p || typeof p.sound !== 'string') return false;
-      if (!known(p.sound)) { problems.push(kitName + ' / ' + pad + ': no sound called ' + p.sound); return false; }
+      if (!p) return false;
+      if (typeof p.type === 'string') {
+        if (!knownType || !knownType(p.type)) { problems.push(kitName + ' / ' + pad + ': no old drum called ' + p.type); return false; }
+      } else if (typeof p.sound !== 'string') return false;
+      else if (!known(p.sound)) { problems.push(kitName + ' / ' + pad + ': no sound called ' + p.sound); return false; }
+      const id = typeof p.type === 'string' ? OLD + p.type : p.sound;
+      if (seen.has(id)) { problems.push(kitName + ' / ' + pad + ': ' + id + ' is offered twice (the second is left out)'); return false; }
+      seen.add(id);
       return true;
     });
-    list.forEach((p, i) => out.push({
-      pad, sound: p.sound, name: typeof p.name === 'string' && p.name ? p.name : padName(pad), option: i, options: list.length,
-    }));
+    list.forEach((p, i) => {
+      /** @type {KitPad} */
+      const k = {
+        pad, sound: typeof p.type === 'string' ? OLD + p.type : p.sound, name: typeof p.name === 'string' && p.name ? p.name : padName(pad), option: i, options: list.length,
+      };
+      if (typeof p.type === 'string') {
+        k.type = p.type;
+        k.from = typeof p.from === 'string' ? p.from : '';
+        k.fromPad = typeof p.fromPad === 'string' && p.fromPad ? p.fromPad : pad;
+      }
+      if (Number.isFinite(p.trimDb)) k.trimDb = Number(p.trimDb);
+      out.push(k);
+    });
   }
   return out;
 }
@@ -163,6 +199,10 @@ export class Auditioner {
     this.samples = new Map();
     /** a play request number: a newer press wins over a render still running */
     this.ticket = 0;
+    /** @type {Map<string, number>} a wired layered sound's level match (its kit file's gainDb), by sound id */
+    this.wiredDb = new Map();
+    /** @type {Sound[]} the old drum types fresh kits offer (id 'old:<type>'; never added as candidates) */
+    this.oldSounds = [];
   }
 
   /** @returns {Promise<void>} */
@@ -198,6 +238,17 @@ export class Auditioner {
     } catch (err) {
       this.problems.push('The test recipes could not be read.');
     }
+    // The wired kits' level match (fresh kits play at game level).
+    try {
+      const wi = await (await fetch(new URL('index.json', WIRED))).json();
+      for (const f of Array.isArray(wi.files) ? wi.files : []) {
+        const w = await (await fetch(new URL(String(f), WIRED))).json();
+        const g = Number(w.gainDb) || 0;
+        for (const s of Array.isArray(w.sounds) ? w.sounds : []) if (s && typeof s.id === 'string') this.wiredDb.set(s.id, g);
+      }
+    } catch (err) {
+      this.problems.push('The game\'s kit levels (data/drumRecipes/) could not be read: fresh kits play their sounds as written.');
+    }
     const candidates = this.sounds.map((s) => ({ id: s.id, name: s.name, icon: s.for || 'kick', recipe: s.recipe }));
     let data;
     try {
@@ -215,15 +266,23 @@ export class Auditioner {
       const kit = {
         id: String(k.id), name: String(k.name || k.id), style: String(k.style || ''), wave: Number(k.wave) || 0,
         bpm: Number(k.bpm) || 120, old: typeof k.old === 'string' ? k.old : '', beat: String(k.beat || ''),
-        file: typeof k.file === 'string' ? k.file : '', params: {}, pads: [], problem: '', beatPick: {},
+        file: typeof k.file === 'string' ? k.file : '', params: {}, pads: [], problem: '', beatPick: {}, fresh: k.fresh === true,
       };
       if (kit.old && !this.oldPreset(kit.old)) { this.problems.push(kit.name + ': no old kit called ' + kit.old); kit.old = ''; }
       if (kit.file) {
         try {
           const f = await readJson(kit.file);
           kit.params = f.params && typeof f.params === 'object' ? f.params : {};
-          kit.pads = readKitPads(f, this.padIds(), (pad) => this.padName(pad), (id) => this.sounds.some((s) => s.id === id), this.problems, kit.name);
-          for (const p of kit.pads) if (p.option === 0) kit.beatPick[p.pad] = p.sound;
+          kit.pads = readKitPads(f, this.padIds(), (pad) => this.padName(pad), (id) => this.sounds.some((s) => s.id === id), this.problems, kit.name,
+            kit.fresh ? (id) => id !== 'swell' && this.typeOf(id) >= 0 : undefined);
+          for (const p of kit.pads) {
+            if (p.option === 0) kit.beatPick[p.pad] = p.sound;
+            if (p.type && !this.oldSounds.some((s) => s.id === p.sound)) {
+              const t = /** @type {Defs} */ (this.defs).drums.types[this.typeOf(p.type)];
+              this.oldSounds.push({ id: p.sound, name: t ? t.name : p.type, for: p.pad, rev: 1, about: 'A game drum type of before item 145.', recipe: null, file: '', test: false });
+            }
+            p.params = kit.fresh ? this.optionParams(kit, p) : {};
+          }
         } catch (err) {
           kit.problem = err instanceof Error ? err.message : String(err);
           this.problems.push(kit.name + ': ' + kit.problem);
@@ -235,9 +294,12 @@ export class Auditioner {
     const used = new Set();
     for (const kit of this.kits) {
       for (const p of kit.pads) {
-        const s = /** @type {Sound} */ (this.sounds.find((x) => x.id === p.sound));
+        const s = /** @type {Sound} */ (this.soundOf(p.sound));
         used.add(s.id);
-        const row = this.rowOf(kit, p.pad, p.name, s, false);
+        // A fresh kit's pad group is named by its slot ("Pad 2: Kick 2"), each option card by its own name.
+        const row = kit.fresh
+          ? this.rowOf(kit, p.pad, 'Pad ' + (this.padIds().indexOf(p.pad) + 1) + ': ' + this.padName(p.pad), Object.assign({}, s, { name: p.name }), false)
+          : this.rowOf(kit, p.pad, p.name, s, false);
         row.group = kit.id + '/' + p.pad;
         row.letter = p.options > 1 ? LETTERS[p.option] || String(p.option + 1) : '';
         this.rows.push(row);
@@ -274,6 +336,58 @@ export class Auditioner {
   pickForBeat(kitId, pad, sound) {
     const kit = this.kits.find((k) => k.id === kitId);
     if (kit) kit.beatPick[pad] = sound;
+  }
+
+  /** @param {string} id @returns {Sound|null} a candidate sound or an old drum type ('old:<type>') */
+  soundOf(id) {
+    return this.sounds.find((x) => x.id === id) || this.oldSounds.find((x) => x.id === id) || null;
+  }
+
+  /**
+   * The pad params a fresh kit's option sets (relative names: level, tune, ...). A layered sound: its
+   * wired kit's level match as pad Level (as it will play in the game). An old drum type: the old
+   * kit pad's own params (not its type, pan or choke settings), with the old kit's Volume, Tune and
+   * Decay folded in (its Drive cannot be). Then trimDb on the Level.
+   * @param {Kit} kit
+   * @param {KitPad} p
+   * @returns {Object<string, number>}
+   */
+  optionParams(kit, p) {
+    /** @type {Object<string, number>} */
+    const out = {};
+    let level = PAD_LEVEL;
+    if (p.type) {
+      const from = p.from ? this.oldPreset(p.from) : null;
+      if (p.from && !from) this.problems.push(kit.name + ' / ' + p.pad + ': no old kit called ' + p.from);
+      /** @type {Object<string, number>} */
+      const fp = from && from.params ? from.params : {};
+      const src = p.fromPad || p.pad;
+      if (from) {
+        const t = typeof fp[src + '.type'] === 'number' ? fp[src + '.type'] : this.padTypeIndex(src);
+        if (t !== this.typeOf(p.type)) this.problems.push(kit.name + ' / ' + p.pad + ': ' + p.from + ' does not play ' + p.type + ' on its ' + src + ' pad');
+      }
+      for (const k of Object.keys(fp)) {
+        if (!k.startsWith(src + '.')) continue;
+        const rel = k.slice(src.length + 1);
+        if (!NOT_COPIED.includes(rel)) out[rel] = fp[k];
+      }
+      if (typeof out.level === 'number') level = out.level;
+      level *= (typeof fp['kit.volume'] === 'number' ? fp['kit.volume'] : KIT_VOLUME) / KIT_VOLUME;
+      if (typeof fp['kit.tune'] === 'number' && fp['kit.tune'] !== 0) out.tune = (out.tune || 0) + fp['kit.tune'];
+      if (typeof fp['kit.decay'] === 'number' && fp['kit.decay'] !== 1) out.decay = Math.round((typeof out.decay === 'number' ? out.decay : 1) * fp['kit.decay'] * 1000) / 1000;
+    } else {
+      level *= Math.pow(10, (this.wiredDb.get(p.sound) || 0) / 20);
+    }
+    level *= Math.pow(10, (p.trimDb || 0) / 20);
+    if (level > 1) this.problems.push(kit.name + ' / ' + p.pad + ' / ' + p.name + ': its level would be ' + level.toFixed(2) + ', over the pad\'s most (1)');
+    out.level = Math.round(Math.min(1, level) * 1000) / 1000;
+    return out;
+  }
+
+  /** @param {string} pad @returns {number} the drum type a pad plays by default (the one it is named after) */
+  padTypeIndex(pad) {
+    const p = this.defs ? this.defs.drums.pads.find((/** @type {any} */ x) => x.id === pad) : null;
+    return this.typeOf(p && p.plays ? p.plays : pad);
   }
 
   /** @returns {string[]} the game's pad ids in order */
@@ -314,20 +428,34 @@ export class Auditioner {
     if (which === 'old') {
       const p = this.oldPreset(kit && kit.old ? kit.old : 'kit-init');
       if (!p) throw new Error('no old kit');
-      edit = { op: 'patchLoad', trackId: TRACK, params: p.params || {}, padNames: p.padNames, padSounds: p.padSounds };
+      /** @type {Object<string, any>} */
+      const params = Object.assign({}, p.params || {});
+      // A game kit on wired layered sounds (the "2" kits): this page plays those sounds as candidates,
+      // without their kit's level match, so the match is put on the pad's Level (as the game plays it).
+      // Kits on old drum types only are untouched.
+      for (const pad of this.padIds()) {
+        const t = params[pad + '.type'];
+        const ty = typeof t === 'number' && this.defs ? this.defs.drums.types[t] : null;
+        const g = ty ? this.wiredDb.get(ty.id) : undefined;
+        if (g === undefined) continue;
+        const lv = typeof params[pad + '.level'] === 'number' ? params[pad + '.level'] : PAD_LEVEL;
+        params[pad + '.level'] = Math.round(Math.min(1, lv * Math.pow(10, g / 20)) * 1000) / 1000;
+      }
+      edit = { op: 'patchLoad', trackId: TRACK, params, padNames: p.padNames, padSounds: p.padSounds };
     } else {
       /** @type {Object<string, any>} */
       const params = Object.assign({}, kit ? kit.params : {});
       /** @type {Object<string, string>} */
       const names = {};
       // One option per pad: the one asked for, else the beat's pick.
-      /** @type {{pad: string, sound: string, name: string}[]} */
+      /** @type {{pad: string, sound: string, name: string, type?: string, params?: Object<string, number>}[]} */
       const pads = [];
       if (kit) for (const p of kit.pads) if (one ? (p.pad === one.pad ? p.sound === one.sound : kit.beatPick[p.pad] === p.sound) : kit.beatPick[p.pad] === p.sound) pads.push(p);
       if (one && !pads.some((p) => p.pad === one.pad)) pads.push({ pad: one.pad, sound: one.sound, name: '' });
       for (const p of pads) {
-        const t = this.typeOf(p.sound);
+        const t = this.typeOf(p.type || p.sound);
         if (t < 0) throw new Error('the sound ' + p.sound + ' is not a drum type (the new sounds did not load)');
+        for (const k of Object.keys(p.params || {})) params[p.pad + '.' + k] = /** @type {Object<string, number>} */ (p.params)[k];
         params[p.pad + '.type'] = t;
         if (p.name) names[p.pad] = p.name;
       }
@@ -407,7 +535,7 @@ export class Auditioner {
       }
     }
     const picks = which === 'new' ? Object.keys(kit.beatPick).sort().map((p) => kit.beatPick[p]).join(',') : '';
-    return this.render(['demo', which, kit.id, picks].join('|'), this.songFor(kit, which), hits, 32 * step + 2.5);
+    return this.render(['demo', which, kit.id, kit.beat, picks].join('|'), this.songFor(kit, which), hits, 32 * step + 2.5);
   }
 
   /**

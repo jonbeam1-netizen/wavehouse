@@ -1,0 +1,22 @@
+{
+  "about": "Tape Haze 16 (working name; names are settled at stage 3), item 149 stage 2: a fresh 16-pad kit for the audition sheet, made from sounds that exist (the layered sounds of the 7 kits below it, the old drum types, and new crashes of recipes-s3.json). Options A, B, C per pad; the first is the one the demo beat plays. An option is {sound, name} (a layered sound) or {type, from, fromPad, name} (an old drum type with the old kit pad's settings); trimDb is a level change in dB on the sheet.",
+  "params": {},
+  "pads": {
+    "kick": [{"sound": "th-kick-dusty", "name": "Kick (dusty)"}, {"sound": "th-kick-bap", "name": "Kick (boom bap)"}],
+    "kick2": [{"type": "kick", "from": "tape-haze", "fromPad": "kick", "name": "Kick (old Tape Haze)"}, {"sound": "th-kick-round", "name": "Kick (soft round)"}],
+    "snare": [{"sound": "th-snare-dusty", "name": "Snare (dusty)"}, {"sound": "th-snare-warm", "name": "Snare (warm rim)"}],
+    "snare2": [{"type": "snare", "from": "tape-haze", "fromPad": "snare", "name": "Snare (old Tape Haze)"}, {"sound": "th-snare-brush", "name": "Snare (soft rimshot)"}],
+    "clap": [{"sound": "th-snap-finger", "name": "Snap (crisp finger)"}, {"sound": "th-snap-clap", "name": "Snap (soft clap)"}, {"type": "snap", "from": "tape-haze", "fromPad": "clap", "name": "Finger snap (old Tape Haze)"}],
+    "rim": [{"sound": "th-rim-dark", "name": "Rim (dark stick)"}, {"sound": "th-rim-wood", "name": "Rim (woody)"}, {"sound": "th-rim-click", "name": "Rim (click)"}],
+    "hatClosed": [{"sound": "th-hat-dusty", "name": "Closed hat (dusty)"}, {"sound": "th-hat-soft", "name": "Closed hat (soft tick)"}, {"sound": "th-hat-metal", "name": "Closed hat (warm metal)"}],
+    "shaker": [{"sound": "th-shaker-dark", "name": "Shaker (dark)"}, {"sound": "th-shaker-two", "name": "Shaker (two-way)"}, {"sound": "th-shaker-tamb", "name": "Shaker (soft tambourine)"}],
+    "hatOpen": [{"sound": "th-ohat-dusty", "name": "Open hat (dusty)"}, {"sound": "th-ohat-soft", "name": "Open hat (soft)"}, {"sound": "th-ohat-metal", "name": "Open hat (warm metal)"}],
+    "tomLow": [{"sound": "th-conga-dark", "name": "Conga (dark)"}, {"sound": "th-conga-mute", "name": "Conga (muted slap)"}, {"sound": "th-conga-tumba", "name": "Conga (low tumba)"}],
+    "tomMid": [{"sound": "th-bongo-dark", "name": "Bongo (dark)"}, {"sound": "th-bongo-mute", "name": "Bongo (muted)"}, {"sound": "th-bongo-high", "name": "Bongo (high)"}],
+    "tomHigh": [{"sound": "th-tom-dark", "name": "High tom (dark)"}, {"sound": "th-tom-round", "name": "High tom (round)"}, {"sound": "th-tom-drop", "name": "High tom (pitch drop)"}],
+    "cymbal": [{"sound": "th-ride-crash", "name": "Ride (soft crash)"}, {"type": "crash", "name": "Crash (old sound)", "trimDb": 0.5}],
+    "cymbal2": [{"sound": "th-ride-dark", "name": "Ride (dark)"}, {"sound": "th-ride-bell", "name": "Ride (bell ride)"}, {"type": "ride", "from": "tape-haze", "fromPad": "cymbal", "name": "Ride (old Tape Haze)"}],
+    "bell": [{"sound": "th-bell-tine", "name": "Bell (tine)"}, {"sound": "th-bell-glass", "name": "Bell (glass)"}, {"sound": "th-bell-mallet", "name": "Bell (mallet)"}],
+    "perc2": [{"sound": "th-snap-tape", "name": "Snap (rim snap)"}, {"type": "bongo", "from": "tape-haze", "fromPad": "tomMid", "name": "Bongo (old Tape Haze)"}, {"type": "tambourine", "name": "Tambourine (old sound)", "trimDb": 1.5}]
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "about": "Rapid Break 16 (working name; names are settled at stage 3), item 149 stage 2: a fresh 16-pad kit for the audition sheet, made from sounds that exist (the layered sounds of the 7 kits below it, the old drum types, and new crashes of recipes-s3.json). Options A, B, C per pad; the first is the one the demo beat plays. An option is {sound, name} (a layered sound) or {type, from, fromPad, name} (an old drum type with the old kit pad's settings); trimDb is a level change in dB on the sheet.",
+  "params": {"hatClosed.selfCut": 1},
+  "pads": {
+    "kick": [{"sound": "db-kick-a", "name": "Kick (tight punch)"}, {"sound": "db-kick-b", "name": "Kick (round sub)"}],
+    "kick2": [{"type": "punch", "from": "rapid-break", "fromPad": "kick", "name": "Punch kick (old Rapid Break)"}, {"sound": "db-kick-c", "name": "Kick (hard tok)"}],
+    "snare": [{"sound": "db-snare-a", "name": "Snare (cracking)"}, {"sound": "db-snare-b", "name": "Snare (tight, hard)"}],
+    "snare2": [{"sound": "db-ghost-a", "name": "Ghost (soft snare)"}, {"sound": "db-snare-c", "name": "Snare (breakbeat)"}, {"type": "snare", "from": "rapid-break", "fromPad": "snare", "name": "Snare (old Rapid Break)"}],
+    "clap": [{"sound": "db-clap-a", "name": "Clap (tight, low)"}, {"sound": "db-clap-b", "name": "Clap (gated)"}, {"sound": "db-clap-c", "name": "Clap (snare clap)"}],
+    "rim": [{"sound": "db-rim-a", "name": "Rim (rim shot)"}, {"sound": "db-rim-b", "name": "Rim (high stick)"}, {"type": "crack", "from": "rapid-break", "fromPad": "rim", "name": "Crack (old Rapid Break)"}],
+    "hatClosed": [{"sound": "db-hatc-a", "name": "Closed hat (tight)"}, {"sound": "db-hatc-b", "name": "Closed hat (shuffle)"}, {"sound": "db-hatc-c", "name": "Closed hat (bright tick)"}],
+    "shaker": [{"sound": "db-shaker-a", "name": "Shaker (tight)"}, {"sound": "db-shaker-b", "name": "Shaker (dark)"}, {"sound": "db-shaker-c", "name": "Shaker (snappy)"}],
+    "hatOpen": [{"sound": "db-hato-a", "name": "Open hat (short)"}, {"sound": "db-hato-b", "name": "Open hat (medium)"}, {"sound": "db-hato-c", "name": "Open hat (sizzle)"}],
+    "tomLow": [{"sound": "db-tom-a", "name": "Low tom (punchy)"}, {"sound": "db-tom-b", "name": "Low tom (boom tom)"}, {"sound": "db-tom-c", "name": "Low tom (deep)"}],
+    "tomMid": [{"sound": "db-bongo-a", "name": "Bongo"}, {"sound": "db-bongo-b", "name": "Bongo (slap)"}, {"type": "bongo", "name": "Bongo (old sound)", "trimDb": -6.5}],
+    "tomHigh": [{"sound": "db-bongo-c", "name": "Timbale"}, {"type": "tomHigh", "name": "High tom (old sound)", "trimDb": -8.5}],
+    "cymbal": [{"sound": "db-crash-a", "name": "Crash (bright, fast)"}, {"sound": "db-crash-b", "name": "Crash (sizzle)"}, {"type": "crash", "from": "rapid-break", "fromPad": "bell", "name": "Crash (old Rapid Break)"}],
+    "cymbal2": [{"sound": "db-ride-a", "name": "Ride (stick)"}, {"sound": "db-ride-b", "name": "Ride (wash)"}, {"sound": "db-ride-c", "name": "Ride (ping)"}],
+    "bell": [{"sound": "db-rim-c", "name": "Rim (metal tick)"}, {"type": "cowbell", "name": "Cowbell (old sound)", "trimDb": -7.0}, {"type": "clave", "name": "Clave (old sound)", "trimDb": -4.0}],
+    "perc2": [{"sound": "db-crash-c", "name": "Crash (china)"}, {"sound": "db-ghost-b", "name": "Ghost (bright)"}, {"sound": "db-ghost-c", "name": "Ghost (light)"}]
+  }
+}

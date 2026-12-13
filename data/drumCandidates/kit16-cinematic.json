@@ -1,0 +1,22 @@
+{
+  "about": "Stone Hall 16 (working name; names are settled at stage 3), item 149 stage 2: a fresh 16-pad kit for the audition sheet, made from sounds that exist (the layered sounds of the 7 kits below it, the old drum types, and new crashes of recipes-s3.json). Options A, B, C per pad; the first is the one the demo beat plays. An option is {sound, name} (a layered sound) or {type, from, fromPad, name} (an old drum type with the old kit pad's settings); trimDb is a level change in dB on the sheet.",
+  "params": {"hatClosed.cuts": 0, "hatOpen.group": 0},
+  "pads": {
+    "kick": [{"sound": "sh-boom-deep", "name": "Boom (trailer hit)"}, {"sound": "sh-boom-sub", "name": "Boom (sub)"}],
+    "kick2": [{"sound": "sh-boom-taiko", "name": "Boom (taiko)"}, {"sound": "sh-subhit", "name": "Sub hit (short sub)"}, {"type": "boom", "name": "Long boom (old sound)", "trimDb": -4.0}],
+    "snare": [{"sound": "sh-snare-huge", "name": "Snare (huge layered)"}, {"sound": "sh-snare-low", "name": "Snare (ringing hit)"}],
+    "snare2": [{"sound": "sh-snare-war", "name": "Snare (war snare)"}, {"type": "crack", "name": "Crack (old sound)", "trimDb": -3.0}],
+    "clap": [{"sound": "sh-clap-stack", "name": "Clap (tight stack)"}, {"sound": "sh-clap-stomp", "name": "Clap (stomp clap)"}, {"sound": "sh-clap-wide", "name": "Clap (long)"}],
+    "rim": [{"sound": "sh-stick-wood", "name": "Stick (wood)"}, {"sound": "sh-stick-click", "name": "Stick (sticks click)"}, {"sound": "sh-stick-knock", "name": "Stick (rim knock)"}],
+    "hatClosed": [{"sound": "sh-tick-soft", "name": "Tick (wood tick)"}, {"sound": "sh-tick-clock", "name": "Tick (clock)"}],
+    "shaker": [{"sound": "sh-tick-shake", "name": "Tick (shaker)"}, {"type": "shaker", "name": "Shaker (old sound)", "trimDb": -10.5}],
+    "hatOpen": [{"sound": "sh-drop-long", "name": "Sub drop (long)"}, {"sound": "sh-drop-short", "name": "Sub drop (short)"}, {"sound": "sh-drop-grit", "name": "Sub drop (gritty)"}],
+    "tomLow": [{"sound": "sh-drum-low", "name": "Low drum (big)"}, {"sound": "sh-drum-low-taiko", "name": "Low drum (taiko)"}, {"sound": "sh-drum-low-dark", "name": "Low drum (dark)"}],
+    "tomMid": [{"sound": "sh-drum-mid", "name": "Mid drum (big)"}, {"sound": "sh-drum-mid-taiko", "name": "Mid drum (taiko)"}, {"sound": "sh-drum-mid-dark", "name": "Mid drum (dark)"}],
+    "tomHigh": [{"sound": "sh-drum-high", "name": "High drum (big)"}, {"sound": "sh-drum-high-taiko", "name": "High drum (taiko)"}, {"sound": "sh-drum-high-dark", "name": "High drum (dark)"}],
+    "cymbal": [{"sound": "sh-crash-long", "name": "Crash (low and long)"}, {"sound": "sh-crash-bright", "name": "Crash (bright)"}, {"type": "crash", "name": "Crash (old sound)", "trimDb": -1.5}],
+    "cymbal2": [{"sound": "sh-crash-gong", "name": "Crash (dark)"}, {"type": "ride", "name": "Ride (old sound)", "trimDb": -1.5}],
+    "bell": [{"sound": "sh-impact", "name": "Impact (boom and crash)"}, {"sound": "sh-impact-thud", "name": "Impact (thud)"}, {"sound": "sh-frame", "name": "Frame drum (hand)"}],
+    "perc2": [{"sound": "sh-impact-metal", "name": "Impact (metal hit)"}, {"sound": "sh-stomp", "name": "Stomp (heavy)"}]
+  }
+}

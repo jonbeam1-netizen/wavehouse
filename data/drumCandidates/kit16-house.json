@@ -1,0 +1,22 @@
+{
+  "about": "Warehouse Four 16 (working name; names are settled at stage 3), item 149 stage 2: a fresh 16-pad kit for the audition sheet, made from sounds that exist (the layered sounds of the 7 kits below it, the old drum types, and new crashes of recipes-s3.json). Options A, B, C per pad; the first is the one the demo beat plays. An option is {sound, name} (a layered sound) or {type, from, fromPad, name} (an old drum type with the old kit pad's settings); trimDb is a level change in dB on the sheet.",
+  "params": {},
+  "pads": {
+    "kick": [{"sound": "hs-kick-a", "name": "Kick (punchy, click)"}, {"sound": "hs-kick-b", "name": "Kick (deep, round)"}],
+    "kick2": [{"type": "punch", "from": "warehouse-four", "fromPad": "kick", "name": "Punch kick (old Warehouse Four)"}, {"sound": "hs-kick-c", "name": "Kick (tight, driven)"}],
+    "snare": [{"sound": "hs-snare-a", "name": "Snare (fat)"}, {"sound": "hs-snare-b", "name": "Snare (snappy)"}, {"sound": "hs-snare-c", "name": "Snare (noise)"}],
+    "snare2": [{"type": "snare", "from": "warehouse-four", "fromPad": "snare", "name": "Snare (old Warehouse Four)"}, {"type": "crack", "name": "Crack (old sound)", "trimDb": -3.0}],
+    "clap": [{"sound": "hs-clap-a", "name": "Clap (long)"}, {"sound": "hs-clap-b", "name": "Clap (dry, wide band)"}, {"sound": "hs-clap-c", "name": "Clap (big, layered)"}],
+    "rim": [{"sound": "hs-rim-a", "name": "Rim (bright stick)"}, {"sound": "hs-rim-b", "name": "Rim (rim shot)"}, {"type": "rim", "from": "warehouse-four", "fromPad": "rim", "name": "Rim (old Warehouse Four)"}],
+    "hatClosed": [{"sound": "hs-hatc-a", "name": "Closed hat (bright)"}, {"sound": "hs-hatc-b", "name": "Closed hat (noise)"}, {"sound": "hs-hatc-c", "name": "Closed hat (chunky)"}],
+    "shaker": [{"sound": "hs-shaker-a", "name": "Shaker"}, {"sound": "hs-shaker-b", "name": "Shaker (long, soft)"}, {"sound": "hs-shaker-c", "name": "Shaker (short tick)"}],
+    "hatOpen": [{"sound": "hs-hato-a", "name": "Open hat (classic)"}, {"sound": "hs-hato-b", "name": "Open hat (noisy offbeat)"}, {"sound": "hs-hato-c", "name": "Open hat (short, bright)"}],
+    "tomLow": [{"sound": "hs-conga-lo-a", "name": "Conga low (open)"}, {"sound": "hs-conga-lo-b", "name": "Conga low (muted)"}, {"sound": "hs-conga-lo-c", "name": "Low tom (synth)"}],
+    "tomMid": [{"sound": "hs-conga-hi-a", "name": "Conga high (open)"}, {"sound": "hs-conga-hi-b", "name": "Conga high (slap)"}, {"sound": "hs-conga-hi-c", "name": "Mid tom (synth)"}],
+    "tomHigh": [{"sound": "hs-tamb-a", "name": "Tambourine"}, {"sound": "hs-tamb-b", "name": "Tambourine (short jingle)"}, {"sound": "hs-tamb-c", "name": "Tambourine (shaken)"}],
+    "cymbal": [{"sound": "hs-crash-d", "name": "Crash (open, bright)"}, {"sound": "hs-ride-c", "name": "Crash (noise)"}, {"sound": "in-crash-a", "name": "Crash (bright), from Init", "trimDb": -0.5}],
+    "cymbal2": [{"sound": "hs-ride-a", "name": "Ride (bell)"}, {"sound": "hs-ride-b", "name": "Ride (wash)"}, {"type": "ride", "from": "warehouse-four", "fromPad": "cymbal", "name": "Ride (old Warehouse Four)"}],
+    "bell": [{"sound": "hs-bell-a", "name": "Cowbell"}, {"sound": "hs-bell-b", "name": "Cowbell (high, short)"}, {"sound": "hs-bell-c", "name": "Bell (agogo)"}],
+    "perc2": [{"type": "clave", "from": "warehouse-four", "fromPad": "tomHigh", "name": "Clave (old Warehouse Four)"}, {"sound": "hs-rim-c", "name": "Rim (wood block)"}, {"type": "bongo", "from": "warehouse-four", "fromPad": "tomMid", "name": "Bongo (old Warehouse Four)"}]
+  }
+}

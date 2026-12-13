@@ -1,0 +1,22 @@
+{
+  "about": "Steel Night 16 (working name; names are settled at stage 3), item 149 stage 2: a fresh 16-pad kit for the audition sheet, made from sounds that exist (the layered sounds of the 7 kits below it, the old drum types, and new crashes of recipes-s3.json). Options A, B, C per pad; the first is the one the demo beat plays. An option is {sound, name} (a layered sound) or {type, from, fromPad, name} (an old drum type with the old kit pad's settings); trimDb is a level change in dB on the sheet.",
+  "params": {},
+  "pads": {
+    "kick": [{"sound": "sn-kick-thud", "name": "Kick (thud)"}, {"sound": "sn-kick-rumble", "name": "Kick (tight, rumble-ready)"}],
+    "kick2": [{"type": "punch", "from": "steel-night", "fromPad": "kick", "name": "Punch kick (old Steel Night)"}, {"sound": "sn-kick-hard", "name": "Kick (distorted)"}],
+    "snare": [{"sound": "sn-snare-noise", "name": "Snare (noise)"}, {"sound": "sn-snare-crack", "name": "Snare (tight crack)"}],
+    "snare2": [{"type": "roomClap", "from": "steel-night", "fromPad": "snare", "name": "Room clap (old Steel Night)"}, {"sound": "sn-snare-drive", "name": "Snare (clap-snare)"}],
+    "clap": [{"sound": "sn-clap-dark", "name": "Clap (dark)"}, {"sound": "sn-clap-tight", "name": "Clap (tight)"}, {"sound": "sn-clap-wide", "name": "Clap (crisp, bright)"}],
+    "rim": [{"sound": "sn-tick-noise", "name": "Tick (hi-tick)"}, {"sound": "sn-tick-metal", "name": "Tick (metal)"}, {"type": "rim", "from": "steel-night", "fromPad": "rim", "name": "Rim (old Steel Night)"}],
+    "hatClosed": [{"sound": "sn-hat-steel", "name": "Closed hat (steel)"}, {"sound": "sn-hat-tight", "name": "Closed hat (tight)"}, {"sound": "sn-hat-noise", "name": "Closed hat (noisy)"}],
+    "shaker": [{"sound": "sn-shat-noise", "name": "Shaker hat (noise)"}, {"sound": "sn-shaker", "name": "Shaker hat (shaker)"}, {"type": "hatClosed", "from": "steel-night", "fromPad": "hatClosed", "name": "Closed hat (old Steel Night)"}],
+    "hatOpen": [{"sound": "sn-ohat-steel", "name": "Open hat (steel)"}, {"sound": "sn-ohat-short", "name": "Open hat (short, bright)"}, {"sound": "sn-ohat-wash", "name": "Open hat (washy)"}],
+    "tomLow": [{"sound": "sn-tom-deep", "name": "Low tom (deep)"}, {"sound": "sn-tom-sub", "name": "Low tom (sub perc)"}, {"sound": "sn-tom-fm", "name": "Low tom (metal skin)"}],
+    "tomMid": [{"sound": "sn-blip-low", "name": "Blip (low)"}, {"sound": "sn-blip-zap", "name": "Blip (zap)"}, {"sound": "sn-blip-fm", "name": "Blip (FM)"}],
+    "tomHigh": [{"sound": "sn-ping-fm", "name": "Ping (FM)"}, {"sound": "sn-ping-glass", "name": "Ping (glass)"}, {"sound": "sn-ping-metal", "name": "Ping (ringing metal)"}],
+    "cymbal": [{"sound": "sn-crash-d", "name": "Crash (dark steel)"}, {"sound": "in-crash-b", "name": "Crash (dark, long), from Init", "trimDb": -6.5}, {"type": "crash", "name": "Crash (old sound)", "trimDb": 1.5}],
+    "cymbal2": [{"sound": "sn-ride-bell", "name": "Ride (bell)"}, {"sound": "sn-ride-dry", "name": "Ride (dry ping)"}, {"sound": "sn-ride-noise", "name": "Ride (washy)"}],
+    "bell": [{"sound": "sn-clave-dark", "name": "Clave (dark)"}, {"sound": "sn-clave-high", "name": "Clave (high)"}, {"sound": "sn-block", "name": "Clave (wood block)"}],
+    "perc2": [{"sound": "sn-shat-metal", "name": "Shaker hat (metal tick)"}, {"sound": "sn-tick-wood", "name": "Tick (wood)"}, {"type": "clave", "from": "steel-night", "fromPad": "bell", "name": "Clave (old Steel Night)"}]
+  }
+}

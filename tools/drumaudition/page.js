@@ -270,7 +270,7 @@ function kitBlock(kit, rows, section) {
   d.dataset.kit = kit ? kit.id : section ? section.id : '-';
   const sum = el('summary', 'au-kit-head');
   const title = el('span', 'au-kit-name', kit ? kit.name : section ? section.name : 'In no kit yet');
-  const meta = el('span', 'au-kit-meta', kit ? (kit.style + ' · ' + kit.bpm + ' BPM') : section ? section.meta : 'sounds not on a kit pad');
+  const meta = el('span', 'au-kit-meta', kit ? (kit.style + ' · ' + kit.bpm + ' BPM' + (kit.fresh ? ' · 16 pads · working name' : '')) : section ? section.meta : 'sounds not on a kit pad');
   const count = el('span', 'au-kit-count');
   count.dataset.kitCount = d.dataset.kit;
   sum.append(title, meta, count);
@@ -289,7 +289,12 @@ function kitBlock(kit, rows, section) {
     demo.append(button('Stop', 'stop small', () => player.stopAll()));
     d.append(demo);
     if (!kit.pads.length) d.append(el('p', 'au-about', kit.problem ? 'Its file could not be read: ' + kit.problem : 'No new sounds for this kit yet.'));
-    else {
+    else if (kit.fresh) {
+      const old = player.oldPreset(kit.old);
+      d.append(el('p', 'au-about', 'A fresh 16-pad kit (the name is a working name). Every pad is filled; where a pad has options, the beat plays the one marked "Use in beat" (A at first). '
+        + 'Pads play at the level they will have in the game. "Old" is ' + (old ? old.name : 'the game\'s kit') + ' as it is in the game now (its new pads play their default drum). '
+        + 'An option marked "old" is a drum of the older kits with that kit\'s pad settings (that kit\'s Drive is not copied, so it is a little cleaner).'));
+    } else {
       const padsDone = new Set(kit.pads.map((p) => p.pad)).size;
       const words = [];
       if (padsDone < player.padIds().length) words.push('Pads without a new sound play today\'s drum in the new beat.');
@@ -383,10 +388,19 @@ function draw() {
     const tests = player.rows.filter((r) => r.test && !r.kit);
     page.append(toListen());
     const coming = [];
-    for (const kit of player.kits) {
-      const rows = player.rows.filter((r) => r.kit === kit.id && !r.test);
-      if (rows.length) page.append(kitBlock(kit, rows));
-      else coming.push(kit.name + ' (' + kit.style + ')');
+    // Fresh 16-pad kits first (item 149), then the layered kits of item 145 as they were marked.
+    for (const fresh of [true, false]) {
+      const kits = player.kits.filter((k) => k.fresh === fresh);
+      if (!kits.length) continue;
+      const h = el('h2', 'au-section', fresh ? 'Fresh 16-pad kits (new: mark these)' : 'The layered kits you marked before (12 pads, in the game as the "2" kits)');
+      h.dataset.section = fresh ? 'fresh' : 'layered';
+      page.append(h);
+      if (!fresh && player.kits.some((k) => k.fresh)) page.append(el('p', 'au-about', 'For comparing. These play their sounds without the game\'s level match, so some are louder than in the game.'));
+      for (const kit of kits) {
+        const rows = player.rows.filter((r) => r.kit === kit.id && !r.test);
+        if (rows.length) page.append(kitBlock(kit, rows));
+        else coming.push(kit.name + ' (' + kit.style + ')');
+      }
     }
     const loose = player.rows.filter((r) => !r.kit && !r.test);
     if (loose.length) page.append(kitBlock(null, loose));
@@ -421,7 +435,21 @@ function toggle(text, on, change) {
       /** @returns {Row[]} */
       list: () => player.rows.map((r) => Object.assign({}, r)),
       /** @returns {any[]} */
-      kits: () => player.kits.map((k) => ({ id: k.id, name: k.name, style: k.style, pads: k.pads.length, old: k.old })),
+      kits: () => player.kits.map((k) => ({
+        id: k.id, name: k.name, style: k.style, pads: k.pads.length, old: k.old, fresh: k.fresh, bpm: k.bpm, beat: k.beat,
+        options: k.pads.map((p) => ({ pad: p.pad, sound: p.sound, name: p.name, option: p.option, type: p.type || '', params: Object.assign({}, p.params || {}) })),
+      })),
+      /**
+       * Measures a kit's demo beat without playing it. beat: another beat's name (default the kit's own).
+       * @param {string} kitId @param {'new'|'old'} which @param {string} [beat]
+       * @returns {Promise<{peak: number, loud: number, seconds: number}>}
+       */
+      measureDemo: async (kitId, which, beat) => {
+        const kit = player.kits.find((k) => k.id === kitId);
+        if (!kit) throw new Error('no kit ' + kitId);
+        const r = await player.renderDemo(beat ? Object.assign({}, kit, { beat }) : kit, which);
+        return { peak: r.peak, loud: r.loud, seconds: r.buffer.duration };
+      },
       /** @returns {string[]} */
       problems: () => player.problems.slice(),
       /** @returns {boolean} the new sounds were added to the game's data */

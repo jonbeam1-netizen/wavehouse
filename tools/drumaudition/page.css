@@ -175,3 +175,7 @@ html, body {
 .au-listen h2{margin:0 0 4px;font-size:1.05rem}
 .au-listen-list{display:flex;flex-wrap:wrap;gap:6px}
 .au-card.au-flash{outline:2px solid #c9a227;outline-offset:2px}
+
+/* Item 149 stage 2: the fresh 16-pad kits get their own heading above the layered kits. */
+.au-section { margin: 22px 2px 6px; font-size: 1.1rem; color: var(--accent); }
+.au-section[data-section="layered"] { color: var(--text-2); }

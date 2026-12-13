@@ -1,0 +1,22 @@
+{
+  "about": "Long Boom 16 (working name; names are settled at stage 3), item 149 stage 2: a fresh 16-pad kit for the audition sheet, made from sounds that exist (the layered sounds of the 7 kits below it, the old drum types, and new crashes of recipes-s3.json). Options A, B, C per pad; the first is the one the demo beat plays. An option is {sound, name} (a layered sound) or {type, from, fromPad, name} (an old drum type with the old kit pad's settings); trimDb is a level change in dB on the sheet.",
+  "params": {"kick.selfCut": 1, "kick.group": 2, "kick.cuts": 2, "kick2.selfCut": 1, "kick2.group": 2, "kick2.cuts": 2, "hatClosed.selfCut": 1, "shaker.cuts": 1},
+  "pads": {
+    "kick": [{"sound": "tr-kick-a", "name": "Kick (long 808)"}, {"sound": "tr-kick-b", "name": "Kick (punchy 808)"}, {"sound": "tr-kick-c", "name": "Kick (distorted 808)"}],
+    "kick2": [{"sound": "tr-boom-a", "name": "High boom (short 808)"}, {"type": "boom", "from": "long-boom", "fromPad": "kick", "name": "Long boom (old Long Boom)"}, {"sound": "tr-boom-c", "name": "High boom (bright 808)"}],
+    "snare": [{"sound": "tr-snare-a", "name": "Snare (crisp)"}, {"sound": "tr-snare-b", "name": "Snare (fat)"}, {"sound": "tr-snare-c", "name": "Snare (rimmy, tight)"}],
+    "snare2": [{"type": "snare", "from": "long-boom", "fromPad": "snare", "name": "Snare (old Long Boom)"}, {"type": "crack", "name": "Crack (old sound)", "trimDb": -9.5}],
+    "clap": [{"sound": "tr-clap-a", "name": "Clap (tight stack)"}, {"sound": "tr-clap-b", "name": "Clap (heavy)"}, {"sound": "tr-clap-c", "name": "Clap (snappy, bright)"}],
+    "rim": [{"sound": "tr-rim-a", "name": "Snap (finger snap)"}, {"sound": "tr-rim-b", "name": "Rim (rim click)"}, {"type": "snap", "from": "long-boom", "fromPad": "rim", "name": "Finger snap (old Long Boom)"}],
+    "hatClosed": [{"sound": "tr-hatc-a", "name": "Closed hat (tight metal)"}, {"sound": "tr-hatc-b", "name": "Closed hat (crisp)"}, {"sound": "tr-hatc-c", "name": "Closed hat (dark tick)"}],
+    "shaker": [{"sound": "tr-hat2-a", "name": "Hat 2 (tight, high)"}, {"sound": "tr-hat2-b", "name": "Hat 2 (shake)"}, {"sound": "tr-hat2-c", "name": "Hat 2 (tick)"}],
+    "hatOpen": [{"sound": "tr-hato-a", "name": "Open hat (short)"}, {"sound": "tr-hato-b", "name": "Open hat (long)"}, {"sound": "tr-hato-c", "name": "Open hat (sizzle)"}],
+    "tomLow": [{"sound": "tr-knock-a", "name": "Knock (clipped)"}, {"sound": "tr-knock-b", "name": "Knock (thump)"}, {"sound": "tr-boom-b", "name": "High boom (clean 808)"}],
+    "tomMid": [{"sound": "tr-knock-c", "name": "Knock (tok)"}, {"sound": "tr-perc-c", "name": "Perc (wood)"}, {"type": "tomMid", "name": "Mid tom (old sound)", "trimDb": -12.0}],
+    "tomHigh": [{"sound": "tr-perc-a", "name": "Perc (blip)"}, {"sound": "tr-perc-b", "name": "Perc (pluck)"}, {"type": "tomHigh", "name": "High tom (old sound)", "trimDb": -15.5}],
+    "cymbal": [{"sound": "tr-crash-a", "name": "Crash (bright)"}, {"sound": "tr-crash-b", "name": "Crash (dark, long)"}, {"type": "crash", "from": "long-boom", "fromPad": "cymbal", "name": "Crash (old Long Boom)"}],
+    "cymbal2": [{"sound": "tr-crash-c", "name": "Crash (trashy splash)"}, {"type": "ride", "name": "Ride (old sound)", "trimDb": -4.5}],
+    "bell": [{"sound": "tr-bell-a", "name": "Triangle"}, {"sound": "tr-bell-b", "name": "Bell (glass)"}, {"sound": "tr-bell-c", "name": "Bell (chime)"}],
+    "perc2": [{"type": "cowbell", "from": "long-boom", "fromPad": "bell", "name": "Cowbell (old Long Boom)"}, {"sound": "tr-rim-c", "name": "Rim (wood tick)"}, {"type": "clave", "name": "Clave (old sound)", "trimDb": -6.5}]
+  }
+}
