@@ -570,6 +570,10 @@
   --knob-cap-r: 12.4;
   --knob-arc-r: 17.4;
   --knob-ring-r: 21.6;
+  /* The invisible band that grabs the modulation ring (item 133): from just outside the value arc
+     to a little past the knob's edge. */
+  --knob-ringhit-in: 19.2;
+  --knob-ringhit-out: 36;
 
   /* Playlist sizes */
   --pl-names-w: 4.9rem;

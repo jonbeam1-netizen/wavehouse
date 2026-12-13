@@ -180,9 +180,12 @@
 .knob.is-drop .knob-name { color: var(--mod-bright); }
 
 /* The modulation ring can be dragged to change a route's depth: a wide invisible band on top. */
-.knob-ringhit { fill: none; stroke: transparent; stroke-width: 7; pointer-events: none; }
+/* Its width comes from the theme (--knob-ringhit-in/out, set by knob.js); while the pointer is on the
+   band the ring lights up as when it is dragged (item 133), so you can see the ring is what you hold. */
+.knob-ringhit { fill: none; stroke: transparent; pointer-events: none; }
 .knob.has-ring .knob-ringhit { pointer-events: stroke; cursor: ns-resize; }
-.knob.has-ring:hover .knob-modarc { stroke: var(--mod-bright); }
+.knob.has-ring .knob-dial:has(.knob-ringhit:hover) .knob-modarc { stroke: var(--mod-bright); stroke-width: 3; }
+.knob.has-ring .knob-dial:has(.knob-ringhit:hover) .knob-modtrack { stroke: var(--mod); }
 .knob.is-ring-active .knob-modarc { stroke: var(--mod-bright); stroke-width: 3; }
 .knob.is-ring-active .knob-modtrack { stroke: var(--mod); }
 .knob.is-ring-active .knob-name { visibility: hidden; }

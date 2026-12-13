@@ -88,6 +88,7 @@ import { checkItem92Roll } from './item92roll.js';
 import { checkFlTrack } from './fltrack.js';
 import { checkItem95 } from './item95.js';
 import { checkItem124 } from './item124.js';
+import { checkItem133 } from './item133.js';
 import { checkItem90And93 } from './item90.js';
 import { checkTouch } from './touch.js';
 import { checkPhone } from './phone.js';
@@ -240,6 +241,14 @@ async function main() {
   // empty part for moving every window).
   if (ONLY === 'item124') {
     await checkItem124(win, d, { check, sleep, until, shown });
+    check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
+    frame.remove();
+    render();
+    return;
+  }
+  // ?only=item133: only the checks of item 133 (the modulation ring around a knob is easy to grab).
+  if (ONLY === 'item133') {
+    await checkItem133(win, d, { check, sleep, until, shown });
     check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
     frame.remove();
     render();
@@ -408,6 +417,7 @@ async function main() {
   await checkFlTrack(win, d, { check, sleep, until, shown });
   await checkItem95(win, d, { check, sleep, until, shown });
   await checkItem124(win, d, { check, sleep, until, shown });
+  await checkItem133(win, d, { check, sleep, until, shown });
   await checkBatch6(win, d);
   await checkTouch(win, d, { check, sleep, until, shown });
   // Item 64, phone mode part 2: in frames of their own.

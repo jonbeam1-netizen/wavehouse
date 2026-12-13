@@ -486,6 +486,8 @@
     {"name": "knob-cap-r", "value": "12.4", "about": "Radius of a knob's cap, in 48ths of the knob's width (read when a knob is built).", "group": "Knob shape"},
     {"name": "knob-arc-r", "value": "17.4", "about": "Radius of a knob's value arc, in 48ths of the knob's width.", "group": "Knob shape"},
     {"name": "knob-ring-r", "value": "21.6", "about": "Radius of a knob's modulation ring, in 48ths of the knob's width.", "group": "Knob shape"},
+    {"name": "knob-ringhit-in", "value": "19.2", "about": "Inner edge of the invisible band that grabs a knob's modulation ring, in 48ths of the knob's width.", "group": "Knob shape"},
+    {"name": "knob-ringhit-out", "value": "36", "about": "Outer edge of that band (past the knob's edge, so the thin ring is easy to grab).", "group": "Knob shape"},
     {"name": "pl-names-w", "value": "4.9rem", "about": "Width of the lane names column (\"Track 1\", \"Track 2\"...) while Compact is off (item 74; pl-names-w-compact while it is on).", "group": "Playlist sizes"},
     {"name": "pl-names-w-compact", "value": "4.85rem", "about": "Item 74: the lane names column while Compact is on. pl-names-w is its width while Compact is off.", "group": "Playlist sizes"},
     {"name": "pl-ruler-h", "value": "4.4rem", "about": "Height of the ruler (items 128, 129: markers on top, the loop lane, bar numbers and the play start at the foot).", "group": "Playlist sizes"},

@@ -9,7 +9,8 @@
 //   .knob-layer-ring   the modulation ring: its track, the depth arc, and (on top) the live dot
 //   .knob-layer-arc    the value: its track and the lit arc
 //   .knob-cap          the cap and its pointer mark: built by knobCap.js, and only looks
-//   .knob-ringhit      the invisible band a ring drag grabs (behaviour, not looks)
+//   .knob-ringhit      the invisible band a ring drag grabs (behaviour, not looks); while the
+//                      pointer is on it the ring lights up (widgets.css)
 // To give knobs another cap (other art, a picture), replace createKnobCap in knobCap.js; the
 // header of that file says what a cap must offer. Radii come from the theme ("Knob shape").
 
@@ -136,7 +137,15 @@ export function createKnob(opts) {
   const live = svg('circle', { class: 'knob-live', r: 2.1 });
   // A wide, invisible band along the modulation ring: when a route is on this knob, dragging the
   // band changes that route's depth. It is a control of its own (the input layer reads its data).
-  const ringHit = svg('path', { class: 'knob-ringhit', d: arcPath(R_MOD, START - 8, START + SWEEP + 8) });
+  // Item 133: the band runs from just outside the value arc to past the knob's edge (theme, "Knob
+  // shape"), so the thin ring is easy to grab; the cap and the value arc still turn the knob.
+  const hitIn = tokenNumber('--knob-ringhit-in', 19.2);
+  const hitOut = tokenNumber('--knob-ringhit-out', 36);
+  const ringHit = svg('path', {
+    class: 'knob-ringhit',
+    d: arcPath((hitIn + hitOut) / 2, START - 8, START + SWEEP + 8),
+    'stroke-width': (hitOut - hitIn).toFixed(2),
+  });
   dial.append(ringLayer, arcLayer, cap.el, live, ringHit);
   let ringKey = '';
 
