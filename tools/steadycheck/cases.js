@@ -967,6 +967,53 @@ export const CASES = [
     states: [(c) => { if (c.d.ui().synthUi.folds.osc1) c.d.act('synthFold', { block: 'osc1' }); }, (c) => { c.d.act('synthFold', { block: 'osc1' }); }],
     after: (c) => { if (c.d.ui().synthUi.folds.osc1) c.d.act('synthFold', { block: 'osc1' }); },
   },
+  // Item 134 part B: the envelope's and the LFO's switches change what their rows show, never where
+  // the rows' parts stand.
+  {
+    item: 'S13', name: 'item 134: an LFO\'s rate goes Hz, Tempo 1/4, Tri, Dot (the bottom row and the picture hold still)',
+    prep: async (c) => { await openInst(c, c.keep.synth, 'sound'); c.d.act('bandTab', { zone: 'lfo', id: '0' }); await c.settle(); },
+    subject: (c) => c.q('.mz-lfo .lfo-bottom'),
+    text: (c) => { const t = c.d.song().tracks[c.keep.synth]; return t.params['lfo1.sync'] + ':' + t.params['lfo1.beats']; },
+    around: (c) => [...kids(c.q('.mz-lfo .lfo-page:not([hidden]) .lfo-bottom')), c.q('.mz-lfo .lfo-page:not([hidden]) .lfo-editor'), ...kids(c.q('.mz-lfo .lfo-page:not([hidden]) .lfo-under'))],
+    states: [
+      (c) => { c.d.store.request({ op: 'paramSet', trackId: c.keep.synth, param: 'lfo1.sync', value: 0 }); },
+      (c) => {
+        const names = c.d.defs().synth.params.find((/** @type {any} */ p) => p.id === 'lfo1.beats').choices;
+        c.d.store.request({ op: 'batch', edits: [{ op: 'paramSet', trackId: c.keep.synth, param: 'lfo1.sync', value: 1 }, { op: 'paramSet', trackId: c.keep.synth, param: 'lfo1.beats', value: names.indexOf('1/4') }] });
+      },
+      (c) => { const names = c.d.defs().synth.params.find((/** @type {any} */ p) => p.id === 'lfo1.beats').choices; c.d.store.request({ op: 'paramSet', trackId: c.keep.synth, param: 'lfo1.beats', value: names.indexOf('1/4 tri') }); },
+      (c) => { const names = c.d.defs().synth.params.find((/** @type {any} */ p) => p.id === 'lfo1.beats').choices; c.d.store.request({ op: 'paramSet', trackId: c.keep.synth, param: 'lfo1.beats', value: names.indexOf('1/4 dot') }); },
+    ],
+    after: (c) => { c.d.act('patchInit'); },
+    sameWidthOk: true,
+  },
+  {
+    item: 'S14', name: 'item 134: an envelope goes ms, Beats and back (its numbers and knobs hold still)',
+    prep: async (c) => { await openInst(c, c.keep.synth, 'sound'); c.d.act('bandTab', { zone: 'env', id: '0' }); await c.settle(); },
+    subject: (c) => c.q('.mz-env .env-page:not([hidden]) .env-num'),
+    around: (c) => [...all(c.q('.mz-env .env-page:not([hidden])'), '.env-num, .env-slot, .seg-switch'), c.q('.mz-env .env-page:not([hidden]) canvas')],
+    states: [
+      (c) => { c.d.store.request({ op: 'paramSet', trackId: c.keep.synth, param: 'env1.sync', value: 0 }); },
+      (c) => { c.d.store.request({ op: 'paramSet', trackId: c.keep.synth, param: 'env1.sync', value: 1 }); },
+      (c) => { c.d.store.request({ op: 'paramSet', trackId: c.keep.synth, param: 'env1.attack', value: 250 }); c.d.store.request({ op: 'paramSet', trackId: c.keep.synth, param: 'env1.sync', value: 0 }); },
+    ],
+    after: (c) => { c.d.act('patchInit'); },
+    sameWidthOk: true,
+  },
+  {
+    item: 'S15', name: 'item 134: an LFO\'s mode goes Free, Retrig, Envelope (with its loop marker), and Velocity / Note change places (the band holds still)',
+    prep: async (c) => { await openInst(c, c.keep.synth, 'sound'); c.d.act('bandTab', { zone: 'lfo', id: '0' }); await c.settle(); },
+    subject: (c) => c.q('.mz-lfo .lfo-page:not([hidden]) .radio-rows'),
+    text: (c) => { const t = c.d.song().tracks[c.keep.synth]; return t.params['lfo1.mode'] + ':' + (c.d.ui().synthUi.noteTab || 0); },
+    around: (c) => [...kids(c.q('.mz-lfo .lfo-page:not([hidden]) .lfo-top')), ...all(c.q('.mod-band'), '.src-tab'), c.q('.mz-voice'), c.q('.mz-note .mz-body')],
+    states: [
+      (c) => { c.d.store.request({ op: 'paramSet', trackId: c.keep.synth, param: 'lfo1.mode', value: 0 }); c.d.act('bandTab', { zone: 'note', id: '0' }); },
+      (c) => { c.d.store.request({ op: 'paramSet', trackId: c.keep.synth, param: 'lfo1.mode', value: 1 }); c.d.act('bandTab', { zone: 'note', id: '1' }); },
+      (c) => { c.d.store.request({ op: 'paramSet', trackId: c.keep.synth, param: 'lfo1.mode', value: 2 }); c.d.act('bandTab', { zone: 'note', id: '0' }); },
+    ],
+    after: (c) => { c.d.act('patchInit'); c.d.act('bandTab', { zone: 'note', id: '0' }); },
+    sameWidthOk: true,
+  },
   {
     item: 'W1', name: 'synth Mix page: every knob and fader at its lowest, highest and a middle value',
     prep: async (c) => { await openInst(c, c.keep.synth, 'mix'); showAllValues(c, true); },

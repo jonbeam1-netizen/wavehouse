@@ -89,6 +89,7 @@ import { checkFlTrack } from './fltrack.js';
 import { checkItem95 } from './item95.js';
 import { checkItem124 } from './item124.js';
 import { checkItem133 } from './item133.js';
+import { checkItem134 } from './item134.js';
 import { checkItem90And93 } from './item90.js';
 import { checkTouch } from './touch.js';
 import { checkPhone } from './phone.js';
@@ -254,6 +255,14 @@ async function main() {
     render();
     return;
   }
+  // ?only=item134: only the checks of item 134 part B (the synth window's envelope, LFO and source zones).
+  if (ONLY === 'item134') {
+    await checkItem134(win, d, { check, sleep, until, shown });
+    check('nothing threw and nothing was logged as an error', errors.length === 0, errors.slice(0, 6).join(' | '));
+    frame.remove();
+    render();
+    return;
+  }
   // ?only=item95: only the checks of item 95 (the playlist's tool row and snap menu).
   if (ONLY === 'item95') {
     await until(() => d.engine().status === 'running', 8000);
@@ -274,7 +283,7 @@ async function main() {
   d.act('newSong');
   await sleep(600);
   const song = () => d.song();
-  check('a new song is song format 18 (no lane muted) with a first, empty pattern (Auto length), no loaded sounds, no automation clips, and the master plus 16 mixer tracks', song().format === 18 && song().patterns[song().patternOrder[0]].fixedSteps === null && JSON.stringify(song().lanes) === '{}' && song().patternOrder.length === 1
+  check('a new song is song format 19 (no lane muted) with a first, empty pattern (Auto length), no loaded sounds, no automation clips, and the master plus 16 mixer tracks', song().format === 19 && song().patterns[song().patternOrder[0]].fixedSteps === null && JSON.stringify(song().lanes) === '{}' && song().patternOrder.length === 1
     && !!song().autos && Object.keys(song().autos).length === 0
     && !!song().sounds && Object.keys(song().sounds).length === 0 && Object.keys(song().patterns[song().patternOrder[0]].parts).length === 0
     && song().mixer.length === 17 && song().trackOrder.every((/** @type {string} */ t) => song().tracks[t].mixer === 0),
@@ -418,6 +427,7 @@ async function main() {
   await checkItem95(win, d, { check, sleep, until, shown });
   await checkItem124(win, d, { check, sleep, until, shown });
   await checkItem133(win, d, { check, sleep, until, shown });
+  await checkItem134(win, d, { check, sleep, until, shown });
   await checkBatch6(win, d);
   await checkTouch(win, d, { check, sleep, until, shown });
   // Item 64, phone mode part 2: in frames of their own.
@@ -3476,27 +3486,27 @@ async function checkBatch5a(win, d) {
   const hintGrid = d.hints && d.hints.about ? JSON.stringify(d.hints.about(page.querySelector('.shape-steps'))) : '';
   check('batch 5a (28 H): the hint bar names the tools and the Steps box', /Step tool/.test(hintStep) && /steps/i.test(hintGrid), hintStep.slice(0, 120) + ' / ' + hintGrid.slice(0, 120));
 
-  // ---- the velocity curve's page: the same strip, on the curve
-  const pages = doc.querySelectorAll('.mz-lfo .lfo-page');
-  const curveAt = [...pages].findIndex((p) => p.classList.contains('curve-page'));
-  const cpage = curveAt >= 0 ? await lfoPage(curveAt) : null;
-  const ccanvas = cpage ? cpage.querySelector('.lfo-editor canvas') : null;
-  if (cpage && ccanvas) {
+  // ---- the velocity curve (item 134: in the Velocity / Note zone, its helpers in its ⋯ menu)
+  d.act('bandTab', { zone: 'note', id: '0' });
+  await shown(d);
+  const cmore = doc.querySelector('.mz-note .note-page:not([hidden]) [data-menu="crv:0"]');
+  if (cmore) {
     const lfoBefore = JSON.stringify(t().lfos);
-    const c0 = JSON.parse(JSON.stringify(t().curves[0]));
-    const rampUp = cpage.querySelector('.shape-tool[data-tool="rampUp"]');
-    press(win, rampUp);
+    d.store.request({ op: 'curveSet', trackId: synth, index: 0, shape: { points: [{ x: 0, y: 0, curve: 0 }, { x: 0.5, y: 0.2, curve: 0 }, { x: 1, y: 1, curve: 0 }] } });
     await shown(d);
-    await draw(ccanvas, 0.1, 0.5, 0.1, 0.5);
-    const c1 = t().curves[0];
-    press(win, cpage.querySelector('.shape-do[data-do="invert"]'));
+    const c1 = JSON.parse(JSON.stringify(t().curves[0]));
+    press(win, cmore);
+    await shown(d);
+    const inv = [...doc.querySelectorAll('.band-menu-sheet .shape-do[data-do="invert"]')].find((e) => /** @type {any} */ (e).getClientRects().length > 0);
+    if (inv) press(win, inv);
     await shown(d);
     const c2 = t().curves[0];
-    check('batch 5a (28 H): the velocity curve\'s page has the strip too (no Clear: it has Straight): Ramp up draws a ramp on its first step, Invert turns it over; the LFOs stay',
-      !cpage.querySelector('.shape-do[data-do="clear"]') && near(yAt(c1, 0.001), 0) && near(yAt(c1, 0.249), 0.5) && JSON.stringify(c1) !== JSON.stringify(c0) &&
+    check('batch 5a (28 H) / item 134: the velocity curve\'s ⋯ menu has Straight, Flip, Invert and Mirror (no Clear); Invert turns the curve over; the LFOs stay',
+      !!inv && !doc.querySelector('.band-menu-sheet .shape-do[data-do="clear"]') && !!doc.querySelector('.band-menu-sheet .curve-reset') &&
       c2.points.every((/** @type {any} */ p, /** @type {number} */ i) => Math.abs(p.y - (1 - c1.points[i].y)) < 1e-12) && JSON.stringify(t().lfos) === lfoBefore,
-      JSON.stringify({ c1: c1.points.length, a: yAt(c1, 0.001), b: yAt(c1, 0.249) }));
-  } else check('batch 5a (28 H): the velocity curve\'s page shows', false, String(curveAt));
+      JSON.stringify({ inv: !!inv, c1: c1.points.map((/** @type {any} */ p) => p.y), c2: c2.points.map((/** @type {any} */ p) => p.y) }));
+    d.act('cancel');
+  } else check('batch 5a (28 H) / item 134: the velocity curve shows in the Velocity / Note zone, with its ⋯ menu', false);
   press(win, doc.querySelector('.mz-lfo .shape-tool[data-tool="point"]') || tool('point'));
   await lfoPage(0);
 
