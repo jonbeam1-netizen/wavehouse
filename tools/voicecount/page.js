@@ -52,6 +52,7 @@ const ACTION_STOP = 'stop';
 const ACTION_REAL = 'real';
 const ACTION_EXTRAS = 'extras';
 const ACTION_SAMPLER = 'sampler';
+const ACTION_LAYERED = 'layered';
 
 /** @type {Map<number, RealResult>} */
 const real = new Map();
@@ -201,11 +202,12 @@ async function measureReal(unison, extra) {
  * first second left out.
  * @param {any} song
  * @param {any[]} events
+ * @param {any} [data]   loadData() result to play with (left out: the game's own)
  * @returns {Promise<number>}
  */
-async function loadOf(song, events) {
-  const engine = new Engine({ muted: true, volume: 0, data: gameData.engine });
-  const r = await engine.renderOfflineDetailed(gameData.defs, song, events, cfg.quick.seconds, cfg.sampleRate);
+async function loadOf(song, events, data) {
+  const engine = new Engine({ muted: true, volume: 0, data: (data || gameData).engine });
+  const r = await engine.renderOfflineDetailed((data || gameData).defs, song, events, cfg.quick.seconds, cfg.sampleRate);
   const meters = r.meters;
   const first = meters[Math.max(0, meters.findIndex((m) => m.frames >= cfg.sampleRate))];
   const last = meters[meters.length - 1];
@@ -333,6 +335,85 @@ async function measureExtras() {
 
 /** @type {Object<string, number>|null} */
 let extras = null;
+
+/**
+ * Item 145: what the layered drum voice costs. The test recipes of layeredRecipes.json are loaded as
+ * candidate drum types (the audition page's way); for each, every voice of a drum track rings it at
+ * once (as "one drum hit while it rings", which rings the old cymbal), and a busy pattern is played
+ * on a kit of layered kick, snare, closed and open hat and clap. Silent.
+ * @returns {Promise<{unit: number, hits: Object<string, number>, busyOld: number, busyLayered: number}>}
+ */
+async function measureLayered() {
+  if (!gameData) gameData = await loadData();
+  const fixture = await (await fetch(new URL('./layeredRecipes.json', import.meta.url))).json();
+  const data = await loadData({ drumCandidates: fixture.candidates });
+  const defs = data.defs;
+  const types = defs.drums.types;
+  const pool = data.engine.tuning.engine.drums.voicesPerTrack;
+  /** @param {Object<string, number>} params @returns {any} */
+  const drumSong = (params) => {
+    const song = createSong(defs);
+    const track = createTrack(defs, 'drums', 'd', 'd', 1);
+    track.params['kit.decay'] = 4;
+    Object.assign(track.params, params);
+    applyEdit(song, { op: 'trackAdd', track }, defs);
+    return song;
+  };
+  const hits = [];
+  for (let i = 0; i < pool; i++) hits.push({ time: 0.9, type: 'noteOn', trackId: 'd', pitch: 36 + 9, vel: 0.8 });
+  const empty = await loadOf(drumSong({}), [], data);
+  const unit = ((await loadOf(drumSong({}), hits, data)) - empty) / pool;
+  /** @type {Object<string, number>} */
+  const each = {};
+  for (const c of fixture.candidates) {
+    const t = types.findIndex((x) => x.id === c.id);
+    each[c.id] = ((await loadOf(drumSong({ 'cymbal.type': t }), hits, data)) - empty) / pool;
+  }
+  // The busy pattern of "effects and drums", old kit and layered kit.
+  /** @param {Object<string, number>} params @returns {any} */
+  const busySong = (params) => {
+    const song = drumSong(params);
+    song.bpm = cfg.extras.drumBpm;
+    /** @type {Object<string, any>} */
+    const pnotes = {};
+    let k = 0;
+    for (let s = 0; s < 16; s++) {
+      const add = (/** @type {number} */ pad) => { pnotes['n' + k] = { id: 'n' + k, start: s * 24, length: 12, pitch: 36 + pad, vel: 0.8 }; k++; };
+      add(4);
+      if (s % 4 === 0) add(0);
+      if (s % 8 === 4) add(1);
+      if (s % 3 === 0) add(2);
+      if (s === 14) add(5);
+    }
+    applyEdit(song, { op: 'patternAdd', pattern: { id: 'p', name: 'busy', lengthSteps: 16, parts: { d: { notes: pnotes } } } }, defs);
+    applyEdit(song, { op: 'placeAdd', placement: { id: 'pl', patternId: 'p', lane: 0, startStep: 0, lengthSteps: 256 } }, defs);
+    return song;
+  };
+  const play = [{ time: 0, type: 'session', op: { op: 'play', mode: 'song', fromStep: 0 } }];
+  const ty = (/** @type {string} */ id) => types.findIndex((x) => x.id === id);
+  const busyOld = await loadOf(busySong({}), play, data);
+  const busyLayered = await loadOf(busySong({ 'kick.type': ty('t-kick'), 'snare.type': ty('t-snare'), 'clap.type': ty('t-clap'), 'hatClosed.type': ty('t-hat'), 'hatOpen.type': ty('t-hat-open') }), play, data);
+  return { unit, hits: each, busyOld, busyLayered };
+}
+
+/** @type {{unit: number, hits: Object<string, number>, busyOld: number, busyLayered: number}|null} */
+let layeredCost = null;
+
+/** @returns {Promise<void>} */
+async function runLayered() {
+  if (busy) return;
+  busy = true;
+  status = 'Measuring the layered drums (silent)…';
+  draw();
+  try {
+    layeredCost = await measureLayered();
+    status = 'Layered drums measured.';
+  } catch (err) {
+    status = 'The layered drums could not be measured: ' + (err instanceof Error ? err.message : String(err));
+  }
+  busy = false;
+  draw();
+}
 
 /** @returns {Promise<void>} */
 async function runExtras() {
@@ -531,6 +612,13 @@ function resultText() {
     lines.push('One drum hit while it rings ' + percent(e.drumHit) + '. A busy drum track (' + e.hitsPerBar + ' hits a bar at ' + cfg.extras.drumBpm + ' bpm) ' + percent(e.busyDrums) + '.');
     lines.push('8 tracks each with a reverb and a delay: ' + percent(8 * (e.reverb + e.delay)) + ' of the core before any voices.');
   }
+  if (layeredCost) {
+    const c = layeredCost;
+    lines.push('Layered drums (item 145), one hit while it rings, against an old cymbal hit (' + percent(c.unit) + '): '
+      + Object.keys(c.hits).map((id) => id + ' ' + percent(c.hits[id]) + ' = ' + (c.unit > 0 ? (c.hits[id] / c.unit).toFixed(2) : '?') + ' x').join(', ') + '.');
+    lines.push('Busy drum track, old kit ' + percent(c.busyOld) + ', layered kick, snare, clap and hats ' + percent(c.busyLayered)
+      + (c.busyOld > 0 ? ' (' + (c.busyLayered / c.busyOld).toFixed(2) + ' x)' : '') + '.');
+  }
   if (samplerCost) {
     for (const [label, s] of [['plain', samplerCost.plain], ['with filter, mod envelope and LFO', samplerCost.full]]) {
       lines.push('Sampler voice, looped, ' + label + ': one voice ' + percent(s.costEach) + ', limit ' + s.limit + ', safe ' + s.safe + ' (measured with ' + s.voices + ' voices)');
@@ -554,6 +642,7 @@ function draw() {
   buttons.append(button('Measure the real synth (silent)', ACTION_REAL, false, busy));
   buttons.append(button('Measure effects and drums (silent)', ACTION_EXTRAS, false, busy));
   buttons.append(button('Measure the sampler (silent)', ACTION_SAMPLER, false, busy));
+  buttons.append(button('Measure layered drums (silent)', ACTION_LAYERED, false, busy));
   if (liveContext) buttons.append(button('Stop the live check', ACTION_STOP, false, false));
   page.append(buttons);
   page.append(el('p', 'tool-status', status));
@@ -601,7 +690,7 @@ function draw() {
     wrap.append(table);
     page.append(wrap);
   }
-  if (quick.size > 0 || real.size > 0 || extras || samplerCost) page.append(el('pre', '', resultText()));
+  if (quick.size > 0 || real.size > 0 || extras || samplerCost || layeredCost) page.append(el('pre', '', resultText()));
   root.replaceChildren(page);
 }
 
@@ -617,6 +706,7 @@ async function boot() {
     else if (action === ACTION_REAL) runReal();
     else if (action === ACTION_EXTRAS) runExtras();
     else if (action === ACTION_SAMPLER) runSampler();
+    else if (action === ACTION_LAYERED) runLayered();
     else if (action === ACTION_STOP) stopAsked = true;
     else if (action.startsWith(ACTION_LIVE)) runLive(Number(action.slice(ACTION_LIVE.length)));
   });
@@ -634,6 +724,8 @@ async function boot() {
         /** @returns {Promise<void>} everything: stand-in, real synth, effects and drums (all silent) */
         measureAll: async () => { await runMeasure(); await runReal(); await runExtras(); },
         extras: () => extras,
+        /** @returns {Promise<any>} item 145: the layered drums' cost (silent) */
+        measureLayered: async () => { await runLayered(); return layeredCost; },
         /** @returns {Promise<any>} the sampler's cost (silent) */
         measureSampler: async () => { await runSampler(); return samplerCost; },
         /** batch 5b: the real synth at one unison, with params of its own on top (silent) */

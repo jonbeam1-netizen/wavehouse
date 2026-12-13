@@ -167,6 +167,13 @@
       "attackMs": 0.4,
       "metalRatios": [1, 1.342, 1.811, 2.253, 2.792, 3.441],
       "bellRatio": 1.505,
+      "layered": {
+        "_about": "Item 145: the layered drum voice (engine/dsp/drumLayers.js; recipe format in ARCHITECTURE.md). maxLayers per recipe; velDb the default level range of a velocity-0 hit; satDriveMax how hard drive 1 pushes a saturation stage; metalRatios our own default ratios of the six metal squares.",
+        "maxLayers": 8,
+        "velDb": 18,
+        "satDriveMax": 8,
+        "metalRatios": [1, 1.383, 1.719, 2.137, 2.582, 3.211]
+      },
       "pads": {
         "kick": { "model": "kick", "gainDb": 0, "hz": 52, "sweep": 5, "sweepMs": 35, "decayMs": 450, "clickMs": 3 },
         "snare": { "model": "snare", "gainDb": -1.5, "hz": 185, "ratio": 1.62, "bodyMs": 110, "noiseHz": 3000, "decayMs": 170, "clickMs": 2 },

@@ -1,0 +1,99 @@
+{
+  "about": "Item 145: test recipes for the layered drum voice (engine/dsp/drumLayers.js), used by the voice count page (what a layered hit costs) and the engine check group 'drumlayers'. Not game sounds and not tuned by ear: they only use every part of the voice once. Ids start with t- so they never clash with a drum type.",
+  "candidates": [
+    {
+      "id": "t-kick", "name": "Test kick", "icon": "kick",
+      "recipe": {
+        "velDb": 18, "boostDb": 3, "boostMs": 12, "varyCents": 4, "varyDb": 0.4,
+        "layers": [
+          { "kind": "tone", "hz": 50, "fastSt": 24, "fastMs": 6, "slowSt": 7, "slowMs": 45, "holdMs": 15, "decayMs": 280, "sat": "asym", "drive": 0.3, "velPitch": 0.6 },
+          { "kind": "tone", "wave": "tri", "hz": 140, "slowSt": 5, "slowMs": 30, "decayMs": 40, "level": 0.3 },
+          { "kind": "tick", "mode": "noise", "hz": 3500, "ms": 4, "level": 0.25, "dry": 1, "velDb": 12 }
+        ],
+        "knobs": [
+          { "knob": "tone", "layer": 0, "key": "slowSt", "at0": 0.4, "at1": 2, "how": "mul" },
+          { "knob": "snap", "layer": 2, "key": "level", "at0": 0.01, "at1": 3, "how": "mul" },
+          { "knob": "color", "layer": 0, "key": "slowMs", "at0": 0.5, "at1": 2, "how": "mul" }
+        ]
+      }
+    },
+    {
+      "id": "t-kick-hard", "name": "Test hard kick", "icon": "kick",
+      "recipe": {
+        "gainDb": -4, "sat": "hard", "drive": 0.6, "preHz": 700, "preDb": 6, "sat2": "fold", "drive2": 0.3, "lowpassHz": 9000,
+        "layers": [
+          { "kind": "tone", "hz": 55, "slowSt": 24, "slowMs": 150, "holdMs": 300, "decayMs": 200, "sinkCents": -30, "sinkMs": 400 },
+          { "kind": "tick", "mode": "chirp", "hz": 1200, "toHz": 200, "ms": 10, "level": 0.6, "dry": 1 },
+          { "kind": "tick", "mode": "pulse", "hz": 2000, "level": 0.5, "dry": 1, "velDb": 10 }
+        ]
+      }
+    },
+    {
+      "id": "t-snare", "name": "Test snare", "icon": "snare",
+      "recipe": {
+        "gainDb": -2, "velDb": 16, "sat": "soft", "drive": 0.2, "highpassHz": 90, "varyCents": 6, "varyDb": 0.5, "varyBright": 0.08,
+        "layers": [
+          { "kind": "tone", "hz": 185, "slowSt": 3, "slowMs": 20, "decayMs": 110, "velPitch": 0.5 },
+          { "kind": "tone", "hz": 330, "slowSt": 3, "slowMs": 20, "decayMs": 70, "level": 0.6 },
+          { "kind": "noise", "filter": "high", "cutHz": 1500, "filter2": "low", "cut2Hz": 9000, "toHz": 0, "decayMs": 180, "level": 0.8, "delayMs": 1, "velBright": 0.5, "velLength": 0.7 },
+          { "kind": "noise", "pink": 1, "filter": "low", "cutHz": 9000, "toHz": 5000, "moveMs": 80, "decayMs": 150, "tailAt": 0.2, "tailMs": 260, "level": 0.5, "velBright": 0.5 },
+          { "kind": "tick", "mode": "pulse", "hz": 1500, "level": 0.4, "dry": 1, "velDb": 10 }
+        ],
+        "knobs": [ { "knob": "tone", "layer": 2, "key": "cutHz", "at0": 0.5, "at1": 2, "how": "mul" } ]
+      }
+    },
+    {
+      "id": "t-clap", "name": "Test clap", "icon": "clap",
+      "recipe": {
+        "gainDb": -2, "varyTime": 0.15, "varyDb": 0.5,
+        "layers": [
+          { "kind": "noise", "filter": "band", "cutHz": 1200, "q": 1.2, "bursts": 4, "burstGapMs": 11, "burstJitterMs": 1.5, "burstMs": 8, "decayMs": 180, "velBright": 0.6 },
+          { "kind": "noise", "filter": "band", "cutHz": 2400, "q": 1, "bursts": 4, "burstGapMs": 11, "burstJitterMs": 1.5, "burstMs": 7, "decayMs": 120, "level": 0.6, "velBright": 0.6 }
+        ]
+      }
+    },
+    {
+      "id": "t-hat", "name": "Test closed hat", "icon": "hatClosed",
+      "recipe": {
+        "gainDb": -6, "velDb": 18, "varyDb": 0.6, "varyBright": 0.05,
+        "layers": [
+          { "kind": "metal", "hz": 410, "ring": 1, "filter": "high", "cutHz": 7500, "decayMs": 45, "velBright": 0.6, "velLength": 0.6 },
+          { "kind": "metal", "source": 0, "filter": "band", "cutHz": 4200, "q": 1.2, "decayMs": 25, "level": 0.5 },
+          { "kind": "noise", "filter": "high", "cutHz": 9000, "decayMs": 40, "level": 0.3, "velBright": 0.6 }
+        ]
+      }
+    },
+    {
+      "id": "t-hat-open", "name": "Test open hat", "icon": "hatOpen",
+      "recipe": {
+        "gainDb": -7,
+        "layers": [
+          { "kind": "metal", "hz": 410, "ring": 1, "filter": "high", "cutHz": 7500, "toHz": 6000, "moveMs": 300, "decayMs": 380 },
+          { "kind": "metal", "source": 0, "filter": "band", "cutHz": 4200, "q": 1.2, "decayMs": 180, "level": 0.5 }
+        ]
+      }
+    },
+    {
+      "id": "t-crash", "name": "Test crash", "icon": "cymbal",
+      "recipe": {
+        "gainDb": -8, "maxMs": 5000,
+        "layers": [
+          { "kind": "metal", "hz": 300, "ring": 1, "noise": 0.2, "filter": "band", "cutHz": 3500, "q": 0.8, "attackMs": 8, "decayMs": 2400 },
+          { "kind": "metal", "source": 0, "filter": "high", "cutHz": 7000, "decayMs": 1400, "level": 0.7 },
+          { "kind": "metal", "source": 0, "filter": "band", "cutHz": 900, "q": 1.5, "decayMs": 600, "level": 0.3 },
+          { "kind": "noise", "filter": "high", "cutHz": 3000, "decayMs": 120, "level": 0.5 }
+        ]
+      }
+    },
+    {
+      "id": "t-bell", "name": "Test bell", "icon": "bell",
+      "recipe": {
+        "gainDb": -6,
+        "layers": [
+          { "kind": "tone", "hz": 820, "fmRatio": 1.41, "fmAmount": 3, "fmDecayMs": 120, "decayMs": 600 },
+          { "kind": "tone", "hz": 1234, "fmRatio": 2.76, "fmAmount": 1.5, "fmDecayMs": 80, "decayMs": 400, "level": 0.5 }
+        ]
+      }
+    }
+  ]
+}

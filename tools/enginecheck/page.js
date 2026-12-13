@@ -27,6 +27,7 @@ import { checkLive } from './livecheck.js';
 import { checkNoteValues } from './notecheck.js';
 import { checkAutomation } from './autocheck.js';
 import { checkDrumTypes } from './drumtypecheck.js';
+import { checkDrumLayers } from './drumlayercheck.js';
 import { checkNewEffects } from './newfxcheck.js';
 import { checkSquash } from './squashcheck.js';
 import { checkItem118 } from './item118check.js';
@@ -1665,6 +1666,11 @@ async function run() {
       /** @type {any} */ (window).GAME.debug.engineCheck.drumPrints = () => JSON.stringify(Object.assign({
         about: 'Fingerprints of the drum types and kits of item 61 (tools/enginecheck/drumtypecheck.js), recorded with the engine that added them. Re-record only on purpose.',
       }, prints));
+    }
+    // Item 145: the layered drum voice and the audition page's candidates (also ?only=drumlayers).
+    if (want('drums') || want('drumlayers')) {
+      say('Layered drums of item 145…');
+      /** @type {any} */ (window).GAME.debug.engineCheck.drumLayerCosts = await checkDrumLayers(record, data);
     }
     if (want('sampler')) {
       say('Sampler and sound bank…');

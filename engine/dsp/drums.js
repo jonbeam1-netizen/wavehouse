@@ -45,6 +45,10 @@
 //   velPitch, velDecay, velTone   how much a softer hit changes pitch, length and tone (a full
 //              hit always sounds as the knobs say).
 //
+// Item 145: a drum type whose numbers say { model: 'layered', recipe } is played by the layered
+// voice of drumLayers.js instead (its own pool of voices; the old models above are untouched, so a
+// kit without a layered type plays exactly as before). The pad knobs work on it the same way.
+//
 // A pad may instead play a sound from the sound bank (song format 6: track.padSounds), as a
 // one-shot: a SampleHit below, using the pad's level, pan, tune (and the kit's), decay (under 1 it
 // shortens the sound with a fade; the sound is never longer than it is), drive, velocity to pitch
@@ -53,6 +57,7 @@ import { makeParamMap } from './paramMap.js';
 import { softClip } from './filter.js';
 import { readAt, levelFor, layerFor } from './soundBank.js';
 import { soundKey, panGainLeft, panGainRight } from '../../song/song.js';
+import { LayeredVoice, compileRecipe, startHit, renderHit, makeScratch } from './drumLayers.js';
 
 /** @typedef {import('../../song/song.js').Track} Track */
 /** @typedef {import('../../song/song.js').ParamDef} ParamDef */
@@ -390,6 +395,27 @@ export class DrumTrack {
     this.edgeSamples = Math.max(1, ((typeof sn.edgeMs === 'number' ? sn.edgeMs : 0.5) * sampleRate) / 1000);
     this.decayKnee = typeof sn.padDecayKnee === 'number' ? sn.padDecayKnee : 0.7;
     this.maxStep = typeof sn.maxStep === 'number' ? sn.maxStep : 64;
+    // Item 145: the layered types' recipes, and voices for them only when the kit has one.
+    const ln = this.dn.layered && typeof this.dn.layered === 'object' ? this.dn.layered : {};
+    const book = this.dn.recipes && typeof this.dn.recipes === 'object' ? this.dn.recipes : {};
+    /** @type {(import('./drumLayers.js').CompiledRecipe|null)[]} */
+    this.recipes = this.models.map((m) => {
+      if (!m || m.model !== 'layered') return null;
+      const r = typeof m.recipe === 'string' ? (Object.prototype.hasOwnProperty.call(book, m.recipe) ? book[m.recipe] : null) : m.recipe;
+      return compileRecipe(r, ln);
+    });
+    const maxLayers = typeof ln.maxLayers === 'number' ? ln.maxLayers : 8;
+    /** @type {LayeredVoice[]} */
+    this.layered = [];
+    if (this.recipes.some((r) => r !== null)) for (let i = 0; i < pool; i++) this.layered.push(new LayeredVoice(maxLayers));
+    this.scratch = this.layered.length ? makeScratch(Math.max(128, block), maxLayers) : null;
+    this.maxLayers = maxLayers;
+    /** layered hits so far: each hit's variation seed */
+    this.hitCount = 0;
+    /** @type {import('./drumLayers.js').HitSetup} reused for every layered hit */
+    this.setup = { sr: sampleRate, vel: 1, tone: 0.5, snap: 0.5, color: 0.5, pitchMul: 1, dm: 1, sweepSt: 0, sweepTime: 1,
+      sweepMs: typeof this.dn.sweepMs === 'number' ? this.dn.sweepMs : 40, seed: 0, push: 0, after: 1,
+      driveMax: typeof ln.satDriveMax === 'number' ? ln.satDriveMax : 8 };
   }
 
   /**
@@ -437,6 +463,7 @@ export class DrumTrack {
     let c = 0;
     for (const v of this.voices) if (v.active) c++;
     for (const h of this.hits) if (h.active) c++;
+    for (const v of this.layered) if (v.active) c++;
     return c;
   }
 
@@ -459,6 +486,12 @@ export class DrumTrack {
     // A pad that plays a sound from the bank.
     if (this.padKeys[pad] !== '') { this.hitSound(pad, vel); return; }
     if (!this.models[this.typeOf(pad)]) return;
+    // Item 145: a layered type plays on its own voices.
+    const layeredType = this.typeOf(pad);
+    if (this.models[layeredType].model === 'layered') {
+      if (this.recipes[layeredType]) this.hitLayered(pad, layeredType, Math.max(0, Math.min(1, vel)));
+      return;
+    }
     this.chokeFor(pad);
     let voice = null;
     for (const v of this.voices) if (!v.active) { voice = v; break; }
@@ -486,21 +519,25 @@ export class DrumTrack {
     if (cuts > 0) {
       for (const v of this.voices) if (v.active && v.pad !== pad && v.group === cuts && v.chokeStep === 0) { v.choke = 1; v.chokeStep = 1 / chokeSamples; }
       for (const h of hits) if (h.active && h.pad !== pad && h.group === cuts && h.chokeStep === 0) { h.choke = 1; h.chokeStep = 1 / chokeSamples; }
+      for (const v of this.layered) if (v.active && v.pad !== pad && v.group === cuts && v.chokeStep === 0) { v.choke = 1; v.chokeStep = 1 / chokeSamples; }
     }
     const S = this.padSlots[pad];
     if (S.selfCut >= 0 && this.base[S.selfCut] >= 0.5) {
       for (const v of this.voices) if (v.active && v.pad === pad && v.chokeStep === 0) { v.choke = 1; v.chokeStep = 1 / chokeSamples; }
       for (const h of hits) if (h.active && h.pad === pad && h.chokeStep === 0) { h.choke = 1; h.chokeStep = 1 / chokeSamples; }
+      for (const v of this.layered) if (v.active && v.pad === pad && v.chokeStep === 0) { v.choke = 1; v.chokeStep = 1 / chokeSamples; }
     }
     // Every voice busy: the oldest hit (it has faded the most) fades out quickly.
     let sounding = 0;
     for (const v of this.voices) if (v.active && v.chokeStep === 0) sounding++;
     for (const h of hits) if (h.active && h.chokeStep === 0) sounding++;
+    for (const v of this.layered) if (v.active && v.chokeStep === 0) sounding++;
     if (sounding >= this.dn.voicesPerTrack) {
-      /** @type {DrumVoice|SampleHit|null} */
+      /** @type {DrumVoice|SampleHit|LayeredVoice|null} */
       let oldest = null;
       for (const v of this.voices) if (v.active && v.chokeStep === 0 && (!oldest || v.order < oldest.order)) oldest = v;
       for (const h of hits) if (h.active && h.chokeStep === 0 && (!oldest || h.order < oldest.order)) oldest = h;
+      for (const v of this.layered) if (v.active && v.chokeStep === 0 && (!oldest || v.order < oldest.order)) oldest = v;
       if (oldest) { oldest.choke = 1; oldest.chokeStep = 1 / chokeSamples; }
     }
   }
@@ -571,6 +608,58 @@ export class DrumTrack {
   }
 
   /**
+   * Item 145: one hit of a pad whose drum type is layered (drumLayers.js), with every pad knob
+   * read as for the old drums.
+   * @param {number} pad
+   * @param {number} type
+   * @param {number} vel   0..1
+   * @returns {void}
+   */
+  hitLayered(pad, type, vel) {
+    const rec = /** @type {import('./drumLayers.js').CompiledRecipe} */ (this.recipes[type]);
+    this.chokeFor(pad);
+    let voice = null;
+    for (const v of this.layered) if (!v.active) { voice = v; break; }
+    if (!voice) {
+      // No spare voice left (very fast playing): the hit that has faded the most is reused.
+      voice = this.layered[0];
+      for (const v of this.layered) if (v.chokeStep > 0 && (voice.chokeStep === 0 || v.choke < voice.choke)) voice = v;
+      if (voice.chokeStep === 0) for (const v of this.layered) if (v.order < voice.order) voice = v;
+    }
+    const S = this.padSlots[pad];
+    const K = this.kitSlots;
+    const soft = vel - 1;
+    const s = this.setup;
+    s.vel = vel;
+    const velTone = this.get(S.velTone, 0);
+    s.tone = this.get(S.tone, 0.5);
+    if (velTone !== 0) s.tone = Math.max(0, Math.min(1, s.tone + velTone * soft * this.dn.velToneRange));
+    s.snap = this.get(S.snap, 0.5);
+    s.color = this.get(S.color, 0.5);
+    s.pitchMul = Math.pow(2, (this.get(S.tune, 0) + this.get(K.tune, 0) + this.get(S.velPitch, 0) * soft * this.dn.velPitchSt + this.noteSemis) / 12);
+    let dm = this.get(S.decay, 1) * this.get(K.decay, 1);
+    const velDecay = this.get(S.velDecay, 0);
+    if (velDecay !== 0) dm *= Math.max(0.1, 1 + velDecay * soft * this.dn.velDecayRange);
+    s.dm = dm;
+    s.sweepSt = this.get(S.sweep, 0);
+    s.sweepTime = this.get(S.sweepTime, 1);
+    s.seed = (this.hitCount * 7919 + type * 104729 + 1) | 0;
+    this.hitCount++;
+    const drive = this.get(S.drive, 0);
+    if (drive > 1e-4) { s.push = 1 + drive * this.dn.driveMax; s.after = 1 / Math.sqrt(s.push); } else { s.push = 0; s.after = 1; }
+    const gain = startHit(voice, rec, s);
+    voice.pad = pad;
+    voice.order = this.nextOrder++;
+    voice.group = this.groupOf(pad);
+    voice.choke = 1;
+    voice.chokeStep = 0;
+    const level = this.get(S.level, 0.8) * gain * this.padGain[type];
+    const pan = Math.max(-1, Math.min(1, this.notePan !== 0 ? this.get(S.pan, 0) + this.notePan : this.get(S.pan, 0)));
+    voice.gL = level * panGainLeft(pan, this.panEven);
+    voice.gR = level * panGainRight(pan, this.panEven);
+  }
+
+  /**
    * The drum a pad plays: an index into the drum types (its own unless the pad was set to another).
    * @param {number} pad
    * @returns {number}
@@ -610,6 +699,7 @@ export class DrumTrack {
     const steps = 1 / ((this.numbers.panicFadeMs * this.sr) / 1000);
     for (const v of this.voices) if (v.active && v.chokeStep === 0) { v.choke = 1; v.chokeStep = steps; }
     for (const h of this.hits) if (h.active && h.chokeStep === 0) { h.choke = 1; h.chokeStep = steps; }
+    for (const v of this.layered) if (v.active && v.chokeStep === 0) { v.choke = 1; v.chokeStep = steps; }
   }
 
   /**
@@ -879,6 +969,15 @@ export class DrumTrack {
       if (!h.active) continue;
       h.render(outL, outR, at, n);
       if (h.active) sounding++;
+    }
+    if (this.layered.length) {
+      const sc = /** @type {import('./drumLayers.js').HitScratch} */ (this.scratch);
+      if (sc.mix.length < n) this.scratch = makeScratch(n, this.maxLayers);
+      for (const v of this.layered) {
+        if (!v.active) continue;
+        renderHit(v, outL, outR, at, n, this.sr, /** @type {import('./drumLayers.js').HitScratch} */ (this.scratch));
+        if (v.active) sounding++;
+      }
     }
     const share = Math.min(1, n / Math.max(1, (this.numbers.smoothMs * this.sr) / 1000));
     const vol0 = this.volNow;
