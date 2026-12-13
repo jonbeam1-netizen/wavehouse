@@ -364,8 +364,9 @@ export function startPointer(deps) {
       return;
     }
     // Item 134 (B3): Shift + Alt + click on a knob's modulation ring switches that route between
-    // one way and both ways.
-    if (K(ev).altKey && K(ev).shiftKey && kind === 'knob' && el instanceof HTMLElement) {
+    // one way and both ways. The click may land on the knob or on the ring itself (an SVG part:
+    // an Element with the same data, not an HTMLElement).
+    if (K(ev).altKey && K(ev).shiftKey && kind === 'knob' && el instanceof Element) {
       const ring = (el.dataset.scope || '').startsWith('mod:') ? el : el.querySelector('[data-control][data-scope^="mod:"]');
       if (ring instanceof Element && /** @type {HTMLElement} */ (ring).dataset.param) {
         emit(ACTION_MOD_WAY, { id: /** @type {HTMLElement} */ (ring).dataset.param, scope: /** @type {HTMLElement} */ (ring).dataset.scope });
