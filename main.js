@@ -303,8 +303,9 @@ async function boot() {
     if (ui.screen === 'work') {
       const w = workspace;
       // Item 116: the sound thread reports the in and out levels of the effects with an open
-      // window (nothing is sent while the list stays the same).
-      if (k.has('all') || k.has('layout') || k.has('inst')) {
+      // window (nothing is sent while the list stays the same). An effect added, removed or moved
+      // (also a friend's edit, also undo) redraws 'fx' or 'mixer': the list is built again then too.
+      if (k.has('all') || k.has('layout') || k.has('inst') || k.has('fx') || k.has('mixer')) {
         const open = windows.fx.ids().filter((id) => windows.isShown(id)).map((id) => windows.fx.fxOf(id)).filter((f) => !!f);
         // Item 134 B6: a shown instrument window on its Effects page meters every effect of its track.
         const su = /** @type {any} */ (ui).synthUi;
