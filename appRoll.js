@@ -20,7 +20,7 @@
 // (slice), a double-click opens the note properties box (uiState.noteProps; its values are
 // paramChange with scope 'note'). Each is one undo step, sent to friends as plain note edits.
 
-import { TICKS_PER_STEP, STEPS_PER_BAR, MAX_PATTERN_STEPS, RANGES, DEFAULTS, playsKeys, noteValues } from './song/song.js';
+import { TICKS_PER_STEP, STEPS_PER_BAR, MAX_PATTERN_STEPS, RANGES, DEFAULTS, playsKeys, noteValues, notStacked, partView } from './song/song.js';
 import { patternAt, rollTopRow } from './view/patterns.js';
 import { LANES, MIN_VEL } from './view/seqLane.js';
 import { SNAPS, ROLL_TOOLS, ROLL_ZOOM, ROLL_MIN_NOTE, STRUM_AMOUNTS, ARP_DIRS, followPage } from './uiState.js';
@@ -768,17 +768,23 @@ export function createRollActions(deps) {
     const barTicks = STEPS_PER_BAR * TICKS_PER_STEP;
     const at = pat.id === clip.from ? (ui.pasteAt || 0) : Math.floor(Math.max(0, ui.roll.scrollX) / STEPS_PER_BAR) * barTicks;
     clip.from = pat.id;
+    // Item 100: a copy never lands exactly on top of a note (same pitch, same start): that one is
+    // left out, and each add says so (ifFree), so a friend's note there at the same moment counts too.
+    const there = pat.isNew ? null : partView(store.song, pat.id, pat.trackId);
+    const wanted = clip.notes.map((/** @type {any} */ n) => Object.assign({}, n, { start: at + n.start, pitch: clamp(n.pitch, r.lo, r.hi) }));
+    const fresh = notStacked(there ? there.notes : null, wanted);
+    if (!fresh.length) { deps.say('Those notes are already there.'); ui.pasteAt = at + clip.span; return; }
     /** @type {string[]} */
     const ids = [];
-    for (const n of clip.notes) {
+    for (const n of fresh) {
       const id = store.newId();
       ids.push(id);
-      const start = at + n.start;
       /** @type {any} */
-      const note = Object.assign({ id, start, length: n.length, pitch: clamp(n.pitch, r.lo, r.hi), vel: n.vel }, noteValues(n));
-      edits.push({ op: 'noteAdd', patternId: pat.id, trackId: pat.trackId, note });
+      const note = Object.assign({ id, start: n.start, length: n.length, pitch: n.pitch, vel: n.vel }, noteValues(n));
+      edits.push({ op: 'noteAdd', patternId: pat.id, trackId: pat.trackId, note, ifFree: { from: n.start, to: n.start + 1, how: 'starts' } });
     }
-    if (!send(edits)) { deps.say('This pattern cannot take more notes.', true); return; }
+    if (!send(edits)) { deps.say(there ? 'Those notes could not go in: the pattern is full, or a friend just put a note there.' : 'This pattern cannot take more notes.', true); return; }
+    if (fresh.length < wanted.length) deps.say((wanted.length - fresh.length) + ' of the notes were already there: left out, so no note is doubled.');
     ui.roll.sel = new Set(ids);
     ui.pasteAt = at + clip.span;
     ui.focus = 'roll';

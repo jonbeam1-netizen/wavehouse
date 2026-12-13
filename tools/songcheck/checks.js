@@ -6,7 +6,7 @@ import {
   mixerAudible, anyMixerSolo, mixerLabel,
   DRUM_BASE_PITCH, FORMAT, OLDEST_FORMAT, TICKS_PER_STEP, RANGES, DEFAULTS, MAX_MARKERS, MAX_PATTERN_STEPS, MAX_SONG_STEPS, MAX_PLACEMENTS,
   effectiveSwing, swingPosition, swingDelaySteps, rowLengthSteps, hasRowLength, repeatHitLength,
-  placementOffset, placementPatternStep, partOf, partView, patternLabel, patternIsEmpty,
+  placementOffset, placementPatternStep, partOf, partView, patternLabel, patternIsEmpty, notStacked,
   soundKey, defaultSoundRef, soundLabel, playsKeys, isTrackKind, paramDefsFor, pitchRange,
   soundUsers, soundsTotalBytes, SOUND_KINDS, SOUND_ID_LENGTH, arpOn,
 } from '../../song/song.js';
@@ -2985,6 +2985,68 @@ export function runChecks(recorded) {
     d.G.undo(); d.flush();
     const t = d.G.song.tracks.A;
     ok(t.preset.name === 'Random', 'name ' + t.preset.name);
+    return same(d);
+  });
+
+  r.group = '8h. Item 100: duplicate and paste never put a note exactly on top of another';
+  /**
+   * The noteAdds a paste of `notes` into P1 / A sends (appRoll.js paste): the stacked ones left out
+   * by notStacked, each with ifFree on its own start.
+   * @param {any} song
+   * @param {{pitch: number, start: number}[]} notes
+   * @param {string} tag
+   * @returns {any[]}
+   */
+  const pasteEdits = (song, notes, tag) => notStacked(song.patterns.P1.parts.A ? song.patterns.P1.parts.A.notes : null, notes)
+    .map((n, i) => ({ op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: tag + i, start: n.start, length: 24, pitch: n.pitch, vel: 0.5 }, ifFree: { from: n.start, to: n.start + 1, how: 'starts' } }));
+  /** @param {any} song @returns {number} notes that share pitch and start with another */
+  const stacked = (song) => {
+    const seen = new Set();
+    let n = 0;
+    for (const p of Object.values(song.patterns)) for (const part of Object.values(/** @type {any} */ (p).parts)) for (const x of Object.values(/** @type {any} */ (part).notes)) {
+      const k = /** @type {any} */ (p).id + '|' + /** @type {any} */ (x).pitch + '|' + /** @type {any} */ (x).start;
+      if (seen.has(k)) n++; else seen.add(k);
+    }
+    return n;
+  };
+  r.check('notStacked leaves out a new note on the same pitch and start as a note there, and the second of two new ones on one spot; same pitch elsewhere and another pitch on the spot stay', () => {
+    const there = { a: { pitch: 60, start: 0 }, b: { pitch: 64, start: 48 } };
+    const got = notStacked(there, [{ pitch: 60, start: 0 }, { pitch: 60, start: 1 }, { pitch: 62, start: 0 }, { pitch: 64, start: 48 }, { pitch: 67, start: 96 }, { pitch: 67, start: 96 }]);
+    const none = notStacked(null, [{ pitch: 60, start: 0 }, { pitch: 60, start: 0 }]);
+    return JSON.stringify(got) === '[{"pitch":60,"start":1},{"pitch":62,"start":0},{"pitch":67,"start":96}]' && none.length === 1 || JSON.stringify(got) + ' / ' + none.length;
+  });
+  r.check('a paste whose notes land on notes already there (the duplicate tool on the same spot): only the free ones go in, one undo step takes them away, nothing stacked', () => {
+    const s = makeBase();
+    const before = hashSong(s);
+    // n1 (60 at 0) and n2 (64 at 48) are there: copies of both on their own places, plus one new note.
+    const edits = pasteEdits(s, [{ pitch: 60, start: 0 }, { pitch: 64, start: 48 }, { pitch: 67, start: 0 }], 'p');
+    ok(edits.length === 1 && edits[0].note.pitch === 67, 'sent ' + edits.length);
+    const undo = must(s, { op: 'batch', edits });
+    ok(stacked(s) === 0 && !!s.patterns.P1.parts.A.notes.p0, 'stacked ' + stacked(s));
+    must(s, undo);
+    return hashSong(s) === before || 'undo left a change';
+  });
+  r.check('a paste sent without leaving out the stacked notes is refused whole when applied (ifFree on every add): no note is doubled', () => {
+    const s = makeBase();
+    const before = hashSong(s);
+    const raw = [{ pitch: 60, start: 0 }, { pitch: 71, start: 24 }].map((n, i) => ({ op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'q' + i, start: n.start, length: 24, pitch: n.pitch }, ifFree: { from: n.start, to: n.start + 1, how: 'starts' } }));
+    ok(applyEdit(s, { op: 'batch', edits: raw }, defs) === null, 'the batch went in');
+    return hashSong(s) === before && stacked(s) === 0 || 'changed';
+  });
+  r.check('the same paste twice on one spot: the second puts nothing in (the screens say the notes are already there)', () => {
+    const s = makeBase();
+    const notes = [{ pitch: 72, start: 192 }, { pitch: 74, start: 216 }];
+    must(s, { op: 'batch', edits: pasteEdits(s, notes, 'x') });
+    const again = pasteEdits(s, notes, 'y');
+    return again.length === 0 && stacked(s) === 0 || 'sent again ' + again.length;
+  });
+  r.check('online: my paste and a friend\'s note on one of its spots at the same moment: only one note there on both PCs (mine refused whole and taken back)', () => {
+    const d = duo();
+    d.G.request({ op: 'batch', edits: pasteEdits(d.G.song, [{ pitch: 70, start: 120 }, { pitch: 72, start: 144 }], 'g1-p') });
+    d.H.request({ op: 'noteAdd', patternId: 'P1', trackId: 'A', note: { id: 'h-60', start: 120, length: 24, pitch: 70 }, ifFree: { from: 120, to: 144, how: 'covers' } });
+    d.flush();
+    ok(stacked(d.G.song) === 0 && stacked(d.H.song) === 0, 'stacked ' + stacked(d.G.song) + '/' + stacked(d.H.song));
+    ok(!!d.G.song.patterns.P1.parts.A.notes['h-60'] && !d.G.song.patterns.P1.parts.A.notes['g1-p1'], 'notes ' + Object.keys(d.G.song.patterns.P1.parts.A.notes).join());
     return same(d);
   });
 

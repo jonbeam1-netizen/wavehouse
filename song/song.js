@@ -733,6 +733,32 @@ export function noteValues(n) {
 }
 
 /**
+ * Item 100, "no stacked notes" for duplicate and paste: the new notes that would not land exactly
+ * on top of a note (the same pitch and the same start), neither one already there nor an earlier
+ * one of the list. The others are left out (a stacked copy only plays the same note twice as loud).
+ * The screens send what is left with `ifFree: { from: start, to: start + 1, how: 'starts' }` on each
+ * noteAdd, so a friend's note put on the same spot at the same moment is caught when applied too.
+ * @template {{pitch: number, start: number}} N
+ * @param {Object<string, {pitch: number, start: number}>|null|undefined} there  the part's notes now
+ * @param {N[]} adds
+ * @returns {N[]}
+ */
+export function notStacked(there, adds) {
+  /** @type {Set<string>} */
+  const taken = new Set();
+  if (there) for (const id of Object.keys(there)) taken.add(there[id].pitch + '|' + there[id].start);
+  /** @type {N[]} */
+  const out = [];
+  for (const n of adds) {
+    const key = n.pitch + '|' + n.start;
+    if (taken.has(key)) continue;
+    taken.add(key);
+    out.push(n);
+  }
+  return out;
+}
+
+/**
  * Length of a pattern in ticks.
  * @param {{lengthSteps: number}} pattern
  * @returns {number}
