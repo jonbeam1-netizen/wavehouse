@@ -148,3 +148,25 @@ html, body {
   .au-label { width: 40px; }
   .au-mine-name { padding-left: 46px; }
 }
+
+/* Compact layout (Jon, 2026-12-13: "make it more compact"). One line per sound; pad name, old and mine on one line. */
+.au-intro { font-size: 14px; }
+.au-kit-head { min-height: 44px; padding: 8px 12px; }
+.au-cards { display: block; padding: 0; }
+.au-card { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; border: 0; border-left: 3px solid var(--line-2); border-radius: 0; padding: 2px 0 2px 8px; margin: 2px 0; background: none; }
+.au-card.kept { border-left-color: var(--keep); background: var(--keep-fill); }
+.au-card.redo { border-left-color: var(--redo); background: var(--redo-fill); }
+.au-card-head { min-width: 150px; }
+.au-pad { font-size: 15px; }
+.au-row { margin: 2px 0; flex: 1; gap: 4px; }
+.au-sep { width: 6px; }
+.au-btn { min-height: 40px; min-width: 0; padding: 0 9px; font-size: 14px; }
+.au-btn.needs-mine:disabled { display: none; }
+.au-note { display: inline-block; width: auto; flex: 1 1 160px; min-height: 40px; height: 40px; margin: 0; padding: 8px; font-size: 14px; resize: none; }
+.au-note:focus { height: 84px; }
+.au-group { margin: 6px 0; padding: 6px 0 0; }
+.au-group-head { flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-bottom: 2px; }
+.au-group-name { font-size: 16px; min-width: 90px; }
+.au-group-head .au-label { width: auto; margin-left: 8px; }
+.au-letter { width: 22px; height: 22px; font-size: 13px; }
+.au-coming { color: var(--text-2); font-size: 14px; margin: 12px 2px; }

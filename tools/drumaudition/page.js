@@ -151,27 +151,22 @@ function card(row) {
   cards.set(row.key, c);
   const head = el('div', 'au-card-head');
   if (row.letter) head.append(el('span', 'au-letter', row.letter));
-  head.append(el('span', 'au-pad', row.soundName), el('span', 'au-sound', row.sound + ' r' + row.rev));
+  head.append(el('span', 'au-pad', row.soundName));
   c.append(head);
-  if (row.about) c.append(el('p', 'au-about', row.about));
   const stale = el('p', 'au-stale');
   stale.hidden = true;
   const warn = el('p', 'au-warn');
   warn.hidden = true;
   c.append(stale, warn);
 
-  const newLine = el('div', 'au-line');
-  newLine.append(el('span', 'au-label', 'New'));
+  const newLine = el('div', 'au-line au-row');
   for (const v of VELS) {
     const b = button(v.name, 'play new', () => pressing(b, () => player.press(() => player.renderRow(row, 'new', v.vel), () => (fair ? player.fairGain(row, 'new') : Promise.resolve(1))), row));
     newLine.append(b);
   }
   const four = button('x4', 'play new', () => pressing(four, () => player.press(() => player.renderRow(row, 'new', 0.7, true), () => (fair ? player.fairGain(row, 'new') : Promise.resolve(1))), row));
   newLine.append(four);
-  c.append(newLine);
-
-  const extra = el('div', 'au-line');
-  extra.append(el('span', 'au-label', ''));
+  const extra = newLine;
   const ab = button('A/B with mine', 'play au-ab needs-mine', () => {
     const next = abNext.get(row.key) === 'mine' ? 'mine' : 'ours';
     abNext.set(row.key, next === 'mine' ? 'ours' : 'mine');
@@ -188,10 +183,8 @@ function card(row) {
     });
     extra.append(use);
   }
-  c.append(extra);
-
-  const markLine = el('div', 'au-line');
-  markLine.append(el('span', 'au-label', 'Mark'));
+  const markLine = newLine;
+  markLine.append(el('span', 'au-sep'));
   for (const m of /** @type {('keep'|'redo')[]} */ (['keep', 'redo'])) {
     const b = button(m === 'keep' ? 'Keep' : 'Redo', 'mark ' + m, () => {
       marks.set(row, { mark: marks.get(row).mark === m ? '' : m });
@@ -200,13 +193,13 @@ function card(row) {
     b.dataset.mark = m;
     markLine.append(b);
   }
-  c.append(markLine);
   const note = /** @type {HTMLTextAreaElement} */ (el('textarea', 'au-note'));
-  note.rows = 3;
-  note.placeholder = 'Notes: what you like, what to change';
+  note.rows = 1;
+  note.placeholder = 'Note…';
   note.maxLength = 500;
   note.addEventListener('input', () => marks.set(row, { note: note.value }));
-  c.append(note);
+  newLine.append(note);
+  c.append(newLine);
   return c;
 }
 
@@ -222,10 +215,7 @@ function padGroup(rows) {
   groups.set(row.group, g);
   const head = el('div', 'au-group-head');
   head.append(el('span', 'au-group-name', row.padName));
-  if (rows.length > 1) head.append(el('span', 'au-sound', rows.length + ' options'));
-  g.append(head);
-
-  const oldLine = el('div', 'au-line');
+  const oldLine = head;
   oldLine.append(el('span', 'au-label', 'Old'));
   if (row.hasOld) {
     for (const v of VELS) {
@@ -235,13 +225,11 @@ function padGroup(rows) {
   } else {
     oldLine.append(el('span', 'au-none', 'No old sound for this pad'));
   }
-  g.append(oldLine);
-
   // Compare with my sample: a file from Jon's PC or phone, decoded here, kept in memory only.
-  const mineLine = el('div', 'au-line au-mine');
+  const mineLine = head;
   mineLine.append(el('span', 'au-label', 'Mine'));
   mineLine.title = 'Compare with my sample';
-  const pick = /** @type {HTMLLabelElement} */ (el('label', 'au-btn pick', 'Pick my sample…'));
+  const pick = /** @type {HTMLLabelElement} */ (el('label', 'au-btn pick', 'Load mine…'));
   const input = /** @type {HTMLInputElement} */ (el('input', 'au-file'));
   input.type = 'file';
   input.accept = 'audio/*,.wav,.mp3,.flac,.ogg,.aif,.aiff,.m4a';
@@ -262,7 +250,7 @@ function padGroup(rows) {
     for (const r of rows) showMark(r);
   });
   mineLine.append(pick, playMine, forget, el('span', 'au-mine-name'));
-  g.append(mineLine);
+  g.append(head);
 
   const list = el('div', 'au-cards');
   for (const r of rows) list.append(card(r));
@@ -282,7 +270,7 @@ function kitBlock(kit, rows, section) {
   d.dataset.kit = kit ? kit.id : section ? section.id : '-';
   const sum = el('summary', 'au-kit-head');
   const title = el('span', 'au-kit-name', kit ? kit.name : section ? section.name : 'In no kit yet');
-  const meta = el('span', 'au-kit-meta', kit ? (kit.style + ' · wave ' + kit.wave + ' · ' + kit.bpm + ' BPM') : section ? section.meta : 'sounds not on a kit pad');
+  const meta = el('span', 'au-kit-meta', kit ? (kit.style + ' · ' + kit.bpm + ' BPM') : section ? section.meta : 'sounds not on a kit pad');
   const count = el('span', 'au-kit-count');
   count.dataset.kitCount = d.dataset.kit;
   sum.append(title, meta, count);
@@ -363,11 +351,17 @@ function draw() {
     page.append(p);
   }
   if (ready) {
-    for (const kit of player.kits) page.append(kitBlock(kit, player.rows.filter((r) => r.kit === kit.id)));
+    const tests = player.rows.filter((r) => r.test && !r.kit);
+    const coming = [];
+    for (const kit of player.kits) {
+      const rows = player.rows.filter((r) => r.kit === kit.id && !r.test);
+      if (rows.length) page.append(kitBlock(kit, rows));
+      else coming.push(kit.name + ' (' + kit.style + ')');
+    }
     const loose = player.rows.filter((r) => !r.kit && !r.test);
     if (loose.length) page.append(kitBlock(null, loose));
-    const tests = player.rows.filter((r) => r.test);
-    if (tests.length) page.append(kitBlock(null, tests, { id: 'test', name: 'Test sounds', meta: 'early tries of the new drum voice, not tuned by ear' }));
+    if (tests.length) page.append(kitBlock(null, tests, { id: 'test', name: 'Test sounds', meta: 'early tries, not tuned yet' }));
+    if (coming.length) page.append(el('p', 'au-coming', 'Being made now: ' + coming.join(', ') + '. Reload to see new ones.'));
   }
   root.replaceChildren(page);
   for (const r of player.rows) showMark(r);

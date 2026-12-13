@@ -112,7 +112,7 @@ async function run() {
   say(tests.length === 11 && ['t-kick', 't-bell', 'kick-standin', 'hat-standin'].every((id) => testIds.includes(id))
     && doc.querySelectorAll('.au-kit[data-kit=test] .au-card').length === 11, 'the Test sounds section has E\'s 8 test recipes and the 3 stand-ins');
   const tn = (/** @type {HTMLTextAreaElement|null} */ (doc.querySelector('textarea.au-note')));
-  say(!!tn && tn.rows >= 2, 'the note box is a ' + (tn ? tn.rows : 0) + '-line text box');
+  say(!!tn && tn.rows >= 1, 'every sound has a note box (one line, grows when typing)');
 
   // A kit file whose pads offer options (arrays), read by the page's own reader.
   /** @type {string[]} */
