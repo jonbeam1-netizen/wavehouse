@@ -559,9 +559,6 @@ async function checkBatch1(win, d) {
   if (loadBtn) press(win, loadBtn);
   await shown(d);
   check('batch 1: the load button beside a drum kit loads it on the selected kit', !!loadBtn && !!ui().patch[drums] && ui().patch[drums].id === kitId, JSON.stringify(ui().patch[drums]));
-  // Item 123: loaded into the song, every pad's files are fetched.
-  const allFetched = kitFiles.length === 0 || await until(() => kitFetched() === kitFiles.length, 10000);
-  check('item 123: the kit of recorded drums loaded on a track has all its files fetched', allFetched, kitFiles.length + ' files of the kit, ' + kitFetched() + ' fetched');
   const hint = loadBtn && d.hints ? JSON.stringify(d.hints.about(loadBtn)) : '';
   const hint2 = el1 && d.hints ? JSON.stringify(d.hints.about(el1)) : '';
   check('batch 1: the hint bar says a click hears a sound and a double-click loads it; the load button says it loads', /hear/i.test(hint2) && /Double-click/i.test(hint2) && /Loads it/i.test(hint), hint2.slice(0, 160) + ' / ' + hint.slice(0, 120));

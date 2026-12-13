@@ -25,8 +25,12 @@ import { loudness } from './measure.js';
 const G = 'Drum types (item 61)';
 const GP = 'Drum types (item 61): same sound as recorded';
 /** The kits of item 61 (data/presets.json). */
-export const NEW_KITS = ['long-boom', 'crate-corner', 'warehouse-four', 'steel-night', 'rapid-break', 'tape-haze'];
+export const NEW_KITS = ['long-boom', 'crate-corner', 'warehouse-four', 'steel-night', 'rapid-break', 'tape-haze',
+  // Item 145: the kits of layered drums (data/drumRecipes/), recorded when they were wired in.
+  'init-2', 'long-boom-2', 'warehouse-four-2', 'steel-night-2', 'tape-haze-2', 'rapid-break-2', 'stone-hall'];
 const ALONE_SECONDS = 6;
+/** Item 145: the render length for a layered sound that still rings at ALONE_SECONDS (maxMs is at most 10 s). */
+const LONG_SECONDS = 10.5;
 const EDGE_SECONDS = 24;
 
 /**
@@ -137,7 +141,12 @@ export async function checkDrumTypes(record, data) {
   const types = defs.drums.types || [];
   const dn = numbers.drums;
   const MODELS = ['kick', 'snare', 'clap', 'rim', 'hat', 'cymbal', 'tom', 'bell', 'shaker',
-    'boom', 'punch', 'snap', 'dusty', 'ride', 'hand', 'cowbell', 'clave', 'tamb', 'swell'];
+    'boom', 'punch', 'snap', 'dusty', 'ride', 'hand', 'cowbell', 'clave', 'tamb', 'swell', 'layered'];
+  // Item 145: the layered types (data/drumRecipes/) come after item 61's. Item 61's rules for its own
+  // types (knob names, no click, as loud as the old drums) are not theirs: a layered sound's click is
+  // part of it, its level is set per kit, and its knobs keep their plain names. They get the light
+  // rules below (sound, bounded, silent in the end) and a fingerprint each.
+  const isLayered = (/** @type {number} */ t) => !!dn.pads[types[t].id] && dn.pads[types[t].id].model === 'layered';
 
   // ---- the data
   const firstSame = pads.every((p, i) => types[i] && types[i].id === p.id);
@@ -151,7 +160,7 @@ export async function checkDrumTypes(record, data) {
     const m = dn.pads[t.id];
     if (!m || !MODELS.includes(m.model)) noModel.push(t.id);
     const l = defs.drums.labels[t.id];
-    if (!l || !['tone', 'snap', 'color', 'sweep'].every((k) => Array.isArray(l[k]))) noLabels.push(t.id);
+    if ((!m || m.model !== 'layered') && (!l || !['tone', 'snap', 'color', 'sweep'].every((k) => Array.isArray(l[k])))) noLabels.push(t.id);
   }
   record(G, 'Every drum type has numbers of a model the engine knows (tuning.json) and its own knob names', noModel.length === 0 && noLabels.length === 0,
     (noModel.length ? 'no model: ' + noModel.join(' ') + '. ' : '') + (noLabels.length ? 'no knob names: ' + noLabels.join(' ') : 'all ' + types.length));
@@ -189,11 +198,26 @@ export async function checkDrumTypes(record, data) {
   }
 
   // ---- every new type alone
+  /** @type {string[]} */
+  const layeredBad = [];
+  let layeredCount = 0, layeredPeak = 0;
   for (let t = pads.length; t < types.length; t++) {
     const id = types[t].id;
     const r = hitOf(bench, t, {}, ALONE_SECONDS);
     const sL = scan(r.L), sR = scan(r.R);
     const peak = Math.max(sL.peak, sR.peak);
+    if (isLayered(t)) {
+      layeredCount++;
+      layeredPeak = Math.max(layeredPeak, peak);
+      // A long one (a recipe may ring up to 10 s, its maxMs) gets a longer render before it counts as not ending.
+      let quiet = r.track.activeCount() === 0 && rmsOf(r.L, ALONE_SECONDS - 0.25, ALONE_SECONDS) < 1e-6;
+      if (!quiet) {
+        const long = hitOf(bench, t, {}, LONG_SECONDS);
+        quiet = long.track.activeCount() === 0 && rmsOf(long.L, LONG_SECONDS - 0.25, LONG_SECONDS) < 1e-6;
+      }
+      if (!sL.finite || !sR.finite || peak < 0.005 || peak >= 1 || !quiet) layeredBad.push(id + ' (peak ' + peak.toFixed(3) + (quiet ? '' : ', still sounding after ' + LONG_SECONDS + ' s') + ')');
+      continue;
+    }
     const lu = hitLoudness(r.L, r.R);
     const loudOk = lu >= oldLoudMin - 3 && lu <= oldLoudMax + 3;
     const peakOk = peak > 0.02 && peak <= oldPeak * Math.pow(10, 2 / 20);
@@ -211,6 +235,9 @@ export async function checkDrumTypes(record, data) {
       r.L[0] === 0 && r.R[0] === 0 && early <= peak / 3 && free && tail < 1e-6 && lastJump <= peak * 2e-3,
       'first 8 samples up to ' + (early / Math.max(peak, 1e-9)).toFixed(3) + ' of the peak, silent after ' + ((lastAt + 1) / PRINT_RATE).toFixed(2) + ' s, last sample ' + (lastJump / Math.max(peak, 1e-9)).toExponential(1) + ' of the peak' + (free ? '' : ', voice still busy'));
   }
+
+  record(G, 'Item 145: every layered drum type alone makes sound, stays under full scale, falls silent and frees its voice', layeredBad.length === 0 && layeredCount > 0,
+    layeredBad.length ? 'trouble: ' + layeredBad.join(', ') : layeredCount + ' layered types, loudest peak ' + layeredPeak.toFixed(3));
 
   // ---- every new type with every knob at both ends
   /** @type {string[]} */
@@ -245,7 +272,8 @@ export async function checkDrumTypes(record, data) {
   let oldCost = 0;
   for (let t = 0; t < pads.length; t++) oldCost = Math.max(oldCost, cost(t));
   let newCost = 0, newName = '';
-  for (let t = pads.length; t < types.length; t++) { const c = cost(t); if (c > newCost) { newCost = c; newName = types[t].name; } }
+  // Item 61's types only: the layered ones are measured on the voice count page (item 145).
+  for (let t = pads.length; t < types.length; t++) { if (isLayered(t)) continue; const c = cost(t); if (c > newCost) { newCost = c; newName = types[t].name; } }
   record(G, 'No new drum type costs much more than the costliest old one (1 s of one hit)', newCost <= oldCost * 1.6 + 0.5,
     'costliest new: ' + newName + ' ' + newCost.toFixed(2) + ' ms, costliest old ' + oldCost.toFixed(2) + ' ms (for 1 s of sound; a second has 1000 ms)');
 
