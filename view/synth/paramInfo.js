@@ -158,7 +158,9 @@ export function paramInfo(song, defs, scope, param) {
   if (track.kind === 'synth') {
     const def = defs.synth.byId[param];
     if (!def) return null;
-    return { def, value: track.params[param], name: paramTitle(def), kind: 'synth', track, canMod: !!def.mod && def.kind === 'number' };
+    // A macro with a name of its own (item 134) says it whole here: under the knob it may be cut short.
+    const given = track.macroNames && track.macroNames[param] ? track.macroNames[param] : '';
+    return { def, value: track.params[param], name: given ? given + ' · ' + paramTitle(def) : paramTitle(def), kind: 'synth', track, canMod: !!def.mod && def.kind === 'number' };
   }
   if (track.kind === 'sampler') {
     // The sampler's params: its group in front of the name ("Loop · Loop start"). No mod routes.

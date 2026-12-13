@@ -569,6 +569,9 @@
 .macro-grid { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 0 0.3rem; align-items: center; }
 .macro-cell { display: flex; align-items: center; justify-content: center; gap: 0.25rem; min-width: 0; }
 .macro-cell > .knob { flex: none; width: auto; min-width: 3.3rem; }
+/* A name of its own never widens the knob: only the unseen "Macro 88" sets the width, and a
+   longer name is cut with "…" (the hint bar says it whole). Nothing beside it shifts. */
+.macro-cell .knob-name { width: 0; min-width: 100%; }
 /* Item 134 (B7): a macro's name is typed in a box over the cell's foot. */
 .macro-cell { position: relative; }
 .macro-cell .knob-label[data-dblaction] { cursor: text; }
