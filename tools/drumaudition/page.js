@@ -307,6 +307,35 @@ function kitBlock(kit, rows, section) {
 }
 
 
+/**
+ * The "To listen now" list: kit sounds rebuilt since Jon marked them.
+ * Each button opens the sound's kit and scrolls to it.
+ * @returns {HTMLElement}
+ */
+function toListen() {
+  const box = el('section', 'au-listen');
+  const rows = player.rows.filter((r) => !r.test && r.kit && marks.get(r).stale);
+  box.append(el('h2', '', rows.length ? 'To listen now (' + rows.length + ')' : 'To listen now: nothing changed since your marks'));
+  if (!rows.length) return box;
+  box.append(el('p', 'au-about', 'These changed since you marked them. Tap one to jump to it.'));
+  const list = el('div', 'au-listen-list');
+  for (const r of rows) {
+    const kit = player.kits.find((k) => k.id === r.kit);
+    const b = button((kit ? kit.name + ': ' : '') + r.soundName, 'jump', () => {
+      const c = cards.get(r.key);
+      if (!c) return;
+      const d = c.closest('details');
+      if (d) /** @type {HTMLDetailsElement} */ (d).open = true;
+      c.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      c.classList.add('au-flash');
+      setTimeout(() => c.classList.remove('au-flash'), 1600);
+    });
+    list.append(b);
+  }
+  box.append(list);
+  return box;
+}
+
 /** @returns {void} */
 function draw() {
   const root = /** @type {HTMLElement} */ (document.getElementById('game'));
@@ -352,6 +381,7 @@ function draw() {
   }
   if (ready) {
     const tests = player.rows.filter((r) => r.test && !r.kit);
+    page.append(toListen());
     const coming = [];
     for (const kit of player.kits) {
       const rows = player.rows.filter((r) => r.kit === kit.id && !r.test);

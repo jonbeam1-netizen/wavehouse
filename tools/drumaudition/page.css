@@ -170,3 +170,8 @@ html, body {
 .au-group-head .au-label { width: auto; margin-left: 8px; }
 .au-letter { width: 22px; height: 22px; font-size: 13px; }
 .au-coming { color: var(--text-2); font-size: 14px; margin: 12px 2px; }
+
+.au-listen{margin:12px 0;padding:10px 12px;border:1px solid #c9a227;border-radius:8px;background:rgba(201,162,39,.08)}
+.au-listen h2{margin:0 0 4px;font-size:1.05rem}
+.au-listen-list{display:flex;flex-wrap:wrap;gap:6px}
+.au-card.au-flash{outline:2px solid #c9a227;outline-offset:2px}
