@@ -426,3 +426,10 @@ Nobody but the manager touches `HANDOFF.md`, `STATUS.md`, `version.js`. Suggeste
 - Read: `CLAUDE.md`, the drum parts of `ARCHITECTURE.md`, `HANDOFF.md` items 145 to 150, `archive/notes/item145-own-drums-plan.md`, `data/drumParams.json`, the kits of `data/presets.json`, all 7 files of `data/drumRecipes/` (ids, names, pads, revisions), `data/drumCandidates/index.json` and one kit file, the pad parts of `song/defs.js`, `song/song.js`, `song/convert.js`, `song/validate.js`, `engine/dsp/drums.js`, `engine/sounds/builtin.js`, `view/drumPanel.js`, `view/workspace.css`, `app.js` noteOn, `net/protocol.js`, `data/net.json`, `data/keymap.json`, and searched every folder for pad counts and pad ids.
 - The local read-only helper failed on this job (server error), so the search was done by hand.
 - Not done: nothing was run, rendered, measured or listened to. Message sizes and "the window gets a bit taller" are estimates. "K" is read from revision numbers and commit messages, not from Jon's marks.
+
+## Jon's answers (2026-12-13)
+
+- New pads: **regroup all 16** (Kick, Kick 2, Snare, Snare 2 and so on side by side), NOT the 4th row. Old songs and kits get renumbered; Jon said keeping old songs' exact sound is low priority, but they must still open with each sound on its right pad (converter maps old pad slots to the new ones).
+- Old kits: folded under "Older kits".
+- Names: "A + B" (unclear; asked Jon).
+- New songs start on the fresh Init Kit.
