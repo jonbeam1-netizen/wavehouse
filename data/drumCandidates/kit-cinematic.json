@@ -49,7 +49,7 @@
     ],
     "cymbal": [
       {"sound": "sh-crash-long", "name": "Crash A (low and long)"},
-      {"sound": "sh-crash-gong", "name": "Crash B (dark gong)"},
+      {"sound": "sh-crash-gong", "name": "Crash B (dark)"},
       {"sound": "sh-crash-bright", "name": "Crash C (bright)"}
     ],
     "bell": [
