@@ -568,6 +568,7 @@
 .slot-edit-name { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: 700; color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .slot-edit.is-off .slot-edit-name { color: var(--text-3); }
 .slot-edit.is-off .fx-body { opacity: var(--fx-off-alpha); }
+.slot-edit.is-off .fx-body:has(.choice.is-open) { opacity: 1; }
 .slot-edit-body .fx-body { padding: 0; }
 .slot-close { flex: none; width: 1.2rem; height: 1.2rem; }
 
@@ -777,6 +778,10 @@
 
 /* Switched off: the controls stay usable, drawn faint. */
 .fx.is-off .fx-body { opacity: var(--fx-off-alpha); }
+/* Item 140: as item 137, an off effect's controls are drawn whole while one of its lists is open:
+   faint, they would be a layer of their own and the list would show see-through, under the
+   effects below, and take no clicks. */
+.fx.is-off .fx-body:has(.choice.is-open) { opacity: 1; }
 .fx.is-off .fx-name { color: var(--text-3); }
 
 /* What the effect hears when it listens to another track. */
@@ -844,20 +849,8 @@
 .fxw-body { flex: none; padding: 0.45rem 0.55rem 0.6rem; }
 .fxw-body .fx-body { padding: 0; }
 .fxw.is-off .fxw-body .fx-body, .fxw.is-off .fxw-picture { opacity: var(--fx-off-alpha); }
+.fxw.is-off .fxw-body .fx-body:has(.choice.is-open) { opacity: 1; }
 .fxw.is-off .fxw-name { color: var(--text-3); }
 .fxw-empty { margin: 0; padding: 1rem; font-size: var(--fs-sm); color: var(--text-3); }
-/* Item 139: a list in an effect window (the Delay's Length) opens over the window's edge instead of
-   being cut off by the window: it is placed on the screen, under its box, and opens upward (or to
-   the left) where the screen has no room. Without anchor placement it opens where the box is. */
-.fxw .choice-list { position: fixed; top: auto; left: auto; right: auto; margin-top: 0.2rem; min-width: 11rem; max-height: min(19rem, calc(100vh - 2rem)); }
-@supports (anchor-name: --a) {
-  .fxw .choice.is-open .choice-box { anchor-name: --fxw-choice; }
-  .fxw .choice-list {
-    position-anchor: --fxw-choice;
-    top: anchor(bottom);
-    left: anchor(left);
-    min-width: max(anchor-size(width), 11rem);
-    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
-  }
-}
+/* Item 139: a list in an effect window opens over the window's edge: view/widgets/widgets.css. */
 .fxw-empty[hidden], .fxw-head[hidden], .fxw-picture[hidden], .fxw-body[hidden] { display: none; }

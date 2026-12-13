@@ -82,6 +82,7 @@
 .smp-pills { display: grid; gap: 0.15rem; align-content: end; }
 .smp-pills .toggle-pill { height: 1.25rem; justify-content: flex-start; }
 .smp-sample-face .choice.is-off, .smp-blk .choice.is-off { opacity: var(--synth-dim); }
+.smp-sample-face .choice.is-off.is-open, .smp-blk .choice.is-off.is-open { opacity: 1; }
 
 /* ---- Pitch: the root key's name, the keyboard strip ---- */
 .smp-pitch-top { display: grid; gap: 0.3rem; padding: var(--synwin-pad) var(--synwin-pad) 0; }

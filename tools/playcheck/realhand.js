@@ -328,5 +328,60 @@ export async function checkRealHand(win, d, t) {
     d.act('undo');
     await shown(d);
     for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+
+    // ---- item 140: as item 137, for the Arp (Setup page, the Arp off: its normal state) and for a
+    // switched-off effect on the synth's Effects page: the list opens solid and on top, every entry
+    // takes a press (the Arp's lower entries lay under the envelope and LFO strip)
+    /** How see-through an element is drawn: the product of its own and every holder's opacity. @param {Element} e */
+    const seeThrough = (e) => { let o = 1; for (let x = /** @type {Element|null} */ (e); x && x !== doc.documentElement; x = x.parentElement) o *= Number(win.getComputedStyle(x).opacity); return o; };
+    d.windows.instrument(tid);
+    await shown(d);
+    await pageTab('setup');
+    const chordName = [...doc.querySelectorAll('.arp-sec .choice')].filter(seen).map((c) => c.querySelector('.choice-name')).filter(Boolean)
+      .find((n) => /chord/i.test((/** @type {Element} */ (n).closest('.choice') || n).textContent || '')) || null;
+    const arpOff = !!first('.arp-sec.is-off');
+    if (chordName && arpOff) {
+      const c0 = tr().arp.chord;
+      /** @type {any[]} */
+      const got = [];
+      for (const at of [9, 20]) {
+        const n0 = press(/** @type {Element} */ (chordName));
+        await shown(d);
+        const items = [...doc.querySelectorAll('.arp-sec .choice.is-open .choice-item')].filter(seen);
+        const it = items[at] || null;
+        const alpha = it ? Math.round(seeThrough(it) * 100) / 100 : 0;
+        const n1 = it ? press(it) : 'no entry ' + at;
+        await shown(d);
+        got.push({ at, n0, n1, alpha, chord: tr().arp.chord, items: items.length });
+      }
+      check(P + 'item 140: the Arp off on the Setup page: its Chord list opens solid and on top; "Major 7th" and the last chord, under where the strip is, each take a press',
+        got.every((g) => g.n0 === '' && g.n1 === '' && g.alpha === 1 && g.chord === g.at) && tr().arp.chord !== c0, JSON.stringify({ c0, got }));
+      d.act('undo');
+      d.act('undo');
+      await shown(d);
+    } else check(P + 'item 140: the Arp shows off on the Setup page with its Chord list', false, JSON.stringify({ chord: !!chordName, arpOff }));
+    d.act('fxAdd', { chain: tid, kind: 'delay' });
+    d.act('fxAdd', { chain: tid, kind: 'reverb' });
+    await shown(d);
+    const dl = tr().effects[tr().effects.length - 2];
+    d.store.request({ op: 'fxSet', trackId: tid, fxId: dl.id, key: 'on', value: false });
+    await pageTab('fx');
+    const offLen = first('.fx.is-off .choice .choice-name');
+    if (dl && dl.type === 'delay' && offLen) {
+      const n0 = press(offLen);
+      await shown(d);
+      const items = [...doc.querySelectorAll('.fx.is-off .choice.is-open .choice-item')].filter(seen);
+      const it = items[items.length - 1] || null;
+      const alpha = it ? Math.round(seeThrough(it) * 100) / 100 : 0;
+      const n1 = it ? press(it) : 'no entry';
+      await shown(d);
+      const fx = tr().effects.find((/** @type {any} */ f) => f.id === dl.id);
+      check(P + 'item 140: a switched-off Delay on the Effects page: its Length list opens solid and over the Reverb below, and its last entry takes a press',
+        n0 === '' && n1 === '' && alpha === 1 && !!fx && fx.params.beats === items.length - 1, JSON.stringify({ n0, n1, alpha, items: items.length, beats: fx && fx.params.beats }));
+    } else check(P + 'item 140: a switched-off Delay shows on the Effects page with its Length list', false, JSON.stringify({ dl: dl && dl.type, len: !!offLen }));
+    for (let i = 0; i < 4; i++) d.act('undo');
+    await shown(d);
+    await pageTab('sound');
+    for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
   }
 }

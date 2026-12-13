@@ -598,6 +598,22 @@
   box-shadow: var(--shadow-pop);
 }
 
+/* A list whose box sits in a part that scrolls or clips (an effect window, item 139; the synth's
+   Arp on the Setup page, item 140) opens over that part's edge instead of being cut off by it: it
+   is placed on the screen under its box, and opens upward (or to the left) where the screen has no
+   room. Without anchor placement it opens where its box is. Only one list is open at a time. */
+:is(.fxw, .arp-sec) .choice > .choice-pop > .choice-list { position: fixed; top: auto; left: auto; right: auto; bottom: auto; margin-top: 0.2rem; min-width: 11rem; max-height: min(19rem, calc(100vh - 2rem)); }
+@supports (anchor-name: --a) {
+  :is(.fxw, .arp-sec) .choice.is-open .choice-box { anchor-name: --open-choice; }
+  :is(.fxw, .arp-sec) .choice > .choice-pop > .choice-list {
+    position-anchor: --open-choice;
+    top: anchor(bottom);
+    left: anchor(left);
+    min-width: max(anchor-size(width), 11rem);
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+
 .choice-list.is-long {
   grid-template-columns: repeat(2, minmax(10rem, 1fr));
   grid-template-rows: repeat(var(--rows), auto);

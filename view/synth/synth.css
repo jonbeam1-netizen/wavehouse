@@ -1050,6 +1050,9 @@
 .arp-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.4rem 0.3rem; min-width: 0; }
 .arp-row > .knob { flex: 1 1 0; min-width: 2.6rem; max-width: 4.4rem; }
 .arp-sec.is-off .arp-row { opacity: 0.55; }
+/* Item 140: as item 137, the row that holds an open list (the Chord list while the Arp is off) is
+   drawn whole while the list is open, so the list is solid, on top and takes clicks. */
+.arp-sec.is-off .arp-row:has(.choice.is-open) { opacity: 1; }
 
 /* ================================================================ the menus */
 .ctl-menu, .blk-menu-sheet { position: fixed; z-index: 60; min-width: 13.5rem; max-width: min(26rem, calc(100vw - 1rem)); }
