@@ -339,12 +339,13 @@ body.is-working { overflow: hidden; }
 .layout-list { display: grid; gap: 1px; }
 .layout-row { display: flex; align-items: center; gap: 0.2rem; }
 .layout-row .layout-item { flex: 1 1 0; min-width: 0; }
-.menu-item.layout-item { display: grid; grid-template-columns: 0.6rem auto minmax(0, 1fr); align-items: baseline; gap: 0.5rem; width: 100%; }
+.menu-item.layout-item { display: grid; grid-template-columns: 0.6rem minmax(4.2rem, auto) minmax(0, 1fr); align-items: baseline; gap: 0.5rem; width: 100%; }
 .layout-tick { width: 0.45rem; height: 0.45rem; border-radius: 50%; align-self: center; }
 .layout-item.is-current .layout-tick { background: var(--accent); }
 .layout-item.is-current .layout-name { color: var(--accent); }
 .layout-name { font-weight: 600; white-space: nowrap; }
-.layout-about { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Item 97: a layout's words run onto a second line instead of being cut. */
+.layout-about { font-size: var(--fs-xs); line-height: 1.3; color: var(--text-3); white-space: normal; overflow-wrap: anywhere; }
 .layout-none { padding: 0.1rem 0.6rem 0.3rem; }
 .layout-save-row { display: flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.3rem 0.1rem; }
 .layout-draft, .layout-rename { flex: 1 1 0; min-width: 0; }

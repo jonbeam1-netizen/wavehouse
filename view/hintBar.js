@@ -90,6 +90,38 @@ function normalise(raw) {
   };
 }
 
+/** The longest name the bar shows for a thing named by its own words (item 97). */
+const NAME_MAX = 40;
+
+/**
+ * A thing's own words, short enough for the bar's name: cut at the last whole word that fits, with
+ * "…" (item 97: they were cut in the middle of a word at 40 letters).
+ * @param {string} text
+ * @returns {string}
+ */
+export function shortName(text) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  if (t.length <= NAME_MAX) return t;
+  const cut = t.slice(0, NAME_MAX);
+  const space = t[NAME_MAX] === ' ' ? NAME_MAX : cut.lastIndexOf(' ');
+  const head = space >= NAME_MAX / 2 ? cut.slice(0, space) : cut.slice(0, NAME_MAX - 1);
+  return head.replace(/[\s,.;:·\-–(]+$/, '') + '…';
+}
+
+/**
+ * The name the bar gives a thing from the words it has on screen (its aria-label or text): a
+ * sentence that starts with a title ("Menu for Init: piano roll, …") gives that title; else the
+ * words, cut at a whole word (item 97).
+ * @param {string} label
+ * @returns {string}
+ */
+export function labelName(label) {
+  const t = String(label || '').replace(/\s+/g, ' ').trim();
+  const colon = t.indexOf(': ');
+  if (t.length > NAME_MAX && colon >= 2 && colon <= NAME_MAX) return t.slice(0, colon);
+  return shortName(t);
+}
+
 /**
  * The key a control's sentence is kept under in data/hints.json "params".
  * @param {Song} song
@@ -192,7 +224,12 @@ export function createHintBar(ctx) {
     if (bar >= 0) return { name: subject, text: '', how: '' };
     // Not a key: words of their own (a sentence made from what is on screen). A key looks like
     // "seq.grid" or "paneToggle:mixer"; one plain word ("Colour") is words too.
-    return /\s/.test(hint) || !/[.:]/.test(hint) ? { name: '', text: hint, how: '' } : null;
+    if (!(/\s/.test(hint) || !/[.:]/.test(hint))) return null;
+    // Item 97: words on several lines whose first line is short (a mixer strip's "Mixer track 1"):
+    // that line is the name, the rest what it does.
+    const nl = hint.indexOf('\n');
+    if (nl > 0 && nl <= NAME_MAX && hint.slice(nl + 1).trim()) return { name: hint.slice(0, nl).trim(), text: hint.slice(nl + 1), how: '' };
+    return { name: '', text: hint, how: '' };
   }
 
   /**
@@ -390,7 +427,7 @@ export function createHintBar(ctx) {
       if (!e && h.around) e = fromHint(h.around);
       if (e) {
         // Words that name nothing take the name the thing has on screen.
-        const label = /** @type {any} */ (h).label || '';
+        const label = labelName(/** @type {any} */ (h).label || '');
         return { name: e.name || label, value: '', how: e.how, text: e.text, idle: false };
       }
     }
@@ -414,7 +451,7 @@ export function createHintBar(ctx) {
       target: d.control && d.param ? { scope: d.scope || '', param: d.param } : null,
       source: d.modSource || '', hint: d.hint || '', action: d.action || '', id: d.id || '', group: d.group || '',
       around: near instanceof HTMLElement || near instanceof SVGElement ? near.dataset.hint || '' : '',
-      label: String(e.getAttribute('aria-label') || (e.textContent || '').trim()).replace(/\s+/g, ' ').slice(0, 40),
+      label: String(e.getAttribute('aria-label') || (e.textContent || '').trim()).replace(/\s+/g, ' ').slice(0, 120),
       win: win instanceof HTMLElement ? win.dataset.win || '' : '',
     };
   }

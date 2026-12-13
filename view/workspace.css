@@ -183,6 +183,14 @@
 .browser-fold-cap:hover .browser-fold-mark { color: var(--sec-color, var(--browser-fold-mark)); }
 .browser-fold-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; letter-spacing: var(--browser-fold-track); }
 .browser-fold-count { flex: none; margin-left: 0.4em; color: var(--browser-fold-count); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+/* Item 97: the band of This song's sounds measures itself: too narrow for its whole name and a
+   count, it shows the shorter name, so the count never cuts the name short. */
+.browser-sec-own > .browser-fold-cap { container-type: inline-size; }
+.browser-fold-short { display: none; }
+@container (max-width: 14.5rem) {
+  .browser-fold-full { display: none; }
+  .browser-fold-short { display: block; }
+}
 .browser-body > .browser-section.is-folded { padding-bottom: 0; }
 .browser-body > .browser-section.is-folded > :not(.browser-caption) { display: none; }
 .browser-section.is-folded > .browser-caption { margin-bottom: 0; border-bottom-color: transparent; border-radius: var(--r-2); }

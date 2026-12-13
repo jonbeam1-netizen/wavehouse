@@ -674,8 +674,9 @@ export function startPointer(deps) {
       id: d ? d.id || '' : '',
       group: d ? d.group || '' : '',
       around: near instanceof HTMLElement || near instanceof SVGElement ? near.dataset.hint || '' : '',
-      // What it is called on screen (its aria-label, else its own short text), for words that name nothing.
-      label: el ? String(el.getAttribute('aria-label') || (el.textContent || '').trim()).replace(/\s+/g, ' ').slice(0, 40) : '',
+      // What it is called on screen (its aria-label, else its own short text), for words that name
+      // nothing. The hint bar cuts it to its name's room at a whole word (item 97).
+      label: el ? String(el.getAttribute('aria-label') || (el.textContent || '').trim()).replace(/\s+/g, ' ').slice(0, 120) : '',
       // The floating window it is in.
       win: win instanceof HTMLElement ? win.dataset.win || '' : '',
     });

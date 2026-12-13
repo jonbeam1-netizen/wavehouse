@@ -131,9 +131,17 @@ export function createBrowserPane(ctx) {
       c.dataset.id = /** @type {string} */ (id);
       if (!c.dataset.hint) c.dataset.hint = 'browser.fold';
       c.setAttribute('role', 'button');
+      // Its name for the hint bar (item 97): the words, without the arrow, the count or a short name.
+      c.setAttribute('aria-label', (c.textContent || '').trim());
       // The name in a box of its own, cut short with "…" in a very narrow Browser (never pushed out).
       for (const node of [...c.childNodes]) {
         if (node.nodeType === 3 && (node.textContent || '').trim()) node.replaceWith(W.el('span', 'browser-fold-name', node.textContent || ''));
+      }
+      // Item 97: This song's sounds says a shorter name where its band is too narrow for the whole
+      // name and its count (view/workspace.css), so the count never cuts the name short.
+      if (id === 'own') {
+        const full = c.querySelector('.browser-fold-name');
+        if (full) { full.classList.add('browser-fold-full'); full.after(W.el('span', 'browser-fold-name browser-fold-short', 'Song’s sounds')); }
       }
       const mark = W.el('span', 'browser-fold-mark', '▾');
       c.prepend(mark);
