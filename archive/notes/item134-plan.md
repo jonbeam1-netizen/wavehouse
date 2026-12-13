@@ -214,3 +214,11 @@ Order inside B: B1, B2 (the two you asked for by name), then B3, B4, then B5, B6
 - The local code scout failed on two of three questions and the web helper on one of three; I did those parts by hand.
 
 Sources: https://static.xferrecords.com/Serum%202%20What's%20New.pdf , https://xferrecords.com/web-manual/serum-2/welcome , https://monosounds.studio/serum-2-lfo-modes/ , https://monosounds.studio/serum-2-modulation-guide/ , https://outerverse.fm/blogs/tutorials/serum-2-lfo-arpeggiator-guide , https://outerverse.fm/blogs/tutorials/10-serum-2-secrets , https://www.edmprod.com/serum-2-guide/
+
+## Jon's answers (2026-12-12)
+
+- Placement: same block places and same left-to-right order inside the envelope and LFO blocks; our own colours, knobs, icons, fonts, sizes.
+- Tab names: Osc / Mix / Effects / Matrix / Setup.
+- LFO dragged onto a knob: one way (both ways a per-route switch).
+- 4 LFOs question: not asked; advisor's pick (stay at 6 plus 2 random) stands.
+- Our extras (volume envelope pick, envelope Loop): kept, in a quieter spot.
