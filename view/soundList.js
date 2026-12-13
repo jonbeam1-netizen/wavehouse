@@ -133,7 +133,7 @@ export function createSoundList(opts) {
   const olderHead = /** @type {HTMLButtonElement} */ (W.el('button', 'sound-older'));
   olderHead.type = 'button';
   olderHead.dataset.action = ACTION_KITS_OLDER;
-  olderHead.dataset.hint = 'kits.older';
+  olderHead.dataset.hint = 'browser.olderKits';
   const olderMark = W.el('span', 'sound-older-mark', '▸');
   olderHead.append(olderMark, W.el('span', 'sound-older-name', 'Older kits'), W.el('span', 'sound-older-count', '· ' + olderCount));
   olderHead.hidden = olderCount === 0;
