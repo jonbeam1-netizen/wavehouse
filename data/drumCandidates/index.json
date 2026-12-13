@@ -8,7 +8,7 @@
     "beats: two bars of 16th steps per line, one line per pad: X = hard (1.0), x = 0.75, o = 0.5, - = soft (0.3), . = rest. Exactly 32 characters."
   ],
   "round": 1,
-  "recipes": ["recipes-standins.json", "recipes-s1.json", "recipes-s2.json"],
+  "recipes": ["recipes-s1.json", "recipes-s2.json"],
   "kits": [
     { "id": "init", "name": "Init Kit", "style": "All-round", "wave": 1, "bpm": 110, "old": "kit-init", "beat": "init", "file": "kit-init.json" },
     { "id": "long-boom", "name": "Long Boom", "style": "Trap", "wave": 1, "bpm": 140, "old": "long-boom", "beat": "trap", "file": "kit-trap.json" },
