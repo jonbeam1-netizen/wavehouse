@@ -331,9 +331,9 @@ Next free item number: 138
 - 132 Open a song while in a room: published 0.009 (553bd46, net protocol 19); anyone opens, it swaps for everyone, playback stops, undo cleared; net 91/91, song 1035/1035, files 61/61; not tried on two PCs; Jon to look -> archive/notes/open-list-details.md
 - 133 Knob's purple line (the ring around a knob, e.g. Pan) is near impossible to click; Jon, 2026-12-12, picture; building (Opus high, Jon: "go") -> archive/notes/open-list-details.md
 - 134 Synth closer to Serum 2: more research on how it works; envelopes and LFOs work the way Serum 2's do; button placement and look more like it (Jon, 2026-12-12, two Serum 2 pictures); Jon: "go", "use multiple agents", "fable as an advisor and final check"; Fable advisor writing the plan (archive/notes/item134-plan.md); the look: same arrangement as the class, our own pixels, art and names (manager's line) -> archive/notes/open-list-details.md
-- 135 My sounds loses a sound's drawn velocity / note curves (found by builder B, 2026-12-12); Jon: fix it; after 0.010 -> HANDOFF
-- 136 Hovering a knob's modulation ring shows its amount (e.g. +35%), not only while dragging (builder's idea, 2026-12-12); Jon: yes; after 0.010 -> HANDOFF
-- 137 A list inside a switched-off synth block opens behind the block's controls (e.g. Osc 2's wavetable list while Osc 2 is off: a click on an entry does nothing); same in 0.009 (Fable final check, 2026-12-12; archive/notes/check-0.010.md); fixing with the 0.010 fixes -> HANDOFF
+- 135 My sounds loses a sound's drawn velocity / note curves (found by builder B, 2026-12-12); Jon: fix it; BUILT 2233c7b (with the 0.010 fixes), not published -> HANDOFF
+- 136 Hovering a knob's modulation ring shows its amount (e.g. +35%), not only while dragging (builder's idea, 2026-12-12); Jon: yes; BUILT be69912, not published -> HANDOFF
+- 137 A list inside a switched-off synth block opens behind the block's controls (e.g. Osc 2's wavetable list while Osc 2 is off: a click on an entry does nothing); same in 0.009 (Fable final check, 2026-12-12; archive/notes/check-0.010.md); BUILT 334a191, not published -> HANDOFF
 
 ### Added 2026-12-10, later
 
