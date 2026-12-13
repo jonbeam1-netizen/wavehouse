@@ -563,6 +563,17 @@ function clickText(doc, text) {
 }
 
 /**
+ * Item 149: the pitch of a drum pad by its id (the pads were regrouped into 16; a beat names its
+ * pads by id so it plays the same drums as before).
+ * @param {any} debug
+ * @param {string} id
+ * @returns {number}
+ */
+function padPitch(debug, id) {
+  return 36 + Math.max(0, debug.defs().drums.pads.findIndex((p) => p.id === id));
+}
+
+/**
  * Paints kick, snare and closed hat steps on the first drum track, and puts the pattern on the
  * playlist a few times, so the windows have something to show.
  * @param {any} debug   window.GAME.debug of the game
@@ -573,10 +584,10 @@ function paintBeat(debug) {
   const id = song.trackOrder.find((t) => song.tracks[t].kind === 'drums');
   if (!id) return;
   let g = 0;
-  const hit = (pad, step) => debug.act('stepSet', { trackId: id, pitch: 36 + pad, tick: step * 24, grid: 24, on: true, phase: 'start', gesture: 'shot' + (++g) });
-  [0, 4, 8, 12].forEach((s) => hit(0, s));
-  [4, 12].forEach((s) => hit(1, s));
-  for (let s = 0; s < 16; s += 2) hit(4, s);
+  const hit = (pad, step) => debug.act('stepSet', { trackId: id, pitch: padPitch(debug, pad), tick: step * 24, grid: 24, on: true, phase: 'start', gesture: 'shot' + (++g) });
+  [0, 4, 8, 12].forEach((s) => hit('kick', s));
+  [4, 12].forEach((s) => hit('snare', s));
+  for (let s = 0; s < 16; s += 2) hit('hatClosed', s);
   for (let bar = 0; bar < 4; bar++) debug.act('placePaint', { lane: 0, step: bar * 16, gesture: 'shotp' + bar });
 }
 
@@ -599,11 +610,11 @@ function paintSong(debug) {
   const hit = (track, pitch, step) => debug.act('stepSet', { trackId: track, pitch, tick: step * 24, grid: 24, on: true, phase: 'start', gesture: 'song' + (++g) });
   // Pattern 1: two bars.
   debug.act('seqShow', { steps: 32 });
-  for (const s of [0, 4, 8, 12, 16, 20, 24, 28]) hit(drums, 36, s);
-  for (const s of [4, 12, 20, 28]) hit(drums, 37, s);
-  for (let s = 0; s < 32; s += 2) hit(drums, 40, s);
-  hit(drums, 41, 14);
-  hit(drums, 41, 30);
+  for (const s of [0, 4, 8, 12, 16, 20, 24, 28]) hit(drums, padPitch(debug, 'kick'), s);
+  for (const s of [4, 12, 20, 28]) hit(drums, padPitch(debug, 'snare'), s);
+  for (let s = 0; s < 32; s += 2) hit(drums, padPitch(debug, 'hatClosed'), s);
+  hit(drums, padPitch(debug, 'hatOpen'), 14);
+  hit(drums, padPitch(debug, 'hatOpen'), 30);
   debug.act('trackSelect', { id: synth });
   const tune = [[0, 72, 3], [3, 72, 3], [8, 74, 3], [12, 77, 3], [14, 70, 3], [11, 69, 3], [16, 72, 3], [19, 72, 3], [24, 77, 4], [28, 79, 4]];
   for (const [step, pitch] of tune) debug.act('rollAdd', { pitch, start: step * 24, gesture: 'song' + (++g) });
@@ -618,9 +629,9 @@ function paintSong(debug) {
   debug.act('patternNew');
   debug.act('seqShow', { steps: 0 });
   for (const s of [0, 3, 6, 8, 11, 14]) hit(bass, 60, s);
-  for (const s of [0, 6, 8, 14]) hit(drums, 36, s);
-  for (const s of [4, 12]) hit(drums, 38, s);
-  for (let s = 2; s < 16; s += 4) hit(drums, 41, s);
+  for (const s of [0, 6, 8, 14]) hit(drums, padPitch(debug, 'kick'), s);
+  for (const s of [4, 12]) hit(drums, padPitch(debug, 'clap'), s);
+  for (let s = 2; s < 16; s += 4) hit(drums, padPitch(debug, 'hatOpen'), s);
   // Pattern 3: empty.
   debug.act('patternNew');
   const order = song().patternOrder;
