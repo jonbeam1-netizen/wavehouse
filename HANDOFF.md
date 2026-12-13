@@ -6,7 +6,7 @@ Read this first in a new session. The rules for this project are in CLAUDE.md.
 
 - **Version:** play-test 0.009 published 2026-12-12 (https://jonbeam1-netizen.github.io/wavehouse/).
 - **Last change:** 0.009: item 132, open a song while in a room (it swaps for everyone); net protocol 19 (every friend must reload).
-- **Next:** Jon tries 0.008 and 0.009 (publish log); then 123 (drums, waiting on Jon: A/B/C) and 96 to 104.
+- **Next:** Fable final check, then 0.010 (items 133, 134) on Jon's yes; then 96 to 104 (Jon 2026-12-12: go on all), 135, 136, and 123 (CC0 samples).
 - **Open:** 123 waiting on Jon; 96 to 104 not started; 105 to 132 built and waiting for Jon's eye and ear.
 - **Waiting on Jon:** trying 0.007 on PC and phone; a room with a friend; the name check (item 1); item 103 (launch.json in the public repo).
 - **Updated:** 2026-12-12.
@@ -189,11 +189,11 @@ Song core, then online play, then save and open (Opus, medium). Synth engine, ef
 
 ## Open list (every open item; details in the doc named)
 
-Next free item number: 135
+Next free item number: 137
 
 ### Starting questions (from the start prompt)
 
-- 1 Name check: parked by Jon -> archive/notes/open-list-details.md
+- 1 Name check: parked by Jon (again 2026-12-12: keep parked; check before Steam) -> archive/notes/open-list-details.md
 - 2 How many friends in one room (default 4): built: up to 4 (host + 3 friends) (Jon, 2026-12-10: "already in"); Jon to confirm -> archive/notes/open-list-details.md
 - 3 How players see each other: built: colour and name, pointer, picked instrument, new notes flash (Jon, 2026-12-10: "already in"); Jon to confirm -> archive/notes/open-list-details.md
 - 4 Devices: PC first, phone later: built: PC first, touch not shut out (phone is 64) (Jon, 2026-12-10: "already in"); Jon to confirm -> archive/notes/open-list-details.md
@@ -308,7 +308,7 @@ Next free item number: 135
 - 69 Arpeggiator: merged; Jon to hear -> archive/notes/open-list-details.md
 - 72 Init sound is a bare saw: merged; Jon to hear -> archive/notes/open-list-details.md
 - 122 A new song's synth still starts on the Kite Pluck, not the basic saw of 72: a new song (and + Synth) must start on the bare saw init sound (Jon, 2026-12-11; FIXED 00ba4da, not published) -> HANDOFF
-- 123 Snares sound bad; make better ones, and a more realistic drum kit; Jon asks about free realistic samples (licence question: asked Jon) (Jon, 2026-12-11; waiting on Jon) -> HANDOFF
+- 123 Snares sound bad; make better ones, and a more realistic drum kit; Jon asks about free realistic samples (Jon, 2026-12-11); Jon, 2026-12-12: "Free CC0 samples" (a realistic sampled kit under CC0; each licence checked and listed; ask before downloading); researching -> HANDOFF
 - 124 Instrument window title (the name at the top, e.g. a drum kit window): click it to rename, change colour and the like, right there (FL-style) (Jon, 2026-12-11, picture; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
 - 125 Every window needs a clear empty space to grab and move it; the synth window has only a tiny bit (title bar full of tabs and buttons) (Jon, 2026-12-11, picture; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
 - 130 Synth: move the GLIDE strip (Time, Bend, When) into the VOICING panel (Jon, 2026-12-11, pictures; BUILT 2026-12-11, not published, Jon to look) -> HANDOFF
@@ -331,6 +331,8 @@ Next free item number: 135
 - 132 Open a song while in a room: published 0.009 (553bd46, net protocol 19); anyone opens, it swaps for everyone, playback stops, undo cleared; net 91/91, song 1035/1035, files 61/61; not tried on two PCs; Jon to look -> archive/notes/open-list-details.md
 - 133 Knob's purple line (the ring around a knob, e.g. Pan) is near impossible to click; Jon, 2026-12-12, picture; building (Opus high, Jon: "go") -> archive/notes/open-list-details.md
 - 134 Synth closer to Serum 2: more research on how it works; envelopes and LFOs work the way Serum 2's do; button placement and look more like it (Jon, 2026-12-12, two Serum 2 pictures); Jon: "go", "use multiple agents", "fable as an advisor and final check"; Fable advisor writing the plan (archive/notes/item134-plan.md); the look: same arrangement as the class, our own pixels, art and names (manager's line) -> archive/notes/open-list-details.md
+- 135 My sounds loses a sound's drawn velocity / note curves (found by builder B, 2026-12-12); Jon: fix it; after 0.010 -> HANDOFF
+- 136 Hovering a knob's modulation ring shows its amount (e.g. +35%), not only while dragging (builder's idea, 2026-12-12); Jon: yes; after 0.010 -> HANDOFF
 
 ### Added 2026-12-10, later
 
