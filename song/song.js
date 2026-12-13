@@ -281,6 +281,10 @@ export const DEFAULTS = Object.freeze({
  * @property {string} id
  * @property {string} name
  * @property {string} icon   the symbol it shows (view/drumIcons.js)
+ * @property {string} kind   item 146: the kind of sound (an id of data/sounds.json "kinds", e.g. 'kicks'),
+ *                           '' when its data names none; the pad's Drum picker lists it under that kind
+ * @property {string} style  item 146: the style it belongs to (an id of drumParams "styles": a kit
+ *                           style such as 'Trap', or 'old' for the types of data/drumParams.json)
  */
 
 /**
@@ -358,11 +362,12 @@ export const DEFAULTS = Object.freeze({
  * @typedef {Object} Defs
  * @property {{ params: ParamDef[], byId: Object<string, ParamDef>, sources: IdName[], wavetables: IdName[],
  *              lfoCount: number, macroCount: number, maxMods: number, curves: CurveDef[] }} synth
- * @property {{ pads: IdName[], ownTypes: number, types: DrumType[], families: {name: string, items: number[]}[], params: ParamDef[], byId: Object<string, ParamDef> }} drums
+ * @property {{ pads: IdName[], ownTypes: number, types: DrumType[], families: {name: string, items: number[]}[], styles: IdName[], params: ParamDef[], byId: Object<string, ParamDef> }} drums
  *           types: every drum a pad can play (a pad's "type" param is an index into it: the 12 own
  *           drums first, then the extra types of item 61); ownTypes: how many own drums come first
  *           (12; item 149: the pads were regrouped and grew to 16, the type list did not move);
- *           families: the types by family (indexes)
+ *           families: the types by family (indexes); styles (item 146): the styles the Drum
+ *           picker groups the types by, in its order (data/drumParams.json "styles")
  * @property {{ params: ParamDef[], byId: Object<string, ParamDef>, filterTypes: number[], defaultSound: string }} sampler
  * @property {{ list: SoundDef[], byId: Object<string, SoundDef>, kinds: {id: string, name: string}[] }} sounds   the built-in sounds (data/sounds.json; kinds: the Drum hits headings)
  * @property {{ types: Object<string, EffectTypeDef>, masterLimiter: {on: ParamDef, ceiling: ParamDef} }} effects

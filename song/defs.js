@@ -496,13 +496,22 @@ export function buildDefs(raw) {
   // this list is still built from those 12 in their old order, so no drum type number moved. Data
   // without "padTypes" (the song check's own Defs) uses its pads, as before.
   const ownTypes = Array.isArray(dp.padTypes) ? idNameList(dp.padTypes) : pads;
+  // Item 146: each type's kind of sound ("kind", the Drum picker's headings) and its style ("style";
+  // the types of drumParams.json itself are 'old', the layered ones carry their kit's style).
+  const word = (/** @type {any} */ v, /** @type {string} */ dflt) => (typeof v === 'string' && v ? v : dflt);
+  const rawOwn = Array.isArray(dp.padTypes) ? dp.padTypes : listOf(dp.pads);
   /** @type {DrumType[]} */
-  const drumTypes = ownTypes.map((x) => ({ id: x.id, name: x.name, icon: x.id }));
+  const drumTypes = ownTypes.map((x) => {
+    const raw = rawOwn.find((/** @type {any} */ r) => r && r.id === x.id) || {};
+    return { id: x.id, name: x.name, icon: x.id, kind: word(raw.kind, ''), style: word(raw.style, 'old') };
+  });
   for (const t of listOf(dp.types)) {
     const id = t && typeof t === 'object' ? idOf(t.id) : null;
     if (id === null || drumTypes.some((x) => x.id === id)) continue;
-    drumTypes.push({ id, name: typeof t.name === 'string' ? t.name : id, icon: typeof t.icon === 'string' && t.icon ? t.icon : id });
+    drumTypes.push({ id, name: typeof t.name === 'string' ? t.name : id, icon: typeof t.icon === 'string' && t.icon ? t.icon : id, kind: word(t.kind, ''), style: word(t.style, 'old') });
   }
+  // Item 146: the styles the Drum picker groups the types by, in its order.
+  const drumStyles = idNameList(dp.styles);
   // The families of drum types, for the Drum choice's list (indexes into drumTypes).
   /** @type {{name: string, items: number[]}[]} */
   const families = [];
@@ -609,7 +618,7 @@ export function buildDefs(raw) {
     sounds,
     // labels: what tone, snap, color and sweep do on each drum type, by pad id (data/drumParams.json).
     // types: every drum type a pad can play (the pads' own first); families: them by family.
-    drums: { pads, ownTypes: ownTypes.length, types: drumTypes, families, params: drumParams, byId: drumById, labels: dp.padLabels && typeof dp.padLabels === 'object' ? copyPlain(dp.padLabels) : {} },
+    drums: { pads, ownTypes: ownTypes.length, types: drumTypes, families, styles: drumStyles, params: drumParams, byId: drumById, labels: dp.padLabels && typeof dp.padLabels === 'object' ? copyPlain(dp.padLabels) : {} },
     effects: { types, masterLimiter },
     limits,
     // synth: the sounds of data/presets.json, then the preset packs by style (item 81,

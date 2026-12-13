@@ -113,7 +113,8 @@ export function addDrumCandidates(raw, candidates) {
  * Item 145: the game's layered drum sounds, one file per new kit (data/drumRecipes/, see its
  * index.json). Every sound becomes one more drum type after those of drumParams "types", in file
  * order then sound order (a pad's Drum value is a number in that list, so it only grows at the end),
- * each kit's sounds one family named after the kit, and tuning engine.drums.pads gets
+ * each kit's sounds one family named after the kit (item 146: each type with the sound's "kind" and
+ * the file's kit style), and tuning engine.drums.pads gets
  * { model: 'layered', recipe } with the file's gainDb added to the recipe's own. Changes `raw` in place.
  * @param {Object<string, any>} raw
  * @param {any[]} kits   the parsed kit files
@@ -135,7 +136,11 @@ export function addDrumKits(raw, kits) {
       if (!s.recipe || typeof s.recipe !== 'object') throw new Error('drum kits: ' + s.id + ' has no recipe');
       taken.add(s.id);
       ids.push(s.id);
-      dp.types.push({ id: s.id, name: typeof s.name === 'string' && s.name ? s.name : s.id, icon: typeof s.for === 'string' && s.for ? s.for : 'kick' });
+      // Item 146: its kind of sound (the Drum picker's heading) and its file's kit style.
+      dp.types.push({
+        id: s.id, name: typeof s.name === 'string' && s.name ? s.name : s.id, icon: typeof s.for === 'string' && s.for ? s.for : 'kick',
+        kind: typeof s.kind === 'string' ? s.kind : '', style: kit.kit && typeof kit.kit.style === 'string' && kit.kit.style ? kit.kit.style : 'old',
+      });
       const own = typeof s.recipe.gainDb === 'number' ? s.recipe.gainDb : 0;
       pads[s.id] = { model: 'layered', recipe: gain === 0 ? s.recipe : Object.assign({}, s.recipe, { gainDb: Math.round((own + gain) * 100) / 100 }) };
     }

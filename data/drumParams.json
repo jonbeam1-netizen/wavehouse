@@ -1,18 +1,18 @@
 {
-  "about": "Pads are made by small drum voices of our own (no samples). Every pad has the same params; each kind of drum reads tone, snap and color in its own way (see engine/dsp/drums.js). padLabels says what those knobs are called on each drum type and what they do there ([name, what it does]; an empty name = that drum does not use the knob). Decay is a multiple of the pad's own natural length. A pad param may have \"choices\": \"pads\" (its choices are the drum types' names), \"padDefault\": \"index\" (its default is the drum type the pad \"plays\") or \"padDefaults\" (a default per pad id). padTypes are the drum types the first 12 pads were named after (item 149): they come first in the Drum list, in this order, then \"types\"; a pad's Drum value is a number in that list, so padTypes and the order of types never change. The pads (16 since item 149, song format 22) may be reordered or added to: each names the drum type it starts on in \"plays\". A drum note's pitch is 36 + the pad's place in \"pads\".",
+  "about": "Pads are made by small drum voices of our own (no samples). Every pad has the same params; each kind of drum reads tone, snap and color in its own way (see engine/dsp/drums.js). padLabels says what those knobs are called on each drum type and what they do there ([name, what it does]; an empty name = that drum does not use the knob). Decay is a multiple of the pad's own natural length. A pad param may have \"choices\": \"pads\" (its choices are the drum types' names), \"padDefault\": \"index\" (its default is the drum type the pad \"plays\") or \"padDefaults\" (a default per pad id). padTypes are the drum types the first 12 pads were named after (item 149): they come first in the Drum list, in this order, then \"types\"; a pad's Drum value is a number in that list, so padTypes and the order of types never change. The pads (16 since item 149, song format 22) may be reordered or added to: each names the drum type it starts on in \"plays\". A drum note's pitch is 36 + the pad's place in \"pads\". Item 146: every drum type has a \"kind\" (an id of data/sounds.json \"kinds\", the same headings as the Browser's Drum hits list), so the pad's Drum picker can open on the kind of sound the pad holds; the layered sounds of data/drumRecipes/ carry theirs in their own files. \"styles\" are the styles the Drum picker groups sounds by, in its order: a layered sound's style is its file's kit style, and the types of this file are \"old\" (Older sounds).",
   "padTypes": [
-    {"id": "kick", "name": "Kick"},
-    {"id": "snare", "name": "Snare"},
-    {"id": "clap", "name": "Clap"},
-    {"id": "rim", "name": "Rim"},
-    {"id": "hatClosed", "name": "Closed hat"},
-    {"id": "hatOpen", "name": "Open hat"},
-    {"id": "tomLow", "name": "Low tom"},
-    {"id": "tomMid", "name": "Mid tom"},
-    {"id": "tomHigh", "name": "High tom"},
-    {"id": "cymbal", "name": "Cymbal"},
-    {"id": "bell", "name": "Bell"},
-    {"id": "shaker", "name": "Shaker"}
+    {"id": "kick", "name": "Kick", "kind": "kicks"},
+    {"id": "snare", "name": "Snare", "kind": "snares"},
+    {"id": "clap", "name": "Clap", "kind": "claps"},
+    {"id": "rim", "name": "Rim", "kind": "rims"},
+    {"id": "hatClosed", "name": "Closed hat", "kind": "hats-closed"},
+    {"id": "hatOpen", "name": "Open hat", "kind": "hats-open"},
+    {"id": "tomLow", "name": "Low tom", "kind": "toms"},
+    {"id": "tomMid", "name": "Mid tom", "kind": "toms"},
+    {"id": "tomHigh", "name": "High tom", "kind": "toms"},
+    {"id": "cymbal", "name": "Cymbal", "kind": "crashes"},
+    {"id": "bell", "name": "Bell", "kind": "bells"},
+    {"id": "shaker", "name": "Shaker", "kind": "perc"}
   ],
   "pads": [
     {"id": "kick", "name": "Kick", "plays": "kick"},
@@ -33,20 +33,20 @@
     {"id": "perc2", "name": "Perc 2", "plays": "conga"}
   ],
   "types": [
-    {"id": "boom", "name": "Long boom", "icon": "kick"},
-    {"id": "punch", "name": "Punch kick", "icon": "kick"},
-    {"id": "snap", "name": "Finger snap", "icon": "clap"},
-    {"id": "roomClap", "name": "Room clap", "icon": "clap"},
-    {"id": "crack", "name": "Crack", "icon": "rim"},
-    {"id": "dustyHat", "name": "Dusty hat", "icon": "hatClosed"},
-    {"id": "ride", "name": "Ride", "icon": "cymbal"},
-    {"id": "crash", "name": "Crash", "icon": "cymbal"},
-    {"id": "conga", "name": "Conga", "icon": "conga"},
-    {"id": "bongo", "name": "Bongo", "icon": "conga"},
-    {"id": "cowbell", "name": "Cowbell", "icon": "bell"},
-    {"id": "clave", "name": "Clave", "icon": "clave"},
-    {"id": "tambourine", "name": "Tambourine", "icon": "tambourine"},
-    {"id": "swell", "name": "Swell", "icon": "swell"}
+    {"id": "boom", "name": "Long boom", "icon": "kick", "kind": "kicks"},
+    {"id": "punch", "name": "Punch kick", "icon": "kick", "kind": "kicks"},
+    {"id": "snap", "name": "Finger snap", "icon": "clap", "kind": "claps"},
+    {"id": "roomClap", "name": "Room clap", "icon": "clap", "kind": "claps"},
+    {"id": "crack", "name": "Crack", "icon": "rim", "kind": "snares"},
+    {"id": "dustyHat", "name": "Dusty hat", "icon": "hatClosed", "kind": "hats-closed"},
+    {"id": "ride", "name": "Ride", "icon": "cymbal", "kind": "rides"},
+    {"id": "crash", "name": "Crash", "icon": "cymbal", "kind": "crashes"},
+    {"id": "conga", "name": "Conga", "icon": "conga", "kind": "perc"},
+    {"id": "bongo", "name": "Bongo", "icon": "conga", "kind": "perc"},
+    {"id": "cowbell", "name": "Cowbell", "icon": "bell", "kind": "bells"},
+    {"id": "clave", "name": "Clave", "icon": "clave", "kind": "rims"},
+    {"id": "tambourine", "name": "Tambourine", "icon": "tambourine", "kind": "perc"},
+    {"id": "swell", "name": "Swell", "icon": "swell", "kind": "fx"}
   ],
   "families": [
     {"name": "Kicks", "types": ["kick", "boom", "punch"]},
@@ -54,6 +54,16 @@
     {"name": "Hats and cymbals", "types": ["hatClosed", "hatOpen", "dustyHat", "ride", "crash", "cymbal"]},
     {"name": "Toms and percussion", "types": ["tomLow", "tomMid", "tomHigh", "conga", "bongo", "cowbell", "bell", "clave", "tambourine", "shaker"]},
     {"name": "Effects", "types": ["swell"]}
+  ],
+  "styles": [
+    {"id": "All-round", "name": "All-round"},
+    {"id": "Trap", "name": "Trap"},
+    {"id": "House", "name": "House"},
+    {"id": "Techno", "name": "Techno"},
+    {"id": "Lo-fi", "name": "Lo-fi"},
+    {"id": "Drum and bass", "name": "Drum & bass"},
+    {"id": "Cinematic", "name": "Cinematic"},
+    {"id": "old", "name": "Older sounds"}
   ],
   "padParams": [
     {"id": "level", "name": "Level", "kind": "number", "min": 0, "max": 1, "default": 0.8, "curve": "lin", "unit": "%", "hint": "How loud the pad is."},
