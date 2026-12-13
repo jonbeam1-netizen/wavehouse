@@ -1,7 +1,7 @@
 {
  "about": "Edit replay fixture for tools/song-check.html. Re-record only on purpose, when the song format changes.",
- "format": 20,
- "hash": "b583b3dfe6b46ff3",
+ "format": 21,
+ "hash": "a5d429d80f5597ac",
  "edits": [
   {
    "op": "songSet",

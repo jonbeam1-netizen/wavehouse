@@ -35,6 +35,9 @@
 // Recorded again for song format 20 (item 96): blocks on a part of a step (startFine, lengthFine,
 // offsetFine), one put in right where another ends (ifFree counts in ticks), a part of a step set
 // (one undone) and one set back to 0 (left out of the block again).
+// Recorded again for song format 21 (item 145: new drum types at the end of the list, the Acoustic
+// Kit gone): the same 285 edits as for format 20 (checked equal), only the song's format and so the
+// hash changed.
 
 import { createSong, createTrack, createPattern, createEffect, createSlotEffect } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
