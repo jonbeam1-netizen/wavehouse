@@ -29,9 +29,9 @@ export const NEW_KITS = ['long-boom', 'crate-corner', 'warehouse-four', 'steel-n
   // Item 149 stage 3: the fresh 16-pad kits (their prints hit all 16 pads, FRESH_KITS). The seven
   // kits of item 145 ('init-2' ... 'stone-hall') left the list; their prints are kept in
   // archive/item145-layered-kits/drumprint-kits.json.
-  'init-16', 'long-boom-16', 'night-shift', 'cold-engine', 'soft-static', 'rapid-break-16', 'stone-hall-16'];
+  'allround-16', 'trap-16', 'house-16', 'techno-16', 'lofi-16', 'dnb-16', 'cinematic-16'];
 /** Item 149 stage 3: kits whose print beat also hits the 4 pads added by item 149. */
-const FRESH_KITS = ['init-16', 'long-boom-16', 'night-shift', 'cold-engine', 'soft-static', 'rapid-break-16', 'stone-hall-16'];
+const FRESH_KITS = ['allround-16', 'trap-16', 'house-16', 'techno-16', 'lofi-16', 'dnb-16', 'cinematic-16'];
 /** The 4 pads of item 149 and when the fresh kits' print beat hits them (after the 12-pad beat). */
 const PADS_149 = [['kick2', 3.6], ['snare2', 3.8], ['cymbal2', 4.0], ['perc2', 4.2]];
 const ALONE_SECONDS = 6;

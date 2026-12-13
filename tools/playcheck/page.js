@@ -308,6 +308,11 @@ async function main() {
   const drums = song().trackOrder.find((/** @type {string} */ t) => song().tracks[t].kind === 'drums');
   const synth = song().trackOrder.find((/** @type {string} */ t) => song().tracks[t].kind === 'synth');
   check('the new song has a drum and a synth instrument', !!drums && !!synth);
+  // Item 149 stage 3: a new song's kit is the fresh 16-pad Init Kit.
+  const kitNow = drums ? song().tracks[drums] : null;
+  const init16 = d.defs().presets.drums.find((/** @type {any} */ p) => p.id === 'allround-16');
+  check('item 149: a new song\'s drum kit is the fresh All-round kit (allround-16), every pad as the kit sets it', !!kitNow && !!init16 && !!kitNow.preset && kitNow.preset.id === 'allround-16'
+    && Object.keys(init16.params).every((k) => kitNow.params[k] === init16.params[k]), kitNow && kitNow.preset ? kitNow.preset.id + ' ' + kitNow.preset.name : 'none');
   const running = await until(() => d.engine().status === 'running', 8000);
   check('the sound engine runs (silently)', running, 'engine status: ' + d.engine().status + ', audio: ' + d.audioState());
   // ?only=touch: only the item 64 touch checks (a quick run while working on them).
@@ -596,6 +601,30 @@ async function checkBatch1(win, d) {
   check('batch 1: typing in the drum kits\' search box narrows that list to the kits with that name', !!kitBox && kitsShown.length >= 1 && kitsShown.length < presets.drums.length && kitsShown.every((e) => /** @type {any} */ (e).textContent.toLowerCase().includes(kitWord)),
     kitsShown.length + ' of ' + presets.drums.length);
   if (kitBox) await type(kitBox, '');
+  // Item 149 stage 3: the fresh kits first, then "Older kits", folded until clicked (both kit lists);
+  // a search finds an older kit while folded.
+  {
+    const fresh = presets.drums.filter((/** @type {any} */ p) => p.shelf !== 'old').map((/** @type {any} */ p) => p.id);
+    const older = presets.drums.filter((/** @type {any} */ p) => p.shelf === 'old').map((/** @type {any} */ p) => p.id);
+    if (d.ui().olderKitsOpen) d.act('kitsOlder', {});
+    await shown(d);
+    const list = /** @type {HTMLElement|null} */ (doc.querySelector('.browser-pane .sound-search[data-id="kits"]'));
+    const box = list ? /** @type {HTMLElement} */ (list.closest('.sound-list')) : null;
+    const head = box ? /** @type {HTMLElement|null} */ (box.querySelector('.sound-older')) : null;
+    const ids = (/** @type {string} */ sel) => (box ? [...box.querySelectorAll(sel)].filter((e) => /** @type {any} */ (e).getClientRects().length > 0).map((e) => /** @type {any} */ (e).dataset.id) : []);
+    const top = ids('.sound-items:not(.sound-items-older) .sound-item');
+    check('item 149: the Browser\'s kits list shows the ' + fresh.length + ' fresh kits, then the "Older kits" heading, the older kits folded', fresh.length === 7 && top.join() === fresh.join()
+      && !!head && head.getClientRects().length > 0 && /Older kits/.test(head.textContent || '') && ids('.sound-items-older .sound-item').length === 0, top.join(',') + ' / ' + (head ? head.textContent : 'no heading'));
+    if (head) { press(win, head); await shown(d); }
+    const opened = ids('.sound-items-older .sound-item');
+    check('item 149: a click on "Older kits" shows the ' + older.length + ' older kits under it', older.length === 19 && opened.join() === older.join() && d.ui().olderKitsOpen === true, opened.length + ' shown');
+    if (head) { press(win, head); await shown(d); }
+    check('item 149: a second click folds them again', ids('.sound-items-older .sound-item').length === 0 && !d.ui().olderKitsOpen);
+    if (kitBox) await type(kitBox, 'long boom');
+    const found = ids('.sound-item');
+    check('item 149: a search finds an older kit while folded ("long boom": Long Boom)', found.join() === 'long-boom', found.join(','));
+    if (kitBox) await type(kitBox, '');
+  }
   const smpBox = /** @type {any} */ (doc.querySelector('.browser-pane .sound-search[data-id="samplers"]'));
   if (smpBox) await type(smpBox, 'zzqx');
   const smpNone = smpBox ? visible('.browser-pane .sound-list .empty-note').some((e) => /No sound with that name/.test(/** @type {any} */ (e).textContent)) : false;
@@ -1221,7 +1250,8 @@ async function checkLinks(win, d, ids) {
     await drag(win, sound2, last.left + last.width * 0.8, last.top + last.height / 2);
     const added = song().trackOrder.length === tracksBefore + 1 && song().tracks[song().trackOrder[tracksBefore]].name === 'Rubber Sub';
     check('a sound dropped on the sequencer\'s last line makes a new instrument with it', added, song().trackOrder.map((/** @type {string} */ t) => song().tracks[t].name).join(', '));
-    const kit = $('.browser-pane .sound-item[data-sound="tight-circuit"]');
+    // Item 149 stage 3: a fresh kit (the older ones are folded away under "Older kits").
+    const kit = $('.browser-pane .sound-item[data-sound="house-16"]');
     if (kit) {
       const sl = /** @type {any} */ ([...doc.querySelectorAll('.seq-name-track')].find((l) => /** @type {any} */ (l).dataset.id === ids.synth)).getBoundingClientRect();
       const n = song().trackOrder.length;

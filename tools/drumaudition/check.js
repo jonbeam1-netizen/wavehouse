@@ -19,8 +19,8 @@ const FRESH = { 'init-16': 'init', 'long-boom-16': 'long-boom', 'warehouse-four-
 /** The game's 16 pads (data/drumParams.json, item 149 stage 1). */
 const PADS16 = ['kick', 'kick2', 'snare', 'snare2', 'clap', 'rim', 'hatClosed', 'shaker', 'hatOpen', 'tomLow', 'tomMid', 'tomHigh', 'cymbal', 'cymbal2', 'bell', 'perc2'];
 /** Item 149 stage 3: the game kit (data/presets.json) each fresh kit of the sheet became. */
-const GAME = { 'init-16': 'init-16', 'long-boom-16': 'long-boom-16', 'warehouse-four-16': 'night-shift', 'steel-night-16': 'cold-engine',
-  'tape-haze-16': 'soft-static', 'rapid-break-16': 'rapid-break-16', 'stone-hall-16': 'stone-hall-16' };
+const GAME = { 'init-16': 'allround-16', 'long-boom-16': 'trap-16', 'warehouse-four-16': 'house-16', 'steel-night-16': 'techno-16',
+  'tape-haze-16': 'lofi-16', 'rapid-break-16': 'dnb-16', 'stone-hall-16': 'cinematic-16' };
 /** Sheet = game: the most the two renders of a demo beat may differ, as the difference's RMS against the beat's RMS (dB). */
 const SAME_DB = -60;
 /** The new sounds of recipes-s3.json and the fresh kit pad they are on. */

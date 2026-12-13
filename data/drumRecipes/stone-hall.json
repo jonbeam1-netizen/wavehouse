@@ -1,6 +1,6 @@
 {
   "about": "Stone Hall (Cinematic): the kept sounds of item 145 (Jon marked them on the audition page, round 5), copied from data/drumCandidates/kit-cinematic.json and its recipe files. Three options per pad, in pad order; the first is the one the kit starts on.",
-  "kit": {"id": "stone-hall-16", "name": "Stone Hall", "style": "Cinematic"},
+  "kit": {"id": "cinematic-16", "name": "Cinematic", "style": "Cinematic"},
   "gainDb": -2.4,
   "sounds": [
     {"id": "sh-boom-deep", "name": "Boom A (trailer hit)", "for": "kick", "rev": 2, "recipe": {"gainDb": 0.5, "velDb": 17, "sat": "asym", "drive": 0.5, "preHz": 300, "preDb": 4, "lowpassHz": 6000, "boostDb": 3, "maxMs": 2350, "varyCents": 3, "varyDb": 0.3, "layers": [{"kind": "tone", "hz": 50, "fastSt": 30, "fastMs": 12, "slowSt": 7, "slowMs": 80, "holdMs": 40, "decayMs": 1200, "tailAt": 0.25, "tailMs": 900, "sinkCents": -30, "sinkMs": 1000, "velPitch": 0.7}, {"kind": "tone", "hz": 140, "fastSt": 12, "fastMs": 8, "decayMs": 100, "level": 0.5}, {"kind": "noise", "filter": "band", "cutHz": 1500, "q": 0.8, "decayMs": 60, "level": 0.5, "dry": 1, "velDb": 8}, {"kind": "tick", "mode": "chirp", "hz": 1100, "toHz": 150, "ms": 10, "level": 0.4, "dry": 1, "velDb": 8}], "knobs": [{"knob": "tone", "layer": 0, "key": "slowSt", "at0": 0.4, "at1": 2, "how": "mul"}, {"knob": "snap", "layer": 3, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}, {"knob": "color", "layer": -1, "key": "drive", "at0": 0.3, "at1": 2, "how": "mul"}]}},

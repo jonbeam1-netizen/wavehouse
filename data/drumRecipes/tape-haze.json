@@ -1,6 +1,6 @@
 {
   "about": "Tape Haze 2 (Lo-fi): the kept sounds of item 145 (Jon marked them on the audition page, round 5), copied from data/drumCandidates/kit-lofi.json and its recipe files. Three options per pad, in pad order; the first is the one the kit starts on.",
-  "kit": {"id": "soft-static", "name": "Soft Static", "style": "Lo-fi"},
+  "kit": {"id": "lofi-16", "name": "Lo-fi", "style": "Lo-fi"},
   "gainDb": -1.0,
   "sounds": [
     {"id": "th-kick-dusty", "name": "Kick A (dusty)", "for": "kick", "rev": 1, "recipe": {"gainDb": 4.6, "velDb": 17, "sat": "asym", "drive": 0.35, "lowpassHz": 2800, "boostDb": 2, "varyCents": 4, "varyDb": 0.4, "maxMs": 900, "layers": [{"kind": "tone", "hz": 56, "fastSt": 6, "fastMs": 8, "slowSt": 8, "slowMs": 30, "holdMs": 20, "decayMs": 260, "velPitch": 0.7}, {"kind": "tone", "hz": 118, "fastSt": 3, "fastMs": 10, "decayMs": 70, "level": 0.35}, {"kind": "tick", "mode": "pulse", "hz": 400, "level": 0.3, "velDb": 6}, {"kind": "noise", "filter": "low", "cutHz": 1800, "pink": 1, "attackMs": 1, "decayMs": 90, "level": 0.06}], "knobs": [{"knob": "tone", "layer": 0, "key": "slowSt", "at0": 0.4, "at1": 2, "how": "mul"}, {"knob": "snap", "layer": 2, "key": "level", "at0": 0.05, "at1": 3, "how": "mul"}, {"knob": "color", "layer": -1, "key": "drive", "at0": 0.3, "at1": 2, "how": "mul"}]}},

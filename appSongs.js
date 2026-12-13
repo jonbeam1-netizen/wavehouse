@@ -43,7 +43,7 @@ import { feel } from './feel.js';
  *  the bare saw Init patch (items 72 and 122), like + Synth does. */
 const START_SYNTH = 'init';
 // Item 149 stage 3: the fresh 16-pad Init Kit (Jon's answer to the plan).
-const START_KIT = 'init-16';
+const START_KIT = 'allround-16';
 
 /** How long a short note to the player stays (ms). */
 const MESSAGE_MS = 6000;

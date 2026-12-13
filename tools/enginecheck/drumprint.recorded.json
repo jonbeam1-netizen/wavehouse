@@ -1,5 +1,5 @@
 {
- "about": "Fingerprints of the drum types and kits of item 61 (tools/enginecheck/drumtypecheck.js), recorded with the engine that added them. Re-record only on purpose. Item 145 (2026-12-13): the 252 layered drum types of data/drumRecipes/ and the 7 new kits added, recorded with the engine that wired them in (headless Edge); the item 61 prints were the same bit for bit and are kept as they were. Item 147 (2026-12-13): a layered hit's variation is now seeded from its type id (hashed) instead of its number; the 246 layered types whose prints changed and the 7 layered kits were re-recorded (headless Edge); the other 6 layered types (tr-boom-*, tr-knock-*), the item 61 types and the 6 item 61 kits were the same bit for bit and are kept as they were.",
+ "about": "Fingerprints of the drum types and kits of item 61 (tools/enginecheck/drumtypecheck.js), recorded with the engine that added them. Re-record only on purpose. Item 145 (2026-12-13): the 252 layered drum types of data/drumRecipes/ and the 7 new kits added, recorded with the engine that wired them in (headless Edge); the item 61 prints were the same bit for bit and are kept as they were. Item 147 (2026-12-13): a layered hit's variation is now seeded from its type id (hashed) instead of its number; the 246 layered types whose prints changed and the 7 layered kits were re-recorded (headless Edge); the other 6 layered types (tr-boom-*, tr-knock-*), the item 61 types and the 6 item 61 kits were the same bit for bit and are kept as they were. Item 149 stage 3 (2026-12-13): the 2 new crash types (hs-crash-d, sn-crash-d) and the 7 fresh 16-pad kits (their beat also hits Kick 2, Snare 2, Ride, Perc 2) added; the seven kits of item 145 moved to archive/item145-layered-kits/drumprint-kits.json.",
  "types": {
   "boom": {
    "hash": "8c4305d1",
@@ -6916,6 +6916,58 @@
      0
     ]
    ]
+  },
+  "hs-crash-d": {
+   "hash": "0cc6ffe9",
+   "frames": 288000,
+   "peak": [
+    0.24133385717868805,
+    0.24133385717868805
+   ],
+   "rms": [
+    0.009983165814636891,
+    0.009983165814636891
+   ],
+   "spots": [
+    [
+     -0.030199958011507988,
+     0.031723570078611374,
+     0.003115592524409294,
+     -0.015226204879581928
+    ],
+    [
+     -0.030199958011507988,
+     0.031723570078611374,
+     0.003115592524409294,
+     -0.015226204879581928
+    ]
+   ]
+  },
+  "sn-crash-d": {
+   "hash": "2ea3e415",
+   "frames": 288000,
+   "peak": [
+    0.1437111794948578,
+    0.1437111794948578
+   ],
+   "rms": [
+    0.011130436806601692,
+    0.011130436806601692
+   ],
+   "spots": [
+    [
+     0.07829071581363678,
+     -0.026118071749806404,
+     0.0006913106190040708,
+     -0.0009459009161219001
+    ],
+    [
+     0.07829071581363678,
+     -0.026118071749806404,
+     0.0006913106190040708,
+     -0.0009459009161219001
+    ]
+   ]
   }
  },
  "kits": {
@@ -7072,6 +7124,188 @@
      0.0027814030181616545,
      0,
      0
+    ]
+   ]
+  },
+  "allround-16": {
+   "hash": "f643ae69",
+   "frames": 312000,
+   "peak": [
+    0.5496934056282043,
+    0.5496934056282043
+   ],
+   "rms": [
+    0.041409765050342176,
+    0.041409765050342176
+   ],
+   "spots": [
+    [
+     -0.06764793395996094,
+     0.0006309029413387179,
+     0.00588915403932333,
+     2.135190698027145e-05
+    ],
+    [
+     -0.06764793395996094,
+     0.0006309029413387179,
+     0.00588915403932333,
+     2.135190698027145e-05
+    ]
+   ]
+  },
+  "trap-16": {
+   "hash": "bfecef55",
+   "frames": 312000,
+   "peak": [
+    0.5129258632659912,
+    0.5129258632659912
+   ],
+   "rms": [
+    0.04297098533401509,
+    0.04297098533401509
+   ],
+   "spots": [
+    [
+     0.06467483937740326,
+     0.03513219952583313,
+     -0.03390195220708847,
+     0.01955554634332657
+    ],
+    [
+     0.06467483937740326,
+     0.03513219952583313,
+     -0.03390195220708847,
+     0.01955554634332657
+    ]
+   ]
+  },
+  "house-16": {
+   "hash": "b6b8b2e9",
+   "frames": 312000,
+   "peak": [
+    0.5555071830749512,
+    0.5555071830749512
+   ],
+   "rms": [
+    0.03564662266553689,
+    0.03564662266553689
+   ],
+   "spots": [
+    [
+     0.0973065197467804,
+     0.00212824041955173,
+     -0.0346737764775753,
+     0.001025269739329815
+    ],
+    [
+     0.0973065197467804,
+     0.00212824041955173,
+     -0.0346737764775753,
+     0.001025269739329815
+    ]
+   ]
+  },
+  "techno-16": {
+   "hash": "08bd8941",
+   "frames": 312000,
+   "peak": [
+    0.3182973563671112,
+    0.3182973563671112
+   ],
+   "rms": [
+    0.035382890904716635,
+    0.035382890904716635
+   ],
+   "spots": [
+    [
+     -0.17377284169197083,
+     -0.006804748438298702,
+     0.0038037290796637535,
+     0
+    ],
+    [
+     -0.17377284169197083,
+     -0.006804748438298702,
+     0.0038037290796637535,
+     0
+    ]
+   ]
+  },
+  "lofi-16": {
+   "hash": "6bf02c85",
+   "frames": 312000,
+   "peak": [
+    0.4252792000770569,
+    0.4252792000770569
+   ],
+   "rms": [
+    0.04094495315909351,
+    0.04094495315909351
+   ],
+   "spots": [
+    [
+     0.1279904842376709,
+     -0.0013439856702461839,
+     0,
+     0
+    ],
+    [
+     0.1279904842376709,
+     -0.0013439856702461839,
+     0,
+     0
+    ]
+   ]
+  },
+  "dnb-16": {
+   "hash": "7941733d",
+   "frames": 312000,
+   "peak": [
+    0.4386342465877533,
+    0.4386342465877533
+   ],
+   "rms": [
+    0.04140908146501747,
+    0.04140908146501747
+   ],
+   "spots": [
+    [
+     0.0010278432164341211,
+     0.0011844243854284286,
+     -3.766421741602244e-06,
+     0
+    ],
+    [
+     0.0010278432164341211,
+     0.0011844243854284286,
+     -3.766421741602244e-06,
+     0
+    ]
+   ]
+  },
+  "cinematic-16": {
+   "hash": "77b8ab5d",
+   "frames": 312000,
+   "peak": [
+    0.5554623603820801,
+    0.5554623603820801
+   ],
+   "rms": [
+    0.11269701354709027,
+    0.11269701354709027
+   ],
+   "spots": [
+    [
+     -0.15035678446292877,
+     0.045431800186634064,
+     0.018307140097022057,
+     -0.0032462950330227613
+    ],
+    [
+     -0.15035678446292877,
+     0.045431800186634064,
+     0.018307140097022057,
+     -0.0032462950330227613
     ]
    ]
   }

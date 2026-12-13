@@ -17,6 +17,11 @@ Level rule (why the game's numbers differ from the sheet's for layered sounds): 
 wired layered sound as written and puts its kit file's level match (gainDb) on the pad's Level;
 the game's drum type already has that gainDb in its recipe (dataLoader.js addDrumKits). So in the
 game a layered option's Level is 0.8 x its trim, and the sound is the same.
+
+Renamed after the run (Jon, 2026-12-13): the fresh kits are named by style, with ids allround-16,
+trap-16, house-16, techno-16, lofi-16, dnb-16, cinematic-16; the crash files are house-crash.json and
+techno-crash.json; no old kit gets " (classic)". The tables below are as the script ran; the data
+files hold the final names.
 """
 import json
 import os

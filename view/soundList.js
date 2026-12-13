@@ -197,7 +197,7 @@ export function createSoundList(opts) {
       // Item 84: every second line that shows is a touch lighter (counted over the lines a search left).
       let nth = 0;
       // Item 149: the older kits show when their heading is open, or when a search finds them.
-      const searching = typed.trim() !== '';
+      const searching = filtered && typed.trim() !== '';
       const olderOpen = !!ui.olderKitsOpen || searching;
       const olderShown = presets.filter((p) => p.shelf === 'old' && shown.has(p.id)).length;
       olderHead.hidden = olderCount === 0 || (searching && olderShown === 0);

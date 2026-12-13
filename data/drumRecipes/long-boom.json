@@ -1,6 +1,6 @@
 {
   "about": "Long Boom 2 (Trap): the kept sounds of item 145 (Jon marked them on the audition page, round 5), copied from data/drumCandidates/kit-trap.json and its recipe files. Three options per pad, in pad order; the first is the one the kit starts on.",
-  "kit": {"id": "long-boom-16", "name": "Long Boom", "style": "Trap"},
+  "kit": {"id": "trap-16", "name": "Trap", "style": "Trap"},
   "gainDb": -7.1,
   "sounds": [
     {"id": "tr-kick-a", "name": "Kick A (long 808)", "for": "kick", "rev": 1, "recipe": {"velDb": 14, "boostDb": 2, "boostMs": 10, "sat": "asym", "drive": 0.35, "lowpassHz": 4000, "maxMs": 3500, "varyCents": 2, "layers": [{"kind": "tone", "hz": 46, "fastSt": 12, "fastMs": 8, "sinkCents": -35, "sinkMs": 900, "holdMs": 60, "decayMs": 1800, "tailAt": 0.3, "tailMs": 1400, "velPitch": 0.7}, {"kind": "tick", "mode": "pulse", "dry": 1, "hz": 900, "level": 0.35, "velDb": 10}], "gainDb": 5.1, "knobs": [{"knob": "snap", "layer": 1, "key": "level", "at0": 0.05, "at1": 2.5, "how": "mul"}, {"knob": "color", "layer": -1, "key": "drive", "at0": -0.25, "at1": 0.35, "how": "add"}]}},
