@@ -334,9 +334,11 @@ function withoutNoteDefaults(patterns) {
  *                       whose sound before format 18 is recorded)
  * @param {any} [song18] tools/oldsongs/song18.json (a format 18 song with tempo LFOs, Delay and Rise, a
  *                       Once LFO and a looping volume envelope, whose sound before format 19 is recorded)
+ * @param {any} [song19] tools/oldsongs/song19.json (a format 19 song with blocks trimmed at odd steps and a
+ *                       block over one of its pattern, whose sound before format 20 is recorded)
  * @returns {CheckResult[]}
  */
-export function runConvertChecks(defs, song7, song8, song9, song10, song11, song12, song13, song14, song15, song17, song18) {
+export function runConvertChecks(defs, song7, song8, song9, song10, song11, song12, song13, song14, song15, song17, song18, song19) {
   /** @type {CheckResult[]} */
   const list = [];
   /**
@@ -1075,6 +1077,37 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     for (const k of filled) delete back.tracks.a.params[k];
     return out.format === 19 && filled.length === defs.synth.lfoCount && filled.every((k) => k.endsWith('.beatTimes') && out.tracks.a.params[k] === 0) &&
       s.tracks.a.params['lfo1.beatTimes'] === 1 && JSON.stringify(raw) === before && JSON.stringify(back) === before || JSON.stringify(filled);
+  });
+  check('the recorded format 19 song (tools/oldsongs/song19.json: blocks trimmed from the left at odd steps, a block over one of its pattern, an automation block trimmed) converts and keeps everything: no block gets a part of a step', () => {
+    if (!song19) return 'tools/oldsongs/song19.json could not be read';
+    const raw = clone(song19);
+    const o = openAnySong(raw, defs);
+    const s = /** @type {any} */ (o.song);
+    if (!s || !o.converted) return 'did not open converted: ' + o.reason;
+    const fine = Object.values(/** @type {Object<string, any>} */ (s.placements)).filter((p) => 'startFine' in p || 'lengthFine' in p || 'offsetFine' in p);
+    const same = clone(s);
+    same.name = raw.name;
+    same.format = 19;
+    return raw.format === 19 && s.format === FORMAT && o.converted.from === 19 && fine.length === 0 && Object.keys(s.placements).length === Object.keys(raw.placements).length &&
+      hashSong(same) === hashSong(raw) || 'something changed';
+  });
+  check('format 19 -> 20 leaves out any stray part-of-a-step field of a block (format 19 had none) and changes nothing else', () => {
+    const s = createSong(defs);
+    const raw = clone(s);
+    raw.format = 19;
+    raw.placements = { a: { id: 'a', patternId: 'p', lane: 0, startStep: 3, lengthSteps: 4, offsetSteps: 1, name: '', color: -1, muted: false } };
+    const before = JSON.stringify(raw);
+    const stray = clone(raw);
+    stray.placements.a.startFine = 7;
+    stray.placements.a.lengthFine = 'x';
+    stray.placements.a.offsetFine = 3;
+    const out = /** @type {any} */ (CONVERT_STEPS)[19](clone(raw), defs, { clips: 0, sharedPatterns: 0, ownPatterns: 0, followers: 0 });
+    const out2 = /** @type {any} */ (CONVERT_STEPS)[19](stray, defs, { clips: 0, sharedPatterns: 0, ownPatterns: 0, followers: 0 });
+    const back = clone(out);
+    back.format = 19;
+    const back2 = clone(out2);
+    back2.format = 19;
+    return out.format === 20 && JSON.stringify(raw) === before && JSON.stringify(back) === before && JSON.stringify(back2) === before || JSON.stringify(out2.placements);
   });
   check('a song of today\'s format is not converted (openAnySong opens it as it is)', () => {
     const s = createSong(defs);

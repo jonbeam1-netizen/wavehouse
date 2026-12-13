@@ -58,7 +58,7 @@
 //               proportion, note ends too.
 // A note's start is in ticks and is placed to the sample wherever it is: on a step, on a 32nd or a
 // triplet, or shifted a few ticks off the grid.
-import { TICKS_PER_STEP, STEPS_PER_BAR, swingPosition, repeatHitLength, placementSpans, placementSilent } from '../../song/song.js';
+import { TICKS_PER_STEP, STEPS_PER_BAR, swingPosition, repeatHitLength, placementSpans, placementSilent, placeStart, placeEnd, placeOffset } from '../../song/song.js';
 import { DEFAULT_LIMITS, SWING_MAX_STEPS_CAP } from '../../song/defs.js';
 
 /** @typedef {import('../../song/song.js').Song} Song */
@@ -699,7 +699,7 @@ export class Sequencer {
     if (!this.songWraps) return;
     let last = 0;
     const all = song.placements;
-    for (const id in all) { const p = all[id]; if (p.startStep + p.lengthSteps > last) last = p.startStep + p.lengthSteps; }
+    for (const id in all) { const end = placeEnd(all[id]); if (end > last) last = end; }
     if (last > 0) this.loopB = Math.ceil(last / STEPS_PER_BAR) * STEPS_PER_BAR;
   }
 
@@ -749,7 +749,8 @@ export class Sequencer {
       let na = 0;
       for (const id in song.placements) {
         const pl = song.placements[id];
-        if (pl.startStep + pl.lengthSteps <= a - LOOK_BACK || pl.startStep >= b) continue;
+        // Song format 20: a block may start and end on a part of a step (placeStart / placeEnd).
+        if (placeEnd(pl) <= a - LOOK_BACK || placeStart(pl) >= b) continue;
         if (!song.patterns[pl.patternId]) continue;
         if (placementSilent(song, pl)) continue;
         act[na++] = pl;
@@ -773,7 +774,7 @@ export class Sequencer {
           // The pattern is lined up to the block's start minus its offset (a block trimmed from the
           // left); only what lies inside the stretches of the block that sound plays. Every
           // instrument that has a part in the pattern plays it; the lane does not matter for that.
-          const offset = pl.offsetSteps > 0 ? pl.offsetSteps : 0;
+          const offset = placeOffset(pl);
           const pattern = song.patterns[pl.patternId];
           for (let k = 0; k < n; k++) {
             const from = spans[2 * k];
@@ -782,7 +783,7 @@ export class Sequencer {
             for (const trackId in pattern.parts) {
               const e = entries.get(trackId);
               if (!e) continue;
-              this.clipNotes(song, e, pl.patternId, pl.startStep - offset, a, b, a, off, this.swingOf(song, trackId), until, from);
+              this.clipNotes(song, e, pl.patternId, placeStart(pl) - offset, a, b, a, off, this.swingOf(song, trackId), until, from);
             }
           }
         }

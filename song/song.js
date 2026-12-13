@@ -100,12 +100,18 @@ import { soloPaths } from './routes.js';
  *     (sync) with its four stage times as note lengths, and Restart in legato (retrig). A synth may
  *     hold `macroNames` {macroId: name} (left out = no names; the macroName edit). Songs of format
  *     18 are converted: every synth gets the new params at the values that change nothing, its LFOs'
- *     beatTimes off (Delay and Rise stay in milliseconds), so they sound the same bit for bit. */
-export const FORMAT = 19;
+ *     beatTimes off (Delay and Rise stay in milliseconds), so they sound the same bit for bit.
+ * 20: blocks at finer places (item 96: the playlist's part-step and triplet snaps). A block may
+ *     carry `startFine`, `lengthFine` and `offsetFine`: whole ticks 0..23 past its startStep,
+ *     lengthSteps and offsetSteps (24 ticks to a step; left out = 0, and kept left out while 0), so
+ *     it can start, end and be trimmed on a 1/6, 1/4, 1/3 or 1/2 step or a 1/6 or 1/3 beat. Songs
+ *     of format 19 are converted: nothing changes (no block of theirs is fine; a stray fine field is
+ *     dropped), so they sound the same bit for bit. */
+export const FORMAT = 20;
 
-/** The oldest song format cleanSong opens. Older songs (formats 1 to 18) are converted first by
+/** The oldest song format cleanSong opens. Older songs (formats 1 to 19) are converted first by
  *  song/convert.js when the game opens them (openAnySong in validate.js). */
-export const OLDEST_FORMAT = 19;
+export const OLDEST_FORMAT = 20;
 
 /** The instrument kinds. 'synth' and 'sampler' play keys (pitch 0..127); 'drums' plays pads. */
 export const TRACK_KINDS = Object.freeze(['synth', 'drums', 'sampler']);
@@ -537,6 +543,11 @@ export const DEFAULTS = Object.freeze({
  * @property {string} name          '' = show the pattern's number or name
  * @property {number} color         -1 = the pattern's colour, else 0..11
  * @property {boolean} muted        song format 15: the block does not play (FL's mute tool); drawn grey
+ * @property {number} [startFine]   song format 20 (item 96): whole ticks 0..23 past startStep (left out = 0)
+ * @property {number} [lengthFine]  song format 20: whole ticks 0..23 past lengthSteps (left out = 0)
+ * @property {number} [offsetFine]  song format 20: whole ticks 0..23 past offsetSteps (left out = 0)
+ *                                  Read a block's place with placeStart / placeEnd / placeOffset (steps,
+ *                                  with fractions) or their Ticks twins, never the step fields alone.
  */
 
 /**
@@ -733,6 +744,32 @@ export function noteValues(n) {
 }
 
 /**
+ * Item 100, "no stacked notes" for duplicate and paste: the new notes that would not land exactly
+ * on top of a note (the same pitch and the same start), neither one already there nor an earlier
+ * one of the list. The others are left out (a stacked copy only plays the same note twice as loud).
+ * The screens send what is left with `ifFree: { from: start, to: start + 1, how: 'starts' }` on each
+ * noteAdd, so a friend's note put on the same spot at the same moment is caught when applied too.
+ * @template {{pitch: number, start: number}} N
+ * @param {Object<string, {pitch: number, start: number}>|null|undefined} there  the part's notes now
+ * @param {N[]} adds
+ * @returns {N[]}
+ */
+export function notStacked(there, adds) {
+  /** @type {Set<string>} */
+  const taken = new Set();
+  if (there) for (const id of Object.keys(there)) taken.add(there[id].pitch + '|' + there[id].start);
+  /** @type {N[]} */
+  const out = [];
+  for (const n of adds) {
+    const key = n.pitch + '|' + n.start;
+    if (taken.has(key)) continue;
+    taken.add(key);
+    out.push(n);
+  }
+  return out;
+}
+
+/**
  * Length of a pattern in ticks.
  * @param {{lengthSteps: number}} pattern
  * @returns {number}
@@ -884,6 +921,133 @@ export function placementOffset(placement) {
 }
 
 /**
+ * A block's fine ticks of one field (song format 20): whole 0..23, 0 when left out.
+ * @param {any} v
+ * @returns {number}
+ */
+function fineOf(v) {
+  return typeof v === 'number' && v > 0 ? v : 0;
+}
+
+/**
+ * Song format 20 (item 96): where a block starts, in ticks (whole).
+ * @param {{startStep: number, startFine?: number}} p
+ * @returns {number}
+ */
+export function placeStartTicks(p) {
+  return p.startStep * TICKS_PER_STEP + fineOf(p.startFine);
+}
+
+/**
+ * Song format 20: how long a block is, in ticks (whole).
+ * @param {{lengthSteps: number, lengthFine?: number}} p
+ * @returns {number}
+ */
+export function placeLengthTicks(p) {
+  return p.lengthSteps * TICKS_PER_STEP + fineOf(p.lengthFine);
+}
+
+/**
+ * Song format 20: where a block ends, in ticks (whole).
+ * @param {{startStep: number, startFine?: number, lengthSteps: number, lengthFine?: number}} p
+ * @returns {number}
+ */
+export function placeEndTicks(p) {
+  return placeStartTicks(p) + placeLengthTicks(p);
+}
+
+/**
+ * Song format 20: where in its pattern a block starts playing, in ticks (whole).
+ * @param {Placement} p
+ * @returns {number}
+ */
+export function placeOffsetTicks(p) {
+  return placementOffset(p) * TICKS_PER_STEP + fineOf(p.offsetFine);
+}
+
+/**
+ * Song format 20: where a block starts, in steps (a fraction when it has fine ticks). A block
+ * without fine ticks gives exactly its startStep, so old songs play bit for bit as before. Cheap
+ * and without new objects (the sound thread asks it for every block).
+ * @param {{startStep: number, startFine?: number}} p
+ * @returns {number}
+ */
+export function placeStart(p) {
+  const f = p.startFine;
+  return typeof f === 'number' && f > 0 ? (p.startStep * TICKS_PER_STEP + f) / TICKS_PER_STEP : p.startStep;
+}
+
+/**
+ * Song format 20: how long a block is, in steps (a fraction when it has fine ticks).
+ * @param {{lengthSteps: number, lengthFine?: number}} p
+ * @returns {number}
+ */
+export function placeLength(p) {
+  const f = p.lengthFine;
+  return typeof f === 'number' && f > 0 ? (p.lengthSteps * TICKS_PER_STEP + f) / TICKS_PER_STEP : p.lengthSteps;
+}
+
+/**
+ * Song format 20: where a block ends, in steps. Without fine ticks exactly startStep + lengthSteps.
+ * @param {{startStep: number, startFine?: number, lengthSteps: number, lengthFine?: number}} p
+ * @returns {number}
+ */
+export function placeEnd(p) {
+  if (fineOf(p.startFine) === 0 && fineOf(p.lengthFine) === 0) return p.startStep + p.lengthSteps;
+  return placeEndTicks(p) / TICKS_PER_STEP;
+}
+
+/**
+ * Song format 20: where in its pattern a block starts playing, in steps (a fraction when fine).
+ * Without fine ticks exactly placementOffset.
+ * @param {Placement} p
+ * @returns {number}
+ */
+export function placeOffset(p) {
+  const f = p.offsetFine;
+  const off = placementOffset(p);
+  return typeof f === 'number' && f > 0 ? (off * TICKS_PER_STEP + f) / TICKS_PER_STEP : off;
+}
+
+/**
+ * Song format 20: a place in ticks as the two fields a block keeps it in: whole steps and the
+ * ticks past them (0..23).
+ * @param {number} ticks  whole, 0 or more
+ * @returns {{steps: number, fine: number}}
+ */
+export function splitTicks(ticks) {
+  const t = Math.max(0, Math.round(ticks));
+  const steps = Math.floor(t / TICKS_PER_STEP);
+  return { steps, fine: t - steps * TICKS_PER_STEP };
+}
+
+/**
+ * Song format 20: a place in steps (a fraction made of whole ticks, as the playlist's snaps give)
+ * as whole ticks. Rounds to the nearest tick, so a step count like 2.3333333 is 56 ticks.
+ * @param {number} steps
+ * @returns {number}
+ */
+export function stepsToTicks(steps) {
+  return Math.round(steps * TICKS_PER_STEP);
+}
+
+/**
+ * Song format 20: the fields of a block's place, from ticks: { startStep, startFine, lengthSteps,
+ * lengthFine, offsetSteps, offsetFine } (any of the three given). For a placeAdd or a placeSet: a
+ * fine field of 0 is given as 0 (placeSet then leaves it out of the block).
+ * @param {{start?: number, length?: number, offset?: number}} t  ticks
+ * @returns {Object<string, number>}
+ */
+export function placeFields(t) {
+  /** @type {Object<string, number>} */
+  const out = {};
+  if (t.start !== undefined) { const a = splitTicks(t.start); out.startStep = a.steps; out.startFine = a.fine; }
+  if (t.length !== undefined) { const a = splitTicks(t.length); out.lengthSteps = a.steps; out.lengthFine = a.fine; }
+  if (t.offset !== undefined) { const a = splitTicks(t.offset); out.offsetSteps = a.steps; out.offsetFine = a.fine; }
+  return out;
+}
+
+/**
  * Where inside its pattern a placement is at a song step: the pattern loops at its own length
  * inside the block, counted from the block's offset. The engine lines the pattern up the same
  * way (its first pass starts on startStep - offsetSteps). For steps before the block's start
@@ -895,7 +1059,7 @@ export function placementOffset(placement) {
  */
 export function placementPatternStep(placement, patternLengthSteps, songStep) {
   if (!(patternLengthSteps > 0)) return 0;
-  const rel = (songStep - placement.startStep + placementOffset(placement)) % patternLengthSteps;
+  const rel = (songStep - placeStart(placement) + placeOffset(placement)) % patternLengthSteps;
   return rel < 0 ? rel + patternLengthSteps : rel;
 }
 
@@ -965,7 +1129,9 @@ export function laneLabel(song, lane) {
  */
 export function placementOutranks(q, p) {
   if (q.lane !== p.lane) return q.lane < p.lane;
-  if (q.startStep !== p.startStep) return q.startStep < p.startStep;
+  const qs = placeStartTicks(q);
+  const ps = placeStartTicks(p);
+  if (qs !== ps) return qs < ps;
   return q.id < p.id;
 }
 
@@ -981,14 +1147,15 @@ export function placementOutranks(q, p) {
  * @returns {number} how many stretches were written (0 = the block is quiet all through)
  */
 export function placementSpans(p, others, count, out, cover) {
-  const s = p.startStep;
-  const e = s + p.lengthSteps;
+  const s = placeStart(p);
+  const e = placeEnd(p);
   let nc = 0;
   for (let i = 0; i < count; i++) {
     const q = others[i];
     if (q === p || q.patternId !== p.patternId || !placementOutranks(q, p)) continue;
-    const qa = q.startStep > s ? q.startStep : s;
-    const qe = q.startStep + q.lengthSteps;
+    const qs = placeStart(q);
+    const qa = qs > s ? qs : s;
+    const qe = placeEnd(q);
     const qb = qe < e ? qe : e;
     if (!(qa < qb)) continue;
     // Kept in order of start (there are only ever a few).
@@ -1021,12 +1188,13 @@ export function placementQuiet(p, others) {
   const n = placementSpans(p, others, others.length, out, []);
   /** @type {number[][]} */
   const quiet = [];
-  let at = p.startStep;
+  let at = placeStart(p);
   for (let i = 0; i < n; i++) {
     if (out[2 * i] > at) quiet.push([at, out[2 * i]]);
     at = out[2 * i + 1];
   }
-  if (at < p.startStep + p.lengthSteps) quiet.push([at, p.startStep + p.lengthSteps]);
+  const end = placeEnd(p);
+  if (at < end) quiet.push([at, end]);
   return quiet;
 }
 

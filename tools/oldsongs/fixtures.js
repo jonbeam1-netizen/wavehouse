@@ -298,4 +298,10 @@ export const RENDERS = [
   // Rendered by the engine of commit 600766d, the last before song format 19 (item 134: envelope and
   // LFO settings).
   { id: 'f18-lfo', fixture: 'file:song18.json', engine: '600766d', seconds: 9, stopAt: 8.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
+  // Format 19 (play-test 0.010), kept as a file: tools/oldsongs/song19.json (song18.json opened by the
+  // format 19 code, then the lead's LFO 1 Backward and Env 2 on Tempo, and four more blocks of the kind
+  // format 20 touches: two trimmed from the left at odd steps, one over a block of the same pattern on
+  // a higher lane, an automation block trimmed). Rendered by the engine of commit 169f6b6, the last
+  // before song format 20 (item 96: blocks at finer places).
+  { id: 'f19-fine', fixture: 'file:song19.json', engine: '169f6b6', seconds: 9, stopAt: 8.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
 ];

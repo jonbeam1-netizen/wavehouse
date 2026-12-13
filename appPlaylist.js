@@ -37,6 +37,12 @@
 // it was dragged to, then lane by lane back towards where it came from); an edge stops at its
 // neighbour; a paste or a duplicate leaves out the blocks that have no room and says so.
 //
+// Item 96, song format 20: a block may start, end and begin inside its pattern on a part of a step
+// (the triplet and part-step snaps: 1/6, 1/4, 1/3, 1/2 step, 1/6 and 1/3 beat). Everything here counts
+// a block's place in ticks (24 to a step: placeStartTicks and its kin in song.js) and writes it with
+// placeFields, so a part of a step never drifts by a rounding error. The actions bring places in steps,
+// which may have a fraction (a block's place as the input layer read it, or a snap's line).
+//
 // The same pattern may lie over itself on any lanes (item 73): where it does, only the block on the
 // highest lane plays that stretch ("top plays first", song.js placementSpans, worked out by the
 // sequencer); the playlist draws the quiet part of a lower block dimmed and hatched
@@ -50,7 +56,10 @@
 // clip with it (one undo step): a clip lives only on the playlist. "Own copy" gives a clip's
 // block a copy of its clip.
 
-import { STEPS_PER_BAR, MAX_SONG_STEPS, TRACK_COLORS, MAX_NAME_LENGTH, placementOffset, blockClip, clipLengthSteps, isAutoClip, laneInfo, laneLabel } from './song/song.js';
+import {
+  STEPS_PER_BAR, MAX_SONG_STEPS, TICKS_PER_STEP, TRACK_COLORS, MAX_NAME_LENGTH, blockClip, clipLengthSteps, isAutoClip, laneInfo, laneLabel,
+  placeStart, placeEnd, placeLength, placeStartTicks, placeLengthTicks, placeEndTicks, placeOffsetTicks, placeFields, placementOffset,
+} from './song/song.js';
 import { blockPatternChoices } from './view/patterns.js';
 import { playlistViewport } from './view/playlistPane.js';
 import { PL_SNAPS, PL_SNAP_CHOICES, PL_TOOLS, PL_ZOOM, brushLength, followPage, plSnapRule } from './uiState.js';
@@ -62,6 +71,51 @@ import { feel } from './feel.js';
 /** @typedef {import('./song/song.js').Defs} Defs */
 /** @typedef {import('./song/song.js').Placement} Placement */
 /** @typedef {import('./uiState.js').UiState} UiState */
+
+/** Ticks in a step (song format 20: blocks sit on ticks). */
+const T = TICKS_PER_STEP;
+/** The last tick a block may reach. */
+const MAX_TICKS = MAX_SONG_STEPS * TICKS_PER_STEP;
+
+/**
+ * Steps (maybe with a fraction, as an action brings them) as whole ticks.
+ * @param {number} steps
+ * @returns {number}
+ */
+function tk(steps) {
+  return Math.round((Number(steps) || 0) * T);
+}
+
+/**
+ * A new block's place for a placeAdd, from ticks: whole steps, and a part of a step only where there is one.
+ * @param {{start: number, length: number, offset?: number}} t
+ * @returns {Object<string, number>}
+ */
+function addFields(t) {
+  const f = placeFields(t);
+  for (const k of ['startFine', 'lengthFine', 'offsetFine']) if (!f[k]) delete f[k];
+  if (f.offsetSteps === 0 && f.offsetFine === undefined) delete f.offsetSteps;
+  return f;
+}
+
+/**
+ * The placeSet changes that put a block where the ticks say: only the fields that change.
+ * @param {Placement} p
+ * @param {{start?: number, length?: number, offset?: number}} t
+ * @returns {Object<string, number>}
+ */
+function changesTo(p, t) {
+  const want = placeFields(t);
+  /** @type {Object<string, number>} */
+  const out = {};
+  /** @type {any} */
+  const q = p;
+  for (const k of Object.keys(want)) {
+    const now = k === 'offsetSteps' ? placementOffset(p) : typeof q[k] === 'number' ? q[k] : 0;
+    if (now !== want[k]) out[k] = want[k];
+  }
+  return out;
+}
 
 /** The bars a fitted playlist always shows at least. */
 const FIT_MIN_BARS = 4;
@@ -138,7 +192,7 @@ export function createPlaylistActions(deps) {
   }
 
   /**
-   * The stretches of a lane that blocks take up, leaving some blocks out.
+   * The stretches of a lane that blocks take up (in ticks), leaving some blocks out.
    * @param {number} lane
    * @param {Set<string>} except
    * @returns {{a: number, b: number}[]}
@@ -146,7 +200,7 @@ export function createPlaylistActions(deps) {
   function taken(lane, except) {
     const out = [];
     for (const p of Object.values(store.song.placements)) {
-      if (p.lane === lane && !except.has(p.id)) out.push({ a: p.startStep, b: p.startStep + p.lengthSteps });
+      if (p.lane === lane && !except.has(p.id)) out.push({ a: placeStartTicks(p), b: placeEndTicks(p) });
     }
     return out;
   }
@@ -237,7 +291,7 @@ export function createPlaylistActions(deps) {
   /** @returns {number} the song step the last block ends on (0 for an empty playlist) */
   function songEnd() {
     let end = 0;
-    for (const p of Object.values(store.song.placements)) end = Math.max(end, p.startStep + p.lengthSteps);
+    for (const p of Object.values(store.song.placements)) end = Math.max(end, placeEnd(p));
     return end;
   }
 
@@ -284,20 +338,23 @@ export function createPlaylistActions(deps) {
    */
   function placePaint(a) {
     const lane = Math.round(Number(a.lane));
-    const step = clamp(Math.round(a.step), 0, MAX_SONG_STEPS - 1);
+    // Ticks (item 96: a snap finer than a step puts a block on a part of a step).
+    const step = clamp(tk(a.step), 0, MAX_TICKS - 1);
     ui.focus = 'playlist';
     ui.playlist.fresh = [];
     // Item 58: the last block pressed was an automation clip's: the Draw tool puts that clip down.
     const clip = ui.paintAuto && store.song.autos ? store.song.autos[ui.paintAuto] : null;
     if (clip) {
       if (!(lane >= 0 && lane < lanes)) { redraw('playlist'); return; }
-      let len = brushLength(ui.playlist, clip.id, clip.lengthSteps);
+      let len = tk(brushLength(ui.playlist, clip.id, clip.lengthSteps));
       for (const t of taken(lane, new Set())) {
         if (step >= t.a && step < t.b) { redraw('playlist'); return; }
         if (t.a > step) len = Math.min(len, t.a - step);
       }
+      // A block is at least one step long: too little room before the next block puts nothing.
+      if (len < T) { redraw('playlist'); return; }
       const cid = store.newId();
-      if (send([{ op: 'placeAdd', placement: { id: cid, patternId: clip.id, lane, startStep: step, lengthSteps: len } }], a.gesture)) ui.playlist.fresh = [cid];
+      if (send([{ op: 'placeAdd', placement: Object.assign({ id: cid, patternId: clip.id, lane }, addFields({ start: step, length: len })) }], a.gesture)) ui.playlist.fresh = [cid];
       return;
     }
     const p = store.song.patterns[ui.patternId];
@@ -307,14 +364,15 @@ export function createPlaylistActions(deps) {
       return;
     }
     // Item 66: as long as the block last clicked or resized, when that was a block of this pattern.
-    let length = brushLength(ui.playlist, p.id, p.lengthSteps);
+    let length = tk(brushLength(ui.playlist, p.id, p.lengthSteps));
     for (const t of taken(lane, new Set())) {
       if (step >= t.a && step < t.b) { redraw('playlist'); return; }
       if (t.a > step) length = Math.min(length, t.a - step);
     }
+    if (length < T) { redraw('playlist'); return; }
     const id = store.newId();
     // Item 78: checked again where the change is applied (a friend's block there at the same moment).
-    if (send([{ op: 'placeAdd', placement: { id, patternId: p.id, lane, startStep: step, lengthSteps: length }, ifFree: true }], a.gesture)) ui.playlist.fresh = [id];
+    if (send([{ op: 'placeAdd', placement: Object.assign({ id, patternId: p.id, lane }, addFields({ start: step, length })), ifFree: true }], a.gesture)) ui.playlist.fresh = [id];
   }
 
   /**
@@ -328,22 +386,22 @@ export function createPlaylistActions(deps) {
   function placePaintRun(a) {
     const lane = Math.round(Number(a.lane));
     if (!(lane >= 0 && lane < lanes)) return;
-    const anchor = Math.round(Number(a.anchor) || 0);
+    const anchor = tk(a.anchor);
     const clip = ui.paintAuto && store.song.autos ? store.song.autos[ui.paintAuto] : null;
     const pat = clip ? null : store.song.patterns[ui.patternId];
     const id = clip ? clip.id : pat ? pat.id : '';
     if (!id) return;
-    const len = Math.max(1, brushLength(ui.playlist, id, clip ? clip.lengthSteps : /** @type {any} */ (pat).lengthSteps));
-    const from = Math.floor((Number(a.from) - anchor) / len);
-    const to = Math.floor((Number(a.to) - anchor) / len);
+    const len = Math.max(1, tk(brushLength(ui.playlist, id, clip ? clip.lengthSteps : /** @type {any} */ (pat).lengthSteps)));
+    const from = Math.floor((tk(a.from) - anchor) / len);
+    const to = Math.floor((tk(a.to) - anchor) / len);
     const room = taken(lane, new Set());
     /** @type {Edit[]} */
     const edits = [];
     for (let k = from; k <= to; k++) {
       const start = anchor + k * len;
-      if (start < 0 || start + len > MAX_SONG_STEPS || !free(room, start, start + len)) continue;
+      if (start < 0 || start + len > MAX_TICKS || !free(room, start, start + len)) continue;
       room.push({ a: start, b: start + len });
-      edits.push({ op: 'placeAdd', placement: { id: store.newId(), patternId: id, lane, startStep: start, lengthSteps: len }, ifFree: true });
+      edits.push({ op: 'placeAdd', placement: Object.assign({ id: store.newId(), patternId: id, lane }, addFields({ start, length: len })), ifFree: true });
     }
     ui.focus = 'playlist';
     send(edits, a.gesture);
@@ -494,10 +552,9 @@ export function createPlaylistActions(deps) {
           if (p.lane !== lane) continue;
           edits.push({
             op: 'placeAdd',
-            placement: {
-              id: store.newId(), patternId: p.patternId, lane: lane + 1, startStep: p.startStep, lengthSteps: p.lengthSteps,
-              offsetSteps: placementOffset(p), name: p.name || '', color: typeof p.color === 'number' ? p.color : -1, muted: p.muted === true,
-            },
+            placement: Object.assign({ id: store.newId(), patternId: p.patternId, lane: lane + 1 },
+              addFields({ start: placeStartTicks(p), length: placeLengthTicks(p), offset: placeOffsetTicks(p) }),
+              { name: p.name || '', color: typeof p.color === 'number' ? p.color : -1, muted: p.muted === true }),
           });
         }
         sendLanes(edits);
@@ -617,11 +674,11 @@ export function createPlaylistActions(deps) {
    * way back to where they were that does; and when there is none, the same one lane nearer to
    * where they came from, and so on (where they came from is always free).
    * @param {Origin[]} origin
-   * @param {number} want       steps
+   * @param {number} want       steps (a fraction too)
    * @param {number} wantLane   lanes
    * @param {boolean} [copies]  the blocks are copies: the originals stay and are in the way (where
    *                            they came from is then not free, and the answer may not be either)
-   * @returns {{d: number, dLane: number}}
+   * @returns {{d: number, dLane: number}}   d in ticks
    */
   function freeMove(origin, want, wantLane, copies) {
     const moving = copies ? new Set() : new Set(origin.map((o) => o.id));
@@ -641,19 +698,25 @@ export function createPlaylistActions(deps) {
     let laneLo = -Infinity;
     let laneHi = Infinity;
     for (const o of origin) {
-      lo = Math.max(lo, -o.startStep);
+      lo = Math.max(lo, -tk(o.startStep));
       laneLo = Math.max(laneLo, -o.lane);
       laneHi = Math.min(laneHi, lanes - 1 - o.lane);
     }
-    const d0 = Math.max(lo, Math.round(want));
+    const d0 = Math.max(lo, tk(want));
+    // The way back goes in the largest part of a step the asked distance is made of (whole steps, or
+    // the snap's part of one), so a block that has to stop short still lands on the grid.
+    let by = 1;
+    for (const g of [T, T / 2, T / 3, T / 4, T / 6]) if (d0 % g === 0) { by = g; break; }
     let dLane = clamp(Math.round(wantLane) || 0, laneLo, laneHi);
     const laneDir = dLane > 0 ? -1 : 1;
     for (;;) {
-      const dir = d0 > 0 ? -1 : 1;
+      const dir = d0 > 0 ? -by : by;
       for (let d = d0; ; d += dir) {
         let ok = true;
         for (const o of origin) {
-          if (o.startStep + d + o.lengthSteps > MAX_SONG_STEPS || !free(room(o.lane + dLane), o.startStep + d, o.startStep + d + o.lengthSteps)) { ok = false; break; }
+          const a = tk(o.startStep) + d;
+          const b = a + tk(o.lengthSteps);
+          if (b > MAX_TICKS || !free(room(o.lane + dLane), a, b)) { ok = false; break; }
         }
         if (ok) return { d, dLane };
         if (d === 0) break;
@@ -676,8 +739,7 @@ export function createPlaylistActions(deps) {
     for (const o of origin) {
       const p = store.song.placements[o.id];
       /** @type {Object<string, number>} */
-      const changes = {};
-      if (p.startStep !== o.startStep + to.d) changes.startStep = o.startStep + to.d;
+      const changes = changesTo(p, { start: tk(o.startStep) + to.d });
       if (p.lane !== o.lane + to.dLane) changes.lane = o.lane + to.dLane;
       if (Object.keys(changes).length) edits.push({ op: 'placeSet', placementId: o.id, changes });
     }
@@ -687,7 +749,7 @@ export function createPlaylistActions(deps) {
 
   /**
    * Stretches or shortens blocks from one edge. Each block goes as far as it can: down to one
-   * step, and up to its neighbour. The start edge trims the block from the left: the pattern
+   * step (a block is never shorter, song format 20 too), and up to its neighbour. The start edge trims the block from the left: the pattern
    * keeps its place in time, so the block gets a start offset into it.
    * @param {any} a  placeResize { origin, edge, dStep, phase, gesture }
    * @returns {void}
@@ -695,39 +757,40 @@ export function createPlaylistActions(deps) {
   function placeResize(a) {
     const origin = alive(a.origin);
     if (!origin.length) return;
-    const want = Math.round(Number(a.dStep) || 0);
-    const unit = Math.max(1, Math.round(Number(a.unit) || 1));
+    const want = tk(a.dStep);
+    const unit = Math.max(1, tk(Number(a.unit) || 1));
+    const least = T;
     /** @type {Edit[]} */
     const edits = [];
     for (const o of origin) {
       const p = store.song.placements[o.id];
       // A pattern or (item 58) an automation clip: the block loops it at its length.
       const clipLen = clipLengthSteps(store.song, p.patternId);
-      const pat = clipLen > 0 ? { lengthSteps: clipLen } : null;
+      const patT = clipLen > 0 ? clipLen * T : 0;
+      const oStart = tk(o.startStep);
+      const oLen = tk(o.lengthSteps);
       // An edge dragged up to (or past) the block's other edge stops one grid step short of it,
       // so the block never shrinks to a sliver that is off the grid.
       let d = want;
-      if (a.edge === 'start') while (d > 0 && o.lengthSteps - d < 1) d -= unit;
-      else while (d < 0 && o.lengthSteps + d < 1) d += unit;
+      if (a.edge === 'start') while (d > 0 && oLen - d < least) d -= unit;
+      else while (d < 0 && oLen + d < least) d += unit;
       const others = taken(p.lane, new Set([o.id]));
-      const end = o.startStep + o.lengthSteps;
+      const end = oStart + oLen;
       /** @type {Object<string, number>} */
-      const changes = {};
+      let changes = {};
       if (a.edge === 'start') {
         // Not past the block before it, not before the song's first step, not past its own end.
         let lo = 0;
-        for (const t of others) if (t.b <= o.startStep && t.b > lo) lo = t.b;
-        const start = clamp(o.startStep + d, lo, end - 1);
-        const offset = pat ? (((o.offsetSteps + start - o.startStep) % pat.lengthSteps) + pat.lengthSteps) % pat.lengthSteps : 0;
-        if (p.startStep !== start) changes.startStep = start;
-        if (p.lengthSteps !== end - start) changes.lengthSteps = end - start;
-        if (placementOffset(p) !== offset) changes.offsetSteps = offset;
+        for (const t of others) if (t.b <= oStart && t.b > lo) lo = t.b;
+        const start = clamp(oStart + d, lo, end - least);
+        const offset = patT ? (((tk(o.offsetSteps) + start - oStart) % patT) + patT) % patT : 0;
+        changes = changesTo(p, { start, length: end - start, offset });
       } else {
         // Not into the block after it.
-        let hi = MAX_SONG_STEPS;
+        let hi = MAX_TICKS;
         for (const t of others) if (t.a >= end && t.a < hi) hi = t.a;
-        const length = clamp(o.lengthSteps + d, 1, hi - o.startStep);
-        if (p.lengthSteps !== length) changes.lengthSteps = length;
+        const length = clamp(oLen + d, least, hi - oStart);
+        changes = changesTo(p, { length });
       }
       if (Object.keys(changes).length) edits.push({ op: 'placeSet', placementId: o.id, changes });
     }
@@ -735,7 +798,7 @@ export function createPlaylistActions(deps) {
     send(edits, a.gesture);
     // Item 66: the grabbed block's new length is what the next click on empty space puts down.
     const grabbed = a.phase === 'end' && typeof a.grab === 'string' ? store.song.placements[a.grab] : null;
-    if (grabbed) ui.playlist.brush = { patternId: grabbed.patternId, lengthSteps: grabbed.lengthSteps };
+    if (grabbed) ui.playlist.brush = { patternId: grabbed.patternId, lengthSteps: placeLength(grabbed) };
   }
 
   /**
@@ -745,14 +808,15 @@ export function createPlaylistActions(deps) {
    * @param {Origin[]} origin
    * @param {number} dStep
    * @param {number} dLane
-   * @returns {{d: number, dLane: number}|null}
+   * @returns {{d: number, dLane: number}|null}   d in ticks
    */
   function copyPlace(origin, dStep, dLane) {
     const to = freeMove(origin, dStep, dLane, true);
     for (const o of origin) {
-      const a = o.startStep + to.d;
-      if (o.lane + to.dLane < 0 || o.lane + to.dLane >= lanes || a < 0 || a + o.lengthSteps > MAX_SONG_STEPS) return null;
-      if (!free(taken(o.lane + to.dLane, new Set()), a, a + o.lengthSteps)) return null;
+      const a = tk(o.startStep) + to.d;
+      const len = tk(o.lengthSteps);
+      if (o.lane + to.dLane < 0 || o.lane + to.dLane >= lanes || a < 0 || a + len > MAX_TICKS) return null;
+      if (!free(taken(o.lane + to.dLane, new Set()), a, a + len)) return null;
     }
     return to;
   }
@@ -775,7 +839,7 @@ export function createPlaylistActions(deps) {
     if (a.phase !== 'end') {
       pl.ghost = to ? origin.map((o) => {
         const p = store.song.placements[o.id];
-        return { lane: o.lane + to.dLane, startStep: o.startStep + to.d, lengthSteps: o.lengthSteps, patternId: p.patternId };
+        return { lane: o.lane + to.dLane, startStep: (tk(o.startStep) + to.d) / T, lengthSteps: tk(o.lengthSteps) / T, patternId: p.patternId };
       }) : null;
       redraw('playlist');
       return;
@@ -792,10 +856,9 @@ export function createPlaylistActions(deps) {
       made.push(id);
       edits.push({
         op: 'placeAdd',
-        placement: {
-          id, patternId: p.patternId, lane: o.lane + to.dLane, startStep: o.startStep + to.d, lengthSteps: o.lengthSteps,
-          offsetSteps: placementOffset(p), name: p.name || '', color: typeof p.color === 'number' ? p.color : -1, muted: p.muted === true,
-        },
+        placement: Object.assign({ id, patternId: p.patternId, lane: o.lane + to.dLane },
+          addFields({ start: tk(o.startStep) + to.d, length: tk(o.lengthSteps), offset: placeOffsetTicks(p) }),
+          { name: p.name || '', color: typeof p.color === 'number' ? p.color : -1, muted: p.muted === true }),
       });
     }
     const wasPicked = origin.every((o) => pl.picked.has(o.id));
@@ -839,17 +902,19 @@ export function createPlaylistActions(deps) {
    * @returns {Edit[]}
    */
   function cut(p, step) {
-    const c = Math.round(step) - p.startStep;
-    if (!(c > 0 && c < p.lengthSteps)) return [];
-    const len = Math.max(1, clipLengthSteps(store.song, p.patternId));
+    const s = placeStartTicks(p);
+    const n = placeLengthTicks(p);
+    const c = tk(step) - s;
+    // Both parts at least one step long (a block never is shorter).
+    if (!(c >= T && n - c >= T)) return [];
+    const len = Math.max(1, clipLengthSteps(store.song, p.patternId)) * T;
     return [
-      { op: 'placeSet', placementId: p.id, changes: { lengthSteps: c } },
+      { op: 'placeSet', placementId: p.id, changes: changesTo(p, { length: c }) },
       {
         op: 'placeAdd',
-        placement: {
-          id: store.newId(), patternId: p.patternId, lane: p.lane, startStep: p.startStep + c, lengthSteps: p.lengthSteps - c,
-          offsetSteps: (placementOffset(p) + c) % len, name: p.name || '', color: typeof p.color === 'number' ? p.color : -1, muted: p.muted === true,
-        },
+        placement: Object.assign({ id: store.newId(), patternId: p.patternId, lane: p.lane },
+          addFields({ start: s + c, length: n - c, offset: (placeOffsetTicks(p) + c) % len }),
+          { name: p.name || '', color: typeof p.color === 'number' ? p.color : -1, muted: p.muted === true }),
       },
     ];
   }
@@ -873,14 +938,15 @@ export function createPlaylistActions(deps) {
   function copy() {
     const list = picked();
     if (!list.length) return false;
-    const first = Math.min(...list.map((p) => p.startStep));
-    const end = Math.max(...list.map((p) => p.startStep + p.lengthSteps));
+    // Ticks, kept as steps with a fraction (item 96).
+    const first = Math.min(...list.map((p) => placeStartTicks(p)));
+    const end = Math.max(...list.map((p) => placeEndTicks(p)));
     ui.playlist.clip = {
       blocks: list.map((p) => ({
-        lane: p.lane, patternId: p.patternId, at: p.startStep - first, lengthSteps: p.lengthSteps,
-        offsetSteps: placementOffset(p), name: p.name || '', color: typeof p.color === 'number' ? p.color : -1, muted: p.muted === true,
+        lane: p.lane, patternId: p.patternId, at: (placeStartTicks(p) - first) / T, lengthSteps: placeLengthTicks(p) / T,
+        offsetSteps: placeOffsetTicks(p) / T, name: p.name || '', color: typeof p.color === 'number' ? p.color : -1, muted: p.muted === true,
       })),
-      span: end - first,
+      span: (end - first) / T,
     };
     ui.playlist.pasteAt = null;
     return true;
@@ -907,12 +973,17 @@ export function createPlaylistActions(deps) {
       if (!pat || !(b.lane >= 0 && b.lane < lanes)) { left++; continue; }
       if (!rooms.has(b.lane)) rooms.set(b.lane, taken(b.lane, new Set()));
       const room = /** @type {{a: number, b: number}[]} */ (rooms.get(b.lane));
-      const start = at + b.at;
-      if (start + b.lengthSteps > MAX_SONG_STEPS || !free(room, start, start + b.lengthSteps)) { left++; continue; }
-      room.push({ a: start, b: start + b.lengthSteps });
+      const start = tk(at) + tk(b.at);
+      const len = tk(b.lengthSteps);
+      if (start + len > MAX_TICKS || !free(room, start, start + len)) { left++; continue; }
+      room.push({ a: start, b: start + len });
       const id = store.newId();
       made.push(id);
-      edits.push({ op: 'placeAdd', placement: { id, patternId: b.patternId, lane: b.lane, startStep: start, lengthSteps: b.lengthSteps, offsetSteps: b.offsetSteps, name: b.name, color: b.color, muted: b.muted === true } });
+      edits.push({
+        op: 'placeAdd',
+        placement: Object.assign({ id, patternId: b.patternId, lane: b.lane }, addFields({ start, length: len, offset: tk(b.offsetSteps) }),
+          { name: b.name, color: b.color, muted: b.muted === true }),
+      });
     }
     ui.focus = 'playlist';
     if (left) deps.say(what + ': ' + left + (left === 1 ? ' block was' : ' blocks were') + ' left out (no room there, or the pattern is gone).', !edits.length);
@@ -933,7 +1004,7 @@ export function createPlaylistActions(deps) {
     const next = ui.playlist.pasteAt;
     const at = next && next.from === from ? next.at : from;
     putIn(clip, at, 'Paste');
-    ui.playlist.pasteAt = { at: at + Math.max(1, clip.span), from };
+    ui.playlist.pasteAt = { at: (tk(at) + Math.max(T, tk(clip.span))) / T, from };
     redraw('playlist');
   }
 
@@ -944,14 +1015,14 @@ export function createPlaylistActions(deps) {
   function duplicate() {
     const list = pickedOrSay('Duplicate');
     if (!list.length) return;
-    const first = Math.min(...list.map((p) => p.startStep));
-    const end = Math.max(...list.map((p) => p.startStep + p.lengthSteps));
-    const u = plSnapRule(ui.playlist, ui).unit;
+    const first = Math.min(...list.map((p) => placeStartTicks(p)));
+    const end = Math.max(...list.map((p) => placeEndTicks(p)));
+    const u = Math.max(1, tk(plSnapRule(ui.playlist, ui).unit));
     const span = Math.max(u, Math.ceil((end - first) / u) * u);
     const keep = ui.playlist.clip;
     const keepAt = ui.playlist.pasteAt;
     copy();
-    putIn(/** @type {import('./uiState.js').PlaylistClip} */ (ui.playlist.clip), first + span, 'Duplicate');
+    putIn(/** @type {import('./uiState.js').PlaylistClip} */ (ui.playlist.clip), (first + span) / T, 'Duplicate');
     // Duplicate does not touch what Ctrl+C copied.
     ui.playlist.clip = keep;
     ui.playlist.pasteAt = keepAt;
@@ -964,7 +1035,7 @@ export function createPlaylistActions(deps) {
    * @returns {void}
    */
   function nudge(dSteps) {
-    const origin = picked().map((p) => ({ id: p.id, startStep: p.startStep, lengthSteps: p.lengthSteps, offsetSteps: placementOffset(p), lane: p.lane }));
+    const origin = picked().map((p) => ({ id: p.id, startStep: placeStartTicks(p) / T, lengthSteps: placeLengthTicks(p) / T, offsetSteps: placeOffsetTicks(p) / T, lane: p.lane }));
     if (origin.length) placeMove({ origin, dStep: dSteps, dLane: 0, phase: 'end', gesture: undefined });
   }
 
@@ -972,8 +1043,9 @@ export function createPlaylistActions(deps) {
   function loopToPicked() {
     const list = pickedOrSay('Loop');
     if (!list.length) return;
-    const a = Math.min(...list.map((p) => p.startStep));
-    const b = Math.max(...list.map((p) => p.startStep + p.lengthSteps));
+    // The loop sits on whole steps: round a block on a part of a step outwards.
+    const a = Math.floor(Math.min(...list.map((p) => placeStart(p))));
+    const b = Math.ceil(Math.max(...list.map((p) => placeEnd(p))));
     sessionStore.request({ op: 'loopSet', on: true, startStep: a, endStep: b });
     ui.focus = 'playlist';
     redraw('playlist');
@@ -1131,7 +1203,7 @@ export function createPlaylistActions(deps) {
           redraw('playlist');
         } else if (p) { ui.paintAuto = ''; deps.pickPattern(p.patternId); }
         // Item 66: its pattern (or clip) and its length are what the next click on empty space puts down.
-        if (p) { ui.playlist.brush = { patternId: p.patternId, lengthSteps: p.lengthSteps }; redraw('playlist'); }
+        if (p) { ui.playlist.brush = { patternId: p.patternId, lengthSteps: placeLength(p) }; redraw('playlist'); }
         return true;
       }
       case A.ACTION_PLACE_SELECT: placeSelect(a); return true;
@@ -1314,8 +1386,8 @@ export function createPlaylistActions(deps) {
         const s = PL_SNAPS.find((q) => !q.sep && q.id === id);
         if (!s) return true;
         if (!PL_SNAP_CHOICES.includes(s)) {
-          // Finer than where blocks can sit in the song (whole 16th steps): the menu stays open.
-          deps.say(s.label + ': blocks sit on whole 16th steps in the song, so this snap cannot be used yet.', true);
+          // Not a choice (since song format 20, item 96, every snap of the menu is one): the menu stays open.
+          deps.say(s.label + ': this snap cannot be used.', true);
           return true;
         }
         pl.snap = id;

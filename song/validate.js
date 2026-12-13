@@ -381,9 +381,9 @@ function rebuild(raw, defs) {
     if (placements >= MAX_PLACEMENTS) break;
     const pl = raw.placements[id];
     if (!isObj(pl)) continue;
-    // A bad offset, name, colour or mute is left out (the block then gets the default), and a
+    // A bad offset, fine place (song format 20), name, colour or mute is left out (the block then gets the default), and a
     // block without a usable lane goes on the first one, so none of these can lose the block.
-    const clean = Object.assign({ lane: 0 }, pick(pl, { patternId: 'string', lane: 'number', startStep: 'number', lengthSteps: 'number', offsetSteps: 'number', name: 'string', color: 'number', muted: 'boolean' }), { id });
+    const clean = Object.assign({ lane: 0 }, pick(pl, { patternId: 'string', lane: 'number', startStep: 'number', lengthSteps: 'number', offsetSteps: 'number', startFine: 'number', lengthFine: 'number', offsetFine: 'number', name: 'string', color: 'number', muted: 'boolean' }), { id });
     if (applyEdit(song, { op: OP.placeAdd, placement: clean }, defs) !== null) placements += 1;
   }
 

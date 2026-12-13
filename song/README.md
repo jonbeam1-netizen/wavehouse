@@ -44,6 +44,7 @@ The song itself as plain data, and the only code that changes it.
 | A kit pad plays a bank sound / its drum again | `padSound { trackId, pad, sound: SoundRef \| null }` |
 | A kit with its own pad sounds | `patchLoad { trackId, params, padNames?, padSounds? }` (left out = none) |
 | A synth's macro name (format 19, item 134) | `macroName { trackId, macro, name }` ('' = its own name); a synth patch may carry `macroNames` in `patchLoad` (left out = none) |
+| A block on a part of a step (format 20, item 96) | `placeAdd` / `placeSet` with `startFine`, `lengthFine`, `offsetFine` (whole ticks 0..23 past the whole steps; 0 = left out). Read a block's place with `placeStart`, `placeEnd`, `placeLength`, `placeOffset` (or the `...Ticks` ones) and write it with `placeFields` (song.js), never from `startStep` alone |
 
 ## Players' own sounds (format 7)
 

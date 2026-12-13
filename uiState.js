@@ -557,20 +557,22 @@ export const ARP_DIRS = [
  * data/playlistSnap.json (setPlSnaps fills it once the data is in). A "sep" entry is a line between
  * groups. kind: 'main' follows the top bar's Snap button, 'line' / 'cell' the grid drawn at the
  * zoom, 'none' single steps, 'ticks' a fixed size, 'events' the ends of other blocks, 'markers' the
- * markers. Blocks sit on whole 16th steps in the song (format 15), so a ticks size that is not a
- * whole number of steps is listed but cannot be picked (fine: true).
+ * markers. Item 96 (song format 20): blocks may sit on a part of a step (any whole number of ticks),
+ * so the part-step and triplet sizes (1/6, 1/4, 1/3, 1/2 step; 1/6, 1/3 beat) can be picked too.
+ * fine: a ticks size that is not a whole number of steps (a block dragged with it may land on a part
+ * of a step; the ruler, the loop and markers still land on whole steps).
  * @typedef {Object} PlSnap
  * @property {string} id
  * @property {string} kind
  * @property {string} label
  * @property {number} steps    the size in steps ('ticks' only; 0 otherwise)
- * @property {boolean} fine    finer than blocks can sit: shown, not pickable
+ * @property {boolean} fine    not a whole number of steps (item 96: pickable since song format 20)
  * @property {boolean} prefs   also offered in Settings
  * @property {boolean} sep     a line between groups (no other field counts)
  */
 /** @type {PlSnap[]} */
 export const PL_SNAPS = [];
-/** The pickable snaps of PL_SNAPS (no lines, nothing too fine). @type {PlSnap[]} */
+/** The pickable snaps of PL_SNAPS (no lines). @type {PlSnap[]} */
 export const PL_SNAP_CHOICES = [];
 /** Grid lines closer than this (px) are not drawn; Line and Cell snap to the lines that are. */
 export const PL_GRID = { lineGapPx: 7, pullPx: 12 };
@@ -596,10 +598,12 @@ export function setPlSnaps(raw) {
     if (typeof e.id !== 'string' || !e.id) continue;
     const ticks = Number(e.ticks) || 0;
     const steps = e.kind === 'ticks' ? ticks / TICKS_A_STEP : 0;
-    const fine = e.kind === 'ticks' && !(steps >= 1 && Number.isInteger(steps));
+    // A ticks size must be a whole number of ticks, at least one.
+    if (e.kind === 'ticks' && !(ticks >= 1 && Number.isInteger(ticks))) continue;
+    const fine = e.kind === 'ticks' && !Number.isInteger(steps);
     const s = { id: e.id, kind: String(e.kind || ''), label: String(e.label || e.id), steps, fine, prefs: !!e.prefs, sep: false };
     PL_SNAPS.push(s);
-    if (!fine) PL_SNAP_CHOICES.push(s);
+    PL_SNAP_CHOICES.push(s);
   }
   if (raw && Number(raw.lineGapPx) > 0) PL_GRID.lineGapPx = Number(raw.lineGapPx);
   if (raw && Number(raw.pullPx) > 0) PL_GRID.pullPx = Number(raw.pullPx);
@@ -624,12 +628,13 @@ export function plGridStep(zoomX, gap) {
 
 /**
  * Item 95: what the playlist's snap means right now.
- *   unit  steps a drag or click lands on (1 = single steps, the finest a block can sit on)
+ *   unit  steps a drag or click lands on (1 = single steps; item 96: a part of a step, e.g. 1/3, for
+ *         the part-step and triplet snaps: blocks land on it, the ruler and markers on whole steps)
  *   mode  'grid' (a click lands in the cell it is in, a drag on the nearest line), 'line' (both on
  *         the nearest line), 'events' (the start or end of another block when near, else single
  *         steps), 'markers' (a marker when near, else single steps)
- * Main follows the top bar's Snap button: on, the piano roll's snap (a size that is not whole steps
- * gives single steps); off, no snap. Line and Cell use the grid drawn at the zoom.
+ * Main follows the top bar's Snap button: on, the piano roll's snap (item 96: a part of a step too,
+ * down to 1/6 step; finer gives single steps); off, no snap. Line and Cell use the grid drawn at the zoom.
  * @param {{snap: string, zoomX: number}} pl
  * @param {{recSnap?: boolean, roll?: {snap: number}}} ui
  * @returns {{unit: number, mode: 'grid'|'line'|'events'|'markers'}}
@@ -640,13 +645,13 @@ export function plSnapRule(pl, ui) {
   if (kind === 'main') {
     const t = ui && ui.recSnap && ui.roll ? Number(ui.roll.snap) || 0 : 0;
     const steps = t / TICKS_A_STEP;
-    return { unit: steps >= 1 && Number.isInteger(steps) ? steps : 1, mode: 'grid' };
+    return { unit: t >= TICKS_A_STEP / 6 && Number.isInteger(t) ? steps : 1, mode: 'grid' };
   }
   if (kind === 'line' || kind === 'cell') return { unit: plGridStep(pl.zoomX), mode: kind === 'line' ? 'line' : 'grid' };
   if (kind === 'events' || kind === 'markers') return { unit: 1, mode: /** @type {'events'|'markers'} */ (kind) };
   if (!s) return { unit: STEPS_A_BEAT, mode: 'grid' };
-  if (kind === 'none' || s.fine) return { unit: 1, mode: 'grid' };
-  return { unit: Math.max(1, s.steps), mode: 'grid' };
+  if (kind === 'none') return { unit: 1, mode: 'grid' };
+  return { unit: s.steps > 0 ? s.steps : 1, mode: 'grid' };
 }
 
 /**
@@ -688,7 +693,8 @@ export const PL_ZOOM = { zoomX: { min: 1, max: 48, start: 7 }, rowH: { min: 18, 
  */
 export function brushLength(pl, patternId, fullLength) {
   const b = pl.brush;
-  return b && b.patternId === patternId && b.lengthSteps >= 1 ? b.lengthSteps : fullLength;
+  // Item 96: a block's length may have a part of a step.
+  return b && b.patternId === patternId && b.lengthSteps > 0 ? b.lengthSteps : fullLength;
 }
 
 /**

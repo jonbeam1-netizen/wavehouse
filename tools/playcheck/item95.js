@@ -156,8 +156,10 @@ export async function checkItem95(win, d, t) {
     && row.querySelectorAll('.pl-snap-item.is-current').length === 1 && !!row.querySelector('.pl-snap-item.is-current[data-id="beat"]'), labels);
   const fine = items.filter((b) => b.classList.contains('is-fine')).map((b) => /** @type {any} */ (b).dataset.id).join(',');
   await press(row.querySelector('.pl-snap-item[data-id="beat3"]'));
-  check('item 95: the triplet and part-step choices are shown faint and a click on one changes nothing (blocks sit on whole 16th steps); the menu stays open',
-    fine === 'step6,step4,step3,step2,beat6,beat3' && ui().playlist.snap === 'beat' && !pop.hidden, fine + ' snap ' + ui().playlist.snap);
+  // Item 96 (song format 20): blocks can sit on a part of a step, so these are ordinary choices now.
+  check('item 96: the triplet and part-step choices are no longer faint, and a click on one (1/3 beat) sets the snap and closes the menu',
+    fine === '' && ui().playlist.snap === 'beat3' && pop.hidden, fine + ' snap ' + ui().playlist.snap);
+  await press(magnet);
   await press(row.querySelector('.pl-snap-item[data-id="bar"]'));
   check('item 95: a pick in the menu sets the snap, closes the menu and shows its name beside the magnet',
     ui().playlist.snap === 'bar' && pop.hidden && /Bar/.test(/** @type {any} */ (row.querySelector('.pl-snap-name-text')).textContent), ui().playlist.snap);
@@ -188,6 +190,35 @@ export async function checkItem95(win, d, t) {
   for (const id of ['bar', 'beat', 'beat2', 'beat4', 'step', 'none']) got[id] = await landAt(id, 21.4);
   check('item 95: a Draw click lands in its cell with Bar 16, Beat 20, 1/2 beat 20, 1/4 beat 21, Step 21, (none) 21',
     got.bar === 16 && got.beat === 20 && got.beat2 === 20 && got.beat4 === 21 && got.step === 21 && got.none === 21, JSON.stringify(got));
+  // Item 96: the part-step and triplet snaps put a block on a part of a step (a click at 21.9 steps).
+  /**
+   * @param {string} id
+   * @returns {Promise<number>} where the block the click put down starts, in ticks (-1: none)
+   */
+  const landTicks = async (id) => {
+    await landAt(id, 21.9);
+    const b = /** @type {any} */ (blocks().find((p) => p.lane === 0 && p.patternId === pid));
+    return b ? b.startStep * 24 + (b.startFine || 0) : -1;
+  };
+  /** @type {Object<string, number>} */
+  const fineGot = {};
+  for (const id of ['step6', 'step4', 'step3', 'step2', 'beat6', 'beat3']) fineGot[id] = (await landTicks(id)) - 21 * 24;
+  check('item 96: a Draw click at 21.9 steps lands on a part of a step: 1/6 step 21 + 20 ticks, 1/4 step + 18, 1/3 step + 16, 1/2 step + 12, 1/6 beat + 8, 1/3 beat + 8',
+    fineGot.step6 === 20 && fineGot.step4 === 18 && fineGot.step3 === 16 && fineGot.step2 === 12 && fineGot.beat6 === 8 && fineGot.beat3 === 8, JSON.stringify(fineGot));
+  // A dragged block lands on a 1/3 step line: from step 4, dragged 2.4 steps, it starts at 6 1/3 (6 + 8 ticks).
+  await clearAll();
+  d.store.request({ op: 'placeAdd', placement: { id: 'f96', patternId: pid, lane: 0, startStep: 4, lengthSteps: 16 } });
+  d.act('plSnap', { id: 'step3' });
+  await shown(d);
+  await drag(at(0, 10), at(0, 12.4));
+  // Copies: an undo changes the block in place.
+  const f96 = JSON.parse(JSON.stringify(song().placements.f96 || null));
+  d.act('undo');
+  await shown(d);
+  const f96back = JSON.parse(JSON.stringify(song().placements.f96 || null));
+  check('item 96: with the 1/3 step snap a dragged block lands on a part of a step (6 + 8 ticks, 16 steps long); one undo puts it back on step 4',
+    !!f96 && f96.startStep === 6 && f96.startFine === 8 && f96.lengthSteps === 16 && !('lengthFine' in f96) && !!f96back && f96back.startStep === 4 && !('startFine' in f96back),
+    JSON.stringify([f96, f96back]));
   // Main follows the top bar's Snap button: off = no snap; on = the piano roll's snap (a beat here).
   const recWas = ui().recSnap;
   if (ui().recSnap) d.act('recSnapToggle');

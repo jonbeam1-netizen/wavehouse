@@ -11,7 +11,7 @@ import {
 import { readyFromPcm, canonicalFromChannels } from './sounds/pcm.js';
 import { soundHash } from './sounds/levels.js';
 import { applySession, createSession } from '../song/session.js';
-import { soundKey, placementSilent } from '../song/song.js';
+import { soundKey, placementSilent, placeEnd } from '../song/song.js';
 import { encodeWav } from './wav.js';
 import { mixerRoutes } from '../song/routes.js';
 
@@ -1326,7 +1326,7 @@ export class Engine {
       for (const id of Object.keys(song.placements || {})) {
         const pl = song.placements[id];
         if (placementSilent(song, pl)) continue;
-        to = Math.max(to, pl.startStep + pl.lengthSteps);
+        to = Math.max(to, placeEnd(pl));
       }
       if (to <= from) to = from + 16;
     }

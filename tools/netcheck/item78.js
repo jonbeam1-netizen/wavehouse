@@ -245,6 +245,108 @@ export async function runItem78Checks(timing, check, extra) {
     }
   });
 
+  /**
+   * Item 102 (finding 5, the edge case): the host loses the service while Ana is cut off and takes the code
+   * over; Cy loses the host too and lands in Ana's room; Bo stays with the host. Back, the host asks Ana
+   * for the code; the moment Ana lets go, the host's PC is without the service for a second (as when the
+   * real service is slow to let a code go), so Cy, who lost Ana, could take the code first.
+   * @param {boolean} cyHearsHandback  false: Cy never hears Ana's handback (only the room line can help)
+   * @param {number} seed
+   * @returns {Promise<true|string>}
+   */
+  const thirdFriendRace = async (cyHearsHandback, seed) => {
+    const lp = createLoopback({ delayMs: 40, jitterMs: 10, seed });
+    const h = makePlayer(lp, 'h', timing, { song: startSong(), name: 'Host' });
+    const a = makePlayer(lp, 'a', timing, { name: 'Ana' });
+    const b = makePlayer(lp, 'b', timing, { name: 'Bo' });
+    const c = makePlayer(lp, 'c', timing, { name: 'Cy' });
+    const four = [h, a, b, c];
+    /** @type {string[]} */
+    const hostRoles = [];
+    let bOut = 0;
+    let cyHosted = 0;
+    let armed = false;
+    let tell = () => '';
+    try {
+      await h.room.host();
+      await waitFor(() => h.room.status().phase === 'open', 2000, 'open');
+      const code = h.room.status().code;
+      for (const g of [a, b, c]) {
+        await g.room.join(code);
+        await waitFor(() => g.room.status().link, 4000, g.label + ' in');
+      }
+      await settle(lp, four);
+      // What each PC went through (said when the check fails).
+      /** @type {string[]} */
+      const story = [];
+      const t0 = Date.now();
+      for (const x of four) {
+        const was = x.room.onStatus;
+        let last = '';
+        x.room.onStatus = (st) => {
+          const host = (st.players.find((p) => p.host) || { name: '-' }).name;
+          const sp = /** @type {any} */ (x.store.song).patterns.P2;
+          const has = !!sp && !!sp.parts.T2 && Object.values(sp.parts.T2.notes).some((n) => /** @type {any} */ (n).start === 24);
+          const now = st.role + '/' + st.reason + '/' + (st.link ? 'in' : 'out') + '/' + host + (has ? '/note' : '');
+          if (now !== last) { last = now; story.push((Date.now() - t0) + ' ' + x.label + ' ' + now); }
+          if (was) was(st);
+        };
+      }
+      tell = () => story.slice(-40).join('; ');
+      const onH = h.room.onStatus;
+      h.room.onStatus = (st) => { if (hostRoles[hostRoles.length - 1] !== st.role) hostRoles.push(st.role); if (onH) onH(st); };
+      const onB = b.room.onStatus;
+      b.room.onStatus = (st) => { if (!st.link) bOut += 1; if (onB) onB(st); };
+      const onC = c.room.onStatus;
+      c.room.onStatus = (st) => { if (st.role === 'host' && st.reason === 'tookOver') cyHosted += 1; if (onC) onC(st); };
+      if (!cyHearsHandback) {
+        const recvC = c.transport.onMessage;
+        c.transport.onMessage = (from, msg) => { if (/** @type {any} */ (msg).type !== 'handback' && recvC) recvC(from, msg); };
+      }
+      // The moment Ana leaves her side to give the code back, the host's PC is without the service for 1 s.
+      const onA = a.room.onStatus;
+      a.room.onStatus = (st) => {
+        if (armed && st.role === 'guest') { armed = false; lp.service('h', false); setTimeout(() => lp.service('h', true), 1000); }
+        if (onA) onA(st);
+      };
+      lp.service('h', false);
+      lp.cut('a');
+      await waitFor(() => a.room.status().role === 'host', 6000, 'Ana takes the code over');
+      ok(a.store.request({ op: 'noteAdd', patternId: 'P2', trackId: 'T2', note: { id: a.store.newId(), start: 24, length: 6, pitch: 36 } }), 'Ana edit');
+      lp.restore('a');
+      // Cy loses the host and lands in Ana's room (she holds the code).
+      lp.cut('c');
+      await sleep(300);
+      lp.restore('c');
+      await waitFor(() => c.room.status().link && c.room.status().players.some((p) => p.host && p.name === 'Ana'), 8000, 'Cy in Ana\'s room');
+      ok(h.store.request({ op: 'songSet', key: 'bpm', value: 133 }), 'host edit');
+      ok(b.store.request({ op: 'songSet', key: 'name', value: 'Bo stayed' }), 'Bo edit');
+      armed = true;
+      lp.service('h', true);
+      await waitFor(() => h.room.status().role === 'host' && h.room.status().server && [a, b, c].every((g) => g.room.status().role === 'guest' && g.room.status().link) &&
+        h.room.status().players.length === 4, 25000, () =>
+        'everyone in the host\'s room (host ' + h.room.status().role + ' ' + h.room.status().reason + ', ' + [a, b, c].map((g) => g.label + ' ' + g.room.status().role + (g.room.status().link ? ' in' : ' out') +
+          ' with ' + (g.room.status().players.find((p) => p.host) || { name: '-' }).name).join(', ') + '); ' + tell());
+      await settle(lp, four);
+      const eq = allEqual(h, four);
+      if (eq !== true) return eq;
+      const s = /** @type {any} */ (h.store.song);
+      const anaNote = Object.values(s.patterns.P2.parts.T2 ? s.patterns.P2.parts.T2.notes : {}).some((n) => /** @type {any} */ (n).start === 24);
+      if (s.bpm !== 133 || s.name !== 'Bo stayed' || !anaNote) return 'edits: bpm ' + s.bpm + ', name ' + s.name + ', Ana\'s note ' + anaNote + '; ' + tell();
+      if (hostRoles.some((r) => r !== 'host')) return 'the host was not host all along: ' + hostRoles.join(' > ');
+      if (bOut > 0) return 'Bo lost the room ' + bOut + ' time(s)';
+      if (cyHearsHandback && cyHosted > 0) return 'Cy took the code over although Ana said she gives it back';
+      if (!cyHearsHandback && cyHosted === 0) return 'the race did not happen (Cy never took the code), so the room line was not tried';
+      return true;
+    } finally {
+      for (const x of four) { x.room.leave(); x.transport.dispose(); }
+    }
+  };
+
+  await check('item 102 (finding 5, the edge case): a third friend who had landed in the room of the friend who took the code over does not take the code when that friend gives it back to the host (handback: it waits); everyone ends in the host\'s room, the host and Bo never left it, every PC the same', async () => thirdFriendRace(true, 102));
+
+  await check('item 102, belt and braces: the third friend never hears the handback and takes the code over first; it came from that room by way of the first taker (the room line in its welcome), so it gives the code back to the host too; everyone ends in the host\'s room, every PC the same', async () => thirdFriendRace(false, 1021));
+
   const loop = createLoopback({ delayMs: 40, jitterMs: 40, seed: 7878 });
   const host = makePlayer(loop, 'h', timing, { song: startSong(), name: 'Host' });
   const a = makePlayer(loop, 'a', timing, { name: 'Ana' });

@@ -34,7 +34,7 @@
 // The sound thread writes such a value only when it changes, so between blocks (and on a flat stretch)
 // a knob turned by hand stays where it was turned until the line moves again (engine/worklet/processor.js).
 
-import { TICKS_PER_STEP, isNumber, clamp, paramDefFor, RANGES, DEFAULTS, placementSilent } from './song.js';
+import { TICKS_PER_STEP, isNumber, clamp, paramDefFor, RANGES, DEFAULTS, placementSilent, placeStart, placeEnd, placeOffset } from './song.js';
 
 /** What an automation clip may move. */
 export const AUTO_KINDS = Object.freeze(['param', 'track', 'fx', 'mix', 'slot']);
@@ -338,8 +338,9 @@ export function autoLines(song) {
     let pts = sorted.get(clip.id);
     if (!pts) { pts = sortedPoints(clip); sorted.set(clip.id, pts); }
     line.blocks.push({
-      id: pl.id, clipId: clip.id, start: pl.startStep, end: pl.startStep + pl.lengthSteps,
-      offset: pl.offsetSteps > 0 ? pl.offsetSteps : 0, lane: pl.lane, lenTicks: Math.max(1, clip.lengthSteps) * TICKS_PER_STEP, pts,
+      // Song format 20: a block may sit on a part of a step.
+      id: pl.id, clipId: clip.id, start: placeStart(pl), end: placeEnd(pl),
+      offset: placeOffset(pl), lane: pl.lane, lenTicks: Math.max(1, clip.lengthSteps) * TICKS_PER_STEP, pts,
     });
   }
   const out = [...byKey.values()];

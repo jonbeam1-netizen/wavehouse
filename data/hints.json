@@ -837,19 +837,19 @@
     },
     "pl.snap.step6": {
       "name": "Snap: 1/6 step",
-      "text": "Not yet: blocks sit on whole 16th steps in the song, so finer places cannot be used."
+      "text": "A sixth of a 16th step: blocks go on that part of a step (64th-note triplets). The ruler, the loop and markers stay on whole steps."
     },
     "pl.snap.step4": {
       "name": "Snap: 1/4 step",
-      "text": "Not yet: blocks sit on whole 16th steps in the song, so finer places cannot be used."
+      "text": "A quarter of a 16th step: blocks go on 64th notes. The ruler, the loop and markers stay on whole steps."
     },
     "pl.snap.step3": {
       "name": "Snap: 1/3 step",
-      "text": "Not yet: blocks sit on whole 16th steps in the song, so finer places cannot be used."
+      "text": "A third of a 16th step: blocks go on 32nd-note triplets. The ruler, the loop and markers stay on whole steps."
     },
     "pl.snap.step2": {
       "name": "Snap: 1/2 step",
-      "text": "Not yet: blocks sit on whole 16th steps in the song, so finer places cannot be used."
+      "text": "Half a 16th step: blocks go on 32nd notes. The ruler, the loop and markers stay on whole steps."
     },
     "pl.snap.step": {
       "name": "Snap: Step",
@@ -857,7 +857,7 @@
     },
     "pl.snap.beat6": {
       "name": "Snap: 1/6 beat",
-      "text": "Not yet: a sixth of a beat falls between 16th steps, where blocks cannot sit yet."
+      "text": "A sixth of a beat: blocks go on 16th-note triplets. The ruler, the loop and markers stay on whole steps."
     },
     "pl.snap.beat4": {
       "name": "Snap: 1/4 beat",
@@ -865,7 +865,7 @@
     },
     "pl.snap.beat3": {
       "name": "Snap: 1/3 beat",
-      "text": "Not yet: a third of a beat falls between 16th steps, where blocks cannot sit yet."
+      "text": "A third of a beat: blocks go on 8th-note triplets. The ruler, the loop and markers stay on whole steps."
     },
     "pl.snap.beat2": {
       "name": "Snap: 1/2 beat",
