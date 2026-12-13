@@ -864,7 +864,7 @@
 .is-short .page-mix { flex: none; min-height: 19rem; }
 
 /* ================================================================ the Effects page */
-.page-fx { display: grid; grid-template-columns: minmax(10rem, 13rem) minmax(0, 1fr); gap: var(--synwin-gap); }
+.page-fx { display: grid; grid-template-columns: minmax(14rem, 17rem) minmax(0, 1fr); gap: var(--synwin-gap); }
 .page-fx[hidden] { display: none; }
 
 .fxl, .fx-slot {
@@ -879,7 +879,24 @@
 .fxl-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; min-height: var(--synwin-blk-head-h); padding: 0 0.45rem; background: var(--synwin-blk-head-bg); border-bottom: 1px solid var(--synwin-blk-line); }
 .fxl-list { flex: 0 1 auto; min-height: 0; overflow: auto; display: grid; align-content: start; gap: 1px; padding: 0.25rem; }
 .fxl > .empty-note { padding: 0.4rem 0.5rem; }
-.fxl-item { display: flex; align-items: center; gap: 0.35rem; min-width: 0; height: 1.9rem; padding: 0 0.15rem 0 0.3rem; border-radius: var(--r-1); }
+.fxl-item { display: flex; align-items: center; gap: 0.35rem; min-width: 0; height: 2.3rem; padding: 0 0.3rem 0 0.3rem; border-radius: var(--r-1); }
+/* Item 134 (B6): + Add at the top of the chain, its list under it; each line ends in its Mix knob and
+   a small level meter. The rack's own Add button is not shown on this page. */
+.fxl { position: relative; }
+.fxl-head .panel-hint { margin-right: auto; }
+.fxl-add { flex: none; }
+.fxl-pop { position: absolute; top: var(--synwin-blk-head-h); left: 0.25rem; right: 0.25rem; z-index: 20; }
+.fxl-pop[hidden] { display: none; }
+.fxl-pop .fx-types { position: relative; z-index: 1; display: grid; gap: 1px; padding: 0.25rem; background: var(--bg-raised); border: 1px solid var(--line-2); border-radius: var(--r-2); box-shadow: var(--shadow-pop); }
+.fxl-pop .fx-type { text-align: left; }
+.fxl-item > .fxl-mix { --size: 1.65rem; flex: none; width: 2rem; }
+.fxl-mix .knob-name { display: none; }
+.fxl-item > .fxl-mix { position: relative; }
+.fxl-mix .knob-label { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); }
+.fxl-meter { flex: none; position: relative; width: 0.3rem; height: 1.6rem; overflow: hidden; border-radius: 1px; background: var(--line-1); }
+.fxl-meter-fill { position: absolute; inset: 0; transform-origin: bottom; transform: scaleY(0); background: var(--meter-low); }
+.fxl-meter-fill.is-hot { background: var(--meter-clip); }
+.page-fx .fx-rack .fx-add, .page-fx .fx-rack .fx-pop { display: none; }
 .fxl-item:hover { background: var(--bg-hover); }
 .fxl-item.is-shown { background: var(--accent-fill); }
 .fxl-num { flex: none; width: 0.9rem; font-size: var(--fs-2xs); color: var(--text-3); text-align: right; font-variant-numeric: tabular-nums; }

@@ -410,6 +410,8 @@
     "curve.handle": {"text": "This source goes through the curve you draw here. Drag its handle onto a knob."},
     "curve.menu": {"name": "Curve menu", "text": "Back to straight, or Flip, Invert or Mirror the curve (one undo step)."},
     "curve.reset": {"name": "Straight", "text": "The curve back to a straight line (one undo step)."},
+    "fx.add": {"name": "+ Add", "text": "Adds an effect at the end of this chain. Drag a line by its grip to move it."},
+    "fx.meter": {"name": "Level", "text": "How loud the sound coming out of this effect is."},
     "lfo.shape": {
       "name": "LFO shape",
       "text": "Click to add a point, drag to move it, right click to remove it.",

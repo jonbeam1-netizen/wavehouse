@@ -196,6 +196,7 @@ export function createSynthPanel(ctx) {
       hadLive = has;
       for (const fn of b.liveUpdaters) fn(t, ui, s, at, bpm);
       if (shownPage === 'mix') mix.meter(meter, t.id, at);
+      if (shownPage === 'fx') fx.meter(meter, at);
     },
   };
 }

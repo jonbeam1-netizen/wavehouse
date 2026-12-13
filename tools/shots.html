@@ -343,6 +343,12 @@ const VIEWS = {
   'synth-win-small': [...FLOAT, { winRem: [77, 38.75] }, { page: '' }],
   'synth-win-medium': [...FLOAT, { winPx: [1356, 696] }, { page: '' }],
   'synth-win-design': [...FLOAT, { winRem: [102.25, 51.25] }, { page: '' }],
+  // Item 134 (part B): the synth window at the size the screen allows (winScale 0), on its Osc page
+  // with an envelope and an LFO open (the band), on the Effects page with three effects, and on the
+  // Matrix page with a route from every source.
+  'item134-osc': [...FLOAT, { winScale: 0 }, { page: '' }, { wait: 300 }],
+  'item134-fx': [...FLOAT, { act: ['fxAdd', { chain: 'FIRST:synth', kind: 'eq' }] }, { act: ['fxAdd', { chain: 'FIRST:synth', kind: 'delay' }] }, { act: ['fxAdd', { chain: 'FIRST:synth', kind: 'reverb' }] }, { winScale: 0 }, { page: 'fx' }, { wait: 300 }],
+  'item134-matrix': [...FLOAT, { routes: true }, { winScale: 0 }, { page: 'routes' }, { wait: 300 }],
   // The same sizes with the band at its widest (a route from every source) and the oscillators'
   // second faces, which need the most room.
   'synth-win-small-full': [...FLOAT, { routes: true }, { more: true }, { winRem: [77, 38.75] }, { page: '' }],
