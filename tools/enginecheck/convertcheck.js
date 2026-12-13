@@ -74,6 +74,7 @@ export async function checkConvertedSound(engine, defs, record, say) {
         : plan.fixture === 'file:song18.json' ? 'format 18 with tempo LFOs, Delay and Rise, a Once LFO and a looping volume envelope (song18.json)'
         : plan.fixture === 'file:song19.json' ? 'format 19 with blocks trimmed at odd steps, a block over one of its pattern and a backward LFO (song19.json)'
         : plan.fixture === 'file:song20.json' ? 'format 20 with its kit on the recorded Acoustic Kit, now taken out: the pads play their own drums, as song19.json (song20.json)'
+        : plan.fixture === 'file:song21.json' ? 'format 21 with notes on all 12 pads, row lengths, pad names, a pad sound and pad knobs, its pads now regrouped into 16 (song21.json)'
         : plan.fixture.startsWith('file:') ? 'format 7 with mixer tracks, slots, pans and a mute (' + plan.fixture.slice(5) + ')' : plan.fixture.replace('oldSong', 'format ');
     const by = plan.engine === '939a03f' ? 'play-test 0.001' : plan.engine === 'c17f6b3' ? 'the engine before mixer routes (c17f6b3, play-test 0.005)'
       : plan.engine === '4054bc8' ? 'the engine before the pan law (4054bc8, song format 8)'
@@ -85,7 +86,8 @@ export async function checkConvertedSound(engine, defs, record, say) {
                   : plan.engine === '73ee4c4' ? 'the engine before per-step pitch and note mute (73ee4c4, song format 15)'
                     : plan.engine === '0534149' ? 'the engine before a pattern length set by hand (0534149, song format 17)'
                       : plan.engine === '600766d' ? 'the engine before item 134\'s envelope and LFO settings (600766d, song format 18)'
-                        : plan.engine === '169f6b6' ? 'the engine before item 96\'s blocks at finer places (169f6b6, song format 19)' : 'play-test 0.003';
+                        : plan.engine === '169f6b6' ? 'the engine before item 96\'s blocks at finer places (169f6b6, song format 19)'
+                          : plan.engine === 'b37bd99' ? 'the engine before item 149\'s 16 regrouped pads (b37bd99, song format 21)' : 'play-test 0.003';
     const label = what + ' (' + plan.id + ', recorded with ' + by + '), ' +
       (plan.now.mode === 'song' ? 'song mode' : 'pattern mode on "' + plan.now.pattern + '"');
     if (!song || !opened.converted) { record(G, 'Converted ' + label + ' sounds as before', false, 'the song did not open: ' + opened.reason); continue; }

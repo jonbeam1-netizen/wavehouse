@@ -221,7 +221,15 @@ async function main() {
     } catch (e) {
       song20 = null;
     }
-    results.push(...runConvertChecks(realDefs, song7, song8, song9, song10, song11, song12, song13, song14, song15, song17, song18, song19, song20));
+    // Item 149 (song format 22): the recorded format 21 song with notes on all 12 pads in their old order.
+    let song21 = null;
+    try {
+      const res = await fetch(new URL('../oldsongs/song21.json', import.meta.url), { cache: 'no-store' });
+      if (res.ok) song21 = await res.json();
+    } catch (e) {
+      song21 = null;
+    }
+    results.push(...runConvertChecks(realDefs, song7, song8, song9, song10, song11, song12, song13, song14, song15, song17, song18, song19, song20, song21));
     // Item 57: recording what you play.
     results.push(...runRecordChecks(realDefs));
     // Item 58: automation (song format 10).

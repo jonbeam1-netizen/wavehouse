@@ -1238,9 +1238,9 @@ export function runChecks(recorded) {
     buildDefs(raw);
     return JSON.stringify(raw) === before;
   });
-  r.check('createSong is the current format (21) and empty, with the even-loudness pan law, no automation and no lane muted', () => {
+  r.check('createSong is the current format (22) and empty, with the even-loudness pan law, no automation and no lane muted', () => {
     const s = createSong(defs);
-    return FORMAT === 21 && OLDEST_FORMAT === 21 && JSON.stringify(s.lanes) === '{}' && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
+    return FORMAT === 22 && OLDEST_FORMAT === 22 && JSON.stringify(s.lanes) === '{}' && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
       s.panLaw === 'even' && JSON.stringify(s.autos) === '{}' &&
       JSON.stringify(s.markers) === '{}' && JSON.stringify(s.placements) === '{}' && JSON.stringify(s.patterns) === '{}' && JSON.stringify(s.sounds) === '{}' &&
       JSON.stringify(Object.keys(s)) === '["format","name","bpm","swing","panLaw","trackOrder","tracks","patternOrder","patterns","placements","markers","mixer","sounds","autos","lanes"]';
@@ -1682,7 +1682,7 @@ export function runChecks(recorded) {
 
   // ---- 3. Replay
   r.group = '3. Edit replay';
-  r.check('recorded.json loaded: song format 21, at least 100 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 100 && /** @type {any} */ (recorded).format === FORMAT ||
+  r.check('recorded.json loaded: song format 22, at least 100 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 100 && /** @type {any} */ (recorded).format === FORMAT ||
     'recorded.json missing, too short, or not of format ' + FORMAT);
   r.check('replay from an empty song gives the recorded hash (through openEditList)', () => {
     ok(recorded !== null, 'no recording');

@@ -49,6 +49,18 @@ function hitOf(bench, type, knobs, seconds, vel) {
   return renderDrums(bench, { params }, [[36, vel === undefined ? 0.9 : vel, 0]], seconds);
 }
 
+/** Item 149: the 12 drum types the first pads were named after, in their old order (fixed). */
+const OWN_12 = ['kick', 'snare', 'clap', 'rim', 'hatClosed', 'hatOpen', 'tomLow', 'tomMid', 'tomHigh', 'cymbal', 'bell', 'shaker'];
+
+/**
+ * How many own drum types come first in the type list (12; Defs before item 149: the pads).
+ * @param {Defs} defs
+ * @returns {number}
+ */
+function ownTypes(defs) {
+  return typeof defs.drums.ownTypes === 'number' ? defs.drums.ownTypes : defs.drums.pads.length;
+}
+
 /**
  * An AudioBuffer look-alike over two arrays (for measure.js).
  * @param {Float32Array} L
@@ -113,7 +125,7 @@ export function makeDrumPrints(bench) {
   const types = defs.drums.types;
   /** @type {Object<string, Print>} */
   const tp = {};
-  for (let t = defs.drums.pads.length; t < types.length; t++) {
+  for (let t = ownTypes(defs); t < types.length; t++) {
     const r = hitOf(bench, t, {}, ALONE_SECONDS);
     tp[types[t].id] = printOf(r.L, r.R);
   }
@@ -139,6 +151,8 @@ export async function checkDrumTypes(record, data) {
   const bench = { defs, numbers };
   const pads = defs.drums.pads;
   const types = defs.drums.types || [];
+  // Item 149: the pads grew to 16 and were regrouped; the drum types still start with the 12 own ones.
+  const own = ownTypes(defs);
   const dn = numbers.drums;
   const MODELS = ['kick', 'snare', 'clap', 'rim', 'hat', 'cymbal', 'tom', 'bell', 'shaker',
     'boom', 'punch', 'snap', 'dusty', 'ride', 'hand', 'cowbell', 'clave', 'tamb', 'swell', 'layered'];
@@ -149,9 +163,9 @@ export async function checkDrumTypes(record, data) {
   const isLayered = (/** @type {number} */ t) => !!dn.pads[types[t].id] && dn.pads[types[t].id].model === 'layered';
 
   // ---- the data
-  const firstSame = pads.every((p, i) => types[i] && types[i].id === p.id);
-  record(G, 'The pads\' own twelve drums come first, in pad order (old songs keep their drums)', firstSame && types.length >= pads.length + 10,
-    types.length + ' drum types: ' + pads.length + ' of the pads, ' + (types.length - pads.length) + ' added');
+  const firstSame = own === OWN_12.length && OWN_12.every((id, i) => types[i] && types[i].id === id);
+  record(G, 'The pads\' own twelve drums come first, in their old pad order (old songs and kits keep their drums)', firstSame && types.length >= own + 10,
+    types.length + ' drum types: ' + own + ' own (' + types.slice(0, own).map((t) => t.id).join(' ') + '), ' + (types.length - own) + ' added; ' + pads.length + ' pads');
   /** @type {string[]} */
   const noModel = [];
   /** @type {string[]} */
@@ -189,7 +203,7 @@ export async function checkDrumTypes(record, data) {
 
   // ---- the old drums, to measure the new ones against
   let oldPeak = 0, oldLoudMin = Infinity, oldLoudMax = -Infinity;
-  for (let t = 0; t < pads.length; t++) {
+  for (let t = 0; t < own; t++) {
     const r = hitOf(bench, t, {}, 2.5);
     oldPeak = Math.max(oldPeak, scan(r.L).peak, scan(r.R).peak);
     const lu = hitLoudness(r.L, r.R);
@@ -201,7 +215,7 @@ export async function checkDrumTypes(record, data) {
   /** @type {string[]} */
   const layeredBad = [];
   let layeredCount = 0, layeredPeak = 0;
-  for (let t = pads.length; t < types.length; t++) {
+  for (let t = own; t < types.length; t++) {
     const id = types[t].id;
     const r = hitOf(bench, t, {}, ALONE_SECONDS);
     const sL = scan(r.L), sR = scan(r.R);
@@ -243,7 +257,7 @@ export async function checkDrumTypes(record, data) {
   /** @type {string[]} */
   const bad = [];
   let worst = 0;
-  for (let t = pads.length; t < types.length; t++) {
+  for (let t = own; t < types.length; t++) {
     for (const knobs of [
       { tone: 0, snap: 0, color: 0, decay: 0.1, tune: -24, sweep: -48, sweepTime: 0.25 },
       { tone: 1, snap: 1, color: 1, decay: 4, tune: 24, sweep: 48, sweepTime: 4, drive: 1 },
@@ -270,10 +284,10 @@ export async function checkDrumTypes(record, data) {
     return best;
   };
   let oldCost = 0;
-  for (let t = 0; t < pads.length; t++) oldCost = Math.max(oldCost, cost(t));
+  for (let t = 0; t < own; t++) oldCost = Math.max(oldCost, cost(t));
   let newCost = 0, newName = '';
   // Item 61's types only: the layered ones are measured on the voice count page (item 145).
-  for (let t = pads.length; t < types.length; t++) { if (isLayered(t)) continue; const c = cost(t); if (c > newCost) { newCost = c; newName = types[t].name; } }
+  for (let t = own; t < types.length; t++) { if (isLayered(t)) continue; const c = cost(t); if (c > newCost) { newCost = c; newName = types[t].name; } }
   record(G, 'No new drum type costs much more than the costliest old one (1 s of one hit)', newCost <= oldCost * 1.6 + 0.5,
     'costliest new: ' + newName + ' ' + newCost.toFixed(2) + ' ms, costliest old ' + oldCost.toFixed(2) + ' ms (for 1 s of sound; a second has 1000 ms)');
 

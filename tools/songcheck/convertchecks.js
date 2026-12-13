@@ -7,7 +7,7 @@
 
 import { FORMAT, MAX_NAME_LENGTH, createSong, createTrack, createPattern, panGainLeft, panGainRight, defaultArp } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
-import { hashSong } from '../../song/hash.js';
+import { hashSong, canonicalString } from '../../song/hash.js';
 import { cleanSong, openAnySong, songRefusal } from '../../song/validate.js';
 import { convertSong, convertedName, convertedNote, CONVERT_STEPS, CONVERT_TEXT } from '../../song/convert.js';
 import { oldSong1, oldSong2, oldSong3, masterFollower3 } from '../oldsongs/fixtures.js';
@@ -24,6 +24,54 @@ const GROUP = '13. Old songs converted (play-tests 0.001 to 0.005 and the builds
  */
 function clone(v) {
   return JSON.parse(JSON.stringify(v));
+}
+
+/** Item 149: the 12 drum pads of format 21 and older, and the 16 of format 22, in their order (pitch 36 + place). */
+const OLD_PADS = ['kick', 'snare', 'clap', 'rim', 'hatClosed', 'hatOpen', 'tomLow', 'tomMid', 'tomHigh', 'cymbal', 'bell', 'shaker'];
+const NEW_PADS = ['kick', 'kick2', 'snare', 'snare2', 'clap', 'rim', 'hatClosed', 'shaker', 'hatOpen', 'tomLow', 'tomMid', 'tomHigh', 'cymbal', 'cymbal2', 'bell', 'perc2'];
+
+/**
+ * Item 149: a format 21 (or older) drum pitch as the same pad's pitch in format 22.
+ * @param {number} pitch
+ * @returns {number}
+ */
+function pitch22(pitch) {
+  const id = OLD_PADS[pitch - 36];
+  return id === undefined ? pitch : 36 + NEW_PADS.indexOf(id);
+}
+
+/**
+ * Item 149: a converted song's drum notes and drum row lengths moved back to the pitches of format 21
+ * (the 12 pads in their old order), and its drum tracks without the knobs of the 4 new pads when they
+ * are at their defaults (one at another value is kept, so a compare then fails), so it can be
+ * compared with an older song. Changed in place.
+ * @param {any} song
+ * @param {Defs} defs
+ * @returns {any}
+ */
+function padsBack(song, defs) {
+  for (const t of Object.values(/** @type {Object<string, any>} */ (song.tracks || {}))) {
+    if (t.kind !== 'drums' || !t.params) continue;
+    for (const k of Object.keys(t.params)) {
+      const id = k.split('.')[0];
+      const def = defs.drums.byId[k];
+      if (!OLD_PADS.includes(id) && NEW_PADS.includes(id) && def && t.params[k] === def.default) delete t.params[k];
+    }
+  }
+  /** @param {number} p @returns {number} */
+  const back = (p) => { const id = NEW_PADS[p - 36]; const i = OLD_PADS.indexOf(id); return id === undefined || i < 0 ? p : 36 + i; };
+  for (const pat of Object.values(/** @type {Object<string, any>} */ (song.patterns || {}))) {
+    for (const tid of Object.keys(pat.parts || {})) {
+      if (!song.tracks[tid] || song.tracks[tid].kind !== 'drums') continue;
+      const part = pat.parts[tid];
+      for (const n of Object.values(/** @type {Object<string, any>} */ (part.notes || {}))) n.pitch = back(n.pitch);
+      /** @type {Object<string, number>} */
+      const rows = {};
+      for (const k of Object.keys(part.rowSteps || {})) rows[String(back(Number(k)))] = part.rowSteps[k];
+      if (part.rowSteps) part.rowSteps = rows;
+    }
+  }
+  return song;
 }
 
 /**
@@ -338,9 +386,11 @@ function withoutNoteDefaults(patterns) {
  *                       block over one of its pattern, whose sound before format 20 is recorded)
  * @param {any} [song20] tools/oldsongs/song20.json (song19.json as format 20 with its kit's pads on the
  *                       recorded Acoustic Kit's sounds, taken out of the game in item 145)
+ * @param {any} [song21] tools/oldsongs/song21.json (a format 21 song with notes on all 12 pads in their old
+ *                       order, whose sound before item 149's 16 regrouped pads is recorded)
  * @returns {CheckResult[]}
  */
-export function runConvertChecks(defs, song7, song8, song9, song10, song11, song12, song13, song14, song15, song17, song18, song19, song20) {
+export function runConvertChecks(defs, song7, song8, song9, song10, song11, song12, song13, song14, song15, song17, song18, song19, song20, song21) {
   /** @type {CheckResult[]} */
   const list = [];
   /**
@@ -395,7 +445,8 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
           const found = s.patternOrder.some((/** @type {string} */ id) => {
             const part = s.patterns[id].parts[p.trackId];
             const m = part && part.notes[n.id];
-            return m && m.start === n.start && m.length === n.length && m.pitch === n.pitch && m.vel === n.vel &&
+            const pitch = s.tracks[p.trackId] && s.tracks[p.trackId].kind === 'drums' ? pitch22(n.pitch) : n.pitch;
+            return m && m.start === n.start && m.length === n.length && m.pitch === pitch && m.vel === n.vel &&
               m.chance === (n.chance === undefined ? 1 : n.chance) && m.repeat === (n.repeat === undefined ? 1 : n.repeat);
           });
           if (!found) return 'note ' + n.id + ' of ' + p.id + ' is missing';
@@ -444,7 +495,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     const p2 = byName('Pattern 2');
     const p3 = byName('Pattern 3');
     // Pattern 1: the kit's and the bass's 16-step clip 1 (the lead's is 32 steps: its own pattern).
-    return Object.keys(p1.parts).join() === 'kit,bass' && p1.lengthSteps === 16 && p1.parts.kit.rowSteps['42'] === 3 &&
+    return Object.keys(p1.parts).join() === 'kit,bass' && p1.lengthSteps === 16 && p1.parts.kit.rowSteps[String(pitch22(42))] === 3 &&
       Object.keys(p2.parts).join() === 'kit,bass' && p2.lengthSteps === 32 && p2.parts.bass.rowSteps['31'] === 8 &&
       Object.keys(p3.parts).join() === 'lead' && p3.lengthSteps === 12 && byName('Kite Pluck 1').lengthSteps === 32 &&
       byName('Glass Pad Verse').lengthSteps === 64 && byName('Punch Box 1').color === 3 && p1.color === -1 &&
@@ -469,7 +520,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     const s = /** @type {any} */ (openAnySong(oldSong3(), defs).song);
     const k1 = s.patterns.k1;   // "Punch Box 1" keeps the old pattern's id
     return s.swing === 0.4 && s.tracks.bass.swing === 0.5 && s.tracks.lead.swing === 0 && k1.parts.kit.notes.k1f.repeat === 3 && k1.parts.kit.notes.k1h.chance === 0.6 &&
-      k1.parts.kit.rowSteps['42'] === 3 && s.markers.m1.step === 32 && s.markers.m2.name === 'Break' || JSON.stringify(k1);
+      k1.parts.kit.rowSteps[String(pitch22(42))] === 3 && s.markers.m1.step === 32 && s.markers.m2.name === 'Break' || JSON.stringify(k1);
   });
   check('format 2: Pattern 2 holds the kit and the bass (32 steps); the lead\'s 12-step clip 2 gets its own pattern "Kite Pluck 2"', () => {
     const s = /** @type {any} */ (openAnySong(oldSong2(), defs).song);
@@ -603,13 +654,13 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
       const was = raw.tracks[id] ? raw.tracks[id].params : {};
       for (const p of Object.keys(tracks[id].params)) {
         if (p in was) continue;
-        const def = tracks[id].kind === 'synth' ? defs.synth.byId[p] : null;
+        const def = tracks[id].kind === 'synth' ? defs.synth.byId[p] : tracks[id].kind === 'drums' ? defs.drums.byId[p] : null;
         if (!def || tracks[id].params[p] !== (def.missing !== undefined ? def.missing : def.default)) return 'added knob ' + p + ' is not at its default';
         delete tracks[id].params[p];
       }
     }
-    return s.format === FORMAT && s.panLaw === 'old' && s.trackOrder.join() === raw.trackOrder.join() && s.mixer[4].mute === true && s.tracks.lead.mixer === 4 && JSON.stringify(tracks) === JSON.stringify(raw.tracks) &&
-      JSON.stringify(withoutNoteDefaults(s.patterns)) === JSON.stringify(raw.patterns) || 'something else changed';
+    return s.format === FORMAT && s.panLaw === 'old' && s.trackOrder.join() === raw.trackOrder.join() && s.mixer[4].mute === true && s.tracks.lead.mixer === 4 && canonicalString(tracks) === canonicalString(raw.tracks) &&
+      JSON.stringify(withoutNoteDefaults(padsBack(clone(s), defs).patterns)) === JSON.stringify(raw.patterns) || 'something else changed';
   });
 
   // Song format 8 to 9 (item 58): the pan law and more values per note.
@@ -657,7 +708,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
       for (const key of ['pan', 'volume', 'mixer', 'mute', 'solo']) if (s.tracks[id][key] !== raw.tracks[id][key]) return 'track ' + id + ' ' + key;
     }
     return s.format === FORMAT && s.panLaw === 'old' && o.converted.from === 8 && JSON.stringify(s.autos) === '{}' && JSON.stringify(withoutEffectGen(clone(s)).mixer) === JSON.stringify(raw.mixer) &&
-      JSON.stringify(withoutNoteDefaults(s.patterns)) === JSON.stringify(raw.patterns) && JSON.stringify(Object.values(s.placements).map((/** @type {any} */ p) => { const c = Object.assign({}, p); delete c.muted; return c; })) === JSON.stringify(Object.values(raw.placements)) && notes.length > 40 || 'something else changed';
+      JSON.stringify(withoutNoteDefaults(padsBack(clone(s), defs).patterns)) === JSON.stringify(raw.patterns) && JSON.stringify(Object.values(s.placements).map((/** @type {any} */ p) => { const c = Object.assign({}, p); delete c.muted; return c; })) === JSON.stringify(Object.values(raw.placements)) && notes.length > 40 || 'something else changed';
   });
   check('the pan laws: in the middle both give exactly 1 and 1; the old one is the balance of format 8; the even one keeps left² + right² the same everywhere', () => {
     for (const even of [false, true]) if (panGainLeft(0, even) !== 1 || panGainRight(0, even) !== 1) return 'middle, even ' + even;
@@ -731,7 +782,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     const o = openAnySong(raw, defs);
     const s = /** @type {any} */ (o.song);
     if (!s || !o.converted) return 'did not open converted: ' + o.reason;
-    const same = clone(s);
+    const same = padsBack(clone(s), defs);
     delete same.autos;
     same.format = 9;
     same.name = raw.name;
@@ -779,7 +830,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     const o = openAnySong(raw, defs);
     const s = /** @type {any} */ (o.song);
     if (!s || !o.converted) return 'did not open converted: ' + o.reason;
-    const same = clone(s);
+    const same = padsBack(clone(s), defs);
     same.format = 10;
     same.name = raw.name;
     delete same.lanes;
@@ -830,7 +881,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     const hadSolo = Object.values(raw.tracks).some((/** @type {any} */ t) => t.solo) && raw.mixer.some((/** @type {any} */ m) => m.solo);
     const soloOff = Object.values(s.tracks).every((/** @type {any} */ t) => !t.solo) && s.mixer.every((/** @type {any} */ m) => !m.solo);
     const arpsOn = Object.values(s.tracks).some((/** @type {any} */ t) => t.arp && t.arp.mode !== 0);
-    const same = clone(s);
+    const same = padsBack(clone(s), defs);
     same.format = 11;
     same.name = raw.name;
     delete same.lanes;
@@ -882,7 +933,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     const curvesOk = Object.values(s.tracks).every((/** @type {any} */ t) => t.kind === 'synth' ? t.curves.length === 2 && t.curves.every((/** @type {any} */ c) => JSON.stringify(c) === straight) : t.curves.length === 0);
     const routes = Object.values(s.tracks).some((/** @type {any} */ t) => t.mods.some((/** @type {any} */ m) => m.source === 'vel')) &&
       Object.values(s.tracks).some((/** @type {any} */ t) => t.mods.some((/** @type {any} */ m) => m.source === 'note'));
-    const same = clone(s);
+    const same = padsBack(clone(s), defs);
     same.format = 12;
     same.name = raw.name;
     delete same.lanes;
@@ -931,7 +982,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     const o = openAnySong(raw, defs);
     const s = /** @type {any} */ (o.song);
     if (!s || !o.converted) return 'did not open converted: ' + o.reason;
-    const same = clone(s);
+    const same = padsBack(clone(s), defs);
     same.format = 13;
     same.name = raw.name;
     delete same.lanes;
@@ -992,7 +1043,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     const o = openAnySong(raw, defs);
     const s = /** @type {any} */ (o.song);
     if (!s || !o.converted) return 'did not open converted: ' + o.reason;
-    const same = clone(s);
+    const same = padsBack(clone(s), defs);
     same.format = 14;
     same.name = raw.name;
     let played = true;
@@ -1017,7 +1068,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
         for (const n of Object.values(/** @type {Object<string, any>} */ (part.notes))) { notes++; if (n.semis === 0 && n.mute === false) plain++; }
       }
     }
-    const same = asFormat15(s);
+    const same = padsBack(asFormat15(s), defs);
     same.name = raw.name;
     const knobs = withoutItem134(same, raw, defs);
     if (knobs) return knobs;
@@ -1035,7 +1086,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     if (!s || !o.converted) return 'did not open converted: ' + o.reason;
     const pats = Object.values(/** @type {Object<string, any>} */ (s.patterns));
     const auto = pats.every((p) => p.fixedSteps === null && p.lengthSteps === raw.patterns[p.id].lengthSteps);
-    const same = clone(s);
+    const same = padsBack(clone(s), defs);
     same.name = raw.name;
     same.format = 17;
     for (const p of Object.values(/** @type {Object<string, any>} */ (same.patterns))) delete p.fixedSteps;
@@ -1057,7 +1108,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     const synths = Object.values(/** @type {Object<string, any>} */ (s.tracks)).filter((t) => t.kind === 'synth');
     const ms = synths.length === 3 && synths.every((t) => [1, 2, 3, 4, 5, 6].every((l) => t.params['lfo' + l + '.beatTimes'] === 0 && t.params['lfo' + l + '.loopStart'] === 1 &&
       t.params['lfo' + l + '.dir'] === 0 && t.params['lfo' + l + '.anchor'] === 0) && [1, 2, 3, 4].every((e) => t.params['env' + e + '.sync'] === 0 && t.params['env' + e + '.retrig'] === 0));
-    const same = clone(s);
+    const same = padsBack(clone(s), defs);
     same.name = raw.name;
     same.format = 18;
     const knobs = withoutItem134(same, raw, defs);
@@ -1087,7 +1138,7 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     const s = /** @type {any} */ (o.song);
     if (!s || !o.converted) return 'did not open converted: ' + o.reason;
     const fine = Object.values(/** @type {Object<string, any>} */ (s.placements)).filter((p) => 'startFine' in p || 'lengthFine' in p || 'offsetFine' in p);
-    const same = clone(s);
+    const same = padsBack(clone(s), defs);
     same.name = raw.name;
     same.format = 19;
     return raw.format === 19 && s.format === FORMAT && o.converted.from === 19 && fine.length === 0 && Object.keys(s.placements).length === Object.keys(raw.placements).length &&
@@ -1146,6 +1197,82 @@ export function runConvertChecks(defs, song7, song8, song9, song10, song11, song
     delete want.tracks.k.padSounds.kick;
     want.tracks.m.sound = null;
     return JSON.stringify(raw) === before && JSON.stringify(out) === JSON.stringify(want) || JSON.stringify(out.tracks);
+  });
+  // Item 149 (song format 22): 16 pads, regrouped. The 12 pads of format 21 in their old order.
+  const PADS_21 = ['kick', 'snare', 'clap', 'rim', 'hatClosed', 'hatOpen', 'tomLow', 'tomMid', 'tomHigh', 'cymbal', 'bell', 'shaker'];
+  const padIds = defs.drums.pads.map((p) => p.id);
+  check('item 149: the recorded format 21 song (tools/oldsongs/song21.json: notes on all 12 pads, row lengths, pad names, a pad sound, pad knobs) opens converted: every drum note and row length is on the SAME pad (by id) at its new pitch; names, sounds and knobs stay with their pads; the 4 new pads get their defaults; other tracks untouched', () => {
+    if (!song21) return 'tools/oldsongs/song21.json could not be read';
+    const raw = clone(song21);
+    const before = JSON.stringify(raw);
+    const o = openAnySong(raw, defs);
+    const s = /** @type {any} */ (o.song);
+    if (!s || !o.converted) return 'did not open converted: ' + o.reason;
+    /** @type {string[]} */
+    const bad = [];
+    let moved = 0;
+    for (const pid of Object.keys(raw.patterns)) {
+      for (const tid of Object.keys(raw.patterns[pid].parts || {})) {
+        const was = raw.patterns[pid].parts[tid];
+        const now = s.patterns[pid] && s.patterns[pid].parts[tid];
+        if (!now) { bad.push(pid + '/' + tid + ' lost'); continue; }
+        const drums = raw.tracks[tid].kind === 'drums';
+        for (const nid of Object.keys(was.notes)) {
+          const a = was.notes[nid], b = now.notes[nid];
+          if (!b) { bad.push(pid + '/' + tid + '/' + nid + ' lost'); continue; }
+          const want = drums ? 36 + padIds.indexOf(PADS_21[a.pitch - 36]) : a.pitch;
+          if (b.pitch !== want) bad.push(pid + '/' + tid + '/' + nid + ' ' + a.pitch + '->' + b.pitch + ' (want ' + want + ')');
+          if (drums && b.pitch !== a.pitch) moved++;
+          const rest = clone(b); rest.pitch = a.pitch;
+          if (JSON.stringify(rest) !== JSON.stringify(a)) bad.push(pid + '/' + nid + ' changed beyond its pitch');
+        }
+        for (const k of Object.keys(was.rowSteps || {})) {
+          const want = drums ? String(36 + padIds.indexOf(PADS_21[Number(k) - 36])) : k;
+          if (now.rowSteps[want] !== was.rowSteps[k]) bad.push(pid + '/' + tid + ' row ' + k + ' -> ' + want + ' lost');
+        }
+        if (Object.keys(now.rowSteps || {}).length !== Object.keys(was.rowSteps || {}).length) bad.push(pid + '/' + tid + ' row count');
+      }
+    }
+    const kitWas = raw.tracks.kit, kitNow = s.tracks.kit;
+    for (const k of Object.keys(kitWas.params)) if (kitNow.params[k] !== kitWas.params[k]) bad.push('param ' + k);
+    for (const id of ['kick2', 'snare2', 'cymbal2', 'perc2']) {
+      for (const d of defs.drums.params) if (d.id.startsWith(id + '.') && kitNow.params[d.id] !== d.default) bad.push('new pad param ' + d.id);
+    }
+    if (JSON.stringify(kitNow.padNames) !== JSON.stringify(kitWas.padNames)) bad.push('pad names ' + JSON.stringify(kitNow.padNames));
+    if (JSON.stringify(kitNow.padSounds) !== JSON.stringify(kitWas.padSounds)) bad.push('pad sounds ' + JSON.stringify(kitNow.padSounds));
+    return raw.format === 21 && o.converted.from === 21 && s.format === FORMAT && FORMAT === 22 && padIds.length === 16 && moved > 0 && bad.length === 0 &&
+      JSON.stringify(raw) === before || (bad.slice(0, 8).join('; ') + ' (moved ' + moved + ')');
+  });
+  check('item 149: the 21 -> 22 step on its own: a drum note on each old pad moves to that pad\'s new pitch (kick 36 stays, snare 37 -> 38, shaker 47 -> 43 ...), a synth\'s notes and a part with no notes are untouched, the raw song is not changed', () => {
+    const s = createSong(defs);
+    const raw = clone(s);
+    raw.format = 21;
+    raw.tracks = { k: { id: 'k', kind: 'drums', params: {} }, y: { id: 'y', kind: 'synth', params: {} } };
+    raw.trackOrder = ['k', 'y'];
+    /** @type {any} */
+    const notes = {};
+    for (let i = 0; i < 12; i++) notes['n' + i] = { id: 'n' + i, start: i * 24, length: 24, pitch: 36 + i, vel: 0.8 };
+    raw.patterns = { p: { id: 'p', parts: { k: { notes, rowSteps: { 37: 4, 47: 3 } }, y: { notes: { a: { id: 'a', start: 0, length: 24, pitch: 37, vel: 1 } }, rowSteps: { 37: 2 } } } } };
+    const before = JSON.stringify(raw);
+    const out = /** @type {any} */ (CONVERT_STEPS)[21](clone(raw), defs, { clips: 0, sharedPatterns: 0, ownPatterns: 0, followers: 0 });
+    const got = Object.keys(notes).map((k) => out.patterns.p.parts.k.notes[k].pitch);
+    const want = PADS_21.map((id) => 36 + padIds.indexOf(id));
+    return JSON.stringify(raw) === before && out.format === 22 && JSON.stringify(got) === JSON.stringify(want) && JSON.stringify(want) === JSON.stringify([36, 38, 40, 41, 42, 44, 45, 46, 47, 48, 50, 43]) &&
+      JSON.stringify(out.patterns.p.parts.k.rowSteps) === JSON.stringify({ 38: 4, 43: 3 }) && out.patterns.p.parts.y.notes.a.pitch === 37 && out.patterns.p.parts.y.rowSteps[37] === 2 ||
+      JSON.stringify({ got, rows: out.patterns.p.parts.k.rowSteps });
+  });
+  check('item 149: a format 22 song with notes on the 4 new pads (13 to 16) and their knobs and names survives save and open unchanged', () => {
+    const s = createSong(defs);
+    applyEdit(s, { op: 'trackAdd', track: createTrack(defs, 'drums', 'k', 'Kit', 0) }, defs);
+    applyEdit(s, { op: 'patternAdd', pattern: createPattern('p', 'P', 16) }, defs);
+    const ok = [];
+    for (let i = 0; i < 16; i++) ok.push(applyEdit(s, { op: 'noteAdd', patternId: 'p', trackId: 'k', note: { id: 'n' + i, start: i * 24, length: 24, pitch: 36 + i, vel: 0.9 } }, defs) !== null);
+    ok.push(applyEdit(s, { op: 'paramSet', trackId: 'k', param: 'perc2.tune', value: 5 }, defs) !== null);
+    ok.push(applyEdit(s, { op: 'padName', trackId: 'k', pad: 'cymbal2', name: 'Bell ride' }, defs) !== null);
+    const again = cleanSong(JSON.parse(JSON.stringify(s)), defs);
+    const n = again ? Object.keys(again.patterns.p.parts.k.notes).length : 0;
+    return ok.every(Boolean) && !!again && n === 16 && hashSong(again) === hashSong(s) && again.tracks.k.params['perc2.tune'] === 5 && again.tracks.k.padNames.cymbal2 === 'Bell ride' ||
+      JSON.stringify({ ok, n });
   });
   check('a song of today\'s format is not converted (openAnySong opens it as it is)', () => {
     const s = createSong(defs);

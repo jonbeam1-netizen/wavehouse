@@ -231,6 +231,10 @@ export function renderDrums(bench, kit, notes, seconds) {
   return { L: out.L, R: out.R, track };
 }
 
+/** Item 149: the pads the drum beat of the prints hits, in the order it hits them (the 12 pads of
+ *  before item 149, by id). */
+const PRINT_PADS = ['kick', 'snare', 'clap', 'rim', 'hatClosed', 'hatOpen', 'tomLow', 'tomMid', 'tomHigh', 'cymbal', 'bell', 'shaker'];
+
 /**
  * The drum pattern: every pad once, loud; six soft hits close together; an open hat cut by a
  * closed hat. 20 hits, so the 24 drum voices are never all busy.
@@ -239,14 +243,17 @@ export function renderDrums(bench, kit, notes, seconds) {
  */
 export function drumNotes(defs) {
   const pads = defs.drums.pads;
+  // Item 149: the beat hits the 12 pads the prints were recorded on, by id, in their old order and
+  // at their old times (the pads were regrouped and grew to 16), so no recorded print moves. A pad
+  // missing from the data (the song check's small Defs) is left out.
+  /** @param {string} id @returns {number} the pad's pitch, or -1 */
+  const at = (id) => { const i = pads.findIndex((p) => p.id === id); return i < 0 ? -1 : 36 + i; };
   /** @type {number[][]} */
   const notes = [];
-  pads.forEach((p, i) => notes.push([36 + i, 0.9, i * 0.2]));
-  const open = Math.max(0, pads.findIndex((p) => p.id === 'hatOpen'));
-  const closed = Math.max(0, pads.findIndex((p) => p.id === 'hatClosed'));
-  [0, 1, closed, open, closed, 9].forEach((pad, k) => notes.push([36 + Math.min(pad, pads.length - 1), 0.35, 2.6 + k * 0.05]));
-  notes.push([36 + open, 1, 3.3]);
-  notes.push([36 + closed, 0.8, 3.35]);
+  PRINT_PADS.forEach((id, i) => { if (at(id) >= 0) notes.push([at(id), 0.9, i * 0.2]); });
+  ['kick', 'snare', 'hatClosed', 'hatOpen', 'hatClosed', 'cymbal'].forEach((id, k) => { if (at(id) >= 0) notes.push([at(id), 0.35, 2.6 + k * 0.05]); });
+  if (at('hatOpen') >= 0) notes.push([at('hatOpen'), 1, 3.3]);
+  if (at('hatClosed') >= 0) notes.push([at('hatClosed'), 0.8, 3.35]);
   return notes;
 }
 

@@ -310,4 +310,10 @@ export const RENDERS = [
   // so each pad plays its own drum again and the song is song19.json once more. Its recording is
   // f19-fine's (the engine of commit 169f6b6): the converted song must sound exactly like it.
   { id: 'f20-acoustic', fixture: 'file:song20.json', engine: '169f6b6', seconds: 9, stopAt: 8.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
+  // Format 21 (item 145's own drums, never published), kept as a file: tools/oldsongs/song21.json
+  // (song19.json opened by the format 21 code, then notes on all 12 pads, row lengths, pad names, a
+  // pad sound and pad knobs). Rendered by the engine of commit b37bd99, the last with the 12 pads in
+  // their old order. Item 149 regrouped the pads into 16 (format 22): the 21 -> 22 step moves each
+  // note to its pad's new pitch, so the converted song must sound exactly like it.
+  { id: 'f21-pads', fixture: 'file:song21.json', engine: 'b37bd99', seconds: 9, stopAt: 8.5, exact: true, old: { mode: 'song' }, now: { mode: 'song' } },
 ];
