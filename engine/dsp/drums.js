@@ -325,6 +325,18 @@ class SampleHit {
   }
 }
 
+/**
+ * Item 147: a drum type id turned into a whole number (FNV-1a, 32 bits), the stable part of a
+ * layered hit's variation seed.
+ * @param {string} id
+ * @returns {number}
+ */
+function idKey(id) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 0x01000193);
+  return h | 0;
+}
+
 export class DrumTrack {
   /**
    * @param {string} id
@@ -412,6 +424,11 @@ export class DrumTrack {
     this.maxLayers = maxLayers;
     /** layered hits so far: each hit's variation seed */
     this.hitCount = 0;
+    // Item 147: a layered hit's variation is seeded from its type's id (hashed), never from its
+    // place in the list, so a sound varies the same way wherever the list puts it (the game, the
+    // audition sheet and the checks agree). Old (non-layered) drums never read this.
+    /** @type {Int32Array} each drum type's seed key: its id hashed */
+    this.typeKeys = Int32Array.from(types, idKey);
     /** @type {import('./drumLayers.js').HitSetup} reused for every layered hit */
     this.setup = { sr: sampleRate, vel: 1, tone: 0.5, snap: 0.5, color: 0.5, pitchMul: 1, dm: 1, sweepSt: 0, sweepTime: 1,
       sweepMs: typeof this.dn.sweepMs === 'number' ? this.dn.sweepMs : 40, seed: 0, push: 0, after: 1,
@@ -643,7 +660,7 @@ export class DrumTrack {
     s.dm = dm;
     s.sweepSt = this.get(S.sweep, 0);
     s.sweepTime = this.get(S.sweepTime, 1);
-    s.seed = (this.hitCount * 7919 + type * 104729 + 1) | 0;
+    s.seed = (Math.imul(this.hitCount, 7919) + Math.imul(this.typeKeys[type], 104729) + 1) | 0;
     this.hitCount++;
     const drive = this.get(S.drive, 0);
     if (drive > 1e-4) { s.push = 1 + drive * this.dn.driveMax; s.after = 1 / Math.sqrt(s.push); } else { s.push = 0; s.after = 1; }
