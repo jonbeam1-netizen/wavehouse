@@ -216,7 +216,7 @@ Pad order: Kick, Snare, Clap, Rim, Closed hat, Open hat, Low tom, Mid tom, High 
 
 Kit-wide settings: Tape Haze gets kit Drive, a dark small room and is tuned down 1; Stone Hall gets the long hall; Wood Room gets room, pans like a real kit, and velocity to tone and length switched on; Long Boom, Steel Night and Crush Depot keep the kick dry.
 
-**The other 8 old kit names** (Deep Cellar, Velvet Brush, Dust Tape, Iron Floor, Sugar Pop, Odd Garden, Laser Yard, Double Hats, Crate Corner) are knob settings of the old basic pads. They will change by themselves when the basic drums change. Question 2 decides: remake them as settings of the new Init Kit, or move them to archive.
+**The other 9 old kit names** (Deep Cellar, Velvet Brush, Dust Tape, Iron Floor, Sugar Pop, Odd Garden, Laser Yard, Double Hats, Crate Corner) are mostly knob settings of the old basic pads (Crate Corner also uses the extra types). They will change by themselves when the basic drums change. Question 2 decides: remake them as settings of the new Init Kit, or move them to archive.
 
 **Old drum types:** the 26 existing type ids keep their place in the list (songs store the number). The kept new sounds replace them in place (`snare` becomes `snare-main`, `boom` becomes `kick-boom`, and so on); sounds with no old type are added at the end. Old songs' drums change. Jon said that is fine.
 
