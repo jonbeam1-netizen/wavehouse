@@ -2,7 +2,8 @@
 //
 // The control menu, on a right click on any knob, fader, choice or switch:
 //   Modulate with ▸     a list of the sources; picking one adds a route (knobs that take modulation)
-//   the routes on this control, each with its depth: switch it off or on, or remove it
+//   the routes on this control, each with its depth: switch it off or on, one way or both ways
+//                       (item 134), or remove it
 //   Start value         back to the default (also: Ctrl + click)
 //   Type a value…       a text field: "440", "1.2k", "12 ms", "50%", "-6 db", "+7 st", "L30",
 //                       a choice by name. Enter keeps it, Escape leaves it. One undo step.
@@ -20,7 +21,8 @@ import * as W from '../widgets/index.js';
 import { groupTitle } from './layout.js';
 import { paramInfo, sourceName } from './paramInfo.js';
 import { targetOfControl } from '../autoView.js';
-import { ACTION_CANCEL, ACTION_CONTROL_DO, ACTION_CONTROL_TYPED, ACTION_BLOCK_DO } from '../../input/actions.js';
+import { ACTION_CANCEL, ACTION_CONTROL_DO, ACTION_CONTROL_TYPED, ACTION_BLOCK_DO, ACTION_MOD_WAY } from '../../input/actions.js';
+import { bipolarSources, effectiveWay } from './modMath.js';
 
 /** @typedef {import('../../song/song.js').Song} Song */
 /** @typedef {import('../../song/song.js').Defs} Defs */
@@ -182,7 +184,9 @@ export function createControlMenus(ctx) {
 
     if (m.page === 'main') {
       modWith.hidden = !(info && info.canMod);
-      const key = m.scope + '|' + m.param + '#' + routes.map((r) => r.id + r.source + r.amount + (r.on === false ? '-' : '+')).join('|');
+      const bi = track ? bipolarSources(defs.synth.sources, track) : [];
+      const wayOf = (/** @type {any} */ r) => effectiveWay(r, !!bi[defs.synth.sources.findIndex((x) => x.id === r.source)]);
+      const key = m.scope + '|' + m.param + '#' + routes.map((r) => r.id + r.source + r.amount + (r.on === false ? '-' : '+') + wayOf(r)).join('|');
       if (key !== routesKey) {
         routesKey = key;
         routesBox.replaceChildren(...routes.map((r) => {
@@ -195,7 +199,12 @@ export function createControlMenus(ctx) {
           icon.append(W.svg('path', { d: 'M5.2 4.4a5 5 0 1 0 5.6 0' }), W.svg('line', { x1: 8, y1: 2.6, x2: 8, y2: 7.6 }));
           on.append(icon);
           const remove = button('icon-btn', '×', ACTION_CONTROL_DO, { do: 'modRemove', id: r.id }, 'Remove this route');
-          line.append(on, W.el('span', 'ctl-route-name', sourceName(defs, r.source)), W.el('span', 'ctl-route-depth', depthText(r.amount)), remove);
+          // Item 134 (B3): one way or both ways, one click (also Shift + Alt + click on the ring).
+          const two = wayOf(r) === 'two';
+          const way = button('pill-btn ctl-route-way', two ? '↕' : '↑', ACTION_MOD_WAY, { id: r.id, scope: 'mod:' + (track ? track.id : '') },
+            two ? 'route.wayTwo' : 'route.wayOne');
+          way.setAttribute('aria-label', two ? 'Both ways' : 'One way');
+          line.append(on, W.el('span', 'ctl-route-name', sourceName(defs, r.source)), W.el('span', 'ctl-route-depth', depthText(r.amount)), way, remove);
           return line;
         }));
       }

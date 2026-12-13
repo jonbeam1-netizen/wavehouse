@@ -25,6 +25,10 @@ import { formatValue } from './format.js';
  * @typedef {Object} KnobState
  * @property {number} value               real units
  * @property {number|null} [mod]          modulation depth in knob travel (-1..1), null = none assigned
+ * @property {number[]|null} [modRange]   item 134: how far below and above its place the routes reach
+ *                                        ([lo, hi], knob travel): the ring is drawn over that span, so a
+ *                                        one-way route shows to one side and a two-way route to both;
+ *                                        left out = from the value to value + mod (as before)
  * @property {number|null} [live]         the modulated value now (real units), null = no live dot
  * @property {boolean} [active]           being moved (shows the value)
  * @property {boolean} [drop]             a modulation chip is being dragged over it
@@ -174,13 +178,14 @@ export function createKnob(opts) {
       const mod = state.mod === undefined ? null : state.mod;
       const liveValue = state.live === undefined ? null : state.live;
       // Skip the SVG work when nothing that is drawn changed (this is called every frame).
-      const key = n.toFixed(4) + '|' + mod + '|' + (liveValue === null ? '' : toNorm(liveValue, def).toFixed(3));
+      const range = state.modRange || null;
+      const key = n.toFixed(4) + '|' + mod + '|' + (range ? range[0].toFixed(3) + ',' + range[1].toFixed(3) : '') + '|' + (liveValue === null ? '' : toNorm(liveValue, def).toFixed(3));
       if (key !== last) {
         last = key;
         const a = angleOf(n);
         arc.setAttribute('d', arcPath(R_VAL, angleOf(zeroNorm), a));
         cap.turn(a);
-        modArc.setAttribute('d', mod === null ? '' : arcPath(R_MOD, a, angleOf(n + mod)));
+        modArc.setAttribute('d', mod === null ? '' : range ? arcPath(R_MOD, angleOf(n + range[0]), angleOf(n + range[1])) : arcPath(R_MOD, a, angleOf(n + mod)));
         if (liveValue === null) live.setAttribute('visibility', 'hidden');
         else {
           const [lx, ly] = polar(R_VAL, angleOf(toNorm(liveValue, def)));

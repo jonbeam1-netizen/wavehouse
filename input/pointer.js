@@ -5,7 +5,7 @@
 // input/touch.js first (tap, drag, long press = right click, two fingers = pan and pinch zoom; item 64).
 
 import { ACTION_MOD_DRAG, ACTION_MOD_ASSIGN, ACTION_SOUND_DRAG, ACTION_SOUND_DROP, ACTION_ITEM_DRAG, ACTION_ITEM_DROP } from './actions.js';
-import { ACTION_CONTROL_HOVER, ACTION_CONTROL_MENU, ACTION_CONTROL_TYPE } from './actions.js';
+import { ACTION_CONTROL_HOVER, ACTION_CONTROL_MENU, ACTION_CONTROL_TYPE, ACTION_MOD_WAY } from './actions.js';
 import { ACTION_WIN_FRONT, ACTION_WIN_MOVE, ACTION_WIN_RESIZE, ACTION_WIN_MAX } from './actions.js';
 
 /**
@@ -353,6 +353,15 @@ export function startPointer(deps) {
       for (const [k, v] of Object.entries(el.dataset)) if (k !== 'altAction' && k !== 'context' && v !== undefined) fields[k] = v;
       emit(el.dataset.altAction, fields);
       return;
+    }
+    // Item 134 (B3): Shift + Alt + click on a knob's modulation ring switches that route between
+    // one way and both ways.
+    if (K(ev).altKey && K(ev).shiftKey && kind === 'knob' && el instanceof HTMLElement) {
+      const ring = (el.dataset.scope || '').startsWith('mod:') ? el : el.querySelector('[data-control][data-scope^="mod:"]');
+      if (ring instanceof Element && /** @type {HTMLElement} */ (ring).dataset.param) {
+        emit(ACTION_MOD_WAY, { id: /** @type {HTMLElement} */ (ring).dataset.param, scope: /** @type {HTMLElement} */ (ring).dataset.scope });
+        return;
+      }
     }
     // Alt + drag on a knob or fader that has a modulation route sets that route's depth: the
     // control carries a part of its own for it (the knob's ring; scope 'mod:<trackId>').

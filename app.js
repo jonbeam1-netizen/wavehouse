@@ -566,7 +566,12 @@ export function createApp(deps) {
     if (there) { ui.selectedMod = there.id; redraw('mods'); return; }
     if (t.mods.length >= defs.synth.maxMods) return;
     const id = store.newId();
-    if (store.request({ op: 'modAdd', trackId: t.id, mod: { id, source: a.source, target: def.id, amount: NEW_MOD_AMOUNT } })) {
+    // Item 134 (B3): an LFO or a random source dragged onto a knob moves it one way, up from where it
+    // stands (both ways is the route's own switch). Other sources keep what they give.
+    /** @type {any} */
+    const mod = { id, source: a.source, target: def.id, amount: NEW_MOD_AMOUNT };
+    if (/^(lfo|rnd)\d+$/.test(String(a.source))) mod.way = 'one';
+    if (store.request({ op: 'modAdd', trackId: t.id, mod })) {
       ui.selectedMod = id;
       redraw('mods');
     }

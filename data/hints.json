@@ -400,6 +400,8 @@
     "lfo.tri": {"name": "Triplet", "text": "The note length as a triplet: two thirds as long."},
     "lfo.dot": {"name": "Dotted", "text": "The note length dotted: half as long again."},
     "lfo.loop": {"name": "Loop from", "text": "Envelope mode: while the key is held the tail repeats from here. Double-click: no loop.", "how": "Drag across · Double-click: no loop"},
+    "route.wayOne": {"name": "One way", "text": "This route moves the knob one way from where it stands. Click: both ways (also Shift + Alt + click on the ring)."},
+    "route.wayTwo": {"name": "Both ways", "text": "This route swings the knob to both sides of where it stands. Click: one way (also Shift + Alt + click on the ring)."},
     "lfo.shape": {
       "name": "LFO shape",
       "text": "Click to add a point, drag to move it, right click to remove it.",

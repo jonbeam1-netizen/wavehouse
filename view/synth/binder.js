@@ -18,6 +18,7 @@
 import * as W from '../widgets/index.js';
 import { clamp } from '../../input/paramMath.js';
 import { groupParams, leaf } from './layout.js';
+import { bipolarSources, effectiveWay } from './modMath.js';
 
 /** @typedef {import('../widgets/dom.js').ParamDef} ParamDef */
 /** @typedef {import('../../song/song.js').Track} Track */
@@ -142,12 +143,18 @@ export function createBinder(ctx) {
    * @param {Track} t
    * @param {UiState} ui
    * @param {ParamDef} def
-   * @returns {{mod: number|null, ring: {scope: string, id: string, amount: number, name: string}|null, ringActive: boolean}}
+   * @returns {{mod: number|null, range: number[]|null, ring: {scope: string, id: string, amount: number, name: string}|null, ringActive: boolean}}
+   *          range (item 134): how far below and above its place the routes can take the knob, in
+   *          knob travel ([lo, hi]): a one-way route reaches one side, a two-way route both
    */
   function routesOf(t, ui, def) {
-    if (!def.mod) return { mod: null, ring: null, ringActive: false };
+    if (!def.mod) return { mod: null, range: null, ring: null, ringActive: false };
     let sum = 0;
+    let lo = 0;
+    let hi = 0;
     let count = 0;
+    /** @type {boolean[]|null} */
+    let bi = null;
     /** @type {import('../../song/song.js').Mod|null} */
     let last = null;
     /** @type {import('../../song/song.js').Mod|null} */
@@ -157,16 +164,23 @@ export function createBinder(ctx) {
       if (m.target !== def.id) continue;
       // A route switched off (batch 5a) moves nothing, so it adds nothing to the knob's sweep; Alt + drag
       // can still pick it.
-      if (m.on !== false) { sum += m.amount; onCount++; }
+      if (m.on !== false) {
+        sum += m.amount;
+        onCount++;
+        if (!bi) bi = bipolarSources(sources, t);
+        const two = effectiveWay(m, !!bi[sources.findIndex((x) => x.id === m.source)]) === 'two';
+        if (two) { lo -= Math.abs(m.amount); hi += Math.abs(m.amount); } else if (m.amount < 0) lo += m.amount; else hi += m.amount;
+      }
       count++;
       last = m;
       if (m.id === ui.selectedMod) picked = m;
     }
     const pick = picked || last;
-    if (!count || !pick) return { mod: null, ring: null, ringActive: false };
+    if (!count || !pick) return { mod: null, range: null, ring: null, ringActive: false };
     const src = sources.find((s) => s.id === pick.source);
     return {
       mod: onCount ? clamp(sum, -1, 1) : null,
+      range: onCount ? [clamp(lo, -1, 0), clamp(hi, 0, 1)] : null,
       ring: { scope: 'mod:' + t.id, id: pick.id, amount: pick.amount, name: src ? src.name : pick.source },
       ringActive: ui.activeKey === 'mod:' + t.id + '|' + pick.id,
     };
@@ -190,6 +204,7 @@ export function createBinder(ctx) {
       w.update({
         value: t.params[def.id],
         mod: r.mod,
+        modRange: r.range,
         live: live === undefined ? null : live,
         ring: r.ring,
         ringActive: r.ringActive,

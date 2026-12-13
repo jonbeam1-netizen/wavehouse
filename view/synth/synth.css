@@ -1003,9 +1003,10 @@
 .ctl-arrow { color: var(--text-3); }
 .ctl-more { color: var(--mod-bright); }
 .ctl-routes { display: grid; gap: 1px; padding: 0.15rem 0; }
-.ctl-route { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 0.45rem; padding: 0.12rem 0.3rem 0.12rem 0.5rem; font-size: var(--fs-sm); }
+.ctl-route { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: 0.45rem; padding: 0.12rem 0.3rem 0.12rem 0.5rem; font-size: var(--fs-sm); }
 .ctl-route-name { color: var(--mod-bright); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ctl-route-depth { color: var(--text-1); font-variant-numeric: tabular-nums; }
+.ctl-route-way { width: 1.5rem; height: 1.2rem; padding: 0; justify-content: center; }
 .ctl-route.is-route-off .ctl-route-name, .ctl-route.is-route-off .ctl-route-depth { color: var(--text-3); }
 .ctl-sources { columns: 3 6.5rem; column-gap: 0.4rem; margin-top: 0.3rem; }
 .ctl-source-group { display: grid; gap: 0; break-inside: avoid; margin-bottom: 0.4rem; }

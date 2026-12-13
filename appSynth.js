@@ -892,7 +892,9 @@ export function createSynthActions(deps) {
       case A.ACTION_PARAM_CHANGE:
         return !!action.target && paramChange(action);
       case A.ACTION_MOD_WAY: {
-        const t = synth();
+        // A ring names its track ('mod:<trackId>', item 134); the Matrix page's button the picked synth.
+        const scoped = typeof action.scope === 'string' && action.scope.startsWith('mod:') ? store.song.tracks[action.scope.slice(4)] : null;
+        const t = scoped && scoped.kind === 'synth' ? scoped : synth();
         const m = t ? t.mods.find((x) => x.id === action.id) : null;
         if (!t || !m) return true;
         // What it does now (its own setting, or what the source gives), and the other one.
@@ -903,6 +905,7 @@ export function createSynthActions(deps) {
         const next = nowWay === 'two' ? 'one' : 'two';
         // Back at what the source gives anyway: no setting of its own is needed.
         modSet(t.id, m.id, 'way', next === natural ? '' : next);
+        redraw('header');
         return true;
       }
       case A.ACTION_MOD_TARGET_OPEN:
