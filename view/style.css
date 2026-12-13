@@ -1030,6 +1030,13 @@
   --browser-grip: #77736b;
   --browser-kind-head-h: 1.5rem;
   --browser-style-text: #77736b;
+  --browser-filter-bg: #131417;
+  --browser-chip-h: 1.25rem;
+  --browser-chip-fs: 0.72rem;
+  --browser-chip-gap: 0.18rem;
+  --browser-chip-label-w: 0.9rem;
+  --browser-chip-line: #2e3036;
+  --browser-chip-text: #a29d93;
   --phone-touch: 40px;
   --phone-fs-min: 12px;
   --phone-row-h: 44px;

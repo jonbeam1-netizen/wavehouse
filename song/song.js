@@ -374,7 +374,7 @@ export const DEFAULTS = Object.freeze({
  *           masterLimiter: the master's safety limiter switch and ceiling knob (mixer track 0's
  *           `limiter` and `ceiling`, item 62)
  * @property {Limits} limits
- * @property {{ synth: Preset[], drums: Preset[], sampler: Preset[], genres: {id: string, name: string}[] }} presets
+ * @property {{ synth: Preset[], drums: Preset[], sampler: Preset[], genres: {id: string, name: string, short?: string}[] }} presets
  *           genres: the styles of the preset packs (item 81, data/presetPacks/), in their order
  * @property {ArpDefs} arp   the arpeggiator (item 69, data/arp.json)
  */

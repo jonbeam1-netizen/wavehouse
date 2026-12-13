@@ -1098,6 +1098,8 @@
     "browser.noMatch": "No sound with that name here.",
     "browser.orderReset": "↺ Order",
     "browser.olderSounds": "Older sounds",
+    "browser.filterKind": "Kind",
+    "browser.filterStyle": "Style",
     "browser.searchHolder": "Name, kind or style",
     "browser.searchHolderKind": "Name or kind",
     "browser.searchHolderName": "Search by name",

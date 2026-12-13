@@ -377,3 +377,107 @@ export async function checkItem144(win, d, t) {
     check(P + 'the speakers stay silent (muted)', d.outputPeakNow() === 0, String(d.outputPeakNow()));
   }
 }
+
+// Item 143, the Browser's sound filters as small chips in one box (Kind: All, ★, Bass ...; Style:
+// All, Trap ...), driven with real presses:
+//   - both rows sit in one box in the Synth sounds section, each led by its word; every chip is
+//     whole inside the box (nothing cut off), no two chips overlap, and the box is short (at most
+//     two lines of chips per row at the play check's size)
+//   - the chip that is on is marked (aria-selected, the accent look); a press on Bass shows only
+//     the basses, Trap then only the trap basses, ★ only the favourites; All and All give every
+//     synth sound again (the same filter as before, ui.presetTag / ui.presetGenre)
+// It does not prove how anything looks.
+
+/**
+ * @param {any} win
+ * @param {any} d
+ * @param {{check: (name: string, pass: boolean, detail?: string) => void, sleep: (ms: number) => Promise<void>,
+ *          until: (test: () => boolean, ms: number) => Promise<boolean>, shown: (d: any) => Promise<boolean>,
+ *          press: (win: any, el: Element) => void}} t
+ * @returns {Promise<void>}
+ */
+export async function checkItem143(win, d, t) {
+  const { check, shown, press } = t;
+  const doc = win.document;
+  const P = 'item 143: ';
+  const keptTag = d.ui().presetTag;
+  const keptGenre = d.ui().presetGenre;
+  const keptFolded = d.ui().browserFolded.slice();
+  try {
+    await run();
+  } catch (err) {
+    check(P + 'the checks ran to the end', false, String(err && /** @type {any} */ (err).stack ? /** @type {any} */ (err).stack : err).slice(0, 400));
+  }
+  d.act('tabSelect', { group: 'presetTag', id: keptTag || '' });
+  d.act('tabSelect', { group: 'presetGenre', id: keptGenre || '' });
+  for (const id of FIRST) if (d.ui().browserFolded.includes(id) !== keptFolded.includes(id)) d.act('browserFold', { id });
+  await shown(d);
+
+  /** @returns {Promise<void>} */
+  async function run() {
+    for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+    d.act('cancel');
+    if (!d.ui().browserOpen) d.act('paneToggle', { id: 'browser' });
+    if (d.ui().browserFolded.includes('synth')) d.act('browserFold', { id: 'synth' });
+    d.act('browserSearch', { id: 'bank', value: '' });
+    d.act('presetSearch', { value: '' });
+    d.act('tabSelect', { group: 'presetTag', id: '' });
+    d.act('tabSelect', { group: 'presetGenre', id: '' });
+    await shown(d);
+    const sec = /** @type {HTMLElement} */ (doc.querySelector('.browser-pane .browser-sec-synth'));
+    const kinds = /** @type {HTMLElement} */ (sec.querySelector('.has-filter-chips > .sound-kinds:not(.sound-styles)'));
+    const styles = /** @type {HTMLElement} */ (sec.querySelector('.has-filter-chips > .sound-styles'));
+    check(P + 'the Synth sounds section has the two filter rows as chips, each led by its word (Kind, Style)', !!kinds && !!styles
+      && (kinds.querySelector('.sound-filter-label') || { textContent: '' }).textContent === 'Kind' && (styles.querySelector('.sound-filter-label') || { textContent: '' }).textContent === 'Style');
+    if (!kinds || !styles) return;
+    kinds.scrollIntoView({ block: 'start' });
+    await shown(d);
+    const chips = /** @type {HTMLElement[]} */ ([...kinds.querySelectorAll('.tab'), ...styles.querySelectorAll('.tab')]);
+    const kr = kinds.getBoundingClientRect();
+    const sr = styles.getBoundingClientRect();
+    const box = { left: Math.min(kr.left, sr.left), right: Math.max(kr.right, sr.right), top: kr.top, bottom: sr.bottom };
+    const rects = chips.map((c) => c.getBoundingClientRect());
+    const out = chips.filter((c, i) => rects[i].left < box.left - 0.5 || rects[i].right > box.right + 0.5 || rects[i].top < box.top - 0.5 || rects[i].bottom > box.bottom + 0.5 || c.scrollWidth > c.clientWidth + 1)
+      .map((c) => c.textContent);
+    let overlap = '';
+    for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
+      const a = rects[i]; const b = rects[j];
+      if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) overlap += chips[i].textContent + '/' + chips[j].textContent + ' ';
+    }
+    check(P + 'every chip (' + chips.length + ') is whole inside the filter box, and no two overlap', out.length === 0 && overlap === '', JSON.stringify({ out, overlap }));
+    const lines = (/** @type {HTMLElement} */ row) => new Set([...row.querySelectorAll('.tab')].map((c) => Math.round(c.getBoundingClientRect().top))).size;
+    const tall = Math.round(box.bottom - box.top);
+    const chipH = rects[0] ? rects[0].height : 0;
+    check(P + 'the box is short: at most two lines of chips per row here (' + lines(kinds) + ' and ' + lines(styles) + ', ' + tall + ' px high)',
+      lines(kinds) <= 2 && lines(styles) <= 2 && tall < chipH * 6.5, JSON.stringify({ kinds: lines(kinds), styles: lines(styles), tall, chipH }));
+
+    // The filters still filter.
+    const synthList = d.defs().presets.synth;
+    const shownIds = () => [...sec.querySelectorAll('.sound-item')].filter((e) => /** @type {HTMLElement} */ (e).getClientRects().length > 0).map((e) => /** @type {HTMLElement} */ (e).dataset.id || '');
+    const chip = (/** @type {HTMLElement} */ row, /** @type {string} */ id) => /** @type {HTMLElement} */ (row.querySelector('.tab[data-id="' + id + '"]'));
+    const allOn = chip(kinds, '').getAttribute('aria-selected') === 'true' && chip(styles, '').getAttribute('aria-selected') === 'true' && chip(kinds, '').classList.contains('is-selected');
+    check(P + 'at first All and All are on (marked), and every synth sound shows', allOn && shownIds().length === synthList.length, shownIds().length + ' of ' + synthList.length);
+    press(win, chip(kinds, 'bass'));
+    await shown(d);
+    const basses = synthList.filter((/** @type {any} */ p) => p.tag === 'bass').map((/** @type {any} */ p) => p.id);
+    const s1 = shownIds();
+    check(P + 'a press on the Bass chip: only the basses show, and Bass is the chip that is on', d.ui().presetTag === 'bass' && s1.length === basses.length && s1.every((id) => basses.includes(id))
+      && chip(kinds, 'bass').getAttribute('aria-selected') === 'true' && chip(kinds, '').getAttribute('aria-selected') === 'false', s1.length + ' of ' + basses.length);
+    press(win, chip(styles, 'trap'));
+    await shown(d);
+    const trapBass = synthList.filter((/** @type {any} */ p) => p.tag === 'bass' && p.genre === 'trap').map((/** @type {any} */ p) => p.id);
+    const s2 = shownIds();
+    check(P + 'then Trap: only the trap basses show', d.ui().presetGenre === 'trap' && s2.length === trapBass.length && trapBass.length > 0 && s2.every((id) => trapBass.includes(id)), s2.length + ' of ' + trapBass.length);
+    const dnb = chip(styles, 'dnb');
+    check(P + 'the Drum & bass chip says D&B, and its full name is kept for the hint and readers', !!dnb && dnb.textContent === 'D&B' && dnb.getAttribute('aria-label') === 'Drum & bass');
+    press(win, chip(kinds, '*fav'));
+    await shown(d);
+    const favs = (d.ui().synthUi && d.ui().synthUi.favourites) || [];
+    const s3 = shownIds();
+    check(P + 'a press on ★: only the favourites (of the trap style) show', d.ui().presetTag === '*fav' && s3.every((id) => favs.includes(id)), JSON.stringify({ shown: s3.length, favs: favs.length }));
+    press(win, chip(kinds, ''));
+    press(win, chip(styles, ''));
+    await shown(d);
+    check(P + 'All and All again: every synth sound shows', d.ui().presetTag === '' && d.ui().presetGenre === '' && shownIds().length === synthList.length, String(shownIds().length));
+  }
+}

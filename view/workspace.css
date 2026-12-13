@@ -261,6 +261,28 @@
 .browser-pane .sound-items { container-type: inline-size; container-name: blist; }
 @container blist (max-width: 15rem) { .browser-pane .sound-tag { display: none; } }
 .browser-pane .mine-tools { background: var(--browser-row-hover); }
+/* Item 143: the Browser's two filter rows (Kind: All, star, Bass ...; Style: All, Trap ...) are small
+   chips in one shaded box, each row led by its small word; the chip that is on is filled in the
+   accent colour. The rows wrap inside the box in a narrow Browser. */
+.browser-pane .has-filter-chips > .sound-kinds {
+  position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--browser-chip-gap); width: auto; max-width: none;
+  margin: 0; padding: 0.3rem 0.2rem 0.3rem calc(var(--browser-chip-label-w) + 0.1rem); background: var(--browser-filter-bg); border: 1px solid var(--browser-sec-line); border-radius: var(--r-2);
+}
+.browser-pane .has-filter-chips > .sound-kinds:has(+ .sound-styles:not([hidden])) { border-bottom: 0; border-radius: var(--r-2) var(--r-2) 0 0; padding-bottom: 0.15rem; }
+.browser-pane .has-filter-chips > .sound-styles { margin-top: -0.4rem; padding-top: 0.25rem; border-top: 1px solid var(--browser-sub-line); border-radius: 0 0 var(--r-2) var(--r-2); }
+.browser-pane .has-filter-chips > .sound-kinds[hidden] { display: none; }
+/* The small word stands on its side at the left of its row (a rack's label), so the chips get the width. */
+.sound-filter-label {
+  position: absolute; left: 0; top: 0; bottom: 0; width: var(--browser-chip-label-w); display: flex; align-items: center; justify-content: center;
+  writing-mode: vertical-rl; transform: rotate(180deg); color: var(--browser-tag); overflow: hidden;
+  font-size: calc(var(--browser-chip-fs) * 0.85); font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap;
+}
+.browser-pane .has-filter-chips > .sound-kinds .tab {
+  height: var(--browser-chip-h); padding: 0 0.27rem; border: 1px solid var(--browser-chip-line); border-radius: calc(var(--browser-chip-h) / 2);
+  background: none; color: var(--browser-chip-text); font-size: var(--browser-chip-fs); font-weight: 600; letter-spacing: 0.01em; line-height: 1; text-transform: none;
+}
+.browser-pane .has-filter-chips > .sound-kinds .tab:hover { color: var(--browser-row-hover-text); border-color: var(--line-3); }
+.browser-pane .has-filter-chips > .sound-kinds .tab.is-selected { background: var(--accent-fill); color: var(--accent); border-color: var(--accent); }
 .browser-pane .browser-sub {
   display: flex;
   align-items: center;

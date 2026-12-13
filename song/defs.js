@@ -289,10 +289,11 @@ function presetList(value, kind, genre, genreName) {
  * The preset packs by style (item 81, data/presetPacks/): each pack is one style ("genre") with
  * its own synth sounds. A pack without a usable id, or with an id already taken, is left out.
  * @param {any} value   the parsed pack files, in the order of data/presetPacks/index.json
- * @returns {{genres: {id: string, name: string}[], synth: Preset[]}}
+ * Item 143: a pack's "short" is its name on the Browser's small filter chip (the name when left out).
+ * @returns {{genres: {id: string, name: string, short: string}[], synth: Preset[]}}
  */
 function presetPacks(value) {
-  /** @type {{id: string, name: string}[]} */
+  /** @type {{id: string, name: string, short: string}[]} */
   const genres = [];
   /** @type {Preset[]} */
   const synth = [];
@@ -301,7 +302,7 @@ function presetPacks(value) {
     const id = idOf(pack.id);
     if (id === null || genres.some((g) => g.id === id)) continue;
     const name = typeof pack.name === 'string' && pack.name !== '' ? pack.name : id;
-    genres.push({ id, name });
+    genres.push({ id, name, short: typeof pack.short === 'string' && pack.short !== '' ? pack.short : name });
     for (const p of presetList(pack.synth, 'synth', id, name)) synth.push(p);
   }
   return { genres, synth };

@@ -96,7 +96,7 @@ function queryOf(ui, queryKey) {
 
 /**
  * @param {{presets: Preset[], layout: 'grid'|'column', kinds?: boolean, search?: boolean, bank?: boolean,
- *          preview?: boolean, queryKey?: string, words?: Object<string, any>, genres?: {id: string, name: string}[]}} opts
+ *          preview?: boolean, queryKey?: string, words?: Object<string, any>, genres?: {id: string, name: string, short?: string}[]}} opts
  *        grid: sounds in columns (the instrument's preset list); column: one per line (the Browser).
  *        kinds: show the filter by kind (default true; off for the drum kits, which are one kind)
  *        search: show the search box (default: the same as kinds, or true with a queryKey)
@@ -115,14 +115,35 @@ export function createSoundList(opts) {
   const withSearch = opts.search === undefined ? (withKinds || !!opts.queryKey) : opts.search;
   const tags = [...new Set(presets.map((p) => p.tag).filter(Boolean))];
   const root = W.el('div', 'sound-list sound-list-' + opts.layout + (withKinds ? '' : ' no-kinds'));
-  const tabs = W.createTabs({ group: 'presetTag', tabs: [{ id: '', label: 'All' }, { id: FAV_TAG, label: '★ Favourites' }, ...tags.map((t) => ({ id: t, label: t }))] });
+  /** @param {string} key @param {string} fallback @returns {string} */
+  const say = (key, fallback) => (opts.words && typeof opts.words[key] === 'string' ? opts.words[key] : fallback);
+  // Item 143: in the Browser (opts.preview) the two filter rows are small chips in one box, each row
+  // led by a small word (Kind, Style), so Favourites is its star alone and "All styles" is All.
+  const compact = !!opts.preview && withKinds;
+  // (Its chips say the kinds in small letters with a capital, FX in capitals: narrower than all capitals.)
+  /** @param {string} t @returns {string} */
+  const kindLabel = (t) => (!compact ? t : t.length <= 2 ? t.toUpperCase() : t.charAt(0).toUpperCase() + t.slice(1));
+  const tabs = W.createTabs({ group: 'presetTag', tabs: [{ id: '', label: 'All' }, { id: FAV_TAG, label: compact ? '★' : '★ Favourites' }, ...tags.map((t) => ({ id: t, label: kindLabel(t) }))] });
   tabs.el.classList.add('sound-kinds');
   tabs.el.hidden = !withKinds;
   // Item 81: the styles (the preset packs), a second row that narrows together with the kinds.
   const genres = withKinds && opts.genres ? opts.genres.filter((g) => presets.some((p) => p.genre === g.id)) : [];
-  const styles = W.createTabs({ group: 'presetGenre', tabs: [{ id: '', label: 'All styles' }, ...genres.map((g) => ({ id: g.id, label: g.name }))] });
+  const styles = W.createTabs({ group: 'presetGenre', tabs: [{ id: '', label: compact ? 'All' : 'All styles' }, ...genres.map((g) => ({ id: g.id, label: compact && g.short ? g.short : g.name }))] });
   styles.el.classList.add('sound-kinds', 'sound-styles');
   styles.el.hidden = genres.length === 0;
+  if (compact) {
+    root.classList.add('has-filter-chips');
+    tabs.el.prepend(W.el('span', 'sound-filter-label', say('browser.filterKind', 'Kind')));
+    styles.el.prepend(W.el('span', 'sound-filter-label', say('browser.filterStyle', 'Style')));
+    const fav = tabs.el.querySelector('[data-id="' + FAV_TAG + '"]');
+    if (fav) fav.setAttribute('aria-label', 'Favourites');
+    const allStyles = styles.el.querySelector('[data-id=""]');
+    if (allStyles) allStyles.setAttribute('aria-label', 'All styles');
+    for (const g of genres) {
+      const b = styles.el.querySelector('[data-id="' + g.id + '"]');
+      if (b && g.short && g.short !== g.name) b.setAttribute('aria-label', g.name);
+    }
+  }
   const search = createSearchBox(opts.queryKey, opts.words);
   search.hidden = !withSearch;
   const none = W.el('p', 'empty-note');
