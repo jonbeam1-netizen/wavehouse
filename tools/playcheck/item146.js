@@ -9,7 +9,7 @@
 //     undo step), a click on a drum puts it on the pad with the same edit as the old Drum list
 //     (paramSet of <pad>.type, one undo step) and closes the picker
 //   - Escape (in the search box, and with a kind button focused) and a click beside it close it
-//   - the arrows beside the box step through the pad's kind without opening anything
+//   - the arrows beside the box, and the wheel over it, step through the pad's kind without opening anything
 // It does not prove how the picker looks or feels (pictures: tools/shots.html item146-*).
 
 import { handPress, handKey } from './hand.js';
@@ -206,6 +206,20 @@ async function run(win, d, tools, P) {
   await shown(d);
   const t1 = typeOf(kickPad);
   check(P + 'the › beside the box puts the next kick on the pad without opening anything', t1 !== t0 && types[t1].kind === 'kicks' && !isOpen(), t0 + ' -> ' + t1);
+  d.act('undo');
+  await shown(d);
+  // The wheel over the box: up is the next drum of the kind (as on the other boxes), down goes back.
+  const wb = /** @type {HTMLElement} */ (box());
+  const wr = wb.getBoundingClientRect();
+  const wheel = (/** @type {number} */ dy) => wb.dispatchEvent(new win.WheelEvent('wheel', { deltaY: dy, deltaMode: 0, clientX: wr.left + 4, clientY: wr.top + wr.height / 2, bubbles: true, cancelable: true, view: win }));
+  const w0 = typeOf(kickPad);
+  wheel(-100);
+  await shown(d);
+  const w1 = typeOf(kickPad);
+  wheel(100);
+  await shown(d);
+  check(P + 'the wheel over the box steps through the kicks (up: on, down: back), nothing opens', w1 !== w0 && types[w1].kind === 'kicks' && typeOf(kickPad) === w0 && !isOpen(), w0 + ' -> ' + w1 + ' -> ' + typeOf(kickPad));
+  d.act('undo');
   d.act('undo');
   await shown(d);
 
