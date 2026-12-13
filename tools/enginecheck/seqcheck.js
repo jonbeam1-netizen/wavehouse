@@ -664,6 +664,35 @@ export function checkPlaylistFeatures(record, defs) {
     const big = eventText(runSequencer(defs, make(21), [PLAY_SONG], blocksFor(32)).events, 'kit');
     return { ok: five.length === 10 && five.join() === big.join(), text: five.length + ' and ' + big.length + ' events, ' + (five.join() === big.join() ? 'the same' : 'DIFFERENT') };
   });
+  // Item 96, song format 20: a block's start, length and offset may have a part of a step (ticks).
+  /**
+   * @param {any} fields   startStep, lengthSteps and the fine ones
+   * @returns {any}
+   */
+  const fineBlock = (fields) => ({ op: 'placeAdd', placement: Object.assign({ id: 'f1', patternId: 'pk', lane: laneOf('pk') }, fields) });
+  check('Item 96: a block that starts on a part of a step (16 and 1/3) plays its pattern from there, to the sample', () => {
+    const song = withEdits(defs, twoTrackSong(defs, 8, 4), [hit('a', 0, 36), hit('b', 48, 37), fineBlock({ startStep: 16, startFine: 8, lengthSteps: 4 })]);
+    const r = runSequencer(defs, song, [PLAY_SONG], blocksFor(26));
+    const a = match(samplesOf(r.events, 'kit', true, 36), [16 + 1 / 3], S);
+    const b = match(samplesOf(r.events, 'kit', true, 37), [18 + 1 / 3], S);
+    return { ok: a.ok && b.ok, text: 'step 0 of the pattern: ' + a.text + '; step 2: ' + b.text };
+  });
+  check('Item 96: a block that ends on a part of a step (2 and 1/2 steps long) stops there: a note on its end does not start', () => {
+    const song = withEdits(defs, twoTrackSong(defs, 8, 4), [hit('a', 0, 36), hit('b', 48, 37), hit('c', 60, 38), fineBlock({ startStep: 16, lengthSteps: 2, lengthFine: 12 })]);
+    const r = runSequencer(defs, song, [PLAY_SONG], blocksFor(26));
+    const a = match(samplesOf(r.events, 'kit', true, 36), [16], S);
+    const b = match(samplesOf(r.events, 'kit', true, 37), [18], S);
+    const c = samplesOf(r.events, 'kit', true, 38).length;
+    return { ok: a.ok && b.ok && c === 0, text: 'step 0: ' + a.text + '; step 2: ' + b.text + '; the note on its end (step 2.5) started ' + c + ' times' };
+  });
+  check('Item 96: a block trimmed from the left by a part of a step (offset 1/2 step) starts that far into its pattern', () => {
+    const song = withEdits(defs, twoTrackSong(defs, 8, 4), [hit('a', 12, 36), hit('b', 0, 37), hit('c', 48, 38), fineBlock({ startStep: 16, lengthSteps: 4, offsetFine: 12 })]);
+    const r = runSequencer(defs, song, [PLAY_SONG], blocksFor(26));
+    const a = match(samplesOf(r.events, 'kit', true, 36), [16], S);
+    const b = samplesOf(r.events, 'kit', true, 37).length;
+    const c = match(samplesOf(r.events, 'kit', true, 38), [17.5], S);
+    return { ok: a.ok && b === 0 && c.ok, text: 'the note half a step in: ' + a.text + '; the note before the trim started ' + b + ' times; step 2: ' + c.text };
+  });
   check('Left trim: a note that starts before the block\'s start does not sound, nor its later repeats; a note right on the start does', () => {
     const song = withEdits(defs, twoTrackSong(defs, 8, 8), [
       hit('roll', 36, 36, { repeat: 4 }),   // step 1.5: two of its four hits would land at or after the trim

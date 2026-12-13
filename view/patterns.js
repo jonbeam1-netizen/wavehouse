@@ -7,7 +7,7 @@
 // in step by appPatterns.js). The windows read one instrument's part of it with patternAt (a
 // PartView: the part's notes and row lengths with the pattern's id and length).
 
-import { STEPS_PER_BAR, TICKS_PER_STEP, DRUM_BASE_PITCH, rowLengthSteps, hasRowLength, placementPatternStep, partView, patternLabel, contentSteps } from '../song/song.js';
+import { STEPS_PER_BAR, TICKS_PER_STEP, DRUM_BASE_PITCH, rowLengthSteps, hasRowLength, placementPatternStep, placeStart, placeEnd, partView, patternLabel, contentSteps } from '../song/song.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').PartView} Pattern */
@@ -291,7 +291,7 @@ export function playingStep(song, m, patternId) {
   const len = Math.max(1, pat.lengthSteps);
   if (m.mode === 'song') {
     for (const p of Object.values(song.placements)) {
-      if (p.patternId !== patternId || m.step < p.startStep || m.step >= p.startStep + p.lengthSteps) continue;
+      if (p.patternId !== patternId || m.step < placeStart(p) || m.step >= placeEnd(p)) continue;
       // A block trimmed from the left starts part way into its pattern (its offsetSteps).
       return placementPatternStep(p, len, m.step);
     }
@@ -315,7 +315,7 @@ export function playingPattern(song, m, trackId) {
   if (!m || !m.playing || !song.tracks[trackId]) return null;
   if (m.mode === 'song') {
     for (const p of Object.values(song.placements)) {
-      if (m.step < p.startStep || m.step >= p.startStep + p.lengthSteps) continue;
+      if (m.step < placeStart(p) || m.step >= placeEnd(p)) continue;
       const whole = song.patterns[p.patternId];
       if (!whole || !whole.parts[trackId]) continue;
       const pat = partView(song, p.patternId, trackId);

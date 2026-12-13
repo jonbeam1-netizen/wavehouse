@@ -21,7 +21,7 @@
 // autoPointRemove, autoRemove, placeAdd). What is this player's own: which clip the window shows,
 // its snap, the hover (uiState.auto).
 
-import { STEPS_PER_BAR, MAX_SONG_STEPS, TICKS_PER_STEP } from './song/song.js';
+import { STEPS_PER_BAR, MAX_SONG_STEPS, TICKS_PER_STEP, placeStart, placeEnd } from './song/song.js';
 import { autoNorm, autoTravel, autoClipName, autoKey } from './song/auto.js';
 import { targetOfControl, targetName, AUTO_LENGTHS } from './view/autoView.js';
 import { AUTO_SNAPS } from './view/autoPane.js';
@@ -67,7 +67,7 @@ export function createAutoActions(deps) {
     const free = (lane) => {
       for (const id of Object.keys(song.placements)) {
         const p = song.placements[id];
-        if (p.lane === lane && start < p.startStep + p.lengthSteps && start + length > p.startStep) return false;
+        if (p.lane === lane && start < placeEnd(p) && start + length > placeStart(p)) return false;
       }
       return true;
     };

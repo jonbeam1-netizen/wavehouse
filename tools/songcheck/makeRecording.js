@@ -32,6 +32,9 @@
 // Recorded again for song format 19 (item 134): an LFO's Direction (one undone) and its hidden
 // beatTimes, macro names (macroName, one undone, one cleared) and a synth patch with its macro names
 // (patchLoad macroNames; the beatTimes it leaves out comes in at its "missing" value).
+// Recorded again for song format 20 (item 96): blocks on a part of a step (startFine, lengthFine,
+// offsetFine), one put in right where another ends (ifFree counts in ticks), a part of a step set
+// (one undone) and one set back to 0 (left out of the block again).
 
 import { createSong, createTrack, createPattern, createEffect, createSlotEffect } from '../../song/song.js';
 import { applyEdit } from '../../song/edits.js';
@@ -433,6 +436,13 @@ export function makeRecording() {
   add({ op: 'macroName', trackId: 't-3', macro: 'macro2', name: 'Grit' });
   add({ op: 'macroName', trackId: 't-3', macro: 'macro2', name: '' });
   add({ op: 'patchLoad', trackId: 't-3', params: { 'filter1.cutoff': 1500, 'lfo1.dir': 2 }, macroNames: { macro2: 'Space' } });
+  // Song format 20 (item 96): blocks on a part of a step. l-21 starts on the very tick l-20 ends on
+  // (900 steps + 8 ticks + 6 steps + 16 ticks = step 907), so ifFree lets it in.
+  add({ op: 'placeAdd', placement: { id: 'l-20', patternId: 'p-1', lane: 0, startStep: 900, startFine: 8, lengthSteps: 6, lengthFine: 16, offsetSteps: 1, offsetFine: 4 }, ifFree: true });
+  add({ op: 'placeAdd', placement: { id: 'l-21', patternId: 'p-1', lane: 0, startStep: 907, lengthSteps: 4 }, ifFree: true });
+  add(add({ op: 'placeSet', placementId: 'l-20', changes: { startFine: 12 } }));
+  add({ op: 'placeSet', placementId: 'l-21', changes: { startStep: 908, startFine: 4, lengthFine: 20 } });
+  add({ op: 'placeSet', placementId: 'l-20', changes: { offsetFine: 0 } });
 
   return { edits, hash: hashSong(song) };
 }

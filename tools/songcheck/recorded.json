@@ -1,7 +1,7 @@
 {
  "about": "Edit replay fixture for tools/song-check.html. Re-record only on purpose, when the song format changes.",
- "format": 19,
- "hash": "33be4003be9351f7",
+ "format": 20,
+ "hash": "b583b3dfe6b46ff3",
  "edits": [
   {
    "op": "songSet",
@@ -3899,6 +3899,62 @@
    },
    "macroNames": {
     "macro2": "Space"
+   }
+  },
+  {
+   "op": "placeAdd",
+   "placement": {
+    "id": "l-20",
+    "patternId": "p-1",
+    "lane": 0,
+    "startStep": 900,
+    "startFine": 8,
+    "lengthSteps": 6,
+    "lengthFine": 16,
+    "offsetSteps": 1,
+    "offsetFine": 4
+   },
+   "ifFree": true
+  },
+  {
+   "op": "placeAdd",
+   "placement": {
+    "id": "l-21",
+    "patternId": "p-1",
+    "lane": 0,
+    "startStep": 907,
+    "lengthSteps": 4
+   },
+   "ifFree": true
+  },
+  {
+   "op": "placeSet",
+   "placementId": "l-20",
+   "changes": {
+    "startFine": 12
+   }
+  },
+  {
+   "op": "placeSet",
+   "placementId": "l-20",
+   "changes": {
+    "startFine": 8
+   }
+  },
+  {
+   "op": "placeSet",
+   "placementId": "l-21",
+   "changes": {
+    "startStep": 908,
+    "startFine": 4,
+    "lengthFine": 20
+   }
+  },
+  {
+   "op": "placeSet",
+   "placementId": "l-20",
+   "changes": {
+    "offsetFine": 0
    }
   }
  ]

@@ -96,6 +96,7 @@ import {
   ACTION_ZOOM_AREA, ACTION_UNZOOM, ACTION_PL_AUDITION,
 } from '../actions.js';
 import { pointerAt } from './pianoRoll.js';
+import { placeStart, placeEnd, placeLength, placeOffset } from '../../song/song.js';
 import { idsOnStroke, crossings } from '../pathHit.js';
 
 /**
@@ -118,7 +119,7 @@ import { idsOnStroke, crossings } from '../pathHit.js';
  * @property {number} [snapPull]       px: how near a block end or a marker pulls (Events, Markers)
  * @property {'draw'|'paint'|'mute'|'slice'|'select'|'play'} tool
  * @property {{id: string, x: number, y: number, w: number, h: number}[]} blocks   the blocks on screen
- * @property {Object<string, {startStep: number, lengthSteps: number, offsetSteps?: number, lane: number, muted?: boolean}>} placements   every block of the song
+ * @property {Object<string, import('../../song/song.js').Placement>} placements   every block of the song (song format 20: read their places with placeStart and its kin)
  * @property {Set<string>} picked      the picked blocks
  * @property {string[]} fresh          the blocks the press in progress has just painted
  * @property {{on: boolean, startStep: number, endStep: number}} [loop]   the loop region (on the ruler)
@@ -163,7 +164,8 @@ function now() {
 /**
  * The snap a press works with, taken from the hit when the press began (item 95).
  * @typedef {Object} SnapSpec
- * @property {number} u           steps between grid lines
+ * @property {number} u           steps between grid lines (item 96: a part of a step for blocks, with a
+ *                                part-step or triplet snap; the ruler, the loop and markers: whole steps)
  * @property {string} mode        'grid' | 'line' | 'events' | 'markers'
  * @property {number[]|null} pts  the places that pull (Events, Markers), else null
  * @property {number} zoomX       px per step
@@ -174,9 +176,11 @@ function now() {
  * @param {PlaylistHit} h
  * @param {Set<string>} [except]   blocks that do not pull (the ones being moved)
  * @param {number} [exceptMarker]  a marker step that does not pull (the marker being moved)
+ * @param {boolean} [blocks]        for blocks (item 96, song format 20): a snap finer than a step is
+ *                                  kept; otherwise (the ruler, the loop, markers) single steps at the finest
  * @returns {SnapSpec}
  */
-function snapOf(h, except, exceptMarker) {
+function snapOf(h, except, exceptMarker, blocks) {
   const mode = h.snapMode || 'grid';
   /** @type {number[]|null} */
   let pts = null;
@@ -185,7 +189,7 @@ function snapOf(h, except, exceptMarker) {
     for (const id of Object.keys(h.placements)) {
       if (except && except.has(id)) continue;
       const p = h.placements[id];
-      pts.push(p.startStep, p.startStep + p.lengthSteps);
+      pts.push(placeStart(p), placeEnd(p));
     }
   } else if (mode === 'markers') {
     pts = [0];
@@ -195,7 +199,8 @@ function snapOf(h, except, exceptMarker) {
       pts.push(m);
     }
   }
-  return { u: Math.max(1, h.snap || 1), mode, pts, zoomX: h.zoomX, pull: h.snapPull || 12 };
+  const u = blocks ? (h.snap > 0 ? h.snap : 1) : Math.max(1, h.snap || 1);
+  return { u, mode, pts, zoomX: h.zoomX, pull: h.snapPull || 12 };
 }
 
 /**
@@ -251,7 +256,8 @@ function land(ctx, sp, step, how) {
  * @returns {number} the grid line at or before the step
  */
 function floorTo(step, u) {
-  return Math.max(0, Math.floor(step / u) * u);
+  // A hair of give, so a line a part of a step lands on (1/3 step) is not lost to rounding.
+  return Math.max(0, Math.floor(step / u + 1e-9) * u);
 }
 
 /**
@@ -316,7 +322,8 @@ function loopOf(ctx, d, h) {
 function originOf(ids, h) {
   return ids.filter((id) => h.placements[id]).map((id) => {
     const p = h.placements[id];
-    return { id, startStep: p.startStep, lengthSteps: p.lengthSteps, offsetSteps: p.offsetSteps || 0, lane: p.lane };
+    // Item 96: with a part of a step where the block has one (steps with a fraction).
+    return { id, startStep: placeStart(p), lengthSteps: placeLength(p), offsetSteps: placeOffset(p), lane: p.lane };
   });
 }
 
@@ -331,7 +338,7 @@ function showHover(ctx, h) {
   /** @type {{part: string, id: string, markerId: string, lane: number, step: number}|null} */
   let target = null;
   if (h && h.part !== 'none') {
-    const sp = snapOf(h);
+    const sp = snapOf(h, undefined, undefined, !onRuler(h));
     // The Slice tool cuts at the nearest grid line (and its line shows on empty space too); the
     // ruler and an empty row read the grid line a click would land on; a block reads the step the
     // pointer is in.
@@ -436,7 +443,7 @@ export const playlistHandler = {
     // Item 95, the Slice tool: a click on a block cuts it there; a drag draws a cut line, straight up
     // and down at the press (Shift: slanted), and every block it crosses is cut when it is let go.
     if (h.tool === 'slice' && !ctx.mods.ctrl && (h.part === 'row' || h.part.startsWith('block'))) {
-      const sp = snapOf(h);
+      const sp = snapOf(h, undefined, undefined, true);
       const step = land(ctx, sp, h.step, 'round');
       ctx.state.drag = {
         kind: 'slice', sp, step, xs: h.x + (step - h.step) * h.zoomX, x0: h.x, y0: h.y, slant: ctx.mods.shift,
@@ -460,7 +467,7 @@ export const playlistHandler = {
         if (!(h.lane >= 0)) return;
         if (h.picked.size) ctx.emit(ACTION_PLACE_SELECT, { ids: [] });
         const gesture = ctx.newGesture();
-        const at = land(ctx, snapOf(h), h.step, 'floor');
+        const at = land(ctx, snapOf(h, undefined, undefined, true), h.step, 'floor');
         ctx.emit(ACTION_PLACE_PAINT, { lane: h.lane, step: at, gesture });
         ctx.state.painted = true;
         ctx.state.drag = { kind: 'run', lane: h.lane, anchor: at, x0: h.x, y0: h.y, gesture, moved: false, from: at, to: at };
@@ -477,7 +484,7 @@ export const playlistHandler = {
       if ((h.tool !== 'draw' && h.tool !== 'paint') || !(h.lane >= 0)) return;
       // Painting: the block goes in at once; dragging on moves it, and the two are one undo step.
       const gesture = ctx.newGesture();
-      const sp = snapOf(h);
+      const sp = snapOf(h, undefined, undefined, true);
       const at = land(ctx, sp, h.step, 'floor');
       ctx.emit(ACTION_PLACE_PAINT, { lane: h.lane, step: at, gesture });
       ctx.state.painted = true;
@@ -512,10 +519,10 @@ export const playlistHandler = {
     ctx.state.drag = {
       kind, edge, x0: h.x, y0: h.y, zoomX: h.zoomX, rowH: h.rowH, origin, gesture: '', moved: false, last: 0, lastLane: 0,
       // Item 95: the blocks being moved or stretched do not pull (Events).
-      sp: snapOf(h, new Set(ids)),
+      sp: snapOf(h, new Set(ids), undefined, true),
       // The step the grabbed thing sits on: it is what lands on the grid.
-      ref: own ? (kind === 'resize' && edge === 'end' ? own.startStep + own.lengthSteps : own.startStep) : 0,
-      len: own && kind !== 'resize' ? own.lengthSteps : 0,
+      ref: own ? (kind === 'resize' && edge === 'end' ? placeEnd(own) : placeStart(own)) : 0,
+      len: own && kind !== 'resize' ? placeLength(own) : 0,
       grab: id,
       toggle: add ? id : '',
       // Let go without a drag on one of several picked blocks: only that one stays picked.
@@ -560,7 +567,7 @@ export const playlistHandler = {
           if (!p || seen.has(c.id)) continue;
           seen.add(c.id);
           const step = land(ctx, d.sp, h.step + (c.x - h.x) / h.zoomX, 'round');
-          if (step > p.startStep && step < p.startStep + p.lengthSteps) cuts.push({ id: c.id, step });
+          if (step > placeStart(p) && step < placeEnd(p)) cuts.push({ id: c.id, step });
         }
       } else {
         const ya = Math.min(d.y0, h.y);
@@ -568,7 +575,7 @@ export const playlistHandler = {
         for (const b of h.blocks) {
           const p = h.placements[b.id];
           if (!p || b.y > yb || b.y + b.h < ya) continue;
-          if (d.step > p.startStep && d.step < p.startStep + p.lengthSteps) cuts.push({ id: b.id, step: d.step });
+          if (d.step > placeStart(p) && d.step < placeEnd(p)) cuts.push({ id: b.id, step: d.step });
         }
       }
       d.cuts = cuts;
@@ -752,7 +759,7 @@ export const playlistHandler = {
       if (ctx.mods.shift && h.placementId && h.placements[h.placementId]) {
         const p = h.placements[h.placementId];
         ctx.state.rub = null;
-        ctx.emit(ACTION_ZOOM_AREA, { view: 'playlist', fromStep: p.startStep, toStep: p.startStep + p.lengthSteps, laneA: p.lane, laneB: p.lane });
+        ctx.emit(ACTION_ZOOM_AREA, { view: 'playlist', fromStep: placeStart(p), toStep: placeEnd(p), laneA: p.lane, laneB: p.lane });
         return;
       }
       ctx.state.rub = { mode: 'zoom', x0: h.x, y0: h.y, step0: h.step, lane0: Math.max(0, h.lane), last: h, moved: false, gesture: '', gone: new Set() };
@@ -790,7 +797,7 @@ export const playlistHandler = {
     if (rub.mode === 'knife') {
       // Each block the line from the press to the pointer crosses is cut where the line crosses
       // it (the middle of the part of the line inside it), at the nearest grid line.
-      const sp = snapOf(h);
+      const sp = snapOf(h, undefined, undefined, true);
       /** @type {{id: string, step: number}[]} */
       const cuts = [];
       const seen = new Set();
@@ -799,7 +806,7 @@ export const playlistHandler = {
         if (!p || seen.has(c.id)) continue;
         seen.add(c.id);
         const step = land(ctx, sp, h.step + (c.x - h.x) / h.zoomX, 'round');
-        if (step > p.startStep && step < p.startStep + p.lengthSteps) cuts.push({ id: c.id, step });
+        if (step > placeStart(p) && step < placeEnd(p)) cuts.push({ id: c.id, step });
       }
       rub.cuts = cuts;
       ctx.emit(ACTION_PLACE_KNIFE, { knife: { x0: rub.x0, y0: rub.y0, x1: h.x, y1: h.y, cuts } });

@@ -48,7 +48,7 @@
 import { createEditButtons } from './phoneBar.js';
 import * as W from './widgets/index.js';
 import { drawPatternPicture, blockPatternChoices, patternName, patternToken, patternTint } from './patterns.js';
-import { STEPS_PER_BAR, TICKS_PER_STEP, placementOffset, placementQuiet, laneMuted, placementSilent, laneInfo, laneLabel } from '../song/song.js';
+import { STEPS_PER_BAR, TICKS_PER_STEP, placeStart, placeLength, placeEnd, placeOffset, placementQuiet, laneMuted, placementSilent, laneInfo, laneLabel } from '../song/song.js';
 import { sortedPoints, autoShape } from '../song/auto.js';
 import { PL_SNAPS, PL_TOOLS, PL_ZOOM, PL_GRID, brushLength, plSnapRule, plGridStep } from '../uiState.js';
 import { toolIcon, createToolButtons } from './toolIcons.js';
@@ -171,8 +171,6 @@ function createToolRow() {
     item.dataset.id = q.id;
     item.dataset.hint = 'pl.snap.' + q.id;
     item.setAttribute('role', 'menuitemradio');
-    // Too fine for where blocks can sit in the song (whole 16th steps): shown, not pickable.
-    if (q.fine) { item.classList.add('is-fine'); item.setAttribute('aria-disabled', 'true'); }
     item.append(W.el('span', 'pl-snap-dot'), W.el('span', 'pl-snap-label', q.label));
     items.set(q.id, item);
     list.append(item);
@@ -498,8 +496,8 @@ export function createPlaylistPane(ctx) {
       const clip = !pat && song.autos ? song.autos[pmt.patternId] : null;
       if (!pat && !clip) continue;
       const y = yOfRow(pmt.lane) + look.gap;
-      const x = xOf(pmt.startStep);
-      const bw = Math.max(MIN_BLOCK_W, pmt.lengthSteps * geo.zoomX - 1);
+      const x = xOf(placeStart(pmt));
+      const bw = Math.max(MIN_BLOCK_W, placeLength(pmt) * geo.zoomX - 1);
       const bh = rowH - look.gap * 2;
       if (x + bw < 0 || x > w || y + bh < rulerH || y > h) continue;
       // A block plays every instrument of its pattern, so no single instrument's mute dims it. A
@@ -613,12 +611,12 @@ export function createPlaylistPane(ctx) {
     if (isPicked) { c.globalAlpha = 1; c.fillStyle = look.pickedFill; c.fillRect(r.x, r.y, r.w, r.h); }
     // The notes it plays: the pattern laid down again and again from where the block starts in it.
     const len = Math.max(1, pat.lengthSteps);
-    const offset = placementOffset(pmt) % len;
+    const offset = placeOffset(pmt) % len;
     const bodyY = r.y + headH + 1;
     const bodyH = r.h - headH - 3;
     let drawn = 0;
     if (bodyH >= 3) {
-      for (let s = -offset; s < pmt.lengthSteps; s += len) {
+      for (let s = -offset; s < placeLength(pmt); s += len) {
         const px = r.x + s * geo.zoomX;
         if (px + len * geo.zoomX < 0 || px > playlistViewport.w) continue;
         c.globalAlpha = strength;
@@ -643,8 +641,8 @@ export function createPlaylistPane(ctx) {
     if (quiet) {
       c.globalAlpha = 1;
       for (const q of quiet) {
-        const qx0 = Math.max(r.x, r.x + (q[0] - pmt.startStep) * geo.zoomX);
-        const qx1 = Math.min(r.x + r.w, r.x + (q[1] - pmt.startStep) * geo.zoomX);
+        const qx0 = Math.max(r.x, r.x + (q[0] - placeStart(pmt)) * geo.zoomX);
+        const qx1 = Math.min(r.x + r.w, r.x + (q[1] - placeStart(pmt)) * geo.zoomX);
         if (!(qx1 > qx0)) continue;
         c.fillStyle = look.quietWash;
         c.fillRect(qx0, r.y, qx1 - qx0, r.h);
@@ -664,8 +662,8 @@ export function createPlaylistPane(ctx) {
         c.stroke();
         c.restore();
         c.fillStyle = look.quietEdge;
-        if (q[0] > pmt.startStep) c.fillRect(Math.round(qx0), r.y, 1, r.h);
-        if (q[1] < pmt.startStep + pmt.lengthSteps) c.fillRect(Math.round(qx1) - 1, r.y, 1, r.h);
+        if (q[0] > placeStart(pmt)) c.fillRect(Math.round(qx0), r.y, 1, r.h);
+        if (q[1] < placeEnd(pmt)) c.fillRect(Math.round(qx1) - 1, r.y, 1, r.h);
       }
     }
     // Its name, on the strip.
@@ -723,14 +721,14 @@ export function createPlaylistPane(ctx) {
     if (isPicked) { c.fillStyle = look.pickedFill; c.fillRect(r.x, r.y, r.w, r.h); }
     // The line, pass by pass.
     const len = Math.max(1, clip.lengthSteps);
-    const offset = placementOffset(pmt) % len;
+    const offset = placeOffset(pmt) % len;
     const bodyY = r.y + headH + 3;
     const bodyH = r.h - headH - 6;
     const pts = sortedPoints(clip);
     if (bodyH >= 3 && pts.length) {
       const Y = (/** @type {number} */ v) => bodyY + (1 - v) * bodyH;
       const passW = len * geo.zoomX;
-      for (let s = -offset; s < pmt.lengthSteps; s += len) {
+      for (let s = -offset; s < placeLength(pmt); s += len) {
         const px = r.x + s * geo.zoomX;
         if (px + passW < 0 || px > playlistViewport.w) continue;
         const X = (/** @type {number} */ tick) => px + (tick / (len * TICKS_PER_STEP)) * passW;
@@ -996,7 +994,7 @@ export function createPlaylistPane(ctx) {
     }
     // The Slice tool: a line where the cut would be, when it is inside the block.
     const p = b && song ? song.placements[b.id] : null;
-    const cutOk = splitting && !!p && !!hv && hv.step > p.startStep && hv.step < p.startStep + p.lengthSteps;
+    const cutOk = splitting && !!p && !!hv && hv.step > placeStart(p) && hv.step < placeEnd(p);
     cutLine.hidden = !cutOk;
     if (b && hv && cutOk) {
       cutLine.style.transform = 'translate(' + Math.round(xOf(hv.step)) + 'px,' + Math.round(b.y - geo.rulerH) + 'px)';
@@ -1006,7 +1004,7 @@ export function createPlaylistPane(ctx) {
     // picked, because a click then only lets go of them).
     let painting = false;
     // Item 92: not while the knife is out, nor where a block now lies (a paint run went over it).
-    const covered = !!song && !!hv && Object.values(song.placements).some((q) => q.lane === hv.lane && q.startStep <= hv.step && hv.step < q.startStep + q.lengthSteps);
+    const covered = !!song && !!hv && Object.values(song.placements).some((q) => q.lane === hv.lane && placeStart(q) <= hv.step && hv.step < placeEnd(q));
     if (song && hv && hv.part === 'row' && (pl.tool === 'draw' || pl.tool === 'paint') && !pl.picked.size && !pl.knife && !covered) {
       // Item 58: the Draw tool puts down an automation clip when one of its blocks was pressed last.
       const auto = ui.paintAuto && song.autos ? song.autos[ui.paintAuto] : null;
@@ -1015,7 +1013,7 @@ export function createPlaylistPane(ctx) {
       if (pat && ti >= 0) {
         // Item 66: as long as the block last clicked or resized, when it was a block of this pattern.
         let length = brushLength(pl, pat.id, pat.lengthSteps);
-        for (const q of Object.values(song.placements)) if (q.lane === ti && q.startStep > hv.step) length = Math.min(length, q.startStep - hv.step);
+        for (const q of Object.values(song.placements)) if (q.lane === ti && placeStart(q) > hv.step) length = Math.min(length, placeStart(q) - hv.step);
         painting = true;
         const gap = W.tokenPx('--pl-block-gap', 2);
         preview.style.transform = 'translate(' + Math.round(xOf(hv.step)) + 'px,' + Math.round(yOfRow(ti) - geo.rulerH + gap) + 'px)';
@@ -1196,7 +1194,7 @@ export function createPlaylistPane(ctx) {
       // always holds what is in view.
       const shownW = playlistViewport.w > 0 ? playlistViewport.w : area.clientWidth;
       let end = 0;
-      for (const p of Object.values(song.placements)) end = Math.max(end, p.startStep + p.lengthSteps);
+      for (const p of Object.values(song.placements)) end = Math.max(end, placeEnd(p));
       const visible = Math.max(1, shownW / geo.zoomX);
       strip.update({ start: geo.scrollX, visible, total: Math.max(end + STRIP_AIR_BARS * STEPS_PER_BAR, MIN_STRIP_BARS * STEPS_PER_BAR) });
       patterns.update(song, ui);

@@ -14,7 +14,7 @@
 import { autoTravel, cleanTarget, sortedPoints } from '../song/auto.js';
 import { paramInfo } from './synth/paramInfo.js';
 import { formatValue } from './widgets/format.js';
-import { STEPS_PER_BAR } from '../song/song.js';
+import { STEPS_PER_BAR, placeStart, placeEnd, placeOffset } from '../song/song.js';
 
 /** @typedef {import('../song/song.js').Song} Song */
 /** @typedef {import('../song/song.js').Defs} Defs */
@@ -102,9 +102,9 @@ export function clipTickAt(song, clipId, step) {
   if (!clip) return -1;
   for (const id of Object.keys(song.placements)) {
     const pl = song.placements[id];
-    if (pl.patternId !== clipId || step < pl.startStep || step >= pl.startStep + pl.lengthSteps) continue;
+    if (pl.patternId !== clipId || step < placeStart(pl) || step >= placeEnd(pl)) continue;
     const len = clip.lengthSteps * 24;
-    const t = ((step - pl.startStep + (pl.offsetSteps || 0)) * 24) % len;
+    const t = ((step - placeStart(pl) + placeOffset(pl)) * 24) % len;
     return t < 0 ? t + len : t;
   }
   return -1;

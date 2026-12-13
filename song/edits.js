@@ -232,6 +232,9 @@
 //                pattern the block starts playing from; name (cut to 64, left out = '') and
 //                color (whole, -1..11, left out = -1: the pattern's colour) are the block's own;
 //                muted (song format 15, a boolean, left out = false): the block does not play.
+//                startFine, lengthFine, offsetFine (song format 20, item 96): whole ticks 0..23 past
+//                startStep, lengthSteps and offsetSteps (left out = 0; the block keeps them left out
+//                while 0), so a block can sit on a part of a step.
 //                A placement inside patternRestore may carry the same fields. The edits never
 //                check that two blocks on one lane do not overlap (that is the screens' job),
 //                unless the edit says ifFree: true (item 78): then it is refused when another
@@ -239,8 +242,9 @@
 //                on one spot at once).
 //                                                                  -> placeRemove
 // placeRemove    placementId                                       -> placeAdd
-// placeSet       placementId, changes {startStep?, lengthSteps?, offsetSteps?, patternId?, lane?, name?, color?, muted?}
-//                (at least one). patternId: any pattern in the song. lane: moving the block to
+// placeSet       placementId, changes {startStep?, lengthSteps?, offsetSteps?, startFine?, lengthFine?, offsetFine?, patternId?, lane?, name?, color?, muted?}
+//                (at least one). The fine ones (song format 20): whole ticks 0..23; 0 leaves the
+//                field out of the block (its undo gives 0 for one that was left out). patternId: any pattern in the song. lane: moving the block to
 //                another lane. muted (song format 15): a boolean; a muted block does not play
 //                (song.js placementSilent).                        -> placeSet (old values)
 // laneSet        lane, key, value (song format 14, item 17 E; name and color from format 15).
@@ -321,7 +325,7 @@ import {
   TICKS_PER_STEP, STEPS_PER_BAR, TRACK_COLORS, MAX_PATTERN_STEPS, MAX_SONG_STEPS, MAX_PLACEMENTS, MAX_MARKERS,
   MAX_LFO_POINTS, MAX_BATCH, MAX_NAME_LENGTH, MAX_ID_LENGTH, RANGES, DEFAULTS, PAN_LAWS,
   clamp, isNumber, clampParam, copyPlain, contentSteps, paramDefsFor, paramDefFor, pitchRange, defaultLfoShape, defaultCurve, isTrackKind,
-  playsKeys, defaultArp,
+  playsKeys, defaultArp, placeStartTicks, placeEndTicks,
 } from './song.js';
 import { routeOf, routeRefusal } from './routes.js';
 import { cleanTarget, AUTO_FALLBACK } from './auto.js';
@@ -1185,9 +1189,22 @@ function normPlacement(pl, patterns, defs) {
   const name = normName(pl.name, DEFAULTS.placementName);
   const color = normInt(pl.color, -1, TRACK_COLORS - 1, DEFAULTS.placementColor);
   const muted = normBool(pl.muted, DEFAULTS.placementMuted);
+  // Song format 20 (item 96): ticks past the whole steps; left out = 0, and kept left out while 0.
+  const startFine = normInt(pl.startFine, 0, TICKS_PER_STEP - 1, 0);
+  const lengthFine = normInt(pl.lengthFine, 0, TICKS_PER_STEP - 1, 0);
+  const offsetFine = normInt(pl.offsetFine, 0, TICKS_PER_STEP - 1, 0);
   if (lane === null || startStep === null || lengthSteps === null || offsetSteps === null || name === null || color === null || muted === null) return null;
-  return { id: pl.id, patternId: pl.patternId, lane, startStep, lengthSteps, offsetSteps, name, color, muted };
+  if (startFine === null || lengthFine === null || offsetFine === null || (startStep === MAX_SONG_STEPS && startFine > 0)) return null;
+  /** @type {Placement} */
+  const out = { id: pl.id, patternId: pl.patternId, lane, startStep, lengthSteps, offsetSteps, name, color, muted };
+  if (startFine > 0) out.startFine = startFine;
+  if (lengthFine > 0) out.lengthFine = lengthFine;
+  if (offsetFine > 0) out.offsetFine = offsetFine;
+  return out;
 }
+
+/** The fine fields of a block (song format 20, item 96). */
+const FINE_KEYS = Object.freeze(['startFine', 'lengthFine', 'offsetFine']);
 
 /**
  * A marker: a named place on the timeline. name left out = ''.
@@ -2117,11 +2134,17 @@ function patternFit(song, e) {
     const followed = new Set();
     // Blocks that were as long as the pattern follow it (up to the next block on their lane).
     for (const pl of Object.values(song.placements)) {
-      if (done.has(pl.id) || pl.patternId !== pattern.id || pl.lengthSteps !== old || (pl.offsetSteps || 0) !== 0) continue;
-      let room = MAX_SONG_STEPS - pl.startStep;
+      if (done.has(pl.id) || pl.patternId !== pattern.id || pl.lengthSteps !== old || (pl.offsetSteps || 0) !== 0 || isFine(pl)) continue;
+      // In ticks (song format 20: the block or the next one may start on a part of a step); the block
+      // stays a whole number of steps long.
+      const from = placeStartTicks(pl);
+      const end = placeEndTicks(pl);
+      let roomTicks = MAX_SONG_STEPS * TICKS_PER_STEP - from;
       for (const q of Object.values(song.placements)) {
-        if (q.id !== pl.id && q.lane === pl.lane && q.startStep >= pl.startStep + pl.lengthSteps) room = Math.min(room, q.startStep - pl.startStep);
+        const qs = placeStartTicks(q);
+        if (q.id !== pl.id && q.lane === pl.lane && qs >= end) roomTicks = Math.min(roomTicks, qs - from);
       }
+      const room = Math.floor(roomTicks / TICKS_PER_STEP);
       const len = Math.max(1, Math.min(want, room));
       // Item 93: stopped short by the next block, it no longer matches the pattern's length, so the
       // fit that undoes this one could not tell it followed: the undo names it.
@@ -2132,7 +2155,7 @@ function patternFit(song, e) {
     // Item 93: a block that did not follow but happens to be as long as the pattern is now would be
     // taken for one that follows by the fit that undoes this one: the undo names it too (to stay).
     for (const pl of Object.values(song.placements)) {
-      if (done.has(pl.id) || followed.has(pl.id) || pl.patternId !== pattern.id || pl.lengthSteps !== want || (pl.offsetSteps || 0) !== 0) continue;
+      if (done.has(pl.id) || followed.has(pl.id) || pl.patternId !== pattern.id || pl.lengthSteps !== want || (pl.offsetSteps || 0) !== 0 || isFine(pl)) continue;
       backBlocks[pl.id] = [want, want];
       anyBack = true;
     }
@@ -2142,6 +2165,16 @@ function patternFit(song, e) {
   const back = { op: OP.patternFit, patternId: pattern.id, floor: old };
   if (anyBack) back.blocks = backBlocks;
   return back;
+}
+
+/**
+ * Song format 20 (item 96): a block whose length or offset has fine ticks never follows its pattern's
+ * length (it is not "as long as the pattern").
+ * @param {Placement} pl
+ * @returns {boolean}
+ */
+function isFine(pl) {
+  return (typeof pl.lengthFine === 'number' && pl.lengthFine > 0) || (typeof pl.offsetFine === 'number' && pl.offsetFine > 0);
 }
 
 /**
@@ -2305,8 +2338,11 @@ function placeAdd(song, e, defs) {
   if (Object.keys(song.placements).length >= MAX_PLACEMENTS) return null;
   if (e.ifFree !== undefined) {
     if (e.ifFree !== true) return null;
+    // In ticks (song format 20): blocks on a part of a step meet exactly where they touch.
+    const a = placeStartTicks(pl);
+    const b = placeEndTicks(pl);
     for (const q of Object.values(song.placements)) {
-      if (q.lane === pl.lane && q.startStep < pl.startStep + pl.lengthSteps && q.startStep + q.lengthSteps > pl.startStep) return null;
+      if (q.lane === pl.lane && placeStartTicks(q) < b && placeEndTicks(q) > a) return null;
     }
   }
   song.placements[pl.id] = pl;
@@ -2338,6 +2374,7 @@ function placeSet(song, e, defs) {
     else if (key === 'startStep') value = normInt(raw, 0, MAX_SONG_STEPS, undefined);
     else if (key === 'lengthSteps') value = normInt(raw, 1, MAX_SONG_STEPS, undefined);
     else if (key === 'offsetSteps') value = normInt(raw, 0, MAX_PATTERN_STEPS - 1, undefined);
+    else if (FINE_KEYS.indexOf(key) >= 0) value = normInt(raw, 0, TICKS_PER_STEP - 1, undefined);
     else if (key === 'lane') value = normInt(raw, 0, defs.limits.maxLanes - 1, undefined);
     else if (key === 'name') value = normName(raw, undefined);
     else if (key === 'color') value = normInt(raw, -1, TRACK_COLORS - 1, undefined);
@@ -2357,6 +2394,14 @@ function placeSet(song, e, defs) {
   /** @type {Object<string, number|string|boolean>} */
   const old = {};
   for (const key of keys) {
+    if (FINE_KEYS.indexOf(key) >= 0) {
+      // Song format 20: left out while 0 (the undo gives 0 for one that was left out).
+      const was = /** @type {any} */ (pl)[key];
+      old[key] = typeof was === 'number' ? was : 0;
+      if (clean[key] === 0) delete /** @type {any} */ (pl)[key];
+      else /** @type {any} */ (pl)[key] = clean[key];
+      continue;
+    }
     old[key] = /** @type {any} */ (pl)[key];
     /** @type {any} */ (pl)[key] = clean[key];
   }

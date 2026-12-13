@@ -99,7 +99,8 @@ Note      { id, start, length, pitch (0..127), vel (0..1), chance (0..1), repeat
             pan (-1..1), release (0.25..4), slide (0..1000 ms) }   // format 9: see "Added for item 58"
 Placement { id, patternId, lane (0..limits.maxLanes-1),          // a block on the playlist; muted (format 15); a lane's mute, name and colour are in song.lanes (format 14, 15); patternId may name an AutoClip (format 10)
             startStep, lengthSteps,                              // longer than the pattern = it repeats, shorter = only that part
-            offsetSteps, name, color, muted }                    // color -1 = the pattern's colour; muted: format 15
+            offsetSteps, name, color, muted,                     // color -1 = the pattern's colour; muted: format 15
+            startFine?, lengthFine?, offsetFine? }               // format 20 (item 96): whole ticks 0..23 past the whole steps; left out while 0
 Marker    { id, step, name }
 AutoClip  { id, name, color (-1 = the automation colour), lengthSteps, target: AutoTarget, points: {[id]: AutoPoint} }   // format 10
 AutoTarget { kind: 'param'|'track'|'fx'|'mix'|'slot', id, sub, param }   // see "Added for item 58, automation"
@@ -149,9 +150,9 @@ A part is only kept while it holds something: the first note (or row length) of 
 | `noteAdd` | patternId, trackId, note, ifFree? | item 78: `ifFree { from, to, how: 'starts'|'covers' }` refuses the add when a note of that pitch starts in (or covers) that stretch by then |
 | `noteRemove` | patternId, trackId, noteId | |
 | `noteSet` | patternId, trackId, noteId, changes: {start?, length?, pitch?, vel?, chance?, repeat?, pan?, release?, slide?} | format 9: pan, release, slide (clamped) |
-| `placeAdd` | placement {id, patternId, lane, startStep, lengthSteps?, offsetSteps?, name?, color?}, ifFree? | `lane` is required (clamped to the lanes there are); item 78: `ifFree: true` refuses the add when a block overlaps it on its lane by then |
+| `placeAdd` | placement {id, patternId, lane, startStep, lengthSteps?, offsetSteps?, name?, color?, startFine?, lengthFine?, offsetFine?}, ifFree? | `lane` is required (clamped to the lanes there are); item 78: `ifFree: true` refuses the add when a block overlaps it on its lane by then (format 20: counted in ticks) |
 | `placeRemove` | placementId | |
-| `placeSet` | placementId, changes: {startStep?, lengthSteps?, offsetSteps?, patternId?, lane?, name?, color?} | `lane`: move the block to another lane; `patternId`: any pattern |
+| `placeSet` | placementId, changes: {startStep?, lengthSteps?, offsetSteps?, startFine?, lengthFine?, offsetFine?, patternId?, lane?, name?, color?} | `lane`: move the block to another lane; `patternId`: any pattern; a fine field (format 20) of 0 is left out of the block, and its undo gives 0 for one that was left out |
 | `laneSet` | lane, key: `muted` \| `name` \| `color`, value | format 14: a playlist lane muted or unmuted; format 15: named (text, cut to 64) or coloured (-1..11); only keys away from their start value are kept, a lane with none is taken out of `song.lanes`; a lane outside 0..maxLanes-1 is refused |
 | `markerAdd` / `markerRemove` / `markerSet` | marker / markerId / markerId, changes | |
 | `autoAdd` / `autoRemove` / `autoRestore` | auto / autoId / auto, placements | format 10: an automation clip; remove takes its blocks along, restore brings them back |
@@ -1249,3 +1250,14 @@ Only the view and input layers changed (plus the macroNames fix in `app.js`, `ap
 **Copying an LFO.** Alt + drag from an LFO tab onto another (`data-copy-item`, `data-copy-group`; `ACTION_COPY_DRAG`, `ACTION_COPY_DROP` in `input/pointer.js`) copies its params and shape as one `batch` (one undo step); Rnd onto Rnd copies its params. Routes stay where they are.
 
 **Checks.** Play check `tools/playcheck/item134.js` (also `?only=item134`): source tabs in one line, the wheels' handles at the foot, envelope point drags with one undo each, Beats numbers, mode rows, Hz / Tempo / Tri / Dot, Alt + drag copy, macro names through A / B and a My sound. Pictures: `tools/shots.html` views `item134-osc`, `item134-fx`, `item134-matrix`.
+
+
+## Added for item 96 (blocks at finer places in the playlist; song format 20, net protocol 21)
+
+**What changed for the player.** The playlist's snap menu (the magnet) lets you pick 1/6, 1/4, 1/3 and 1/2 step and 1/6 and 1/3 beat (they were greyed out). With one of them, a block is painted, moved, stretched, trimmed, split, copied, pasted and duplicated on that part of a step. The ruler, the loop and markers still land on whole steps (with a part-step snap they use single steps). A block is never shorter than one step.
+
+**The song (format 20).** A placement may carry `startFine`, `lengthFine`, `offsetFine`: whole ticks 0..23 past `startStep`, `lengthSteps`, `offsetSteps` (24 ticks to a step), each left out while 0. A block's place is read with `placeStart`, `placeLength`, `placeEnd`, `placeOffset` (steps with a fraction; exactly the whole steps when it has no part, so old songs work out the same numbers) or `placeStartTicks` and its kin (whole ticks), and written with `placeFields({ start, length, offset })` from ticks (`song/song.js`). `placeAdd`, `placeSet` and `patternRestore` take the new fields (clamped to 0..23 like every whole-number field); `ifFree` and "top plays first" (`placementOutranks`, `placementSpans`, `placementQuiet`) count in ticks. A block with a part of a step in its length or offset never follows its pattern's length (`patternFit`). The converter's step 19 -> 20 only takes out any stray fine field (format 19 had none), so an old song opens exactly as it was.
+
+**Who reads it.** The sequencer (`engine/seq/sequencer.js`: a block's window and the line-up of its pattern), the WAV export's end (`engine/engine.js`), automation lines (`song/auto.js`), the playlist (`appPlaylist.js` counts every place in ticks; `view/playlistPane.js` draws with the place helpers; `input/surfaces/playlist.js` keeps the part-step snap for blocks only), and the places that ask which block is under the play marker (`recordTools.js`, `view/patterns.js`, `view/autoView.js`, `appAuto.js`). `uiState.js plSnapRule` gives the snap as steps with a fraction.
+
+**Checks.** Song check: group 8i (the place helpers, the fine fields in `placeAdd` and `placeSet` with their undo, `ifFree` to the tick, `patternFit`, top plays first, the pattern line-up), the converter (song19.json converts with nothing changed; 19 -> 20 drops stray fields), the edit replay re-recorded with blocks on parts of a step. Engine check: three sequencer checks (a block starting, ending and trimmed on a part of a step plays to the sample) and `convert` (the format 19 song `tools/oldsongs/song19.json` rendered bit for bit against the print the engine of commit 169f6b6 made). Net check: protocol 21 and format 20; a block on a part of a step travels and undoes on every PC.

@@ -7,6 +7,7 @@ import {
   DRUM_BASE_PITCH, FORMAT, OLDEST_FORMAT, TICKS_PER_STEP, RANGES, DEFAULTS, MAX_MARKERS, MAX_PATTERN_STEPS, MAX_SONG_STEPS, MAX_PLACEMENTS,
   effectiveSwing, swingPosition, swingDelaySteps, rowLengthSteps, hasRowLength, repeatHitLength,
   placementOffset, placementPatternStep, partOf, partView, patternLabel, patternIsEmpty, notStacked,
+  placeStart, placeEnd, placeLength, placeOffset, placeStartTicks, placeEndTicks, placeFields, placementSpans, placementQuiet,
   soundKey, defaultSoundRef, soundLabel, playsKeys, isTrackKind, paramDefsFor, pitchRange,
   soundUsers, soundsTotalBytes, SOUND_KINDS, SOUND_ID_LENGTH, arpOn,
 } from '../../song/song.js';
@@ -1237,9 +1238,9 @@ export function runChecks(recorded) {
     buildDefs(raw);
     return JSON.stringify(raw) === before;
   });
-  r.check('createSong is the current format (19) and empty, with the even-loudness pan law, no automation and no lane muted', () => {
+  r.check('createSong is the current format (20) and empty, with the even-loudness pan law, no automation and no lane muted', () => {
     const s = createSong(defs);
-    return FORMAT === 19 && OLDEST_FORMAT === 19 && JSON.stringify(s.lanes) === '{}' && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
+    return FORMAT === 20 && OLDEST_FORMAT === 20 && JSON.stringify(s.lanes) === '{}' && s.format === FORMAT && s.trackOrder.length === 0 && s.patternOrder.length === 0 && s.bpm === 120 && s.swing === 0 &&
       s.panLaw === 'even' && JSON.stringify(s.autos) === '{}' &&
       JSON.stringify(s.markers) === '{}' && JSON.stringify(s.placements) === '{}' && JSON.stringify(s.patterns) === '{}' && JSON.stringify(s.sounds) === '{}' &&
       JSON.stringify(Object.keys(s)) === '["format","name","bpm","swing","panLaw","trackOrder","tracks","patternOrder","patterns","placements","markers","mixer","sounds","autos","lanes"]';
@@ -1681,7 +1682,7 @@ export function runChecks(recorded) {
 
   // ---- 3. Replay
   r.group = '3. Edit replay';
-  r.check('recorded.json loaded: song format 19, at least 100 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 100 && /** @type {any} */ (recorded).format === FORMAT ||
+  r.check('recorded.json loaded: song format 20, at least 100 edits', () => recorded !== null && Array.isArray(recorded.edits) && recorded.edits.length >= 100 && /** @type {any} */ (recorded).format === FORMAT ||
     'recorded.json missing, too short, or not of format ' + FORMAT);
   r.check('replay from an empty song gives the recorded hash (through openEditList)', () => {
     ok(recorded !== null, 'no recording');
@@ -1782,6 +1783,16 @@ export function runChecks(recorded) {
     const c = s.tracks['t-3'];
     return a.params['lfo1.dir'] === 2 && a.params['lfo1.beatTimes'] === 0 && c.params['lfo1.dir'] === 2 && c.params['lfo1.beatTimes'] === 0 &&
       JSON.stringify(a.macroNames) === '{"macro1":"Wobble"}' && JSON.stringify(c.macroNames) === '{"macro2":"Space"}' || JSON.stringify({ a: a.macroNames, c: c.macroNames });
+  });
+  r.check('the recorded song uses what format 20 brought: blocks on a part of a step (one set and undone, one set back to 0 and left out), one put in on the tick another ends on', () => {
+    ok(recorded !== null, 'no recording');
+    const s = openEditList(clone(recorded), defs).song;
+    ok(s !== null, 'not opened');
+    const a = /** @type {any} */ (s.placements['l-20']);
+    const b = /** @type {any} */ (s.placements['l-21']);
+    ok(!!a && !!b, 'blocks missing');
+    return a.startStep === 900 && a.startFine === 8 && a.lengthSteps === 6 && a.lengthFine === 16 && a.offsetSteps === 1 && !('offsetFine' in a) &&
+      b.startStep === 908 && b.startFine === 4 && b.lengthSteps === 4 && b.lengthFine === 20 && !('offsetFine' in b) || JSON.stringify({ a, b });
   });
   r.check('an edit list marked format 7 (or 6, 5, 4, 3, 2, 1, or with no format) is refused as "old", before any edit is looked at', () => {
     ok(recorded !== null, 'no recording');
@@ -2986,6 +2997,80 @@ export function runChecks(recorded) {
     const t = d.G.song.tracks.A;
     ok(t.preset.name === 'Random', 'name ' + t.preset.name);
     return same(d);
+  });
+
+  r.group = '8i. Item 96: blocks on a part of a step (song format 20)';
+  r.check('placeFields splits ticks into whole steps and a part (0..23); placeStart, placeEnd, placeLength and placeOffset read them back; a block without parts reads its whole steps exactly', () => {
+    const f = placeFields({ start: 24 * 5 + 8, length: 24 * 2 + 16, offset: 4 });
+    const pl = /** @type {any} */ (Object.assign({ id: 'x', patternId: 'P1', lane: 0 }, f));
+    const whole = /** @type {any} */ ({ id: 'y', patternId: 'P1', lane: 0, startStep: 7, lengthSteps: 3, offsetSteps: 2 });
+    return JSON.stringify(f) === '{"startStep":5,"startFine":8,"lengthSteps":2,"lengthFine":16,"offsetSteps":0,"offsetFine":4}' &&
+      Math.abs(placeStart(pl) - (5 + 1 / 3)) < 1e-12 && Math.abs(placeLength(pl) - (2 + 2 / 3)) < 1e-12 && placeEnd(pl) === 8 && Math.abs(placeOffset(pl) - 1 / 6) < 1e-12 &&
+      placeStartTicks(pl) === 128 && placeEndTicks(pl) === 192 &&
+      placeStart(whole) === 7 && placeEnd(whole) === 10 && placeLength(whole) === 3 && placeOffset(whole) === 2 || JSON.stringify(f);
+  });
+  r.check('placeAdd keeps the parts of a step (whole ticks 0..23) and leaves out the ones that are 0; a part that is not a number is refused, one out of range is kept inside 0..23 (as every whole-number field)', () => {
+    const s = makeBase();
+    must(s, { op: OP.placeAdd, placement: { id: 'F1', patternId: 'P1', lane: 2, startStep: 3, startFine: 8, lengthSteps: 4, lengthFine: 0, offsetSteps: 1, offsetFine: 12 } });
+    const p = /** @type {any} */ (s.placements.F1);
+    const bad = ['3', null, true].every((v) => applyEdit(clone(s), { op: OP.placeAdd, placement: { id: 'F2', patternId: 'P1', lane: 3, startStep: 0, startFine: v } }, defs) === null);
+    const big = clone(s);
+    must(big, { op: OP.placeAdd, placement: { id: 'F2', patternId: 'P1', lane: 3, startStep: 0, startFine: 30, offsetFine: -2 } });
+    ok(big.placements.F2.startFine === 23 && !('offsetFine' in big.placements.F2), 'kept inside: ' + JSON.stringify(big.placements.F2));
+    const end = applyEdit(clone(s), { op: OP.placeAdd, placement: { id: 'F3', patternId: 'P1', lane: 3, startStep: MAX_SONG_STEPS, startFine: 1 } }, defs) === null;
+    return p.startFine === 8 && !('lengthFine' in p) && p.offsetFine === 12 && bad && end || JSON.stringify(p);
+  });
+  r.check('placeSet sets a part of a step and undoes it exactly (a part that was left out comes back left out); 0 leaves it out of the block', () => {
+    const s = makeBase();
+    const before = hashSong(s);
+    const undo = must(s, { op: OP.placeSet, placementId: 'L1', changes: { startStep: 2, startFine: 16, lengthFine: 4 } });
+    const p = /** @type {any} */ (s.placements.L1);
+    ok(p.startStep === 2 && p.startFine === 16 && p.lengthFine === 4, 'set: ' + JSON.stringify(p));
+    ok(JSON.stringify(/** @type {any} */ (undo).changes) === '{"startStep":0,"startFine":0,"lengthFine":0}', 'undo: ' + JSON.stringify(undo));
+    must(s, undo);
+    ok(hashSong(s) === before && !('startFine' in s.placements.L1), 'undo left a change');
+    must(s, { op: OP.placeSet, placementId: 'L1', changes: { offsetFine: 5 } });
+    must(s, { op: OP.placeSet, placementId: 'L1', changes: { offsetFine: 0 } });
+    ok(hashSong(s) === before, 'offsetFine 0 not left out');
+    return applyEdit(clone(s), { op: OP.placeSet, placementId: 'L1', changes: { lengthFine: 'x' } }, defs) === null || 'a part that is not a number went in';
+  });
+  r.check('ifFree counts in ticks: a block may start on the tick another ends on, not one tick before', () => {
+    const s = makeBase();
+    // L1: lane 0, steps 0..32. A block on lane 0 ending on a part of a step, then one right after it.
+    must(s, { op: OP.placeAdd, placement: { id: 'F1', patternId: 'P1', lane: 2, startStep: 10, lengthSteps: 2, lengthFine: 8 }, ifFree: true });
+    const early = applyEdit(clone(s), { op: OP.placeAdd, placement: { id: 'F2', patternId: 'P1', lane: 2, startStep: 12, startFine: 7, lengthSteps: 1 }, ifFree: true }, defs);
+    const before = applyEdit(clone(s), { op: OP.placeAdd, placement: { id: 'F2', patternId: 'P1', lane: 2, startStep: 9, startFine: 20, lengthSteps: 1 }, ifFree: true }, defs);
+    must(s, { op: OP.placeAdd, placement: { id: 'F2', patternId: 'P1', lane: 2, startStep: 12, startFine: 8, lengthSteps: 1 }, ifFree: true });
+    must(s, { op: OP.placeAdd, placement: { id: 'F3', patternId: 'P1', lane: 2, startStep: 8, startFine: 20, lengthSteps: 1, lengthFine: 4 }, ifFree: true });
+    return early === null && before === null || 'an overlap by a part of a step went in';
+  });
+  r.check('a pattern made longer: a block on a part of a step that is as long as the pattern follows it; one with a part in its length or offset does not', () => {
+    const s = makeBase();
+    must(s, { op: OP.placeRemove, placementId: 'L1' });
+    must(s, { op: OP.placeAdd, placement: { id: 'F1', patternId: 'P1', lane: 2, startStep: 0, startFine: 12, lengthSteps: 16 } });
+    must(s, { op: OP.placeAdd, placement: { id: 'F2', patternId: 'P1', lane: 3, startStep: 0, lengthSteps: 16, lengthFine: 6 } });
+    must(s, { op: OP.batch, edits: [{ op: OP.patternSet, patternId: 'P1', key: 'fixedSteps', value: 32 }, { op: OP.patternFit, patternId: 'P1' }] });
+    const a = /** @type {any} */ (s.placements.F1);
+    const b = /** @type {any} */ (s.placements.F2);
+    return a.lengthSteps === 32 && a.startFine === 12 && b.lengthSteps === 16 && b.lengthFine === 6 || JSON.stringify({ a, b });
+  });
+  r.check('top plays first with parts of a step: a block of the same pattern on a higher lane quiets the lower one exactly where it lies, to the tick', () => {
+    const s = makeBase();
+    // L1: P1 on lane 0, 0..32. A block of P1 on lane 3 from 4 + 1/3 to 6 + 2/3 steps: the lower one (lane 3) is quiet there.
+    must(s, { op: OP.placeAdd, placement: { id: 'F1', patternId: 'P1', lane: 3, startStep: 0, lengthSteps: 32 } });
+    must(s, { op: OP.placeSet, placementId: 'L1', changes: { startStep: 4, startFine: 8, lengthSteps: 2, lengthFine: 8 } });
+    const all = /** @type {any[]} */ (Object.values(s.placements));
+    const q = placementQuiet(/** @type {any} */ (s.placements.F1), all);
+    /** @type {number[]} */
+    const out = [];
+    const n = placementSpans(/** @type {any} */ (s.placements.F1), all, all.length, out, []);
+    const near = (/** @type {number} */ x, /** @type {number} */ y) => Math.abs(x - y) < 1e-9;
+    return q.length === 1 && near(q[0][0], 4 + 1 / 3) && near(q[0][1], 6 + 2 / 3) &&
+      n === 2 && out[0] === 0 && near(out[1], 4 + 1 / 3) && near(out[2], 6 + 2 / 3) && out[3] === 32 || JSON.stringify({ q, out });
+  });
+  r.check('placementPatternStep counts from a block\'s start and offset on a part of a step', () => {
+    const pl = /** @type {any} */ ({ id: 'x', patternId: 'P1', lane: 0, startStep: 2, startFine: 12, lengthSteps: 8, offsetSteps: 1, offsetFine: 6 });
+    return Math.abs(placementPatternStep(pl, 16, 3) - (3 - 2.5 + 1.25)) < 1e-12 || String(placementPatternStep(pl, 16, 3));
   });
 
   r.group = '8h. Item 100: duplicate and paste never put a note exactly on top of another';

@@ -12,7 +12,7 @@
 //     offset counts); with no such block, the song position round the pattern's loop;
 //   - a note played a little before a counted-in start (up to EARLY_STEPS) lands on the start.
 
-import { swingDelaySteps, unswingPosition, placementPatternStep, TICKS_PER_STEP, isTrackKind } from './song/song.js';
+import { swingDelaySteps, unswingPosition, placementPatternStep, placeStart, placeEnd, TICKS_PER_STEP, isTrackKind } from './song/song.js';
 
 /** @typedef {import('./song/song.js').Song} Song */
 /** @typedef {import('./song/song.js').Defs} Defs */
@@ -69,7 +69,7 @@ export function patternTick(song, defs, trackId, patternId, step, at) {
   else {
     for (const id of Object.keys(song.placements)) {
       const pl = song.placements[id];
-      if (pl.patternId === patternId && straight >= pl.startStep && straight < pl.startStep + pl.lengthSteps) {
+      if (pl.patternId === patternId && straight >= placeStart(pl) && straight < placeEnd(pl)) {
         rel = placementPatternStep(pl, len, straight);
         break;
       }

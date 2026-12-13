@@ -205,7 +205,15 @@ async function main() {
     } catch (e) {
       song18 = null;
     }
-    results.push(...runConvertChecks(realDefs, song7, song8, song9, song10, song11, song12, song13, song14, song15, song17, song18));
+    // Blocks at finer places (song format 20, item 96): the recorded format 19 song.
+    let song19 = null;
+    try {
+      const res = await fetch(new URL('../oldsongs/song19.json', import.meta.url), { cache: 'no-store' });
+      if (res.ok) song19 = await res.json();
+    } catch (e) {
+      song19 = null;
+    }
+    results.push(...runConvertChecks(realDefs, song7, song8, song9, song10, song11, song12, song13, song14, song15, song17, song18, song19));
     // Item 57: recording what you play.
     results.push(...runRecordChecks(realDefs));
     // Item 58: automation (song format 10).

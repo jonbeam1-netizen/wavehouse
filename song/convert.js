@@ -1,5 +1,5 @@
 // convertSong(raw, defs): brings a song saved by an older play-test up to today's song format, as
-// plain data, one small step per format number (1 -> 2 -> ... -> 18 -> 19). Plain data in,
+// plain data, one small step per format number (1 -> 2 -> ... -> 19 -> 20). Plain data in,
 // plain data out: no DOM, no audio, no clock. It never changes `raw`. The result is NOT trusted yet:
 // the open path puts it through cleanSong (song/validate.js) like any other song.
 //
@@ -110,6 +110,13 @@
 //           song sounds the same bit for bit (proven on a recorded format 18 song with tempo LFOs on
 //           a dotted and a triplet length, Delay and Rise, a Once LFO and a looping volume envelope:
 //           tools/oldsongs/song18.json, engine-check group "convert"; song-check group 13).
+//   19 -> 20 blocks at finer places (item 96). Nothing changes: a block of a format 19 song sits on
+//           whole steps, so it gets no fine ticks (a stray startFine, lengthFine or offsetFine, which
+//           format 19 never wrote, is dropped, so the block plays where format 19 played it). The song
+//           sounds the same bit for bit (proven on a recorded format 19 song with blocks trimmed from
+//           the left at odd steps, short ones, one under a block of the same pattern on a higher lane
+//           and an automation block trimmed: tools/oldsongs/song19.json, engine-check group "convert";
+//           song-check group 13).
 //
 // convertSong gives { raw, from, report } or null when the song is not shaped like a song of its
 // format at all. songFiles.js decides what the player is told (CONVERT_TEXT, convertedNote).
@@ -140,7 +147,7 @@ import { FORMAT, RANGES, DEFAULTS, MAX_ID_LENGTH, MAX_NAME_LENGTH, MAX_PATTERN_S
  *  6 were never published: 2 was a build before 0.002, and 4 to 6 builds that still said 0.003).
  *  A song file and a song in the library say which play-test wrote them (their header's
  *  `playtest`); playtestLabel prefers that: 0.002 saved format 3 too. */
-export const FORMAT_PLAYTEST = Object.freeze({ 1: '0.001', 2: '0.002', 3: '0.003', 4: '0.003', 5: '0.003', 6: '0.003', 7: '0.004', 8: '0.005', 9: '0.005', 10: '0.006', 11: '0.006', 12: '0.006', 13: '0.006', 14: '0.006', 15: '0.007', 16: '0.007', 17: '0.007', 18: '0.009' });
+export const FORMAT_PLAYTEST = Object.freeze({ 1: '0.001', 2: '0.002', 3: '0.003', 4: '0.003', 5: '0.003', 6: '0.003', 7: '0.004', 8: '0.005', 9: '0.005', 10: '0.006', 11: '0.006', 12: '0.006', 13: '0.006', 14: '0.006', 15: '0.007', 16: '0.007', 17: '0.007', 18: '0.009', 19: '0.010' });
 
 /** Plain words for the screens. */
 export const CONVERT_TEXT = Object.freeze({
@@ -740,10 +747,31 @@ function eighteenToNineteen(raw, defs) {
 }
 
 /**
+ * 19 -> 20 (item 96): blocks keep their whole-step places (see the top of the file).
+ * @param {any} raw
+ * @returns {any}
+ */
+function nineteenToTwenty(raw) {
+  /** @type {any} */
+  const placements = {};
+  for (const id of keysOf(raw.placements)) {
+    const pl = raw.placements[id];
+    if (!isObj(pl)) { placements[id] = pl; continue; }
+    /** @type {any} */
+    const clean = Object.assign({}, pl);
+    delete clean.startFine;
+    delete clean.lengthFine;
+    delete clean.offsetFine;
+    placements[id] = clean;
+  }
+  return Object.assign({}, raw, { format: 20, placements: isObj(raw.placements) ? placements : raw.placements });
+}
+
+/**
  * The steps by the format they start from.
  * @type {Object<number, (raw: any, defs: Defs, report: ConvertReport) => any>}
  */
-export const CONVERT_STEPS = Object.freeze({ 1: oneToTwo, 2: twoToThree, 3: threeToFour, 4: fourToFive, 5: fiveToSix, 6: sixToSeven, 7: sevenToEight, 8: eightToNine, 9: nineToTen, 10: tenToEleven, 11: elevenToTwelve, 12: twelveToThirteen, 13: thirteenToFourteen, 14: fourteenToFifteen, 15: fifteenToSixteen, 16: sixteenToSeventeen, 17: seventeenToEighteen, 18: eighteenToNineteen });
+export const CONVERT_STEPS = Object.freeze({ 1: oneToTwo, 2: twoToThree, 3: threeToFour, 4: fourToFive, 5: fiveToSix, 6: sixToSeven, 7: sevenToEight, 8: eightToNine, 9: nineToTen, 10: tenToEleven, 11: elevenToTwelve, 12: twelveToThirteen, 13: thirteenToFourteen, 14: fourteenToFifteen, 15: fifteenToSixteen, 16: sixteenToSeventeen, 17: seventeenToEighteen, 18: eighteenToNineteen, 19: nineteenToTwenty });
 
 /**
  * The format number a raw song says it has (1 when it is left out), or -1 when it is not usable.
