@@ -179,6 +179,9 @@
 .roll-menu-line .pill-btn { flex: 1; white-space: nowrap; }
 .roll-menu-caption { width: 4.6rem; flex: none; font-size: var(--fs-sm); color: var(--text-2); }
 .roll-menu .choice { flex: 1; min-width: 0; }
+/* Item 141: a stepper beside buttons (Strum: how far apart, then Up and Down) keeps its own width;
+   squeezed, its name lay over the Up button and took its clicks. */
+.roll-menu-line:has(> .pill-btn) > .choice { flex: none; }
 .roll-menu .choice-name { justify-content: center; }
 .roll-menu .choice.is-off { opacity: 0.45; pointer-events: none; }
 .roll-menu-slot { flex: 1; min-width: 0; display: flex; }

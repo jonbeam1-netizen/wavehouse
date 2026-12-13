@@ -383,5 +383,33 @@ export async function checkRealHand(win, d, t) {
     await shown(d);
     await pageTab('sound');
     for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+
+    // ---- item 141: the piano roll's Tools menu: a press on the middle of "Up" (Strum) strums the
+    // chord up and leaves the strength as it was (the strength box lay over "Up" and took the press)
+    d.act('trackSelect', { id: tid });
+    for (const [i, p] of [60, 64, 67].entries()) d.act('rollAdd', { pitch: p, start: 0, gesture: 'rh141-' + i });
+    await shown(d);
+    d.windows.show('pianoroll');
+    await shown(d);
+    d.act('rollMenu', { page: 'tools' });
+    await shown(d);
+    const upBtn = [...doc.querySelectorAll('.roll-menu .pill-btn')].filter(seen).find((b) => (b.textContent || '').trim() === 'Up') || null;
+    const pid = d.ui().patternId;
+    const starts = () => { const part = song().patterns[pid] && song().patterns[pid].parts[tid]; return part ? Object.values(part.notes).map((/** @type {any} */ n) => n.start).sort((a, b) => a - b) : []; };
+    if (upBtn) {
+      const s0 = d.ui().roll.strum;
+      const st0 = starts();
+      const n0 = press(upBtn);
+      await shown(d);
+      const st1 = starts();
+      check(P + 'item 141: a press on the middle of "Up" in the piano roll\'s Tools menu strums the chord up; the Strum strength stays',
+        n0 === '' && d.ui().roll.strum === s0 && st0.join() === '0,0,0' && st1.length === 3 && st1[0] === 0 && st1[2] > st1[1] && st1[1] > 0,
+        JSON.stringify({ n0, s0, s: d.ui().roll.strum, st0, st1 }));
+      d.act('undo');
+    } else check(P + 'item 141: the Tools menu shows its Up button', false);
+    d.act('cancel');
+    for (let i = 0; i < 3; i++) d.act('undo');
+    await shown(d);
+    for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
   }
 }
