@@ -7,7 +7,7 @@
     "A kit file is { \"params\": { \"kit.drive\": 0.2, \"kick.tune\": 0.45, ... }, \"pads\": { \"kick\": { \"sound\": \"kick-main\" }, \"tomLow\": { \"sound\": \"kick-boom-short\", \"name\": \"High boom\" }, ... } }: params are drum track params (left out = their default), each pad names the candidate sound it plays and optionally a pad name.",
     "beats: two bars of 16th steps per line, one line per pad: X = hard (1.0), x = 0.75, o = 0.5, - = soft (0.3), . = rest. Exactly 32 characters."
   ],
-  "round": 1,
+  "round": 3,
   "recipes": ["recipes-s1.json", "recipes-s2.json"],
   "kits": [
     { "id": "init", "name": "Init Kit", "style": "All-round", "wave": 1, "bpm": 110, "old": "kit-init", "beat": "init", "file": "kit-init.json" },
