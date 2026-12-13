@@ -265,5 +265,39 @@ export async function checkRealHand(win, d, t) {
       await shown(d);
     } else check(P + 'the Effects page and its + Add show', false, JSON.stringify({ onFx, add: !!add }));
     await pageTab('sound');
+    for (const w of d.windows.list()) if (w.shown) d.windows.hide(w.id);
+
+    // ---- item 138: the ⋯ on a pattern in the playlist's pattern list opens the pattern's menu
+    // (the whole row is a drag handle and held the press, so the click went to the row: it only
+    // picked the pattern). The hand sends the rest of a held press where the page holds it.
+    d.act('patternNew');
+    await shown(d);
+    d.windows.show('playlist');
+    await shown(d);
+    const rows = [...doc.querySelectorAll('.pat-list .pat-row')].filter(seen);
+    const row = rows.find((r) => !r.classList.contains('is-picked')) || null;
+    const more = row ? row.querySelector('.pat-more') : null;
+    if (row && more) {
+      const id = /** @type {HTMLElement} */ (row).dataset.id || '';
+      const picked0 = d.ui().patternId;
+      const n0 = press(more);
+      await shown(d);
+      const menu = d.ui().patMenu;
+      const opened = !!menu && menu.id === id && menu.from === 'list' && !!first('.pat-menu, .pat-list .is-menu');
+      handKey(win, 'Escape');
+      await shown(d);
+      check(P + 'item 138: a press on a pattern\'s ⋯ in the playlist\'s pattern list opens that pattern\'s menu (and Escape closes it)',
+        n0 === '' && opened && d.ui().patMenu === null, JSON.stringify({ n0, menu, opened, picked0, picked: d.ui().patternId, closed: d.ui().patMenu === null }));
+      // The row itself still picks the pattern with a press.
+      const row2 = first('.pat-list .pat-row[data-id="' + id + '"]');
+      const name = row2 ? row2.querySelector('.pat-name') || row2 : row;
+      const n1 = press(name);
+      await shown(d);
+      check(P + 'item 138: a press on the pattern row (its name) still picks the pattern', n1 === '' && d.ui().patternId === id, JSON.stringify({ n1, id, picked: d.ui().patternId }));
+    } else check(P + 'item 138: the playlist\'s pattern list shows a second pattern with its ⋯', false, String(rows.length));
+    d.act('undo');
+    await shown(d);
+    d.windows.hide('playlist');
+
   }
 }

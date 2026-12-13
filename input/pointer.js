@@ -330,8 +330,12 @@ export function startPointer(deps) {
 
     // A list item dragged by its handle to a new place (the effects rack): data-drag-item is its
     // id, data-drag-group its list, data-drag-index its place; the handle is data-drag-handle.
+    // Item 138: a button inside a handle (the ⋯ on a pattern row, where the whole row is the handle)
+    // is its own click: a press on it starts no drag, so the handle does not take its click.
     const handleEl = node ? node.closest('[data-drag-handle]') : null;
-    const item = handleEl ? handleEl.closest('[data-drag-item]') : null;
+    const innerBtn = handleEl && node ? node.closest('button, input, select, textarea, a') : null;
+    const onInnerBtn = !!innerBtn && innerBtn !== handleEl && handleEl.contains(innerBtn);
+    const item = handleEl && !onInnerBtn ? handleEl.closest('[data-drag-item]') : null;
     if (item instanceof HTMLElement && root.contains(item)) {
       ev.preventDefault();
       capture(/** @type {Element} */ (handleEl), ev.pointerId);

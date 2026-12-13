@@ -138,9 +138,33 @@ function caller() {
   return m ? m[1] + ':' + m[2] : '?';
 }
 
+/** The element the page asked to hold the pointer during the press now going on (pointer capture). @type {Element|null} */
+let held = null;
+
+/**
+ * Notes every setPointerCapture of the page in win, once: a real browser then sends the rest of the
+ * press (pointer up, mouse up and the click) to that element, not to what is under the pointer.
+ * Made-up events go where they are sent, so the hand sends them there itself (handPress). Without
+ * this a button inside a row that holds the press (the ⋯ on a pattern row, item 138) passed here
+ * while a real click went to the row.
+ * @param {any} win
+ * @returns {void}
+ */
+function watchCapture(win) {
+  const proto = win.Element.prototype;
+  if (proto.__handWatch) return;
+  const real = proto.setPointerCapture;
+  proto.setPointerCapture = function (/** @type {number} */ id) {
+    held = this;
+    return real.call(this, id);
+  };
+  proto.__handWatch = true;
+}
+
 /**
  * A hand's press on an element: pointer down, mouse down, pointer up, mouse up, then the click the
- * browser makes of them, all sent to what is on top at its middle (or at x, y).
+ * browser makes of them, all sent to what is on top at its middle (or at x, y); when the page holds
+ * the pointer on the press (pointer capture), the up and the click go to the element holding it.
  * @param {any} win
  * @param {Element} el
  * @param {{x?: number, y?: number, detail?: number, mods?: Object<string, boolean>, where?: string}} [o]  where: a word for the note
@@ -153,11 +177,15 @@ export function handPress(win, el, o) {
   const at = Object.assign({ clientX: a.x, clientY: a.y, button: 0, bubbles: true, cancelable: true, view: win }, opt.mods || {});
   const p = Object.assign({ pointerId: 1, pointerType: 'mouse', isPrimary: true }, at);
   const t = a.top;
+  watchCapture(win);
+  held = null;
   t.dispatchEvent(new win.PointerEvent('pointerdown', Object.assign({ buttons: 1 }, p)));
+  const up = held && held.isConnected ? held : t;
+  held = null;
   t.dispatchEvent(new win.MouseEvent('mousedown', Object.assign({ buttons: 1, detail: opt.detail || 1 }, at)));
-  t.dispatchEvent(new win.PointerEvent('pointerup', Object.assign({ buttons: 0 }, p)));
-  t.dispatchEvent(new win.MouseEvent('mouseup', Object.assign({ buttons: 0, detail: opt.detail || 1 }, at)));
-  t.dispatchEvent(new win.MouseEvent('click', Object.assign({ detail: opt.detail || 1 }, at)));
+  up.dispatchEvent(new win.PointerEvent('pointerup', Object.assign({ buttons: 0 }, p)));
+  up.dispatchEvent(new win.MouseEvent('mouseup', Object.assign({ buttons: 0, detail: opt.detail || 1 }, at)));
+  up.dispatchEvent(new win.MouseEvent('click', Object.assign({ detail: opt.detail || 1 }, at)));
   // The pointer goes on its way: the hover look is taken off, so no later check meets it.
   handLeave(win);
   return a.note;
