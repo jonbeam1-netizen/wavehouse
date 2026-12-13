@@ -217,6 +217,12 @@
 }
 .browser-pane .browser-sub::after { content: ''; flex: 1; height: 1px; background: var(--browser-sub-line); }
 .browser-pane .browser-sub[hidden] { display: none; }
+/* Item 150: the small headings by kind inside Drum hits (Kicks, Snares, ...): the same small
+   capitals, set in under their group's caption, a little lighter, without the rule. */
+.browser-pane .browser-sub.browser-kind-sub { display: block; margin-top: 0.3rem; padding-left: 0.75rem; font-weight: 600; opacity: 0.75;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.browser-pane .browser-sub.browser-kind-sub[hidden] { display: none; }
+.browser-pane .browser-sub.browser-kind-sub::after { display: none; }
 .browser-pane .browser-hint { margin-top: 0; padding: 0 0.35rem; color: var(--browser-help-text); }
 
 /* ---- Show / hide toggles in the top bar ---- */

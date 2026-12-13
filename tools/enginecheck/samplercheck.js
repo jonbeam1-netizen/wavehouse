@@ -223,6 +223,14 @@ export async function checkSampler(record, data, engine) {
   }
   record(G, 'Every built-in sound of data/sounds.json is made from our own drums and synth, at its set loudest level, with its copies for high notes (' + list.length + ' sounds)',
     bad === '' && list.length >= 20, bad || 'made all in ' + bench.ms.toFixed(0) + ' ms on this page (one after another, one core)');
+  // Item 150: every drum hit sits under one listed heading of the Browser's Drum hits list.
+  const kindIds = (defs.sounds.kinds || []).map((k) => k.id);
+  const drumHits = defs.sounds.list.filter((s) => s.group === 'Drums');
+  const noKind = drumHits.filter((s) => !kindIds.includes(s.kind)).map((s) => s.id);
+  const emptyKinds = kindIds.filter((k) => !drumHits.some((s) => s.kind === k));
+  record(G, 'Every drum hit of data/sounds.json has a kind listed in "kinds", and every kind holds a drum hit (item 150)',
+    drumHits.length > 0 && noKind.length === 0 && emptyKinds.length === 0,
+    'drum hits ' + drumHits.length + ', kinds ' + kindIds.length + (noKind.length ? '; no kind: ' + noKind.join(', ') : '') + (emptyKinds.length ? '; empty: ' + emptyKinds.join(', ') : ''));
   const again = createMaker({ defs, wavetables: data.raw.wavetables, tuning: data.tuning });
   let differ = '';
   /** @type {string[]} */

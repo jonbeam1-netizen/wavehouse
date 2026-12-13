@@ -372,12 +372,15 @@ function curveList(value) {
 }
 
 /**
- * The built-in sounds of data/sounds.json: { id, name, group, root, make }, skipping entries
- * without an id and repeated ids. `make` is copied as it is (the engine reads it).
+ * The built-in sounds of data/sounds.json: { id, name, group, kind, root, make }, skipping entries
+ * without an id and repeated ids. `make` is copied as it is (the engine reads it). `kinds`: the
+ * headings of the Browser's Drum hits list in their order (item 150), repeats and entries without
+ * an id or name skipped.
  * @param {any} value
- * @returns {{list: import('./song.js').SoundDef[], byId: Object<string, import('./song.js').SoundDef>}}
+ * @param {any} [kindsValue]
+ * @returns {{list: import('./song.js').SoundDef[], byId: Object<string, import('./song.js').SoundDef>, kinds: {id: string, name: string}[]}}
  */
-function soundList(value) {
+function soundList(value, kindsValue) {
   /** @type {import('./song.js').SoundDef[]} */
   const list = [];
   /** @type {Object<string, import('./song.js').SoundDef>} */
@@ -391,13 +394,21 @@ function soundList(value) {
       id,
       name: typeof item.name === 'string' ? item.name : id,
       group: typeof item.group === 'string' ? item.group : '',
+      kind: typeof item.kind === 'string' ? item.kind : '',
       root,
       make: item.make && typeof item.make === 'object' ? copyPlain(item.make) : {},
     };
     list.push(def);
     byId[id] = def;
   }
-  return { list, byId };
+  /** @type {{id: string, name: string}[]} */
+  const kinds = [];
+  for (const k of listOf(kindsValue)) {
+    const kid = k && typeof k === 'object' ? idOf(k.id) : null;
+    if (kid === null || typeof k.name !== 'string' || kinds.some((x) => x.id === kid)) continue;
+    kinds.push({ id: kid, name: k.name });
+  }
+  return { list, byId, kinds };
 }
 
 /**
@@ -449,7 +460,7 @@ export function buildDefs(raw) {
     const raw1 = p && p.choices === 'lfoShapes' ? Object.assign({}, p, { choices: lfoShapes.map((s) => s.name) }) : p;
     addParam(samplerParams, samplerById, buildParamDef(raw1, null, null, false));
   }
-  const sounds = soundList(snd.sounds);
+  const sounds = soundList(snd.sounds, snd.kinds);
 
   // Synth.
   /** @type {ParamDef[]} */

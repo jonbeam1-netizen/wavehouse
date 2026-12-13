@@ -80,11 +80,33 @@ export function createBrowserPane(ctx) {
   const groups = [];
   const all = defs.sounds ? defs.sounds.list : [];
   for (const s of all) if (!groups.includes(s.group)) groups.push(s.group);
+  // Item 150: a group whose sounds have a kind (the drum hits) is split under small headings, one
+  // per kind, in the order of data/sounds.json "kinds"; a sound with no kind or an unknown one goes
+  // under a last heading, Other. Headings with no sounds are left out.
+  const kindList = defs.sounds && defs.sounds.kinds ? defs.sounds.kinds : [];
+  /**
+   * @param {import('../song/song.js').SoundDef[]} items
+   * @param {string} g
+   */
+  const bankList = (items, g) => createSoundList({ presets: /** @type {any} */ (items.map((s) => ({ id: BANK + s.id, name: s.name, kind: 'bank', tag: g, params: {} }))),
+    layout: 'column', kinds: false, bank: true, preview: true, queryKey: 'bank', search: false, words });
   const banks = groups.map((g) => {
     const cap = W.el('p', 'browser-sub', Object.prototype.hasOwnProperty.call(GROUP_NAMES, g) ? /** @type {any} */ (GROUP_NAMES)[g] : g);
-    const presets = all.filter((s) => s.group === g).map((s) => ({ id: BANK + s.id, name: s.name, kind: 'bank', tag: g, params: {} }));
-    const l = createSoundList({ presets: /** @type {any} */ (presets), layout: 'column', kinds: false, bank: true, preview: true, queryKey: 'bank', search: false, words });
-    return { cap, l };
+    const items = all.filter((s) => s.group === g);
+    /** @type {{cap: HTMLElement|null, l: ReturnType<typeof createSoundList>}[]} */
+    const subs = [];
+    if (items.some((s) => s.kind)) {
+      const known = (/** @type {string} */ k) => kindList.some((x) => x.id === k);
+      const heads = [...kindList.map((k) => ({ name: k.name, items: items.filter((s) => s.kind === k.id) })),
+        { name: 'Other', items: items.filter((s) => !known(s.kind)) }];
+      for (const h of heads) {
+        if (!h.items.length) continue;
+        subs.push({ cap: W.el('p', 'browser-sub browser-kind-sub', h.name), l: bankList(h.items, g) });
+      }
+    } else {
+      subs.push({ cap: null, l: bankList(items, g) });
+    }
+    return { cap, subs };
   });
   // One search box for all the built-in sounds (both groups), and one line when none matches.
   const bankSearch = createSearchBox('bank', words);
@@ -107,7 +129,10 @@ export function createBrowserPane(ctx) {
   };
   /** @type {HTMLElement[]} */
   const bankParts = [bankHead, bankSearch];
-  for (const b of banks) bankParts.push(b.cap, b.l.el);
+  for (const b of banks) {
+    bankParts.push(b.cap);
+    for (const sub of b.subs) { if (sub.cap) bankParts.push(sub.cap); bankParts.push(sub.l.el); }
+  }
   bankParts.push(bankNone);
   body.append(ownBox, mine.el,
     section('synth', [synthHead, list.el]),
@@ -163,11 +188,16 @@ export function createBrowserPane(ctx) {
       const now = t && t.kind === 'sampler' && t.sound && t.sound.kind === 'builtin' ? BANK + t.sound.id : '';
       let any = 0;
       for (const b of banks) {
-        const n = b.l.update(ui, now);
-        any += n;
-        // A group with nothing that matches the search hides its caption too.
-        b.cap.hidden = n === 0;
-        b.l.el.hidden = n === 0;
+        let inGroup = 0;
+        for (const sub of b.subs) {
+          const n = sub.l.update(ui, now);
+          inGroup += n;
+          // A heading with nothing that matches the search hides too, and so does a group's caption.
+          if (sub.cap) sub.cap.hidden = n === 0;
+          sub.l.el.hidden = n === 0;
+        }
+        any += inGroup;
+        b.cap.hidden = inGroup === 0;
       }
       bankNone.hidden = any > 0;
       const typed = ui.browserQuery ? ui.browserQuery.bank : '';

@@ -352,7 +352,7 @@ export const DEFAULTS = Object.freeze({
  *           types: every drum a pad can play (a pad's "type" param is an index into it: the pads' own
  *           drums first, then the extra types of item 61); families: the types by family (indexes)
  * @property {{ params: ParamDef[], byId: Object<string, ParamDef>, filterTypes: number[], defaultSound: string }} sampler
- * @property {{ list: SoundDef[], byId: Object<string, SoundDef> }} sounds   the built-in sounds (data/sounds.json)
+ * @property {{ list: SoundDef[], byId: Object<string, SoundDef>, kinds: {id: string, name: string}[] }} sounds   the built-in sounds (data/sounds.json; kinds: the Drum hits headings)
  * @property {{ types: Object<string, EffectTypeDef>, masterLimiter: {on: ParamDef, ceiling: ParamDef} }} effects
  *           masterLimiter: the master's safety limiter switch and ceiling knob (mixer track 0's
  *           `limiter` and `ceiling`, item 62)
@@ -378,6 +378,7 @@ export const DEFAULTS = Object.freeze({
  * @property {string} id
  * @property {string} name
  * @property {string} group
+ * @property {string} kind   its heading in the Browser's Drum hits list (item 150; '' = none)
  * @property {number} root   the key it was made at
  * @property {Object} make
  */
