@@ -961,7 +961,7 @@
   --topbar-unit-text: #7d7a72;
   /* Top bar look (items 85, 86) */
   --song-name-w-snug: 6.5rem;
-  --song-name-w-tight: 5.5rem;
+  --song-name-w-tight: 6rem;
   /* Top bar look (items 85, 86) */
   --topbar-bpm-fs-narrow: 1.2rem;
   --topbar-bpm-line: rgba(232, 178, 74, 0.32);
@@ -1256,8 +1256,10 @@ button { font: inherit; color: inherit; }
 .topbar.is-tight .topbar-cluster-div { display: none; }
 .topbar.is-tight .hint-bar { min-width: var(--hint-bar-w-tight); flex-basis: var(--hint-bar-w-tight); }
 .topbar.is-tight { --pat-picker-w: var(--pat-picker-w-tight); }
-/* Item 104: in a very small window the song's name gives a little room to the hint bar beside it. */
+/* Item 104: in a very small window the song's name and its File button give a little room to the
+   hint bar beside them (the button says "File ▾"). */
 .topbar.is-tight { --song-name-w: var(--song-name-w-tight); }
+.topbar.is-tight .song-file-word { display: none; }
 
 /* The hint bar (item 59, view/hintBar.js): what is under the pointer. Its size follows the window
    only, between two theme values, never its words: a long name or sentence is cut with "…". Line 1:
