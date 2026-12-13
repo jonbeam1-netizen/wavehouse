@@ -71,6 +71,7 @@ export async function checkConvertedSound(engine, defs, record, say) {
         : plan.fixture === 'file:song14.json' ? 'format 14 with two muted lanes (song14.json)'
         : plan.fixture === 'file:song15.json' ? 'format 15 with a muted block (song15.json)'
         : plan.fixture === 'file:song17.json' ? 'format 17 with a pattern 3 beats long (song17.json)'
+        : plan.fixture === 'file:song18.json' ? 'format 18 with tempo LFOs, Delay and Rise, a Once LFO and a looping volume envelope (song18.json)'
         : plan.fixture.startsWith('file:') ? 'format 7 with mixer tracks, slots, pans and a mute (' + plan.fixture.slice(5) + ')' : plan.fixture.replace('oldSong', 'format ');
     const by = plan.engine === '939a03f' ? 'play-test 0.001' : plan.engine === 'c17f6b3' ? 'the engine before mixer routes (c17f6b3, play-test 0.005)'
       : plan.engine === '4054bc8' ? 'the engine before the pan law (4054bc8, song format 8)'
@@ -80,7 +81,8 @@ export async function checkConvertedSound(engine, defs, record, say) {
               : plan.engine === '0a2ceee' ? 'the engine before lane mute (0a2ceee, song format 13)'
                 : plan.engine === 'd082b48' ? 'the engine before block mute and lane names (d082b48, song format 14)'
                   : plan.engine === '73ee4c4' ? 'the engine before per-step pitch and note mute (73ee4c4, song format 15)'
-                    : plan.engine === '0534149' ? 'the engine before a pattern length set by hand (0534149, song format 17)' : 'play-test 0.003';
+                    : plan.engine === '0534149' ? 'the engine before a pattern length set by hand (0534149, song format 17)'
+                      : plan.engine === '600766d' ? 'the engine before item 134\'s envelope and LFO settings (600766d, song format 18)' : 'play-test 0.003';
     const label = what + ' (' + plan.id + ', recorded with ' + by + '), ' +
       (plan.now.mode === 'song' ? 'song mode' : 'pattern mode on "' + plan.now.pattern + '"');
     if (!song || !opened.converted) { record(G, 'Converted ' + label + ' sounds as before', false, 'the song did not open: ' + opened.reason); continue; }
