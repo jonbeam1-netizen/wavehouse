@@ -28,7 +28,11 @@ export const KIND_TONE = 0;
 export const KIND_NOISE = 1;
 export const KIND_METAL = 2;
 export const KIND_PULSE = 3;
-const KIND_NAMES = ['tone', 'noise', 'metal', 'tick'];
+/** round 2: a bank of inharmonic resonators (cymbals, bells, triangles) */
+export const KIND_MODES = 4;
+const KIND_NAMES = ['tone', 'noise', 'metal', 'tick', 'modes'];
+/** the most modes a modes layer may have */
+const MAX_MODES = 64;
 const TICK_MODES = ['noise', 'chirp', 'pulse'];
 const FILTERS = ['none', 'low', 'band', 'high'];
 const F_NONE = 0;
@@ -62,14 +66,19 @@ const LAYER_FIELDS = [
   ['cut2Hz', 8000, 20, 22000], ['q2', 0.7, 0.3, 20], ['keyTrack', 0, 0, 1],
   ['bursts', 0, 0, 16], ['burstGapMs', 11, 0.5, 200], ['burstJitterMs', 0, 0, 50], ['burstMs', 8, 0.1, 500],
   ['ring', 0, 0, 1], ['noise', 0, 0, 1], ['source', -1, -1, 7], ['ms', 4, 0.1, 200],
+  // round 2: metal FM pairs, and the modes layer
+  ['fm', 0, 0, 12], ['fmFloor', 0.3, 0, 1],
+  ['topHz', 12000, 20, 22000], ['count', 32, 1, MAX_MODES], ['spread', 0.7, 0, 1], ['seed', 1, 0, 100000],
+  ['tiltDb', 0, -24, 24], ['decayTilt', 1, 0.2, 5], ['beat', 0, 0, 100], ['strike', 1, 0, 1], ['noiseMs', 80, 1, 5000],
+  ['shimmer', 0, 0, 1], ['shimmerHz', 4, 0.05, 40], ['ringBy', -1, -1, 7], ['ringMix', 0.7, 0, 1],
 ];
 /** @type {Object<string, number>} */
 const LF = {};
 LAYER_FIELDS.forEach((f, i) => { LF[f[0]] = i; });
 /** Defaults that differ by kind. @type {Object<string, Object<string, number>>} */
-const KIND_DEFAULTS = { metal: { cutHz: 7000, hz: 400 }, tick: { hz: 3500, toHz: 200, q: 1.5 } };
+const KIND_DEFAULTS = { metal: { cutHz: 7000, hz: 400 }, tick: { hz: 3500, toHz: 200, q: 1.5 }, modes: { hz: 400, decayMs: 1000 } };
 /** Text fields of a layer (checked, not numbers). */
-const LAYER_TEXT = ['kind', 'wave', 'filter', 'filter2', 'sat', 'mode', 'ratios', 'about', 'name'];
+const LAYER_TEXT = ['kind', 'wave', 'filter', 'filter2', 'sat', 'mode', 'ratios', 'modes', 'about', 'name'];
 
 /** The number fields of the whole hit. @type {[string, number, number, number][]} */
 const HIT_FIELDS = [
@@ -94,6 +103,7 @@ const HIT_TEXT = ['sat', 'sat2', 'layers', 'knobs', 'about', 'name'];
  * @property {Float64Array} ratios   metal: six ratios
  * @property {Float64Array} p        the number fields (LAYER_FIELDS order)
  * @property {boolean} feeds    metal: another layer uses its squares
+ * @property {Float64Array|null} list   modes: a given list, [ratio, level, length] per mode, or null (generated)
  */
 
 /**
@@ -161,6 +171,31 @@ function readFields(raw, fields, defaults, text, where, problems) {
 }
 
 /**
+ * A modes layer's own list of modes: [[ratio, level, lengthMultiple], ...] into a flat array
+ * (null when the layer has none, so its modes are generated).
+ * @param {any} raw
+ * @param {string} where
+ * @param {string[]} problems
+ * @returns {Float64Array|null}
+ */
+function modeList(raw, where, problems) {
+  if (raw === undefined) return null;
+  if (!Array.isArray(raw) || raw.length === 0) { problems.push(where + '.modes must be a list of [ratio, level, length]'); return null; }
+  if (raw.length > MAX_MODES) problems.push(where + ': only the first ' + MAX_MODES + ' modes are played');
+  const n = Math.min(MAX_MODES, raw.length);
+  const out = new Float64Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const m = raw[i];
+    const ok = Array.isArray(m) && m.length === 3 && m.every((x) => isNum(x)) && m[0] > 0 && m[0] < 200 && m[1] >= 0 && m[1] <= 4 && m[2] > 0 && m[2] <= 20;
+    if (!ok) problems.push(where + '.modes[' + i + '] must be [ratio 0..200, level 0..4, length 0..20]');
+    out[i * 3] = ok ? m[0] : 1;
+    out[i * 3 + 1] = ok ? m[1] : 0;
+    out[i * 3 + 2] = ok ? m[2] : 1;
+  }
+  return out;
+}
+
+/**
  * Turns a recipe (plain data) into what the voice plays. Never throws: what does not make sense is
  * cut to safe ranges and listed in `problems`.
  * @param {any} recipe
@@ -204,7 +239,9 @@ export function compileRecipe(recipe, numbers) {
       ratios,
       p,
       feeds: false,
+      list: kind === KIND_MODES ? modeList(r.modes, where, problems) : null,
     };
+    if (kind !== KIND_MODES && r.modes !== undefined) problems.push(where + '.modes is only for a modes layer');
     if (layer.sat === S_ASYM) asym = true;
     if (kind === KIND_METAL) {
       const src = Math.round(p[LF.source]);
@@ -215,6 +252,15 @@ export function compileRecipe(recipe, numbers) {
         } else layers[src].feeds = true;
       }
     }
+    if (kind === KIND_MODES) {
+      const by = Math.round(p[LF.ringBy]);
+      if (by >= 0) {
+        if (by >= i || !layers[by] || layers[by].kind !== KIND_METAL || Math.round(layers[by].p[LF.source]) >= 0) {
+          problems.push(where + '.ringBy must name an earlier metal layer that has squares of its own');
+          p[LF.ringBy] = -1;
+        } else layers[by].feeds = true;
+      }
+    } else if (r.ringBy !== undefined) problems.push(where + '.ringBy is only for a modes layer');
     layers.push(layer);
   }
   const knobs = [];
@@ -440,6 +486,22 @@ class LayerState {
     this.cut = 0; this.cutTo = 0; this.cutK = 1; this.q = 0.7; this.moving = false;
     // pulse
     this.pulseLen = 1;
+    // metal FM pairs (round 2)
+    this.fm = 0; this.fmE = 1; this.fmFloor = 0.3; this.fmK2 = 1;
+    // modes (round 2): two-pole resonators; arrays made the first time this layer plays modes
+    this.nModes = 0;
+    /** @type {Float64Array|null} */ this.mY1 = null;
+    /** @type {Float64Array|null} */ this.mY2 = null;
+    /** @type {Float64Array|null} */ this.mA1 = null;
+    /** @type {Float64Array|null} */ this.mA2 = null;
+    /** @type {Float64Array|null} */ this.mG = null;
+    /** @type {Float64Array|null} */ this.mL = null;
+    /** @type {Float64Array|null} */ this.mLNow = null;
+    /** @type {Float64Array|null} */ this.mSh = null;
+    /** @type {Float64Array|null} */ this.mShInc = null;
+    this.nDrive = 0; this.nDriveE = 0; this.nDriveK = 1;
+    this.shimmer = 0;
+    this.ringBy = -1; this.ringMix = 0;
     // saturation of the layer
     this.sat = S_NONE;
     this.drive = 0;
@@ -656,7 +718,7 @@ export function startHit(v, rec, s) {
       st.pulseLen = Math.max(1, sr / (2 * hz * pitch));
       st.stage = st.wait > 0 ? 0 : 2;
     }
-    if (kind === KIND_NOISE || kind === KIND_METAL) {
+    if (kind === KIND_NOISE || kind === KIND_METAL || kind === KIND_MODES) {
       st.pink = p[LF.pink] >= 0.5;
       st.b0 = 0; st.b1 = 0; st.b2 = 0;
       const track = p[LF.keyTrack] >= 0.5 ? pitch : 1;
@@ -685,13 +747,103 @@ export function startHit(v, rec, s) {
         st.mInc[j] = Math.min(0.45, (base * L.ratios[j]) / sr);
         st.mPh[j] = rand(v);
       }
+      st.fm = p[LF.fm]; st.fmE = 1; st.fmFloor = p[LF.fmFloor];
+      st.fmK2 = p[LF.fmDecayMs] > 0 ? fall(p[LF.fmDecayMs], sr) : 1;
     }
+    if (kind === KIND_MODES) setupModes(v, st, L, p, sr, pitch, decayMs, attackMs);
     if (st.wait > 0) st.stage = 0;
     else if (st.stage === 0) st.stage = 2;
   }
   for (let i = v.count; i < v.layers.length; i++) v.layers[i].on = false;
   v.active = true;
   return hitGain;
+}
+
+/**
+ * Sets up a modes layer for a hit: its modes (given or generated from the seed), each a two-pole
+ * resonator struck at a random phase, its noise drive, shimmer and length.
+ * @param {LayeredVoice} v
+ * @param {LayerState} st
+ * @param {CompiledLayer} L
+ * @param {Float64Array} p        the layer's fields, knobs applied
+ * @param {number} sr
+ * @param {number} pitch          Tune and the rest, as a multiple
+ * @param {number} decayMs        the lowest mode's length (Decay and velocity applied)
+ * @param {number} attackMs
+ * @returns {void}
+ */
+function setupModes(v, st, L, p, sr, pitch, decayMs, attackMs) {
+  if (!st.mY1) {
+    st.mY1 = new Float64Array(MAX_MODES); st.mY2 = new Float64Array(MAX_MODES);
+    st.mA1 = new Float64Array(MAX_MODES); st.mA2 = new Float64Array(MAX_MODES);
+    st.mG = new Float64Array(MAX_MODES); st.mL = new Float64Array(MAX_MODES); st.mLNow = new Float64Array(MAX_MODES);
+    st.mSh = new Float64Array(MAX_MODES); st.mShInc = new Float64Array(MAX_MODES);
+  }
+  const y1 = st.mY1, y2 = /** @type {Float64Array} */ (st.mY2), a1 = /** @type {Float64Array} */ (st.mA1), a2 = /** @type {Float64Array} */ (st.mA2);
+  const g = /** @type {Float64Array} */ (st.mG), lv = /** @type {Float64Array} */ (st.mL), now = /** @type {Float64Array} */ (st.mLNow);
+  const sh = /** @type {Float64Array} */ (st.mSh), shInc = /** @type {Float64Array} */ (st.mShInc);
+  const list = L.list;
+  const n = list ? list.length / 3 : Math.round(p[LF.count]);
+  const lo = p[LF.hz] * pitch;
+  const hi = Math.max(lo, p[LF.topHz] * pitch);
+  const octs = Math.log2(hi / lo);
+  const spread = p[LF.spread], beat = p[LF.beat], strike = p[LF.strike];
+  // The generated modes come from the recipe's own seed: the same set on every hit.
+  let gen = ((Math.round(p[LF.seed]) + 1) * 2654435761) | 1;
+  /** @returns {number} 0..1 */
+  const next = () => { gen ^= gen << 13; gen ^= gen >>> 17; gen ^= gen << 5; return (gen >>> 0) / 4294967296; };
+  for (let k = 0; k < 4; k++) next();
+  let count = 0, norm = 0, longest = 0;
+  for (let j = 0; j < n; j++) {
+    let f, level, len;
+    if (list) { f = lo * list[j * 3]; level = list[j * 3 + 1]; len = list[j * 3 + 2]; }
+    else {
+      const even = n > 1 ? j / (n - 1) : 0;
+      const pos = (1 - spread) * even + spread * next();
+      const oct = pos * octs;
+      f = lo * Math.pow(2, oct);
+      level = Math.pow(10, (p[LF.tiltDb] * oct) / 20);
+      len = Math.pow(p[LF.decayTilt], oct);
+    }
+    if (beat > 0) f *= Math.pow(2, ((next() * 2 - 1) * beat) / 1200);
+    if (f >= sr * 0.45 || f < 10 || level <= 0) continue;
+    const w = (2 * Math.PI * f) / sr;
+    const ms = decayMs * len;
+    const r = fall(ms, sr);
+    a1[count] = 2 * r * Math.cos(w);
+    a2[count] = r * r;
+    g[count] = Math.sin(w) * Math.sqrt(2 * (1 - r * r));
+    // Struck at a random phase: y[n] = strike * r^n * sin(w n + phase).
+    const ph = rand(v) * 2 * Math.PI;
+    y1[count] = (strike / r) * Math.sin(ph - w);
+    y2[count] = (strike / (r * r)) * Math.sin(ph - 2 * w);
+    lv[count] = level;
+    norm += level * level;
+    if (ms > longest) longest = ms;
+    sh[count] = rand(v);
+    shInc[count] = (p[LF.shimmerHz] * (0.6 + 0.8 * rand(v)) * STEP) / sr;
+    count++;
+  }
+  // Levels scaled so a struck bank has about the same loudness whatever its size.
+  const scale = norm > 0 ? 0.4 * Math.sqrt(2 / norm) : 0;
+  for (let j = 0; j < count; j++) { lv[j] *= scale; now[j] = lv[j]; }
+  st.shimmer = p[LF.shimmer];
+  if (st.shimmer <= 0) {
+    // No shimmer: each mode's level goes into its state and its drive, so a sample costs less.
+    for (let j = 0; j < count; j++) { y1[j] *= lv[j]; y2[j] *= lv[j]; g[j] *= lv[j]; now[j] = 1; }
+  }
+  st.nModes = count;
+  st.nDrive = p[LF.noise];
+  st.nDriveE = 1;
+  st.nDriveK = fall(p[LF.noiseMs], sr);
+  st.shimmer = p[LF.shimmer];
+  st.ringBy = Math.round(p[LF.ringBy]);
+  st.ringMix = p[LF.ringMix];
+  // The layer's fade: the fade-in, then full until the longest mode is down 60 dB, then a short end.
+  st.rise = attackMs > 0 ? 1 / Math.max(1, (attackMs * sr) / 1000) : 1;
+  st.hold = Math.round(((Math.max(longest, p[LF.noise] > 0 ? p[LF.noiseMs] : 0) + attackMs) * sr) / 1000);
+  st.coef = fall(5, sr);
+  st.tailAt = 0;
 }
 
 /**
@@ -818,6 +970,70 @@ function renderLayer(v, st, into, tmp, srcIn, srcOut, n, sr, vary) {
     }
     for (let i = 0; i < n; i++) into[i] += tmp[i] * st.gain;
     return;
+  } else if (kind === KIND_MODES) {
+    // modes: the resonators (struck, and driven by fading noise), then the filters and the fade
+    const f1 = st.f1, f2 = st.f2;
+    const y1 = /** @type {Float64Array} */ (st.mY1), y2 = /** @type {Float64Array} */ (st.mY2);
+    const a1 = /** @type {Float64Array} */ (st.mA1), a2 = /** @type {Float64Array} */ (st.mA2);
+    const g = /** @type {Float64Array} */ (st.mG), now = /** @type {Float64Array} */ (st.mLNow);
+    const N = st.nModes;
+    let rng = v.rng;
+    for (let i = 0; i < n; i++) {
+      if (st.stage === 0) { envNext(v, st, vary); tmp[i] = 0; continue; }
+      if (st.stage === 6) { tmp[i] = 0; continue; }
+      if ((st.t & (STEP - 1)) === 0) {
+        if (st.moving) { st.cut = st.cutTo + (st.cut - st.cutTo) * st.cutK; f1.set(sr, Math.exp(st.cut), st.q); }
+        if (st.shimmer > 0) {
+          const sh = /** @type {Float64Array} */ (st.mSh), inc = /** @type {Float64Array} */ (st.mShInc), lv = /** @type {Float64Array} */ (st.mL);
+          for (let j = 0; j < N; j++) {
+            let ph = sh[j] + inc[j];
+            ph -= ph | 0;
+            sh[j] = ph;
+            now[j] = lv[j] * (1 + st.shimmer * SINE[(ph * SINE_SIZE) | 0]);
+          }
+        }
+      }
+      let sum = 0;
+      if (st.nDrive > 0 && st.nDriveE > OFF) {
+        rng ^= rng << 13; rng ^= rng >>> 17; rng ^= rng << 5;
+        const x = rng * NOISE_SCALE * st.nDrive * st.nDriveE;
+        st.nDriveE *= st.nDriveK;
+        if (st.shimmer > 0) {
+          for (let j = 0; j < N; j++) {
+            const y = a1[j] * y1[j] - a2[j] * y2[j] + g[j] * x;
+            y2[j] = y1[j]; y1[j] = y;
+            sum += y * now[j];
+          }
+        } else {
+          for (let j = 0; j < N; j++) {
+            const y = a1[j] * y1[j] - a2[j] * y2[j] + g[j] * x;
+            y2[j] = y1[j]; y1[j] = y;
+            sum += y;
+          }
+        }
+      } else if (st.shimmer > 0) {
+        for (let j = 0; j < N; j++) {
+          const y = a1[j] * y1[j] - a2[j] * y2[j];
+          y2[j] = y1[j]; y1[j] = y;
+          sum += y * now[j];
+        }
+      } else {
+        for (let j = 0; j < N; j++) {
+          const y = a1[j] * y1[j] - a2[j] * y2[j];
+          y2[j] = y1[j]; y1[j] = y;
+          sum += y;
+        }
+      }
+      if (srcIn) sum *= 1 - st.ringMix + st.ringMix * 2.3 * srcIn[i];
+      const e = envNext(v, st, vary);
+      let y = f1.mode === F_NONE ? sum : f1.run(sum);
+      if (f2.mode !== F_NONE) y = f2.run(y);
+      tmp[i] = y * e;
+      st.t++;
+    }
+    v.rng = rng;
+    f1.clean(); f2.clean();
+    if (st.stage === 6) for (let j = 0; j < N; j++) { y1[j] = 0; y2[j] = 0; }
   } else {
     // noise and metal: a source, its filter (perhaps moving), a second fixed filter, the fade
     const f1 = st.f1, f2 = st.f2;
@@ -829,7 +1045,21 @@ function renderLayer(v, st, into, tmp, srcIn, srcOut, n, sr, vary) {
         else {
           const mPh = st.mPh, mInc = st.mInc;
           let sum = 0;
-          if (st.ring) {
+          if (st.fm > 0) {
+            // round 2: three FM pairs of sines (1 bends 2, 3 bends 4, 5 bends 6), index falling to its floor
+            const idx = st.fm * (st.fmFloor + (1 - st.fmFloor) * st.fmE) * (1 / (2 * Math.PI));
+            st.fmE *= st.fmK2;
+            for (let j = 0; j < 6; j += 2) {
+              let m = mPh[j] + mInc[j]; m -= m | 0; mPh[j] = m;
+              let c = mPh[j + 1] + mInc[j + 1]; c -= c | 0; mPh[j + 1] = c;
+              const xm = m * SINE_SIZE; const km = xm | 0;
+              let r = c + idx * (SINE[km] + (SINE[km + 1] - SINE[km]) * (xm - km));
+              r -= Math.floor(r);
+              const xc = r * SINE_SIZE; const kc = xc | 0;
+              sum += SINE[kc] + (SINE[kc + 1] - SINE[kc]) * (xc - kc);
+            }
+            sum *= 0.35;
+          } else if (st.ring) {
             for (let j = 0; j < 6; j += 2) {
               let a = mPh[j] + mInc[j]; a -= a | 0; mPh[j] = a;
               let b = mPh[j + 1] + mInc[j + 1]; b -= b | 0; mPh[j + 1] = b;
@@ -934,7 +1164,7 @@ export function renderHit(v, outL, outR, at, n, sr, scratch) {
       renderLayer(v, st, scratch.junk, tmp, null, scratch.src[i], n, sr, vary);
       continue;
     }
-    const srcIn = st.kind === KIND_METAL && st.source >= 0 ? scratch.src[st.source] : null;
+    const srcIn = st.kind === KIND_METAL && st.source >= 0 ? scratch.src[st.source] : st.kind === KIND_MODES && st.ringBy >= 0 ? scratch.src[st.ringBy] : null;
     renderLayer(v, st, st.dry ? dry : mix, tmp, srcIn, st.feeds ? scratch.src[i] : null, n, sr, vary);
     if (st.stage !== 6) alive = true;
   }

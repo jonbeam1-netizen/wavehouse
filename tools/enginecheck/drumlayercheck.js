@@ -290,9 +290,149 @@ export async function checkDrumLayers(record, data) {
       for (let i = 0; i < 3; i++) t += time(types.findIndex((x) => x.id === c.id), bench);
       costs[c.id] = t / 3 / unit;
     }
-    const over = Object.keys(costs).filter((id) => costs[id] > 4);
-    record(G, 'Cost: no test recipe rings dearer than 4 old cymbal hits (rough, timed on the page; plan budget)', over.length === 0,
+    // Round 2: long metal (crashes, rides, open hats) may cost up to 8; everything else 4.
+    const over = Object.keys(costs).filter((id) => costs[id] > (/crash|ride|open/.test(id) ? 8 : 4));
+    record(G, 'Cost: no test recipe rings dearer than 4 old cymbal hits (crashes, rides and open hats: 8) (rough, timed on the page)', over.length === 0,
       Object.keys(costs).map((id) => id + ' ' + costs[id].toFixed(2)).join(', ') + ' (unit: one old cymbal hit, ' + (unit / seconds).toFixed(3) + ' ms per second of sound)');
   }
+  checkMetalTraits(record, cands, hit, bench, types);
   return costs;
+}
+
+/**
+ * The power spectrum of a window of a sound (Hann, FFT size 4096), as energy per bin.
+ * @param {Float32Array} x
+ * @param {number} from   seconds (the window's start)
+ * @returns {Float64Array} bins 0..2048
+ */
+function spectrum(x, from) {
+  const N = 4096;
+  const re = new Float64Array(N), im = new Float64Array(N);
+  const a = Math.round(from * PRINT_RATE);
+  for (let i = 0; i < N; i++) re[i] = (a + i < x.length ? x[a + i] : 0) * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N));
+  for (let i = 1, j = 0; i < N; i++) {
+    let bit = N >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+  }
+  for (let len = 2; len <= N; len <<= 1) {
+    const ang = (-2 * Math.PI) / len;
+    for (let i = 0; i < N; i += len) {
+      for (let k = 0; k < len / 2; k++) {
+        const wr = Math.cos(ang * k), wi = Math.sin(ang * k);
+        const ur = re[i + k], ui = im[i + k];
+        const vr = re[i + k + len / 2] * wr - im[i + k + len / 2] * wi, vi = re[i + k + len / 2] * wi + im[i + k + len / 2] * wr;
+        re[i + k] = ur + vr; im[i + k] = ui + vi; re[i + k + len / 2] = ur - vr; im[i + k + len / 2] = ui - vi;
+      }
+    }
+  }
+  const out = new Float64Array(N / 2 + 1);
+  for (let i = 0; i <= N / 2; i++) out[i] = re[i] * re[i] + im[i] * im[i];
+  return out;
+}
+
+/**
+ * The spectra of several windows added up.
+ * @param {Float32Array} x
+ * @param {number} from
+ * @param {number} to
+ * @returns {Float64Array}
+ */
+function spectrumOver(x, from, to) {
+  let sum = null;
+  for (let t = from; t <= to - 4096 / PRINT_RATE + 1e-9; t += 2048 / PRINT_RATE) {
+    const s = spectrum(x, t);
+    if (!sum) sum = s; else for (let i = 0; i < s.length; i++) sum[i] += s[i];
+  }
+  return sum || spectrum(x, from);
+}
+
+/**
+ * The share of the energy at or above `hz` (0..1).
+ * @param {Float64Array} sp
+ * @param {number} hz
+ * @returns {number}
+ */
+function shareAbove(sp, hz) {
+  const k = Math.round((hz * 4096) / PRINT_RATE);
+  let hi = 0, all = 0;
+  for (let i = 1; i < sp.length; i++) { all += sp[i]; if (i >= k) hi += sp[i]; }
+  return all > 0 ? hi / all : 0;
+}
+
+/**
+ * How tonal a spectrum is between 2 and 12 kHz: in each sixth of an octave, the share of the band's
+ * energy in its loudest three bins (one partial, as the window spreads it), averaged. White noise
+ * gives about 0.2; a few lone tones close to 1.
+ * @param {Float64Array} sp
+ * @returns {number}
+ */
+function tonality(sp) {
+  let sum = 0, bands = 0;
+  for (let f = 2000; f < 12000; f *= Math.pow(2, 1 / 6)) {
+    const a = Math.round((f * 4096) / PRINT_RATE), b = Math.round((f * Math.pow(2, 1 / 6) * 4096) / PRINT_RATE);
+    let all = 0, best = 0;
+    for (let i = a; i < b; i++) {
+      all += sp[i];
+      const three = sp[i] + (i > 0 ? sp[i - 1] : 0) + sp[i + 1];
+      if (three > best) best = three;
+    }
+    if (all > 0) { sum += Math.min(1, best / all); bands++; }
+  }
+  return bands ? sum / bands : 1;
+}
+
+/**
+ * Round 2: the crash and open hat traits of archive/notes/item145-metal-research.md, measured on
+ * the test recipes, with the old cymbal and open hat beside them for comparison. And mono.
+ * @param {(group: string, name: string, pass: boolean, detail: string) => void} record
+ * @param {{id: string, recipe: any}[]} cands
+ * @param {(id: string, vel: number, knobs?: Object<string, number>, seconds?: number) => Float32Array} hit
+ * @param {any} bench
+ * @param {any[]} types
+ * @returns {void}
+ */
+function checkMetalTraits(record, cands, hit, bench, types) {
+  const crashes = cands.filter((c) => c.id.startsWith('t-crash')).map((c) => c.id);
+  const opens = cands.filter((c) => c.id.startsWith('t-hat-open')).map((c) => c.id);
+  /** @param {string} id @param {number} secs @returns {Float32Array} */
+  const old = (id, secs) => renderDrums(bench, { params: { 'kick.type': types.findIndex((t) => t.id === id) } }, [[36, 1, 0]], secs).L;
+  /** @type {string[]} */
+  const rows = [];
+  let ok = true;
+  for (const id of crashes.concat(['(old crash)'])) {
+    const x = id === '(old crash)' ? old('crash', 3) : hit(id, 1, undefined, 3);
+    const ton = tonality(spectrumOver(x, 0.05, 0.4));
+    const front = shareAbove(spectrum(x, 0), 6000), bloom = shareAbove(spectrumOver(x, 0.06, 0.25), 6000);
+    const early = shareAbove(spectrumOver(x, 0.1, 0.3), 5000), late = shareAbove(spectrumOver(x, 1.0, 1.3), 5000);
+    const pass = ton < 0.45 && late >= early * 0.8;
+    if (id !== '(old crash)' && !pass) ok = false;
+    rows.push(id + ': tonal ' + ton.toFixed(2) + ', >6k first 85 ms ' + (front * 100).toFixed(0) + '% / 60-250 ms ' + (bloom * 100).toFixed(0) + '%, >5k at 0.1 s ' + (early * 100).toFixed(0) + '% / 1 s ' + (late * 100).toFixed(0) + '%');
+  }
+  record(G, 'Crash traits (round 2): dense, no lone tones (tonal under 0.45; white noise about 0.2), highs still there at 1 s (share above 5 kHz at 1 s at least 0.8 of that at 0.1 s)', ok, rows.join('; '));
+  /** @type {string[]} */
+  const hrows = [];
+  let hok = true;
+  for (const id of opens.concat(['(old open hat)'])) {
+    const x = id === '(old open hat)' ? old('hatOpen', 2) : hit(id, 1, undefined, 2);
+    const tail = shareAbove(spectrumOver(x, 0.15, 0.35), 6000);
+    const sp = spectrumOver(x, 0, 0.4);
+    const low = 1 - shareAbove(sp, 300);
+    const ton = tonality(spectrumOver(x, 0.03, 0.3));
+    const s = scan(x);
+    let end = 0;
+    for (let i = x.length - 1; i >= 0; i--) if (Math.abs(x[i]) > s.peak * 0.01) { end = i; break; }
+    const len = end / PRINT_RATE;
+    const pass = tail > 0.7 && low < 0.01 && ton < 0.45 && len > 0.25 && len < 1;
+    if (id !== '(old open hat)' && !pass) hok = false;
+    hrows.push(id + ': tail >6k ' + (tail * 100).toFixed(0) + '%, under 300 Hz ' + (low * 100).toFixed(2) + '%, tonal ' + ton.toFixed(2) + ', -40 dB at ' + len.toFixed(2) + ' s');
+  }
+  record(G, 'Open hat traits (round 2): tail mostly above 6 kHz (over 70 %), nothing under 300 Hz (under 1 %), no lone tones, 0.25 to 1 s long', hok, hrows.join('; '));
+  // Mono: no layer spreads left and right; at centre pan both sides are the same.
+  const stereo = cands.filter((c) => {
+    const r = renderDrums(bench, { params: { 'kick.type': types.findIndex((t) => t.id === c.id) } }, [[36, 1, 0]], 1);
+    return !same(r.L, r.R);
+  }).map((c) => c.id);
+  record(G, 'Mono: every test recipe has the same left and right at centre pan', stereo.length === 0, stereo.length ? 'differ: ' + stereo.join(', ') : cands.length + ' recipes');
 }
