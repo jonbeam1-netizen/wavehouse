@@ -117,7 +117,7 @@ function angleOf(norm) {
  */
 function widestTexts(def) {
   /** @type {Set<string>} */
-  const texts = new Set([depthText(-1), depthText(1)]);
+  const texts = new Set([depthText(-1), depthText(1), 'no mod']);
   for (let i = 0; i <= 40; i++) texts.add(formatValue(snapValue(fromNorm(i / 40, def), def), def));
   texts.add(formatValue(defaultOf(def), def));
   return [...texts].sort((a, b) => b.length - a.length).slice(0, 6);

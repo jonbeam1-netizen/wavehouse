@@ -55,6 +55,8 @@ export function parseTyped(text, def) {
   if (def.kind === 'choice') {
     const list = (def.choices || []).map((c) => c.toLowerCase());
     let i = list.indexOf(low);
+    // A signed list (Octave: "-3" ... "+3"): a bare number typed means the plus one ("1" is "+1").
+    if (i < 0 && /^\d/.test(low)) i = list.indexOf('+' + low);
     if (i < 0) i = list.findIndex((c) => c.startsWith(low));
     if (i < 0) i = list.findIndex((c) => c.includes(low));
     if (i >= 0) return fit(min + i);
