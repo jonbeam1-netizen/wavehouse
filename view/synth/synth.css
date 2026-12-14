@@ -1158,7 +1158,9 @@
 .sec-padsound .panel-tools { flex: 0 1 auto; gap: 0.3rem; flex-wrap: wrap; justify-content: flex-end; }
 .sec-padsound .panel-tools .pill-btn { flex: none; height: 1.35rem; padding: 0 0.45rem; }
 /* The title gives way first (a long pad name must not move the tools), down to a few letters. */
-.sec-padsound .panel-title { flex-shrink: 1000; min-width: 7.5rem; }
+/* Item 158: one fixed width with room for every built-in pad name ("Pad 16 · Closed hat 2"), so a
+   title is whole and a rename never moves the tools; only a long typed name ends in dots. */
+.sec-padsound .panel-title { flex: 0 0 12rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ================================================================ item 91: groups at a glance */
 /* Every block and zone keeps its box and caption band; the band now carries a thin stripe in its

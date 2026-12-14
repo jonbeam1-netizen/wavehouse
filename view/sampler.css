@@ -202,7 +202,8 @@
 /* The browser: a built-in sound carries the sound symbol. */
 .sound-item.is-bank { display: flex; align-items: center; gap: 0.4rem; }
 .sound-item.is-bank .sound-icon { width: 0.95rem; height: 0.95rem; }
-.sound-item.is-bank .sound-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Item 158: a long name goes on to a second line instead of being cut with dots. */
+.sound-item.is-bank .sound-name { flex: 1 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .browser-sub { margin: 0.35rem 0 0.1rem; padding: 0 0.4rem; font-size: var(--fs-2xs); font-weight: 650; letter-spacing: var(--track); text-transform: uppercase; color: var(--text-3); }
 
 /* The drop mark on one pad row. */

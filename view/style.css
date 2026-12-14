@@ -770,7 +770,7 @@
   --tray-line: var(--line-1);
   --tray-caption: var(--text-3);
   --traybar-h: 1.6rem;
-  --traybar-w: 13rem;
+  --traybar-w: 16rem;
   --traybar-min-w: 5.5rem;
   --traybar-radius: var(--r-2);
   --traybar-bg: var(--bg-panel-head);
@@ -911,7 +911,7 @@
   --topbar-band-snug: 107;
   --topbar-band-tight: 83.5;
   --hint-bar-w-tight: 9rem;
-  --pat-picker-w-tight: 6rem;
+  --pat-picker-w-tight: 7.8rem;
   --pat-picker-w-snug: 7.5rem;
   --topbar-row-h: 2.3rem;
   /* Browser sections (item 84) */

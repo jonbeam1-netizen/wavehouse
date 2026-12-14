@@ -194,7 +194,7 @@ Song core, then online play, then save and open (Opus, medium). Synth engine, ef
 
 ## Open list (every open item; details in the doc named)
 
-Next free item number: 158
+Next free item number: 159
 
 ### Starting questions (from the start prompt)
 
@@ -359,6 +359,7 @@ Next free item number: 158
 - 155 Number boxes cut too: OSC 2's Semi showed "+..." (Jon, 2026-12-14, picture), and "look for more instances like that please"; part of 154; BUILT (view/widgets/knob.js: a number box holds its widest values, e.g. "+24 st", "-100 ct", a route's "-100%", unseen, so it is never narrower); scan of 41 picture views (desktop 1366x768 and phone) trying every entry and widest value: no setting box or number box cut. Names still cut with dots (not values; to show Jon, not changed): Browser sound names ("Kick B (tight, rumble-ready)", about 30), the instrument bar's small kind word ("Dr..." for Drums, "Synth"), the drum pad panel title ("Pad 9 · Open hat" in one view), and on the phone the pattern name, instrument names and hint bar -> HANDOFF
 - 156 Octave should drag like Semi and Fine, not only arrows (Jon, 2026-12-14, picture); BUILT: the oscillators' Octave is a number box (drag, wheel, double-click; shows -3 ... +3; still a choice in the song, no format change); checked headless: drag up 0 -> +3, down -> -3, wheel -> -2; the Sub's Octave is still a choice with arrows; play check 623/0 (two earlier runs each had one different timing failure: drum roll click, tap tempo; third run clean); not published -> HANDOFF
 - 157 The new drum names are too long for no reason ("Kick B (tight, rumble-ready)"; Jon, 2026-12-14: "those names are awful why are they so long"); they come from the audition sheet (letter A/B/C + a description in brackets); only names change, ids stay, so songs are not affected; which short style to settle; not started -> HANDOFF
+- 158 Every name cut with dots to show in full (Jon, 2026-12-14: "fix all of them", about the list in 155); BUILT: Browser sound and preset names take a second line and the row grows; the instrument bar's bars are wider (traybar-w 13 -> 16rem: "Rubber Sub  Synth" fits); the top bar's pattern picker in a small window 6 -> 7.8rem ("Pattern 12" fits); the drum pad title has one fixed width with room for every built-in pad name ("Pad 16 · Closed hat 2"). A first try that let titles, bars and pickers grow with their names broke the steady check 6 times (Jon's rule: a rename must not move what is beside it), so it was undone: a long name the player types still ends in dots there. Left: in a window about 390 px wide the instrument bar, hint bar and window subtitle still cut (the real phone layout hides the instrument bar). Checks: scan of 41 views clean at 1366x768; steady 117/0; play 623/0 on 3 of 5 runs, the other runs each one timing failure (drum roll click or tap tempo; the drum roll one passed the last 2 runs) -> HANDOFF
 
 ### Added 2026-12-10, later
 
