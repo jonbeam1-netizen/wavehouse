@@ -132,7 +132,7 @@ async function run(win, d, tools, P) {
   await shown(d);
   const found = listed();
   const names = found.map((i) => types[i].name);
-  check(P + 'the search finds drums by name: 808 gives the 808s', found.length >= 3 && names.every((n) => n.toLowerCase().includes('808')) && names.includes('Kick B (punchy 808)'), names.join(', '));
+  check(P + 'the search finds drums by name: 808 gives the 808s', found.length >= 3 && names.every((n) => n.toLowerCase().includes('808')) && names.includes('Punchy 808'), names.join(', '));
   field.value = 'crashes cinematic';
   field.dispatchEvent(new win.Event('input', { bubbles: true }));
   await shown(d);
@@ -166,12 +166,12 @@ async function run(win, d, tools, P) {
   await shown(d);
 
   // A click on a drum: the pad takes it (the old Drum list's edit), the picker closes.
-  const punchy = types.findIndex((/** @type {any} */ x) => x.name === 'Kick B (punchy 808)' && x.style === 'Trap');
+  const punchy = types.findIndex((/** @type {any} */ x) => x.name === 'Punchy 808' && x.style === 'Trap');
   const item = visible('.dpk-item[data-index="' + punchy + '"]');
   if (item) handPress(win, item, { where: 'item 146 a drum' });
   await shown(d);
   check(P + 'a click on a drum puts it on the pad and closes the picker', typeOf(kickPad) === punchy && !isOpen(), typeOf(kickPad) + ' ' + punchy);
-  check(P + 'the box shows the picked drum', (box()?.textContent || '').includes('Kick B'), box()?.textContent || '');
+  check(P + 'the box shows the picked drum', (box()?.textContent || '').includes('Punchy 808'), box()?.textContent || '');
   d.act('undo');
   await shown(d);
   check(P + 'the pick is one undo step: one undo puts the drum back', typeOf(kickPad) === before, String(typeOf(kickPad)));
