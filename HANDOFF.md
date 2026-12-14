@@ -194,7 +194,7 @@ Song core, then online play, then save and open (Opus, medium). Synth engine, ef
 
 ## Open list (every open item; details in the doc named)
 
-Next free item number: 157
+Next free item number: 158
 
 ### Starting questions (from the start prompt)
 
@@ -358,6 +358,7 @@ Next free item number: 157
 - 154 Value boxes too narrow: OSC 1's Octave box shows only "+.." (its value cut to a plus sign and dots); Jon has seen this on a lot of options (Jon, 2026-12-13, picture); Jon: "fix it"; BUILT (view/widgets/choice.js: a short fixed list, at most 64 entries and not grouped, is never narrower than its longest entry, even with a set width or in a tight row; changing names (instrument, pattern) and the 280 drums opt out with fit: false; Octave lost its too-small set width). Found cut before: Octave, Warp 1/2, Stack, Range, voice Mode and When, arp Chord, the sequencer's Grid (1/16 T). After: no cut value and nothing sticking out in 13 picture views at 1366x768 (synth small/medium/full, arp, fx, drums, sampler, mixer, piano roll); play check 623/0; not seen by Jon; published 0.014 -> HANDOFF
 - 155 Number boxes cut too: OSC 2's Semi showed "+..." (Jon, 2026-12-14, picture), and "look for more instances like that please"; part of 154; BUILT (view/widgets/knob.js: a number box holds its widest values, e.g. "+24 st", "-100 ct", a route's "-100%", unseen, so it is never narrower); scan of 41 picture views (desktop 1366x768 and phone) trying every entry and widest value: no setting box or number box cut. Names still cut with dots (not values; to show Jon, not changed): Browser sound names ("Kick B (tight, rumble-ready)", about 30), the instrument bar's small kind word ("Dr..." for Drums, "Synth"), the drum pad panel title ("Pad 9 · Open hat" in one view), and on the phone the pattern name, instrument names and hint bar -> HANDOFF
 - 156 Octave should drag like Semi and Fine, not only arrows (Jon, 2026-12-14, picture); BUILT: the oscillators' Octave is a number box (drag, wheel, double-click; shows -3 ... +3; still a choice in the song, no format change); checked headless: drag up 0 -> +3, down -> -3, wheel -> -2; the Sub's Octave is still a choice with arrows; play check 623/0 (two earlier runs each had one different timing failure: drum roll click, tap tempo; third run clean); not published -> HANDOFF
+- 157 The new drum names are too long for no reason ("Kick B (tight, rumble-ready)"; Jon, 2026-12-14: "those names are awful why are they so long"); they come from the audition sheet (letter A/B/C + a description in brackets); only names change, ids stay, so songs are not affected; which short style to settle; not started -> HANDOFF
 
 ### Added 2026-12-10, later
 
