@@ -319,8 +319,9 @@ export function createSoundPage(b) {
     const box = (/** @type {string} */ k, /** @type {any} */ x) => { const d = def(k); return d ? b.knob(d, 'box', x) : null; };
     const octave = def('octave');
     const tune = row('blk-row blk-tune', [
-      // Item 154: no set width: the box is as wide as its widest entry (+3), so +1 is never cut to "+..".
-      octave ? b.choice(octave, { caption: true, list: false }) : null,
+      // Jon, 2026-12-14: Octave is a number box like Semi and Fine (drag it up and down, the wheel,
+      // double-click), showing its choice ("-3" ... "+3"); it is still a choice param in the song.
+      octave ? b.knob(octave, 'box') : null,
       box('semi'),
       box('fine'),
     ]);

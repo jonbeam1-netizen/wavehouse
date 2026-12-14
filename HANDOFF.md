@@ -194,7 +194,7 @@ Song core, then online play, then save and open (Opus, medium). Synth engine, ef
 
 ## Open list (every open item; details in the doc named)
 
-Next free item number: 155
+Next free item number: 157
 
 ### Starting questions (from the start prompt)
 
@@ -356,6 +356,8 @@ Next free item number: 155
 - 150 Browser's Drum hits list should be organised in groups by kind: Kicks, Snares, Closed hats, Crashes, Open hats, and so on (Jon, 2026-12-13, picture of the flat Drum hits list); goes with 144 and 146; BUILT 56026c0 (12 headings by kind, kinds in data/sounds.json, search hides empty headings), not seen by Jon yet -> HANDOFF
 - 153 The pad's Plays list (sound picker, view/soundPicker.js) shows only the 26 older drum hits in one flat list; the 254 new drum hits are left out on purpose (browserOnly, item 144: "this list keeps its size"). Jon, 2026-12-13 (picture): "where are all my choices!!!!" then "make it have every kick/snare/hat/etc sorted and organized": every drum hit in the Plays list, under the same kind headings as the Browser's Drum hits (150); goes with 144, 146, 150; Jon said "yes but dont have doubles" (checked: none of the 280 hits is a copy of another); then Jon found them all in the pad's Drum picker (146, picture: "they are all right here no?"); Jon 2026-12-13: "Drop it: the Drum picker already does the job"; DROPPED, nothing built (a pointer button was tried and taken out before commit) -> HANDOFF
 - 154 Value boxes too narrow: OSC 1's Octave box shows only "+.." (its value cut to a plus sign and dots); Jon has seen this on a lot of options (Jon, 2026-12-13, picture); Jon: "fix it"; BUILT (view/widgets/choice.js: a short fixed list, at most 64 entries and not grouped, is never narrower than its longest entry, even with a set width or in a tight row; changing names (instrument, pattern) and the 280 drums opt out with fit: false; Octave lost its too-small set width). Found cut before: Octave, Warp 1/2, Stack, Range, voice Mode and When, arp Chord, the sequencer's Grid (1/16 T). After: no cut value and nothing sticking out in 13 picture views at 1366x768 (synth small/medium/full, arp, fx, drums, sampler, mixer, piano roll); play check 623/0; not seen by Jon; published 0.014 -> HANDOFF
+- 155 Number boxes cut too: OSC 2's Semi showed "+..." (Jon, 2026-12-14, picture), and "look for more instances like that please"; part of 154; BUILT (view/widgets/knob.js: a number box holds its widest values, e.g. "+24 st", "-100 ct", a route's "-100%", unseen, so it is never narrower); scan of 41 picture views (desktop 1366x768 and phone) trying every entry and widest value: no setting box or number box cut. Names still cut with dots (not values; to show Jon, not changed): Browser sound names ("Kick B (tight, rumble-ready)", about 30), the instrument bar's small kind word ("Dr..." for Drums, "Synth"), the drum pad panel title ("Pad 9 · Open hat" in one view), and on the phone the pattern name, instrument names and hint bar -> HANDOFF
+- 156 Octave should drag like Semi and Fine, not only arrows (Jon, 2026-12-14, picture); BUILT: the oscillators' Octave is a number box (drag, wheel, double-click; shows -3 ... +3; still a choice in the song, no format change); checked headless: drag up 0 -> +3, down -> -3, wheel -> -2; the Sub's Octave is still a choice with arrows; play check 623/0 (two earlier runs each had one different timing failure: drum roll click, tap tempo; third run clean); not published -> HANDOFF
 
 ### Added 2026-12-10, later
 

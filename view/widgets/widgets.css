@@ -225,6 +225,9 @@
   background: var(--display-bg);
   text-align: center;
 }
+/* Item 154: its widest values, unseen, set its least width (their left and right padding and
+   border are the value's own; no height). */
+.knob-box .knob-value.knob-value-ghost { width: auto; min-width: 0; height: 0; padding-top: 0; padding-bottom: 0; border-top-width: 0; border-bottom-width: 0; visibility: hidden; white-space: nowrap; }
 .knob-box:hover .knob-value, .knob-box.is-hover .knob-value { border-color: var(--line-3); }
 .knob-box.is-active .knob-value, .knob-box:focus-visible .knob-value { border-color: var(--accent); }
 .knob-box.has-mod .knob-value { border-color: var(--mod); }

@@ -17,7 +17,7 @@
 
 import { el, svg, markControl, markValue, setText, setClass, tokenNumber } from './dom.js';
 import { createKnobCap } from './knobCap.js';
-import { toNorm, isBipolar, clamp } from '../../input/paramMath.js';
+import { toNorm, fromNorm, snapValue, defaultOf, isBipolar, clamp } from '../../input/paramMath.js';
 import { formatValue } from './format.js';
 
 /** @typedef {import('./dom.js').ParamDef} ParamDef */
@@ -110,6 +110,20 @@ function angleOf(norm) {
 }
 
 /**
+ * Item 154: the texts a number box may show, a few of the longest: its value at 41 points along its
+ * range (and its start value), and a route's depth at its ends.
+ * @param {ParamDef} def
+ * @returns {string[]}
+ */
+function widestTexts(def) {
+  /** @type {Set<string>} */
+  const texts = new Set([depthText(-1), depthText(1)]);
+  for (let i = 0; i <= 40; i++) texts.add(formatValue(snapValue(fromNorm(i / 40, def), def), def));
+  texts.add(formatValue(defaultOf(def), def));
+  return [...texts].sort((a, b) => b.length - a.length).slice(0, 6);
+}
+
+/**
  * Builds a knob.
  * @param {{def: ParamDef, scope: string, label?: string, size?: 'sm'|'md'|'lg', names?: string[]}} opts
  *        names: every name the knob may be given later (state.name, a knob whose job changes):
@@ -162,6 +176,15 @@ export function createKnob(opts) {
   const depthEl = el('span', 'knob-depth');
   depthEl.setAttribute('aria-hidden', 'true');
   label.append(name, valueText, depthEl);
+  // Item 154: a number box is never narrower than its widest value ("+24 st", "-100 ct", a route's
+  // "−100%"): those values lie unseen under the one shown, in the value's own clothes.
+  if (opts.size === 'box') {
+    for (const text of widestTexts(def)) {
+      const ghost = el('span', 'knob-value knob-value-ghost', text);
+      ghost.setAttribute('aria-hidden', 'true');
+      label.append(ghost);
+    }
+  }
   // The names it may take later lie unseen under the one shown: the longest sets the width.
   for (const n of opts.names || []) {
     const ghost = el('span', 'knob-name-ghost', n);

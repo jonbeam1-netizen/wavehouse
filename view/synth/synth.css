@@ -326,8 +326,6 @@
 .blk-warp > .knob { width: 3rem; }
 /* Item 134 (B5): the tuning boxes over the picture, the start boxes under it. */
 .blk-tune { flex: none; justify-content: flex-start; gap: 0.4rem; padding: var(--synwin-pad) var(--synwin-pad) 0; }
-/* Item 154: Octave is as wide as its widest entry (the hidden copies in view/widgets/choice.js), no wider. */
-.blk-tune .choice-name { min-width: 0; }
 .blk-start { justify-content: flex-start; gap: 0.4rem; }
 .blk-row > .knob-box { flex: none; width: auto; }
 
