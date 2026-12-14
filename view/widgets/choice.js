@@ -67,7 +67,7 @@ export function createChoice(opts) {
   const nameText = el('span', 'choice-name-text');
   if ((opts.width && !fit) || !choices.length) name.append(nameText);
   else {
-    // No width given: the box is as wide as its longest entry from the start, and stays so, so
+    // No width given, or a fitted list (item 154): the box is as wide as its longest entry from the start, and stays so, so
     // picking another entry never pushes what is beside it. Every entry lies, unseen, in the same
     // place as the one shown (a grid of one cell): the widest sets the width.
     const stack = el('span', 'choice-name-stack');
