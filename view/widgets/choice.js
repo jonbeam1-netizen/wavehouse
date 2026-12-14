@@ -3,7 +3,10 @@
 // the game): clicking the name sends choiceOpen, clicking beside the open list sends cancel, and
 // picking an item sends a paramChange. It only draws.
 // Its name is as wide as opts.width, or with no width given as its longest entry: picking another
-// entry never changes its size (open list item 51).
+// entry never changes its size (open list item 51). Item 154: a fixed list of short entries (a
+// setting's choices) is never cut to "+..": its name is at least as wide as its longest entry, even
+// with a width given or in a tight row. Lists of names that change or run long (instruments,
+// patterns, the 280 drums) pass fit: false and are cut with dots when they do not fit.
 
 import { el, markControl, markValue, setText, setClass } from './dom.js';
 import { ACTION_CHOICE_OPEN, ACTION_CANCEL } from '../../input/actions.js';
@@ -17,11 +20,16 @@ import { ACTION_CHOICE_OPEN, ACTION_CANCEL } from '../../input/actions.js';
  * @property {boolean} [off]
  */
 
+/** Longer lists than this are not fitted to their longest entry (item 154). */
+const FIT_MAX = 64;
+
 /**
  * Builds a choice control.
- * @param {{def: ParamDef, scope: string, label?: string, list?: boolean, width?: string, inline?: boolean}} opts
+ * @param {{def: ParamDef, scope: string, label?: string, list?: boolean, width?: string, inline?: boolean, fit?: boolean}} opts
  *        list: has a drop list (default: when there are more than 4 choices).
  *        label: a small caption above. width: CSS width of the name.
+ *        fit: the name is never narrower than its longest entry (default: true for a list without
+ *        groups of at most FIT_MAX entries; item 154).
  *        inline: the open list sits in the page instead of floating (the gallery's state board).
  * @returns {{el: HTMLElement, update: (state: ChoiceState) => void}}
  */
@@ -50,9 +58,14 @@ export function createChoice(opts) {
   const name = /** @type {HTMLButtonElement} */ (el('button', 'choice-name'));
   name.type = 'button';
   name.setAttribute('aria-label', def.name);
+  const grouped = Array.isArray(def.choiceGroups) && def.choiceGroups.length > 0;
+  const fit = opts.fit !== undefined ? opts.fit : !grouped && choices.length > 0 && choices.length <= FIT_MAX;
   if (opts.width) { name.style.width = opts.width; name.style.minWidth = opts.width; }
+  // Item 154: at least as wide as the longest entry (inline, so it wins over a tight row's min-width: 0;
+  // a min-width above the width wins, so with a width it is the wider of the two).
+  if (fit) name.style.minWidth = 'max-content';
   const nameText = el('span', 'choice-name-text');
-  if (opts.width || !choices.length) name.append(nameText);
+  if ((opts.width && !fit) || !choices.length) name.append(nameText);
   else {
     // No width given: the box is as wide as its longest entry from the start, and stays so, so
     // picking another entry never pushes what is beside it. Every entry lies, unseen, in the same

@@ -235,7 +235,7 @@ export function createPlaylistMenu(screen) {
           patternKey = key;
           patternBox = W.createChoice({
             def: { id: 'blockPattern', name: 'Pattern the blocks play', kind: 'choice', min: 0, max: b.patterns.length - 1, choices: b.patterns },
-            scope: 'pl', list: false, width: '7.2rem',
+            scope: 'pl', list: false, width: '7.2rem', fit: false,
           });
           patternSlot.replaceChildren(patternBox.el);
         }

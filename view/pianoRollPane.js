@@ -1055,7 +1055,7 @@ export function createPianoRollPane(ctx) {
         const namesNow = song.trackOrder.map((id) => song.tracks[id].name);
         instBox = namesNow.length ? W.createChoice({
           def: { id: 'track', name: 'Instrument', kind: 'choice', min: 0, max: namesNow.length - 1, choices: namesNow },
-          scope: 'roll', list: true, width: '8.5rem',
+          scope: 'roll', list: true, width: '8.5rem', fit: false,
         }) : null;
         instSlot.replaceChildren(...(instBox ? [instBox.el] : []));
       }

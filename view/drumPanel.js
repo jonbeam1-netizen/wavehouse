@@ -184,7 +184,7 @@ export function createDrumPanel(ctx) {
     if (typeDef) {
       // Item 146: no drop list (280 drums do not fit one): the name opens the Drum picker, the arrows
       // and the wheel step through the pad's kind of sound (appDrumPick.js). Their track is set in update.
-      type = W.createChoice({ def: typeDef, scope: '', list: false, width: '6.4rem' });
+      type = W.createChoice({ def: typeDef, scope: '', list: false, width: '6.4rem', fit: false });
       type.el.classList.add('pad-type');
       const tname = /** @type {HTMLElement} */ (type.el.querySelector('.choice-name'));
       tname.dataset.action = ACTION_DRUM_PICK_OPEN;
